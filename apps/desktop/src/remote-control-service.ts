@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { builtInPet } from "./built-in-pet.js";
 import net from "node:net";
 
 import {
@@ -444,7 +445,7 @@ export function hashRemoteToken(token: string): string {
 
 function sanitizeStatusSnapshot(snapshot: RemoteStatusSnapshot): RemoteStatusSnapshot {
   const candidatePetId = typeof snapshot.defaultPet.id === "string" ? snapshot.defaultPet.id : "";
-  const safePetId = /^[a-z0-9][a-z0-9_-]{0,63}$/.test(candidatePetId) ? candidatePetId : "builtin";
+  const safePetId = /^[a-z0-9][a-z0-9_-]{0,63}$/.test(candidatePetId) ? candidatePetId : builtInPet.id;
   return {
     ok: true,
     appRunning: true,

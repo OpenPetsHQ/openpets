@@ -1,1 +1,1 @@
-apps/desktop/assets/v5-starter/**/*.webp filter=lfs diff=lfs merge=lfs -text
+apps/desktop/assets/built-in-pet/**/*.webp filter=lfs diff=lfs merge=lfs -text

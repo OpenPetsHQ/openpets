@@ -400,13 +400,13 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `default-pet-controller.ts`: Default pet visibility, position persistence, persisted explicit Hide vs temporary window-manager-close hiding, transient reactions, status badges, and the private weekly Manager Check-in offer/action-circle presentation
 - `agent-pet-controller.ts`: Lease-triggered pet windows, dismissal tracking, transient displays, status badges, logging
 - `pet-motion-engine.ts`: Single autonomous position writer for finite movement, follow, physics and per-companion roaming; native play reservations outrank ordinary movement, fullscreen status gates automatic work, and intended window dimensions come from the geometry owner.
-- `offline-starter.ts`: Once-per-profile (new or upgraded), retryable installation of the distinct offline Motion starter through the existing transaction; app-state atomically commits the primary choice and completion.
+- `built-in-pet-installation.ts`: Installs the bundled Motion Hoodie Cat from `assets/built-in-pet/` through the existing transaction whenever the installed manifest is missing or differs; runs at startup before carriers.
 - `pet-fetch-playback.ts`: Snapshot-pinned user-play stage adapter over the existing body arbiter, actual first-frame/completion receipts and measured/flipped contact geometry.
 - `pet-fetch-session.ts`: Ball gesture/flight and repeatable fetch-round orchestration through injected movement, body playback and ball resources.
 - `pet-fetch.ts`: One captured companion game, admission, replacement, fullscreen cancellation and shutdown.
 - `pet-fetch-ball-window.ts`: Inactive ball window, sender-bound input and temporary document lifecycle; `pet-fetch-ball-document.ts` owns its visual document.
 - `pet-throw-core.ts` / `pet-throw.ts`: Ball-like throw after a drag release — pure velocity tracking and bounce/gravity stepping, plus the shared-timer adapter
-- `built-in-pet.ts`: Built-in pet constant and its bundled wardrobe (`assets/default-pet-outfits/`)
+- `built-in-pet.ts`: The protected built-in pet identity (`hoodie-cat-motion`), its bundled asset folder and the reserved v4 id `builtin` that app-state migrates.
 - `reaction-messages.ts`: Message pools for each reaction type
 - `@open-pets/pet-format/animation`: Shared reaction-to-animation mapping, configurable overrides, sprite state definitions, and waiting-duration tables.
 - `i18n/`: Host message catalogs and localized reaction pools; see [i18n/codemap.md](i18n/codemap.md)

@@ -1,4 +1,5 @@
 import { app, dialog, globalShortcut, powerMonitor, protocol, screen, type Display } from "electron";
+import { builtInPet } from "./built-in-pet.js";
 import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 
@@ -8,7 +9,7 @@ import { summarizeLegacyCodexV2MigrationSkips } from "./codex-pet-migration.js";
 import { migrateLegacyCodexV2ImportsAtStartup } from "./codex-pets.js";
 import { recoverPetInstallTransactions } from "./pet-install-transaction.js";
 import { getPetsRoot } from "./pet-paths.js";
-import { initializeOfflineStarter } from "./offline-starter.js";
+import { ensureBuiltInPetInstalled } from "./built-in-pet-installation.js";
 import { startRoamingFullscreenTracking, stopRoamingFullscreenTracking } from "./pet-roaming-controller.js";
 import { subscribeFullscreenStatus } from "./window-tracker.js";
 import { shutdownPetFetch } from "./pet-fetch.js";
@@ -259,8 +260,8 @@ if (!gotSingleInstanceLock) {
       petsRoot: getPetsRoot(),
       onWarning: ({ message, petId }) => warn("state", message, petId ? { petId } : undefined),
     });
+    await ensureBuiltInPetInstalled();
     refreshInstalledPetAvailability();
-    await initializeOfflineStarter();
     startRoamingFullscreenTracking();
     stopFullscreenUiRefresh = subscribeFullscreenStatus(() => broadcastDashboardRefresh());
     try {
@@ -526,7 +527,7 @@ function getRemoteStatusSnapshot(): RemoteStatusSnapshot {
     appRunning: true,
     protocolVersion: openPetsRemoteVersion,
     defaultPet: {
-      id: defaultPet?.id ?? "builtin",
+      id: defaultPet?.id ?? builtInPet.id,
       builtIn: defaultPet?.builtIn === true,
       broken: defaultPet?.broken === true,
     },

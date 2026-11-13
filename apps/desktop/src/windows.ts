@@ -14,8 +14,7 @@ import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState } from "./catalog.js";
 import { getCodexPetsUiState, importCodexPet, readCodexPetSpritesheet } from "./codex-pets.js";
-import { codexV2SpriteLayout, getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
-import { maxCodexSpritesheetBytes } from "@open-pets/pet-format/metadata";
+import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { setConfinementEnabled } from "./confinement-manager.js";
 import { setCrossDisplayRoamingEnabled } from "./display.js";
 import { getActiveLocale, getActiveMessages, LOCALE_LABELS, SUPPORTED_LOCALES, setLocaleFromPreference, t, type Locale, type LocalePreference } from "./i18n/index.js";
@@ -41,8 +40,7 @@ import {
   type PluginConfigSoundPickResult,
   type PluginServiceResult,
 } from "./plugin-service.js";
-import { builtInPet, builtInPetOutfitFileName } from "./built-in-pet.js";
-import { defaultPetSprite } from "@open-pets/pet-format/animation";
+import { builtInPet } from "./built-in-pet.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { registerSessionMediaProtocol } from "./session-media-cache.js";
 import { registerPluginAssetProtocol } from "./plugin-asset-protocol.js";
@@ -665,15 +663,6 @@ export function installInternalUiProtocol(): void {
       // `/{petId}` serves the base atlas; `/{petId}/{outfitId}` one wardrobe outfit.
       const [petId = "", outfitId, ...rest] = url.pathname.replace(/^\//, "").split("/").map((part) => decodeURIComponent(part));
       if (rest.length > 0 || (outfitId !== undefined && !isSafeOutfitId(outfitId))) return new Response(null, { status: 404 });
-      if (petId === builtInPet.id) {
-        // The built-in pet's wardrobe ships in the app bundle, not in the pets directory.
-        const fileName = outfitId === undefined || outfitId === defaultOutfitId ? defaultPetSprite.fileName : builtInPetOutfitFileName(outfitId);
-        if (!fileName) return new Response(null, { status: 404 });
-        const path = join(app.getAppPath(), "assets", fileName);
-        return new Response(await readBoundedRegularFile(path, maxCodexSpritesheetBytes, fileName), {
-          headers: { "Content-Type": petSpritesheetMimeType(path), "Cache-Control": "private, max-age=60" },
-        });
-      }
       assertSafePetId(petId);
       const pet = getAppStateSnapshot().pets.installed.find((candidate) => candidate.id === petId && !candidate.broken);
       if (!pet) return new Response(null, { status: 404 });
@@ -693,14 +682,11 @@ export function installInternalUiProtocol(): void {
     try {
       if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
       const url = new URL(request.url);
-      // `/default` follows the user's default pet; `/builtin` is always the bundled Hoodie Cat.
-      const isBuiltInRequest = url.pathname === "/builtin";
-      if (url.hostname !== "spritesheet" || (url.pathname !== "/default" && !isBuiltInRequest) || url.hash) return new Response(null, { status: 404 });
+      // `/default` follows the user's primary pet.
+      if (url.hostname !== "spritesheet" || url.pathname !== "/default" || url.hash) return new Response(null, { status: 404 });
       const version = url.searchParams.get("v");
       if ([...url.searchParams.keys()].some((key) => key !== "v") || (version !== null && !/^[a-z0-9_-]+-\d+-\d+$/.test(version))) return new Response(null, { status: 404 });
-      const preview = isBuiltInRequest
-        ? getBuiltInPetPreviewSpriteInfo()
-        : await getDefaultPetPreviewSpriteInfo();
+      const preview = await getDefaultPetPreviewSpriteInfo();
       let bytes: Buffer;
       let mimeType: string;
       if (preview.previewFormat === "image") {
@@ -948,53 +934,50 @@ type PetPreviewInfo =
   | { readonly previewFormat: "atlas"; readonly path: string; readonly spriteLayout: CodexPetSpriteLayout; readonly version: string }
   | { readonly previewFormat: "image"; readonly petId: string; readonly source: "personal" | "team"; readonly outfitId: string; readonly outfitSource: "committed" | "requested"; readonly previewWidth: number; readonly previewHeight: number; readonly version: string };
 
-function getBuiltInPetPreviewSpriteInfo(): Extract<PetPreviewInfo, { previewFormat: "atlas" }> {
-  return {
-    previewFormat: "atlas",
-    path: join(app.getAppPath(), "assets", defaultPetSprite.fileName),
-    spriteLayout: codexV2SpriteLayout,
-    version: "builtin-0-0",
-  };
-}
-
+/** Preview the primary pet, falling back to the built-in while an installed pet is unavailable. */
 async function getDefaultPetPreviewSpriteInfo(): Promise<PetPreviewInfo> {
   const state = getAppStateSnapshot();
-  const selected = state.pets.installed.find((pet) => pet.id === state.preferences.defaultPetId);
-  const builtInPath = getBuiltInPetPreviewSpriteInfo().path;
-  const usesInstalledCandidate = Boolean(selected && !selected.broken && !selected.builtIn);
-  let motionSelected = false;
+  const selected = state.pets.installed.find((pet) => pet.id === state.preferences.defaultPetId && !pet.broken);
+  if (!selected || selected.id === builtInPet.id) return getInstalledPetPreviewInfo(builtInPet.id);
   try {
-    const source = selected?.source?.kind === "team" ? "team" : "personal";
-    const petPackage = usesInstalledCandidate && selected
-      ? await readInstalledPetPackage(selected.id, source)
-      : undefined;
-    if (petPackage?.format === "motion" && selected) {
-      motionSelected = true;
-      const manifest = await stat(join(getPetDir(selected.id, source), "pet.json"));
-      const rendered = getRenderedOutfits(selected.id).find((entry) => entry.isCompanion);
-      const outfitId = rendered?.outfitId ?? (await getPetWardrobeSnapshot(selected.id))?.requested ?? defaultOutfitId;
-      return {
-        previewFormat: "image", petId: selected.id, source, outfitId, outfitSource: rendered?.outfitId ? "committed" : "requested",
-        previewWidth: petPackage.metadata.geometry.width,
-        previewHeight: petPackage.metadata.geometry.height,
-        version: `${selected.id}-${outfitId}-${Math.round(manifest.mtimeMs)}-${manifest.size}`,
-      };
-    }
-    const metadata = petPackage?.format === "classic" ? petPackage.metadata : undefined;
-    const candidatePath = metadata && selected
-      ? join(getPetDir(selected.id, selected.source?.kind === "team" ? "team" : "personal"), metadata.spritesheetPath)
-      : builtInPath;
-    const spritesheet = await stat(candidatePath);
-    if (spritesheet.isFile() && spritesheet.size > 0 && spritesheet.size <= 100 * 1024 * 1024) {
-      const spriteLayout = metadata ? getCodexPetSpriteLayout(metadata) : codexV2SpriteLayout;
-      return { previewFormat: "atlas", path: candidatePath, version: `${usesInstalledCandidate && selected ? selected.id : "builtin"}-${Math.round(spritesheet.mtimeMs)}-${spritesheet.size}`, spriteLayout };
-    }
+    return await getInstalledPetPreviewInfo(selected.id);
   } catch (error) {
-    if (motionSelected) throw error;
-    // Fall back to the bundled pet if an installed default disappears while Settings is open.
+    warn("pet.window", "primary pet preview unavailable, showing the built-in pet", { petId: selected.id, error: error instanceof Error ? error.message : String(error) });
+    return getInstalledPetPreviewInfo(builtInPet.id);
   }
-  const fallback = await stat(builtInPath);
-  return { previewFormat: "atlas", path: builtInPath, version: `builtin-${Math.round(fallback.mtimeMs)}-${fallback.size}`, spriteLayout: codexV2SpriteLayout };
+}
+
+async function getInstalledPetPreviewInfo(petId: string): Promise<PetPreviewInfo> {
+  const pet = getAppStateSnapshot().pets.installed.find((candidate) => candidate.id === petId);
+  if (!pet) throw new Error(`Pet is not installed: ${petId}`);
+  const source = pet.source?.kind === "team" ? "team" : "personal";
+  const petPackage = await readInstalledPetPackage(pet.id, source);
+  if (petPackage.format === "motion") {
+    const manifest = await stat(join(getPetDir(pet.id, source), "pet.json"));
+    const rendered = getRenderedOutfits(pet.id).find((entry) => entry.isCompanion);
+    const outfitId = rendered?.outfitId ?? (await getPetWardrobeSnapshot(pet.id))?.requested ?? defaultOutfitId;
+    return {
+      previewFormat: "image",
+      petId: pet.id,
+      source,
+      outfitId,
+      outfitSource: rendered?.outfitId ? "committed" : "requested",
+      previewWidth: petPackage.metadata.geometry.width,
+      previewHeight: petPackage.metadata.geometry.height,
+      version: `${pet.id}-${outfitId}-${Math.round(manifest.mtimeMs)}-${manifest.size}`,
+    };
+  }
+  const path = join(getPetDir(pet.id, source), petPackage.metadata.spritesheetPath);
+  const spritesheet = await stat(path);
+  if (!spritesheet.isFile() || spritesheet.size <= 0 || spritesheet.size > 100 * 1024 * 1024) {
+    throw new Error(`Pet spritesheet is unavailable: ${pet.id}`);
+  }
+  return {
+    previewFormat: "atlas",
+    path,
+    version: `${pet.id}-${Math.round(spritesheet.mtimeMs)}-${spritesheet.size}`,
+    spriteLayout: getCodexPetSpriteLayout(petPackage.metadata),
+  };
 }
 
 function getLaunchAtLoginState(): { supported: boolean; enabled: boolean } {

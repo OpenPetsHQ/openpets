@@ -212,7 +212,7 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   const snapshot = await getHandler(harness, "openpets:get-pets-state")(event) as { readonly pets: { readonly installed: readonly { readonly id: string; readonly spriteLayout?: unknown }[] } };
   assert.equal(harness.calls.filter(({ method }) => method === "getAppStateSnapshot").length, 1);
   assert.equal(harness.getMaxActiveLayouts() > 1, true, "installed pet layout enrichment runs in parallel");
-  assert.deepEqual(harness.layoutPaths, ["personal:personal", "team:team", "broken-layout:personal"]);
+  assert.deepEqual(harness.layoutPaths, ["builtin:personal", "personal:personal", "team:team", "broken-layout:personal"]);
   assert.equal(snapshot.pets.installed.find((pet) => pet.id === "broken-layout")?.spriteLayout, undefined);
   assert.ok(snapshot.pets.installed.find((pet) => pet.id === "builtin")?.spriteLayout);
 }

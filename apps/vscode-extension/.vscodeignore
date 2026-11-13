@@ -1,6 +1,8 @@
 **
 !dist/**
 !media/**
+# Build input only; scripts/build.mjs copies it into dist/media.
+media/hoodie-cat/**
 !README.md
 !CHANGELOG.md
 !LICENSE

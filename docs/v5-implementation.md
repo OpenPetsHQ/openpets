@@ -469,12 +469,13 @@ The design review settled these boundaries before implementation:
   the ball. Hide the host ball when the first pickup frame is presented; keep
   it hidden through carrying and release, and reveal it only after the last
   release frame is gone. Contact points come from decoded artwork, not guesses.
-- **Starter initialization:** install the offline starter under a distinct
-  content ID through the existing validated transaction, once per profile.
-  Selection and durable completion have one atomic app-state owner. New
-  profiles and upgraded profiles still on the Classic builtin make the starter
-  primary; a primary the user chose is kept and the starter joins My pets
-  hidden. (Revised after review: upgraders otherwise never saw a Motion pet.)
+- **Built-in pet:** the Motion Hoodie Cat replaces the Classic built-in as the
+  protected, bundled pet (`hoodie-cat-motion`). It is installed from the app
+  bundle whenever missing or outdated and is the primary pet on new profiles;
+  imported v4 state maps the Classic `builtin` to it, keeping the companion's
+  name and settings. The Classic Hoodie Cat remains in the catalog. (Revised
+  after review: a one-time starter beside a Classic built-in left upgraders on
+  Classic art and kept two Hoodie Cats.)
 - **Movement ownership:** builtin wandering is per-companion opt-in, separate
   from a plugin's permission to move a pet. Autonomous pet movement uses the
   existing motion owner. Direct user dragging and the existing pet fling remain

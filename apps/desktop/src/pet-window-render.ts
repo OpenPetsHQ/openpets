@@ -7,7 +7,6 @@ import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
 import { getAppStateSnapshot, getCompanionSnapshot, isPetFlippedHorizontally, markPetBroken, resolveCompanionDisplayName, type HudScaleValue, type PetScaleValue } from "./app-state.js";
-import { builtInPet, builtInPetOutfitFileName, builtInPetWardrobe } from "./built-in-pet.js";
 import { getCodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { maxCodexSpritesheetBytes, type CodexPetMetadata } from "@open-pets/pet-format/metadata";
 import { validateCodexPetSpritesheet } from "./pet-atlas-validation.js";
@@ -27,8 +26,8 @@ import { defaultMediaDurationMs, type OpenPetsReaction } from "./local-ipc-proto
 import { pickReactionMessage } from "./reaction-messages.js";
 import type { ActiveBubble } from "./plugin-bubble-arbiter.js";
 import type { PluginBubbleIndicator, PluginCommandForm, PluginBubbleHud, PluginBubbleHudItem } from "./plugin-sdk-bridge.js";
-import { defaultPetSprite, getConfiguredSpriteCacheKey, getConfiguredSpriteStates, resolveEffectiveSpriteState, resolveReactionSpriteState, type UniversalSpriteState } from "@open-pets/pet-format/animation";
-import { createPetWindowCss, createCodexV2GazeCss, createInstalledSpriteStateCss, createSpriteStateCss, escapeCssUrl } from "./pet-window-styles.js";
+import { getConfiguredSpriteCacheKey, getConfiguredSpriteStates, resolveEffectiveSpriteState, resolveReactionSpriteState, type UniversalSpriteState } from "@open-pets/pet-format/animation";
+import { createPetWindowCss, createInstalledSpriteStateCss, escapeCssUrl } from "./pet-window-styles.js";
 import { getPetWindowPinnedLift, getPetWindowSpriteBottomInset, petBottom, petWindowHitPadding } from "./pet-window-shape.js";
 import { defaultPetWindowSize } from "./display.js";
 import type { PetContentRender, PetPluginBubbles, PetStatusBadgeReaction, PetTransientDisplay } from "./pet-window-types.js";
@@ -42,12 +41,7 @@ export async function createDefaultPetRenderContent(paused: boolean, display: Pe
 }
 
 export async function createPersistentPetRenderContent(petId: string, paused: boolean, display: PetTransientDisplay | null, badge: PetStatusBadgeReaction | null, dismissToken?: string, pluginBubbles: PetPluginBubbles | null = null, petDragRegion: "drag" | "no-drag" = "no-drag"): Promise<PetContentRender> {
-  const state = getAppStateSnapshot();
-  if (petId !== builtInPet.id) {
-    return tryCreateInstalledPetRender(petId, paused, display, badge, dismissToken, pluginBubbles, petDragRegion);
-  }
-  const scale = state.preferences.petScale as PetScaleValue;
-  return createBuiltInPetRender(paused, display, badge, scale, `persistent:${petId}:builtin`, petId, dismissToken, pluginBubbles, "default", petDragRegion, companionName(petId));
+  return tryCreateInstalledPetRender(petId, paused, display, badge, dismissToken, pluginBubbles, petDragRegion);
 }
 
 function companionName(petId: string): string | undefined {
@@ -56,80 +50,6 @@ function companionName(petId: string): string | undefined {
 
 function petFlipCacheToken(petId: string): string {
   return isPetFlippedHorizontally(petId) ? "flipx" : "noflip";
-}
-
-export function createBuiltInPetRender(paused: boolean, display: PetTransientDisplay | null, badge: PetStatusBadgeReaction | null, scale: PetScaleValue, cachePrefix: string, petId: string, dismissToken: string | undefined, pluginBubbles: PetPluginBubbles | null, petRole: "default" | "agent", petDragRegion: "drag" | "no-drag", personalityPetName?: string): PetContentRender {
-  // The wardrobe follows the built-in pet itself, also when it stands in for a broken default pet.
-  const outfitId = resolveRenderedPetOutfit(builtInPet.id, builtInPetWardrobe);
-  const spriteUrl = pathToFileURL(join(app.getAppPath(), "assets", builtInPetOutfitFileName(outfitId) ?? defaultPetSprite.fileName)).toString();
-  const assetDisplayName = builtInPet.displayName;
-  const displayName = petRole === "default"
-    ? resolveCompanionDisplayName(personalityPetName, assetDisplayName)
-    : assetDisplayName;
-  const hasPinned = Boolean(pluginBubbles?.pinned);
-  const isVoiceActive = petRole === "default" && display?.suppressReactionMessage === true;
-  const canSubmitRecording = isVoiceActive && display?.canSubmitRecording === true;
-  const bodyHtml = createPetBodyMarkup("OpenPets default pet", createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles), `<div class="sprite" role="img" aria-label="Animated default pet"></div>`, createPinnedBubbleMarkup(pluginBubbles), hasPinned, petRole, isVoiceActive, canSubmitRecording);
-  const reactionState = getEffectiveReactionSpriteState(display?.reaction, badge);
-  const waitingAnimationDurationMs = getAppStateSnapshot().preferences.waitingAnimationDurationMs;
-  const hudScale = getAppStateSnapshot().preferences.hudScale as HudScaleValue;
-  const stateRows = getConfiguredSpriteStates(waitingAnimationDurationMs);
-
-  return {
-    petPackage: {
-      format: "classic",
-      metadata: {
-        id: builtInPet.id, displayName: builtInPet.displayName, description: "Built-in companion",
-        spritesheetPath: "spritesheet.webp", spriteVersionNumber: 2, wardrobe: builtInPetWardrobe,
-      },
-    },
-    appearanceKey: `builtin:${outfitId}`,
-    renderedPetId: builtInPet.id,
-    renderedOutfitId: outfitId,
-    activities: [],
-    cacheKey: `${cachePrefix}:${paused}:${scale}:hud${hudScale}:bubble${getAppStateSnapshot().preferences.bubbleScale}-${getAppStateSnapshot().preferences.bubbleTheme}:${petButtonsCacheToken()}:outfit-${outfitId}:${getConfiguredSpriteCacheKey(waitingAnimationDurationMs)}:${getActiveLocale()}:${petFlipCacheToken(petId)}`,
-    bodyHtml,
-    displayName,
-    assetName: assetDisplayName,
-    reactionState,
-    codexSpriteVersion: defaultPetSprite.version,
-    petScale: scale,
-    gazeSpriteBottomInset: getPetWindowSpriteBottomInset(hasPinned, hudScale),
-    paused,
-    flipped: isPetFlippedHorizontally(petId),
-    html: createPetWindowDocument({
-      language: getActiveLocaleLang(), role: petRole, displayName, assetName: assetDisplayName,
-      reactionState, dragRegion: petDragRegion, flipped: isPetFlippedHorizontally(petId),
-      spriteVersion: defaultPetSprite.version, paused, title: "OpenPets Default Pet", bodyHtml,
-      styles: `
-          ${createPetWindowCss(paused, scale, hudScale, petDragRegion)}
-          .sprite {
-            width: ${defaultPetSprite.frameWidth}px;
-            height: ${defaultPetSprite.frameHeight}px;
-            background-image: url("${escapeCssUrl(spriteUrl)}");
-            background-size: ${defaultPetSprite.frameWidth * defaultPetSprite.columns}px ${defaultPetSprite.frameHeight * defaultPetSprite.rows}px;
-            background-repeat: no-repeat;
-            --sprite-row-y: 0px;
-            --sprite-offset-x: 0px;
-            --sprite-end-offset-x: 0px;
-            --sprite-frames: ${stateRows.idle.frames};
-            --sprite-duration: ${stateRows.idle.durationMs}ms;
-            --sprite-iterations: ${stateRows.idle.iterations};
-            background-position: var(--sprite-offset-x) var(--sprite-row-y);
-            animation: var(--sprite-animation, pet-frames var(--sprite-duration) steps(var(--sprite-frames)) var(--sprite-iterations));
-            animation-play-state: var(--play-state);
-            transform: scale(${scale});
-            transform-origin: top left;
-          }
-          ${createSpriteStateCss(".sprite", stateRows, defaultPetSprite)}
-          ${createCodexV2GazeCss(".sprite", defaultPetSprite)}
-          @keyframes pet-frames {
-            from { background-position: var(--sprite-offset-x) var(--sprite-row-y); }
-            to { background-position: var(--sprite-end-offset-x) var(--sprite-row-y); }
-          }
-      `,
-    }),
-  };
 }
 
 async function tryCreateInstalledPetRender(petId: string, paused: boolean, display: PetTransientDisplay | null, badge: PetStatusBadgeReaction | null, dismissToken: string | undefined, pluginBubbles: PetPluginBubbles | null, petDragRegion: "drag" | "no-drag"): Promise<PetContentRender> {

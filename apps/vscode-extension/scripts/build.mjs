@@ -34,14 +34,14 @@ await Promise.all([
   ),
 ]);
 await cp(
-  resolve(root, "../desktop/assets/default-pet-spritesheet.webp"),
+  resolve(root, "media/hoodie-cat/default-pet-spritesheet.webp"),
   resolve(root, "dist/media/default-pet-spritesheet.webp"),
 );
 await mkdir(resolve(root, "dist/media", builtInPetOutfitsDirectory), { recursive: true });
 await Promise.all(builtInPetWardrobe.outfits.map(async (outfit) => {
   const fileName = builtInPetOutfitFileName(outfit.id);
   if (!fileName) throw new Error(`Missing bundled outfit path for ${outfit.id}.`);
-  await cp(resolve(root, "../desktop/assets", fileName), resolve(root, "dist/media", fileName));
+  await cp(resolve(root, "media/hoodie-cat", fileName), resolve(root, "dist/media", fileName));
 }));
 await Promise.all([
   build({

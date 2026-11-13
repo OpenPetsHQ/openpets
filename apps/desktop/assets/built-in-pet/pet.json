@@ -1,7 +1,7 @@
 {
   "format": "motion",
   "version": 2,
-  "id": "v5-hoodie-cat-motion",
+  "id": "hoodie-cat-motion",
   "displayName": "Hoodie Cat",
   "description": "A hoodie-wearing cat ready to greet, roam and play fetch.",
   "geometry": {

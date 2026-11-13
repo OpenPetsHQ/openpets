@@ -389,12 +389,12 @@ Halloween, Winter Holidays, Summer — and this schedule:
 Its source folder is the local Codex pet `hoodie-cat` (pet.json with the
 wardrobe, `outfits/`).
 
-The built-in pet ships the same wardrobe from 4.1: the atlases are bundled in
-`apps/desktop/assets/default-pet-outfits/{id}.webp` and the outfits and
-schedule are declared in `packages/pet-format/src/builtin-hoodie-cat.ts`
-(`builtInPetWardrobe`), shared with the VS Code extension. It gets the Outfit menu and Wardrobe panel like any
-installed pet, and its preferences are keyed by the id `builtin`. Keep the two
-copies in step when an outfit is redrawn.
+The VS Code extension bundles this Classic wardrobe: the atlases live in
+`apps/vscode-extension/media/hoodie-cat/default-pet-outfits/{id}.webp` and the
+outfits and schedule are declared in `packages/pet-format/src/builtin-hoodie-cat.ts`
+(`builtInPetWardrobe`). Keep it in step with the catalog copy when an outfit is
+redrawn. The desktop app's built-in pet is the Motion Hoodie Cat, whose own
+wardrobe (Amber Raincoat) is declared in its bundled `pet.json`.
 
 ## On the website
 

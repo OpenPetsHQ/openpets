@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { app } from "electron";
 import { isCuratedCatalogPet } from "@open-pets/pet-format/catalog-v3";
 
-import { builtInPetCatalogIds } from "./built-in-pet.js";
 import { createCatalogRemoteClient } from "./catalog-remote.js";
 import { validateCatalogV2, type CatalogPetPackageMeta, type CatalogPetV2, type CatalogV2, type CatalogV3Index, type CatalogV3SearchPet } from "@open-pets/pet-format/catalog-validation";
 import { isVersionNewer } from "./update-version.js";
@@ -173,7 +172,7 @@ function getRequiredOpenPetsVersion(pet: CatalogPetPackageMeta): string | undefi
 }
 
 function withInstallRequirements(pets: readonly CatalogPetV2[]): readonly CatalogUiPet[] {
-  return pets.filter((pet) => !builtInPetCatalogIds.has(pet.id)).map((pet) => {
+  return pets.map((pet) => {
     const required = getRequiredOpenPetsVersion(pet);
     return required ? { ...pet, requiresOpenPetsVersion: required } : pet;
   });
@@ -189,8 +188,7 @@ function getSurfaceableSearchPets(pets: readonly CatalogV3SearchPet[], index: Ca
     .map((pet, surfaceIndex) => ({
       ...pet,
       catalogPage: Math.floor(surfaceIndex / index.pageSize),
-    }))
-    .filter((pet) => !builtInPetCatalogIds.has(pet.id));
+    }));
 }
 
 function surfaceableTotal(index: CatalogV3Index): number {

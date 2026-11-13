@@ -11,7 +11,7 @@ import { motionMaxClipBytes } from "@open-pets/pet-format/motion";
 import { motionMaxTotalBytes } from "@open-pets/pet-format/node/package-validation";
 
 import { bubbleDurationScaleOptions, bubbleScaleOptions, defaultBubbleDurationScale, defaultBubbleScale, defaultBubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, defaultAppearanceTheme, defaultHudScale, defaultIdleCursorGazeEnabled, defaultPetButtonsPosition, defaultPetButtonsSize, defaultPetScale, defaultWaitingAnimationDurationMs, getHudScaleForPetScale, markOnboardingCompleted, normalizeAppearanceTheme, normalizeHudScale, normalizeIdleCursorGazeEnabled, normalizeOnboardingCompleted, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetConfinementEnabled, normalizePetCrossDisplayEnabled, normalizePetGravityEnabled, normalizePetHorizontalFlip, normalizePetPhysicsFraction, defaultPetBounciness, defaultPetFloorFriction, normalizePetScale, normalizeWaitingAnimationDurationMs, hudScaleOptions, petScaleOptions, togglePetHorizontalFlipMap, waitingAnimationDurationOptions, type AppearanceTheme, type HudScaleValue, type PetButtonsPosition, type PetButtonsSize, type PetScaleValue, type WaitingAnimationDurationMs } from "./app-state-core.js";
-import { builtInPet } from "./built-in-pet.js";
+import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
 import { normalizeDefaultPetPositionState, normalizePosition, recordDefaultPetPositionState, resetDefaultPetPositionState, type DefaultPetPosition, type DefaultPetPositionState } from "./default-pet-position-state.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/catalog.js";
 import { allowedReactions, type OpenPetsReaction } from "./local-ipc-protocol.js";
@@ -62,7 +62,6 @@ export interface InstalledPetState {
 
 export interface OpenPetsStateV1 {
   readonly version: 5;
-  readonly starterPetInitialization?: "pending" | "complete";
   readonly companions: CompanionSnapshot;
   readonly preferences: {
     readonly defaultPetId: string;
@@ -241,8 +240,7 @@ export function initializeAppState(): void {
       userDataPath,
       normalizeState: (source, origin) => {
         if (origin === "imported") validateLegacyState(source);
-        const normalized = withStartupWhatsNewSeenVersion(normalizeState(source, false), origin === "fresh");
-        return serializeState(origin === "fresh" ? { ...normalized, starterPetInitialization: "pending" } : normalized);
+        return serializeState(withStartupWhatsNewSeenVersion(normalizeState(source, false), origin === "fresh"));
       },
       validateState: validatePersistedState,
     });
@@ -271,35 +269,6 @@ export function getV5DomainRootPath(): string {
 export function getV5DomainOrigin(): V5DomainOrigin {
   if (!domainOrigin) throw new Error("OpenPets v5 domain has not been initialized.");
   return domainOrigin;
-}
-
-/**
- * Complete the once-only Motion starter setup together with its durable marker.
- * A new profile, or an upgraded one whose primary is still the Classic built-in,
- * switches its primary to the Motion starter. Any other primary the user chose
- * is kept; the starter then just joins their pets, off the desktop.
- */
-export function completeStarterPet(petId: string): void {
-  if (!startupInstallLockPath) throw new Error("Starter initialization requires the startup install lock.");
-  const state = getInitializedState();
-  if (state.starterPetInitialization === "complete") return;
-  const pet = state.pets.installed.find((item) => item.id === petId && !item.broken);
-  const starter = state.companions.companions.find((item) => item.petId === petId);
-  if (!pet || !starter) throw new Error("Starter pet is not available.");
-  const oldPrimary = state.companions.companions.find((item) => item.id === state.companions.primaryCompanionId);
-  if (!oldPrimary) throw new Error("Primary companion is unavailable.");
-
-  const isNewProfile = state.starterPetInitialization === "pending";
-  const primaryIsClassicBuiltIn = oldPrimary.petId === builtInPet.id;
-  if (!isNewProfile && !primaryIsClassicBuiltIn) {
-    commitState(normalizeState({ ...state, starterPetInitialization: "complete" }));
-    return;
-  }
-
-  let companions = patchCompanion(state.companions, oldPrimary.id, { visible: false });
-  companions = patchCompanion(companions, starter.id, { visible: oldPrimary.visible });
-  companions = { ...companions, primaryCompanionId: starter.id };
-  commitState(normalizeState({ ...state, starterPetInitialization: "complete", defaultPet: {}, companions }));
 }
 
 export function releaseStartupInstallLock(): void {
@@ -809,7 +778,7 @@ function validateInstalledRecords(value: unknown): readonly string[] {
     if (!isRecord(pet) || typeof pet.id !== "string" || typeof pet.displayName !== "string" || !pet.displayName.trim()) {
       throw new Error("Invalid installed pet record.");
     }
-    if (pet.id !== builtInPet.id) assertSafePetId(pet.id);
+    if (pet.id !== builtInPet.id && pet.id !== legacyBuiltInPetId) assertSafePetId(pet.id);
     if (ids.has(pet.id)) throw new Error("Duplicate installed pet.");
     ids.add(pet.id);
     const allowed = new Set(["id", "displayName", "description", "builtIn", "protected", "installed", "source", "broken", "brokenReason"]);
@@ -831,9 +800,9 @@ function validateInstalledRecords(value: unknown): readonly string[] {
 
 function validateCommonState(value: unknown): { record: Record<string, unknown>; petIds: readonly string[] } {
   if (!isRecord(value) || !isRecord(value.preferences)) throw new Error("Invalid OpenPets state preferences.");
+  // Pre-release v5 builds also wrote a one-time starter marker; normalization drops it.
   const allowed = new Set(["version", "preferences", "pets", "defaultPet", "activity", "companions", "starterPetInitialization"]);
   if (Object.keys(value).some((key) => !allowed.has(key))) throw new Error("Unknown OpenPets state field.");
-  if (value.starterPetInitialization !== undefined && value.starterPetInitialization !== "pending" && value.starterPetInitialization !== "complete") throw new Error("Invalid starter initialization marker.");
   const petIds = validateInstalledRecords(value.pets);
   if (value.defaultPet !== undefined) assertPreserved(value.defaultPet, normalizeDefaultPetPositionState(value.defaultPet), "defaultPet");
   if (value.activity !== undefined) assertPreserved(value.activity, normalizeActivity(value.activity), "activity");
@@ -852,7 +821,8 @@ function validateLegacyState(value: unknown): void {
   const installed = (record.pets as { installed: unknown[] }).installed;
   for (const rawPet of installed) {
     if (!isRecord(rawPet)) throw new Error("Invalid installed pet.");
-    const normalized = rawPet.id === builtInPet.id ? builtInPet : normalizeInstalledPet(rawPet);
+    if (rawPet.id === legacyBuiltInPetId) continue;
+    const normalized = normalizeInstalledPet(rawPet);
     if (!normalized) throw new Error("Invalid installed pet.");
     assertPreserved(rawPet, normalized, "installed pet");
   }
@@ -860,7 +830,9 @@ function validateLegacyState(value: unknown): void {
 
 function validatePersistedState(value: unknown): void {
   const { record, petIds } = validateCommonState(value);
-  if (record.version !== 5 || !petIds.includes(builtInPet.id)) throw new Error("Invalid V5 state version or inventory.");
+  if (record.version !== 5 || !(petIds.includes(builtInPet.id) || petIds.includes(legacyBuiltInPetId))) {
+    throw new Error("Invalid V5 state version or inventory.");
+  }
   const preferences = record.preferences as Record<string, unknown>;
   for (const key of ["defaultPetId", "openDefaultPetOnLaunch", "personality", "pinnedPets", "pinnedPetPositions"]) {
     if (Object.hasOwn(preferences, key)) throw new Error(`Unexpected V5 preference projection: ${key}.`);
@@ -902,8 +874,51 @@ function validatePersistedState(value: unknown): void {
   }
 }
 
+/**
+ * v4 and earlier bundled a Classic Hoodie Cat under the id "builtin". It is now
+ * the bundled Motion Hoodie Cat, so every reference to the old id moves to the
+ * Motion built-in. The companion keeps its id, name, personality and position.
+ */
+function migrateLegacyBuiltInPet(record: Record<string, unknown>): Record<string, unknown> {
+  const renameId = (id: unknown): unknown => id === legacyBuiltInPetId ? builtInPet.id : id;
+  const renameKeys = (value: unknown): unknown => isRecord(value)
+    ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [renameId(key) as string, entry]))
+    : value;
+  const migrated: Record<string, unknown> = { ...record };
+  delete migrated.starterPetInitialization;
+
+  if (isRecord(record.pets) && Array.isArray(record.pets.installed)) {
+    const installed = record.pets.installed.filter((pet) => !(isRecord(pet) && pet.id === legacyBuiltInPetId));
+    migrated.pets = { ...record.pets, installed };
+  }
+
+  if (isRecord(record.preferences)) {
+    const preferences = record.preferences;
+    migrated.preferences = {
+      ...preferences,
+      ...(preferences.defaultPetId === undefined ? {} : { defaultPetId: renameId(preferences.defaultPetId) }),
+      ...(Array.isArray(preferences.pinnedPets) ? { pinnedPets: preferences.pinnedPets.map(renameId) } : {}),
+      ...(Array.isArray(preferences.petPoolOrder) ? { petPoolOrder: preferences.petPoolOrder.map(renameId) } : {}),
+      ...(preferences.pinnedPetPositions === undefined ? {} : { pinnedPetPositions: renameKeys(preferences.pinnedPetPositions) }),
+    };
+  }
+
+  if (isRecord(record.activity)) {
+    migrated.activity = { ...record.activity, perPetActivityCounts: renameKeys(record.activity.perPetActivityCounts) };
+  }
+
+  if (isRecord(record.companions) && Array.isArray(record.companions.companions)) {
+    const hasLegacyCompanion = record.companions.companions.some((companion) => isRecord(companion) && companion.petId === legacyBuiltInPetId);
+    const companions = record.companions.companions
+      .filter((companion) => !(hasLegacyCompanion && isRecord(companion) && companion.petId === builtInPet.id))
+      .map((companion) => isRecord(companion) ? { ...companion, petId: renameId(companion.petId) } : companion);
+    migrated.companions = { ...record.companions, companions };
+  }
+  return migrated;
+}
+
 function normalizeState(value: unknown, respectBroken = installedAvailabilityChecked): OpenPetsStateV1 {
-  const record = isRecord(value) ? value : {};
+  const record = migrateLegacyBuiltInPet(isRecord(value) ? value : {});
   if (record.version !== undefined && record.version !== 1 && record.version !== 5) throw new Error("Unsupported OpenPets state version.");
   if (record.version === 5 && !isRecord(record.companions)) throw new Error("V5 companion state is missing.");
   const defaultPetRecord = isRecord(record.defaultPet) ? record.defaultPet : {};
@@ -935,7 +950,6 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
   const pinned = companions.companions.filter((item) => item.id !== primary.id && item.visible);
   return {
     version: 5,
-    ...(record.starterPetInitialization === "pending" || record.starterPetInitialization === "complete" ? { starterPetInitialization: record.starterPetInitialization } : {}),
     companions,
     preferences: {
       ...preferences,

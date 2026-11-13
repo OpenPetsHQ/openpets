@@ -1,6 +1,5 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type WebContents } from "electron";
 import { getAppStateSnapshot, getEnabledPetActivityIds, setEnabledPetActivityIds } from "./app-state.js";
-import { builtInPet } from "./built-in-pet.js";
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
 import { info, warn } from "./logger.js";
 import { enumeratePetActivityAnimations, getPetActivityDurationMs, resolvePetActivityAnimation, type PetActivity, type PetActivityIdentity } from "@open-pets/pet-format/activities";
@@ -464,7 +463,6 @@ async function readActivities(petId: string): Promise<{ readonly activities: rea
   const pet = installed.find((candidate) => candidate.id === petId);
   if (!pet || pet.broken) throw new Error("This pet is unavailable.");
   const source = pet.source?.kind === "team" ? "team" : "personal";
-  if (pet.id === builtInPet.id) return { activities: [], source, metadata: null, format: "classic" };
   assertSafePetId(petId);
   const petPackage = await readInstalledPetPackage(petId, source);
   const { metadata } = petPackage;

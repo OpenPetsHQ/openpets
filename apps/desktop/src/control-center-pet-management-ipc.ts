@@ -1,5 +1,4 @@
 import type { getAppStateSnapshot } from "./app-state.js";
-import { codexV2SpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import type { InstalledPetPresentation } from "./installed-pet-layout.js";
 
 export type ControlCenterPetManagementIpcChannel =
@@ -346,7 +345,6 @@ async function getPetsStateSnapshot(
 }> {
   const state = getAppStateSnapshot();
   const installed = await Promise.all(state.pets.installed.map(async (pet) => {
-    if (pet.builtIn) return { ...pet, format: "classic" as const, previewFormat: "atlas" as const, spriteLayout: codexV2SpriteLayout, capabilities: { outfits: true, activities: false, gaze: true } };
     try {
       return {
         ...pet,

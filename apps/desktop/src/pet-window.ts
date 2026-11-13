@@ -6,7 +6,6 @@ import { pathToFileURL } from "node:url";
 
 import { getAppStateSnapshot, getPetThrowPhysics, type HudScaleValue, type PetScaleValue } from "./app-state.js";
 import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition, isCrossDisplayRoamingEnabled, type Point } from "./display.js";
-import { builtInPet } from "./built-in-pet.js";
 import { t } from "./i18n/index.js";
 import { debug, error as logError, info, warn } from "./logger.js";
 import { defaultPetSprite, type PetMotionState, type UniversalSpriteState } from "@open-pets/pet-format/animation";
@@ -19,7 +18,7 @@ import { bindPetCarrierSurface, getCarrierChatPanelHeight, getCarrierPanelState 
 import { isExpandedCarrierState } from "./pet-carrier-surface.js";
 
 import type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
-import { bubbleHasMediaPreview, createBubbleMarkup, createBuiltInPetRender, createDefaultPetRenderContent, createInstalledPetRender, createPersistentPetRenderContent } from "./pet-window-render.js";
+import { bubbleHasMediaPreview, createBubbleMarkup, createDefaultPetRenderContent, createInstalledPetRender, createPersistentPetRenderContent } from "./pet-window-render.js";
 import { registerPetGazeWindow, resetPetGazeWindow, setPetGazeDragging, setPetGazeMotionState, setPetGazePluginOverride, setPetGazeReactionState, setPetGazeRendererReady, setPetGazeScale, suspendPetGazeForMovement, updatePetGazeConfiguration } from "./pet-window-gaze.js";
 import { installPetContextMenu } from "./pet-window-context-menu.js";
 import { installPetWindowInteraction } from "./pet-window-interaction.js";
@@ -905,23 +904,21 @@ export async function loadExplicitPetContent(window: BrowserWindow, petId: strin
     }
     debug("pet.window", "explicit content render begin", { windowId: window.id, sequence, petId, displayName: pet.displayName, hasDisplay: Boolean(display), reaction: display?.reaction, hasMessage: Boolean(display?.message), badge });
     const scale = scaleOverride ?? state.preferences.petScale as PetScaleValue;
-    const render = pet.id === builtInPet.id
-      ? createBuiltInPetRender(false, display, badge, scale, `explicit:${pet.id}`, pet.id, dismissToken, pluginBubbles, "agent", shouldUseWaylandNativePetDrag() ? "drag" : "no-drag")
-      : await createInstalledPetRender(
-        pet.id,
-        pet.displayName,
-        false,
-        display,
-        scale,
-        badge,
-        `explicit:${pet.id}`,
-        dismissToken,
-        pluginBubbles,
-        pet.source?.kind === "team" ? "team" : "personal",
-        "agent",
-        undefined,
-        shouldUseWaylandNativePetDrag() ? "drag" : "no-drag",
-      );
+    const render = await createInstalledPetRender(
+      pet.id,
+      pet.displayName,
+      false,
+      display,
+      scale,
+      badge,
+      `explicit:${pet.id}`,
+      dismissToken,
+      pluginBubbles,
+      pet.source?.kind === "team" ? "team" : "personal",
+      "agent",
+      undefined,
+      shouldUseWaylandNativePetDrag() ? "drag" : "no-drag",
+    );
     const hasPinned = Boolean(pluginBubbles?.pinned);
     const bubbleHtml = createBubbleMarkup(display, false, badge, dismissToken, pluginBubbles);
     const hasBubble = Boolean(bubbleHtml.trim());

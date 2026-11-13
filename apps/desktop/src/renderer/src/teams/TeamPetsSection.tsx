@@ -1,4 +1,4 @@
-import defaultThumbUrl from "../../../../assets/default-pet-thumbnail.png";
+import defaultThumbUrl from "../../../../assets/built-in-pet/thumbnail.webp";
 import { SpriteFrame, installedPetSpritesheetUrl } from "../components/PetSprite.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { PetIcon } from "./teams-icons.js";

@@ -80,12 +80,6 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
 
   const chat = await import("../src/default-pet-chat.js");
   const render = await import("../src/pet-window-render.js");
-  const builtIn = await import("../src/built-in-pet.js");
-  const companion = await render.createPersistentPetRenderContent(builtIn.builtInPet.id, false, null, null);
-  assert.equal(companion.renderedPetId, builtIn.builtInPet.id);
-  assert.match(companion.html, /data-pet-role="default"/);
-  assert.equal(companion.displayName, "Secondary");
-  assert.notEqual(companion.renderedPetId, preferences.defaultPetId);
   await assert.rejects(
     render.createPersistentPetRenderContent("missing-companion", false, null, null),
     /Cannot render persistent pet/,

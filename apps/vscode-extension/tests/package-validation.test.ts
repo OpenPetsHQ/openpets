@@ -34,7 +34,7 @@ test("staged validation worker validates whole packages and terminates on every 
     await mkdir(join(root, "outfits"), { recursive: true });
     await mkdir(join(root, "activities"));
     await cp(
-      resolve("../desktop/assets/default-pet-spritesheet.webp"),
+      resolve("media/hoodie-cat/default-pet-spritesheet.webp"),
       join(root, "spritesheet.webp"),
     );
     await cp(join(root, "spritesheet.webp"), join(root, "outfits", "hat.webp"));

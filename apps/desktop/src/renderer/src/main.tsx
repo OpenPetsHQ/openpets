@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { I18nProvider, useI18n, type I18nSnapshot } from "./i18n";
 import "./styles.css";
 import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
-import defaultThumbUrl from "../../../assets/default-pet-thumbnail.png";
+import defaultThumbUrl from "../../../assets/built-in-pet/thumbnail.webp";
 import { TeamsView } from "./teams/TeamsView.js";
 import {
   ProvidersSection,
@@ -3514,7 +3514,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
     const rows: PetEntry[] = (state?.pets.installed ?? []).map((p) => {
       const catalogPet = catalogMap.get(p.id);
-      const localSpritesheet = p.id && !catalogPet && !p.builtIn ? installedPetSpritesheetUrl(p.id) : undefined;
+      const localSpritesheet = p.id && !catalogPet ? installedPetSpritesheetUrl(p.id) : undefined;
       const spritesheet = safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
       const preview = safePetImage(catalogPet?.preview) || safePetImage(catalogPet?.thumbnail) || safePetImage(p.source && "preview" in p.source ? (p.source as { preview?: string }).preview : undefined) || safePetImage(localSpritesheet) || defaultThumbUrl;
       const spriteLayout = catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout;

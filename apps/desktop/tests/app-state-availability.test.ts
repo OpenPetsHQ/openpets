@@ -107,7 +107,7 @@ await withProfile(async (directory, sourcePath) => {
   rmSync(petDir, { recursive: true });
   state.refreshInstalledPetAvailability();
   assert.equal(state.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "dog")?.broken, true);
-  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "builtin");
+  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "hoodie-cat-motion");
 });
 
 await withProfile((_directory, sourcePath) => {

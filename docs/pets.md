@@ -98,9 +98,14 @@ does not automatically rewrite or sanitize unsupported SVG into this profile.
 
 There are three sources a pet can come from at runtime:
 
-1. **Built-in pet** (`built-in-pet.ts`) - the bundled V2 Hoodie Cat spritesheet
-   that always works as a fallback, even offline with nothing installed. It uses
-   the exact 8×11 atlas, animated row 0 idle loop, and V2 cursor-glance cells.
+1. **Built-in pet** (`built-in-pet.ts`) - the Motion Hoodie Cat (`hoodie-cat-motion`)
+   bundled in `apps/desktop/assets/built-in-pet/`. `built-in-pet-installation.ts`
+   installs it into `userData/pets/` at startup whenever it is missing or differs
+   from the bundle, so it renders through the normal installed Motion path. It is
+   protected (never removed) and is the fallback when any other pet is
+   unavailable, even offline. It includes fetch artwork, the Amber Raincoat
+   outfit and three activities. The Classic Hoodie Cat is no longer bundled; it
+   stays installable from the catalog as `hoodie-cat`.
 2. **Catalog pets** - downloaded from the public catalog and extracted into
    `userData/pets/{id}/`.
 3. **Codex pets** - locally-developed pets imported from `~/.codex/pets/`
@@ -554,7 +559,7 @@ entries, only stored/deflate compression, valid Unix modes, required files
 (`pet.json` + its selected `spritesheet.webp` or `spritesheet.svg`, plus
 `outfits/{id}.webp|svg` atlases only when the manifest declares a wardrobe — see [Wardrobe](/wardrobe)), and atomic extraction with private
 permissions. The pet `id` must match `^[a-z0-9][a-z0-9_-]{0,63}$` and cannot be
-`builtin`.
+`builtin` (the v4 built-in id, still reserved) or the built-in `hoodie-cat-motion`.
 
 ## Codex pets (local authoring)
 
@@ -566,10 +571,6 @@ scripts produce is in [Catalogs](/catalog), with release checks in
 [Testing and validation](/testing-and-validation).
 
 ### Codex sprite versions
-
-The bundled default Hoodie Cat uses the same V2 atlas contract as imported
-Codex V2 pets. Its public `builtin` identity and `Hoodie Cat` display name stay
-unchanged; only the desktop asset and runtime layout have been upgraded.
 
 OpenPets preserves the original Codex V1 package shape: an unmarked
 atlas with the nine standard `192×208` animation rows. It also imports V2 only
