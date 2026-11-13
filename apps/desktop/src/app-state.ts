@@ -900,6 +900,9 @@ function migrateLegacyBuiltInPet(record: Record<string, unknown>): Record<string
       ...(Array.isArray(preferences.pinnedPets) ? { pinnedPets: preferences.pinnedPets.map(renameId) } : {}),
       ...(Array.isArray(preferences.petPoolOrder) ? { petPoolOrder: preferences.petPoolOrder.map(renameId) } : {}),
       ...(preferences.pinnedPetPositions === undefined ? {} : { pinnedPetPositions: renameKeys(preferences.pinnedPetPositions) }),
+      ...(preferences.petHorizontalFlip === undefined ? {} : { petHorizontalFlip: renameKeys(preferences.petHorizontalFlip) }),
+      // Classic outfit choices do not exist on the Motion built-in.
+      ...(isRecord(preferences.petWardrobePreferences) ? { petWardrobePreferences: withoutKey(preferences.petWardrobePreferences, legacyBuiltInPetId) } : {}),
     };
   }
 
@@ -915,6 +918,10 @@ function migrateLegacyBuiltInPet(record: Record<string, unknown>): Record<string
     migrated.companions = { ...record.companions, companions };
   }
   return migrated;
+}
+
+function withoutKey(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
 }
 
 function normalizeState(value: unknown, respectBroken = installedAvailabilityChecked): OpenPetsStateV1 {
@@ -1008,7 +1015,8 @@ function normalizePerPetActivityCounts(value: unknown): Record<string, number> {
   const record = isRecord(value) ? value : {};
   const counts: Record<string, number> = {};
   for (const [petId, rawCount] of Object.entries(record)) {
-    if (petId !== builtInPet.id) {
+    // The v4 id is accepted here so validation passes before the migration renames it.
+    if (petId !== builtInPet.id && petId !== legacyBuiltInPetId) {
       try {
         assertSafePetId(petId);
       } catch {

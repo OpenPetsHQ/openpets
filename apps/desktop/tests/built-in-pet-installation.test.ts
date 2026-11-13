@@ -89,7 +89,8 @@ await profile(async (root) => {
   const sourcePath = join(root, "openpets-state.json");
   const source = JSON.stringify({
     version: 1,
-    preferences: { defaultPetId: "builtin", personality: { petName: "Tony" } },
+    preferences: { defaultPetId: "builtin", personality: { petName: "Tony" }, petWardrobePreferences: { builtin: { outfit: "weekend" } } },
+    activity: { perPetActivityCounts: { builtin: 23 } },
     pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
   });
   writeFileSync(sourcePath, source);
@@ -98,5 +99,7 @@ await profile(async (root) => {
   assert.equal(snapshot.preferences.defaultPetId, builtInPet.id);
   assert.deepEqual(snapshot.pets.installed.map((pet) => pet.id), [builtInPet.id]);
   assert.equal(state.ensureCompanion(builtInPet.id).displayName, "Tony");
+  assert.deepEqual(snapshot.activity.perPetActivityCounts, { [builtInPet.id]: 23 });
+  assert.equal(snapshot.preferences.petWardrobePreferences?.builtin, undefined);
   assert.equal(readFileSync(sourcePath, "utf8"), source);
 });
