@@ -396,11 +396,11 @@ export function createPetBodyMarkup(
 }
 
 export function getReactionSpriteState(reaction: OpenPetsReaction | undefined): UniversalSpriteState {
-  return resolveReactionSpriteState(reaction, getAppStateSnapshot().preferences.reactionAnimationOverrides);
+  return resolveReactionSpriteState(reaction, undefined);
 }
 
 function getEffectiveReactionSpriteState(displayReaction: OpenPetsReaction | undefined, badge: PetStatusBadgeReaction | null): UniversalSpriteState {
-  return resolveEffectiveSpriteState(displayReaction, badge ?? undefined, getAppStateSnapshot().preferences.reactionAnimationOverrides);
+  return resolveEffectiveSpriteState(displayReaction, badge ?? undefined);
 }
 
 const namedHostIconGlyphs: Record<string, string> = {

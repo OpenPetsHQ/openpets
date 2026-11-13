@@ -7,7 +7,6 @@
 
 import { type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/index.js";
-import { validateReactionAnimationOverrides } from "@open-pets/pet-format/animation";
 import { validatePetAssistantPersonalityPatch, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
 import { validateVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 
@@ -22,7 +21,6 @@ export type PreferencePatch = {
   bubbleTheme?: BubbleTheme;
   waitingAnimationDurationMs?: WaitingAnimationDurationMs;
   idleCursorGazeEnabled?: boolean;
-  reactionAnimationOverrides?: ReturnType<typeof validateReactionAnimationOverrides>;
   petPoolEnabled?: boolean;
   petConfinementEnabled?: boolean;
   petCrossDisplayEnabled?: boolean;
@@ -141,10 +139,6 @@ export function validatePreferencePatch(value: unknown): PreferencePatch {
     const durationMs = normalizeWaitingAnimationDurationMs(value.waitingAnimationDurationMs);
     if (durationMs !== value.waitingAnimationDurationMs) throw new Error("Invalid waiting animation duration value.");
     patch.waitingAnimationDurationMs = durationMs;
-  }
-
-  if ("reactionAnimationOverrides" in value) {
-    patch.reactionAnimationOverrides = validateReactionAnimationOverrides(value.reactionAnimationOverrides);
   }
 
   if ("personality" in value) {

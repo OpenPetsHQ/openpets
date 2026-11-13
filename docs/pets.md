@@ -208,18 +208,23 @@ the last approved Team state, while personal catalog and Codex pets remain
 isolated and are never overwritten or removed on ID collision. Removing the Team
 default falls back to the built-in pet.
 
-## Default, user-pinned, agent, and LAN pets
+## Companions, agent, and LAN pets
 
-Four distinct window roles, each with its own lifecycle:
+- **Companions** (`companion-carriers.ts`, `companion-carrier.ts`) - every
+  installed pet has exactly one persistent companion: a user-owned identity with
+  its own name, visibility, position, roaming choice and personality. Users
+  manage them in Control Center → **Pets** (the Companions list and each pet's
+  detail view): **Make primary pet**, **Show on desktop** / **Hide from
+  desktop**, and Rename. One companion is the **primary** pet; it is the default
+  target for plugins and the pet you chat with. Primary is a routing choice, not
+  a different kind of window: all visible companions share one carrier
+  lifecycle, remember their positions and are clamped back onto a connected
+  display. A companion's name is also the name it uses in chat. Hiding a
+  companion never deletes its conversation, uninstalls it or resets plugin data.
+  The primary companion's carrier hosts the expandable in-pet attached Pet
+  Assistant chat panel (`default-pet-chat.ts`).
 
-- **Default pet** (`default-pet-controller.ts`) - the always-on companion shown
-  when enabled. Persistent. Remembers its position per connected monitor and
-  clamps it back into the visible work area after display changes. Shows
-  transient reactions and status badges, and hosts the expandable in-pet attached
-  Pet Assistant chat panel (`default-pet-chat.ts`).
-  Not lease-bound.
-
-The default carrier's compact composer and expanded chat are main-process-owned
+The primary carrier's compact composer and expanded chat are main-process-owned
 states. In expanded chat, the panel anchors 10px directly above the pet sprite and
 grows upward as content changes while the pet remains stationary at the bottom.
 Unpinned floating bubbles are suppressed during full chat, while assistant activity
@@ -238,24 +243,7 @@ precise Linux hit-mask shapes.
   Session lifetime is tracked via PID liveness: when a client process
   terminates, the lease is released within ~5 s and the pet window closes.
   See the lease model in [IPC and remote control](/ipc).
-- **User-pinned pets** (`pinned-pet-controller.ts`) - installed pets the user pins
-  with **Add to desktop** on their installed card or detail view in Control Center →
-  **Pets** (also managed in Settings → General). They are user-owned windows, independent
-  of agent sessions, plugins, and leases, and return when the app launches again.
-  Each pin remembers its own position and is clamped back onto a connected display.
-  Use **Remove from desktop**, or right-click the pinned pet and choose **Close pet**,
-  to remove only that pin. Quitting the app preserves pins for the next launch.
-  Uninstalling a pinned pet closes its window
-  but retains the pin, so reinstalling it brings the window back. Pins are limited
-  to eight extra, different pets and cannot target a broken, built-in, or current
-  default pet. The default companion is separate: adding a pin does not select a
-  new default, and the same pet ID cannot be pinned twice. Pinned pets can play their
-  installed native Idle Activities under the usual idle, outfit, and opt-in rules.
-  The implicit pet-pool
-  assignment skips pinned pets to avoid opening a second window for the same pet. See
-  [Pinned pets in the desktop app](/desktop#pinned-pets) for settings and pool behavior.
-
-All four roles are created by the `pet-window.ts` lifecycle facade as transparent, frameless,
+All roles are created by the `pet-window.ts` lifecycle facade as transparent, frameless,
 always-on-top windows. `pet-window-interaction.ts` owns the per-window mouse
 passthrough, drag, renderer lifecycle, recovery/watchdog, and IPC bridge driven
 through `pet-preload.cjs`.
@@ -287,6 +275,14 @@ click-through and impossible to grab. A cursor-probe watchdog in
 (`screen.getCursorScreenPoint()`), which keeps working even when forwarding is
 dead. The platform predicates live in `mouse-forwarding.ts`.
 
+Right-clicking a companion opens the consumer menu: global plugin actions
+(each presents through the plugin's assigned or primary pet), **Play fetch...**
+when the pet's current outfit supports it, a per-pet **Wander around** toggle,
+Outfit, Size and Flip, **Plugins...**, **Open Control Center** and **Hide
+{name}**. Clicking a pet plays its `greet` action (at most once every four
+seconds) when its artwork provides one. Temporary agent windows keep a minimal
+menu.
+
 Right-clicking any pet offers a **Size** submenu with the same global scale
 choices as Settings. The current size is checked; selecting another size saves
 the global pet and HUD scale preferences and refreshes the default and agent pet
@@ -304,15 +300,19 @@ upside-down flip.
 
 ## Reactions → animations → speech
 
-A **reaction** is a categorical pet state (thinking, editing, testing, waiting
-for permission, success, error, idle, …). The rendering pipeline turns a
-reaction into something visible:
+V5 companions are driven by **states** (`idle`, `listening`, `processing`,
+`speaking`, `resting`, `focusing`) and finite **actions** (`greet`,
+`acknowledge`, `celebrate`, plus package tricks), resolved against the bindings
+each pet package declares (`packages/pet-format/src/companion.ts`). Bindings are
+creator-owned: there is no user-facing reaction-mapping screen, and v5 ignores
+any reaction overrides saved by older versions.
 
-1. `@open-pets/pet-format/animation` resolves a reaction to a **sprite animation
-   state** (`resolveReactionSpriteState`). This mapping is **user-configurable** - users can override which animation a reaction plays, and overrides persist in
-   app state. The selectable animation states include idle, review, running,
-   waiting, waving, jumping, and failed; `waving` covers attention/notification
-   style reactions.
+The older categorical **reactions** (thinking, editing, testing, waiting, …)
+still drive coding-agent and LAN windows until those integrations migrate:
+
+1. `@open-pets/pet-format/animation` resolves a reaction to a Classic **sprite
+   animation state** (`resolveReactionSpriteState`) using the fixed default
+   mapping.
 2. `reaction-messages.ts` picks a **speech message** from the pool for that
    reaction; `i18n/reactions/` provides the localized pools so speech matches the
    active locale (see [Internationalization](/i18n)).
@@ -320,28 +320,9 @@ reaction into something visible:
    shows speech bubbles, alert indicators, pinned HUDs, and status badges as
    requested. The sprite is sized by the pet scale preference; the pinned
    plugin HUD is sized by the separate HUD scale preference (`hudScale`, in
-   Settings → General next to pet scale), so HUD readability is independent of
-   pet size. The transient display (bubble) expires after a few seconds while
-   a busy status badge (`thinking`/`working`/`editing`/`running`/`testing`/
-   `waiting`) survives much longer; when the display reaction is gone, a badge
-   that resolves to a looping animation (`resolveEffectiveSpriteState`) keeps
-   the pet visibly animated, while a badge that resolves to a finite one-shot
-   (`waving`/`success`/`error`/`celebrating`) falls back to idle so terminal
-   reactions stay bounded.
-
-The waiting animation cycle is a global preference in Control Center → Settings
-→ Reactions. **Normal** keeps the default `1010` ms cycle and **Relaxed** uses
-`2200` ms. The renderer derives a fresh sprite-state table for the selected
-duration instead of mutating `defaultPetSprite.states`, so all other reaction
-mappings and animation durations stay unchanged. The setting applies to both
-built-in and installed pets; plugin-provided sprite overrides continue to use
-their own FPS and loop settings. Changing the preference refreshes open default
-and agent pet windows, and the duration is part of their render identity so
-already-open windows reload their CSS immediately. The Settings preview uses the
-same configured duration.
-
-This separation - mapping vs message vs render - is deliberate: agents and
-plugins speak in *reactions*, and the host owns *how* those look and sound.
+   Settings → General next to pet scale). A busy status badge that resolves to
+   a looping animation (`resolveEffectiveSpriteState`) keeps the pet animated
+   after the bubble expires, while a finite one-shot falls back to idle.
 
 ## Motion
 

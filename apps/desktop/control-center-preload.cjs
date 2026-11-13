@@ -46,7 +46,6 @@ const api = {
   getLanStatus: () => ipcRenderer.invoke("openpets:get-lan-status"),
   getI18n: () => ipcRenderer.invoke("openpets:get-i18n"),
   updatePreferences: (patch) => ipcRenderer.invoke("openpets:update-preferences", patch),
-  getReactionAnimationSettings: () => ipcRenderer.invoke("openpets:get-reaction-animation-settings"),
   getLaunchAtLogin: () => ipcRenderer.invoke("openpets:get-launch-at-login"),
   setLaunchAtLogin: (enabled) => ipcRenderer.invoke("openpets:set-launch-at-login", enabled),
   showTestSpeechBubble: () => ipcRenderer.invoke("openpets:show-test-speech-bubble"),

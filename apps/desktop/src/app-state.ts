@@ -26,7 +26,6 @@ import { normalizePetWardrobePreference, normalizePetWardrobePreferences, type P
 import { normalizePetActivityPreferences } from "./pet-activity-policy.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { publishPluginAgentActivity } from "./plugin-events-source.js";
-import { normalizeReactionAnimationOverrides, type ReactionAnimationOverrides } from "@open-pets/pet-format/animation";
 import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
 import { isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
@@ -82,7 +81,6 @@ export interface OpenPetsStateV1 {
     readonly waitingAnimationDurationMs: WaitingAnimationDurationMs;
     /** Whether idle V2 pets follow the global cursor. Defaults to true. */
     readonly idleCursorGazeEnabled: boolean;
-    readonly reactionAnimationOverrides?: ReactionAnimationOverrides;
     readonly onboardingCompleted: boolean;
     readonly claudeCommandPath?: string;
     readonly nodeCommandPath?: string;
@@ -1028,7 +1026,6 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
     bubbleTheme: normalizeBubbleTheme(value.bubbleTheme),
     waitingAnimationDurationMs: normalizeWaitingAnimationDurationMs(value.waitingAnimationDurationMs),
     idleCursorGazeEnabled: normalizeIdleCursorGazeEnabled(value.idleCursorGazeEnabled, defaultState.preferences.idleCursorGazeEnabled),
-    reactionAnimationOverrides: normalizeReactionAnimationOverrides(value.reactionAnimationOverrides),
     onboardingCompleted: normalizeOnboardingCompleted(value),
     claudeCommandPath: normalizeCommandPath(value.claudeCommandPath),
     nodeCommandPath: normalizeCommandPath(value.nodeCommandPath, true),
@@ -1170,7 +1167,6 @@ function createDefaultState(): OpenPetsStateV1 {
       bubbleTheme: defaultBubbleTheme,
       waitingAnimationDurationMs: defaultWaitingAnimationDurationMs,
       idleCursorGazeEnabled: defaultIdleCursorGazeEnabled,
-      reactionAnimationOverrides: undefined,
       onboardingCompleted: false,
       claudeCommandPath: undefined,
       nodeCommandPath: undefined,

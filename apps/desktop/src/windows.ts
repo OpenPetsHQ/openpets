@@ -42,7 +42,7 @@ import {
   type PluginServiceResult,
 } from "./plugin-service.js";
 import { builtInPet, builtInPetOutfitFileName } from "./built-in-pet.js";
-import { defaultPetSprite, getConfiguredSpriteStates, reactionAnimationMetadata, selectableAnimationMetadata, waitingAnimationDurationOptions } from "@open-pets/pet-format/animation";
+import { defaultPetSprite } from "@open-pets/pet-format/animation";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { registerSessionMediaProtocol } from "./session-media-cache.js";
 import { registerPluginAssetProtocol } from "./plugin-asset-protocol.js";
@@ -138,7 +138,7 @@ function syncDockVisibilityForInternalUi(): void {
 }
 
 function getSettingsStateSnapshot(): {
-  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "reactionAnimationOverrides" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
+  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
   petScaleOptions: typeof petScaleOptions;
   hudScaleOptions: typeof hudScaleOptions;
   bubbleScaleOptions: typeof bubbleScaleOptions;
@@ -161,7 +161,6 @@ function getSettingsStateSnapshot(): {
       bubbleTheme: state.preferences.bubbleTheme,
       waitingAnimationDurationMs: state.preferences.waitingAnimationDurationMs,
       idleCursorGazeEnabled: state.preferences.idleCursorGazeEnabled,
-      reactionAnimationOverrides: state.preferences.reactionAnimationOverrides,
       petPoolOrder: state.preferences.petPoolOrder,
       petPoolEnabled: state.preferences.petPoolEnabled,
       petConfinementEnabled: state.preferences.petConfinementEnabled,
@@ -284,6 +283,10 @@ export function installInternalUiHandlers(): void {
     afterMutation: () => {
       reconcileCompanionRuntime();
       broadcastDashboardRefresh();
+      // The tray names the primary pet; renames and primary changes must show there.
+      void import("./tray.js")
+        .then(({ refreshTrayMenu }) => refreshTrayMenu())
+        .catch((error: unknown) => warn("ui", "tray refresh after companion change failed", { error: error instanceof Error ? error.message : String(error) }));
     },
   });
 
@@ -422,11 +425,6 @@ export function installInternalUiHandlers(): void {
     return getManagerCheckInService().setDevicePaused(paused);
   });
 
-  ipcMain.handle("openpets:get-reaction-animation-settings", async (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    return getReactionAnimationSettingsSnapshot();
-  });
-
   installControlCenterPluginIpcHandlers({
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
@@ -496,7 +494,6 @@ export function installInternalUiHandlers(): void {
     const previousBubbleTheme = getAppStateSnapshot().preferences.bubbleTheme;
     const previousWaitingAnimationDurationMs = getAppStateSnapshot().preferences.waitingAnimationDurationMs;
     const previousIdleCursorGazeEnabled = getAppStateSnapshot().preferences.idleCursorGazeEnabled;
-    const previousOverrides = JSON.stringify(getAppStateSnapshot().preferences.reactionAnimationOverrides ?? {});
     const previousLocale = getActiveLocale();
     const previousPoolEnabled = getAppStateSnapshot().preferences.petPoolEnabled;
     const previousPersonalityPetName = getAppStateSnapshot().preferences.personality.petName;
@@ -520,7 +517,6 @@ export function installInternalUiHandlers(): void {
     }
     const state = updatePreferences(effectivePatch);
     if (validatedPatch.personality) debug("ui", "Pet Assistant personality preferences updated", { fields: Object.keys(validatedPatch.personality) });
-    const nextOverrides = JSON.stringify(state.preferences.reactionAnimationOverrides ?? {});
     const petButtonPrefsChanged = validatedPatch.showChatButton !== undefined
       || validatedPatch.showTalkButton !== undefined
       || validatedPatch.petButtonsPosition !== undefined
@@ -530,7 +526,7 @@ export function installInternalUiHandlers(): void {
       refreshDefaultPetContent();
       broadcastDashboardRefresh();
     }
-    if (state.preferences.petScale !== previousScale || state.preferences.hudScale !== previousHudScale || state.preferences.waitingAnimationDurationMs !== previousWaitingAnimationDurationMs || nextOverrides !== previousOverrides || petButtonPrefsChanged) {
+    if (state.preferences.petScale !== previousScale || state.preferences.hudScale !== previousHudScale || state.preferences.waitingAnimationDurationMs !== previousWaitingAnimationDurationMs || petButtonPrefsChanged) {
       refreshDefaultPetContent();
       refreshAgentPetContent();
       refreshPinnedPetContent();
@@ -948,43 +944,9 @@ function getInternalUiWindowKindForWebContents(webContentsId: number): InternalU
   return null;
 }
 
-async function getReactionAnimationSettingsSnapshot(): Promise<unknown> {
-  const state = getAppStateSnapshot();
-  const preview = await getDefaultPetPreviewSpriteInfo();
-  return {
-    reactions: reactionAnimationMetadata.map((reaction) => ({
-      ...reaction,
-      label: t(`settings.reaction.${reaction.id}.label`),
-      description: t(`settings.reaction.${reaction.id}.description`),
-    })),
-    animations: selectableAnimationMetadata.map((animation) => ({
-      ...animation,
-      label: t(`settings.animation.${animation.id}.label`),
-      description: t(`settings.animation.${animation.id}.description`),
-    })),
-    sprite: { ...defaultPetSprite, ...(preview.previewFormat === "atlas" ? preview.spriteLayout : {}), states: getConfiguredSpriteStates(state.preferences.waitingAnimationDurationMs) },
-    ...previewPresentation(preview),
-    waitingAnimationDurationMs: state.preferences.waitingAnimationDurationMs,
-    waitingAnimationDurationOptions: waitingAnimationDurationOptions.map((option) => ({
-      value: option.value,
-      label: option.value === 1010
-        ? t("settings.waitingAnimationDuration.normal")
-        : t("settings.waitingAnimationDuration.relaxed"),
-    })),
-    overrides: state.preferences.reactionAnimationOverrides ?? {},
-    previewSpriteUrl: `openpets-pet-preview://spritesheet/default?v=${encodeURIComponent(preview.version)}`,
-  };
-}
-
 type PetPreviewInfo =
   | { readonly previewFormat: "atlas"; readonly path: string; readonly spriteLayout: CodexPetSpriteLayout; readonly version: string }
   | { readonly previewFormat: "image"; readonly petId: string; readonly source: "personal" | "team"; readonly outfitId: string; readonly outfitSource: "committed" | "requested"; readonly previewWidth: number; readonly previewHeight: number; readonly version: string };
-
-function previewPresentation(preview: PetPreviewInfo): { readonly format: "classic" | "motion"; readonly previewFormat: "atlas" | "image"; readonly spriteLayout?: CodexPetSpriteLayout; readonly previewWidth?: number; readonly previewHeight?: number; readonly previewOutfitId?: string; readonly previewOutfitSource?: "committed" | "requested" } {
-  return preview.previewFormat === "image"
-    ? { format: "motion", previewFormat: "image", previewWidth: preview.previewWidth, previewHeight: preview.previewHeight, previewOutfitId: preview.outfitId, previewOutfitSource: preview.outfitSource }
-    : { format: "classic", previewFormat: "atlas", spriteLayout: preview.spriteLayout };
-}
 
 function getBuiltInPetPreviewSpriteInfo(): Extract<PetPreviewInfo, { previewFormat: "atlas" }> {
   return {

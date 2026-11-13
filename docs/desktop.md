@@ -761,8 +761,8 @@ request one via `--pet <id>`. Slot 1 is the primary/default pet; slot 2 onwards
 are assigned to additional sessions in order. When all pool slots are taken,
 further sessions receive a random eligible pet (installed, non-broken, not the
 built-in default). Slots free up when their session ends. `--pet <id>` bypasses
-the pool entirely. A pet that is [pinned](#pinned-pets) is skipped by pool assignment,
-because it already owns a persistent window. When disabled, all sessions without
+the pool entirely. A pet that is a visible [companion](#desktop-companions) is skipped by pool
+assignment, because it already owns a persistent window. When disabled, all sessions without
 `--pet` share the single default pet (legacy behavior). Pool assignment is pure lease
 logic and works on
 all platforms.
@@ -783,52 +783,27 @@ the backstop; liveness is the prompt path.
 See [Agent integrations](/agent-integrations) for the
 full behavioral description.
 
-#### Pinned pets
+#### Desktop companions
 
-A **pinned pet** is a desktop pet the user owns directly: no agent session, no plugin
-and no lease is involved. In Control Center → **Pets**, use **Add to desktop** on
-an eligible installed pet's card or detail view; repeat with different pets to keep
-several companions on screen. **Remove from desktop** removes only that pet's pin.
-Adding or removing a pin does not change the default pet: **Set as default** is a
-separate choice, and the default companion is not counted as an extra pin.
+Every installed pet has one persistent **companion** (`companion-state.ts`); there
+are no duplicate copies of a catalog pet. In Control Center → **Pets**, the
+Companions list and each pet's detail view offer **Make primary pet**, **Show on
+desktop** / **Hide from desktop**, Rename and per-pet roaming. The primary pet is
+the default target for plugins and chat. Showing several companions keeps several
+pets on screen; there is no separate pin list or pin limit, and the old
+`openpets:set-pet-pinned` channel is gone. Visibility, position and roaming are
+saved per companion through `openpets:update-companion` and restored on launch.
 
-Pin candidates are installed, non-broken pets other than the built-in pet and the
-current default pet. Each pet ID can be pinned only once; this action adds a different
-pet, not another copy of an existing pin. At most eight extra pets can be pinned,
-because every pin is a real OS window. At the cap, adding another pet is disabled
-until a pin is removed; existing pins can still be removed. Settings → General
-exposes the same pins, not a second collection. The ordered `pinnedPets` list is
-saved in app state and restored when the app next launches.
-
-Pin toggles go through their own `openpets:set-pet-pinned` channel
-(`{ petId, pinned }`), the same shape the pool order uses, instead of the
-`pinnedPets` preference patch. The handler applies the change against the **saved**
-list and returns the fresh settings snapshot, so a page holding a stale snapshot -
-for example one that says pet A is still pinned after the user closed A's window -
-can never resurrect that pin.
-
-Every pinned pet remembers its own window position (`pinnedPetPositions`, restored on
-launch, clamped to a connected display before the window is created; the map is pruned
-against `pinnedPets` during preference normalization, so no unpin path can leave a
-stale entry). The last position is written before the window is destroyed, so a move
-inside the debounce window is not lost on quit. `pinned-pet-controller.ts` reconciles
-the preference with the live windows (`syncPinnedPets()`) at startup, on a pin change,
-and after any pet-management action that can change eligibility - install (catalog,
-folder, ZIP), Codex import, removal, and default-pet selection - so uninstalling a
-pinned pet, or promoting it to the default pet, closes its window with the rest of the
-list. Uninstalling keeps the pin, so reinstalling the pet brings its window back.
-Pinned windows also take part in display recovery: the display coordinator calls
-`reclampPinnedPetWindows()` on display add/remove/metrics change, and the pet context
-menu (size, flip) and the appearance settings reload their content like every other
-pet owner. Right-click a pinned pet and choose **Close pet** to remove its pin;
-closing it this way means it will not return on restart. Quitting the app closes
-the windows without removing their pins. Pinned pets also support installed native
-Pet Activities, with the same per-pet opt-ins and idle/appearance eligibility rules.
-Pinning is independent of the
-pool: a pinned pet keeps its window for the whole session and is never released by the
-lease liveness sweep, because it holds no lease. The reverse is also true - the pool
-does not implicitly assign a pinned pet to a session. Explicit agent requests remain
-separate lease-owned carriers.
+`companion-carriers.ts` reconciles the companion snapshot with live carrier
+windows on every change, including install, removal and primary selection.
+Uninstalling a pet removes its companion's carrier; plugin data is untouched.
+Carriers take part in display recovery and in the pet context menu (size, flip,
+outfit) like every other pet owner. Right-click a companion and choose **Hide
+{name}** to hide it; it stays hidden after restart until shown again. Companions
+support installed native Pet Activities with the same per-pet opt-ins and
+idle/appearance rules. The agent pet pool skips any pet that is already a visible
+companion; explicit agent requests borrow the existing companion carrier instead of
+opening a second window for the same pet.
 
 ### Plugin subsystem
 

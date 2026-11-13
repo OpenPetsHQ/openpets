@@ -50,6 +50,27 @@ Development-complete items delivered in this round:
   `unsupported` and nothing plays.
 - The fullscreen policy below distinguishes `unsupported` from `unknown`.
 
+Control Center round (same date):
+
+- The coding-themed Dashboard is removed; **Pets** is the home route.
+- One companion model in the UI: **Make primary pet** and **Show on desktop /
+  Hide from desktop** replace Set Default, Add to desktop and the Settings
+  pinned-pet list (and its IPC). Cards show Motion/Classic badges.
+- A companion's name is its chat name. Secondary pets previously spoke as the
+  generic default name. Personality is edited per companion in Assistant →
+  Personality; the Assistant pages name the primary pet you chat with, and
+  History states whose conversation it shows.
+- Fetch steps a pet near a screen edge into the play area instead of failing,
+  ends a game left idle for 90 seconds, and says on the pet when a game can't
+  start.
+- Old reaction overrides are dropped (see the creator-owned bindings decision);
+  their preference, IPC, strings and pet-format helpers are removed.
+- The never-created legacy default pet window path is deleted.
+
+Still open for development-complete: Classic `greet`/`celebrate` playback
+(Classic wave/jump rows need a finite sprite path), and coding-agent windows
+still using reaction sprites (deferred with the agent migration).
+
 ## Storage and import invariants
 
 - Electron's existing application identity and `userData` location stay stable.
