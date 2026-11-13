@@ -7,7 +7,6 @@ const api = {
   setPrimaryCompanion: (id) => ipcRenderer.invoke("openpets:set-primary-companion", id),
   updateCompanion: (id, patch) => ipcRenderer.invoke("openpets:update-companion", id, patch),
   setPluginPresenter: (pluginId, id) => ipcRenderer.invoke("openpets:set-plugin-presenter", pluginId, id),
-  getDashboardSnapshot: () => ipcRenderer.invoke("openpets:get-dashboard-snapshot"),
   getTeamsSnapshot: () => ipcRenderer.invoke("openpets:teams-snapshot"),
   submitTeamsEnrollment: (displayName) =>
     ipcRenderer.invoke("openpets:teams-enroll", displayName),
@@ -98,7 +97,6 @@ const api = {
   getCodexPets: () => ipcRenderer.invoke("openpets:get-codex-pets"),
   setDefaultPet: (petId) => ipcRenderer.invoke("openpets:set-default-pet", petId),
   setPetPoolOrder: (ids) => ipcRenderer.invoke("openpets:set-pet-pool-order", ids),
-  setPetPinned: (petId, pinned) => ipcRenderer.invoke("openpets:set-pet-pinned", { petId, pinned }),
   getPetWardrobe: (petId) => ipcRenderer.invoke("openpets:get-pet-wardrobe", petId),
   getPetActivities: (petId) => ipcRenderer.invoke("openpets:get-pet-activities", petId),
   setPetActivityEnabled: (petId, activityId, enabled) => ipcRenderer.invoke("openpets:set-pet-activity-enabled", { petId, activityId, enabled }),

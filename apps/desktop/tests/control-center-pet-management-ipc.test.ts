@@ -15,7 +15,6 @@ const channels = [
   "openpets:get-codex-pets",
   "openpets:set-default-pet",
   "openpets:set-pet-pool-order",
-  "openpets:set-pet-pinned",
   "openpets:get-pet-wardrobe",
   "openpets:update-pet-wardrobe",
   "openpets:retry-pet-outfit",
@@ -118,7 +117,6 @@ function createHarness() {
     broadcastDashboardRefresh: () => record("broadcastDashboardRefresh"),
     normalizePetPoolOrder: (ids) => { record("normalizePetPoolOrder", ids); return undefined; },
     setPetPoolOrder: (ids) => record("setPetPoolOrder", ids),
-    setPetPinned: (petId, pinned) => record("setPetPinned", petId, pinned),
     syncPinnedPets: () => record("syncPinnedPets"),
     getPetWardrobeSnapshot: async (petId) => { record("getPetWardrobeSnapshot", petId); return null; },
     updatePetWardrobe: async (petId, patch) => { record("updatePetWardrobe", petId, patch); return null; },
@@ -178,13 +176,11 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   for (const channel of channels) {
     const args = channel === "openpets:set-pet-pool-order"
       ? [[]]
-      : channel === "openpets:set-pet-pinned"
-        ? [{ petId: "pet", pinned: true }]
-        : channel === "openpets:update-pet-wardrobe"
-          ? [{ petId: "pet", patch: { outfit: "auto" } }]
-          : channel.includes("pet") && !channel.includes("pets-state") && !channel.includes("pool")
-            ? ["pet"]
-            : [];
+      : channel === "openpets:update-pet-wardrobe"
+        ? [{ petId: "pet", patch: { outfit: "auto" } }]
+        : channel.includes("pet") && !channel.includes("pets-state") && !channel.includes("pool")
+          ? ["pet"]
+          : [];
     await assert.rejects(async () => getHandler(harness, channel)(event, ...args), /unauthorized/);
   }
   assert.deepEqual(harness.calls, [], "authorization is first for every channel");
@@ -317,24 +313,6 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   assert.deepEqual(await getHandler(harness, "openpets:reset-default-pet-position")(event), harness.state);
   await getHandler(harness, "openpets:open-gallery")(event);
   assert.deepEqual(harness.calls.at(-1), { method: "openExternal", args: ["https://openpets.dev/gallery"] });
-}
-
-{
-  const harness = createHarness();
-  assert.deepEqual(await getHandler(harness, "openpets:set-pet-pinned")(event, { petId: "personal", pinned: true }), harness.settings);
-  assert.deepEqual(harness.calls.find(({ method }) => method === "setPetPinned")?.args, ["personal", true]);
-  assert.deepEqual(harness.calls.slice(-2).map(({ method }) => method), ["syncPinnedPets", "getSettingsStateSnapshot"]);
-  await getHandler(harness, "openpets:set-pet-pinned")(event, { petId: "personal", pinned: false });
-  assert.deepEqual(harness.calls.filter(({ method }) => method === "setPetPinned").at(-1)?.args, ["personal", false]);
-  await assert.rejects(async () => getHandler(harness, "openpets:set-pet-pinned")(event, null), /Invalid pin request/);
-  await assert.rejects(async () => getHandler(harness, "openpets:set-pet-pinned")(event, { petId: 5, pinned: true }), /Invalid pin request/);
-  await assert.rejects(async () => getHandler(harness, "openpets:set-pet-pinned")(event, { petId: "", pinned: true }), /Invalid pin request/);
-  await assert.rejects(async () => getHandler(harness, "openpets:set-pet-pinned")(event, { petId: "personal", pinned: "yes" }), /Invalid pin request/);
-  assert.equal(
-    harness.calls.filter(({ method }) => method === "setPetPinned").length,
-    2,
-    "invalid payloads never reach the state writer",
-  );
 }
 
 console.log("control-center pet management IPC handlers passed.");

@@ -76,14 +76,12 @@ type VoiceAssistantShortcutSnapshot = {
   readonly status: VoiceAssistantShortcutStatus;
   readonly reason?: string;
 };
-type SettingsState = { preferences: { openDefaultPetOnLaunch: boolean; appearanceTheme: AppearanceTheme; locale?: "system" | string; petScale: number; hudScale: number; bubbleScale: number; bubbleDurationScale: number; bubbleTheme: "light" | "dark" | "system"; idleCursorGazeEnabled: boolean; petPoolEnabled: boolean; petPoolOrder?: readonly string[]; pinnedPets?: readonly string[]; petConfinementEnabled: boolean; petCrossDisplayEnabled: boolean; petGravityEnabled: boolean; petBounciness: number; petFloorFriction: number; personality: PetAssistantPersonality; voiceAssistantShortcut?: string; chatShortcut?: string; petToggleShortcut?: string; showChatButton: boolean; showTalkButton: boolean; petButtonsPosition: "left" | "right"; petButtonsSize: "small" | "medium" | "large" }; petScaleOptions: PetScaleOption[]; hudScaleOptions: PetScaleOption[]; bubbleScaleOptions: PetScaleOption[]; bubbleDurationScaleOptions: PetScaleOption[]; petPoolCandidates: ReadonlyArray<PetPoolCandidate>; pinnedPetsLimit: number; voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot; chatShortcutStatus?: VoiceAssistantShortcutSnapshot; petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot };
+type SettingsState = { preferences: { openDefaultPetOnLaunch: boolean; appearanceTheme: AppearanceTheme; locale?: "system" | string; petScale: number; hudScale: number; bubbleScale: number; bubbleDurationScale: number; bubbleTheme: "light" | "dark" | "system"; idleCursorGazeEnabled: boolean; petPoolEnabled: boolean; petPoolOrder?: readonly string[]; petConfinementEnabled: boolean; petCrossDisplayEnabled: boolean; petGravityEnabled: boolean; petBounciness: number; petFloorFriction: number; personality: PetAssistantPersonality; voiceAssistantShortcut?: string; chatShortcut?: string; petToggleShortcut?: string; showChatButton: boolean; showTalkButton: boolean; petButtonsPosition: "left" | "right"; petButtonsSize: "small" | "medium" | "large" }; petScaleOptions: PetScaleOption[]; hudScaleOptions: PetScaleOption[]; bubbleScaleOptions: PetScaleOption[]; bubbleDurationScaleOptions: PetScaleOption[]; petPoolCandidates: ReadonlyArray<PetPoolCandidate>; voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot; chatShortcutStatus?: VoiceAssistantShortcutSnapshot; petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot };
 type PreferencePatch = Omit<Partial<SettingsState["preferences"]>, "personality"> & { personality?: Partial<PetAssistantPersonality> };
 type LaunchAtLoginState = { supported: boolean; enabled: boolean };
 type LanTopologyIssue = { code: "self_reference" | "missing_reverse"; host: string; edge: "left" | "right" | "up" | "down"; neighbor: string };
 type LanStatusSnapshot = { mode: "off" | "server" | "client"; localHost: string; serverUrl: string; port: number; auth: "token" | "none"; authSource: "env" | "stored" | "generated" | "none"; authInsecure: boolean; tokenHint: string | null; topologyHosts: number; topologyLinks: number; topologyIssues: LanTopologyIssue[]; currentHost: string | null; clients: Array<{ host: string; lastSeen: number; position?: { x: number; y: number } }>; updatedAt: number; persistedCurrentHost: string | null; persistedUpdatedAt: number | null };
 type UpdateStatus = { state: "idle" | "checking" | "available" | "current" | "error"; currentVersion: string; latestVersion?: string; releaseUrl?: string; checkedAt?: number; error?: string };
-type DashboardActivity = { messagesSent: number; reactionsSent: number; reactionCounts: Record<string, number>; perPetActivityCounts: Record<string, number>; lastActivityAt?: number };
-type DashboardSnapshot = { defaultPet: { id: string; displayName: string; assetName?: string; petName?: string; previewSpriteUrl: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; spriteLayout?: PetSpriteLayout }; installedPetCount: number; catalog: { source: string; total?: number; page?: number; pageCount?: number; error?: string }; plugins: { installed: number; enabled: number; broken: number }; updateStatus: UpdateStatus; activity: DashboardActivity };
 type PluginFilter = "all" | "local" | "broken";
 type PluginPermission =
   | "pet:speak" | "pet:reaction" | "pet:move" | "timer" | "schedule" | "storage" | "status" | "commands" | "network"
@@ -187,7 +185,6 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
   updateCompanion(id: string, patch: CompanionPatch): Promise<CompanionSnapshot>;
   setPluginPresenter(pluginId: string, id: string | null): Promise<CompanionSnapshot>;
-  getDashboardSnapshot(): Promise<DashboardSnapshot>;
   getTeamsSnapshot(): Promise<TeamsSnapshot>;
   submitTeamsEnrollment(displayName: string): Promise<TeamsSnapshot>;
   syncTeamsNow(): Promise<TeamsSnapshot>;
@@ -214,7 +211,6 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   openUpdateReleasePage(): Promise<void>;
   resetDefaultPetPosition(): Promise<SettingsState>;
   setPetPoolOrder(ids: string[]): Promise<SettingsState>;
-  setPetPinned(petId: string, pinned: boolean): Promise<SettingsState>;
   getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;
   retryPetOutfit?: (petId: string, outfitId: string) => Promise<PetWardrobeSnapshot | null>;
   onPetWardrobeChanged?: (listener: (petId: string) => void) => () => void;
@@ -486,26 +482,6 @@ const StarIcon = () => (
   </svg>
 );
 
-const ZapIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-  </svg>
-);
-
-const ActivityIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-  </svg>
-);
-
-const BoxIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-    <path d="m3.3 7 8.7 5 8.7-5" />
-    <path d="M12 22V12" />
-  </svg>
-);
-
 const ShieldIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1Z" />
@@ -532,21 +508,12 @@ type TeamsSnapshot = {
     source: "team";
   }>;
 };
-type Route = "dashboard" | "pets" | "assistant" | "settings" | "plugins" | "integrations" | "teams";
+type Route = "pets" | "assistant" | "settings" | "plugins" | "integrations" | "teams";
 type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: "providers"; readonly petId?: never }
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
   | { readonly route: Exclude<Route, "assistant" | "pets">; readonly assistantTab?: never; readonly petId?: never };
 
-
-const DashboardIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect fill="currentColor" width="7" height="9" x="3" y="3" rx="1" />
-    <rect fill="currentColor" width="7" height="5" x="14" y="3" rx="1" />
-    <rect fill="currentColor" width="7" height="9" x="14" y="12" rx="1" />
-    <rect fill="currentColor" width="7" height="5" x="3" y="16" rx="1" />
-  </svg>
-);
 
 const PetsIcon = () => (
   <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -622,7 +589,6 @@ const TeamsIcon = () => (
 );
 
 const navTabs = [
-  { id: "dashboard" as const, labelKey: "nav.dashboard", icon: <DashboardIcon /> },
   { id: "pets" as const, labelKey: "nav.pets", icon: <PetsIcon /> },
   { id: "assistant" as const, labelKey: "nav.assistant", icon: <SparklesIcon className="nav-icon" /> },
   { id: "settings" as const, labelKey: "nav.settings", icon: <SettingsIcon /> },
@@ -632,10 +598,6 @@ const navTabs = [
 ];
 
 const routeMetadata: Record<Route, { titleKey: string; descKey: string }> = {
-  dashboard: {
-    titleKey: "route.dashboard.title",
-    descKey: "route.dashboard.description",
-  },
   pets: {
     titleKey: "route.pets.title",
     descKey: "route.pets.description",
@@ -662,276 +624,6 @@ const routeMetadata: Record<Route, { titleKey: string; descKey: string }> = {
   },
 };
 
-function DashboardView({ onNavigate }: { onNavigate: (route: Route) => void }) {
-  const { t } = useI18n();
-  const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
-  const [error, setError] = useState("");
-
-  const load = async () => {
-    try {
-      const next = await api.getDashboardSnapshot();
-      setSnapshot(next);
-      setError("");
-    } catch (err) {
-      setError(String((err as Error)?.message ?? err));
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    return api.onDashboardRefresh?.(() => {
-      void load();
-    });
-  }, []);
-
-  if (!snapshot) {
-    return (
-      <div className="flex flex-col gap-6 h-full">
-        <GlassCard className="flex h-full flex-col items-center justify-center gap-4 text-center py-16">
-          <p className="text-sm font-semibold text-slatecopy">{error || t("dashboard.loading")}</p>
-          {error && <Button variant="secondary" size="compact" icon={<RefreshIcon />} onClick={() => void load()}>{t("common.retry")}</Button>}
-        </GlassCard>
-      </div>
-    );
-  }
-
-  const { activity, defaultPet, plugins, installedPetCount, updateStatus, catalog } = snapshot;
-
-  // Find top pet by activity or fallback to default
-  const topPetId = Object.entries(activity.perPetActivityCounts).sort(([, a], [, b]) => b - a)[0]?.[0];
-  const topPetName = topPetId === defaultPet.id ? (defaultPet.assetName ?? defaultPet.displayName) : (topPetId || defaultPet.displayName);
-
-  // Find top reaction
-  const reactionEntries = Object.entries(activity.reactionCounts)
-    .filter(([, count]) => count > 0)
-    .sort(([, a], [, b]) => b - a);
-  const reactionTotal = reactionEntries.reduce((total, [, count]) => total + count, 0);
-  const reactionColors = ["#3b82f6", "#a855f7", "#f97316", "#14b8a6"];
-  const reactionDonutSegments = reactionEntries.slice(0, 4).map(([label, count], index) => ({
-    label,
-    count,
-    color: reactionColors[index] ?? "#64748b",
-  }));
-  const topCompanionEntries = Object.entries(activity.perPetActivityCounts)
-    .filter(([, count]) => count > 0)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 4);
-  const maxCompanionActivity = Math.max(...topCompanionEntries.map(([, count]) => count), 1);
-  const lastActiveLabel = activity.lastActivityAt ? new Date(activity.lastActivityAt).toLocaleString() : t("dashboard.lastActive.none");
-  const updateLabel = updateStatus.state === "available" ? t("dashboard.update.available") : updateStatus.state === "error" ? t("dashboard.update.error") : updateStatus.state === "checking" ? t("dashboard.update.checking") : updateStatus.state === "current" ? t("dashboard.update.current") : t("dashboard.update.notChecked");
-
-  return (
-    <div className="dashboard-layout">
-      {error && <div className="error">{error}</div>}
-
-      <section className="dashboard-hero">
-        <div className="dashboard-hero-content">
-          <p className="eyebrow !text-blue-100 opacity-80">{t("dashboard.hero.eyebrow")}</p>
-          <h2 className="dashboard-hero-title">{defaultPet.displayName}</h2>
-          <p className="dashboard-hero-desc">
-            {t("dashboard.hero.desc")}
-          </p>
-          <div className="flex gap-3 mt-3">
-            <Button variant="secondary" size="compact" onClick={() => onNavigate("pets")}>{t("dashboard.hero.changePet")}</Button>
-          </div>
-        </div>
-        <div className="dashboard-hero-pet">
-          <PetPreviewCard
-            src={defaultPet.previewSpriteUrl}
-            label={defaultPet.displayName}
-            spriteLayout={defaultPet.spriteLayout}
-            previewFormat={defaultPet.previewFormat}
-            previewWidth={defaultPet.previewWidth}
-            previewHeight={defaultPet.previewHeight}
-            state="idle"
-            size="detail"
-          />
-        </div>
-      </section>
-
-      <div className="dashboard-grid">
-        <article className="dashboard-stat-card">
-          <div className="dashboard-stat-header">
-            <div className="dashboard-stat-icon"><MessageIcon /></div>
-            <span className="dashboard-stat-label">{t("dashboard.stat.messages")}</span>
-          </div>
-          <div className="dashboard-stat-value">{activity.messagesSent.toLocaleString()}</div>
-          <div className="dashboard-stat-footer">{t("dashboard.stat.messages.footer")}</div>
-        </article>
-
-        <article className="dashboard-stat-card">
-          <div className="dashboard-stat-header">
-            <div className="dashboard-stat-icon"><HeartIcon /></div>
-            <span className="dashboard-stat-label">{t("dashboard.stat.reactions")}</span>
-          </div>
-          <div className="dashboard-stat-value">{activity.reactionsSent.toLocaleString()}</div>
-          <div className="dashboard-stat-footer">{t("dashboard.stat.reactions.footer")}</div>
-        </article>
-
-        <article className="dashboard-stat-card">
-          <div className="dashboard-stat-header">
-            <div className="dashboard-stat-icon"><StarIcon /></div>
-            <span className="dashboard-stat-label">{t("dashboard.stat.topCompanion")}</span>
-          </div>
-          <div className="dashboard-stat-value truncate text-2xl">{topPetName}</div>
-          <div className="dashboard-stat-footer">{t("dashboard.stat.topCompanion.footer")}</div>
-        </article>
-      </div>
-
-      <div className="dashboard-row">
-        <GlassCard className="dashboard-activity-card">
-          <div className="dashboard-section-title"><ActivityIcon /> {t("dashboard.activity.title")}</div>
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-3">
-              <span className="text-[10px] font-bold text-slatecopy uppercase tracking-wider">{t("dashboard.activity.topReactions")}</span>
-              <div className="dashboard-reaction-list">
-                {reactionEntries.length > 0 ? (
-                  reactionEntries.slice(0, 6)
-                    .map(([label, count]) => (
-                      <div key={label} className="dashboard-reaction-item">
-                        <span className="dashboard-reaction-count">{count}</span>
-                        <span className="dashboard-reaction-label">{label}</span>
-                      </div>
-                    ))
-                ) : (
-                  <div className="text-xs text-slatecopy italic py-2">{t("dashboard.activity.noReactions")}</div>
-                )}
-              </div>
-            </div>
-
-            <div className="dashboard-activity-charts">
-              <section className="dashboard-chart-panel dashboard-reaction-mix">
-                <div className="dashboard-chart-heading">
-                  <span>{t("dashboard.reactionMix.title")}</span>
-                  <small>{reactionTotal ? t("dashboard.reactionMix.total", { count: reactionTotal.toLocaleString() }) : t("dashboard.reactionMix.waiting")}</small>
-                </div>
-                <div className="dashboard-donut-row">
-                  <div className="dashboard-donut" aria-label={t("dashboard.reactionMix.chartLabel")}>
-                    <svg viewBox="0 0 100 100" role="img">
-                      <circle className="dashboard-donut-track" cx="50" cy="50" r="40" />
-                      {reactionTotal > 0 && reactionDonutSegments.map((segment, index) => {
-                        const circumference = 251.327;
-                        const previousTotal = reactionDonutSegments.slice(0, index).reduce((total, item) => total + item.count, 0);
-                        const dash = (segment.count / reactionTotal) * circumference;
-                        const offset = -(previousTotal / reactionTotal) * circumference;
-                        return <circle key={segment.label} className="dashboard-donut-segment" cx="50" cy="50" r="40" stroke={segment.color} strokeDasharray={`${dash} ${circumference - dash}`} strokeDashoffset={offset} />;
-                      })}
-                    </svg>
-                    <div className="dashboard-donut-center">
-                      <strong>{reactionTotal.toLocaleString()}</strong>
-                      <span>{t("dashboard.reactionMix.reactions")}</span>
-                    </div>
-                  </div>
-                  <div className="dashboard-donut-legend">
-                    {reactionDonutSegments.length ? reactionDonutSegments.map((segment) => (
-                      <div key={segment.label} className="dashboard-donut-legend-item">
-                        <span className="dashboard-donut-dot" style={{ background: segment.color }} />
-                        <span>{segment.label}</span>
-                        <strong>{segment.count}</strong>
-                      </div>
-                    )) : <p>{t("dashboard.reactionMix.empty")}</p>}
-                  </div>
-                </div>
-              </section>
-
-              <section className="dashboard-chart-panel dashboard-companion-bars">
-                <div className="dashboard-chart-heading">
-                  <span>{t("dashboard.companions.title")}</span>
-                  <small>{t("dashboard.companions.subtitle")}</small>
-                </div>
-                <div className="dashboard-bars-list">
-                  {topCompanionEntries.length ? topCompanionEntries.map(([petId, count]) => {
-                    const label = petId === defaultPet.id ? (defaultPet.assetName ?? defaultPet.displayName) : petId.replace(/[-_]/g, " ");
-                    return (
-                      <div key={petId} className="dashboard-bar-item">
-                        <div className="dashboard-bar-labels">
-                          <span>{label}</span>
-                          <strong>{count}</strong>
-                        </div>
-                        <div className="dashboard-bar-track"><span style={{ width: `${Math.max(8, Math.round((count / maxCompanionActivity) * 100))}%` }} /></div>
-                      </div>
-                    );
-                  }) : <p className="dashboard-empty-note">{t("dashboard.companions.empty")}</p>}
-                </div>
-              </section>
-
-              <div className="dashboard-last-active-pill">{t("dashboard.lastActive.label")}<strong>{lastActiveLabel}</strong></div>
-            </div>
-          </div>
-        </GlassCard>
-
-        <GlassCard className="dashboard-system-card">
-          <div className="dashboard-section-title"><ZapIcon /> {t("dashboard.system.title")}</div>
-          <div className="dashboard-system-list">
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><BoxIcon /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.pets")}</span>
-              </div>
-              <span className="dashboard-system-value">{t("dashboard.system.pets.value", { count: installedPetCount })}</span>
-            </div>
-
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><PluginGlyph className="w-4 h-4" /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.plugins")}</span>
-              </div>
-              <div className="flex gap-1.5">
-                <StatusPill tone="green">{t("dashboard.system.plugins.enabled", { count: plugins.enabled })}</StatusPill>
-                {plugins.broken > 0 && <StatusPill tone="red">{plugins.broken}</StatusPill>}
-              </div>
-            </div>
-
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><StarIcon /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.catalog")}</span>
-              </div>
-              <span className="dashboard-system-value">{catalog.error ? t("dashboard.system.catalog.offline") : catalog.total ? t("dashboard.system.catalog.pets", { count: catalog.total }) : t("dashboard.system.catalog.ready")}</span>
-            </div>
-
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><ShieldIcon /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.updates")}</span>
-              </div>
-              <StatusPill tone={updateStatus.state === "available" ? "orange" : "blue"}>
-                {updateLabel}
-              </StatusPill>
-            </div>
-          </div>
-
-          <div className="mt-auto pt-4 border-t border-blue-100/30">
-             <div className="flex items-center justify-between text-[10px] font-bold text-slatecopy uppercase tracking-wider">
-               <span>{t("dashboard.system.version")}</span>
-               <span className="font-mono">{updateStatus.currentVersion}</span>
-             </div>
-          </div>
-        </GlassCard>
-      </div>
-    </div>
-  );
-}
-
-function PlaceholderView({ route }: { route: "dashboard" }) {
-  const { t } = useI18n();
-  const meta = routeMetadata[route];
-  return (
-    <div className="grid grid-cols-1 w-full">
-      <GlassCard className="flex flex-col items-center justify-center text-center py-16 px-8 h-full min-h-[420px]">
-        <div className="p-4 rounded-3xl bg-blue-50/80 border border-blue-100/50 mb-6 text-brand">
-          {route === "dashboard" && <DashboardIcon />}
-        </div>
-        <h2 className="font-monoDisplay text-2xl font-black mb-2 text-navy">{t(meta.titleKey)}</h2>
-        <p className="text-sm text-slatecopy max-w-md mb-6">{t(meta.descKey)}</p>
-        <span className="inline-flex items-center rounded-full bg-blue-50/80 px-4 py-1.5 text-xs font-bold text-brand border border-blue-200/50">
-          {t("placeholder.comingSoon")}
-        </span>
-      </GlassCard>
-    </div>
-  );
-}
-
 const filterIcons: Record<Filter, React.ReactNode> = {
   all: <FilterAllIcon />,
   installed: <FilterInstalledIcon />,
@@ -949,7 +641,7 @@ const filterLabelKeys: Record<Filter, string> = {
 };
 
 function isRoute(value: string | null | undefined): value is Route {
-  return value === "dashboard" || value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "integrations" || value === "teams";
+  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "integrations" || value === "teams";
 }
 
 function isControlCenterRouteTarget(value: unknown): value is ControlCenterRouteTarget {
@@ -1309,7 +1001,7 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
 
   useEffect(() => {
     void loadSettings().catch((err) => setError(String(err?.message ?? err)));
-    // A pinned pet can be unpinned from its own window; reload so the list stays honest.
+    // Companion visibility can change from a pet's own menu; reload so toggles stay honest.
     return api.onDashboardRefresh?.(() => {
       void loadSettings().catch((err) => setError(String(err?.message ?? err)));
     });
@@ -1337,19 +1029,6 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
       setSettings(next);
       if ("appearanceTheme" in patch) onAppearanceThemeChange(next.preferences.appearanceTheme);
       setMessage(success);
-    });
-  }
-
-  // Pin toggles are applied one pet at a time against the saved list, so a change made
-  // elsewhere (closing a pinned pet's window) cannot be undone by a stale page state.
-  function togglePinnedPet(petId: string, pinned: boolean) {
-    void run(t("settings.busy.saving"), async () => {
-      const next = await api.setPetPinned(petId, pinned);
-      setSettings(next);
-      const actuallyPinned = (next.preferences.pinnedPets ?? []).includes(petId);
-      setMessage(actuallyPinned === pinned
-        ? (pinned ? t("settings.toast.pinnedPetAdded") : t("settings.toast.pinnedPetRemoved"))
-        : t("settings.toast.pinnedPetsLimit"));
     });
   }
 
@@ -1705,35 +1384,6 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
                 </div>
               </div>
 
-              <div className="settings-group">
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.pinnedPets.label")}</strong>
-                    <small>{t("settings.pinnedPets.description")}</small>
-                  </div>
-                </div>
-                {(settings?.petPoolCandidates ?? []).length === 0 ? (
-                  <p className="px-5 py-4 text-xs opacity-70">{t("settings.pinnedPets.empty")}</p>
-                ) : (
-                  <>
-                    {(settings?.preferences.pinnedPets ?? []).length >= (settings?.pinnedPetsLimit ?? Number.POSITIVE_INFINITY) && (
-                      <p className="px-5 py-2 text-xs opacity-70">{t("settings.pinnedPets.limitReached")}</p>
-                    )}
-                    {(settings?.petPoolCandidates ?? []).map((candidate) => (
-                      <ToggleRow
-                        key={candidate.id}
-                        title={candidate.displayName}
-                        description={candidate.id}
-                        checked={(settings?.preferences.pinnedPets ?? []).includes(candidate.id)}
-                        disabled={!settings || !!busy || (!(settings?.preferences.pinnedPets ?? []).includes(candidate.id) && (settings?.preferences.pinnedPets ?? []).length >= (settings?.pinnedPetsLimit ?? Number.POSITIVE_INFINITY))}
-                        testId={`pinned-pet-${candidate.id}`}
-                        onChange={(checked) => togglePinnedPet(candidate.id, checked)}
-                      />
-                    ))}
-                  </>
-                )}
-              </div>
-
               <div className="settings-actions">
                 <Button variant="secondary" size="compact" disabled={!!busy} onClick={() => void run(t("settings.busy.resetting"), async () => { setSettings(await api.resetDefaultPetPosition()); setMessage(t("settings.toast.positionReset")); })}>{t("settings.general.resetPosition")}</Button>
               </div>
@@ -1847,6 +1497,8 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
   const [shortcutSaveError, setShortcutSaveError] = useState<string>("");
   const [chatShortcutSaveError, setChatShortcutSaveError] = useState<string>("");
   const [personalityDraft, setPersonalityDraft] = useState<PetAssistantPersonality | null>(null);
+  const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
+  const [personalityCompanionId, setPersonalityCompanionId] = useState<string | null>(null);
   const [providerSnapshot, setProviderSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -1856,16 +1508,35 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
 
   useEffect(() => {
     void (async () => {
-      const [nextSettings, nextProvider] = await Promise.all([
+      const [nextSettings, nextProvider, nextCompanions] = await Promise.all([
         api.getSettingsState(),
         api.getProviderProfiles().catch(() => null),
+        api.getCompanions(),
       ]);
       setSettings(nextSettings);
       setShortcutSaveError("");
-      setPersonalityDraft(nextSettings.preferences.personality);
       setProviderSnapshot(nextProvider);
+      setCompanions(nextCompanions);
+      const primary = nextCompanions.companions.find((companion) => companion.id === nextCompanions.primaryCompanionId);
+      setPersonalityCompanionId(primary?.id ?? null);
+      setPersonalityDraft(primary?.personality ?? null);
     })().catch((err) => setError(String((err as Error)?.message ?? err)));
   }, []);
+
+  // Keep names and the primary pet current; never overwrite an unsaved draft.
+  useEffect(() => api.onDashboardRefresh?.(() => {
+    void api.getCompanions().then(setCompanions).catch((err) => setError(String((err as Error)?.message ?? err)));
+  }), []);
+
+  const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
+  const personalityCompanion = companions?.companions.find((companion) => companion.id === personalityCompanionId) ?? null;
+
+  function selectPersonalityCompanion(id: string) {
+    const companion = companions?.companions.find((item) => item.id === id);
+    if (!companion) return;
+    setPersonalityCompanionId(companion.id);
+    setPersonalityDraft(companion.personality);
+  }
 
   useEffect(() => {
     if (!message) return;
@@ -1936,11 +1607,20 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
   }
 
   function savePersonality() {
-    if (!personalityDraft) return;
+    if (!personalityDraft || !personalityCompanionId) return;
+    const companionId = personalityCompanionId;
+    // The pet's chat name is its companion name (renamed from the Pets page).
+    const patch = {
+      tone: personalityDraft.tone,
+      style: personalityDraft.style,
+      ownerAddress: personalityDraft.ownerAddress,
+      responseLength: personalityDraft.responseLength,
+    };
     void run(t("settings.busy.saving"), async () => {
-      const next = await api.updatePreferences({ personality: personalityDraft });
-      setSettings(next);
-      setPersonalityDraft(next.preferences.personality);
+      const next = await api.updateCompanion(companionId, { personality: patch });
+      setCompanions(next);
+      const saved = next.companions.find((companion) => companion.id === companionId);
+      if (saved) setPersonalityDraft(saved.personality);
       setMessage(t("settings.toast.personalitySaved"));
     });
   }
@@ -1973,6 +1653,11 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
               <h2 className="settings-section-title">{t("settings.assistant.title")}</h2>
             </div>
             <p className="text-sm text-slatecopy -mt-2 mb-1">{t("settings.assistant.intro")}</p>
+            {primaryCompanion && (
+              <p className="text-sm text-slatecopy -mt-1 mb-1">
+                {t("settings.assistant.talkingWith", { name: primaryCompanion.displayName })}
+              </p>
+            )}
 
             <div className="settings-group">
               <ToggleRow
@@ -2101,18 +1786,23 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
             <div className="settings-group">
               <div className="settings-row">
                 <div className="settings-row-info">
-                  <strong>{t("settings.personality.petName.title")}</strong>
-                  <small>{t("settings.personality.petName.description")}</small>
+                  <strong>{t("settings.personality.companion.title")}</strong>
+                  <small>{t("settings.personality.companion.description")}</small>
                 </div>
-                <input
-                  className="settings-select settings-text-input"
-                  type="text"
-                  maxLength={64}
-                  spellCheck={false}
-                  value={personalityDraft?.petName ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, petName: limitUtf8Bytes(event.target.value, 64) } : current)}
-                />
+                <select
+                  className="settings-select"
+                  value={personalityCompanionId ?? ""}
+                  disabled={!companions || !!busy}
+                  onChange={(event) => selectPersonalityCompanion(event.target.value)}
+                >
+                  {(companions?.companions ?? []).map((companion) => (
+                    <option key={companion.id} value={companion.id}>
+                      {companion.id === companions?.primaryCompanionId
+                        ? t("settings.personality.companion.primaryOption", { name: companion.displayName })
+                        : companion.displayName}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="settings-row">
                 <div className="settings-row-info">
@@ -2176,7 +1866,7 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
 
             <div className="personality-actions">
               <p>{t("settings.personality.saveHint")}</p>
-              <Button variant="primary" disabled={!personalityDraft || !!busy} onClick={savePersonality} icon={<SaveIcon />}>
+              <Button variant="primary" disabled={!personalityDraft || !personalityCompanion || !!busy} onClick={savePersonality} icon={<SaveIcon />}>
                 {busy === t("settings.busy.saving") ? t("settings.busy.saving") : t("settings.personality.save")}
               </Button>
             </div>
@@ -2184,6 +1874,11 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
           </div>
         )}
 
+        {activeTab === "history" && primaryCompanion && (
+          <p className="text-sm text-slatecopy mb-2">
+            {t("settings.history.companion", { name: primaryCompanion.displayName })}
+          </p>
+        )}
         {activeTab === "history" && (
           <ConversationArchiveSection
             busy={busy}
@@ -3738,7 +3433,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
   const [state, setState] = useState<StateSnapshot | null>(null);
-  const [petSettings, setPetSettings] = useState<SettingsState | null>(null);
+  const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [catalogPages, setCatalogPages] = useState<Record<number, PetEntry[]>>({});
   const [catalogSearchState, setCatalogSearchState] = useState<CatalogSearchState>(initialCatalogSearchState);
@@ -3795,16 +3490,16 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const owner = petsRequestOwnerRef.current;
     const generation = ++owner.generation;
     setError("");
-    const [nextState, nextCatalog, nextCodex, nextSettings] = await Promise.all([
+    const [nextState, nextCatalog, nextCodex, nextCompanions] = await Promise.all([
       api.getPetsState(),
       api.getCatalog(),
       api.getCodexPets(),
-      api.getSettingsState(),
+      api.getCompanions(),
     ]);
     if (!owner.mounted || owner.generation !== generation) return;
     logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, codexPets: nextCodex.pets.length, catalogError: nextCatalog.error, codexError: nextCodex.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
     setState(nextState); setCatalog(nextCatalog); setCodex(nextCodex);
-    setPetSettings(nextSettings);
+    setCompanions(nextCompanions);
     setCatalogPage(nextCatalog.page ?? 0);
     setCatalogPages({ [nextCatalog.page ?? 0]: nextCatalog.pets });
     const visiblePetIds = new Set<string>([...nextState.pets.installed.map((pet) => pet.id), ...nextCatalog.pets.map((pet) => pet.id), ...nextCodex.pets.map((pet) => pet.id)]);
@@ -3819,6 +3514,20 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       if (owner.mounted && owner.generation === generation) {
         setError(String(err?.message ?? err));
       }
+    });
+  }, [currentRoute]);
+
+  // Companion changes made elsewhere (the Companions panel, a pet's menu) keep
+  // the gallery's Primary badge and detail actions current.
+  useEffect(() => {
+    if (currentRoute !== "pets") return;
+    const owner = petsRequestOwnerRef.current;
+    return api.onDashboardRefresh?.(() => {
+      void api.getCompanions().then((next) => {
+        if (owner.mounted) setCompanions(next);
+      }).catch((err: unknown) => {
+        logPetsEvent("companions-refresh-failed", { error: String((err as Error)?.message ?? err) });
+      });
     });
   }, [currentRoute]);
 
@@ -3917,18 +3626,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   }, [state, catalogPages, catalogSearch, codex, filter, query]);
 
   const selected = selectedId ? pets.find((p) => p.id === selectedId) ?? null : null;
-  const defaultId = state?.preferences.defaultPetId;
-  const pinnedPetIds = petSettings?.preferences.pinnedPets ?? [];
-  const pinLimitReached = petSettings !== null && pinnedPetIds.length >= petSettings.pinnedPetsLimit;
+  const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
+  const defaultId = primaryCompanion?.petId ?? state?.preferences.defaultPetId;
 
-  function canManageDesktopPet(pet: PetEntry): boolean {
-    return Boolean(
-      pet.installed
-      && !pet.builtIn
-      && !pet.broken
-      && pet.id !== defaultId
-      && petSettings?.petPoolCandidates.some((candidate) => candidate.id === pet.id),
-    );
+  function companionForPet(petId: string) {
+    return companions?.companions.find((companion) => companion.petId === petId) ?? null;
   }
 
   useEffect(() => {
@@ -3984,7 +3686,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const isDefault = selected.id === defaultId;
     const isCodex = selected.sourceKind === "codex" || (state?.pets.installed.find(p => p.id === selected.id)?.source?.kind === "codex");
     if (selected.broken) return selected.brokenReason || t("pets.status.broken");
-    if (isDefault) return selected.protected ? t("pets.status.defaultProtected") : t("pets.status.default");
+    if (isDefault) return selected.protected ? t("pets.status.primaryProtected") : t("pets.status.primary");
     if (selected.installed) {
       if (isCodex) return t("pets.status.installedCodex");
       return t("pets.status.installed");
@@ -4011,20 +3713,22 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
   }
 
-  async function handleDesktopPin(pet: PetEntry): Promise<void> {
-    if (!canManageDesktopPet(pet)) return;
-    const pinned = pinnedPetIds.includes(pet.id);
-    if (!pinned && pinLimitReached) return;
-    const owner = petsRequestOwnerRef.current;
-    await act(t("pets.busy.pinning"), async () => {
-      const nextSettings = await api.setPetPinned(pet.id, !pinned);
-      if (!owner.mounted) return;
-      setPetSettings(nextSettings);
-      logPetsEvent("desktop-pin-updated", {
-        petId: pet.id,
-        pinned: (nextSettings.preferences.pinnedPets ?? []).includes(pet.id),
-        pinnedCount: nextSettings.preferences.pinnedPets?.length ?? 0,
-      });
+  async function handleMakePrimary(pet: PetEntry): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || pet.broken) return;
+    await act(t("pets.busy.settingPrimary"), async () => {
+      await api.setPrimaryCompanion(companion.id);
+      logPetsEvent("primary-updated", { petId: pet.id, companionId: companion.id });
+    });
+  }
+
+  async function handleDesktopVisibility(pet: PetEntry): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || pet.broken) return;
+    const visible = !companion.visible;
+    await act(visible ? t("pets.busy.showing") : t("pets.busy.hiding"), async () => {
+      await api.updateCompanion(companion.id, { visible });
+      logPetsEvent("visibility-updated", { petId: pet.id, companionId: companion.id, visible });
     });
   }
 
@@ -4158,9 +3862,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         </div>
       )}
 
-      {currentRoute === "dashboard" ? (
-        <DashboardView onNavigate={navigateToRoute} />
-      ) : currentRoute === "assistant" ? (
+      {currentRoute === "assistant" ? (
         <AssistantView initialTab={assistantTab ?? "chat"} />
       ) : currentRoute === "settings" ? (
         <SettingsView onAppearanceThemeChange={onAppearanceThemeChange} onTokenHandoff={(result, endpoint) => setRemoteTokenHandoff({ result, endpoint })} />
@@ -4241,9 +3943,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
               const isDefault = pet.id === defaultId;
               const canInstall = !pet.installed && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
               const canImport = !pet.installed && pet.sourceKind === "codex";
-              const canSetDefault = pet.installed && !isDefault && !pet.broken;
               const canRemove = pet.installed && !pet.builtIn && !pet.protected;
-              const isPinned = pinnedPetIds.includes(pet.id);
 
               return (
                 <div
@@ -4266,7 +3966,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                       <b className="card-title">{pet.displayName}</b>
                     </span>
                     <p className="card-desc">{pet.description || pet.id}</p>
-                    <div className="badges">{isDefault && <StatusPill tone="green">{t("pets.badge.default")}</StatusPill>}{pet.original || pet.builtIn ? <StatusPill tone="yellow">{t("pets.badge.original")}</StatusPill> : pet.featured ? <StatusPill tone="purple">{t("pets.badge.featured")}</StatusPill> : null}{pet.spriteVersionNumber === 2 && <StatusPill tone="blue">V2</StatusPill>}{pet.installed && <StatusPill>{t("pets.badge.installed")}</StatusPill>}{pet.sourceKind === "codex" && <StatusPill tone="orange">{t("pets.badge.codex")}</StatusPill>}{!pet.installed && pet.requiresOpenPetsVersion && <StatusPill tone="slate">{t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}</StatusPill>}</div>
+                    <div className="badges">{isDefault && <StatusPill tone="green">{t("pets.badge.primary")}</StatusPill>}{pet.original || pet.builtIn ? <StatusPill tone="yellow">{t("pets.badge.original")}</StatusPill> : pet.featured ? <StatusPill tone="purple">{t("pets.badge.featured")}</StatusPill> : null}{pet.format === "motion" && <StatusPill tone="purple">{t("pets.badge.motion")}</StatusPill>}{pet.installed && <StatusPill>{t("pets.badge.installed")}</StatusPill>}{pet.sourceKind === "codex" && <StatusPill tone="orange">{t("pets.badge.codex")}</StatusPill>}{!pet.installed && pet.requiresOpenPetsVersion && <StatusPill tone="slate">{t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}</StatusPill>}</div>
 
                     <div className="pet-card-actions" onClick={(event) => event.stopPropagation()}>
                       <Button
@@ -4300,30 +4000,6 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                           onClick={() => { void act(t("pets.busy.importing"), () => api.importCodexPet(pet.id)); }}
                         >
                           {t("pets.action.import")}
-                        </Button>
-                      )}
-                      {canSetDefault && (
-                        <Button
-                          variant="primary"
-                          size="compact"
-                          icon={<SetDefaultIcon />}
-                          disabled={!!busy}
-                          ariaLabel={t("pets.aria.setDefault", { name: pet.displayName })}
-                          onClick={() => { void act(t("pets.busy.settingDefault"), () => api.setDefaultPet(pet.id)); }}
-                        >
-                          {t("pets.action.default")}
-                        </Button>
-                      )}
-                      {canManageDesktopPet(pet) && (
-                        <Button
-                          variant="secondary"
-                          size="compact"
-                          disabled={!!busy || (!isPinned && pinLimitReached)}
-                          ariaLabel={t(isPinned ? "pets.aria.unpin" : "pets.aria.pin", { name: pet.displayName })}
-                          title={!isPinned && pinLimitReached ? t("settings.pinnedPets.limitReached") : undefined}
-                          onClick={() => { void handleDesktopPin(pet); }}
-                        >
-                          {t(isPinned ? "pets.action.unpin" : "pets.action.pin")}
                         </Button>
                       )}
                       {canRemove && (
@@ -4410,8 +4086,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                       />
                     </div>
                     <div className="meta">
-                      {defaultId === selected.id && <StatusPill tone="green">{t("pets.badge.default")}</StatusPill>}
-                      {selected.format === "motion" ? <StatusPill tone="purple">Motion</StatusPill> : <StatusPill tone="blue">Classic</StatusPill>}
+                      {defaultId === selected.id && <StatusPill tone="green">{t("pets.badge.primary")}</StatusPill>}
+                      {selected.format === "motion" ? <StatusPill tone="purple">{t("pets.badge.motion")}</StatusPill> : <StatusPill tone="blue">{t("pets.badge.classic")}</StatusPill>}
                       {selected.broken && <StatusPill tone="red">{t("pets.badge.broken")}</StatusPill>}
                       {selected.installed && !selected.broken && <StatusPill tone="green">{t("pets.badge.ready")}</StatusPill>}
                       {selected.builtIn && <StatusPill tone="orange">{t("pets.badge.originals")}</StatusPill>}
@@ -4496,27 +4172,25 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                       {busy || t("pets.detail.importCodexPet")}
                     </Button>
                   )}
-                  {selected.installed && selected.id !== defaultId && !selected.broken && (
+                  {selected.installed && selected.id !== defaultId && !selected.broken && companionForPet(selected.id) && (
                     <Button
                       variant="primary"
                       fullWidth
                       icon={<SetDefaultIcon />}
                       disabled={!!busy}
-                      onClick={() => act(t("pets.busy.settingDefault"), () => api.setDefaultPet(selected.id))}
+                      onClick={() => { void handleMakePrimary(selected); }}
                     >
-                      {busy || t("pets.detail.setDefaultPet")}
+                      {busy || t("pets.detail.makePrimary")}
                     </Button>
                   )}
-                  {canManageDesktopPet(selected) && (
+                  {selected.installed && !selected.broken && companionForPet(selected.id) && (
                     <Button
                       variant="secondary"
                       fullWidth
-                      disabled={!!busy || (!pinnedPetIds.includes(selected.id) && pinLimitReached)}
-                      ariaLabel={t(pinnedPetIds.includes(selected.id) ? "pets.aria.unpin" : "pets.aria.pin", { name: selected.displayName })}
-                      title={!pinnedPetIds.includes(selected.id) && pinLimitReached ? t("settings.pinnedPets.limitReached") : undefined}
-                      onClick={() => { void handleDesktopPin(selected); }}
+                      disabled={!!busy}
+                      onClick={() => { void handleDesktopVisibility(selected); }}
                     >
-                      {t(pinnedPetIds.includes(selected.id) ? "pets.detail.unpinPet" : "pets.detail.pinPet")}
+                      {t(companionForPet(selected.id)?.visible ? "pets.detail.hideFromDesktop" : "pets.detail.showOnDesktop")}
                     </Button>
                   )}
 

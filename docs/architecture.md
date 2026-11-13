@@ -362,8 +362,8 @@ These hold everywhere; the rest of the docs assume them.
   to sprite animation states.
 - **Spritesheet** - the `spritesheet.webp` grid of frames a pet animates from.
 - **Codex pet** - a locally-developed pet imported from `~/.codex/pets/`.
-- **Control Center** - the React/Tailwind renderer UI (Dashboard, Pets,
-  Integrations, Plugins, Settings) opened from the tray.
+- **Control Center** - the React/Tailwind renderer UI (Pets, Assistant,
+  Settings, Plugins, Integrations, Teams) opened from the tray.
 - **SDK4 / manifestVersion 3** - the current plugin protocol; npm SDK package
   major 5 and minimum app v5. See [Plugin SDK4](/sdk)
   and [Plugin platform](/plugins).

@@ -281,8 +281,7 @@ pet keeps rendering during fullscreen video and games.
   logs" action.
 - `windows.ts` is the Control Center coordinator: it creates the hardened
   `BrowserWindow`, loads the Vite renderer (dev) or packaged `dist/renderer`
-  (prod), targets a route, registers all renderer-facing IPC handlers, builds
-  the Dashboard snapshot, and defines the internal asset protocols.
+  (prod), targets a route, registers all renderer-facing IPC handlers, and defines the internal asset protocols.
 - `external-url-opener.ts` owns ordinary external browser launches across the
   desktop. Linux uses `xdg-open` with a copied environment that omits
   `GDK_BACKEND` and bounds the launcher to 10 seconds. A timeout force-terminates
@@ -298,8 +297,8 @@ pet keeps rendering during fullscreen video and games.
 
 ### Control Center (renderer)
 
-The React/Tailwind UI under `src/renderer/`. Pages: **Dashboard,
-Pets, Settings, Marketplace, Integrations, Teams**. It is a pure consumer of main-process
+The React/Tailwind UI under `src/renderer/`. Pages: **Pets
+(the home page), Assistant, Settings, Plugins, Integrations, Teams**. It is a pure consumer of main-process
 snapshots and actions exposed over the preload bridge - it holds no privileged
 capability of its own. The Control Center renderer is the only management
 frontend in scope for these docs; the companion renderer is documented above
@@ -974,7 +973,7 @@ capability ids. The host adds a deterministic suffix only when normalization
 collides or a provider length limit requires truncation. The in-pet action row
 shows the capability description as a friendly label while retaining the exact
 provider name separately for dispatch and event correlation.
-The attached chat header and Dashboard hero title use the companion's personal
+The attached chat header uses the companion's personal
 display name from the saved personality `petName` (falling back to the active
 pet asset name if the personal name is unusable, and `Assistant` if neither is
 available). Pet manager cards, the pet catalog, and system tray continue to display
@@ -1024,7 +1023,7 @@ reaction speech, with English fallback. See [Internationalization](/i18n).
 ### Updates
 
 `update-checker.ts` polls GitHub releases and surfaces update status to the tray
-and Dashboard; `update-version.ts` does version parsing/comparison.
+and Settings; `update-version.ts` does version parsing/comparison.
 
 ### Logging
 

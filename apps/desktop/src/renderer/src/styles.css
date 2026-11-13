@@ -34,14 +34,6 @@ body.theme-dark .plugin-section-title strong,
 body.theme-dark .plugin-config-row strong,
 body.theme-dark .plugin-inspector h2,
 body.theme-dark .plugin-empty strong,
-body.theme-dark .dashboard-stat-value,
-body.theme-dark .dashboard-reaction-count,
-body.theme-dark .dashboard-chart-heading span,
-body.theme-dark .dashboard-donut-center strong,
-body.theme-dark .dashboard-donut-legend-item strong,
-body.theme-dark .dashboard-bar-labels span,
-body.theme-dark .dashboard-last-active-pill strong,
-body.theme-dark .dashboard-system-label,
 body.theme-dark .courier-card-title,
 body.theme-dark .update-card-text {
   color: #f8fbff;
@@ -62,24 +54,12 @@ body.theme-dark .plugin-developer-body p,
 body.theme-dark .plugin-source-path code,
 body.theme-dark .plugin-config-row small,
 body.theme-dark .plugin-list-item-header,
-body.theme-dark .dashboard-stat-label,
-body.theme-dark .dashboard-stat-footer,
-body.theme-dark .dashboard-reaction-label,
-body.theme-dark .dashboard-chart-heading small,
-body.theme-dark .dashboard-donut-center span,
-body.theme-dark .dashboard-donut-legend p,
-body.theme-dark .dashboard-empty-note,
-body.theme-dark .dashboard-donut-legend-item,
-body.theme-dark .dashboard-bar-labels strong,
-body.theme-dark .dashboard-last-active-pill,
-body.theme-dark .dashboard-system-value,
 body.theme-dark .pager,
 body.theme-dark .pager-text {
   color: #a9b6ca;
 }
 
 body.theme-dark .eyebrow,
-body.theme-dark .dashboard-section-title,
 body.theme-dark .plugin-section-title small,
 body.theme-dark .plugin-source-path small,
 body.theme-dark .plugin-config-group-title,
@@ -94,10 +74,6 @@ body.theme-dark .personality-actions,
 body.theme-dark .pet-card,
 body.theme-dark .plugin-card,
 body.theme-dark .integration-card,
-body.theme-dark .dashboard-stat-card,
-body.theme-dark .dashboard-reaction-item,
-body.theme-dark .dashboard-chart-panel,
-body.theme-dark .dashboard-system-item,
 body.theme-dark .courier-card,
 body.theme-dark .pet-preview-item,
 body.theme-dark .pet-detail-reactions,
@@ -118,9 +94,6 @@ body.theme-dark .glass {
 body.theme-dark .pet-card:hover,
 body.theme-dark .plugin-card:hover,
 body.theme-dark .integration-card:hover,
-body.theme-dark .dashboard-stat-card:hover,
-body.theme-dark .dashboard-reaction-item:hover,
-body.theme-dark .dashboard-system-item:hover,
 body.theme-dark .courier-card:hover {
   border-color: rgba(124, 199, 255, 0.48);
   background: rgba(30, 43, 68, 0.9);
@@ -234,9 +207,7 @@ body.theme-dark .reaction-preview-box,
 body.theme-dark .courier-sprite-frame,
 body.theme-dark .plugin-card-icon,
 body.theme-dark .plugin-inspector-icon,
-body.theme-dark .integration-icon,
-body.theme-dark .dashboard-stat-icon,
-body.theme-dark .dashboard-system-icon {
+body.theme-dark .integration-icon {
   border-color: rgba(116, 159, 221, 0.2);
   background: linear-gradient(135deg, rgba(30, 43, 68, 0.96), rgba(14, 116, 144, 0.18));
 }
@@ -248,8 +219,6 @@ body.theme-dark .plugin-source-path,
 body.theme-dark .plugin-config-group,
 body.theme-dark .plugin-hub-footer,
 body.theme-dark .plugin-empty,
-body.theme-dark .dashboard-activity-charts,
-body.theme-dark .dashboard-last-active-pill,
 body.theme-dark .pager,
 body.theme-dark .update-card-content {
   border-color: rgba(116, 159, 221, 0.2);
@@ -268,18 +237,6 @@ body.theme-dark .plugin-card-toggle-zone {
 body.theme-dark .plugin-card-footer .opacity-40 {
   color: #a9b6ca;
   opacity: 0.68;
-}
-
-body.theme-dark .dashboard-hero {
-  border-color: rgba(56, 189, 248, 0.28);
-  background: linear-gradient(135deg, #1f5fbf 0%, #0f766e 100%);
-  box-shadow: 0 22px 58px rgba(0,0,0,0.3);
-}
-
-body.theme-dark .dashboard-donut-track,
-body.theme-dark .dashboard-bar-track {
-  background: rgba(59, 130, 246, 0.16);
-  stroke: rgba(96, 165, 250, 0.22);
 }
 
 body.theme-dark .pill {
@@ -887,80 +844,6 @@ body.theme-dark .plugin-config-backdrop {
   .integration-icon { @apply grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-blue-100/70 bg-blue-50/70 text-brand shadow-sm; }
   .integration-logo { @apply h-8 w-8 object-contain; }
   .integration-icon svg { @apply w-6 h-6; }
-
-  /* Dashboard */
-  .dashboard-layout { @apply flex flex-col gap-6 overflow-y-auto pr-2 pb-8 h-full; overscroll-behavior: contain; }
-  .dashboard-hero { @apply relative flex items-center justify-between overflow-hidden rounded-[32px] border border-blue-200/50 bg-gradient-to-br from-blue-500 to-blue-600 p-8 text-white shadow-lg min-h-[180px]; }
-  .dashboard-hero::before { content: ""; @apply absolute inset-0 opacity-20; background-image: radial-gradient(circle at 2px 2px, white 1px, transparent 0); background-size: 24px 24px; }
-  .dashboard-hero-content { @apply relative z-10 flex flex-col gap-1.5 flex-1 min-w-0; }
-  .dashboard-hero-title { @apply m-0 font-monoDisplay text-4xl font-black leading-tight tracking-tight; text-wrap: balance; }
-  .dashboard-hero-desc { @apply max-w-md text-sm font-medium text-blue-50 opacity-90; text-wrap: pretty; }
-  .dashboard-hero-pet { @apply relative z-10 flex shrink-0 items-center justify-center ml-6; }
-  .dashboard-hero-pet .sprite-detail { filter: drop-shadow(0 20px 25px rgba(0, 0, 0, 0.25)); }
-
-  .dashboard-grid { @apply grid grid-cols-3 gap-5; }
-  .dashboard-stat-card { @apply flex flex-col gap-4 rounded-[28px] border border-blue-100/50 bg-white/80 p-6 shadow-sm transition-[border-color,background-color,box-shadow] duration-150 hover:border-blue-200 hover:bg-white hover:shadow-md; }
-  .dashboard-stat-header { @apply flex items-center gap-3; }
-  .dashboard-stat-icon { @apply flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 text-brand; }
-  .dashboard-stat-label { @apply font-monoDisplay text-[11px] font-black uppercase tracking-wider text-slatecopy/70; }
-  .dashboard-stat-value { @apply font-monoDisplay text-3xl font-black tracking-tight text-navy tabular-nums; }
-  .dashboard-stat-footer { @apply text-[11px] font-bold text-slatecopy opacity-60; }
-
-  .dashboard-row { @apply grid grid-cols-[1fr_320px] gap-5; }
-  .dashboard-activity-card { @apply flex flex-col gap-4; }
-  .dashboard-section-title { @apply flex items-center gap-2 font-monoDisplay text-sm font-black uppercase tracking-widest text-brand; }
-  .dashboard-reaction-list { @apply flex flex-wrap gap-2; }
-  .dashboard-reaction-item { @apply flex items-center gap-2.5 rounded-2xl border border-blue-50 bg-white/60 px-3.5 py-2.5 shadow-sm transition-[border-color,background-color,box-shadow] duration-150 hover:border-blue-100 hover:bg-white; }
-  .dashboard-reaction-count { @apply font-mono text-sm font-bold text-navy tabular-nums; }
-  .dashboard-reaction-label { @apply text-xs font-medium text-slatecopy; }
-  .dashboard-activity-charts { @apply grid grid-cols-2 gap-3 rounded-[26px] border border-blue-100/50 bg-gradient-to-br from-white/70 to-blue-50/45 p-3 shadow-inner; }
-  .dashboard-chart-panel { @apply rounded-[22px] border border-white/80 bg-white/70 p-4 shadow-sm; }
-  .dashboard-chart-heading { @apply mb-3 flex items-start justify-between gap-3; }
-  .dashboard-chart-heading span { @apply font-monoDisplay text-[11px] font-black uppercase tracking-wider text-navy; }
-  .dashboard-chart-heading small { @apply text-right text-[10px] font-bold uppercase tracking-wide text-slatecopy/70; }
-  .dashboard-donut-row { @apply flex items-center gap-4; }
-  .dashboard-donut { @apply relative grid h-28 w-28 shrink-0 place-items-center; }
-  .dashboard-donut svg { @apply h-28 w-28 -rotate-90 overflow-visible; }
-  .dashboard-donut-track { @apply fill-none stroke-blue-100/70; stroke-width: 12; }
-  .dashboard-donut-segment { @apply fill-none transition-all duration-300; stroke-width: 12; stroke-linecap: butt; }
-  .dashboard-donut-center { @apply absolute inset-0 flex flex-col items-center justify-center rounded-full text-center; }
-  .dashboard-donut-center strong { @apply font-monoDisplay text-2xl font-black leading-none text-navy tabular-nums; }
-  .dashboard-donut-center span { @apply mt-1 text-[10px] font-bold uppercase tracking-wider text-slatecopy/70; }
-  .dashboard-donut-legend { @apply flex min-w-0 flex-1 flex-col gap-2; }
-  .dashboard-donut-legend p, .dashboard-empty-note { @apply m-0 text-xs font-semibold text-slatecopy/70; }
-  .dashboard-donut-legend-item { @apply grid grid-cols-[auto_1fr_auto] items-center gap-2 text-xs font-bold text-slatecopy; }
-  .dashboard-donut-legend-item strong { @apply font-mono text-navy tabular-nums; }
-  .dashboard-donut-dot { @apply h-2.5 w-2.5 rounded-full shadow-sm; }
-  .dashboard-bars-list { @apply flex flex-col gap-3; }
-  .dashboard-bar-item { @apply flex flex-col gap-1.5; }
-  .dashboard-bar-labels { @apply flex items-center justify-between gap-3 text-xs; }
-  .dashboard-bar-labels span { @apply truncate font-bold capitalize text-navy; }
-  .dashboard-bar-labels strong { @apply font-mono text-slatecopy tabular-nums; }
-  .dashboard-bar-track { @apply h-2.5 overflow-hidden rounded-full bg-blue-100/70 shadow-inner; }
-  .dashboard-bar-track span { @apply block h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 shadow-sm; }
-  .dashboard-last-active-pill { @apply col-span-2 inline-flex w-fit items-center gap-1 rounded-full border border-blue-100/70 bg-white/70 px-3 py-1.5 text-[11px] font-semibold text-slatecopy shadow-sm; }
-  .dashboard-last-active-pill strong { @apply font-bold text-navy; }
-
-  .dashboard-system-card { @apply flex flex-col gap-4; }
-  .dashboard-system-list { @apply flex flex-col gap-2.5; }
-  .dashboard-system-item { @apply flex items-center justify-between rounded-2xl border border-blue-50/50 bg-white/40 p-3.5 text-sm transition-[background-color] duration-150 hover:bg-white/60; }
-  .dashboard-system-info { @apply flex items-center gap-3; }
-  .dashboard-system-icon { @apply flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50/50 text-brand; }
-  .dashboard-system-label { @apply font-bold text-navy; }
-  .dashboard-system-value { @apply font-mono text-xs font-bold text-slatecopy; }
-  @media (max-width: 900px) { 
-    .dashboard-layout { @apply overflow-visible pr-0; } 
-    .dashboard-grid { @apply grid-cols-2; }
-    .dashboard-row { @apply grid-cols-1; } 
-    .dashboard-activity-charts { @apply grid-cols-1; }
-    .dashboard-last-active-pill { @apply col-span-1; }
-    .dashboard-hero { @apply flex-col items-center text-center gap-6 p-6; }
-    .dashboard-hero-content { @apply items-center; }
-    .dashboard-hero-desc { @apply max-w-none; }
-  }
-  @media (max-width: 600px) {
-    .dashboard-grid { @apply grid-cols-1; }
-  }
 
   /* Accessible presentation: sprite-grid animated radio-card courier picker */
   .courier-sprite-grid {

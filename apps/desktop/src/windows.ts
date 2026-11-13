@@ -8,7 +8,7 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, screen, type WebContents
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
 import { refreshAgentPetContent } from "./agent-pet-controller.js";
-import { bubbleDurationScaleOptions, bubbleScaleOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, resolveCompanionDisplayName, setPetPinned, setPetPoolOrder, updatePreferences } from "./app-state.js";
+import { bubbleDurationScaleOptions, bubbleScaleOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetPoolOrder, updatePreferences } from "./app-state.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
@@ -34,7 +34,6 @@ import { refreshPetGazePreference, setPetWindowOverlaySuppressed } from "./pet-w
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan-controller.js";
 import { validatePreferencePatch } from "./preference-patch.js";
 import { refreshPinnedPetContent, syncPinnedPets } from "./pinned-pet-controller.js";
-import { maxPinnedPets } from "./pinned-pets.js";
 import { assertSafePetId, getPetDir } from "./pet-paths.js";
 import { debug, error as logError, warn } from "./logger.js";
 import {
@@ -139,15 +138,13 @@ function syncDockVisibilityForInternalUi(): void {
 }
 
 function getSettingsStateSnapshot(): {
-  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "reactionAnimationOverrides" | "petPoolOrder" | "petPoolEnabled" | "pinnedPets" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
+  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "reactionAnimationOverrides" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
   petScaleOptions: typeof petScaleOptions;
   hudScaleOptions: typeof hudScaleOptions;
   bubbleScaleOptions: typeof bubbleScaleOptions;
   bubbleDurationScaleOptions: typeof bubbleDurationScaleOptions;
   /** Non-broken, non-built-in installed pets available for pool selection. */
   petPoolCandidates: ReadonlyArray<{ readonly id: string; readonly displayName: string }>;
-  /** Maximum number of pets that can be pinned at the same time. */
-  pinnedPetsLimit: number;
   voiceAssistantShortcutStatus: ReturnType<typeof getVoiceAssistantShortcutSnapshot>;
   chatShortcutStatus: ReturnType<typeof getChatShortcutSnapshot>;
   petToggleShortcutStatus: ReturnType<typeof getPetToggleShortcutSnapshot>;
@@ -167,7 +164,6 @@ function getSettingsStateSnapshot(): {
       reactionAnimationOverrides: state.preferences.reactionAnimationOverrides,
       petPoolOrder: state.preferences.petPoolOrder,
       petPoolEnabled: state.preferences.petPoolEnabled,
-      pinnedPets: state.preferences.pinnedPets,
       petConfinementEnabled: state.preferences.petConfinementEnabled,
       petCrossDisplayEnabled: state.preferences.petCrossDisplayEnabled,
       petGravityEnabled: state.preferences.petGravityEnabled,
@@ -189,7 +185,6 @@ function getSettingsStateSnapshot(): {
     petPoolCandidates: state.pets.installed
       .filter((p) => !p.builtIn && !p.broken && p.id !== state.preferences.defaultPetId)
       .map(({ id, displayName }) => ({ id, displayName })),
-    pinnedPetsLimit: maxPinnedPets,
     voiceAssistantShortcutStatus: getVoiceAssistantShortcutSnapshot(),
     chatShortcutStatus: getChatShortcutSnapshot(),
     petToggleShortcutStatus: getPetToggleShortcutSnapshot(),
@@ -207,62 +202,6 @@ function getI18nSnapshot(): {
     localePreference: getAppStateSnapshot().preferences.locale,
     availableLocales: SUPPORTED_LOCALES.map((value) => ({ value, label: LOCALE_LABELS[value] })),
     messages: getActiveMessages(),
-  };
-}
-
-async function getDashboardSnapshot(): Promise<{
-  readonly defaultPet: { readonly id: string; readonly displayName: string; readonly assetName: string; readonly petName?: string; readonly previewSpriteUrl: string; readonly format: "classic" | "motion"; readonly previewFormat: "atlas" | "image"; readonly spriteLayout?: CodexPetSpriteLayout; readonly previewWidth?: number; readonly previewHeight?: number; readonly previewOutfitId?: string; readonly previewOutfitSource?: "committed" | "requested" };
-  readonly installedPetCount: number;
-  readonly catalog: { readonly source: string; readonly total?: number; readonly page?: number; readonly pageCount?: number; readonly error?: string };
-  readonly plugins: { readonly installed: number; readonly enabled: number; readonly broken: number };
-  readonly updateStatus: ReturnType<typeof getUpdateStatus>;
-  readonly activity: Pick<ReturnType<typeof getAppStateSnapshot>["activity"], "messagesSent" | "reactionsSent" | "reactionCounts" | "perPetActivityCounts" | "lastActivityAt">;
-}> {
-  const state = getAppStateSnapshot();
-  const defaultPet = state.pets.installed.find((pet) => pet.id === state.preferences.defaultPetId && !pet.broken) ?? state.pets.installed[0];
-  const assetName = defaultPet?.displayName ?? "OpenPets";
-  const personalName = state.preferences.personality?.petName;
-  const companionDisplayName = resolveCompanionDisplayName(personalName, assetName);
-  const preview = await getDefaultPetPreviewSpriteInfo();
-  const catalog = await getCatalogUiState().catch((error: unknown) => ({ source: "error" as const, pets: [], total: undefined, page: undefined, pageCount: undefined, error: error instanceof Error ? error.message : "Catalog unavailable." }));
-  const pluginSnapshot = await getPluginService().getSnapshot().catch((error: unknown) => {
-    warn("ui", "dashboard plugin snapshot unavailable", { error: error instanceof Error ? error.message : String(error) });
-    return { plugins: [] } as const;
-  });
-  const installedPlugins = pluginSnapshot.plugins.length;
-  const brokenPlugins = pluginSnapshot.plugins.filter((plugin) => Boolean(plugin.brokenReason)).length;
-  const enabledPlugins = pluginSnapshot.plugins.filter((plugin) => plugin.enabled && !plugin.brokenReason).length;
-
-  return {
-    defaultPet: {
-      id: defaultPet?.id ?? state.preferences.defaultPetId,
-      displayName: companionDisplayName,
-      assetName,
-      petName: personalName,
-      previewSpriteUrl: `openpets-pet-preview://spritesheet/default?v=${encodeURIComponent(preview.version)}`,
-      ...previewPresentation(preview),
-    },
-    installedPetCount: state.pets.installed.length,
-    catalog: {
-      source: catalog.source,
-      total: catalog.total,
-      page: catalog.page,
-      pageCount: catalog.pageCount,
-      error: catalog.error,
-    },
-    plugins: {
-      installed: installedPlugins,
-      enabled: enabledPlugins,
-      broken: brokenPlugins,
-    },
-    updateStatus: getUpdateStatus(),
-    activity: {
-      messagesSent: state.activity.messagesSent,
-      reactionsSent: state.activity.reactionsSent,
-      reactionCounts: state.activity.reactionCounts,
-      perPetActivityCounts: state.activity.perPetActivityCounts,
-      lastActivityAt: state.activity.lastActivityAt,
-    },
   };
 }
 
@@ -306,7 +245,6 @@ export function installInternalUiHandlers(): void {
     broadcastDashboardRefresh,
     normalizePetPoolOrder,
     setPetPoolOrder,
-    setPetPinned,
     syncPinnedPets,
     getPetWardrobeSnapshot,
     updatePetWardrobe,
@@ -404,10 +342,6 @@ export function installInternalUiHandlers(): void {
     return clearConversationHistory(getPetAssistantConversationController());
   });
 
-  ipcMain.handle("openpets:get-dashboard-snapshot", async (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    return getDashboardSnapshot();
-  });
   ipcMain.handle("openpets:get-fullscreen-status", (event) => {
     assertAllowedSender(event, ["control-center"]);
     return getFullscreenStatus();
@@ -802,7 +736,7 @@ export function getControlCenterWindow(): BrowserWindow | null {
   return controlCenterWindow && !controlCenterWindow.isDestroyed() ? controlCenterWindow : null;
 }
 
-export function openControlCenterWindow(route: ControlCenterRoute = "dashboard"): void {
+export function openControlCenterWindow(route: ControlCenterRoute = "pets"): void {
   openControlCenterWindowTarget({ route: normalizeControlCenterRoute(route) });
 }
 

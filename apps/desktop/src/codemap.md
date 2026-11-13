@@ -184,9 +184,8 @@ catalog.ts
 tray.ts → openControlCenterWindow(route) → windows.ts
 ├── hardened BrowserWindow loads Vite renderer or packaged dist/renderer/index.html
 ├── control-center-preload.cjs exposes page-specific APIs
-├── Dashboard snapshot: default pet, catalog, plugin health, update status, activity
 ├── Teams Manager Check-ins: sync, immutable history, and device-private pause/resume controls (no submission form)
-└── renderer/src/main.tsx routes Dashboard/Pets/Integrations/Plugins/Settings/Teams
+└── renderer/src/main.tsx routes Pets/Assistant/Integrations/Plugins/Settings/Teams
 ```
 
 Control Center pet-management IPC:
@@ -262,7 +261,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
   - `main.ts` → all modules (orchestrator), including `ElectronPluginJsHost` for JavaScript plugins
   - `local-ipc.ts` ↔ `lease-manager.ts` ↔ `agent-pet-controller.ts`
   - `windows.ts` ↔ `app-state.ts`, `agent-setup.ts`, `catalog.ts`, `codex-pets.ts`, `update-checker.ts` for Control Center route snapshots/actions
-   - `windows.ts` ↔ `plugin-service.ts` for Control Center plugin UI IPC, plugin commands, and Dashboard plugin health
+   - `windows.ts` ↔ `plugin-service.ts` for Control Center plugin UI IPC, plugin commands,
    - `manager-check-in-service.ts` ↔ `team-api-client.ts`, `manager-check-in-state.ts`, `default-pet-controller.ts`, and `default-pet-chat.ts` for weekly sync, local offer state, private pet-card submission, and bounded retry
   - `pet-window.ts` ↔ `pet-window-interaction.ts`, `default-pet-controller.ts`, `agent-pet-controller.ts`
   - `default-pet-chat.ts` ↔ `pet-window.ts` for main-owned compact/expanded carrier focus and Linux input-shape transitions
@@ -337,7 +336,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `tray.ts`: Tray icon (nativeImage), context menu builder, update status integration, route-targeted Control Center entries, logs folder
 - `external-url-opener.ts`: Shared ordinary external-browser opener; uses Linux `xdg-open` with `GDK_BACKEND` removed from a copied environment, force-terminates only the owned launcher after a 10-second timeout, and preserves caller URL policy
 - `external-url-opener-core.ts`: Electron-free platform/environment policy for external-browser opening; bounds launcher wait, avoids ambiguous-success fallback on timeout, and retains shell fallback for ordinary launcher errors
-  - `windows.ts`: Control Center BrowserWindow factory, Dashboard snapshot, IPC handler registration, route targeting, reaction animation settings, plugin/integration/pet/settings UI IPC endpoints, atomic provider configuration saves, and scoped internal protocols
+  - `windows.ts`: Control Center BrowserWindow factory, IPC handler registration, route targeting, reaction animation settings, plugin/integration/pet/settings UI IPC endpoints, atomic provider configuration saves, and scoped internal protocols
   - `control-center-route.ts`: Canonical `ControlCenterRoute` and typed startup-target validation shared by window routing and the unpackaged development startup route
 - `control-center-plugin-ipc.ts`: Injected fixed Control Center plugin IPC registrations, sender authorization, boundary validation, PluginService delegation, catalog refresh normalization, inspector access, and picker diagnostics
 - `control-center-agent-setup-ipc.ts`: Injected fixed Control Center agent-setup IPC registrations, sender authorization, action validation, and agent-setup delegation
@@ -361,7 +360,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-session-info-window.ts`: Host-rendered, script-free session Info window (logo header, mechanism/science cards with allowlisted study links, checklists, citations, disclaimer, site attribution) built from the validated descriptor
 - `plugin-session-descriptor.ts`: Pure validation and types for the practice session overlay descriptor union (breathing patterns/phases vs PMR 10s tense/release steps and cues vs self-paced grounding senses with items, practice-switching options, Info content with sections/items/cards, https-only links, manifest logo ref)
 - `window-tracker-latch.ts`: Re-entrancy latch helper (`createLatchedTick`) that prevents overlapping async ticks from stacking; used by the window-tracking poller
-- `renderer/`: Vite React/Tailwind Control Center shell for Dashboard, Pets, Integrations, Plugins, and Settings.
+- `renderer/`: Vite React/Tailwind Control Center shell for Pets (home), Assistant, Integrations, Plugins, and Settings.
 
 **Pets**:
 - `local-ipc-transport.ts`: Single-request socket framing with separate bounded read-idle and in-flight processing deadlines and close-time timer cleanup.

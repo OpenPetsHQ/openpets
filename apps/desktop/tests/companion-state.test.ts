@@ -23,8 +23,14 @@ let counter = 0;
 const ids = () => `identity-${++counter}`;
 const migrated = normalizeCompanions(undefined, pets, legacy, ids);
 assert.equal(migrated.companions.length, 2);
+// A customised legacy pet name becomes the primary companion's name; every
+// other pet speaks as itself rather than as the generic default name.
+assert.equal(migrated.companions[1]?.displayName, "Buddy");
 assert.equal(migrated.companions[1]?.personality.petName, "Buddy");
-assert.equal(migrated.companions[0]?.personality.petName, defaultPetAssistantPersonality.petName);
+assert.equal(migrated.companions[0]?.personality.petName, "Cat");
+// Renaming a pet also changes what it calls itself in chat.
+const renamed = patchCompanion(migrated, migrated.companions[0]!.id, { displayName: "Mochi" });
+assert.equal(renamed.companions[0]?.personality.petName, "Mochi");
 assert.deepEqual(migrated.companions.map((item) => item.position), [{ x: 10, y: 20 }, { x: 30, y: 40 }]);
 assert.notEqual(migrated.companions[1]?.id, "dog");
 const repeated = normalizeCompanions(migrated, pets, legacy, ids);

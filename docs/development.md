@@ -152,7 +152,7 @@ catch.
 - To open the Control Center on a route during development, set
    `OPENPETS_DEV_ROUTE` before starting the Control Center-focused dev command,
    for example `OPENPETS_DEV_ROUTE=teams pnpm dev:desktop:control-center`.
-   Use one of the canonical `ControlCenterRoute` values (`dashboard`, `pets`,
+   Use one of the canonical `ControlCenterRoute` values (`pets`, `assistant`,
    `settings`, `plugins`, `integrations`, or `teams`). To open Settings directly
    on its Providers subtab, use `OPENPETS_DEV_ROUTE=providers pnpm dev:desktop:control-center`.
    The variable is ignored by packaged builds.

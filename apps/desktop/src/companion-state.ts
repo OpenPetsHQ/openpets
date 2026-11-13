@@ -42,6 +42,20 @@ type Legacy = {
   readonly personality: PetAssistantPersonality;
 };
 
+/**
+ * A companion has one name. The personality's `petName` (what the pet calls
+ * itself in chat) always mirrors the companion's display name.
+ */
+function withCompanionName(personality: PetAssistantPersonality, displayName: string): PetAssistantPersonality {
+  return normalizePetAssistantPersonality({ ...personality, petName: displayName });
+}
+
+/** On first import, a customised legacy pet name becomes the primary companion's name. */
+function legacyPersonalName(legacy: Legacy): string | null {
+  const name = legacy.personality.petName.trim();
+  return name && name !== defaultPetAssistantPersonality.petName ? name : null;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -77,14 +91,21 @@ export function normalizeCompanions(
     if (!id || usedIds.has(id)) throw new Error("Companion id generator returned a duplicate or empty id.");
     usedIds.add(id);
     const isLegacyPrimary = pet.id === legacy.defaultPetId;
+    const importedName = !saved && isLegacyPrimary ? legacyPersonalName(legacy) : null;
+    const displayName = typeof entry?.displayName === "string" && entry.displayName.trim()
+      ? entry.displayName
+      : importedName ?? pet.displayName;
+    const personality = entry
+      ? normalizePetAssistantPersonality(entry.personality)
+      : !saved && isLegacyPrimary ? legacy.personality : defaultPetAssistantPersonality;
     companions.push({
       id,
       petId: pet.id,
-      displayName: typeof entry?.displayName === "string" && entry.displayName.trim() ? entry.displayName : pet.displayName,
+      displayName,
       visible: typeof entry?.visible === "boolean" ? entry.visible : !saved && (isLegacyPrimary ? legacy.visible : legacy.pinnedPets.includes(pet.id)),
       roamingEnabled: typeof entry?.roamingEnabled === "boolean" ? entry.roamingEnabled : false,
       position: normalizePosition(entry?.position) ?? (!saved ? (isLegacyPrimary ? legacy.defaultPosition : legacy.positions[pet.id]) : undefined) ?? null,
-      personality: entry ? normalizePetAssistantPersonality(entry.personality) : !saved && isLegacyPrimary ? legacy.personality : defaultPetAssistantPersonality,
+      personality: withCompanionName(personality, displayName),
     });
   }
   if (companions.length === 0) throw new Error("At least one installed pet is required.");
@@ -108,7 +129,7 @@ export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: C
   const current = snapshot.companions.find((item) => item.id === id);
   if (!current) throw new Error(`Unknown companion: ${id}`);
   if (!isRecord(patch)) throw new Error("Invalid companion patch.");
-  if (patch.displayName !== undefined && (typeof patch.displayName !== "string" || !patch.displayName.trim() || new TextEncoder().encode(patch.displayName).byteLength > 128)) throw new Error("Invalid companion display name.");
+  if (patch.displayName !== undefined && (typeof patch.displayName !== "string" || !patch.displayName.trim() || new TextEncoder().encode(patch.displayName.trim()).byteLength > 64)) throw new Error("Invalid companion display name.");
   if (patch.visible !== undefined && typeof patch.visible !== "boolean") throw new Error("Invalid companion visibility.");
   if (patch.roamingEnabled !== undefined && typeof patch.roamingEnabled !== "boolean") throw new Error("Invalid companion roaming preference.");
   const position = patch.position === null ? null : patch.position === undefined ? current.position : normalizePosition(patch.position);
@@ -116,13 +137,14 @@ export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: C
   const personality = patch.personality === undefined
     ? current.personality
     : mergePetAssistantPersonality(current.personality, validatePetAssistantPersonalityPatch(patch.personality));
+  const displayName = patch.displayName?.trim() ?? current.displayName;
   const next: CompanionRecord = {
     ...current,
-    displayName: patch.displayName?.trim() ?? current.displayName,
+    displayName,
     visible: patch.visible ?? current.visible,
     roamingEnabled: patch.roamingEnabled ?? current.roamingEnabled,
     position,
-    personality,
+    personality: withCompanionName(personality, displayName),
   };
   return { ...snapshot, companions: snapshot.companions.map((item) => item.id === id ? next : item) };
 }

@@ -1,5 +1,4 @@
 export type ControlCenterRoute =
-  | "dashboard"
   | "pets"
   | "assistant"
   | "settings"
@@ -16,7 +15,6 @@ export type ControlCenterRouteTarget =
   | { readonly route: Exclude<ControlCenterRoute, "assistant" | "pets">; readonly assistantTab?: never; readonly petId?: never };
 
 const controlCenterRoutes = new Set<ControlCenterRoute>([
-  "dashboard",
   "pets",
   "assistant",
   "settings",
@@ -30,12 +28,12 @@ export function isControlCenterRoute(value: unknown): value is ControlCenterRout
 }
 
 export function normalizeControlCenterRoute(route: unknown): ControlCenterRoute {
-  return isControlCenterRoute(route) ? route : "dashboard";
+  return isControlCenterRoute(route) ? route : "pets";
 }
 
 export function normalizeControlCenterRouteTarget(target: unknown): ControlCenterRouteTarget {
   if (typeof target === "string") return { route: normalizeControlCenterRoute(target) };
-  if (!target || typeof target !== "object") return { route: "dashboard" };
+  if (!target || typeof target !== "object") return { route: "pets" };
 
   const candidate = target as { readonly route?: unknown; readonly assistantTab?: unknown; readonly petId?: unknown };
   const route = normalizeControlCenterRoute(candidate.route);
