@@ -19,9 +19,40 @@ preview is replaced by normal package import, described in [Pets](/pets).
 
 `packages/pet-format/src/motion.ts` defines named clips, loop/finite animations,
 optional introduction/ending clips, weighted semantic variants and logical
-geometry. `package.ts` validates `format: "motion"`, `version: 1` before the
+geometry. `package.ts` validates versioned `format: "motion"` metadata before the
 Classic atlas parser. Missing contexts resolve to neutral; missing events leave
 the current body unchanged without suppressing speech.
+
+### Companion semantic bindings
+
+The shared package contract now accepts Motion v2 alongside published v1.
+Desktop SDK4 execution and carrier integration are still in progress; package
+validation alone does not establish end-to-end delivery.
+
+Version 2 retains required `idle` and directional `movement` bindings. Optional
+`states` use `idle`, `listening`, `processing`, `speaking`, `resting` or `focusing`
+and reference loop animations. Optional `actions` use `greet`, `acknowledge`,
+`celebrate` or a validated `pet:<packageId>:<localId>` identity and reference
+one-shot animations. Variants retain existing weighting and clip validation.
+Each outfit supplies its own complete bindings. Version 2 rejects the old
+`contexts` and `events` fields; it does not accept inactive legacy authoring.
+
+`packages/pet-format/src/companion.ts` resolves representations and capability
+snapshots for the committed package/outfit and owner-supplied revision:
+
+- V1 exposes idle/movement, exact-outfit activities, and its authored finite
+  waving/success/celebrating events as greet/acknowledge/celebrate. Coding
+  contexts are not reinterpreted as listening, speaking or other new states.
+- V2 exposes its explicit states/actions and exact-outfit activities; explicit
+  actions take precedence over an activity with the same qualified identity.
+- Classic exposes baseline idle/movement and exact-outfit finite activities,
+  without inventing optional semantic artwork.
+
+Missing state artwork does not forbid truthful state ownership; it only means
+there is no declared representation for that state. Capability discovery is not
+a promise that a future invocation still has the same committed appearance.
+No version currently accepts `bindings.fetch`, and movement alone never implies
+fetch support. Full object interaction remains a separate implementation gate.
 
 `node/package-validation.ts` checks exact declared clip inventory, safe regular
 files, animated WebP geometry, alpha, native frame durations and full decoding.

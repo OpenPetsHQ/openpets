@@ -48,6 +48,7 @@ export class PetBubbleArbiter {
   #current: Entry | null = null;
   #pinned: Entry | null = null;
   readonly #queue: Entry[] = [];
+  #disposed = false;
 
   constructor(sink: PetBubbleSink) {
     this.#sink = sink;
@@ -59,6 +60,7 @@ export class PetBubbleArbiter {
   }
 
   show(pluginId: string, bubble: PluginBubbleDescriptor, callbacks: PluginBubbleCallbacks): PluginBubbleHostHandle {
+    if (this.#disposed) throw new Error("Pet bubble arbiter has been disposed.");
     const token = `plugin-bubble:${++nextToken}`;
     const entry: Entry = { token, pluginId, bubble, callbacks, pinned: bubble.pin === true, timeout: null, dismissed: false };
     this.#entries.set(token, entry);
@@ -68,7 +70,13 @@ export class PetBubbleArbiter {
       id: token,
       update: async (patch) => this.#update(entry, patch),
       dismiss: async () => this.#finish(entry, "manual"),
-      pin: async () => { if (!entry.dismissed && !entry.pinned) { this.#removeFromTransient(entry); entry.pinned = true; this.#takePinnedSlot(entry); } },
+      pin: async () => {
+        if (entry.dismissed || entry.pinned) return;
+        this.#removeFromTransient(entry);
+        if (entry.dismissed) return;
+        entry.pinned = true;
+        this.#takePinnedSlot(entry);
+      },
       unpin: async () => { if (!entry.dismissed && entry.pinned) this.#finish(entry, "unpinned"); },
     };
   }
@@ -102,6 +110,38 @@ export class PetBubbleArbiter {
     }
   }
 
+  /** Terminal teardown: invalidate every handle before invoking external callbacks. */
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    const entries = [...this.#entries.values()];
+    this.#entries.clear();
+    this.#current = null;
+    this.#pinned = null;
+    this.#queue.length = 0;
+    for (const entry of entries) {
+      entry.dismissed = true;
+      if (entry.timeout) clearTimeout(entry.timeout);
+      entry.timeout = null;
+    }
+    const errors: unknown[] = [];
+    for (const slot of ["transient", "pinned"] as const) {
+      try {
+        this.#sink.present(slot, null);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    for (const entry of entries) {
+      try {
+        entry.callbacks.onDismiss("manual");
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, "Pet bubble arbiter disposal failed.");
+  }
+
   snapshot(): { current: ActiveBubble | null; pinned: ActiveBubble | null; queued: number } {
     return {
       current: this.#current ? toActive(this.#current) : null,
@@ -122,6 +162,7 @@ export class PetBubbleArbiter {
     if (this.#queue.length >= maxQueueLength) {
       const evicted = this.#queue.shift()!;
       this.#finishQueued(evicted, "replaced");
+      if (this.#disposed || entry.dismissed) return;
     }
     if (this.#current === null) {
       this.#display(entry);
@@ -143,6 +184,7 @@ export class PetBubbleArbiter {
   #display(entry: Entry): void {
     this.#current = entry;
     this.#sink.present("transient", toActive(entry));
+    if (entry.dismissed) return;
     if (!entry.bubble.sticky) {
       const duration = entry.bubble.durationMs ?? defaultDurationMs;
       entry.timeout = setTimeout(() => this.#finish(entry, "timeout"), duration);
@@ -163,9 +205,11 @@ export class PetBubbleArbiter {
       }
       this.#pinned = null;
       this.#finishDetached(existing, "replaced");
+      if (this.#disposed || entry.dismissed) return;
     }
     this.#pinned = entry;
     this.#sink.present("pinned", toActive(entry));
+    if (entry.dismissed) return;
     if (entry.bubble.durationMs !== undefined) {
       entry.timeout = setTimeout(() => this.#finish(entry, "timeout"), entry.bubble.durationMs);
       entry.timeout.unref?.();

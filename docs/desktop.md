@@ -360,6 +360,10 @@ create/update/delete a profile; select a profile independently for each role;
    its request; it does not shut down the shared media player. Permanent shared
    player shutdown is reserved for application voice shutdown, so later Talk,
    preview, and plugin-generated speech remain usable.
+   Host output waiting behind a preempted voice can be cancelled immediately,
+   while the shared output owner retains the predecessor's drain barrier until
+   its renderer actually settles. Plugin speech remains busy and later host
+   speech waits behind that barrier even if intermediate requests are cancelled.
 
 ### Pet Assistant In-Pet Attached Chat & Compact Composer
 
@@ -495,6 +499,22 @@ helpers. `pet-display-coordinator.ts` owns display/power listener lifecycle and
 cross-controller topology/recovery fanout. `pet-window-interaction.ts` owns the per-window mouse/drag and renderer
 IPC lifecycle, recovery/watchdog, and speech-completion bridge. This is covered
 in depth in [Pets](/pets).
+
+Persistent primary and secondary companions use the same pet document with an
+explicit artwork identity. Each live persistent window owns its own carrier
+surface and session geometry; changing one surface does not resize another.
+Each carrier owns a distinct reloadable document file, even when two companions
+use the same presentation role. Missing persistent artwork is not silently
+substituted with another companion's artwork.
+The selected carrier alone receives assistant conversation and Talk subscriptions
+and may invoke their IPC. Selection transitions block those requests. Plugin
+session admission captures its carrier and does not focus it.
+`companion-carrier-pool.ts` owns UUID-keyed carrier
+instances through `companion-carriers.ts`; the default and pinned modules are
+non-owning facades. Primary changes select an existing carrier rather than
+promoting artwork into another window. Plugins resolve assigned presentation
+targets with primary fallback; integrations borrow existing carriers without
+owning or destroying those companions.
 
 Closing the default pet through the window manager temporarily hides its existing
 window: it saves the current position and runs normal hide cleanup, but does not

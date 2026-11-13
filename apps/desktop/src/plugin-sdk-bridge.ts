@@ -3,8 +3,7 @@ import { join } from "node:path";
 
 import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler } from "@open-pets/plugin-sdk";
 import { getActiveLocaleLang } from "./i18n/index.js";
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
-import { validateReaction, validateSayMessage } from "./local-ipc-protocol.js";
+import { validateSayMessage } from "./local-ipc-protocol.js";
 import { makePluginT } from "./plugin-i18n.js";
 import { resolveDeclaredAssetPath, resolveDeclaredPanelPath } from "./plugin-assets.js";
 import type { PluginConfig } from "./plugin-config.js";
@@ -20,6 +19,9 @@ import type { ScheduleSpec, PluginInspectorState } from "./plugin-sdk-state.js";
 import { WindowCounter, type PluginRuntimeState } from "./plugin-sdk-state.js";
 import { createPluginStorageApi } from "./plugin-sdk-storage.js";
 import { createPluginUiApi } from "./plugin-sdk-ui.js";
+import { createPluginCompanionApi, type PluginPresentationProvider, type PluginCompanionInfo } from "./plugin-sdk-companion.js";
+import type { MotionOwner } from "./pet-motion-engine.js";
+import type { PresentationOwnerToken } from "./companion-presentation.js";
 import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
 import { classifyPluginError } from "./plugin-diagnostics.js";
@@ -119,10 +121,7 @@ export interface PluginBubbleHostHandle {
 // Host capabilities — injected by the Electron layer, defaulted for tests
 // ---------------------------------------------------------------------------
 
-export type PluginPetInfo = { id: string; name: string; kind: "default" | "agent" | "plugin" | "pinned"; visible: boolean };
-export type PluginPetState = { position: { x: number; y: number }; bounds: { x: number; y: number; width: number; height: number }; currentAnimation: string; visible: boolean; dragging: boolean };
-export type PluginAnimationSpec = { kind: "reaction"; reaction: OpenPetsReaction } | { kind: "sprite"; spritePath: string; loop: boolean; fps: number };
-export type PluginReactOptions = { showMessage?: boolean };
+export type PluginPetState = { position: { x: number; y: number }; bounds: { x: number; y: number; width: number; height: number }; visible: boolean; dragging: boolean };
 export type PluginPickedFileHost = { fileId: string; name: string; sizeBytes: number };
 export type PluginAiRequest = { system?: string; messages: Array<{ role: "user" | "assistant"; content: string }>; maxTokens?: number; temperature?: number; tools?: Array<{ name: string; description?: string; inputSchema: Record<string, unknown> }> };
 export type PluginAiResult = { text: string; toolCalls?: Array<{ name: string; input: Record<string, unknown> }> };
@@ -142,40 +141,36 @@ export type PluginDeliveryDismissReason = "click" | "manual" | "expired" | "plug
 export interface PluginDeliveryHostHandle { dismiss(): void; onDismiss(handler: (reason: PluginDeliveryDismissReason) => void): void }
 
 export interface PluginHostCapabilities {
+  presentations?: PluginPresentationProvider;
   bubbles: {
     show(opts: { petId: string; pluginId: string; bubble: PluginBubbleDescriptor; callbacks: PluginBubbleCallbacks }): Promise<PluginBubbleHostHandle>;
   };
   audio: {
-    play(spec: { kind: "named"; name: string } | { kind: "file"; path: string } | { kind: "user-sound"; pluginId: string; id: string }, volume: number): Promise<void>;
+    play(owner: PresentationOwnerToken, spec: { kind: "named"; name: string } | { kind: "file"; path: string } | { kind: "user-sound"; pluginId: string; id: string }, volume: number): Promise<void>;
     importUserSound(pluginId: string, fileId: string, opts?: { name?: string }): Promise<{ kind: "user-sound"; id: string; name?: string }>;
     importUserSoundFromPath?(pluginId: string, path: string, opts?: { name?: string }): Promise<{ kind: "user-sound"; id: string; name?: string }>;
     forgetUserSound(pluginId: string, ref: { kind: "user-sound"; id: string }): Promise<void>;
-    stop(): Promise<void>;
+    stop(owner: PresentationOwnerToken): void | Promise<void>;
+    stopOwner(owner: PresentationOwnerToken): void | Promise<void>;
   };
   events: {
     subscribe(event: string, handler: (payload: Record<string, unknown>) => void): () => void;
   };
   pets: {
-    list(): PluginPetInfo[];
-    spawn(opts: { pluginId: string; petId: string; name?: string; position?: { x: number; y: number } }): Promise<string>;
-    close(pluginId: string, petHandleId: string): Promise<void>;
     show(petHandleId: string): Promise<void>;
     hide(petHandleId: string): Promise<void>;
-    react(petHandleId: string, reaction: OpenPetsReaction, options?: PluginReactOptions): Promise<void>;
-    setAnimation(petHandleId: string, spec: PluginAnimationSpec): Promise<void>;
     setScale(petHandleId: string, scale: number): Promise<void>;
-    setStatusReaction(petHandleId: string, reaction: OpenPetsReaction | null): Promise<void>;
-    cancelMove(petHandleId: string): void | Promise<void>;
-    moveBy(petHandleId: string, opts: { x: number; y: number; durationMs?: number }): Promise<void>;
-    wander(petHandleId: string, opts: { distance?: number; durationMs?: number }): Promise<void>;
-    moveToHome(petHandleId: string): Promise<void>;
-    moveTo(petHandleId: string, point: { x: number; y: number }, opts?: { durationMs?: number; easing?: string }): Promise<void>;
-    setAutomaticMovement(petHandleId: string, pluginId: string, active: boolean): Promise<void>;
-    followCursor(petHandleId: string, pluginId: string, opts: { enabled: boolean; lag?: number }): Promise<void>;
-    physics(petHandleId: string, pluginId: string, opts: { gravity?: boolean; bounce?: number; climbEdges?: boolean }): Promise<void>;
+    cancelMove(petHandleId: string, owner: MotionOwner): void | Promise<void>;
+    clearMovementOwner(owner: MotionOwner): void;
+    moveBy(petHandleId: string, opts: { x: number; y: number; durationMs?: number }, owner: MotionOwner): Promise<void>;
+    wander(petHandleId: string, opts: { distance?: number; durationMs?: number }, owner: MotionOwner): Promise<void>;
+    moveToHome(petHandleId: string, owner: MotionOwner): Promise<void>;
+    moveTo(petHandleId: string, point: { x: number; y: number }, opts: { durationMs?: number; easing?: string }, owner: MotionOwner): Promise<void>;
+    setAutomaticMovement(petHandleId: string, owner: MotionOwner, active: boolean): Promise<void>;
+    followCursor(petHandleId: string, owner: MotionOwner, opts: { enabled: boolean; lag?: number }): Promise<void>;
+    physics(petHandleId: string, owner: MotionOwner, opts: { gravity?: boolean; bounce?: number; climbEdges?: boolean }): Promise<void>;
     getState(petHandleId: string): Promise<PluginPetState>;
     onTick(petHandleId: string, handler: (dtMs: number) => void): () => void;
-    onChange(handler: (pets: PluginPetInfo[]) => void): () => void;
   };
   toast(spec: { text: string; tone?: "info" | "success" | "warning" | "error"; durationMs?: number }): Promise<void>;
   notify(spec: { title: string; body?: string; sound?: boolean }): Promise<void>;
@@ -201,7 +196,7 @@ export interface PluginHostCapabilities {
     stream(req: PluginAiRequest, onToken: (chunk: string) => void): Promise<{ text: string }>;
   };
   voice: {
-    speak(text: string, opts: { voice?: string; rate?: number }): Promise<void>;
+    speak(owner: PresentationOwnerToken, text: string, opts: { voice?: string; rate?: number }): Promise<void>;
     listen(opts: { timeoutMs?: number; pluginId?: string }): Promise<{ text: string }>;
   };
   auth: {
@@ -249,6 +244,7 @@ export interface PluginHostCapabilities {
 export function createDefaultPluginHostCapabilities(petApi: PluginPetApi): PluginHostCapabilities {
   const unavailable = (feature: string) => async (): Promise<never> => { throw new Error(`Plugin host capability is unavailable: ${feature}`); };
   return {
+    presentations: { resolve: () => null, resolveIdentity: () => null, list: () => [], onChange: () => () => undefined, invalidateOwner: () => undefined },
     bubbles: {
       async show({ bubble, callbacks }) {
         if (bubble.text) await petApi.speak(bubble.text);
@@ -262,19 +258,14 @@ export function createDefaultPluginHostCapabilities(petApi: PluginPetApi): Plugi
         };
       },
     },
-    audio: { play: async () => undefined, importUserSound: async (_pluginId, _fileId, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), importUserSoundFromPath: async (_pluginId, _path, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), forgetUserSound: async () => undefined, stop: async () => undefined },
+    audio: { play: unavailable("audio.play"), importUserSound: async (_pluginId, _fileId, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), importUserSoundFromPath: async (_pluginId, _path, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), forgetUserSound: async () => undefined, stop: async () => undefined, stopOwner: () => undefined },
     events: { subscribe: () => () => undefined },
     pets: {
-      list: () => [{ id: "default", name: "Default pet", kind: "default", visible: true }],
-      spawn: unavailable("pets.spawn"),
-      close: unavailable("pets.close"),
       show: async () => undefined,
       hide: async () => undefined,
-      react: async (_petId, reaction, options) => { await petApi.react(reaction, options); },
-      setAnimation: async (_petId, spec) => { if (spec.kind === "reaction") await petApi.react(spec.reaction); },
       setScale: async () => undefined,
-      setStatusReaction: async () => undefined,
       cancelMove: async () => undefined,
+      clearMovementOwner: () => undefined,
       moveBy: async (_petId, opts) => { await petApi.moveBy(opts); },
       wander: async (_petId, opts) => { await petApi.wander(opts); },
       moveToHome: async () => { await petApi.moveToHome(); },
@@ -282,9 +273,8 @@ export function createDefaultPluginHostCapabilities(petApi: PluginPetApi): Plugi
       setAutomaticMovement: async () => undefined,
       followCursor: async () => undefined,
       physics: async () => undefined,
-      getState: async () => ({ position: { x: 0, y: 0 }, bounds: { x: 0, y: 0, width: 0, height: 0 }, currentAnimation: "idle", visible: true, dragging: false }),
+      getState: unavailable("pets.getState"),
       onTick: () => () => undefined,
-      onChange: () => () => undefined,
     },
     toast: async () => undefined,
     notify: async () => undefined,
@@ -436,12 +426,11 @@ const PLUGIN_INACTIVE_ERROR = "Plugin is no longer active.";
 
 export class PluginSdkBridge {
   readonly #stateStore: PluginStateStore;
-  readonly #petApi: PluginPetApi;
   readonly #scheduler: PluginRuntimeScheduler;
   readonly #storage: PluginStorageStore;
   readonly #onError: (id: string, reason: string) => void;
   readonly #logger: PluginRuntimeLogger;
-  readonly #capabilities: PluginHostCapabilities;
+  readonly #capabilities: PluginHostCapabilities & { presentations: PluginPresentationProvider };
   readonly #states = new Map<string, PluginRuntimeState>();
   readonly #apiGenerations = new Map<string, number>();
   readonly #assistantHandles = new WeakMap<object, { readonly pluginId: string; readonly registration: PluginAssistantCapabilityRegistration; readonly generation: number }>();
@@ -451,12 +440,15 @@ export class PluginSdkBridge {
 
   constructor(options: { stateStore: PluginStateStore; petApi: PluginPetApi; scheduler: PluginRuntimeScheduler; storage?: PluginStorageStore; onError?: (id: string, reason: string) => void; logger?: PluginRuntimeLogger; capabilities?: PluginHostCapabilities }) {
     this.#stateStore = options.stateStore;
-    this.#petApi = options.petApi;
     this.#scheduler = options.scheduler;
     this.#storage = options.storage ?? new MemoryPluginStorageStore();
     this.#onError = (id, reason) => { const state = this.#pluginState(id); state.lastError = reason; (options.onError ?? (() => undefined))(id, reason); };
     this.#logger = options.logger ?? (() => undefined);
-    this.#capabilities = options.capabilities ?? createDefaultPluginHostCapabilities(options.petApi);
+    const capabilities = options.capabilities ?? createDefaultPluginHostCapabilities(options.petApi);
+    this.#capabilities = {
+      ...capabilities,
+      presentations: capabilities.presentations ?? { resolve: () => null, resolveIdentity: () => null, list: () => [], onChange: () => () => undefined, invalidateOwner: () => undefined },
+    };
   }
 
   createApi(record: PluginStateRecord, manifest: OpenPetsJavascriptPluginManifest) {
@@ -658,7 +650,7 @@ export class PluginSdkBridge {
       return { items };
     };
 
-    const audio = createPluginAudioApi({ pluginId, state, capabilities: caps, requirePermission, audioPerMinute: quotas.audioPerMinute, resolveAssetRef });
+    const audio = createPluginAudioApi({ pluginId, owner: { pluginId, generation: apiGeneration }, state, capabilities: caps, requirePermission, audioPerMinute: quotas.audioPerMinute, resolveAssetRef });
     const ui = createPluginUiApi({ pluginId, manifest, installPath: record.installPath, state, capabilities: caps, audio, requirePermission, guardCallback, validateBubbleSpec, validatePetHandleId, resolveAssetRef, allowedNetworkHosts: () => allowedNetworkHosts(record, manifest), resolvePanelPath: (name) => resolveDeclaredPanelPath(manifest, record.installPath, name), normalizeJson, validateMenuItems, validateSayMessage, safeError, logger: this.#logger, onError: (reason) => this.#onError(pluginId, reason), quotas });
     const storage = createPluginStorageApi({ pluginId, state, storage: this.#storage, requireActive, requirePermission, guardCallback, validateStorageKey, onError: (reason) => this.#onError(pluginId, reason), safeError, storageSubscriptionsQuota: quotas.storageSubscriptions });
     const config = createPluginConfigApi({ state, getConfig, requireActive });
@@ -677,76 +669,78 @@ export class PluginSdkBridge {
       }
     };
 
-    const petNamespace = (petHandleId: string) => ({
-      speak: (spec: unknown) => ui.showBubble(petHandleId, spec),
-      react: async (reaction: OpenPetsReaction, options?: unknown) => {
-        requirePermission("pet:reaction");
-        tickPetActionQuota(state, caps, petHandleId);
-        const opts = validateReactOptions(options);
-        if (petHandleId === "default") await this.#petApi.react(validateReaction(reaction), opts);
-        else await caps.pets.react(validatePetHandleId(petHandleId), validateReaction(reaction), opts);
-      },
-      setAnimation: async (animation: unknown) => {
-        tickPetActionQuota(state, caps, petHandleId);
-        if (typeof animation === "string") { requirePermission("pet:reaction"); await caps.pets.setAnimation(validatePetHandleId(petHandleId), { kind: "reaction", reaction: validateReaction(animation) }); return; }
-        requirePermission("pet:animate");
-        if (!isRecord(animation) || animation.sprite === undefined) throw new Error("Invalid pet animation state.");
-        const sprite = resolveAssetRef(animation.sprite, ["sprites"]);
-        const fps = animation.fps === undefined ? 8 : Number(animation.fps);
-        check(Number.isFinite(fps) && fps >= 1 && fps <= 30, "Invalid sprite animation fps.");
-        await caps.pets.setAnimation(validatePetHandleId(petHandleId), { kind: "sprite", spritePath: sprite.path, loop: animation.loop !== false, fps });
-      },
-      setScale: async (scale: unknown) => { requirePermission("pet:animate"); const value = Number(scale); check(Number.isFinite(value) && value >= 0.5 && value <= 2, "Pet scale must be between 0.5 and 2."); await caps.pets.setScale(validatePetHandleId(petHandleId), value); },
-      setStatusReaction: async (reaction: unknown) => { requirePermission("pet:reaction"); tickPetActionQuota(state, caps, petHandleId); await caps.pets.setStatusReaction(validatePetHandleId(petHandleId), reaction === null || reaction === "idle" ? null : validateReaction(reaction)); },
-      cancelMove: async () => { requirePermission("pet:move"); await caps.pets.cancelMove(validatePetHandleId(petHandleId)); },
-      moveBy: async (options: unknown) => { requirePermission("pet:move"); tickPetActionQuota(state, caps, petHandleId); const opts = validateMoveBy(options); if (petHandleId === "default") await this.#petApi.moveBy(opts); else await caps.pets.moveBy(validatePetHandleId(petHandleId), opts); },
-      wander: async (options: unknown) => { requirePermission("pet:move"); tickPetActionQuota(state, caps, petHandleId); const opts = validateWander(options); if (petHandleId === "default") await this.#petApi.wander(opts); else await caps.pets.wander(validatePetHandleId(petHandleId), opts); },
-      moveToHome: async () => { requirePermission("pet:move"); tickPetActionQuota(state, caps, petHandleId); if (petHandleId === "default") await this.#petApi.moveToHome(); else await caps.pets.moveToHome(validatePetHandleId(petHandleId)); },
-      moveTo: async (point: unknown, opts: unknown) => { requirePermission("pet:move"); tickPetActionQuota(state, caps, petHandleId); await caps.pets.moveTo(validatePetHandleId(petHandleId), validatePoint(point), validateMoveToOptions(opts)); },
-      setAutomaticMovement: async (enabled: unknown) => { requirePermission("pet:move"); if (typeof enabled !== "boolean") throw new Error("Automatic movement state must be a boolean."); await caps.pets.setAutomaticMovement(validatePetHandleId(petHandleId), pluginId, enabled); },
-      followCursor: async (opts: unknown) => { requirePermission("pet:move"); const options = isRecord(opts) ? opts : { enabled: true }; const lag = options.lag === undefined ? undefined : Number(options.lag); if (lag !== undefined) check(Number.isFinite(lag) && lag >= 0 && lag <= 1, "followCursor lag must be 0..1."); await caps.pets.followCursor(validatePetHandleId(petHandleId), pluginId, { enabled: options.enabled !== false, lag }); },
-      physics: async (opts: unknown) => { requirePermission("pet:move"); const options = isRecord(opts) ? opts : {}; const bounce = options.bounce === undefined ? undefined : Number(options.bounce); if (bounce !== undefined) check(Number.isFinite(bounce) && bounce >= 0 && bounce <= 1, "physics bounce must be 0..1."); await caps.pets.physics(validatePetHandleId(petHandleId), pluginId, { gravity: options.gravity === true, bounce, climbEdges: options.climbEdges === true }); },
-      onTick: (handler: (dtMs: number) => void) => {
-        requirePermission("events");
-        check(state.tickSubscriptions.size < quotas.eventSubscriptions, "Plugin tick subscription quota exceeded.");
-        const subId = opaqueId("tick");
-        const dispose = caps.pets.onTick(validatePetHandleId(petHandleId), guardCallback(handler));
-        state.tickSubscriptions.set(subId, dispose);
-        return { subscriptionId: subId };
-      },
-      offTick: (subscriptionId: unknown) => { requireActive(); const dispose = state.tickSubscriptions.get(String(subscriptionId)); dispose?.(); state.tickSubscriptions.delete(String(subscriptionId)); },
-      getState: async () => { requirePermission("pets:read"); return caps.pets.getState(validatePetHandleId(petHandleId)); },
-      show: async () => { requirePermission("pets:manage"); await caps.pets.show(validatePetHandleId(petHandleId)); },
-      hide: async () => { requirePermission("pets:manage"); await caps.pets.hide(validatePetHandleId(petHandleId)); },
-      close: async () => {
-        requirePermission("pets:manage");
-        check(state.spawnedPets.has(petHandleId), "Plugins may only close pets they spawned.");
-        await caps.pets.close(pluginId, petHandleId);
-        state.spawnedPets.delete(petHandleId);
-      },
-    });
+    const owner = { pluginId, generation: apiGeneration };
+    const companion = createPluginCompanionApi({ provider: caps.presentations, owner, requireActive, isCurrentGeneration });
+    let lastDefaultMotionId: string | null = null;
+    const petNamespace = (petHandleId: string) => {
+      const explicit = petHandleId === "default" ? null : petHandleId;
+      const targetId = () => {
+        const target = companion.target(explicit);
+        if (!target) throw new Error("No available companion presenter.");
+        return target.companionId;
+      };
+      const identityId = () => {
+        if (explicit === null) return targetId();
+        const id = caps.presentations.resolveIdentity(explicit);
+        if (!id) throw new Error("Companion is not available.");
+        return id;
+      };
+      const motionId = () => {
+        const id = targetId();
+        if (explicit === null) lastDefaultMotionId = id;
+        return id;
+      };
+      const releaseId = () => {
+        if (explicit !== null) return identityId();
+        if (!lastDefaultMotionId) throw new Error("No admitted companion movement to release.");
+        return lastDefaultMotionId;
+      };
+      return {
+        speak: (spec: unknown) => ui.showBubble(petHandleId, spec),
+        capabilities: () => companion.capabilities(explicit),
+        perform: (action: unknown, options: unknown) => { requirePermission("pet:reaction"); return companion.perform(explicit, action, options); },
+        holdState: (value: unknown) => { requirePermission("pet:reaction"); return companion.holdState(explicit, value); },
+        setScale: async (scale: unknown) => { requirePermission("pet:animate"); const value = Number(scale); check(Number.isFinite(value) && value >= 0.5 && value <= 2, "Pet scale must be between 0.5 and 2."); await caps.pets.setScale(targetId(), value); },
+        cancelMove: async () => { requirePermission("pet:move"); await caps.pets.cancelMove(releaseId(), owner); },
+        moveBy: async (options: unknown) => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.moveBy(id, validateMoveBy(options), owner); },
+        wander: async (options: unknown) => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.wander(id, validateWander(options), owner); },
+        moveToHome: async () => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.moveToHome(id, owner); },
+        moveTo: async (point: unknown, opts: unknown) => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.moveTo(id, validatePoint(point), validateMoveToOptions(opts), owner); },
+        setAutomaticMovement: async (enabled: unknown) => { requirePermission("pet:move"); if (typeof enabled !== "boolean") throw new Error("Automatic movement state must be a boolean."); await caps.pets.setAutomaticMovement(enabled ? motionId() : releaseId(), owner, enabled); },
+        followCursor: async (opts: unknown) => { requirePermission("pet:move"); const options = isRecord(opts) ? opts : { enabled: true }; const lag = options.lag === undefined ? undefined : Number(options.lag); if (lag !== undefined) check(Number.isFinite(lag) && lag >= 0 && lag <= 1, "followCursor lag must be 0..1."); const enabled = options.enabled !== false; await caps.pets.followCursor(enabled ? motionId() : releaseId(), owner, { enabled, lag }); },
+        physics: async (opts: unknown) => { requirePermission("pet:move"); const options = isRecord(opts) ? opts : {}; const bounce = options.bounce === undefined ? undefined : Number(options.bounce); if (bounce !== undefined) check(Number.isFinite(bounce) && bounce >= 0 && bounce <= 1, "physics bounce must be 0..1."); const gravity = options.gravity === true; await caps.pets.physics(gravity ? motionId() : releaseId(), owner, { gravity, bounce, climbEdges: options.climbEdges === true }); },
+        onTick: (handler: (dtMs: number) => void) => {
+          requirePermission("events");
+          check(state.tickSubscriptions.size < quotas.eventSubscriptions, "Plugin tick subscription quota exceeded.");
+          const subId = opaqueId("tick");
+          state.tickSubscriptions.set(subId, caps.pets.onTick(targetId(), guardCallback(handler)));
+          return { subscriptionId: subId };
+        },
+        offTick: (subscriptionId: unknown) => { requireActive(); const dispose = state.tickSubscriptions.get(String(subscriptionId)); dispose?.(); state.tickSubscriptions.delete(String(subscriptionId)); },
+        getState: async () => { requirePermission("pets:read"); const { position, bounds, visible, dragging } = await caps.pets.getState(identityId()); return { position, bounds, visible, dragging }; },
+        show: async () => { requirePermission("pets:manage"); await caps.pets.show(identityId()); },
+        hide: async () => { requirePermission("pets:manage"); await caps.pets.hide(identityId()); },
+      };
+    };
 
     return {
       __logger: this.#logger,
       pet: petNamespace("default"),
       pets: {
-        list: async () => { requirePermission("pets:read"); return caps.pets.list(); },
-        forPet: (petHandleId: unknown) => petNamespace(validatePetHandleId(petHandleId)),
-        spawn: async (spec: unknown) => {
-          requirePermission("pets:manage");
-          check(state.spawnedPets.size < quotas.spawnedPets, "Plugin spawned pet quota exceeded.");
-          if (!isRecord(spec) || typeof spec.petId !== "string") throw new Error("Invalid pet spawn spec.");
-          const name = spec.name === undefined ? undefined : String(spec.name).slice(0, 60);
-          const position = spec.position === undefined ? undefined : validatePoint(spec.position);
-          const handleId = await caps.pets.spawn({ pluginId, petId: spec.petId, name, position });
-          state.spawnedPets.add(handleId);
-          return { petHandleId: handleId };
+        list: async () => { requirePermission("pets:read"); return caps.presentations.list(); },
+        forPet: (petHandleId: unknown) => {
+          if (petHandleId === null) return petNamespace("default");
+          const id = validatePetHandleId(petHandleId);
+          if (id === "default") throw new Error("An explicit companion identity is required.");
+          return petNamespace(id);
         },
-        onChange: (handler: (pets: PluginPetInfo[]) => void) => {
+        stateUpdate: (token: unknown, value: unknown) => companion.update(token, value),
+        stateRelease: (token: unknown) => companion.release(token),
+        onChange: (handler: (pets: PluginCompanionInfo[]) => void) => {
           requirePermission("pets:read");
           check(state.eventSubscriptions.size < quotas.eventSubscriptions, "Plugin event subscription quota exceeded.");
           const subId = opaqueId("petschange");
-          state.eventSubscriptions.set(subId, caps.pets.onChange(guardCallback(handler)));
+          state.eventSubscriptions.set(subId, caps.presentations.onChange(guardCallback(handler)));
           return { subscriptionId: subId };
         },
         offChange: (subscriptionId: unknown) => { requireActive(); state.eventSubscriptions.get(String(subscriptionId))?.(); state.eventSubscriptions.delete(String(subscriptionId)); },
@@ -830,7 +824,7 @@ export class PluginSdkBridge {
           const options = isRecord(opts) ? opts : {};
           const rate = options.rate === undefined ? undefined : clampNumber(Number(options.rate), 0.5, 2);
           const voice = options.voice === undefined ? undefined : String(options.voice).slice(0, 80);
-          await caps.voice.speak(speech, { voice, rate });
+          await caps.voice.speak(owner, speech, { voice, rate });
         },
         listen: async (opts?: unknown) => {
           requirePermission("voice:listen");
@@ -1071,6 +1065,9 @@ export class PluginSdkBridge {
   clearPlugin(id: string): Promise<void> {
     const currentGeneration = this.#apiGenerations.get(id) ?? 0;
     this.#apiGenerations.set(id, currentGeneration + 1);
+    const mediaDrain = this.#capabilities.audio.stopOwner({ pluginId: id, generation: currentGeneration });
+    this.#capabilities.pets.clearMovementOwner({ pluginId: id, generation: currentGeneration });
+    this.#capabilities.presentations.invalidateOwner({ pluginId: id, generation: currentGeneration });
     const requests = this.#networkRequests.get(id)?.get(currentGeneration);
     this.#networkRequests.get(id)?.delete(currentGeneration);
     const drain = requests
@@ -1102,13 +1099,11 @@ export class PluginSdkBridge {
     state.panels.clear();
     for (const slot of state.sessions.values()) { void slot.host.close().catch(() => undefined); }
     state.sessions.clear();
-    for (const petHandleId of state.spawnedPets) { void this.#capabilities.pets.close(id, petHandleId).catch(() => undefined); }
-    state.spawnedPets.clear();
     state.pickedFiles.clear();
     state.userCommandDepth = 0;
     state.lastError = undefined;
     state.petWindow.reset(); state.petUiWindow.reset(); state.petFallbackActionWindow.reset(); state.petActionWindows.clear(); state.logWindow.reset(); state.httpWindow.reset(); state.busWindow.reset(); state.audioWindow.reset(); state.notifyWindow.reset(); state.toastWindow.reset(); state.deliveryWindow.reset(); state.aiWindow.reset(); state.voiceWindow.reset();
-    return drain;
+    return Promise.all([drain, mediaDrain]).then(() => undefined);
   }
 
   #pluginState(id: string): PluginRuntimeState {
@@ -1117,7 +1112,7 @@ export class PluginSdkBridge {
       state = {
         commands: new Map(), assistantCapabilities: new Map(), menuItems: [], menuHandlers: new Set(), schedules: new Map(), configListeners: new Set(),
         storageSubscriptions: new Map(), busSubscriptions: new Map(), eventSubscriptions: new Map(), tickSubscriptions: new Map(),
-        bubbles: new Map(), deliveries: new Map(), panels: new Map(), sessions: new Map(), spawnedPets: new Set(), pickedFiles: new Set(), userCommandDepth: 0,
+        bubbles: new Map(), deliveries: new Map(), panels: new Map(), sessions: new Map(), pickedFiles: new Set(), userCommandDepth: 0,
         petActionWindows: new Map(), petWindow: new WindowCounter(), petUiWindow: new WindowCounter(), petFallbackActionWindow: new WindowCounter(), logWindow: new WindowCounter(), httpWindow: new WindowCounter(), busWindow: new WindowCounter(),
         audioWindow: new WindowCounter(), notifyWindow: new WindowCounter(), toastWindow: new WindowCounter(), deliveryWindow: new WindowCounter(), aiWindow: new WindowCounter(), voiceWindow: new WindowCounter(),
       };
@@ -1129,8 +1124,8 @@ export class PluginSdkBridge {
 
 function countActiveBubbles(state: PluginRuntimeState): number { return state.bubbles.size; }
 
-function tickPetActionQuota(state: PluginRuntimeState, capabilities: PluginHostCapabilities, petHandleId: string): void {
-  const livePetIds = new Set(capabilities.pets.list().map((pet) => pet.id));
+function tickPetActionQuota(state: PluginRuntimeState, capabilities: PluginHostCapabilities & { presentations: PluginPresentationProvider }, petHandleId: string): void {
+  const livePetIds = new Set(capabilities.presentations.list().map((pet) => pet.companionId));
   for (const id of state.petActionWindows.keys()) {
     if (!livePetIds.has(id)) state.petActionWindows.delete(id);
   }
@@ -1193,25 +1188,6 @@ function validatePetHandleId(value: unknown): string {
     throw new Error("Invalid pet handle id.");
   }
   return id;
-}
-
-function validateReactOptions(value: unknown): PluginReactOptions | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (!isRecord(value)) {
-    throw new Error("Invalid pet reaction options.");
-  }
-
-  const keys = Object.keys(value);
-  check(keys.every((key) => key === "showMessage"), "Invalid pet reaction option.");
-  if (value.showMessage !== undefined && typeof value.showMessage !== "boolean") {
-    throw new Error("Invalid pet reaction showMessage option.");
-  }
-  if (value.showMessage === undefined) {
-    return {};
-  }
-  return { showMessage: value.showMessage };
 }
 
 function validatePoint(value: unknown): { x: number; y: number } {

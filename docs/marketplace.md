@@ -32,6 +32,33 @@ user choices. An unavailable marketplace must not prevent installed plugins
 from starting. Studio likewise retains its existing users, sessions, identities,
 profiles, credits and project records through additive database changes.
 
+### V5 compatibility and offline preparation
+
+The v5 client accepts JavaScript SDK protocol 4 releases with manifest version 3
+and an explicit minimum app version of at least `5.0.0`. Installed incompatible
+packages retain their data, configuration and saved enabled choice, but do not
+execute. Discovery selects a compatible approved release rather than assuming
+the newest listing summary is usable. Installation and Team staging check
+compatibility before replacing existing bytes; runtime startup checks again.
+The `5.0.0` prerelease line explicitly supports the base v5 floor, not arbitrary
+higher minimums or out-of-range releases.
+
+Offline packaging is separate from publication:
+
+```sh
+pnpm marketplace:publish offline-batch <output-dir> <plugin-dir> ...
+pnpm plugins:validate-release --v5-index <output-dir>/release-index.json
+```
+
+The existing `scripts/marketplace-publish.mjs` preparation owner builds and
+validates ZIPs, promotes immutable `<pluginId>/<version>.zip` artifacts and
+records checksums plus resolved listing text in an explicit release index.
+An identical artifact may be reused; different bytes at the same identity are
+rejected. Release validation checks that index against the prepared packages.
+These commands do not upload, publish, replace old catalog ZIPs or change the
+live marketplace. The portable service validator must also be regenerated from
+canonical source before a later authorized service deployment.
+
 ## Implementation contract
 
 This section is the shared implementation contract for the new service and its

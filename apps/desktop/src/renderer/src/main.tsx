@@ -52,6 +52,7 @@ import { StatusPill, statusPillToneClass, type StatusTone } from "./components/u
 import { WardrobePanel } from "./pets/WardrobePanel.js";
 import { ActivitiesPanel } from "./pets/ActivitiesPanel.js";
 import { CompanionsPanel } from "./pets/CompanionsPanel.js";
+import { PluginPresenterSetting } from "./plugins/PluginPresenterSetting.js";
 import type { CompanionPatch, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
@@ -179,7 +180,7 @@ function limitUtf8Bytes(value: string, maxBytes: number): string {
   return result;
 }
 
-type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
+export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   getPetsState(): Promise<StateSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
   setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
@@ -3704,12 +3705,22 @@ function PluginsView() {
                 </div>;
               })()}
             </section>}
-            <section className="plugin-section plugin-actions-section">
-              {installed.source === "local" && installed.sourcePath && <Button variant="secondary" disabled={!!busy} icon={<FolderPlusIcon />} onClick={() => void run(t("plugins.busy.refreshingSource"), async () => { applyResult(await api.refreshLocalPlugin(installed.id), t("plugins.toast.localRefreshed")); })}>{t("plugins.inspector.refreshFromFolder")}</Button>}
-              <Button variant="secondary" disabled={!!busy} icon={<RefreshIcon />} onClick={() => void run(t("plugins.busy.reloading"), async () => { applyResult(await api.reloadPlugin(installed.id), t("plugins.toast.pluginReloaded")); })}>{t("plugins.inspector.reload")}</Button>
-              {installed.source === "catalog" && !installed.bundled && <Button variant="primary" icon={<InstallIcon />} disabled={!!busy} onClick={() => void run(t("plugins.busy.updating"), async () => { await updateCatalogEntry(installed); })}>{t("settings.general.checkForUpdates")}</Button>}
-              {!installed.bundled && <Button variant="danger" icon={<RemoveIcon />} disabled={!!busy} onClick={() => { if (window.confirm(t("plugins.inspector.uninstallConfirm", { name: pluginName(selected) }))) void run(t("plugins.busy.uninstalling"), async () => { if (applyResult(await api.uninstallPlugin(installed.id), t("plugins.toast.pluginUninstalled"))) setSelectedId(""); }); }}>{t("plugins.inspector.uninstall")}</Button>}
-            </section>
+              <section className="plugin-section">
+                <PluginPresenterSetting
+                  key={installed.id}
+                  pluginId={installed.id}
+                  api={api}
+                  disabled={!!busy}
+                  onStatusMessage={setMessage}
+                  onErrorMessage={setError}
+                />
+              </section>
+              <section className="plugin-section plugin-actions-section">
+                {installed.source === "local" && installed.sourcePath && <Button variant="secondary" disabled={!!busy} icon={<FolderPlusIcon />} onClick={() => void run(t("plugins.busy.refreshingSource"), async () => { applyResult(await api.refreshLocalPlugin(installed.id), t("plugins.toast.localRefreshed")); })}>{t("plugins.inspector.refreshFromFolder")}</Button>}
+                <Button variant="secondary" disabled={!!busy} icon={<RefreshIcon />} onClick={() => void run(t("plugins.busy.reloading"), async () => { applyResult(await api.reloadPlugin(installed.id), t("plugins.toast.pluginReloaded")); })}>{t("plugins.inspector.reload")}</Button>
+                {installed.source === "catalog" && !installed.bundled && <Button variant="primary" icon={<InstallIcon />} disabled={!!busy} onClick={() => void run(t("plugins.busy.updating"), async () => { await updateCatalogEntry(installed); })}>{t("settings.general.checkForUpdates")}</Button>}
+                {!installed.bundled && <Button variant="danger" icon={<RemoveIcon />} disabled={!!busy} onClick={() => { if (window.confirm(t("plugins.inspector.uninstallConfirm", { name: pluginName(selected) }))) void run(t("plugins.busy.uninstalling"), async () => { if (applyResult(await api.uninstallPlugin(installed.id), t("plugins.toast.pluginUninstalled"))) setSelectedId(""); }); }}>{t("plugins.inspector.uninstall")}</Button>}
+              </section>
           </> : null}
         </> : <div className="plugin-empty plugin-empty-detail"><PluginGlyph /><strong>{t("plugins.emptyDetail.title")}</strong><small>{t("plugins.emptyDetail.description")}</small></div>}
         </GlassCard>

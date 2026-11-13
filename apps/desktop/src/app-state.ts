@@ -555,8 +555,16 @@ export function setPetGravityEnabled(value: boolean): OpenPetsStateV1 {
 }
 
 export function recordOpenPetsActivity(activity: OpenPetsActivityRecord, now: number = Date.now()): OpenPetsStateV1 {
-  publishPluginAgentActivity({ kind: activity.kind, reaction: activity.reaction, petId: activity.petId, surface: activity.surface });
   const state = getInitializedState();
+  const companionId = activity.petId
+    ? state.companions.companions.find((companion) => companion.petId === activity.petId)?.id
+    : state.companions.primaryCompanionId;
+  publishPluginAgentActivity({
+    kind: activity.kind,
+    reaction: activity.reaction,
+    petId: companionId,
+    surface: activity.surface ?? (activity.petId ? "agent" : "default"),
+  });
   const current = state.activity;
   const reaction = activity.kind === "react" ? activity.reaction : activity.reaction;
   const petId = activity.petId;

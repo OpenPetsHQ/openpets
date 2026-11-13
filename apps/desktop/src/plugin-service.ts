@@ -5,12 +5,13 @@ import { getPluginCatalog, type PluginCatalogOptions } from "./plugin-catalog.js
 import { getMarketplacePlugin, getMarketplacePlugins, type MarketplaceQuery } from "./plugin-marketplace.js";
 import type { PluginCatalogEntryV2 } from "./plugin-catalog-validation.js";
 import { getEffectivePluginConfig, validatePluginConfigReplacement, type PluginConfigValidationError, type PluginConfig } from "./plugin-config.js";
+import { migratePluginConfig } from "./plugin-config-migration.js";
 import { publishLocalPluginSnapshot, readLocalPluginSourceManifest } from "./plugin-local-loader.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import type { OpenDialogOptions } from "electron";
 import type { PluginJsHost } from "./plugin-js-host.js";
 import { resolveDeclaredAssetPath } from "./plugin-assets.js";
-import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsPluginManifest, type PluginConfigField, type PluginIcon, type PluginPermission } from "./plugin-manifest.js";
+import { OPENPETS_PLUGIN_MANIFEST_FILENAME, pluginCompatibilityReason, comparePluginVersions, type OpenPetsPluginManifest, type PluginConfigField, type PluginIcon, type PluginPermission } from "./plugin-manifest.js";
 import { ensureLoaded as ensurePluginLocales, resolvePluginText } from "./plugin-i18n.js";
 import { downloadCatalogPluginZip, stageCatalogPluginPackage, readCatalogPluginManifestFromZip, resolveSafePluginInstallDir } from "./plugin-package.js";
 import { commitPluginInstall, recoverPluginInstallTransactions, settlePluginInstallTransactionsForId } from "./plugin-install-transaction.js";
@@ -19,7 +20,6 @@ import { JsonPluginStorageStore, type PluginCommand, type PluginHostCapabilities
 import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "./plugin-sdk-assistant.js";
 import { PluginRuntime, type PluginRuntimeOptions, type PluginRuntimeScheduler } from "./plugin-runtime.js";
 import { PluginStateStore, type PluginSource, type PluginStateRecord } from "./plugin-state.js";
-import { getAppStateSnapshot } from "./app-state.js";
 import { bundledOfficialPluginIds } from "./bundled-plugins.js";
 
 export { bundledOfficialPluginIds } from "./bundled-plugins.js";
@@ -96,12 +96,12 @@ const bundledEnabledByDefault = new Set<string>([
   "openpets.simple-timer",
   "openpets.anxiety-aid-tools",
 ]);
-const staleBundledPluginIds = ["openpets.daily-reminders", "openpets.pomodoro", "openpets.ambient-companion", "openpets.break-buddy", "openpets.github-notifications", "openpets.pet-pal", "openpets.quick-reminders", "openpets.wander-buddy"] as const;
 
 export class PluginService {
   readonly stateStore: PluginStateStore;
   readonly runtime: PluginRuntime;
   readonly allowedPluginRoots: readonly string[];
+  readonly currentAppVersion: string;
   readonly #maxManifestBytes?: number;
   readonly #userDataPath?: string;
   readonly #applyFreshInstallDefaults: boolean;
@@ -110,7 +110,6 @@ export class PluginService {
   readonly #confirmPermissions?: PluginPermissionDialog;
   readonly #catalogOptions?: PluginCatalogOptions;
   readonly #fetchImpl?: typeof fetch;
-  readonly #currentAppVersion: string;
   readonly #disableCatalog: boolean;
   readonly #seedBundledPlugins: boolean;
   readonly #bundledPluginSourceDirs: readonly string[];
@@ -135,8 +134,8 @@ export class PluginService {
     this.#confirmPermissions = options.confirmPermissions;
     this.#catalogOptions = options.catalogOptions;
     this.#fetchImpl = options.fetchImpl;
-    this.#currentAppVersion = options.currentAppVersion ?? "0.0.0";
     this.#disableCatalog = options.disableCatalog === true;
+    this.currentAppVersion = options.currentAppVersion ?? "0.0.0";
     this.#seedBundledPlugins = options.seedBundledPlugins !== false;
     this.#bundledPluginSourceDirs = options.bundledPluginSourceDirs ?? [];
     this.#capabilities = options.capabilities;
@@ -148,7 +147,7 @@ export class PluginService {
       this.runtime = options.runtime;
     } else {
       if (!options.petApi) throw new Error("Plugin service requires petApi when runtime is not provided.");
-      this.runtime = new PluginRuntime({ stateStore: this.stateStore, petApi: options.petApi, scheduler: options.scheduler, allowedPluginRoots: this.allowedPluginRoots, maxManifestBytes: options.maxManifestBytes, jsHost: options.jsHost, storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined, logger: options.runtimeLogger, capabilities: options.capabilities, onPluginRuntimeError: options.onPluginRuntimeError });
+      this.runtime = new PluginRuntime({ stateStore: this.stateStore, petApi: options.petApi, scheduler: options.scheduler, allowedPluginRoots: this.allowedPluginRoots, maxManifestBytes: options.maxManifestBytes, currentAppVersion: this.currentAppVersion, jsHost: options.jsHost, storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined, logger: options.runtimeLogger, capabilities: options.capabilities, onPluginRuntimeError: options.onPluginRuntimeError });
     }
     this.#maxManifestBytes = options.maxManifestBytes;
   }
@@ -165,34 +164,12 @@ export class PluginService {
         }
       }, this.#pluginInstallRecoveryCleanup);
     }
-    // Always purge retired ids — even in dev mode (where seeding is off) — so
-    // a previously-seeded plugin that was removed from the lineup disappears.
     if (this.#seedBundledPlugins) await this.seedBundledPlugins();
-    else await this.#pruneStaleBundledPlugins();
     await this.runtime.start();
-  }
-
-  async #pruneStaleBundledPlugins(): Promise<void> {
-    if (!this.#userDataPath) return;
-    for (const id of staleBundledPluginIds) {
-      const stale = this.stateStore.getRecord(id);
-      if (stale?.source === "catalog" || stale?.source === "local") {
-        try {
-          const safeInstall = await resolveSafePluginInstallDir(this.#userDataPath, id, stale.installPath, stale.source);
-          this.stateStore.removeRecord(id);
-          await this.#capabilities?.clearPlugin?.(id);
-          await fs.rm(join(this.#userDataPath, "plugin-user-sounds", id), { recursive: true, force: true }).catch(() => undefined);
-          await fs.rm(safeInstall, { recursive: true, force: true });
-        } catch (error) {
-          this.#log("warn", "Refused to prune stale bundled plugin.", { pluginId: id, reason: safeError(error) });
-        }
-      }
-    }
   }
 
   async seedBundledPlugins(): Promise<void> {
     if (!this.#userDataPath) return;
-    await this.#pruneStaleBundledPlugins();
     const initialSeeding = this.#applyFreshInstallDefaults
       && !this.stateStore.snapshot().initialStarterSeedingComplete;
     let startersComplete = true;
@@ -346,7 +323,7 @@ export class PluginService {
     try {
       const catalog = await getPluginCatalog({ ...this.#catalogOptions, fetchImpl: this.#fetchImpl ?? this.#catalogOptions?.fetchImpl, refresh });
       for (const entry of catalog.plugins) await this.#updateCatalogMetadata(entry);
-      return { plugins: catalog.plugins.filter((entry) => !isEntryDisabled(entry) && isCatalogEntryCompatible(entry.minOpenPetsVersion, getMaxVersion(entry), this.#currentAppVersion)).map((entry) => { const installed = this.stateStore.getRecord(entry.id); return { id: entry.id, name: entry.name, version: entry.version, description: entry.description, runtime: entry.runtime, icon: entry.icon, iconDataUrl: "iconDataUrl" in entry ? entry.iconDataUrl : undefined, sdkVersion: getSdkVersion(entry), permissions: entry.permissions, installed: installed?.source === "catalog", bundled: installed?.bundled || undefined, deprecated: isEntryDeprecated(entry) || undefined, statusReason: getStatusReason(entry), publisherType: "publisherType" in entry ? entry.publisherType : undefined }; }) };
+      return { plugins: catalog.plugins.filter((entry) => !isEntryDisabled(entry) && !pluginCompatibilityReason(entry, this.currentAppVersion)).map((entry) => { const installed = this.stateStore.getRecord(entry.id); return { id: entry.id, name: entry.name, version: entry.version, description: entry.description, runtime: entry.runtime, icon: entry.icon, iconDataUrl: "iconDataUrl" in entry ? entry.iconDataUrl : undefined, sdkVersion: getSdkVersion(entry), permissions: entry.permissions, installed: installed?.source === "catalog", bundled: installed?.bundled || undefined, deprecated: isEntryDeprecated(entry) || undefined, statusReason: getStatusReason(entry), publisherType: "publisherType" in entry ? entry.publisherType : undefined }; }) };
     } catch (error) {
       this.#log("warn", "Plugin catalog snapshot failed.", { reason: safeDetailedError(error) });
       return { plugins: [], error: safeError(error) };
@@ -356,8 +333,19 @@ export class PluginService {
   async getMarketplacePlugins(query: MarketplaceQuery = {}) {
     try {
       const page = await getMarketplacePlugins(query, this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch);
-      this.#log("debug", "Plugin marketplace page loaded.", { count: page.plugins.length, offset: page.offset, total: page.total });
-      return page;
+      const candidates = await Promise.all(page.plugins.map(async (plugin) => {
+        if (!pluginCompatibilityReason(plugin, this.currentAppVersion)) return plugin;
+        try {
+          const detail = await this.getMarketplacePlugin(plugin.id);
+          const selected = detail.releases.find((release) => release.releaseId === detail.releaseId);
+          return selected ? { ...plugin, ...selected } : undefined;
+        } catch {
+          return undefined;
+        }
+      }));
+      const plugins = candidates.filter((plugin) => plugin !== undefined);
+      this.#log("debug", "Plugin marketplace page loaded.", { count: plugins.length, incompatibleCount: page.plugins.length - plugins.length, offset: page.offset, total: page.total });
+      return { ...page, plugins };
     } catch (error) {
       this.#log("warn", "Plugin marketplace page failed.", { reason: safeDetailedError(error) });
       throw error;
@@ -367,8 +355,12 @@ export class PluginService {
   async getMarketplacePlugin(id: string) {
     try {
       const detail = await getMarketplacePlugin(id, this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch);
+      const selected = [...detail.releases]
+        .filter((release) => !pluginCompatibilityReason(release, this.currentAppVersion))
+        .sort((a, b) => comparePluginVersions(b.version, a.version))[0];
+      if (!selected) throw new Error("No compatible approved plugin release is available.");
       this.#log("debug", "Plugin marketplace detail loaded.", { pluginId: id, releaseCount: detail.releases.length });
-      return detail;
+      return { ...detail, ...selected, releases: detail.releases };
     } catch (error) {
       this.#log("warn", "Plugin marketplace detail failed.", { pluginId: id, reason: safeDetailedError(error) });
       throw error;
@@ -463,6 +455,8 @@ export class PluginService {
 
   async #loadLocalSource(source: Awaited<ReturnType<typeof readLocalPluginSourceManifest>>, realSourceFolder: string, options: { readonly autoApprove?: boolean }): Promise<PluginServiceResult> {
     if (!this.#userDataPath) return this.#error("Local plugin loading is unavailable.");
+    const incompatible = pluginCompatibilityReason(source.manifest, this.currentAppVersion);
+    if (incompatible) return this.#error(incompatible);
     try {
       await this.#settlePluginInstall(source.manifest.id);
     } catch (error) {
@@ -488,6 +482,8 @@ export class PluginService {
     }
     const wasEnabled = existing?.enabled === true;
     const enabled = existing ? existing.enabled : true;
+    const migration = migratePluginConfig(existing, loaded.manifest);
+    if (migration.decision) this.#log("info", "Plugin config migrated.", { pluginId: loaded.manifest.id, decision: migration.decision });
     this.stateStore.upsertRecord({
       id: loaded.manifest.id,
       version: loaded.manifest.version,
@@ -501,7 +497,7 @@ export class PluginService {
       enabled,
       approvedPermissions: loaded.manifest.permissions,
       approvedNetworkHosts: networkHosts,
-      config: existing?.config ?? {},
+      config: migration.config,
     });
     this.#onLocalPluginSourceLoaded?.(realSourceFolder);
     if (enabled || wasEnabled) await this.runtime.reloadPlugin(loaded.manifest.id);
@@ -530,7 +526,8 @@ export class PluginService {
         try { id = (await readLocalPluginSourceManifest({ sourceFolder: path, maxManifestBytes: this.#maxManifestBytes })).manifest.id; }
         catch { /* loadLocalPath will report the validation error below. */ }
         const result = await this.loadLocalPath(path, options);
-        if (result.ok) { if (id) activeIds.add(id); results.push({ path, id, ok: true }); }
+        if (id) activeIds.add(id);
+        if (result.ok) { results.push({ path, id, ok: true }); }
         else results.push({ path, ok: false, error: result.error });
       }
     }
@@ -578,22 +575,20 @@ export class PluginService {
       const detail = await this.getMarketplacePlugin(id);
       const entry = [...detail.releases]
         .filter((release) => {
-          const compatibleApp = isCatalogEntryCompatible(release.minOpenPetsVersion, release.maxOpenPetsVersion, this.#currentAppVersion);
-          const supportedRuntime = release.runtime === "declarative"
-            || (release.runtime === "javascript" && /^(1|3)\./.test(release.sdkVersion ?? ""));
-          return compatibleApp && supportedRuntime;
+          return !pluginCompatibilityReason(release, this.currentAppVersion);
         })
-        .sort((a, b) => compareSemver(b.version, a.version))[0];
+        .sort((a, b) => comparePluginVersions(b.version, a.version))[0];
       if (!entry) throw new Error("No compatible approved plugin release is available.");
-      if (existing && compareSemver(entry.version, existing.version) <= 0) throw new Error("Installed plugin is already up to date or newer.");
-      this.#log("debug", "Plugin catalog entry selected.", { pluginId: id, version: entry.version, runtime: entry.runtime, sdkVersion: getSdkVersion(entry), currentAppVersion: this.#currentAppVersion });
+      if (existing && comparePluginVersions(entry.version, existing.version) <= 0) throw new Error("Installed plugin is already up to date or newer.");
+      this.#log("debug", "Plugin catalog entry selected.", { pluginId: id, version: entry.version, runtime: entry.runtime, sdkVersion: getSdkVersion(entry), currentAppVersion: this.currentAppVersion });
       if (isEntryDisabled(entry)) throw new Error("Plugin is disabled in the catalog.");
       if (isEntryDeprecated(entry)) throw new Error("Plugin is deprecated in the catalog.");
-      if (!isCatalogEntryCompatible(entry.minOpenPetsVersion, getMaxVersion(entry), this.#currentAppVersion)) throw new Error("Plugin is incompatible with this OpenPets version.");
       const zip = await downloadCatalogPluginZip(entry, this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch);
       this.#log("debug", "Plugin catalog ZIP downloaded.", { pluginId: id, sizeBytes: zip.byteLength, downloadHost: safeUrlHost(entry.downloadUrl) });
       const preview = await readCatalogPluginManifestFromZip({ catalogEntry: entry, zip, maxManifestBytes: this.#maxManifestBytes });
       if (preview.manifest.runtime !== entry.runtime || ("sdkVersion" in preview.manifest && preview.manifest.sdkVersion !== entry.sdkVersion)) throw new Error("Plugin manifest runtime or SDK version mismatch.");
+      const incompatible = pluginCompatibilityReason(preview.manifest, this.currentAppVersion);
+      if (incompatible) throw new Error(incompatible);
       this.#log("debug", "Plugin catalog manifest previewed.", { pluginId: id, manifestVersion: preview.manifest.manifestVersion, runtime: preview.manifest.runtime, sdkVersion: "sdkVersion" in preview.manifest ? preview.manifest.sdkVersion : undefined });
       const networkHosts = "network" in preview.manifest ? preview.manifest.network?.hosts : undefined;
       const approvalsChanged = existing ? !isPermissionSubset(preview.manifest.permissions, existing.approvedPermissions) || !isStringSubset(networkHosts ?? [], existing.approvedNetworkHosts ?? []) : true;
@@ -608,6 +603,7 @@ export class PluginService {
       });
       const wasEnabled = existing?.enabled === true;
       const enabled = existing ? existing.enabled : true;
+      const migration = migratePluginConfig(existing, loaded.manifest);
       try {
         await commitPluginInstall({
           userDataPath: this.#userDataPath,
@@ -631,7 +627,7 @@ export class PluginService {
               enabled,
               approvedPermissions,
               approvedNetworkHosts,
-              config: existing?.config ?? {},
+              config: migration.config,
               catalogDeprecated: isEntryDeprecated(entry) || undefined,
               catalogStatusReason: getStatusReason(entry),
             });
@@ -643,6 +639,7 @@ export class PluginService {
             }
           },
         });
+        if (migration.decision) this.#log("info", "Plugin config migrated.", { pluginId: id, decision: migration.decision });
       } catch (error) {
         await this.runtime.suspendPlugin(id);
         if (existing?.enabled && this.stateStore.getRecord(id)?.version === existing.version) {
@@ -675,22 +672,21 @@ export class PluginService {
     };
     try {
       const manifest = await this.#readManifest(record);
+      const incompatible = pluginCompatibilityReason(manifest, this.currentAppVersion);
       const config = getEffectivePluginConfig(manifest, record.config);
       const runtimeState = typeof (this.runtime as unknown as { getPluginState?: unknown }).getPluginState === "function" ? this.runtime.getPluginState(record.id) : { commands: [] };
       await ensurePluginLocales(record.id, record.installPath).catch(() => undefined);
-      return { ...base, brokenReason: sanitizePluginUiMessage(record.brokenReason), name: resolvePluginText(record.id, manifest.name) ?? manifest.name, description: resolvePluginText(record.id, manifest.description), icon: manifest.icon, iconDataUrl: await readPluginIconDataUrl(manifest, record.installPath), configSchema: resolveConfigSchemaText(record.id, manifest.configSchema), effectiveConfig: config.ok ? resolveConfigValueText(record.id, config.config) : undefined, configErrors: config.ok ? undefined : config.errors, spritePreviews: getSafeSpritePreviews(manifest), commands: runtimeState.commands.map((command) => resolveCommandText(record.id, command)), status: runtimeState.status };
+      return { ...base, brokenReason: incompatible ?? sanitizePluginUiMessage(record.brokenReason), name: resolvePluginText(record.id, manifest.name) ?? manifest.name, description: resolvePluginText(record.id, manifest.description), icon: manifest.icon, iconDataUrl: await readPluginIconDataUrl(manifest, record.installPath), configSchema: resolveConfigSchemaText(record.id, manifest.configSchema), effectiveConfig: config.ok ? resolveConfigValueText(record.id, config.config) : undefined, configErrors: config.ok ? undefined : config.errors, spritePreviews: getSafeSpritePreviews(manifest), commands: runtimeState.commands.map((command) => resolveCommandText(record.id, command)), status: runtimeState.status };
     } catch (error) {
       return { ...base, brokenReason: sanitizePluginUiMessage(record.brokenReason) ?? safeError(error) };
     }
   }
 
-  /** Sole authority for pet config options and validation. */
-
   async #updateCatalogMetadata(entry: PluginCatalogEntryV2 | { readonly id: string }): Promise<void> {
     const existing = this.stateStore.getRecord(entry.id);
     if (!existing || existing.source !== "catalog" || existing.bundled) return;
     const disabled = isEntryDisabled(entry);
-    this.stateStore.upsertRecord({ ...existing, enabled: disabled ? false : existing.enabled, catalogDisabled: disabled || undefined, catalogDeprecated: isEntryDeprecated(entry) || undefined, catalogStatusReason: getStatusReason(entry), sdkVersion: getSdkVersion(entry) ?? existing.sdkVersion });
+    this.stateStore.upsertRecord({ ...existing, enabled: disabled ? false : existing.enabled, catalogDisabled: disabled || undefined, catalogDeprecated: isEntryDeprecated(entry) || undefined, catalogStatusReason: getStatusReason(entry) });
     if (disabled && existing.enabled) await this.runtime.reloadPlugin(entry.id);
   }
 
@@ -722,6 +718,8 @@ export class PluginService {
     if (!this.#userDataPath) return;
     const source = await readLocalPluginSourceManifest({ sourceFolder, maxManifestBytes: this.#maxManifestBytes });
     if (source.manifest.id !== expectedId) throw new Error("Bundled plugin id mismatch.");
+    const incompatible = pluginCompatibilityReason(source.manifest, this.currentAppVersion);
+    if (incompatible) throw new Error(incompatible);
     const root = join(this.#userDataPath, "plugins");
     await ensureRealDirectory(root);
     const installPath = join(root, source.manifest.id);
@@ -748,7 +746,9 @@ export class PluginService {
     await readSafePluginManifest({ installPath, manifestPath, allowedPluginRoots: [root], maxManifestBytes: this.#maxManifestBytes, expectedId: source.manifest.id, expectedVersion: source.manifest.version });
     const networkHosts = "network" in source.manifest ? source.manifest.network?.hosts : undefined;
     const existing = this.stateStore.getRecord(source.manifest.id);
-    this.stateStore.upsertRecord({ id: source.manifest.id, version: source.manifest.version, source: "catalog", bundled: true, installPath, manifestPath, manifestVersion: source.manifest.manifestVersion, runtime: source.manifest.runtime, sdkVersion: "sdkVersion" in source.manifest ? source.manifest.sdkVersion : undefined, enabled: existing?.enabled ?? (initialSeeding && bundledEnabledByDefault.has(source.manifest.id)), approvedPermissions: source.manifest.permissions, approvedNetworkHosts: networkHosts, config: existing?.config ?? {} });
+    const migration = migratePluginConfig(existing, source.manifest);
+    this.stateStore.upsertRecord({ id: source.manifest.id, version: source.manifest.version, source: "catalog", bundled: true, installPath, manifestPath, manifestVersion: source.manifest.manifestVersion, runtime: source.manifest.runtime, sdkVersion: "sdkVersion" in source.manifest ? source.manifest.sdkVersion : undefined, enabled: existing?.enabled ?? (initialSeeding && bundledEnabledByDefault.has(source.manifest.id)), approvedPermissions: source.manifest.permissions, approvedNetworkHosts: networkHosts, config: migration.config });
+    if (migration.decision) this.#log("info", "Plugin config migrated.", { pluginId: source.manifest.id, decision: migration.decision });
   }
 
   #log(level: PluginLogLevel, message: string, fields?: Record<string, unknown>): void {
@@ -1036,28 +1036,10 @@ function getErrorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : undefined;
 }
 
-function isCatalogEntryCompatible(minOpenPetsVersion: string | undefined, maxOpenPetsVersion: string | undefined, currentAppVersion: string): boolean {
-  if (minOpenPetsVersion && compareSemver(currentAppVersion, minOpenPetsVersion) < 0) return false;
-  if (maxOpenPetsVersion && compareSemver(currentAppVersion, maxOpenPetsVersion) > 0) return false;
-  return true;
-}
-
 function isEntryDisabled(entry: object): boolean { return "disabled" in entry && entry.disabled === true; }
 function isEntryDeprecated(entry: object): boolean { return "deprecated" in entry && entry.deprecated === true; }
 function getStatusReason(entry: object): string | undefined { return "statusReason" in entry && typeof entry.statusReason === "string" ? entry.statusReason : undefined; }
 function getSdkVersion(entry: object): string | undefined { return "sdkVersion" in entry && typeof entry.sdkVersion === "string" ? entry.sdkVersion : undefined; }
-function getMaxVersion(entry: object): string | undefined { return "maxOpenPetsVersion" in entry && typeof entry.maxOpenPetsVersion === "string" ? entry.maxOpenPetsVersion : undefined; }
-
-function compareSemver(a: string, b: string): number {
-  const pa = parseCoreVersion(a); const pb = parseCoreVersion(b);
-  for (let i = 0; i < 3; i += 1) if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
-  return 0;
-}
-
-function parseCoreVersion(version: string): [number, number, number] {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
-  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : [0, 0, 0];
-}
 
 async function defaultOpenDialog(): Promise<{ canceled: boolean; filePaths: string[] }> {
   const { dialog } = await import("electron");

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { app, BrowserWindow } from "electron";
 import { getSharedVoiceDeviceService, VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
+import { acquireVoiceOutput } from "./voice-output-owner.js";
 
 export type VoiceMediaPlaybackOutcome = {
   readonly output: "selected" | "system-default";
@@ -44,11 +45,19 @@ export class VoiceMediaPlayer {
     mimeType: string,
     signal?: AbortSignal,
     onStarted?: (outcome: VoiceMediaPlaybackOutcome) => void,
+    priority: "host" | "plugin" = "host",
   ): Promise<VoiceMediaPlaybackOutcome> {
     if (!requestId) throw new Error("Voice playback request id is required.");
     if (this.#shutdownRequested) throw new Error("Voice media player is shut down.");
 
     const request = this.#createRequest(requestId, signal);
+    let output: ReturnType<typeof acquireVoiceOutput>;
+    try {
+      output = acquireVoiceOutput(priority, () => this.#cancelRequest(request));
+    } catch (error) {
+      this.#detachSignal(request);
+      throw error;
+    }
     const previous = this.#current;
     this.#current = request;
     if (previous) this.#cancelRequest(previous);
@@ -56,6 +65,8 @@ export class VoiceMediaPlayer {
     let playback: Promise<VoiceMediaPlaybackOutcome> | null = null;
     const timeout = setTimeout(() => this.#cancelRequest(request), 120_000);
     try {
+      this.#throwIfCancelled(request);
+      await raceAbort(output.ready, request.controller.signal);
       await this.#exclusive(async () => {
         if (this.#current !== request || request.cancelled) throw replacementError();
         if (previous) await previous.done;
@@ -78,7 +89,7 @@ export class VoiceMediaPlayer {
         this.#throwIfCancelled(request);
         onStarted?.(outcome);
         playback = this.#execute<unknown>(window, "globalThis.__openPetsVoicePlayer.wait()").then(() => outcome);
-      });
+      }, request.controller.signal);
 
       return await this.#raceRequest(playback!, request);
     } finally {
@@ -86,6 +97,7 @@ export class VoiceMediaPlayer {
       this.#detachSignal(request);
       if (this.#current === request) this.#current = null;
       request.resolveDone();
+      output.release();
     }
   }
 
@@ -93,9 +105,7 @@ export class VoiceMediaPlayer {
     const current = this.#current;
     if (!current || (requestId !== undefined && current.requestId !== requestId)) return;
     this.#cancelRequest(current);
-    await this.#exclusive(async () => {
-      await current.done;
-    });
+    await current.done;
   }
 
   async shutdown(): Promise<void> {
@@ -182,12 +192,14 @@ export class VoiceMediaPlayer {
     }
   }
 
-  async #exclusive<T>(operation: () => Promise<T>): Promise<T> {
+  async #exclusive<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     const previous = this.#transition;
     let release!: () => void;
-    this.#transition = new Promise<void>((resolve) => { release = resolve; });
-    await previous;
+    const done = new Promise<void>((resolve) => { release = resolve; });
+    this.#transition = previous.then(() => done);
     try {
+      if (signal) await raceAbort(previous, signal);
+      else await previous;
       return await operation();
     } finally {
       release();

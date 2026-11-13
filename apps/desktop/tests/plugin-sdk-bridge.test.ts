@@ -17,6 +17,7 @@ import { petAssistantToolName } from "../src/pet-assistant-tools.js";
 import { assistantCapabilityFailure } from "../src/plugin-sdk-assistant.js";
 import type { PetAssistantCapabilityRuntime } from "../src/pet-assistant-types.js";
 import { setPluginSdkNetworkTestHooks } from "../src/plugin-sdk-network.js";
+import { createCompanionPresentation } from "../src/companion-presentation.js";
 
 await scenario("storage.subscribe receives set value and delete as undefined", async ({ api }) => {
   const values: unknown[] = [];
@@ -148,12 +149,6 @@ await scenario("status validation reports safe actionable errors", ({ bridge, st
   assert.throws(() => api.status.set({ text: "Ready", tone: "private-tone" } as never), /Plugin status tone must be one of: info, success, warning, error\./);
 });
 
-await scenario("pet.react validates silent reaction options", async ({ api }) => {
-  await api.pet.react("waving", { showMessage: false });
-  await assert.rejects(() => api.pet.react("waving", { showMessage: "no" }), /Invalid pet reaction showMessage option\./);
-  await assert.rejects(() => api.pet.react("waving", { showMessage: false, extra: true }), /Invalid pet reaction option\./);
-});
-
 await scenario("pet action quotas are independent for each live handle", async ({ bridge, store, capabilities }) => {
   const record = store.getRecord("plug")!;
   const permissions: PluginJavascriptPermission[] = [
@@ -161,30 +156,38 @@ await scenario("pet action quotas are independent for each live handle", async (
   ];
   const movementRecord = { ...record, approvedPermissions: permissions };
   store.upsertRecord(movementRecord);
-  capabilities.pets.list = () => [
-    { id: "default", name: "Default pet", kind: "default", visible: true },
-    { id: "pinned:fox", name: "Fox", kind: "pinned", visible: true },
-    { id: "pinned:owl", name: "Owl", kind: "pinned", visible: true },
+  capabilities.presentations!.list = () => [
+    { companionId: "default-id", petId: "cat", name: "Default pet", visible: true },
+    { companionId: "fox", petId: "fox", name: "Fox", visible: true },
+    { companionId: "owl", petId: "owl", name: "Owl", visible: true },
   ];
   const movementOwners: Array<[string, string, boolean]> = [];
+  const clearedOwners: Array<{ pluginId: string; generation: number }> = [];
+  capabilities.pets.clearMovementOwner = (owner) => { clearedOwners.push(owner); };
   const canceledMoves: string[] = [];
-  capabilities.pets.setAutomaticMovement = async (petHandleId, pluginId, active) => {
-    movementOwners.push([petHandleId, pluginId, active]);
+  capabilities.pets.setAutomaticMovement = async (petHandleId, owner, active) => {
+    movementOwners.push([petHandleId, owner.pluginId, active]);
   };
   capabilities.pets.cancelMove = async (petHandleId) => { canceledMoves.push(petHandleId); };
   const movementApi = bridge.createApi(movementRecord, manifest({ permissions }));
 
-  assert.deepEqual(await movementApi.pets.list(), capabilities.pets.list(), "the bridge exposes pinned pets through the existing list API");
+  assert.deepEqual(await movementApi.pets.list(), capabilities.presentations!.list());
+  assert.deepEqual(await movementApi.pet.getState(), {
+    position: { x: 0, y: 0 },
+    bounds: { x: 0, y: 0, width: 0, height: 0 },
+    visible: true,
+    dragging: false,
+  });
   await movementApi.pet.setAutomaticMovement(true);
-  await movementApi.pets.forPet("pinned:fox").setAutomaticMovement(false);
+  await movementApi.pets.forPet("fox").setAutomaticMovement(false);
   await movementApi.pet.cancelMove();
-  await movementApi.pets.forPet("pinned:fox").cancelMove();
-  assert.deepEqual(canceledMoves, ["default", "pinned:fox"], "cancellation is routed to the targeted default or pinned pet");
-  assert.deepEqual(movementOwners, [["default", "plug", true], ["pinned:fox", "plug", false]], "automatic movement ownership is scoped to a plugin and pet handle");
+  await movementApi.pets.forPet("fox").cancelMove();
+  assert.deepEqual(canceledMoves, ["default-id", "fox"]);
+  assert.deepEqual(movementOwners, [["default-id", "plug", true], ["fox", "plug", false]]);
   await assert.rejects(() => movementApi.pet.setAutomaticMovement("yes" as never), /Automatic movement state must be a boolean\./);
   for (let index = 0; index < pluginSdkQuotas.petActionsPerMinute; index += 1) {
     await movementApi.pet.moveBy({ x: 1, y: 0 });
-    await movementApi.pets.forPet("pinned:fox").wander({ distance: 1 });
+    await movementApi.pets.forPet("fox").wander({ distance: 1 });
   }
 
   await movementApi.pet.speak("The pet action totals do not consume the UI action quota.");
@@ -195,11 +198,121 @@ await scenario("pet action quotas are independent for each live handle", async (
     "the default handle retains its own action cap",
   );
   await assert.rejects(
-    () => movementApi.pets.forPet("pinned:fox").wander({ distance: 1 }),
+    () => movementApi.pets.forPet("fox").wander({ distance: 1 }),
     /Plugin pet action quota exceeded\./,
     "the pinned handle retains the same independent action cap",
   );
-  await movementApi.pets.forPet("pinned:owl").wander({ distance: 1 });
+  await movementApi.pets.forPet("owl").wander({ distance: 1 });
+  await bridge.clearPlugin("plug");
+  assert.deepEqual(clearedOwners, [{ pluginId: "plug", generation: 0 }]);
+});
+
+await scenario("companion handles retain their admitted engine across presenter changes and stop", async ({ store, bridge, capabilities }) => {
+  const output: Record<string, string | null> = {};
+  const clock = {
+    now: () => Date.now(),
+    setTimeout: (callback: () => void, delay: number) => setTimeout(callback, delay),
+    clearTimeout: (timer: unknown) => clearTimeout(timer as NodeJS.Timeout),
+  };
+  const engine = (id: string) => createCompanionPresentation(id, {
+    capabilities: () => ({ available: true, companionId: id, appearanceRevision: "rev", states: ["idle", "resting", "speaking"], actions: ["greet"], movement: { left: true, right: true } }),
+    applyWinningState: (state) => { output[id] = state; },
+    startFiniteAction: () => undefined,
+    cancelFiniteAction: () => undefined,
+  }, clock);
+  const a = engine("a");
+  const b = engine("b");
+  let selected = "a";
+  capabilities.presentations!.resolve = (_pluginId, id) => {
+    const companionId = id ?? selected;
+    return companionId === "a" ? { companionId, engine: a } : companionId === "b" ? { companionId, engine: b } : null;
+  };
+  capabilities.presentations!.invalidateOwner = (owner) => { a.invalidateOwner(owner); b.invalidateOwner(owner); };
+  const record = store.getRecord("plug")!;
+  const api = bridge.createApi(record, manifest());
+  const state = await api.pet.holdState("resting");
+  selected = "b";
+  await api.pets.stateUpdate(state.token, "speaking");
+  assert.equal(output.a, "speaking");
+  assert.equal((await api.pet.capabilities()).available, true);
+  assert.equal((await api.pet.perform("greet", { expiresAt: Date.now() - 1 })).status, "expired");
+  const pending = api.pet.perform("greet", {});
+  await bridge.clearPlugin("plug");
+  assert.equal((await pending).status, "cancelled");
+  await assert.rejects(() => api.pets.stateUpdate(state.token, "idle"), /no longer active/);
+  await api.pets.stateRelease(state.token);
+  await api.pets.stateRelease(state.token);
+  const next = bridge.createApi(record, manifest());
+  assert.equal((await next.pet.holdState("idle")).companionId, "b");
+  await bridge.clearPlugin("plug");
+});
+
+await scenario("unavailable presenters and late state acquisition are truthful", async ({ store, bridge, capabilities }) => {
+  const record = store.getRecord("plug")!;
+  const api = bridge.createApi(record, manifest());
+  capabilities.presentations!.resolve = () => null;
+  assert.deepEqual(await api.pet.capabilities(), { available: false });
+  assert.equal((await api.pet.perform("greet", {})).status, "unsupported");
+  await assert.rejects(() => api.pet.holdState("resting"), /No available companion/);
+  let resolveHandle!: (handle: { token: string; companionId: string; update: () => Promise<void>; release: () => Promise<void> }) => void;
+  let released = false;
+  const pending = new Promise<{ token: string; companionId: string; update: () => Promise<void>; release: () => Promise<void> }>((resolve) => { resolveHandle = resolve; });
+  capabilities.presentations!.resolve = () => ({
+    companionId: "a",
+    engine: {
+      capabilities: async () => ({ available: false }),
+      perform: async (_owner, action) => ({ requestId: "none", companionId: null, actionId: action, status: "unsupported" }),
+      holdState: async () => pending,
+    },
+  });
+  const acquisition = api.pet.holdState("resting");
+  await bridge.clearPlugin("plug");
+  resolveHandle({ token: "late", companionId: "a", update: async () => undefined, release: async () => { released = true; } });
+  await assert.rejects(acquisition, /no longer active/);
+  assert.equal(released, true);
+});
+
+await scenario("hidden explicit companions remain manageable and movement release stays admitted", async ({ store, bridge, capabilities }) => {
+  const permissions: PluginJavascriptPermission[] = ["pet:move", "pets:read", "pets:manage"];
+  const record = { ...store.getRecord("plug")!, approvedPermissions: permissions };
+  let selected = "b";
+  let hidden = false;
+  const provider = capabilities.presentations!;
+  const originalResolve = provider.resolve;
+  provider.resolve = (pluginId, id) => hidden && (id ?? selected) === "b" ? null : originalResolve(pluginId, id ?? selected);
+  provider.resolveIdentity = (id) => id === "b" || id === "a" ? id : null;
+  const shown: string[] = [];
+  const cancelled: string[] = [];
+  capabilities.pets.show = async (id) => { shown.push(id); };
+  capabilities.pets.getState = async () => ({ position: { x: 0, y: 0 }, bounds: { x: 0, y: 0, width: 1, height: 1 }, visible: !hidden, dragging: false });
+  capabilities.pets.cancelMove = async (id) => { cancelled.push(id); };
+  const api = bridge.createApi(record, manifest({ permissions }));
+  await api.pet.moveBy({ x: 1, y: 0 });
+  hidden = true;
+  selected = "a";
+  assert.equal((await api.pets.forPet("b").getState()).visible, false);
+  await api.pets.forPet("b").show();
+  await api.pet.cancelMove();
+  await api.pets.forPet("b").cancelMove();
+  assert.deepEqual(shown, ["b"]);
+  assert.deepEqual(cancelled, ["b", "b"]);
+  assert.deepEqual(await api.pets.forPet("b").capabilities(), { available: false });
+});
+
+await scenario("audio and voice carry the owning generation into stop cleanup", async ({ store, bridge, capabilities }) => {
+  const permissions: PluginJavascriptPermission[] = ["audio", "voice:speak"];
+  const record = { ...store.getRecord("plug")!, approvedPermissions: permissions };
+  const calls: string[] = [];
+  capabilities.audio.play = async (owner) => { calls.push(`sound:${owner.generation}`); };
+  capabilities.audio.stop = (owner) => { calls.push(`stop:${owner.generation}`); };
+  capabilities.audio.stopOwner = (owner) => { calls.push(`cleanup:${owner.generation}`); };
+  capabilities.voice.speak = async (owner) => { calls.push(`voice:${owner.generation}`); };
+  const api = bridge.createApi(record, manifest({ permissions }));
+  await api.audio.play("chime");
+  await api.voice.speak("hello");
+  await api.audio.stop();
+  await bridge.clearPlugin("plug");
+  assert.deepEqual(calls, ["sound:0", "voice:0", "stop:0", "cleanup:0"]);
 });
 
 await scenario("hud bubble spec validation is enforced", async ({ store, bridge }) => {
@@ -804,7 +917,7 @@ async function scenario(name: string, run: (context: ScenarioContext) => Promise
     const errors: string[] = [];
     const bridge = new PluginSdkBridge({
       stateStore: store,
-      petApi: { speak() {}, react() {}, moveBy() {}, wander() {}, moveToHome() {} },
+      petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
       scheduler: { setTimeout: () => ({ cancel() {} }) },
       capabilities,
       onError: (_id, reason) => errors.push(reason),
@@ -820,20 +933,26 @@ type TestCapabilities = PluginHostCapabilities & { events: PluginHostCapabilitie
 
 function createTestCapabilities(): TestCapabilities {
   return {
+    presentations: {
+      list: () => [],
+      onChange: () => () => undefined,
+      resolveIdentity: (id) => id,
+      resolve: (_pluginId, id) => ({ companionId: id ?? "default-id", engine: {
+        capabilities: async () => ({ available: false }),
+        perform: async (_owner, action) => ({ requestId: "unsupported", companionId: null, actionId: action, status: "unsupported" }),
+        holdState: async () => { throw new Error("Unavailable"); },
+      } }),
+      invalidateOwner: () => undefined,
+    },
     bubbles: { show: async () => ({ id: "bubble", update: async () => undefined, dismiss: async () => undefined, pin: async () => undefined, unpin: async () => undefined }) },
-    audio: { play: async () => undefined, importUserSound: async (_pluginId, _fileId, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), forgetUserSound: async () => undefined, stop: async () => undefined },
+    audio: { play: async () => undefined, importUserSound: async (_pluginId, _fileId, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), forgetUserSound: async () => undefined, stop: async () => undefined, stopOwner: () => undefined },
     events: { subscribed: [], subscribe(event) { this.subscribed.push(event); return () => undefined; } },
     pets: {
-      list: () => [],
-      spawn: async () => "pet",
-      close: async () => undefined,
       show: async () => undefined,
       hide: async () => undefined,
-      react: async () => undefined,
-      setAnimation: async () => undefined,
       setScale: async () => undefined,
-      setStatusReaction: async () => undefined,
       cancelMove: async () => undefined,
+      clearMovementOwner: () => undefined,
       moveBy: async () => undefined,
       wander: async () => undefined,
       moveToHome: async () => undefined,
@@ -841,9 +960,8 @@ function createTestCapabilities(): TestCapabilities {
       setAutomaticMovement: async () => undefined,
       followCursor: async () => undefined,
       physics: async () => undefined,
-      getState: async () => ({ position: { x: 0, y: 0 }, bounds: { x: 0, y: 0, width: 0, height: 0 }, currentAnimation: "idle", visible: true, dragging: false }),
+      getState: async () => ({ position: { x: 0, y: 0 }, bounds: { x: 0, y: 0, width: 0, height: 0 }, visible: true, dragging: false }),
       onTick: () => () => undefined,
-      onChange: () => () => undefined,
     },
     toast: async () => undefined,
     notify: async () => undefined,

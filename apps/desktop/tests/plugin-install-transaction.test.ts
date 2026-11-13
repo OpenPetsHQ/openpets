@@ -83,18 +83,21 @@ for (const damage of ["missing", "invalid"] as const) {
   const healthyId = "healthy-plugin";
   const healthyPath = join(f.root, healthyId);
   mkdirSync(healthyPath);
-  writeFileSync(join(healthyPath, "openpets.plugin.json"), JSON.stringify({ manifestVersion: 1, id: healthyId, name: "Healthy", version: "1.0.0", runtime: "declarative", permissions: ["timer"], triggers: [{ on: "timer", everyMinutes: 5, actions: [] }] }));
+  writeFileSync(join(healthyPath, "openpets.plugin.json"), JSON.stringify({ manifestVersion: 3, id: healthyId, name: "Healthy", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: [] }));
+  writeFileSync(join(healthyPath, "index.js"), "export default {};");
   f.store.upsertRecord({ ...f.old, id: healthyId, installPath: healthyPath, manifestPath: join(healthyPath, "openpets.plugin.json"), config: {} });
   let deferCleanup = true;
   const service = new PluginService({
     userDataPath: f.userDataPath,
-    petApi: { speak() {}, react() {}, moveBy() {}, wander() {}, moveToHome() {} },
+    petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
+    currentAppVersion: "5.0.0",
+    jsHost: { async startPlugin() { return { stop() {} }; } },
     seedBundledPlugins: false,
     pluginInstallRecoveryCleanup: async () => { if (deferCleanup) throw new Error("cleanup deferred"); },
   });
   try {
     await service.start();
-    assert.equal(service.runtime.isPluginActive(healthyId, "1.0.0"), true);
+    assert.equal(service.runtime.isPluginActive(healthyId, "1.0.0"), true, service.stateStore.getRecord(healthyId)?.brokenReason);
     const restored = service.stateStore.getRecord(id);
     assert.ok(restored?.brokenReason);
     const { brokenReason: _brokenReason, ...restoredRecord } = restored;
@@ -341,7 +344,9 @@ for (const committed of [true, false]) {
   f.store.upsertRecord(f.next);
   writeFileSync(markerPath, JSON.stringify({ version: 1, id, token, stage: `.tmp-${id}-${token}`, previous: null, committed: false }));
   const source = join(f.userDataPath, "local-source");
-  f.writePackage(source, f.old);
+  mkdirSync(source);
+  writeFileSync(join(source, "openpets.plugin.json"), JSON.stringify({ manifestVersion: 3, id, name: "Test", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: [] }));
+  writeFileSync(join(source, "index.js"), "export default {};");
   let blocked = true;
   let reloads = 0;
   const runtime = { async start() {}, async reloadPlugin() { reloads += 1; } };
@@ -349,6 +354,7 @@ for (const committed of [true, false]) {
     userDataPath: f.userDataPath,
     stateStore: f.store,
     runtime: runtime as never,
+    currentAppVersion: "5.0.0",
     seedBundledPlugins: false,
     pluginInstallRecoveryCleanup: async () => { if (blocked) throw new Error("persistent deletion failure"); },
   });

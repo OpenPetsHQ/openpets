@@ -1,8 +1,8 @@
 # openpets.walkabout
 
-An OpenPets plugin that makes the default pet and user-pinned desktop pets roam
-the screen independently. Each pet has its own movement runner, and unpinning a
-pet removes it from Walkabout immediately.
+An SDK4 plugin for OpenPets v5 that moves selected companions independently.
+Each companion has its own runner addressed by companion identity, not by
+primary/pinned role. Fresh profiles stay placed until you opt a companion in.
 
 ## Modes
 
@@ -23,10 +23,10 @@ pet removes it from Walkabout immediately.
 
 > **Gravity** is now a global OpenPets Settings preference and applies to all pets — it is no longer a per-plugin toggle.
 
-When one or more pets are pinned, Walkabout adds **Toggle pinned pet movement**
-to its plugin commands. Choose a pet to pause or resume its movement. That
-preference is saved per pet and survives plugin restarts. The default pet keeps
-the existing Walkabout behavior and is not changed by this command.
+Use the companion movement command to opt individual companions in or out.
+The preference survives restarts and primary changes. Existing explicit movement
+preferences are imported once when present. Hiding a companion stops its runner;
+movement cleanup does not cancel a newer movement owned by someone else.
 
 ## Dev setup
 

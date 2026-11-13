@@ -84,7 +84,11 @@ function executePreload(source: string): {
 
   const responseFor = (path: string): unknown => {
     if (path === "files.pick") return [{ fileId: "picked-file-1", name: "bell.wav", sizeBytes: 3 }];
-    if (path === "pets.spawn") return { petHandleId: "spawned-pet" };
+    if (path === "pets.list") return [{ companionId: "pet-1", petId: "cat", name: "Cat", visible: true }];
+    if (path === "pet.capabilities") return { available: true, companionId: "pet-1", appearanceRevision: "revision-1", states: ["idle"], actions: ["greet"], movement: { left: true, right: true } };
+    if (path === "pet.perform") return { requestId: "request-1", companionId: "pet-1", actionId: "greet", status: "completed" };
+    if (path === "pet.holdState") return { companionId: "pet-1", token: "state-1" };
+    if (path === "pet.getState") return { position: { x: 10, y: 20 }, bounds: { x: 10, y: 20, width: 100, height: 100 }, visible: true, dragging: false };
     if (path === "pet.speak" || path === "ui.bubble" || path === "ui.alert") return { bubbleId: "bubble-1" };
     if (path === "ui.panel") return { panelId: "panel-1" };
     if (path === "ui.delivery") return { deliveryId: "delivery-1" };
@@ -144,13 +148,39 @@ function executePreload(source: string): {
 }
 
 async function exercisePublicSdk(sdk: PreloadSdk, asyncCalls: TransportRecord[], runCallback: CallbackRunner): Promise<void> {
-  assertEqual(sdk.pet, sdk.pets.default, "default pet handle is not shared");
   const pet = sdk.pets.get("pet-1");
+  for (const handle of [sdk.pet, pet]) {
+    for (const method of ["capabilities", "perform", "holdState"] as const) {
+      assertEqual(typeof handle[method], "function", `companion handle is missing ${method}`);
+    }
+    for (const removed of ["react", "setAnimation", "setStatusReaction", "close"]) {
+      assertEqual(Reflect.has(handle, removed), false, `companion handle retains ${removed}`);
+    }
+  }
+  for (const removed of ["getPinned", "spawn"]) {
+    assertEqual(Reflect.has(sdk.pets, removed), false, `companion registry retains ${removed}`);
+  }
+  const capabilities = await pet.capabilities();
+  assertEqual(capabilities.available, true, "companion capability availability drifted");
+  if (!capabilities.available) throw new Error("Expected available companion capabilities.");
+  assertEqual(capabilities.companionId, "pet-1", "capability companion identity drifted");
+  assertEqual(capabilities.appearanceRevision, "revision-1", "capability appearance revision drifted");
+  assertEqual(capabilities.states.includes("idle"), true, "capability state representation drifted");
+  assertEqual(capabilities.actions.includes("greet"), true, "capability action representation drifted");
+  assertEqual(capabilities.movement.left, true, "capability movement representation drifted");
+  const result = await pet.perform("greet", { expiresAt: 1_900_000_000_000 });
+  assertEqual(result.requestId, "request-1", "action request identity drifted");
+  assertEqual(result.companionId, "pet-1", "action companion identity drifted");
+  assertEqual(result.actionId, "greet", "action identity drifted");
+  assertEqual(result.status, "completed", "action result drifted");
+  const state = await pet.holdState("processing");
+  assertEqual(state.companionId, "pet-1", "state companion identity drifted");
+  assertEqual(state.token, "state-1", "state token drifted");
+  await state.update("speaking");
+  await state.release();
+  await state.release();
   const bubble = await pet.speak("hello");
-  await pet.react("happy", { showMessage: false });
-  await pet.setAnimation("idle");
   await pet.setScale(1);
-  await pet.setStatusReaction("working");
   await pet.cancelMove();
   await pet.moveBy({ x: 1, y: 2 });
   await pet.wander({ distance: 1 });
@@ -160,27 +190,23 @@ async function exercisePublicSdk(sdk: PreloadSdk, asyncCalls: TransportRecord[],
   await pet.setAutomaticMovement(false);
   await pet.followCursor({ enabled: true });
   await pet.physics({ gravity: true });
-  await pet.getState();
+  const perception = await pet.getState();
+  assertEqual(perception.position.x, 10, "self-perception position drifted");
+  assertEqual(perception.bounds.width, 100, "self-perception bounds drifted");
+  assertEqual(perception.visible, true, "self-perception visibility drifted");
+  assertEqual(perception.dragging, false, "self-perception dragging drifted");
+  assertEqual(Reflect.has(perception, "currentAnimation"), false, "self-perception exposes artwork animation state");
   await pet.show();
   await pet.hide();
-  await pet.close();
-  let fullHandleRejectedPinnedPet = false;
-  try { sdk.pets.get("pinned:fox"); } catch { fullHandleRejectedPinnedPet = true; }
-  assertEqual(fullHandleRejectedPinnedPet, true, "full pet handles must reject pinned IDs");
 
   const tickDisposer = pet.onTick(() => undefined);
   tickDisposer();
-  await sdk.pets.list();
-  const spawnedPet = await sdk.pets.spawn({ petId: "spawned" });
-  const pinnedPet = sdk.pets.getPinned("pinned:fox");
-  await pinnedPet.cancelMove();
-  await pinnedPet.moveBy({ x: 1, y: 0 });
-  if (false) {
-    // @ts-expect-error Pinned handles intentionally omit non-movement actions.
-    await pinnedPet.setScale(1);
-  }
-  await spawnedPet.getState();
-  await spawnedPet.close();
+  const listed = await sdk.pets.list();
+  assertEqual(listed[0]?.companionId, "pet-1", "listed companion identity drifted");
+  assertEqual(listed[0]?.petId, "cat", "listed artwork identity drifted");
+  assertEqual(listed[0]?.name, "Cat", "listed companion name drifted");
+  assertEqual(listed[0]?.visible, true, "listed companion visibility drifted");
+  assertEqual(Reflect.has(listed[0], "kind"), false, "listed companion retains legacy role kind");
   const petsChangeDisposer = sdk.pets.onChange(() => undefined);
   petsChangeDisposer();
 

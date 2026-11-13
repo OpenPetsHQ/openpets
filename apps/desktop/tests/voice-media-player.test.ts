@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { register } from "node:module";
+import type { BrowserWindow } from "electron";
 
 type FakeWindow = {
   readonly loadStarted: Promise<void>;
@@ -39,9 +41,18 @@ const electronMock = `
   export const session = { fromPartition: (partition) => sessions.get(partition) ?? (() => { const value = { setPermissionRequestHandler: () => {}, setPermissionCheckHandler: () => {} }; sessions.set(partition, value); return value; })() };
 `;
 const electronUrl = `data:text/javascript,${encodeURIComponent(electronMock)}`;
+const petWindowUrl = `data:text/javascript,${encodeURIComponent(`
+  export const completions = new Set();
+  export const stopped = [];
+  export function speakPetWindowTts() {}
+  export function stopPetWindowTts(window, id) { stopped.push(id); }
+  export function subscribePetWindowSpeechStart() { return () => {}; }
+  export function subscribePetWindowSpeechCompletion(fn) { completions.add(fn); return () => completions.delete(fn); }
+`)}`;
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronUrl)}, shortCircuit: true };
+    if (specifier === "./pet-window.js" && context.parentURL.includes("plugin-system-speech.js")) return { url: ${JSON.stringify(petWindowUrl)}, shortCircuit: true };
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
@@ -109,5 +120,58 @@ const secondTalkOrPreview = reusablePlayer.play("generated-audio-after-talk", ne
 await new Promise<void>((resolve) => setImmediate(resolve));
 reusableWindow.resolveWait();
 await secondTalkOrPreview;
+
+const pluginFirst = reusablePlayer.play("plugin-first", new Uint8Array([1]), "audio/mpeg", undefined, undefined, "plugin");
+await new Promise<void>((resolve) => setImmediate(resolve));
+const stopsBeforeBusy = reusableWindow.scripts.filter((script) => script.includes("__openPetsVoicePlayer.stop()")).length;
+await assert.rejects(() => reusablePlayer.play("plugin-second", new Uint8Array([2]), "audio/mpeg", undefined, undefined, "plugin"), /busy/i);
+assert.equal(reusableWindow.scripts.filter((script) => script.includes("__openPetsVoicePlayer.stop()")).length, stopsBeforeBusy);
+const hostPreemption = reusablePlayer.play("host-preemption", new Uint8Array([3]), "audio/mpeg");
+await assert.rejects(pluginFirst, /cancelled|replaced/);
+await new Promise<void>((resolve) => setImmediate(resolve));
+await assert.rejects(() => reusablePlayer.play("plugin-during-host", new Uint8Array([4]), "audio/mpeg", undefined, undefined, "plugin"), /busy/i);
+await reusablePlayer.stop("plugin-first");
+reusableWindow.resolveWait();
+await hostPreemption;
+
+const { playPluginSystemSpeech } = await import("../src/plugin-system-speech.js");
+const petMock = await import(petWindowUrl) as {
+  completions: Set<(event: { window: BrowserWindow; requestId: string; kind: "system"; outcome: "stopped" }) => void>;
+  stopped: string[];
+};
+const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+const petWindow = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: contents }) as unknown as BrowserWindow;
+const priorOutput = playPluginSystemSpeech(petWindow, "prior-plugin", "prior", {}, new AbortController().signal, () => {});
+const waitingPlayer = new VoiceMediaPlayer();
+const waitingAbort = new AbortController();
+const waiting = waitingPlayer.play("waiting-abort", new Uint8Array([1]), "audio/mpeg", waitingAbort.signal);
+const waitingRejected = assert.rejects(waiting, /cancelled|replaced/);
+const waitingStop = waitingPlayer.play("waiting-stop", new Uint8Array([1]), "audio/mpeg");
+const waitingStopRejected = assert.rejects(waitingStop, /cancelled|replaced/);
+waitingAbort.abort();
+await waitingPlayer.stop("waiting-stop");
+await waitingRejected;
+await waitingStopRejected;
+assert.deepEqual(petMock.stopped, ["prior-plugin"]);
+const waitingShutdown = waitingPlayer.play("waiting-shutdown", new Uint8Array([1]), "audio/mpeg");
+const waitingShutdownRejected = assert.rejects(waitingShutdown, /cancelled|replaced/);
+await waitingPlayer.shutdown();
+await waitingShutdownRejected;
+await assert.rejects(() => playPluginSystemSpeech(petWindow, "busy", "busy", {}, new AbortController().signal, () => {}), /busy/i);
+const nextPlayer = new VoiceMediaPlayer();
+const countBeforeRelease = windows.instances.length;
+const next = nextPlayer.play("waiting-next", new Uint8Array([1]), "audio/mpeg");
+await new Promise<void>((resolve) => setImmediate(resolve));
+assert.equal(countBeforeRelease, windows.instances.length);
+for (const complete of petMock.completions) complete({ window: petWindow, requestId: "prior-plugin", kind: "system", outcome: "stopped" });
+await priorOutput;
+await new Promise<void>((resolve) => setImmediate(resolve));
+const nextWindow = windows.instances[windows.instances.length - 1];
+assert.equal(windows.instances.length, countBeforeRelease + 1);
+nextWindow.resolveLoad();
+await new Promise<void>((resolve) => setImmediate(resolve));
+nextWindow.resolveWait();
+await next;
+await nextPlayer.shutdown();
 
 console.log("Voice media player initialization cancellation and completed-talk reuse behavior verified.");

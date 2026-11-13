@@ -114,7 +114,7 @@ Whisper-compatible transcription retain their distinct wire contracts.
 | `@open-pets/openclaw` | Native OpenClaw plugin and OpenClaw plugin lifecycle management | [Agent integrations](/agent-integrations) |
 | `@open-pets/agent-events` | Shared, validated speech pools for agent feedback | [Agent integrations](/agent-integrations) |
 | `@open-pets/dsh` | Strict local-only v1 Cordis bundle for DSH lifecycle reactions | [Agent integrations](/agent-integrations) |
-| `@open-pets/plugin-sdk` | Public SDK v3 type contract + deterministic test harness | [Plugin SDK v3](/sdk) |
+| `@open-pets/plugin-sdk` | SDK4 companion contract, npm package major 5, and deterministic harness | [Plugin SDK4](/sdk) |
 | `install-pet` | Standalone pet installer (works with or without the running app) | [Pets](/pets) |
 | `@open-pets/pet-format` | Shared pet metadata, animation, catalog and Node package-validation contracts | [Pets](/pets), [Catalogs](/catalog) |
 
@@ -348,10 +348,10 @@ These hold everywhere; the rest of the docs assume them.
 
 ## Glossary
 
-- **Default pet** - the always-on pet shown when enabled; persistent, not
-  lease-bound.
-- **Agent pet** - a pet shown on explicit agent request, routed by a lease and
-  closed when the last lease for it is released.
+- **Primary companion** - the selected persistent companion and fallback for
+  presentation, not a separate class of native window.
+- **Agent pet** - an integration borrows an existing companion's presentation
+  and temporary visibility. Final lease release does not destroy that companion.
 - **Lease** - a short-lived (15s TTL) claim with heartbeat renewal that routes
   agent commands to a specific pet and governs agent-pet visibility. See
   [IPC and remote control](/ipc).
@@ -364,7 +364,8 @@ These hold everywhere; the rest of the docs assume them.
 - **Codex pet** - a locally-developed pet imported from `~/.codex/pets/`.
 - **Control Center** - the React/Tailwind renderer UI (Dashboard, Pets,
   Integrations, Plugins, Settings) opened from the tray.
-- **SDK v3 / manifestVersion 3** - the current plugin contract. See [Plugin SDK v3](/sdk)
+- **SDK4 / manifestVersion 3** - the current plugin protocol; npm SDK package
+  major 5 and minimum app v5. See [Plugin SDK4](/sdk)
   and [Plugin platform](/plugins).
 - **Official plugins** - the reviewed companion plugin lineup and bundling
   rules. See [Official plugins](/official-plugins).

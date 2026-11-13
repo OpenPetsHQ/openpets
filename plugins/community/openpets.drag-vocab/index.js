@@ -2,6 +2,7 @@
 
 let stopVocab = async () => {};
 
+export function register(OpenPetsPlugin) {
 OpenPetsPlugin.register({
   async start(ctx) {
     await stopVocab();
@@ -111,16 +112,13 @@ OpenPetsPlugin.register({
           bubble.onAction(async (id) => {
             if (id === "connect_anki") {
               await bubble.dismiss();
-              if (ctx.pet.react) ctx.pet.react("thinking");
               const connected = await checkAnkiConnection();
               if (connected) {
-                if (ctx.pet.react) ctx.pet.react("success");
                 await ctx.ui.bubble({
                   markdown: `Successfully connected to **Anki** (version ${ankiVersion})!`,
                   actions: [{ id: "ok", label: "OK", dismissesBubble: true }]
                 });
               } else {
-                if (ctx.pet.react) ctx.pet.react("confused");
                 await ctx.ui.bubble({
                   markdown: "Failed to connect to Anki. Please check that Anki is running and AnkiConnect is installed.",
                   actions: [{ id: "ok", label: "OK", dismissesBubble: true }]
@@ -149,7 +147,6 @@ OpenPetsPlugin.register({
       const requestId = ++activeRequestId;
 
       try {
-        if (ctx.pet.react) ctx.pet.react("thinking");
         if (requestId !== activeRequestId) return;
 
         const config = await ctx.config.get();
@@ -173,14 +170,12 @@ OpenPetsPlugin.register({
         const translation = Array.isArray(transData) ? transData[0]?.[0]?.[0] : undefined;
 
         if (!translation) {
-          if (ctx.pet.react) ctx.pet.react("confused");
           if (ctx.pet.speak) await ctx.pet.speak(`Translation parsing error for '${word}'`);
           return;
         }
 
         if (requestId !== activeRequestId) return;
 
-        if (ctx.pet.react) ctx.pet.react("success");
 
         if (ctx.ui && ctx.ui.bubble) {
           if (globalThis.__vocabBubbleHandle) {
@@ -236,7 +231,6 @@ OpenPetsPlugin.register({
                   globalThis.__vocabBubbleHandle = null;
                 }
                 
-                if (ctx.pet.react) ctx.pet.react("thinking");
                 
                 if (!isAnkiConnected) {
                   const connected = await checkAnkiConnection();
@@ -248,13 +242,11 @@ OpenPetsPlugin.register({
                 const currentCfg = await ctx.config.get();
                 const deckName = currentCfg.ankiDeck || "OpenPets Vocab";
                 await addToAnki(word, translation, `${pos}${shortDef}`, deckName);
-                if (ctx.pet.react) ctx.pet.react("success");
                 await ctx.ui.bubble({
                   markdown: `Saved **${word}** to deck *${deckName}*!`,
                   actions: [{ id: "ok", label: "OK", dismissesBubble: true }]
                 });
               } catch (e) {
-                if (ctx.pet.react) ctx.pet.react("confused");
                 await ctx.ui.bubble({
                   markdown: `Failed to add **${word}**: ${e.message}`,
                   actions: [{ id: "ok", label: "OK", dismissesBubble: true }]
@@ -267,7 +259,6 @@ OpenPetsPlugin.register({
         }
       } catch (networkError) {
         if (requestId !== activeRequestId) return; 
-        if (ctx.pet.react) ctx.pet.react("confused");
         const errMsg = (networkError instanceof Error ? networkError.message : String(networkError)).replace(/\n/g, ' ');
         if (ctx.pet.speak) {
           await ctx.pet.speak(`Exception for '${word}': ${errMsg}`);
@@ -298,6 +289,10 @@ OpenPetsPlugin.register({
     });
 
     stopVocab = async () => {
+      activeRequestId++;
+      if (coalesceTimer) clearTimeout(coalesceTimer);
+      coalesceTimer = null;
+      pendingWord = null;
       if (globalThis.__vocabUnsubscribe) {
         globalThis.__vocabUnsubscribe();
         globalThis.__vocabUnsubscribe = null;
@@ -317,3 +312,7 @@ OpenPetsPlugin.register({
     stopVocab = async () => {};
   }
 });
+
+}
+
+if (typeof globalThis.OpenPetsPlugin !== "undefined") register(globalThis.OpenPetsPlugin);

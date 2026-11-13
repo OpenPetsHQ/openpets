@@ -39,7 +39,6 @@ export type PluginRuntimeState = {
   deliveries: Map<string, DeliverySlot>;
   panels: Map<string, PluginPanelHostHandle & { onMessage?: (msg: unknown) => void }>;
   sessions: Map<string, SessionSlot>;
-  spawnedPets: Set<string>;
   pickedFiles: Set<string>;
   userCommandDepth: number;
   lastError?: string;

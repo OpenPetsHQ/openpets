@@ -126,7 +126,7 @@ Each package runs its own `check`/`test`. Notable contract/boundary coverage:
 - `packages/sdk/src/check-plugin-sdk.ts` - **SDK conformance**: compiles/runs a
   representative plugin against the test harness to detect drift between the
   published types (`index.ts`), the harness (`testing.ts`), and the desktop
-  bridge. Changing the SDK without updating all three fails here. See [Plugin SDK v3](/sdk).
+   bridge. Changing the SDK without updating all three fails here. See [Plugin SDK4](/sdk).
 - `packages/openclaw/src/check-openclaw.ts` - native OpenClaw package contract:
   exact management command shapes, supported status/conflict classification,
   post-install planning, and payload-free non-blocking lifecycle dispatch.
@@ -181,7 +181,7 @@ packaging or CI alone does not establish Marketplace readiness.
   `@open-pets/plugin-sdk/testing` - fake time/events, descriptor-level
   assertions, no Electron. Run via `pnpm plugins:test`, which first runs
   `pnpm plugins:locales` (`scripts/check-plugin-locales.mjs`) to verify every
-  `$t:`/`ctx.t()` key resolves. See [Plugin SDK v3](/sdk).
+   `$t:`/`ctx.t()` key resolves. See [Plugin SDK4](/sdk).
 - **Manifest validation**: `openpets plugin validate <dir>` checks manifest,
   permissions, SDK compatibility, config field types, network hosts, asset
   formats/size caps, entry files, and panels - run it before packaging.
@@ -207,13 +207,14 @@ the production gate (`scripts/validate-plugin-release.mjs`):
 
 | Command                         | When                       | Catches                                                                                                                                                                                                                                                                                           |
 | ------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm plugins:package`          | build artifacts            | (produces catalog + ZIP staging)                                                                                                                                                                                                                                                                  |
-| `pnpm plugins:validate-release` | **before deploy**          | unresolved `$t:` names/descriptions in catalog cards, missing plugin ZIPs, SHA mismatches, missing `locales/en.json`, missing declared assets/entry files (including courier sprites), catalog/package drift, and **community plugin sidecar validation** (`provenance.json`, `submissions.json`) |
-| `pnpm plugins:validate-live`    | **after deploy/R2 upload** | the same, against the live catalog + live ZIPs & live sidecars                                                                                                                                                                                                                                    |
+| `pnpm plugins:package` | prepare offline | Immutable ID/version ZIPs and an explicit index under `local/.artifacts/plugins-v5`; never updates older fixed ZIPs |
+| `pnpm plugins:validate-release` | before submission | Index/package identity, SHA, resolved locale text, SDK4/minimum app, entry, declared assets and locale integrity |
+| `pnpm plugins:validate-release --v5-index <path>` | custom preparation | The same checks against an explicit index |
+| `pnpm plugins:validate-release --legacy-catalog --live` | after an authorized older-catalog deployment | Preserved catalog, ZIP and sidecar validation, separate from current-source packaging |
 
 ### Plugin sidecar validation
 
-The release validator automatically loads `web/public/plugins/provenance.json`
+The explicit `--legacy-catalog` validator loads `web/public/plugins/provenance.json`
 and `web/public/plugins/submissions.json` and asserts:
 
 1. Every community plugin mapped in the catalog has a matching provenance entry.
@@ -221,13 +222,11 @@ and `web/public/plugins/submissions.json` and asserts:
 3. Update policy is strictly limited to either `safe-auto` or `manual-review`.
 4. Pending submissions are well-formed and are not also present in the installable catalog.
 
-The full pre-ship sequence (from `AGENTS.md`):
-`pnpm plugins:package` → `pnpm plugins:validate-release` → deploy/upload →
-`pnpm plugins:validate-live`. Treat a failing validator as a hard stop - these
-are exactly the mistakes that 404 a plugin or render a raw `$t:...` to users.
-For the full plugin catalog release path in one command, run
-`pnpm plugins:release`; it packages, validates, publishes ZIPs, deploys the web
-catalog, then validates the live catalog.
+The current offline sequence is `pnpm plugins:package` →
+`pnpm plugins:validate-release`. Treat a failing validator as a hard stop.
+Submission, review and publication are separate authorized steps through the
+marketplace. The old root publish/release/deploy shortcuts are removed; a passing
+local preparation neither publishes nor grants permission to deploy.
 
 ## Catalog verification (production gate for pets)
 
@@ -259,7 +258,8 @@ Before shipping, the relevant gate must be green:
   touches packaging/CSP/bundled plugins, `check-packaging-contract.ts` passes.
   A delivery, trusted-asset protocol, or sprite-picker change additionally needs
   the desktop bridge/static checks and the targeted Electron smoke above.
-- **A plugin release** → `validate-release` before deploy, `validate-live` after.
+- **A plugin release** → validate its immutable index before submission, then
+  verify the reviewed API release and downloaded artifact after authorized publication.
 - **A pet catalog change** → `verify:catalog:remote` before, `verify:catalog:prod`
   after; both validate the relevant v3 ZIP archive contracts.
 - **Linux-specific behavior** → validated on the Ubuntu VM

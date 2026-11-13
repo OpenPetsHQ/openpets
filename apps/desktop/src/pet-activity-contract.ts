@@ -13,10 +13,13 @@ export interface AvailablePetActivity extends PetActivityIdentity {
   readonly durationMs: number;
 }
 
+export type PetActivityOrigin = "automatic" | "user";
+
 /** Main-to-renderer payload on openpets:pet-activity. */
 export type PetActivityCommand =
   | {
     readonly kind: "play";
+    readonly origin: PetActivityOrigin;
     readonly generation: number;
     readonly activityId: string;
     readonly format: "motion";
@@ -25,6 +28,7 @@ export type PetActivityCommand =
   }
   | {
     readonly kind: "play";
+    readonly origin: PetActivityOrigin;
     readonly generation: number;
     readonly activityId: string;
     readonly format: "classic";

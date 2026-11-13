@@ -12,7 +12,9 @@ export function installControlCenterCompanionsIpcHandlers(options: {
   readonly setPrimaryCompanion: (id: string) => Promise<CompanionSnapshot>;
   readonly updateCompanion: (id: string, patch: CompanionPatch) => CompanionSnapshot;
   readonly setPluginPresenter: (pluginId: string, id: string | null) => CompanionSnapshot;
+  readonly isPluginInstalled: (pluginId: string) => Promise<boolean>;
   readonly afterMutation: () => void;
+  readonly afterPresenterMutation: () => void;
 }): void {
   function refresh(snapshot: CompanionSnapshot): CompanionSnapshot {
     options.afterMutation();
@@ -35,9 +37,16 @@ export function installControlCenterCompanionsIpcHandlers(options: {
     patchCompanion(options.getCompanionSnapshot(), companionId, patch);
     return refresh(options.updateCompanion(companionId, patch));
   });
-  options.registerHandle("openpets:set-plugin-presenter", (event, pluginId, id) => {
+  options.registerHandle("openpets:set-plugin-presenter", async (event, pluginId, id) => {
     options.authorizeSender(event);
-    return refresh(options.setPluginPresenter(requireId(pluginId), id === null ? null : requireId(id)));
+    const validatedPluginId = requireId(pluginId);
+    const companionId = id === null ? null : requireId(id);
+    if (!(await options.isPluginInstalled(validatedPluginId))) {
+      throw new Error("Plugin is not installed.");
+    }
+    const snapshot = options.setPluginPresenter(validatedPluginId, companionId);
+    options.afterPresenterMutation();
+    return snapshot;
   });
 }
 

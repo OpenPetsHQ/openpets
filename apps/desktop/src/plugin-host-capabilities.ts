@@ -4,7 +4,8 @@ import { basename, extname, join } from "node:path";
 
 import { app, clipboard, dialog, nativeTheme, net, Notification } from "electron";
 
-import { getDefaultPetWindowForPlugins } from "./default-pet-controller.js";
+import { getCarrierSessionTarget } from "./default-pet-chat.js";
+import { requirePluginCompanionTarget } from "./plugin-companion-target.js";
 import { getActiveLocaleLang } from "./i18n/index.js";
 import { debug, warn } from "./logger.js";
 import { playPetWindowAudio, stopPetWindowAudio } from "./pet-window.js";
@@ -15,21 +16,26 @@ import { PluginOauthBroker } from "./plugin-oauth.js";
 import { openPluginPanel } from "./plugin-panels.js";
 import { getPluginPlatformSettings, isInQuietHours } from "./plugin-platform-settings.js";
 import {
-  cancelPluginPetMove, setPluginPetStatusReaction, clearPluginPetsForPlugin, closeAllPluginPets, closePluginPet, getPluginPetArbiter, getPluginPetState, hidePluginPet, listPluginPets,
-  movePluginPetBy, movePluginPetTo, movePluginPetToHome, onPluginPetTick, onPluginPetsChange, reactPluginPet,
-  setPluginPetAnimation, setPluginPetAutomaticMovement, setPluginPetFollowCursor, setPluginPetPhysics, setPluginPetScale, showPluginPet, spawnPluginPet, wanderPluginPet,
+  cancelPluginPetMove, clearPluginMovementOwner, clearPluginPetsForPlugin, getPluginPetState, hidePluginPet,
+  movePluginPetBy, movePluginPetTo, movePluginPetToHome, onPluginPetTick,
+  setPluginPetAutomaticMovement, setPluginPetFollowCursor, setPluginPetPhysics, setPluginPetScale, showPluginPet, wanderPluginPet,
 } from "./plugin-pet-registry.js";
-import { motionStop } from "./pet-motion-engine.js";
 import { PluginSecretsStore } from "./plugin-secrets.js";
 import { showPluginToast } from "./plugin-toast.js";
-import { cancelPluginVoiceListen, pluginVoiceListen, pluginVoiceSpeak, shutdownPluginVoice } from "./plugin-voice.js";
+import { cancelPluginVoiceListen, pluginVoiceListen, shutdownPluginVoice } from "./plugin-voice.js";
+import { createPluginMediaProvider } from "./plugin-media-provider.js";
+import { playPluginSystemSpeech } from "./plugin-system-speech.js";
+import { getSharedVoiceMediaPlayer } from "./voice-media-player.js";
 import { registerDelivery, stopDeliverySystem, teardownPluginDeliveries } from "./plugin-delivery.js";
 import { closePluginSessionOverlaysForPlugin, installSessionOverlayIpcHandlers, openPluginSessionOverlay } from "./pet-session-overlay.js";
 import type { PluginHostCapabilities, PluginPickedFileHost } from "./plugin-sdk-bridge.js";
 import { maxUserSoundBytes, UserSoundStore, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
 import { classifyPluginError } from "./plugin-diagnostics.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { getAppStateSnapshot } from "./app-state.js";
+import { getAppStateSnapshot, subscribeCompanions } from "./app-state.js";
+import { resolvePluginCompanionTarget } from "./plugin-companion-target.js";
+import { getCompanionCarrier } from "./companion-carriers.js";
+import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "./pet-window.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { resolveTrustedPluginSprite } from "./plugin-assets.js";
 import { getPluginService } from "./plugin-service.js";
@@ -104,13 +110,57 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
   const pickedFiles = new Map<string, PickedFileEntry>();
   const userSounds = new UserSoundStore(join(userDataPath, "plugin-user-sounds"));
   let nextPickedFileId = 0;
+  const media = createPluginMediaProvider({
+    resolve(owner) {
+      const target = requirePluginCompanionTarget(owner.pluginId);
+      return {
+        window: target.window,
+        engine: getCompanionPresentation(target.window, target.companionId),
+        isAvailable: () => {
+          if (target.window.isDestroyed() || target.carrier.getDefaultPetPaused()
+            || getCompanionCarrier(target.companionId) !== target.carrier
+            || target.carrier.getDefaultPetWindowForPlugins() !== target.window) return false;
+          const state = getAppStateSnapshot();
+          const record = state.companions.companions.find((item) => item.id === target.companionId);
+          return record?.visible === true
+            && state.pets.installed.some((pet) => pet.id === record.petId && !pet.broken)
+            && getCommittedCompanionAppearance(target.window, target.companionId)?.capabilities.appearanceRevision === target.appearanceRevision;
+        },
+      };
+    },
+    async prepareSound(spec, volume) {
+      if (spec.kind === "named") return { kind: "named", name: spec.name, volume };
+      const sourcePath = spec.kind === "user-sound" ? await userSounds.resolvePath(spec.pluginId, spec.id) : spec.path;
+      const stat = await fs.stat(sourcePath);
+      const ext = extname(sourcePath).toLowerCase();
+      if (!stat.isFile() || stat.size > maxUserSoundBytes) throw new Error("Plugin sound file is missing or too large.");
+      const mime = userSoundMimeByExtension[ext];
+      if (!mime) throw new Error("Plugin sound format is not supported.");
+      const bytes = await fs.readFile(sourcePath);
+      return { kind: "data", dataUrl: `data:${mime};base64,${bytes.toString("base64")}`, volume };
+    },
+    synthesize: (text, opts, signal) => aiGateway.synthesizeSpeech(text, opts, signal),
+    playSound: async (window, id, payload) => {
+      const outcome = await playPetWindowAudio(window, id, payload, () => debug("plugin", "audio playback started", { requestId: id, kind: payload.kind }));
+      return outcome;
+    },
+    stopSound: stopPetWindowAudio,
+    logFailure: (operation, requestId, error) => warn("plugin", "media operation failed", { operation, requestId, reason: error instanceof Error ? error.message : String(error) }),
+    async playSpeech(window, id, speech, text, opts, signal, started) {
+      if (speech) {
+        await getSharedVoiceMediaPlayer().play(id, speech.bytes, speech.mimeType, signal, started, "plugin");
+      } else {
+        await playPluginSystemSpeech(window, id, text, opts, signal, started);
+      }
+    },
+  });
   let didShutdown = false;
   const shutdown = () => {
     if (didShutdown) return;
     didShutdown = true;
+    media.shutdown();
     app.off("before-quit", shutdown);
     stopDeliverySystem();
-    closeAllPluginPets();
     if (activeCapabilities === capabilities) activeCapabilities = null;
   };
 
@@ -118,35 +168,37 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
     secretsStore,
     providerService,
     aiGateway,
+    presentations: {
+      resolve(pluginId, companionId) {
+        const target = resolvePluginCompanionTarget(pluginId, companionId);
+        return target ? { companionId: target.companionId, engine: getCompanionPresentation(target.window, target.companionId) } : null;
+      },
+      resolveIdentity(companionId) {
+        const state = getAppStateSnapshot();
+        const record = state.companions.companions.find((item) => item.id === companionId);
+        if (!record || !state.pets.installed.some((pet) => pet.id === record.petId && !pet.broken) || !getCompanionCarrier(companionId)) return null;
+        return record.id;
+      },
+      list() {
+        return getAppStateSnapshot().companions.companions.map((record) => ({
+          companionId: record.id, petId: record.petId, name: record.displayName, visible: record.visible,
+        }));
+      },
+      onChange(handler) {
+        return subscribeCompanions((snapshot) => handler(snapshot.companions.map((record) => ({
+          companionId: record.id, petId: record.petId, name: record.displayName, visible: record.visible,
+        }))));
+      },
+      invalidateOwner: invalidateCompanionPresentationOwner,
+    },
     bubbles: {
       async show({ petId, pluginId, bubble, callbacks }) {
-        return getPluginPetArbiter(petId).show(pluginId, bubble, callbacks);
+        const target = requirePluginCompanionTarget(pluginId, petId);
+        return target.carrier.defaultPetBubbleArbiter.show(pluginId, bubble, callbacks);
       },
     },
     audio: {
-      async play(spec, volume) {
-        const baseFields = { kind: spec.kind, pluginId: "pluginId" in spec ? spec.pluginId : undefined, soundId: "id" in spec ? spec.id : undefined, name: "name" in spec ? spec.name : undefined };
-        debug("plugin", "audio play requested", baseFields);
-        const window = getDefaultPetWindowForPlugins();
-        if (!window) { debug("plugin", "audio play skipped", { ...baseFields, reason: "no-pet-window" }); return; }
-        if (spec.kind === "named") {
-          playPetWindowAudio(window, { kind: "named", name: spec.name, volume });
-          debug("plugin", "audio play started", baseFields);
-          return;
-        }
-        try {
-          const sourcePath = spec.kind === "user-sound" ? await userSounds.resolvePath(spec.pluginId, spec.id) : spec.path;
-          const stat = await fs.stat(sourcePath);
-          const ext = extname(sourcePath).toLowerCase();
-          if (!stat.isFile() || stat.size > maxUserSoundBytes) throw new Error("Plugin sound file is missing or too large.");
-          const mime = userSoundMimeByExtension[ext];
-          if (!mime) throw new Error("Plugin sound format is not supported.");
-          debug("plugin", "audio play file ready", { ...baseFields, ext, sizeBytes: stat.size });
-          const bytes = await fs.readFile(sourcePath);
-          playPetWindowAudio(window, { kind: "data", dataUrl: `data:${mime};base64,${bytes.toString("base64")}`, volume });
-          debug("plugin", "audio play started", { ...baseFields, ext, sizeBytes: stat.size });
-        } catch (error) { warn("plugin", "audio play failed", { ...baseFields, reason: error instanceof Error ? error.message : "unknown" }); throw error; }
-      },
+      play: (owner, spec, volume) => media.playSound(owner, spec, volume),
       async importUserSound(pluginId, fileId, opts) {
         const entry = pickedFiles.get(fileId);
         if (!entry) throw new Error("Plugin file handle is invalid.");
@@ -165,10 +217,8 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       async forgetUserSound(pluginId, ref) {
         await userSounds.forget(pluginId, ref);
       },
-      async stop() {
-        const window = getDefaultPetWindowForPlugins();
-        if (window) stopPetWindowAudio(window);
-      },
+      stop: media.stopSounds,
+      stopOwner: media.stopOwner,
     },
     events: {
       subscribe(event, handler) {
@@ -176,26 +226,20 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       },
     },
     pets: {
-      list: () => listPluginPets(),
-      spawn: (opts) => spawnPluginPet(opts),
-      close: (pluginId, petHandleId) => closePluginPet(pluginId, petHandleId),
       show: async (petHandleId) => showPluginPet(petHandleId),
       hide: async (petHandleId) => hidePluginPet(petHandleId),
-      react: async (petHandleId, reaction, options) => reactPluginPet(petHandleId, reaction, options),
-      setAnimation: async (petHandleId, spec) => setPluginPetAnimation(petHandleId, spec),
       setScale: async (petHandleId, scale) => setPluginPetScale(petHandleId, scale),
-      setStatusReaction: async (petHandleId, reaction) => setPluginPetStatusReaction(petHandleId, reaction),
-      cancelMove: (petHandleId) => cancelPluginPetMove(petHandleId),
-      moveBy: (petHandleId, opts) => movePluginPetBy(petHandleId, opts),
-      wander: (petHandleId, opts) => wanderPluginPet(petHandleId, opts),
-      moveToHome: (petHandleId) => movePluginPetToHome(petHandleId),
-      moveTo: (petHandleId, point, opts) => movePluginPetTo(petHandleId, point, opts),
-      setAutomaticMovement: async (petHandleId, pluginId, active) => setPluginPetAutomaticMovement(petHandleId, pluginId, active),
-      followCursor: async (petHandleId, _pluginId, opts) => setPluginPetFollowCursor(petHandleId, opts),
-      physics: async (petHandleId, _pluginId, opts) => setPluginPetPhysics(petHandleId, opts),
+      cancelMove: (petHandleId, owner) => cancelPluginPetMove(petHandleId, owner),
+      clearMovementOwner: clearPluginMovementOwner,
+      moveBy: (petHandleId, opts, owner) => movePluginPetBy(petHandleId, opts, owner),
+      wander: (petHandleId, opts, owner) => wanderPluginPet(petHandleId, opts, owner),
+      moveToHome: (petHandleId, owner) => movePluginPetToHome(petHandleId, owner),
+      moveTo: (petHandleId, point, opts, owner) => movePluginPetTo(petHandleId, point, opts, owner),
+      setAutomaticMovement: async (petHandleId, owner, active) => setPluginPetAutomaticMovement(petHandleId, owner, active),
+      followCursor: async (petHandleId, owner, opts) => setPluginPetFollowCursor(petHandleId, opts, owner),
+      physics: async (petHandleId, owner, opts) => setPluginPetPhysics(petHandleId, opts, owner),
       getState: async (petHandleId) => getPluginPetState(petHandleId),
       onTick: (petHandleId, handler) => onPluginPetTick(petHandleId, handler),
-      onChange: (handler) => onPluginPetsChange(handler),
     },
     toast: (spec) => showPluginToast(spec),
     async notify(spec) {
@@ -208,7 +252,10 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
     },
     session: {
       async open({ pluginId, descriptor, callbacks, mediaHosts }) {
-        return openPluginSessionOverlay({ pluginId, descriptor, callbacks, ...(mediaHosts ? { mediaHosts } : {}) });
+        const presenter = requirePluginCompanionTarget(pluginId);
+        const target = getCarrierSessionTarget(presenter.window);
+        if (!target) throw new Error(`Companion presenter ${presenter.companionId} has no available session surface.`);
+        return openPluginSessionOverlay({ target, pluginId, descriptor, callbacks, ...(mediaHosts ? { mediaHosts } : {}) });
       },
     },
     delivery: {
@@ -233,7 +280,7 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       stream: async (req, onToken) => { const started = Date.now(); try { return await aiGateway.stream(req, onToken); } catch (error) { warn("plugin", "ai stream failed", { durationMs: Date.now() - started, reason: error instanceof Error ? error.message : "unknown", errorCode: classifyPluginError(error) }); throw error; } },
     },
     voice: {
-      speak: async (text, opts) => { try { await pluginVoiceSpeak(aiGateway, text, opts); } catch (error) { warn("plugin", "voice speak failed", { reason: error instanceof Error ? error.message : "unknown", errorCode: classifyPluginError(error) }); throw error; } },
+      speak: async (owner, text, opts) => { try { await media.speak(owner, text, opts); } catch (error) { warn("plugin", "voice speak failed", { pluginId: owner.pluginId, reason: error instanceof Error ? error.message : "unknown", errorCode: classifyPluginError(error) }); throw error; } },
       listen: async (opts) => { try { return await pluginVoiceListen(aiGateway, { timeoutMs: opts.timeoutMs ?? 10_000, pluginId: opts.pluginId }); } catch (error) { warn("plugin", "voice listen failed", { reason: error instanceof Error ? error.message : "unknown", errorCode: classifyPluginError(error) }); throw error; } },
     },
     auth: {
@@ -331,7 +378,6 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       }
       // Runtime teardown must not delete persistent plugin data. User-imported
       // sounds are cleared only by PluginService uninstall/prune paths.
-      motionStop("default");
     },
     shutdown() {
       void shutdownPluginVoice().catch(() => undefined);

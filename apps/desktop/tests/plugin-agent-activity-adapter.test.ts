@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createTestHarness } from "@open-pets/plugin-sdk/testing";
+
+const globals = globalThis as typeof globalThis & { __activityUserData?: string };
+const electronMock = `data:text/javascript,${encodeURIComponent(`
+  export const app = { getVersion: () => "5.0.0", getPath: () => globalThis.__activityUserData, isReady: () => true };
+  export const net = {};
+  export const powerMonitor = { on: () => {}, getSystemIdleTime: () => 0 };
+  export const screen = { on: () => {}, getAllDisplays: () => [] };
+  export const shell = { openPath: async () => "" };
+  export default { app, net, powerMonitor, screen, shell };
+`)}`;
+register(`data:text/javascript,${encodeURIComponent(`
+  export async function resolve(specifier, context, nextResolve) {
+    if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
+    return nextResolve(specifier, context);
+  }
+`)}`, import.meta.url);
+
+const state = await import("../src/app-state.js");
+const { subscribePluginEvent } = await import("../src/plugin-events-source.js");
+const walkabout = await import(pathToFileURL(resolve("../../plugins/community/openpets.walkabout/index.js")).href);
+const directory = realpathSync(mkdtempSync(join(tmpdir(), "openpets-activity-adapter-")));
+globals.__activityUserData = directory;
+
+try {
+  writeFileSync(join(directory, "openpets-state.json"), JSON.stringify({
+    version: 1,
+    preferences: { defaultPetId: "builtin" },
+    pets: { installed: [
+      { id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true },
+      { id: "fox", displayName: "Fox", builtIn: false, protected: false, installed: true },
+    ] },
+  }));
+  state.initializeAppState();
+  const snapshot = state.getCompanionSnapshot();
+  const cat = snapshot.companions.find((pet) => pet.petId === "builtin")!;
+  const fox = snapshot.companions.find((pet) => pet.petId === "fox")!;
+  assert.notEqual(cat.id, cat.petId);
+  assert.notEqual(fox.id, fox.petId);
+  const h = createTestHarness(walkabout.register, {
+    permissions: ["pet:move", "events", "pets:read", "status", "commands", "storage"],
+    initialPets: [
+      { companionId: cat.id, petId: cat.petId, name: cat.displayName, visible: true },
+      { companionId: fox.id, petId: fox.petId, name: fox.displayName, visible: true },
+    ],
+    config: { mode: "wander", interval: "10", pauseWhenBusy: true },
+  });
+  await h.ctx.storage.set("enabled-companions", [cat.id, fox.id]);
+  await h.start();
+  const events: Record<string, unknown>[] = [];
+  const pending: Promise<void>[] = [];
+  const unsubscribe = subscribePluginEvent("agent:activity", (event) => {
+    events.push(event);
+    pending.push(h.emit("agent:activity", event));
+  });
+  try {
+    state.recordOpenPetsActivity({ kind: "say", petId: "fox", surface: "agent" });
+    await Promise.all(pending.splice(0));
+    assert.equal(events.at(-1)?.petId, fox.id);
+    const cancellations = h.calls.petActions.filter((action) => action.method === "cancelMove");
+    assert.deepEqual(cancellations.map((action) => action.petId), [fox.id]);
+    assert.equal(state.getAppStateSnapshot().activity.perPetActivityCounts.fox, 1);
+
+    state.recordOpenPetsActivity({ kind: "say" });
+    await Promise.all(pending.splice(0));
+    assert.equal(events.at(-1)?.petId, cat.id);
+
+    state.recordOpenPetsActivity({ kind: "say", petId: "missing", surface: "agent" });
+    await Promise.all(pending.splice(0));
+    assert.equal(Object.hasOwn(events.at(-1)!, "petId"), false);
+    assert.equal(state.getAppStateSnapshot().activity.perPetActivityCounts.missing, 1);
+  } finally {
+    unsubscribe();
+    await h.stop();
+  }
+} finally {
+  state.releaseStartupInstallLock();
+  rmSync(directory, { recursive: true, force: true });
+}

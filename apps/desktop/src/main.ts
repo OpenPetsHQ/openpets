@@ -9,7 +9,7 @@ import { migrateLegacyCodexV2ImportsAtStartup } from "./codex-pets.js";
 import { recoverPetInstallTransactions } from "./pet-install-transaction.js";
 import { getPetsRoot } from "./pet-paths.js";
 import { setLocaleFromPreference } from "./i18n/index.js";
-import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch, syncDefaultCompanion } from "./default-pet-controller.js";
+import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch } from "./default-pet-controller.js";
 import { installAppLifecycle } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "./logger.js";
@@ -27,7 +27,7 @@ import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { checkForGitHubReleaseUpdate } from "./update-checker.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -46,7 +46,6 @@ import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "./voice-d
 import { invalidateDisplayCache } from "./display.js";
 import { reclampAgentPetWindows } from "./agent-pet-controller.js";
 import { reclampLanVisitingPetWindows } from "./lan-pet-controller.js";
-import { reclampPluginPetWindows } from "./plugin-pet-registry.js";
 import { reclampPinnedPetWindows, syncPinnedPets } from "./pinned-pet-controller.js";
 import { PetDisplayCoordinator } from "./pet-display-coordinator.js";
 import { prepareCaptureSessionBeforeReady, resolveCaptureSessionDir, startCaptureSession } from "./capture-session.js";
@@ -56,6 +55,7 @@ import { markOutfitRefresh, suspendPetBodies } from "./pet-window.js";
 import { setPetWardrobeChangeHandler } from "./pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { startCompanionRuntime } from "./companion-runtime.js";
+import { disposeCompanionCarriers, reconcileCompanionCarriers } from "./companion-carriers.js";
 
 let teamService: TeamService | null = null;
 let managerCheckInService: ManagerCheckInService | null = null;
@@ -311,7 +311,6 @@ if (!gotSingleInstanceLock) {
       reclampAgentPetWindows,
       reclampPinnedPetWindows,
       reclampLanVisitingPetWindows,
-      reclampPluginPetWindows,
       recoverDefaultPetMouseInterop,
     });
     petDisplayCoordinator.start();
@@ -407,8 +406,8 @@ if (!gotSingleInstanceLock) {
     stopCompanionRuntime = startCompanionRuntime({
       getSnapshot: getCompanionSnapshot,
       subscribe: subscribeCompanions,
-      syncPrimary: syncDefaultCompanion,
-      syncSecondary: syncPinnedPets,
+      sync: reconcileCompanionCarriers,
+      dispose: disposeCompanionCarriers,
       isAway: isDefaultPetAwayForLan,
     });
     startLanController();
@@ -454,6 +453,7 @@ if (!gotSingleInstanceLock) {
       }
       const watchPaths = Array.from(new Set([...paths, ...service.getLocalSourcePaths()]));
       if (devPluginMode || watchPaths.length > 0) devPluginWatcher = startDevPluginWatcher(service, roots, watchPaths);
+      broadcastPluginRecordsRefresh();
     })();
     pluginStartup.catch((error) => logError("app", "plugin service startup failed", error));
     if (captureSessionDir) {

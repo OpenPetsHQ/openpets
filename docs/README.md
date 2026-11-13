@@ -65,7 +65,7 @@ Docs here are the *narrative* layer on top of those maps.
 - **[official-plugins.md](official-plugins.md)** - the reviewed official and
   community plugin lineup, bundling/enabled defaults, and the companion-first
   behavior rules.
-- **[sdk.md](sdk.md)** - the public SDK v3 contract for plugin authors: the
+- **[sdk.md](sdk.md)** - the public SDK4 contract for plugin authors: the
   capability namespaces, the permission surface, and the deterministic test
   harness.
 

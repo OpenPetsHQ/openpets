@@ -101,13 +101,15 @@ export function _getPhysicsForTesting(petHandleId: string): { gravity: boolean; 
  */
 
 export type WindowAccessor = () => BrowserWindow | null;
+export type MotionOwner = { readonly pluginId: string; readonly generation: number };
 
 type MotionState = {
-  follow: { lag: number } | null;
-  physics: { gravity: boolean; bounce: number; vy: number } | null;
+  follow: { lag: number; owner: MotionOwner | null } | null;
+  physics: { gravity: boolean; bounce: number; vy: number; owner: MotionOwner | null } | null;
   loop: NodeJS.Timeout | null;
   moveGeneration: number;
   activeMoveGeneration: number | null;
+  moveOwner: MotionOwner | null;
   automaticMovementOwners: Set<string>;
   /** Active move-to interpolation target. Null when idle. */
   moveTarget: { x: number; y: number; startX: number; startY: number; elapsed: number; durationMs: number; easing: string } | null;
@@ -134,11 +136,11 @@ function stopSharedTicker(): void {
 
 function tickAll(): void {
   for (const [petHandleId, { accessor, state }] of motionStates) {
-    if (state.follow === null && state.physics === null) continue;
+    if (state.follow === null && state.physics === null && state.moveTarget === null) continue;
     tickPet(petHandleId, accessor, state);
   }
   // Stop ticker when no pet needs continuous motion
-  if ([...motionStates.values()].every(e => e.state.follow === null && e.state.physics === null)) {
+  if ([...motionStates.values()].every(e => e.state.follow === null && e.state.physics === null && e.state.moveTarget === null)) {
     stopSharedTicker();
   }
 }
@@ -146,7 +148,7 @@ function tickAll(): void {
 function stateFor(petHandleId: string, accessor: WindowAccessor): MotionState {
   let entry = motionStates.get(petHandleId);
   if (!entry) {
-    entry = { accessor, state: { follow: null, physics: null, loop: null, moveGeneration: 0, activeMoveGeneration: null, automaticMovementOwners: new Set(), moveTarget: null, fracX: 0, fracY: 0 } };
+    entry = { accessor, state: { follow: null, physics: null, loop: null, moveGeneration: 0, activeMoveGeneration: null, moveOwner: null, automaticMovementOwners: new Set(), moveTarget: null, fracX: 0, fracY: 0 } };
     motionStates.set(petHandleId, entry);
   }
   entry.accessor = accessor;
@@ -176,7 +178,7 @@ export function unregisterPet(petHandleId: string): void {
   motionStop(petHandleId);
   motionStates.delete(petHandleId);
   // Eagerly stop ticker if no remaining pets need motion
-  if ([...motionStates.values()].every(e => e.state.follow === null && e.state.physics === null)) {
+  if ([...motionStates.values()].every(e => e.state.follow === null && e.state.physics === null && e.state.moveTarget === null)) {
     stopSharedTicker();
   }
 }
@@ -195,15 +197,27 @@ export function motionCancelMoveForDrag(window: BrowserWindow): boolean {
 }
 
 /** Cancel this pet's active move while leaving cursor following and physics intact. */
-export function motionCancelMove(petHandleId: string): void {
+export function motionCancelMove(petHandleId: string, owner?: MotionOwner): void {
   const entry = motionStates.get(petHandleId);
   if (!entry) return;
+  if (owner && (entry.state.moveOwner?.pluginId !== owner.pluginId || entry.state.moveOwner.generation !== owner.generation)) return;
   clearPetMove(entry.state);
+}
+
+export function motionClearOwner(owner: MotionOwner): void {
+  for (const [id, entry] of motionStates) {
+    motionCancelMove(id, owner);
+    const matches = (candidate: MotionOwner | null | undefined) => candidate?.pluginId === owner.pluginId && candidate.generation === owner.generation;
+    if (matches(entry.state.follow?.owner)) entry.state.follow = null;
+    if (matches(entry.state.physics?.owner)) entry.state.physics = null;
+    syncLoop(id, entry.accessor, entry.state);
+  }
 }
 
 function clearPetMove(state: MotionState): void {
   state.moveGeneration += 1;
   state.activeMoveGeneration = null;
+  state.moveOwner = null;
   state.moveTarget = null;
   state.fracX = 0;
   state.fracY = 0;
@@ -221,12 +235,13 @@ export function motionClearAutomaticMovementForOwner(ownerId: string): void {
   for (const { state } of motionStates.values()) state.automaticMovementOwners.delete(ownerId);
 }
 
-export async function motionMoveTo(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string } = {}): Promise<void> {
+export async function motionMoveTo(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner } = {}): Promise<void> {
   const state = stateFor(petHandleId, accessor);
   const window = accessor();
   if (!window || window.isDestroyed()) return;
   const generation = ++state.moveGeneration;
   state.activeMoveGeneration = generation;
+  state.moveOwner = opts.owner ? { ...opts.owner } : null;
   const durationMs = Math.min(Math.max(opts.durationMs ?? 700, 100), 10_000);
   const easing = opts.easing ?? "ease-in-out";
 
@@ -241,7 +256,7 @@ export async function motionMoveTo(petHandleId: string, accessor: WindowAccessor
     return new Promise<void>((resolve) => {
       const check = () => {
         if (state.moveGeneration !== generation || state.moveTarget === null) {
-          if (state.activeMoveGeneration === generation) state.activeMoveGeneration = null;
+          if (state.activeMoveGeneration === generation) { state.activeMoveGeneration = null; state.moveOwner = null; }
           resolve();
           return;
         }
@@ -273,19 +288,21 @@ export async function motionMoveTo(petHandleId: string, accessor: WindowAccessor
       await delay(durationMs / steps);
     }
   } finally {
-    if (state.activeMoveGeneration === generation) state.activeMoveGeneration = null;
+    if (state.activeMoveGeneration === generation) { state.activeMoveGeneration = null; state.moveOwner = null; }
   }
 }
 
-export function motionSetFollowCursor(petHandleId: string, accessor: WindowAccessor, opts: { enabled: boolean; lag?: number }): void {
+export function motionSetFollowCursor(petHandleId: string, accessor: WindowAccessor, opts: { enabled: boolean; lag?: number }, owner?: MotionOwner): void {
   const state = stateFor(petHandleId, accessor);
-  state.follow = opts.enabled ? { lag: Math.min(Math.max(opts.lag ?? 0.85, 0), 1) } : null;
+  if (!opts.enabled && owner && (state.follow?.owner?.pluginId !== owner.pluginId || state.follow.owner.generation !== owner.generation)) return;
+  state.follow = opts.enabled ? { lag: Math.min(Math.max(opts.lag ?? 0.85, 0), 1), owner: owner ? { ...owner } : null } : null;
   syncLoop(petHandleId, accessor, state);
 }
 
-export function motionSetPhysics(petHandleId: string, accessor: WindowAccessor, opts: { gravity?: boolean; bounce?: number }): void {
+export function motionSetPhysics(petHandleId: string, accessor: WindowAccessor, opts: { gravity?: boolean; bounce?: number }, owner?: MotionOwner): void {
   const state = stateFor(petHandleId, accessor);
-  state.physics = opts.gravity ? { gravity: true, bounce: Math.min(Math.max(opts.bounce ?? 0.4, 0), 1), vy: 0 } : null;
+  if (!opts.gravity && owner && (state.physics?.owner?.pluginId !== owner.pluginId || state.physics.owner.generation !== owner.generation)) return;
+  state.physics = opts.gravity ? { gravity: true, bounce: Math.min(Math.max(opts.bounce ?? 0.4, 0), 1), vy: 0, owner: owner ? { ...owner } : null } : null;
   syncLoop(petHandleId, accessor, state);
 }
 
@@ -303,7 +320,7 @@ export function motionStopAll(): void {
 }
 
 function syncLoop(petHandleId: string, _accessor: WindowAccessor, state: MotionState): void {
-  const wantsLoop = state.follow !== null || state.physics !== null;
+  const wantsLoop = state.follow !== null || state.physics !== null || state.moveTarget !== null;
   if (!wantsLoop) {
     // stop.loop field can be removed from MotionState eventually; keep null for now
     if (state.loop) { clearInterval(state.loop); state.loop = null; }

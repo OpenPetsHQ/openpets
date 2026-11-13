@@ -17,11 +17,20 @@ installation), `packages/install-pet/codemap.md` (standalone installer).
 
 ### Motion packages
 
-Motion artwork uses an explicit `format: "motion"`, `version: 1` manifest with
+Motion artwork uses an explicit `format: "motion"` versioned manifest with
 named animated WebP clips, semantic bindings and shared logical geometry. It
 does not require a Classic spritesheet or the nine Classic visual slots.
 The shared contract and validation owners are
 `@open-pets/pet-format/package` and its Node `package-validation` subpath.
+
+Version 1 retains its published context/event vocabulary. Version 2 adds
+creator-owned companion `states` and finite `actions` instead; legacy
+`contexts`/`events` are rejected in v2 rather than silently ignored. Both versions
+require idle and directional movement bindings. The pure
+`@open-pets/pet-format/companion` resolver describes only the committed outfit
+and owner-supplied appearance revision. Classic packages remain supported through
+their own adapter. See [Motion pets](/motion-pets#companion-semantic-bindings)
+for semantics and the current runtime delivery boundary.
 
 Motion wardrobes add complete per-outfit bindings through the existing
 preference and schedule owners. The wardrobe contract has passed integrated

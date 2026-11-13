@@ -1,8 +1,8 @@
 ---
-description: Build OpenPets SDK v3 plugins with the host-provided context object, voice and delivery APIs, testing harness, and scaffolded plugin packages.
+description: OpenPets SDK4 companion contracts, host-provided namespaces, deterministic testing, and migration status.
 ---
 
-# Plugin SDK v3
+# Plugin SDK4
 
 `@open-pets/plugin-sdk` (`packages/sdk/`) is the **public, author-facing
 contract** for OpenPets plugins. It is a *types-first* package: it ships
@@ -13,8 +13,14 @@ runtime by the desktop host - the SDK is the shape both sides agree on.
 For the platform that *implements* this contract (sandbox, permissions, install),
 see [Plugin platform](/plugins). Source map: `packages/sdk/src/codemap.md`.
 
-Current line: SDK `3.x`, paired with plugin `manifestVersion: 3`. The exact
-published package version is owned by `packages/sdk/package.json`.
+The v5 implementation targets protocol SDK `4.x`, retaining plugin
+`manifestVersion: 3` and requiring an explicit minimum app version of at least
+`5.0.0`. The breaking npm package line is `5.x`; package and protocol versions
+are different dimensions. `packages/sdk/package.json` owns the package version.
+This branch implements the types, deterministic harness, desktop transport and
+six CLI scaffolds. Runtime acceptance and remaining migrations are still being
+reconciled. This is not a
+publication or end-to-end readiness claim. See [V5 implementation](/v5-implementation).
 
 ## How the contract is enforced
 
@@ -41,8 +47,8 @@ each gated by a permission ([Plugin platform](/plugins)):
 
 | Namespace | What it does | Rough permission |
 |-----------|--------------|------------------|
-| `ctx.pet` | Drive the default pet: speak, react | `pet:*` |
-| `ctx.pets` | List, spawn, and target default, pinned, or plugin-spawned pets | `pets:*` |
+| `ctx.pet` | Present through the assigned companion or primary fallback | `pet:*` |
+| `ctx.pets` | List companions and target one by companion identity | `pets:*` |
 | `ctx.ui` | Host-rendered bubbles, alerts, menu items, panels | `ui:*` |
 | `ctx.schedule` | Recurring / one-shot timers | `schedule` |
 | `ctx.storage` | Quota-bound persistent plugin data + subscriptions | `storage` |
@@ -67,17 +73,37 @@ each gated by a permission ([Plugin platform](/plugins)):
 
 The exact signatures live in `packages/sdk/src/index.ts` - that file is the
 contract, so program against it rather than any list copied into a doc.
-`ctx.pets.list()` and `ctx.pets.onChange()` include pinned pets as
-`kind: "pinned"`, with stable IDs in the `pinned:<petId>` form. Each handle
-uses its own motion state and remains bounded by the same per-pet monitor and
-confinement rules. Pet actions are capped at 60 per minute for each live pet
-handle, so one plugin can drive several pets at the normal interval without
-sharing one combined action budget.
-Use `ctx.pets.getPinned(id)` for pinned pets. It exposes movement and state
-only; `ctx.pets.get(id)` rejects pinned IDs so unsupported speech, animation,
-visibility, and close actions are not presented on a pinned handle. Movement
-handles also provide `cancelMove()` to stop an in-flight interpolation while
-preserving continuous physics.
+`ctx.pets.list()` and `ctx.pets.onChange()` expose `companionId`, content `petId`,
+name and visibility, without default/pinned role classes.
+`ctx.pets.get(companionId)` returns the same full presentation interface for
+primary and secondary companions. Public plugin spawn, `getPinned`, `react`,
+`setAnimation` and `setStatusReaction` are removed rather than aliased.
+
+### Companion presentation
+
+The dependency-free `./companion` subpath owns semantic types. The pet-format
+package consumes them; the public SDK does not depend on that private package.
+
+- `capabilities()` reports explicit unavailability or a resolved companion,
+  committed appearance revision, represented states, finite actions and movement.
+- `perform(actionId, { expiresAt? })` requests a finite declared action. Core
+  IDs are `greet`, `acknowledge` and `celebrate`; tricks are qualified as
+  `pet:<packageId>:<localId>`. Results identify the request and target and end as
+  completed, cancelled, unsupported, expired or failed.
+- `holdState(state)` acquires an operation-owned state handle. States are idle,
+  listening, processing, speaking, resting and focusing. Updates stay pinned to
+  the original companion; release is idempotent and invalidated updates reject.
+
+Each default operation resolves its presenter once. Changing assignment or
+primary selection does not retarget an existing token or replay finite output.
+Missing optional state artwork does not prohibit truthful state ownership.
+No presenter means unavailable capabilities, an unsupported action result, and
+rejected state acquisition. Deadlines are absolute Unix milliseconds covering
+queueing and execution; execution watchdog failure is distinct from expiry.
+
+Movement handles retain `cancelMove()` to stop an interpolation owned by that
+plugin generation while preserving continuous physics and work-area bounds.
+An old cleanup cannot cancel a newer user or other plugin movement.
 Plugins that run ongoing movement across gaps between individual moves can use
 `pet.setAutomaticMovement(true)` while that behavior is active, then clear it
 when paused or stopped. During that ownership, dragging repositions the pet
@@ -220,6 +246,14 @@ without Electron, then exposes controls and assertions:
   storage/config/network/AI/sound/panel/pet actions, recorded deliveries, and
   capability registrations.
 
+`companions.setTarget`, `setCapabilities`, `setBlocked`, `complete` and `state`
+control the deterministic presentation model. Tests explicitly complete rendered
+actions instead of assuming successful playback. Fake-clock advancement drives
+absolute deadlines and execution watchdogs, including when a scheduled callback
+awaits an action. Carrier/appearance replacement, hiding and plugin stop
+invalidate owned operations; these modeled results do not replace real desktop
+renderer verification.
+
 `runCapability()` directly invokes a recorded plugin handler so plugin behavior
 tests stay deterministic. It assumes the descriptor and input are valid for the
 host contract; it intentionally does not reproduce the desktop bridge's
@@ -236,8 +270,9 @@ how these run in CI.
 ## Starting a plugin
 
 `openpets plugin new <name> --template <blank|reminder|ambient|ai-chat|tamagotchi|calendar>`
-scaffolds a working SDK v3 package wired to this contract and the testing
-harness. The templates intentionally exercise current surfaces (`ctx.ui.alert`,
-dynamic speech, events, schedules, storage, commands, AI, assets, and a
-Tamagotchi-style state loop) so authors have a real starting point rather than an
+now generates SDK4 templates on this branch. Generated manifests and all six
+template tests passed against the local SDK package; the new npm line is not
+published by this implementation. The templates exercise alerts, dynamic speech,
+events, schedules, storage, commands, AI, assets and a Tamagotchi-style state loop,
+so authors have a real starting point rather than an
 empty file. See [Plugin platform](/plugins) for the full authoring workflow.

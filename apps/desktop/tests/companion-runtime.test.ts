@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { adoptCompanionReplacement, reconcileCompanionRuntime, startCompanionRuntime } from "../src/companion-runtime.js";
+import { reconcileCompanionRuntime, startCompanionRuntime } from "../src/companion-runtime.js";
 import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
 import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
 
@@ -13,49 +13,34 @@ let snapshot: CompanionSnapshot = {
 };
 let listener: ((value: CompanionSnapshot) => void) | undefined;
 let away = false;
-const events: unknown[][] = [];
+let lastSnapshot: CompanionSnapshot | undefined;
+let lastAway = false;
+let disposed = 0;
 const stop = startCompanionRuntime({
   getSnapshot: () => snapshot,
   subscribe: (callback) => {
     listener = callback;
     return () => { listener = undefined; };
   },
-  syncSecondary: (phase) => {
-    events.push([phase, snapshot.companions.filter((item) => item.visible && item.id !== snapshot.primaryCompanionId).map((item) => item.petId)]);
+  sync: (current, isAway) => {
+    lastSnapshot = current;
+    lastAway = isAway;
   },
-  syncPrimary: (current, previous, isAway) => {
-    events.push(["primary", current.id, current.visible, current.position, previous?.id ?? null, isAway]);
-  },
+  dispose: () => { disposed += 1; },
   isAway: () => away,
 });
-assert.deepEqual(events, [
-  ["close", ["builtin"]],
-  ["primary", "one", true, { x: 1, y: 2 }, null, false],
-  ["spawn", ["builtin"]],
-]);
-events.length = 0;
+assert.equal(lastSnapshot, snapshot);
 snapshot = { ...snapshot, primaryCompanionId: "two", companions: [snapshot.companions[0]!, { ...snapshot.companions[1]!, visible: false }] };
 listener!(snapshot);
-assert.deepEqual(events, [
-  ["close", ["cat"]],
-  ["primary", "two", false, { x: 3, y: 4 }, "one", false],
-  ["spawn", ["cat"]],
-]);
+assert.equal(lastSnapshot, snapshot);
 away = true;
-events.length = 0;
 reconcileCompanionRuntime();
-assert.equal(events[1]![5], true);
+assert.equal(lastAway, true);
 const staleListener = listener!;
 stop();
-events.length = 0;
+lastSnapshot = undefined;
 staleListener(snapshot);
 reconcileCompanionRuntime();
-assert.deepEqual(events, []);
-
-const oldWindow = {};
-const replacement = {};
-let adopted = false;
-let discarded = false;
-adoptCompanionReplacement(oldWindow, undefined, replacement, () => { adopted = true; }, () => { discarded = true; });
-assert.equal(adopted, false);
-assert.equal(discarded, true);
+assert.equal(lastSnapshot, undefined);
+stop();
+assert.equal(disposed, 1);

@@ -1,4 +1,4 @@
-// Spotify Buddy — OpenPets Plugin (manifestVersion 2, sdkVersion 1.0.0)
+// Spotify Buddy — OpenPets community plugin.
 
 const DEFAULT_POLL_INTERVAL_SECONDS = 2;
 const MIN_POLL_INTERVAL_SECONDS = 2;
@@ -90,6 +90,10 @@ async function scheduleNextLyric(ctx) {
 
     await ctx.schedule.once(LYRIC_SCHEDULE_ID, Math.max(0, delay), async () => {
       if (activeLyrics !== activeLyricsRef) return;
+      if ((await ctx.config.get()).automaticLyrics !== true) {
+        await cancelLyricSchedules(ctx);
+        return;
+      }
 
       const capturedIndex = currentLyricIndex;
       const capturedLine = activeLyricsRef[capturedIndex];
@@ -182,7 +186,6 @@ async function loginSpotify(ctx) {
     spotifyExpiresAt = tokens.expiresAt || 0;
     
     await ctx.pet.speak("Successfully connected to Spotify!");
-    await ctx.pet.react("celebrating");
     return true;
   } catch (e) {
     ctx.log?.error?.("Spotify login failed", e?.message);
@@ -392,11 +395,8 @@ async function checkNow(ctx, manual) {
     }
 
     if (!res || res.status === 204 || !res.json || !res.json.item) {
-      const lastPlaying = await ctx.storage.get("spotify-lastPlaying");
       await cancelLyricSchedules(ctx);
       await ctx.status.set({ text: "Spotify: nothing playing", tone: "info" });
-      const config = await ctx.config.get();
-      if (lastPlaying && config.reactWhenPaused) await ctx.pet.react("idle");
       await ctx.storage.set("spotify-lastPlaying", false);
       await ctx.storage.set("spotify-lastTrackId", EMPTY_TRACK_ID);
       await ctx.storage.set("spotify-lyrics", null);
@@ -413,25 +413,16 @@ async function checkNow(ctx, manual) {
       durationMs: res.json.item.duration_ms
     };
     
-    // Attempt to get audio features for mood if track changed
     const lastTrackId = String(await ctx.storage.get("spotify-lastTrackId") || EMPTY_TRACK_ID);
     const trackChanged = lastTrackId !== nowPlaying.trackId;
     const config = await ctx.config.get();
-
-    if (trackChanged && config.reactToMood) {
-      try {
-        const featuresRes = await spotifyFetch(ctx, `/audio-features/${nowPlaying.trackId}`);
-        if (featuresRes.ok && featuresRes.json) {
-          nowPlaying.features = featuresRes.json;
-        }
-      } catch (e) {}
+    if (config.automaticLyrics !== true && activeLyrics.length) {
+      await cancelLyricSchedules(ctx);
     }
 
     if (!nowPlaying.playing) {
-      const lastPlaying = await ctx.storage.get("spotify-lastPlaying");
       await cancelLyricSchedules(ctx);
       await ctx.status.set({ text: "Spotify: paused ⏸", tone: "info" });
-      if (lastPlaying && config.reactWhenPaused) await ctx.pet.react("idle");
       await ctx.storage.set("spotify-lastPlaying", false);
       return;
     }
@@ -439,16 +430,22 @@ async function checkNow(ctx, manual) {
     if (trackChanged) {
       await cancelLyricSchedules(ctx);
 
-      const announcement = format(
-        config.announceTemplate || "Now playing: {title} by {artist}",
-        nowPlaying
-      );
-      if (config.announceTrackChanges) await ctx.pet.speak(announcement);
-      await ctx.pet.react(config.reactToMood ? featuresToReaction(nowPlaying.features) : "celebrating");
-
       await ctx.storage.set("spotify-lastTrackId", nowPlaying.trackId);
       await ctx.storage.set("spotify-lastLyricIndex", -1);
+      await ctx.storage.set("spotify-lyrics", null);
+      await ctx.storage.set("spotify-lyrics-plain", null);
+      if (manual || config.announceTrackChanges === true) {
+        await ctx.pet.speak(format(
+          config.announceTemplate || "Now playing: {title} by {artist}",
+          nowPlaying
+        ));
+      }
+    }
 
+    const storedLyrics = config.automaticLyrics === true
+      ? await ctx.storage.get("spotify-lyrics")
+      : null;
+    if (config.automaticLyrics === true && !storedLyrics) {
       const lrclibData = await getLRCLIBLyrics(ctx, nowPlaying.title, nowPlaying.artist, nowPlaying.durationMs);
       const syncedLyrics = parseSyncedLyrics(lrclibData?.syncedLyrics);
       ctx.log?.info?.("Lyrics loaded from LRCLIB", { count: syncedLyrics.length });
@@ -462,9 +459,8 @@ async function checkNow(ctx, manual) {
       if (syncedLyrics.length) {
         await scheduleLyrics(ctx, syncedLyrics, nowPlaying.progressMs);
       }
-    } else {
-      if (nowPlaying.progressMs !== undefined && seekDriftDetected(nowPlaying.progressMs)) {
-        const storedLyrics = await ctx.storage.get("spotify-lyrics");
+    } else if (!trackChanged) {
+      if (config.automaticLyrics === true && nowPlaying.progressMs !== undefined && seekDriftDetected(nowPlaying.progressMs)) {
         if (storedLyrics?.length) {
           ctx.log?.info?.("Seek/drift detected — rescheduling lyrics", { progressMs: nowPlaying.progressMs });
           await scheduleLyrics(ctx, storedLyrics, nowPlaying.progressMs);
@@ -543,7 +539,6 @@ async function togglePausePlay(ctx) {
       const actionRes = await spotifyFetch(ctx, "/me/player/pause", "PUT");
       if (actionRes.ok || actionRes.status === 204) {
         await ctx.ui.toast({ text: "Spotify Paused", tone: "info" });
-        await ctx.pet.react("idle");
         await ctx.status.set({ text: "Spotify: paused ⏸", tone: "info" });
       } else {
         await ctx.ui.toast({ text: "Couldn't pause Spotify.", tone: "error" });
@@ -552,7 +547,6 @@ async function togglePausePlay(ctx) {
       const actionRes = await spotifyFetch(ctx, "/me/player/play", "PUT");
       if (actionRes.ok || actionRes.status === 204) {
         await ctx.ui.toast({ text: "Resuming playback!", tone: "success" });
-        await ctx.pet.react("celebrating");
         await ctx.status.set({ text: "Spotify: resuming…", tone: "success" });
         await ctx.schedule.once("spotify-resume-check", 1200, async () => {
           await checkNow(ctx, false);
@@ -615,8 +609,10 @@ async function showLyrics(ctx) {
       return;
     }
     
-    const plainLyrics = await ctx.storage.get("spotify-lyrics-plain");
-    const syncedLyrics = await ctx.storage.get("spotify-lyrics");
+    const track = res.json.item;
+    const lyrics = await getLRCLIBLyrics(ctx, track.name, track.artists.map((artist) => artist.name).join(", "), track.duration_ms);
+    const plainLyrics = lyrics?.plainLyrics;
+    const syncedLyrics = parseSyncedLyrics(lyrics?.syncedLyrics);
 
     if (!plainLyrics && (!syncedLyrics || syncedLyrics.length === 0)) {
       await ctx.pet.speak("No lyrics available for this song.");
@@ -654,18 +650,4 @@ async function showLyrics(ctx) {
     ctx.log?.error?.("showLyrics error:", error);
     await ctx.ui.toast({ text: "Error getting lyrics", tone: "error" });
   }
-}
-
-// ─── Mood → reaction ──────────────────────────────────────────────────────────
-
-function featuresToReaction(features) {
-  if (!features) return "celebrating";
-  const energy = Number(features.energy || 0);
-  const valence = Number(features.valence || 0);
-  const tempo = Number(features.tempo || 0);
-  if (energy >= 0.8 && valence >= 0.65 && tempo >= 140) return "celebrating";
-  if (energy >= 0.75 && valence <= 0.35 && tempo >= 140) return "running";
-  if (valence >= 0.7 && energy <= 0.55) return "waving";
-  if (energy <= 0.35 && valence <= 0.4) return "thinking";
-  return "working";
 }

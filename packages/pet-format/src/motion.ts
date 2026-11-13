@@ -1,5 +1,6 @@
 import { defaultOutfitId, type PetOutfitIdentity, type WardrobeDefinition } from "./wardrobe.js";
 import type { PetActivityIdentity } from "./activities.js";
+import type { CompanionActionId, CompanionState } from "@open-pets/plugin-sdk/companion";
 
 /** Accepted encoded clip ceiling; runtime caches have independent budgets. */
 export const motionMaxClipBytes = 1024 * 1024 * 1024;
@@ -38,6 +39,9 @@ export interface MotionBindings {
   readonly movement: { readonly left: string; readonly right: string };
   readonly contexts?: Partial<Record<MotionContextReaction, MotionVariant[]>>;
   readonly events?: Partial<Record<MotionEventReaction, MotionVariant[]>>;
+  /** Version 2 only: creator-authored companion representations. */
+  readonly states?: Partial<Record<CompanionState, MotionVariant[]>>;
+  readonly actions?: Partial<Record<CompanionActionId, MotionVariant[]>>;
 }
 
 export interface MotionOutfit extends PetOutfitIdentity {
@@ -59,7 +63,7 @@ export interface MotionActivity extends PetActivityIdentity, MotionActivityAnima
 
 export interface MotionPetMetadata {
   readonly format: "motion";
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly id: string;
   readonly displayName: string;
   readonly description: string;

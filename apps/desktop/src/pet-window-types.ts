@@ -8,6 +8,7 @@ import type { ActiveBubble } from "./plugin-bubble-arbiter.js";
 import type { UniversalSpriteState } from "@open-pets/pet-format/animation";
 import type { MotionBodyDescriptor } from "./pet-body-contract.js";
 import type { MotionLayout } from "./pet-motion-layout.js";
+import type { PetPackage } from "@open-pets/pet-format/package";
 
 export interface PetWindowInteractionHooks {
   readonly onBubbleDismissed?: (dismissToken: string) => void;
@@ -80,6 +81,13 @@ export interface PetShowMediaOptions {
 export type PetStatusBadgeReaction = Exclude<OpenPetsReaction, "idle">;
 
 export interface PetContentRender {
+  readonly petPackage?: PetPackage;
+  readonly appearanceKey?: string;
+  readonly classicActivityAssets?: {
+    readonly directory: string;
+    readonly packageVersion: string;
+    readonly versions: Readonly<Record<string, string>>;
+  };
   readonly motion?: MotionBodyDescriptor;
   readonly motionLayout?: MotionLayout;
   /** Actual rendered identity/appearance, including base-atlas fallback. */

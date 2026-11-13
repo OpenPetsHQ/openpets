@@ -2,13 +2,13 @@
 
 ## Responsibility
 
-Public SDK v3 type package for OpenPets plugin authors. It defines the plugin-facing `OpenPetsContext` contract and ships a deterministic no-Electron test harness for plugin unit tests.
+Public SDK4 contract (npm package major 5) for plugin authors. It defines `OpenPetsContext`, dependency-free companion semantics, and a deterministic no-Electron test harness.
 
 ## Design/Patterns
 
 - **Types-First Runtime Boundary**: The package publishes TypeScript declarations and small test utilities; real runtime behavior is injected by the desktop plugin host.
 - **Capability Namespaces**: The SDK groups behavior under `ctx.ui`, `ctx.pets`, `ctx.pet`, `ctx.audio`, `ctx.events`, `ctx.assets`, `ctx.bus`, `ctx.schedule`, `ctx.storage`, `ctx.config`, `ctx.net`, `ctx.notify`, `ctx.ai`, `ctx.secrets`, `ctx.voice`, `ctx.auth`, `ctx.files`, `ctx.system`, `ctx.commands`, `ctx.status`, and `ctx.log`.
-- **Permission Mirroring**: `OpenPetsPermission` mirrors manifest validation and desktop bridge checks so plugin authors get autocomplete for SDK v3 capabilities.
+- **Permission Mirroring**: `OpenPetsPermission` mirrors manifest validation and desktop bridge checks for SDK4 capabilities.
 - **Descriptor Testing**: The test harness records bubbles, alerts, commands, storage, schedules, network/AI calls, sounds, panels, and pet actions as data for assertions rather than launching Electron.
 
 ## Data & Control Flow

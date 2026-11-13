@@ -105,7 +105,11 @@ test("Motion activity targets the committed body and rejects stale renderer resu
     ipc.emit("openpets:pet-activity-complete", { sender: window.webContents }, { format: "motion", generation: command.generation, activityId: "wave", outcome: "started", target: command.target });
     ipc.emit("openpets:pet-activity-complete", { sender: window.webContents }, { format: "motion", generation: command.generation, activityId: "wave", outcome: "completed", target: command.target });
     assert.equal((await runtime.getPetActivities("motion")).playingActivityId, null);
+    runtime.updatePetActivityBody(window as never, { ...body, input: { ...body.input, revision: 3, semanticState: "speaking" } } as never);
     await runtime.playPetActivity("motion", "wave");
+    assert.equal((window.webContents.sent.at(-1)?.payload as { origin: string }).origin, "user");
+    runtime.updatePetActivityBody(window as never, { ...body, input: { ...body.input, revision: 4, semanticState: "resting" } } as never);
+    assert.equal((await runtime.getPetActivities("motion")).playingActivityId, "wave");
     runtime.updatePetActivityBody(window as never, { ...body, appearancePending: true } as never);
     assert.equal((await runtime.getPetActivities("motion")).playingActivityId, null);
     await assert.rejects(() => runtime.playPetActivity("motion", "wave"));

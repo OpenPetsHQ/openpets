@@ -366,6 +366,9 @@ importers:
 
   packages/pet-format:
     dependencies:
+      '@open-pets/plugin-sdk':
+        specifier: workspace:*
+        version: link:../sdk
       install-pet:
         specifier: workspace:*
         version: link:../install-pet

@@ -2227,8 +2227,7 @@ ipcRenderer.on("openpets:pet-scale-override", (_event, scale) => {
 // --- Plugin audio (named WebAudio recipes + bundled data URLs) ---------------
 
 let audioContext = null;
-let activeAudioNodes = [];
-let activeAudioElements = [];
+const activeAudioRequests = new Map();
 
 const audioLog = (level, message, fields) => {
   try {
@@ -2255,56 +2254,92 @@ const namedSoundRecipes = {
   error: [{ freq: 311.13, type: "sine", start: 0, duration: 0.18 }, { freq: 233.08, type: "sine", start: 0.2, duration: 0.28 }],
 };
 
-ipcRenderer.on("openpets:play-audio", (_event, payload) => {
+const sendAudioEvent = (request, outcome) => {
+  try { ipcRenderer.send("openpets:pet-audio-event", { requestId: request.id, outcome }); } catch { /* renderer loss is handled by the main process */ }
+};
+
+const settleAudio = (request, outcome) => {
+  if (activeAudioRequests.get(request.id) !== request) return;
+  activeAudioRequests.delete(request.id);
+  for (const { oscillator, gain } of request.nodes) {
+    oscillator.onended = null;
+    if (outcome !== "ended") {
+      try { oscillator.stop(); } catch { /* oscillator already stopped */ }
+    }
+    oscillator.disconnect();
+    gain.disconnect();
+  }
+  if (request.element) {
+    request.element.removeEventListener("ended", request.onEnded);
+    request.element.removeEventListener("error", request.onError);
+    request.element.pause();
+    request.element.removeAttribute("src");
+    request.element.load();
+  }
+  sendAudioEvent(request, outcome);
+};
+
+ipcRenderer.on("openpets:play-audio", async (_event, payload) => {
+  if (!payload || typeof payload.requestId !== "string" || !payload.requestId) return;
+  const previous = activeAudioRequests.get(payload.requestId);
+  if (previous) settleAudio(previous, "stopped");
+  const request = { id: payload.requestId, nodes: [], element: null, onEnded: null, onError: null };
+  activeAudioRequests.set(request.id, request);
   try {
-    if (!payload) return;
-    const volume = Math.min(1, Math.max(0, Number(payload.volume) || 0.6));
-    audioLog("debug", "play requested", { kind: payload.kind, volume });
+    const volume = typeof payload.volume === "number" ? Math.min(1, Math.max(0, payload.volume)) : 0.6;
     if (payload.kind === "named") {
       const recipe = namedSoundRecipes[payload.name];
-      if (!recipe) { audioLog("warn", "named sound skipped", { name: payload.name, reason: "unknown-sound" }); return; }
+      if (!recipe) throw new Error("Unknown sound");
       const ctxAudio = getAudioContext();
-      if (ctxAudio.state === "suspended") void ctxAudio.resume().catch((error) => audioLog("warn", "audio context resume failed", { reason: error && error.message ? error.message : String(error) }));
+      if (ctxAudio.state === "suspended") await ctxAudio.resume();
+      if (activeAudioRequests.get(request.id) !== request) return;
       const now = ctxAudio.currentTime;
+      let remaining = recipe.length;
       for (const note of recipe) {
-        const osc = ctxAudio.createOscillator();
+        const oscillator = ctxAudio.createOscillator();
         const gain = ctxAudio.createGain();
-        osc.type = note.type;
-        osc.frequency.value = note.freq;
+        request.nodes.push({ oscillator, gain });
+        oscillator.type = note.type;
+        oscillator.frequency.value = note.freq;
         gain.gain.setValueAtTime(0, now + note.start);
         gain.gain.linearRampToValueAtTime(volume * 0.35, now + note.start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.001, now + note.start + note.duration);
-        osc.connect(gain).connect(ctxAudio.destination);
-        osc.start(now + note.start);
-        osc.stop(now + note.start + note.duration + 0.05);
-        activeAudioNodes.push(osc);
+        oscillator.connect(gain).connect(ctxAudio.destination);
+        oscillator.onended = () => { if (--remaining === 0) settleAudio(request, "ended"); };
+        oscillator.start(now + note.start);
+        oscillator.stop(now + note.start + note.duration + 0.05);
       }
-      audioLog("debug", "named sound scheduled", { name: payload.name, notes: recipe.length, contextState: ctxAudio.state });
-      return;
-    }
-    if (payload.kind === "data" && typeof payload.dataUrl === "string" && payload.dataUrl.startsWith("data:audio/")) {
+      sendAudioEvent(request, "started");
+    } else if (payload.kind === "data" && typeof payload.dataUrl === "string" && payload.dataUrl.startsWith("data:audio/")) {
       const element = new Audio(payload.dataUrl);
+      request.element = element;
       element.volume = volume;
-      activeAudioElements.push(element);
-      element.addEventListener("ended", () => { activeAudioElements = activeAudioElements.filter((entry) => entry !== element); audioLog("debug", "data sound ended", { remaining: activeAudioElements.length }); });
-      element.addEventListener("error", () => audioLog("warn", "data sound element error", { code: element.error ? element.error.code : undefined, message: element.error ? element.error.message : undefined }));
-      void element.play().then(() => audioLog("debug", "data sound playback started", { volume })).catch((error) => {
-        activeAudioElements = activeAudioElements.filter((entry) => entry !== element);
-        audioLog("warn", "data sound playback failed", { reason: error && error.message ? error.message : String(error), name: error && error.name ? error.name : undefined });
-      });
+      request.onEnded = () => settleAudio(request, "ended");
+      request.onError = () => settleAudio(request, "error");
+      element.addEventListener("ended", request.onEnded);
+      element.addEventListener("error", request.onError);
+      await element.play();
+      if (activeAudioRequests.get(request.id) === request) sendAudioEvent(request, "started");
+      else element.pause();
     } else {
-      audioLog("warn", "play request ignored", { kind: payload.kind, reason: "invalid-payload" });
+      throw new Error("Invalid audio payload");
     }
-  } catch (error) { audioLog("warn", "play request threw", { reason: error && error.message ? error.message : String(error) }); }
+  } catch (error) {
+    audioLog("warn", "playback failed", { reason: error && error.message ? error.message : String(error) });
+    settleAudio(request, "error");
+  }
 });
 
-ipcRenderer.on("openpets:stop-audio", () => {
-  audioLog("debug", "stop requested", { nodes: activeAudioNodes.length, elements: activeAudioElements.length });
-  for (const node of activeAudioNodes) { try { node.stop(); } catch { /* already stopped */ } }
-  activeAudioNodes = [];
-  for (const element of activeAudioElements) { try { element.pause(); } catch { /* noop */ } }
-  activeAudioElements = [];
+ipcRenderer.on("openpets:stop-audio", (_event, payload) => {
+  if (typeof payload?.requestId !== "string") return;
+  const request = activeAudioRequests.get(payload.requestId);
+  if (request) settleAudio(request, "stopped");
 });
+
+window.addEventListener("beforeunload", () => {
+  for (const request of activeAudioRequests.values()) settleAudio(request, "stopped");
+  settleTts(activeTts, "stopped");
+}, { once: true });
 
 // --- Plugin TTS ---------------------------------------------------------------
 
@@ -2317,6 +2352,7 @@ const sendTtsCompletion = (request, outcome) => {
 
 const stopTtsMedia = (request) => {
   if (!request) return;
+  if (request.media.cleanup) request.media.cleanup();
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch { /* noop */ }
 };
 
@@ -2338,27 +2374,47 @@ const stopMatchingTts = (requestId, kind) => {
 
 ipcRenderer.on("openpets:tts-speak", (_event, payload) => {
   try {
-    if (!payload || typeof payload.text !== "string" || !window.speechSynthesis) return;
+    if (!payload || typeof payload.text !== "string") return;
+    if (payload.priority === "plugin" && activeTts) {
+      sendTtsCompletion({ requestId: payload.requestId }, "error");
+      return;
+    }
     settleTts(activeTts, "stopped");
     const request = { requestId: typeof payload.requestId === "string" ? payload.requestId : `renderer-tts-${++generatedTtsRequest}`, kind: "system", media: { chunks: splitSystemSpeech(payload.text), index: 0 } };
     activeTts = request;
+    if (!window.speechSynthesis) { settleTts(request, "error"); return; }
     const speakNext = () => {
       if (activeTts !== request) return;
       const text = request.media.chunks[request.media.index];
       if (typeof text !== "string") { settleTts(request, "ended"); return; }
       const utterance = new SpeechSynthesisUtterance(text);
+      const onStart = () => {
+        if (activeTts !== request || request.started) return;
+        request.started = true;
+        try { ipcRenderer.send("openpets:tts-speech-started", { requestId: request.requestId, kind: "system" }); } catch { /* renderer loss is handled by the main process */ }
+      };
       if (typeof payload.rate === "number" && payload.rate >= 0.5 && payload.rate <= 2) utterance.rate = payload.rate;
       if (typeof payload.voice === "string" && payload.voice) {
         const match = window.speechSynthesis.getVoices().find((voice) => voice.name === payload.voice || voice.lang === payload.voice);
         if (match) utterance.voice = match;
       }
-      utterance.addEventListener("end", () => {
+      const onEnd = () => {
         if (activeTts !== request) return;
+        request.media.cleanup();
         request.media.index += 1;
         if (request.media.index >= request.media.chunks.length) settleTts(request, "ended");
         else speakNext();
-      });
-      utterance.addEventListener("error", () => { settleTts(request, "error"); });
+      };
+      const onError = () => { settleTts(request, "error"); };
+      request.media.cleanup = () => {
+        utterance.removeEventListener("start", onStart);
+        utterance.removeEventListener("end", onEnd);
+        utterance.removeEventListener("error", onError);
+        request.media.cleanup = null;
+      };
+      utterance.addEventListener("start", onStart);
+      utterance.addEventListener("end", onEnd);
+      utterance.addEventListener("error", onError);
       try { window.speechSynthesis.speak(utterance); } catch { settleTts(request, "error"); }
     };
     speakNext();

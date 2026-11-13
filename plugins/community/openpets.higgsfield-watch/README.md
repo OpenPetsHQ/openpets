@@ -4,9 +4,12 @@ Your pet tracks your [Higgsfield AI](https://higgsfield.ai) generations — star
 anywhere: the web app, the CLI, or MCP — and tells you how they're going:
 
 - a new generation starts → *"Tracking 1 new Higgsfield generation, stay tuned!"*
-- it finishes → *"Your Nano Banana Pro image is ready!"* + celebration
-- it fails → a heads-up with an error reaction
+- it finishes → *"Your Nano Banana Pro image is ready!"*
+- it fails → a text heads-up, without inventing a pet emotion
 - the pet-menu status always shows how many generations are in progress
+
+The local v2 source uses SDK4 and requires OpenPets v5. Job state remains global
+to the plugin; presenter assignment changes only where new output appears.
 
 ## Setup
 

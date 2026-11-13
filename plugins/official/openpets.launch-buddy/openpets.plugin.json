@@ -3,10 +3,11 @@
   "id": "openpets.launch-buddy",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "runtime": "javascript",
   "icon": "sparkles",
-  "sdkVersion": "3.0.0",
+  "sdkVersion": "4.0.0",
+  "minOpenPetsVersion": "5.0.0",
   "entry": "index.js",
   "assets": {
     "icons": {
@@ -15,7 +16,7 @@
   },
   "permissions": ["pet:speak", "pet:reaction", "audio", "schedule", "storage", "commands"],
   "configSchema": {
-    "enabled": { "type": "boolean", "default": true, "label": "$t:config.enabled.label", "description": "$t:config.enabled.description" },
+    "enabled": { "type": "boolean", "default": false, "label": "$t:config.enabled.label", "description": "$t:config.enabled.description" },
     "greetingMode": { "type": "select", "default": "custom", "label": "$t:config.greetingMode.label", "description": "$t:config.greetingMode.description", "options": [
       { "value": "smart", "label": "$t:config.greetingMode.smart" },
       { "value": "custom", "label": "$t:config.greetingMode.custom" },
@@ -30,14 +31,13 @@
     ] },
     "awayHours": { "type": "number", "default": 6, "min": 1, "max": 72, "label": "$t:config.awayHours.label", "description": "$t:config.awayHours.description" },
     "delaySeconds": { "type": "number", "default": 3, "min": 0, "max": 60, "label": "$t:config.delaySeconds.label", "description": "$t:config.delaySeconds.description" },
-    "reaction": { "type": "select", "default": "waving", "label": "$t:config.reaction.label", "description": "$t:config.reaction.description", "options": [
-      { "value": "waving", "label": "$t:config.reaction.waving" },
-      { "value": "celebrating", "label": "$t:config.reaction.celebrating" },
-      { "value": "thinking", "label": "$t:config.reaction.thinking" },
-      { "value": "success", "label": "$t:config.reaction.success" },
-      { "value": "none", "label": "$t:config.reaction.none" }
+    "action": { "type": "select", "default": "greet", "label": "$t:config.action.label", "description": "$t:config.action.description", "options": [
+      { "value": "greet", "label": "$t:config.action.greet" },
+      { "value": "acknowledge", "label": "$t:config.action.acknowledge" },
+      { "value": "celebrate", "label": "$t:config.action.celebrate" },
+      { "value": "none", "label": "$t:config.action.none" }
     ] },
-    "soundEnabled": { "type": "boolean", "default": true, "label": "$t:config.soundEnabled.label", "description": "$t:config.soundEnabled.description" },
+    "soundEnabled": { "type": "boolean", "default": false, "label": "$t:config.soundEnabled.label", "description": "$t:config.soundEnabled.description" },
     "soundChoice": { "type": "select", "default": "chime", "label": "$t:config.soundChoice.label", "description": "$t:config.soundChoice.description", "options": [
       { "value": "chime", "label": "$t:config.soundChoice.chime" },
       { "value": "success", "label": "$t:config.soundChoice.success" },

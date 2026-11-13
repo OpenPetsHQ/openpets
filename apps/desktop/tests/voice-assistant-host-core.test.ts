@@ -4,7 +4,7 @@ import { PetAssistantService } from "../src/pet-assistant-service.js";
 import { petAssistantToolName } from "../src/pet-assistant-tools.js";
 import { TextModelClient } from "../src/text-model-client.js";
 import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/provider-service.js";
-import { HostVoiceInput, PetAssistantVoiceAdapter, ProviderVoiceSynthesizer, reactionForVoiceActivity } from "../src/voice-assistant-host-core.js";
+import { HostVoiceInput, PetAssistantVoiceAdapter, ProviderVoiceSynthesizer } from "../src/voice-assistant-host-core.js";
 import { VoiceAssistantHostController } from "../src/voice-assistant-host-core.js";
 import { VoiceAssistantSession } from "../src/voice-assistant-session.js";
 import { VoiceConversationService } from "../src/voice-conversation.js";
@@ -91,10 +91,6 @@ async function main(): Promise<void> {
   assert.equal(usedProfile, "stt-old", "the STT snapshot is pinned before capture starts");
   arbiter.releaseReservation(pinnedReservation);
 
-  assert.equal(reactionForVoiceActivity("listening"), "waiting");
-  assert.equal(reactionForVoiceActivity("thinking"), "thinking");
-  assert.equal(reactionForVoiceActivity("acting"), "working");
-  assert.equal(reactionForVoiceActivity("speaking"), "running");
 
   const assistant = new PetAssistantService({ generate: async () => ({ type: "text", text: "done" }) }, { snapshot: () => ({ capabilities: [] }), execute: async () => ({ ok: true, result: {} }) });
   const adapter = new PetAssistantVoiceAdapter(assistant);

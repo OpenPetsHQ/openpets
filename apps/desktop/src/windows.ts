@@ -339,6 +339,9 @@ export function installInternalUiHandlers(): void {
     setPrimaryCompanion: (id) => primaryCompanionSelection.setPrimary(id),
     updateCompanion,
     setPluginPresenter,
+    isPluginInstalled: async (pluginId) =>
+      (await getPluginService().getSnapshot()).plugins.some((plugin) => plugin.id === pluginId),
+    afterPresenterMutation: broadcastDashboardRefresh,
     afterMutation: () => {
       reconcileCompanionRuntime();
       broadcastDashboardRefresh();
@@ -917,7 +920,7 @@ export function broadcastManagerCheckInsRefresh(): void {
   }
 }
 
-function broadcastPluginRecordsRefresh(): void {
+export function broadcastPluginRecordsRefresh(): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:plugins-refresh");
   }

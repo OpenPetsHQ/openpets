@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readPluginManifestFromZip } from "../apps/desktop/src/plugin-package.ts";
 import { collectDeclaredPluginFiles, validatePluginSpriteBytes } from "../apps/desktop/src/plugin-assets.ts";
 import { validatePluginCatalog } from "../apps/desktop/src/plugin-catalog-validation.ts";
+import { pluginCompatibilityReason } from "../apps/desktop/src/plugin-manifest.ts";
 
 const MAX_ZIP_BYTES = 16 * 1024 * 1024;
 const MAX_LOCALE_BYTES = 256 * 1024;
@@ -47,8 +48,10 @@ export async function validateMarketplacePackage(path) {
   const zip = await readZip(path);
   const { manifest, declaredFiles } = await readPluginManifestFromZip({ zip });
   if (manifest.manifestVersion !== 3 || manifest.runtime !== "javascript") {
-    throw new Error("Marketplace packages must use the JavaScript SDK v3 manifest.");
+    throw new Error("Marketplace packages must use manifest version 3 and JavaScript.");
   }
+  const incompatible = pluginCompatibilityReason(manifest, manifest.minOpenPetsVersion ?? "0.0.0");
+  if (incompatible) throw new Error(incompatible);
   const files = declaredFiles ?? new Map();
   const localeBytes = files.get("locales/en.json");
   if (!localeBytes) throw new Error("Plugin locales/en.json is required.");

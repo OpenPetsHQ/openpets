@@ -6,7 +6,7 @@ import { info, warn } from "./logger.js";
 import { enumeratePetActivityAnimations, getPetActivityDurationMs, resolvePetActivityAnimation, type PetActivity, type PetActivityIdentity } from "@open-pets/pet-format/activities";
 import { enumerateMotionActivityAnimations, resolveMotionActivityAnimation } from "@open-pets/pet-format/motion";
 import type { MotionActivityBodyState } from "./pet-body-contract.js";
-import type { AvailablePetActivity, MotionActivityTarget, PetActivityResult } from "./pet-activity-contract.js";
+import type { AvailablePetActivity, MotionActivityTarget, PetActivityOrigin, PetActivityResult } from "./pet-activity-contract.js";
 import { getMotionActivityOptions, readMotionActivityPreview } from "./pet-motion-activity-assets.js";
 import { getRenderedOutfits } from "./pet-wardrobe-render-state.js";
 import type { PetActivitiesSnapshot } from "./pet-activities-types.js";
@@ -37,6 +37,7 @@ interface WindowEntry {
   movedAt: number;
   interactionAt: number;
   readonly extraBusyReason: () => string | null;
+  readonly onBlockingChanged: (blocked: boolean) => void;
 }
 
 const windows = new Map<BrowserWindow, WindowEntry>();
@@ -81,7 +82,7 @@ export function suspendPetActivities(value: boolean): void {
   service.cancelAll();
 }
 
-export function registerPetActivityWindow(window: BrowserWindow, extraBusyReason: () => string | null = () => null): void {
+export function registerPetActivityWindow(window: BrowserWindow, extraBusyReason: () => string | null = () => null, onBlockingChanged: (blocked: boolean) => void = () => {}): void {
   if (windows.has(window)) return;
   const contents = window.webContents;
   const entry: WindowEntry = {
@@ -90,6 +91,7 @@ export function registerPetActivityWindow(window: BrowserWindow, extraBusyReason
     contents,
     body: null,
     extraBusyReason,
+    onBlockingChanged,
     render: null,
     busyReason: null,
     pluginOverride: false,
@@ -148,6 +150,7 @@ export function registerPetActivityWindow(window: BrowserWindow, extraBusyReason
         if (!current || !sameTarget(current, result.target)) return;
       } else if (owner.body) return;
       if (result.outcome !== "started" && result.format === "classic") setPetGazeActivityOverride(owner.window, false);
+      if (result.outcome !== "started" && service.getOrigin(owner.windowId, result.generation) === "user") owner.onBlockingChanged(false);
       service.result(owner.windowId, result.generation, result.activityId, result.outcome);
     });
     ipcMain.on("openpets:pet-activity-interaction", (event: IpcMainEvent) => {
@@ -207,14 +210,15 @@ export function updatePetActivityRender(window: BrowserWindow, render: PetConten
     failureRevision: revision,
     activities: animations.filter((activity) => !unavailable.get(render.renderedPetId)?.has(`${activity.id}:${render.renderedOutfitId}:${revision}`))
       .map((activity) => ({ id: activity.id, displayName: activity.displayName, durationMs: getPetActivityDurationMs(activity) })),
-    availabilityReason: () => getWindowBusyReason(entry),
-    play: (activity, generation) => {
+    availabilityReason: (origin) => getWindowBusyReason(entry, origin),
+    play: (activity, generation, origin) => {
       const animation = animations.find((candidate) => candidate.id === activity.id);
       if (!animation) { service.result(entry.windowId, generation, activity.id, "failed"); return; }
+      if (origin === "user") entry.onBlockingChanged(true);
       setPetGazeActivityOverride(window, true);
       void readInstalledActivityAsset(render.renderedPetId, activity.id, animation.outfitId).then((bytes) => {
         if (!service.isCurrent(entry.windowId, generation, activity.id) || window.isDestroyed()) return;
-        if (getWindowBusyReason(entry)) {
+        if (getWindowBusyReason(entry, origin)) {
           service.cancel(window.id);
           return;
         }
@@ -224,7 +228,7 @@ export function updatePetActivityRender(window: BrowserWindow, render: PetConten
           windowId: window.id,
         });
         entry.contents.send("openpets:pet-activity", {
-          kind: "play", format: "classic", generation,
+          kind: "play", format: "classic", generation, origin,
           activityId: activity.id,
           frameCount: animation.frameCount,
           fps: animation.fps,
@@ -238,11 +242,13 @@ export function updatePetActivityRender(window: BrowserWindow, render: PetConten
           activityId: activity.id,
           error: error instanceof Error ? error.message : String(error),
         });
+        if (origin === "user") entry.onBlockingChanged(false);
         service.result(entry.windowId, generation, activity.id, "failed");
         setPetGazeActivityOverride(window, false);
       });
     },
-    stop: (activity, generation) => {
+    stop: (activity, generation, origin) => {
+      if (origin === "user") entry.onBlockingChanged(false);
       setPetGazeActivityOverride(window, false);
       if (!entry.contents.isDestroyed()) {
         entry.contents.send("openpets:pet-activity", { kind: "cancel", format: "classic", generation, activityId: activity.id });
@@ -271,12 +277,17 @@ export function updatePetActivityBody(window: BrowserWindow, state: MotionActivi
     // Classic content commit supplies its own fresh render before registration.
     entry.render = null;
   }
+  const previousInput = entry.body?.input;
   const previous = motionTarget(entry.body);
   entry.body = state;
   const current = motionTarget(state);
-  if (state.appearancePending || !current || !previous || !sameTarget(previous, current) || state.input.context !== "idle" || state.input.event || state.input.paused || state.input.suspended) {
+  const semantic = state.input.semanticState != null || Boolean(state.input.semanticAction);
+  if (state.appearancePending || !current || !previous || !sameTarget(previous, current)
+    || (state.input.context !== "idle" && previousInput?.context !== state.input.context && !semantic)
+    || state.input.event || state.input.paused || state.input.suspended) {
     service.cancel(entry.windowId);
   }
+  if (semantic) service.cancelAutomatic(entry.windowId);
   if (!previous || !current || !sameTarget(previous, current)) registerMotionCarrier(entry);
 }
 
@@ -293,21 +304,23 @@ function registerMotionCarrier(entry: WindowEntry): void {
   service.register({
     id: entry.windowId, petId, outfitId: target.outfitId, revision: `${target.epoch}:${revision}:${target.presentationId}`, failureRevision: revision,
     activities: options,
-    availabilityReason: () => getWindowBusyReason(entry),
-    play: (activity, generation) => {
+    availabilityReason: (origin) => getWindowBusyReason(entry, origin),
+    play: (activity, generation, origin) => {
       const declaration = appearance.assets.metadata.activities?.find((candidate) => candidate.id === activity.id);
       const animation = declaration && resolveMotionActivityAnimation(declaration, target.outfitId);
       if (!animation || entry.contents.isDestroyed()) { service.result(entry.windowId, generation, activity.id, "failed"); return; }
-      entry.contents.send("openpets:pet-activity", { kind: "play", format: "motion", target, generation, activityId: activity.id, animation: animation.animation });
+      if (origin === "user") entry.onBlockingChanged(true);
+      entry.contents.send("openpets:pet-activity", { kind: "play", format: "motion", target, generation, origin, activityId: activity.id, animation: animation.animation });
     },
-    stop: (activity, generation) => {
+    stop: (activity, generation, origin) => {
+      if (origin === "user") entry.onBlockingChanged(false);
       if (!entry.contents.isDestroyed()) entry.contents.send("openpets:pet-activity", { kind: "cancel", format: "motion", target, generation, activityId: activity.id });
     },
     variation: () => { if (!entry.contents.isDestroyed()) entry.contents.send("openpets:pet-activity", { kind: "variation" }); },
   });
 }
 
-function getWindowBusyReason(entry: WindowEntry): string | null {
+function getWindowBusyReason(entry: WindowEntry, origin: PetActivityOrigin): string | null {
   const { window, render } = entry;
   if (suspended) return "Activities are paused.";
   if (entry.reducedMotion === null) return "The motion preference is loading.";
@@ -317,16 +330,18 @@ function getWindowBusyReason(entry: WindowEntry): string | null {
   const body = entry.body;
   const isMotion = body !== null;
   if (isMotion && (!body.committed || body.appearancePending)) return "This pet's appearance is loading.";
-  if (isMotion && (body.input.context !== "idle" || body.input.event || body.input.paused || body.input.suspended)) return "This pet is busy.";
+  if (isMotion && origin === "automatic" && (body.input.semanticState != null || body.input.semanticAction)) return "This pet is busy.";
+  if (isMotion && ((origin === "automatic" && body.input.context !== "idle") || body.input.event || body.input.paused || body.input.suspended)) return "This pet is busy.";
   if (!isMotion && !render) return "This pet is loading.";
   const petId = body?.committed?.assets.metadata.id ?? render?.renderedPetId;
   const installed = getAppStateSnapshot().pets.installed.find((pet) => pet.id === petId);
   if (!installed || installed.broken) return "This pet is unavailable.";
-  if ((!isMotion && (render?.paused || entry.busyReason || entry.reactionOverride)) || entry.dragging || entry.pluginOverride || entry.speechRequestId) {
+  if ((!isMotion && (render?.paused || (origin === "automatic" && (entry.busyReason || entry.reactionOverride))))
+    || entry.dragging || entry.pluginOverride || (origin === "automatic" && entry.speechRequestId)) {
     return "This pet is busy.";
   }
   if (Date.now() - Math.max(entry.movedAt, entry.interactionAt) < 500) return "This pet is being interacted with.";
-  return entry.extraBusyReason();
+  return origin === "automatic" ? entry.extraBusyReason() : null;
 }
 
 function motionTarget(state: MotionActivityBodyState | null): MotionActivityTarget | null {

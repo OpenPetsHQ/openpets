@@ -119,7 +119,6 @@ function createCoordinator() {
     reclampAgentPetWindows: (reason) => calls.push(`agent:${reason}`),
     reclampPinnedPetWindows: (reason) => calls.push(`pinned:${reason}`),
     reclampLanVisitingPetWindows: () => calls.push("lan"),
-    reclampPluginPetWindows: (reason) => calls.push(`plugin:${reason}`),
     recoverDefaultPetMouseInterop: (reason) => calls.push(`resume:${reason}`),
   });
   return { coordinator, displaySource, powerSource, timers, invalidated, calls };
@@ -144,12 +143,10 @@ describe("pet display coordinator", () => {
       "agent:display-added",
       "pinned:display-added",
       "lan",
-      "plugin:display-added",
       "default:display-removed:removed-1",
       "agent:display-removed",
       "pinned:display-removed",
       "lan",
-      "plugin:display-removed",
     ], "each lane fans out synchronously in controller order");
   });
 

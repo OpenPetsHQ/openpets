@@ -20,6 +20,8 @@ Optional Motion wardrobes share the Classic outfit identity, schedule and prefer
 
 Motion activities share Classic logical identity and outfit matching, but reference finite package animations instead of strip atlases. Every representation must match an actual outfit; after all clips are decoded, its full intro/main/outro playback duration, adjusted by each clip's authored rate, must be 1–12 seconds. They use the same package-wide clip inventory and budgets.
 
+The companion subpath resolves validated metadata for an owner-supplied committed outfit and appearance revision. Motion v1 uses an explicit legacy event adapter; v2 permits explicitly authored state and finite-action bindings. Classic activities resolve only for their declared outfit.
+
 ## Integration Points
 
 **Consumers**: Desktop and standalone browser surfaces.

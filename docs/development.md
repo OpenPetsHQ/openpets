@@ -17,7 +17,8 @@ their own doc, [Testing and validation](/testing-and-validation).
 - **`web/` uses Bun + Nuxt** and is a separate toolchain - its commands run from
   `web/` with `bun`, not pnpm. Only its data/catalog side is in scope here (see
   [Catalogs](/catalog)).
-- **Versioning**: packages align around SDK v3 / `manifestVersion 3`. The
+- **Versioning**: public npm packages align on major 5; plugin protocol SDK4
+  retains `manifestVersion: 3` and requires app v5. The
   workspace version is owned by the root `package.json`; do not duplicate a
   frozen version number in docs.
 
@@ -90,21 +91,19 @@ The former `motion.json`/`OPENPETS_MOTION_PREVIEW_DIR` experiment is removed; se
 
 ### Plugin DX commands
 
-For new publication, use the [marketplace](/marketplace). The `plugins:publish`,
-`plugins:deploy` and `plugins:release` commands below are the repository/R2
-catalog workflow for older app versions, not the marketplace publishing path.
+For publication, use the [marketplace](/marketplace). The commands below prepare
+immutable artifacts offline; they do not publish, deploy or overwrite older-app
+catalog ZIPs. The old combined publish/release/deploy shortcuts are removed.
 
 | Command | Purpose |
 |---------|---------|
-| `openpets plugin new <name> --template <t>` | Scaffold an SDK v3 plugin |
+| `openpets plugin new <name> --template <t>` | Scaffold an SDK4 plugin |
 | `openpets plugin validate <dir>` | Validate a plugin locally |
 | `pnpm plugins:test` | Locale checks + official-plugin harness tests |
-| `pnpm plugins:check` | Dry-run the catalog package plan |
-| `pnpm plugins:package` | Build catalog + ZIP staging (no upload) |
-| `pnpm plugins:validate-release` | Pre-ship release gate |
-| `pnpm plugins:publish` | Upload ZIPs to R2 |
-| `pnpm plugins:validate-live` | Post-deploy live check |
-| `pnpm plugins:deploy` | Deploy the web catalog |
+| `pnpm plugins:check` | Validate source packages using temporary offline artifacts |
+| `pnpm plugins:package` | Prepare immutable v5 ZIPs and an explicit release index |
+| `pnpm plugins:validate-release` | Validate the prepared index and exact ZIPs |
+| `pnpm plugins:validate-release --legacy-catalog --live` | Explicit older-app catalog check |
 
 See [Plugin platform](/plugins) for the authoring workflow and
 [Testing and validation](/testing-and-validation) for what the validators
@@ -297,8 +296,9 @@ before uploading it.
 
 ### Web catalog
 
-Pet and plugin catalog deploys run from `web/` with Bun (`bun run deploy`,
-`pnpm plugins:deploy`). Catalog generation/verification is in [Catalogs](/catalog)
+Pet catalog deploys run from `web/` with Bun (`bun run deploy`) after explicit
+authorization. Current plugin publication is marketplace-owned, not a web deploy.
+Catalog generation/verification is in [Catalogs](/catalog)
 and the release gates are in [Testing and validation](/testing-and-validation)
 and [Release guide](/release).
 

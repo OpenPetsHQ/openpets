@@ -25,7 +25,6 @@ export interface PetDisplayCoordinatorOptions<Display> {
   readonly reclampAgentPetWindows: (reason: DisplayChangeReason) => void;
   readonly reclampPinnedPetWindows: (reason: DisplayChangeReason) => void;
   readonly reclampLanVisitingPetWindows: () => void;
-  readonly reclampPluginPetWindows: (reason: DisplayChangeReason) => void;
   readonly recoverDefaultPetMouseInterop: (reason: string) => void;
   readonly timers?: PetDisplayCoordinatorTimers;
 }
@@ -119,7 +118,6 @@ export class PetDisplayCoordinator<Display> {
     this.options.reclampAgentPetWindows(reason);
     this.options.reclampPinnedPetWindows(reason);
     this.options.reclampLanVisitingPetWindows();
-    this.options.reclampPluginPetWindows(reason);
   }
 
   private clearResumeTimers(): void {
