@@ -10,6 +10,8 @@ export type ControlCenterPetManagementIpcChannel =
   | "openpets:set-default-pet"
   | "openpets:set-pet-pool-order"
   | "openpets:get-pet-wardrobe"
+  | "openpets:get-pet-animations"
+  | "openpets:get-pet-animation-clip"
   | "openpets:update-pet-wardrobe"
   | "openpets:retry-pet-outfit"
   | "openpets:install-pet-wardrobe"
@@ -94,6 +96,10 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly syncPinnedPets: () => void;
   /** Wardrobe view for one installed pet, or null when it has no outfits. */
   readonly getPetWardrobeSnapshot: (petId: string) => Promise<unknown>;
+  /** Everything one installed pet can show in one outfit, for the pet detail page. */
+  readonly getPetAnimations: (petId: string, outfitId: string) => Promise<unknown>;
+  /** Encoded bytes of one declared Motion clip, for speed-aware previews. */
+  readonly getPetAnimationClip: (petId: string, clipId: string) => Promise<Uint8Array>;
   /** Validate and apply a wardrobe change; returns the updated wardrobe view. */
   readonly updatePetWardrobe: (petId: string, patch: unknown) => Promise<unknown>;
   readonly retryPetOutfit: (petId: string, outfitId: string) => Promise<unknown>;
@@ -148,6 +154,8 @@ export function installControlCenterPetManagementIpcHandlers({
   /** Bring pinned pet windows in line with the pinned-pet preference after install/remove. */
   syncPinnedPets,
   getPetWardrobeSnapshot,
+  getPetAnimations,
+  getPetAnimationClip,
   updatePetWardrobe,
   retryPetOutfit,
   installPetWardrobe,
@@ -215,6 +223,24 @@ export function installControlCenterPetManagementIpcHandlers({
     authorizeSender(event);
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
     return getPetWardrobeSnapshot(petId);
+  });
+
+  registerHandle("openpets:get-pet-animations", async (event, payload: unknown) => {
+    authorizeSender(event);
+    if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("outfitId" in payload)
+      || typeof payload.petId !== "string" || typeof payload.outfitId !== "string") {
+      throw new Error("Invalid pet animations request.");
+    }
+    return getPetAnimations(payload.petId, payload.outfitId);
+  });
+
+  registerHandle("openpets:get-pet-animation-clip", async (event, payload: unknown) => {
+    authorizeSender(event);
+    if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("clipId" in payload)
+      || typeof payload.petId !== "string" || typeof payload.clipId !== "string") {
+      throw new Error("Invalid pet animation clip request.");
+    }
+    return getPetAnimationClip(payload.petId, payload.clipId);
   });
 
   registerHandle("openpets:update-pet-wardrobe", async (event, payload: unknown) => {

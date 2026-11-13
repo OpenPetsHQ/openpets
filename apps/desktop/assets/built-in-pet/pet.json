@@ -486,18 +486,12 @@
       ],
       "acknowledge": [
         {
-          "animation": "jumping"
-        },
-        {
           "animation": "blue-hoodie-event-completion"
         }
       ],
       "celebrate": [
         {
           "animation": "jumping"
-        },
-        {
-          "animation": "blue-hoodie-event-completion"
         }
       ]
     },
@@ -570,18 +564,12 @@
             ],
             "acknowledge": [
               {
-                "animation": "amber-jumping"
-              },
-              {
                 "animation": "amber-raincoat-event-completion"
               }
             ],
             "celebrate": [
               {
                 "animation": "amber-jumping"
-              },
-              {
-                "animation": "amber-raincoat-event-completion"
               }
             ]
           }

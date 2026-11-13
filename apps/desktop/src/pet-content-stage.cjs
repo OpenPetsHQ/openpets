@@ -67,7 +67,7 @@ function createPetContentStageController(document, options = {}) {
     hostStyle.textContent = styles;
     const root = document.documentElement;
     root.lang = parsed.documentElement.lang;
-    for (const name of ['petRole', 'petDisplayName', 'petAssetName', 'reactionState', 'nativePetDrag', 'flipX', 'codexSpriteVersion', 'paused']) {
+    for (const name of ['petRole', 'petDisplayName', 'petAssetName', 'reactionState', 'nativePetDrag', 'flipX', 'codexSpriteVersion', 'paused', 'motionSpeed']) {
       const value = parsed.documentElement.dataset[name];
       if (value === undefined) delete root.dataset[name];
       else root.dataset[name] = value;

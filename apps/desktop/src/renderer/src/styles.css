@@ -79,8 +79,6 @@ body.theme-dark .my-pet-add,
 body.theme-dark .plugin-card,
 body.theme-dark .integration-card,
 body.theme-dark .courier-card,
-body.theme-dark .pet-preview-item,
-body.theme-dark .pet-detail-reactions,
 body.theme-dark .plugin-section,
 body.theme-dark .plugin-config-row,
 body.theme-dark .plugin-list-item,
@@ -209,7 +207,6 @@ body.theme-dark .filter.featured.active {
 
 body.theme-dark .thumb,
 body.theme-dark .my-pet-preview,
-body.theme-dark .stage,
 body.theme-dark .reaction-preview-box,
 body.theme-dark .courier-sprite-frame,
 body.theme-dark .plugin-card-icon,
@@ -365,10 +362,8 @@ body.theme-dark .plugin-config-backdrop {
   .discover-empty { @apply flex shrink-0 flex-col items-start gap-2; }
   .discover-empty-title { @apply m-0 font-monoDisplay text-xl font-black text-navy; }
   .discover-empty-body { @apply m-0 max-w-xl text-sm text-slatecopy; }
-  .pet-detail-companion { @apply mb-1; }
   .pet-card { @apply relative flex flex-row items-start gap-3.5 rounded-2xl border border-slate-200 bg-white/80 p-3 text-left shadow-sm transition-[transform,border-color,background-color,box-shadow] hover:-translate-y-0.5 hover:border-brand hover:bg-white min-h-[138px] w-full; }
   .pet-card:has(.pet-card-actions .btn:nth-child(3)) { min-height: 170px; }
-  .pet-card.selected { @apply border-brand bg-blue-50/90 ring-4 ring-blue-200/50 shadow-md; }
   .pet-card-actions { @apply relative z-10 mt-2 grid w-full grid-cols-2 gap-1.5; }
   .pet-card-actions .btn { @apply min-h-[30px] min-w-0 px-2 py-1 text-[10px] tracking-wide; }
   .studio-cta { @apply relative col-span-full flex min-h-[240px] items-center gap-6 overflow-hidden rounded-3xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-sky-50 px-7 py-6 shadow-sm; }
@@ -386,7 +381,7 @@ body.theme-dark .plugin-config-backdrop {
   .badges { @apply flex flex-wrap gap-1 mt-1; }
   .pill { @apply inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 font-sans text-[11px] font-semibold text-slatecopy/90 border border-transparent select-none; } .pill-blue { @apply bg-blue-50 border border-blue-100/50 text-blue-700; } .pill-green { @apply bg-emerald-50 border border-emerald-100/50 text-emerald-700; } .pill-orange { @apply bg-amber-50 border border-amber-100/50 text-amber-700; } .pill-purple { @apply bg-purple-50 border border-purple-100/60 text-purple-700; } .pill-yellow { @apply bg-yellow-100 border border-yellow-200/70 text-yellow-900; } .pill-red { @apply bg-red-50 border border-red-100/50 text-red-700; } .pill-slate { @apply bg-slate-50 border border-slate-200 text-slate-600; }
   .detail { @apply flex min-h-0 flex-col overflow-y-auto pr-2; overscroll-behavior: contain; }
-  .detail h2 { @apply m-0 font-monoDisplay text-3xl font-black; } .desc { @apply text-slatecopy; } .stage { @apply my-5 grid min-h-72 place-items-center overflow-hidden rounded-[32px] border border-blue-100 bg-[radial-gradient(circle_at_center,rgba(59,150,255,.18),rgba(255,255,255,.74)_55%,rgba(239,247,255,.9))]; } .stage img { @apply max-h-56 max-w-64 object-contain [image-rendering:auto]; }
+  .detail h2 { @apply m-0 font-monoDisplay text-3xl font-black; } .desc { @apply text-slatecopy; }
   .sprite-frame { display: block; flex: 0 0 auto; overflow: hidden; image-rendering: auto; }
   .sprite-frame image { pointer-events: none; user-select: none; }
   .sprite-thumb { width: 54px; height: 58px; filter: drop-shadow(0 9px 8px rgba(25, 44, 83, 0.16)); }
@@ -395,7 +390,7 @@ body.theme-dark .plugin-config-backdrop {
   .sprite-detail.sprite-idle { animation: cc-idle-bob 2.6s ease-in-out infinite; }
   @keyframes cc-idle-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
   @media (prefers-reduced-motion: reduce) { .sprite-frame { animation: none !important; } .sprite-frame animate { display: none; } }
-  @media (max-width: 900px) { body { overflow:auto; } .app-shell { @apply h-auto min-h-screen; } .layout, .gallery, .pets-grid, .detail { @apply overflow-visible; } .pets-grid { @apply grid-cols-1; } .studio-cta { @apply flex-col-reverse items-start; } .studio-cta-art { @apply w-full max-w-none; } .pet-detail-content { @apply grid-cols-1; } .pet-preview-grid { @apply grid-cols-1; } }
+  @media (max-width: 900px) { body { overflow:auto; } .app-shell { @apply h-auto min-h-screen; } .layout, .gallery, .pets-grid, .detail { @apply overflow-visible; } .pets-grid { @apply grid-cols-1; } .studio-cta { @apply flex-col-reverse items-start; } .studio-cta-art { @apply w-full max-w-none; } .pet-hero { @apply grid-cols-1; } }
   .meta { @apply flex flex-wrap gap-2; }
   .btn { @apply rounded-2xl px-4 py-3 font-monoDisplay text-sm font-black uppercase tracking-wide disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.96] transition-[transform,translate,background-color,border-color,box-shadow] duration-150 flex items-center justify-center min-h-[44px] cursor-pointer select-none; } 
   .btn-compact { @apply rounded-xl px-2.5 py-1 text-xs min-h-[30px]; } 
@@ -568,13 +563,63 @@ body.theme-dark .plugin-config-backdrop {
   .plugin-config-overlay { @apply fixed inset-0 z-30 flex items-center justify-center p-6; animation: plugin-fade-in 0.2s ease-out; }
   .plugin-config-backdrop { @apply absolute inset-0 cursor-default border-0 bg-navy/[0.12] p-0 backdrop-blur-[4px]; }
   .plugin-inspector { @apply relative z-10 flex max-h-[calc(100vh-4rem)] w-[min(760px,calc(100vw-3rem))] flex-col gap-4 overflow-y-auto pr-3 shadow-[0_32px_80px_rgba(16,33,73,0.25)]; overscroll-behavior: contain; scrollbar-gutter: stable; animation: plugin-pop-in 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
-  .pet-detail-inspector { @apply w-[min(900px,calc(100vw-3rem))]; }
-  .pet-detail-content { @apply grid gap-5 grid-cols-[1.1fr_0.9fr] items-start; }
-  .pet-detail-main { @apply flex flex-col gap-3; }
-  .pet-detail-reactions { @apply rounded-2xl border border-blue-100/70 bg-white/55 p-3; }
-  .pet-preview-grid { @apply grid gap-3; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pet-preview-item { @apply flex flex-col items-center justify-center gap-2 rounded-2xl border border-blue-100 bg-white/60 p-2.5 shadow-sm; }
-  .pet-detail-actions .grid { @apply grid-cols-1 sm:grid-cols-2; }
+
+  /* Pet detail page (renderer/src/pets/PetDetailPage.tsx) */
+  .pet-page { @apply flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-1.5 pb-6 pr-2.5; overscroll-behavior: contain; scrollbar-color: rgba(96, 165, 250, 0.42) transparent; }
+  .pet-page .wardrobe { @apply mt-0; }
+  .pet-page-bar { @apply flex shrink-0 items-center; }
+  .pet-page-back { @apply inline-flex cursor-pointer items-center gap-1 rounded-xl border-0 bg-transparent px-2 py-1 text-sm font-bold text-slatecopy transition-colors duration-150 hover:bg-blue-50 hover:text-brand; }
+  .pet-hero { @apply grid shrink-0 items-start gap-6; grid-template-columns: 220px minmax(0, 1fr); }
+  .pet-stage { @apply flex h-[220px] flex-col items-center justify-center overflow-hidden rounded-[28px] border border-blue-100 p-3; background: radial-gradient(circle at 50% 45%, rgba(59,150,255,.18), rgba(255,255,255,.78) 58%, rgba(239,247,255,.92)); }
+  .pet-preview-toolbar { @apply sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-blue-100/70 bg-white/85 px-4 py-2.5 shadow-sm backdrop-blur; }
+  .pet-preview-control { @apply flex min-w-0 flex-wrap items-center gap-2; }
+  .pet-preview-control-label { @apply font-monoDisplay text-[10px] font-black uppercase tracking-wider text-slatecopy; }
+  .pet-preview-control-options { @apply flex flex-wrap items-center gap-1; }
+  .pet-preview-control-options .filter { @apply h-7 px-2.5 text-[10px]; }
+  .pet-preview-control-options .filter.pet-preview-speed { @apply px-2 normal-case tabular-nums; }
+  .pet-preview-control-options .filter:disabled { @apply cursor-wait opacity-70; }
+  .pet-section { @apply flex shrink-0 flex-col gap-4 rounded-2xl border border-blue-100/70 bg-white/55 p-4; }
+  .pet-section-head { @apply flex flex-wrap items-start justify-between gap-3; }
+  .pet-section-head h3, .pet-danger h3 { @apply m-0 text-lg font-black text-navy; }
+  .pet-section-head p, .pet-danger p { @apply m-0 mt-0.5 text-xs text-slatecopy; }
+  .pet-section-error { @apply m-0 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700; }
+  .pet-section-empty { @apply m-0 text-xs text-slatecopy; }
+  .pet-anim-wearing-dot { @apply ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500; }
+  .pet-anim-group { @apply grid items-start gap-3 border-t border-blue-100/60 pt-4; grid-template-columns: 170px minmax(0, 1fr); }
+  .pet-anim-group:first-of-type { @apply border-t-0 pt-0; }
+  .pet-anim-group-head h4 { @apply m-0 text-sm font-black text-navy; }
+  .pet-anim-group-head p { @apply m-0 mt-1 text-xs leading-snug text-slatecopy; }
+  .pet-anim-tiles { @apply grid gap-2.5; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+  .pet-anim-tile { @apply flex flex-col overflow-hidden rounded-2xl border border-blue-100 bg-white/70 shadow-sm; }
+  .pet-anim-tile-body { @apply flex w-full flex-col items-center gap-1 px-2 pb-2 pt-2.5; }
+  .pet-anim-tile-label { @apply max-w-full truncate text-xs font-bold text-navy; }
+  .pet-anim-preview { @apply grid place-items-center overflow-hidden; }
+  .pet-anim-preview img, .pet-anim-preview svg, .pet-anim-preview canvas { @apply h-full w-full object-contain; image-rendering: auto; pointer-events: none; user-select: none; }
+  .pet-anim-tile .pet-anim-preview { @apply h-[112px] w-[112px]; }
+  .pet-anim-stage { @apply h-[196px] w-[196px]; filter: drop-shadow(0 18px 18px rgba(25, 44, 83, 0.18)); }
+  .pet-anim-missing { @apply rounded-xl bg-blue-100/40; }
+  .pet-anim-trick { @apply flex items-center justify-between gap-1 border-t border-blue-100/60 px-2 py-1.5; }
+  .pet-anim-trick-auto { @apply flex cursor-pointer select-none items-center gap-1 text-[10px] font-bold text-slatecopy; }
+  .pet-anim-trick-auto .settings-toggle { @apply h-4 w-4; }
+  .pet-anim-trick-play { @apply inline-flex cursor-pointer items-center gap-1 rounded-lg border-0 bg-transparent px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-brand hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent; }
+  .pet-anim-missing-note { @apply m-0 rounded-xl border border-dashed border-blue-200 px-3 py-2 text-xs text-slatecopy; }
+  .pet-danger { @apply flex shrink-0 flex-row items-center justify-between gap-4 rounded-2xl border border-red-100 bg-red-50/40 p-4; }
+  @media (max-width: 900px) { .pet-anim-group { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .pet-anim-stage { filter: none; } }
+  body.theme-dark .pet-stage { border-color: rgba(116, 159, 221, 0.24); background: radial-gradient(circle at 50% 45%, rgba(59,150,255,.22), rgba(24,34,54,.85) 60%); }
+  body.theme-dark .pet-section,
+  body.theme-dark .pet-anim-tile { border-color: rgba(116, 159, 221, 0.24); background: rgba(24, 34, 54, 0.78); }
+  body.theme-dark .pet-preview-toolbar { border-color: rgba(116, 159, 221, 0.24); background: rgba(24, 34, 54, 0.88); }
+  body.theme-dark .pet-anim-group,
+  body.theme-dark .pet-anim-trick { border-color: rgba(116, 159, 221, 0.18); }
+  body.theme-dark .pet-hero-name,
+  body.theme-dark .pet-section-head h3,
+  body.theme-dark .pet-danger h3,
+  body.theme-dark .pet-anim-group-head h4,
+  body.theme-dark .pet-anim-tile-label { color: #f8fbff; }
+  body.theme-dark .pet-danger { border-color: rgba(248, 113, 113, 0.3); background: rgba(127, 29, 29, 0.18); }
+  body.theme-dark .pet-page-back:hover,
+  body.theme-dark .pet-anim-trick-play:hover:not(:disabled) { background: rgba(37, 99, 235, 0.2); }
 
   .wardrobe { @apply mt-5 flex flex-col gap-4 rounded-2xl border border-blue-100/70 bg-white/55 p-4; }
   .wardrobe-head { @apply flex items-start justify-between gap-3; }

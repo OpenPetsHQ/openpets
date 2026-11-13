@@ -251,13 +251,6 @@ export const es419: Partial<Messages> = {
 
   // --- Pet detail dialog (renderer) ---
   "pets.detail.ariaLabel": "Detalles de la mascota {name}",
-  "pets.detail.closeAria": "Cerrar detalles de la mascota",
-  "pets.detail.eyebrow": "Detalle de la mascota",
-  "pets.detail.previewAnimations": "Previsualizar animaciones",
-  "pets.detail.preview.idle": "Inactiva",
-  "pets.detail.preview.thinking": "Pensando",
-  "pets.detail.preview.happy": "Feliz",
-  "pets.detail.preview.wave": "Saludo",
   "pets.detail.installPet": "Instalar mascota",
   "pets.detail.remove": "Quitar",
   "pets.wardrobe.eyebrow": "Guardarropa",
@@ -304,10 +297,8 @@ export const es419: Partial<Messages> = {
   "pets.wardrobe.updateOutfits": "Actualizar atuendos",
   "pets.badge.needsUpdate": "Requiere OpenPets {version}",
   "pets.detail.needsUpdate": "Requiere OpenPets {version}. Actualiza para instalarla",
-  "pets.detail.refresh": "Actualizar",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCatalog": "Disponible para instalar desde el catálogo.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---
   "pets.spriteLabel.thumbnail": "Miniatura de {name}",
@@ -337,6 +328,9 @@ export const es419: Partial<Messages> = {
   "settings.general.launchAtLogin.unsupported": "No es compatible con esta plataforma.",
   "settings.general.petScale.title": "Escala de la mascota",
   "settings.general.petScale.description": "Ajusta el tamaño con el que aparece la mascota de escritorio predeterminada.",
+  "settings.general.motionSpeed.title": "Velocidad de mascotas Motion",
+  "settings.general.motionSpeed.description": "Reproduce más rápido las animaciones de las mascotas Motion. Las mascotas clásicas mantienen su ritmo.",
+  "settings.general.motionSpeed.normal": "{speed} (original)",
   "settings.general.hudScale.title": "Escala del HUD de plugins",
   "settings.general.hudScale.description": "Ajusta el tamaño del panel HUD de plugins que aparece debajo de la mascota.",
   "settings.general.resetPosition": "Restablecer posición de la mascota",
@@ -347,6 +341,7 @@ export const es419: Partial<Messages> = {
   "settings.toast.startupSaved": "Preferencia de inicio guardada.",
   "settings.toast.loginStartupSaved": "Preferencia de inicio de sesión guardada.",
   "settings.toast.petScaleSaved": "Escala de la mascota guardada.",
+  "settings.toast.motionSpeedSaved": "Velocidad de mascotas Motion guardada.",
   "settings.toast.hudScaleSaved": "Escala del HUD guardada.",
 
   // --- Companion assistant (Chat & Voice) settings ---

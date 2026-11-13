@@ -104,7 +104,12 @@ ipcRenderer.on("openpets:pet-fetch-measure", (_event, request) => {
     flipped: document.documentElement.dataset.flipX === "true",
   });
 });
+function applyMotionSpeed() {
+  const speed = Number(document.documentElement.dataset.motionSpeed ?? 1);
+  motionPlayer.setSpeed(Number.isFinite(speed) && speed > 0 ? speed : 1);
+}
 const installMotionPlayer = () => {
+  applyMotionSpeed();
   bodyCoordinator.setFlipped(document.documentElement.dataset.flipX === "true");
   bodyCoordinator.setMotionState(document.documentElement.dataset.motionState);
   bodyCoordinator.refresh();
@@ -320,6 +325,7 @@ ipcRenderer.on("openpets:pet-content-state", (_event, state) => {
         }
       }
       nativeActivityPlayer.refreshStage();
+      applyMotionSpeed();
       bodyCoordinator.setFlipped(document.documentElement.dataset.flipX === "true");
       bodyCoordinator.refresh();
       updateOnPetTalkButton(latestVoiceSnapshot);

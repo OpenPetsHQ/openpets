@@ -10,6 +10,12 @@ export interface PetSpriteLayout {
   };
 }
 
+/** One declared Motion clip of an installed pet, animated or as its first-frame poster. */
+export function isAllowedPetClipPreview(value: string | undefined): value is string {
+  return typeof value === "string"
+    && /^openpets-installed:\/\/clip\/[a-z0-9][a-z0-9_-]{0,63}\/[A-Za-z0-9%._-]{1,192}(?:\?poster=1)?$/u.test(value);
+}
+
 /** Activity previews address one declared outfit representation of an installed pet. */
 export function isAllowedPetActivityPreview(value: string | undefined): value is string {
   if (typeof value !== "string") return false;

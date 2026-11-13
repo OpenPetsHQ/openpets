@@ -251,13 +251,6 @@ export const ptBR: Partial<Messages> = {
 
   // --- Pet detail dialog (renderer) ---
   "pets.detail.ariaLabel": "Detalhes do pet {name}",
-  "pets.detail.closeAria": "Fechar detalhes do pet",
-  "pets.detail.eyebrow": "Detalhe do pet",
-  "pets.detail.previewAnimations": "Pré-visualizar animações",
-  "pets.detail.preview.idle": "Ocioso",
-  "pets.detail.preview.thinking": "Pensando",
-  "pets.detail.preview.happy": "Feliz",
-  "pets.detail.preview.wave": "Aceno",
   "pets.detail.installPet": "Instalar pet",
   "pets.detail.remove": "Remover",
   "pets.wardrobe.eyebrow": "Guarda-roupa",
@@ -304,10 +297,8 @@ export const ptBR: Partial<Messages> = {
   "pets.wardrobe.updateOutfits": "Atualizar roupas",
   "pets.badge.needsUpdate": "Requer OpenPets {version}",
   "pets.detail.needsUpdate": "Requer OpenPets {version}. Atualize para instalar",
-  "pets.detail.refresh": "Atualizar",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCatalog": "Disponível para instalar a partir do catálogo.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---
   "pets.spriteLabel.thumbnail": "Miniatura de {name}",
@@ -337,6 +328,9 @@ export const ptBR: Partial<Messages> = {
   "settings.general.launchAtLogin.unsupported": "Não compatível com esta plataforma.",
   "settings.general.petScale.title": "Escala do pet",
   "settings.general.petScale.description": "Ajuste o tamanho com que o pet padrão aparece no desktop.",
+  "settings.general.motionSpeed.title": "Velocidade dos pets Motion",
+  "settings.general.motionSpeed.description": "Reproduz as animações dos pets Motion mais rápido. Pets clássicos mantêm o próprio ritmo.",
+  "settings.general.motionSpeed.normal": "{speed} (original)",
   "settings.general.hudScale.title": "Escala do HUD de plugins",
   "settings.general.hudScale.description": "Ajuste o tamanho do painel HUD de plugins exibido abaixo do pet.",
   "settings.general.resetPosition": "Redefinir posição do pet",
@@ -347,6 +341,7 @@ export const ptBR: Partial<Messages> = {
   "settings.toast.startupSaved": "Preferência de inicialização salva.",
   "settings.toast.loginStartupSaved": "Preferência de inicialização no login salva.",
   "settings.toast.petScaleSaved": "Escala do pet salva.",
+  "settings.toast.motionSpeedSaved": "Velocidade dos pets Motion salva.",
   "settings.toast.hudScaleSaved": "Escala do HUD salva.",
 
   // --- Companion assistant (Chat & Voice) settings ---

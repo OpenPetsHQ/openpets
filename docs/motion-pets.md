@@ -96,6 +96,12 @@ decoder cleanup boundaries. This avoids per-cycle decoder reconstruction without
 adding a decoded-frame cache or changing artwork speed. Resource targets still
 require measured runtime evidence.
 
+Frame timing is the verified native duration divided by the clip's authored
+`playbackRate` and the user's global Motion speed preference (see
+[Motion speed](/pets#motion-speed)). The player owns that multiplication, so
+loop scheduling, `remaining()` and the coordinator's outro-fits-deadline check
+all use the same effective rate.
+
 Motion presentation fits the complete foot-anchored canvas and nominal hitbox
 inside the existing carrier, accounting for HUD lift and horizontal flipping.
 Initial presentation and later scale overrides share one pure layout calculation;
@@ -117,8 +123,8 @@ Finite idle activities have passed integrated checks and live macOS
 synthetic-contract verification, including interruption, exact-outfit availability,
 automatic opportunities, first-frame history and restart/cleanup. This does not
 establish genuine activity artwork quality or production readiness. Gaze remains
-unsupported. Control Center's pet previews are deliberately static neutral
-frames. See [Wardrobe](/wardrobe#motion-wardrobes) for appearance commitment,
+unsupported. Control Center's pet cards show a static neutral frame; the pet
+detail page plays the real clips (see [Pet detail page](/pets#pet-detail-page)). See [Wardrobe](/wardrobe#motion-wardrobes) for appearance commitment,
 failure/retry and the shared preference/schedule contract.
 
 Motion activity representations reference finite named animations for an exact

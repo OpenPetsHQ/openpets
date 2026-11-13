@@ -251,13 +251,6 @@ export const ko: Partial<Messages> = {
 
   // --- Pet detail dialog (renderer) ---
   "pets.detail.ariaLabel": "{name} 펫 상세 정보",
-  "pets.detail.closeAria": "펫 상세 정보 닫기",
-  "pets.detail.eyebrow": "펫 상세 정보",
-  "pets.detail.previewAnimations": "애니메이션 미리보기",
-  "pets.detail.preview.idle": "대기",
-  "pets.detail.preview.thinking": "생각 중",
-  "pets.detail.preview.happy": "행복",
-  "pets.detail.preview.wave": "손 흔들기",
   "pets.detail.installPet": "펫 설치",
   "pets.detail.remove": "제거",
   "pets.wardrobe.eyebrow": "옷장",
@@ -304,10 +297,8 @@ export const ko: Partial<Messages> = {
   "pets.wardrobe.updateOutfits": "의상 업데이트",
   "pets.badge.needsUpdate": "OpenPets {version} 이상 필요",
   "pets.detail.needsUpdate": "OpenPets {version} 이상이 필요합니다. 업데이트 후 설치하세요",
-  "pets.detail.refresh": "새로고침",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCatalog": "카탈로그에서 설치할 수 있습니다.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---
   "pets.spriteLabel.thumbnail": "{name} 썸네일",
@@ -337,6 +328,9 @@ export const ko: Partial<Messages> = {
   "settings.general.launchAtLogin.unsupported": "이 플랫폼에서는 지원되지 않습니다.",
   "settings.general.petScale.title": "펫 크기",
   "settings.general.petScale.description": "기본 데스크톱 펫이 표시되는 크기를 조정합니다.",
+  "settings.general.motionSpeed.title": "Motion 펫 속도",
+  "settings.general.motionSpeed.description": "Motion 펫 애니메이션을 더 빠르게 재생합니다. 클래식 펫은 원래 속도를 유지합니다.",
+  "settings.general.motionSpeed.normal": "{speed} (원본)",
   "settings.general.hudScale.title": "플러그인 HUD 크기",
   "settings.general.hudScale.description": "펫 아래에 표시되는 플러그인 HUD 패널의 크기를 조정합니다.",
   "settings.general.resetPosition": "펫 위치 초기화",
@@ -347,6 +341,7 @@ export const ko: Partial<Messages> = {
   "settings.toast.startupSaved": "시작 설정이 저장되었습니다.",
   "settings.toast.loginStartupSaved": "로그인 시작 설정이 저장되었습니다.",
   "settings.toast.petScaleSaved": "펫 크기가 저장되었습니다.",
+  "settings.toast.motionSpeedSaved": "Motion 펫 속도가 저장되었습니다.",
   "settings.toast.hudScaleSaved": "HUD 크기가 저장되었습니다.",
 
   // --- Companion assistant (Chat & Voice) settings ---

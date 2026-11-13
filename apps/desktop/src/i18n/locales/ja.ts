@@ -251,13 +251,6 @@ export const ja: Partial<Messages> = {
 
   // --- Pet detail dialog (renderer) ---
   "pets.detail.ariaLabel": "{name} のペット詳細",
-  "pets.detail.closeAria": "ペット詳細を閉じる",
-  "pets.detail.eyebrow": "ペット詳細",
-  "pets.detail.previewAnimations": "アニメーションをプレビュー",
-  "pets.detail.preview.idle": "待機",
-  "pets.detail.preview.thinking": "思考中",
-  "pets.detail.preview.happy": "うれしい",
-  "pets.detail.preview.wave": "手を振る",
   "pets.detail.installPet": "ペットをインストール",
   "pets.detail.remove": "削除",
   "pets.wardrobe.eyebrow": "ワードローブ",
@@ -304,10 +297,8 @@ export const ja: Partial<Messages> = {
   "pets.wardrobe.updateOutfits": "衣装を更新",
   "pets.badge.needsUpdate": "OpenPets {version} 以降が必要",
   "pets.detail.needsUpdate": "OpenPets {version} 以降が必要です。更新してからインストールしてください",
-  "pets.detail.refresh": "更新",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCatalog": "カタログからインストールできます。",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---
   "pets.spriteLabel.thumbnail": "{name} のサムネイル",
@@ -337,6 +328,9 @@ export const ja: Partial<Messages> = {
   "settings.general.launchAtLogin.unsupported": "このプラットフォームではサポートされていません。",
   "settings.general.petScale.title": "ペットのサイズ",
   "settings.general.petScale.description": "デフォルトのデスクトップペットの表示サイズを調整します。",
+  "settings.general.motionSpeed.title": "Motionペットの速度",
+  "settings.general.motionSpeed.description": "Motionペットのアニメーションを速く再生します。クラシックペットの速度は変わりません。",
+  "settings.general.motionSpeed.normal": "{speed}（オリジナル）",
   "settings.general.hudScale.title": "プラグインHUDのサイズ",
   "settings.general.hudScale.description": "ペットの下に表示されるプラグインHUDパネルの表示サイズを調整します。",
   "settings.general.resetPosition": "ペットの位置をリセット",
@@ -347,6 +341,7 @@ export const ja: Partial<Messages> = {
   "settings.toast.startupSaved": "起動時の設定を保存しました。",
   "settings.toast.loginStartupSaved": "ログイン起動の設定を保存しました。",
   "settings.toast.petScaleSaved": "ペットのサイズを保存しました。",
+  "settings.toast.motionSpeedSaved": "Motionペットの速度を保存しました。",
   "settings.toast.hudScaleSaved": "HUDのサイズを保存しました。",
 
   // --- Companion assistant (Chat & Voice) settings ---

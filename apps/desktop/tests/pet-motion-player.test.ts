@@ -83,6 +83,45 @@ test("loop cycles reuse one decoder at authored frame times until the appearance
   assert.equal(timers.size, 0);
 });
 
+test("the user's Motion speed scales authored frame timing on top of the clip rate", async () => {
+  let clock = 0;
+  let sequence = 0;
+  const draws: Array<[number, number]> = [];
+  const timers = new Map<number, { at: number; run(): void }>();
+  const assets = descriptor();
+  assets.metadata.clips.work.frames = 3;
+  assets.verifiedClips.work.frameDurationsMs = [40, 60, 100];
+  const base = { style: {}, appendChild(element: { parentNode: unknown }) { element.parentNode = this; } };
+  const player = createPetMotionPlayer({
+    document: { documentElement: { dataset: {} }, querySelector: () => base, createElement: () => ({ style: {}, parentNode: null, width: 0, height: 0, remove() {}, getContext: () => ({ clearRect() {}, drawImage(frame: { index: number }) { draws.push([clock, frame.index]); } }) }) },
+    loadBytes: async () => new Uint8Array([1]),
+    createDecoder: () => ({
+      tracks: { ready: Promise.resolve(), selectedTrack: { frameCount: 3 } },
+      decode: async ({ frameIndex }: { frameIndex: number }) => ({ image: { index: frameIndex, displayWidth: 10, displayHeight: 10, close() {} } }),
+      close() {},
+    }),
+    now: () => clock,
+    setTimeout: (run: () => void, delay: number) => { timers.set(++sequence, { at: clock + delay, run }); return sequence; },
+    clearTimeout: (id: number) => timers.delete(id),
+    onError: () => assert.fail("unexpected failure"),
+  });
+  // The "work" clip is authored at playbackRate 2; a 2x user speed makes it 4x.
+  player.setSpeed(2);
+  assert.equal(player.clipDurationMs(appearance(assets), "work"), 100 / 4);
+  let ended = false;
+  void player.play(appearance(assets), "work", { onStarted() {}, onEnd() { ended = true; }, onFailed() { assert.fail("unexpected failure"); } });
+  while (!ended) {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0]!;
+    assert.ok(next);
+    timers.delete(next[0]);
+    clock = next[1].at;
+    next[1].run();
+  }
+  assert.deepEqual(draws, [[0, 0], [10, 1], [25, 2]]);
+  assert.equal(clock, 50);
+  player.dispose();
+});
 test("large valid clips reach the decoder without exceeding the encoded cache budget", async () => {
   const large = new Uint8Array(33 * 1024 * 1024);
   const overBudget = new Uint8Array(49 * 1024 * 1024);

@@ -260,13 +260,6 @@ export const fr: Partial<Messages> = {
 
   // --- Pet detail dialog (renderer) ---
   "pets.detail.ariaLabel": "Détails de la mascotte {name}",
-  "pets.detail.closeAria": "Fermer les détails de la mascotte",
-  "pets.detail.eyebrow": "Détails de la mascotte",
-  "pets.detail.previewAnimations": "Aperçu des animations",
-  "pets.detail.preview.idle": "Au repos",
-  "pets.detail.preview.thinking": "Réflexion",
-  "pets.detail.preview.happy": "Joie",
-  "pets.detail.preview.wave": "Salut",
   "pets.detail.installPet": "Installer la mascotte",
   "pets.detail.remove": "Supprimer",
   "pets.wardrobe.eyebrow": "Garde-robe",
@@ -313,10 +306,8 @@ export const fr: Partial<Messages> = {
   "pets.wardrobe.updateOutfits": "Mettre à jour les tenues",
   "pets.badge.needsUpdate": "Nécessite OpenPets {version}",
   "pets.detail.needsUpdate": "Nécessite OpenPets {version}. Mettez à jour pour l'installer",
-  "pets.detail.refresh": "Actualiser",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCatalog": "Disponible à l’installation depuis le catalogue.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---
   "pets.spriteLabel.thumbnail": "Miniature de {name}",
@@ -345,6 +336,9 @@ export const fr: Partial<Messages> = {
   "settings.general.launchAtLogin.unsupported": "Non pris en charge sur cette plateforme.",
   "settings.general.petScale.title": "Taille de la mascotte",
   "settings.general.petScale.description": "Ajustez la taille de la mascotte par défaut sur le bureau.",
+  "settings.general.motionSpeed.title": "Vitesse des compagnons Motion",
+  "settings.general.motionSpeed.description": "Accélère les animations des compagnons Motion. Les compagnons classiques gardent leur rythme.",
+  "settings.general.motionSpeed.normal": "{speed} (d’origine)",
   "settings.general.hudScale.title": "Taille du HUD des plugins",
   "settings.general.hudScale.description": "Ajustez la taille du panneau HUD des plugins sous la mascotte.",
   "settings.general.bubbleScale.title": "Taille des bulles",
@@ -385,6 +379,7 @@ export const fr: Partial<Messages> = {
   "settings.toast.startupSaved": "Préférence de démarrage enregistrée.",
   "settings.toast.loginStartupSaved": "Préférence de lancement à l’ouverture de session enregistrée.",
   "settings.toast.petScaleSaved": "Taille de la mascotte enregistrée.",
+  "settings.toast.motionSpeedSaved": "Vitesse des compagnons Motion enregistrée.",
   "settings.toast.hudScaleSaved": "Taille du HUD enregistrée.",
   "settings.toast.bubbleScaleSaved": "Taille des bulles enregistrée.",
   "settings.toast.bubbleDurationSaved": "Durée des bulles enregistrée.",

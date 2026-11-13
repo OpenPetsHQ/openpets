@@ -121,10 +121,51 @@ schedule from Control Center and the pet context menu. Pets without a wardrobe
 are unchanged. The contract, resolution order, packaging, two-ZIP catalog
 distribution, and compatibility rules live in [Wardrobe](/wardrobe).
 
+## Pet detail page
+
+Control Center → **Pets** opens each pet as a full page (`pets/PetDetailPage.tsx`).
+The top shows a compact avatar idling in the previewed outfit, next to the pet's
+name, desktop visibility, primary choice, rename and **Wander around**. A sticky
+toolbar below it holds the **Outfit to preview** switch and, for Motion pets, the
+**Speed** buttons. The outfit switch previews another outfit's animations
+without changing what the pet wears; the Wardrobe section below still owns that
+choice. **What {name} can do** lists everything the pet can show in plain
+groups: just hanging out (idle variants), walking, when you click (`greet`),
+games (fetch), reactions (`acknowledge`, `celebrate`), while busy (companion
+states such as listening, thinking and focusing) and tricks (the pet's own
+activities). Every tile plays its animation while it is on screen (an
+IntersectionObserver stops off-screen tiles decoding) and falls back to the
+first-frame poster under reduced motion. Several animations for one moment
+(variants the runtime picks between at random) each get their own numbered tile.
+Variants often share a neutral first frame so they can blend into each other,
+which is why stills alone looked identical. States and reactions the pet has no artwork for are named in one line
+rather than hidden, so gaps are visible.
+
+The main process builds this list with `describePetAnimations`
+(`apps/desktop/src/pet-animation-catalog.ts`) from the committed semantic
+mapping in `resolveCompanionAppearance`. Still tiles use the first-frame PNG
+poster at `openpets-installed://clip/{petId}/{clipId}?poster=1`; playing Motion
+previews read the clip's bytes over the `openpets:get-pet-animation-clip` IPC
+and decode them onto a canvas, so they run at the same speed as the desktop pet
+(authored `playbackRate` × the user's Motion speed). Only clips declared by the
+installed manifest can be read.
+
+### Motion speed
+
+`motionPlaybackSpeed` is one global preference (1×, 1.25×, 1.5×, 1.75×, 2×;
+default 1×) set from Settings → Pet behavior or the Speed buttons in the pet page
+toolbar. It multiplies every Motion clip's authored `playbackRate`; Classic
+pets are unaffected. Only speeds at or above authored timing are offered because
+activity completion deadlines are derived from authored durations. The host
+writes the value into the pet document as `data-motion-speed`
+(`pet-motion-render.ts`), changing it re-renders every pet window, and the pet
+preload hands it to the Motion player, which applies it from the next frame.
+
 ## Idle Activities
 
-Control Center calls these animations **Idle Activities**. On a pet's detail
-page, they can be played once or enabled to play automatically while idle. Each
+Control Center shows these animations as **Tricks** on the pet page. Each can
+be played once on the desktop pet or set to **Auto** to play now and then while
+idle. Each
 activity uses artwork matching the pet's rendered outfit; without a matching
 representation, it is skipped rather than switching the pet's clothes. Automatic
 play preferences and cooldowns belong to the activity and are shared across outfits.

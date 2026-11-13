@@ -75,6 +75,27 @@ export async function readInstalledPetPreview(
   return { bytes: await decodeMotionPreviewFrame(encoded, metadata.geometry), mimeType: "image/png" };
 }
 
+/**
+ * One declared Motion clip: the animated WebP, or its first frame as a PNG
+ * poster. Only clips named by the installed manifest can be read.
+ */
+export async function readInstalledMotionClip(
+  petId: string,
+  source: "personal" | "team",
+  clipId: string,
+  poster: boolean,
+): Promise<{ readonly bytes: Buffer; readonly mimeType: string }> {
+  const petPackage = await readInstalledPetPackage(petId, source);
+  if (petPackage.format !== "motion") throw new Error("Installed pet has no Motion clips.");
+  const { metadata } = petPackage;
+  const clip = Object.hasOwn(metadata.clips, clipId) ? metadata.clips[clipId] : undefined;
+  if (!clip) throw new Error(`Installed pet has no clip: ${clipId}`);
+  // Manifest validation limits clip files to `clips/<safe-name>.webp`.
+  const encoded = await readBoundedRegularFile(join(getPetDir(petId, source), clip.file), motionMaxClipBytes, "Motion clip");
+  if (!poster) return { bytes: encoded, mimeType: "image/webp" };
+  return { bytes: await decodeMotionPreviewFrame(encoded, metadata.geometry), mimeType: "image/png" };
+}
+
 export async function readInstalledPetMetadata(
   petId: string,
   source: "personal" | "team" = "personal",

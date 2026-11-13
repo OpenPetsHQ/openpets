@@ -311,7 +311,7 @@ function createPetBodyCoordinator(options) {
     }
     if (transition) {
       const outro = animation.outro;
-      const duration = outro ? item.appearance.assets.verifiedClips[outro].durationMs / (item.appearance.assets.metadata.clips[outro].playbackRate ?? 1) : Infinity;
+      const duration = outro ? player.clipDurationMs(item.appearance, outro) : Infinity;
       if (outro && now() + duration <= transition.deadline) playPhase(item, 'outro');
       else start(transition);
       return;

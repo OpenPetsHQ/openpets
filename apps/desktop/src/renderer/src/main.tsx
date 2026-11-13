@@ -50,7 +50,8 @@ import { isPluginIconDataUrl } from "./plugin-icon.js";
 import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "./components/PetSprite.js";
 import { StatusPill, statusPillToneClass, type StatusTone } from "./components/ui/StatusPill.js";
 import { WardrobePanel } from "./pets/WardrobePanel.js";
-import { ActivitiesPanel } from "./pets/ActivitiesPanel.js";
+import { PetDetailPage } from "./pets/PetDetailPage.js";
+import type { PetAnimationCatalog } from "../../pet-animation-catalog-types.js";
 import { MyPetsGrid, type MyPet } from "./pets/MyPetsGrid.js";
 import { PluginPresenterSetting } from "./plugins/PluginPresenterSetting.js";
 import type { CompanionPatch, CompanionSnapshot } from "../../companion-state.js";
@@ -77,7 +78,7 @@ type VoiceAssistantShortcutSnapshot = {
   readonly status: VoiceAssistantShortcutStatus;
   readonly reason?: string;
 };
-type SettingsState = { preferences: { openDefaultPetOnLaunch: boolean; appearanceTheme: AppearanceTheme; locale?: "system" | string; petScale: number; hudScale: number; bubbleScale: number; bubbleDurationScale: number; bubbleTheme: "light" | "dark" | "system"; idleCursorGazeEnabled: boolean; petPoolEnabled: boolean; petPoolOrder?: readonly string[]; petConfinementEnabled: boolean; petCrossDisplayEnabled: boolean; petGravityEnabled: boolean; petBounciness: number; petFloorFriction: number; personality: PetAssistantPersonality; voiceAssistantShortcut?: string; chatShortcut?: string; petToggleShortcut?: string; showChatButton: boolean; showTalkButton: boolean; petButtonsPosition: "left" | "right"; petButtonsSize: "small" | "medium" | "large" }; petScaleOptions: PetScaleOption[]; hudScaleOptions: PetScaleOption[]; bubbleScaleOptions: PetScaleOption[]; bubbleDurationScaleOptions: PetScaleOption[]; petPoolCandidates: ReadonlyArray<PetPoolCandidate>; voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot; chatShortcutStatus?: VoiceAssistantShortcutSnapshot; petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot };
+type SettingsState = { preferences: { openDefaultPetOnLaunch: boolean; appearanceTheme: AppearanceTheme; locale?: "system" | string; petScale: number; hudScale: number; bubbleScale: number; bubbleDurationScale: number; motionPlaybackSpeed: number; bubbleTheme: "light" | "dark" | "system"; idleCursorGazeEnabled: boolean; petPoolEnabled: boolean; petPoolOrder?: readonly string[]; petConfinementEnabled: boolean; petCrossDisplayEnabled: boolean; petGravityEnabled: boolean; petBounciness: number; petFloorFriction: number; personality: PetAssistantPersonality; voiceAssistantShortcut?: string; chatShortcut?: string; petToggleShortcut?: string; showChatButton: boolean; showTalkButton: boolean; petButtonsPosition: "left" | "right"; petButtonsSize: "small" | "medium" | "large" }; petScaleOptions: PetScaleOption[]; hudScaleOptions: PetScaleOption[]; bubbleScaleOptions: PetScaleOption[]; bubbleDurationScaleOptions: PetScaleOption[]; motionPlaybackSpeedOptions: PetScaleOption[]; petPoolCandidates: ReadonlyArray<PetPoolCandidate>; voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot; chatShortcutStatus?: VoiceAssistantShortcutSnapshot; petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot };
 type PreferencePatch = Omit<Partial<SettingsState["preferences"]>, "personality"> & { personality?: Partial<PetAssistantPersonality> };
 type LaunchAtLoginState = { supported: boolean; enabled: boolean };
 type LanTopologyIssue = { code: "self_reference" | "missing_reverse"; host: string; edge: "left" | "right" | "up" | "down"; neighbor: string };
@@ -215,6 +216,8 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;
   retryPetOutfit?: (petId: string, outfitId: string) => Promise<PetWardrobeSnapshot | null>;
   onPetWardrobeChanged?: (listener: (petId: string) => void) => () => void;
+  getPetAnimations(petId: string, outfitId: string): Promise<PetAnimationCatalog>;
+  getPetAnimationClip(petId: string, clipId: string): Promise<Uint8Array>;
   getPetActivities(petId: string): Promise<PetActivitiesSnapshot | null>;
   setPetActivityEnabled(petId: string, activityId: string, enabled: boolean): Promise<PetActivitiesSnapshot | null>;
   playPetActivity(petId: string, activityId: string): Promise<PetActivitiesSnapshot | null>;
@@ -1187,6 +1190,25 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
                   </div>
                   <select className="settings-select" value={settings?.preferences.petScale ?? ""} disabled={!settings || !!busy} onChange={(event) => patchPreferences({ petScale: Number(event.target.value) }, t("settings.toast.petScaleSaved"))}>
                     {(settings?.petScaleOptions ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </div>
+                <div className="settings-row">
+                  <div className="settings-row-info">
+                    <strong>{t("settings.general.motionSpeed.title")}</strong>
+                    <small>{t("settings.general.motionSpeed.description")}</small>
+                  </div>
+                  <select
+                    className="settings-select"
+                    data-testid="setting-motion-speed"
+                    value={settings?.preferences.motionPlaybackSpeed ?? ""}
+                    disabled={!settings || !!busy}
+                    onChange={(event) => patchPreferences({ motionPlaybackSpeed: Number(event.target.value) }, t("settings.toast.motionSpeedSaved"))}
+                  >
+                    {(settings?.motionPlaybackSpeedOptions ?? []).map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.value === 1 ? t("settings.general.motionSpeed.normal", { speed: option.label }) : option.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="settings-row">
@@ -3423,12 +3445,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
   const [filter, setFilter] = useState<Filter>("all");
   const [petsTab, setPetsTab] = useState<PetsTab>("mine");
-  const [nameDraft, setNameDraft] = useState("");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const petDetailDialogRef = useRef<HTMLDivElement | null>(null);
-  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
   const petsRequestOwnerRef = useRef({ mounted: false, generation: 0 });
   const petOperationPendingRef = useRef(false);
 
@@ -3584,67 +3603,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   }
   const selectedCompanion = selected?.installed ? companionForPet(selected.id) : null;
 
-  // The name field follows the opened pet (and a rename made elsewhere).
-  useEffect(() => {
-    setNameDraft(selectedCompanion?.displayName ?? "");
-  }, [selected?.id, selectedCompanion?.displayName]);
-
-  useEffect(() => {
-    if (!selected) return;
-
-    const dialog = petDetailDialogRef.current;
-    if (!dialog) return;
-
-    previouslyFocusedElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusableSelector = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
-    requestAnimationFrame(() => {
-      dialog.querySelector<HTMLElement>(focusableSelector)?.focus();
-    });
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setSelectedId("");
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) => element.offsetParent !== null);
-      if (!focusable.length) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      }
-      if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      previouslyFocusedElementRef.current?.focus();
-    };
-  }, [selected]);
+  const closePetDetail = useCallback(() => setSelectedId(""), []);
 
   useEffect(() => {
     if (!selected) return;
     logPetsEvent("selected-pet", { id: selected.id, sourceKind: selected.sourceKind, installed: selected.installed, builtIn: selected.builtIn, spriteVersion: selected.spriteLayout?.version, spriteRows: selected.spriteLayout?.rows, preview: imageDebug(selected.preview), spritesheet: imageDebug(selected.spritesheet), hasSafePreview: Boolean(safePetImage(selected.preview)), hasSafeSpritesheet: Boolean(safePetImage(selected.spritesheet)), catalogPages: Object.keys(catalogPages).join(",") });
   }, [selected]);
-
-  const statusText = useMemo(() => {
-    if (!selected) return "";
-    const isDefault = selected.id === defaultId;
-    if (selected.broken) return selected.brokenReason || t("pets.status.broken");
-    if (isDefault) return selected.protected ? t("pets.status.primaryProtected") : t("pets.status.primary");
-    if (selected.installed) return t("pets.status.installed");
-    return t("pets.status.availableCatalog");
-  }, [selected, defaultId, t]);
 
   async function act(label: string, fn: () => Promise<unknown>) {
     const owner = petsRequestOwnerRef.current;
@@ -3673,9 +3637,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     });
   }
 
-  async function handleRename(pet: PetEntry): Promise<void> {
+  async function handleRename(pet: PetEntry, displayName: string): Promise<void> {
     const companion = companionForPet(pet.id);
-    const displayName = nameDraft.trim();
     if (!companion || !displayName || displayName === companion.displayName) return;
     await act(t("pets.busy.renaming"), async () => {
       await api.updateCompanion(companion.id, { displayName });
@@ -3861,6 +3824,42 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           }}
           onNavigate={navigateToRoute}
         />
+      ) : selected ? (
+        <PetDetailPage
+          key={selected.id}
+          pet={selected}
+          companion={selectedCompanion}
+          isPrimary={selected.id === defaultId}
+          busy={!!busy}
+          api={api}
+          wardrobe={selected.installed && !selected.broken && (selected.format !== "motion" || selected.capabilities?.outfits) ? (
+            <WardrobePanel
+              key={selected.id}
+              petId={selected.id}
+              spriteLayout={selected.spriteLayout}
+              load={api.getPetWardrobe}
+              update={api.updatePetWardrobe}
+              retryOutfit={api.retryPetOutfit!}
+              onWardrobeChanged={api.onPetWardrobeChanged!}
+              installCatalogOutfits={hasCatalogPetExtrasUpdate(selected.installedZip, selected.wardrobeZip)
+                ? async () => {
+                  await api.installPetWardrobe(selected.id);
+                  await loadPetsData();
+                }
+                : undefined}
+            />
+          ) : null}
+          onBack={closePetDetail}
+          onInstall={() => void act(t("pets.busy.installing"), () => api.installPet(selected.id))}
+          onRemove={() => void act(t("pets.busy.removing"), async () => {
+            await api.removePet(selected.id);
+            closePetDetail();
+          })}
+          onMakePrimary={() => void handleMakePrimary(selected)}
+          onToggleVisible={() => void handleDesktopVisibility(selected)}
+          onRename={(displayName) => void handleRename(selected, displayName)}
+          onRoaming={(enabled) => void handleRoaming(selected, enabled)}
+        />
       ) : (
         <>
         <div className="pets-tabs">
@@ -3979,7 +3978,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
               return (
                 <div
                   key={`${pet.sourceKind}-${pet.id}`}
-                  className={`pet-card group ${selected?.id === pet.id ? "selected" : ""}`}
+                  className="pet-card group"
                 >
                   <span className="thumb">
                     <PetPreviewCard
@@ -4069,202 +4068,6 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         </div>
         )}
 
-          {selected ? (
-            <div ref={petDetailDialogRef} className="plugin-config-overlay" role="dialog" aria-modal="true" aria-label={t("pets.detail.ariaLabel", { name: selected.displayName })}>
-              <button className="plugin-config-backdrop" type="button" aria-label={t("pets.detail.closeAria")} onClick={() => setSelectedId("")} />
-              <GlassCard className="plugin-inspector pet-detail-inspector">
-                <div className="plugin-inspector-head">
-                  <span className="plugin-inspector-icon">
-                    <PetPreviewCard
-                      src={selected.spritesheet || selected.preview}
-                      label={t("pets.spriteLabel.thumb", { name: selected.displayName })}
-                      spriteLayout={selected.spriteLayout}
-                      previewFormat={selected.previewFormat}
-                      previewWidth={selected.previewWidth}
-                      previewHeight={selected.previewHeight}
-                      size="thumb"
-                    />
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="eyebrow">{t("pets.detail.eyebrow")}</p>
-                    <h2>{companionForPet(selected.id)?.displayName ?? selected.displayName}</h2>
-                  </div>
-                  <Button variant="secondary" size="compact" icon={<CloseIcon />} onClick={() => setSelectedId("")}>{t("common.close")}</Button>
-                </div>
-
-                <div className="pet-detail-content">
-                  <div className="pet-detail-main">
-                    <p className="desc">{selected.description || selected.id}</p>
-                    <div className="stage">
-                      <PetPreviewCard
-                        src={selected.spritesheet || selected.preview}
-                        label={t(selected.previewFormat === "image" ? "pets.spriteLabel.thumb" : "pets.spriteLabel.animatedPreview", { name: selected.displayName })}
-                        spriteLayout={selected.spriteLayout}
-                        previewFormat={selected.previewFormat}
-                        previewWidth={selected.previewWidth}
-                        previewHeight={selected.previewHeight}
-                        size="detail"
-                      />
-                    </div>
-                    <div className="meta">
-                      {defaultId === selected.id && <StatusPill tone="green">{t("pets.badge.primary")}</StatusPill>}
-                      {selected.format === "motion" ? <StatusPill tone="purple">{t("pets.badge.motion")}</StatusPill> : <StatusPill tone="blue">{t("pets.badge.classic")}</StatusPill>}
-                      {selected.broken && <StatusPill tone="red">{t("pets.badge.broken")}</StatusPill>}
-                      {selected.installed && !selected.broken && <StatusPill tone="green">{t("pets.badge.ready")}</StatusPill>}
-                      {selected.builtIn && <StatusPill tone="orange">{t("pets.badge.originals")}</StatusPill>}
-                       {selected.original && !selected.builtIn && <StatusPill tone="yellow">{t("pets.badge.original")}</StatusPill>}
-                       {selected.featured && !selected.original && <StatusPill tone="purple">{t("pets.badge.featured")}</StatusPill>}
-                       {selected.spriteVersionNumber === 2 && <StatusPill tone="blue">V2</StatusPill>}
-                    </div>
-                    {statusText && <p className="text-sm text-slatecopy mt-3 mb-0 font-medium">{statusText}</p>}
-                  </div>
-
-                  <aside className="pet-detail-reactions">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slatecopy mb-3">{selected.format === "motion" ? t("pets.detail.previewStatic") : t("pets.detail.previewAnimations")}</h3>
-                    {selected.format === "motion" ? (
-                      <div className="text-xs text-slatecopy italic py-2">{t("pets.detail.motionStaticHint")}</div>
-                    ) : (
-                      <div className="pet-preview-grid">
-                        {[
-                          { label: t("pets.detail.preview.idle"), state: "idle" as const },
-                          { label: t("pets.detail.preview.thinking"), state: "thinking" as const },
-                          { label: t("pets.detail.preview.happy"), state: "happy" as const },
-                          { label: t("pets.detail.preview.wave"), state: "wave" as const },
-                        ].map((previewState) => (
-                          <article key={previewState.state} className="pet-preview-item">
-                            <SpriteFrame src={selected.spritesheet} label={t("pets.spriteLabel.statePreview", { name: selected.displayName, state: previewState.label })} spriteLayout={selected.spriteLayout} state={previewState.state} size="mini" />
-                            <span className="text-xs font-bold text-slatecopy">{previewState.label}</span>
-                          </article>
-                        ))}
-                      </div>
-                    )}
-                  </aside>
-                </div>
-
-                {selected.installed && !selected.broken && (selected.format !== "motion" || selected.capabilities?.outfits) && (
-                  <WardrobePanel
-                    key={selected.id}
-                    petId={selected.id}
-                    spriteLayout={selected.spriteLayout}
-                    load={api.getPetWardrobe}
-                    update={api.updatePetWardrobe}
-                    retryOutfit={api.retryPetOutfit!}
-                    onWardrobeChanged={api.onPetWardrobeChanged!}
-                    installCatalogOutfits={hasCatalogPetExtrasUpdate(selected.installedZip, selected.wardrobeZip)
-                      ? async () => {
-                        await api.installPetWardrobe(selected.id);
-                        await loadPetsData();
-                      }
-                      : undefined}
-                  />
-                )}
-
-                {selected.installed && !selected.broken && (selected.format !== "motion" || selected.capabilities?.activities) && (
-                  <ActivitiesPanel
-                    key={`activities-${selected.id}-${selected.installedZip ?? "local"}`}
-                    petId={selected.id}
-                    load={api.getPetActivities}
-                    setPetActivityEnabled={api.setPetActivityEnabled}
-                    playPetActivity={api.playPetActivity}
-                  />
-                )}
-
-                <div className="actions-container mt-6 flex flex-col gap-3 pet-detail-actions">
-                  {/* Main Action (Install, Import, Set Default) */}
-                  {!selected.installed && selected.sourceKind === "catalog" && (
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      icon={<InstallIcon />}
-                      disabled={!!busy || !!selected.requiresOpenPetsVersion}
-                      onClick={() => act(t("pets.busy.installing"), () => api.installPet(selected.id))}
-                    >
-                      {busy || (selected.requiresOpenPetsVersion ? t("pets.detail.needsUpdate", { version: selected.requiresOpenPetsVersion }) : t("pets.detail.installPet"))}
-                    </Button>
-                  )}
-                  {selected.installed && !selected.broken && selectedCompanion && (
-                    <div className="settings-group pet-detail-companion">
-                      <div className="settings-row">
-                        <div className="settings-row-info">
-                          <strong>{t("pets.detail.name")}</strong>
-                          <small>{t("pets.detail.nameHint")}</small>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            className="settings-select settings-text-input"
-                            type="text"
-                            maxLength={64}
-                            spellCheck={false}
-                            value={nameDraft}
-                            disabled={!!busy}
-                            onChange={(event) => setNameDraft(event.target.value)}
-                            onKeyDown={(event) => { if (event.key === "Enter") void handleRename(selected); }}
-                          />
-                          <Button
-                            variant="secondary"
-                            size="compact"
-                            disabled={!!busy || !nameDraft.trim() || nameDraft.trim() === selectedCompanion.displayName}
-                            onClick={() => { void handleRename(selected); }}
-                          >
-                            {t("common.save")}
-                          </Button>
-                        </div>
-                      </div>
-                      <ToggleRow
-                        title={t("pets.detail.wander")}
-                        description={t("pets.detail.wanderHint")}
-                        checked={selectedCompanion.roamingEnabled}
-                        disabled={!!busy}
-                        onChange={(checked) => { void handleRoaming(selected, checked); }}
-                      />
-                    </div>
-                  )}
-                  {selected.installed && selected.id !== defaultId && !selected.broken && companionForPet(selected.id) && (
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      icon={<SetDefaultIcon />}
-                      disabled={!!busy}
-                      onClick={() => { void handleMakePrimary(selected); }}
-                    >
-                      {busy || t("pets.detail.makePrimary")}
-                    </Button>
-                  )}
-                  {selected.installed && !selected.broken && companionForPet(selected.id) && (
-                    <Button
-                      variant="secondary"
-                      fullWidth
-                      disabled={!!busy}
-                      onClick={() => { void handleDesktopVisibility(selected); }}
-                    >
-                      {t(companionForPet(selected.id)?.visible ? "pets.detail.hideFromDesktop" : "pets.detail.showOnDesktop")}
-                    </Button>
-                  )}
-
-                  <div className={`grid gap-3 ${selected.installed && !selected.builtIn && !selected.protected ? "grid-cols-2" : "grid-cols-1"}`}>
-                    {selected.installed && !selected.builtIn && !selected.protected && (
-                      <Button
-                        variant="danger"
-                        icon={<RemoveIcon />}
-                        disabled={!!busy}
-                        onClick={() => act(t("pets.busy.removing"), () => api.removePet(selected.id))}
-                      >
-                        {t("pets.detail.remove")}
-                      </Button>
-                    )}
-                    <Button
-                      variant="secondary"
-                      icon={<RefreshIcon />}
-                      disabled={!!busy}
-                      onClick={() => void loadPetsData()}
-                    >
-                      {t("pets.detail.refresh")}
-                    </Button>
-                  </div>
-                </div>
-              </GlassCard>
-            </div>
-          ) : null}
         </>
       )}
       <WhatsNewHost api={api} onSettled={handleWhatsNewSettled} />

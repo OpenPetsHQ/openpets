@@ -10,6 +10,8 @@ function createPetMotionPlayer({ document, loadBytes, createDecoder, now, setTim
   let canvasPresentationId = null;
   let paused = false;
   let disposed = false;
+  // User preference applied on top of each clip's authored playbackRate.
+  let speed = 1;
   const encoded = new Map();
   let encodedBytes = 0;
 
@@ -41,6 +43,23 @@ function createPetMotionPlayer({ document, loadBytes, createDecoder, now, setTim
     encoded.set(url, bytes);
     encodedBytes += bytes.byteLength;
     return bytes;
+  }
+
+  function rateFor(clip) {
+    return (clip.playbackRate ?? 1) * speed;
+  }
+
+  /** Wall-clock length of one full clip pass at the current speed. */
+  function clipDurationMs(appearance, clipId) {
+    const clip = appearance.assets.metadata.clips[clipId];
+    const verified = appearance.assets.verifiedClips[clipId];
+    return verified.durationMs / rateFor(clip);
+  }
+
+  /** Changes take effect from the next scheduled frame; the current frame keeps its due time. */
+  function setSpeed(value) {
+    if (!Number.isFinite(value) || value <= 0) return;
+    speed = value;
   }
 
   function mount() {
@@ -137,7 +156,7 @@ function createPetMotionPlayer({ document, loadBytes, createDecoder, now, setTim
         playback.decoder = null;
         return;
       }
-      const duration = playback.verified.frameDurationsMs[playback.index] / (playback.clip.playbackRate ?? 1);
+      const duration = playback.verified.frameDurationsMs[playback.index] / rateFor(playback.clip);
       playback.due = Math.max(playback.due, now()) + duration;
       if (paused) playback.remaining = duration;
       playback.index += 1;
@@ -207,7 +226,7 @@ function createPetMotionPlayer({ document, loadBytes, createDecoder, now, setTim
 
   function remaining() {
     if (!current?.verified) return Infinity;
-    const rate = current.clip.playbackRate ?? 1;
+    const rate = rateFor(current.clip);
     return Math.max(0, current.due - now()) + current.verified.frameDurationsMs.slice(current.index).reduce((a, b) => a + b, 0) / rate;
   }
 
@@ -245,6 +264,6 @@ function createPetMotionPlayer({ document, loadBytes, createDecoder, now, setTim
     canvasGeometry = null;
     canvasPresentationId = null;
   }
-  return { play, stop, clear, setPaused, remaining, mount, hitTest, dispose };
+  return { play, stop, clear, setPaused, setSpeed, clipDurationMs, remaining, mount, hitTest, dispose };
 }
 module.exports = { createPetMotionPlayer };

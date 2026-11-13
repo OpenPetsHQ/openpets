@@ -8,7 +8,7 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, screen, type WebContents
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
 import { refreshAgentPetContent } from "./agent-pet-controller.js";
-import { bubbleDurationScaleOptions, bubbleScaleOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetPoolOrder, updatePreferences } from "./app-state.js";
+import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetPoolOrder, updatePreferences } from "./app-state.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
@@ -19,7 +19,9 @@ import { setConfinementEnabled } from "./confinement-manager.js";
 import { setCrossDisplayRoamingEnabled } from "./display.js";
 import { getActiveLocale, getActiveMessages, LOCALE_LABELS, SUPPORTED_LOCALES, setLocaleFromPreference, t, type Locale, type LocalePreference } from "./i18n/index.js";
 import { applyExternalPetSay, getDefaultPetPluginBubbles, recoverDefaultPetMouseInterop, refreshDefaultPetContent, resetDefaultPetToInitialPosition } from "./default-pet-controller.js";
-import { readInstalledPetPackage, readInstalledPetPresentation, readInstalledPetPreview } from "./installed-pet-layout.js";
+import { readInstalledMotionClip, readInstalledPetPackage, readInstalledPetPresentation, readInstalledPetPreview } from "./installed-pet-layout.js";
+import { describePetAnimations } from "./pet-animation-catalog.js";
+import type { PetAnimationCatalog } from "./pet-animation-catalog-types.js";
 import { defaultOutfitId, isSafeOutfitId } from "@open-pets/pet-format/wardrobe";
 import { getPetWardrobeSnapshot, retryPetOutfit, subscribePetWardrobeChanges, updatePetWardrobe } from "./pet-wardrobe.js";
 import { getRenderedOutfits, subscribeRenderedOutfits } from "./pet-wardrobe-render-state.js";
@@ -136,11 +138,12 @@ function syncDockVisibilityForInternalUi(): void {
 }
 
 function getSettingsStateSnapshot(): {
-  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
+  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "motionPlaybackSpeed" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
   petScaleOptions: typeof petScaleOptions;
   hudScaleOptions: typeof hudScaleOptions;
   bubbleScaleOptions: typeof bubbleScaleOptions;
   bubbleDurationScaleOptions: typeof bubbleDurationScaleOptions;
+  motionPlaybackSpeedOptions: typeof motionPlaybackSpeedOptions;
   /** Non-broken, non-built-in installed pets available for pool selection. */
   petPoolCandidates: ReadonlyArray<{ readonly id: string; readonly displayName: string }>;
   voiceAssistantShortcutStatus: ReturnType<typeof getVoiceAssistantShortcutSnapshot>;
@@ -156,6 +159,7 @@ function getSettingsStateSnapshot(): {
       hudScale: state.preferences.hudScale,
       bubbleScale: state.preferences.bubbleScale,
       bubbleDurationScale: state.preferences.bubbleDurationScale,
+      motionPlaybackSpeed: state.preferences.motionPlaybackSpeed,
       bubbleTheme: state.preferences.bubbleTheme,
       waitingAnimationDurationMs: state.preferences.waitingAnimationDurationMs,
       idleCursorGazeEnabled: state.preferences.idleCursorGazeEnabled,
@@ -179,6 +183,7 @@ function getSettingsStateSnapshot(): {
     hudScaleOptions,
     bubbleScaleOptions,
     bubbleDurationScaleOptions,
+    motionPlaybackSpeedOptions,
     petPoolCandidates: state.pets.installed
       .filter((p) => !p.builtIn && !p.broken && p.id !== state.preferences.defaultPetId)
       .map(({ id, displayName }) => ({ id, displayName })),
@@ -244,6 +249,8 @@ export function installInternalUiHandlers(): void {
     setPetPoolOrder,
     syncPinnedPets,
     getPetWardrobeSnapshot,
+    getPetAnimations,
+    getPetAnimationClip,
     updatePetWardrobe,
     retryPetOutfit,
     installPetWardrobe,
@@ -490,6 +497,7 @@ export function installInternalUiHandlers(): void {
     const previousHudScale = getAppStateSnapshot().preferences.hudScale;
     const previousBubbleScale = getAppStateSnapshot().preferences.bubbleScale;
     const previousBubbleTheme = getAppStateSnapshot().preferences.bubbleTheme;
+    const previousMotionPlaybackSpeed = getAppStateSnapshot().preferences.motionPlaybackSpeed;
     const previousWaitingAnimationDurationMs = getAppStateSnapshot().preferences.waitingAnimationDurationMs;
     const previousIdleCursorGazeEnabled = getAppStateSnapshot().preferences.idleCursorGazeEnabled;
     const previousLocale = getActiveLocale();
@@ -534,6 +542,11 @@ export function installInternalUiHandlers(): void {
     if (bubbleLookChanged) {
       // Speech bubbles show on every pet role, including plugin-spawned pets and LAN visitors.
       refreshAllPetWindows("speech bubble change");
+    }
+    if (state.preferences.motionPlaybackSpeed !== previousMotionPlaybackSpeed) {
+      // Motion pets appear on every pet role, including plugin-spawned pets and LAN visitors.
+      debug("ui", "Motion playback speed changed", { from: previousMotionPlaybackSpeed, to: state.preferences.motionPlaybackSpeed });
+      refreshAllPetWindows("motion playback speed change");
     }
     if (state.preferences.idleCursorGazeEnabled !== previousIdleCursorGazeEnabled) {
       refreshPetGazePreference();
@@ -611,6 +624,28 @@ export function installInternalUiHandlers(): void {
 
 }
 
+function installedPetSource(petId: string): "personal" | "team" {
+  assertSafePetId(petId);
+  const pet = getAppStateSnapshot().pets.installed.find((candidate) => candidate.id === petId && !candidate.broken);
+  if (!pet) throw new Error("This pet is unavailable.");
+  return pet.source?.kind === "team" ? "team" : "personal";
+}
+
+async function getPetAnimations(petId: string, outfitId: string): Promise<PetAnimationCatalog> {
+  if (!isSafeOutfitId(outfitId)) throw new Error("Invalid outfit id.");
+  const petPackage = await readInstalledPetPackage(petId, installedPetSource(petId));
+  const catalog = describePetAnimations(petPackage, outfitId);
+  const shown = catalog.entries.filter((entry) => entry.preview).length;
+  debug("ui", "pet animations described", { petId, outfitId, format: catalog.format, entries: catalog.entries.length, shown });
+  return catalog;
+}
+
+async function getPetAnimationClip(petId: string, clipId: string): Promise<Uint8Array> {
+  const clip = await readInstalledMotionClip(petId, installedPetSource(petId), clipId, false);
+  debug("ui", "pet animation clip read", { petId, clipId, bytes: clip.bytes.byteLength });
+  return clip.bytes;
+}
+
 export function installInternalUiProtocol(): void {
   registerPluginAssetProtocol(protocol, getPluginService);
   registerSessionMediaProtocol(protocol);
@@ -656,6 +691,18 @@ export function installInternalUiProtocol(): void {
         const preview = await readPetActivityPreview(petId, activityId, outfitId, target);
         return new Response(preview.bytes, {
           headers: { "Content-Type": preview.mimeType, "Cache-Control": "no-store" },
+        });
+      }
+      if (url.hostname === "clip") {
+        const parts = url.pathname.replace(/^\//, "").split("/").map(decodeURIComponent);
+        const keys = [...url.searchParams.keys()];
+        // Only first-frame posters are served here; animated previews read bytes over IPC.
+        const poster = url.searchParams.get("poster") === "1";
+        if (parts.length !== 2 || keys.length !== 1 || !poster) return new Response(null, { status: 404 });
+        const [petId = "", clipId = ""] = parts;
+        const clip = await readInstalledMotionClip(petId, installedPetSource(petId), clipId, true);
+        return new Response(clip.bytes, {
+          headers: { "Content-Type": clip.mimeType, "Cache-Control": "private, max-age=60" },
         });
       }
       if (url.search) return new Response(null, { status: 404 });

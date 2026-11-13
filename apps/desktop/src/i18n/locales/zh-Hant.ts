@@ -251,13 +251,6 @@ export const zhHant: Partial<Messages> = {
 
   // --- Pet detail dialog (renderer) ---
   "pets.detail.ariaLabel": "{name} 寵物詳情",
-  "pets.detail.closeAria": "關閉寵物詳情",
-  "pets.detail.eyebrow": "寵物詳情",
-  "pets.detail.previewAnimations": "預覽動畫",
-  "pets.detail.preview.idle": "待機",
-  "pets.detail.preview.thinking": "思考",
-  "pets.detail.preview.happy": "開心",
-  "pets.detail.preview.wave": "揮手",
   "pets.detail.installPet": "安裝寵物",
   "pets.detail.remove": "移除",
   "pets.wardrobe.eyebrow": "衣櫥",
@@ -304,10 +297,8 @@ export const zhHant: Partial<Messages> = {
   "pets.wardrobe.updateOutfits": "更新服裝",
   "pets.badge.needsUpdate": "需要 OpenPets {version}",
   "pets.detail.needsUpdate": "需要 OpenPets {version}，請更新後再安裝",
-  "pets.detail.refresh": "重新整理",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCatalog": "可從目錄安裝。",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---
   "pets.spriteLabel.thumbnail": "{name} 縮圖",
@@ -337,6 +328,9 @@ export const zhHant: Partial<Messages> = {
   "settings.general.launchAtLogin.unsupported": "此平台不支援。",
   "settings.general.petScale.title": "寵物大小",
   "settings.general.petScale.description": "調整預設桌面寵物的顯示大小。",
+  "settings.general.motionSpeed.title": "Motion 寵物速度",
+  "settings.general.motionSpeed.description": "加快 Motion 寵物動畫的播放速度。經典寵物維持原有節奏。",
+  "settings.general.motionSpeed.normal": "{speed}（原始）",
   "settings.general.hudScale.title": "外掛 HUD 大小",
   "settings.general.hudScale.description": "調整寵物下方外掛 HUD 面板的顯示大小。",
   "settings.general.resetPosition": "重設寵物位置",
@@ -347,6 +341,7 @@ export const zhHant: Partial<Messages> = {
   "settings.toast.startupSaved": "已儲存啟動偏好。",
   "settings.toast.loginStartupSaved": "已儲存登入啟動偏好。",
   "settings.toast.petScaleSaved": "已儲存寵物大小。",
+  "settings.toast.motionSpeedSaved": "已儲存 Motion 寵物速度。",
   "settings.toast.hudScaleSaved": "已儲存 HUD 大小。",
 
   // --- Companion assistant (Chat & Voice) settings ---
