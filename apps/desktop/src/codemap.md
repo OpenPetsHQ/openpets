@@ -400,7 +400,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `default-pet-controller.ts`: Default pet visibility, position persistence, persisted explicit Hide vs temporary window-manager-close hiding, transient reactions, status badges, and the private weekly Manager Check-in offer/action-circle presentation
 - `agent-pet-controller.ts`: Lease-triggered pet windows, dismissal tracking, transient displays, status badges, logging
 - `pet-motion-engine.ts`: Single autonomous position writer for finite movement, follow, physics and per-companion roaming; native play reservations outrank ordinary movement, fullscreen status gates automatic work, and intended window dimensions come from the geometry owner.
-- `offline-starter.ts`: Fresh-origin, retryable installation of the distinct offline Motion starter through the existing transaction; app-state atomically commits initial selection and completion.
+- `offline-starter.ts`: Once-per-profile (new or upgraded), retryable installation of the distinct offline Motion starter through the existing transaction; app-state atomically commits the primary choice and completion.
 - `pet-fetch-playback.ts`: Snapshot-pinned user-play stage adapter over the existing body arbiter, actual first-frame/completion receipts and measured/flipped contact geometry.
 - `pet-fetch-session.ts`: Ball gesture/flight and repeatable fetch-round orchestration through injected movement, body playback and ball resources.
 - `pet-fetch.ts`: One captured companion game, admission, replacement, fullscreen cancellation and shutdown.

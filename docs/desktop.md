@@ -515,15 +515,15 @@ promoting artwork into another window. Plugins resolve assigned presentation
 targets with primary fallback; integrations borrow existing carriers without
 owning or destroying those companions.
 
-Fresh profiles install the bundled Motion starter through `offline-starter.ts`
-after installation recovery and before carriers start. The existing installation
-transaction owns its files; app-state commits first selection and the once-only
-completion marker together. Only creation of a genuinely new fresh domain writes
-`starterPetInitialization: "pending"`; successful selection commits `"complete"`.
-Existing fresh domains without that intent are marked complete without changing
-their choices. Imported profiles are not reseeded, and later selection or deletion
-is not undone on restart. The builtin Classic pet retains its original identity
-and assets.
+Every profile, new or upgraded, gets the bundled Motion starter once through
+`offline-starter.ts`, after installation recovery and before carriers start. The
+existing installation transaction owns its files; app-state commits the primary
+choice and the once-only `starterPetInitialization: "complete"` marker together.
+A new domain (marked `"pending"` at creation) and an upgraded profile whose primary
+is still the Classic builtin switch their primary to the starter, which inherits
+the old primary's desktop visibility. Any other primary the user picked is kept,
+and the starter joins My pets off the desktop. Later selection or deletion is not
+undone on restart. The builtin Classic pet keeps its original identity and assets.
 
 Per-companion `roamingEnabled` controls builtin wandering, not whether plugins
 are permitted to move a pet. `pet-motion-engine.ts` owns autonomous movement and

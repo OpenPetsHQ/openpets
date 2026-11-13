@@ -98,7 +98,7 @@ await profile(async () => {
   assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === starter.offlineStarterPetId), false);
 });
 
-// A Pass 2 fresh-origin profile has no starter intent even after years of use.
+// An existing profile that chose its own primary keeps it; the starter joins its pets off the desktop.
 await profile(async (root) => {
   await startup();
   const source = join(root, "existing-pet-source");
@@ -120,33 +120,26 @@ await profile(async (root) => {
   delete persisted.starterPetInitialization;
   writeFileSync(statePath, JSON.stringify(persisted));
   await startup();
-  const before = state.getAppStateSnapshot();
-  assert.equal(before.starterPetInitialization, undefined);
   await starter.initializeOfflineStarter();
   const after = state.getAppStateSnapshot();
   assert.equal(after.starterPetInitialization, "complete");
-  assert.deepEqual(after.companions, before.companions);
-  assert.deepEqual(after.preferences, before.preferences);
-  assert.deepEqual(after.pets, before.pets);
   assert.equal(after.companions.primaryCompanionId, existing.id);
+  assert.equal(after.preferences.appearanceTheme, "dark");
   assert.equal(after.companions.companions.find((item) => item.id === existing.id)?.visible, false);
   assert.equal(after.companions.companions.find((item) => item.id === builtin.id)?.visible, true);
-  assert.equal(after.pets.installed.some((pet) => pet.id === starter.offlineStarterPetId), false);
-  state.releaseStartupInstallLock();
-  await startup();
-  await starter.initializeOfflineStarter();
-  assert.deepEqual(state.getAppStateSnapshot().companions, before.companions);
+  assert.equal(state.ensureCompanion(starter.offlineStarterPetId).visible, false);
 });
 
-// An imported user's original primary and source are untouched.
+// An upgraded user still on the Classic built-in gets the Motion starter as primary; the source is untouched.
 await profile(async (root) => {
   const sourcePath = join(root, "openpets-state.json");
   const source = JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin" }, pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] } });
   writeFileSync(sourcePath, source);
   await startup();
   await starter.initializeOfflineStarter();
-  assert.equal(state.getAppStateSnapshot().starterPetInitialization, undefined);
-  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "builtin");
-  assert.equal(state.getAppStateSnapshot().pets.installed.length, 1);
+  const snapshot = state.getAppStateSnapshot();
+  assert.equal(snapshot.starterPetInitialization, "complete");
+  assert.equal(snapshot.preferences.defaultPetId, starter.offlineStarterPetId);
+  assert.ok(snapshot.pets.installed.some((pet) => pet.id === "builtin"));
   assert.equal(readFileSync(sourcePath, "utf8"), source);
 });

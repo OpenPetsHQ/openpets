@@ -469,10 +469,12 @@ The design review settled these boundaries before implementation:
   the ball. Hide the host ball when the first pickup frame is presented; keep
   it hidden through carrying and release, and reveal it only after the last
   release frame is gone. Contact points come from decoded artwork, not guesses.
-- **Fresh initialization:** install the offline starter under a distinct
-  content ID through the existing validated transaction. Selection and durable
-  initialization completion have one atomic app-state owner. Imported profiles,
-  the Classic builtin identity and subsequent user choices remain untouched.
+- **Starter initialization:** install the offline starter under a distinct
+  content ID through the existing validated transaction, once per profile.
+  Selection and durable completion have one atomic app-state owner. New
+  profiles and upgraded profiles still on the Classic builtin make the starter
+  primary; a primary the user chose is kept and the starter joins My pets
+  hidden. (Revised after review: upgraders otherwise never saw a Motion pet.)
 - **Movement ownership:** builtin wandering is per-companion opt-in, separate
   from a plugin's permission to move a pet. Autonomous pet movement uses the
   existing motion owner. Direct user dragging and the existing pet fling remain

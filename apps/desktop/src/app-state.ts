@@ -273,21 +273,29 @@ export function getV5DomainOrigin(): V5DomainOrigin {
   return domainOrigin;
 }
 
-/** Complete first-run selection together with its durable once-only marker. */
-export function completeFreshStarterPet(petId: string): void {
-  if (getV5DomainOrigin() !== "fresh") return;
+/**
+ * Complete the once-only Motion starter setup together with its durable marker.
+ * A new profile, or an upgraded one whose primary is still the Classic built-in,
+ * switches its primary to the Motion starter. Any other primary the user chose
+ * is kept; the starter then just joins their pets, off the desktop.
+ */
+export function completeStarterPet(petId: string): void {
   if (!startupInstallLockPath) throw new Error("Starter initialization requires the startup install lock.");
   const state = getInitializedState();
   if (state.starterPetInitialization === "complete") return;
-  if (state.starterPetInitialization !== "pending") {
-    commitState(normalizeState({ ...state, starterPetInitialization: "complete" }));
-    return;
-  }
   const pet = state.pets.installed.find((item) => item.id === petId && !item.broken);
   const starter = state.companions.companions.find((item) => item.petId === petId);
   if (!pet || !starter) throw new Error("Starter pet is not available.");
   const oldPrimary = state.companions.companions.find((item) => item.id === state.companions.primaryCompanionId);
   if (!oldPrimary) throw new Error("Primary companion is unavailable.");
+
+  const isNewProfile = state.starterPetInitialization === "pending";
+  const primaryIsClassicBuiltIn = oldPrimary.petId === builtInPet.id;
+  if (!isNewProfile && !primaryIsClassicBuiltIn) {
+    commitState(normalizeState({ ...state, starterPetInitialization: "complete" }));
+    return;
+  }
+
   let companions = patchCompanion(state.companions, oldPrimary.id, { visible: false });
   companions = patchCompanion(companions, starter.id, { visible: oldPrimary.visible });
   companions = { ...companions, primaryCompanionId: starter.id };

@@ -32,16 +32,17 @@ type MyPetsGridProps = {
 };
 
 /**
- * The user's own pets. Each card is a companion: open it for details, put it
+ * The user's own pets, primary first and Motion pets before Classic ones. Each card is a companion: open it for details, put it
  * on or off the desktop, or make it the primary pet that plugins and chat use.
  */
 export function MyPetsGrid({ pets, primaryCompanionId, busy, onOpen, onToggleVisible, onMakePrimary, onAddPet }: MyPetsGridProps) {
   const { t } = useI18n();
-  const ordered = [...pets].sort((left, right) => {
-    const leftPrimary = left.companion?.id === primaryCompanionId ? 0 : 1;
-    const rightPrimary = right.companion?.id === primaryCompanionId ? 0 : 1;
-    return leftPrimary - rightPrimary;
-  });
+  const rank = (pet: MyPet): number => {
+    if (pet.companion !== null && pet.companion.id === primaryCompanionId) return 0;
+    if (pet.format === "motion") return 1;
+    return 2;
+  };
+  const ordered = [...pets].sort((left, right) => rank(left) - rank(right));
 
   return (
     <div className="my-pets-grid">
