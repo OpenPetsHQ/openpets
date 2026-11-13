@@ -28,6 +28,8 @@ body.theme-dark .personality-boundary strong,
 body.theme-dark .settings-panel h2,
 body.theme-dark .reaction-info strong,
 body.theme-dark .card-title,
+body.theme-dark .my-pet-name,
+body.theme-dark .discover-empty-title,
 body.theme-dark .detail h2,
 body.theme-dark .plugin-card-content strong,
 body.theme-dark .plugin-section-title strong,
@@ -72,6 +74,8 @@ body.theme-dark .settings-group,
 body.theme-dark .personality-boundary,
 body.theme-dark .personality-actions,
 body.theme-dark .pet-card,
+body.theme-dark .my-pet-card,
+body.theme-dark .my-pet-add,
 body.theme-dark .plugin-card,
 body.theme-dark .integration-card,
 body.theme-dark .courier-card,
@@ -92,6 +96,8 @@ body.theme-dark .glass {
 }
 
 body.theme-dark .pet-card:hover,
+body.theme-dark .my-pet-card:hover,
+body.theme-dark .my-pet-add:hover,
 body.theme-dark .plugin-card:hover,
 body.theme-dark .integration-card:hover,
 body.theme-dark .courier-card:hover {
@@ -202,6 +208,7 @@ body.theme-dark .filter.featured.active {
 }
 
 body.theme-dark .thumb,
+body.theme-dark .my-pet-preview,
 body.theme-dark .stage,
 body.theme-dark .reaction-preview-box,
 body.theme-dark .courier-sprite-frame,
@@ -335,6 +342,30 @@ body.theme-dark .plugin-config-backdrop {
   .filter-icon { @apply h-3.5 w-3.5 stroke-[2.5]; }
   .pager { @apply mt-3 flex items-center justify-between gap-2.5 rounded-xl border border-blue-200/40 bg-blue-50/20 p-1.5 text-xs font-bold text-slatecopy; }
   .pets-grid { @apply grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto p-1.5 pr-2.5 pb-3; overscroll-behavior: contain; scrollbar-color: rgba(96, 165, 250, 0.42) transparent; }
+  .pets-tabs { @apply mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2; }
+  .pets-tab-count { @apply ml-0.5 rounded-full bg-blue-100 px-1.5 py-px text-[10px] leading-4 text-brand; }
+  .filter.active .pets-tab-count { @apply bg-white/25 text-white; }
+  .my-pets-grid { @apply grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-1.5 pb-3; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); overscroll-behavior: contain; scrollbar-color: rgba(96, 165, 250, 0.42) transparent; }
+  .my-pet-card { @apply flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/80 shadow-sm transition-[border-color,background-color,box-shadow] duration-150 hover:border-brand hover:bg-white hover:shadow-md; }
+  .my-pet-card.primary { @apply border-brand/60 ring-2 ring-blue-200/60; }
+  .my-pet-open { @apply flex w-full cursor-pointer flex-col items-center gap-1.5 bg-transparent px-4 pb-3 pt-4 text-center outline-none focus-visible:ring-4 focus-visible:ring-brand/20; }
+  .my-pet-preview { @apply mb-1 grid h-24 w-24 place-items-center overflow-hidden rounded-2xl border border-blue-100/50 bg-gradient-to-br from-white to-blue-100; }
+  .my-pet-preview .pet-preview-image-shell, .my-pet-preview .sprite-thumb { transform: scale(1.35); }
+  .my-pet-name { @apply max-w-full truncate text-sm font-bold text-navy; }
+  .my-pet-artwork { @apply max-w-full truncate text-xs text-slatecopy; }
+  .my-pet-badges { @apply flex min-h-[22px] flex-wrap justify-center gap-1; }
+  .my-pet-footer { @apply mt-auto flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2; }
+  .my-pet-footer .btn { @apply min-h-[28px] px-2 py-1 text-[10px]; }
+  .my-pet-toggle { @apply flex cursor-pointer select-none items-center gap-2 text-xs font-semibold text-slatecopy; }
+  .my-pet-toggle .settings-toggle { @apply h-4 w-4; }
+  .my-pet-add { @apply flex min-h-[200px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/30 p-4 text-center transition-[border-color,background-color] duration-150 hover:border-brand hover:bg-white/80; }
+  .my-pet-add-plus { @apply mb-1 grid h-12 w-12 place-items-center rounded-full bg-blue-100 text-2xl font-black text-brand; }
+  .discover-page { @apply flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-3; }
+  .discover-page .studio-cta { @apply shrink-0; }
+  .discover-empty { @apply flex shrink-0 flex-col items-start gap-2; }
+  .discover-empty-title { @apply m-0 font-monoDisplay text-xl font-black text-navy; }
+  .discover-empty-body { @apply m-0 max-w-xl text-sm text-slatecopy; }
+  .pet-detail-companion { @apply mb-1; }
   .pet-card { @apply relative flex flex-row items-start gap-3.5 rounded-2xl border border-slate-200 bg-white/80 p-3 text-left shadow-sm transition-[transform,border-color,background-color,box-shadow] hover:-translate-y-0.5 hover:border-brand hover:bg-white min-h-[138px] w-full; }
   .pet-card:has(.pet-card-actions .btn:nth-child(3)) { min-height: 170px; }
   .pet-card.selected { @apply border-brand bg-blue-50/90 ring-4 ring-blue-200/50 shadow-md; }

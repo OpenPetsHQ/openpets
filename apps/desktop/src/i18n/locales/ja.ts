@@ -213,16 +213,13 @@ export const ja: Partial<Messages> = {
 
   // --- Pets filters (renderer) ---
   "pets.filter.all": "すべて",
-  "pets.filter.installed": "インストール済み",
   "pets.filter.featured": "おすすめ",
   "pets.filter.originals": "オリジナル",
-  "pets.filter.codex": "Codex",
   "pets.search.placeholder": "ペットを検索...",
   "pets.import": "ペットをインポート",
   "pets.gallery": "ウェブギャラリー",
   "pets.studio.eyebrow": "Pet Studio",
   "pets.studio.title": "自分だけのペットを作ろう",
-  "pets.studio.titleNoResults": "見つからない？作ってみよう",
   "pets.studio.body": "ペットを説明するか写真をアップロードするだけ。Studio がすべてのアニメーションを描き、すぐにインストールできます。",
   "pets.studio.action": "Pet Studio を開く",
   "pets.studio.artAlt": "猫の写真が卵からかえり、ドット絵のペットになるイラスト",
@@ -231,18 +228,15 @@ export const ja: Partial<Messages> = {
   "pets.badge.original": "オリジナル",
   "pets.badge.featured": "おすすめ",
   "pets.badge.installed": "インストール済み",
-  "pets.badge.codex": "Codex",
   "pets.badge.broken": "破損",
   "pets.badge.ready": "準備完了",
   "pets.badge.originals": "オリジナル",
   "pets.action.viewPet": "ペットを表示",
   "pets.action.install": "インストール",
-  "pets.action.import": "インポート",
   "pets.action.remove": "削除",
   "pets.action.refresh": "更新",
   "pets.aria.view": "{name} を表示",
   "pets.aria.install": "{name} をインストール",
-  "pets.aria.import": "{name} を Codex からインポート",
   "pets.aria.remove": "{name} を削除",
   "pets.busy.installing": "インストール中",
   "pets.busy.importing": "インポート中",
@@ -265,7 +259,6 @@ export const ja: Partial<Messages> = {
   "pets.detail.preview.happy": "うれしい",
   "pets.detail.preview.wave": "手を振る",
   "pets.detail.installPet": "ペットをインストール",
-  "pets.detail.importCodexPet": "Codex ペットをインポート",
   "pets.detail.remove": "削除",
   "pets.wardrobe.eyebrow": "ワードローブ",
   "pets.wardrobe.title": "衣装",
@@ -314,7 +307,6 @@ export const ja: Partial<Messages> = {
   "pets.detail.refresh": "更新",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCodex": "~/.codex/pets からインポートできます。",
   "pets.status.availableCatalog": "カタログからインストールできます。",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---

@@ -213,7 +213,7 @@ default falls back to the built-in pet.
 - **Companions** (`companion-carriers.ts`, `companion-carrier.ts`) - every
   installed pet has exactly one persistent companion: a user-owned identity with
   its own name, visibility, position, roaming choice and personality. Users
-  manage them in Control Center → **Pets** (the Companions list and each pet's
+  manage them in Control Center → **Pets** → **My pets** (a card per pet and its
   detail view): **Make primary pet**, **Show on desktop** / **Hide from
   desktop**, and Rename. One companion is the **primary** pet; it is the default
   target for plugins and the pet you chat with. Primary is a routing choice, not

@@ -222,16 +222,13 @@ export const fr: Partial<Messages> = {
 
   // --- Pets filters (renderer) ---
   "pets.filter.all": "Toutes",
-  "pets.filter.installed": "Installées",
   "pets.filter.featured": "En vedette",
   "pets.filter.originals": "Originales",
-  "pets.filter.codex": "Codex",
   "pets.search.placeholder": "Rechercher des mascottes...",
   "pets.import": "Importer une mascotte",
   "pets.gallery": "Galerie web",
   "pets.studio.eyebrow": "Pet Studio",
   "pets.studio.title": "Créez votre propre compagnon",
-  "pets.studio.titleNoResults": "Introuvable ? Créez-le",
   "pets.studio.body": "Décrivez un compagnon ou importez une photo. Studio dessine toutes les animations, prêtes à installer.",
   "pets.studio.action": "Ouvrir Pet Studio",
   "pets.studio.artAlt": "Une photo de chat qui éclot d’un œuf en compagnon pixel art",
@@ -240,18 +237,15 @@ export const fr: Partial<Messages> = {
   "pets.badge.original": "Originale",
   "pets.badge.featured": "En vedette",
   "pets.badge.installed": "Installée",
-  "pets.badge.codex": "Codex",
   "pets.badge.broken": "Défectueuse",
   "pets.badge.ready": "Prête",
   "pets.badge.originals": "Originales",
   "pets.action.viewPet": "Voir la mascotte",
   "pets.action.install": "Installer",
-  "pets.action.import": "Importer",
   "pets.action.remove": "Supprimer",
   "pets.action.refresh": "Actualiser",
   "pets.aria.view": "Voir {name}",
   "pets.aria.install": "Installer {name}",
-  "pets.aria.import": "Importer {name} depuis Codex",
   "pets.aria.remove": "Supprimer {name}",
   "pets.busy.installing": "Installation",
   "pets.busy.importing": "Importation",
@@ -274,7 +268,6 @@ export const fr: Partial<Messages> = {
   "pets.detail.preview.happy": "Joie",
   "pets.detail.preview.wave": "Salut",
   "pets.detail.installPet": "Installer la mascotte",
-  "pets.detail.importCodexPet": "Importer la mascotte Codex",
   "pets.detail.remove": "Supprimer",
   "pets.wardrobe.eyebrow": "Garde-robe",
   "pets.wardrobe.title": "Tenues",
@@ -323,7 +316,6 @@ export const fr: Partial<Messages> = {
   "pets.detail.refresh": "Actualiser",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCodex": "Disponible à l’importation depuis ~/.codex/pets.",
   "pets.status.availableCatalog": "Disponible à l’installation depuis le catalogue.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---

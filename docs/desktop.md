@@ -786,9 +786,12 @@ full behavioral description.
 #### Desktop companions
 
 Every installed pet has one persistent **companion** (`companion-state.ts`); there
-are no duplicate copies of a catalog pet. In Control Center → **Pets**, the
-Companions list and each pet's detail view offer **Make primary pet**, **Show on
-desktop** / **Hide from desktop**, Rename and per-pet roaming. The primary pet is
+are no duplicate copies of a catalog pet. Control Center → **Pets** has three
+tabs. **My pets** shows one card per companion with an **On desktop** switch and
+**Make primary**; opening a card shows its detail with Rename, **Wander around**,
+wardrobe and activities. **Discover** is the home of the Motion pet catalog (not
+yet published) and Pet Studio. **Classic** browses the existing sprite catalog.
+Codex pet import is no longer offered in the Pets page. The primary pet is
 the default target for plugins and chat. Showing several companions keeps several
 pets on screen; there is no separate pin list or pin limit, and the old
 `openpets:set-pet-pinned` channel is gone. Visibility, position and roaming are

@@ -213,16 +213,13 @@ export const ko: Partial<Messages> = {
 
   // --- Pets filters (renderer) ---
   "pets.filter.all": "전체",
-  "pets.filter.installed": "설치됨",
   "pets.filter.featured": "추천",
   "pets.filter.originals": "오리지널",
-  "pets.filter.codex": "Codex",
   "pets.search.placeholder": "펫 검색...",
   "pets.import": "펫 가져오기",
   "pets.gallery": "웹 갤러리",
   "pets.studio.eyebrow": "Pet Studio",
   "pets.studio.title": "나만의 펫 만들기",
-  "pets.studio.titleNoResults": "찾는 펫이 없나요? 직접 만들어 보세요",
   "pets.studio.body": "펫을 설명하거나 사진을 올리세요. Studio가 모든 애니메이션을 그려 바로 설치할 수 있게 해 드려요.",
   "pets.studio.action": "Pet Studio 열기",
   "pets.studio.artAlt": "고양이 사진이 알에서 깨어나 픽셀 아트 펫이 되는 그림",
@@ -231,18 +228,15 @@ export const ko: Partial<Messages> = {
   "pets.badge.original": "오리지널",
   "pets.badge.featured": "추천",
   "pets.badge.installed": "설치됨",
-  "pets.badge.codex": "Codex",
   "pets.badge.broken": "손상됨",
   "pets.badge.ready": "준비됨",
   "pets.badge.originals": "오리지널",
   "pets.action.viewPet": "펫 보기",
   "pets.action.install": "설치",
-  "pets.action.import": "가져오기",
   "pets.action.remove": "제거",
   "pets.action.refresh": "새로고침",
   "pets.aria.view": "{name} 보기",
   "pets.aria.install": "{name} 설치",
-  "pets.aria.import": "Codex에서 {name} 가져오기",
   "pets.aria.remove": "{name} 제거",
   "pets.busy.installing": "설치 중",
   "pets.busy.importing": "가져오는 중",
@@ -265,7 +259,6 @@ export const ko: Partial<Messages> = {
   "pets.detail.preview.happy": "행복",
   "pets.detail.preview.wave": "손 흔들기",
   "pets.detail.installPet": "펫 설치",
-  "pets.detail.importCodexPet": "Codex 펫 가져오기",
   "pets.detail.remove": "제거",
   "pets.wardrobe.eyebrow": "옷장",
   "pets.wardrobe.title": "의상",
@@ -314,7 +307,6 @@ export const ko: Partial<Messages> = {
   "pets.detail.refresh": "새로고침",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCodex": "~/.codex/pets에서 가져올 수 있습니다.",
   "pets.status.availableCatalog": "카탈로그에서 설치할 수 있습니다.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---

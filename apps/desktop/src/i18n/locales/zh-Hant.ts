@@ -213,16 +213,13 @@ export const zhHant: Partial<Messages> = {
 
   // --- Pets filters (renderer) ---
   "pets.filter.all": "全部",
-  "pets.filter.installed": "已安裝",
   "pets.filter.featured": "精選",
   "pets.filter.originals": "原創",
-  "pets.filter.codex": "Codex",
   "pets.search.placeholder": "搜尋寵物...",
   "pets.import": "匯入寵物",
   "pets.gallery": "網頁藝廊",
   "pets.studio.eyebrow": "Pet Studio",
   "pets.studio.title": "打造你自己的寵物",
-  "pets.studio.titleNoResults": "找不到？自己做一隻",
   "pets.studio.body": "描述一隻寵物或上傳照片，Studio 會繪製全部動畫，隨時可安裝。",
   "pets.studio.action": "開啟 Pet Studio",
   "pets.studio.artAlt": "一張貓咪照片從蛋中孵化成像素風寵物",
@@ -231,18 +228,15 @@ export const zhHant: Partial<Messages> = {
   "pets.badge.original": "原創",
   "pets.badge.featured": "精選",
   "pets.badge.installed": "已安裝",
-  "pets.badge.codex": "Codex",
   "pets.badge.broken": "已損壞",
   "pets.badge.ready": "就緒",
   "pets.badge.originals": "原創",
   "pets.action.viewPet": "檢視寵物",
   "pets.action.install": "安裝",
-  "pets.action.import": "匯入",
   "pets.action.remove": "移除",
   "pets.action.refresh": "重新整理",
   "pets.aria.view": "檢視 {name}",
   "pets.aria.install": "安裝 {name}",
-  "pets.aria.import": "從 Codex 匯入 {name}",
   "pets.aria.remove": "移除 {name}",
   "pets.busy.installing": "安裝中",
   "pets.busy.importing": "匯入中",
@@ -265,7 +259,6 @@ export const zhHant: Partial<Messages> = {
   "pets.detail.preview.happy": "開心",
   "pets.detail.preview.wave": "揮手",
   "pets.detail.installPet": "安裝寵物",
-  "pets.detail.importCodexPet": "匯入 Codex 寵物",
   "pets.detail.remove": "移除",
   "pets.wardrobe.eyebrow": "衣櫥",
   "pets.wardrobe.title": "服裝",
@@ -314,7 +307,6 @@ export const zhHant: Partial<Messages> = {
   "pets.detail.refresh": "重新整理",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCodex": "可從 ~/.codex/pets 匯入。",
   "pets.status.availableCatalog": "可從目錄安裝。",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---

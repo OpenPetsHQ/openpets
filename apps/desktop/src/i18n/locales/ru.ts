@@ -222,16 +222,13 @@ export const ru: Partial<Messages> = {
 
   // --- Pets filters (renderer) ---
   "pets.filter.all": "Все",
-  "pets.filter.installed": "Установленные",
   "pets.filter.featured": "Избранные",
   "pets.filter.originals": "Оригиналы",
-  "pets.filter.codex": "Codex",
   "pets.search.placeholder": "Поиск питомцев...",
   "pets.import": "Импортировать питомца",
   "pets.gallery": "Веб-галерея",
   "pets.studio.eyebrow": "Студия питомцев",
   "pets.studio.title": "Создайте своего питомца",
-  "pets.studio.titleNoResults": "Не нашли? Создайте сами",
   "pets.studio.body": "Опишите питомца или загрузите фото. Студия нарисует каждую анимацию, готовую к установке.",
   "pets.studio.action": "Открыть студию питомцев",
   "pets.studio.artAlt": "Фото кота, вылупляющегося из яйца в пиксель-арт питомца",
@@ -240,18 +237,15 @@ export const ru: Partial<Messages> = {
   "pets.badge.original": "Оригинал",
   "pets.badge.featured": "Избранный",
   "pets.badge.installed": "Установлен",
-  "pets.badge.codex": "Codex",
   "pets.badge.broken": "Сломан",
   "pets.badge.ready": "Готов",
   "pets.badge.originals": "Оригиналы",
   "pets.action.viewPet": "Открыть",
   "pets.action.install": "Установить",
-  "pets.action.import": "Импортировать",
   "pets.action.remove": "Удалить",
   "pets.action.refresh": "Обновить",
   "pets.aria.view": "Открыть {name}",
   "pets.aria.install": "Установить {name}",
-  "pets.aria.import": "Импортировать {name} из Codex",
   "pets.aria.remove": "Удалить {name}",
   "pets.busy.installing": "Устанавливаю",
   "pets.busy.importing": "Импортирую",
@@ -274,7 +268,6 @@ export const ru: Partial<Messages> = {
   "pets.detail.preview.happy": "Радуется",
   "pets.detail.preview.wave": "Приветствует",
   "pets.detail.installPet": "Установить питомца",
-  "pets.detail.importCodexPet": "Импортировать из Codex",
   "pets.detail.remove": "Удалить",
   // --- Pet activities (Control Center pet detail, renderer/src/pets/ActivitiesPanel.tsx) ---
   "pets.activities.eyebrow": "Пока отдыхают",
@@ -342,7 +335,6 @@ export const ru: Partial<Messages> = {
   "pets.detail.refresh": "Обновить",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCodex": "Доступен для импорта из ~/.codex/pets.",
   "pets.status.availableCatalog": "Доступен для установки из каталога.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---

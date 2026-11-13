@@ -213,16 +213,13 @@ export const zhHans: Partial<Messages> = {
 
   // --- Pets filters (renderer) ---
   "pets.filter.all": "全部",
-  "pets.filter.installed": "已安装",
   "pets.filter.featured": "精选",
   "pets.filter.originals": "原创",
-  "pets.filter.codex": "Codex",
   "pets.search.placeholder": "搜索宠物...",
   "pets.import": "导入宠物",
   "pets.gallery": "网页图库",
   "pets.studio.eyebrow": "Pet Studio",
   "pets.studio.title": "创建你自己的宠物",
-  "pets.studio.titleNoResults": "没找到？自己做一个",
   "pets.studio.body": "描述一只宠物或上传照片，Studio 会绘制全部动画，随时可安装。",
   "pets.studio.action": "打开 Pet Studio",
   "pets.studio.artAlt": "一张猫咪照片从蛋中孵化成像素风宠物",
@@ -231,18 +228,15 @@ export const zhHans: Partial<Messages> = {
   "pets.badge.original": "原创",
   "pets.badge.featured": "精选",
   "pets.badge.installed": "已安装",
-  "pets.badge.codex": "Codex",
   "pets.badge.broken": "已损坏",
   "pets.badge.ready": "就绪",
   "pets.badge.originals": "原创",
   "pets.action.viewPet": "查看宠物",
   "pets.action.install": "安装",
-  "pets.action.import": "导入",
   "pets.action.remove": "移除",
   "pets.action.refresh": "刷新",
   "pets.aria.view": "查看 {name}",
   "pets.aria.install": "安装 {name}",
-  "pets.aria.import": "从 Codex 导入 {name}",
   "pets.aria.remove": "移除 {name}",
   "pets.busy.installing": "安装中",
   "pets.busy.importing": "导入中",
@@ -265,7 +259,6 @@ export const zhHans: Partial<Messages> = {
   "pets.detail.preview.happy": "开心",
   "pets.detail.preview.wave": "挥手",
   "pets.detail.installPet": "安装宠物",
-  "pets.detail.importCodexPet": "导入 Codex 宠物",
   "pets.detail.remove": "移除",
   "pets.wardrobe.eyebrow": "衣橱",
   "pets.wardrobe.title": "服装",
@@ -314,7 +307,6 @@ export const zhHans: Partial<Messages> = {
   "pets.detail.refresh": "刷新",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCodex": "可从 ~/.codex/pets 导入。",
   "pets.status.availableCatalog": "可从目录安装。",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---

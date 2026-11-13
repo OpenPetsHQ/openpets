@@ -213,16 +213,13 @@ export const ptBR: Partial<Messages> = {
 
   // --- Pets filters (renderer) ---
   "pets.filter.all": "Todos",
-  "pets.filter.installed": "Instalados",
   "pets.filter.featured": "Destaques",
   "pets.filter.originals": "Originais",
-  "pets.filter.codex": "Codex",
   "pets.search.placeholder": "Buscar pets...",
   "pets.import": "Importar pet",
   "pets.gallery": "Galeria web",
   "pets.studio.eyebrow": "Pet Studio",
   "pets.studio.title": "Crie seu próprio pet",
-  "pets.studio.titleNoResults": "Não encontrou? Crie o seu",
   "pets.studio.body": "Descreva um pet ou envie uma foto. O Studio desenha todas as animações, pronto para instalar.",
   "pets.studio.action": "Abrir o Pet Studio",
   "pets.studio.artAlt": "Uma foto de gato saindo de um ovo como um pet em pixel art",
@@ -231,18 +228,15 @@ export const ptBR: Partial<Messages> = {
   "pets.badge.original": "Original",
   "pets.badge.featured": "Destaque",
   "pets.badge.installed": "Instalado",
-  "pets.badge.codex": "Codex",
   "pets.badge.broken": "Com defeito",
   "pets.badge.ready": "Pronto",
   "pets.badge.originals": "Originais",
   "pets.action.viewPet": "Ver pet",
   "pets.action.install": "Instalar",
-  "pets.action.import": "Importar",
   "pets.action.remove": "Remover",
   "pets.action.refresh": "Atualizar",
   "pets.aria.view": "Ver {name}",
   "pets.aria.install": "Instalar {name}",
-  "pets.aria.import": "Importar {name} do Codex",
   "pets.aria.remove": "Remover {name}",
   "pets.busy.installing": "Instalando",
   "pets.busy.importing": "Importando",
@@ -265,7 +259,6 @@ export const ptBR: Partial<Messages> = {
   "pets.detail.preview.happy": "Feliz",
   "pets.detail.preview.wave": "Aceno",
   "pets.detail.installPet": "Instalar pet",
-  "pets.detail.importCodexPet": "Importar pet do Codex",
   "pets.detail.remove": "Remover",
   "pets.wardrobe.eyebrow": "Guarda-roupa",
   "pets.wardrobe.title": "Roupas",
@@ -314,7 +307,6 @@ export const ptBR: Partial<Messages> = {
   "pets.detail.refresh": "Atualizar",
 
   // --- Pet detail status text (renderer) ---
-  "pets.status.availableCodex": "Disponível para importar de ~/.codex/pets.",
   "pets.status.availableCatalog": "Disponível para instalar a partir do catálogo.",
 
   // --- Pet labels for SpriteFrame/PetImage (renderer) ---

@@ -51,7 +51,7 @@ import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesh
 import { StatusPill, statusPillToneClass, type StatusTone } from "./components/ui/StatusPill.js";
 import { WardrobePanel } from "./pets/WardrobePanel.js";
 import { ActivitiesPanel } from "./pets/ActivitiesPanel.js";
-import { CompanionsPanel } from "./pets/CompanionsPanel.js";
+import { MyPetsGrid, type MyPet } from "./pets/MyPetsGrid.js";
 import { PluginPresenterSetting } from "./plugins/PluginPresenterSetting.js";
 import type { CompanionPatch, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
@@ -59,12 +59,13 @@ import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
 import { hasCatalogPetExtrasUpdate, type PetWardrobeSnapshot, type PetWardrobeUpdate } from "./pets/wardrobe-state.js";
 
-type Filter = "all" | "installed" | "featured" | "originals" | "codex";
+type Filter = "all" | "featured" | "originals";
+/** Pets page tabs: the user's own pets, the Motion catalog, and Classic sprite pets. */
+type PetsTab = "mine" | "discover" | "classic";
 type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } };
 type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; thumbnail?: string; spritesheet?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
 type StateSnapshot = { preferences: { defaultPetId: string }; pets: { installed: InstalledPet[] } };
 type CatalogState = { pets: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
-type CodexState = { pets: PetEntry[]; error?: string };
 type PetScaleOption = { label: string; value: number };
 type PetPoolCandidate = { id: string; displayName: string };
 type AppearanceTheme = "system" | "light" | "dark";
@@ -252,11 +253,9 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   getCatalog(): Promise<CatalogState>;
   getCatalogPage(page: number): Promise<CatalogState>;
   getCatalogSearch(): Promise<{ pets: SearchPetEntry[]; error?: string }>;
-  getCodexPets(): Promise<CodexState>;
   setDefaultPet(petId: string): Promise<StateSnapshot>;
   installPet(petId: string): Promise<unknown>;
   installLocalPet(): Promise<unknown>;
-  importCodexPet(petId: string): Promise<unknown>;
   openGallery(): Promise<void>;
   openStudio(): Promise<void>;
   openMarketplacePage(pluginId?: string): Promise<void>;
@@ -298,15 +297,6 @@ const InstallIcon = () => (
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
     <polyline points="7 10 12 15 17 10" />
     <line x1="12" y1="15" x2="12" y2="3" />
-  </svg>
-);
-
-const ImportIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-    <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-    <path d="M12 18v-6" />
-    <path d="m9 15 3 3 3-3" />
   </svg>
 );
 
@@ -408,13 +398,6 @@ const FilterAllIcon = () => (
   </svg>
 );
 
-const FilterInstalledIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="m9 12 2 2 4-4" />
-  </svg>
-);
-
 const FilterFeaturedIcon = () => (
   <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 3q1 4 4 6.5t3 5.5a7 7 0 0 1-14 0 5 5 0 0 1 1-3 3 3 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" />
@@ -446,13 +429,6 @@ const FilterAsianIcon = () => (
     <path d="M20 12h2" />
     <path d="m6.34 17.66-1.41 1.41" />
     <path d="m19.07 4.93-1.41 1.41" />
-  </svg>
-);
-
-const FilterCodexIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
   </svg>
 );
 
@@ -626,18 +602,14 @@ const routeMetadata: Record<Route, { titleKey: string; descKey: string }> = {
 
 const filterIcons: Record<Filter, React.ReactNode> = {
   all: <FilterAllIcon />,
-  installed: <FilterInstalledIcon />,
   featured: <FilterFeaturedIcon />,
   originals: <FilterOriginalIcon />,
-  codex: <FilterCodexIcon />,
 };
 
 const filterLabelKeys: Record<Filter, string> = {
   all: "pets.filter.all",
-  installed: "pets.filter.installed",
   featured: "pets.filter.featured",
   originals: "pets.filter.originals",
-  codex: "pets.filter.codex",
 };
 
 function isRoute(value: string | null | undefined): value is Route {
@@ -3448,9 +3420,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const handleWhatsNewSettled = useCallback(() => setWhatsNewSettled(true), []);
   const catalogSearch = catalogSearchState.pets;
   const [catalogPage, setCatalogPage] = useState(0);
-  const [codex, setCodex] = useState<CodexState>({ pets: [] });
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
   const [filter, setFilter] = useState<Filter>("all");
+  const [petsTab, setPetsTab] = useState<PetsTab>("mine");
+  const [nameDraft, setNameDraft] = useState("");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -3490,19 +3463,18 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const owner = petsRequestOwnerRef.current;
     const generation = ++owner.generation;
     setError("");
-    const [nextState, nextCatalog, nextCodex, nextCompanions] = await Promise.all([
+    const [nextState, nextCatalog, nextCompanions] = await Promise.all([
       api.getPetsState(),
       api.getCatalog(),
-      api.getCodexPets(),
       api.getCompanions(),
     ]);
     if (!owner.mounted || owner.generation !== generation) return;
-    logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, codexPets: nextCodex.pets.length, catalogError: nextCatalog.error, codexError: nextCodex.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
-    setState(nextState); setCatalog(nextCatalog); setCodex(nextCodex);
+    logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, companions: nextCompanions.companions.length, catalogError: nextCatalog.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
+    setState(nextState); setCatalog(nextCatalog);
     setCompanions(nextCompanions);
     setCatalogPage(nextCatalog.page ?? 0);
     setCatalogPages({ [nextCatalog.page ?? 0]: nextCatalog.pets });
-    const visiblePetIds = new Set<string>([...nextState.pets.installed.map((pet) => pet.id), ...nextCatalog.pets.map((pet) => pet.id), ...nextCodex.pets.map((pet) => pet.id)]);
+    const visiblePetIds = new Set<string>([...nextState.pets.installed.map((pet) => pet.id), ...nextCatalog.pets.map((pet) => pet.id)]);
     setSelectedId((current) => current && visiblePetIds.has(current) ? current : "");
   }
   useEffect(() => {
@@ -3539,25 +3511,22 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         catalogMap.set(p.id, p);
       }
     }
-    const codexMap = new Map<string, PetEntry>((codex.pets ?? []).map((p) => [p.id, p]));
 
     const rows: PetEntry[] = (state?.pets.installed ?? []).map((p) => {
       const catalogPet = catalogMap.get(p.id);
-      const codexPet = codexMap.get(p.id);
-      const localSpritesheet = p.id && !catalogPet && !codexPet && !p.builtIn ? installedPetSpritesheetUrl(p.id) : undefined;
-      const spritesheet = safePetImage(codexPet?.spritesheet) || safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
-      const preview = safePetImage(codexPet?.preview) || safePetImage(catalogPet?.preview) || safePetImage(catalogPet?.thumbnail) || safePetImage(p.source && "preview" in p.source ? (p.source as { preview?: string }).preview : undefined) || safePetImage(localSpritesheet) || defaultThumbUrl;
-      const spriteLayout = codexPet?.spriteLayout ?? catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout;
+      const localSpritesheet = p.id && !catalogPet && !p.builtIn ? installedPetSpritesheetUrl(p.id) : undefined;
+      const spritesheet = safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
+      const preview = safePetImage(catalogPet?.preview) || safePetImage(catalogPet?.thumbnail) || safePetImage(p.source && "preview" in p.source ? (p.source as { preview?: string }).preview : undefined) || safePetImage(localSpritesheet) || defaultThumbUrl;
+      const spriteLayout = catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout;
       const category = catalogPet?.category;
       const original = catalogPet?.original;
       const featured = catalogPet?.featured;
-      const format = p.format ?? catalogPet?.format ?? codexPet?.format;
-      const previewFormat = p.previewFormat ?? catalogPet?.previewFormat ?? codexPet?.previewFormat;
-      const previewWidth = p.previewWidth ?? catalogPet?.previewWidth ?? codexPet?.previewWidth;
-      const previewHeight = p.previewHeight ?? catalogPet?.previewHeight ?? codexPet?.previewHeight;
-      const capabilities = p.capabilities ?? catalogPet?.capabilities ?? codexPet?.capabilities;
+      const format = p.format ?? catalogPet?.format;
+      const previewFormat = p.previewFormat ?? catalogPet?.previewFormat;
+      const previewWidth = p.previewWidth ?? catalogPet?.previewWidth;
+      const previewHeight = p.previewHeight ?? catalogPet?.previewHeight;
+      const capabilities = p.capabilities ?? catalogPet?.capabilities;
       const spriteVersionNumber = catalogPet?.spriteVersionNumber
-        ?? codexPet?.spriteVersionNumber
         ?? (p.spriteLayout?.version === 2 ? 2 : undefined);
       return {
         ...p,
@@ -3598,32 +3567,13 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       }
     }
 
-    for (const p of codexMap.values()) {
-      if (!installed.has(p.id) && !catalogMap.has(p.id)) {
-        rows.push({
-          ...p,
-          preview: safePetImage(p.preview),
-          spritesheet: safePetImage(p.spritesheet),
-          format: p.format,
-          previewFormat: p.previewFormat,
-          previewWidth: p.previewWidth,
-          previewHeight: p.previewHeight,
-          capabilities: p.capabilities,
-          sourceKind: "codex",
-          installed: false,
-        });
-      }
-    }
-
     return rows.filter((p) => {
-      if (filter === "installed" && !p.installed) return false;
-      if (filter === "codex" && p.sourceKind !== "codex" && !(installed.get(p.id)?.source?.kind === "codex")) return false;
       if (filter === "originals" && !p.original && !p.builtIn) return false;
       if (filter === "featured" && (!p.featured || p.original)) return false;
       const q = query.trim().toLowerCase();
       return !q || `${p.displayName} ${p.description ?? ""} ${p.searchText ?? ""} ${p.id}`.toLowerCase().includes(q);
     });
-  }, [state, catalogPages, catalogSearch, codex, filter, query]);
+  }, [state, catalogPages, catalogSearch, filter, query]);
 
   const selected = selectedId ? pets.find((p) => p.id === selectedId) ?? null : null;
   const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
@@ -3632,6 +3582,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   function companionForPet(petId: string) {
     return companions?.companions.find((companion) => companion.petId === petId) ?? null;
   }
+  const selectedCompanion = selected?.installed ? companionForPet(selected.id) : null;
+
+  // The name field follows the opened pet (and a rename made elsewhere).
+  useEffect(() => {
+    setNameDraft(selectedCompanion?.displayName ?? "");
+  }, [selected?.id, selectedCompanion?.displayName]);
 
   useEffect(() => {
     if (!selected) return;
@@ -3684,16 +3640,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const statusText = useMemo(() => {
     if (!selected) return "";
     const isDefault = selected.id === defaultId;
-    const isCodex = selected.sourceKind === "codex" || (state?.pets.installed.find(p => p.id === selected.id)?.source?.kind === "codex");
     if (selected.broken) return selected.brokenReason || t("pets.status.broken");
     if (isDefault) return selected.protected ? t("pets.status.primaryProtected") : t("pets.status.primary");
-    if (selected.installed) {
-      if (isCodex) return t("pets.status.installedCodex");
-      return t("pets.status.installed");
-    }
-    if (selected.sourceKind === "codex") return t("pets.status.availableCodex");
+    if (selected.installed) return t("pets.status.installed");
     return t("pets.status.availableCatalog");
-  }, [selected, defaultId, state, t]);
+  }, [selected, defaultId, t]);
 
   async function act(label: string, fn: () => Promise<unknown>) {
     const owner = petsRequestOwnerRef.current;
@@ -3719,6 +3670,25 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     await act(t("pets.busy.settingPrimary"), async () => {
       await api.setPrimaryCompanion(companion.id);
       logPetsEvent("primary-updated", { petId: pet.id, companionId: companion.id });
+    });
+  }
+
+  async function handleRename(pet: PetEntry): Promise<void> {
+    const companion = companionForPet(pet.id);
+    const displayName = nameDraft.trim();
+    if (!companion || !displayName || displayName === companion.displayName) return;
+    await act(t("pets.busy.renaming"), async () => {
+      await api.updateCompanion(companion.id, { displayName });
+      logPetsEvent("companion-renamed", { petId: pet.id, companionId: companion.id });
+    });
+  }
+
+  async function handleRoaming(pet: PetEntry, roamingEnabled: boolean): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion) return;
+    await act(t("pets.busy.saving"), async () => {
+      await api.updateCompanion(companion.id, { roamingEnabled });
+      logPetsEvent("companion-roaming-updated", { petId: pet.id, companionId: companion.id, roamingEnabled });
     });
   }
 
@@ -3807,10 +3777,23 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
   // Pet Studio is how people get a pet that is not in the catalog: offer it on
   // the browsing views, and in place of an empty search result.
-  const hasSearchQuery = query.trim().length > 0;
-  const showStudioCta = hasSearchQuery
-    ? pets.length === 0
-    : filter === "all" || filter === "installed";
+  const classicPets = pets.filter((pet) => pet.format !== "motion");
+  const myPets: MyPet[] = (state?.pets.installed ?? []).map((installed) => {
+    const entry = pets.find((pet) => pet.id === installed.id && pet.installed);
+    return {
+      id: installed.id,
+      artworkName: installed.displayName,
+      preview: entry?.preview,
+      spritesheet: entry?.spritesheet,
+      spriteLayout: entry?.spriteLayout,
+      format: entry?.format ?? installed.format,
+      previewFormat: entry?.previewFormat,
+      previewWidth: entry?.previewWidth,
+      previewHeight: entry?.previewHeight,
+      broken: installed.broken,
+      companion: companionForPet(installed.id),
+    };
+  });
 
   function openStudio() {
     void api.openStudio().catch((err) => setError(String(err?.message ?? err)));
@@ -3880,46 +3863,55 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         />
       ) : (
         <>
-        <CompanionsPanel api={api} />
-        <div className="layout">
-          <GlassCard className="gallery">
-            <div className="toolbar"><SearchInput value={query} onChange={(e) => setQuery(e.target.value)} /></div>
-            <div className="filter-row">
-              <div className="filters">
-                {(["all", "installed", "featured", "originals", "codex"] as Filter[]).map((f) => (
-                  <button
-                    key={f}
-                    className={`filter ${filter === f ? "active" : ""} ${f === "originals" ? "original" : ""} ${f === "featured" ? "featured" : ""}`}
-                    onClick={() => setFilter(f)}
-                    aria-current={filter === f ? "page" : undefined}
-                  >
-                    <span className="filter-icon-wrapper">{filterIcons[f]}</span>
-                    <span className="filter-text">{t(filterLabelKeys[f])}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="filter-actions">
-                <Button variant="secondary" size="compact" icon={<FolderPlusIcon />} disabled={!!busy} onClick={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}>{t("pets.import")}</Button>
-                <Button
-                  variant="accent"
-                  size="compact"
-                  icon={<HeartIcon />}
-                  onClick={() => void api.openGallery().catch((err) => setError(String(err?.message ?? err)))}
-                >
-                  {t("pets.gallery")}
-                </Button>
-              </div>
-            </div>
-            <div className="pets-grid">
-              {showStudioCta && (
-                <section className="studio-cta" aria-labelledby="studio-cta-title">
+        <div className="pets-tabs">
+          <div className="filters" role="tablist" aria-label={t("pets.tabs.label")}>
+            {(["mine", "discover", "classic"] as PetsTab[]).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={petsTab === tab}
+                className={`filter ${petsTab === tab ? "active" : ""}`}
+                onClick={() => setPetsTab(tab)}
+              >
+                <span className="filter-text">{t(`pets.tabs.${tab}`)}</span>
+                {tab === "mine" && myPets.length > 0 && <span className="pets-tab-count">{myPets.length}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="filter-actions">
+            <Button variant="secondary" size="compact" icon={<FolderPlusIcon />} disabled={!!busy} onClick={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}>{t("pets.import")}</Button>
+          </div>
+        </div>
+
+        {petsTab === "mine" && (
+          <MyPetsGrid
+            pets={myPets}
+            primaryCompanionId={companions?.primaryCompanionId ?? null}
+            busy={!!busy}
+            onOpen={(petId) => setSelectedId(petId)}
+            onToggleVisible={(petId) => {
+              const entry = pets.find((pet) => pet.id === petId);
+              if (entry) void handleDesktopVisibility(entry);
+            }}
+            onMakePrimary={(petId) => {
+              const entry = pets.find((pet) => pet.id === petId);
+              if (entry) void handleMakePrimary(entry);
+            }}
+            onAddPet={() => setPetsTab("discover")}
+          />
+        )}
+
+        {petsTab === "discover" && (
+          <div className="discover-page">
+            <section className="studio-cta" aria-labelledby="studio-cta-title">
                   <div className="studio-cta-copy">
                     <span className="studio-cta-eyebrow">
                       <SparklesIcon className="w-3.5 h-3.5" />
                       {t("pets.studio.eyebrow")}
                     </span>
                     <h2 id="studio-cta-title" className="studio-cta-title">
-                      {hasSearchQuery ? t("pets.studio.titleNoResults") : t("pets.studio.title")}
+                      {t("pets.studio.title")}
                     </h2>
                     <p className="studio-cta-body">{t("pets.studio.body")}</p>
                     <div>
@@ -3935,14 +3927,53 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                     draggable={false}
                   />
                 </section>
-              )}
-              {pets.map((pet) => {
+            <GlassCard className="discover-empty">
+              <p className="eyebrow">{t("pets.discover.eyebrow")}</p>
+              <h2 className="discover-empty-title">{t("pets.discover.title")}</h2>
+              <p className="discover-empty-body">{t("pets.discover.body")}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="compact" onClick={() => setPetsTab("classic")}>{t("pets.discover.browseClassic")}</Button>
+              </div>
+            </GlassCard>
+          </div>
+        )}
+
+        {petsTab === "classic" && (
+        <div className="layout">
+          <GlassCard className="gallery">
+            <div className="toolbar"><SearchInput value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+            <div className="filter-row">
+              <div className="filters">
+                {(["all", "featured", "originals"] as Filter[]).map((f) => (
+                  <button
+                    key={f}
+                    className={`filter ${filter === f ? "active" : ""} ${f === "originals" ? "original" : ""} ${f === "featured" ? "featured" : ""}`}
+                    onClick={() => setFilter(f)}
+                    aria-current={filter === f ? "page" : undefined}
+                  >
+                    <span className="filter-icon-wrapper">{filterIcons[f]}</span>
+                    <span className="filter-text">{t(filterLabelKeys[f])}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="filter-actions">
+                <Button
+                  variant="accent"
+                  size="compact"
+                  icon={<HeartIcon />}
+                  onClick={() => void api.openGallery().catch((err) => setError(String(err?.message ?? err)))}
+                >
+                  {t("pets.gallery")}
+                </Button>
+              </div>
+            </div>
+            <div className="pets-grid">
+              {classicPets.map((pet) => {
               const isBuiltIn = pet.builtIn;
               const hasDistinctPreview = pet.preview && pet.preview !== pet.spritesheet;
               const useSpritesheetFrame = !isBuiltIn && !hasDistinctPreview && !!pet.spritesheet;
               const isDefault = pet.id === defaultId;
               const canInstall = !pet.installed && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
-              const canImport = !pet.installed && pet.sourceKind === "codex";
               const canRemove = pet.installed && !pet.builtIn && !pet.protected;
 
               return (
@@ -3966,7 +3997,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                       <b className="card-title">{pet.displayName}</b>
                     </span>
                     <p className="card-desc">{pet.description || pet.id}</p>
-                    <div className="badges">{isDefault && <StatusPill tone="green">{t("pets.badge.primary")}</StatusPill>}{pet.original || pet.builtIn ? <StatusPill tone="yellow">{t("pets.badge.original")}</StatusPill> : pet.featured ? <StatusPill tone="purple">{t("pets.badge.featured")}</StatusPill> : null}{pet.format === "motion" && <StatusPill tone="purple">{t("pets.badge.motion")}</StatusPill>}{pet.installed && <StatusPill>{t("pets.badge.installed")}</StatusPill>}{pet.sourceKind === "codex" && <StatusPill tone="orange">{t("pets.badge.codex")}</StatusPill>}{!pet.installed && pet.requiresOpenPetsVersion && <StatusPill tone="slate">{t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}</StatusPill>}</div>
+                    <div className="badges">{isDefault && <StatusPill tone="green">{t("pets.badge.primary")}</StatusPill>}{pet.original || pet.builtIn ? <StatusPill tone="yellow">{t("pets.badge.original")}</StatusPill> : pet.featured ? <StatusPill tone="purple">{t("pets.badge.featured")}</StatusPill> : null}{pet.installed && <StatusPill>{t("pets.badge.installed")}</StatusPill>}{!pet.installed && pet.requiresOpenPetsVersion && <StatusPill tone="slate">{t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}</StatusPill>}</div>
 
                     <div className="pet-card-actions" onClick={(event) => event.stopPropagation()}>
                       <Button
@@ -3988,18 +4019,6 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                           onClick={() => { void act(t("pets.busy.installing"), () => api.installPet(pet.id)); }}
                         >
                           {t("pets.action.install")}
-                        </Button>
-                      )}
-                      {canImport && (
-                        <Button
-                          variant="warning"
-                          size="compact"
-                          icon={<ImportIcon />}
-                          disabled={!!busy}
-                          ariaLabel={t("pets.aria.import", { name: pet.displayName })}
-                          onClick={() => { void act(t("pets.busy.importing"), () => api.importCodexPet(pet.id)); }}
-                        >
-                          {t("pets.action.import")}
                         </Button>
                       )}
                       {canRemove && (
@@ -4032,7 +4051,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                   {t("pets.pager.prev")}
                 </Button>
               ) : <span />}
-              <span className="pager-text">{t("pets.pager.count", { count: pets.length })}{!!catalog?.pageCount && catalog.pageCount > 1 ? t("pets.pager.page", { page: catalogPage + 1, pageCount: catalog.pageCount }) : ""}</span>
+              <span className="pager-text">{t("pets.pager.count", { count: classicPets.length })}{!!catalog?.pageCount && catalog.pageCount > 1 ? t("pets.pager.page", { page: catalogPage + 1, pageCount: catalog.pageCount }) : ""}</span>
               {!!catalog?.pageCount && catalog.pageCount > 1 ? (
                 <Button
                   variant="secondary"
@@ -4047,6 +4066,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
               ) : <span />}
             </div>
           </GlassCard>
+        </div>
+        )}
 
           {selected ? (
             <div ref={petDetailDialogRef} className="plugin-config-overlay" role="dialog" aria-modal="true" aria-label={t("pets.detail.ariaLabel", { name: selected.displayName })}>
@@ -4066,7 +4087,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                   </span>
                   <div className="flex-1 min-w-0">
                     <p className="eyebrow">{t("pets.detail.eyebrow")}</p>
-                    <h2>{selected.displayName}</h2>
+                    <h2>{companionForPet(selected.id)?.displayName ?? selected.displayName}</h2>
                   </div>
                   <Button variant="secondary" size="compact" icon={<CloseIcon />} onClick={() => setSelectedId("")}>{t("common.close")}</Button>
                 </div>
@@ -4161,16 +4182,42 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                       {busy || (selected.requiresOpenPetsVersion ? t("pets.detail.needsUpdate", { version: selected.requiresOpenPetsVersion }) : t("pets.detail.installPet"))}
                     </Button>
                   )}
-                  {!selected.installed && selected.sourceKind === "codex" && (
-                    <Button
-                      variant="warning"
-                      fullWidth
-                      icon={<ImportIcon />}
-                      disabled={!!busy}
-                      onClick={() => act(t("pets.busy.importing"), () => api.importCodexPet(selected.id))}
-                    >
-                      {busy || t("pets.detail.importCodexPet")}
-                    </Button>
+                  {selected.installed && !selected.broken && selectedCompanion && (
+                    <div className="settings-group pet-detail-companion">
+                      <div className="settings-row">
+                        <div className="settings-row-info">
+                          <strong>{t("pets.detail.name")}</strong>
+                          <small>{t("pets.detail.nameHint")}</small>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            className="settings-select settings-text-input"
+                            type="text"
+                            maxLength={64}
+                            spellCheck={false}
+                            value={nameDraft}
+                            disabled={!!busy}
+                            onChange={(event) => setNameDraft(event.target.value)}
+                            onKeyDown={(event) => { if (event.key === "Enter") void handleRename(selected); }}
+                          />
+                          <Button
+                            variant="secondary"
+                            size="compact"
+                            disabled={!!busy || !nameDraft.trim() || nameDraft.trim() === selectedCompanion.displayName}
+                            onClick={() => { void handleRename(selected); }}
+                          >
+                            {t("common.save")}
+                          </Button>
+                        </div>
+                      </div>
+                      <ToggleRow
+                        title={t("pets.detail.wander")}
+                        description={t("pets.detail.wanderHint")}
+                        checked={selectedCompanion.roamingEnabled}
+                        disabled={!!busy}
+                        onChange={(checked) => { void handleRoaming(selected, checked); }}
+                      />
+                    </div>
                   )}
                   {selected.installed && selected.id !== defaultId && !selected.broken && companionForPet(selected.id) && (
                     <Button
@@ -4218,7 +4265,6 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
               </GlassCard>
             </div>
           ) : null}
-        </div>
         </>
       )}
       <WhatsNewHost api={api} onSettled={handleWhatsNewSettled} />
