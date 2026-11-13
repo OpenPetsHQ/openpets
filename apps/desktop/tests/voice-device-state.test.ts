@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 const userDataPath = mkdtempSync(join(tmpdir(), "openpets-voice-device-state-"));
+const globals = globalThis as typeof globalThis & { __voiceDeviceUserData?: string };
+globals.__voiceDeviceUserData = userDataPath;
 
 const electronMock = `data:text/javascript,${encodeURIComponent(`
-  export const app = { getVersion: () => "4.1.0", getPath: (name) => name === "userData" ? ${JSON.stringify(userDataPath)} : ${JSON.stringify(userDataPath)}, isReady: () => true };
+  export const app = { getVersion: () => "4.1.0", getPath: () => globalThis.__voiceDeviceUserData, isReady: () => true };
   export const net = {};
   export const powerMonitor = { on: () => {}, getSystemIdleTime: () => 0 };
   export const screen = { on: () => {}, getAllDisplays: () => [] };
@@ -22,33 +24,52 @@ register(`data:text/javascript,${encodeURIComponent(`
 `)}`, import.meta.url);
 
 try {
-  const { getAppStateSnapshot, initializeAppState, releaseStartupInstallLock, updatePreferences } = await import("../src/app-state.js");
+  const { getAppStateSnapshot, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock, updatePreferences } = await import("../src/app-state.js");
   try {
     initializeAppState();
     assert.equal(getAppStateSnapshot().preferences.showChatButton, false, "fresh state hides the chat button by default");
     assert.equal(getAppStateSnapshot().preferences.showTalkButton, false, "fresh state hides the talk button by default");
 
     releaseStartupInstallLock();
-    writeFileSync(join(userDataPath, "openpets-state.json"), JSON.stringify({
+    const importPath = mkdtempSync(join(tmpdir(), "openpets-voice-device-import-"));
+    globals.__voiceDeviceUserData = importPath;
+    const sourcePath = join(importPath, "openpets-state.json");
+    const invalidSource = JSON.stringify({
+      version: 1,
+      preferences: { defaultPetId: "builtin", preferredVoiceOutputDeviceId: "\u0001invalid" },
+      pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+    });
+    const source = JSON.stringify({
       version: 1,
       preferences: {
+        defaultPetId: "builtin",
         preferredVoiceInputDeviceId: "  mic-id  ",
-        preferredVoiceOutputDeviceId: "\u0001invalid",
       },
-    }), "utf8");
-    initializeAppState();
-    assert.equal(getAppStateSnapshot().preferences.showChatButton, false, "absent saved chat preference uses the opt-in default");
-    assert.equal(getAppStateSnapshot().preferences.showTalkButton, false, "absent saved talk preference uses the opt-in default");
-    assert.equal(getAppStateSnapshot().preferences.preferredVoiceInputDeviceId, "  mic-id  ");
-    assert.equal(getAppStateSnapshot().preferences.preferredVoiceOutputDeviceId, null);
+      pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+    });
+    try {
+      writeFileSync(sourcePath, invalidSource, "utf8");
+      assert.throws(() => initializeAppState(), /Invalid/);
+      assert.equal(readFileSync(sourcePath, "utf8"), invalidSource);
+      writeFileSync(sourcePath, source, "utf8");
+      initializeAppState();
+      assert.equal(getAppStateSnapshot().preferences.showChatButton, false, "absent saved chat preference uses the opt-in default");
+      assert.equal(getAppStateSnapshot().preferences.showTalkButton, false, "absent saved talk preference uses the opt-in default");
+      assert.equal(getAppStateSnapshot().preferences.preferredVoiceInputDeviceId, "  mic-id  ");
+      assert.equal(getAppStateSnapshot().preferences.preferredVoiceOutputDeviceId, null);
 
-    updatePreferences({ preferredVoiceOutputDeviceId: "speaker-id" });
-    const persisted = JSON.parse(readFileSync(join(userDataPath, "openpets-state.json"), "utf8")) as { preferences?: Record<string, unknown> };
-    assert.equal(persisted.preferences?.preferredVoiceInputDeviceId, "  mic-id  ");
-    assert.equal(persisted.preferences?.preferredVoiceOutputDeviceId, "speaker-id");
+      updatePreferences({ preferredVoiceOutputDeviceId: "speaker-id" });
+      const persisted = JSON.parse(readFileSync(join(getV5DomainRootPath(), "openpets-state.json"), "utf8")) as { preferences?: Record<string, unknown> };
+      assert.equal(persisted.preferences?.preferredVoiceInputDeviceId, "  mic-id  ");
+      assert.equal(persisted.preferences?.preferredVoiceOutputDeviceId, "speaker-id");
 
-    updatePreferences({ preferredVoiceInputDeviceId: "default" });
-    assert.equal(getAppStateSnapshot().preferences.preferredVoiceInputDeviceId, null);
+      updatePreferences({ preferredVoiceInputDeviceId: "default" });
+      assert.equal(getAppStateSnapshot().preferences.preferredVoiceInputDeviceId, null);
+      assert.equal(readFileSync(sourcePath, "utf8"), source);
+    } finally {
+      releaseStartupInstallLock();
+      rmSync(importPath, { recursive: true, force: true });
+    }
   } finally {
     releaseStartupInstallLock();
   }

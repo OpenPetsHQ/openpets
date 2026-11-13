@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { PetAssistantConversationController, PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-conversation.js";
+import { PetAssistantConversationController } from "../src/pet-assistant-conversation.js";
 import { PetAssistantModalityCoordinator } from "../src/pet-assistant-modality.js";
 import { PetAssistantService } from "../src/pet-assistant-service.js";
 import { petAssistantToolName } from "../src/pet-assistant-tools.js";
@@ -12,7 +12,7 @@ import { OpenAIRealtimeVoiceAssistantSession, buildOpenAIRealtimeSessionConfig }
 import { createOpenAIRealtimeToolResultEvents, parseStrictJsonObject } from "../src/voice-realtime-protocol.js";
 import type { VoiceConversationEvent, VoiceConversationTransport, VoiceConversationTransportContext } from "../src/voice-conversation.js";
 import { VoiceAssistantHostController } from "../src/voice-assistant-host-core.js";
-import { PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
+import { PET_ASSISTANT_CONVERSATION_ID, PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
 import type { PetAssistantArchivedMessage, PetAssistantConversationArchive } from "../src/pet-assistant-archive.js";
 
 class Transport implements VoiceConversationTransport {
@@ -46,13 +46,14 @@ function provider(): HostProviderOperations {
   } as unknown as HostProviderOperations;
 }
 
-function testArchive(): PetAssistantConversationArchive & { readonly messages: PetAssistantArchivedMessage[] } {
+function testArchive(conversationId = ARCHIVE_CONVERSATION_ID): PetAssistantConversationArchive & { readonly messages: PetAssistantArchivedMessage[] } {
   const messages: PetAssistantArchivedMessage[] = [];
   return {
+    conversationId,
     messages,
     list: () => messages,
     append: (entries) => {
-      messages.push(...entries.map((entry, index) => ({ ...entry, id: `archive-${messages.length + index}`, conversationId: ARCHIVE_CONVERSATION_ID as "openpets-control-center-current", createdAt: 1 })));
+      messages.push(...entries.map((entry, index) => ({ ...entry, id: `archive-${messages.length + index}`, conversationId, createdAt: 1 })));
     },
     deleteMessage: (id) => {
       const index = messages.findIndex((message) => message.id === id);
@@ -68,16 +69,17 @@ async function flush(): Promise<void> {
   for (let index = 0; index < 30; index += 1) await Promise.resolve();
 }
 
-function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; readonly archive?: PetAssistantConversationArchive } = {}) {
+function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; readonly archive?: PetAssistantConversationArchive; readonly conversationId?: string } = {}) {
   const runtime = options.runtime ?? { snapshot: () => ({ capabilities: [capability] }), execute: async () => ({ ok: true, result: { started: true } }) };
   const requests: PetAssistantTextModelRequest[] = [];
   const assistant = new PetAssistantService({ generate: (request) => {
     requests.push(request);
     return { type: "text", text: "unused" };
-  } }, runtime, { conversationArchive: options.archive });
+  } }, runtime, { getArchive: (id) => id === options.archive?.conversationId ? options.archive : undefined });
   const indicator = new VoicePrivacyIndicator();
   const transports: Transport[] = [];
   const session = new OpenAIRealtimeVoiceAssistantSession({
+    conversationId: options.conversationId ?? PET_ASSISTANT_CONVERSATION_ID,
     provider: provider(),
     assistant,
     microphoneArbiter: new VoiceMicrophoneArbiter(),
@@ -90,6 +92,27 @@ function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; re
     },
   });
   return { assistant, session, transports, indicator, requests };
+}
+
+// A realtime session remains bound to its original companion even after another projection is selected.
+{
+  const archive = testArchive("companion-a");
+  const current = fixture({ archive, conversationId: "companion-a" });
+  const other = new PetAssistantConversationController(current.assistant, "companion-b");
+  await current.session.start();
+  assert.equal(current.session.snapshot().conversationId, "companion-a");
+  const transport = current.transports[0]!;
+  transport.emit({ type: "speech-started", itemId: "old-input" });
+  transport.emit({ type: "transcript", entryId: "old-user", itemId: "old-input", speaker: "user", status: "final", text: "old companion words" });
+  transport.emit({ type: "response-started", responseId: "old-response" });
+  transport.emit({ type: "transcript", entryId: "old-answer", itemId: "old-output", responseId: "old-response", speaker: "assistant", status: "final", text: "old companion answer" });
+  transport.emit({ type: "response-completed", responseId: "old-response" });
+  await flush();
+  assert.deepEqual(archive.messages.map((message) => message.conversationId), ["companion-a", "companion-a"]);
+  assert.equal(JSON.stringify(other.getSnapshot()).includes("old companion"), false);
+  other.dispose();
+  await current.session.shutdown();
+  await current.assistant.stop();
 }
 
 // Realtime archives one completed terminal user/assistant pair, while cancellation archives nothing.
@@ -224,7 +247,7 @@ function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; re
 {
   let executions = 0;
   const current = fixture({ runtime: { snapshot: () => ({ capabilities: [capability] }), execute: async () => { executions += 1; return { ok: true, result: { started: true } }; } } });
-  const projection = new PetAssistantConversationController(current.assistant);
+  const projection = new PetAssistantConversationController(current.assistant, PET_ASSISTANT_CONVERSATION_ID);
   current.session.subscribe((event) => {
     if (event.type === "transcript") projection.applyNormalizedVoiceTranscript({ type: "transcript", sequence: event.sequence, conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: event.turnId, entryId: `entry-${event.sequence}`, speaker: event.speaker, text: event.text, status: event.kind });
   });
@@ -256,7 +279,7 @@ function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; re
 {
   let executions = 0;
   const current = fixture({ runtime: { snapshot: () => ({ capabilities: [capability] }), execute: async () => { executions += 1; return { ok: true, result: {} }; } } });
-  const projection = new PetAssistantConversationController(current.assistant);
+  const projection = new PetAssistantConversationController(current.assistant, PET_ASSISTANT_CONVERSATION_ID);
   const events: Array<{ readonly type: string; readonly turnId?: string; readonly text?: string }> = [];
   current.session.subscribe((event) => {
     if (event.type === "transcript") {

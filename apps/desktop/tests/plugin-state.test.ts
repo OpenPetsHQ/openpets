@@ -66,6 +66,15 @@ assert.deepEqual(reloadedStore.updateConfig("stretch-reminder", { message: "Stre
 assert.equal(reloadedStore.setBrokenReason("stretch-reminder", "Manifest missing").brokenReason, "Manifest missing");
 assert.equal(reloadedStore.clearBrokenReason("stretch-reminder").brokenReason, undefined);
 
+reloadedStore.markInitialStarterSeedingComplete();
+reloadedStore.setEnabled("stretch-reminder", false);
+reloadedStore.upsertRecord(secondRecord);
+reloadedStore.removeRecord("water-reminder");
+const completedReload = new PluginStateStore({ statePath });
+completedReload.read();
+assert.equal(completedReload.snapshot().initialStarterSeedingComplete, true);
+assert.equal(completedReload.getRecord("stretch-reminder")?.enabled, false);
+
 assert.throws(() => reloadedStore.upsertRecord(makeRecord({ id: "bad-dupe", approvedPermissions: ["timer", "timer"] })), /Duplicate plugin permission/);
 assert.throws(
   () => reloadedStore.upsertRecord(makeRecord({ id: "bad-invalid", approvedPermissions: ["timer", "bad" as "timer"] })),

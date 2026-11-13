@@ -291,12 +291,17 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 ## Key Modules
 
 **Core**:
+- `v5-domain.ts`: Locked, staged, validated one-time app-state/history import into `userData/domain-v5`; unchanged resources and credentials retain their locations.
+- `companion-state.ts`: Pure durable companion records, identity uniqueness, initial import mapping and bounded patches.
+- `companion-runtime.ts`: Dependency-injected reconciliation subscription for primary/secondary visibility, ordered promotion and stale carrier replacement rejection.
+- `primary-companion-selection.ts`: One shared transaction queue for companion and catalog selection, covering assistant preparation, canonical commit and current-primary failure recovery.
+- `v5-conversation-store.ts`: UUID-safe per-companion archive paths and cached identity-bound archive access.
 - `bootstrap.ts`: Package-entry pre-main backend bootstrap; uses `startup-backend-policy.ts` and starts a normalized replacement with Node `child_process.spawn` when needed, waits up to 15 seconds for a bounded ready/failure IPC handoff, supervises unpackaged replacements with signal/exit propagation, and detaches packaged replacements
 - `startup-backend-policy.ts`: Pure platform/argv/environment policy for normal X11, Wayland opt-out, and native layer-shell startup selection
 - `main.ts`: Application bootstrap after backend selection, single-instance lock, JavaScript plugin host construction, and dev-only Control Center route opening
 - `lifecycle.ts`: App event handlers (quit, window-all-closed, second-instance, open-url routing of Teams enrollment and pet install links) with logging; stops plugin service, IPC, and pet windows on quit
 - `state.ts`: Simple shell pause state
-- `app-state.ts`: Persistent JSON state with V1 schema, atomic writes, reaction animation overrides, validated waiting animation duration, persisted idle cursor-gaze preference, and host Pet Assistant personality preferences
+- `app-state.ts`: Canonical V5 JSON state, atomic writes, companion mutations/subscriptions, derived internal default/pinned projections, preserved appearance preferences and strict one-time V1 import validation.
 - `default-pet-position-state.ts`: Electron-free default-pet position shape, coordinate/display-key normalization, and bounded per-monitor LRU updates
 - `app-state-core.ts`: Pet scale options, waiting-duration options/normalization, idle cursor-gaze default/normalization, onboarding normalization
 - `pet-assistant-host.ts` / `pet-assistant-service.ts`: Host-owned provider-neutral assistant lifecycle, per-turn prompt composition, terminal outcome reduction, and generation-pinned capability routing
@@ -318,6 +323,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `artifact-payload.ts`: Cross-platform distributable extraction for target-aware packaged payload validation
 
 **UI**:
+- `control-center-companions-ipc.ts`: Authorized companion snapshots/mutations with async pre-primary-switch cancellation and canonical boundary validation.
 - `tray.ts`: Tray icon (nativeImage), context menu builder, update status integration, route-targeted Control Center entries, logs folder
 - `external-url-opener.ts`: Shared ordinary external-browser opener; uses Linux `xdg-open` with `GDK_BACKEND` removed from a copied environment, force-terminates only the owned launcher after a 10-second timeout, and preserves caller URL policy
 - `external-url-opener-core.ts`: Electron-free platform/environment policy for external-browser opening; bounds launcher wait, avoids ambiguous-success fallback on timeout, and retains shell fallback for ordinary launcher errors

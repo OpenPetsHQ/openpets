@@ -30,7 +30,7 @@
     }
   },
   "scripts": {
-    "test": "node dist/check-install-pet.js && node dist/check-spritesheet.js",
+    "test": "node dist/check-install-pet.js && node dist/check-spritesheet.js && node --test tests/v5-guard.test.mjs",
     "check": "pnpm typecheck && pnpm build && pnpm test",
     "typecheck": "tsc --noEmit",
     "build": "tsc"

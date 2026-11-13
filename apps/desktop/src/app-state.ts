@@ -1,5 +1,6 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize } from "node:path";
+import { randomUUID } from "node:crypto";
 
 import { app } from "electron";
 import { isValidZedNodeCommand } from "@open-pets/zed";
@@ -26,9 +27,11 @@ import { normalizePetActivityPreferences } from "./pet-activity-policy.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { publishPluginAgentActivity } from "./plugin-events-source.js";
 import { normalizeReactionAnimationOverrides, type ReactionAnimationOverrides } from "@open-pets/pet-format/animation";
-import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
-import { DEFAULT_VOICE_ASSISTANT_SHORTCUT, isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
+import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
+import { isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
+import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
+import { prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
 
 export { normalizePetPoolOrder } from "./pet-pool.js";
 
@@ -59,7 +62,8 @@ export interface InstalledPetState {
 }
 
 export interface OpenPetsStateV1 {
-  readonly version: 1;
+  readonly version: 5;
+  readonly companions: CompanionSnapshot;
   readonly preferences: {
     readonly defaultPetId: string;
     readonly openDefaultPetOnLaunch: boolean;
@@ -176,23 +180,97 @@ export type OpenPetsPreferencePatch = Omit<Partial<OpenPetsStateV1["preferences"
   readonly personality?: PetAssistantPersonalityPatch;
 };
 
-const stateFileName = "openpets-state.json";
 const directInstallLockName = ".install-pet.lock";
 const directInstallLockStaleMs = 10 * 60 * 1000;
 let statePath: string | null = null;
 let currentState: OpenPetsStateV1 | null = null;
 let startupInstallLockPath: string | null = null;
+let domainRootPath: string | null = null;
+let domainOrigin: V5DomainOrigin | null = null;
+let installedAvailabilityChecked = false;
+const companionListeners = new Set<(snapshot: CompanionSnapshot) => void>();
+
+export function getCompanionSnapshot(): CompanionSnapshot {
+  return structuredClone(getInitializedState().companions);
+}
+
+export function subscribeCompanions(listener: (snapshot: CompanionSnapshot) => void): () => void {
+  companionListeners.add(listener);
+  return () => companionListeners.delete(listener);
+}
+
+export function ensureCompanion(petId: string): CompanionRecord {
+  const companion = getInitializedState().companions.companions.find((item) => item.petId === petId);
+  if (!companion) throw new Error(`Pet is not installed: ${petId}`);
+  return structuredClone(companion);
+}
+
+export function setPrimaryCompanion(id: string): CompanionSnapshot {
+  const state = getInitializedState();
+  const companion = state.companions.companions.find((item) => item.id === id);
+  if (!companion || !state.pets.installed.some((pet) => pet.id === companion.petId && !pet.broken)) {
+    throw new Error(`Companion is not available: ${id}`);
+  }
+  if (id === state.companions.primaryCompanionId) return getCompanionSnapshot();
+  commitState(normalizeState({ ...state, defaultPet: {}, companions: { ...state.companions, primaryCompanionId: id } }));
+  return getCompanionSnapshot();
+}
+
+export function updateCompanion(id: string, patch: CompanionPatch): CompanionSnapshot {
+  const state = getInitializedState();
+  commitState(normalizeState({ ...state, companions: patchCompanion(state.companions, id, patch) }));
+  return getCompanionSnapshot();
+}
+
+export function setPluginPresenter(pluginId: string, id: string | null): CompanionSnapshot {
+  if (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(pluginId)) throw new Error("Invalid plugin id.");
+  const state = getInitializedState();
+  if (id !== null && !state.companions.companions.some((companion) => companion.id === id)) throw new Error("Unknown companion.");
+  const presenters = { ...state.companions.pluginPresenters };
+  if (id === null) delete presenters[pluginId];
+  else presenters[pluginId] = id;
+  commitState(normalizeState({ ...state, companions: { ...state.companions, pluginPresenters: presenters } }));
+  return getCompanionSnapshot();
+}
 
 export function initializeAppState(): void {
   const userDataPath = app.getPath("userData");
+  installedAvailabilityChecked = false;
   startupInstallLockPath = acquireStartupInstallLock(userDataPath);
+  try {
+    const domain = prepareV5Domain({
+      userDataPath,
+      normalizeState: (source, origin) => {
+        if (origin === "imported") validateLegacyState(source);
+        return serializeState(withStartupWhatsNewSeenVersion(normalizeState(source, false), origin === "fresh"));
+      },
+      validateState: validatePersistedState,
+    });
+    const persisted = readStateFile(domain.statePath);
+    validatePersistedState(persisted);
+    statePath = domain.statePath;
+    domainRootPath = domain.rootPath;
+    domainOrigin = domain.origin;
+    currentState = normalizeState(persisted, false);
+    console.log(`OpenPets state initialized at ${statePath}.`);
+  } catch (error) {
+    statePath = null;
+    domainRootPath = null;
+    domainOrigin = null;
+    currentState = null;
+    releaseStartupInstallLock();
+    throw error;
+  }
+}
 
-  statePath = join(userDataPath, stateFileName);
-  const isFreshInstall = !existsSync(statePath);
-  const nextState = withStartupWhatsNewSeenVersion(normalizeState(readStateFile(statePath)), isFreshInstall);
-  writeStateToDisk(nextState);
-  currentState = nextState;
-  console.log(`OpenPets state initialized at ${statePath}.`);
+export function getV5DomainRootPath(): string {
+  if (!domainRootPath) throw new Error("OpenPets v5 domain has not been initialized.");
+  return domainRootPath;
+}
+
+export function getV5DomainOrigin(): V5DomainOrigin {
+  if (!domainOrigin) throw new Error("OpenPets v5 domain has not been initialized.");
+  return domainOrigin;
 }
 
 export function releaseStartupInstallLock(): void {
@@ -207,6 +285,35 @@ export function getAppStateSnapshot(): OpenPetsStateV1 {
 
 export function updatePreferences(patch: OpenPetsPreferencePatch): OpenPetsStateV1 {
   const state = getInitializedState();
+  for (const [key, requireSafeNodeCommand] of [
+    ["claudeCommandPath", false],
+    ["nodeCommandPath", true],
+    ["opencodeCommandPath", false],
+    ["openclawCommandPath", false],
+  ] as const) {
+    const value = patch[key];
+    if (value !== undefined && !validateAvailableCommandPath(value, requireSafeNodeCommand)) {
+      throw new Error(`Invalid or unavailable ${key}.`);
+    }
+  }
+  let companions = state.companions;
+  if (patch.defaultPetId !== undefined && patch.defaultPetId !== state.preferences.defaultPetId) {
+    const target = companions.companions.find((item) => item.petId === patch.defaultPetId);
+    if (!target || state.pets.installed.find((pet) => pet.id === target.petId)?.broken) throw new Error("Default pet is unavailable.");
+    companions = { ...companions, primaryCompanionId: target.id };
+  }
+  if (patch.personality !== undefined || patch.openDefaultPetOnLaunch !== undefined) {
+    companions = patchCompanion(companions, companions.primaryCompanionId, {
+      ...(patch.personality === undefined ? {} : { personality: patch.personality }),
+      ...(patch.openDefaultPetOnLaunch === undefined ? {} : { visible: patch.openDefaultPetOnLaunch }),
+    });
+  }
+  if (patch.pinnedPets !== undefined) {
+    const pins = normalizePinnedPetIds(patch.pinnedPets) ?? [];
+    for (const item of companions.companions) {
+      if (item.id !== companions.primaryCompanionId) companions = patchCompanion(companions, item.id, { visible: pins.includes(item.petId) });
+    }
+  }
   const preferences = normalizePreferences({
     ...state.preferences,
     ...patch,
@@ -218,6 +325,8 @@ export function updatePreferences(patch: OpenPetsPreferencePatch): OpenPetsState
   const nextState = normalizeState({
     ...state,
     preferences,
+    companions,
+    ...(companions.primaryCompanionId !== state.companions.primaryCompanionId ? { defaultPet: {} } : {}),
   });
 
   commitState(nextState);
@@ -270,15 +379,7 @@ export function setDefaultPet(defaultPetId: string): OpenPetsStateV1 {
     throw new Error(`Cannot set broken pet as default: ${defaultPetId}`);
   }
 
-  const nextState = normalizeState({
-    ...state,
-    preferences: {
-      ...state.preferences,
-      defaultPetId,
-    },
-  });
-
-  commitState(nextState);
+  setPrimaryCompanion(ensureCompanion(defaultPetId).id);
   return getAppStateSnapshot();
 }
 
@@ -357,16 +458,7 @@ export function setPetPoolOrder(ids: readonly string[]): OpenPetsStateV1 {
  * Pass an empty array to unpin everything and return to the legacy single-pet behaviour.
  */
 export function setPinnedPets(ids: readonly string[]): OpenPetsStateV1 {
-  const current = getInitializedState();
-  const nextState = normalizeState({
-    ...current,
-    preferences: {
-      ...current.preferences,
-      pinnedPets: normalizePinnedPetIds(ids),
-    },
-  });
-  commitState(nextState);
-  return getAppStateSnapshot();
+  return updatePreferences({ pinnedPets: normalizePinnedPetIds(ids) ?? [] });
 }
 
 /**
@@ -394,15 +486,7 @@ export function recordPinnedPetPosition(petId: string, position: unknown): OpenP
   const current = getInitializedState();
   if (!(current.preferences.pinnedPets ?? []).includes(petId)) return getAppStateSnapshot();
 
-  const positions = { ...(current.preferences.pinnedPetPositions ?? {}), [petId]: normalizedPosition };
-  const nextState = normalizeState({
-    ...current,
-    preferences: {
-      ...current.preferences,
-      pinnedPetPositions: normalizePinnedPetPositions(positions),
-    },
-  });
-  commitState(nextState);
+  updateCompanion(ensureCompanion(petId).id, { position: normalizedPosition });
   return getAppStateSnapshot();
 }
 
@@ -429,6 +513,7 @@ export function recordDefaultPetPosition(position: unknown, displayKey: unknown)
   const nextState = normalizeState({
     ...state,
     defaultPet: recordDefaultPetPositionState(state.defaultPet, normalizedPosition, displayKey),
+    companions: patchCompanion(state.companions, state.companions.primaryCompanionId, { position: normalizedPosition }),
   });
 
   commitState(nextState);
@@ -444,6 +529,7 @@ export function resetDefaultPetPosition(position: unknown): OpenPetsStateV1 {
   const nextState = normalizeState({
     ...state,
     defaultPet: resetDefaultPetPositionState(normalizedPosition),
+    companions: patchCompanion(state.companions, state.companions.primaryCompanionId, { position: normalizedPosition }),
   });
 
   commitState(nextState);
@@ -655,34 +741,175 @@ function readStateFile(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf8")) as unknown;
   } catch (error) {
-    console.error(`Failed to read OpenPets state from ${path}; using defaults.`, error);
-    return undefined;
+    throw new Error(`Failed to read OpenPets state from ${path}.`, { cause: error });
   }
 }
 
-function normalizeState(value: unknown): OpenPetsStateV1 {
+/** Refuse import when normalization would silently discard a source value. */
+function assertPreserved(source: unknown, normalized: unknown, path: string): void {
+  if (Array.isArray(source)) {
+    if (!Array.isArray(normalized) || source.length !== normalized.length) throw new Error(`Invalid ${path}.`);
+    source.forEach((value, index) => assertPreserved(value, normalized[index], `${path}[${index}]`));
+    return;
+  }
+  if (isRecord(source)) {
+    if (!isRecord(normalized)) throw new Error(`Invalid ${path}.`);
+    for (const [key, value] of Object.entries(source)) {
+      if (!Object.hasOwn(normalized, key)) throw new Error(`Unknown ${path}.${key}.`);
+      assertPreserved(value, normalized[key], `${path}.${key}`);
+    }
+    return;
+  }
+  if (source !== normalized) throw new Error(`Invalid ${path}.`);
+}
+
+function validateInstalledRecords(value: unknown): readonly string[] {
+  if (!isRecord(value) || !Array.isArray(value.installed) || Object.keys(value).some((key) => key !== "installed")) {
+    throw new Error("Invalid installed pets.");
+  }
+  const ids = new Set<string>();
+  for (const pet of value.installed) {
+    if (!isRecord(pet) || typeof pet.id !== "string" || typeof pet.displayName !== "string" || !pet.displayName.trim()) {
+      throw new Error("Invalid installed pet record.");
+    }
+    if (pet.id !== builtInPet.id) assertSafePetId(pet.id);
+    if (ids.has(pet.id)) throw new Error("Duplicate installed pet.");
+    ids.add(pet.id);
+    const allowed = new Set(["id", "displayName", "description", "builtIn", "protected", "installed", "source", "broken", "brokenReason"]);
+    if (Object.keys(pet).some((key) => !allowed.has(key))) throw new Error("Unknown installed pet field.");
+    for (const key of ["builtIn", "protected", "installed", "broken"]) {
+      if (pet[key] !== undefined && typeof pet[key] !== "boolean") throw new Error(`Invalid installed pet ${key}.`);
+    }
+    for (const key of ["description", "brokenReason"]) {
+      if (pet[key] !== undefined && typeof pet[key] !== "string") throw new Error(`Invalid installed pet ${key}.`);
+    }
+    if (pet.source !== undefined) {
+      const normalized = normalizeSource(pet.source);
+      if (!normalized) throw new Error("Invalid installed pet source.");
+      assertPreserved(pet.source, normalized, "pet.source");
+    }
+  }
+  return [...ids];
+}
+
+function validateCommonState(value: unknown): { record: Record<string, unknown>; petIds: readonly string[] } {
+  if (!isRecord(value) || !isRecord(value.preferences)) throw new Error("Invalid OpenPets state preferences.");
+  const allowed = new Set(["version", "preferences", "pets", "defaultPet", "activity", "companions"]);
+  if (Object.keys(value).some((key) => !allowed.has(key))) throw new Error("Unknown OpenPets state field.");
+  const petIds = validateInstalledRecords(value.pets);
+  if (value.defaultPet !== undefined) assertPreserved(value.defaultPet, normalizeDefaultPetPositionState(value.defaultPet), "defaultPet");
+  if (value.activity !== undefined) assertPreserved(value.activity, normalizeActivity(value.activity), "activity");
+  assertPreserved(value.preferences, normalizePreferences(value.preferences), "preferences");
+  return { record: value, petIds };
+}
+
+function validateLegacyState(value: unknown): void {
+  const { record, petIds } = validateCommonState(value);
+  if (record.version !== 1 || record.companions !== undefined) throw new Error("Expected a V1 OpenPets source state.");
+  const preferences = record.preferences as Record<string, unknown>;
+  if (typeof preferences.defaultPetId !== "string" || !petIds.includes(preferences.defaultPetId)) {
+    throw new Error("Legacy primary pet is not installed.");
+  }
+  if (preferences.personality !== undefined) validatePetAssistantPersonalityPatch(preferences.personality);
+  const installed = (record.pets as { installed: unknown[] }).installed;
+  for (const rawPet of installed) {
+    if (!isRecord(rawPet)) throw new Error("Invalid installed pet.");
+    const normalized = rawPet.id === builtInPet.id ? builtInPet : normalizeInstalledPet(rawPet);
+    if (!normalized) throw new Error("Invalid installed pet.");
+    assertPreserved(rawPet, normalized, "installed pet");
+  }
+}
+
+function validatePersistedState(value: unknown): void {
+  const { record, petIds } = validateCommonState(value);
+  if (record.version !== 5 || !petIds.includes(builtInPet.id)) throw new Error("Invalid V5 state version or inventory.");
+  const preferences = record.preferences as Record<string, unknown>;
+  for (const key of ["defaultPetId", "openDefaultPetOnLaunch", "personality", "pinnedPets", "pinnedPetPositions"]) {
+    if (Object.hasOwn(preferences, key)) throw new Error(`Unexpected V5 preference projection: ${key}.`);
+  }
+  if (isRecord(record.defaultPet) && Object.hasOwn(record.defaultPet, "position")) throw new Error("Unexpected V5 position projection.");
+  const snapshot = record.companions;
+  if (!isRecord(snapshot) || !Array.isArray(snapshot.companions) || !isRecord(snapshot.pluginPresenters)
+    || typeof snapshot.primaryCompanionId !== "string"
+    || Object.keys(snapshot).some((key) => !["primaryCompanionId", "companions", "pluginPresenters"].includes(key))) {
+    throw new Error("Invalid V5 companion snapshot.");
+  }
+  const ids = new Set<string>();
+  const companionPetIds = new Set<string>();
+  for (const companion of snapshot.companions) {
+    if (!isRecord(companion) || typeof companion.id !== "string"
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(companion.id)
+      || typeof companion.petId !== "string" || !petIds.includes(companion.petId)
+      || ids.has(companion.id) || companionPetIds.has(companion.petId)
+      || typeof companion.displayName !== "string" || !companion.displayName.trim() || Buffer.byteLength(companion.displayName, "utf8") > 128
+      || typeof companion.visible !== "boolean" || typeof companion.roamingEnabled !== "boolean"
+      || Object.keys(companion).length !== 7) {
+      throw new Error("Invalid V5 companion record.");
+    }
+    if (companion.position !== null) {
+      if (!normalizePosition(companion.position)) throw new Error("Invalid companion position.");
+      assertPreserved(companion.position, normalizePosition(companion.position), "companion.position");
+    }
+    const personality = validatePetAssistantPersonalityPatch(companion.personality);
+    if (Object.keys(personality).length !== 5) throw new Error("Incomplete companion personality.");
+    assertPreserved(companion.personality, normalizePetAssistantPersonality(companion.personality), "companion.personality");
+    ids.add(companion.id);
+    companionPetIds.add(companion.petId);
+  }
+  if (!ids.has(snapshot.primaryCompanionId) || companionPetIds.size !== petIds.length) throw new Error("Incomplete V5 companion identity.");
+  for (const [pluginId, id] of Object.entries(snapshot.pluginPresenters)) {
+    if (!/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(pluginId) || typeof id !== "string" || !ids.has(id)) {
+      throw new Error("Invalid V5 plugin presenter.");
+    }
+  }
+}
+
+function normalizeState(value: unknown, respectBroken = installedAvailabilityChecked): OpenPetsStateV1 {
   const record = isRecord(value) ? value : {};
+  if (record.version !== undefined && record.version !== 1 && record.version !== 5) throw new Error("Unsupported OpenPets state version.");
+  if (record.version === 5 && !isRecord(record.companions)) throw new Error("V5 companion state is missing.");
   const defaultPetRecord = isRecord(record.defaultPet) ? record.defaultPet : {};
   const preferencesRecord = isRecord(record.preferences) ? record.preferences : {};
   const defaultState = createDefaultState();
   const defaultPet = normalizeDefaultPetPositionState(defaultPetRecord);
   const installedPets = normalizeInstalledPets(record);
   const defaultPetId = typeof preferencesRecord.defaultPetId === "string"
-    && installedPets.some((pet) => pet.id === preferencesRecord.defaultPetId && !pet.broken)
+    && installedPets.some((pet) => pet.id === preferencesRecord.defaultPetId)
     ? preferencesRecord.defaultPetId
     : builtInPet.id;
 
-  return {
-    version: 1,
-    preferences: normalizePreferences({
+  const preferences = normalizePreferences({
       ...defaultState.preferences,
       ...preferencesRecord,
       defaultPetId,
-    }),
+    });
+  const companionPets = respectBroken ? installedPets : installedPets.map((pet) => ({ ...pet, broken: false }));
+  const companions = normalizeCompanions(record.version === 5 ? record.companions : undefined, companionPets, {
+    defaultPetId,
+    visible: preferences.openDefaultPetOnLaunch,
+    pinnedPets: preferences.pinnedPets ?? [],
+    positions: preferences.pinnedPetPositions ?? {},
+    defaultPosition: defaultPet.position,
+    personality: preferences.personality,
+  }, randomUUID);
+  const primary = companions.companions.find((item) => item.id === companions.primaryCompanionId)!;
+  const previousPrimary = isRecord(record.companions) ? record.companions.primaryCompanionId : undefined;
+  const pinned = companions.companions.filter((item) => item.id !== primary.id && item.visible);
+  return {
+    version: 5,
+    companions,
+    preferences: {
+      ...preferences,
+      defaultPetId: primary.petId,
+      openDefaultPetOnLaunch: primary.visible,
+      personality: primary.personality,
+      pinnedPets: pinned.map((item) => item.petId),
+      pinnedPetPositions: Object.fromEntries(pinned.filter((item) => item.position !== null).map((item) => [item.petId, item.position!])),
+    },
     pets: {
       installed: installedPets,
     },
-    defaultPet,
+    defaultPet: { ...(primary.position ? { position: primary.position } : {}), ...(defaultPet.perMonitorPositions && (previousPrimary === undefined || previousPrimary === primary.id) ? { perMonitorPositions: defaultPet.perMonitorPositions } : {}) },
     activity: normalizeActivity(record.activity),
   };
 }
@@ -814,24 +1041,32 @@ function normalizeLocalePreference(value: unknown): LocalePreference {
 function normalizeCommandPath(value: unknown, requireSafeNodeCommand = false): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 4096 || /[\r\n\0]/.test(trimmed) || !isAbsolute(trimmed)) return undefined;
+  if (!trimmed || trimmed !== value || trimmed.length > 4096 || /[\r\n\0]/.test(trimmed) || !isAbsolute(trimmed)) return undefined;
   if (process.platform === "win32" && /[&|<>^%!]/.test(trimmed)) return undefined;
+  if (requireSafeNodeCommand && !isValidZedNodeCommand(trimmed)) return undefined;
+  return trimmed;
+}
+
+/** Validate newly configured commands without making persisted paths depend on availability. */
+function validateAvailableCommandPath(value: unknown, requireSafeNodeCommand: boolean): boolean {
+  const trimmed = normalizeCommandPath(value, requireSafeNodeCommand);
+  if (!trimmed) return false;
   let normalized = normalize(trimmed);
   if (requireSafeNodeCommand) {
     try {
       normalized = realpathSync(trimmed);
     } catch {
-      return undefined;
+      return false;
     }
-    if (!isValidZedNodeCommand(normalized)) return undefined;
+    if (!isValidZedNodeCommand(normalized)) return false;
   }
-  if (process.platform === "win32" && /[&|<>^%!]/.test(normalized)) return undefined;
+  if (process.platform === "win32" && /[&|<>^%!]/.test(normalized)) return false;
   try {
-    if (!statSync(normalized).isFile()) return undefined;
+    if (!statSync(normalized).isFile()) return false;
   } catch {
-    return undefined;
+    return false;
   }
-  return requireSafeNodeCommand ? trimmed : normalized;
+  return true;
 }
 
 function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetState[] {
@@ -858,8 +1093,6 @@ function normalizeInstalledPet(value: unknown): InstalledPetState | null {
   }
 
   const source = normalizeSource(value.source);
-  const brokenReason = validateInstalledPetFiles(value.id, source);
-
   return {
     id: value.id,
     displayName: value.displayName,
@@ -868,14 +1101,29 @@ function normalizeInstalledPet(value: unknown): InstalledPetState | null {
     protected: value.id === builtInPet.id ? true : value.protected === true,
     installed: true,
     source,
-    broken: brokenReason ? true : typeof value.broken === "boolean" ? value.broken : undefined,
-    brokenReason: brokenReason ?? (typeof value.brokenReason === "string" ? value.brokenReason : undefined),
+    broken: typeof value.broken === "boolean" ? value.broken : undefined,
+    brokenReason: typeof value.brokenReason === "string" ? value.brokenReason : undefined,
   };
+}
+
+/** Probe artwork only after interrupted installation transactions have recovered. */
+export function refreshInstalledPetAvailability(): OpenPetsStateV1 {
+  const state = getInitializedState();
+  const installed = state.pets.installed.map((pet) => {
+    if (pet.id === builtInPet.id) return pet;
+    const brokenReason = validateInstalledPetFiles(pet.id, pet.source);
+    return { ...pet, broken: brokenReason ? true : undefined, brokenReason };
+  });
+  const nextState = normalizeState({ ...state, pets: { installed } }, true);
+  if (JSON.stringify(nextState) !== JSON.stringify(state)) commitState(nextState);
+  installedAvailabilityChecked = true;
+  return getAppStateSnapshot();
 }
 
 function createDefaultState(): OpenPetsStateV1 {
   return {
-    version: 1,
+    version: 5,
+    companions: { primaryCompanionId: "", companions: [], pluginPresenters: {} },
     preferences: {
       defaultPetId: builtInPet.id,
       openDefaultPetOnLaunch: true,
@@ -903,7 +1151,7 @@ function createDefaultState(): OpenPetsStateV1 {
       petBounciness: defaultPetBounciness,
       petFloorFriction: defaultPetFloorFriction,
       personality: defaultPetAssistantPersonality,
-      voiceAssistantShortcut: DEFAULT_VOICE_ASSISTANT_SHORTCUT,
+      voiceAssistantShortcut: "",
       preferredVoiceInputDeviceId: null,
       preferredVoiceOutputDeviceId: null,
       chatShortcut: "",
@@ -933,8 +1181,18 @@ function createDefaultState(): OpenPetsStateV1 {
 }
 
 function commitState(nextState: OpenPetsStateV1): void {
+  const previous = currentState?.companions;
   writeStateToDisk(nextState);
   currentState = nextState;
+  if (JSON.stringify(previous) !== JSON.stringify(nextState.companions)) {
+    for (const listener of companionListeners) {
+      try {
+        listener(structuredClone(nextState.companions));
+      } catch (error) {
+        console.error("Companion state listener failed.", error);
+      }
+    }
+  }
 }
 
 function writeStateToDisk(state: OpenPetsStateV1): void {
@@ -942,8 +1200,26 @@ function writeStateToDisk(state: OpenPetsStateV1): void {
 
   mkdirSync(dirname(path), { recursive: true });
   const tempPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+  const serialized = serializeState(state);
+  validatePersistedState(serialized);
+  writeFileSync(tempPath, `${JSON.stringify(serialized, null, 2)}\n`, "utf8");
   renameSync(tempPath, path);
+}
+
+function serializeState(state: OpenPetsStateV1): unknown {
+  const {
+    defaultPetId: _defaultPetId,
+    openDefaultPetOnLaunch: _openDefaultPetOnLaunch,
+    personality: _personality,
+    pinnedPets: _pinnedPets,
+    pinnedPetPositions: _pinnedPetPositions,
+    ...preferences
+  } = state.preferences;
+  return JSON.parse(JSON.stringify({
+    ...state,
+    preferences,
+    defaultPet: { perMonitorPositions: state.defaultPet.perMonitorPositions },
+  })) as unknown;
 }
 
 function validateInstalledPetFiles(petId: string, source: InstalledPetState["source"]): string | undefined {
@@ -1101,5 +1377,5 @@ function isProcessAlive(pid: number): boolean {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

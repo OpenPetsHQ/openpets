@@ -5,6 +5,16 @@
 //
 // Placeholder syntax is `{name}` (see `interpolate` in ../catalog.ts).
 export const en = {
+  "pets.companions.eyebrow": "Desktop pets",
+  "pets.companions.title": "Your companions",
+  "pets.companions.description": "Choose your primary pet, show other pets, or give them a name.",
+  "pets.companions.rename": "Rename",
+  "pets.companions.primary": "Primary",
+  "pets.companions.visible": "Visible",
+  "pets.companions.hidden": "Hidden",
+  "pets.companions.show": "Show",
+  "pets.companions.hide": "Hide",
+  "pets.companions.makePrimary": "Make primary",
   // Marketplace browser
   "marketplace.title": "Plugin Marketplace",
   "marketplace.subtitle": "Discover and install community companions, wellness timers, and enhancements.",

@@ -2,6 +2,10 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const api = {
   getPetsState: () => ipcRenderer.invoke("openpets:get-pets-state"),
+  getCompanions: () => ipcRenderer.invoke("openpets:get-companions"),
+  setPrimaryCompanion: (id) => ipcRenderer.invoke("openpets:set-primary-companion", id),
+  updateCompanion: (id, patch) => ipcRenderer.invoke("openpets:update-companion", id, patch),
+  setPluginPresenter: (pluginId, id) => ipcRenderer.invoke("openpets:set-plugin-presenter", pluginId, id),
   getDashboardSnapshot: () => ipcRenderer.invoke("openpets:get-dashboard-snapshot"),
   getTeamsSnapshot: () => ipcRenderer.invoke("openpets:teams-snapshot"),
   submitTeamsEnrollment: (displayName) =>

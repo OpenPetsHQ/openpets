@@ -2,14 +2,14 @@ import { app, dialog, globalShortcut, powerMonitor, protocol, screen, type Displ
 import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 
-import { getAppStateSnapshot, initializeAppState, releaseStartupInstallLock, updatePreferences } from "./app-state.js";
+import { completeOnboarding, getAppStateSnapshot, getCompanionSnapshot, getV5DomainOrigin, getV5DomainRootPath, initializeAppState, isOnboardingCompleted, refreshInstalledPetAvailability, releaseStartupInstallLock, subscribeCompanions, updatePreferences } from "./app-state.js";
 import { createAppIcon } from "./assets.js";
 import { summarizeLegacyCodexV2MigrationSkips } from "./codex-pet-migration.js";
 import { migrateLegacyCodexV2ImportsAtStartup } from "./codex-pets.js";
 import { recoverPetInstallTransactions } from "./pet-install-transaction.js";
 import { getPetsRoot } from "./pet-paths.js";
 import { setLocaleFromPreference } from "./i18n/index.js";
-import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch, showDefaultPet } from "./default-pet-controller.js";
+import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch, syncDefaultCompanion } from "./default-pet-controller.js";
 import { installAppLifecycle } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "./logger.js";
@@ -22,8 +22,8 @@ import { defaultPluginPetApi } from "./plugin-pet-api.js";
 import { initializePluginPlatformSettings } from "./plugin-platform-settings.js";
 import { ElectronPluginJsHost } from "./plugin-js-host.js";
 import { initializePluginService } from "./plugin-service.js";
-import { startPetAssistantHost } from "./pet-assistant-host.js";
-import { openLocalPetAssistantConversationArchive } from "./pet-assistant-archive.js";
+import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-assistant-host.js";
+import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { checkForGitHubReleaseUpdate } from "./update-checker.js";
@@ -55,6 +55,7 @@ import { removePetActivitiesForPet, resetPetActivitiesForPet, startPetActivities
 import { markOutfitRefresh, suspendPetBodies } from "./pet-window.js";
 import { setPetWardrobeChangeHandler } from "./pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
+import { startCompanionRuntime } from "./companion-runtime.js";
 
 let teamService: TeamService | null = null;
 let managerCheckInService: ManagerCheckInService | null = null;
@@ -64,6 +65,8 @@ let pendingPetInstallLink: PetInstallLinkParseResult | null = null;
 /** Pet Studio "Add to OpenPets" downloads are small two-file packs. */
 const petInstallLinkMaxZipBytes = 25 * 1024 * 1024;
 let petDisplayCoordinator: PetDisplayCoordinator<Display> | null = null;
+let stopCompanionRuntime: (() => void) | null = null;
+let stopCompanionAssistantSelection: (() => void) | null = null;
 
 // OpenPets stores plugin secrets via Electron safeStorage, which requires a
 // real encryption backend. On Linux use the keyring so safeStorage can
@@ -161,6 +164,10 @@ if (!gotSingleInstanceLock) {
       return managerCheckInService?.stop() ?? Promise.resolve();
     },
     stopPetDisplayCoordinator: () => {
+      stopCompanionAssistantSelection?.();
+      stopCompanionAssistantSelection = null;
+      stopCompanionRuntime?.();
+      stopCompanionRuntime = null;
       powerMonitor.off("suspend", onPetSystemSuspend);
       powerMonitor.off("resume", onPetSystemResume);
       petDisplayCoordinator?.stop();
@@ -206,6 +213,10 @@ if (!gotSingleInstanceLock) {
     }
 
     initializeAppState();
+    const conversationStore = createV5ConversationStore({
+      rootPath: getV5DomainRootPath(),
+      onDiagnostic: (message, fields) => warn("app", message, fields),
+    });
     startPetActivities();
     setPetWardrobeChangeHandler((petId, reason, retry) => {
       markOutfitRefresh(petId, reason, retry);
@@ -215,6 +226,7 @@ if (!gotSingleInstanceLock) {
       if (removed) removePetActivitiesForPet(petId);
       else resetPetActivitiesForPet(petId, true);
       refreshPetWindowsForPetId(petId, removed ? "pet-remove" : "pet-install");
+      broadcastDashboardRefresh();
     });
     powerMonitor.on("suspend", onPetSystemSuspend);
     powerMonitor.on("resume", onPetSystemResume);
@@ -237,6 +249,7 @@ if (!gotSingleInstanceLock) {
       petsRoot: getPetsRoot(),
       onWarning: ({ message, petId }) => warn("state", message, petId ? { petId } : undefined),
     });
+    refreshInstalledPetAvailability();
     try {
       app.setAsDefaultProtocolClient("openpets");
     } catch (error) {
@@ -310,7 +323,21 @@ if (!gotSingleInstanceLock) {
     initializePluginPlatformSettings(app.getPath("userData"));
     const pluginCapabilities = createElectronPluginHostCapabilities(app.getPath("userData"));
     let devPluginWatcher: ReturnType<typeof startDevPluginWatcher> | undefined;
-    const pluginService = initializePluginService(app.getPath("userData"), defaultPluginPetApi, app.getVersion(), new ElectronPluginJsHost(), writePluginRuntimeLog, process.env.OPENPETS_DISABLE_PLUGIN_CATALOG === "1" || devPluginMode, resolveBundledOfficialPluginRoots(), !devPluginMode, pluginCapabilities, undefined, (sourcePath) => devPluginWatcher?.addPaths([sourcePath]), (sourcePath) => devPluginWatcher?.removePath(sourcePath));
+    const pluginService = initializePluginService(
+      app.getPath("userData"),
+      defaultPluginPetApi,
+      app.getVersion(),
+      new ElectronPluginJsHost(),
+      writePluginRuntimeLog,
+      process.env.OPENPETS_DISABLE_PLUGIN_CATALOG === "1" || devPluginMode,
+      resolveBundledOfficialPluginRoots(),
+      !devPluginMode,
+      pluginCapabilities,
+      undefined,
+      (sourcePath) => devPluginWatcher?.addPaths([sourcePath]),
+      (sourcePath) => devPluginWatcher?.removePath(sourcePath),
+      getV5DomainOrigin() === "fresh",
+    );
     const teamsApiClient = new TeamApiClient({ production: app.isPackaged });
     teamService = initializeTeamService({
       userDataPath: app.getPath("userData"),
@@ -377,12 +404,13 @@ if (!gotSingleInstanceLock) {
     }
     // Wall-clock schedules (daily/cron/at) re-arm deterministically after sleep.
     powerMonitor.on("resume", () => pluginService.runtime.resyncSchedules());
-    if (shouldOpenDefaultPetOnLaunch()) {
-      showDefaultPet();
-    }
-    // Pinned pets are user-owned windows: they come back on every launch, independent of
-    // launcher visibility and of any agent session.
-    syncPinnedPets();
+    stopCompanionRuntime = startCompanionRuntime({
+      getSnapshot: getCompanionSnapshot,
+      subscribe: subscribeCompanions,
+      syncPrimary: syncDefaultCompanion,
+      syncSecondary: syncPinnedPets,
+      isAway: isDefaultPetAwayForLan,
+    });
     startLanController();
     try {
       await remoteControlService.start();
@@ -400,12 +428,17 @@ if (!gotSingleInstanceLock) {
         // profile before each turn.
         compositionProvider: () => ({ personality: getAppStateSnapshot().preferences.personality }),
         providerOperations: pluginCapabilities.providerService,
-        conversationArchive: openLocalPetAssistantConversationArchive({
-          userDataPath: app.getPath("userData"),
-          onDiagnostic: (message, fields) => warn("app", message, fields),
-        }),
+        getConversationId: () => conversationStore.getConversationId(getCompanionSnapshot().primaryCompanionId),
+        getArchive: conversationStore.getArchive,
       });
       startVoiceAssistantHost(pluginCapabilities.providerService, assistant);
+      let assistantCompanionId = getCompanionSnapshot().primaryCompanionId;
+      stopCompanionAssistantSelection = subscribeCompanions((snapshot) => {
+        if (snapshot.primaryCompanionId === assistantCompanionId) return;
+        assistantCompanionId = snapshot.primaryCompanionId;
+        void selectPetAssistantConversation(conversationStore.getConversationId(assistantCompanionId))
+          .catch((error: unknown) => logError("app", "companion conversation switch failed", error));
+      });
       const persistedPaths = service.getLocalSourcePaths();
       for (const path of paths) {
         const result = await service.loadLocalPath(path, { autoApprove: true });
@@ -437,12 +470,19 @@ if (!gotSingleInstanceLock) {
       openControlCenterWindow(devRoute.route);
     } else if (devRoute?.kind === "target") {
       openControlCenterWindowTarget(devRoute.target);
+    } else if (getV5DomainOrigin() === "fresh" && !isOnboardingCompleted()) {
+      openControlCenterWindow("pets");
+      completeOnboarding();
     }
     console.log("OpenPets desktop shell ready.");
   }).catch((error: unknown) => {
     releaseStartupInstallLock();
     logError("app", "startup failed", error);
     console.error("Failed to start OpenPets desktop shell.", error);
+    dialog.showErrorBox(
+      "OpenPets could not start",
+      error instanceof Error ? error.message : "The application could not initialize its data.",
+    );
     app.quit();
   });
 }

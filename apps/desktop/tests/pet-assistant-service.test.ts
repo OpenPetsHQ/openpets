@@ -12,7 +12,7 @@ import type {
 } from "../src/pet-assistant-types.js";
 import { PET_ASSISTANT_HOST_RULES } from "../src/pet-assistant-types.js";
 import { feedbackForAssistantEvent } from "../src/pet-assistant-feedback.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-conversation.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
 import { PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
 import type { PetAssistantArchivedMessage, PetAssistantConversationArchive } from "../src/pet-assistant-archive.js";
 
@@ -33,10 +33,11 @@ function model(responses: readonly PetAssistantTextModelResponse[], requests: Pe
 function testArchive(initial: readonly PetAssistantArchivedMessage[] = [], append?: (messages: readonly { readonly turnId: string; readonly role: "user" | "assistant"; readonly text: string }[]) => void): PetAssistantConversationArchive {
   const messages = [...initial];
   return {
+    conversationId: ARCHIVE_CONVERSATION_ID,
     list: () => messages,
     append: (entries) => {
       append?.(entries);
-      messages.push(...entries.map((entry, index) => ({ ...entry, id: `archive-${messages.length + index}`, conversationId: ARCHIVE_CONVERSATION_ID as "openpets-control-center-current", createdAt: 1 })));
+      messages.push(...entries.map((entry, index) => ({ ...entry, id: `archive-${messages.length + index}`, conversationId: ARCHIVE_CONVERSATION_ID, createdAt: 1 })));
     },
     deleteMessage: (id) => {
       const index = messages.findIndex((message) => message.id === id);
@@ -211,7 +212,7 @@ function testArchive(initial: readonly PetAssistantArchivedMessage[] = [], appen
   const service = new PetAssistantService(model([
     { type: "text", text: "Active answer" },
     { type: "text", text: "Current answer" },
-  ], requests), runtime(async () => ({ ok: true, result: {} })), { conversationArchive: archive });
+  ], requests), runtime(async () => ({ ok: true, result: {} })), { getArchive: (id) => id === archive.conversationId ? archive : undefined });
   await service.startTurn(PET_ASSISTANT_CONVERSATION_ID, "Active question");
   await service.startTurn(PET_ASSISTANT_CONVERSATION_ID, "Current question");
   assert.deepEqual(requests[1]?.messages.slice(1).map((message) => message.role === "tool" ? message.toolCallId : message.content), [
@@ -232,7 +233,7 @@ function testArchive(initial: readonly PetAssistantArchivedMessage[] = [], appen
     { type: "text", text: "Active answer" },
     { type: "text", text: "Next answer" },
   ], requests), runtime(async () => ({ ok: true, result: {} })), {
-    conversationArchive: archive,
+    getArchive: (id) => id === archive.conversationId ? archive : undefined,
     onConversationArchiveError: (error) => archiveErrors.push(error),
   });
   await service.startTurn(PET_ASSISTANT_CONVERSATION_ID, "Active question");
@@ -251,7 +252,7 @@ function testArchive(initial: readonly PetAssistantArchivedMessage[] = [], appen
   const service = new PetAssistantService(model([
     { type: "text", text: "Custom answer" },
     { type: "text", text: "After clear answer" },
-  ], requests), runtime(async () => ({ ok: true, result: {} })), { conversationArchive: archive });
+  ], requests), runtime(async () => ({ ok: true, result: {} })), { getArchive: (id) => id === archive.conversationId ? archive : undefined });
   await service.startTurn("custom-conversation", "Custom question");
   assert.deepEqual(archive.list().map((message) => message.text), ["Default archive history"], "custom conversation turns never persist to the default archive");
   await service.startTurn("custom-conversation", "Before clear");

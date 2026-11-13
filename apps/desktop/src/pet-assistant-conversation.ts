@@ -5,9 +5,8 @@ import type {
 } from "./pet-assistant-types.js";
 import type { PetAssistantService } from "./pet-assistant-service.js";
 import { PetAssistantModalityCoordinator } from "./pet-assistant-modality.js";
-import { PET_ASSISTANT_CONVERSATION_ID, type PetAssistantArchivedMessage } from "./pet-assistant-archive.js";
+import type { PetAssistantArchivedMessage } from "./pet-assistant-archive.js";
 
-export { PET_ASSISTANT_CONVERSATION_ID } from "./pet-assistant-archive.js";
 export const MAX_CONVERSATION_MESSAGE_BYTES = 64 * 1024;
 export const MAX_CONVERSATION_ITEMS = 200;
 
@@ -82,9 +81,9 @@ export type PetAssistantConversationTurnResult = {
   readonly error?: string;
 };
 
-export function createEmptyPetAssistantConversationSnapshot(): PetAssistantConversationSnapshot {
+export function createEmptyPetAssistantConversationSnapshot(conversationId: string): PetAssistantConversationSnapshot {
   return freezeSnapshot({
-    conversationId: PET_ASSISTANT_CONVERSATION_ID,
+    conversationId,
     items: [],
     activity: "idle",
     lastSequence: 0,
@@ -99,9 +98,25 @@ export function validateConversationMessageInput(value: unknown): string {
 }
 
 export class PetAssistantConversationProjection {
-  #snapshot = createEmptyPetAssistantConversationSnapshot();
+  #snapshot: PetAssistantConversationSnapshot;
   #lastVoiceSequence = 0;
   readonly #listeners = new Set<PetAssistantConversationListener>();
+
+  constructor(conversationId: string, history: readonly PetAssistantArchivedMessage[] = []) {
+    if (typeof conversationId !== "string" || conversationId.trim() === "") throw new Error("Conversation id must not be empty.");
+    if (history.some((message) => message.conversationId !== conversationId)) throw new Error("Conversation history identity mismatch.");
+    this.#snapshot = freezeSnapshot({
+      ...createEmptyPetAssistantConversationSnapshot(conversationId),
+      items: retainRecentItems(history.map((message) => ({
+        kind: "message" as const,
+        id: `archive:${message.id}`,
+        turnId: message.turnId,
+        role: message.role,
+        source: "typed" as const,
+        text: safeDisplayText(message.text),
+      }))),
+    });
+  }
 
   getSnapshot(): PetAssistantConversationSnapshot {
     return this.#snapshot;
@@ -113,7 +128,7 @@ export class PetAssistantConversationProjection {
   }
 
   applyAssistantEvent(event: PetAssistantEvent): boolean {
-    if (!isAssistantEventForConversation(event) || event.sequence <= this.#snapshot.lastSequence) return false;
+    if (!isAssistantEventForConversation(event, this.#snapshot.conversationId) || event.sequence <= this.#snapshot.lastSequence) return false;
 
     let items = [...this.#snapshot.items];
     let activity = this.#snapshot.activity;
@@ -148,7 +163,7 @@ export class PetAssistantConversationProjection {
       const result = projectTranscript(items, event.conversationId, event.turnId, event.message, event.sequence);
       items = result.items;
     } else {
-      if (event.result.conversationId !== PET_ASSISTANT_CONVERSATION_ID || event.result.turnId.trim() === "") return false;
+      if (event.result.conversationId !== this.#snapshot.conversationId || event.result.turnId.trim() === "") return false;
       terminal = {
         turnId: event.result.turnId,
         status: event.result.status,
@@ -168,7 +183,7 @@ export class PetAssistantConversationProjection {
     }
 
     this.#snapshot = freezeSnapshot({
-      conversationId: PET_ASSISTANT_CONVERSATION_ID,
+      conversationId: this.#snapshot.conversationId,
       items: retainRecentItems(items),
       activity,
       ...(activeTurnId ? { activeTurnId } : {}),
@@ -188,7 +203,7 @@ export class PetAssistantConversationProjection {
    * are intentionally independent from the canonical assistant sequence.
    */
   applyNormalizedVoiceTranscript(event: PetAssistantNormalizedVoiceTranscriptEvent): boolean {
-    if (!isNormalizedVoiceEvent(event) || event.conversationId !== PET_ASSISTANT_CONVERSATION_ID || event.sequence <= this.#lastVoiceSequence) return false;
+    if (!isNormalizedVoiceEvent(event) || event.conversationId !== this.#snapshot.conversationId || event.sequence <= this.#lastVoiceSequence) return false;
     this.#lastVoiceSequence = event.sequence;
     const role = event.speaker;
     const matchingIndex = findVoiceTranscriptIndex(this.#snapshot.items, event.turnId, role);
@@ -226,11 +241,22 @@ export class PetAssistantConversationController {
   readonly #projection: PetAssistantConversationProjection;
   readonly #unsubscribeService: () => void;
   readonly #modality: PetAssistantModalityCoordinator;
+  readonly #conversationId: string;
   #activeTypedTurn: AbortController | null = null;
 
-  constructor(service: PetAssistantService, projection = new PetAssistantConversationProjection(), modality = new PetAssistantModalityCoordinator()) {
+  constructor(service: PetAssistantService, conversationId: string, modality = new PetAssistantModalityCoordinator(), projection?: PetAssistantConversationProjection) {
     this.#service = service;
-    this.#projection = projection;
+    this.#conversationId = conversationId;
+    let history: readonly PetAssistantArchivedMessage[] = [];
+    if (!projection) {
+      try {
+        history = service.getConversationHistory(conversationId);
+      } catch {
+        // History is optional; an unavailable archive must not block chat.
+      }
+    }
+    this.#projection = projection ?? new PetAssistantConversationProjection(conversationId, history);
+    if (this.#projection.getSnapshot().conversationId !== conversationId) throw new Error("Conversation projection identity mismatch.");
     this.#modality = modality;
     this.#unsubscribeService = service.subscribe((event) => { this.#projection.applyAssistantEvent(event); });
   }
@@ -246,7 +272,7 @@ export class PetAssistantConversationController {
     const controller = new AbortController();
     this.#activeTypedTurn = controller;
     try {
-      return sanitizeTurnResult(await this.#service.startTurn(PET_ASSISTANT_CONVERSATION_ID, message, controller.signal));
+      return sanitizeTurnResult(await this.#service.startTurn(this.#conversationId, message, controller.signal));
     } finally {
       lease.release();
       if (this.#activeTypedTurn === controller) this.#activeTypedTurn = null;
@@ -260,15 +286,15 @@ export class PetAssistantConversationController {
   }
 
   getConversationHistory(): readonly PetAssistantArchivedMessage[] {
-    return this.#service.getConversationHistory();
+    return this.#service.getConversationHistory(this.#conversationId);
   }
 
   deleteConversationHistoryMessage(id: string): boolean {
-    return this.#service.deleteConversationHistoryMessage(id);
+    return this.#service.deleteConversationHistoryMessage(this.#conversationId, id);
   }
 
   clearConversationHistory(): void {
-    this.#service.clearConversationHistory();
+    this.#service.clearConversationHistory(this.#conversationId);
   }
 
   applyNormalizedVoiceTranscript(event: PetAssistantNormalizedVoiceTranscriptEvent): boolean {
@@ -290,7 +316,7 @@ function projectTranscript(
   message: PetAssistantMessage,
   sequence: number,
 ): { readonly items: ConversationItem[] } {
-  if (conversationId !== PET_ASSISTANT_CONVERSATION_ID || turnId.trim() === "") return { items: [...currentItems] };
+  if (conversationId.trim() === "" || turnId.trim() === "") return { items: [...currentItems] };
   const items = [...currentItems];
   if (message.role === "user" || message.role === "assistant") {
     if (typeof message.content === "string" && message.content.trim() !== "") {
@@ -333,11 +359,11 @@ function findVoiceTranscriptIndex(items: readonly ConversationItem[], turnId: st
   return items.findIndex((item) => item.kind === "message" && item.turnId === turnId && item.role === role);
 }
 
-function isAssistantEventForConversation(event: PetAssistantEvent): boolean {
+function isAssistantEventForConversation(event: PetAssistantEvent, conversationId: string): boolean {
   if (!event || typeof event !== "object" || !Number.isSafeInteger(event.sequence) || event.sequence < 1) return false;
-  if (event.type === "transcript" || event.type === "activity") return event.conversationId === PET_ASSISTANT_CONVERSATION_ID;
-  if (event.type === "lifecycle") return event.conversationId === undefined || event.conversationId === PET_ASSISTANT_CONVERSATION_ID;
-  return event.type === "terminal" && event.result.conversationId === PET_ASSISTANT_CONVERSATION_ID;
+  if (event.type === "transcript" || event.type === "activity") return event.conversationId === conversationId;
+  if (event.type === "lifecycle") return event.conversationId === undefined || event.conversationId === conversationId;
+  return event.type === "terminal" && event.result.conversationId === conversationId;
 }
 
 function isNormalizedVoiceEvent(event: PetAssistantNormalizedVoiceTranscriptEvent): boolean {
@@ -384,7 +410,7 @@ function retainRecentItems(items: readonly ConversationItem[]): ConversationItem
 
 function sanitizeTurnResult(result: PetAssistantTurnResult): PetAssistantConversationTurnResult {
   return {
-    conversationId: PET_ASSISTANT_CONVERSATION_ID,
+    conversationId: result.conversationId,
     turnId: result.turnId,
     status: result.status,
     ...(result.status === "failed" ? { error: "Pet Assistant turn failed." } : {}),

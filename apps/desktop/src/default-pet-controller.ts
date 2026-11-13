@@ -21,6 +21,7 @@ import { setWindowPosition } from "./window-position.js";
 import { openExternalUrl } from "./external-url-opener.js";
 import { effectivePetBodyContext, petBodyContext } from "./pet-body-state.js";
 import type { MotionContextReaction } from "@open-pets/pet-format/motion";
+import type { CompanionRecord } from "./companion-state.js";
 
 let defaultPetWindow: BrowserWindow | null = null;
 let paused = false;
@@ -130,6 +131,30 @@ export function hideDefaultPetTemporarily(): void {
 
 export function hideDefaultPetForLan(): void {
   hideDefaultPetWindow();
+}
+
+/** Apply canonical companion changes without persisting visibility or the outgoing position. */
+export function syncDefaultCompanion(primary: CompanionRecord, previous: CompanionRecord | null, away: boolean): void {
+  const changedPrimary = previous?.id !== primary.id;
+  const changedPosition = changedPrimary
+    || previous?.position?.x !== primary.position?.x
+    || previous?.position?.y !== primary.position?.y;
+  if (defaultPetWindow && !defaultPetWindow.isDestroyed() && changedPosition) {
+    const position = getSafeDefaultPetPosition(primary.position ?? undefined);
+    setWindowPosition(defaultPetWindow, position.x, position.y, false);
+  }
+  if (!primary.visible || away) {
+    if (defaultPetWindow && !defaultPetWindow.isDestroyed()) {
+      hidePetWindow(defaultPetWindow);
+      unregisterRoamingPet("default");
+      collapseDefaultPetChat();
+    }
+  } else if (!isDefaultPetVisible()) {
+    showDefaultPetWindow("user");
+  }
+  if (changedPrimary || previous?.displayName !== primary.displayName || JSON.stringify(previous?.personality) !== JSON.stringify(primary.personality)) {
+    refreshDefaultPetContent();
+  }
 }
 
 function hideDefaultPetWindow(): boolean {

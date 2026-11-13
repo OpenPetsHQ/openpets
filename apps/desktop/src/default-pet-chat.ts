@@ -1,8 +1,8 @@
 import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from "electron";
 
 import { debug, error as logError, warn } from "./logger.js";
-import { getPetAssistantConversationController, onPetAssistantConversationControllerReady } from "./pet-assistant-host.js";
-import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput } from "./pet-assistant-conversation.js";
+import { getPetAssistantConversationController, getPetAssistantConversationId, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange } from "./pet-assistant-host.js";
+import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput, type PetAssistantConversationSnapshot } from "./pet-assistant-conversation.js";
 import {
   endVoiceAssistant,
   getVoiceAssistantSnapshot,
@@ -46,6 +46,7 @@ let handlersInstalled = false;
 let conversationUnsubscribe: (() => void) | null = null;
 let voiceUnsubscribe: (() => void) | null = null;
 let petPanelEventSequence = 0;
+let conversationPresentationSequence = 0;
 let petCheckInSubmission: Promise<ManagerCheckInPetSnapshot> | null = null;
 
 /** Returns true only when the assistant Chat history surface is expanded. */
@@ -345,7 +346,7 @@ export function installDefaultPetChatIpcHandlers(): void {
   });
 
   handleChat("openpets:default-pet-chat-get-snapshot", () => {
-    return getPetAssistantConversationController()?.getSnapshot() ?? createEmptyPetAssistantConversationSnapshot();
+    return presentConversationSnapshot(getPetAssistantConversationController()?.getSnapshot() ?? createEmptyPetAssistantConversationSnapshot(getPetAssistantConversationId() ?? ""));
   });
 
   handleChat("openpets:default-pet-chat-is-expanded", () => {
@@ -391,6 +392,7 @@ export function installDefaultPetChatIpcHandlers(): void {
   handleChat("openpets:default-pet-panel-get-state", () => getDefaultPetPanelState());
 
   handleChat("openpets:default-pet-chat-send-message", async (_event, text: unknown) => {
+    if (isPetAssistantConversationSwitching()) throw new Error("Companion selection is in progress.");
     const controller = getPetAssistantConversationController();
     if (!controller) {
       throw new Error("Pet Assistant is still starting.");
@@ -478,24 +480,26 @@ function attachHostSubscriptions(window: BrowserWindow): void {
   });
 
   // 2. Conversation events
+  let unsubscribeProjection: (() => void) | null = null;
   const attachConversation = (controller: NonNullable<ReturnType<typeof getPetAssistantConversationController>>): void => {
     if (webContents.isDestroyed()) return;
-    const unsub = controller.subscribe((event) => {
+    unsubscribeProjection?.();
+    unsubscribeProjection = controller.subscribe((event) => {
       if (webContents.isDestroyed()) {
         teardownHostSubscriptions();
         return;
       }
+      if (event.snapshot.conversationId !== getPetAssistantConversationId()) return;
       try {
-        webContents.send("openpets:default-pet-chat-event", event);
+        const snapshot = presentConversationSnapshot(event.snapshot);
+        webContents.send("openpets:default-pet-chat-event", { ...event, sequence: snapshot.lastSequence, snapshot });
       } catch (error) {
         logError("pet.chat", "conversation event send failed", error instanceof Error ? error : { error });
       }
     });
-    conversationUnsubscribe = unsub;
-
     // Send initial snapshot on attach
     try {
-      const snapshot = controller.getSnapshot();
+      const snapshot = presentConversationSnapshot(controller.getSnapshot());
       webContents.send("openpets:default-pet-chat-event", {
         type: "snapshot",
         sequence: snapshot.lastSequence,
@@ -504,15 +508,15 @@ function attachHostSubscriptions(window: BrowserWindow): void {
     } catch {}
   };
 
-  const controller = getPetAssistantConversationController();
-  if (controller) {
-    attachConversation(controller);
-  } else {
-    const readyDisposer = onPetAssistantConversationControllerReady((readyController) => {
-      attachConversation(readyController);
-    });
-    conversationUnsubscribe = readyDisposer;
-  }
+  const unsubscribeSelection = onPetAssistantConversationControllerChange(attachConversation);
+  conversationUnsubscribe = () => {
+    unsubscribeProjection?.();
+    unsubscribeSelection();
+  };
+}
+
+function presentConversationSnapshot(snapshot: PetAssistantConversationSnapshot): PetAssistantConversationSnapshot {
+  return { ...snapshot, lastSequence: ++conversationPresentationSequence };
 }
 
 function teardownHostSubscriptions(): void {

@@ -46,7 +46,7 @@ function withUserData(seedState: unknown | undefined, run: (userDataPath: string
 }
 
 function persistedLastSeen(userDataPath: string): unknown {
-  const persisted = JSON.parse(readFileSync(join(userDataPath, "openpets-state.json"), "utf8")) as { preferences?: { lastSeenWhatsNewVersion?: unknown } };
+  const persisted = JSON.parse(readFileSync(join(userDataPath, "domain-v5", "openpets-state.json"), "utf8")) as { preferences?: { lastSeenWhatsNewVersion?: unknown } };
   return persisted.preferences?.lastSeenWhatsNewVersion;
 }
 
@@ -57,7 +57,11 @@ withUserData(undefined, (userDataPath) => {
 });
 
 // Upgrade from an older version: the field stays absent so the changelog is pending.
-withUserData({ version: 1, preferences: { defaultPetId: "builtin", onboardingCompleted: false } }, (userDataPath) => {
+withUserData({
+  version: 1,
+  preferences: { defaultPetId: "builtin", onboardingCompleted: false },
+  pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+}, (userDataPath) => {
   assert.equal(getLastSeenWhatsNewVersion(), undefined);
   assert.equal(persistedLastSeen(userDataPath), undefined);
 
@@ -66,9 +70,11 @@ withUserData({ version: 1, preferences: { defaultPetId: "builtin", onboardingCom
   assert.equal(persistedLastSeen(userDataPath), "4.1.0");
 });
 
-// A malformed stored value is dropped rather than trusted.
-withUserData({ version: 1, preferences: { lastSeenWhatsNewVersion: "soon" } }, () => {
-  assert.equal(getLastSeenWhatsNewVersion(), undefined);
-});
+// Import rejects malformed stored data rather than committing a silently repaired profile.
+assert.throws(() => withUserData({
+  version: 1,
+  preferences: { defaultPetId: "builtin", lastSeenWhatsNewVersion: "soon" },
+  pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+}, () => {}), /Invalid/);
 
 console.error("What's new app-state validation passed.");

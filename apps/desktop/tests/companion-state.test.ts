@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+import { normalizeCompanions, patchCompanion } from "../src/companion-state.js";
+import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+
+const pets = [
+  { id: "builtin", displayName: "Cat" },
+  { id: "dog", displayName: "Dog" },
+];
+const legacy = {
+  defaultPetId: "dog",
+  visible: true,
+  pinnedPets: ["builtin"],
+  positions: { builtin: { x: 10, y: 20 } },
+  defaultPosition: { x: 30, y: 40 },
+  personality: { ...defaultPetAssistantPersonality, petName: "Buddy" },
+};
+let counter = 0;
+const ids = () => `identity-${++counter}`;
+const migrated = normalizeCompanions(undefined, pets, legacy, ids);
+assert.equal(migrated.companions.length, 2);
+assert.equal(migrated.companions[1]?.personality.petName, "Buddy");
+assert.equal(migrated.companions[0]?.personality.petName, defaultPetAssistantPersonality.petName);
+assert.deepEqual(migrated.companions.map((item) => item.position), [{ x: 10, y: 20 }, { x: 30, y: 40 }]);
+assert.notEqual(migrated.companions[1]?.id, "dog");
+const repeated = normalizeCompanions(migrated, pets, legacy, ids);
+assert.deepEqual(repeated, migrated);
+const hidden = patchCompanion(repeated, repeated.primaryCompanionId, { visible: false });
+assert.equal(hidden.companions.length, 2);
+assert.equal(hidden.companions[1]?.visible, false);
+const removed = normalizeCompanions(hidden, pets.slice(0, 1), legacy, ids);
+assert.equal(removed.primaryCompanionId, removed.companions[0]?.id);
+const withAssignment = { ...migrated, pluginPresenters: { "example.plugin": migrated.companions[1]!.id } };
+const removedAssignment = normalizeCompanions(withAssignment, pets.slice(0, 1), legacy, ids);
+assert.deepEqual(removedAssignment.pluginPresenters, {});
+const brokenPrimary = normalizeCompanions(migrated, [pets[0]!, { ...pets[1]!, broken: true }], legacy, ids);
+assert.equal(brokenPrimary.primaryCompanionId, migrated.companions[0]?.id);
+assert.equal(brokenPrimary.companions[1]?.id, migrated.companions[1]?.id);
+assert.throws(() => normalizeCompanions({ ...migrated, companions: [migrated.companions[0], migrated.companions[0]] }, pets, legacy, ids));
+assert.throws(() => patchCompanion(migrated, migrated.primaryCompanionId, { position: { x: Number.NaN, y: 1 } }));
+
+const globals = globalThis as typeof globalThis & { __companionTestData?: string };
+const electronMock = `data:text/javascript,${encodeURIComponent(`
+  export const app = { getVersion: () => "4.1.0", getPath: () => globalThis.__companionTestData, isReady: () => true };
+  export const net = {};
+  export const powerMonitor = { on: () => {}, getSystemIdleTime: () => 0 };
+  export const screen = { on: () => {}, getAllDisplays: () => [] };
+  export const shell = { openPath: async () => "" };
+  export default { app, net, powerMonitor, screen, shell };
+`)}`;
+register(`data:text/javascript,${encodeURIComponent(`
+  export async function resolve(specifier, context, nextResolve) {
+    if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
+    return nextResolve(specifier, context);
+  }
+`)}`, import.meta.url);
+
+const state = await import("../src/app-state.js");
+const directory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companions-"));
+globals.__companionTestData = directory;
+const path = join(directory, "openpets-state.json");
+const source = JSON.stringify({
+  version: 1,
+  preferences: { defaultPetId: "builtin", openDefaultPetOnLaunch: false, personality: legacy.personality },
+  pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+  defaultPet: { position: { x: 3, y: 4 } },
+});
+writeFileSync(path, source);
+try {
+  state.initializeAppState();
+  assert.equal(state.getV5DomainOrigin(), "imported");
+  const v5Path = join(state.getV5DomainRootPath(), "openpets-state.json");
+  assert.equal(readFileSync(path, "utf8"), source);
+  const first = state.getCompanionSnapshot();
+  const primary = first.companions[0]!;
+  assert.equal(primary.visible, false);
+  assert.equal(primary.personality.petName, "Buddy");
+  assert.deepEqual(primary.position, { x: 3, y: 4 });
+  let notifications = 0;
+  const unsubscribe = state.subscribeCompanions(() => { notifications += 1; });
+  state.updateCompanion(primary.id, { displayName: "Friend", visible: true });
+  assert.equal(state.getAppStateSnapshot().preferences.openDefaultPetOnLaunch, true);
+  state.updatePreferences({ personality: { tone: "Calm" } });
+  assert.equal(state.getCompanionSnapshot().companions[0]?.personality.tone, "Calm");
+  state.setPluginPresenter("example.plugin", primary.id);
+  assert.equal(state.getCompanionSnapshot().pluginPresenters["example.plugin"], primary.id);
+  state.setPluginPresenter("example.plugin", null);
+  unsubscribe();
+  assert.equal(notifications, 4);
+  const persisted = JSON.parse(readFileSync(v5Path, "utf8")) as { version: number; preferences: Record<string, unknown>; companions: unknown; defaultPet: Record<string, unknown> };
+  assert.equal(persisted.version, 5);
+  assert.equal("personality" in persisted.preferences, false);
+  assert.equal("defaultPetId" in persisted.preferences, false);
+  assert.equal("pinnedPets" in persisted.preferences, false);
+  assert.equal("position" in persisted.defaultPet, false);
+  assert.ok(persisted.companions);
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
+  assert.equal(state.getCompanionSnapshot().primaryCompanionId, primary.id);
+  assert.equal(state.getCompanionSnapshot().companions[0]?.displayName, "Friend");
+  assert.equal(readFileSync(path, "utf8"), source);
+  state.releaseStartupInstallLock();
+  const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as { companions: { companions: Array<{ visible: unknown }> } };
+  damaged.companions.companions[0]!.visible = "yes";
+  writeFileSync(v5Path, JSON.stringify(damaged));
+  assert.throws(() => state.initializeAppState(), /Invalid V5 companion record/);
+  assert.equal(readFileSync(path, "utf8"), source);
+  writeFileSync(v5Path, "{broken");
+  assert.throws(() => state.initializeAppState(), /Invalid JSON/);
+  assert.equal(readFileSync(v5Path, "utf8"), "{broken");
+  assert.equal(readFileSync(path, "utf8"), source);
+} finally {
+  state.releaseStartupInstallLock();
+  rmSync(directory, { recursive: true, force: true });
+}
+
+const freshDirectory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companions-fresh-"));
+globals.__companionTestData = freshDirectory;
+try {
+  state.initializeAppState();
+  assert.equal(state.getV5DomainOrigin(), "fresh");
+  assert.equal(state.getCompanionSnapshot().companions.length, 1);
+} finally {
+  state.releaseStartupInstallLock();
+  rmSync(freshDirectory, { recursive: true, force: true });
+}
+
+const invalidDirectory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companions-invalid-"));
+globals.__companionTestData = invalidDirectory;
+const invalidSource = JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin" }, pets: { installed: [null] } });
+const invalidPath = join(invalidDirectory, "openpets-state.json");
+writeFileSync(invalidPath, invalidSource);
+try {
+  assert.throws(() => state.initializeAppState(), /Invalid installed pet record/);
+  assert.equal(readFileSync(invalidPath, "utf8"), invalidSource);
+} finally {
+  state.releaseStartupInstallLock();
+  rmSync(invalidDirectory, { recursive: true, force: true });
+}

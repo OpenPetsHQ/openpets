@@ -7,7 +7,10 @@ import { PluginService } from "../src/plugin-service.js";
 import { PluginStateStore } from "../src/plugin-state.js";
 import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "../src/plugin-sdk-assistant.js";
 import type { PluginRuntime } from "../src/plugin-runtime.js";
-import { getPetAssistantConversationController, getPetAssistantService, onPetAssistantConversationControllerReady, startPetAssistantHost, stopPetAssistantHost } from "../src/pet-assistant-host.js";
+import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange, selectPetAssistantConversation, startPetAssistantHost, stopPetAssistantHost } from "../src/pet-assistant-host.js";
+import { PrimaryCompanionSelection } from "../src/primary-companion-selection.js";
+import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import type { CompanionSnapshot } from "../src/companion-state.js";
 import { petAssistantToolName } from "../src/pet-assistant-tools.js";
 import { initializePluginPlatformSettings, createProviderProfile, selectProviderProfile } from "../src/plugin-platform-settings.js";
 import type { PluginSecretsStore } from "../src/plugin-secrets.js";
@@ -51,9 +54,15 @@ try {
   await pluginService.start();
   const secrets = { get: async () => "host-test-key" } as unknown as PluginSecretsStore;
   let readyController: unknown;
-  const removeReadyListener = onPetAssistantConversationControllerReady((controller) => { readyController = controller; });
-  startPetAssistantHost(pluginService, secrets, { compositionProvider: () => ({}) });
+  const removeReadyListener = onPetAssistantConversationControllerChange((controller) => { readyController = controller; });
+  let desiredId = "host-conversation";
+  startPetAssistantHost(pluginService, secrets, { compositionProvider: () => ({}), getConversationId: () => desiredId });
   assert.equal(readyController, getPetAssistantConversationController());
+  await selectPetAssistantConversation("second-companion");
+  desiredId = "second-companion";
+  assert.equal((readyController as NonNullable<ReturnType<typeof getPetAssistantConversationController>>).getSnapshot().conversationId, "second-companion");
+  await selectPetAssistantConversation("host-conversation");
+  desiredId = "host-conversation";
   removeReadyListener();
   const assistant = getPetAssistantService();
   assert.ok(assistant);
@@ -61,6 +70,111 @@ try {
   assert.equal(result.status, "completed");
   assert.equal(receivedHandle, pluginHandle);
   assert.deepEqual(receivedInput, { minutes: 25 });
+  let resolveFetch!: (response: Response) => void;
+  globalThis.fetch = () => new Promise((resolve) => { resolveFetch = resolve; });
+  const oldController = getPetAssistantConversationController()!;
+  const pending = oldController.sendTypedMessage("private old turn");
+  while (!resolveFetch) await Promise.resolve();
+  let voiceEnded = false;
+  const removeSwitchListener = beforePetAssistantConversationSwitch(async () => { voiceEnded = true; });
+  await selectPetAssistantConversation("second-companion");
+  desiredId = "second-companion";
+  assert.equal(voiceEnded, true);
+  assert.equal((await pending).status, "cancelled");
+  resolveFetch(new Response(JSON.stringify({ choices: [{ message: { content: "late old response" } }] }), { status: 200 }));
+  await Promise.resolve();
+  assert.equal(JSON.stringify(getPetAssistantConversationController()!.getSnapshot()).includes("private old turn"), false);
+  assert.equal(JSON.stringify(getPetAssistantConversationController()!.getSnapshot()).includes("late old response"), false);
+  removeSwitchListener();
+
+  let finishVoiceDrain!: () => void;
+  const removeDrainListener = beforePetAssistantConversationSwitch(() => new Promise<void>((resolve) => { finishVoiceDrain = resolve; }));
+  desiredId = "host-conversation";
+  assert.equal(getPetAssistantConversationController(), null, "a fallback never exposes the previous companion controller");
+  const fallback = selectPetAssistantConversation(desiredId);
+  await Promise.resolve();
+  assert.equal(getPetAssistantConversationController()?.getSnapshot().conversationId, desiredId);
+  finishVoiceDrain();
+  await fallback;
+  removeDrainListener();
+
+  // Overlapping endpoints must include commit and recovery in the same queue.
+  const ids = ["host-conversation", "second-companion", "third-companion"];
+  const snapshot = (): CompanionSnapshot => ({
+    primaryCompanionId: desiredId,
+    companions: ids.map((id) => ({
+      id, petId: `${id}-pet`, displayName: id, visible: true,
+      roamingEnabled: false, position: null, personality: defaultPetAssistantPersonality,
+    })),
+    pluginPresenters: {},
+  });
+  let enterDrain!: () => void;
+  let releaseDrain!: () => void;
+  const drainEntered = new Promise<void>((resolve) => { enterDrain = resolve; });
+  const blockedDrain = new Promise<void>((resolve) => { releaseDrain = resolve; });
+  let firstDrain = true;
+  const removeBarrier = beforePetAssistantConversationSwitch(async () => {
+    if (firstDrain) {
+      firstDrain = false;
+      enterDrain();
+      await blockedDrain;
+    }
+  });
+  const selection = new PrimaryCompanionSelection({
+    getSnapshot: snapshot,
+    getCompanionIdForPet: (petId) => {
+      const companion = snapshot().companions.find((item) => item.petId === petId);
+      if (!companion) throw new Error("pet removed");
+      return companion.id;
+    },
+    prepare: selectPetAssistantConversation,
+    setPrimary: (id) => {
+      desiredId = id;
+      // The real state subscriber can enqueue a redundant selection during commit.
+      void selectPetAssistantConversation(id);
+      return snapshot();
+    },
+    setDefaultPet: async () => { throw new Error("persistence failed"); },
+    hold: holdPetAssistantConversationSwitch,
+  });
+  const firstRequest = selection.setPrimary("second-companion");
+  await drainEntered;
+  const failedRequest = selection.setDefaultPet("third-companion-pet");
+  const failure = assert.rejects(failedRequest, /persistence failed/);
+  assert.equal(isPetAssistantConversationSwitching(), true);
+  releaseDrain();
+  await firstRequest;
+  await failure;
+  assert.equal(desiredId, "second-companion");
+  assert.equal(getPetAssistantConversationController()?.getSnapshot().conversationId, "second-companion");
+  assert.equal(isPetAssistantConversationSwitching(), false);
+  await selection.setPrimary("host-conversation");
+  assert.equal(getPetAssistantConversationController()?.getSnapshot().conversationId, "host-conversation");
+  removeBarrier();
+
+  let releaseSecondDrain!: () => void;
+  let enterSecondDrain!: () => void;
+  const secondEntered = new Promise<void>((resolve) => { enterSecondDrain = resolve; });
+  const secondGate = new Promise<void>((resolve) => { releaseSecondDrain = resolve; });
+  let blockSecondDrain = true;
+  const removeSecondBarrier = beforePetAssistantConversationSwitch(async () => {
+    if (blockSecondDrain) {
+      blockSecondDrain = false;
+      enterSecondDrain();
+      await secondGate;
+    }
+  });
+  const pendingPrimary = selection.setPrimary("second-companion");
+  await secondEntered;
+  const removedTarget = selection.setDefaultPet("third-companion-pet");
+  const removedFailure = assert.rejects(removedTarget, /pet removed/);
+  ids.splice(ids.indexOf("third-companion"), 1);
+  releaseSecondDrain();
+  await pendingPrimary;
+  await removedFailure;
+  assert.equal(getPetAssistantConversationController()?.getSnapshot().conversationId, "second-companion");
+  assert.equal(isPetAssistantConversationSwitching(), false);
+  removeSecondBarrier();
 } finally {
   await stopPetAssistantHost();
   globalThis.fetch = previousFetch;

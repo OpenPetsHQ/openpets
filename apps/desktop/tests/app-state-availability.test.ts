@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+const globals = globalThis as typeof globalThis & { __availabilityUserData?: string };
+const electronMock = `data:text/javascript,${encodeURIComponent(`
+  export const app = { getVersion: () => "4.1.0", getPath: () => globalThis.__availabilityUserData, isReady: () => true };
+  export const net = {};
+  export const powerMonitor = { on: () => {}, getSystemIdleTime: () => 0 };
+  export const screen = { on: () => {}, getAllDisplays: () => [] };
+  export const shell = { openPath: async () => "" };
+  export default { app, net, powerMonitor, screen, shell };
+`)}`;
+const pathsMock = `data:text/javascript,${encodeURIComponent(`
+  import { join } from "node:path";
+  export function assertSafePetId(id) {
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) || id === "builtin") throw new Error("Invalid installed pet id");
+  }
+  export const getInstalledPetDir = id => join(globalThis.__availabilityUserData, "pets", id);
+  export const getTeamPetDir = id => join(globalThis.__availabilityUserData, "team-pets", id);
+  export const getPetDir = getInstalledPetDir;
+  export const getPetsRoot = () => join(globalThis.__availabilityUserData, "pets");
+  export function assertInsideRoot() {}
+`)}`;
+register(`data:text/javascript,${encodeURIComponent(`
+  export async function resolve(specifier, context, nextResolve) {
+    if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
+    if (specifier === "./pet-paths.js") return { url: ${JSON.stringify(pathsMock)}, shortCircuit: true };
+    return nextResolve(specifier, context);
+  }
+`)}`, import.meta.url);
+
+const state = await import("../src/app-state.js");
+const { recoverPetInstallTransactions } = await import("../src/pet-install-transaction.js");
+const builtin = { id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true };
+
+async function withProfile(run: (directory: string, sourcePath: string) => void | Promise<void>): Promise<void> {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "openpets-availability-")));
+  globals.__availabilityUserData = directory;
+  const sourcePath = join(directory, "openpets-state.json");
+  try {
+    await run(directory, sourcePath);
+  } finally {
+    state.releaseStartupInstallLock();
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+// A previously configured command can be unavailable at import and remain configured.
+await withProfile((directory, sourcePath) => {
+  const missing = join(directory, "removed-node");
+  const source = JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin", nodeCommandPath: missing }, pets: { installed: [builtin] } });
+  writeFileSync(sourcePath, source);
+  state.initializeAppState();
+  assert.equal(state.getAppStateSnapshot().preferences.nodeCommandPath, missing);
+  assert.equal(readFileSync(sourcePath, "utf8"), source);
+  assert.throws(() => state.updatePreferences({ nodeCommandPath: join(directory, "other-missing") }), /unavailable/);
+});
+
+// A command disappearing after import must not invalidate the committed domain.
+await withProfile((directory, sourcePath) => {
+  const executable = join(directory, "node");
+  writeFileSync(executable, "node");
+  writeFileSync(sourcePath, JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin", nodeCommandPath: executable }, pets: { installed: [builtin] } }));
+  state.initializeAppState();
+  state.releaseStartupInstallLock();
+  rmSync(executable);
+  state.initializeAppState();
+  assert.equal(state.getAppStateSnapshot().preferences.nodeCommandPath, executable);
+  state.updatePreferences({ onboardingCompleted: true });
+  assert.equal(state.getAppStateSnapshot().preferences.nodeCommandPath, executable);
+});
+
+// A staged replacement can leave the installed folder absent until journal recovery.
+await withProfile(async (directory, sourcePath) => {
+  const dog = { id: "dog", displayName: "Dog", builtIn: false, protected: false, installed: true, broken: true, brokenReason: "previous diagnosis" };
+  const source = JSON.stringify({ version: 1, preferences: { defaultPetId: "dog" }, pets: { installed: [builtin, dog] } });
+  writeFileSync(sourcePath, source);
+  const petsRoot = join(directory, "pets");
+  const candidate = ".openpets-pet-candidate-dog-abcdef";
+  const backup = ".openpets-pet-backup-dog-0123456789abcdef0123456789abcdef";
+  const transaction = join(petsRoot, ".openpets-pet-transactions", "tx-dog-44444444444444444444444444444444");
+  mkdirSync(join(petsRoot, backup), { recursive: true, mode: 0o700 });
+  mkdirSync(join(petsRoot, candidate), { mode: 0o700 });
+  mkdirSync(transaction, { recursive: true, mode: 0o700 });
+  writeFileSync(join(petsRoot, backup, "pet.json"), JSON.stringify({ spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(petsRoot, backup, "spritesheet.webp"), "sprite", { mode: 0o600 });
+  writeFileSync(join(transaction, "journal.json"), JSON.stringify({
+    version: 1, phase: "backup-created", petId: "dog", finalBasename: "dog",
+    candidateBasename: candidate, backupBasename: backup, hadFinal: true,
+  }), { mode: 0o600 });
+  state.initializeAppState();
+  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "dog");
+  assert.equal(state.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "dog")?.brokenReason, "previous diagnosis");
+  state.updatePreferences({ onboardingCompleted: true });
+  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "dog");
+  const petDir = join(petsRoot, "dog");
+  const warnings: string[] = [];
+  await recoverPetInstallTransactions({ petsRoot, onWarning: ({ message }) => warnings.push(message) });
+  assert.deepEqual(warnings, []);
+  state.refreshInstalledPetAvailability();
+  assert.equal(state.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "dog")?.broken, undefined);
+  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "dog");
+  assert.equal(readFileSync(sourcePath, "utf8"), source);
+  rmSync(petDir, { recursive: true });
+  state.refreshInstalledPetAvailability();
+  assert.equal(state.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "dog")?.broken, true);
+  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "builtin");
+});
+
+await withProfile((_directory, sourcePath) => {
+  const source = JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin", nodeCommandPath: "relative\nunsafe" }, pets: { installed: [builtin] } });
+  writeFileSync(sourcePath, source);
+  assert.throws(() => state.initializeAppState(), /Invalid preferences.nodeCommandPath/);
+  assert.equal(readFileSync(sourcePath, "utf8"), source);
+});

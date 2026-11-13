@@ -26,7 +26,7 @@ import {
 } from "./settings/providers/index.js";
 import { VoiceDevicesSection, type VoiceDevicesSnapshot } from "./settings/general/index.js";
 import { ConversationArchiveSection, type PetAssistantArchivedMessage } from "./settings/history/index.js";
-import { buildReactionPreviewModel, getCatalogPetSpriteLayout, type PetSpriteLayout } from "./pet-preview-state.js";
+import { getCatalogPetSpriteLayout, type PetSpriteLayout } from "./pet-preview-state.js";
 import { acceleratorDisplayParts, acceleratorFromKeyboardEvent, isModifierOnlyKeyEvent, resolveShortcutSaveOutcome } from "./settings-shortcut-state.js";
 import {
   createCatalogSearchController,
@@ -51,6 +51,8 @@ import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesh
 import { StatusPill, statusPillToneClass, type StatusTone } from "./components/ui/StatusPill.js";
 import { WardrobePanel } from "./pets/WardrobePanel.js";
 import { ActivitiesPanel } from "./pets/ActivitiesPanel.js";
+import { CompanionsPanel } from "./pets/CompanionsPanel.js";
+import type { CompanionPatch, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
@@ -63,8 +65,6 @@ type StateSnapshot = { preferences: { defaultPetId: string }; pets: { installed:
 type CatalogState = { pets: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
 type CodexState = { pets: PetEntry[]; error?: string };
 type PetScaleOption = { label: string; value: number };
-type UserSelectableAnimationState = "idle" | "review" | "running" | "waiting" | "waving" | "jumping" | "failed";
-type ReactionAnimationOverrides = Record<string, UserSelectableAnimationState>;
 type PetPoolCandidate = { id: string; displayName: string };
 type AppearanceTheme = "system" | "light" | "dark";
 type PetAssistantResponseLength = "concise" | "balanced" | "detailed";
@@ -75,7 +75,7 @@ type VoiceAssistantShortcutSnapshot = {
   readonly status: VoiceAssistantShortcutStatus;
   readonly reason?: string;
 };
-type SettingsState = { preferences: { openDefaultPetOnLaunch: boolean; appearanceTheme: AppearanceTheme; locale?: "system" | string; petScale: number; hudScale: number; bubbleScale: number; bubbleDurationScale: number; bubbleTheme: "light" | "dark" | "system"; waitingAnimationDurationMs: number; idleCursorGazeEnabled: boolean; reactionAnimationOverrides?: ReactionAnimationOverrides; petPoolEnabled: boolean; petPoolOrder?: readonly string[]; pinnedPets?: readonly string[]; petConfinementEnabled: boolean; petCrossDisplayEnabled: boolean; petGravityEnabled: boolean; petBounciness: number; petFloorFriction: number; personality: PetAssistantPersonality; voiceAssistantShortcut?: string; chatShortcut?: string; petToggleShortcut?: string; showChatButton: boolean; showTalkButton: boolean; petButtonsPosition: "left" | "right"; petButtonsSize: "small" | "medium" | "large" }; petScaleOptions: PetScaleOption[]; hudScaleOptions: PetScaleOption[]; bubbleScaleOptions: PetScaleOption[]; bubbleDurationScaleOptions: PetScaleOption[]; petPoolCandidates: ReadonlyArray<PetPoolCandidate>; pinnedPetsLimit: number; voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot; chatShortcutStatus?: VoiceAssistantShortcutSnapshot; petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot };
+type SettingsState = { preferences: { openDefaultPetOnLaunch: boolean; appearanceTheme: AppearanceTheme; locale?: "system" | string; petScale: number; hudScale: number; bubbleScale: number; bubbleDurationScale: number; bubbleTheme: "light" | "dark" | "system"; idleCursorGazeEnabled: boolean; petPoolEnabled: boolean; petPoolOrder?: readonly string[]; pinnedPets?: readonly string[]; petConfinementEnabled: boolean; petCrossDisplayEnabled: boolean; petGravityEnabled: boolean; petBounciness: number; petFloorFriction: number; personality: PetAssistantPersonality; voiceAssistantShortcut?: string; chatShortcut?: string; petToggleShortcut?: string; showChatButton: boolean; showTalkButton: boolean; petButtonsPosition: "left" | "right"; petButtonsSize: "small" | "medium" | "large" }; petScaleOptions: PetScaleOption[]; hudScaleOptions: PetScaleOption[]; bubbleScaleOptions: PetScaleOption[]; bubbleDurationScaleOptions: PetScaleOption[]; petPoolCandidates: ReadonlyArray<PetPoolCandidate>; pinnedPetsLimit: number; voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot; chatShortcutStatus?: VoiceAssistantShortcutSnapshot; petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot };
 type PreferencePatch = Omit<Partial<SettingsState["preferences"]>, "personality"> & { personality?: Partial<PetAssistantPersonality> };
 type LaunchAtLoginState = { supported: boolean; enabled: boolean };
 type LanTopologyIssue = { code: "self_reference" | "missing_reverse"; host: string; edge: "left" | "right" | "up" | "down"; neighbor: string };
@@ -83,7 +83,6 @@ type LanStatusSnapshot = { mode: "off" | "server" | "client"; localHost: string;
 type UpdateStatus = { state: "idle" | "checking" | "available" | "current" | "error"; currentVersion: string; latestVersion?: string; releaseUrl?: string; checkedAt?: number; error?: string };
 type DashboardActivity = { messagesSent: number; reactionsSent: number; reactionCounts: Record<string, number>; perPetActivityCounts: Record<string, number>; lastActivityAt?: number };
 type DashboardSnapshot = { defaultPet: { id: string; displayName: string; assetName?: string; petName?: string; previewSpriteUrl: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; spriteLayout?: PetSpriteLayout }; installedPetCount: number; catalog: { source: string; total?: number; page?: number; pageCount?: number; error?: string }; plugins: { installed: number; enabled: number; broken: number }; updateStatus: UpdateStatus; activity: DashboardActivity };
-type ReactionAnimationSettings = { reactions: { id: string; label: string; description: string; defaultAnimation: UserSelectableAnimationState }[]; animations: { id: UserSelectableAnimationState; label: string; description: string }[]; sprite: PetSpriteLayout & { states: Record<UserSelectableAnimationState, { row: number; frames: number; durationMs: number; iterations?: number | "infinite" }> }; overrides: ReactionAnimationOverrides; previewSpriteUrl: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; waitingAnimationDurationMs: number; waitingAnimationDurationOptions: { value: number; label: string }[] };
 type PluginFilter = "all" | "local" | "broken";
 type PluginPermission =
   | "pet:speak" | "pet:reaction" | "pet:move" | "timer" | "schedule" | "storage" | "status" | "commands" | "network"
@@ -182,6 +181,10 @@ function limitUtf8Bytes(value: string, maxBytes: number): string {
 
 type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   getPetsState(): Promise<StateSnapshot>;
+  getCompanions(): Promise<CompanionSnapshot>;
+  setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
+  updateCompanion(id: string, patch: CompanionPatch): Promise<CompanionSnapshot>;
+  setPluginPresenter(pluginId: string, id: string | null): Promise<CompanionSnapshot>;
   getDashboardSnapshot(): Promise<DashboardSnapshot>;
   getTeamsSnapshot(): Promise<TeamsSnapshot>;
   submitTeamsEnrollment(displayName: string): Promise<TeamsSnapshot>;
@@ -201,7 +204,6 @@ type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   getLanStatus(): Promise<LanStatusSnapshot>;
   getI18n(): Promise<I18nSnapshot>;
   updatePreferences(patch: PreferencePatch): Promise<SettingsState>;
-  getReactionAnimationSettings(): Promise<ReactionAnimationSettings>;
   getLaunchAtLogin(): Promise<LaunchAtLoginState>;
   setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLoginState>;
   showTestSpeechBubble(): Promise<{ shown: boolean; reason?: string }>;
@@ -966,11 +968,11 @@ function initialControlCenterRoute(): ControlCenterRouteTarget {
     const route = params.get("route");
     const assistantTab = params.get("assistantTab");
     const petId = params.get("petId");
-    if (!isRoute(route)) return { route: "dashboard" };
+    if (!isRoute(route)) return { route: "pets" };
     if (route === "pets" && isTargetPetId(petId)) return { route, petId };
     return route === "assistant" && assistantTab === "providers" ? { route, assistantTab } : { route };
   } catch {
-    return { route: "dashboard" };
+    return { route: "pets" };
   }
 }
 
@@ -1175,32 +1177,6 @@ function formatUpdateStatus(status: UpdateStatus | null, t: (key: string, vars?:
   return t("settings.update.version", { version: status.currentVersion });
 }
 
-function ReactionPreviewSprite({ settings, state }: { settings: ReactionAnimationSettings; state: UserSelectableAnimationState }) {
-  const { t } = useI18n();
-  const preview = buildReactionPreviewModel(settings, state);
-  if (preview.format === "image") {
-    return (
-      <PetPreviewCard
-        src={preview.src}
-        label={t("settings.reactions.previewAria", { state })}
-        previewFormat="image"
-        previewWidth={preview.width}
-        previewHeight={preview.height}
-        size="mini"
-      />
-    );
-  }
-  return (
-    <div className="reaction-preview-sprite-shell">
-      <svg className="reaction-preview-sprite" width={preview.frame.width} height={preview.frame.height} viewBox={`0 0 ${preview.frame.width} ${preview.frame.height}`} role="img" aria-label={t("settings.reactions.previewAria", { state })}>
-        <image href={preview.src} x={preview.x} y={preview.y} width={preview.atlasWidth} height={preview.atlasHeight} preserveAspectRatio="none">
-          {preview.animated && <animate attributeName="x" values={preview.xValues} dur={`${preview.durationMs}ms`} repeatCount="indefinite" calcMode="discrete" />}
-        </image>
-      </svg>
-    </div>
-  );
-}
-
 const isMacPlatform = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 
 /**
@@ -1264,7 +1240,7 @@ function ShortcutRecorder({ accelerator, disabled, clearable, onCapture, onClear
   );
 }
 
-type SettingsTab = "general" | "reactions" | "plugins" | "lan" | "remote";
+type SettingsTab = "general" | "plugins" | "lan" | "remote";
 
 const settingsNavGroups: ReadonlyArray<{
   readonly labelKey: string;
@@ -1274,7 +1250,6 @@ const settingsNavGroups: ReadonlyArray<{
     labelKey: "settings.nav.group.app",
     items: [
       { id: "general", labelKey: "settings.nav.general", icon: <SettingsIcon /> },
-      { id: "reactions", labelKey: "settings.nav.reactions", icon: <PetsIcon /> },
     ],
   },
   {
@@ -1294,7 +1269,6 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
   const { t, localePreference, availableLocales, reload: reloadI18n } = useI18n();
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [petToggleShortcutSaveError, setPetToggleShortcutSaveError] = useState<string>("");
-  const [reactionSettings, setReactionSettings] = useState<ReactionAnimationSettings | null>(null);
   const [launchAtLogin, setLaunchAtLogin] = useState<LaunchAtLoginState | null>(null);
   const [lanStatus, setLanStatus] = useState<LanStatusSnapshot | null>(null);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
@@ -1306,13 +1280,11 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const reactionSaveQueue = useRef(Promise.resolve());
 
   async function loadSettings() {
     setError("");
-    const [nextSettings, nextReactions, nextLaunch, nextUpdate, nextProvider, nextLanStatus, nextPluginsSnapshot, nextVoiceDevices] = await Promise.all([
+    const [nextSettings, nextLaunch, nextUpdate, nextProvider, nextLanStatus, nextPluginsSnapshot, nextVoiceDevices] = await Promise.all([
       api.getSettingsState(),
-      api.getReactionAnimationSettings(),
       api.getLaunchAtLogin(),
       api.getUpdateStatus(),
       api.getProviderProfiles().catch(() => null),
@@ -1322,7 +1294,6 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
     ]);
     setSettings(nextSettings);
     onAppearanceThemeChange(nextSettings.preferences.appearanceTheme);
-    setReactionSettings(nextReactions);
     setLaunchAtLogin(nextLaunch);
     setUpdateStatus(nextUpdate);
     setProviderSnapshot(nextProvider);
@@ -1363,12 +1334,6 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
       const next = await api.updatePreferences(patch);
       setSettings(next);
       if ("appearanceTheme" in patch) onAppearanceThemeChange(next.preferences.appearanceTheme);
-      if ("reactionAnimationOverrides" in patch) {
-        setReactionSettings((current) => current ? { ...current, overrides: next.preferences.reactionAnimationOverrides ?? {} } : current);
-      }
-      if ("waitingAnimationDurationMs" in patch) {
-        setReactionSettings(await api.getReactionAnimationSettings());
-      }
       setMessage(success);
     });
   }
@@ -1418,23 +1383,6 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
       setMessage(t("settings.language.title"));
     });
   }
-
-  function updateReactionOverride(reaction: ReactionAnimationSettings["reactions"][number], value: UserSelectableAnimationState) {
-    const queuedSave = reactionSaveQueue.current.catch(() => undefined).then(() => run(t("settings.busy.saving"), async () => {
-      const latestReactions = await api.getReactionAnimationSettings();
-      const nextOverrides = { ...(latestReactions.overrides ?? {}) };
-      if (value === reaction.defaultAnimation) delete nextOverrides[reaction.id];
-      else nextOverrides[reaction.id] = value;
-      const nextSettings = await api.updatePreferences({ reactionAnimationOverrides: nextOverrides });
-      setSettings(nextSettings);
-      setReactionSettings({ ...latestReactions, overrides: nextSettings.preferences.reactionAnimationOverrides ?? {} });
-      setMessage(t("settings.toast.reactionSaved"));
-    }));
-    reactionSaveQueue.current = queuedSave;
-    void queuedSave;
-  }
-
-  const overrides = settings?.preferences.reactionAnimationOverrides ?? {};
 
   function patchProviderGates(patch: ProviderGatesPatch, success: string) {
     void run(t("settings.busy.saving") || "Saving...", async () => {
@@ -1808,71 +1756,6 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
             </div>
           </>
         )}
-
-        {activeTab === "reactions" && (
-          <div className="settings-section">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="eyebrow">{t("settings.reactions.eyebrow")}</p>
-                <h2 className="settings-section-title">{t("settings.reactions.title")}</h2>
-              </div>
-              <Button variant="secondary" size="compact" disabled={!settings || !!busy || !Object.keys(overrides).length} onClick={() => patchPreferences({ reactionAnimationOverrides: {} }, t("settings.toast.reactionsReset"))}>{t("settings.reactions.resetDefaults")}</Button>
-            </div>
-            <p className="text-sm text-slatecopy -mt-2 mb-2">{t("settings.reactions.description")}</p>
-
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.waitingAnimationDuration.title")}</strong>
-                  <small>{t("settings.waitingAnimationDuration.description")}</small>
-                </div>
-                <select
-                  className="settings-select"
-                  value={settings?.preferences.waitingAnimationDurationMs ?? ""}
-                  disabled={!reactionSettings || !settings || !!busy}
-                  data-testid="setting-waiting-animation-duration"
-                  onChange={(event) => patchPreferences({ waitingAnimationDurationMs: Number(event.target.value) }, t("settings.toast.waitingAnimationSaved"))}
-                >
-                  {(reactionSettings?.waitingAnimationDurationOptions ?? []).map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="reaction-grid">
-                {(reactionSettings?.reactions ?? []).map((reaction) => {
-                  const currentAnimation = overrides[reaction.id] ?? reaction.defaultAnimation;
-                  return (
-                    <div className="reaction-row" key={reaction.id}>
-                      <div className="reaction-preview-box">
-                        {reactionSettings?.previewSpriteUrl && (
-                          <ReactionPreviewSprite settings={reactionSettings} state={currentAnimation} />
-                        )}
-                      </div>
-                      <div className="reaction-info">
-                        <strong>{reaction.label}</strong>
-                        <small>{reaction.description}</small>
-                      </div>
-                      <select
-                        className="settings-select"
-                        value={currentAnimation}
-                        disabled={!reactionSettings || !settings || !!busy}
-                        onChange={(event) => {
-                          const value = event.target.value as UserSelectableAnimationState;
-                          updateReactionOverride(reaction, value);
-                        }}
-                      >
-                        {(reactionSettings?.animations ?? []).map((animation) => (
-                          <option key={animation.id} value={animation.id}>{animation.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
 
         {activeTab === "lan" && (
           <LanSettingsPanel status={lanStatus} onRefresh={() => void run(t("settings.busy.checking"), async () => { setLanStatus(await api.getLanStatus()); })} busy={!!busy} />
@@ -4282,6 +4165,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onNavigate={navigateToRoute}
         />
       ) : (
+        <>
+        <CompanionsPanel api={api} />
         <div className="layout">
           <GlassCard className="gallery">
             <div className="toolbar"><SearchInput value={query} onChange={(e) => setQuery(e.target.value)} /></div>
@@ -4648,6 +4533,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
             </div>
           ) : null}
         </div>
+        </>
       )}
       <WhatsNewHost api={api} onSettled={handleWhatsNewSettled} />
       <AnnouncementsHost api={api} whatsNewSettled={whatsNewSettled} />

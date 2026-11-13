@@ -1,0 +1,128 @@
+import { normalizePosition, type DefaultPetPosition } from "./default-pet-position-state.js";
+import {
+  defaultPetAssistantPersonality,
+  mergePetAssistantPersonality,
+  normalizePetAssistantPersonality,
+  validatePetAssistantPersonalityPatch,
+  type PetAssistantPersonality,
+  type PetAssistantPersonalityPatch,
+} from "./pet-assistant-personality.js";
+
+export interface CompanionRecord {
+  readonly id: string;
+  readonly petId: string;
+  readonly displayName: string;
+  readonly visible: boolean;
+  readonly roamingEnabled: boolean;
+  readonly position: DefaultPetPosition | null;
+  readonly personality: PetAssistantPersonality;
+}
+
+export interface CompanionSnapshot {
+  readonly primaryCompanionId: string;
+  readonly companions: readonly CompanionRecord[];
+  readonly pluginPresenters: Readonly<Record<string, string>>;
+}
+
+export type CompanionPatch = {
+  readonly displayName?: string;
+  readonly visible?: boolean;
+  readonly roamingEnabled?: boolean;
+  readonly position?: DefaultPetPosition | null;
+  readonly personality?: PetAssistantPersonalityPatch;
+};
+
+type Pet = { readonly id: string; readonly displayName: string; readonly broken?: boolean };
+type Legacy = {
+  readonly defaultPetId: string;
+  readonly visible: boolean;
+  readonly pinnedPets: readonly string[];
+  readonly positions: Readonly<Record<string, DefaultPetPosition>>;
+  readonly defaultPosition?: DefaultPetPosition;
+  readonly personality: PetAssistantPersonality;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Import legacy state once, or reconcile V5 identities with the installed inventory. */
+export function normalizeCompanions(
+  value: unknown,
+  pets: readonly Pet[],
+  legacy: Legacy,
+  createId: () => string,
+): CompanionSnapshot {
+  if (value !== undefined && (!isRecord(value) || !Array.isArray(value.companions) || !isRecord(value.pluginPresenters) || typeof value.primaryCompanionId !== "string")) {
+    throw new Error("Invalid persisted companion state.");
+  }
+  const saved = isRecord(value) ? value : null;
+  const records = saved && Array.isArray(saved.companions) ? saved.companions : [];
+  const savedPetIds = new Set<string>();
+  const savedIds = new Set<string>();
+  for (const entry of records) {
+    if (!isRecord(entry) || typeof entry.id !== "string" || !entry.id || typeof entry.petId !== "string" || !entry.petId || savedIds.has(entry.id) || savedPetIds.has(entry.petId)) {
+      throw new Error("Invalid or duplicate persisted companion identity.");
+    }
+    savedIds.add(entry.id);
+    savedPetIds.add(entry.petId);
+  }
+  const companions: CompanionRecord[] = [];
+  const usedIds = new Set<string>();
+  for (const pet of pets) {
+    if (companions.some((candidate) => candidate.petId === pet.id)) continue;
+    const existing = records.find((entry) => isRecord(entry) && entry.petId === pet.id);
+    const entry = isRecord(existing) ? existing : null;
+    const id = typeof entry?.id === "string" && entry.id.length > 0 && !usedIds.has(entry.id) ? entry.id : createId();
+    if (!id || usedIds.has(id)) throw new Error("Companion id generator returned a duplicate or empty id.");
+    usedIds.add(id);
+    const isLegacyPrimary = pet.id === legacy.defaultPetId;
+    companions.push({
+      id,
+      petId: pet.id,
+      displayName: typeof entry?.displayName === "string" && entry.displayName.trim() ? entry.displayName : pet.displayName,
+      visible: typeof entry?.visible === "boolean" ? entry.visible : !saved && (isLegacyPrimary ? legacy.visible : legacy.pinnedPets.includes(pet.id)),
+      roamingEnabled: typeof entry?.roamingEnabled === "boolean" ? entry.roamingEnabled : false,
+      position: normalizePosition(entry?.position) ?? (!saved ? (isLegacyPrimary ? legacy.defaultPosition : legacy.positions[pet.id]) : undefined) ?? null,
+      personality: entry ? normalizePetAssistantPersonality(entry.personality) : !saved && isLegacyPrimary ? legacy.personality : defaultPetAssistantPersonality,
+    });
+  }
+  if (companions.length === 0) throw new Error("At least one installed pet is required.");
+  const requestedPrimary = typeof saved?.primaryCompanionId === "string"
+    ? companions.find((item) => item.id === saved.primaryCompanionId && !pets.find((pet) => pet.id === item.petId)?.broken)
+    : companions.find((item) => item.petId === legacy.defaultPetId && !pets.find((pet) => pet.id === item.petId)?.broken);
+  const primary = requestedPrimary ?? companions.find((item) => !pets.find((pet) => pet.id === item.petId)?.broken);
+  if (!primary) throw new Error("No usable companion is installed.");
+  const pluginPresenters: Record<string, string> = {};
+  if (saved && isRecord(saved.pluginPresenters)) {
+    for (const [pluginId, companionId] of Object.entries(saved.pluginPresenters)) {
+      if (typeof companionId === "string" && companions.some((item) => item.id === companionId)) {
+        Object.defineProperty(pluginPresenters, pluginId, { value: companionId, enumerable: true, configurable: true, writable: true });
+      }
+    }
+  }
+  return { primaryCompanionId: primary.id, companions, pluginPresenters };
+}
+
+export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: CompanionPatch): CompanionSnapshot {
+  const current = snapshot.companions.find((item) => item.id === id);
+  if (!current) throw new Error(`Unknown companion: ${id}`);
+  if (!isRecord(patch)) throw new Error("Invalid companion patch.");
+  if (patch.displayName !== undefined && (typeof patch.displayName !== "string" || !patch.displayName.trim() || new TextEncoder().encode(patch.displayName).byteLength > 128)) throw new Error("Invalid companion display name.");
+  if (patch.visible !== undefined && typeof patch.visible !== "boolean") throw new Error("Invalid companion visibility.");
+  if (patch.roamingEnabled !== undefined && typeof patch.roamingEnabled !== "boolean") throw new Error("Invalid companion roaming preference.");
+  const position = patch.position === null ? null : patch.position === undefined ? current.position : normalizePosition(patch.position);
+  if (position === undefined) throw new Error("Invalid companion position.");
+  const personality = patch.personality === undefined
+    ? current.personality
+    : mergePetAssistantPersonality(current.personality, validatePetAssistantPersonalityPatch(patch.personality));
+  const next: CompanionRecord = {
+    ...current,
+    displayName: patch.displayName?.trim() ?? current.displayName,
+    visible: patch.visible ?? current.visible,
+    roamingEnabled: patch.roamingEnabled ?? current.roamingEnabled,
+    position,
+    personality,
+  };
+  return { ...snapshot, companions: snapshot.companions.map((item) => item.id === id ? next : item) };
+}

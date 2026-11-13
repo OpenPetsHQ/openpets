@@ -54,6 +54,14 @@ alert, a scheduled job, a stored value), and the host validates and renders it.
 This is the "companion-first" stance: plugins never inject UI into pet windows
 directly; they hand the host descriptors and the host owns layout and lifecycle.
 
+V5 keeps plugin installation, settings and storage global. Companion identities
+and optional presenter assignments are separate from plugin domain data. Fresh
+v5 profiles enable Anxiety Aid Tools, Simple Timer and Quick Reminders; imports
+preserve saved choices and do not enable absent plugins as an upgrade side effect.
+Starter initialization has a durable completion marker in plugin state, so a
+crash between domain creation and plugin seeding does not lose the starter set.
+See [V5 implementation](/v5-implementation) for cutover status.
+
 Motion pets use the same semantic reaction and movement operations; plugins do
 not select clip files or implement a second renderer. The Motion body coordinator
 arbitrates plugin sprite overrides with other body playback. Direct dragging

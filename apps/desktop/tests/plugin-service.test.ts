@@ -403,10 +403,11 @@ await localScenario("bundled seeding copies manifest and preserves user choices"
   assert.deepEqual(record?.approvedPermissions, ["pet:speak", "pet:reaction"]);
 });
 
-await localScenario("bundled defaults enable the companion lineup but not Virtual Pet on a fresh install", async ({ userData, root, store }) => {
+await localScenario("fresh installs enable quiet starters but leave optional plugins disabled", async ({ userData, root, store }) => {
   const official = join(root, "official");
-  const enabledIds = ["openpets.simple-timer", "openpets.anxiety-aid-tools", "openpets.focus-buddy", "openpets.launch-buddy", "openpets.fortune-cookie"];
-  for (const id of [...enabledIds, "openpets.virtual-pet"]) {
+  const enabledIds = ["openpets.reminders", "openpets.simple-timer", "openpets.anxiety-aid-tools"];
+  const optionalIds = ["openpets.focus-buddy", "openpets.launch-buddy", "openpets.fortune-cookie", "openpets.virtual-pet"];
+  for (const id of [...enabledIds, ...optionalIds]) {
     const source = join(official, id);
     writeManifest(source, { manifestVersion: 2, id, name: id, version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"] });
     writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
@@ -416,7 +417,52 @@ await localScenario("bundled defaults enable the companion lineup but not Virtua
   await service.start();
 
   for (const id of enabledIds) assert.equal(store.getRecord(id)?.enabled, true, `${id} is enabled on a fresh install`);
-  assert.equal(store.getRecord("openpets.virtual-pet")?.enabled, false);
+  for (const id of optionalIds) assert.equal(store.getRecord(id)?.enabled, false);
+});
+
+await localScenario("upgrades do not enable an absent starter plugin", async ({ userData, root, store }) => {
+  const official = join(root, "official");
+  const source = join(official, "openpets.reminders");
+  writeManifest(source, { manifestVersion: 2, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"] });
+  writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [official], applyFreshInstallDefaults: false });
+  await service.start();
+  assert.equal(store.getRecord("openpets.reminders")?.enabled, false);
+});
+
+await localScenario("fresh origin retries interrupted starter seeding without overriding choices", async ({ userData, root }) => {
+  const official = join(root, "official");
+  const ids = ["openpets.reminders", "openpets.simple-timer", "openpets.anxiety-aid-tools"];
+  for (const id of ids) {
+    const source = join(official, id);
+    writeManifest(source, { manifestVersion: 2, id, name: id, version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"] });
+    if (id !== "openpets.simple-timer") {
+      writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
+    }
+  }
+  const options = { userDataPath: userData, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [official], applyFreshInstallDefaults: true };
+
+  // A committed fresh domain can outlive a process that never seeded plugins.
+  await new PluginService({ ...options, seedBundledPlugins: false }).start();
+  const partial = new PluginService(options);
+  await partial.start();
+  assert.equal(partial.stateStore.getRecord(ids[0])?.enabled, true);
+  assert.equal(partial.stateStore.getRecord(ids[1]), undefined);
+  partial.stateStore.setEnabled(ids[0], false);
+  partial.stateStore.replaceConfig(ids[0], { minutes: 45 });
+
+  writeFileSync(join(official, ids[1], "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
+  const retry = new PluginService(options);
+  await retry.start();
+  assert.equal(retry.stateStore.getRecord(ids[0])?.enabled, false);
+  assert.deepEqual(retry.stateStore.getRecord(ids[0])?.config, { minutes: 45 });
+  assert.equal(retry.stateStore.getRecord(ids[1])?.enabled, true);
+  assert.equal(retry.stateStore.getRecord(ids[2])?.enabled, true);
+
+  retry.stateStore.removeRecord(ids[1]);
+  const later = new PluginService(options);
+  await later.start();
+  assert.equal(later.stateStore.getRecord(ids[1])?.enabled, false);
 });
 
 await localScenario("bundled Focus Buddy keeps the user's choices across restarts", async ({ userData, root, store }) => {

@@ -3,7 +3,7 @@ import type { PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabili
 import type { PluginService } from "./plugin-service.js";
 import type { PluginSecretsStore } from "./plugin-secrets.js";
 import { PetAssistantService } from "./pet-assistant-service.js";
-import type { PetAssistantConversationArchive } from "./pet-assistant-archive.js";
+import type { PetAssistantArchiveAccessor } from "./pet-assistant-archive.js";
 import { PetAssistantConversationController } from "./pet-assistant-conversation.js";
 import { TextModelClient } from "./text-model-client.js";
 import type { HostProviderOperations } from "./provider-service.js";
@@ -17,22 +17,31 @@ import { PetAssistantModalityCoordinator } from "./pet-assistant-modality.js";
 
 let assistantService: PetAssistantService | null = null;
 let conversationController: PetAssistantConversationController | null = null;
+let selectedConversationId: string | null = null;
+let desiredConversationId: (() => string) | null = null;
+const conversationControllers = new Map<string, PetAssistantConversationController>();
 let stopping: Promise<void> | null = null;
 const modalityCoordinator = new PetAssistantModalityCoordinator();
-const conversationControllerReadyListeners = new Set<(controller: PetAssistantConversationController) => void>();
+const conversationControllerListeners = new Set<(controller: PetAssistantConversationController) => void>();
+const beforeConversationSwitchListeners = new Set<() => Promise<void>>();
+let selectionTransition: Promise<void> = Promise.resolve();
+let pendingSelections = 0;
 
 type HostCapabilityHandle = PetAssistantGenerationHandle & { readonly pluginHandle: PluginAssistantCapabilityHandle };
 export type PetAssistantHostOptions = {
   /** Host-owned composition snapshot (personality etc.); the caller supplies it so this module stays free of Electron app state. */
   readonly compositionProvider: () => PetAssistantComposition;
   readonly providerOperations?: HostProviderOperations;
-  readonly conversationArchive?: PetAssistantConversationArchive;
+  readonly getArchive?: PetAssistantArchiveAccessor;
+  readonly getConversationId: () => string;
 };
 
 /** Construct the host assistant only after the plugin runtime has started. */
 export function startPetAssistantHost(pluginService: PluginService, secrets: PluginSecretsStore, options: PetAssistantHostOptions): PetAssistantService {
   if (assistantService) return assistantService;
   if (stopping) throw new Error("Pet Assistant shutdown is in progress.");
+  const id = options.getConversationId();
+  if (typeof id !== "string" || id.trim() === "") throw new Error("Conversation id must not be empty.");
   const runtime: PetAssistantCapabilityRuntime = {
     snapshot: (signal) => {
       if (signal.aborted) throw new Error("Pet Assistant capability discovery was cancelled.");
@@ -48,16 +57,17 @@ export function startPetAssistantHost(pluginService: PluginService, secrets: Plu
   };
   const service = new PetAssistantService(new TextModelClient(options.providerOperations ?? secrets), runtime, {
     compositionProvider: options.compositionProvider,
-    conversationArchive: options.conversationArchive,
+    getArchive: options.getArchive,
     onConversationArchiveError: (error) => warn("app", "Pet Assistant conversation archive write failed", { reason: error instanceof Error ? error.message : "unknown" }),
   });
   service.subscribe((event) => {
     if (event.type === "terminal" && event.result.status === "failed") warn("app", "Pet Assistant turn failed", { reason: event.result.error });
   });
-  conversationController = new PetAssistantConversationController(service, undefined, modalityCoordinator);
+  conversationController = controllerForConversation(service, id);
   assistantService = service;
-  for (const listener of [...conversationControllerReadyListeners]) listener(conversationController);
-  conversationControllerReadyListeners.clear();
+  desiredConversationId = options.getConversationId;
+  selectedConversationId = id;
+  for (const listener of [...conversationControllerListeners]) listener(conversationController);
   info("app", "Pet Assistant host ready");
   return service;
 }
@@ -69,20 +79,81 @@ export function getPetAssistantService(): PetAssistantService | null {
 
 /** Host-owned current-session presentation used by chat and future voice UI. */
 export function getPetAssistantConversationController(): PetAssistantConversationController | null {
-  return conversationController;
+  return selectedConversationId === desiredConversationId?.() ? conversationController : null;
+}
+
+export function getPetAssistantConversationId(): string | null {
+  return desiredConversationId?.() ?? null;
+}
+
+function controllerForConversation(service: PetAssistantService, id: string): PetAssistantConversationController {
+  let controller = conversationControllers.get(id);
+  if (!controller) {
+    controller = new PetAssistantConversationController(service, id, modalityCoordinator);
+    conversationControllers.set(id, controller);
+  }
+  return controller;
+}
+
+/** Await this before displaying a different primary companion. */
+export function selectPetAssistantConversation(id: string): Promise<void> {
+  pendingSelections += 1;
+  const next = selectionTransition.then(async () => {
+    const service = assistantService;
+    if (!service || stopping) throw new Error("Pet Assistant is not ready.");
+    if (typeof id !== "string" || id.trim() === "") throw new Error("Conversation id must not be empty.");
+    if (id === selectedConversationId) return;
+    const previous = conversationController;
+    previous?.cancelTypedTurn();
+    // A fallback may already have changed canonical state. Replace the visible
+    // projection immediately, while the voice lane drains and starts are blocked.
+    if (desiredConversationId?.() === id) {
+      conversationController = controllerForConversation(service, id);
+      selectedConversationId = id;
+      for (const listener of [...conversationControllerListeners]) listener(conversationController);
+    }
+    await Promise.all([...beforeConversationSwitchListeners].map((listener) => listener()));
+    if (assistantService !== service || stopping) throw new Error("Pet Assistant is not ready.");
+    const controller = controllerForConversation(service, id);
+    if (conversationController !== controller) {
+      selectedConversationId = id;
+      conversationController = controller;
+      for (const listener of [...conversationControllerListeners]) listener(controller);
+    }
+  }).finally(() => { pendingSelections -= 1; });
+  selectionTransition = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+export function isPetAssistantConversationSwitching(): boolean {
+  return pendingSelections > 0;
+}
+
+/** Keep new turns blocked while an async primary mutation is being committed. */
+export function holdPetAssistantConversationSwitch(): () => void {
+  pendingSelections += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    pendingSelections -= 1;
+  };
+}
+
+export function beforePetAssistantConversationSwitch(listener: () => Promise<void>): () => void {
+  beforeConversationSwitchListeners.add(listener);
+  return () => { beforeConversationSwitchListeners.delete(listener); };
 }
 
 export function getPetAssistantModalityCoordinator(): PetAssistantModalityCoordinator {
   return modalityCoordinator;
 }
 
-export function onPetAssistantConversationControllerReady(listener: (controller: PetAssistantConversationController) => void): () => void {
-  if (conversationController) {
-    listener(conversationController);
-    return () => {};
-  }
-  conversationControllerReadyListeners.add(listener);
-  return () => { conversationControllerReadyListeners.delete(listener); };
+export function onPetAssistantConversationControllerChange(listener: (controller: PetAssistantConversationController) => void): () => void {
+  conversationControllerListeners.add(listener);
+  const controller = getPetAssistantConversationController();
+  if (controller) listener(controller);
+  return () => { conversationControllerListeners.delete(listener); };
 }
 
 /** Stop the assistant before the plugin runtime is torn down. */
@@ -90,7 +161,6 @@ export async function stopPetAssistantHost(): Promise<void> {
   if (stopping) return stopping;
   const service = assistantService;
   if (!service) return;
-  const presentation = conversationController;
   stopping = service.stop().then(() => {
     info("app", "Pet Assistant host stopped");
   }).catch((error: unknown) => {
@@ -98,8 +168,11 @@ export async function stopPetAssistantHost(): Promise<void> {
     throw error;
   }).finally(() => {
     modalityCoordinator.releaseAll();
-    presentation?.dispose();
-    if (conversationController === presentation) conversationController = null;
+    for (const controller of conversationControllers.values()) controller.dispose();
+    conversationControllers.clear();
+    conversationController = null;
+    selectedConversationId = null;
+    desiredConversationId = null;
     if (assistantService === service) assistantService = null;
     stopping = null;
   });

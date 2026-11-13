@@ -12,7 +12,7 @@ import type { OpenPetsJavascriptPluginManifest, PluginJavascriptPermission } fro
 import { sanitizePluginDiagnosticsFields } from "../src/plugin-diagnostics.js";
 import { PetAssistantService } from "../src/pet-assistant-service.js";
 import { feedbackForAssistantEvent } from "../src/pet-assistant-feedback.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-conversation.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
 import { petAssistantToolName } from "../src/pet-assistant-tools.js";
 import { assistantCapabilityFailure } from "../src/plugin-sdk-assistant.js";
 import type { PetAssistantCapabilityRuntime } from "../src/pet-assistant-types.js";

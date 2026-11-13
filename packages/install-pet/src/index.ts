@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createWriteStream, existsSync, readFileSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -158,6 +158,16 @@ async function installPetDirectly(petId: string): Promise<InstallPetResult> {
   await mkdir(userData, { recursive: true, mode: 0o700 });
   const releaseLock = await acquireDirectInstallLock(userData);
   try {
+    let v5Exists = true;
+    try {
+      await lstat(join(userData, "domain-v5"));
+    } catch (error) {
+      if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error;
+      v5Exists = false;
+    }
+    if (v5Exists) {
+      throw new Error("OpenPets v5 requires the app to be running to install pets. Open OpenPets and retry.");
+    }
     const catalogPet = await getCatalogPet(petId);
     const initialState = await readCurrentState(userData);
     if (initialState.pets.installed.some((pet) => pet.id === catalogPet.id)) throw new Error(`Pet is already installed: ${catalogPet.id}`);

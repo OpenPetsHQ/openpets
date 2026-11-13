@@ -17,18 +17,17 @@
 
 import { BrowserWindow } from "electron";
 
-import { getAppStateSnapshot, recordPinnedPetPosition, setPinnedPets, type PetScaleValue } from "./app-state.js";
-import { builtInPet } from "./built-in-pet.js";
+import { getAppStateSnapshot, getCompanionSnapshot, recordPinnedPetPosition, updateCompanion, type PetScaleValue } from "./app-state.js";
 import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition } from "./display.js";
 import { error as logError, debug, info } from "./logger.js";
 import { createAgentPetWindow, loadExplicitPetContent, readWindowPosition, showPetWindowInactive } from "./pet-window.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
-import { getEligiblePoolPetIds } from "./pet-pool.js";
 import { registerRoamingPet, unregisterRoamingPet } from "./pet-roaming-controller.js";
 import { registerPinnedPluginPet, unregisterPinnedPluginPet } from "./plugin-pet-registry.js";
 import { publishPluginPetEvent } from "./plugin-events-source.js";
-import { maxPinnedPets, planPinnedPets } from "./pinned-pets.js";
+import { planPinnedPets } from "./pinned-pets.js";
 import { setWindowPosition } from "./window-position.js";
+import { adoptCompanionReplacement } from "./companion-runtime.js";
 
 const pinnedPetWindows = new Map<string, BrowserWindow>();
 
@@ -43,6 +42,7 @@ interface PositionSaver {
   readonly save: () => void;
   /** Apply a pending save immediately (window close, app teardown). */
   readonly flush: () => void;
+  readonly cancel: () => void;
 }
 
 /**
@@ -68,16 +68,23 @@ export function getPinnedPetWindowIds(): readonly string[] {
  * Idempotent: called at startup, after a pin change, and after any pet-management action
  * that can change what is eligible to be pinned.
  */
-export function syncPinnedPets(): void {
+export function syncPinnedPets(phase?: "close" | "spawn"): void {
   const state = getAppStateSnapshot();
+  const companions = getCompanionSnapshot();
+  const primary = companions.companions.find((item) => item.id === companions.primaryCompanionId);
+  const desired = companions.companions.filter((item) => item.id !== companions.primaryCompanionId && item.visible).map((item) => item.petId);
   const plan = planPinnedPets({
-    pinnedPets: state.preferences.pinnedPets,
+    pinnedPets: desired,
     openPinnedPets: getPinnedPetWindowIds(),
-    eligiblePetIds: getEligiblePoolPetIds(state.pets.installed, builtInPet.id, state.preferences.defaultPetId),
+    eligiblePetIds: state.pets.installed.filter((pet) => !pet.broken && pet.id !== primary?.petId).map((pet) => pet.id),
   });
 
-  for (const petId of plan.close) closePinnedPet(petId);
-  for (const petId of plan.spawn) spawnPinnedPet(petId);
+  if (phase !== "spawn") {
+    for (const petId of plan.close) closePinnedPet(petId);
+  }
+  if (phase !== "close") {
+    for (const petId of plan.spawn) spawnPinnedPet(petId);
+  }
 }
 
 /**
@@ -131,13 +138,13 @@ export function closeAllPinnedPets(): void {
  * preference so it does not come back on the next launch.
  */
 export function unpinPinnedPet(petId: string): void {
-  const pinned = getAppStateSnapshot().preferences.pinnedPets ?? [];
-  if (!pinned.includes(petId)) {
+  const companion = getCompanionSnapshot().companions.find((item) => item.petId === petId);
+  if (!companion || !companion.visible) {
     closePinnedPet(petId);
     return;
   }
   info("pet.pinned", "unpin", { petId });
-  setPinnedPets(pinned.filter((id) => id !== petId));
+  updateCompanion(companion.id, { visible: false });
   closePinnedPet(petId);
   // The Control Center may be listing the pins; let it reload from the saved state.
   void import("./windows.js")
@@ -155,6 +162,7 @@ function closePinnedPet(petId: string): void {
   // Persist the newest position before the window goes away: the debounced save is still
   // holding it, and reading the position after destroy() is impossible.
   saver?.flush();
+  saver?.cancel();
   unregisterRoamingPet(pinnedMotionHandle(petId));
   unregisterPinnedPluginPet(pinnedMotionHandle(petId));
   if (window && !window.isDestroyed()) {
@@ -165,11 +173,6 @@ function closePinnedPet(petId: string): void {
 }
 
 function spawnPinnedPet(petId: string): void {
-  if (pinnedPetWindows.size >= maxPinnedPets) {
-    debug("pet.pinned", "spawn skipped, cap reached", { petId, cap: maxPinnedPets });
-    return;
-  }
-
   const state = getAppStateSnapshot();
   const installed = state.pets.installed.find((pet) => pet.id === petId);
   if (!installed || installed.broken) {
@@ -187,6 +190,7 @@ function spawnPinnedPet(petId: string): void {
     ? clampToNearestDisplayIfOffscreen(rawPosition, defaultPetWindowSize)
     : clampToVisibleWorkArea(rawPosition, defaultPetWindowSize);
 
+  let currentWindow: BrowserWindow | null = null;
   const window = createAgentPetWindow({
     petId,
     displayName: installed.displayName,
@@ -196,9 +200,17 @@ function spawnPinnedPet(petId: string): void {
     badge: null,
     onCloseRequested: () => unpinPinnedPet(petId),
     onPetEvent: (name, payload) => publishPluginPetEvent(pinnedMotionHandle(petId), name, payload),
-    onWindowReplaced: (replacement) => trackPinnedPetWindow(petId, replacement),
+    onWindowReplaced: (replacement) => {
+      adoptCompanionReplacement(currentWindow, pinnedPetWindows.get(petId), replacement, (next) => {
+        currentWindow = next;
+        trackPinnedPetWindow(petId, next);
+      }, (stale) => {
+        if (!stale.isDestroyed()) stale.destroy();
+      });
+    },
   });
 
+  currentWindow = window;
   trackPinnedPetWindow(petId, window);
   showPetWindowInactive(window);
   const shownWindow = pinnedPetWindows.get(petId);
@@ -223,12 +235,14 @@ function spawnPinnedPet(petId: string): void {
  * closes by itself.
  */
 function trackPinnedPetWindow(petId: string, window: BrowserWindow): void {
+  positionSavers.get(petId)?.cancel();
   pinnedPetWindows.set(petId, window);
   positionSavers.set(petId, attachPositionPersistence(petId, window));
   window.once("closed", () => {
     if (pinnedPetWindows.get(petId) === window) {
       pinnedPetWindows.delete(petId);
       positionSavers.get(petId)?.flush();
+      positionSavers.get(petId)?.cancel();
       positionSavers.delete(petId);
       unregisterRoamingPet(pinnedMotionHandle(petId));
       unregisterPinnedPluginPet(pinnedMotionHandle(petId));
@@ -244,7 +258,14 @@ function attachPositionPersistence(petId: string, window: BrowserWindow): Positi
   const saver = createDebouncedSaver(save, 150);
   window.on("move", saver.save);
   window.on("moved", saver.save);
-  return saver;
+  return {
+    ...saver,
+    cancel: () => {
+      window.removeListener("move", saver.save);
+      window.removeListener("moved", saver.save);
+      saver.cancel();
+    },
+  };
 }
 
 function createDebouncedSaver(callback: () => void, delayMs: number): PositionSaver {
@@ -263,6 +284,10 @@ function createDebouncedSaver(callback: () => void, delayMs: number): PositionSa
       if (!timer) return;
       clearTimeout(timer);
       runNow();
+    },
+    cancel: () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
     },
   };
 }

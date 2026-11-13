@@ -25,6 +25,9 @@ import { getPetWardrobeSnapshot, retryPetOutfit, subscribePetWardrobeChanges, up
 import { getRenderedOutfits, subscribeRenderedOutfits } from "./pet-wardrobe-render-state.js";
 import { getPetActivities, playPetActivity, readPetActivityPreview, setPetActivityEnabled } from "./pet-activities.js";
 import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-pet-activities-ipc.js";
+import { installControlCenterCompanionsIpcHandlers } from "./control-center-companions-ipc.js";
+import { ensureCompanion, getCompanionSnapshot, setPrimaryCompanion, updateCompanion, setPluginPresenter } from "./app-state.js";
+import { reconcileCompanionRuntime } from "./companion-runtime.js";
 import { refreshAllPetWindows, refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { refreshPetGazePreference, setPetWindowOverlaySuppressed } from "./pet-window.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan-controller.js";
@@ -51,7 +54,9 @@ import { installControlCenterWhatsNewIpcHandlers } from "./control-center-whats-
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
 import { AnnouncementsService } from "./announcements-service.js";
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./whats-new.js";
-import { getPetAssistantConversationController } from "./pet-assistant-host.js";
+import { getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "./pet-assistant-host.js";
+import { companionConversationId } from "./v5-conversation-store.js";
+import { PrimaryCompanionSelection } from "./primary-companion-selection.js";
 import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
 import { checkForGitHubReleaseUpdate, getCurrentAppVersion, getUpdateStatus, openUpdateReleasePage } from "./update-checker.js";
 import { getRemoteControlService } from "./remote-control-service.js";
@@ -83,6 +88,25 @@ let lastDockHideAt = 0;
 let controlCenterProviderIpc: ControlCenterProviderIpcLifecycle | null = null;
 let announcementsService: AnnouncementsService | null = null;
 const dockHideShowCooldownMs = 1100;
+
+async function preparePrimaryConversation(companionId: string): Promise<void> {
+  const companion = getCompanionSnapshot().companions.find((item) => item.id === companionId);
+  if (!companion || !getAppStateSnapshot().pets.installed.some((pet) => pet.id === companion.petId && !pet.broken)) {
+    throw new Error(`Companion is not available: ${companionId}`);
+  }
+  if (getPetAssistantService()) {
+    await selectPetAssistantConversation(companionConversationId(companionId));
+  }
+}
+
+const primaryCompanionSelection = new PrimaryCompanionSelection({
+  getSnapshot: getCompanionSnapshot,
+  getCompanionIdForPet: (petId) => ensureCompanion(petId).id,
+  prepare: preparePrimaryConversation,
+  setPrimary: setPrimaryCompanion,
+  setDefaultPet: setDefaultInstalledPet,
+  hold: holdPetAssistantConversationSwitch,
+});
 
 function hasOpenInternalUiWindows(): boolean {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) return true;
@@ -275,7 +299,7 @@ export function installInternalUiHandlers(): void {
     getCatalogPageUiState,
     getCatalogSearchUiState,
     getCodexPetsUiState,
-    setDefaultInstalledPet,
+    setDefaultInstalledPet: (petId) => primaryCompanionSelection.setDefaultPet(petId),
     refreshDefaultPetContent,
     recoverDefaultPetMouseInterop,
     broadcastDashboardRefresh,
@@ -306,6 +330,19 @@ export function installInternalUiHandlers(): void {
     getPetActivities,
     setPetActivityEnabled,
     playPetActivity,
+  });
+
+  installControlCenterCompanionsIpcHandlers({
+    registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
+    authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
+    getCompanionSnapshot,
+    setPrimaryCompanion: (id) => primaryCompanionSelection.setPrimary(id),
+    updateCompanion,
+    setPluginPresenter,
+    afterMutation: () => {
+      reconcileCompanionRuntime();
+      broadcastDashboardRefresh();
+    },
   });
 
   ipcMain.handle("openpets:get-settings-state", (event) => {

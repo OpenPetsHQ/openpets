@@ -13,7 +13,7 @@ export const PET_ASSISTANT_ARCHIVED_CONTEXT_MAX_BYTES = 128 * 1024;
 
 export type PetAssistantArchivedMessage = {
   readonly id: string;
-  readonly conversationId: typeof PET_ASSISTANT_CONVERSATION_ID;
+  readonly conversationId: string;
   readonly turnId: string;
   readonly role: "user" | "assistant";
   readonly text: string;
@@ -27,6 +27,7 @@ export type PetAssistantArchiveMessageInput = {
 };
 
 export type PetAssistantConversationArchiveOptions = {
+  readonly conversationId: string;
   readonly userDataPath?: string;
   readonly archivePath?: string;
   readonly now?: () => number;
@@ -36,11 +37,15 @@ export type PetAssistantConversationArchiveOptions = {
 };
 
 export interface PetAssistantConversationArchive {
+  readonly conversationId: string;
   list(now?: number): readonly PetAssistantArchivedMessage[];
   append(messages: readonly PetAssistantArchiveMessageInput[], now?: number): void;
   deleteMessage(id: string): boolean;
   clear(): void;
 }
+
+/** Resolve a bound archive using the identity captured by the caller. */
+export type PetAssistantArchiveAccessor = (conversationId: string) => PetAssistantConversationArchive | undefined;
 
 /** Open local history without making archive availability a prerequisite for the assistant host. */
 export function openLocalPetAssistantConversationArchive(options: PetAssistantConversationArchiveOptions): PetAssistantConversationArchive | undefined {
@@ -61,21 +66,26 @@ type ArchiveFile = {
 
 export class LocalPetAssistantConversationArchive implements PetAssistantConversationArchive {
   readonly path: string;
+  readonly conversationId: string;
   readonly #now: () => number;
   readonly #onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
   readonly #persist: (path: string, contents: string) => void;
   #messages: readonly PetAssistantArchivedMessage[] = [];
 
   constructor(options: PetAssistantConversationArchiveOptions) {
+    if (typeof options.conversationId !== "string" || options.conversationId.trim() === "" || options.conversationId.length > 256) {
+      throw new Error("Conversation archive identity is invalid.");
+    }
     if ((options.userDataPath === undefined) === (options.archivePath === undefined)) {
       throw new Error("Conversation archive requires exactly one path source.");
     }
     this.path = options.archivePath ?? join(options.userDataPath!, PET_ASSISTANT_ARCHIVE_FILE_NAME);
+    this.conversationId = options.conversationId;
     this.#now = options.now ?? Date.now;
     this.#onDiagnostic = options.onDiagnostic;
     this.#persist = options.persist ?? persistArchiveFile;
 
-    const loaded = readArchiveFile(this.path);
+    const loaded = readArchiveFile(this.path, this.conversationId);
     if (loaded.corrupt) {
       const quarantinePath = quarantineArchive(this.path);
       this.#onDiagnostic?.("Pet Assistant conversation archive was invalid; replaced with an empty archive.", {
@@ -107,7 +117,7 @@ export class LocalPetAssistantConversationArchive implements PetAssistantConvers
       validateInput(message);
       const entry: PetAssistantArchivedMessage = {
         id: randomUUID(),
-        conversationId: PET_ASSISTANT_CONVERSATION_ID,
+        conversationId: this.conversationId,
         turnId: message.turnId,
         role: message.role,
         text: message.text,
@@ -148,13 +158,13 @@ function persistArchiveFile(path: string, contents: string): void {
   renameSync(tempPath, path);
 }
 
-function readArchiveFile(path: string): { readonly messages: readonly PetAssistantArchivedMessage[]; readonly missing: boolean; readonly corrupt: boolean } {
+function readArchiveFile(path: string, conversationId: string): { readonly messages: readonly PetAssistantArchivedMessage[]; readonly missing: boolean; readonly corrupt: boolean } {
   if (!existsSync(path)) return { messages: [], missing: true, corrupt: false };
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
     if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.messages)) return { messages: [], missing: false, corrupt: true };
     const ids = new Set<string>();
-    const messages = parsed.messages.map((value) => normalizeMessage(value, ids));
+    const messages = parsed.messages.map((value) => normalizeMessage(value, ids, conversationId));
     if (messages.some((message) => message === null)) return { messages: [], missing: false, corrupt: true };
     return { messages: messages as PetAssistantArchivedMessage[], missing: false, corrupt: false };
   } catch {
@@ -162,10 +172,10 @@ function readArchiveFile(path: string): { readonly messages: readonly PetAssista
   }
 }
 
-function normalizeMessage(value: unknown, ids: Set<string>): PetAssistantArchivedMessage | null {
+function normalizeMessage(value: unknown, ids: Set<string>, conversationId: string): PetAssistantArchivedMessage | null {
   if (!isRecord(value)
     || typeof value.id !== "string" || value.id.trim() === "" || value.id.length > 256 || ids.has(value.id)
-    || value.conversationId !== PET_ASSISTANT_CONVERSATION_ID
+    || value.conversationId !== conversationId
     || typeof value.turnId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value.turnId)
     || (value.role !== "user" && value.role !== "assistant")
     || typeof value.text !== "string" || value.text.trim() === ""
@@ -174,7 +184,7 @@ function normalizeMessage(value: unknown, ids: Set<string>): PetAssistantArchive
   ids.add(value.id);
   return Object.freeze({
     id: value.id,
-    conversationId: PET_ASSISTANT_CONVERSATION_ID,
+    conversationId,
     turnId: value.turnId,
     role: value.role,
     text: value.text,

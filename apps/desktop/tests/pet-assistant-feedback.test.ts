@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { applyPetAssistantFeedback, feedbackForAssistantEvent, feedbackForVoiceActivity, PetAssistantFeedbackReducer } from "../src/pet-assistant-feedback.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-conversation.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
 import { composeVoiceActivityBadge, composeVoiceActivityDisplay } from "../src/voice-activity-slot.js";
 
 assert.deepEqual(["listening", "thinking", "acting", "speaking"].map((activity) => feedbackForVoiceActivity(activity as "listening" | "thinking" | "acting" | "speaking").state), ["listening", "thinking", "acting", "speaking"]);

@@ -123,5 +123,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function byteLength(value: string): number {
-  return Buffer.byteLength(value, "utf8");
+  return new TextEncoder().encode(value).byteLength;
 }

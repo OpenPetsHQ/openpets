@@ -11,10 +11,13 @@ end to end, and the vocabulary used throughout the rest of the docs.
 
 ## The product in one sentence
 
-A small animated pet lives on your desktop and reacts to what your coding agent
-is doing - thinking, editing, waiting for permission, succeeding, failing - and
-can be extended with companion plugins, while pets themselves are downloadable
-from a public catalog.
+Choose pets from a catalog, keep companions on the desktop, and give them useful
+or enjoyable behaviors through global plugins. AI conversation and coding-agent
+integrations are optional interfaces, not prerequisites for using a pet.
+
+V5 replaces artwork-keyed persistent ownership with companion identities. See
+[V5 implementation](/v5-implementation) for delivery passes and acceptance gates;
+not every planned v5 interaction is delivered yet.
 
 ## Runtime topology
 
@@ -60,7 +63,7 @@ coding agent  ──(hook/MCP/plugin event)──▶  @open-pets/client
                                                   ▼
                                          desktop app (main process)
                                           ├─ lease manager → pet windows
-                                          ├─ app state (JSON)
+                                          ├─ v5 companion/app state (JSON)
                                           ├─ plugin runtime + SDK bridge
                                           └─ catalog/install
                                                   │  HTTPS
@@ -148,6 +151,13 @@ current implementation and acceptance boundary.
 ## End-to-end flows
 
 ### Host Pet Assistant loop (#138)
+
+Each companion has its own `companion:<uuid>` conversation, archive and projection.
+The host selects a bound controller while the canonical service remains shared.
+Typed and voice work capture identity before starting; late results retain their
+original identity. Primary switching cancels the old typed turn and drains voice.
+New starts are blocked during selection, and feedback from another identity is
+not displayed on the selected pet.
 
 After `PluginService.start()` resolves, the desktop constructs one canonical
 in-memory Pet Assistant service. Each turn reads the current host text-provider

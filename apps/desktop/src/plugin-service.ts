@@ -81,6 +81,8 @@ export type PluginServiceOptions = {
   readonly onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"];
   readonly disableCatalog?: boolean;
   readonly seedBundledPlugins?: boolean;
+  /** Fresh-origin profiles receive starter defaults until initial seeding completes. */
+  readonly applyFreshInstallDefaults?: boolean;
   readonly bundledPluginSourceDirs?: readonly string[];
   readonly capabilities?: PluginHostCapabilities;
   readonly onLocalPluginSourceLoaded?: (sourcePath: string) => void;
@@ -93,9 +95,6 @@ const bundledEnabledByDefault = new Set<string>([
   "openpets.reminders",
   "openpets.simple-timer",
   "openpets.anxiety-aid-tools",
-  "openpets.focus-buddy",
-  "openpets.launch-buddy",
-  "openpets.fortune-cookie",
 ]);
 const staleBundledPluginIds = ["openpets.daily-reminders", "openpets.pomodoro", "openpets.ambient-companion", "openpets.break-buddy", "openpets.github-notifications", "openpets.pet-pal", "openpets.quick-reminders", "openpets.wander-buddy"] as const;
 
@@ -105,6 +104,7 @@ export class PluginService {
   readonly allowedPluginRoots: readonly string[];
   readonly #maxManifestBytes?: number;
   readonly #userDataPath?: string;
+  readonly #applyFreshInstallDefaults: boolean;
   readonly #showOpenDialog?: PluginFolderDialog;
   readonly #showSoundOpenDialog?: PluginFolderDialog;
   readonly #confirmPermissions?: PluginPermissionDialog;
@@ -129,6 +129,7 @@ export class PluginService {
       join(options.userDataPath ?? "", "team-plugins"),
     ];
     this.#userDataPath = options.userDataPath;
+    this.#applyFreshInstallDefaults = options.applyFreshInstallDefaults !== false;
     this.#showOpenDialog = options.showOpenDialog;
     this.#showSoundOpenDialog = options.showSoundOpenDialog;
     this.#confirmPermissions = options.confirmPermissions;
@@ -192,11 +193,31 @@ export class PluginService {
   async seedBundledPlugins(): Promise<void> {
     if (!this.#userDataPath) return;
     await this.#pruneStaleBundledPlugins();
+    const initialSeeding = this.#applyFreshInstallDefaults
+      && !this.stateStore.snapshot().initialStarterSeedingComplete;
+    let startersComplete = true;
     for (const id of bundledOfficialPluginIds) {
       const sourceFolder = this.#findBundledSourceFolder(id);
-      if (!sourceFolder) continue;
-      try { await this.#seedBundledPluginFromSource(sourceFolder, id); }
-      catch (error) { this.#log("warn", "Bundled plugin seed failed.", { pluginId: id, reason: safeError(error) }); }
+      if (!sourceFolder) {
+        if (initialSeeding && bundledEnabledByDefault.has(id)) {
+          startersComplete = false;
+          this.#log("warn", "Bundled starter source missing.", { pluginId: id });
+        }
+        continue;
+      }
+      try {
+        await this.#seedBundledPluginFromSource(sourceFolder, id, initialSeeding);
+      } catch (error) {
+        if (bundledEnabledByDefault.has(id)) startersComplete = false;
+        this.#log("warn", "Bundled plugin seed failed.", { pluginId: id, reason: safeError(error) });
+      }
+    }
+    if (initialSeeding && startersComplete) {
+      try {
+        this.stateStore.markInitialStarterSeedingComplete();
+      } catch (error) {
+        this.#log("warn", "Bundled starter completion could not be saved.", { reason: safeError(error) });
+      }
     }
   }
 
@@ -697,7 +718,7 @@ export class PluginService {
     return null;
   }
 
-  async #seedBundledPluginFromSource(sourceFolder: string, expectedId: string): Promise<void> {
+  async #seedBundledPluginFromSource(sourceFolder: string, expectedId: string, initialSeeding: boolean): Promise<void> {
     if (!this.#userDataPath) return;
     const source = await readLocalPluginSourceManifest({ sourceFolder, maxManifestBytes: this.#maxManifestBytes });
     if (source.manifest.id !== expectedId) throw new Error("Bundled plugin id mismatch.");
@@ -727,7 +748,7 @@ export class PluginService {
     await readSafePluginManifest({ installPath, manifestPath, allowedPluginRoots: [root], maxManifestBytes: this.#maxManifestBytes, expectedId: source.manifest.id, expectedVersion: source.manifest.version });
     const networkHosts = "network" in source.manifest ? source.manifest.network?.hosts : undefined;
     const existing = this.stateStore.getRecord(source.manifest.id);
-    this.stateStore.upsertRecord({ id: source.manifest.id, version: source.manifest.version, source: "catalog", bundled: true, installPath, manifestPath, manifestVersion: source.manifest.manifestVersion, runtime: source.manifest.runtime, sdkVersion: "sdkVersion" in source.manifest ? source.manifest.sdkVersion : undefined, enabled: existing?.enabled ?? bundledEnabledByDefault.has(source.manifest.id), approvedPermissions: source.manifest.permissions, approvedNetworkHosts: networkHosts, config: existing?.config ?? {} });
+    this.stateStore.upsertRecord({ id: source.manifest.id, version: source.manifest.version, source: "catalog", bundled: true, installPath, manifestPath, manifestVersion: source.manifest.manifestVersion, runtime: source.manifest.runtime, sdkVersion: "sdkVersion" in source.manifest ? source.manifest.sdkVersion : undefined, enabled: existing?.enabled ?? (initialSeeding && bundledEnabledByDefault.has(source.manifest.id)), approvedPermissions: source.manifest.permissions, approvedNetworkHosts: networkHosts, config: existing?.config ?? {} });
   }
 
   #log(level: PluginLogLevel, message: string, fields?: Record<string, unknown>): void {
@@ -738,8 +759,8 @@ export class PluginService {
 
 let appPluginService: PluginService | null = null;
 
-export function initializePluginService(userDataPath: string, petApi: PluginPetApi, currentAppVersion = "0.0.0", jsHost?: PluginJsHost, runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void, disableCatalog?: boolean, bundledPluginSourceDirs: readonly string[] = [], seedBundledPlugins = true, capabilities?: PluginHostCapabilities, onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"], onLocalPluginSourceLoaded?: (sourcePath: string) => void, onLocalPluginSourceRemoved?: (sourcePath: string) => void): PluginService {
-  appPluginService = new PluginService({ userDataPath, petApi, currentAppVersion, jsHost, runtimeLogger, disableCatalog, bundledPluginSourceDirs, seedBundledPlugins, capabilities, onPluginRuntimeError, onLocalPluginSourceLoaded, onLocalPluginSourceRemoved });
+export function initializePluginService(userDataPath: string, petApi: PluginPetApi, currentAppVersion = "0.0.0", jsHost?: PluginJsHost, runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void, disableCatalog?: boolean, bundledPluginSourceDirs: readonly string[] = [], seedBundledPlugins = true, capabilities?: PluginHostCapabilities, onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"], onLocalPluginSourceLoaded?: (sourcePath: string) => void, onLocalPluginSourceRemoved?: (sourcePath: string) => void, applyFreshInstallDefaults = true): PluginService {
+  appPluginService = new PluginService({ userDataPath, petApi, currentAppVersion, jsHost, runtimeLogger, disableCatalog, bundledPluginSourceDirs, seedBundledPlugins, capabilities, onPluginRuntimeError, onLocalPluginSourceLoaded, onLocalPluginSourceRemoved, applyFreshInstallDefaults });
   return appPluginService;
 }
 

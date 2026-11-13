@@ -629,12 +629,35 @@ installed.
 ### App state
 
 `app-state.ts` persists a versioned JSON document under
-`userData/openpets-state.json` using atomic temp-write + rename. It holds
-installed pets, the default-pet config, reaction→animation overrides, onboarding
+`userData/domain-v5/openpets-state.json` using atomic temp-write + rename.
+`v5-domain.ts` validates and stages the one-time V1 import while holding the
+startup installation lock. The source remains untouched; normal v5 startup never
+merges or falls back to V1. Invalid source or committed state stops startup with
+an actionable error.
+
+The V5 state owns installed pets and opaque companion identities, with one
+companion per installed pet. Each companion owns its name, visibility, position,
+roaming preference and personality. Primary is a selection, not a distinct
+persistent identity class. Internal default/pinned preferences are derived
+projections, not separately persisted truths. `companion-runtime.ts` reconciles
+canonical visibility and primary selection through the existing carrier
+adapters, including built-in secondary companions, and stops its subscription
+before window teardown. Unchanged artifact, plugin, provider and credential stores
+retain their existing sole locations and owners.
+
+Persisted validation checks structure, not current resource availability.
+Unavailable configured commands remain saved. Installed-pet diagnostics and
+primary fallback are refreshed explicitly only after installation journals have
+recovered. New command settings still receive live executable validation.
+
+Both companion selection and catalog “set default” commands use one
+`primary-companion-selection.ts` transaction queue. Preparation, canonical
+commit and failure recovery are serialized together; recovery follows the
+current canonical primary instead of a stale pre-wait identity.
+
+The document also holds preserved Classic reaction bindings, onboarding
 state, locale preference, the pet pool preference (ordered pet list +
-`petPoolEnabled` toggle), the pinned-pet preference (ordered `pinnedPets` list plus the
-per-pet `pinnedPetPositions` map, written through the dedicated
-`openpets:set-pet-pinned` / `setPinnedPets` paths rather than the preference patch), the host Pet Assistant personality profile, and display-roaming preferences (`petConfinementEnabled`,
+`petPoolEnabled` toggle), and display-roaming preferences (`petConfinementEnabled`,
 `petCrossDisplayEnabled`), speech bubble `bubbleScale` / `bubbleDurationScale` / `bubbleTheme`, plus the global `waitingAnimationDurationMs`
 preference, the `idleCursorGazeEnabled` V2 idle-gaze toggle, and canonical
 `voiceAssistantShortcut` accelerator, and `lastSeenWhatsNewVersion` (the newest
@@ -855,8 +878,11 @@ future timestamps. Realtime voice sessions compose it once when the session
 opens. The
 most-recent local archive window follows the system message and is bounded to
 24 entries/128 KiB; active in-memory context remains a separate bounded layer.
-The archive contains only terminal user/assistant text from the canonical shared
-conversation. Tool definitions/results, provider payloads, and personality data
+Each companion archive contains only terminal user/assistant text from that
+companion's typed/voice conversation. Archives live under
+`domain-v5/conversations/<companion-uuid>.json`; the old global archive is
+attributed to the import-time primary inside the same staged cutover, never
+reassigned when primary later changes. Tool definitions/results, provider payloads, and personality data
 never enter it. The current structured capability definitions and authoritative
 results remain provider-neutral tool data. Personality is explicitly
 communication-only and cannot grant capabilities, change permissions, or

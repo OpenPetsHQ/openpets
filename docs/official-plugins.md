@@ -66,12 +66,16 @@ Those defaults are defined in `apps/desktop/src/bundled-plugins.ts` and consumed
 | Default | Plugins |
 | --- | --- |
 | Bundled with the app | Quick Reminders, Simple Timer, Anxiety Aid Tools, Focus Buddy, Launch Buddy, Daily Fortune Cookie, Virtual Pet, System Resources |
-| Enabled by default | Quick Reminders, Simple Timer, Anxiety Aid Tools, Focus Buddy, Launch Buddy, Daily Fortune Cookie |
-| Bundled but disabled by default | Virtual Pet, System Resources |
+| Enabled by default on fresh v5 profiles | Quick Reminders, Simple Timer, Anxiety Aid Tools |
+| Bundled but disabled by default | Focus Buddy, Launch Buddy, Daily Fortune Cookie, Virtual Pet, System Resources |
 
-A bundled plugin's saved enabled state wins over the default. A plugin newly
-added to the bundled lineup has no saved state yet, so users who upgrade get it
-with its default (enabled for the list above), not only fresh installs.
+A bundled plugin's saved enabled state wins. Imported profiles retain their
+choices; missing bundled records are seeded disabled on upgrades. Newly enabled
+starter defaults apply once during fresh-profile initialization. The plugin
+state records completion only after all required starter packages are seeded;
+interrupted initialization retries on later starts without overriding saved
+choices. Completed profiles do not enable newly missing records on restart.
+Starters stay quiet until used and expose useful actions through the pet menu.
 
 Bundled plugins are approved with their manifest permissions. Anxiety Aid Tools
 is the one bundled plugin with `network` access, limited to its media host
