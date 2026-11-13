@@ -8,6 +8,10 @@ import { summarizeLegacyCodexV2MigrationSkips } from "./codex-pet-migration.js";
 import { migrateLegacyCodexV2ImportsAtStartup } from "./codex-pets.js";
 import { recoverPetInstallTransactions } from "./pet-install-transaction.js";
 import { getPetsRoot } from "./pet-paths.js";
+import { initializeOfflineStarter } from "./offline-starter.js";
+import { startRoamingFullscreenTracking, stopRoamingFullscreenTracking } from "./pet-roaming-controller.js";
+import { subscribeFullscreenStatus } from "./window-tracker.js";
+import { shutdownPetFetch } from "./pet-fetch.js";
 import { setLocaleFromPreference } from "./i18n/index.js";
 import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch } from "./default-pet-controller.js";
 import { installAppLifecycle } from "./lifecycle.js";
@@ -67,6 +71,7 @@ const petInstallLinkMaxZipBytes = 25 * 1024 * 1024;
 let petDisplayCoordinator: PetDisplayCoordinator<Display> | null = null;
 let stopCompanionRuntime: (() => void) | null = null;
 let stopCompanionAssistantSelection: (() => void) | null = null;
+let stopFullscreenUiRefresh: (() => void) | null = null;
 
 // OpenPets stores plugin secrets via Electron safeStorage, which requires a
 // real encryption backend. On Linux use the keyring so safeStorage can
@@ -130,6 +135,7 @@ if (captureSessionDir) {
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 const onPetSystemSuspend = () => {
+  shutdownPetFetch();
   suspendPetActivities(true);
   suspendPetBodies(true);
 };
@@ -164,6 +170,10 @@ if (!gotSingleInstanceLock) {
       return managerCheckInService?.stop() ?? Promise.resolve();
     },
     stopPetDisplayCoordinator: () => {
+      shutdownPetFetch();
+      stopFullscreenUiRefresh?.();
+      stopFullscreenUiRefresh = null;
+      stopRoamingFullscreenTracking();
       stopCompanionAssistantSelection?.();
       stopCompanionAssistantSelection = null;
       stopCompanionRuntime?.();
@@ -250,6 +260,9 @@ if (!gotSingleInstanceLock) {
       onWarning: ({ message, petId }) => warn("state", message, petId ? { petId } : undefined),
     });
     refreshInstalledPetAvailability();
+    await initializeOfflineStarter();
+    startRoamingFullscreenTracking();
+    stopFullscreenUiRefresh = subscribeFullscreenStatus(() => broadcastDashboardRefresh());
     try {
       app.setAsDefaultProtocolClient("openpets");
     } catch (error) {

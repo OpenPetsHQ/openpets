@@ -183,6 +183,7 @@ function limitUtf8Bytes(value: string, maxBytes: number): string {
 export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   getPetsState(): Promise<StateSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
+  getFullscreenStatus(): Promise<"clear" | "fullscreen" | "unknown" | "unsupported">;
   setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
   updateCompanion(id: string, patch: CompanionPatch): Promise<CompanionSnapshot>;
   setPluginPresenter(pluginId: string, id: string | null): Promise<CompanionSnapshot>;

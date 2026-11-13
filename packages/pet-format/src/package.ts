@@ -1,6 +1,6 @@
 import { validateCodexPetMetadata } from "./metadata.js";
 import { maxPetActivities, validatePetActivityIdentity } from "./activities.js";
-import type { MotionActivity, MotionActivityAnimation, MotionAnimation, MotionBindings, MotionContextReaction, MotionEventReaction, MotionOutfit, MotionPetMetadata, MotionVariant, MotionWardrobe } from "./motion.js";
+import type { MotionActivity, MotionActivityAnimation, MotionAnimation, MotionBindings, MotionContextReaction, MotionEventReaction, MotionFetch, MotionOutfit, MotionPetMetadata, MotionVariant, MotionWardrobe } from "./motion.js";
 import type { PetPackage } from "./package-types.js";
 import { defaultOutfitId, isSafeOutfitId, maxPetOutfits, validateCreatorOutfitSchedule, validateOutfitIdentity } from "./wardrobe.js";
 import { isCompanionActionId, type CompanionActionId, type CompanionState } from "@open-pets/plugin-sdk/companion";
@@ -69,8 +69,16 @@ function validateMotionMetadata(value: Record<string, unknown>, expectedId: stri
       : { play: "once", clip: reference(animation.clip, clips, `animation ${name} clip`), ...common };
   }
 
-  const bindings = validateMotionBindings(value.bindings, animations, "bindings", version, value.id);
-  const wardrobe = value.wardrobe === undefined ? undefined : validateMotionWardrobe(value.wardrobe, animations, version, value.id);
+  const bindings = validateMotionBindings(value.bindings, animations, "bindings", version, value.id, width, height);
+  const wardrobe = value.wardrobe === undefined ? undefined : validateMotionWardrobe(value.wardrobe, animations, version, value.id, width, height);
+  const ballDimensions = new Map<string, string>();
+  for (const candidate of [bindings, ...(wardrobe?.outfits.map((outfit) => outfit.bindings) ?? [])]) {
+    const ball = candidate.fetch?.ball;
+    if (!ball) continue;
+    const dimensions = `${ball.width}x${ball.height}`;
+    if (ballDimensions.has(ball.file) && ballDimensions.get(ball.file) !== dimensions) throw new Error("Shared Motion ball dimensions must agree.");
+    ballDimensions.set(ball.file, dimensions);
+  }
   const activities = value.activities === undefined ? undefined : validateMotionActivities(value.activities, animations, wardrobe);
   return {
     format: "motion", version, id: value.id, displayName, description,
@@ -113,9 +121,9 @@ function validateMotionActivities(value: unknown, animations: Record<string, Mot
   });
 }
 
-function validateMotionBindings(value: unknown, animations: Record<string, MotionAnimation>, label: string, version: 1 | 2, packageId: string): MotionBindings {
+function validateMotionBindings(value: unknown, animations: Record<string, MotionAnimation>, label: string, version: 1 | 2, packageId: string, width: number, height: number): MotionBindings {
   const binding = object(value, label);
-  keys(binding, version === 1 ? ["idle", "movement", "contexts", "events"] : ["idle", "movement", "states", "actions"], label);
+  keys(binding, version === 1 ? ["idle", "movement", "contexts", "events"] : ["idle", "movement", "states", "actions", "fetch"], label);
   const movement = object(binding.movement, `${label}.movement`);
   keys(movement, ["left", "right"], `${label}.movement`);
   const left = animationReference(movement.left, animations, "loop", `${label}.movement.left`);
@@ -136,10 +144,39 @@ function validateMotionBindings(value: unknown, animations: Record<string, Motio
       actionBindings![actionId] = variants(value, animations, "once", `${label}.actions.${actionId}`);
     }
   }
-  return { idle, movement: { left, right }, ...(contextBindings ? { contexts: contextBindings } : {}), ...(eventBindings ? { events: eventBindings } : {}), ...(stateBindings ? { states: stateBindings } : {}), ...(actionBindings ? { actions: actionBindings } : {}) };
+  const fetch = binding.fetch === undefined ? undefined : validateMotionFetch(binding.fetch, animations, label, width, height);
+  return { idle, movement: { left, right }, ...(contextBindings ? { contexts: contextBindings } : {}), ...(eventBindings ? { events: eventBindings } : {}), ...(stateBindings ? { states: stateBindings } : {}), ...(actionBindings ? { actions: actionBindings } : {}), ...(fetch ? { fetch } : {}) };
 }
 
-function validateMotionWardrobe(value: unknown, animations: Record<string, MotionAnimation>, version: 1 | 2, packageId: string): MotionWardrobe {
+function validateMotionFetch(value: unknown, animations: Record<string, MotionAnimation>, label: string, width: number, height: number): MotionFetch {
+  const fetch = object(value, `${label}.fetch`);
+  keys(fetch, ["pickup", "carryLeft", "carryRight", "release", "ball"], `${label}.fetch`);
+  const ball = object(fetch.ball, `${label}.fetch.ball`);
+  keys(ball, ["file", "width", "height", "pickup", "release"], `${label}.fetch.ball`);
+  if (typeof ball.file !== "string" || !/^[a-z0-9][a-z0-9_-]{0,79}\.webp$/.test(ball.file) || ball.file === "thumbnail.webp") {
+    throw new Error(`${label}.fetch.ball.file is invalid.`);
+  }
+  const point = (value: unknown, name: string): { x: number; y: number } => {
+    const input = object(value, name);
+    keys(input, ["x", "y"], name);
+    return { x: number(input.x, 0, width, `${name}.x`), y: number(input.y, 0, height, `${name}.y`) };
+  };
+  return {
+    pickup: animationReference(fetch.pickup, animations, "once", `${label}.fetch.pickup`),
+    carryLeft: animationReference(fetch.carryLeft, animations, "loop", `${label}.fetch.carryLeft`),
+    carryRight: animationReference(fetch.carryRight, animations, "loop", `${label}.fetch.carryRight`),
+    release: animationReference(fetch.release, animations, "once", `${label}.fetch.release`),
+    ball: {
+      file: ball.file,
+      width: integer(ball.width, 1, width, `${label}.fetch.ball.width`),
+      height: integer(ball.height, 1, height, `${label}.fetch.ball.height`),
+      pickup: point(ball.pickup, `${label}.fetch.ball.pickup`),
+      release: point(ball.release, `${label}.fetch.ball.release`),
+    },
+  };
+}
+
+function validateMotionWardrobe(value: unknown, animations: Record<string, MotionAnimation>, version: 1 | 2, packageId: string, width: number, height: number): MotionWardrobe {
   const wardrobe = object(value, "Motion wardrobe");
   keys(wardrobe, ["outfits", "schedule"], "Motion wardrobe");
   if (!Array.isArray(wardrobe.outfits) || wardrobe.outfits.length === 0 || wardrobe.outfits.length > maxPetOutfits) {
@@ -152,7 +189,7 @@ function validateMotionWardrobe(value: unknown, animations: Record<string, Motio
     const identity = validateOutfitIdentity(entry);
     if (ids.has(identity.id)) throw new Error(`Pet wardrobe outfit id is duplicated: ${identity.id}`);
     ids.add(identity.id);
-    return { ...identity, bindings: validateMotionBindings(entry.bindings, animations, `outfit ${identity.id} bindings`, version, packageId) };
+    return { ...identity, bindings: validateMotionBindings(entry.bindings, animations, `outfit ${identity.id} bindings`, version, packageId, width, height) };
   });
   if (Array.isArray(wardrobe.schedule)) {
     for (const raw of wardrobe.schedule) {

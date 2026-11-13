@@ -11,6 +11,52 @@ sufficient. This doc lays out the full quality ladder: unit/behavior tests,
 validators**, and **catalog verification** - i.e. what "production-valid" means
 before you ship pets, plugins, packages, or the app.
 
+## V5 play acceptance
+
+Pass 3 extends the evidence path beyond schema and game-state tests:
+
+- Decode and validate the bundled Motion package, including each declared ball
+  asset, then initialize a fresh isolated profile through the real installation
+  transaction. Imported profiles, existing fresh profiles without pending starter
+  intent and once-completed user choices must remain unchanged.
+- Exercise actual renderer first-frame and completion receipts for pickup,
+  carrying and release. The host ball must be hidden before pickup starts and
+  reappear only after release artwork is replaced.
+- Run a real ball gesture through the ball renderer and native cursor boundary.
+  A CDP gesture alone does not prove OS cursor movement. Temporary capture
+  harnesses may invoke the same main-process menu entry, but must not replace
+  physics, body playback or renderer results.
+- Check cancellation during pickup/carry, generation replacement, scaled/flipped
+  geometry, repeated rounds and cleanup of ball windows, documents and timers.
+  Include overlapping preparation, aborted body measurement, unexpected current
+  chase/carry termination, and suspension while ready or in flight.
+- Verify fullscreen pause/cancel/resume on supported accessible native backends.
+  Denied or unsupported detection must expose `unknown`, suspend automatic
+  movement and still allow explicit interaction; it is not evidence of working
+  fullscreen detection on that backend.
+- Validate packaged ASAR resources and fresh initialization in the actual
+  packaged app. Source assets existing on disk do not establish packaging.
+
+For the shipped small starter, initial measurement targets are: a renderer
+first-frame acknowledgement within two seconds of its load starting; a usable
+fresh companion within five seconds of app startup; at most 700 MiB summed
+process RSS with one companion and Control Center closed; and at most 5% average
+combined CPU, in one-core percentage units, over a quiet 60-second sample.
+After repeated fetch rounds and five seconds of settling, retained RSS should
+stay within 32 MiB or 20% of the post-warmup baseline, whichever is larger.
+These are initial workload targets, not measured results or guarantees for
+arbitrary catalog artwork. Record platform, architecture, process accounting,
+sample window and the actual workload. Summed RSS is not unique physical memory;
+renderer acknowledgement is not native first-visible latency. GPU, battery,
+mixed-DPI and native interaction measurements remain separate release evidence,
+especially on Windows.
+
+Report cumulative app-process CPU-time deltas divided by wall time in one-core
+units; host-core-normalized sampled percentages are not equivalent. Capture a
+quiet pre-fetch baseline and the same post-fetch workload before judging retained
+growth. Decoder construction/decode/close counts can establish allocation churn,
+but do not by themselves establish a leak or a passing resource budget.
+
 ## The quality ladder
 
 From fastest/narrowest to broadest:

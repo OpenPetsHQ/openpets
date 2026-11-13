@@ -10,6 +10,7 @@ function createPetBodyCoordinator(options) {
   let committed = null;
   let candidate = null;
   let active = null;
+  let releaseAwaiting = null;
   let transition = null;
   let transitionTimer = null;
   let appearanceTimer = null;
@@ -56,6 +57,12 @@ function createPetBodyCoordinator(options) {
     active = null;
     player.stop();
     if (previous.kind !== 'activity') send(previous.appearance, previous.id, 'cancelled', previous.intentId, previous.epoch);
+  }
+  function cancelReleaseAwaiting() {
+    if (!releaseAwaiting) return;
+    const item = releaseAwaiting;
+    releaseAwaiting = null;
+    send(item.appearance, item.id, 'cancelled', item.intentId, item.epoch);
   }
 
   function activityResult(request, outcome) {
@@ -122,7 +129,7 @@ function createPetBodyCoordinator(options) {
       const direction = flipped ? (drag === 'left' ? 'right' : 'left') : drag;
       return { kind: 'drag', key: drag, animation: bindings(appearance).movement[direction], appearance, epoch: snapshot.input.epoch };
     }
-    if ((active?.kind === 'event' || active?.kind === 'semantic') && active.appearance.presentationId === appearance.presentationId) return active;
+    if ((active?.kind === 'event' || active?.kind === 'semantic' || active?.kind === 'fetch') && active.appearance.presentationId === appearance.presentationId) return active;
     if (movement) {
       const direction = flipped ? (movement === 'left' ? 'right' : 'left') : movement;
       return { kind: 'movement', key: movement, animation: bindings(appearance).movement[direction], appearance, epoch: snapshot.input.epoch };
@@ -134,7 +141,7 @@ function createPetBodyCoordinator(options) {
     return a && b && a.kind === b.kind && a.key === b.key && a.animation === b.animation && a.appearance.presentationId === b.appearance.presentationId && a.epoch === b.epoch && a.still === b.still;
   }
 
-  function playPhase(item, phase) {
+  function playPhase(item, phase, repeatLoop = false) {
     if (active !== item || disposed) return;
     const animation = item.appearance.assets.metadata.animations[item.animation];
     item.phase = phase;
@@ -145,9 +152,15 @@ function createPetBodyCoordinator(options) {
     }
     void player.play(item.appearance, clipId, {
       still: item.still,
+      repeatLoop,
       onStarted() {
         if (active !== item || item.phase !== phase || item.started) return;
         item.started = true;
+        if (releaseAwaiting && item.kind !== 'fetch') {
+          const completed = releaseAwaiting;
+          releaseAwaiting = null;
+          send(completed.appearance, completed.id, 'completed', completed.intentId, completed.epoch);
+        }
         if (item.kind === 'activity') {
           activityResult(item.request, 'started');
           return;
@@ -168,6 +181,11 @@ function createPetBodyCoordinator(options) {
       onEnd() { phaseEnded(item, phase); },
       onFailed() {
         if (active !== item || item.phase !== phase) return;
+        if (releaseAwaiting) {
+          const failed = releaseAwaiting;
+          releaseAwaiting = null;
+          send(failed.appearance, failed.id, 'failed', failed.intentId, failed.epoch);
+        }
         if (item.kind === 'activity') {
           finishActivity(item, 'failed');
           return;
@@ -183,7 +201,7 @@ function createPetBodyCoordinator(options) {
         }
         send(item.appearance, item.id, 'failed', item.intentId, item.epoch);
         if (committed && committed.presentationId !== item.appearance.presentationId) reconcile(true);
-        else if (item.kind === 'event' || item.kind === 'semantic') reconcile(true);
+        else if (item.kind === 'event' || item.kind === 'semantic' || item.kind === 'fetch') reconcile(true);
       },
     });
   }
@@ -270,7 +288,8 @@ function createPetBodyCoordinator(options) {
         finishActivity(item, 'completed');
         return;
       }
-      if (item.kind === 'event' || item.kind === 'semantic') send(item.appearance, item.id, 'completed', item.intentId, item.epoch);
+      if (item.kind === 'fetch' && item.key === 'release') releaseAwaiting = item;
+      else if (item.kind === 'event' || item.kind === 'semantic' || item.kind === 'fetch') send(item.appearance, item.id, 'completed', item.intentId, item.epoch);
       if (animation.play === 'once' && item.kind === 'context' && item.key === 'idle') contextAnimations.delete(item.appearance.presentationId);
       active = null;
       if (candidate && !candidateBlocked()) {
@@ -304,7 +323,7 @@ function createPetBodyCoordinator(options) {
       start({ ...item, animation: choice });
       return;
     }
-    playPhase(item, 'body');
+    playPhase(item, 'body', true);
   }
 
   function reconcile(immediate = false) {
@@ -359,6 +378,7 @@ function createPetBodyCoordinator(options) {
     if (snapshot && snapshot.input.epoch === next.input.epoch && next.input.revision <= snapshot.input.revision) return false;
     const epochChanged = snapshot?.input.epoch !== next.input.epoch;
     if (epochChanged) {
+      cancelReleaseAwaiting();
       seenEvents.clear();
       seenSemanticActions.clear();
       semanticContext = null;
@@ -385,6 +405,10 @@ function createPetBodyCoordinator(options) {
     }
     if (active?.kind === 'semantic' && (newAppearance || next.input.paused || next.input.suspended
       || next.input.semanticAction?.id !== active.intentId)) cancelActive();
+    if (active?.kind === 'fetch' && (newAppearance || next.input.paused || next.input.suspended
+      || next.input.fetchAction?.id !== active.intentId)) cancelActive();
+    if (releaseAwaiting && (newAppearance || next.input.paused || next.input.suspended
+      || next.input.fetchAction?.id !== releaseAwaiting.intentId)) cancelReleaseAwaiting();
     if (classicSemantic && (next.motion || next.input.paused || next.input.suspended
       || next.input.classicRevision !== classicSemantic.request.presentationId
       || next.input.semanticAction?.id !== classicSemantic.request.id)) {
@@ -433,6 +457,29 @@ function createPetBodyCoordinator(options) {
       if (active && candidate && active.appearance.presentationId === candidate.appearance.presentationId) cancelActive();
       candidate = { appearance: next.motion, remaining: 5000, eligibleSince: null, deferredReason: null };
     }
+    const fetchAction = next.input.fetchAction;
+    if (fetchAction && !seenSemanticActions.has(fetchAction.id)) {
+      seenSemanticActions.add(fetchAction.id);
+      if (seenSemanticActions.size > 1024) seenSemanticActions.delete(seenSemanticActions.values().next().value);
+      const matches = committed && fetchAction.snapshotId === committed.assets.snapshotId
+        && fetchAction.presentationId === committed.presentationId && fetchAction.outfitId === committed.outfitId;
+      const mapping = matches && bindings(committed);
+      const fetch = mapping?.fetch;
+      const opposite = { chaseLeft: 'chaseRight', chaseRight: 'chaseLeft', carryLeft: 'carryRight', carryRight: 'carryLeft' };
+      const stage = flipped ? opposite[fetchAction.stage] ?? fetchAction.stage : fetchAction.stage;
+      const animation = stage === 'chaseLeft' ? mapping?.movement.left
+        : stage === 'chaseRight' ? mapping?.movement.right : fetch?.[stage];
+      const expected = stage === 'pickup' || stage === 'release' ? 'once' : 'loop';
+      if (matches && fetch && animation && committed.assets.metadata.animations[animation]?.play === expected
+        && !drag && !next.input.paused && !next.input.suspended && !reducedMotion && !candidate) {
+        if (activity) finishActivity(activity, 'cancelled', false);
+        pendingVariation = null;
+        start({ kind: 'fetch', key: stage, intentId: fetchAction.id, animation, appearance: committed, epoch: next.input.epoch });
+      } else {
+        onResult({ epoch: next.input.epoch, snapshotId: fetchAction.snapshotId, presentationId: fetchAction.presentationId,
+          outfitId: fetchAction.outfitId, playbackId: ++playbackId, intentId: fetchAction.id, outcome: 'cancelled' });
+      }
+    }
     const action = next.input.semanticAction;
     if (action?.format === 'motion' && !seenSemanticActions.has(action.id)) {
       seenSemanticActions.add(action.id);
@@ -463,7 +510,7 @@ function createPetBodyCoordinator(options) {
       const appearance = committed ?? candidate?.appearance;
       const variants = appearance && bindings(appearance).events?.[event.reaction];
       const candidateAllowsEvent = !candidate || !committed || candidate.appearance.reason === 'scheduled';
-      if (appearance && !reducedMotion && !next.input.paused && !next.input.suspended && !drag && !plugin && !(active?.kind === 'event' && active.key === event.reaction) && variants?.length && candidateAllowsEvent) {
+      if (appearance && !reducedMotion && !next.input.paused && !next.input.suspended && !drag && !plugin && active?.kind !== 'fetch' && !(active?.kind === 'event' && active.key === event.reaction) && variants?.length && candidateAllowsEvent) {
         start({ kind: 'event', key: event.reaction, intentId: event.id, animation: choose(variants), appearance, epoch: next.input.epoch });
       } else if (appearance) {
         send(appearance, ++playbackId, 'cancelled', event.id);
@@ -477,6 +524,7 @@ function createPetBodyCoordinator(options) {
     const next = value === 'run-left' ? 'left' : value === 'run-right' ? 'right' : null;
     if (next === drag) return;
     drag = next;
+    if (next) cancelReleaseAwaiting();
     if (next) { pendingVariation = null; if (activity) finishActivity(activity, 'cancelled', false); if (classicSemantic) finishClassicSemantic(classicSemantic, 'cancelled', false); }
     reconcile(true);
   }
@@ -496,6 +544,7 @@ function createPetBodyCoordinator(options) {
   function setPlugin(value) {
     plugin = Boolean(value);
     if (plugin) {
+      cancelReleaseAwaiting();
       pendingVariation = null;
       if (activity) finishActivity(activity, 'cancelled', false);
       if (classicSemantic) finishClassicSemantic(classicSemantic, 'cancelled', false);
@@ -507,6 +556,7 @@ function createPetBodyCoordinator(options) {
     const semantic = input?.semanticState != null || Boolean(input?.semanticAction);
     return Boolean(input && (origin === 'user' || (!semantic && !classicSemantic && active?.kind !== 'semantic' && !activity))
       && (!snapshot.motion || input.context === 'idle' || origin === 'user')
+      && (origin === 'user' || (!input.fetchAction && active?.kind !== 'fetch'))
       && !input.paused && !input.suspended && !reducedMotion
       && !drag && !movement && !plugin && active?.kind !== 'event' && !candidate);
   }
@@ -540,6 +590,7 @@ function createPetBodyCoordinator(options) {
     if (!request || request.kind !== 'play' || (request.origin !== 'automatic' && request.origin !== 'user') || !Number.isSafeInteger(request.generation)
       || request.generation <= 0 || request.generation <= latestActivityGeneration) return false;
     latestActivityGeneration = request.generation;
+    if (request.origin === 'user') cancelReleaseAwaiting();
     pendingVariation = null;
     const targetValid = request.format === 'classic'
       ? isClassicActivityTarget(request)
@@ -604,6 +655,7 @@ function createPetBodyCoordinator(options) {
     reducedMotion = next;
     pendingVariation = null;
     if (next) {
+      cancelReleaseAwaiting();
       if (activity) finishActivity(activity, 'cancelled', false);
       if (classicSemantic) finishClassicSemantic(classicSemantic, 'cancelled', false);
       cancelActive();
@@ -615,6 +667,7 @@ function createPetBodyCoordinator(options) {
   }
   function dispose() {
     if (disposed) return;
+    cancelReleaseAwaiting();
     if (activity) finishActivity(activity, 'cancelled', false);
     if (classicSemantic) finishClassicSemantic(classicSemantic, 'cancelled', false);
     clearCandidateTimer();

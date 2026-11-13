@@ -274,6 +274,143 @@ export async function isTerminalOnScreen(terminalPid: number): Promise<boolean> 
 type PollerCallback = (info: TerminalWindowInfo) => void;
 type PollerNullCallback = () => void;
 
+/**
+ * `unknown` is a transient failed/stale observation. `unsupported` means this
+ * desktop cannot observe foreground windows at all (e.g. Wayland).
+ */
+export type FullscreenStatus = "clear" | "fullscreen" | "unknown" | "unsupported";
+
+const fullscreenSubscriptions = new Set<(status: FullscreenStatus) => void>();
+let fullscreenStatus: FullscreenStatus = "unknown";
+let fullscreenGeneration = 0;
+let fullscreenObserverForTesting: (() => Promise<FullscreenStatus>) | null = null;
+type FullscreenObservation = {
+  readonly logicalCompletion: Promise<void>;
+  readonly resolveLogical: () => void;
+  timer: NodeJS.Timeout | null;
+  expired: boolean;
+};
+let fullscreenObservation: FullscreenObservation | null = null;
+
+/** Test seam for the native foreground boundary. */
+export function _setFullscreenObserverForTesting(observer: (() => Promise<FullscreenStatus>) | null): void {
+  fullscreenObserverForTesting = observer;
+}
+
+export function _pollFullscreenForTesting(): Promise<void> {
+  return pollFullscreen();
+}
+
+export function _windowPollerActiveForTesting(): boolean {
+  return pollerTimer !== null;
+}
+
+export function getFullscreenStatus(): FullscreenStatus {
+  return fullscreenStatus;
+}
+
+export function subscribeFullscreenStatus(callback: (status: FullscreenStatus) => void): () => void {
+  fullscreenSubscriptions.add(callback);
+  callback(fullscreenStatus);
+  startPollerIfNeeded();
+  return () => {
+    fullscreenSubscriptions.delete(callback);
+    if (fullscreenSubscriptions.size === 0) {
+      fullscreenGeneration += 1;
+      fullscreenStatus = "unknown";
+      if (fullscreenObservation && !fullscreenObservation.expired) {
+        fullscreenObservation.expired = true;
+        if (fullscreenObservation.timer) clearTimeout(fullscreenObservation.timer);
+        fullscreenObservation.timer = null;
+        fullscreenObservation.resolveLogical();
+      }
+    }
+    if (fullscreenSubscriptions.size === 0 && pollerSubscriptions.size === 0) stopPoller();
+  };
+}
+
+function setFullscreenStatus(status: FullscreenStatus): void {
+  if (status === fullscreenStatus) return;
+  fullscreenStatus = status;
+  info("window-tracker", "fullscreen status changed", { status });
+  for (const callback of fullscreenSubscriptions) callback(status);
+}
+
+/**
+ * Classify an independently observed foreground window; missing evidence is
+ * never clear. OpenPets itself in front (pet click, Control Center) is clear:
+ * no other app is fullscreen while the user is interacting with us.
+ */
+export function classifyFullscreenObservation(
+  window: { readonly ownerPid: number; readonly bounds: WindowBounds } | null,
+  displays: readonly WindowBounds[],
+  ownProcessId: number,
+): FullscreenStatus {
+  if (!window || !Number.isFinite(window.ownerPid) || window.ownerPid <= 0 || displays.length === 0) return "unknown";
+  if (window.ownerPid === ownProcessId) return "clear";
+  const bounds = window.bounds;
+  if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return "unknown";
+  if (displays.some((display) => ![display.x, display.y, display.width, display.height].every(Number.isFinite) || display.width <= 0 || display.height <= 0)) return "unknown";
+  const covers = displays.some((display) => {
+    const tolerance = 4;
+    return bounds.x <= display.x + tolerance && bounds.y <= display.y + tolerance
+      && bounds.x + bounds.width >= display.x + display.width - tolerance
+      && bounds.y + bounds.height >= display.y + display.height - tolerance;
+  });
+  return covers ? "fullscreen" : "clear";
+}
+
+async function observeFullscreen(): Promise<FullscreenStatus> {
+  try {
+    if (!isPlatformSupported()) return "unsupported";
+    const { app, screen } = await import("electron");
+    if (process.platform === "linux") {
+      const { computeEffectiveWaylandBackend, isLayerShellBackendRequested } = await import("./wayland-backend.js");
+      if (isLayerShellBackendRequested(process.platform, process.env) || computeEffectiveWaylandBackend(
+        process.platform, app.commandLine.getSwitchValue("ozone-platform"),
+        process.env.XDG_SESSION_TYPE, process.env.WAYLAND_DISPLAY,
+      )) return "unsupported";
+    }
+    const { activeWindow } = await import("get-windows");
+    const window = await activeWindow({ accessibilityPermission: false, screenRecordingPermission: false });
+    if (!window || !isGetWindowsEntry(window)) return "unknown";
+    const bounds = process.platform === "win32" ? screen.screenToDipRect(null, window.bounds) : window.bounds;
+    return classifyFullscreenObservation({ ownerPid: window.owner.processId, bounds }, screen.getAllDisplays().map((display) => display.bounds), process.pid);
+  } catch {
+    return "unknown";
+  }
+}
+
+function pollFullscreen(): Promise<void> {
+  // get-windows does not expose cancellation for its native child process.
+  // Keep the physical observation reserved until it settles, even after its
+  // logical deadline or the last subscriber has gone away.
+  if (fullscreenObservation) return fullscreenObservation.logicalCompletion;
+  const generation = fullscreenGeneration;
+  let resolveLogical = (): void => {};
+  const logicalCompletion = new Promise<void>((resolve) => {
+    resolveLogical = resolve;
+  });
+  const entry: FullscreenObservation = { logicalCompletion, resolveLogical, timer: null, expired: false };
+  fullscreenObservation = entry;
+  entry.timer = setTimeout(() => {
+    entry.timer = null;
+    entry.expired = true;
+    if (generation === fullscreenGeneration && fullscreenSubscriptions.size > 0) setFullscreenStatus("unknown");
+    entry.resolveLogical();
+  }, pollerIntervalMs);
+  entry.timer.unref?.();
+  const observation = fullscreenObserverForTesting ?? observeFullscreen;
+  void Promise.resolve().then(observation).catch(() => "unknown" as const).then((status) => {
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = null;
+    if (fullscreenObservation === entry) fullscreenObservation = null;
+    if (!entry.expired && generation === fullscreenGeneration && fullscreenSubscriptions.size > 0) setFullscreenStatus(status);
+    entry.resolveLogical();
+  });
+  return logicalCompletion;
+}
+
 const pollerSubscriptions = new Map<string, { clientPid: number; callback: PollerCallback; onNull?: PollerNullCallback }>();
 let pollerTimer: NodeJS.Timeout | null = null;
 const pollerIntervalMs = 500;
@@ -295,12 +432,13 @@ export function subscribeWindowTracking(
   startPollerIfNeeded();
   return () => {
     pollerSubscriptions.delete(subscriptionId);
-    if (pollerSubscriptions.size === 0) stopPoller();
+    if (pollerSubscriptions.size === 0 && fullscreenSubscriptions.size === 0) stopPoller();
   };
 }
 
 async function pollAll(): Promise<void> {
-  if (pollerSubscriptions.size === 0) { stopPoller(); return; }
+  if (pollerSubscriptions.size === 0 && fullscreenSubscriptions.size === 0) { stopPoller(); return; }
+  if (pollerSubscriptions.size === 0) return;
   // Batch: one openWindows() call, share result across all subscriptions.
   let windows: TrackedWindow[];
   try {
@@ -343,9 +481,15 @@ async function findTerminalPidInChainCached(
 
 function startPollerIfNeeded(): void {
   if (pollerTimer) return;
-  const tick = createLatchedTick(() => pollAll());
+  const tickWindows = createLatchedTick(() => pollAll());
+  const tickFullscreen = createLatchedTick(() => pollFullscreen());
+  const tick = (): void => {
+    if (pollerSubscriptions.size > 0) tickWindows();
+    if (fullscreenSubscriptions.size > 0) tickFullscreen();
+  };
   pollerTimer = setInterval(tick, pollerIntervalMs);
   pollerTimer.unref?.();
+  tick();
 }
 
 function stopPoller(): void {

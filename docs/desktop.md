@@ -516,6 +516,56 @@ promoting artwork into another window. Plugins resolve assigned presentation
 targets with primary fallback; integrations borrow existing carriers without
 owning or destroying those companions.
 
+Fresh profiles install the bundled Motion starter through `offline-starter.ts`
+after installation recovery and before carriers start. The existing installation
+transaction owns its files; app-state commits first selection and the once-only
+completion marker together. Only creation of a genuinely new fresh domain writes
+`starterPetInitialization: "pending"`; successful selection commits `"complete"`.
+Existing fresh domains without that intent are marked complete without changing
+their choices. Imported profiles are not reseeded, and later selection or deletion
+is not undone on restart. The builtin Classic pet retains its original identity
+and assets.
+
+Per-companion `roamingEnabled` controls builtin wandering, not whether plugins
+are permitted to move a pet. `pet-motion-engine.ts` owns autonomous movement and
+native play reservations. It preserves the intended logical carrier size from
+the surface geometry owner instead of repeatedly round-tripping native bounds.
+Direct user dragging and pet-fling physics retain their existing higher-priority
+drivers.
+
+`window-tracker.ts` observes foreground bounds on its existing polling cadence
+without requesting macOS permissions. It reports clear, fullscreen or unknown;
+failed, stale and unsupported observations remain unknown. Automatic movement
+pauses for fullscreen and unknown status. Explicit interaction remains available
+when status is unknown; confirmed fullscreen blocks or cancels fetch. This does
+not change saved visibility or bring a pet to the foreground.
+
+#### Builtin fetch
+
+`pet-fetch.ts` admits one captured companion game at a time. Its session owns the
+ball, input clock and round lifecycle; pet movement goes through the motion owner
+and artwork through `pet-fetch-playback.ts` and the existing body arbiter.
+Playback preparation requires the session's abort signal. Each acquisition owns
+its own window blocking lease, so cancelling old preparation cannot unblock a
+successor. Unexpected termination of the current chase/carry loop ends the game;
+intentional stage replacement retires the old generation first.
+Pickup and release await actual renderer receipts. The separate, inactive ball
+window has a sender-bound preload and a disposable document, not a full-desktop
+input overlay.
+
+The game captures the committed outfit and its measured, flipped body geometry,
+the origin display and effective movement bounds. It verifies arrival before
+pickup instead of collecting a ball the pet could not reach. Appearance or layout
+replacement, hiding/removal, direct manipulation, renderer loss, fullscreen and
+system suspend or shutdown cancel owned resources without cancelling a newer game.
+Suspension includes ready and in-flight ball phases, not only active pet movement.
+The host ball stays hidden while authored pickup/carry/release artwork contains it.
+
+See [Motion pets](/motion-pets) for creator declarations and
+[Testing and validation](/testing-and-validation#v5-play-acceptance) for the
+runtime and packaged-app acceptance path. Implementation alone is not native
+platform or release acceptance.
+
 Closing the default pet through the window manager temporarily hides its existing
 window: it saves the current position and runs normal hide cleanup, but does not
 change the persisted open-on-launch preference. The explicit context-menu Hide

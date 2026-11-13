@@ -27,13 +27,30 @@ type CompanionsApi = {
   setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
   updateCompanion(id: string, patch: CompanionPatch): Promise<CompanionSnapshot>;
   getPetsState(): Promise<StateSnapshot>;
+  getFullscreenStatus(): Promise<FullscreenStatus>;
   onDashboardRefresh?(listener: () => void): () => void;
 };
+
+type FullscreenStatus = "clear" | "fullscreen" | "unknown" | "unsupported";
+
+function roamingStatusLabelKey(status: FullscreenStatus) {
+  if (status === "fullscreen") return "pets.companions.roamingPausedFullscreen" as const;
+  if (status === "clear") return "pets.companions.roamingActive" as const;
+  if (status === "unsupported") return "pets.companions.roamingNoFullscreenDetection" as const;
+  return "pets.companions.roamingChecking" as const;
+}
+
+function roamingStatusTone(status: FullscreenStatus) {
+  if (status === "fullscreen") return "yellow" as const;
+  if (status === "clear") return "green" as const;
+  return "slate" as const;
+}
 
 export function CompanionsPanel({ api }: { api: CompanionsApi }) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<CompanionSnapshot | null>(null);
   const [petsState, setPetsState] = useState<StateSnapshot | null>(null);
+  const [fullscreenStatus, setFullscreenStatus] = useState<FullscreenStatus>("unknown");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -47,11 +64,16 @@ export function CompanionsPanel({ api }: { api: CompanionsApi }) {
     const refresh = () => {
       const generation = requests.beginRead();
       if (generation === null) return;
-      void Promise.all([api.getCompanions(), api.getPetsState()])
-        .then(([compSnap, petsSnap]) => {
+      void Promise.all([
+        api.getCompanions(),
+        api.getPetsState(),
+        api.getFullscreenStatus(),
+      ])
+        .then(([compSnap, petsSnap, fsStatus]) => {
           if (!requests.ownsRead(generation)) return;
           setSnapshot(compSnap);
           setPetsState(petsSnap);
+          setFullscreenStatus(fsStatus);
           setError("");
         })
         .catch((err: unknown) => {
@@ -102,6 +124,10 @@ export function CompanionsPanel({ api }: { api: CompanionsApi }) {
     await mutate(() => api.updateCompanion(id, { visible: !currentVisible }));
   };
 
+  const handleToggleRoaming = async (id: string, currentRoaming: boolean) => {
+    await mutate(() => api.updateCompanion(id, { roamingEnabled: !currentRoaming }));
+  };
+
   const handleSaveRename = async (id: string) => {
     if (!editName.trim()) {
       setEditingId(null);
@@ -123,6 +149,7 @@ export function CompanionsPanel({ api }: { api: CompanionsApi }) {
   }
 
   const installedMap = new Map(petsState.pets.installed.map((p) => [p.id, p]));
+  const anyRoaming = snapshot.companions.some((companion) => companion.roamingEnabled && companion.visible);
 
   return (
     <div className="flex flex-col gap-6">
@@ -134,6 +161,13 @@ export function CompanionsPanel({ api }: { api: CompanionsApi }) {
         <p className="text-sm text-slatecopy">
           {t("pets.companions.description")}
         </p>
+        {anyRoaming && (
+          <div className="flex items-center gap-2 mt-1">
+            <StatusPill tone={roamingStatusTone(fullscreenStatus)}>
+              {t(roamingStatusLabelKey(fullscreenStatus))}
+            </StatusPill>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-4">
@@ -205,6 +239,17 @@ export function CompanionsPanel({ api }: { api: CompanionsApi }) {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-slatecopy cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    className="rounded border-slate-300 text-brand focus:ring-brand/50 w-4 h-4"
+                    checked={companion.roamingEnabled}
+                    disabled={busy}
+                    onChange={() => void handleToggleRoaming(companion.id, companion.roamingEnabled)}
+                  />
+                  <span>{t("pets.companions.roaming")}</span>
+                </label>
+
                 <Button
                   variant="secondary"
                   size="compact"

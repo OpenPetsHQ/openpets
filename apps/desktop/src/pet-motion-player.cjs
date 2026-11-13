@@ -144,6 +144,7 @@ function createPetMotionPlayer({ document, loadBytes, createDecoder, now, setTim
       if (playback.index === playback.clip.frames) {
         schedule(playback, () => {
           if (current !== playback) return;
+          playback.ended = true;
           playback.onEnd();
         });
       } else {
@@ -156,15 +157,28 @@ function createPetMotionPlayer({ document, loadBytes, createDecoder, now, setTim
   }
 
   async function play(appearance, clipId, callbacks) {
+    const previous = current;
+    const repeatDecoder = callbacks.repeatLoop && !callbacks.still && !paused
+      && previous?.ended && previous.decoder && !previous.still
+      && previous.appearance === appearance && previous.clipId === clipId
+      && previous.clip === appearance.assets.metadata.clips[clipId]
+      && previous.verified === appearance.assets.verifiedClips[clipId]
+      && previous.url === appearance.assets.urls[clipId]
+      ? previous.decoder : null;
+    if (repeatDecoder) previous.decoder = null;
     stop();
     if (disposed) return;
     const descriptor = appearance.assets;
     const clip = descriptor.metadata.clips[clipId];
     const verified = descriptor.verifiedClips[clipId];
-    const playback = { appearance, clipId, clip, verified, ...callbacks, index: 0, due: now(), timer: null, decoder: null, frame: null, started: false };
+    const playback = { appearance, clipId, clip, verified, ...callbacks, url: descriptor.urls[clipId], index: 0, due: now(), timer: null, decoder: repeatDecoder, frame: null, started: false };
     current = playback;
     try {
       if (!clip || !verified || !descriptor.urls[clipId]) throw new Error('Motion clip is unavailable.');
+      if (repeatDecoder) {
+        await prepare(playback);
+        return;
+      }
       const bytes = await bytesFor(descriptor.urls[clipId]);
       if (current !== playback || disposed) return;
       playback.decoder = createDecoder({ data: bytes, type: 'image/webp', preferAnimation: true });

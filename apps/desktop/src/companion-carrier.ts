@@ -2,15 +2,16 @@ import { BrowserWindow, type Display } from "electron";
 
 import { getAppStateSnapshot, type PetScaleValue } from "./app-state.js";
 import { defaultPetWindowSize, getAllDisplayKeys, getDefaultPetInitialPosition, getDisplayKey, getDisplayKeyForPosition, type Point } from "./display.js";
-import { motionMoveTo, motionStop } from "./pet-motion-engine.js";
+import { motionCancelExplicitMove, motionHasPlay, motionMoveTo, motionSetRoaming, motionStop } from "./pet-motion-engine.js";
 import { beginDefaultPetMove, cancelDefaultPetMove, finishDefaultPetMove, isDefaultPetMoveCurrent, type DefaultPetMoveCancellationState } from "./default-pet-move-cancellation.js";
 import { registerRoamingPet, unregisterRoamingPet } from "./pet-roaming-controller.js";
 import { debug, info, warn } from "./logger.js";
 import { t } from "./i18n/index.js";
 import { transientDisplayMs, type OpenPetsReaction } from "./local-ipc-protocol.js";
-import { applyPetBodyReaction, clearTransientReaction, createPersistentPetWindow, getSafeDefaultPetPosition, getTransientDisplayDurationMs, getTransientReactionAnimationMs, hidePetWindow, isPetWindowDragging, loadPersistentPetContent, mergePetTransientDisplay, readWindowPosition, recoverPetMouseInterop, setPetReactionState, showPetWindowInactive, type PetPluginBubbles, type PetShowMediaOptions, type PetStatusBadgeReaction, type PetTransientDisplay } from "./pet-window.js";
+import { applyPetBodyReaction, clearTransientReaction, createPersistentPetWindow, getCompanionPresentation, getSafeDefaultPetPosition, getTransientDisplayDurationMs, getTransientReactionAnimationMs, hidePetWindow, isPetWindowDragging, loadPersistentPetContent, mergePetTransientDisplay, readWindowPosition, recoverPetMouseInterop, setPetReactionState, showPetWindowInactive, type PetPluginBubbles, type PetShowMediaOptions, type PetStatusBadgeReaction, type PetTransientDisplay } from "./pet-window.js";
 import { PetBubbleArbiter, type ActiveBubble, type PetBubbleSink } from "./plugin-bubble-arbiter.js";
 import { publishPluginPetEvent } from "./plugin-events-source.js";
+import { createClickGreeter } from "./pet-click-greeting.js";
 import { createPetTransientPresentation, type PetTransientPresentation } from "./pet-transient-presentation.js";
 import type { ManagerCheckInOffer } from "./manager-check-in-service.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
@@ -52,6 +53,7 @@ export function createPetController(port: PetControllerPort) {
   let paused = false;
   let underlyingBodyContext: MotionContextReaction | "idle" = "idle";
   const agentFocusCallbacks = new Map<symbol, () => void>();
+  const clickGreeter = createClickGreeter();
 
   function applyDefaultBodyReaction(reaction: OpenPetsReaction): void {
     const context = petBodyContext(reaction);
@@ -172,6 +174,9 @@ export function createPetController(port: PetControllerPort) {
       }
     } else if (!isDefaultPetVisible()) {
       showDefaultPetWindow("user");
+    }
+    if (primary.visible && !away && isDefaultPetVisible()) {
+      motionSetRoaming(port.motionHandleId, getDefaultPetWindowForPlugins, primary.roamingEnabled && port.getVisibleIntent());
     }
     if (changedPrimary || previous?.displayName !== primary.displayName || JSON.stringify(previous?.personality) !== JSON.stringify(primary.personality)) {
       refreshDefaultPetContent();
@@ -405,6 +410,7 @@ export function createPetController(port: PetControllerPort) {
   /** Interrupt a legacy default-pet moveBy/moveToHome interpolation. */
   function cancelExternalPetMove(): void {
     cancelDefaultPetMove(defaultPetMoveState);
+    motionCancelExplicitMove(port.motionHandleId);
   }
 
   function destroyDefaultPet(): void {
@@ -552,7 +558,10 @@ export function createPetController(port: PetControllerPort) {
       onBubbleDismissed: handleBubbleDismissed,
       onBubbleAction: (token, actionId) => defaultPetBubbleArbiter.handleAction(token, actionId),
       onBubbleSubmit: (token, values) => defaultPetBubbleArbiter.handleSubmit(token, values),
-      onPetEvent: (name, payload) => publishPluginPetEvent(port.motionHandleId, name, payload),
+      onPetEvent: (name, payload) => {
+        if (name === "pet:clicked") greetOnClick();
+        publishPluginPetEvent(port.motionHandleId, name, payload);
+      },
       onWindowReplaced: (replacement) => {
         if (generation !== windowGeneration || !expectedWindow || defaultPetWindow !== expectedWindow) {
           if (!replacement.isDestroyed()) replacement.destroy();
@@ -580,6 +589,19 @@ export function createPetController(port: PetControllerPort) {
     return getTransientDisplayDurationMs(transientDisplay, getAppStateSnapshot().preferences.bubbleDurationScale);
   }
 
+  function greetOnClick(): void {
+    const companionId = port.motionHandleId;
+    void clickGreeter.greet(() => {
+      const window = defaultPetWindow;
+      if (!window || window.isDestroyed() || isPetWindowDragging(window)) return null;
+      return getCompanionPresentation(window, companionId);
+    }).then((result) => {
+      if (result) debug("pet.default", "click greeting settled", { companionId, status: result.status });
+    }).catch((error: unknown) => {
+      warn("pet.default", "click greeting failed", { companionId, error: error instanceof Error ? error.message : String(error) });
+    });
+  }
+
   function showDefaultPetForExternalEvent(): void {
     if (disposed) return;
     const visible = isDefaultPetVisible();
@@ -605,22 +627,14 @@ export function createPetController(port: PetControllerPort) {
     const scale = distance / Math.hypot(rawX, rawY);
     const target = getSafeDefaultPetPosition({ x: current.x + rawX * scale, y: current.y + rawY * scale });
     const durationMs = clampNumber(Number(rawDurationMs ?? 700), minPluginMoveDurationMs, maxPluginMoveDurationMs);
-    const steps = Math.max(8, Math.min(16, Math.round(durationMs / 100)));
     const generation = beginDefaultPetMove(defaultPetMoveState);
-    debug("pet.default", "move start", { windowId: window.id, from: current, target, durationMs, steps });
+    debug("pet.default", "move start", { windowId: window.id, from: current, target, durationMs });
     try {
-      for (let step = 1; step <= steps; step += 1) {
-        if (!isDefaultPetMoveCurrent(defaultPetMoveState, generation)) return { moved: false, reason: "cancelled" };
-        if (window.isDestroyed()) return { moved: false, reason: "destroyed" };
-        const blocked = getMovementBlockedReason(window, true);
-        if (blocked) return { moved: false, reason: blocked };
-        const t = step / steps;
-        setWindowPosition(window, Math.round(current.x + (target.x - current.x) * t), Math.round(current.y + (target.y - current.y) * t), false);
-        await delay(durationMs / steps);
-      }
+      await motionMoveTo(port.motionHandleId, getDefaultPetWindowForPlugins, target, { durationMs });
       if (!isDefaultPetMoveCurrent(defaultPetMoveState, generation)) return { moved: false, reason: "cancelled" };
-      setWindowPosition(window, target.x, target.y, false);
-      handlePositionChanged(target);
+      if (window.isDestroyed()) return { moved: false, reason: "destroyed" };
+      if (motionHasPlay(port.motionHandleId)) return { moved: false, reason: "play-active" };
+      handlePositionChanged(readWindowPosition(window));
       debug("pet.default", "move finished", { windowId: window.id, target });
       return { moved: true };
     } finally {
@@ -629,6 +643,7 @@ export function createPetController(port: PetControllerPort) {
   }
 
   function getMovementBlockedReason(window: BrowserWindow, allowMoving = false): string | undefined {
+    if (motionHasPlay(port.motionHandleId)) return "play-active";
     if (defaultPetMoveState.activeGeneration !== null && !allowMoving) return "already-moving";
     if (!window.isVisible()) return "hidden";
     if (paused) return "paused";
@@ -641,10 +656,6 @@ export function createPetController(port: PetControllerPort) {
   function clampNumber(value: number, min: number, max: number): number {
     if (!Number.isFinite(value)) return min;
     return Math.min(Math.max(value, min), max);
-  }
-
-  function delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   function setStatusBadge(reaction: OpenPetsReaction): void {

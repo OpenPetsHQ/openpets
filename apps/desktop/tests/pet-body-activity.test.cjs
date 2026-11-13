@@ -68,6 +68,56 @@ test('semantic state changes do not interrupt a user activity', () => {
   f.coordinator.dispose();
 });
 
+test('fetch stages use the existing player and release settles after the replacement frame', () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.bindings.fetch = {
+    pickup: 'wave', release: 'wave', carryLeft: 'run', carryRight: 'run',
+    ball: { file: 'ball.webp', width: 10, height: 10, pickup: { x: 1, y: 1 }, release: { x: 2, y: 2 } },
+  };
+  const action = (id, stage) => ({ id, stage, snapshotId: 'snapshot', presentationId: 'presentation', outfitId: 'default' });
+  f.update(2, { semanticState: 'speaking', fetchAction: action('chase', 'chaseLeft') });
+  assert.equal(f.calls.at(-1).clip, 'run');
+  f.calls.at(-1).callbacks.onStarted();
+  f.update(3, { semanticState: 'speaking', fetchAction: action('pickup', 'pickup') });
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'chase').at(-1).outcome, 'cancelled');
+  assert.equal(f.calls.at(-1).clip, 'intro');
+  f.calls.at(-1).callbacks.onStarted();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'pickup').at(-1).outcome, 'completed');
+  f.update(4, { semanticState: 'resting', fetchAction: action('carry', 'carryRight') });
+  f.calls.at(-1).callbacks.onStarted();
+  f.update(5, { semanticState: 'resting', fetchAction: action('release', 'release') });
+  f.calls.at(-1).callbacks.onStarted();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'release').at(-1).outcome, 'started');
+  assert.equal(f.calls.at(-1).clip, 'idle');
+  f.calls.at(-1).callbacks.onStarted();
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'release').at(-1).outcome, 'completed');
+  f.coordinator.dispose();
+});
+
+test('flipped fetch directions swap and direct drag cancels without replay', () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.bindings.movement = { left: 'run', right: 'work' };
+  f.appearance.assets.metadata.bindings.fetch = { pickup: 'wave', release: 'wave', carryLeft: 'run', carryRight: 'work' };
+  f.coordinator.setFlipped(true);
+  const action = { id: 'fetch', stage: 'carryLeft', snapshotId: 'snapshot', presentationId: 'presentation', outfitId: 'default' };
+  f.update(2, { fetchAction: action });
+  assert.equal(f.calls.at(-1).clip, 'work');
+  f.coordinator.setDragDirection('run-left');
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'fetch').at(-1).outcome, 'cancelled');
+  f.coordinator.setDragDirection(null);
+  f.update(3, { fetchAction: action });
+  assert.notEqual(f.calls.at(-1).clip, 'work');
+  f.coordinator.dispose();
+});
+
 for (const semanticState of ['speaking', 'resting']) {
   test(`automatic activity yields to held ${semanticState} even without artwork`, () => {
     const f = fixture();

@@ -555,7 +555,7 @@ override, each pet render scale supplies both values. Manifest gaze anchors
 remain relative to one sprite frame; plugins do not receive a separate
 gaze-setting API.
 
-Plugin commands (`ctx.commands`) appear in the default pet's right-click menu.
+Plugin commands (`ctx.commands`) appear in every desktop pet's right-click menu; the command still presents through the plugin's assigned (or primary) pet.
 The host rebuilds that menu from the current registrations on every
 right-click, so the menu is exactly what the plugin has registered at that
 moment. Every plugin, official or community, should follow these rules:

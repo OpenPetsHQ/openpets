@@ -304,6 +304,10 @@ and [Release guide](/release).
 
 ## Cross-platform & Linux testing
 
+For the existing Windows ARM64 Fusion guest, see [Windows test VM](/windows-vm).
+It is not managed by the Ubuntu Vagrant environments. That guide records the
+verified CLI access status, credential distinction and isolated build state.
+
 Linux desktop bugs are usually specific to one compositor or window manager, so
 the repo defines one reproducible VMware Fusion VM per desktop environment under
 `infra/linux-vms/` (Vagrant + `vagrant-vmware-desktop`, ARM64 guests on Apple

@@ -63,6 +63,7 @@ export interface InstalledPetState {
 
 export interface OpenPetsStateV1 {
   readonly version: 5;
+  readonly starterPetInitialization?: "pending" | "complete";
   readonly companions: CompanionSnapshot;
   readonly preferences: {
     readonly defaultPetId: string;
@@ -242,7 +243,8 @@ export function initializeAppState(): void {
       userDataPath,
       normalizeState: (source, origin) => {
         if (origin === "imported") validateLegacyState(source);
-        return serializeState(withStartupWhatsNewSeenVersion(normalizeState(source, false), origin === "fresh"));
+        const normalized = withStartupWhatsNewSeenVersion(normalizeState(source, false), origin === "fresh");
+        return serializeState(origin === "fresh" ? { ...normalized, starterPetInitialization: "pending" } : normalized);
       },
       validateState: validatePersistedState,
     });
@@ -271,6 +273,27 @@ export function getV5DomainRootPath(): string {
 export function getV5DomainOrigin(): V5DomainOrigin {
   if (!domainOrigin) throw new Error("OpenPets v5 domain has not been initialized.");
   return domainOrigin;
+}
+
+/** Complete first-run selection together with its durable once-only marker. */
+export function completeFreshStarterPet(petId: string): void {
+  if (getV5DomainOrigin() !== "fresh") return;
+  if (!startupInstallLockPath) throw new Error("Starter initialization requires the startup install lock.");
+  const state = getInitializedState();
+  if (state.starterPetInitialization === "complete") return;
+  if (state.starterPetInitialization !== "pending") {
+    commitState(normalizeState({ ...state, starterPetInitialization: "complete" }));
+    return;
+  }
+  const pet = state.pets.installed.find((item) => item.id === petId && !item.broken);
+  const starter = state.companions.companions.find((item) => item.petId === petId);
+  if (!pet || !starter) throw new Error("Starter pet is not available.");
+  const oldPrimary = state.companions.companions.find((item) => item.id === state.companions.primaryCompanionId);
+  if (!oldPrimary) throw new Error("Primary companion is unavailable.");
+  let companions = patchCompanion(state.companions, oldPrimary.id, { visible: false });
+  companions = patchCompanion(companions, starter.id, { visible: oldPrimary.visible });
+  companions = { ...companions, primaryCompanionId: starter.id };
+  commitState(normalizeState({ ...state, starterPetInitialization: "complete", defaultPet: {}, companions }));
 }
 
 export function releaseStartupInstallLock(): void {
@@ -802,8 +825,9 @@ function validateInstalledRecords(value: unknown): readonly string[] {
 
 function validateCommonState(value: unknown): { record: Record<string, unknown>; petIds: readonly string[] } {
   if (!isRecord(value) || !isRecord(value.preferences)) throw new Error("Invalid OpenPets state preferences.");
-  const allowed = new Set(["version", "preferences", "pets", "defaultPet", "activity", "companions"]);
+  const allowed = new Set(["version", "preferences", "pets", "defaultPet", "activity", "companions", "starterPetInitialization"]);
   if (Object.keys(value).some((key) => !allowed.has(key))) throw new Error("Unknown OpenPets state field.");
+  if (value.starterPetInitialization !== undefined && value.starterPetInitialization !== "pending" && value.starterPetInitialization !== "complete") throw new Error("Invalid starter initialization marker.");
   const petIds = validateInstalledRecords(value.pets);
   if (value.defaultPet !== undefined) assertPreserved(value.defaultPet, normalizeDefaultPetPositionState(value.defaultPet), "defaultPet");
   if (value.activity !== undefined) assertPreserved(value.activity, normalizeActivity(value.activity), "activity");
@@ -905,6 +929,7 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
   const pinned = companions.companions.filter((item) => item.id !== primary.id && item.visible);
   return {
     version: 5,
+    ...(record.starterPetInitialization === "pending" || record.starterPetInitialization === "complete" ? { starterPetInitialization: record.starterPetInitialization } : {}),
     companions,
     preferences: {
       ...preferences,

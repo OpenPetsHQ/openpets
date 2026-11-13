@@ -20,6 +20,7 @@ import { defaultPetSprite } from "@open-pets/pet-format/animation";
 import { defaultPetWindowSize } from "./display.js";
 import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "./manager-check-in-service.js";
 import { interruptPetActivity } from "./pet-activities.js";
+import { motionSetWindowSize } from "./pet-motion-engine.js";
 
 let defaultPetWindowRef: BrowserWindow | null = null;
 const defaultPetPanelStates = ["collapsed", "compact-chat", "expanded-chat", "expanded-check-in", "expanded-session"] as const;
@@ -78,7 +79,10 @@ export function bindPetCarrierSurface(window: BrowserWindow): void {
     getScaledSpriteHeight: () => Math.ceil(defaultPetSprite.frameHeight * (Number(getAppStateSnapshot().preferences.petScale) || 1)),
     applyBounds: (bounds) => {
       debug("pet.chat", "carrier bounds changed", { windowId: window.id, bounds });
-      if (!window.isDestroyed()) window.setBounds(bounds, false);
+      if (!window.isDestroyed()) {
+        window.setBounds(bounds, false);
+        motionSetWindowSize(window, bounds);
+      }
     },
     interruptActivity: () => interruptPetActivity(window),
     refreshInput: (state, chatHeight) => {

@@ -25,9 +25,9 @@ the current body unchanged without suppressing speech.
 
 ### Companion semantic bindings
 
-The shared package contract now accepts Motion v2 alongside published v1.
-Desktop SDK4 execution and carrier integration are still in progress; package
-validation alone does not establish end-to-end delivery.
+The shared package contract accepts Motion v2 alongside published v1.
+Desktop SDK4 execution and carrier integration passed the Pass 2 gate; new play
+features still require their own runtime acceptance.
 
 Version 2 retains required `idle` and directional `movement` bindings. Optional
 `states` use `idle`, `listening`, `processing`, `speaking`, `resting` or `focusing`
@@ -51,8 +51,26 @@ snapshots for the committed package/outfit and owner-supplied revision:
 Missing state artwork does not forbid truthful state ownership; it only means
 there is no declared representation for that state. Capability discovery is not
 a promise that a future invocation still has the same committed appearance.
-No version currently accepts `bindings.fetch`, and movement alone never implies
-fetch support. Full object interaction remains a separate implementation gate.
+Movement alone never implies fetch support. Motion v2 now accepts an optional,
+complete `bindings.fetch` declaration for the host's user-started game:
+
+- `pickup` and `release` reference one-shot animations.
+- `carryLeft` and `carryRight` reference looping animations with actual carrying
+  artwork, not ordinary walking used as a substitute.
+- `ball.file` references a static package image; `width` and `height` must match
+  its decoded dimensions. `ball.pickup` and `ball.release` are `{ x, y }` contact
+  points in the package canvas, transformed through the committed layout.
+
+Every outfit declares its own complete set. The resolver does not inherit fetch
+from another outfit, reinterpret v1 events or replace unsupported Classic art.
+Ball bytes participate in immutable snapshot identity and authorized delivery
+alongside clips. This internal host capability adds no plugin SDK namespace.
+
+For artwork that includes the ball throughout pickup, carrying and release,
+the host ball is hidden before pickup's first frame and stays hidden until the
+release artwork has finished and been replaced. Authors must align the contact
+points with that handoff to avoid duplicated or jumping balls. The game runtime
+and its native interaction remain Pass 3 acceptance work.
 
 `node/package-validation.ts` checks exact declared clip inventory, safe regular
 files, animated WebP geometry, alpha, native frame durations and full decoding.
@@ -68,6 +86,15 @@ The accepted encoded-clip ceiling lives in the browser-safe Motion contract and
 is shared by package validation, authorized snapshot byte delivery and renderer
 playback. The renderer's 48 MiB encoded LRU cache is a separate retention budget:
 larger valid clips play without entering that cache.
+
+The body coordinator explicitly identifies completed loop restarts. The Motion
+player retains that loop's decoder only while the committed appearance, clip,
+verified metadata and URL still match. Frames are still decoded at authored
+timing and closed after drawing; finite actions do not use this restart path.
+Replacement, static/reduced-motion presentation and disposal retain their
+decoder cleanup boundaries. This avoids per-cycle decoder reconstruction without
+adding a decoded-frame cache or changing artwork speed. Resource targets still
+require measured runtime evidence.
 
 Motion presentation fits the complete foot-anchored canvas and nominal hitbox
 inside the existing carrier, accounting for HUD lift and horizontal flipping.

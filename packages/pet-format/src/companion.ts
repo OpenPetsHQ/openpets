@@ -1,6 +1,6 @@
 import type { CompanionActionId, CompanionCapabilities, CompanionState } from "@open-pets/plugin-sdk/companion";
 import { resolvePetActivityAnimation, type PetActivityAnimation } from "./activities.js";
-import { getMotionOutfitBindings, resolveMotionActivityAnimation, type MotionVariant } from "./motion.js";
+import { getMotionOutfitBindings, resolveMotionActivityAnimation, type MotionFetch, type MotionVariant } from "./motion.js";
 import type { PetPackage } from "./package-types.js";
 import { defaultOutfitId } from "./wardrobe.js";
 
@@ -14,6 +14,7 @@ export interface ResolvedCompanionAppearance {
   readonly states: Partial<Record<CompanionState, CompanionRepresentation>>;
   readonly actions: Partial<Record<CompanionActionId, CompanionRepresentation>>;
   readonly movement: { readonly left: CompanionRepresentation; readonly right: CompanionRepresentation };
+  readonly fetch?: MotionFetch;
 }
 
 /** Resolve only validated metadata and the appearance already committed by its owner. */
@@ -26,6 +27,7 @@ export function resolveCompanionAppearance(input: {
   const states: Partial<Record<CompanionState, CompanionRepresentation>> = {};
   const actions: Partial<Record<CompanionActionId, CompanionRepresentation>> = {};
   let movement: ResolvedCompanionAppearance["movement"];
+  let fetch: MotionFetch | undefined;
   const pet = input.package;
   if (pet.format === "classic") {
     if (input.outfitId !== defaultOutfitId && !pet.metadata.wardrobe?.outfits.some((outfit) => outfit.id === input.outfitId)) {
@@ -45,6 +47,7 @@ export function resolveCompanionAppearance(input: {
     }
   } else {
     const bindings = getMotionOutfitBindings(pet.metadata, input.outfitId);
+    fetch = pet.metadata.version === 2 && bindings.fetch ? structuredClone(bindings.fetch) : undefined;
     const motion = (variants: readonly MotionVariant[]): CompanionRepresentation => ({ format: "motion", variants });
     states.idle = motion(bindings.idle);
     movement = {
@@ -80,6 +83,7 @@ export function resolveCompanionAppearance(input: {
     states,
     actions,
     movement,
+    ...(fetch ? { fetch } : {}),
     capabilities: {
       available: true,
       companionId: input.companionId,

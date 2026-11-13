@@ -138,7 +138,7 @@ OpenPets plugins should feel like companion behaviors, not mini control panels.
 - **Small appliances beat giant knobs.** A plugin should do one clear thing and
   explain itself by name.
 - **Commands belong on the pet.** Enabled plugins expose clear, verb-first
-  commands through the default pet right-click menu. Bubble buttons and pinned
+  commands through every pet's right-click menu. Bubble buttons and pinned
   HUDs handle in-the-moment actions such as snooze, done, feed, or dismiss.
 - **The menu reflects the current state.** Commands appear only while they
   apply, and live controls sit at the menu root. See the

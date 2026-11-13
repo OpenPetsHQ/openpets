@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen, type IpcMainEvent } from "electron";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 import { getAppStateSnapshot, getPetThrowPhysics, type HudScaleValue, type PetScaleValue } from "./app-state.js";
@@ -63,6 +64,8 @@ const petWindowSpriteGeometry = new WeakMap<BrowserWindow, { width: number; heig
 const petWindowMotionLayout = new WeakMap<BrowserWindow, MotionLayout>();
 const petWindowShapeState = new WeakMap<BrowserWindow, { scale: PetScaleValue; hasBubble: boolean; hasPinned: boolean; hasMediaBubble: boolean }>();
 const bodyStates = new WeakMap<BrowserWindow, ReturnType<typeof createPetBodyState>>();
+const fetchObservers = new WeakMap<BrowserWindow, Set<() => void>>();
+const committedFetchRevision = new WeakMap<BrowserWindow, string>();
 const bodyVisibility = new WeakMap<BrowserWindow, ReturnType<typeof createPetBodyVisibility>>();
 const defaultBodyWindows = new WeakSet<BrowserWindow>();
 const outfitRefresh = new WeakMap<BrowserWindow, { petId: string; reason: "manual" | "scheduled"; retry: boolean }>();
@@ -74,7 +77,7 @@ const classicReactionStates = new WeakMap<BrowserWindow, UniversalSpriteState>()
 const classicCommittedRenders = new WeakMap<BrowserWindow, PetContentRender>();
 const semanticActivityAssets = new PetActivityAssetCache();
 const companionPresentations = new WeakMap<BrowserWindow, { companionId: string; adapter: ReturnType<typeof createWindowCompanionPresentation> }>();
-const companionPresentationBlocks = new WeakMap<BrowserWindow, { drag: boolean; activity: boolean }>();
+const companionPresentationBlocks = new WeakMap<BrowserWindow, { drag: boolean; activity: boolean; fetch: Set<symbol> }>();
 const presentationClock: PresentationClock = {
   now: Date.now,
   setTimeout: (callback, delay) => setTimeout(callback, delay),
@@ -91,6 +94,10 @@ function installPetBodyState(window: BrowserWindow): void {
   }, (appearance, outcome) => {
     const petId = appearance.assets.metadata.id;
     if (outcome === "started") {
+      if (committedFetchRevision.get(window) !== appearance.presentationId) {
+        committedFetchRevision.set(window, appearance.presentationId);
+        notifyPetFetchChanged(window);
+      }
       companionPresentations.get(window)?.adapter.committed(appearance.presentationId);
       releaseSupersededWindowSnapshots(window, appearance.assets.snapshotId);
       commitRenderedOutfit(windowId, petId, appearance.presentationId);
@@ -172,6 +179,8 @@ function installPetBodyState(window: BrowserWindow): void {
       companionPresentationBlocks.delete(window);
       state.cancelAllFiniteActions();
       bodyStates.delete(window);
+      fetchObservers.delete(window);
+      committedFetchRevision.delete(window);
       bodyVisibility.delete(window);
       resetBodyReady.delete(window);
       pendingContentCommit.delete(window);
@@ -226,17 +235,17 @@ export function getCompanionPresentation(window: BrowserWindow, companionId: str
   companionPresentations.set(window, { companionId, adapter });
   const blocks = companionPresentationBlocks.get(window);
   if (blocks?.drag) adapter.setDragBlocked(true);
-  if (blocks?.activity) adapter.setActivityBlocked(true);
+  if (blocks?.activity || blocks?.fetch.size) adapter.setActivityBlocked(true);
   return adapter.engine;
 }
 
 function setCompanionPresentationBlocked(window: BrowserWindow, kind: "drag" | "activity", blocked: boolean): void {
-  const state = companionPresentationBlocks.get(window) ?? { drag: false, activity: false };
+  const state = companionPresentationBlocks.get(window) ?? { drag: false, activity: false, fetch: new Set<symbol>() };
   state[kind] = blocked;
   companionPresentationBlocks.set(window, state);
   const adapter = companionPresentations.get(window)?.adapter;
   if (kind === "drag") adapter?.setDragBlocked(blocked);
-  else adapter?.setActivityBlocked(blocked);
+  else adapter?.setActivityBlocked(state.activity || state.fetch.size > 0);
 }
 
 export function invalidateCompanionPresentationOwner(owner: PresentationOwnerToken): void {
@@ -283,6 +292,90 @@ export function startCompanionFiniteAction(
 
 export function cancelCompanionFiniteAction(window: BrowserWindow, requestId: string): void {
   bodyStates.get(window)?.cancelFiniteAction(requestId);
+}
+
+function notifyPetFetchChanged(window: BrowserWindow): void {
+  for (const listener of fetchObservers.get(window) ?? []) listener();
+}
+
+export function observePetFetchChanges(window: BrowserWindow, listener: () => void): () => void {
+  const observers = fetchObservers.get(window) ?? new Set<() => void>();
+  observers.add(listener);
+  fetchObservers.set(window, observers);
+  return () => { observers.delete(listener); };
+}
+
+export function getPetFetchBody(window: BrowserWindow) {
+  if (window.isDestroyed() || window.webContents.isDestroyed() || !bodyReady.has(window)
+    || !bodyVisibility.get(window)?.isAvailable()) return null;
+  return bodyStates.get(window)?.committedMotionAppearance() ?? null;
+}
+
+export function acquirePetFetchBlocking(window: BrowserWindow): () => void {
+  const state = companionPresentationBlocks.get(window) ?? { drag: false, activity: false, fetch: new Set<symbol>() };
+  const token = Symbol("fetch presentation");
+  state.fetch.add(token);
+  companionPresentationBlocks.set(window, state);
+  companionPresentations.get(window)?.adapter.setActivityBlocked(true);
+  return () => {
+    if (!state.fetch.delete(token)) return;
+    if (companionPresentationBlocks.get(window) === state) {
+      companionPresentations.get(window)?.adapter.setActivityBlocked(state.activity || state.fetch.size > 0);
+    }
+  };
+}
+
+export function startPetFetchBodyStage(window: BrowserWindow, id: string, stage: NonNullable<import("./pet-body-contract.js").PetBodyInput["fetchAction"]>["stage"], revision: string, callback: (outcome: "started" | "completed" | "cancelled" | "failed") => void): void {
+  const body = bodyStates.get(window);
+  if (!body || !getPetFetchBody(window)) { callback("cancelled"); return; }
+  body.startFetchAction(id, stage, revision, callback);
+}
+
+export function cancelPetFetchBodyStage(window: BrowserWindow, id: string): void {
+  bodyStates.get(window)?.cancelFetchAction(id);
+}
+
+export function measurePetFetchBody(window: BrowserWindow, signal?: AbortSignal): Promise<{ x: number; y: number; width: number; height: number; flipped: boolean }> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error("Pet body measurement cancelled.")); return; }
+    if (window.isDestroyed() || window.webContents.isDestroyed() || !bodyReady.has(window)) {
+      reject(new Error("Pet body is unavailable."));
+      return;
+    }
+    const token = randomUUID();
+    const contents = window.webContents;
+    const cleanup = () => {
+      clearTimeout(timer);
+      ipcMain.off("openpets:pet-fetch-measured", receive);
+      contents.off("did-start-loading", lost);
+      contents.off("render-process-gone", lost);
+      window.off("closed", lost);
+      signal?.removeEventListener("abort", cancelled);
+    };
+    const lost = () => { cleanup(); reject(new Error("Pet body was lost during measurement.")); };
+    const cancelled = () => { cleanup(); reject(new Error("Pet body measurement cancelled.")); };
+    const timer = setTimeout(() => { cleanup(); reject(new Error("Pet body measurement timed out.")); }, 3000);
+    const receive = (event: IpcMainEvent, payload: unknown) => {
+      if (event.sender !== contents || !payload || typeof payload !== "object" || !("token" in payload) || payload.token !== token) return;
+      cleanup();
+      if (!("x" in payload) || typeof payload.x !== "number" || !Number.isFinite(payload.x)
+        || !("y" in payload) || typeof payload.y !== "number" || !Number.isFinite(payload.y)
+        || !("width" in payload) || typeof payload.width !== "number" || !Number.isFinite(payload.width) || payload.width <= 0
+        || !("height" in payload) || typeof payload.height !== "number" || !Number.isFinite(payload.height) || payload.height <= 0
+        || !("flipped" in payload) || typeof payload.flipped !== "boolean") {
+        reject(new Error("Pet body measurement is invalid."));
+        return;
+      }
+      resolve({ x: payload.x, y: payload.y, width: payload.width, height: payload.height, flipped: payload.flipped });
+    };
+    ipcMain.on("openpets:pet-fetch-measured", receive);
+    contents.once("did-start-loading", lost);
+    contents.once("render-process-gone", lost);
+    window.once("closed", lost);
+    signal?.addEventListener("abort", cancelled, { once: true });
+    try { contents.send("openpets:pet-fetch-measure", { token }); }
+    catch (error) { cleanup(); reject(error); }
+  });
 }
 
 function commitClassicCompanionAppearance(window: BrowserWindow, render: PetContentRender): void {
@@ -341,6 +434,8 @@ function noteClassicOutfit(window: BrowserWindow, render: PetContentRender): voi
 }
 
 function rememberPetRenderGeometry(window: BrowserWindow, render: PetContentRender): void {
+  const previous = petWindowMotionLayout.get(window);
+  if (JSON.stringify(previous?.input ?? null) !== JSON.stringify(render.motionLayout?.input ?? null)) notifyPetFetchChanged(window);
   const geometry = render.motion?.metadata.geometry;
   if (geometry) petWindowSpriteGeometry.set(window, { width: geometry.width / geometry.pixelsPerUnit, height: geometry.height / geometry.pixelsPerUnit });
   else petWindowSpriteGeometry.delete(window);
@@ -474,7 +569,7 @@ function installDefaultPetWindow(window: BrowserWindow, options: DefaultPetWindo
     onDragChanged: (dragging) => setCompanionPresentationBlocked(window, "drag", dragging),
   }, options);
   installMotionStatePublisher(window);
-  installPetContextMenu(window, { label: t("pet.menu.hidePet"), click: options.onHideRequested, defaultPet: true }, shouldUseLayerShellBackend);
+  installPetContextMenu(window, { label: t("pet.menu.hidePet"), click: options.onHideRequested, companion: true }, shouldUseLayerShellBackend);
 
   const savePosition = debounce(() => {
     if (window.isDestroyed()) {
@@ -542,10 +637,11 @@ function installAgentPetWindow(window: BrowserWindow, options: AgentPetWindowOpt
   }, options);
   installMotionStatePublisher(window);
   installPetContextMenu(window, {
-    label: t("pet.menu.closePet"),
+    label: persistent ? t("pet.menu.hidePet") : t("pet.menu.closePet"),
     click: options.onCloseRequested,
     get focusSessionWindow() { return options.onFocusSessionWindow; },
     petId: options.petId,
+    companion: persistent,
   }, shouldUseLayerShellBackend);
   if (persistent) {
     void loadPersistentPetContent(window, options.petId, false, options.display, options.badge, dismissToken);
@@ -961,6 +1057,7 @@ export function setPetSpriteOverride(window: BrowserWindow, override: { readonly
 export function setPetWindowScale(window: BrowserWindow, scale: number): void {
   if (window.isDestroyed()) return;
   rememberPetWindowScaleOverride(window, scale);
+  notifyPetFetchChanged(window);
   applyPetWindowScaleOverride(window);
 }
 

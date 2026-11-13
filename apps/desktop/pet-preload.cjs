@@ -94,6 +94,16 @@ ipcRenderer.on("openpets:pet-body-state", (_event, snapshot) => {
     acceptBodySnapshot(snapshot);
   }
 });
+ipcRenderer.on("openpets:pet-fetch-measure", (_event, request) => {
+  if (typeof request?.token !== "string") return;
+  const body = document.querySelector(".sprite[data-motion-body]");
+  if (!body) return;
+  const rect = body.getBoundingClientRect();
+  ipcRenderer.send("openpets:pet-fetch-measured", {
+    token: request.token, x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+    flipped: document.documentElement.dataset.flipX === "true",
+  });
+});
 const installMotionPlayer = () => {
   bodyCoordinator.setFlipped(document.documentElement.dataset.flipX === "true");
   bodyCoordinator.setMotionState(document.documentElement.dataset.motionState);

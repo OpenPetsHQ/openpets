@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 const api = {
   getPetsState: () => ipcRenderer.invoke("openpets:get-pets-state"),
   getCompanions: () => ipcRenderer.invoke("openpets:get-companions"),
+  getFullscreenStatus: () => ipcRenderer.invoke("openpets:get-fullscreen-status"),
   setPrimaryCompanion: (id) => ipcRenderer.invoke("openpets:set-primary-companion", id),
   updateCompanion: (id, patch) => ipcRenderer.invoke("openpets:update-companion", id, patch),
   setPluginPresenter: (pluginId, id) => ipcRenderer.invoke("openpets:set-plugin-presenter", pluginId, id),

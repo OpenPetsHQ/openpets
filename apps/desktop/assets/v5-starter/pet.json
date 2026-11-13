@@ -1,0 +1,130 @@
+{
+  "format": "motion",
+  "version": 2,
+  "id": "v5-hoodie-cat-motion",
+  "displayName": "Hoodie Cat",
+  "description": "A hoodie-wearing cat ready to greet, roam and play fetch.",
+  "geometry": {
+    "width": 600,
+    "height": 641,
+    "pixelsPerUnit": 2.463917525773196,
+    "footAnchor": {
+      "x": 320,
+      "y": 617
+    }
+  },
+  "clips": {
+    "idle": {
+      "file": "clips/idle.webp",
+      "frames": 8,
+      "playbackRate": 1
+    },
+    "running-right": {
+      "file": "clips/running-right.webp",
+      "frames": 8,
+      "playbackRate": 1
+    },
+    "running-left": {
+      "file": "clips/running-left.webp",
+      "frames": 8,
+      "playbackRate": 1
+    },
+    "waving": {
+      "file": "clips/waving.webp",
+      "frames": 8,
+      "playbackRate": 1
+    },
+    "fetch-pickup": {
+      "file": "clips/fetch-pickup.webp",
+      "frames": 8,
+      "playbackRate": 1
+    },
+    "fetch-carry-right": {
+      "file": "clips/fetch-carry-right.webp",
+      "frames": 8,
+      "playbackRate": 1
+    },
+    "fetch-carry-left": {
+      "file": "clips/fetch-carry-left.webp",
+      "frames": 8,
+      "playbackRate": 1
+    },
+    "fetch-release": {
+      "file": "clips/fetch-release.webp",
+      "frames": 8,
+      "playbackRate": 1
+    }
+  },
+  "animations": {
+    "idle": {
+      "play": "loop",
+      "loop": "idle"
+    },
+    "running-right": {
+      "play": "loop",
+      "loop": "running-right"
+    },
+    "running-left": {
+      "play": "loop",
+      "loop": "running-left"
+    },
+    "waving": {
+      "play": "once",
+      "clip": "waving"
+    },
+    "fetch-pickup": {
+      "play": "once",
+      "clip": "fetch-pickup"
+    },
+    "fetch-carry-right": {
+      "play": "loop",
+      "loop": "fetch-carry-right"
+    },
+    "fetch-carry-left": {
+      "play": "loop",
+      "loop": "fetch-carry-left"
+    },
+    "fetch-release": {
+      "play": "once",
+      "clip": "fetch-release"
+    }
+  },
+  "bindings": {
+    "idle": [
+      {
+        "animation": "idle"
+      }
+    ],
+    "movement": {
+      "left": "running-left",
+      "right": "running-right"
+    },
+    "fetch": {
+      "pickup": "fetch-pickup",
+      "carryLeft": "fetch-carry-left",
+      "carryRight": "fetch-carry-right",
+      "release": "fetch-release",
+      "ball": {
+        "file": "ball.webp",
+        "width": 62,
+        "height": 62,
+        "pickup": {
+          "x": 316,
+          "y": 587
+        },
+        "release": {
+          "x": 315,
+          "y": 581
+        }
+      }
+    },
+    "actions": {
+      "greet": [
+        {
+          "animation": "waving"
+        }
+      ]
+    }
+  },
+  "activities": []
+}

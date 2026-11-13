@@ -10,6 +10,7 @@ import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPath
 import { refreshAgentPetContent } from "./agent-pet-controller.js";
 import { bubbleDurationScaleOptions, bubbleScaleOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, resolveCompanionDisplayName, setPetPinned, setPetPoolOrder, updatePreferences } from "./app-state.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
+import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState } from "./catalog.js";
 import { getCodexPetsUiState, importCodexPet, readCodexPetSpritesheet } from "./codex-pets.js";
@@ -406,6 +407,10 @@ export function installInternalUiHandlers(): void {
   ipcMain.handle("openpets:get-dashboard-snapshot", async (event) => {
     assertAllowedSender(event, ["control-center"]);
     return getDashboardSnapshot();
+  });
+  ipcMain.handle("openpets:get-fullscreen-status", (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    return getFullscreenStatus();
   });
 
   ipcMain.handle("openpets:teams-snapshot", (event) => {

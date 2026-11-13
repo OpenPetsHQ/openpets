@@ -378,7 +378,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-document.ts` / `pet-motion-render.ts`: Shared pet document/CSP envelope and focused Motion appearance markup adapter; window-local presentation generations remain outside rendering composition.
 - `pet-window-document-storage.ts`: Per-carrier document file ownership, stable for reloads and disposed after window teardown; serialized writes and generation checks remain in `pet-window.ts`.
 - `pet-motion-layout.ts`: Pure foot-anchored containment and CSS variables shared by initial Motion presentation, remembered scale overrides and committed native input geometry; fits logical display bounds without resizing source artwork.
-- `pet-motion-snapshot.ts`: Installed-revision validation and immutable clip copies under the existing install lock, per-window pending/current ownership, byte authorization, and cleanup.
+- `pet-motion-snapshot.ts`: Installed-revision validation and immutable clip/ball copies under the existing install lock, per-window pending/current ownership, byte authorization, and cleanup.
 - `pet-body-coordinator.cjs`: Renderer body arbitration for direct manipulation, plugin overrides, events, activities and context; phase completion, event settlement and restrained idle variation.
 - `pet-motion-player.cjs`: Named animated WebP clip decoding and canvas playback with native durations and authored clip pace, first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
 - `pet-activities-types.ts` / `control-center-pet-activities-ipc.ts`: Clone-safe activity UI snapshot and authorized narrow get/enable/play IPC contracts.
@@ -391,7 +391,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-interaction.ts`: Per-window interaction controller owning mouse passthrough, drag and renderer lifecycle IPC, recovery/watchdog timers, dragging state, and process-wide speech-completion subscriptions
 - `wayland-layer-backend.ts`: Electron adapter that owns the native helper process/socket, reconnect generations, timers, frame scheduling, `NativeImage` conversion, renderer pointer replay, drag/menu behavior, and patched pet-window methods
 - `wayland-layer-protocol.ts`: Electron-free layer-shell wire encoders, incremental helper-message decoder, transparent BGRA cropping, and pointer button/coordinate mapping
-- `pet-window-context-menu.ts`: Native/layer-shell pet context-menu lifecycle, scale/flip actions, Outfit submenu (always-wear/automatic choice plus "Edit Wardrobe…" deep link) for pets with a wardrobe, plugin command layout (root commands grouped per plugin above the plugin submenus), and plugin command form handling
+- `pet-click-greeting.ts`: Built-in click response — one cooldown-limited `greet` through the companion presentation engine.
+- `pet-window-context-menu.ts`: Native/layer-shell pet context-menu lifecycle; persistent companions get the consumer menu (global plugin actions, fetch when supported, per-companion Wander toggle, Control Center, Hide {name}); temporary agent windows keep a minimal menu. Scale/flip actions, Outfit submenu (always-wear/automatic choice plus "Edit Wardrobe…" deep link) for pets with a wardrobe, plugin command layout (root commands grouped per plugin above the plugin submenus), and plugin command form handling
 - `pet-window-gaze.ts`: Shared preference-gated, movement-driven V2 idle cursor-glance controller; active glances select static gaze cells while expiration, dead-zone, and disable reset the sprite to animated idle, including custom manifest gaze-anchor geometry and flipped gaze IPC updates
 - `default-pet-chat.ts`: Host-side in-pet chat and Manager Check-in coordinator managing expanded/collapsed carrier states, IPC authorization, conversation transcript streams, Talk subscriptions, and the private check-in card lifecycle
 - `pet-transient-duration.ts`: Pure display duration for transient bubbles/reactions: reading time from message length, scaled by the speech bubble duration preference; explicit caller and media durations unchanged
@@ -399,7 +400,12 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-display-coordinator.ts`: Electron-free display/power listener lifecycle, independent topology debounce lanes, cache invalidation, ordered reclamp fanout, and resume recovery
 - `default-pet-controller.ts`: Default pet visibility, position persistence, persisted explicit Hide vs temporary window-manager-close hiding, transient reactions, status badges, and the private weekly Manager Check-in offer/action-circle presentation
 - `agent-pet-controller.ts`: Lease-triggered pet windows, dismissal tracking, transient displays, status badges, logging
-- `pet-motion-engine.ts`: Interpolated movement vector/tick engine for plugin-driven pet motion and target-following behavior
+- `pet-motion-engine.ts`: Single autonomous position writer for finite movement, follow, physics and per-companion roaming; native play reservations outrank ordinary movement, fullscreen status gates automatic work, and intended window dimensions come from the geometry owner.
+- `offline-starter.ts`: Fresh-origin, retryable installation of the distinct offline Motion starter through the existing transaction; app-state atomically commits initial selection and completion.
+- `pet-fetch-playback.ts`: Snapshot-pinned user-play stage adapter over the existing body arbiter, actual first-frame/completion receipts and measured/flipped contact geometry.
+- `pet-fetch-session.ts`: Ball gesture/flight and repeatable fetch-round orchestration through injected movement, body playback and ball resources.
+- `pet-fetch.ts`: One captured companion game, admission, replacement, fullscreen cancellation and shutdown.
+- `pet-fetch-ball-window.ts`: Inactive ball window, sender-bound input and temporary document lifecycle; `pet-fetch-ball-document.ts` owns its visual document.
 - `pet-throw-core.ts` / `pet-throw.ts`: Ball-like throw after a drag release — pure velocity tracking and bounce/gravity stepping, plus the shared-timer adapter
 - `built-in-pet.ts`: Built-in pet constant and its bundled wardrobe (`assets/default-pet-outfits/`)
 - `reaction-messages.ts`: Message pools for each reaction type

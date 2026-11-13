@@ -46,12 +46,18 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }),
     getDisplayKey: () => "display", getDisplayKeyForPosition: () => "display",
   });
-  stub("pet-motion-engine", { motionMoveTo: (id: string) => { motions.push(id); return Promise.resolve(); }, motionStop: noop });
+  stub("pet-motion-engine", {
+    motionCancelExplicitMove: noop,
+    motionHasPlay: () => false,
+    motionMoveTo: (id: string) => { motions.push(id); return Promise.resolve(); },
+    motionSetRoaming: noop,
+    motionStop: noop,
+  });
   stub("pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
   stub("logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: noop });
   stub("pet-window", {
-    applyPetBodyReaction: noop, clearTransientReaction: noop,
+    applyPetBodyReaction: noop, clearTransientReaction: noop, getCompanionPresentation: noop,
     createPersistentPetWindow: (input: AgentPetWindowOptions) => {
       options.push(input);
       const window = new FakeWindow(windows.length + 1, input.position);

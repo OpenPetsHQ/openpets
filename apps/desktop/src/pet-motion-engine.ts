@@ -81,10 +81,16 @@ export function _sharedTickerActiveForTesting(): boolean {
   return sharedTicker !== null;
 }
 
+/** ONLY call from unit tests. Advance the shared engine by one frame. */
+export function _tickMotionForTesting(): void {
+  tickAll();
+}
+
 /** ONLY call from unit tests. Resets the motionStates map (for test isolation). */
 export function _resetMotionStatesForTesting(): void {
   motionStates.clear();
   stopSharedTicker();
+  fullscreenStatus = "clear";
 }
 
 /** ONLY call from unit tests. Returns the pet's current physics state, or null if the pet is
@@ -96,12 +102,26 @@ export function _getPhysicsForTesting(petHandleId: string): { gravity: boolean; 
 /**
  * Liveness motion primitives (§13.6): animated absolute moves, continuous
  * cursor following with lag, and lightweight gravity/bounce physics. Operates
- * on any pet window through an accessor (windows can be recreated), one loop
- * per surface, paused while hidden or being dragged.
+ * on any pet window through an accessor (windows can be recreated), using one
+ * shared ticker and yielding while hidden, dragged, or thrown.
  */
 
 export type WindowAccessor = () => BrowserWindow | null;
 export type MotionOwner = { readonly pluginId: string; readonly generation: number };
+export type PlayOwner = { readonly sessionId: string; readonly generation: number };
+export type PlayCancelReason = "drag" | "unregistered" | "fullscreen";
+type PlayReservation = { owner: PlayOwner; onCancel: (reason: PlayCancelReason) => void };
+type FullscreenStatus = "clear" | "fullscreen" | "unknown" | "unsupported";
+let fullscreenStatus: FullscreenStatus = "unknown";
+
+/**
+ * Automatic movement runs when detection reports clear, or when this desktop
+ * cannot detect fullscreen at all (the user's opt-in then decides). A transient
+ * unknown observation and confirmed fullscreen both pause it.
+ */
+function automaticMovementAllowed(): boolean {
+  return fullscreenStatus === "clear" || fullscreenStatus === "unsupported";
+}
 
 type MotionState = {
   follow: { lag: number; owner: MotionOwner | null } | null;
@@ -111,6 +131,13 @@ type MotionState = {
   activeMoveGeneration: number | null;
   moveOwner: MotionOwner | null;
   automaticMovementOwners: Set<string>;
+  play: PlayReservation | null;
+  roaming: boolean;
+  roamDelay: number;
+  moveKind: "plugin" | "play" | "roam" | "explicit" | null;
+  moveResolve: (() => void) | null;
+  sizeWindow: BrowserWindow | null;
+  windowSize: WindowSize | null;
   /** Active move-to interpolation target. Null when idle. */
   moveTarget: { x: number; y: number; startX: number; startY: number; elapsed: number; durationMs: number; easing: string } | null;
   /** Sub-pixel fractional accumulator to prevent rounding-induced stall. */
@@ -136,19 +163,23 @@ function stopSharedTicker(): void {
 
 function tickAll(): void {
   for (const [petHandleId, { accessor, state }] of motionStates) {
-    if (state.follow === null && state.physics === null && state.moveTarget === null) continue;
+    if (state.follow === null && state.physics === null && state.moveTarget === null && !state.roaming) continue;
     tickPet(petHandleId, accessor, state);
   }
   // Stop ticker when no pet needs continuous motion
-  if ([...motionStates.values()].every(e => e.state.follow === null && e.state.physics === null && e.state.moveTarget === null)) {
+  if ([...motionStates.values()].every(e => !wantsTick(e.state))) {
     stopSharedTicker();
+  } else if ([...motionStates.values()].some(e => e.state.moveTarget !== null)) {
+    sharedTicker?.ref?.();
+  } else {
+    sharedTicker?.unref?.();
   }
 }
 
 function stateFor(petHandleId: string, accessor: WindowAccessor): MotionState {
   let entry = motionStates.get(petHandleId);
   if (!entry) {
-    entry = { accessor, state: { follow: null, physics: null, loop: null, moveGeneration: 0, activeMoveGeneration: null, moveOwner: null, automaticMovementOwners: new Set(), moveTarget: null, fracX: 0, fracY: 0 } };
+    entry = { accessor, state: { follow: null, physics: null, loop: null, moveGeneration: 0, activeMoveGeneration: null, moveOwner: null, automaticMovementOwners: new Set(), play: null, roaming: false, roamDelay: 0, moveKind: null, moveResolve: null, sizeWindow: null, windowSize: null, moveTarget: null, fracX: 0, fracY: 0 } };
     motionStates.set(petHandleId, entry);
   }
   entry.accessor = accessor;
@@ -170,15 +201,27 @@ export function registerPet(petHandleId: string, accessor: WindowAccessor): void
   stateFor(petHandleId, accessor); // ensures entry exists, updates accessor
 }
 
+/** Record a deliberate carrier geometry change from its surface owner. */
+export function motionSetWindowSize(window: BrowserWindow, size: WindowSize): void {
+  if (!isValidWindowSize(size)) return;
+  for (const { accessor, state } of motionStates.values()) {
+    if (accessor() !== window) continue;
+    state.sizeWindow = window;
+    state.windowSize = { width: size.width, height: size.height };
+  }
+}
+
 /**
  * Unregister a pet and stop its motion. Call before destroying the pet window.
  * Safe to call if petHandleId is not registered.
  */
 export function unregisterPet(petHandleId: string): void {
+  const entry = motionStates.get(petHandleId);
+  if (entry) cancelPlay(entry.state, "unregistered");
   motionStop(petHandleId);
   motionStates.delete(petHandleId);
   // Eagerly stop ticker if no remaining pets need motion
-  if ([...motionStates.values()].every(e => e.state.follow === null && e.state.physics === null && e.state.moveTarget === null)) {
+  if ([...motionStates.values()].every(e => !wantsTick(e.state))) {
     stopSharedTicker();
   }
 }
@@ -188,6 +231,8 @@ export function motionCancelMoveForDrag(window: BrowserWindow): boolean {
   let interruptedMove = false;
   for (const entry of motionStates.values()) {
     if (entry.accessor() !== window) continue;
+    interruptedMove ||= entry.state.play !== null;
+    cancelPlay(entry.state, "drag");
     interruptedMove ||= entry.state.activeMoveGeneration === entry.state.moveGeneration
       || entry.state.moveTarget !== null
       || entry.state.automaticMovementOwners.size > 0;
@@ -200,8 +245,18 @@ export function motionCancelMoveForDrag(window: BrowserWindow): boolean {
 export function motionCancelMove(petHandleId: string, owner?: MotionOwner): void {
   const entry = motionStates.get(petHandleId);
   if (!entry) return;
+  if (entry.state.moveKind === "play") return;
   if (owner && (entry.state.moveOwner?.pluginId !== owner.pluginId || entry.state.moveOwner.generation !== owner.generation)) return;
   clearPetMove(entry.state);
+}
+
+export function motionHasPlay(petHandleId: string): boolean {
+  return Boolean(motionStates.get(petHandleId)?.state.play);
+}
+
+export function motionCancelExplicitMove(petHandleId: string): void {
+  const state = motionStates.get(petHandleId)?.state;
+  if (state?.moveKind === "explicit") clearPetMove(state);
 }
 
 export function motionClearOwner(owner: MotionOwner): void {
@@ -219,8 +274,65 @@ function clearPetMove(state: MotionState): void {
   state.activeMoveGeneration = null;
   state.moveOwner = null;
   state.moveTarget = null;
+  state.moveKind = null;
+  const resolve = state.moveResolve;
+  state.moveResolve = null;
+  resolve?.();
   state.fracX = 0;
   state.fracY = 0;
+}
+
+function cancelPlay(state: MotionState, reason: PlayCancelReason): void {
+  const play = state.play;
+  if (!play) return;
+  state.play = null;
+  if (state.moveKind === "play") clearPetMove(state);
+  play.onCancel(reason);
+}
+
+function samePlay(a: PlayOwner, b: PlayOwner): boolean {
+  return a.sessionId === b.sessionId && a.generation === b.generation;
+}
+
+export function motionAcquirePlay(petHandleId: string, accessor: WindowAccessor, owner: PlayOwner, onCancel: (reason: PlayCancelReason) => void): boolean {
+  const state = stateFor(petHandleId, accessor);
+  const window = accessor();
+  if (!window || window.isDestroyed() || !window.isVisible() || state.play || fullscreenStatus === "fullscreen"
+    || getIsPetWindowDragging()(window) || isPetWindowThrownLazy(window)) return false;
+  clearPetMove(state);
+  state.play = { owner: { ...owner }, onCancel };
+  syncLoop(petHandleId, accessor, state);
+  return true;
+}
+
+export function motionReleasePlay(petHandleId: string, owner: PlayOwner): void {
+  const entry = motionStates.get(petHandleId);
+  if (!entry?.state.play || !samePlay(entry.state.play.owner, owner)) return;
+  entry.state.play = null;
+  if (entry.state.moveKind === "play") clearPetMove(entry.state);
+  syncLoop(petHandleId, entry.accessor, entry.state);
+}
+
+export function motionMovePlay(petHandleId: string, owner: PlayOwner, target: Point, opts: { durationMs?: number; easing?: string } = {}): Promise<void> {
+  const entry = motionStates.get(petHandleId);
+  if (!entry?.state.play || !samePlay(entry.state.play.owner, owner)) return Promise.resolve();
+  return startMove(petHandleId, entry.accessor, target, opts, "play");
+}
+
+export function motionSetFullscreenStatus(status: FullscreenStatus): void {
+  fullscreenStatus = status;
+  for (const [id, entry] of motionStates) {
+    if (!automaticMovementAllowed() && (entry.state.moveKind === "plugin" || entry.state.moveKind === "roam")) clearPetMove(entry.state);
+    if (status === "fullscreen") cancelPlay(entry.state, "fullscreen");
+    syncLoop(id, entry.accessor, entry.state);
+  }
+}
+
+export function motionSetRoaming(petHandleId: string, accessor: WindowAccessor, enabled: boolean): void {
+  const state = stateFor(petHandleId, accessor);
+  state.roaming = enabled;
+  if (!enabled && state.moveKind === "roam") clearPetMove(state);
+  syncLoop(petHandleId, accessor, state);
 }
 
 /** Track persistent plugin-owned movement across the idle gaps between move requests. */
@@ -228,74 +340,46 @@ export function motionSetAutomaticMovement(petHandleId: string, accessor: Window
   const state = stateFor(petHandleId, accessor);
   if (active) state.automaticMovementOwners.add(ownerId);
   else state.automaticMovementOwners.delete(ownerId);
+  if (active && state.moveKind === "roam") clearPetMove(state);
+  syncLoop(petHandleId, accessor, state);
 }
 
 /** Clear a plugin's automatic movement ownership during teardown, even if its stop handler failed. */
 export function motionClearAutomaticMovementForOwner(ownerId: string): void {
-  for (const { state } of motionStates.values()) state.automaticMovementOwners.delete(ownerId);
+  for (const [id, { state, accessor }] of motionStates) {
+    state.automaticMovementOwners.delete(ownerId);
+    syncLoop(id, accessor, state);
+  }
 }
 
-export async function motionMoveTo(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner } = {}): Promise<void> {
+export function motionMoveTo(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner } = {}): Promise<void> {
+  const state = stateFor(petHandleId, accessor);
+  if (state.play || (opts.owner && !automaticMovementAllowed())) return Promise.resolve();
+  return startMove(petHandleId, accessor, target, opts, opts.owner ? "plugin" : "explicit");
+}
+
+function startMove(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner }, kind: "plugin" | "play" | "roam" | "explicit"): Promise<void> {
   const state = stateFor(petHandleId, accessor);
   const window = accessor();
-  if (!window || window.isDestroyed()) return;
+  if (!window || window.isDestroyed()) return Promise.resolve();
+  clearPetMove(state);
   const generation = ++state.moveGeneration;
   state.activeMoveGeneration = generation;
   state.moveOwner = opts.owner ? { ...opts.owner } : null;
-  const durationMs = Math.min(Math.max(opts.durationMs ?? 700, 100), 10_000);
-  const easing = opts.easing ?? "ease-in-out";
-
-  // If a continuous loop is running (follow or physics), store the target
-  // in MotionState and let syncLoop handle interpolation. This avoids the
-  // competing-writer race that causes jitter.
-  if (state.follow !== null || state.physics !== null) {
-    const [startX, startY] = window.getPosition();
-    const clamped = clampPosition(petHandleId, target, getWindowSize(window));
-    state.moveTarget = { x: clamped.x, y: clamped.y, startX, startY, elapsed: 0, durationMs, easing };
-    // Return a promise that resolves when the generation changes (move completes or is superseded).
-    return new Promise<void>((resolve) => {
-      const check = () => {
-        if (state.moveGeneration !== generation || state.moveTarget === null) {
-          if (state.activeMoveGeneration === generation) { state.activeMoveGeneration = null; state.moveOwner = null; }
-          resolve();
-          return;
-        }
-        setTimeout(check, loopIntervalMs * 2).unref?.();
-      };
-      check();
-    });
-  }
-
-  // No continuous loop — drive it ourselves (legacy step loop).
+  state.moveKind = kind;
   const [startX, startY] = window.getPosition();
-  const clamped = clampPosition(petHandleId, target, getWindowSize(window));
-  const steps = Math.max(4, Math.round(durationMs / 33));
-  try {
-    for (let step = 1; step <= steps; step += 1) {
-      const live = accessor();
-      if (!live || live.isDestroyed() || state.moveGeneration !== generation || getIsPetWindowDragging()(live) || isPetWindowThrownLazy(live)) return;
-      const t = easeProgress(step / steps, easing);
-      const nextX = Math.round(startX + (clamped.x - startX) * t);
-      const nextY = Math.round(startY + (clamped.y - startY) * t);
-      if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return;  // abort move if NaN (e.g. startX was NaN from mid-destroy getPosition)
-      // setBounds with the known-correct fixed size (not a live-queried size,
-      // which would itself be corrupted -- see the second call site below)
-      // instead of bare setPosition: repeated setPosition() at animation-frame
-      // rate causes unbounded window growth on Linux/XWayland at fractional
-      // display scale. This is a defensive workaround for what looks like a
-      // genuine Electron/Chromium bug, not something wrong on our end.
-      live.setBounds({ x: nextX, y: nextY, width: defaultPetWindowSize.width, height: defaultPetWindowSize.height }, false);
-      await delay(durationMs / steps);
-    }
-  } finally {
-    if (state.activeMoveGeneration === generation) { state.activeMoveGeneration = null; state.moveOwner = null; }
-  }
+  const clamped = clampPosition(petHandleId, target, getWindowSize(state, window));
+  state.moveTarget = { x: clamped.x, y: clamped.y, startX, startY, elapsed: 0, durationMs: Math.min(Math.max(opts.durationMs ?? 700, 100), 10_000), easing: opts.easing ?? "ease-in-out" };
+  const result = new Promise<void>((resolve) => { state.moveResolve = resolve; });
+  syncLoop(petHandleId, accessor, state);
+  return result;
 }
 
 export function motionSetFollowCursor(petHandleId: string, accessor: WindowAccessor, opts: { enabled: boolean; lag?: number }, owner?: MotionOwner): void {
   const state = stateFor(petHandleId, accessor);
   if (!opts.enabled && owner && (state.follow?.owner?.pluginId !== owner.pluginId || state.follow.owner.generation !== owner.generation)) return;
   state.follow = opts.enabled ? { lag: Math.min(Math.max(opts.lag ?? 0.85, 0), 1), owner: owner ? { ...owner } : null } : null;
+  if (opts.enabled && state.moveKind === "roam") clearPetMove(state);
   syncLoop(petHandleId, accessor, state);
 }
 
@@ -311,7 +395,7 @@ export function motionStop(petHandleId: string): void {
   if (!entry) return;
   entry.state.follow = null;
   entry.state.physics = null;
-  clearPetMove(entry.state);
+  if (entry.state.moveKind !== "play") clearPetMove(entry.state);
   if (entry.state.loop) { clearInterval(entry.state.loop); entry.state.loop = null; }
 }
 
@@ -319,16 +403,23 @@ export function motionStopAll(): void {
   for (const petHandleId of motionStates.keys()) motionStop(petHandleId);
 }
 
-function syncLoop(petHandleId: string, _accessor: WindowAccessor, state: MotionState): void {
-  const wantsLoop = state.follow !== null || state.physics !== null || state.moveTarget !== null;
+function wantsTick(state: MotionState): boolean {
+  if (state.moveTarget) return true;
+  return automaticMovementAllowed() && !state.play && (state.follow !== null || state.physics !== null || state.roaming);
+}
+
+function syncLoop(_petHandleId: string, _accessor: WindowAccessor, state: MotionState): void {
+  const wantsLoop = wantsTick(state);
   if (!wantsLoop) {
     // stop.loop field can be removed from MotionState eventually; keep null for now
     if (state.loop) { clearInterval(state.loop); state.loop = null; }
+    if ([...motionStates.values()].every(entry => !wantsTick(entry.state))) stopSharedTicker();
     return;
   }
   // If per-pet loop was somehow set (shouldn't happen), clear it
   if (state.loop) { clearInterval(state.loop); state.loop = null; }
   startSharedTicker();
+  if (state.moveTarget) sharedTicker?.ref?.();
 }
 
 function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionState): void {
@@ -342,8 +433,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
     if (state.moveTarget) {
       state.moveTarget.elapsed += loopIntervalMs;
       if (state.moveTarget.elapsed >= state.moveTarget.durationMs) {
-        state.moveTarget = null;
-        state.moveGeneration += 1;
+        clearPetMove(state);
       }
     }
     return;
@@ -357,20 +447,29 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
     if (state.moveTarget) {
       state.moveTarget.elapsed += loopIntervalMs;
       if (state.moveTarget.elapsed >= state.moveTarget.durationMs) {
-        state.moveTarget = null;
-        state.moveGeneration += 1;
+        clearPetMove(state);
       }
     }
     return;
   }
   let rawX = x + state.fracX;
   let rawY = y + state.fracY;
-  const windowSize = getWindowSize(window);
+  const windowSize = getWindowSize(state, window);
 
-  if (state.follow) {
+  const automatic = automaticMovementAllowed() && !state.play;
+  if (automatic && state.roaming && !state.follow && state.automaticMovementOwners.size === 0 && !state.moveTarget) {
+    state.roamDelay -= loopIntervalMs;
+    if (state.roamDelay <= 0) {
+      state.roamDelay = 3000 + Math.random() * 5000;
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      void startMove(petHandleId, accessor, { x: x + direction * 120, y }, { durationMs: 500, easing: "linear" }, "roam");
+    }
+  }
+
+  if (automatic && state.follow) {
     const cursor = getScreen().getCursorScreenPoint();
-    const targetX = cursor.x - Math.round(defaultPetWindowSize.width / 2);
-    const targetY = cursor.y - Math.round(defaultPetWindowSize.height * 0.7);
+    const targetX = cursor.x - Math.round(windowSize.width / 2);
+    const targetY = cursor.y - Math.round(windowSize.height * 0.7);
     const smoothing = 1 - state.follow.lag;
     const factor = Math.max(0.02, smoothing * 0.35);
     rawX += (targetX - rawX) * factor;
@@ -383,16 +482,15 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
     const progress = Math.min(state.moveTarget.elapsed / state.moveTarget.durationMs, 1);
     const t = easeProgress(progress, state.moveTarget.easing);
     rawX = state.moveTarget.startX + (state.moveTarget.x - state.moveTarget.startX) * t;
-    if (!state.physics) {
+    if (!automatic || !state.physics) {
       rawY = state.moveTarget.startY + (state.moveTarget.y - state.moveTarget.startY) * t;
     }
     if (progress >= 1) {
-      state.moveTarget = null;
-      state.moveGeneration += 1;
+      clearPetMove(state);
     }
   }
 
-  if (state.physics?.gravity) {
+  if (automatic && state.physics?.gravity) {
     // Use the geometric center of the pet window for display lookup. This keeps the
     // anchor well inside the work area even when the pet is resting on the floor, so
     // getDisplayNearestPoint returns a stable display. The previous bottom-center anchor
@@ -426,15 +524,10 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   if (nextX !== x || nextY !== y) {
     const clamped = clampPosition(petHandleId, { x: nextX, y: nextY }, windowSize);
     if (!Number.isFinite(clamped.x) || !Number.isFinite(clamped.y)) return;  // skip write when clamp produces NaN (e.g. from NaN workArea on monitor disconnect)
-    // Same setBounds workaround as motionMoveTo above -- use the fixed
-    // constant size, not `windowSize` (derived from getBounds(), which is
-    // exactly the value this bug corrupts).
-    window.setBounds({ x: clamped.x, y: clamped.y, width: defaultPetWindowSize.width, height: defaultPetWindowSize.height }, false);
+    // Use the intended logical size, not a native size read back after each
+    // write: XWayland fractional scaling can otherwise grow the carrier.
+    window.setBounds({ x: clamped.x, y: clamped.y, width: windowSize.width, height: windowSize.height }, false);
   }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -449,12 +542,18 @@ function clampPosition(petHandleId: string, pos: Point, windowSize: WindowSize =
   return clampToVisibleWorkArea(pos, windowSize);
 }
 
-function getWindowSize(window: BrowserWindow): WindowSize {
+function isValidWindowSize(size: WindowSize): boolean {
+  return Number.isFinite(size.width) && size.width > 0 && Number.isFinite(size.height) && size.height > 0;
+}
+
+function getWindowSize(state: MotionState, window: BrowserWindow): WindowSize {
+  if (state.sizeWindow === window && state.windowSize) return state.windowSize;
   const candidate = window as BrowserWindow & { getBounds?: () => { width: number; height: number } };
-  if (typeof candidate.getBounds !== "function") return defaultPetWindowSize;
-  const bounds = candidate.getBounds();
-  if (!Number.isFinite(bounds.width) || bounds.width <= 0 || !Number.isFinite(bounds.height) || bounds.height <= 0) return defaultPetWindowSize;
-  return { width: bounds.width, height: bounds.height };
+  const bounds = typeof candidate.getBounds === "function" ? candidate.getBounds() : defaultPetWindowSize;
+  const size = isValidWindowSize(bounds) ? bounds : defaultPetWindowSize;
+  state.sizeWindow = window;
+  state.windowSize = { width: size.width, height: size.height };
+  return state.windowSize;
 }
 
 /** Exported for unit testing only — do not call from production code. */

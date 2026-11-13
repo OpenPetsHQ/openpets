@@ -69,6 +69,25 @@ it("pins semantic finite results to request, epoch, presentation and playback", 
   assert.deepEqual(outcomes, ["cancelled", "cancelled"]);
 });
 
+it("fetch stage receipts ignore old request and document generations", () => {
+  const snapshots: PetBodySnapshot[] = [];
+  const outcomes: string[] = [];
+  const state = createPetBodyState(snapshot => snapshots.push(snapshot), () => {});
+  const appearance = state.prepareMotionAppearance(assets, "default", "initial", false);
+  state.publishMotionAppearance(appearance);
+  const epoch = snapshots.at(-1)!.input.epoch;
+  const target = { epoch, snapshotId: "snapshot", presentationId: appearance.presentationId, outfitId: "default" };
+  state.result({ ...target, playbackId: 1, outcome: "started" });
+  state.startFetchAction("first", "pickup", appearance.presentationId, outcome => outcomes.push(`first:${outcome}`));
+  state.result({ ...target, playbackId: 2, intentId: "first", outcome: "started" });
+  state.startFetchAction("second", "release", appearance.presentationId, outcome => outcomes.push(`second:${outcome}`));
+  state.result({ ...target, playbackId: 2, intentId: "first", outcome: "completed" });
+  state.result({ ...target, epoch: "stale", playbackId: 3, intentId: "second", outcome: "started" });
+  state.documentLost();
+  state.result({ ...target, playbackId: 3, intentId: "second", outcome: "completed" });
+  assert.deepEqual(outcomes, ["first:started", "first:cancelled", "second:cancelled"]);
+});
+
 it("reports Classic capabilities only after commit and keeps the committed revision through unrelated refreshes", () => {
   const state = createPetBodyState(() => {}, () => {});
   const pet: PetPackage = { format: "classic", metadata: {

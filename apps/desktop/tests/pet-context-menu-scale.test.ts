@@ -12,6 +12,13 @@ import { tmpdir } from "node:os";
 import { petScaleOptions, type PetScaleValue } from "../src/app-state-core.js";
 
 const userDataPath = mkdtempSync(join(tmpdir(), "openpets-pet-context-menu-scale-"));
+const fetchMenuState = { supported: false, active: false, blockedReason: undefined as string | undefined, ended: false };
+Object.assign(globalThis, { openPetsFetchMenuTest: fetchMenuState });
+const fetchMock = `data:text/javascript,${encodeURIComponent(`
+  export function getPetFetchMenuState() { return globalThis.openPetsFetchMenuTest; }
+  export function startPetFetch() { return Promise.resolve(); }
+  export function endPetFetch() { globalThis.openPetsFetchMenuTest.ended = true; }
+`)}`;
 const electronMock = `data:text/javascript,${encodeURIComponent(`
   export class BrowserWindow {
     webContents = { on: () => {}, off: () => {}, send: () => {} };
@@ -48,6 +55,7 @@ const electronMock = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
+    if (specifier.endsWith("/pet-fetch.js") || specifier.endsWith("/pet-fetch.ts")) return { url: ${JSON.stringify(fetchMock)}, shortCircuit: true };
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
@@ -74,7 +82,7 @@ try {
   const defaultMenu = await buildPetContextMenuTemplate({
     label: "Hide pet",
     click: () => {},
-    defaultPet: true,
+    companion: true,
   });
 
   const defaultSizeItem = defaultMenu.find((item) => Array.isArray(item.submenu) && item.label === "Size");
@@ -85,6 +93,25 @@ try {
   const mediumOption = defaultSubmenu.find((opt) => opt.label === "Medium");
   assert.ok(mediumOption, "Medium scale option is present");
   assert.equal(mediumOption.checked, true, "Medium option is initially checked");
+
+  // Fetch is only offered when the appearance supports it; an active game can always end.
+  assert.equal(defaultMenu.some((item) => typeof item.label === "string" && item.label.includes("etch")), false);
+  fetchMenuState.supported = true;
+  fetchMenuState.blockedReason = "fullscreen";
+  const blockedMenu = await buildPetContextMenuTemplate({ label: "Hide pet", click: () => {}, companion: true });
+  assert.equal(blockedMenu.find((item) => item.label === "Fetch paused for fullscreen")?.enabled, false, JSON.stringify(blockedMenu.map((item) => item.label)));
+  fetchMenuState.active = true;
+  fetchMenuState.supported = false;
+  const activeMenu = await buildPetContextMenuTemplate({ label: "Hide pet", click: () => {}, companion: true });
+  const endFetch = activeMenu.find((item) => item.label === "End fetch");
+  assert.ok(endFetch && endFetch.enabled !== false);
+  endFetch?.click?.({} as Electron.MenuItem, undefined, {} as Electron.KeyboardEvent);
+  assert.equal(fetchMenuState.ended, true);
+  fetchMenuState.active = false;
+  fetchMenuState.supported = true;
+  fetchMenuState.blockedReason = undefined;
+  const readyMenu = await buildPetContextMenuTemplate({ label: "Hide pet", click: () => {}, companion: true });
+  assert.equal(readyMenu.find((item) => item.label === "Play fetch...")?.enabled, true);
 
   const hugeOption = defaultSubmenu.find((opt) => opt.label === "Huge");
   assert.ok(hugeOption, "Huge scale option is present");
@@ -101,7 +128,7 @@ try {
   const updatedDefaultMenu = await buildPetContextMenuTemplate({
     label: "Hide pet",
     click: () => {},
-    defaultPet: true,
+    companion: true,
   });
   const updatedSizeItem = updatedDefaultMenu.find((item) => Array.isArray(item.submenu) && item.label === "Size");
   const updatedSubmenu = updatedSizeItem?.submenu as Electron.MenuItemConstructorOptions[];
@@ -139,7 +166,7 @@ try {
   assert.equal(getAppStateSnapshot().preferences.petScale, 1, "handlePetScaleChange updates global preference to Large");
   assert.equal(getAppStateSnapshot().preferences.hudScale, 1.4, "Large pet size uses the 1.4 HUD scale");
 
-  // 7. V4 pet menus expose every featured/top-level command; there is no
+  // 7. Companion menus expose every featured/top-level command; there is no
   // implicit eight-item cap on the rendered context menu.
   const manyTopLevelPlugins = Array.from({ length: 9 }, (_, index) => {
     const suffix = String(index + 1).padStart(2, "0");
@@ -158,17 +185,20 @@ try {
     runtime: { getPluginState: () => ({ commands: [], menuItems: [] }) },
     stop() {},
   } as never);
+  // Every persistent companion (not only a legacy default window) offers the
+  // global plugin actions, so a secondary pet's menu is never empty of them.
   const populatedDefaultMenu = await buildPetContextMenuTemplate({
     label: "Hide pet",
     click: () => {},
-    defaultPet: true,
+    companion: true,
+    petId: "fox",
   });
   assert.deepEqual(
     populatedDefaultMenu
       .map((item) => item.label)
       .filter((label): label is string => typeof label === "string" && label.startsWith("Plugin ")),
     manyTopLevelPlugins.map((plugin) => `${plugin.name} action`),
-    "all nine top-level plugin commands remain accessible from the V4 pet menu",
+    "all nine top-level plugin commands remain accessible from a companion menu",
   );
 
   // 8. Live root-level actions stay grouped per plugin, with a divider between
@@ -204,7 +234,7 @@ try {
   const liveMenu = await buildPetContextMenuTemplate({
     label: "Hide pet",
     click: () => {},
-    defaultPet: true,
+    companion: true,
   });
   assert.deepEqual(
     liveMenu.slice(0, 5).map((item) => item.type === "separator" ? "---" : item.label),
@@ -213,6 +243,7 @@ try {
   );
 } finally {
   setPluginServiceForTests(null);
+  Reflect.deleteProperty(globalThis, "openPetsFetchMenuTest");
   releaseStartupInstallLock();
   rmSync(userDataPath, { recursive: true, force: true });
 }

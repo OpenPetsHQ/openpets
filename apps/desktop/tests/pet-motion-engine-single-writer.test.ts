@@ -9,7 +9,7 @@
  * established in pet-motion-engine-clamp.test.ts.
  */
 import assert from "node:assert/strict";
-import { _setScreenForTesting, _setIsPetWindowDraggingForTesting, motionCancelMove, motionClearOwner, motionSetFollowCursor, motionSetPhysics, motionStop, motionMoveTo } from "../src/pet-motion-engine.js";
+import { _setScreenForTesting, _setIsPetWindowDraggingForTesting, motionCancelMove, motionClearOwner, motionSetFollowCursor, motionSetFullscreenStatus, motionSetPhysics, motionStop, motionMoveTo } from "../src/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/display.js";
 
 let currentPos = { x: 500, y: 500 };
@@ -41,6 +41,7 @@ invalidateDisplayCache();
 _setScreenForTesting(mockScreen as any);
 _setIsPetWindowDraggingForTesting(() => false);
 setCrossDisplayRoamingEnabled(false);
+motionSetFullscreenStatus("clear");
 
 // ---------------------------------------------------------------------------
 // 1. motionMoveTo with physics active returns a promise immediately (no step loop).
@@ -94,17 +95,15 @@ setCrossDisplayRoamingEnabled(false);
 }
 
 // ---------------------------------------------------------------------------
-// 3. motionMoveTo WITHOUT physics/follow falls back to step loop (resolves on its own)
+// 3. motionMoveTo without physics/follow also settles through the shared ticker.
 // ---------------------------------------------------------------------------
 {
   const petId = "no-loop-test";
   currentPos = { x: 200, y: 200 };
   const accessor = () => mockWindow;
-  // No physics or follow set — uses legacy step loop
   const movePromise = motionMoveTo(petId, accessor, { x: 250, y: 250 }, { durationMs: 100 });
   await movePromise;
-  // Should have moved via step loop
-  assert.ok(currentPos.x >= 200, "position updated via step loop");
+  assert.ok(currentPos.x >= 200, "position updated through the shared ticker");
 }
 
 // ---------------------------------------------------------------------------

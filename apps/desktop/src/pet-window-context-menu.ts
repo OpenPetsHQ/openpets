@@ -9,10 +9,12 @@ import {
 
 import {
   getAppStateSnapshot,
+  getCompanionSnapshot,
   getHudScaleForPetScale,
   isPetFlippedHorizontally,
   petScaleOptions,
   togglePetHorizontalFlip,
+  updateCompanion,
   updatePreferences,
   type PetScaleValue,
 } from "./app-state.js";
@@ -30,6 +32,7 @@ import { escapeHtml } from "./pet-window-render.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
+import { getPetFetchMenuState, startPetFetch, endPetFetch } from "./pet-fetch.js";
 import { setWindowPosition } from "./window-position.js";
 
 export function installPetContextMenu(
@@ -37,7 +40,8 @@ export function installPetContextMenu(
   action: {
     readonly label: string;
     readonly click: () => void;
-    readonly defaultPet?: boolean;
+    /** Persistent user-owned companion: gets the full consumer menu. */
+    readonly companion?: boolean;
     readonly petId?: string;
     readonly focusSessionWindow?: () => void;
   },
@@ -221,7 +225,8 @@ export async function buildPetContextMenuTemplate(
   action: {
     readonly label: string;
     readonly click: () => void;
-    readonly defaultPet?: boolean;
+    /** Persistent user-owned companion: gets the full consumer menu. */
+    readonly companion?: boolean;
     readonly petId?: string;
     readonly focusSessionWindow?: () => void;
   },
@@ -255,17 +260,14 @@ export async function buildPetContextMenuTemplate(
   const outfitMenuItem = await buildOutfitMenuItem(currentPetId);
   const appearanceItems = outfitMenuItem ? [outfitMenuItem, sizeMenuItem, flipMenuItem] : [sizeMenuItem, flipMenuItem];
 
-  if (!action.defaultPet) {
-    const template: Electron.MenuItemConstructorOptions[] = [];
-    if (action.focusSessionWindow) {
-      const a11yReady = isFocusActionAvailable();
-      const focusLabel = a11yReady
-        ? t("pet.menu.focusSessionWindow")
-        : t("pet.menu.focusSessionWindowNoA11y");
-      template.push(
-        { label: focusLabel, click: action.focusSessionWindow },
-        { type: "separator" },
-      );
+  const fetchMenuItems = buildFetchMenuItems(currentPetId);
+
+  const sessionItems = buildFocusSessionMenuItems(action.focusSessionWindow);
+
+  if (!action.companion) {
+    const template: Electron.MenuItemConstructorOptions[] = [...sessionItems];
+    if (fetchMenuItems.length > 0) {
+      template.push(...fetchMenuItems, { type: "separator" });
     }
     template.push(
       ...appearanceItems,
@@ -275,6 +277,108 @@ export async function buildPetContextMenuTemplate(
     return template;
   }
 
+  const companion = getCompanionSnapshot().companions.find((record) => record.petId === currentPetId) ?? null;
+  const pluginItems = await buildPluginMenuItems();
+  const template: Electron.MenuItemConstructorOptions[] = [...sessionItems, ...pluginItems];
+  const playItems: Electron.MenuItemConstructorOptions[] = [...fetchMenuItems];
+  if (companion) {
+    playItems.push(buildWanderMenuItem(companion.id, companion.roamingEnabled));
+  }
+  if (playItems.length > 0) {
+    template.push(...playItems, { type: "separator" });
+  }
+  template.push(
+    ...appearanceItems,
+    { type: "separator" },
+    {
+      label: t("tray.plugins"),
+      click: () => {
+        openControlCenterRoute("plugins");
+      },
+    },
+    {
+      label: t("pet.menu.openControlCenter"),
+      click: () => {
+        openControlCenterRoute("pets");
+      },
+    },
+    { type: "separator" },
+    {
+      label: companion ? t("pet.menu.hideNamed", { name: companion.displayName }) : action.label,
+      click: action.click,
+    },
+  );
+  return template;
+}
+
+/** Coding-session focus shortcut, shown only while an integration borrows this pet. */
+function buildFocusSessionMenuItems(focusSessionWindow: (() => void) | undefined): Electron.MenuItemConstructorOptions[] {
+  if (!focusSessionWindow) return [];
+  const label = isFocusActionAvailable()
+    ? t("pet.menu.focusSessionWindow")
+    : t("pet.menu.focusSessionWindowNoA11y");
+  return [{ label, click: focusSessionWindow }, { type: "separator" }];
+}
+
+/** Fetch is only offered when the committed appearance supports it (or a game is running). */
+function buildFetchMenuItems(petId: string): Electron.MenuItemConstructorOptions[] {
+  const fetchState = getPetFetchMenuState(petId);
+  if (!fetchState.supported && !fetchState.active) return [];
+  if (fetchState.active) {
+    return [{
+      label: t("pet.menu.endFetchBall"),
+      click: () => {
+        endPetFetch(petId);
+      },
+    }];
+  }
+  const blocked = fetchState.blockedReason === "fullscreen";
+  return [{
+    label: blocked ? t("pet.menu.fetchPausedFullscreen") : t("pet.menu.fetchBall"),
+    enabled: !blocked,
+    click: () => {
+      void startPetFetch(petId).catch((error) => {
+        logError("pet.window", "start fetch ball failed", error instanceof Error ? error : { error });
+      });
+    },
+  }];
+}
+
+function buildWanderMenuItem(companionId: string, roamingEnabled: boolean): Electron.MenuItemConstructorOptions {
+  return {
+    label: t("pet.menu.wander"),
+    type: "checkbox",
+    checked: roamingEnabled,
+    click: () => {
+      try {
+        updateCompanion(companionId, { roamingEnabled: !roamingEnabled });
+        info("pet.window", "wander toggled from context menu", { companionId, roamingEnabled: !roamingEnabled });
+      } catch (error) {
+        logError("pet.window", "wander toggle failed", error instanceof Error ? error : { error });
+        return;
+      }
+      import("./windows.js")
+        .then(({ broadcastDashboardRefresh }) => broadcastDashboardRefresh())
+        .catch((error: unknown) => {
+          logError("pet.window", "refresh after wander toggle failed", error instanceof Error ? error : { error });
+        });
+    },
+  };
+}
+
+function openControlCenterRoute(route: "pets" | "plugins"): void {
+  import("./windows.js")
+    .then(({ openControlCenterWindow }) => openControlCenterWindow(route))
+    .catch((error) => {
+      logError("pet.window", "open control center failed", error);
+    });
+}
+
+/**
+ * Global plugin actions. Plugins are installed once and present through their
+ * assigned (or primary) pet, so every companion's menu offers the same set.
+ */
+async function buildPluginMenuItems(): Promise<Electron.MenuItemConstructorOptions[]> {
   const commands = await getDefaultPetPluginCommands();
   // Root-level plugin actions stay grouped per plugin, so live controls from
   // two plugins (e.g. a timer and a focus session) never interleave.
@@ -324,44 +428,18 @@ export async function buildPetContextMenuTemplate(
     });
     plugins.set(item.pluginId, group);
   }
-  const template: Electron.MenuItemConstructorOptions[] = [];
-  const openControlCenter = (route: "dashboard" | "plugins"): void => {
-    import("./windows.js")
-      .then(({ openControlCenterWindow }) => openControlCenterWindow(route))
-      .catch((error) => {
-        logError("pet.window", "open control center failed", error);
-      });
-  };
+  // Each item group ends with its own separator.
+  const items: Electron.MenuItemConstructorOptions[] = [];
   for (const pluginTopLevel of topLevel.values()) {
-    template.push(...pluginTopLevel, { type: "separator" });
+    items.push(...pluginTopLevel, { type: "separator" });
   }
   if (plugins.size > 0) {
-    template.push(
-      ...[...plugins.values()].map((plugin) => ({
-        label: plugin.name,
-        submenu: plugin.commands,
-      })),
-      { type: "separator" },
-    );
+    for (const plugin of plugins.values()) {
+      items.push({ label: plugin.name, submenu: plugin.commands });
+    }
+    items.push({ type: "separator" });
   }
-  template.push(
-    {
-      label: t("tray.plugins"),
-      click: () => {
-        openControlCenter("plugins");
-      },
-    },
-    {
-      label: t("pet.menu.openControlCenter"),
-      click: () => {
-        openControlCenter("dashboard");
-      },
-    },
-    ...appearanceItems,
-    { type: "separator" },
-    { label: action.label, click: action.click },
-  );
-  return template;
+  return items;
 }
 
 async function openPluginCommandForm(

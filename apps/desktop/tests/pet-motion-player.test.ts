@@ -16,6 +16,73 @@ function descriptor(id = "one") {
 function appearance(assets = descriptor(), outfitId = "default", presentationId = assets.snapshotId, reason = "initial") { return { assets, outfitId, presentationId, reason }; }
 function state(revision: number, extra: Record<string, unknown> = {}) { return { input: { epoch: "epoch", revision, context: "idle", paused: false, suspended: false, ...extra }, motion: appearance() }; }
 
+test("loop cycles reuse one decoder at authored frame times until the appearance changes", async () => {
+  let clock = 0;
+  let sequence = 0;
+  let created = 0;
+  let closed = 0;
+  let framesClosed = 0;
+  let framesDecoded = 0;
+  const draws: Array<[number, number]> = [];
+  const results: Array<{ outcome: string; presentationId: string }> = [];
+  const timers = new Map<number, { at: number; run(): void }>();
+  const assets = descriptor();
+  assets.metadata.clips.idle.frames = 2;
+  assets.verifiedClips.idle.frameDurationsMs = [40, 60];
+  const first = appearance(assets);
+  const base = { style: {}, appendChild(element: { parentNode: unknown }) { element.parentNode = this; } };
+  const player = createPetMotionPlayer({
+    document: { documentElement: { dataset: {} }, querySelector: () => base, createElement: () => ({ style: {}, parentNode: null, width: 0, height: 0, remove() {}, getContext: () => ({ clearRect() {}, drawImage(frame: { index: number }) { draws.push([clock, frame.index]); } }) }) },
+    loadBytes: async () => new Uint8Array([1]),
+    createDecoder: () => {
+      created++;
+      return {
+        tracks: { ready: Promise.resolve(), selectedTrack: { frameCount: 2 } },
+        decode: async ({ frameIndex }: { frameIndex: number }) => {
+          framesDecoded++;
+          return { image: { index: frameIndex, displayWidth: 10, displayHeight: 10, close() { framesClosed++; } } };
+        },
+        close() { closed++; },
+      };
+    },
+    now: () => clock,
+    setTimeout: (run: () => void, delay: number) => { timers.set(++sequence, { at: clock + delay, run }); return sequence; },
+    clearTimeout: (id: number) => timers.delete(id),
+    onError: () => assert.fail("unexpected failure"),
+  });
+  const coordinator = createPetBodyCoordinator({ player, now: () => clock, random: () => 0, onResult: (result: typeof results[number]) => results.push(result) });
+  coordinator.update({ ...state(1), motion: first });
+  async function tick() {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0]!;
+    assert.ok(next);
+    timers.delete(next[0]);
+    clock = next[1].at;
+    next[1].run();
+  }
+  for (let i = 0; i < 6; i++) await tick();
+  assert.deepEqual(draws, [[0, 0], [40, 1], [100, 0], [140, 1]]);
+  assert.equal(created, 1);
+  assert.equal(closed, 0);
+  assert.equal(framesClosed, 4);
+  assert.equal(results.filter((result) => result.outcome === "started").length, 1);
+
+  const replacementAssets = descriptor("replacement");
+  replacementAssets.metadata.clips.idle.frames = 2;
+  replacementAssets.verifiedClips.idle.frameDurationsMs = [40, 60];
+  const replacement = appearance(replacementAssets);
+  coordinator.update({ ...state(2), motion: replacement });
+  assert.equal(closed, 1);
+  await tick();
+  assert.equal(created, 2);
+  assert.ok(results.some((result) => result.presentationId === "replacement" && result.outcome === "started"));
+  coordinator.dispose();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(closed, 2);
+  assert.equal(framesClosed, framesDecoded);
+  assert.equal(timers.size, 0);
+});
+
 test("large valid clips reach the decoder without exceeding the encoded cache budget", async () => {
   const large = new Uint8Array(33 * 1024 * 1024);
   const overBudget = new Uint8Array(49 * 1024 * 1024);

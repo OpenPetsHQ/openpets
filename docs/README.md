@@ -78,6 +78,8 @@ Docs here are the *narrative* layer on top of those maps.
 
 - **[development.md](development.md)** - DX: monorepo layout, the command
   surface, dev modes, build conventions, and the npm/desktop release flows.
+- **[windows-vm.md](windows-vm.md)** - existing Windows ARM64 Fusion VM:
+  CLI access prerequisites, verified control status and isolated test state.
 - **[testing-and-validation.md](testing-and-validation.md)** - the full quality
   gate: behavior tests, contract tests, runtime checks, plugin release
   validators (`validate-release` / `validate-live`), catalog verification, and

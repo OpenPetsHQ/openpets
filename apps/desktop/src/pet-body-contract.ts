@@ -13,6 +13,13 @@ export interface PetBodyInput {
   readonly context: MotionContextReaction | "idle";
   readonly semanticState?: CompanionState | null;
   readonly classicRevision?: string;
+  readonly fetchAction?: {
+    readonly id: string;
+    readonly stage: "chaseLeft" | "chaseRight" | "pickup" | "carryLeft" | "carryRight" | "release";
+    readonly snapshotId: string;
+    readonly presentationId: string;
+    readonly outfitId: string;
+  };
   readonly semanticAction?: {
     readonly id: string;
     readonly actionId: CompanionActionId;
@@ -39,6 +46,7 @@ export interface MotionBodyDescriptor {
   readonly snapshotId: string;
   readonly metadata: MotionPetMetadata;
   readonly urls: Readonly<Record<string, string>>;
+  readonly ballUrls?: Readonly<Record<string, string>>;
   readonly verifiedClips: Readonly<Record<string, VerifiedMotionClip>>;
 }
 
