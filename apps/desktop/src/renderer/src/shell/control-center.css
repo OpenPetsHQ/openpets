@@ -1,0 +1,1392 @@
+/*
+ * Control Center v5 shell and the pages rebuilt on it (Companions, pet page).
+ * Pages not rebuilt yet render inside .cc-legacy-page with their old styles.
+ * Every color is a token so the dark theme only redefines tokens.
+ */
+
+.cc-shell {
+  --cc-bg: #f6f7fb;
+  --cc-sidebar: #f1f3f9;
+  --cc-surface: #ffffff;
+  --cc-surface-2: #f4f6fb;
+  --cc-art: #eef2fb;
+  --cc-line: #e4e8f1;
+  --cc-line-strong: #d3d9e6;
+  --cc-ink: #121a2e;
+  --cc-ink-2: #3c465e;
+  --cc-muted: #6b7489;
+  --cc-accent: #1f6bff;
+  --cc-accent-ink: #1559de;
+  --cc-accent-soft: #e9f0ff;
+  --cc-accent-line: #b9cdfb;
+  --cc-motion: #6d4fe0;
+  --cc-motion-soft: #efebff;
+  --cc-danger: #d93a3a;
+  --cc-danger-soft: #fdecec;
+  --cc-ok: #12935b;
+  --cc-stage: radial-gradient(120% 90% at 50% 40%, #ffffff 0%, #eef3fe 55%, #e4ebfb 100%);
+  --cc-radius: 14px;
+  --cc-radius-sm: 10px;
+  --cc-backdrop:
+    radial-gradient(900px 520px at 0% -10%, #dfe9ff 0%, transparent 60%),
+    radial-gradient(760px 480px at 100% 0%, #ece6ff 0%, transparent 58%),
+    radial-gradient(700px 520px at 60% 110%, #e4f1ff 0%, transparent 60%),
+    #f4f6fb;
+  --cc-glass: rgba(255, 255, 255, 0.68);
+  --cc-glass-strong: rgba(255, 255, 255, 0.82);
+  --cc-glass-line: rgba(255, 255, 255, 0.9);
+  --cc-glass-edge: rgba(200, 210, 232, 0.55);
+  --cc-glass-blur: blur(18px) saturate(1.5);
+  --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(18, 26, 46, 0.04);
+
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  height: 100vh;
+  background: var(--cc-backdrop);
+  color: var(--cc-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+body.theme-dark .cc-shell {
+  --cc-bg: #12151d;
+  --cc-sidebar: #161a24;
+  --cc-surface: #1b202c;
+  --cc-surface-2: #212736;
+  --cc-art: #232a3a;
+  --cc-line: #2a3142;
+  --cc-line-strong: #364056;
+  --cc-ink: #eef1f8;
+  --cc-ink-2: #c6ccda;
+  --cc-muted: #8f98ad;
+  --cc-accent: #5b93ff;
+  --cc-accent-ink: #8db4ff;
+  --cc-accent-soft: rgba(91, 147, 255, 0.14);
+  --cc-accent-line: rgba(91, 147, 255, 0.45);
+  --cc-motion: #a996ff;
+  --cc-motion-soft: rgba(169, 150, 255, 0.14);
+  --cc-danger: #ff7b7b;
+  --cc-danger-soft: rgba(255, 123, 123, 0.12);
+  --cc-ok: #4fd18f;
+  --cc-stage: radial-gradient(120% 90% at 50% 40%, #2a3245 0%, #1f2534 60%, #1a1f2b 100%);
+  --cc-backdrop:
+    radial-gradient(900px 520px at 0% -10%, rgba(60, 100, 200, 0.22) 0%, transparent 60%),
+    radial-gradient(760px 480px at 100% 0%, rgba(120, 90, 220, 0.16) 0%, transparent 58%),
+    #11141c;
+  --cc-glass: rgba(32, 38, 54, 0.6);
+  --cc-glass-strong: rgba(36, 43, 60, 0.78);
+  --cc-glass-line: rgba(255, 255, 255, 0.06);
+  --cc-glass-edge: rgba(255, 255, 255, 0.08);
+  --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* Sidebar */
+
+.cc-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 18px 12px;
+  background: var(--cc-glass);
+  border-right: 1px solid var(--cc-glass-edge);
+  backdrop-filter: var(--cc-glass-blur);
+  overflow-y: auto;
+}
+
+.cc-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 8px 18px;
+}
+
+.cc-brand-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.cc-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.cc-brand-text strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cc-ink);
+}
+
+.cc-brand-text span {
+  font-size: 12px;
+  color: var(--cc-muted);
+}
+
+.cc-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--cc-radius-sm);
+  background: transparent;
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.cc-nav-item:hover {
+  background: color-mix(in srgb, var(--cc-ink) 5%, transparent);
+}
+
+.cc-nav-item:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.cc-nav-item.active {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-nav-item.quiet {
+  color: var(--cc-muted);
+  font-size: 13px;
+}
+
+.cc-nav-item.quiet.active {
+  color: var(--cc-accent-ink);
+}
+
+.cc-nav-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.cc-nav-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-nav-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-nav-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cc-ink) 7%, transparent);
+  color: var(--cc-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-nav-item.active .cc-nav-count {
+  background: color-mix(in srgb, var(--cc-accent) 16%, transparent);
+  color: var(--cc-accent-ink);
+}
+
+.cc-nav-divider {
+  height: 1px;
+  margin: 12px 8px;
+  background: var(--cc-line);
+}
+
+/* Main area */
+
+.cc-main {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cc-banner {
+  margin: 16px 28px 0;
+}
+
+.cc-legacy-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 24px 28px;
+}
+
+.cc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 22px 28px 40px;
+}
+
+.cc-page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cc-page-head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--cc-ink);
+}
+
+.cc-spacer {
+  flex: 1;
+}
+
+.cc-muted {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+.cc-muted strong {
+  color: var(--cc-ink);
+  font-weight: 600;
+}
+
+.cc-body {
+  margin: 0;
+  color: var(--cc-ink-2);
+}
+
+.cc-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cc-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-count {
+  color: var(--cc-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons inside rebuilt pages: keep the 3D primary, drop the legacy all-caps mono type. */
+
+.cc-shell .cc-page .btn,
+.cc-shell .cc-dialog .btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--cc-radius-sm);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.cc-shell .cc-page .btn-compact,
+.cc-shell .cc-dialog .btn-compact {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.cc-shell .cc-page .btn-secondary,
+.cc-shell .cc-dialog .btn-secondary {
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  border: 1px solid var(--cc-line-strong);
+  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.05);
+}
+
+.cc-shell .cc-page .btn-secondary:hover:not(:disabled),
+.cc-shell .cc-dialog .btn-secondary:hover:not(:disabled) {
+  background: var(--cc-surface-2);
+  border-color: var(--cc-line-strong);
+}
+
+/* Badges, chips, segmented controls, switches */
+
+.cc-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cc-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-line);
+  color: var(--cc-ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.cc-badge {
+  gap: 5px;
+}
+
+.cc-badge svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+}
+
+.cc-badge-motion {
+  background: var(--cc-motion-soft);
+  border-color: transparent;
+  color: var(--cc-motion);
+}
+
+.cc-badge-accent {
+  background: var(--cc-accent-soft);
+  border-color: transparent;
+  color: var(--cc-accent-ink);
+}
+
+.cc-badge-danger {
+  background: var(--cc-danger-soft);
+  border-color: transparent;
+  color: var(--cc-danger);
+}
+
+.cc-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cc-chip,
+.cc-chip-static {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cc-line-strong);
+  background: var(--cc-surface);
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cc-chip {
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.cc-chip:hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-chip.active {
+  background: var(--cc-accent-soft);
+  border-color: var(--cc-accent-line);
+  color: var(--cc-accent-ink);
+}
+
+.cc-chip-static {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  color: var(--cc-muted);
+}
+
+.cc-chip-static.active {
+  background: color-mix(in srgb, var(--cc-ok) 12%, transparent);
+  border-color: transparent;
+  color: var(--cc-ok);
+}
+
+.cc-chip-count {
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-chip.active .cc-chip-count {
+  color: var(--cc-accent-ink);
+}
+
+/* Selected states change fill and color only, never font weight: bolder text
+   is wider and would shift the row when the selection changes. */
+.cc-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-line);
+}
+
+.cc-segmented button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cc-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cc-segmented button.active {
+  background: var(--cc-surface);
+  color: var(--cc-accent-ink);
+  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.1);
+}
+
+.cc-segmented button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cc-segmented-small button {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.cc-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cc-switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cc-line-strong);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.cc-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(18, 26, 46, 0.25);
+  transition: transform 150ms ease;
+}
+
+.cc-switch[aria-checked="true"] {
+  background: var(--cc-accent);
+}
+
+.cc-switch[aria-checked="true"]::after {
+  transform: translateX(14px);
+}
+
+.cc-switch:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cc-switch:focus-visible,
+.cc-chip:focus-visible,
+.cc-segmented button:focus-visible,
+.cc-tab:focus-visible,
+.cc-outfit:focus-visible,
+.cc-anim-tile:focus-visible,
+.cc-card-open:focus-visible,
+.cc-back:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.cc-icon-button:hover:not(:disabled) {
+  background: var(--cc-surface-2);
+  color: var(--cc-ink);
+}
+
+.cc-icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cc-icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 8px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.cc-input:focus {
+  outline: none;
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+}
+
+.cc-textarea {
+  width: 100%;
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+/* Settings-style groups and rows */
+
+.cc-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cc-list {
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: var(--cc-radius);
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+  backdrop-filter: var(--cc-glass-blur);
+  overflow: hidden;
+}
+
+.cc-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-row:last-child {
+  border-bottom: 0;
+}
+
+.cc-row-block {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.cc-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cc-row-text strong {
+  color: var(--cc-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.cc-row-text small {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-row-input {
+  width: 240px;
+  max-width: 45%;
+}
+
+.cc-row-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-row-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cc-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px;
+  border: 1px dashed var(--cc-line-strong);
+  border-radius: var(--cc-radius);
+  color: var(--cc-muted);
+  text-align: center;
+}
+
+.cc-empty strong {
+  color: var(--cc-ink);
+}
+
+.cc-empty-large {
+  gap: 10px;
+  padding: 48px 24px;
+}
+
+/* Companions page */
+
+.cc-card-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+}
+
+.cc-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: var(--cc-radius);
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+  backdrop-filter: var(--cc-glass-blur);
+  overflow: hidden;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.cc-card:hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-card.primary {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-card-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 10px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-card-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-stage);
+  overflow: hidden;
+}
+
+.cc-card-art .pet-preview-image-shell {
+  width: 78% !important;
+  height: 86% !important;
+}
+
+/* Classic sprites crop one frame out of an atlas: size them by height only so the frame's proportions hold. */
+.cc-card-art .sprite-frame,
+.cc-outfit-art .sprite-frame {
+  width: auto !important;
+  height: 86% !important;
+  aspect-ratio: 144 / 156;
+}
+
+.cc-card.is-hidden .cc-card-art > * {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
+.cc-card-name {
+  padding: 0 4px;
+  color: var(--cc-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.cc-card-open .cc-badges {
+  padding: 0 4px;
+}
+
+.cc-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--cc-line);
+}
+
+.cc-card-add {
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 240px;
+  border-style: dashed;
+  border-color: var(--cc-line-strong);
+  background: transparent;
+  box-shadow: none;
+  color: var(--cc-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cc-card-add-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+/* Pet page */
+
+.cc-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  margin-bottom: -8px;
+  padding: 4px 8px 4px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cc-back:hover {
+  background: var(--cc-accent-soft);
+}
+
+.cc-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-pet-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cc-pet-avatar {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 14px;
+  border: 1px solid var(--cc-line);
+  background: var(--cc-stage);
+  overflow: hidden;
+}
+
+.cc-pet-avatar .pet-preview-image-shell,
+.cc-pet-avatar .sprite-frame {
+  width: 48px !important;
+  height: 52px !important;
+  filter: none;
+}
+
+.cc-pet-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-pet-title h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  color: var(--cc-ink);
+}
+
+.cc-showcase {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  height: 420px;
+  padding: 14px;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: 16px;
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+  backdrop-filter: var(--cc-glass-blur);
+}
+
+.cc-panel-head,
+.cc-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.cc-panel-head h2 {
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.cc-stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-stage);
+  overflow: hidden;
+}
+
+/* The animation fills the stage with breathing room and is never cropped:
+   it is laid out against the stage box, not its own intrinsic size. */
+.cc-stage > .pet-anim-preview {
+  position: absolute;
+  inset: 18px;
+  width: auto;
+  height: auto;
+}
+
+.cc-stage > .pet-preview-image-shell,
+.cc-stage > .sprite-frame {
+  width: 240px !important;
+  height: 260px !important;
+}
+
+.cc-outfit-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.cc-outfit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: 12px;
+  background: var(--cc-glass-strong);
+  color: var(--cc-ink);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.cc-outfit:hover:not(:disabled) {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-outfit:disabled {
+  cursor: default;
+}
+
+.cc-outfit.active {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+  box-shadow: 0 0 0 1px var(--cc-accent);
+}
+
+.cc-outfit-art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 600 / 641;
+  border-radius: 8px;
+  background: var(--cc-art);
+  overflow: hidden;
+}
+
+.cc-outfit.active .cc-outfit-art {
+  background: var(--cc-surface);
+}
+
+.cc-outfit-art .pet-preview-image-shell {
+  width: 88% !important;
+  height: 88% !important;
+  filter: none;
+}
+
+.cc-outfit-name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-tabs {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  padding: 3px;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: 12px;
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+  backdrop-filter: var(--cc-glass-blur);
+}
+
+.cc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cc-tab:hover:not(.active) {
+  background: var(--cc-surface-2);
+}
+
+.cc-tab.active {
+  background: linear-gradient(180deg, #3b8bff, #1f6bff);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 1px rgba(31, 107, 255, 0.25);
+}
+
+.cc-anim-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+}
+
+.cc-anim-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: 12px;
+  background: var(--cc-glass-strong);
+  backdrop-filter: var(--cc-glass-blur);
+  color: var(--cc-ink);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.cc-anim-tile:hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-anim-tile.active {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+  box-shadow: 0 0 0 1px var(--cc-accent);
+}
+
+.cc-anim-art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: var(--cc-art);
+  overflow: hidden;
+}
+
+.cc-anim-tile.active .cc-anim-art {
+  background: var(--cc-surface);
+}
+
+.cc-anim-art .pet-anim-preview {
+  width: 92%;
+  height: 92%;
+}
+
+.cc-anim-name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Outfit schedule */
+
+.cc-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-rule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: 12px;
+  background: var(--cc-surface);
+}
+
+.cc-rule.active {
+  border-color: color-mix(in srgb, var(--cc-ok) 40%, var(--cc-line));
+}
+
+.cc-rule.disabled .cc-rule-info {
+  opacity: 0.5;
+}
+
+.cc-rule-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cc-rule-info small {
+  color: var(--cc-muted);
+}
+
+.cc-rule-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.cc-rule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--cc-accent-line);
+  border-radius: 12px;
+  background: var(--cc-surface);
+}
+
+.cc-rule-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-rule-editor-label {
+  min-width: 140px;
+  color: var(--cc-ink-2);
+  font-weight: 500;
+}
+
+.cc-rule-editor-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-rule-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cc-month-day {
+  display: inline-flex;
+  gap: 4px;
+}
+
+/* Add companion dialog */
+
+.cc-dialog {
+  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.06), 0 12px 32px rgba(18, 26, 46, 0.1) !important;
+  border-radius: 18px !important;
+  border-color: var(--cc-line) !important;
+  background: var(--cc-surface) !important;
+  color: var(--cc-ink);
+}
+
+.cc-dialog-head {
+  display: flex;
+  align-items: center;
+}
+
+.cc-dialog-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--cc-ink);
+}
+
+/*
+ * Animation previews fill their box and scale the clip to fit. The shared
+ * .pet-anim-preview is a grid whose implicit row grows to the canvas's natural
+ * size (e.g. 641px), which makes "height: 100%" overflow and crop the pet; a
+ * block box gives the canvas a definite height to fit into.
+ */
+.cc-shell .cc-stage .pet-anim-preview,
+.cc-shell .cc-anim-art .pet-anim-preview {
+  display: block;
+}
+
+.cc-shell .cc-stage .pet-anim-preview > canvas,
+.cc-shell .cc-stage .pet-anim-preview > img,
+.cc-shell .cc-anim-art .pet-anim-preview > canvas,
+.cc-shell .cc-anim-art .pet-anim-preview > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Pet art sits flat on its stage: no drop shadows under pets. */
+.cc-shell .cc-stage .pet-anim-preview,
+.cc-shell .cc-card-art .sprite-frame,
+.cc-shell .cc-card-art .pet-preview-image-shell,
+.cc-shell .cc-stage .sprite-frame {
+  filter: none;
+}
+
+/* Icons (lucide) */
+
+.cc-panel-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-panel-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-tab svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-foot-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--cc-accent) 7%, transparent);
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+}
+
+.cc-foot-note svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--cc-accent-ink);
+}
+
+.cc-foot-note strong {
+  color: var(--cc-accent-ink);
+  font-weight: 600;
+}
+
+.cc-card-foot .cc-foot-note {
+  padding: 0;
+  background: transparent;
+  color: var(--cc-muted);
+}
+
+.cc-card-foot .cc-foot-note svg {
+  color: var(--cc-muted);
+}
+
+.cc-card-add-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cc-shell .btn-icon-wrapper svg {
+  width: 15px;
+  height: 15px;
+}
+
+/*
+ * Cursors: pointer means a click does something. Labels that toggle their
+ * switch get it; items that are already selected, and disabled controls, do not.
+ */
+.cc-switch-label {
+  cursor: pointer;
+}
+
+.cc-switch-label:has(.cc-switch:disabled) {
+  cursor: default;
+}
+
+.cc-tab.active,
+.cc-chip.active[role="tab"],
+.cc-segmented button.active,
+.cc-anim-tile.active {
+  cursor: default;
+}
+
+.cc-shell .cc-page .btn:disabled,
+.cc-shell .cc-dialog .btn:disabled {
+  cursor: default;
+}
+
+/* Narrow windows */
+
+@media (max-width: 860px) {
+  .cc-shell {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .cc-brand-text,
+  .cc-nav-label,
+  .cc-nav-count {
+    display: none;
+  }
+
+  .cc-brand {
+    justify-content: center;
+    padding: 2px 0 18px;
+  }
+
+  .cc-nav-item {
+    justify-content: center;
+    padding: 9px 0;
+  }
+
+  .cc-showcase {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-switch,
+  .cc-switch::after,
+  .cc-card,
+  .cc-chip,
+  .cc-anim-tile,
+  .cc-outfit {
+    transition: none;
+  }
+}

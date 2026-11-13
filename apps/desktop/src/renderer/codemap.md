@@ -14,5 +14,5 @@ Vite renderer workspace for the desktop React/Tailwind Control Center. It owns t
 ## Key Files
 
 - `index.html`: Vite HTML entry mounting the React app.
-- `src/main.tsx`: Route shell and pages for Dashboard, Pets, Settings, Plugins, Integrations, and Teams.
+- `src/main.tsx`: Routes for Companions, Get pets, Plugins, Assistant, Agents (integrations), Teams and Settings inside the `src/shell/AppShell.tsx` frame.
 - `src/styles.css`: Tailwind directives plus Control Center component styling.

@@ -1,19 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import type { CompanionRecord } from "../../../companion-state.js";
+import type { CompanionRecord, CompanionSnapshot } from "../../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../../pet-activities-types.js";
-import type { PetAnimationCatalog, PetAnimationEntry } from "../../../pet-animation-catalog-types.js";
+import type { PetAnimationCatalog, PetAnimationEntry, PetAnimationGroup } from "../../../pet-animation-catalog-types.js";
 import { PetPreviewCard, installedPetSpritesheetUrl, logPetsEvent } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
-import { StatusPill } from "../components/ui/StatusPill.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
+import { OutfitSchedule, outfitDisplayName } from "./OutfitSchedule.js";
+import { PersonalityForm } from "./PersonalityForm.js";
 import { MotionPreviewPlaybackContext, PetAnimationPreview, type LoadMotionClip, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
-import { petAnimationGroupOrder, petAnimationLabel, petAnimationName, petAnimationWhen } from "./pet-animation-labels.js";
+import { petAnimationGroupOrder, petAnimationLabel, petAnimationWhen } from "./pet-animation-labels.js";
 import { usePetActivities, type PetActivitiesApi } from "./use-pet-activities.js";
-import { defaultOutfitId, type PetWardrobeSnapshot } from "./wardrobe-state.js";
+import { usePetWardrobe, type PetWardrobeApi, type PetWardrobeState } from "./use-pet-wardrobe.js";
+import { defaultOutfitId } from "./wardrobe-state.js";
+import { AudioWaveform, CalendarDays, ChevronLeft, Clapperboard, Crown, Grid2x2, Play, Shirt, SlidersHorizontal, Smile } from "lucide-react";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
+type PetTab = "animations" | "personality" | "behavior" | "schedule";
 
 /** The pet facts this page shows; a subset of the Pets view's entry. */
 export interface PetDetailPet {
@@ -47,17 +51,16 @@ export interface PetDetailApi {
   readonly getPetAnimationClip: LoadMotionClip;
   readonly getSettingsState: () => Promise<MotionSpeedSettings>;
   readonly updatePreferences: (patch: { readonly motionPlaybackSpeed: number }) => Promise<MotionSpeedSettings>;
-  readonly getPetWardrobe: (petId: string) => Promise<PetWardrobeSnapshot | null>;
-  readonly onPetWardrobeChanged?: (listener: (petId: string) => void) => () => void;
   readonly getPetActivities: (petId: string) => Promise<PetActivitiesSnapshot | null>;
   readonly setPetActivityEnabled: (petId: string, activityId: string, enabled: boolean) => Promise<PetActivitiesSnapshot | null>;
   readonly playPetActivity: (petId: string, activityId: string) => Promise<PetActivitiesSnapshot | null>;
+  readonly updatePersonality: (companionId: string, personality: Omit<CompanionRecord["personality"], "petName">) => Promise<CompanionSnapshot>;
 }
 
 /**
- * Full-page view of one pet: a live stage that plays whatever animation is
- * picked, who the pet is and where it lives, and everything it can do, grouped
- * by when it happens. Wardrobe editing is passed in as a slot.
+ * One pet's page. A header names the pet; two equal panels show it live
+ * (Preview) and what it wears (Outfit); tabs below hold everything it can do,
+ * how it talks, how it behaves and its outfit schedule.
  */
 export function PetDetailPage({
   pet,
@@ -65,7 +68,8 @@ export function PetDetailPage({
   isPrimary,
   busy,
   api,
-  wardrobe,
+  wardrobeApi,
+  backLabel,
   onBack,
   onInstall,
   onRemove,
@@ -79,7 +83,8 @@ export function PetDetailPage({
   readonly isPrimary: boolean;
   readonly busy: boolean;
   readonly api: PetDetailApi;
-  readonly wardrobe: React.ReactNode;
+  readonly wardrobeApi: PetWardrobeApi;
+  readonly backLabel: string;
   readonly onBack: () => void;
   readonly onInstall: () => void;
   readonly onRemove: () => void;
@@ -90,25 +95,42 @@ export function PetDetailPage({
 }) {
   const { t } = useI18n();
   const usable = Boolean(pet.installed && !pet.broken);
-  const outfits = usePetOutfits(usable ? pet.id : null, api);
-  const [outfitOverride, setOutfitOverride] = useState<string | null>(null);
-  const outfitId = outfitOverride ?? outfits.wearing;
-  const catalog = usePetAnimationCatalog(usable ? pet.id : null, outfitId, api);
-  // The hero shows the pet idling in the outfit being previewed.
-  const avatarEntry = catalog.value?.entries.find((entry) => entry.preview && entry.group === "idle") ?? null;
   const isMotion = pet.format === "motion";
+  const name = companion?.displayName ?? pet.displayName;
+
+  const wardrobe = usePetWardrobe(usable ? pet.id : null, wardrobeApi);
+  const outfitId = wardrobe.wardrobe?.wearing ?? wardrobe.wardrobe?.requested ?? defaultOutfitId;
+  const catalog = usePetAnimationCatalog(usable ? pet.id : null, outfitId, api);
+  const activitiesApi = useMemo<PetActivitiesApi>(() => ({
+    load: api.getPetActivities,
+    setEnabled: api.setPetActivityEnabled,
+    play: api.playPetActivity,
+  }), [api.getPetActivities, api.setPetActivityEnabled, api.playPetActivity]);
+
   const motionSpeed = useMotionPlaybackSpeed(usable && isMotion, api);
   const motionPlayback = useMemo<MotionPreviewPlayback>(
     () => ({ speed: motionSpeed.speed, loadClip: usable && isMotion ? api.getPetAnimationClip : null }),
     [motionSpeed.speed, usable, isMotion, api.getPetAnimationClip],
   );
 
+  const [tab, setTab] = useState<PetTab>("animations");
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const entries = useMemo(
+    () => (catalog.value?.entries ?? []).filter((entry) => entry.preview),
+    [catalog.value],
+  );
+  const selectedEntry = entries.find((entry) => entry.id === selectedEntryId)
+    ?? entries.find((entry) => entry.group === "idle")
+    ?? entries[0]
+    ?? null;
+
   useEffect(() => {
-    setOutfitOverride(null);
+    setTab("animations");
+    setSelectedEntryId(null);
   }, [pet.id]);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       event.preventDefault();
@@ -118,168 +140,578 @@ export function PetDetailPage({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onBack]);
 
-  const name = companion?.displayName ?? pet.displayName;
-  // Classic outfits are whole atlases; previews follow the outfit being shown.
-  const spritesheet = usable && pet.format !== "motion" ? installedPetSpritesheetUrl(pet.id, outfitId) : pet.spritesheet;
+  // Classic outfits are whole atlases, so previews follow the outfit worn.
+  const spritesheet = usable && !isMotion ? installedPetSpritesheetUrl(pet.id, outfitId) : pet.spritesheet;
 
   return (
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>
-      <div className="pet-page" role="region" aria-label={t("pets.detail.ariaLabel", { name })}>
-        <div className="pet-page-bar">
-          <button type="button" className="pet-page-back" onClick={onBack}>
-            <BackIcon />
-            {t("pets.detail.back")}
-          </button>
-        </div>
+      <div className="cc-page cc-pet-page" role="region" aria-label={`${name} details`}>
+        <button type="button" className="cc-back" onClick={onBack}>
+          <ChevronLeft />
+          {backLabel}
+        </button>
 
-        <section className="pet-hero">
-          <div className="pet-stage">
-            {avatarEntry?.preview ? (
-              <PetAnimationPreview
-                key={avatarEntry.id}
-                preview={avatarEntry.preview}
-                label={name}
-                spritesheet={spritesheet}
-                spriteLayout={pet.spriteLayout}
-                size="stage"
-                playing
-              />
-            ) : (
-              <PetPreviewCard
-                src={pet.spritesheet || pet.preview}
-                label={name}
-                spriteLayout={pet.spriteLayout}
-                previewFormat={pet.previewFormat}
-                previewWidth={pet.previewWidth}
-                previewHeight={pet.previewHeight}
-                size="detail"
-              />
-            )}
-          </div>
-
-          <div className="pet-hero-info">
-            <p className="eyebrow">{pet.format === "motion" ? t("pets.detail.motionPet") : t("pets.detail.classicPet")}</p>
-            <h2 className="pet-hero-name">{name}</h2>
-            {companion && companion.displayName !== pet.displayName && (
-              <p className="pet-hero-artwork">{t("pets.detail.artwork", { name: pet.displayName })}</p>
-            )}
-            {pet.description && <p className="pet-hero-desc">{pet.description}</p>}
-
-            <div className="pet-hero-badges">
-              {isPrimary && <StatusPill tone="green">{t("pets.badge.primary")}</StatusPill>}
-              {usable && companion && (
-                <StatusPill tone={companion.visible ? "blue" : "slate"}>
-                  {companion.visible ? t("pets.detail.onDesktop") : t("pets.detail.hidden")}
-                </StatusPill>
-              )}
-              {pet.broken && <StatusPill tone="red">{t("pets.badge.broken")}</StatusPill>}
+        <header className="cc-pet-head">
+          <span className="cc-pet-avatar" aria-hidden="true">
+            <PetPreviewCard
+              src={pet.spritesheet || pet.preview}
+              label={name}
+              spriteLayout={pet.spriteLayout}
+              previewFormat={pet.previewFormat}
+              previewWidth={pet.previewWidth}
+              previewHeight={pet.previewHeight}
+              size="mini"
+            />
+          </span>
+          <div className="cc-pet-title">
+            <h1>{name}</h1>
+            <div className="cc-badges">
+              {isPrimary && <span className="cc-badge cc-badge-accent"><Crown />Primary</span>}
+              <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <AudioWaveform /> : <Grid2x2 />}{isMotion ? "Motion" : "Classic"}</span>
+              {companion && companion.displayName !== pet.displayName && <span className="cc-badge"><Shirt />{pet.displayName}</span>}
+              {pet.broken && <span className="cc-badge cc-badge-danger">Broken</span>}
             </div>
-            {pet.broken && <p className="pet-hero-warning">{pet.brokenReason || t("pets.status.broken")}</p>}
-
-            <div className="pet-hero-actions">
-              {!pet.installed && pet.sourceKind === "catalog" && (
-                <Button variant="primary" disabled={busy || Boolean(pet.requiresOpenPetsVersion)} onClick={onInstall}>
-                  {pet.requiresOpenPetsVersion
-                    ? t("pets.detail.needsUpdate", { version: pet.requiresOpenPetsVersion })
-                    : t("pets.detail.installPet")}
-                </Button>
-              )}
-              {usable && companion && (
-                <Button variant={companion.visible ? "secondary" : "primary"} disabled={busy} onClick={onToggleVisible}>
-                  {companion.visible ? t("pets.detail.hideFromDesktop") : t("pets.detail.showOnDesktop")}
-                </Button>
-              )}
-              {usable && companion && !isPrimary && (
-                <Button variant="secondary" disabled={busy} onClick={onMakePrimary}>
-                  {t("pets.detail.makePrimary")}
-                </Button>
-              )}
-            </div>
-            {usable && companion && !isPrimary && <p className="pet-hero-hint">{t("pets.detail.primaryHint")}</p>}
-
-            {usable && companion && (
-              <div className="settings-group pet-hero-settings">
-                <NameRow companion={companion} busy={busy} onRename={onRename} />
-                <label className={`settings-row ${busy ? "opacity-60" : ""}`}>
-                  <div className="settings-row-info">
-                    <strong>{t("pets.detail.wander")}</strong>
-                    <small>{t("pets.detail.wanderHint")}</small>
-                  </div>
-                  <input
-                    className="settings-toggle"
-                    type="checkbox"
-                    checked={companion.roamingEnabled}
-                    disabled={busy}
-                    onChange={(event) => onRoaming(event.target.checked)}
-                  />
-                </label>
-              </div>
-            )}
           </div>
+          <span className="cc-spacer" />
+          {usable && companion && (
+            <label className="cc-switch-label">
+              <span>On desktop</span>
+              <button
+                type="button"
+                className="cc-switch"
+                role="switch"
+                aria-checked={companion.visible}
+                disabled={busy}
+                onClick={onToggleVisible}
+              />
+            </label>
+          )}
+          {!pet.installed && pet.sourceKind === "catalog" && (
+            <Button variant="primary" disabled={busy || Boolean(pet.requiresOpenPetsVersion)} onClick={onInstall}>
+              {pet.requiresOpenPetsVersion ? `Needs OpenPets ${pet.requiresOpenPetsVersion}` : "Add as companion"}
+            </Button>
+          )}
+        </header>
+
+        {pet.broken && <p className="cc-error" role="alert">{pet.brokenReason || "This pet's files are damaged. Remove it and add it again."}</p>}
+
+        <section className="cc-showcase">
+          <PreviewPanel
+            petName={name}
+            pet={pet}
+            usable={usable}
+            entry={selectedEntry}
+            spritesheet={spritesheet}
+            loading={catalog.loading && !catalog.value}
+            speed={isMotion ? motionSpeed : null}
+            activitiesApi={activitiesApi}
+            t={t}
+          />
+          {usable ? (
+            <OutfitPanel
+              petId={pet.id}
+              petName={name}
+              spriteLayout={pet.spriteLayout}
+              state={wardrobe}
+              onOpenSchedule={() => setTab("schedule")}
+              t={t}
+            />
+          ) : (
+            <AboutPanel pet={pet} />
+          )}
         </section>
 
-        {usable && (outfits.list.length > 0 || (isMotion && motionSpeed.options.length > 0)) && (
-          <div className="pet-preview-toolbar">
-            {outfits.list.length > 0 && (
-              <OutfitPreviewPicker
-                outfits={outfits.list}
-                outfitId={outfitId}
-                wearingOutfitId={outfits.wearing}
-                onChange={(next) => {
-                  setOutfitOverride(next === outfits.wearing ? null : next);
-                  logPetsEvent("animation-outfit-previewed", { petId: pet.id, outfitId: next });
-                }}
-              />
-            )}
-            {isMotion && motionSpeed.options.length > 0 && (
-              <MotionSpeedControl
-                value={motionSpeed.speed}
-                options={motionSpeed.options}
-                saving={motionSpeed.saving}
-                onChange={motionSpeed.setSpeed}
-              />
-            )}
-          </div>
-        )}
-
         {usable && (
-          <PetAnimationsSection
-            petId={pet.id}
-            petName={name}
-            spritesheet={spritesheet}
-            spriteLayout={pet.spriteLayout}
-            catalog={catalog}
-            outfitId={outfitId}
-            wearingOutfitId={outfits.wearing}
-            activitiesApi={{
-              load: api.getPetActivities,
-              setEnabled: api.setPetActivityEnabled,
-              play: api.playPetActivity,
-            }}
-          />
-        )}
+          <>
+            <nav className="cc-tabs" role="tablist" aria-label={`${name} sections`}>
+              {petTabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  className={`cc-tab ${tab === item.id ? "active" : ""}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              ))}
+            </nav>
 
-        {usable && wardrobe}
-
-        {pet.installed && !pet.builtIn && !pet.protected && (
-          <section className="pet-section pet-danger">
-            <div>
-              <h3>{t("pets.detail.removeTitle")}</h3>
-              <p>{t("pets.detail.removeHint", { name })}</p>
-            </div>
-            <Button variant="danger" size="compact" disabled={busy} onClick={onRemove}>{t("pets.detail.remove")}</Button>
-          </section>
+            {tab === "animations" && (
+              <AnimationLibrary
+                entries={entries}
+                loading={catalog.loading && !catalog.value}
+                error={catalog.error}
+                selectedId={selectedEntry?.id ?? null}
+                spritesheet={spritesheet}
+                spriteLayout={pet.spriteLayout}
+                onSelect={(entry) => {
+                  setSelectedEntryId(entry.id);
+                  logPetsEvent("animation-selected", { petId: pet.id, entryId: entry.id });
+                }}
+                t={t}
+              />
+            )}
+            {tab === "personality" && companion && (
+              <PersonalityForm companion={companion} updatePersonality={api.updatePersonality} />
+            )}
+            {tab === "behavior" && companion && (
+              <BehaviorTab
+                companion={companion}
+                isPrimary={isPrimary}
+                busy={busy}
+                canRemove={!pet.builtIn && !pet.protected}
+                onRename={onRename}
+                onRoaming={onRoaming}
+                onMakePrimary={onMakePrimary}
+                onRemove={onRemove}
+              />
+            )}
+            {tab === "schedule" && <OutfitSchedule petName={name} state={wardrobe} />}
+          </>
         )}
       </div>
     </MotionPreviewPlaybackContext.Provider>
   );
 }
 
+const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly label: string; readonly icon: React.ReactNode }> = [
+  { id: "animations", label: "Animations", icon: <Clapperboard /> },
+  { id: "personality", label: "Personality", icon: <Smile /> },
+  { id: "behavior", label: "Behavior", icon: <SlidersHorizontal /> },
+  { id: "schedule", label: "Outfit schedule", icon: <CalendarDays /> },
+];
+
 interface MotionSpeedState {
   readonly speed: number;
   readonly options: MotionSpeedSettings["motionPlaybackSpeedOptions"];
   readonly saving: boolean;
   readonly setSpeed: (speed: number) => void;
+}
+
+function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed, activitiesApi, t }: {
+  readonly petName: string;
+  readonly pet: PetDetailPet;
+  readonly usable: boolean;
+  readonly entry: PetAnimationEntry | null;
+  readonly spritesheet?: string;
+  readonly loading: boolean;
+  readonly speed: MotionSpeedState | null;
+  readonly activitiesApi: PetActivitiesApi;
+  readonly t: Translate;
+}) {
+  const label = entry ? petAnimationLabel(entry, t) : petName;
+  const trickId = entry?.subject.kind === "trick" ? entry.subject.activityId : null;
+
+  return (
+    <div className="cc-panel">
+      <div className="cc-panel-head">
+        <span className="cc-panel-icon"><Play /></span>
+        <h2>Preview</h2>
+        <span className="cc-spacer" />
+        {speed && speed.options.length > 0 && (
+          <div className="cc-segmented cc-segmented-small" role="radiogroup" aria-label="Motion speed">
+            {speed.options.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={speed.speed === option.value}
+                className={speed.speed === option.value ? "active" : ""}
+                disabled={speed.saving}
+                title="Also changes how fast Motion pets move on your desktop"
+                onClick={() => {
+                  if (option.value !== speed.speed) speed.setSpeed(option.value);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="cc-stage">
+        {usable && entry?.preview ? (
+          <PetAnimationPreview
+            key={entry.id}
+            preview={entry.preview}
+            label={label}
+            spritesheet={spritesheet}
+            spriteLayout={pet.spriteLayout}
+            size="stage"
+            playing
+          />
+        ) : loading ? (
+          <span className="cc-muted">Loading…</span>
+        ) : (
+          <PetPreviewCard
+            src={pet.spritesheet || pet.preview}
+            label={petName}
+            spriteLayout={pet.spriteLayout}
+            previewFormat={pet.previewFormat}
+            previewWidth={pet.previewWidth}
+            previewHeight={pet.previewHeight}
+            size="detail"
+          />
+        )}
+      </div>
+
+      <div className="cc-panel-foot">
+        {entry ? (
+          <span className="cc-foot-note" title={petAnimationWhen(entry.subject, t)}>
+            <Play />
+            <span>Playing <strong>{label}</strong></span>
+          </span>
+        ) : (
+          <span className="cc-muted">{pet.description}</span>
+        )}
+        <span className="cc-spacer" />
+        {usable && trickId && <TrickActions petId={pet.id} activityId={trickId} api={activitiesApi} />}
+      </div>
+    </div>
+  );
+}
+
+/** Desktop playback and auto-play preference for a pet's own tricks. */
+function TrickActions({ petId, activityId, api }: {
+  readonly petId: string;
+  readonly activityId: string;
+  readonly api: PetActivitiesApi;
+}) {
+  const activities = usePetActivities(petId, api);
+  const snapshot = activities.snapshot;
+  const activity = snapshot?.activities.find((candidate) => candidate.id === activityId);
+  if (!snapshot || !activity) return null;
+
+  const busy = activities.pendingId !== null;
+  const playing = snapshot.playingActivityId === activityId || activities.pendingId === activityId;
+  let blockedReason: string | null = null;
+  if (snapshot.windowId === null) {
+    blockedReason = "Put this pet on the desktop first";
+  } else {
+    blockedReason = snapshot.availabilityReason ?? activity.availabilityReason ?? null;
+  }
+
+  return (
+    <div className="cc-inline">
+      <label className="cc-switch-label" title="Let the pet do this on its own now and then">
+        <span>Does it on its own</span>
+        <button
+          type="button"
+          className="cc-switch"
+          role="switch"
+          aria-checked={activity.enabled}
+          disabled={busy}
+          onClick={() => activities.toggle(activityId, activity.enabled)}
+        />
+      </label>
+      <Button
+        variant="primary"
+        size="compact"
+        icon={<Play />}
+        disabled={busy || blockedReason !== null}
+        title={blockedReason ?? "Play it on the desktop now"}
+        onClick={() => activities.play(activityId)}
+      >
+        {playing ? "Playing…" : "Play on desktop"}
+      </Button>
+    </div>
+  );
+}
+
+function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }: {
+  readonly petId: string;
+  readonly petName: string;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly state: PetWardrobeState;
+  readonly onOpenSchedule: () => void;
+  readonly t: Translate;
+}) {
+  const wardrobe = state.wardrobe;
+  const outfitIds = wardrobe ? [defaultOutfitId, ...wardrobe.outfits.map((outfit) => outfit.id)] : [defaultOutfitId];
+  const wearing = wardrobe?.wearing ?? wardrobe?.requested ?? defaultOutfitId;
+  const outfitName = (id: string): string => (wardrobe ? outfitDisplayName(wardrobe, id, t) : t("pets.wardrobe.defaultOutfit"));
+  const hasFailedWindow = wardrobe?.rendered.some((rendered) => rendered.status === "failed" && rendered.requestedOutfitId === wardrobe.requested) ?? false;
+
+  let summary = `${petName} has one outfit.`;
+  if (wardrobe && wardrobe.outfits.length > 0) {
+    summary = wardrobe.choice === "auto"
+      ? `Following the schedule: ${outfitName(wardrobe.scheduled)} right now.`
+      : `Wearing ${outfitName(wardrobe.choice)} all day.`;
+  }
+
+  return (
+    <div className="cc-panel">
+      <div className="cc-panel-head">
+        <span className="cc-panel-icon"><Shirt /></span>
+        <h2>Outfit</h2>
+        <span className="cc-count">{outfitIds.length}</span>
+        <span className="cc-spacer" />
+        {wardrobe && wardrobe.outfits.length > 0 && (
+          <Button variant="secondary" size="compact" icon={<CalendarDays />} onClick={onOpenSchedule}>Schedule</Button>
+        )}
+      </div>
+
+      <div className="cc-outfit-grid" role="radiogroup" aria-label={`${petName}'s outfit`}>
+        {outfitIds.map((id) => {
+          const active = id === wearing;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={`cc-outfit ${active ? "active" : ""}`}
+              disabled={!wardrobe || state.saving}
+              onClick={() => {
+                if (!wardrobe) return;
+                if (active && wardrobe.choice !== "auto") return;
+                void state.apply({ outfit: id });
+              }}
+            >
+              <span className="cc-outfit-art">
+                <PetPreviewCard
+                  src={installedPetSpritesheetUrl(petId, id)}
+                  label={outfitName(id)}
+                  spriteLayout={spriteLayout}
+                  previewFormat={wardrobe?.previewFormat}
+                  previewWidth={wardrobe?.previewWidth}
+                  previewHeight={wardrobe?.previewHeight}
+                  size="mini"
+                />
+              </span>
+              <span className="cc-outfit-name">{outfitName(id)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="cc-panel-foot">
+        <span className="cc-foot-note"><Shirt /><span>{summary}</span></span>
+        <span className="cc-spacer" />
+        {hasFailedWindow && (
+          <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.retry()}>
+            Retry outfit
+          </Button>
+        )}
+        {state.getCatalogOutfits && (
+          <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.getCatalogOutfits?.()}>
+            Get new outfits
+          </Button>
+        )}
+      </div>
+      {state.error && <p className="cc-error" role="alert">{state.error}</p>}
+    </div>
+  );
+}
+
+/** Second panel for a pet that is not a companion yet: what it is. */
+function AboutPanel({ pet }: { readonly pet: PetDetailPet }) {
+  return (
+    <div className="cc-panel">
+      <div className="cc-panel-head">
+        <h2>About</h2>
+      </div>
+      <p className="cc-body">{pet.description || "No description yet."}</p>
+    </div>
+  );
+}
+
+function AnimationLibrary({ entries, loading, error, selectedId, spritesheet, spriteLayout, onSelect, t }: {
+  readonly entries: readonly PetAnimationEntry[];
+  readonly loading: boolean;
+  readonly error: string;
+  readonly selectedId: string | null;
+  readonly spritesheet?: string;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly onSelect: (entry: PetAnimationEntry) => void;
+  readonly t: Translate;
+}) {
+  const [group, setGroup] = useState<PetAnimationGroup | "all">("all");
+  const groups = petAnimationGroupOrder.filter((candidate) => entries.some((entry) => entry.group === candidate));
+  const ordered = groups.flatMap((candidate) => entries.filter((entry) => entry.group === candidate));
+  const shown = group === "all" ? ordered : ordered.filter((entry) => entry.group === group);
+
+  if (error) return <p className="cc-error" role="alert">{error}</p>;
+  if (loading) return <p className="cc-muted">Loading animations…</p>;
+  if (entries.length === 0) return <p className="cc-muted">This pet has no animations to show.</p>;
+
+  return (
+    <div className="cc-stack">
+      <div className="cc-chip-row" role="tablist" aria-label="Animation groups">
+        <button type="button" role="tab" aria-selected={group === "all"} className={`cc-chip ${group === "all" ? "active" : ""}`} onClick={() => setGroup("all")}>
+          All <span className="cc-chip-count">{entries.length}</span>
+        </button>
+        {groups.map((candidate) => (
+          <button
+            key={candidate}
+            type="button"
+            role="tab"
+            aria-selected={group === candidate}
+            className={`cc-chip ${group === candidate ? "active" : ""}`}
+            onClick={() => setGroup(candidate)}
+          >
+            {t(`pets.anim.group.${candidate}`)}
+            <span className="cc-chip-count">{entries.filter((entry) => entry.group === candidate).length}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="cc-anim-grid">
+        {shown.map((entry) => (
+          <AnimationTile
+            key={entry.id}
+            entry={entry}
+            selected={entry.id === selectedId}
+            spritesheet={spritesheet}
+            spriteLayout={spriteLayout}
+            onSelect={() => onSelect(entry)}
+            t={t}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AnimationTile({ entry, selected, spritesheet, spriteLayout, onSelect, t }: {
+  readonly entry: PetAnimationEntry;
+  readonly selected: boolean;
+  readonly spritesheet?: string;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly onSelect: () => void;
+  readonly t: Translate;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
+  if (!entry.preview) return null;
+  const label = petAnimationLabel(entry, t);
+
+  return (
+    <button
+      type="button"
+      className={`cc-anim-tile ${selected ? "active" : ""}`}
+      title={petAnimationWhen(entry.subject, t)}
+      aria-pressed={selected}
+      onClick={onSelect}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <span className="cc-anim-art">
+        <PetAnimationPreview
+          preview={entry.preview}
+          label={label}
+          spritesheet={spritesheet}
+          spriteLayout={spriteLayout}
+          size="tile"
+          playing={hovered && !reducedMotion}
+        />
+      </span>
+      <span className="cc-anim-name">{label}</span>
+    </button>
+  );
+}
+
+function BehaviorTab({ companion, isPrimary, busy, canRemove, onRename, onRoaming, onMakePrimary, onRemove }: {
+  readonly companion: CompanionRecord;
+  readonly isPrimary: boolean;
+  readonly busy: boolean;
+  readonly canRemove: boolean;
+  readonly onRename: (displayName: string) => void;
+  readonly onRoaming: (enabled: boolean) => void;
+  readonly onMakePrimary: () => void;
+  readonly onRemove: () => void;
+}) {
+  const [draft, setDraft] = useState(companion.displayName);
+
+  useEffect(() => {
+    setDraft(companion.displayName);
+  }, [companion.id, companion.displayName]);
+
+  const trimmed = draft.trim();
+  const canSaveName = !busy && trimmed.length > 0 && trimmed !== companion.displayName;
+
+  return (
+    <div className="cc-stack">
+      <section className="cc-group">
+        <h3 className="cc-group-title">Identity</h3>
+        <div className="cc-list">
+          <div className="cc-row">
+            <span className="cc-row-text">
+              <strong>Name</strong>
+              <small>Also the name it uses in chat.</small>
+            </span>
+            <div className="cc-inline">
+              <input
+                className="cc-input cc-row-input"
+                type="text"
+                maxLength={64}
+                spellCheck={false}
+                value={draft}
+                disabled={busy}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && canSaveName) onRename(trimmed);
+                  if (event.key === "Escape") setDraft(companion.displayName);
+                }}
+              />
+              <Button variant="secondary" size="compact" disabled={!canSaveName} onClick={() => onRename(trimmed)}>Save</Button>
+            </div>
+          </div>
+          <div className="cc-row">
+            <span className="cc-row-text">
+              <strong>Primary pet</strong>
+              <small>The pet you chat with and the one plugins use by default.</small>
+            </span>
+            {isPrimary ? (
+              <span className="cc-badge cc-badge-accent">Primary</span>
+            ) : (
+              <Button variant="secondary" size="compact" disabled={busy} onClick={onMakePrimary}>Make primary</Button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="cc-group">
+        <h3 className="cc-group-title">On the desktop</h3>
+        <div className="cc-list">
+          <div className="cc-row">
+            <span className="cc-row-text">
+              <strong>Wander around</strong>
+              <small>Walks around the screen on its own.</small>
+            </span>
+            <button
+              type="button"
+              className="cc-switch"
+              role="switch"
+              aria-checked={companion.roamingEnabled}
+              aria-label="Wander around"
+              disabled={busy}
+              onClick={() => onRoaming(!companion.roamingEnabled)}
+            />
+          </div>
+        </div>
+      </section>
+
+      {canRemove && (
+        <section className="cc-group">
+          <h3 className="cc-group-title">Remove</h3>
+          <div className="cc-list">
+            <div className="cc-row">
+              <span className="cc-row-text">
+                <strong>Remove {companion.displayName}</strong>
+                <small>Uninstalls this pet. You can add it again later.</small>
+              </span>
+              <Button variant="danger" size="compact" disabled={busy} onClick={onRemove}>Remove</Button>
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -328,80 +760,6 @@ function useMotionPlaybackSpeed(enabled: boolean, api: PetDetailApi): MotionSpee
   };
 }
 
-function MotionSpeedControl({ value, options, saving, onChange }: {
-  readonly value: number;
-  readonly options: MotionSpeedSettings["motionPlaybackSpeedOptions"];
-  readonly saving: boolean;
-  readonly onChange: (speed: number) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="pet-preview-control" title={t("pets.detail.speedHint")}>
-      <span className="pet-preview-control-label" id="pet-preview-speed-label">{t("pets.detail.speed")}</span>
-      <div className="pet-preview-control-options" role="radiogroup" aria-labelledby="pet-preview-speed-label">
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={value === option.value}
-            className={`filter pet-preview-speed ${value === option.value ? "active" : ""}`}
-            disabled={saving}
-            onClick={() => {
-              if (option.value !== value) onChange(option.value);
-            }}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function NameRow({ companion, busy, onRename }: {
-  readonly companion: CompanionRecord;
-  readonly busy: boolean;
-  readonly onRename: (displayName: string) => void;
-}) {
-  const { t } = useI18n();
-  const [draft, setDraft] = useState(companion.displayName);
-
-  useEffect(() => {
-    setDraft(companion.displayName);
-  }, [companion.id, companion.displayName]);
-
-  const trimmed = draft.trim();
-  const canSave = !busy && trimmed.length > 0 && trimmed !== companion.displayName;
-
-  return (
-    <div className="settings-row">
-      <div className="settings-row-info">
-        <strong>{t("pets.detail.name")}</strong>
-        <small>{t("pets.detail.nameHint")}</small>
-      </div>
-      <div className="flex items-center gap-2">
-        <input
-          className="settings-select settings-text-input"
-          type="text"
-          maxLength={64}
-          spellCheck={false}
-          value={draft}
-          disabled={busy}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && canSave) onRename(trimmed);
-            if (event.key === "Escape") setDraft(companion.displayName);
-          }}
-        />
-        <Button variant="secondary" size="compact" disabled={!canSave} onClick={() => onRename(trimmed)}>
-          {t("common.save")}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 type CatalogState = {
   readonly value: PetAnimationCatalog | null;
   readonly loading: boolean;
@@ -448,189 +806,6 @@ function usePetAnimationCatalog(petId: string | null, outfitId: string, api: Pet
   return state;
 }
 
-type OutfitsState = {
-  readonly list: readonly { readonly id: string; readonly displayName: string }[];
-  readonly wearing: string;
-};
-
-/** The outfits a pet can preview and the one it currently wears. */
-function usePetOutfits(petId: string | null, api: PetDetailApi): OutfitsState {
-  const [wardrobe, setWardrobe] = useState<PetWardrobeSnapshot | null>(null);
-  const apiRef = useRef(api);
-  apiRef.current = api;
-
-  useEffect(() => {
-    setWardrobe(null);
-    if (!petId) return;
-    let current = true;
-    const refresh = (): void => {
-      apiRef.current.getPetWardrobe(petId)
-        .then((next) => {
-          if (current) setWardrobe(next);
-        })
-        .catch(() => {
-          if (current) setWardrobe(null);
-        });
-    };
-    refresh();
-    const unsubscribe = apiRef.current.onPetWardrobeChanged?.((changedPetId) => {
-      if (changedPetId === petId) refresh();
-    });
-    return () => {
-      current = false;
-      unsubscribe?.();
-    };
-  }, [petId]);
-
-  return useMemo(() => {
-    if (!wardrobe || wardrobe.petId !== petId || wardrobe.outfits.length === 0) {
-      return { list: [], wearing: defaultOutfitId };
-    }
-    return {
-      list: wardrobe.outfits,
-      wearing: wardrobe.wearing ?? wardrobe.requested,
-    };
-  }, [wardrobe, petId]);
-}
-
-function PetAnimationsSection({
-  petId,
-  petName,
-  spritesheet,
-  spriteLayout,
-  catalog,
-  outfitId,
-  wearingOutfitId,
-  activitiesApi,
-}: {
-  readonly petId: string;
-  readonly petName: string;
-  readonly spritesheet?: string;
-  readonly spriteLayout?: PetSpriteLayout;
-  readonly catalog: CatalogState;
-  readonly outfitId: string;
-  readonly wearingOutfitId: string;
-  readonly activitiesApi: PetActivitiesApi;
-}) {
-  const { t } = useI18n();
-  const activities = usePetActivities(petId, activitiesApi);
-  const entries = catalog.value?.entries ?? [];
-  const missing = entries.filter((entry) => !entry.preview);
-
-  return (
-    <section className="pet-section" aria-label={t("pets.anim.title", { name: petName })}>
-      <header className="pet-section-head">
-        <div>
-          <h3>{t("pets.anim.title", { name: petName })}</h3>
-          <p>{t("pets.anim.subtitle")}</p>
-        </div>
-      </header>
-
-      {catalog.error && <p className="pet-section-error" role="alert">{catalog.error}</p>}
-      {!catalog.value && catalog.loading && <p className="pet-section-empty">{t("pets.anim.loading")}</p>}
-
-      {petAnimationGroupOrder.map((group) => {
-        const groupEntries = entries.filter((entry) => entry.group === group && entry.preview);
-        if (groupEntries.length === 0) return null;
-        return (
-          <div key={group} className="pet-anim-group">
-            <div className="pet-anim-group-head">
-              <h4>{t(`pets.anim.group.${group}`)}</h4>
-              <p>{t(`pets.anim.groupHint.${group}`)}</p>
-            </div>
-            <div className="pet-anim-tiles">
-              {groupEntries.map((entry) => (
-                <AnimationTile
-                  key={entry.id}
-                  entry={entry}
-                  spritesheet={spritesheet}
-                  spriteLayout={spriteLayout}
-                  trick={entry.subject.kind === "trick"
-                    ? <TrickControls
-                        activityId={entry.subject.activityId}
-                        snapshot={activities.snapshot}
-                        pendingId={activities.pendingId}
-                        outfitMatches={outfitId === wearingOutfitId}
-                        onToggle={activities.toggle}
-                        onPlay={activities.play}
-                        t={t}
-                      />
-                    : null}
-                />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-
-      {activities.error && <p className="pet-section-error" role="alert">{activities.error}</p>}
-
-      {missing.length > 0 && (
-        <p className="pet-anim-missing-note">
-          {t("pets.anim.missing", {
-            name: petName,
-            list: missing.map((entry) => petAnimationName(entry.subject, t)).join(", "),
-          })}
-        </p>
-      )}
-    </section>
-  );
-}
-
-function AnimationTile({
-  entry,
-  spritesheet,
-  spriteLayout,
-  trick,
-}: {
-  readonly entry: PetAnimationEntry;
-  readonly spritesheet?: string;
-  readonly spriteLayout?: PetSpriteLayout;
-  readonly trick: React.ReactNode;
-}) {
-  const { t } = useI18n();
-  const tileRef = useRef<HTMLDivElement>(null);
-  const visible = useInView(tileRef);
-  const reducedMotion = usePrefersReducedMotion();
-  if (!entry.preview) return null;
-  const label = petAnimationLabel(entry, t);
-  return (
-    <div ref={tileRef} className="pet-anim-tile" title={petAnimationWhen(entry.subject, t)}>
-      <div className="pet-anim-tile-body">
-        <PetAnimationPreview
-          preview={entry.preview}
-          label={label}
-          spritesheet={spritesheet}
-          spriteLayout={spriteLayout}
-          size="tile"
-          playing={visible && !reducedMotion}
-        />
-        <span className="pet-anim-tile-label">{label}</span>
-      </div>
-      {trick}
-    </div>
-  );
-}
-
-/** Tiles only decode while on screen, so a long page does not play every clip at once. */
-function useInView(ref: React.RefObject<HTMLElement | null>): boolean {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(
-      (records) => {
-        const record = records[records.length - 1];
-        if (record) setVisible(record.isIntersecting);
-      },
-      { rootMargin: "120px 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return visible;
-}
-
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
@@ -640,102 +815,4 @@ function usePrefersReducedMotion(): boolean {
     return () => query.removeEventListener("change", update);
   }, []);
   return reduced;
-}
-
-function OutfitPreviewPicker({ outfits, outfitId, wearingOutfitId, onChange }: {
-  readonly outfits: OutfitsState["list"];
-  readonly outfitId: string;
-  readonly wearingOutfitId: string;
-  readonly onChange: (outfitId: string) => void;
-}) {
-  const { t } = useI18n();
-  const outfitName = (id: string): string => {
-    if (id === defaultOutfitId) return t("pets.wardrobe.defaultOutfit");
-    return outfits.find((outfit) => outfit.id === id)?.displayName ?? id;
-  };
-  return (
-    <div className="pet-preview-control">
-      <span className="pet-preview-control-label" id="pet-preview-outfit-label">{t("pets.anim.outfit")}</span>
-      <div className="pet-preview-control-options" role="radiogroup" aria-labelledby="pet-preview-outfit-label">
-        {[defaultOutfitId, ...outfits.map((outfit) => outfit.id)].map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={outfitId === id}
-            className={`filter ${outfitId === id ? "active" : ""}`}
-            onClick={() => onChange(id)}
-            title={id === wearingOutfitId ? t("pets.anim.wearingNow") : undefined}
-          >
-            {outfitName(id)}
-            {id === wearingOutfitId && <span className="pet-anim-wearing-dot" aria-hidden="true" />}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TrickControls({ activityId, snapshot, pendingId, outfitMatches, onToggle, onPlay, t }: {
-  readonly activityId: string;
-  readonly snapshot: PetActivitiesSnapshot | null | undefined;
-  readonly pendingId: string | null;
-  readonly outfitMatches: boolean;
-  readonly onToggle: (activityId: string, currentEnabled: boolean) => void;
-  readonly onPlay: (activityId: string) => void;
-  readonly t: Translate;
-}) {
-  const activity = snapshot?.activities.find((candidate) => candidate.id === activityId);
-  if (!snapshot || !activity) return null;
-  const busy = pendingId !== null;
-  const playing = snapshot.playingActivityId === activityId || pendingId === activityId;
-  let playBlockedReason: string | null = null;
-  if (snapshot.windowId === null) {
-    playBlockedReason = t("pets.anim.trick.showFirst");
-  } else if (!outfitMatches) {
-    playBlockedReason = t("pets.anim.trick.otherOutfit");
-  } else {
-    playBlockedReason = snapshot.availabilityReason ?? activity.availabilityReason;
-  }
-
-  return (
-    <div className="pet-anim-trick">
-      <label className="pet-anim-trick-auto" title={t("pets.anim.trick.autoHint")}>
-        <input
-          className="settings-toggle"
-          type="checkbox"
-          checked={activity.enabled}
-          disabled={busy}
-          onChange={() => onToggle(activityId, activity.enabled)}
-        />
-        {t("pets.anim.trick.auto")}
-      </label>
-      <button
-        type="button"
-        className="pet-anim-trick-play"
-        disabled={busy || playBlockedReason !== null}
-        title={playBlockedReason ?? t("pets.anim.trick.playHint")}
-        onClick={() => onPlay(activityId)}
-      >
-        <PlayIcon />
-        {playing ? t("pets.anim.trick.playing") : t("pets.anim.trick.play")}
-      </button>
-    </div>
-  );
-}
-
-function BackIcon() {
-  return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m15 18-6-6 6-6" />
-    </svg>
-  );
-}
-
-function PlayIcon() {
-  return (
-    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <polygon points="6 4 20 12 6 20 6 4" />
-    </svg>
-  );
 }

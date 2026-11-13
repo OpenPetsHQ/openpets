@@ -282,6 +282,15 @@ pet keeps rendering during fullscreen video and games.
 - `windows.ts` is the Control Center coordinator: it creates the hardened
   `BrowserWindow`, loads the Vite renderer (dev) or packaged `dist/renderer`
   (prod), targets a route, registers all renderer-facing IPC handlers, and defines the internal asset protocols.
+  On macOS it also owns Dock visibility through the app's activation policy:
+  OpenPets starts as an `accessory` app (no Dock icon), becomes `regular` (Dock
+  and ⌘-Tab) while Control Center is open, and activates itself when Control
+  Center is opened. It does not use `app.dock.hide()`/`show()`: those go through
+  the asynchronous `TransformProcessType`, which left Control Center unable to
+  take focus or update the cursor. Other windows that float on
+  every Space (pets, plugin deliveries, the voice indicator) call
+  `setVisibleOnAllWorkspaces` with `skipTransformProcessType: true`; without it
+  Electron hides the Dock on every call and Control Center drops out of ⌘-Tab.
 - `external-url-opener.ts` owns ordinary external browser launches across the
   desktop. Linux uses `xdg-open` with a copied environment that omits
   `GDK_BACKEND` and bounds the launcher to 10 seconds. A timeout force-terminates
@@ -297,8 +306,14 @@ pet keeps rendering during fullscreen video and games.
 
 ### Control Center (renderer)
 
-The React/Tailwind UI under `src/renderer/`. Pages: **Pets
-(the home page), Assistant, Settings, Plugins, Integrations, Teams**. It is a pure consumer of main-process
+The React/Tailwind UI under `src/renderer/`. The window frame
+(`renderer/src/shell/AppShell.tsx`, styles in `shell/control-center.css`) is a
+sidebar with **Companions** (the home page), **Get pets**, **Plugins** and
+**Assistant**, then a quieter group with **Agents** (coding-agent integrations),
+**Teams** and **Settings**. The v5 UI is being rebuilt page by page inside this
+frame: Companions and the pet page are rebuilt (English-only for now); the other
+pages still render their previous views inside the frame until they are rebuilt,
+and each old view is deleted when its replacement lands. It is a pure consumer of main-process
 snapshots and actions exposed over the preload bridge - it holds no privileged
 capability of its own. The Control Center renderer is the only management
 frontend in scope for these docs; the companion renderer is documented above
@@ -785,11 +800,17 @@ full behavioral description.
 
 Every installed pet has one persistent **companion** (`companion-state.ts`); there
 are no duplicate copies of a catalog pet. Control Center → **Pets** has three
-tabs. **My pets** shows one card per companion with an **On desktop** switch and
-**Make primary**; opening a card shows its detail with Rename, **Wander around**,
-wardrobe and activities. **Discover** is the home of the Motion pet catalog (not
-yet published) and Pet Studio. **Classic** browses the existing sprite catalog.
-Codex pet import is no longer offered in the Pets page. The primary pet is
+Companions page shows one card per companion, grouped into **On your desktop**
+and **Hidden**, each with an **On desktop** switch; **Add companion** offers Get
+pets, Pet Studio and Import pet file in one dialog. Opening a card shows the pet
+page: a header (name, Primary/Motion badges, On desktop), two equal panels -
+**Preview** (plays the selected animation, Motion speed) and **Outfit** (pick
+what the pet wears) - and tabs for **Animations** (every animation, filterable by
+group; tricks can be played on the desktop), **Personality** (how this
+companion talks; moved here from Assistant), **Behavior** (name, primary,
+wander, remove) and **Outfit schedule**. **Get pets** holds the Motion catalog
+(not yet published) with Pet Studio, and the Classic sprite catalog. Codex pet
+import is not offered. The primary pet is
 the default target for plugins and chat. Showing several companions keeps several
 pets on screen; there is no separate pin list or pin limit, and the old
 `openpets:set-pet-pinned` channel is gone. Visibility, position and roaming are

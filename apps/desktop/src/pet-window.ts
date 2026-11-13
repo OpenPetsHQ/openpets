@@ -741,14 +741,21 @@ function createBasePetWindowWithMode(title: string, position: Point, focusOption
   applyPetAlwaysOnTop(window);
   window.on("show", () => reassertAllPetWindows());
   window.on("restore", () => reassertAllPetWindows());
-  window.on("focus", () => reassertAllPetWindows());
+  window.on("focus", () => {
+    // A pet taking focus can pull keyboard focus away from Control Center.
+    debug("pet.window", "pet window focused", { windowId: window.id });
+    reassertAllPetWindows();
+  });
   window.on("blur", () => reassertAllPetWindows());
 
   // Show the pet window on all macOS Spaces (desktop workspaces).
   // Without this, the window is bound to the Space where it was created
   // and disappears when the user switches to another Space.
   if (process.platform === "darwin") {
-    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // skipTransformProcessType: without it Electron hides the Dock on every call,
+    // which drops OpenPets out of ⌘-Tab while Control Center is open. Dock
+    // visibility is owned by windows.ts (syncDockVisibilityForInternalUi).
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   }
 
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

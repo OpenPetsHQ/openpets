@@ -1,0 +1,390 @@
+import React, { useMemo, useState } from "react";
+
+import { useI18n } from "../i18n.js";
+import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
+
+import { Button } from "../components/ui/Button.js";
+import type { PetWardrobeState } from "./use-pet-wardrobe.js";
+import {
+  defaultOutfitId,
+  describeOutfitRule,
+  emptyRuleDraft,
+  ruleDraftFromRule,
+  ruleFromDraft,
+  weekdays,
+  type OutfitRuleDraft,
+  type PetWardrobeSnapshot,
+  type WardrobeRule,
+} from "./wardrobe-state.js";
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+/**
+ * The pet page's "Outfit schedule" tab: whether the pet always wears one
+ * outfit or follows its schedule, and the schedule rules themselves. Reads and
+ * writes through the page's shared wardrobe state.
+ */
+export function OutfitSchedule({ petName, state }: {
+  readonly petName: string;
+  readonly state: PetWardrobeState;
+}) {
+  const { t, locale } = useI18n();
+  const [editing, setEditing] = useState<{ readonly index: number; readonly draft: OutfitRuleDraft } | null>(null);
+  const wardrobe = state.wardrobe;
+
+  if (wardrobe === undefined) {
+    return <p className="cc-muted">Loading outfits…</p>;
+  }
+  if (wardrobe === null || wardrobe.outfits.length === 0) {
+    return (
+      <div className="cc-empty">
+        <strong>{petName} has one outfit</strong>
+        <span>A schedule needs at least two outfits to switch between.</span>
+      </div>
+    );
+  }
+
+  const outfitName = (id: string): string => outfitDisplayName(wardrobe, id, t);
+  const outfitIds = [defaultOutfitId, ...wardrobe.outfits.map((outfit) => outfit.id)];
+  const schedule = wardrobe.schedule;
+  const saving = state.saving;
+  const rowsLocked = saving || editing !== null;
+  const following = wardrobe.choice === "auto";
+
+  function saveSchedule(next: readonly WardrobeRule[]): Promise<boolean> {
+    return state.apply({ schedule: next });
+  }
+
+  return (
+    <div className="cc-stack">
+      <section className="cc-group">
+        <h3 className="cc-group-title">When {petName} changes outfits</h3>
+        <div className="cc-segmented" role="radiogroup" aria-label="Outfit mode">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!following}
+            className={!following ? "active" : ""}
+            disabled={saving}
+            onClick={() => {
+              if (following) void state.apply({ outfit: wardrobe.scheduled });
+            }}
+          >
+            Always wear one outfit
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={following}
+            className={following ? "active" : ""}
+            disabled={saving}
+            onClick={() => {
+              if (!following) void state.apply({ outfit: "auto" });
+            }}
+          >
+            Follow schedule
+          </button>
+        </div>
+        <p className="cc-muted">
+          {following
+            ? `Following the schedule. Right now that means ${outfitName(wardrobe.scheduled)}.`
+            : `${petName} wears ${outfitName(wardrobe.choice)} all the time. The schedule below is kept for when you switch back.`}
+        </p>
+      </section>
+
+      <section className="cc-group">
+        <div className="cc-group-head">
+          <h3 className="cc-group-title">Rules</h3>
+          <span className="cc-chip-static">{wardrobe.scheduleCustomized ? "Your schedule" : "Creator's schedule"}</span>
+          <span className="cc-spacer" />
+          {wardrobe.scheduleCustomized && (
+            <Button
+              variant="secondary"
+              size="compact"
+              disabled={saving}
+              onClick={() => {
+                setEditing(null);
+                void state.apply({ schedule: null });
+              }}
+            >
+              Reset to creator's schedule
+            </Button>
+          )}
+        </div>
+
+        {schedule.length === 0 && !editing && (
+          <div className="cc-empty">
+            <span>No rules yet. {petName} wears {outfitName(wardrobe.scheduled)} all day.</span>
+          </div>
+        )}
+
+        <ol className="cc-rule-list">
+          {schedule.map((rule, index) => editing?.index === index ? (
+            <li key={`edit-${index}`}>
+              <RuleEditor
+                draft={editing.draft}
+                outfitIds={outfitIds}
+                outfitName={outfitName}
+                saving={saving}
+                locale={locale}
+                t={t}
+                onChange={(draft) => setEditing({ index, draft })}
+                onCancel={() => setEditing(null)}
+                onSave={(nextRule) => {
+                  const next = schedule.map((current, i) => (i === index ? nextRule : current));
+                  void saveSchedule(next).then((ok) => {
+                    if (ok) setEditing(null);
+                  });
+                }}
+              />
+            </li>
+          ) : (
+            <li
+              key={index}
+              className={`cc-rule ${rule.enabled === false ? "disabled" : ""} ${wardrobe.activeRuleIndex === index ? "active" : ""}`}
+            >
+              <button
+                type="button"
+                className="cc-switch"
+                role="switch"
+                aria-checked={rule.enabled !== false}
+                aria-label={t("pets.wardrobe.ruleEnabled")}
+                disabled={rowsLocked}
+                onClick={() => {
+                  const next = schedule.map((current, i) => (i === index ? toggleRule(current, rule.enabled === false) : current));
+                  void saveSchedule(next);
+                }}
+              />
+              <div className="cc-rule-info">
+                <strong>{outfitName(rule.outfit)}</strong>
+                <small>{describeOutfitRule(rule, locale, t)}</small>
+              </div>
+              {wardrobe.activeRuleIndex === index && <span className="cc-chip-static active">Active now</span>}
+              <div className="cc-rule-actions">
+                <IconButton label="Move up" disabled={rowsLocked || index === 0} onClick={() => void saveSchedule(move(schedule, index, -1))}>
+                  <ChevronUp />
+                </IconButton>
+                <IconButton label="Move down" disabled={rowsLocked || index === schedule.length - 1} onClick={() => void saveSchedule(move(schedule, index, 1))}>
+                  <ChevronDown />
+                </IconButton>
+                <IconButton label="Edit rule" disabled={rowsLocked} onClick={() => setEditing({ index, draft: ruleDraftFromRule(rule) })}>
+                  <Pencil />
+                </IconButton>
+                <IconButton label="Delete rule" disabled={rowsLocked} onClick={() => void saveSchedule(schedule.filter((_, i) => i !== index))}>
+                  <Trash2 />
+                </IconButton>
+              </div>
+            </li>
+          ))}
+          {editing?.index === schedule.length && (
+            <li>
+              <RuleEditor
+                draft={editing.draft}
+                outfitIds={outfitIds}
+                outfitName={outfitName}
+                saving={saving}
+                locale={locale}
+                t={t}
+                onChange={(draft) => setEditing({ index: schedule.length, draft })}
+                onCancel={() => setEditing(null)}
+                onSave={(nextRule) => {
+                  void saveSchedule([...schedule, nextRule]).then((ok) => {
+                    if (ok) setEditing(null);
+                  });
+                }}
+              />
+            </li>
+          )}
+        </ol>
+
+        {!editing && (
+          <div>
+            <Button
+              variant="secondary"
+              size="compact"
+              disabled={saving || schedule.length >= 32}
+              onClick={() => setEditing({ index: schedule.length, draft: emptyRuleDraft(wardrobe.outfits[0]?.id ?? defaultOutfitId) })}
+            >
+              Add rule
+            </Button>
+          </div>
+        )}
+        <p className="cc-muted">The first matching rule wins. Rules use this Mac's clock.</p>
+      </section>
+
+      {state.error && <p className="cc-error" role="alert">{state.error}</p>}
+    </div>
+  );
+}
+
+/** Display name for an outfit id, with the built-in default outfit named. */
+export function outfitDisplayName(wardrobe: PetWardrobeSnapshot, id: string, t: Translate): string {
+  if (id === defaultOutfitId) return t("pets.wardrobe.defaultOutfit");
+  return wardrobe.outfits.find((outfit) => outfit.id === id)?.displayName ?? id;
+}
+
+function RuleEditor({ draft, outfitIds, outfitName, saving, locale, t, onChange, onCancel, onSave }: {
+  readonly draft: OutfitRuleDraft;
+  readonly outfitIds: readonly string[];
+  readonly outfitName: (id: string) => string;
+  readonly saving: boolean;
+  readonly locale: string;
+  readonly t: Translate;
+  readonly onChange: (draft: OutfitRuleDraft) => void;
+  readonly onCancel: () => void;
+  readonly onSave: (rule: WardrobeRule) => void;
+}) {
+  const result = ruleFromDraft(draft);
+  const set = (patch: Partial<OutfitRuleDraft>): void => onChange({ ...draft, ...patch });
+  const months = useMemo(
+    () => Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(2000, month, 1))),
+    [locale],
+  );
+  const dayNames = useMemo(
+    () => weekdays.map((_, index) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2023, 0, 1 + index))),
+    [locale],
+  );
+
+  return (
+    <div className="cc-rule-editor">
+      <div className="cc-rule-editor-row">
+        <span className="cc-rule-editor-label">Wear</span>
+        <div className="cc-chip-row">
+          {outfitIds.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`cc-chip ${draft.outfit === id ? "active" : ""}`}
+              aria-pressed={draft.outfit === id}
+              onClick={() => set({ outfit: id })}
+            >
+              {outfitName(id)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ConditionRow label="At these times" enabled={draft.useTime} onToggle={(useTime) => set({ useTime })}>
+        <input className="cc-input" type="time" value={draft.timeFrom} aria-label="From" onChange={(event) => set({ timeFrom: event.target.value })} />
+        <span>–</span>
+        <input className="cc-input" type="time" value={draft.timeTo} aria-label="To" onChange={(event) => set({ timeTo: event.target.value })} />
+      </ConditionRow>
+
+      <ConditionRow label="On these days" enabled={draft.useDays} onToggle={(useDays) => set({ useDays })}>
+        <div className="cc-chip-row">
+          {weekdays.map((day, index) => {
+            const active = draft.days.includes(day);
+            return (
+              <button
+                key={day}
+                type="button"
+                className={`cc-chip ${active ? "active" : ""}`}
+                aria-pressed={active}
+                onClick={() => {
+                  const days = active ? draft.days.filter((candidate) => candidate !== day) : [...draft.days, day];
+                  set({ days });
+                }}
+              >
+                {dayNames[index]}
+              </button>
+            );
+          })}
+        </div>
+      </ConditionRow>
+
+      <ConditionRow label="Between these dates" enabled={draft.useDates} onToggle={(useDates) => set({ useDates })}>
+        <MonthDayInput months={months} value={draft.dateFrom} label="From" onChange={(dateFrom) => set({ dateFrom })} />
+        <span>–</span>
+        <MonthDayInput months={months} value={draft.dateTo} label="To" onChange={(dateTo) => set({ dateTo })} />
+      </ConditionRow>
+
+      {!result.ok && <p className="cc-muted">{t(result.reason)}</p>}
+      <div className="cc-rule-editor-actions">
+        <Button variant="secondary" size="compact" disabled={saving} onClick={onCancel}>Cancel</Button>
+        <Button
+          variant="primary"
+          size="compact"
+          disabled={saving || !result.ok}
+          onClick={() => {
+            if (result.ok) onSave(result.rule);
+          }}
+        >
+          Save rule
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ConditionRow({ label, enabled, onToggle, children }: {
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly onToggle: (enabled: boolean) => void;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <div className="cc-rule-editor-row">
+      <button type="button" className="cc-switch" role="switch" aria-checked={enabled} aria-label={label} onClick={() => onToggle(!enabled)} />
+      <span className="cc-rule-editor-label">{label}</span>
+      {enabled && <div className="cc-rule-editor-inline">{children}</div>}
+    </div>
+  );
+}
+
+function MonthDayInput({ months, value, label, onChange }: {
+  readonly months: readonly string[];
+  readonly value: string;
+  readonly label: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const [month, day] = value.split("-");
+  const daysInMonth = new Date(2000, Number(month), 0).getDate();
+  return (
+    <span className="cc-month-day" role="group" aria-label={label}>
+      <select
+        className="cc-input"
+        value={month}
+        onChange={(event) => {
+          const nextMonth = event.target.value;
+          const maxDay = new Date(2000, Number(nextMonth), 0).getDate();
+          const nextDay = String(Math.min(Number(day), maxDay)).padStart(2, "0");
+          onChange(`${nextMonth}-${nextDay}`);
+        }}
+      >
+        {months.map((name, index) => (
+          <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>
+        ))}
+      </select>
+      <select className="cc-input" value={day} onChange={(event) => onChange(`${month}-${event.target.value}`)}>
+        {Array.from({ length: daysInMonth }, (_, index) => String(index + 1).padStart(2, "0")).map((option) => (
+          <option key={option} value={option}>{Number(option)}</option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+function IconButton({ label, disabled, onClick, children }: {
+  readonly label: string;
+  readonly disabled?: boolean;
+  readonly onClick: () => void;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <button type="button" className="cc-icon-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+function toggleRule(rule: WardrobeRule, enabled: boolean): WardrobeRule {
+  const { enabled: _previous, ...rest } = rule;
+  return enabled ? rest : { ...rest, enabled: false };
+}
+
+function move<T>(items: readonly T[], index: number, delta: number): T[] {
+  const next = [...items];
+  const [item] = next.splice(index, 1);
+  next.splice(index + delta, 0, item);
+  return next;
+}

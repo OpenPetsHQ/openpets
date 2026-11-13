@@ -219,8 +219,9 @@ if (!gotSingleInstanceLock) {
     }
 
     if (process.platform === "darwin") {
+      // Menu bar app: no Dock icon until Control Center opens (windows.ts).
       app.dock?.setIcon(createAppIcon());
-      app.dock?.hide();
+      app.setActivationPolicy("accessory");
     }
 
     initializeAppState();

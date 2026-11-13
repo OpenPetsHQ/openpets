@@ -36,7 +36,7 @@ import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan-controller.j
 import { validatePreferencePatch } from "./preference-patch.js";
 import { refreshPinnedPetContent, syncPinnedPets } from "./pinned-pet-controller.js";
 import { assertSafePetId, getPetDir } from "./pet-paths.js";
-import { debug, error as logError, warn } from "./logger.js";
+import { debug, error as logError, info, warn } from "./logger.js";
 import {
   getPluginService,
   type PluginConfigSoundPickResult,
@@ -83,11 +83,8 @@ function broadcastWardrobeChanged(petId: string): void {
 
 let internalUiHandlersInstalled = false;
 let pendingControlCenterRouteTarget: ControlCenterRouteTarget | null = null;
-let pendingDockTimer: NodeJS.Timeout | null = null;
-let lastDockHideAt = 0;
 let controlCenterProviderIpc: ControlCenterProviderIpcLifecycle | null = null;
 let announcementsService: AnnouncementsService | null = null;
-const dockHideShowCooldownMs = 1100;
 
 async function preparePrimaryConversation(companionId: string): Promise<void> {
   const companion = getCompanionSnapshot().companions.find((item) => item.id === companionId);
@@ -113,27 +110,20 @@ function hasOpenInternalUiWindows(): boolean {
   return false;
 }
 
+/**
+ * On macOS OpenPets is a menu bar app: it appears in the Dock and ⌘-Tab only
+ * while Control Center is open. The activation policy applies immediately,
+ * unlike app.dock.hide()/show() (TransformProcessType), which is asynchronous
+ * and can leave the app unable to take focus or update the cursor.
+ */
 function syncDockVisibilityForInternalUi(): void {
   if (process.platform !== "darwin") return;
-  const dock = app.dock;
-  if (!dock) return;
-
-  if (pendingDockTimer) {
-    clearTimeout(pendingDockTimer);
-    pendingDockTimer = null;
-  }
 
   if (hasOpenInternalUiWindows()) {
-    const elapsedSinceHide = Date.now() - lastDockHideAt;
-    const delayMs = elapsedSinceHide < dockHideShowCooldownMs ? dockHideShowCooldownMs - elapsedSinceHide : 0;
-    pendingDockTimer = setTimeout(() => {
-      pendingDockTimer = null;
-      dock.setIcon(createAppIcon());
-      dock.show();
-    }, delayMs);
+    app.dock?.setIcon(createAppIcon());
+    app.setActivationPolicy("regular");
   } else {
-    dock.hide();
-    lastDockHideAt = Date.now();
+    app.setActivationPolicy("accessory");
   }
 }
 
@@ -765,6 +755,36 @@ export function getControlCenterWindow(): BrowserWindow | null {
   return controlCenterWindow && !controlCenterWindow.isDestroyed() ? controlCenterWindow : null;
 }
 
+/**
+ * Opening Control Center is an explicit request, so it comes in front of
+ * other apps. OpenPets runs without a Dock icon, and on macOS focusing a
+ * window does not activate such an app; activate it explicitly.
+ */
+function bringControlCenterToFront(window: BrowserWindow): void {
+  if (window.isMinimized()) window.restore();
+  window.show();
+  if (process.platform === "darwin") {
+    app.focus({ steal: true });
+  }
+  window.focus();
+  window.moveTop();
+  info("ui", "control center bring to front", {
+    dockVisible: process.platform === "darwin" ? app.dock?.isVisible() ?? null : null,
+    focused: window.isFocused(),
+  });
+  // Activation is asynchronous on macOS; record whether it actually landed.
+  setTimeout(() => {
+    if (window.isDestroyed()) return;
+    const focusedWindow = BrowserWindow.getFocusedWindow();
+    info("ui", "control center focus settled", {
+      focused: window.isFocused(),
+      visible: window.isVisible(),
+      focusedWindowId: focusedWindow?.id ?? null,
+      controlCenterWindowId: window.id,
+    });
+  }, 400);
+}
+
 export function openControlCenterWindow(route: ControlCenterRoute = "pets"): void {
   openControlCenterWindowTarget({ route: normalizeControlCenterRoute(route) });
 }
@@ -774,21 +794,18 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   setPetWindowOverlaySuppressed(true);
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     syncDockVisibilityForInternalUi();
-    if (controlCenterWindow.isMinimized()) controlCenterWindow.restore();
-    controlCenterWindow.show();
-    controlCenterWindow.focus();
-    controlCenterWindow.moveTop();
+    bringControlCenterToFront(controlCenterWindow);
     routeControlCenterWindow(controlCenterWindow, safeTarget);
     return;
   }
 
-  // Near-square shape reads best for the control center; clamp to the work
-  // area so the window never spawns larger than small laptop screens.
+  // Wide enough for the sidebar plus the pet page's two side-by-side panels;
+  // clamp to the work area so it never spawns larger than small laptop screens.
   const { workAreaSize } = screen.getPrimaryDisplay();
   const window = new BrowserWindow({
     title: "OpenPets — Control Center",
-    width: Math.min(1020, Math.floor(workAreaSize.width * 0.9)),
-    height: Math.min(1000, Math.floor(workAreaSize.height * 0.9)),
+    width: Math.min(1200, Math.floor(workAreaSize.width * 0.9)),
+    height: Math.min(880, Math.floor(workAreaSize.height * 0.9)),
     minWidth: 820,
     minHeight: 620,
     show: false,
@@ -841,15 +858,17 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     syncDockVisibilityForInternalUi();
   });
   window.on("focus", () => {
+    debug("ui", "control center focused", {});
     setPetWindowOverlaySuppressed(true);
     window.moveTop();
   });
-  window.on("blur", () => setPetWindowOverlaySuppressed(false));
+  window.on("blur", () => {
+    debug("ui", "control center blurred", { focusedWindowId: BrowserWindow.getFocusedWindow()?.id ?? null });
+    setPetWindowOverlaySuppressed(false);
+  });
   window.once("ready-to-show", () => {
     setPetWindowOverlaySuppressed(true);
-    window.show();
-    window.focus();
-    window.moveTop();
+    bringControlCenterToFront(window);
   });
   pendingControlCenterRouteTarget = safeTarget;
   window.webContents.on("did-finish-load", () => {
@@ -869,9 +888,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
 export function focusOpenTaskWindows(): void {
   syncDockVisibilityForInternalUi();
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    if (controlCenterWindow.isMinimized()) controlCenterWindow.restore();
-    controlCenterWindow.show();
-    controlCenterWindow.focus();
+    bringControlCenterToFront(controlCenterWindow);
   }
 }
 

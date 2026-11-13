@@ -259,8 +259,8 @@ default falls back to the built-in pet.
 - **Companions** (`companion-carriers.ts`, `companion-carrier.ts`) - every
   installed pet has exactly one persistent companion: a user-owned identity with
   its own name, visibility, position, roaming choice and personality. Users
-  manage them in Control Center → **Pets** → **My pets** (a card per pet and its
-  detail view): **Make primary pet**, **Show on desktop** / **Hide from
+  manage them in Control Center → **Companions** (a card per pet and its
+  pet page): **Make primary pet**, **Show on desktop** / **Hide from
   desktop**, and Rename. One companion is the **primary** pet; it is the default
   target for plugins and the pet you chat with. Primary is a routing choice, not
   a different kind of window: all visible companions share one carrier
@@ -714,7 +714,7 @@ images silently fall back to the default pet. This is the single most common
 | Installing / extracting | `pet-installation.ts`, `packages/pet-format/src/node/archive.ts` |
 | Standalone install | `packages/install-pet/` |
 | Local pet authoring | `codex-pets.ts` |
-| Outfits / wardrobe schedule | `packages/pet-format/src/wardrobe.ts`, `pet-wardrobe.ts`, `renderer/src/pets/WardrobePanel.tsx` |
+| Outfits / wardrobe schedule | `packages/pet-format/src/wardrobe.ts`, `pet-wardrobe.ts`, `renderer/src/pets/use-pet-wardrobe.ts`, `renderer/src/pets/OutfitSchedule.tsx` |
 | Movement | `pet-motion-engine.ts` |
 | Display containment / cross-screen | `display.ts`, `confinement-manager.ts` |
 | Topology-change reclamp | `pet-display-coordinator.ts` → default and pet-controller reclamp leaves |

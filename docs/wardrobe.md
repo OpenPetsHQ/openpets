@@ -32,15 +32,16 @@ These terms are deliberate; use them in code, UI, and docs.
 - **Pet context menu → Outfit**: *Automatic · {current scheduled outfit}*,
   *Default*, each outfit (checkmark on the active choice), and *Edit
   Wardrobe…*, which opens the pet's Control Center detail.
-- **Control Center → Pets → pet detail → Wardrobe**:
-  - outfit cards with animated Classic previews or static Motion previews; *Now* marks committed artwork,
-    *Always* marks a fixed choice; clicking a card toggles "always wear";
-  - a status line (following the schedule vs. always wearing X) with
-    *Follow schedule*;
-  - the schedule: enable/disable, reorder, edit, delete, add rule, *Reset to
-    pet's schedule*; *Active now* marks the matching rule;
-  - *Get outfits* / *Update outfits* when the catalog has a newer wardrobe
-    package than the installed copy (see [Upgrading installed pets](#upgrading-installed-pets)).
+- **Control Center → Companions → pet page**:
+  - the **Outfit** panel: a grid of outfit previews (the default outfit first);
+    the one being worn is selected, and clicking another makes the pet always
+    wear it. The panel footer says whether the pet follows its schedule or
+    always wears one outfit, offers *Retry outfit* when a window failed to
+    switch, and *Get new outfits* when the catalog has a newer wardrobe package
+    than the installed copy (see [Upgrading installed pets](#upgrading-installed-pets));
+  - the **Outfit schedule** tab: *Always wear one outfit* vs *Follow schedule*,
+    and the rules: enable/disable, reorder, edit, delete, add rule, *Reset to
+    creator's schedule*; *Active now* marks the matching rule.
 - Pets without a wardrobe show none of this and behave exactly as before.
 
 Motion keeps the same manual choices, schedule rules and preference ownership.
@@ -193,7 +194,7 @@ upgraded.
 | Control Center IPC | `control-center-pet-management-ipc.ts` (`get-pet-wardrobe`, `update-pet-wardrobe`, `install-pet-wardrobe`) |
 | Outfit previews | `openpets-installed://spritesheet/{petId}/{outfitId}` in `windows.ts` |
 | Context menu | `pet-window-context-menu.ts` (`buildOutfitMenuItem`) |
-| Control Center UI | `renderer/src/pets/WardrobePanel.tsx`, `renderer/src/pets/wardrobe-state.ts` |
+| Control Center UI | `renderer/src/pets/use-pet-wardrobe.ts` (load/poll/mutate owner), `renderer/src/pets/PetDetailPage.tsx` (Outfit panel), `renderer/src/pets/OutfitSchedule.tsx`, `renderer/src/pets/wardrobe-state.ts` |
 | Deep link to a pet | `control-center-route.ts` (`{ route: "pets", petId }`) |
 
 ### Render flow

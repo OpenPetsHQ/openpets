@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client";
 import { I18nProvider, useI18n, type I18nSnapshot } from "./i18n";
 import "./styles.css";
+import "./shell/control-center.css";
 import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
 import defaultThumbUrl from "../../../assets/built-in-pet/thumbnail.webp";
 import { TeamsView } from "./teams/TeamsView.js";
@@ -49,20 +50,21 @@ import { GlassCard } from "./components/ui/GlassCard.js";
 import { isPluginIconDataUrl } from "./plugin-icon.js";
 import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "./components/PetSprite.js";
 import { StatusPill, statusPillToneClass, type StatusTone } from "./components/ui/StatusPill.js";
-import { WardrobePanel } from "./pets/WardrobePanel.js";
 import { PetDetailPage } from "./pets/PetDetailPage.js";
 import type { PetAnimationCatalog } from "../../pet-animation-catalog-types.js";
-import { MyPetsGrid, type MyPet } from "./pets/MyPetsGrid.js";
+import { CompanionsPage, type CompanionCardPet } from "./pets/CompanionsPage.js";
+import { AppShell, type ShellRoute } from "./shell/AppShell.js";
 import { PluginPresenterSetting } from "./plugins/PluginPresenterSetting.js";
-import type { CompanionPatch, CompanionSnapshot } from "../../companion-state.js";
+import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
 import { hasCatalogPetExtrasUpdate, type PetWardrobeSnapshot, type PetWardrobeUpdate } from "./pets/wardrobe-state.js";
+import type { PetWardrobeApi } from "./pets/use-pet-wardrobe.js";
 
 type Filter = "all" | "featured" | "originals";
-/** Pets page tabs: the user's own pets, the Motion catalog, and Classic sprite pets. */
-type PetsTab = "mine" | "discover" | "classic";
+/** Get pets tabs: the Motion catalog and Classic sprite pets. */
+type PetsTab = "discover" | "classic";
 type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } };
 type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; thumbnail?: string; spritesheet?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
 type StateSnapshot = { preferences: { defaultPetId: string }; pets: { installed: InstalledPet[] } };
@@ -166,20 +168,6 @@ type ManagerCheckInSnapshot = {
   readonly lastError?: string;
 };
 type ManagerCheckInHistoryPage = { submissions: readonly ManagerCheckInSubmission[]; nextCursor: string | null };
-const utf8Encoder = new TextEncoder();
-
-function limitUtf8Bytes(value: string, maxBytes: number): string {
-  let result = "";
-  let bytes = 0;
-  for (const character of value) {
-    const characterBytes = utf8Encoder.encode(character).byteLength;
-    if (bytes + characterBytes > maxBytes) break;
-    result += character;
-    bytes += characterBytes;
-  }
-  return result;
-}
-
 export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
   getPetsState(): Promise<StateSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
@@ -435,12 +423,6 @@ const FilterAsianIcon = () => (
   </svg>
 );
 
-const MessageIcon = ({ className }: { className?: string } = {}) => (
-  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </svg>
-);
-
 const MicIcon = ({ className }: { className?: string } = {}) => (
   <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
@@ -493,15 +475,6 @@ type ControlCenterRouteTarget =
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
   | { readonly route: Exclude<Route, "assistant" | "pets">; readonly assistantTab?: never; readonly petId?: never };
 
-
-const PetsIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle fill="currentColor" cx="11" cy="4" r="2" />
-    <circle fill="currentColor" cx="18" cy="8" r="2" />
-    <circle fill="currentColor" cx="20" cy="16" r="2" />
-    <path fill="currentColor" d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z" />
-  </svg>
-);
 
 const SettingsIcon = () => (
   <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -558,50 +531,10 @@ const IntegrationsIcon = () => (
   </svg>
 );
 
-const TeamsIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-    <circle cx="9" cy="7" r="4" />
-    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-  </svg>
-);
-
-const navTabs = [
-  { id: "pets" as const, labelKey: "nav.pets", icon: <PetsIcon /> },
-  { id: "assistant" as const, labelKey: "nav.assistant", icon: <SparklesIcon className="nav-icon" /> },
-  { id: "settings" as const, labelKey: "nav.settings", icon: <SettingsIcon /> },
-  { id: "plugins" as const, labelKey: "nav.plugins", icon: <PluginsIcon /> },
-  { id: "integrations" as const, labelKey: "nav.integrations", icon: <IntegrationsIcon /> },
-  { id: "teams" as const, labelKey: "nav.teams", icon: <TeamsIcon /> },
-];
-
-const routeMetadata: Record<Route, { titleKey: string; descKey: string }> = {
-  pets: {
-    titleKey: "route.pets.title",
-    descKey: "route.pets.description",
-  },
-  assistant: {
-    titleKey: "route.assistant.title",
-    descKey: "route.assistant.description",
-  },
-  settings: {
-    titleKey: "route.settings.title",
-    descKey: "route.settings.description",
-  },
-  plugins: {
-    titleKey: "route.plugins.title",
-    descKey: "route.plugins.description",
-  },
-  integrations: {
-    titleKey: "route.integrations.title",
-    descKey: "route.integrations.description",
-  },
-  teams: {
-    titleKey: "route.teams.title",
-    descKey: "route.teams.description",
-  },
-};
+/** Routes whose pages read the pets state and catalog. */
+function isPetsRoute(route: ShellRoute): boolean {
+  return route === "pets" || route === "get-pets";
+}
 
 const filterIcons: Record<Filter, React.ReactNode> = {
   all: <FilterAllIcon />,
@@ -1475,11 +1408,10 @@ function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanc
   </div>;
 }
 
-type AssistantTab = "chat" | "personality" | "history" | "providers";
+type AssistantTab = "chat" | "history" | "providers";
 
 const assistantNavItems: ReadonlyArray<{ readonly id: AssistantTab; readonly labelKey: string; readonly icon: React.ReactNode }> = [
   { id: "chat", labelKey: "settings.nav.assistant", icon: <MicIcon className="settings-nav-icon" /> },
-  { id: "personality", labelKey: "settings.nav.personality", icon: <MessageIcon className="settings-nav-icon" /> },
   { id: "history", labelKey: "settings.nav.history", icon: <HistoryIcon className="settings-nav-icon" /> },
   { id: "providers", labelKey: "settings.nav.providers", icon: <ProvidersIcon className="settings-nav-icon" /> },
 ];
@@ -1490,9 +1422,7 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [shortcutSaveError, setShortcutSaveError] = useState<string>("");
   const [chatShortcutSaveError, setChatShortcutSaveError] = useState<string>("");
-  const [personalityDraft, setPersonalityDraft] = useState<PetAssistantPersonality | null>(null);
   const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
-  const [personalityCompanionId, setPersonalityCompanionId] = useState<string | null>(null);
   const [providerSnapshot, setProviderSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -1511,26 +1441,15 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
       setShortcutSaveError("");
       setProviderSnapshot(nextProvider);
       setCompanions(nextCompanions);
-      const primary = nextCompanions.companions.find((companion) => companion.id === nextCompanions.primaryCompanionId);
-      setPersonalityCompanionId(primary?.id ?? null);
-      setPersonalityDraft(primary?.personality ?? null);
     })().catch((err) => setError(String((err as Error)?.message ?? err)));
   }, []);
 
-  // Keep names and the primary pet current; never overwrite an unsaved draft.
+  // Keep the primary pet's name current.
   useEffect(() => api.onDashboardRefresh?.(() => {
     void api.getCompanions().then(setCompanions).catch((err) => setError(String((err as Error)?.message ?? err)));
   }), []);
 
   const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
-  const personalityCompanion = companions?.companions.find((companion) => companion.id === personalityCompanionId) ?? null;
-
-  function selectPersonalityCompanion(id: string) {
-    const companion = companions?.companions.find((item) => item.id === id);
-    if (!companion) return;
-    setPersonalityCompanionId(companion.id);
-    setPersonalityDraft(companion.personality);
-  }
 
   useEffect(() => {
     if (!message) return;
@@ -1597,25 +1516,6 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
         setChatShortcutSaveError(errMsg);
         setError(errMsg);
       }
-    });
-  }
-
-  function savePersonality() {
-    if (!personalityDraft || !personalityCompanionId) return;
-    const companionId = personalityCompanionId;
-    // The pet's chat name is its companion name (renamed from the Pets page).
-    const patch = {
-      tone: personalityDraft.tone,
-      style: personalityDraft.style,
-      ownerAddress: personalityDraft.ownerAddress,
-      responseLength: personalityDraft.responseLength,
-    };
-    void run(t("settings.busy.saving"), async () => {
-      const next = await api.updateCompanion(companionId, { personality: patch });
-      setCompanions(next);
-      const saved = next.companions.find((companion) => companion.id === companionId);
-      if (saved) setPersonalityDraft(saved.personality);
-      setMessage(t("settings.toast.personalitySaved"));
     });
   }
 
@@ -1760,111 +1660,6 @@ function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
                 </div>
               </div>
             </div>
-          </div>
-        )}
-
-        {activeTab === "personality" && (
-          <div className="settings-section">
-            <p className="eyebrow">{t("settings.personality.eyebrow")}</p>
-            <h2 className="settings-section-title">{t("settings.personality.title")}</h2>
-            <p className="text-sm text-slatecopy -mt-2 mb-2">{t("settings.personality.description")}</p>
-
-            <div className="personality-boundary">
-              <ShieldIcon />
-              <div>
-                <strong>{t("settings.personality.boundary.title")}</strong>
-                <p>{t("settings.personality.boundary.description")}</p>
-              </div>
-            </div>
-
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.companion.title")}</strong>
-                  <small>{t("settings.personality.companion.description")}</small>
-                </div>
-                <select
-                  className="settings-select"
-                  value={personalityCompanionId ?? ""}
-                  disabled={!companions || !!busy}
-                  onChange={(event) => selectPersonalityCompanion(event.target.value)}
-                >
-                  {(companions?.companions ?? []).map((companion) => (
-                    <option key={companion.id} value={companion.id}>
-                      {companion.id === companions?.primaryCompanionId
-                        ? t("settings.personality.companion.primaryOption", { name: companion.displayName })
-                        : companion.displayName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.tone.title")}</strong>
-                  <small>{t("settings.personality.tone.description")}</small>
-                </div>
-                <input
-                  className="settings-select settings-text-input"
-                  type="text"
-                  maxLength={96}
-                  value={personalityDraft?.tone ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, tone: limitUtf8Bytes(event.target.value, 96) } : current)}
-                />
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.ownerAddress.title")}</strong>
-                  <small>{t("settings.personality.ownerAddress.description")}</small>
-                </div>
-                <input
-                  className="settings-select settings-text-input"
-                  type="text"
-                  maxLength={96}
-                  spellCheck={false}
-                  value={personalityDraft?.ownerAddress ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, ownerAddress: limitUtf8Bytes(event.target.value, 96) } : current)}
-                />
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.responseLength.title")}</strong>
-                  <small>{t("settings.personality.responseLength.description")}</small>
-                </div>
-                <select
-                  className="settings-select"
-                  value={personalityDraft?.responseLength ?? "balanced"}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, responseLength: event.target.value as PetAssistantResponseLength } : current)}
-                >
-                  <option value="concise">{t("settings.personality.responseLength.concise")}</option>
-                  <option value="balanced">{t("settings.personality.responseLength.balanced")}</option>
-                  <option value="detailed">{t("settings.personality.responseLength.detailed")}</option>
-                </select>
-              </div>
-              <div className="settings-row personality-style-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.style.title")}</strong>
-                  <small>{t("settings.personality.style.description")}</small>
-                </div>
-                <textarea
-                  className="settings-select settings-textarea"
-                  maxLength={1024}
-                  value={personalityDraft?.style ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, style: limitUtf8Bytes(event.target.value, 1024) } : current)}
-                />
-              </div>
-            </div>
-
-            <div className="personality-actions">
-              <p>{t("settings.personality.saveHint")}</p>
-              <Button variant="primary" disabled={!personalityDraft || !personalityCompanion || !!busy} onClick={savePersonality} icon={<SaveIcon />}>
-                {busy === t("settings.busy.saving") ? t("settings.busy.saving") : t("settings.personality.save")}
-              </Button>
-            </div>
-
           </div>
         )}
 
@@ -3423,7 +3218,7 @@ function PluginsView() {
 function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (theme: AppearanceTheme) => void }) {
   const { t } = useI18n();
   const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
-  const [currentRoute, setCurrentRoute] = useState<Route>(initialTarget.route);
+  const [currentRoute, setCurrentRoute] = useState<ShellRoute>(initialTarget.route);
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
   const [state, setState] = useState<StateSnapshot | null>(null);
@@ -3444,7 +3239,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [catalogPage, setCatalogPage] = useState(0);
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
   const [filter, setFilter] = useState<Filter>("all");
-  const [petsTab, setPetsTab] = useState<PetsTab>("mine");
+  const [petsTab, setPetsTab] = useState<PetsTab>("discover");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -3460,9 +3255,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     };
   }, []);
 
-  function navigateToRoute(route: Route): void {
+  function navigateToRoute(route: ShellRoute): void {
     setCurrentRoute(route);
     setAssistantTab(undefined);
+    setSelectedId("");
   }
 
   useEffect(() => api.onRouteChange((target) => {
@@ -3496,8 +3292,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const visiblePetIds = new Set<string>([...nextState.pets.installed.map((pet) => pet.id), ...nextCatalog.pets.map((pet) => pet.id)]);
     setSelectedId((current) => current && visiblePetIds.has(current) ? current : "");
   }
+  const petsRouteActive = isPetsRoute(currentRoute);
+
   useEffect(() => {
-    if (currentRoute !== "pets") return;
+    if (!petsRouteActive) return;
     const owner = petsRequestOwnerRef.current;
     const request = loadPetsData();
     const generation = owner.generation;
@@ -3506,12 +3304,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         setError(String(err?.message ?? err));
       }
     });
-  }, [currentRoute]);
+  }, [petsRouteActive]);
 
   // Companion changes made elsewhere (the Companions panel, a pet's menu) keep
   // the gallery's Primary badge and detail actions current.
   useEffect(() => {
-    if (currentRoute !== "pets") return;
+    if (!petsRouteActive) return;
     const owner = petsRequestOwnerRef.current;
     return api.onDashboardRefresh?.(() => {
       void api.getCompanions().then((next) => {
@@ -3520,7 +3318,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         logPetsEvent("companions-refresh-failed", { error: String((err as Error)?.message ?? err) });
       });
     });
-  }, [currentRoute]);
+  }, [petsRouteActive]);
 
   const pets = useMemo(() => {
     const installed = new Map((state?.pets.installed ?? []).map((p) => [p.id, p]));
@@ -3669,7 +3467,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const controller = catalogSearchControllerRef.current;
     if (!controller) return;
     controller.retry();
-    if (currentRoute === "pets") {
+    if (petsRouteActive) {
       void controller.startFetch("pets", () => api.getCatalogSearch());
     }
   }
@@ -3677,15 +3475,16 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   useEffect(() => {
     const controller = catalogSearchControllerRef.current;
     if (!controller) return;
-    controller.onRouteTransition(currentRoute);
-    if (currentRoute === "pets") {
+    // The search controller knows one pets route; both pet pages share it.
+    controller.onRouteTransition(petsRouteActive ? "pets" : currentRoute);
+    if (petsRouteActive) {
       void controller.startFetch("pets", () => api.getCatalogSearch());
     }
     return () => controller.cancelPending();
-  }, [currentRoute]);
+  }, [petsRouteActive, currentRoute]);
 
   useEffect(() => {
-    if (currentRoute !== "pets") return;
+    if (!petsRouteActive) return;
     if (!catalogSearch) return;
     const q = query.trim().toLowerCase();
     const needsRemotePages = !!q || filter === "featured" || filter === "originals";
@@ -3724,7 +3523,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       if (firstError) setError(firstError);
     });
     return () => { cancelled = true; };
-  }, [catalogPages, catalogSearch, filter, query, state, currentRoute]);
+  }, [catalogPages, catalogSearch, filter, query, state, petsRouteActive]);
 
   async function loadCatalogPage(page: number) {
     if (catalogPages[page]) { setCatalogPage(page); return; }
@@ -3736,12 +3535,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     finally { setBusy(""); }
   }
 
-  const currentMeta = routeMetadata[currentRoute];
-
   // Pet Studio is how people get a pet that is not in the catalog: offer it on
   // the browsing views, and in place of an empty search result.
   const classicPets = pets.filter((pet) => pet.format !== "motion");
-  const myPets: MyPet[] = (state?.pets.installed ?? []).map((installed) => {
+  const myPets: CompanionCardPet[] = (state?.pets.installed ?? []).map((installed) => {
     const entry = pets.find((pet) => pet.id === installed.id && pet.installed);
     return {
       id: installed.id,
@@ -3762,93 +3559,43 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     void api.openStudio().catch((err) => setError(String(err?.message ?? err)));
   }
 
-  return (
-    <main className="app-shell">
-      <header className="hero">
-        <img src={openPetsLogoUrl} className="hero-brand-logo" alt={t("app.logo.alt")} />
-        <div className="hero-content">
-          <p className="eyebrow">{t("app.controlCenter")}</p>
-          <h1>{t(currentMeta.titleKey)}</h1>
-        </div>
-        <p className="hero-desc">{t(currentMeta.descKey)}</p>
-      </header>
+  const petDetailApi = {
+    ...api,
+    updatePersonality: async (companionId: string, personality: Omit<CompanionRecord["personality"], "petName">) => {
+      const next = await api.updateCompanion(companionId, { personality });
+      setCompanions(next);
+      return next;
+    },
+  };
 
-      <nav className="nav-bar">
-        {navTabs.map((tab) => {
-          const translated = t(tab.labelKey);
-          // "nav.teams" may be missing from some locales; fall back to English.
-          const label = tab.labelKey === "nav.teams" && translated === tab.labelKey ? "Teams" : translated;
-          return (
-            <button
-              key={tab.id}
-              className={`nav-tab ${currentRoute === tab.id ? "active" : ""}`}
-              onClick={() => navigateToRoute(tab.id)}
-            >
-              {tab.icon}
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </nav>
+  function wardrobeApiFor(pet: PetEntry): PetWardrobeApi {
+    const canGetCatalogOutfits = hasCatalogPetExtrasUpdate(pet.installedZip, pet.wardrobeZip);
+    return {
+      load: api.getPetWardrobe,
+      update: api.updatePetWardrobe,
+      retryOutfit: api.retryPetOutfit!,
+      onWardrobeChanged: api.onPetWardrobeChanged!,
+      installCatalogOutfits: canGetCatalogOutfits
+        ? async () => {
+          await api.installPetWardrobe(pet.id);
+          await loadPetsData();
+        }
+        : undefined,
+    };
+  }
 
-      {error && <div className="error">{error}</div>}
-
-      {currentRoute === "pets" && catalogSearchState.status === "error" && catalogSearchState.error && (
-        <div className="error flex items-center justify-between gap-3">
-          <span>{catalogSearchState.error}</span>
-          <Button
-            variant="secondary"
-            size="compact"
-            icon={<RefreshIcon />}
-            disabled={!!busy}
-            onClick={retryCatalogSearch}
-          >
-            {t("common.retry")}
-          </Button>
-        </div>
-      )}
-
-      {currentRoute === "assistant" ? (
-        <AssistantView initialTab={assistantTab ?? "chat"} />
-      ) : currentRoute === "settings" ? (
-        <SettingsView onAppearanceThemeChange={onAppearanceThemeChange} onTokenHandoff={(result, endpoint) => setRemoteTokenHandoff({ result, endpoint })} />
-      ) : currentRoute === "plugins" ? (
-        <PluginsView />
-      ) : currentRoute === "integrations" ? (
-        <IntegrationsView api={api} />
-      ) : currentRoute === "teams" ? (
-        <TeamsView
-          api={{
-            ...api,
-            onRouteChange: (callback: (route: string) => void) => api.onRouteChange((target) => callback(target.route)),
-          }}
-          onNavigate={navigateToRoute}
-        />
-      ) : selected ? (
+  function renderPetsPage(): React.ReactNode {
+    if (selected) {
+      return (
         <PetDetailPage
           key={selected.id}
           pet={selected}
           companion={selectedCompanion}
           isPrimary={selected.id === defaultId}
           busy={!!busy}
-          api={api}
-          wardrobe={selected.installed && !selected.broken && (selected.format !== "motion" || selected.capabilities?.outfits) ? (
-            <WardrobePanel
-              key={selected.id}
-              petId={selected.id}
-              spriteLayout={selected.spriteLayout}
-              load={api.getPetWardrobe}
-              update={api.updatePetWardrobe}
-              retryOutfit={api.retryPetOutfit!}
-              onWardrobeChanged={api.onPetWardrobeChanged!}
-              installCatalogOutfits={hasCatalogPetExtrasUpdate(selected.installedZip, selected.wardrobeZip)
-                ? async () => {
-                  await api.installPetWardrobe(selected.id);
-                  await loadPetsData();
-                }
-                : undefined}
-            />
-          ) : null}
+          api={petDetailApi}
+          wardrobeApi={wardrobeApiFor(selected)}
+          backLabel={currentRoute === "get-pets" ? "Get pets" : "Companions"}
           onBack={closePetDetail}
           onInstall={() => void act(t("pets.busy.installing"), () => api.installPet(selected.id))}
           onRemove={() => void act(t("pets.busy.removing"), async () => {
@@ -3860,11 +3607,39 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onRename={(displayName) => void handleRename(selected, displayName)}
           onRoaming={(enabled) => void handleRoaming(selected, enabled)}
         />
-      ) : (
-        <>
+      );
+    }
+
+    if (currentRoute === "pets") {
+      return (
+        <CompanionsPage
+          pets={myPets}
+          primaryCompanionId={companions?.primaryCompanionId ?? null}
+          busy={!!busy}
+          onOpen={(petId) => setSelectedId(petId)}
+          onToggleVisible={(petId) => {
+            const entry = pets.find((pet) => pet.id === petId);
+            if (entry) void handleDesktopVisibility(entry);
+          }}
+          onGetPets={() => navigateToRoute("get-pets")}
+          onOpenStudio={openStudio}
+          onImportFile={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}
+        />
+      );
+    }
+
+    return (
+      <div className="cc-page">
+        <header className="cc-page-head">
+          <h1>Get pets</h1>
+          <span className="cc-spacer" />
+          <Button variant="secondary" size="compact" icon={<FolderPlusIcon />} disabled={!!busy} onClick={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}>
+            Import pet file
+          </Button>
+        </header>
         <div className="pets-tabs">
-          <div className="filters" role="tablist" aria-label={t("pets.tabs.label")}>
-            {(["mine", "discover", "classic"] as PetsTab[]).map((tab) => (
+          <div className="filters" role="tablist" aria-label="Get pets">
+            {(["discover", "classic"] as PetsTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -3874,32 +3649,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
                 onClick={() => setPetsTab(tab)}
               >
                 <span className="filter-text">{t(`pets.tabs.${tab}`)}</span>
-                {tab === "mine" && myPets.length > 0 && <span className="pets-tab-count">{myPets.length}</span>}
               </button>
             ))}
           </div>
-          <div className="filter-actions">
-            <Button variant="secondary" size="compact" icon={<FolderPlusIcon />} disabled={!!busy} onClick={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}>{t("pets.import")}</Button>
-          </div>
         </div>
-
-        {petsTab === "mine" && (
-          <MyPetsGrid
-            pets={myPets}
-            primaryCompanionId={companions?.primaryCompanionId ?? null}
-            busy={!!busy}
-            onOpen={(petId) => setSelectedId(petId)}
-            onToggleVisible={(petId) => {
-              const entry = pets.find((pet) => pet.id === petId);
-              if (entry) void handleDesktopVisibility(entry);
-            }}
-            onMakePrimary={(petId) => {
-              const entry = pets.find((pet) => pet.id === petId);
-              if (entry) void handleMakePrimary(entry);
-            }}
-            onAddPet={() => setPetsTab("discover")}
-          />
-        )}
 
         {petsTab === "discover" && (
           <div className="discover-page">
@@ -4068,15 +3821,67 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         </div>
         )}
 
-        </>
+      </div>
+    );
+  }
+
+  function renderLegacyPage(): React.ReactNode {
+    if (currentRoute === "assistant") {
+      return <AssistantView initialTab={assistantTab ?? "chat"} />;
+    }
+    if (currentRoute === "settings") {
+      return <SettingsView onAppearanceThemeChange={onAppearanceThemeChange} onTokenHandoff={(result, endpoint) => setRemoteTokenHandoff({ result, endpoint })} />;
+    }
+    if (currentRoute === "plugins") {
+      return <PluginsView />;
+    }
+    if (currentRoute === "integrations") {
+      return <IntegrationsView api={api} />;
+    }
+    return (
+      <TeamsView
+        api={{
+          ...api,
+          onRouteChange: (callback: (route: string) => void) => api.onRouteChange((target) => callback(target.route)),
+        }}
+        onNavigate={navigateToRoute}
+      />
+    );
+  }
+
+  return (
+    <AppShell
+      route={currentRoute}
+      logoUrl={openPetsLogoUrl}
+      companionCount={state ? myPets.length : null}
+      onNavigate={navigateToRoute}
+    >
+      {error && <div className="error cc-banner">{error}</div>}
+
+      {petsRouteActive && catalogSearchState.status === "error" && catalogSearchState.error && (
+        <div className="error cc-banner flex items-center justify-between gap-3">
+          <span>{catalogSearchState.error}</span>
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<RefreshIcon />}
+            disabled={!!busy}
+            onClick={retryCatalogSearch}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
       )}
+
+      {petsRouteActive ? renderPetsPage() : <div className="cc-legacy-page">{renderLegacyPage()}</div>}
+
       <WhatsNewHost api={api} onSettled={handleWhatsNewSettled} />
       <AnnouncementsHost api={api} whatsNewSettled={whatsNewSettled} />
       <RemoteTokenHandoffModal
         handoff={remoteTokenHandoff}
         onDismiss={() => setRemoteTokenHandoff(null)}
       />
-    </main>
+    </AppShell>
   );
 }
 
