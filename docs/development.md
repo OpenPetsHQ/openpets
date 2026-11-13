@@ -21,6 +21,11 @@ their own doc, [Testing and validation](/testing-and-validation).
   retains `manifestVersion: 3` and requires app v5. The
   workspace version is owned by the root `package.json`; do not duplicate a
   frozen version number in docs.
+- **Git LFS**: the bundled Motion Hoodie Cat clips under
+  `apps/desktop/assets/v5-starter/` are stored with Git LFS. Install it once
+  (`brew install git-lfs`, then `git lfs install`) before cloning or pulling;
+  without it the clips check out as small pointer files and the desktop pet
+  fails validation. Packaging workflows check out with `lfs: true`.
 
 The authoritative structural map is the root `codemap.md` plus per-folder
 `codemap.md` files; read those before editing a subsystem.
