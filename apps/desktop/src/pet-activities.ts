@@ -592,7 +592,7 @@ export async function playPetActivity(petId: string, activityId: string): Promis
 }
 
 function selectActivityWindow(petId: string): WindowEntry | undefined {
-  const defaults = new Set(getRenderedOutfits(petId).filter((entry) => entry.isDefault).map((entry) => entry.windowId));
+  const defaults = new Set(getRenderedOutfits(petId).filter((entry) => entry.isCompanion).map((entry) => entry.windowId));
   return [...windows.values()].filter((entry) => !entry.window.isDestroyed() && (entry.body?.committed?.assets.metadata.id ?? entry.render?.renderedPetId) === petId)
     .sort((left, right) => Number(defaults.has(right.windowId)) - Number(defaults.has(left.windowId)) || left.windowId - right.windowId)[0];
 }

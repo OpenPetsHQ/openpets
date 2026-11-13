@@ -25,7 +25,13 @@ export interface FetchSessionPorts {
   readonly now?: () => number;
   readonly setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setInterval>;
   readonly clearTimer?: (timer: ReturnType<typeof setInterval>) => void;
+  /** A game left waiting for a throw this long ends by itself. */
+  readonly idleTimeoutMs?: number;
+  readonly setIdleTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
+  readonly clearIdleTimer?: (timer: ReturnType<typeof setTimeout>) => void;
 }
+
+const defaultIdleTimeoutMs = 90_000;
 
 function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(value, Math.max(low, high)));
@@ -66,6 +72,14 @@ export function createFetchSession(ports: FetchSessionPorts) {
   const now = ports.now ?? Date.now;
   const setTimer = ports.setTimer ?? setInterval;
   const clearTimer = ports.clearTimer ?? clearInterval;
+  const setIdleTimer = ports.setIdleTimer ?? ((callback: () => void, delay: number) => {
+    const handle = setTimeout(callback, delay);
+    handle.unref?.();
+    return handle;
+  });
+  const clearIdleTimer = ports.clearIdleTimer ?? clearTimeout;
+  const idleTimeoutMs = ports.idleTimeoutMs ?? defaultIdleTimeoutMs;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const velocity = createVelocityTracker();
   const initial = ports.position();
   let center: FetchPoint = { x: initial.x + ports.playback.releaseOffset.x, y: initial.y + ports.playback.releaseOffset.y };
@@ -77,6 +91,18 @@ export function createFetchSession(ports: FetchSessionPorts) {
   let dragStarted = 0;
   let stageGeneration = 0;
 
+  function disarmIdle(): void {
+    if (idleTimer !== undefined) clearIdleTimer(idleTimer);
+    idleTimer = undefined;
+  }
+  /** Only a game waiting in `ready` can time out; any throw re-arms it afterwards. */
+  function armIdle(): void {
+    disarmIdle();
+    idleTimer = setIdleTimer(() => {
+      idleTimer = undefined;
+      if (phase === "ready") end("idle");
+    }, idleTimeoutMs);
+  }
   function clearClock(): void {
     if (timer !== undefined) clearTimer(timer);
     timer = undefined;
@@ -85,6 +111,7 @@ export function createFetchSession(ports: FetchSessionPorts) {
     if (phase === "ended") return;
     phase = "ended";
     stageGeneration += 1;
+    disarmIdle();
     clearClock();
     velocity.reset();
     ports.playback.dispose();
@@ -151,6 +178,7 @@ export function createFetchSession(ports: FetchSessionPorts) {
     center = { x: endPosition.x + ports.playback.releaseOffset.x, y: endPosition.y + ports.playback.releaseOffset.y };
     phase = "ready";
     ports.ball.show(center);
+    armIdle();
     ports.onRoundComplete();
   }
   function duration(from: FetchPoint, to: FetchPoint): number {
@@ -197,6 +225,7 @@ export function createFetchSession(ports: FetchSessionPorts) {
   }
   function beginDrag(): void {
     if (phase !== "ready") return;
+    disarmIdle();
     phase = "drag";
     dragStarted = now();
     const cursor = ports.cursor();
@@ -219,7 +248,9 @@ export function createFetchSession(ports: FetchSessionPorts) {
     clearClock();
     velocity.reset();
     phase = "ready";
+    armIdle();
   }
   ports.ball.show(center);
+  armIdle();
   return { beginDrag, endDrag, cancelDrag, end };
 }

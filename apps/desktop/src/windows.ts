@@ -1009,7 +1009,7 @@ async function getDefaultPetPreviewSpriteInfo(): Promise<PetPreviewInfo> {
     if (petPackage?.format === "motion" && selected) {
       motionSelected = true;
       const manifest = await stat(join(getPetDir(selected.id, source), "pet.json"));
-      const rendered = getRenderedOutfits(selected.id).find((entry) => entry.isDefault);
+      const rendered = getRenderedOutfits(selected.id).find((entry) => entry.isCompanion);
       const outfitId = rendered?.outfitId ?? (await getPetWardrobeSnapshot(selected.id))?.requested ?? defaultOutfitId;
       return {
         previewFormat: "image", petId: selected.id, source, outfitId, outfitSource: rendered?.outfitId ? "committed" : "requested",

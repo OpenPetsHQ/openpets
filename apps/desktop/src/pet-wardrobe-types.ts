@@ -5,7 +5,8 @@ import type {
 
 export interface RenderedOutfitState {
   readonly windowId: number;
-  readonly isDefault: boolean;
+  /** Rendered by a persistent companion window (preferred over temporary windows). */
+  readonly isCompanion: boolean;
   readonly petId: string;
   readonly outfitId: string | null;
   readonly requestedOutfitId: string;

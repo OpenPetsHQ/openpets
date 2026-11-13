@@ -17,19 +17,6 @@ export interface PetWindowInteractionHooks {
   readonly onPetEvent?: (name: string, payload: Record<string, unknown>) => void;
 }
 
-export interface DefaultPetWindowOptions extends PetWindowInteractionHooks {
-  readonly position: Point;
-  readonly paused: boolean;
-  readonly display: PetTransientDisplay | null;
-  readonly badge: PetStatusBadgeReaction | null;
-  readonly pluginBubbles?: PetPluginBubbles | null;
-  readonly onPositionChanged: (position: Point) => void;
-  readonly onHideRequested: () => void;
-  readonly onWindowCloseRequested: () => void;
-  /** Called when an asynchronous layer-shell failure rebuilds this pet as a normal window. */
-  readonly onWindowReplaced?: (window: BrowserWindow) => void;
-}
-
 export interface AgentPetWindowOptions extends PetWindowInteractionHooks {
   readonly petId: string;
   readonly displayName: string;

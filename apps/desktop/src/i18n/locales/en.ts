@@ -131,6 +131,7 @@ export const en = {
   "pet.menu.fetchBall": "Play fetch...",
   "pet.menu.endFetchBall": "End fetch",
   "pet.menu.fetchPausedFullscreen": "Fetch paused for fullscreen",
+  "pet.fetch.cantStart": "I can't play fetch right now. Try again in a moment!",
   "pet.fallback.unavailableTitle": "Pet \"{petId}\" unavailable",
   "pet.fallback.unavailableBody": "{petId} isn't installed, so the default pet is being used. Window confinement only works with an installed pet — run: openpets mcp --pet <installed-pet-id>",
 

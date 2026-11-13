@@ -262,3 +262,32 @@ pendingStart.resolve({ finished: Promise.resolve("cancelled"), cancel: () => { l
 await flush();
 assert.equal(lateCancelled, 1);
 assert.equal(moves, 0);
+
+// A game left waiting for a throw ends by itself, but never mid-throw.
+{
+  const idle: { fire?: () => void } = {};
+  const ended: string[] = [];
+  const idleSession = createFetchSession({
+    playback: {
+      revision: "r", ballUrl: "file:///ball.webp", ballSize: { width: 20, height: 20 },
+      pickupOffset: { x: 50, y: 100 }, releaseOffset: { x: 50, y: 100 },
+      start: () => new Promise(() => {}),
+      dispose() {},
+    },
+    ball: { show() {}, hide() {}, move() {}, dispose() {} },
+    origin: { x: 0, y: 0 }, windowSize: { width: 100, height: 100 },
+    position: () => ({ x: 0, y: 0 }), cursor: () => ({ x: 50, y: 100 }),
+    area: { x: 0, y: 0, width: 1000, height: 800 },
+    move: async () => {}, release() {}, onEnd: (reason) => ended.push(reason), onStage() {}, onRoundComplete() {},
+    now: () => 0,
+    setTimer: () => 1 as unknown as ReturnType<typeof setInterval>,
+    clearTimer: () => {},
+    setIdleTimer: (callback) => { idle.fire = callback; return 2 as unknown as ReturnType<typeof setTimeout>; },
+    clearIdleTimer: () => { idle.fire = undefined; },
+  });
+  idleSession.beginDrag();
+  assert.equal(idle.fire, undefined, "picking up the ball disarms the idle timeout");
+  idleSession.cancelDrag();
+  (idle.fire as (() => void) | undefined)?.();
+  assert.deepEqual(ended, ["idle"]);
+}

@@ -17,9 +17,8 @@ import { calculatePetInteractiveShape } from "./pet-window-shape.js";
 import { toCollapsedPosition } from "./default-pet-chat-geometry.js";
 import { bindPetCarrierSurface, getCarrierChatPanelHeight, getCarrierPanelState } from "./default-pet-chat.js";
 import { isExpandedCarrierState } from "./pet-carrier-surface.js";
-import { getVoiceAssistantSnapshot } from "./voice-assistant-host.js";
 
-import type { AgentPetWindowOptions, DefaultPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
+import type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 import { bubbleHasMediaPreview, createBubbleMarkup, createBuiltInPetRender, createDefaultPetRenderContent, createInstalledPetRender, createPersistentPetRenderContent } from "./pet-window-render.js";
 import { registerPetGazeWindow, resetPetGazeWindow, setPetGazeDragging, setPetGazeMotionState, setPetGazePluginOverride, setPetGazeReactionState, setPetGazeRendererReady, setPetGazeScale, suspendPetGazeForMovement, updatePetGazeConfiguration } from "./pet-window-gaze.js";
 import { installPetContextMenu } from "./pet-window-context-menu.js";
@@ -43,7 +42,7 @@ import { PetActivityAssetCache } from "./pet-activity-asset-cache.js";
 import { createWindowCompanionPresentation } from "./pet-window-companion-presentation.js";
 import type { PresentationClock, PresentationOwnerToken } from "./companion-presentation.js";
 
-export type { AgentPetWindowOptions, DefaultPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
+export type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 export { createPetBodyMarkup, pluginBubblesCacheKey } from "./pet-window-render.js";
 export { refreshPetGazePreference } from "./pet-window-gaze.js";
 export { buildPetContextMenuTemplate, handlePetScaleChange } from "./pet-window-context-menu.js";
@@ -67,7 +66,8 @@ const bodyStates = new WeakMap<BrowserWindow, ReturnType<typeof createPetBodySta
 const fetchObservers = new WeakMap<BrowserWindow, Set<() => void>>();
 const committedFetchRevision = new WeakMap<BrowserWindow, string>();
 const bodyVisibility = new WeakMap<BrowserWindow, ReturnType<typeof createPetBodyVisibility>>();
-const defaultBodyWindows = new WeakSet<BrowserWindow>();
+/** Persistent companion windows; preferred over temporary windows of the same pet. */
+const companionBodyWindows = new WeakSet<BrowserWindow>();
 const outfitRefresh = new WeakMap<BrowserWindow, { petId: string; reason: "manual" | "scheduled"; retry: boolean }>();
 const requestedMotionAssets = new WeakMap<BrowserWindow, string>();
 let systemPetBodiesSuspended = false;
@@ -417,7 +417,7 @@ function preparePetAppearance(window: BrowserWindow, render: PetContentRender): 
   if (marker?.petId === render.renderedPetId) outfitRefresh.delete(window);
   requestedMotionAssets.set(window, render.motion.snapshotId);
   retainWindowSnapshot(window, appearance.assets);
-  noteOutfitRequest(window.id, render.renderedPetId, appearance.outfitId, appearance.presentationId, !window.isVisible(), defaultBodyWindows.has(window));
+  noteOutfitRequest(window.id, render.renderedPetId, appearance.outfitId, appearance.presentationId, !window.isVisible(), companionBodyWindows.has(window));
   return appearance;
 }
 
@@ -429,7 +429,7 @@ function noteClassicOutfit(window: BrowserWindow, render: PetContentRender): voi
   if (!render.motion) {
     outfitRefresh.delete(window);
     requestedMotionAssets.delete(window);
-    noteOutfitRequest(window.id, render.renderedPetId, render.renderedOutfitId, classicPresentationId(render), !window.isVisible(), defaultBodyWindows.has(window));
+    noteOutfitRequest(window.id, render.renderedPetId, render.renderedOutfitId, classicPresentationId(render), !window.isVisible(), companionBodyWindows.has(window));
   }
 }
 
@@ -527,69 +527,6 @@ export function shouldUseWaylandNativePetDrag(): boolean {
   return isEffectiveWaylandBackend() || shouldUseLayerShellBackend();
 }
 
-export function createDefaultPetWindow(options: DefaultPetWindowOptions, dismissToken?: string): BrowserWindow {
-  const window = createBasePetWindow(
-    "OpenPets — Default Pet",
-    options.position,
-    { hasInteractiveInput: petPluginBubblesHaveInteractiveInput(options.pluginBubbles ?? null) },
-    (fallbackPosition, wasVisible) => {
-      // layer-shell backend failed asynchronously — rebuild as a normal window
-      // at the pet's latest tracked position, not its original spawn point.
-      info("pet.window", "layer-shell failed; rebuilding default pet as a normal window", { position: fallbackPosition, wasVisible });
-      const replacement = createBasePetWindowWithMode("OpenPets — Default Pet", fallbackPosition, { hasInteractiveInput: petPluginBubblesHaveInteractiveInput(options.pluginBubbles ?? null) }, false);
-      installDefaultPetWindow(replacement, options, dismissToken);
-      options.onWindowReplaced?.(replacement);
-      if (wasVisible) showPetWindowInactive(replacement);
-    },
-  );
-  if (!window.isDestroyed()) installDefaultPetWindow(window, options, dismissToken);
-  return window;
-}
-
-function installDefaultPetWindow(window: BrowserWindow, options: DefaultPetWindowOptions, dismissToken?: string): void {
-  bindPetCarrierSurface(window);
-  defaultBodyWindows.add(window);
-  installPetBodyState(window);
-  registerPetActivityWindow(window, () => {
-    const panelState = getCarrierPanelState(window);
-    if (isExpandedCarrierState(panelState) || panelState === "compact-chat") {
-      return "This pet is busy with an interaction.";
-    }
-    const voice = getVoiceAssistantSnapshot();
-    if (voice.activity !== null || (voice.status !== "idle" && voice.status !== "ended")) {
-      return "This pet is busy with voice.";
-    }
-    return null;
-  }, (blocked) => setCompanionPresentationBlocked(window, "activity", blocked));
-  info("pet.window", "default window create", { windowId: window.id, position: options.position, paused: options.paused, hasDisplay: Boolean(options.display), badge: options.badge });
-  installPetWindowInteraction(window, {
-    useWaylandNativeDrag: shouldUseWaylandNativePetDrag(),
-    readWindowPosition,
-    getThrowPhysics: getPetThrowPhysics,
-    onDragChanged: (dragging) => setCompanionPresentationBlocked(window, "drag", dragging),
-  }, options);
-  installMotionStatePublisher(window);
-  installPetContextMenu(window, { label: t("pet.menu.hidePet"), click: options.onHideRequested, companion: true }, shouldUseLayerShellBackend);
-
-  const savePosition = debounce(() => {
-    if (window.isDestroyed()) {
-      return;
-    }
-
-    options.onPositionChanged(readWindowPosition(window));
-  }, 150);
-
-  window.on("move", savePosition);
-  window.on("moved", savePosition);
-  window.on("close", (event) => {
-    event.preventDefault();
-    info("pet.window", "default window close", { windowId: window.id, position: readWindowPosition(window) });
-    options.onWindowCloseRequested();
-  });
-
-  void loadDefaultPetContent(window, options.paused, options.display, options.badge, dismissToken, options.pluginBubbles ?? null);
-}
-
 export function createAgentPetWindow(options: AgentPetWindowOptions, dismissToken?: string): BrowserWindow {
   return createExplicitPetWindow(options, false, dismissToken);
 }
@@ -618,7 +555,10 @@ function createExplicitPetWindow(options: AgentPetWindowOptions, persistent: boo
 }
 
 function installAgentPetWindow(window: BrowserWindow, options: AgentPetWindowOptions, persistent: boolean, dismissToken?: string): void {
-  if (persistent) bindPetCarrierSurface(window);
+  if (persistent) {
+    bindPetCarrierSurface(window);
+    companionBodyWindows.add(window);
+  }
   installPetBodyState(window);
   if (options.nativeActivities !== false) {
     registerPetActivityWindow(window, persistent ? () => {
@@ -905,10 +845,6 @@ function applyPetAlwaysOnTop(window: BrowserWindow): void {
   } catch (error) {
     logError("pet.window", "always-on-top could not be honored", { windowId: window.id, platform: process.platform, error: error instanceof Error ? error.message : String(error) });
   }
-}
-
-export async function loadDefaultPetContent(window: BrowserWindow, paused: boolean, display: PetTransientDisplay | null = null, badge: PetStatusBadgeReaction | null = null, dismissToken?: string, pluginBubbles: PetPluginBubbles | null = null): Promise<void> {
-  return loadPersistentPetContent(window, getAppStateSnapshot().preferences.defaultPetId, paused, display, badge, dismissToken, pluginBubbles);
 }
 
 export async function loadPersistentPetContent(window: BrowserWindow, petId: string, paused: boolean, display: PetTransientDisplay | null = null, badge: PetStatusBadgeReaction | null = null, dismissToken?: string, pluginBubbles: PetPluginBubbles | null = null): Promise<void> {
@@ -1435,16 +1371,4 @@ function queueWindowDocumentOperation(window: BrowserWindow, operation: () => Pr
   });
 
   return next;
-}
-
-function debounce(callback: () => void, delayMs: number): () => void {
-  let timeout: NodeJS.Timeout | undefined;
-
-  return () => {
-    if (timeout) {
-      clearTimeout(timeout);
-    }
-
-    timeout = setTimeout(callback, delayMs);
-  };
 }

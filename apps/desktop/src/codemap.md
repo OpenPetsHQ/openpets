@@ -73,8 +73,8 @@ Registration also issues a random per-host session credential:
 mutations, while `lan-http-controller.ts` rejects shared-token peers that claim
 another active host identity.
 pet-window.ts
-├── createDefaultPetWindow() / createAgentPetWindow()
-├── loadDefaultPetContent() / loadExplicitPetContent()
+├── createPersistentPetWindow() / createAgentPetWindow()
+├── loadPersistentPetContent() / loadExplicitPetContent()
 │   ├── HTML generation with CSS sprite animation
 │   ├── @open-pets/pet-format/animation (resolveReactionSpriteState)
 │   ├── reaction-messages.ts (pickReactionMessage for bubbles)

@@ -4,6 +4,7 @@ import { getMotionOutfitBindings } from "@open-pets/pet-format/motion";
 import { getAppStateSnapshot, getCompanionSnapshot } from "./app-state.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
 import { getEffectiveConfinementBounds } from "./confinement-manager.js";
+import { t } from "./i18n/index.js";
 import { info, warn } from "./logger.js";
 import { motionAcquirePlay, motionMovePlay, motionReleasePlay, type PlayOwner } from "./pet-motion-engine.js";
 import { createFetchBallWindow } from "./pet-fetch-ball-window.js";
@@ -94,6 +95,7 @@ export async function startPetFetch(petId: string): Promise<void> {
   };
   if (!motionAcquirePlay(game.companionId, accessor, owner, (reason) => endGame(game, reason))) {
     endGame(game, "movement unavailable");
+    tellFetchUnavailable(game.companionId);
     throw new Error("Companion movement is unavailable.");
   }
   try {
@@ -106,10 +108,16 @@ export async function startPetFetch(petId: string): Promise<void> {
     game.playback = playback;
     const windowSize = { width: originBounds.width, height: originBounds.height };
     const area = intersectFetchArea(workArea, capturedConfinement, windowSize, playback.ballSize);
-    const origin = { x: originBounds.x, y: originBounds.y };
-    const boundedOrigin = clampWindow(origin, area, windowSize);
-    if (Math.hypot(origin.x - boundedOrigin.x, origin.y - boundedOrigin.y) > 2) {
-      throw new Error("The companion is outside its current fetch movement bounds.");
+    const startPoint = { x: originBounds.x, y: originBounds.y };
+    // A pet resting near a screen edge first steps into the play area.
+    const origin = clampWindow(startPoint, area, windowSize);
+    if (Math.hypot(startPoint.x - origin.x, startPoint.y - origin.y) > 2) {
+      await motionMovePlay(game.companionId, owner, origin, { durationMs: 300, easing: "linear" });
+      if (game.ended) throw new Error("Fetch was cancelled.");
+      const [x, y] = game.window.getPosition();
+      if (Math.hypot(x - origin.x, y - origin.y) > 2) {
+        throw new Error("The companion could not step into the fetch play area.");
+      }
     }
     let session: ReturnType<typeof createFetchSession> | undefined;
     const ball = await createFetchBallWindow({
@@ -139,9 +147,24 @@ export async function startPetFetch(petId: string): Promise<void> {
     game.session = session;
     info("pet.window", "fetch started", { petId, companionId: game.companionId, revision: playback.revision });
   } catch (error) {
+    const cancelled = game.ended;
     endGame(game, "start failed");
-    warn("pet.window", "fetch start failed", { petId, error: String(error) });
+    warn("pet.window", "fetch start failed", { petId, cancelled, error: String(error) });
+    if (!cancelled) tellFetchUnavailable(game.companionId);
     throw error;
+  }
+}
+
+/** Explain a failed start on the pet itself; the user asked for this game. */
+function tellFetchUnavailable(companionId: string): void {
+  // Best effort: a failed message must never replace the start error itself.
+  try {
+    const carrier = getCompanionCarrier(companionId);
+    if (!carrier) return;
+    const result = carrier.applyExternalPetSay(t("pet.fetch.cantStart"));
+    if (!result.shown) info("pet.window", "fetch failure message not shown", { companionId, reason: result.reason });
+  } catch (error) {
+    warn("pet.window", "fetch failure message failed", { companionId, error: String(error) });
   }
 }
 
