@@ -246,7 +246,3 @@ export type PathFieldProps = {
 export type IntegrationIconProps = {
   readonly id: string;
 };
-
-export type IntegrationsViewProps = {
-  readonly api?: IntegrationsApi;
-};

@@ -310,10 +310,15 @@ The React/Tailwind UI under `src/renderer/`. The window frame
 (`renderer/src/shell/AppShell.tsx`, styles in `shell/control-center.css`) is a
 sidebar with **Companions** (the home page), **Get pets**, **Plugins** and
 **Assistant**, then a quieter group with **Agents** (coding-agent integrations),
-**Teams** and **Settings**. The v5 UI is being rebuilt page by page inside this
-frame: Companions and the pet page are rebuilt (English-only for now); the other
-pages still render their previous views inside the frame until they are rebuilt,
-and each old view is deleted when its replacement lands. It is a pure consumer of main-process
+**Teams** and **Settings**. Every page is built from the shared page kit
+(`renderer/src/shell/page-kit.tsx`): an illustrated `PageHeader` (title, one-line
+purpose, actions, and a pixel-art scene from `renderer/public/illustrations/`),
+`PageTabs`, `SettingsGroup`/`SettingRow` rows, and styled controls (`Switch`,
+`Segmented`, `Select`) that replace native form controls. The illustrations are
+decorative, share the openpets.dev pixel-art cast (corgi, robot cat, penguin),
+and ship as transparent WebP cut-outs with hard alpha edges so they sit cleanly
+on light and dark backgrounds. New strings are English-only keys under `cc.*` in
+`src/i18n/locales/en.ts`; other locales fall back to English per key. It is a pure consumer of main-process
 snapshots and actions exposed over the preload bridge - it holds no privileged
 capability of its own. The Control Center renderer is the only management
 frontend in scope for these docs; the companion renderer is documented above
@@ -365,7 +370,7 @@ create/update/delete a profile; select a profile independently for each role;
    unavailable/unsupported states. Unsupported
    or rejected sink routing is reported as OS-default fallback; System TTS stays
    on `speechSynthesis` and does not claim speaker routing. Control Center
-   Settings → General exposes a cohesive Voice Devices routing section allowing
+   Settings → Voice devices exposes a cohesive routing section allowing
    the user to inspect discovered inputs/outputs, select preferred devices with
    truthful disconnected fallbacks, and refresh hardware lists; microphone changes apply
    to the next turn without mutating in-progress audio. Responses contain only credential
@@ -642,7 +647,7 @@ contract in [IPC and remote control](/ipc).
 
 #### Speech bubble size and duration
 
-Two preferences in Control Center → Settings → Pet Behavior tune transient
+Two preferences in Control Center → Settings → Pets on desktop tune transient
 speech bubbles (`pet.say`, reaction messages) without touching the pinned plugin
 HUD. `bubbleScale` (Small 0.85, Normal 1, Large 1.2, Huge 1.4) scales the bubble
 from its arrow tip; `getEffectiveBubbleScale` in `pet-window-shape.ts` caps growth
@@ -683,7 +688,7 @@ Pairing creates a named client and a high-entropy token. The plaintext token is
 returned only by the local pairing/rotation API; persistence stores only its
 SHA-256 verifier plus client metadata and activity timestamps. The main-process
 IPC interface (`openpets:remote-*`) supports Control Center management: configuration,
-pairing, listing, rotation, and revocation. Control Center (Settings → Remote)
+pairing, listing, rotation, and revocation. Control Center (Agents → Connections)
 provides a dedicated UI with listener configuration, explicit IPv4 bind validation,
 a prominent unencrypted TCP transport warning with explicit acknowledgement before
 enabling, paired client listing with scope badges, pairing with `say` unchecked by default,
@@ -746,7 +751,7 @@ preference, the `idleCursorGazeEnabled` V2 idle-gaze toggle, and canonical
 version whose What's new entries were dismissed; written on first launch of a
 fresh install so new users never see the dialog, absent for upgrades from older
 versions). Idle cursor gaze defaults to enabled and
-is configurable in Control Center → Settings → General. Eligible V2 pets play
+is configurable in Control Center → Settings → Pets on desktop. Eligible V2 pets play
 the six-frame row 0 breathing loop, and cursor movement selects a static
 look-direction cell while the cursor is moving and for about 1.2 seconds
 afterward. Expiration, the dead zone, and disabling the setting resume that
@@ -768,7 +773,7 @@ pets.
 
 The **pet pool** is an ordered list of installed pets plus a master enable/disable
 toggle (`petPoolEnabled`, default `true`), both configurable in Control Center →
-Settings → General. When enabled, the lease manager uses the ordered list to
+Settings → Pets on desktop. When enabled, the lease manager uses the ordered list to
 assign a distinct pet to each concurrent agent session that does not explicitly
 request one via `--pet <id>`. Slot 1 is the primary/default pet; slot 2 onwards
 are assigned to additional sessions in order. When all pool slots are taken,
@@ -799,8 +804,8 @@ full behavioral description.
 #### Desktop companions
 
 Every installed pet has one persistent **companion** (`companion-state.ts`); there
-are no duplicate copies of a catalog pet. Control Center → **Pets** has three
-Companions page shows one card per companion, grouped into **On your desktop**
+are no duplicate copies of a catalog pet. The Control Center **Companions** page
+shows one card per companion, grouped into **On your desktop**
 and **Hidden**, each with an **On desktop** switch; **Add companion** offers Get
 pets, Pet Studio and Import pet file in one dialog. Opening a card shows the pet
 page: a header (name, Primary/Motion badges, On desktop), two equal panels -
@@ -808,8 +813,10 @@ page: a header (name, Primary/Motion badges, On desktop), two equal panels -
 what the pet wears) - and tabs for **Animations** (every animation, filterable by
 group; tricks can be played on the desktop), **Personality** (how this
 companion talks; moved here from Assistant), **Behavior** (name, primary,
-wander, remove) and **Outfit schedule**. **Get pets** holds the Motion catalog
-(not yet published) with Pet Studio, and the Classic sprite catalog. Codex pet
+wander, remove) and **Outfit schedule**. **Get pets** (`pets/GetPetsPage.tsx`)
+offers Pet Studio and pet-file import as two cards, then the pet gallery with
+search and All/Featured/Originals filters; a Motion row appears only once the
+catalog publishes Motion pets. Codex pet
 import is not offered. The primary pet is
 the default target for plugins and chat. Showing several companions keeps several
 pets on screen; there is no separate pin list or pin limit, and the old

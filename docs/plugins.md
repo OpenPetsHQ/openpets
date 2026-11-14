@@ -474,7 +474,9 @@ replacement generation's deliveries, pets, or motion.
 - `plugin-platform-settings.ts` - global gates for audio, voice, speech,
   microphone, quiet hours, and validated provider profiles/selections. The
   provider service resolves opaque credentials from `PluginSecretsStore` only
-  at operation start and exposes redacted role/realtime diagnostics.
+  at operation start and exposes redacted role/realtime diagnostics. Users change
+  the gates and quiet hours in Control Center → Plugins → Permissions
+  (`renderer/src/plugins/PluginPermissionsPanel.tsx`).
 - `provider-service.ts` - narrow host-owned text, transcription, speech, and
   private realtime operation boundary. It owns role snapshots and credential
   selection, adapter URLs/headers/payloads and response validation, provider

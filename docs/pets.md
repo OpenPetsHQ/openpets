@@ -153,7 +153,7 @@ installed manifest can be read.
 ### Motion speed
 
 `motionPlaybackSpeed` is one global preference (1×, 1.25×, 1.5×, 1.75×, 2×;
-default 1×) set from Settings → Pet behavior or the Speed buttons in the pet page
+default 1×) set from Settings → Pets on desktop or the Speed buttons in the pet page
 toolbar. It multiplies every Motion clip's authored `playbackRate`; Classic
 pets are unaffected. Only speeds at or above authored timing are offered because
 activity completion deadlines are derived from authored durations. The host
@@ -366,7 +366,7 @@ still drive coding-agent and LAN windows until those integrations migrate:
    shows speech bubbles, alert indicators, pinned HUDs, and status badges as
    requested. The sprite is sized by the pet scale preference; the pinned
    plugin HUD is sized by the separate HUD scale preference (`hudScale`, in
-   Settings → General next to pet scale). A busy status badge that resolves to
+   Settings → Pets on desktop next to pet scale). A busy status badge that resolves to
    a looping animation (`resolveEffectiveSpriteState`) keeps the pet animated
    after the bubble expires, while a finite one-shot falls back to idle.
 
@@ -665,7 +665,7 @@ a small dead zone. Reactions, movement, dragging, plugin sprite
 overrides, and paused pets suspend gaze; V1 pets retain their existing idle
 behavior. A paused V2 pet retains the static neutral pose. Horizontal flips
 compensate the selected atlas cell so the pet still
-looks toward the cursor. Control Center → Settings → General exposes the
+looks toward the cursor. Control Center → Settings → Pets on desktop exposes the
 persisted **Idle cursor gaze** setting, enabled by default; disabling it keeps
 all V2 pets on the animated idle loop and stops the shared ticker, without
 changing reactions, movement, or V1 behavior. When enabled, cursor movement

@@ -145,7 +145,7 @@ export function PetDetailPage({
 
   return (
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>
-      <div className="cc-page cc-pet-page" role="region" aria-label={`${name} details`}>
+      <div className="cc-page cc-pet-page" role="region" aria-label={t("cc.pet.regionLabel", { name })}>
         <button type="button" className="cc-back" onClick={onBack}>
           <ChevronLeft />
           {backLabel}
@@ -166,16 +166,16 @@ export function PetDetailPage({
           <div className="cc-pet-title">
             <h1>{name}</h1>
             <div className="cc-badges">
-              {isPrimary && <span className="cc-badge cc-badge-accent"><Crown />Primary</span>}
-              <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <AudioWaveform /> : <Grid2x2 />}{isMotion ? "Motion" : "Classic"}</span>
+              {isPrimary && <span className="cc-badge cc-badge-accent"><Crown />{t("pets.badge.primary")}</span>}
+              <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <AudioWaveform /> : <Grid2x2 />}{isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}</span>
               {companion && companion.displayName !== pet.displayName && <span className="cc-badge"><Shirt />{pet.displayName}</span>}
-              {pet.broken && <span className="cc-badge cc-badge-danger">Broken</span>}
+              {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
             </div>
           </div>
           <span className="cc-spacer" />
           {usable && companion && (
             <label className="cc-switch-label">
-              <span>On desktop</span>
+              <span>{t("cc.pet.onDesktop")}</span>
               <button
                 type="button"
                 className="cc-switch"
@@ -188,12 +188,14 @@ export function PetDetailPage({
           )}
           {!pet.installed && pet.sourceKind === "catalog" && (
             <Button variant="primary" disabled={busy || Boolean(pet.requiresOpenPetsVersion)} onClick={onInstall}>
-              {pet.requiresOpenPetsVersion ? `Needs OpenPets ${pet.requiresOpenPetsVersion}` : "Add as companion"}
+              {pet.requiresOpenPetsVersion
+                ? t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })
+                : t("cc.pet.addAsCompanion")}
             </Button>
           )}
         </header>
 
-        {pet.broken && <p className="cc-error" role="alert">{pet.brokenReason || "This pet's files are damaged. Remove it and add it again."}</p>}
+        {pet.broken && <p className="cc-error" role="alert">{pet.brokenReason || t("cc.pet.brokenFallback")}</p>}
 
         <section className="cc-showcase">
           <PreviewPanel
@@ -217,13 +219,13 @@ export function PetDetailPage({
               t={t}
             />
           ) : (
-            <AboutPanel pet={pet} />
+            <AboutPanel pet={pet} t={t} />
           )}
         </section>
 
         {usable && (
           <>
-            <nav className="cc-tabs" role="tablist" aria-label={`${name} sections`}>
+            <nav className="cc-tabs" role="tablist" aria-label={t("cc.pet.sectionsLabel", { name })}>
               {petTabs.map((item) => (
                 <button
                   key={item.id}
@@ -234,7 +236,7 @@ export function PetDetailPage({
                   onClick={() => setTab(item.id)}
                 >
                   {item.icon}
-                  {item.label}
+                  {t(item.labelKey)}
                 </button>
               ))}
             </nav>
@@ -277,11 +279,11 @@ export function PetDetailPage({
   );
 }
 
-const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly label: string; readonly icon: React.ReactNode }> = [
-  { id: "animations", label: "Animations", icon: <Clapperboard /> },
-  { id: "personality", label: "Personality", icon: <Smile /> },
-  { id: "behavior", label: "Behavior", icon: <SlidersHorizontal /> },
-  { id: "schedule", label: "Outfit schedule", icon: <CalendarDays /> },
+const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly labelKey: string; readonly icon: React.ReactNode }> = [
+  { id: "animations", labelKey: "cc.pet.tab.animations", icon: <Clapperboard /> },
+  { id: "personality", labelKey: "cc.pet.tab.personality", icon: <Smile /> },
+  { id: "behavior", labelKey: "cc.pet.tab.behavior", icon: <SlidersHorizontal /> },
+  { id: "schedule", labelKey: "cc.pet.tab.schedule", icon: <CalendarDays /> },
 ];
 
 interface MotionSpeedState {
@@ -309,10 +311,10 @@ function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed
     <div className="cc-panel">
       <div className="cc-panel-head">
         <span className="cc-panel-icon"><Play /></span>
-        <h2>Preview</h2>
+        <h2>{t("cc.pet.preview.title")}</h2>
         <span className="cc-spacer" />
         {speed && speed.options.length > 0 && (
-          <div className="cc-segmented cc-segmented-small" role="radiogroup" aria-label="Motion speed">
+          <div className="cc-segmented cc-segmented-small" role="radiogroup" aria-label={t("cc.pet.preview.speed")}>
             {speed.options.map((option) => (
               <button
                 key={option.value}
@@ -321,7 +323,7 @@ function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed
                 aria-checked={speed.speed === option.value}
                 className={speed.speed === option.value ? "active" : ""}
                 disabled={speed.saving}
-                title="Also changes how fast Motion pets move on your desktop"
+                title={t("cc.pet.preview.speedHint")}
                 onClick={() => {
                   if (option.value !== speed.speed) speed.setSpeed(option.value);
                 }}
@@ -345,7 +347,7 @@ function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed
             playing
           />
         ) : loading ? (
-          <span className="cc-muted">Loading…</span>
+          <span className="cc-muted">{t("cc.pet.preview.loading")}</span>
         ) : (
           <PetPreviewCard
             src={pet.spritesheet || pet.preview}
@@ -363,7 +365,7 @@ function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed
         {entry ? (
           <span className="cc-foot-note" title={petAnimationWhen(entry.subject, t)}>
             <Play />
-            <span>Playing <strong>{label}</strong></span>
+            <span>{t("cc.pet.preview.playing")} <strong>{label}</strong></span>
           </span>
         ) : (
           <span className="cc-muted">{pet.description}</span>
@@ -381,6 +383,7 @@ function TrickActions({ petId, activityId, api }: {
   readonly activityId: string;
   readonly api: PetActivitiesApi;
 }) {
+  const { t } = useI18n();
   const activities = usePetActivities(petId, api);
   const snapshot = activities.snapshot;
   const activity = snapshot?.activities.find((candidate) => candidate.id === activityId);
@@ -390,15 +393,15 @@ function TrickActions({ petId, activityId, api }: {
   const playing = snapshot.playingActivityId === activityId || activities.pendingId === activityId;
   let blockedReason: string | null = null;
   if (snapshot.windowId === null) {
-    blockedReason = "Put this pet on the desktop first";
+    blockedReason = t("cc.pet.trick.notOnDesktop");
   } else {
     blockedReason = snapshot.availabilityReason ?? activity.availabilityReason ?? null;
   }
 
   return (
     <div className="cc-inline">
-      <label className="cc-switch-label" title="Let the pet do this on its own now and then">
-        <span>Does it on its own</span>
+      <label className="cc-switch-label" title={t("cc.pet.trick.autoHint")}>
+        <span>{t("cc.pet.trick.auto")}</span>
         <button
           type="button"
           className="cc-switch"
@@ -413,10 +416,10 @@ function TrickActions({ petId, activityId, api }: {
         size="compact"
         icon={<Play />}
         disabled={busy || blockedReason !== null}
-        title={blockedReason ?? "Play it on the desktop now"}
+        title={blockedReason ?? t("cc.pet.trick.playHint")}
         onClick={() => activities.play(activityId)}
       >
-        {playing ? "Playing…" : "Play on desktop"}
+        {playing ? t("cc.pet.trick.playing") : t("cc.pet.trick.play")}
       </Button>
     </div>
   );
@@ -436,26 +439,28 @@ function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }:
   const outfitName = (id: string): string => (wardrobe ? outfitDisplayName(wardrobe, id, t) : t("pets.wardrobe.defaultOutfit"));
   const hasFailedWindow = wardrobe?.rendered.some((rendered) => rendered.status === "failed" && rendered.requestedOutfitId === wardrobe.requested) ?? false;
 
-  let summary = `${petName} has one outfit.`;
+  let summary = t("cc.pet.outfit.single", { name: petName });
   if (wardrobe && wardrobe.outfits.length > 0) {
     summary = wardrobe.choice === "auto"
-      ? `Following the schedule: ${outfitName(wardrobe.scheduled)} right now.`
-      : `Wearing ${outfitName(wardrobe.choice)} all day.`;
+      ? t("cc.pet.outfit.following", { outfit: outfitName(wardrobe.scheduled) })
+      : t("cc.pet.outfit.wearing", { outfit: outfitName(wardrobe.choice) });
   }
 
   return (
     <div className="cc-panel">
       <div className="cc-panel-head">
         <span className="cc-panel-icon"><Shirt /></span>
-        <h2>Outfit</h2>
+        <h2>{t("cc.pet.outfit.title")}</h2>
         <span className="cc-count">{outfitIds.length}</span>
         <span className="cc-spacer" />
         {wardrobe && wardrobe.outfits.length > 0 && (
-          <Button variant="secondary" size="compact" icon={<CalendarDays />} onClick={onOpenSchedule}>Schedule</Button>
+          <Button variant="secondary" size="compact" icon={<CalendarDays />} onClick={onOpenSchedule}>
+            {t("cc.pet.outfit.schedule")}
+          </Button>
         )}
       </div>
 
-      <div className="cc-outfit-grid" role="radiogroup" aria-label={`${petName}'s outfit`}>
+      <div className="cc-outfit-grid" role="radiogroup" aria-label={t("cc.pet.outfit.label", { name: petName })}>
         {outfitIds.map((id) => {
           const active = id === wearing;
           return (
@@ -494,12 +499,12 @@ function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }:
         <span className="cc-spacer" />
         {hasFailedWindow && (
           <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.retry()}>
-            Retry outfit
+            {t("cc.pet.outfit.retry")}
           </Button>
         )}
         {state.getCatalogOutfits && (
           <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.getCatalogOutfits?.()}>
-            Get new outfits
+            {t("cc.pet.outfit.getNew")}
           </Button>
         )}
       </div>
@@ -509,13 +514,13 @@ function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }:
 }
 
 /** Second panel for a pet that is not a companion yet: what it is. */
-function AboutPanel({ pet }: { readonly pet: PetDetailPet }) {
+function AboutPanel({ pet, t }: { readonly pet: PetDetailPet; readonly t: Translate }) {
   return (
     <div className="cc-panel">
       <div className="cc-panel-head">
-        <h2>About</h2>
+        <h2>{t("cc.pet.about.title")}</h2>
       </div>
-      <p className="cc-body">{pet.description || "No description yet."}</p>
+      <p className="cc-body">{pet.description || t("cc.pet.about.empty")}</p>
     </div>
   );
 }
@@ -536,14 +541,14 @@ function AnimationLibrary({ entries, loading, error, selectedId, spritesheet, sp
   const shown = group === "all" ? ordered : ordered.filter((entry) => entry.group === group);
 
   if (error) return <p className="cc-error" role="alert">{error}</p>;
-  if (loading) return <p className="cc-muted">Loading animations…</p>;
-  if (entries.length === 0) return <p className="cc-muted">This pet has no animations to show.</p>;
+  if (loading) return <p className="cc-muted">{t("cc.pet.animations.loading")}</p>;
+  if (entries.length === 0) return <p className="cc-muted">{t("cc.pet.animations.empty")}</p>;
 
   return (
     <div className="cc-stack">
-      <div className="cc-chip-row" role="tablist" aria-label="Animation groups">
+      <div className="cc-chip-row" role="tablist" aria-label={t("cc.pet.animations.groups")}>
         <button type="button" role="tab" aria-selected={group === "all"} className={`cc-chip ${group === "all" ? "active" : ""}`} onClick={() => setGroup("all")}>
-          All <span className="cc-chip-count">{entries.length}</span>
+          {t("pets.filter.all")} <span className="cc-chip-count">{entries.length}</span>
         </button>
         {groups.map((candidate) => (
           <button
@@ -625,6 +630,7 @@ function BehaviorTab({ companion, isPrimary, busy, canRemove, onRename, onRoamin
   readonly onMakePrimary: () => void;
   readonly onRemove: () => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState(companion.displayName);
 
   useEffect(() => {
@@ -637,12 +643,12 @@ function BehaviorTab({ companion, isPrimary, busy, canRemove, onRename, onRoamin
   return (
     <div className="cc-stack">
       <section className="cc-group">
-        <h3 className="cc-group-title">Identity</h3>
+        <h3 className="cc-group-title">{t("cc.pet.behavior.identity")}</h3>
         <div className="cc-list">
           <div className="cc-row">
             <span className="cc-row-text">
-              <strong>Name</strong>
-              <small>Also the name it uses in chat.</small>
+              <strong>{t("cc.pet.behavior.name")}</strong>
+              <small>{t("cc.pet.behavior.nameHint")}</small>
             </span>
             <div className="cc-inline">
               <input
@@ -658,37 +664,41 @@ function BehaviorTab({ companion, isPrimary, busy, canRemove, onRename, onRoamin
                   if (event.key === "Escape") setDraft(companion.displayName);
                 }}
               />
-              <Button variant="secondary" size="compact" disabled={!canSaveName} onClick={() => onRename(trimmed)}>Save</Button>
+              <Button variant="secondary" size="compact" disabled={!canSaveName} onClick={() => onRename(trimmed)}>
+                {t("common.save")}
+              </Button>
             </div>
           </div>
           <div className="cc-row">
             <span className="cc-row-text">
-              <strong>Primary pet</strong>
-              <small>The pet you chat with and the one plugins use by default.</small>
+              <strong>{t("cc.pet.behavior.primary")}</strong>
+              <small>{t("cc.pet.behavior.primaryHint")}</small>
             </span>
             {isPrimary ? (
-              <span className="cc-badge cc-badge-accent">Primary</span>
+              <span className="cc-badge cc-badge-accent">{t("pets.badge.primary")}</span>
             ) : (
-              <Button variant="secondary" size="compact" disabled={busy} onClick={onMakePrimary}>Make primary</Button>
+              <Button variant="secondary" size="compact" disabled={busy} onClick={onMakePrimary}>
+                {t("cc.pet.behavior.makePrimary")}
+              </Button>
             )}
           </div>
         </div>
       </section>
 
       <section className="cc-group">
-        <h3 className="cc-group-title">On the desktop</h3>
+        <h3 className="cc-group-title">{t("cc.pet.behavior.desktop")}</h3>
         <div className="cc-list">
           <div className="cc-row">
             <span className="cc-row-text">
-              <strong>Wander around</strong>
-              <small>Walks around the screen on its own.</small>
+              <strong>{t("cc.pet.behavior.wander")}</strong>
+              <small>{t("cc.pet.behavior.wanderHint")}</small>
             </span>
             <button
               type="button"
               className="cc-switch"
               role="switch"
               aria-checked={companion.roamingEnabled}
-              aria-label="Wander around"
+              aria-label={t("cc.pet.behavior.wander")}
               disabled={busy}
               onClick={() => onRoaming(!companion.roamingEnabled)}
             />
@@ -698,14 +708,16 @@ function BehaviorTab({ companion, isPrimary, busy, canRemove, onRename, onRoamin
 
       {canRemove && (
         <section className="cc-group">
-          <h3 className="cc-group-title">Remove</h3>
+          <h3 className="cc-group-title">{t("cc.pet.behavior.remove")}</h3>
           <div className="cc-list">
             <div className="cc-row">
               <span className="cc-row-text">
-                <strong>Remove {companion.displayName}</strong>
-                <small>Uninstalls this pet. You can add it again later.</small>
+                <strong>{t("cc.pet.behavior.removeName", { name: companion.displayName })}</strong>
+                <small>{t("cc.pet.behavior.removeHint")}</small>
               </span>
-              <Button variant="danger" size="compact" disabled={busy} onClick={onRemove}>Remove</Button>
+              <Button variant="danger" size="compact" disabled={busy} onClick={onRemove}>
+                {t("cc.pet.behavior.remove")}
+              </Button>
             </div>
           </div>
         </section>

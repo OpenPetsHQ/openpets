@@ -30,7 +30,7 @@ const INTEGRATION_LOGOS: Record<string, string> = {
 export function IntegrationIcon({ id }: IntegrationIconProps) {
   const src = INTEGRATION_LOGOS[id];
   if (src) {
-    return <img src={src} className="integration-logo" alt="" draggable="false" />;
+    return <img src={src} alt="" draggable="false" />;
   }
   return <PluginGlyph />;
 }

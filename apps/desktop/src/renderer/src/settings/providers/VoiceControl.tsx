@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useI18n } from "../../i18n.js";
+import { Select } from "../../shell/page-kit.js";
 import {
   getCuratedVoicesForAdapter,
   getVoiceFieldLabelKey,
@@ -9,6 +10,16 @@ import {
   isTtsAdapter,
 } from "./voice-options.js";
 import type { ProviderAdapter } from "./types.js";
+
+/** Installed voices keyed by name; a name is the saved value, so duplicates collapse to the first. */
+function uniqueSystemVoiceNames(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
+  const seen = new Set<string>();
+  return voices.filter((voice) => {
+    if (seen.has(voice.name)) return false;
+    seen.add(voice.name);
+    return true;
+  });
+}
 
 export type VoiceControlProps = {
   readonly adapter: ProviderAdapter;
@@ -89,27 +100,23 @@ export function VoiceControl({
     return (
       <div className="flex flex-col gap-2">
         <div>
-          <label
-            htmlFor="modal-provider-system-voice"
-            className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-          >
+          <span className="block text-xs font-bold text-navy dark:text-slate-100 mb-1">
             {t("settings.providers.field.voice")}
-          </label>
-          <select
-            id="modal-provider-system-voice"
-            className="settings-select w-full text-xs"
+          </span>
+          <Select
+            label={t("settings.providers.field.voice")}
             value={selectValue}
             disabled={disabled}
-            onChange={(e) => handleSystemSelectChange(e.target.value)}
-          >
-            <option value="">{t("settings.providers.field.voiceSystemDefault")}</option>
-            {systemVoices.map((sysVoice, idx) => (
-              <option key={`${sysVoice.name}-${sysVoice.lang}-${idx}`} value={sysVoice.name}>
-                {sysVoice.name} ({sysVoice.lang}){sysVoice.default ? " — default" : ""}
-              </option>
-            ))}
-            <option value="__custom__">{t("settings.providers.field.voiceCustomSystem")}</option>
-          </select>
+            options={[
+              { value: "", label: t("settings.providers.field.voiceSystemDefault") },
+              ...uniqueSystemVoiceNames(systemVoices).map((sysVoice) => ({
+                value: sysVoice.name,
+                label: `${sysVoice.name} (${sysVoice.lang})`,
+              })),
+              { value: "__custom__", label: t("settings.providers.field.voiceCustomSystem") },
+            ]}
+            onChange={handleSystemSelectChange}
+          />
         </div>
 
         {showCustomInput && (
@@ -158,31 +165,27 @@ export function VoiceControl({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {/* Preset Selector Dropdown */}
         <div>
-          <label
-            htmlFor="modal-provider-voice-preset"
-            className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-          >
+          <span className="block text-xs font-bold text-navy dark:text-slate-100 mb-1">
             {t("settings.providers.field.voicePresets")}
-          </label>
-          <select
-            id="modal-provider-voice-preset"
-            className="settings-select w-full text-xs"
+          </span>
+          <Select
+            label={t("settings.providers.field.voicePresets")}
             value={isCurated ? voice : "__custom__"}
             disabled={disabled}
-            onChange={(e) => handlePresetChange(e.target.value)}
-          >
-            <option value="__custom__">
-              {isCurated
-                ? t("settings.providers.field.voicePresetCustomOption")
-                : t("settings.providers.field.voicePresetCustomActive")}
-            </option>
-            {curatedVoices.map((curatedVoice) => (
-              <option key={curatedVoice.id} value={curatedVoice.id}>
-                {curatedVoice.label}
-                {curatedVoice.description ? ` (${curatedVoice.description})` : ""}
-              </option>
-            ))}
-          </select>
+            options={[
+              {
+                value: "__custom__",
+                label: isCurated
+                  ? t("settings.providers.field.voicePresetCustomOption")
+                  : t("settings.providers.field.voicePresetCustomActive"),
+              },
+              ...curatedVoices.map((curatedVoice) => ({
+                value: curatedVoice.id,
+                label: curatedVoice.description ? `${curatedVoice.label} (${curatedVoice.description})` : curatedVoice.label,
+              })),
+            ]}
+            onChange={handlePresetChange}
+          />
         </div>
 
         {/* Explicit Editable Voice Identifier Field */}

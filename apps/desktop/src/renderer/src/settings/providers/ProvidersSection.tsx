@@ -172,19 +172,7 @@ export function ProvidersSection({
   }
 
   return (
-    <div className="settings-section flex flex-col gap-5">
-      {/* Section Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="eyebrow">{t("settings.providers.eyebrow")}</p>
-          <h2 className="settings-section-title">{t("settings.providers.title")}</h2>
-        </div>
-      </div>
-      <p className="text-sm text-slatecopy -mt-3 mb-1">
-        {t("settings.providers.intro")}
-      </p>
-
-      {/* Role-First Overview */}
+    <div className="cc-stack">
       <ProviderRoleOverview
         snapshot={snapshot}
         busy={busy}
@@ -193,19 +181,16 @@ export function ProvidersSection({
         onOpenEdit={handleOpenEdit}
       />
 
-      {/* Configured Profiles Library */}
       <ProviderLibrary
         snapshot={snapshot}
         busy={busy}
         onOpenCreate={handleOpenCreate}
         onOpenEdit={handleOpenEdit}
         onDeleteProfile={handleDeleteProfile}
-        onSelectRole={handleSelectRole}
         onSaveCredential={handleSaveCredential}
         onDeleteCredential={handleDeleteCredential}
       />
 
-      {/* Guided Setup Modal */}
       <ProviderModal
         isOpen={modalOpen}
         editingProfile={editingProfile}

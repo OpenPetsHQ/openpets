@@ -4,7 +4,9 @@ import type { CompanionRecord } from "../../../companion-state.js";
 import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
+import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
+import { IllustratedEmpty, PageHeader } from "../shell/page-kit.js";
 import { AudioWaveform, Crown, EyeOff, FileArchive, Grid2x2, Monitor, Paintbrush, Plus, ShoppingBag, X } from "lucide-react";
 
 /** One installed pet and its companion identity, as the Companions page shows it. */
@@ -37,6 +39,7 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, onOpen, onToggl
   readonly onOpenStudio: () => void;
   readonly onImportFile: () => void;
 }) {
+  const { t } = useI18n();
   const [adding, setAdding] = useState(false);
   const isPrimary = (pet: CompanionCardPet): boolean => pet.companion !== null && pet.companion.id === primaryCompanionId;
   const rank = (pet: CompanionCardPet): number => {
@@ -61,37 +64,48 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, onOpen, onToggl
 
   return (
     <div className="cc-page">
-      <header className="cc-page-head">
-        <div>
-          <h1>Companions</h1>
-          <p className="cc-muted">{pets.length === 1 ? "1 pet" : `${pets.length} pets`}, {onDesktop.length} on your desktop</p>
-        </div>
-        <span className="cc-spacer" />
-        <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>Add companion</Button>
-      </header>
+      <PageHeader
+        title={t("cc.companions.title")}
+        description={pets.length === 0
+          ? t("cc.companions.descriptionEmpty")
+          : t("cc.companions.description", { pets: pets.length, desktop: onDesktop.length })}
+        art="companions"
+        actions={(
+          <Button variant="primary" size="compact" icon={<Plus />} onClick={() => setAdding(true)}>
+            {t("cc.companions.add")}
+          </Button>
+        )}
+      />
 
       {pets.length === 0 ? (
-        <div className="cc-empty cc-empty-large">
-          <strong>No companions yet</strong>
-          <span>Add a pet and it appears on your desktop.</span>
-          <Button variant="primary" onClick={() => setAdding(true)}>Add companion</Button>
-        </div>
+        <IllustratedEmpty
+          art="empty-companions"
+          title={t("cc.companions.emptyTitle")}
+          body={t("cc.companions.emptyBody")}
+          actions={(
+            <Button variant="primary" size="compact" icon={<Plus />} onClick={() => setAdding(true)}>
+              {t("cc.companions.add")}
+            </Button>
+          )}
+        />
       ) : (
         <>
           <section className="cc-group">
-            <h2 className="cc-group-title">On your desktop</h2>
+            <h2 className="cc-group-title">{t("cc.companions.onDesktop")}</h2>
             <div className="cc-card-grid">
               {onDesktop.map(renderCard)}
               <button type="button" className="cc-card cc-card-add" onClick={() => setAdding(true)}>
                 <span className="cc-card-add-icon" aria-hidden="true"><Plus /></span>
-                <strong>Add companion</strong>
-                <span className="cc-muted">Get, make or import a pet</span>
+                <strong>{t("cc.companions.add")}</strong>
+                <span className="cc-muted">{t("cc.companions.addHint")}</span>
               </button>
             </div>
           </section>
           {hidden.length > 0 && (
             <section className="cc-group">
-              <h2 className="cc-group-title">Hidden <span className="cc-count">{hidden.length}</span></h2>
+              <h2 className="cc-group-title">
+                {t("cc.companions.hidden")} <span className="cc-count">{hidden.length}</span>
+              </h2>
               <div className="cc-card-grid">{hidden.map(renderCard)}</div>
             </section>
           )}
@@ -125,6 +139,7 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible }: {
   readonly onOpen: () => void;
   readonly onToggleVisible: () => void;
 }) {
+  const { t } = useI18n();
   const companion = pet.companion;
   const name = companion?.displayName ?? pet.artworkName;
   const visible = companion?.visible ?? false;
@@ -132,7 +147,7 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible }: {
 
   return (
     <article className={`cc-card ${primary ? "primary" : ""} ${visible ? "" : "is-hidden"}`}>
-      <button type="button" className="cc-card-open" aria-label={`Open ${name}`} onClick={onOpen}>
+      <button type="button" className="cc-card-open" aria-label={t("cc.companions.open", { name })} onClick={onOpen}>
         <span className="cc-card-art">
           <PetPreviewCard
             src={pet.spritesheet || pet.preview}
@@ -146,19 +161,19 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible }: {
         </span>
         <span className="cc-card-name">{name}</span>
         <span className="cc-badges">
-          {primary && <span className="cc-badge cc-badge-accent"><Crown />Primary</span>}
+          {primary && <span className="cc-badge cc-badge-accent"><Crown />{t("pets.badge.primary")}</span>}
           <span className={`cc-badge ${pet.format === "motion" ? "cc-badge-motion" : ""}`}>
             {pet.format === "motion" ? <AudioWaveform /> : <Grid2x2 />}
-            {pet.format === "motion" ? "Motion" : "Classic"}
+            {pet.format === "motion" ? t("pets.badge.motion") : t("pets.badge.classic")}
           </span>
-          {pet.broken && <span className="cc-badge cc-badge-danger">Broken</span>}
+          {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
         </span>
       </button>
       {usable && (
         <div className="cc-card-foot">
           <span className="cc-foot-note">
             {visible ? <Monitor /> : <EyeOff />}
-            <span>{visible ? "On desktop" : "Hidden"}</span>
+            <span>{visible ? t("cc.pet.onDesktop") : t("cc.companions.hidden")}</span>
           </span>
           <span className="cc-spacer" />
           <button
@@ -166,7 +181,7 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible }: {
             className="cc-switch"
             role="switch"
             aria-checked={visible}
-            aria-label={visible ? `Hide ${name} from the desktop` : `Show ${name} on the desktop`}
+            aria-label={visible ? t("cc.companions.hide", { name }) : t("cc.companions.show", { name })}
             disabled={busy}
             onClick={onToggleVisible}
           />
@@ -184,24 +199,25 @@ function AddCompanionDialog({ isOpen, onClose, onGetPets, onOpenStudio, onImport
   readonly onOpenStudio: () => void;
   readonly onImportFile: () => void;
 }) {
+  const { t } = useI18n();
   const choices = [
-    { title: "Get pets", body: "Browse Motion and Classic pets.", action: "Browse", onClick: onGetPets, icon: <ShoppingBag /> },
-    { title: "Pet Studio", body: "Make your own pet from a photo or an idea.", action: "Open Studio", onClick: onOpenStudio, icon: <Paintbrush /> },
-    { title: "Import pet file", body: "A .zip someone shared with you.", action: "Choose file", onClick: onImportFile, icon: <FileArchive /> },
+    { id: "get", title: t("cc.getPets.title"), body: t("cc.addCompanion.get.body"), action: t("cc.addCompanion.get.action"), onClick: onGetPets, icon: <ShoppingBag /> },
+    { id: "studio", title: t("pets.studio.eyebrow"), body: t("cc.addCompanion.studio.body"), action: t("cc.addCompanion.studio.action"), onClick: onOpenStudio, icon: <Paintbrush /> },
+    { id: "import", title: t("cc.getPets.import.action"), body: t("cc.getPets.import.body"), action: t("cc.addCompanion.import.action"), onClick: onImportFile, icon: <FileArchive /> },
   ];
 
   return (
-    <AccessibleDialog isOpen={isOpen} onClose={onClose} titleId="add-companion-title" className="cc-dialog w-full max-w-lg">
+    <AccessibleDialog isOpen={isOpen} onClose={onClose} titleId="add-companion-title" className="cc-dialog">
       <div className="cc-dialog-head">
-        <h2 id="add-companion-title">Add a companion</h2>
+        <h2 id="add-companion-title">{t("cc.addCompanion.title")}</h2>
         <span className="cc-spacer" />
-        <button type="button" className="cc-icon-button" aria-label="Close" onClick={onClose}>
+        <button type="button" className="cc-icon-button" aria-label={t("common.close")} onClick={onClose}>
           <X />
         </button>
       </div>
       <div className="cc-list">
         {choices.map((choice) => (
-          <div key={choice.title} className="cc-row">
+          <div key={choice.id} className="cc-row">
             <span className="cc-row-icon" aria-hidden="true">{choice.icon}</span>
             <span className="cc-row-text">
               <strong>{choice.title}</strong>

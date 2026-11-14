@@ -1,6 +1,5 @@
 /*
- * Control Center v5 shell and the pages rebuilt on it (Companions, pet page).
- * Pages not rebuilt yet render inside .cc-legacy-page with their old styles.
+ * Control Center v5 shell, the shared page kit and the pages built on it.
  * Every color is a token so the dark theme only redefines tokens.
  */
 
@@ -223,13 +222,6 @@ body.theme-dark .cc-shell {
   margin: 16px 28px 0;
 }
 
-.cc-legacy-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-  padding: 24px 28px;
-}
-
 .cc-page {
   display: flex;
   flex-direction: column;
@@ -251,6 +243,300 @@ body.theme-dark .cc-shell {
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--cc-ink);
+}
+
+/* Illustrated page header (shell/page-kit.tsx PageHeader) */
+
+.cc-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px;
+  min-height: 132px;
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-hero:not(.has-art) {
+  min-height: 0;
+  padding-bottom: 14px;
+}
+
+.cc-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: center;
+  padding-bottom: 14px;
+}
+
+.cc-hero h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--cc-ink);
+}
+
+.cc-hero-description {
+  max-width: 520px;
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+}
+
+.cc-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* The art stands on the header's bottom rule, like the pets stand on a shelf. */
+.cc-hero-art {
+  display: block;
+  height: 132px;
+  width: auto;
+  margin-bottom: -1px;
+  image-rendering: auto;
+  user-select: none;
+  pointer-events: none;
+}
+
+.cc-tab-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cc-ink) 8%, transparent);
+  color: var(--cc-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-tab.active .cc-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.cc-group-description {
+  margin-top: -4px;
+}
+
+.cc-row-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 60%;
+}
+
+.cc-row-block .cc-row-control {
+  justify-content: flex-start;
+  max-width: none;
+}
+
+.cc-row-note {
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.cc-row-note.is-warning {
+  color: #b45309;
+}
+
+.cc-row-note.is-error {
+  color: var(--cc-danger);
+}
+
+body.theme-dark .cc-row-note.is-warning {
+  color: #fbbf24;
+}
+
+/* Select (styled listbox, replaces native <select>) */
+
+.cc-select {
+  position: relative;
+  display: inline-flex;
+}
+
+.cc-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 160px;
+  max-width: 280px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 8px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-select-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-select-trigger svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--cc-muted);
+}
+
+.cc-select-trigger:hover:not(:disabled) {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-select-trigger:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-select-trigger:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cc-select-placeholder {
+  color: var(--cc-muted);
+}
+
+.cc-select-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 100%;
+  max-height: 260px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 10px;
+  background: var(--cc-surface);
+  box-shadow: 0 10px 28px rgba(18, 26, 46, 0.16);
+}
+
+.cc-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--cc-ink);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cc-select-option.is-active {
+  background: var(--cc-surface-2);
+}
+
+.cc-select-option[aria-selected="true"] {
+  color: var(--cc-accent-ink);
+}
+
+.cc-select-option svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Page notices */
+
+.cc-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--cc-radius-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cc-notice span {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-notice.is-success {
+  background: color-mix(in srgb, var(--cc-ok) 12%, transparent);
+  color: var(--cc-ok);
+}
+
+.cc-notice.is-error {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.cc-notice.is-warning {
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  color: #b45309;
+}
+
+body.theme-dark .cc-notice.is-warning {
+  color: #fbbf24;
+}
+
+.cc-notice svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.cc-notice-dismiss {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* Illustrated empty state */
+
+.cc-illustrated-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 24px 32px;
+  border: 1px dashed var(--cc-line-strong);
+  border-radius: var(--cc-radius);
+  color: var(--cc-muted);
+  text-align: center;
+}
+
+.cc-illustrated-empty img {
+  height: 120px;
+  width: auto;
+  margin-bottom: 6px;
+  user-select: none;
+}
+
+.cc-illustrated-empty strong {
+  color: var(--cc-ink);
+  font-size: 14px;
+}
+
+.cc-illustrated-empty p {
+  max-width: 420px;
+  margin: 0;
+  font-size: 12.5px;
 }
 
 .cc-spacer {
@@ -384,6 +670,50 @@ body.theme-dark .cc-shell {
   background: var(--cc-danger-soft);
   border-color: transparent;
   color: var(--cc-danger);
+}
+
+/* Status chips: one tinted fill per tone (agents, teams, connections). */
+.cc-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cc-status-green {
+  background: color-mix(in srgb, var(--cc-ok) 13%, transparent);
+  color: var(--cc-ok);
+}
+
+.cc-status-blue {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-status-orange,
+.cc-status-yellow {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #b45309;
+}
+
+.cc-status-red {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.cc-status-slate {
+  background: color-mix(in srgb, var(--cc-ink) 7%, transparent);
+  color: var(--cc-muted);
+}
+
+body.theme-dark .cc-status-orange,
+body.theme-dark .cc-status-yellow {
+  color: #fbbf24;
 }
 
 .cc-chip-row {
@@ -832,6 +1162,205 @@ body.theme-dark .cc-shell {
   color: var(--cc-accent-ink);
 }
 
+/* Get pets page */
+
+.cc-way-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cc-way-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 16px 18px;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: var(--cc-radius);
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+  backdrop-filter: var(--cc-glass-blur);
+}
+
+.cc-way-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-way-copy strong {
+  margin-top: 2px;
+  color: var(--cc-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.cc-way-copy p {
+  margin: 0 0 6px;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+.cc-way-art {
+  width: 150px;
+  max-height: 100px;
+  object-fit: contain;
+  user-select: none;
+}
+
+.cc-title-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--cc-accent-ink);
+}
+
+.cc-title-icon.motion {
+  color: var(--cc-motion);
+}
+
+.cc-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-link-button:hover {
+  text-decoration: underline;
+}
+
+.cc-link-button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.cc-link-button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cc-gallery-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+
+.cc-search svg {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--cc-muted);
+  pointer-events: none;
+}
+
+.cc-search input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 8px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.cc-search input::-webkit-search-decoration,
+.cc-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.cc-search input:focus {
+  outline: none;
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+}
+
+.cc-chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cc-gallery-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+}
+
+.cc-gallery-card .cc-card-name {
+  font-size: 14px;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-gallery-card .cc-card-open {
+  gap: 6px;
+}
+
+.cc-gallery-card .cc-card-foot {
+  min-height: 46px;
+  padding: 8px 10px 8px 14px;
+}
+
+.cc-gallery-card .cc-card-foot .btn {
+  flex: none;
+}
+
+.cc-gallery-card .cc-card-foot .cc-foot-note {
+  padding: 0;
+  background: transparent;
+  color: var(--cc-ok);
+  font-weight: 600;
+}
+
+.cc-gallery-skeleton {
+  min-height: 236px;
+  background: var(--cc-surface-2);
+  animation: cc-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes cc-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+
+
+
+.cc-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 4px;
+}
+
 /* Pet page */
 
 .cc-back {
@@ -1213,12 +1742,73 @@ body.theme-dark .cc-shell {
 
 /* Add companion dialog */
 
-.cc-dialog {
-  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.06), 0 12px 32px rgba(18, 26, 46, 0.1) !important;
-  border-radius: 18px !important;
-  border-color: var(--cc-line) !important;
-  background: var(--cc-surface) !important;
+/* Modal dialogs (components/ui/AccessibleDialog.tsx) */
+
+.cc-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: cc-modal-fade 140ms ease-out;
+}
+
+.cc-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(18, 26, 46, 0.32);
+  cursor: default;
+}
+
+body.theme-dark .cc-modal-backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.cc-modal {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(480px, calc(100vw - 3rem));
+  max-height: calc(100vh - 4rem);
+  padding: 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--cc-line);
+  border-radius: 18px;
+  background: var(--cc-surface);
   color: var(--cc-ink);
+  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.06), 0 16px 40px rgba(18, 26, 46, 0.18);
+  animation: cc-modal-in 160ms ease-out;
+}
+
+.cc-modal:focus {
+  outline: none;
+}
+
+.cc-modal h2 {
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+@keyframes cc-modal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cc-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
 
 .cc-dialog-head {
@@ -1226,12 +1816,6 @@ body.theme-dark .cc-shell {
   align-items: center;
 }
 
-.cc-dialog-head h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--cc-ink);
-}
 
 /*
  * Animation previews fill their box and scale the clip to fit. The shared
@@ -1378,6 +1962,24 @@ body.theme-dark .cc-shell {
   .cc-showcase {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .cc-hero {
+    min-height: 104px;
+  }
+
+  .cc-hero-art {
+    height: 96px;
+  }
+
+  .cc-way-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .cc-hero-art {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1386,7 +1988,10 @@ body.theme-dark .cc-shell {
   .cc-card,
   .cc-chip,
   .cc-anim-tile,
-  .cc-outfit {
+  .cc-outfit,
+  .cc-modal,
+  .cc-modal-overlay {
     transition: none;
+    animation: none;
   }
 }

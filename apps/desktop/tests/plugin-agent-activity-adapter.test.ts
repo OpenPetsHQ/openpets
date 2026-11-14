@@ -23,6 +23,7 @@ register(`data:text/javascript,${encodeURIComponent(`
 `)}`, import.meta.url);
 
 const state = await import("../src/app-state.js");
+const { builtInPet } = await import("../src/built-in-pet.js");
 const { subscribePluginEvent } = await import("../src/plugin-events-source.js");
 const walkabout = await import(pathToFileURL(resolve("../../plugins/community/openpets.walkabout/index.js")).href);
 const directory = realpathSync(mkdtempSync(join(tmpdir(), "openpets-activity-adapter-")));
@@ -31,15 +32,15 @@ globals.__activityUserData = directory;
 try {
   writeFileSync(join(directory, "openpets-state.json"), JSON.stringify({
     version: 1,
-    preferences: { defaultPetId: "builtin" },
+    preferences: { defaultPetId: builtInPet.id },
     pets: { installed: [
-      { id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true },
+      { id: builtInPet.id, displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true },
       { id: "fox", displayName: "Fox", builtIn: false, protected: false, installed: true },
     ] },
   }));
   state.initializeAppState();
   const snapshot = state.getCompanionSnapshot();
-  const cat = snapshot.companions.find((pet) => pet.petId === "builtin")!;
+  const cat = snapshot.companions.find((pet) => pet.petId === builtInPet.id)!;
   const fox = snapshot.companions.find((pet) => pet.petId === "fox")!;
   assert.notEqual(cat.id, cat.petId);
   assert.notEqual(fox.id, fox.petId);

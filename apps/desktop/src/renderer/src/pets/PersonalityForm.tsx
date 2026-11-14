@@ -3,14 +3,16 @@ import React, { useEffect, useState } from "react";
 import type { CompanionRecord, CompanionSnapshot } from "../../../companion-state.js";
 import { logPetsEvent } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
+import { useI18n } from "../i18n.js";
+import { Segmented } from "../shell/page-kit.js";
 
 type Personality = CompanionRecord["personality"];
 type ResponseLength = Personality["responseLength"];
 
-const responseLengths: ReadonlyArray<{ readonly value: ResponseLength; readonly label: string }> = [
-  { value: "concise", label: "Short" },
-  { value: "balanced", label: "Balanced" },
-  { value: "detailed", label: "Detailed" },
+const responseLengths: ReadonlyArray<{ readonly value: ResponseLength; readonly labelKey: string }> = [
+  { value: "concise", labelKey: "cc.personality.length.short" },
+  { value: "balanced", labelKey: "cc.personality.length.balanced" },
+  { value: "detailed", labelKey: "cc.personality.length.detailed" },
 ];
 
 const utf8Encoder = new TextEncoder();
@@ -36,6 +38,7 @@ export function PersonalityForm({ companion, updatePersonality }: {
   readonly companion: CompanionRecord;
   readonly updatePersonality: (companionId: string, personality: Omit<Personality, "petName">) => Promise<CompanionSnapshot>;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<Personality>(companion.personality);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -80,12 +83,12 @@ export function PersonalityForm({ companion, updatePersonality }: {
   return (
     <div className="cc-stack">
       <section className="cc-group">
-        <h3 className="cc-group-title">How {companion.displayName} talks to you</h3>
+        <h3 className="cc-group-title">{t("cc.personality.title", { name: companion.displayName })}</h3>
         <div className="cc-list">
           <label className="cc-row">
             <span className="cc-row-text">
-              <strong>Tone</strong>
-              <small>A short description of the voice you want to hear.</small>
+              <strong>{t("cc.personality.tone")}</strong>
+              <small>{t("cc.personality.toneHint")}</small>
             </span>
             <input
               className="cc-input cc-row-input"
@@ -97,8 +100,8 @@ export function PersonalityForm({ companion, updatePersonality }: {
           </label>
           <label className="cc-row">
             <span className="cc-row-text">
-              <strong>Call me</strong>
-              <small>The name or form of address {companion.displayName} uses for you.</small>
+              <strong>{t("cc.personality.callMe")}</strong>
+              <small>{t("cc.personality.callMeHint", { name: companion.displayName })}</small>
             </span>
             <input
               className="cc-input cc-row-input"
@@ -110,29 +113,21 @@ export function PersonalityForm({ companion, updatePersonality }: {
           </label>
           <div className="cc-row">
             <span className="cc-row-text">
-              <strong>Reply length</strong>
-              <small>The usual amount of detail in replies.</small>
+              <strong>{t("cc.personality.length")}</strong>
+              <small>{t("cc.personality.lengthHint")}</small>
             </span>
-            <div className="cc-segmented" role="radiogroup" aria-label="Reply length">
-              {responseLengths.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.responseLength === option.value}
-                  className={draft.responseLength === option.value ? "active" : ""}
-                  disabled={saving}
-                  onClick={() => update({ responseLength: option.value })}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label={t("cc.personality.length")}
+              value={draft.responseLength}
+              disabled={saving}
+              options={responseLengths.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
+              onChange={(responseLength) => update({ responseLength })}
+            />
           </div>
           <label className="cc-row cc-row-block">
             <span className="cc-row-text">
-              <strong>Style guidance</strong>
-              <small>Optional. Write preferences, not commands or access requests.</small>
+              <strong>{t("cc.personality.style")}</strong>
+              <small>{t("cc.personality.styleHint")}</small>
             </span>
             <textarea
               className="cc-input cc-textarea"
@@ -144,17 +139,19 @@ export function PersonalityForm({ companion, updatePersonality }: {
           </label>
         </div>
         <p className="cc-muted">
-          These shape wording only. What {companion.displayName} is allowed to do never changes here.
+          {t("cc.personality.footnote", { name: companion.displayName })}
         </p>
       </section>
 
       <div className="cc-actions">
         {error && <p className="cc-error" role="alert">{error}</p>}
-        {saved && !dirty && <span className="cc-muted">Saved</span>}
+        {saved && !dirty && <span className="cc-muted">{t("cc.personality.saved")}</span>}
         <span className="cc-spacer" />
-        <Button variant="secondary" disabled={!dirty || saving} onClick={() => setDraft(companion.personality)}>Discard</Button>
+        <Button variant="secondary" disabled={!dirty || saving} onClick={() => setDraft(companion.personality)}>
+          {t("cc.personality.discard")}
+        </Button>
         <Button variant="primary" disabled={!dirty || saving} onClick={() => void save()}>
-          {saving ? "Saving…" : "Save personality"}
+          {saving ? t("cc.personality.saving") : t("cc.personality.save")}
         </Button>
       </div>
     </div>
