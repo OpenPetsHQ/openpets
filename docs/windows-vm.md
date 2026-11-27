@@ -4,6 +4,8 @@ description: Control and validate the existing Windows ARM64 Fusion test VM with
 
 # Windows test VM
 
+> Update 2026-11-15: SSH now works (`ssh winvm`). Current access, start/stop and toolchain notes live in `/Volumes/external/nightcity/info/windows-vm.md`.
+
 ## Machine and current access
 
 This is an existing VMware Fusion VM, **not a Vagrant-managed Windows box**.
