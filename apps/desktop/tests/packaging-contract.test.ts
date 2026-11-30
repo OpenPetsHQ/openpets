@@ -25,6 +25,7 @@ mkdirSync(join(fixtureResources, "plugins", "official"), { recursive: true });
 mkdirSync(join(fixtureAppContents, "node_modules"), { recursive: true });
 mkdirSync(join(fixtureAppContents, "node_modules", "@img", "sharp-linux-x64", "lib"), { recursive: true });
 writeFileSync(join(fixtureAppContents, "node_modules", "@img", "sharp-linux-x64", "lib", "sharp-linux-x64.node"), "native fixture\n");
+writeSharpFixture("sharp-libvips-linux-x64", "libvips-cpp.so.8.17.3");
 
 for (const id of bundledOfficialPluginIds) {
   cpSync(join(sourcePluginsDir, id), join(fixtureResources, "plugins", "official", id), { recursive: true });
@@ -44,6 +45,31 @@ for (const packageName of runtimePackageNames) {
 assertBundledOfficialPlugins(fixtureResources, sourcePluginsDir);
 assertUnpackedIntegrationRuntimes(fixtureAppContents, runtimePackageNames, join(repoRoot, "packages"));
 assertTargetSharpNative(fixtureAppContents, { platform: "linux", arch: "x64" });
+
+writeSharpFixture("sharp-darwin-arm64", "sharp-darwin-arm64.node");
+assert.throws(
+  () => assertTargetSharpNative(fixtureAppContents, { platform: "darwin", arch: "arm64" }),
+  /sharp-libvips-darwin-arm64/,
+  "another platform's libvips must not satisfy the macOS package",
+);
+writeSharpFixture("sharp-libvips-darwin-arm64", "index.js");
+assert.throws(
+  () => assertTargetSharpNative(fixtureAppContents, { platform: "darwin", arch: "arm64" }),
+  /sharp-libvips-darwin-arm64/,
+  "a libvips package without its shared library must fail",
+);
+writeSharpFixture("sharp-libvips-darwin-arm64", "libvips-cpp.8.17.3.dylib");
+assertTargetSharpNative(fixtureAppContents, { platform: "darwin", arch: "arm64" });
+
+writeSharpFixture("sharp-linux-arm64", "sharp-linux-arm64.node");
+assert.throws(
+  () => assertTargetSharpNative(fixtureAppContents, { platform: "linux", arch: "arm64" }),
+  /sharp-libvips-linux-arm64/,
+  "another CPU's libvips must not satisfy the Linux package",
+);
+
+writeSharpFixture("sharp-win32-x64", "sharp-win32-x64.node");
+assertTargetSharpNative(fixtureAppContents, { platform: "win32", arch: "x64" });
 
 const missingPluginFixture = join(desktopDir, ".test-packaging-missing-plugin");
 rmSync(missingPluginFixture, { recursive: true, force: true });
@@ -102,6 +128,12 @@ rmSync(fixtureRoot, { recursive: true, force: true });
 rmSync(missingPluginFixture, { recursive: true, force: true });
 rmSync(missingRuntimeFixture, { recursive: true, force: true });
 console.error("Packaging artifact fixture validation passed.");
+
+function writeSharpFixture(packageName: string, fileName: string): void {
+  const libDir = join(fixtureAppContents, "node_modules", "@img", packageName, "lib");
+  mkdirSync(libDir, { recursive: true });
+  writeFileSync(join(libDir, fileName), "native fixture\n");
+}
 
 function validateExtractedArtifact(artifact: string): void {
   const extractionRoot = join(stagedFixtureRoot, `extract-${basename(artifact)}-${Date.now()}`);

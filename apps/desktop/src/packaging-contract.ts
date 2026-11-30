@@ -26,6 +26,18 @@ export function assertTargetSharpNative(appContents: string, target: PackagingTa
   const packageName = getTargetSharpPackageName(target);
   const nativePath = join(appContents, "node_modules", "@img", packageName, "lib", `${packageName}.node`);
   assertNonEmptyFile(nativePath, `packaged target Sharp native runtime is missing: ${target.platform}/${target.arch} (${packageName})`);
+  // Windows ships its libvips DLLs inside the sharp package itself.
+  if (target.platform !== "win32") assertTargetLibvips(appContents, target);
+}
+
+function assertTargetLibvips(appContents: string, target: PackagingTarget): void {
+  const packageName = `sharp-libvips-${target.platform}-${target.arch}`;
+  const message = `packaged target Sharp libvips library is missing: ${packageName}`;
+  const libDir = join(appContents, "node_modules", "@img", packageName, "lib");
+  // The file name carries the libvips version, which changes with every sharp release.
+  const library = listFileNames(libDir).find((name) => name.startsWith("libvips-cpp."));
+  if (!library) throw new Error(message);
+  assertNonEmptyFile(join(libDir, library), message);
 }
 
 export function assertBundledOfficialPlugins(resourceDir: string, sourceDir: string): void {
@@ -159,9 +171,12 @@ function parseJson(path: string, message: string): unknown {
 }
 
 function listLocaleFiles(pluginDir: string): string[] {
-  const localeDir = join(pluginDir, "locales");
+  return listFileNames(join(pluginDir, "locales")).filter((name) => name.endsWith(".json")).sort();
+}
+
+function listFileNames(dir: string): string[] {
   try {
-    return readdirSync(localeDir).filter((name) => name.endsWith(".json")).sort();
+    return readdirSync(dir);
   } catch {
     return [];
   }
