@@ -99,6 +99,35 @@ export interface MotionPetMetadata {
   readonly activities?: readonly MotionActivity[];
 }
 
+export function motionReactionContextVariants(
+  version: MotionPetMetadata["version"],
+  bindings: MotionBindings,
+  reaction: MotionContextReaction | "idle",
+): readonly MotionVariant[] {
+  if (reaction === "idle") return bindings.idle;
+  if (version === 2) {
+    const state = reaction === "waiting" ? "listening" : "processing";
+    return bindings.states?.[state] ?? bindings.idle;
+  }
+  return bindings.contexts?.[reaction] ?? bindings.idle;
+}
+
+const motionActionForReaction = {
+  waving: "greet",
+  success: "acknowledge",
+  celebrating: "celebrate",
+} satisfies Partial<Record<MotionEventReaction, CompanionActionId>>;
+
+export function motionReactionEventVariants(
+  version: MotionPetMetadata["version"],
+  bindings: MotionBindings,
+  reaction: MotionEventReaction,
+): readonly MotionVariant[] | undefined {
+  if (version !== 2) return bindings.events?.[reaction];
+  if (reaction === "error") return undefined;
+  return bindings.actions?.[motionActionForReaction[reaction]];
+}
+
 export function enumerateMotionActivityAnimations(activity: MotionActivity): readonly MotionActivityAnimation[] {
   return [activity, ...(activity.outfitVariants ?? [])];
 }

@@ -1,4 +1,4 @@
-const { resolveMotionActivityAnimation } = require('@open-pets/pet-format/motion');
+const { motionReactionContextVariants, motionReactionEventVariants, resolveMotionActivityAnimation } = require('@open-pets/pet-format/motion');
 const { resolveCompanionAppearance } = require('@open-pets/pet-format/companion');
 
 /** Arbitrates semantic body playback and the single pending appearance. */
@@ -114,9 +114,10 @@ function createPetBodyCoordinator(options) {
     const semantic = snapshot.input.semanticState ?? null;
     const identity = appearance.presentationId;
     const mapping = bindings(appearance);
+    const version = appearance.assets.metadata.version;
     const variants = semantic !== null
-      ? (appearance.assets.metadata.version === 2 ? mapping.states?.[semantic] : null) ?? mapping.idle
-      : context === 'idle' ? mapping.idle : mapping.contexts?.[context] ?? mapping.idle;
+      ? (version === 2 ? mapping.states?.[semantic] : null) ?? mapping.idle
+      : motionReactionContextVariants(version, mapping, context);
     if (!contextAnimations.has(identity)) {
       contextAnimations.set(identity, context === 'idle' ? variants[0].animation : choose(variants));
     }
@@ -508,7 +509,7 @@ function createPetBodyCoordinator(options) {
       seenEvents.add(event.id);
       if (seenEvents.size > 1024) seenEvents.delete(seenEvents.values().next().value);
       const appearance = committed ?? candidate?.appearance;
-      const variants = appearance && bindings(appearance).events?.[event.reaction];
+      const variants = appearance && motionReactionEventVariants(appearance.assets.metadata.version, bindings(appearance), event.reaction);
       const candidateAllowsEvent = !candidate || !committed || candidate.appearance.reason === 'scheduled';
       if (appearance && !reducedMotion && !next.input.paused && !next.input.suspended && !drag && !plugin && active?.kind !== 'fetch' && !(active?.kind === 'event' && active.key === event.reaction) && variants?.length && candidateAllowsEvent) {
         start({ kind: 'event', key: event.reaction, intentId: event.id, animation: choose(variants), appearance, epoch: next.input.epoch });

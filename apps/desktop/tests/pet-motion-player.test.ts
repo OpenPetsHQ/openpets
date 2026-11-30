@@ -164,6 +164,53 @@ test("event phases return to current context without HUD resetting playback", ()
   assert.ok(results.some((result) => result.intentId === "e" && result.outcome === "completed"));
   coordinator.dispose();
 });
+
+test("coding activity plays the Motion v2 processing loop and success animation", () => {
+  const calls: string[] = [];
+  let end: (() => void) | undefined;
+  const player = {
+    play(_appearance: unknown, clip: string, callbacks: { onStarted(): void; onEnd(): void }) {
+      calls.push(clip);
+      end = callbacks.onEnd;
+      callbacks.onStarted();
+    },
+    stop() {}, clear() {}, setPaused() {}, remaining: () => 100, mount() {}, hitTest: () => null, dispose() {},
+  };
+  const assets = descriptor();
+  const motion = {
+    ...appearance(assets),
+    assets: {
+      ...assets,
+      metadata: {
+        ...assets.metadata,
+        version: 2,
+        bindings: {
+          idle: assets.metadata.bindings.idle,
+          movement: assets.metadata.bindings.movement,
+          states: { processing: [{ animation: "work" }] },
+          actions: { acknowledge: [{ animation: "wave" }] },
+        },
+      },
+    },
+  };
+  const coordinator = createPetBodyCoordinator({ player, now: () => 0, random: () => 0, onResult() {} });
+  try {
+    coordinator.update({ ...state(1), motion });
+    coordinator.update({ ...state(2, { context: "editing" }), motion });
+    end?.();
+    assert.equal(calls.at(-1), "work");
+
+    coordinator.update({ ...state(3, { event: { id: "finished", reaction: "success" } }), motion });
+    end?.();
+    assert.equal(calls.at(-1), "wave");
+    end?.();
+    end?.();
+    assert.equal(calls.at(-1), "idle");
+  } finally {
+    coordinator.dispose();
+  }
+});
+
 test("drag preempts a live plugin and blocked events do not replay", () => {
   const calls: string[] = [];
   const player = { play(_d: unknown, clip: string, callbacks: { onStarted(): void }) { calls.push(clip); callbacks.onStarted(); }, stop() {}, clear() {}, setPaused() {}, remaining: () => 200, mount() {}, hitTest: () => true, dispose() {} };

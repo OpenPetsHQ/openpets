@@ -355,7 +355,16 @@ creator-owned: there is no user-facing reaction-mapping screen, and v5 ignores
 any reaction overrides saved by older versions.
 
 The older categorical **reactions** (thinking, editing, testing, waiting, …)
-still drive coding-agent and LAN windows until those integrations migrate:
+still drive coding-agent and LAN windows until those integrations migrate.
+
+Motion v2 maps coding work to `processing`, waiting to `listening`, and waving,
+success, and celebration to the current outfit's `greet`, `acknowledge`, and
+`celebrate` actions. The renderer uses its existing reaction playback rules
+for transitions, reduced motion, and direct interaction. Motion v1 continues
+to use the package's context and event bindings.
+
+Classic reactions drive sprite animations and speech through the following
+components.
 
 1. `@open-pets/pet-format/animation` resolves a reaction to a Classic **sprite
    animation state** (`resolveReactionSpriteState`) using the fixed default
