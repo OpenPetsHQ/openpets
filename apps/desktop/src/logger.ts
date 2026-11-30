@@ -45,6 +45,7 @@ let previousLogFilePath: string | null = null;
 let currentLogBytes = 0;
 let pendingLines: Buffer[] = [];
 let flushing = false;
+let currentFlush: Promise<void> = Promise.resolve();
 let mirrorToConsole = isDevRun() || process.env.OPENPETS_LOG_CONSOLE === "1";
 
 export function initializeLogger(): void {
@@ -130,7 +131,12 @@ function writeLog(level: LogLevel, scope: LogScope, message: string, fields: Log
 
   if (!logFilePath) return;
   pendingLines.push(Buffer.from(line, "utf8"));
-  if (!flushing) void flushPendingLines();
+  if (!flushing) currentFlush = flushPendingLines();
+}
+
+/** Resolves once every line logged so far is written. Wait for it, with a limit, before the process may end. */
+export function drainLogs(): Promise<void> {
+  return currentFlush;
 }
 
 /** Runs after redaction, so a cut can never expose part of a secret. */
