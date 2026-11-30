@@ -167,8 +167,8 @@ export interface PluginHostCapabilities {
     moveToHome(petHandleId: string, owner: MotionOwner): Promise<void>;
     moveTo(petHandleId: string, point: { x: number; y: number }, opts: { durationMs?: number; easing?: string }, owner: MotionOwner): Promise<void>;
     setAutomaticMovement(petHandleId: string, owner: MotionOwner, active: boolean): Promise<void>;
-    followCursor(petHandleId: string, owner: MotionOwner, opts: { enabled: boolean; lag?: number }): Promise<void>;
-    physics(petHandleId: string, owner: MotionOwner, opts: { gravity?: boolean; bounce?: number; climbEdges?: boolean }): Promise<void>;
+    followCursor(petHandleId: string, opts: { enabled: boolean; lag?: number }, owner: MotionOwner): Promise<void>;
+    physics(petHandleId: string, opts: { gravity?: boolean; bounce?: number; climbEdges?: boolean }, owner: MotionOwner): Promise<void>;
     getState(petHandleId: string): Promise<PluginPetState>;
     onTick(petHandleId: string, handler: (dtMs: number) => void): () => void;
   };
@@ -706,8 +706,27 @@ export class PluginSdkBridge {
         moveToHome: async () => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.moveToHome(id, owner); },
         moveTo: async (point: unknown, opts: unknown) => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.moveTo(id, validatePoint(point), validateMoveToOptions(opts), owner); },
         setAutomaticMovement: async (enabled: unknown) => { requirePermission("pet:move"); if (typeof enabled !== "boolean") throw new Error("Automatic movement state must be a boolean."); await caps.pets.setAutomaticMovement(enabled ? motionId() : releaseId(), owner, enabled); },
-        followCursor: async (opts: unknown) => { requirePermission("pet:move"); const options = isRecord(opts) ? opts : { enabled: true }; const lag = options.lag === undefined ? undefined : Number(options.lag); if (lag !== undefined) check(Number.isFinite(lag) && lag >= 0 && lag <= 1, "followCursor lag must be 0..1."); const enabled = options.enabled !== false; await caps.pets.followCursor(enabled ? motionId() : releaseId(), owner, { enabled, lag }); },
-        physics: async (opts: unknown) => { requirePermission("pet:move"); const options = isRecord(opts) ? opts : {}; const bounce = options.bounce === undefined ? undefined : Number(options.bounce); if (bounce !== undefined) check(Number.isFinite(bounce) && bounce >= 0 && bounce <= 1, "physics bounce must be 0..1."); const gravity = options.gravity === true; await caps.pets.physics(gravity ? motionId() : releaseId(), owner, { gravity, bounce, climbEdges: options.climbEdges === true }); },
+        followCursor: async (opts: unknown) => {
+          requirePermission("pet:move");
+          const options = isRecord(opts) ? opts : { enabled: true };
+          const lag = options.lag === undefined ? undefined : Number(options.lag);
+          if (lag !== undefined) {
+            check(Number.isFinite(lag) && lag >= 0 && lag <= 1, "followCursor lag must be 0..1.");
+          }
+          const enabled = options.enabled !== false;
+          await caps.pets.followCursor(enabled ? motionId() : releaseId(), { enabled, lag }, owner);
+        },
+        physics: async (opts: unknown) => {
+          requirePermission("pet:move");
+          const options = isRecord(opts) ? opts : {};
+          const bounce = options.bounce === undefined ? undefined : Number(options.bounce);
+          if (bounce !== undefined) {
+            check(Number.isFinite(bounce) && bounce >= 0 && bounce <= 1, "physics bounce must be 0..1.");
+          }
+          const gravity = options.gravity === true;
+          const settings = { gravity, bounce, climbEdges: options.climbEdges === true };
+          await caps.pets.physics(gravity ? motionId() : releaseId(), settings, owner);
+        },
         onTick: (handler: (dtMs: number) => void) => {
           requirePermission("events");
           check(state.tickSubscriptions.size < quotas.eventSubscriptions, "Plugin tick subscription quota exceeded.");
