@@ -13,7 +13,7 @@ supportedArchitectures:
     - glibc
 allowBuilds:
   '@google/genai': true
-  '@vscode/vsce-sign': true
+  '@vscode/vsce-sign': set this to true or false
   electron-winstaller: false
   esbuild: true
   get-windows: true

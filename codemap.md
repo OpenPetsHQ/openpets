@@ -2,14 +2,13 @@
 
 ## Project Responsibility
 
-OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app, a standalone VS Code extension foundation, and npm packages that let coding agents control animated desktop pets. The workspace provides a local IPC protocol, MCP server, CLI tooling, and editor/agent integrations for Claude Code, OpenCode, Cursor, Zed, Devin, Pi, and OpenClaw.
+OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app and npm packages that let coding agents control animated desktop pets. The workspace provides a local IPC protocol, MCP server, CLI tooling, and editor/agent integrations for Claude Code, OpenCode, Cursor, Zed, Devin, Pi, and OpenClaw.
 
 ## System Entry Points
 
 - `package.json`: workspace scripts for building, checking, testing, desktop packaging, and npm release orchestration.
 - `pnpm-workspace.yaml`: workspace membership for `apps/*` and `packages/*`.
 - `apps/desktop/src/main.ts`: Electron main-process bootstrap for the desktop pet app.
-- `apps/vscode-extension/src/extension.ts`: VS Code UI-host extension foundation activation and surface registration.
 - `packages/cli/src/index.ts`: command-line setup, pet management, MCP launch, and plugin scaffold/validation entry point.
 - `packages/mcp/src/index.ts`: MCP server entry point used by agents.
 - `packages/client/src/index.ts`: public IPC client API consumed by integrations and tools.
@@ -26,9 +25,8 @@ OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app, a 
 
 | Directory | Responsibility Summary | Detailed Map |
 |-----------|------------------------|--------------|
-| `apps/` | Application workspace containing the tray-first Electron desktop app and a standalone VS Code extension foundation. | [View Map](apps/codemap.md) |
+| `apps/` | Application workspace containing the tray-first Electron desktop app. | [View Map](apps/codemap.md) |
 | `apps/desktop/` | User-facing Electron companion app: tray UX, pet windows, local app launchers, pet installation, host-owned Pet Assistant/local conversation archive, plugin automation/runtime, agent setup including OpenClaw management, update checks, and local IPC server. | [View Map](apps/desktop/codemap.md) |
-| `apps/vscode-extension/` | Standalone VS Code UI-host companion, catalog and wardrobe base with editor/sidebar webviews; not publicly released. | [View Map](apps/vscode-extension/codemap.md) |
 | `apps/desktop/contracts/` | Desktop public-boundary contract tests for catalog fixtures, local IPC protocol behavior, and plugin manifest schema validation. | [View Map](apps/desktop/contracts/codemap.md) |
 | `apps/desktop/src/` | Main-process services for lifecycle, state, UUID carriers, IPC borrowing, catalogs, SDK4 plugins, i18n and integrations. | [View Map](apps/desktop/src/codemap.md) |
 | `apps/desktop/src/i18n/` | Desktop host i18n catalogs and localized reaction speech pools. | [View Map](apps/desktop/src/i18n/codemap.md) |
@@ -81,7 +79,6 @@ OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app, a 
 6. Pet windows render reaction-driven animations, localized speech, host-rendered bubbles/alerts/HUDs, and status reactions using desktop state plus reaction mapping metadata.
 7. Pet assets are resolved from built-in assets, locally developed Codex pets, or remotely downloaded catalog ZIPs. Explicit Motion packages use named animated WebP clips through shared validation and the existing local import transaction; desktop snapshots pin bytes across replacement, while the renderer body coordinator owns semantic playback.
 8. Workspace packages share TypeScript/ESM build conventions and are wired together through pnpm `workspace:*` dependencies.
-9. The standalone VS Code UI host provides a bundled pet and outfits, catalog and local ZIP installation, manual outfits, and editor/sidebar webviews without the desktop IPC service. Scene instances, roaming and settings are implemented; the locally packaged extension is for evaluation, not Marketplace release.
 
 ## Working Notes
 

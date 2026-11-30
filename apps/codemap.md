@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-Container for application packages selected by the pnpm workspace `apps/*` glob: the Electron desktop app and a standalone VS Code extension foundation. The extension is a preview shell, not the full released product.
+Contains the Electron desktop app. The pnpm workspace discovers applications through the `apps/*` glob.
 
 ## Design Patterns
 
@@ -10,7 +10,6 @@ Container for application packages selected by the pnpm workspace `apps/*` glob:
 - **Workspace Dependencies**: apps consume shared `packages/` modules through `workspace:*` dependencies.
 - **Electron-First Architecture**: the desktop app uses an Electron main process, tray-centric UX, and isolated renderer windows rather than a traditional main window.
 - **Service-Oriented Desktop Modules**: desktop features are split into main-process services for state, IPC, pet controllers, catalog installation, setup flows, and plugin management/runtime.
-- **Independent VS Code UI Host**: the extension owns its local preferences, companion service and sidebar/editor webviews rather than requiring the desktop app or its IPC server.
 - **Security-First Renderers**: CSP headers, sandboxed renderers, context isolation, and disabled `nodeIntegration` protect UI surfaces including plugin-related windows.
 
 ## Data & Control Flow
@@ -20,7 +19,6 @@ Container for application packages selected by the pnpm workspace `apps/*` glob:
 3. Agent commands flow through the local IPC server into lease-managed pet controllers and window updates.
 4. Pet assets flow from built-in assets, local development sources, or downloaded catalog packages into installation/state services and renderer windows.
 5. Desktop plugin manifests/configuration flow through plugin loader, package, catalog, state, service, and runtime modules before exposing controlled pet APIs and plugin UI.
-6. The VS Code foundation activates in the local UI host and renders its bundled pet; catalog, installation and wardrobe installation are not yet available.
 
 ## Integration Points
 

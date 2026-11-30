@@ -37,8 +37,6 @@ Docs here are the *narrative* layer on top of those maps.
 - **[v5.md](v5.md)** - agreed programmable desktop companion direction.
 - **[v5-implementation.md](v5-implementation.md)** - implementation boundaries,
   safe import invariants, delivery passes and acceptance evidence.
-- **[vscode.md](vscode.md)** - standalone OpenPets for VS Code: agreed
-  pets-and-outfits first release, shared foundations, and deferred plugin support.
 - **[openpets_v4.md](openpets_v4.md)** - v4 delivery direction: a conversational
   Pet Assistant that uses enabled companion-plugin capabilities through voice
   and chat.

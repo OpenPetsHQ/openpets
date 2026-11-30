@@ -21,7 +21,7 @@ not every planned v5 interaction is delivered yet.
 
 ## Runtime topology
 
-There are five runtime worlds. Keep their ownership distinct.
+There are four runtime worlds. Keep their ownership distinct.
 
 1. **The desktop app** (`apps/desktop/`) - an Electron process tree. The main
    process owns state, windows, the tray, the pet windows, the plugin runtime,
@@ -43,13 +43,7 @@ There are five runtime worlds. Keep their ownership distinct.
    pet catalogs and asset hosting, plus older-app plugin catalog boundaries.
    Only the *data* side of `web/` (catalogs, ZIP hosting, pet
    metadata) is in scope for these docs; the marketing site/frontend is not.
-4. **The VS Code extension foundation** (`apps/vscode-extension/`) - a standalone
-   UI-host preview with editor/sidebar webviews and independent SQLite-backed
-   state. It provides catalog installation, whole-package ZIP import and manual
-   outfits without the desktop app or its IPC server. It is locally packaged
-    for evaluation, not released on the Marketplace. See [OpenPets for VS Code](/vscode).
-
-5. **The Studio service** (`web/studio/`) - the existing Python account and pet
+4. **The Studio service** (`web/studio/`) - the existing Python account and pet
    generation service also hosts a separate marketplace domain. It owns shared
    account identity, SQLite marketplace state and immutable package/media bytes
    on its durable volume, publishing only administrator-approved snapshots. The
@@ -137,9 +131,8 @@ default pet and ignores remote configuration.
 metadata, wardrobe and activity contracts, plus catalog V3 validation and
 bounded transport. Its separate Node subpaths own archive, path, file and atlas
 validation policy; image decoding is injected by the host. Desktop supplies the
-Sharp adapter in `apps/desktop/src/pet-atlas-validation.ts`. The VS Code UI-host
-foundation and desktop remain independent consumers, with their own lifecycle,
-storage and presentation.
+Sharp adapter in `apps/desktop/src/pet-atlas-validation.ts` and owns lifecycle,
+storage, and presentation.
 
 Motion is an explicit versioned artwork contract, not a second pet lifecycle.
 The shared `package` and Node `package-validation` subpaths dispatch before
