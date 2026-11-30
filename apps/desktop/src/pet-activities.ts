@@ -160,6 +160,10 @@ export function registerPetActivityWindow(window: BrowserWindow, extraBusyReason
   }
 }
 
+export function petAllowsMotion(window: BrowserWindow): boolean {
+  return reducedMotionByWindow.get(window) === false;
+}
+
 /** Renderer reports the OS setting for its current document, never a saved preference. */
 export function setPetActivityReducedMotion(window: BrowserWindow, value: boolean | null): void {
   const previous = reducedMotionByWindow.get(window) ?? null;

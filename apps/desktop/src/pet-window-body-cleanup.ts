@@ -30,6 +30,8 @@ export function registerPetBodyWindowCleanup(options: {
       contents.off("render-process-gone", options.navigation);
       window.off("show", options.show);
       window.off("hide", options.hide);
+      window.off("restore", options.show);
+      window.off("minimize", options.hide);
     } finally {
       try {
         options.forgetState();

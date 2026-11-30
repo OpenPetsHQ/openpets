@@ -156,6 +156,21 @@ denied and the block is recorded in diagnostics. `network:*` is further
 constrained to declared hosts. This is defense in depth: manifest validation,
 user approval, runtime permission check, and quotas all apply.
 
+### Self-care links
+
+The existing `bus` namespace reserves three topics for Water Reminder, Focus
+Buddy, and Virtual Pet. Approval of the `bus` permission and the installed
+plugin ID determine whether a call can publish or subscribe. The host checks
+payloads and delivers the water and focus completion signals only while Virtual
+Pet is enabled with permission. A completed focus timer can wait briefly for
+Virtual Pet to finish starting. Water events are live.
+
+The focus deadline stays in the bridge and changes only Virtual Pet’s
+`ambientPresentationAllowed` flag. Pause and end clear the deadline, and
+expiration or runtime teardown also ends suppression. The bridge does not retain
+hydration history, focus timing history, or the rest of either plugin’s storage.
+See [Plugin SDK4](/sdk#self-care-topics) for topic payloads and availability.
+
 ### Assistant capabilities
 
 Assistant capabilities are a separate plugin contract, not a manifest
@@ -410,6 +425,26 @@ the stopped host. See [Plugin SDK4](/sdk) for the author contract.
 
 This surface is intended for time-sensitive companion messages such as Calendar
 Airmail, not as a general custom-overlay API.
+
+Companion effects use `pet.showEffect()` with `pet:animate`. The pet window
+renders a bounded set of transformations and decorative overlays around its
+existing body. The slot follows the captured window and plugin generation.
+`pet.setAccessory()` uses a separate companion-owned slot under `pet:animate`.
+The host clears that slot when the owning generation stops. Virtual Pet retains
+the earned bandana preference in plugin storage and reapplies it on startup.
+Companion listings can include a recognized care trait derived from the
+host-owned personality. Raw tone, style, and owner address remain private.
+Short movement claims use `pet:move` and the existing movement engine.
+A claim can request a bounded move toward the pointer on the same display.
+The host keeps the pointer coordinates private. Plugins with `pet:interact`
+can start the built-in fetch game using `pet.startFetch()`.
+The curated `events` stream includes completed strokes and fetch rounds with
+the companion ID. Stroke input is reduced to a normalized body-relative point
+before it leaves the pet window.
+
+Plugins can consult `ctx.system.info().ambientPresentationAllowed` before
+unsolicited pet feedback. The flag reflects quiet hours, confirmed fullscreen,
+observed desktop absence, and OpenPets microphone ownership.
 
 ## Runtime & sandbox
 

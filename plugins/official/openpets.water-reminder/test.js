@@ -44,7 +44,8 @@ assert.equal(
   2,
 );
 
-const PERMISSIONS = ["pet:speak", "pet:interact", "audio", "schedule", "storage", "commands"];
+const PERMISSIONS = ["pet:speak", "pet:interact", "audio", "schedule", "storage", "commands", "bus"];
+const WATER_LOGGED = "openpets/self-care.water-logged";
 const LOCALES = {
   en: JSON.parse(
     await (await import("node:fs/promises")).readFile(
@@ -151,6 +152,7 @@ const LOCALES = {
   const bubble = h.calls.bubbles[h.calls.bubbles.length - 1];
   await h.fireBubbleAction(bubble.handle.id, "done");
   h.expectStored("state", (v) => v.lastDrinkAt > 0 && v.streakDays === 1);
+  assert.deepEqual(h.calls.busPublishes, [{ topic: WATER_LOGGED, payload: null }], "the drink signal carries no hydration data");
   assert.equal(h.calls.reactions?.length ?? 0, 0, "should not call generic success reactions");
   assert.equal(h.calls.schedules.size, 1, "expected exactly one next reminder");
   h.expectNoErrors();
@@ -169,6 +171,7 @@ const LOCALES = {
   const bubble = h.calls.bubbles[h.calls.bubbles.length - 1];
   await h.fireBubbleAction(bubble.handle.id, "later");
   h.expectStored("state", (v) => v.nextDueAt > Date.now() && v.nextDueAt <= Date.now() + SNOOZE_MS + 1_000);
+  assert.equal(h.calls.busPublishes.length, 0, "snoozing a reminder is not a drink");
   assert.equal(h.calls.schedules.size, 1, "expected one snooze schedule");
   h.expectNoErrors();
 }
@@ -197,8 +200,25 @@ const LOCALES = {
   await h.start();
   await h.runCommand("drink-now");
   h.expectSpoke(/Nice/);
+  assert.deepEqual(h.calls.busPublishes, [{ topic: WATER_LOGGED, payload: null }]);
   h.expectStored("state", (v) => v.lastDrinkAt > 0 && v.nextDueAt > Date.now() + 59 * 60_000);
   h.expectNoErrors();
+}
+
+// Logging manually retires the current reminder and its stale Done callback.
+{
+  const h = createHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 6_500_000 });
+  await h.start();
+  await h.runCommand("test-reminder");
+  const oldAlert = h.calls.bubbles.at(-1);
+  await h.runCommand("drink-now");
+  assert.equal(oldAlert.dismissed, true);
+  const afterDrink = await h.ctx.storage.get("state");
+  await h.clock.advance("1s");
+  await h.fireBubbleAction(oldAlert.handle.id, "done");
+  assert.deepEqual(await h.ctx.storage.get("state"), afterDrink);
+  assert.deepEqual(h.calls.busPublishes, [{ topic: WATER_LOGGED, payload: null }]);
+  await h.stop();
 }
 
 // 7) custom sound only plays when configured.

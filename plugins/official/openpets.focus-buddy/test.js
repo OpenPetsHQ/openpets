@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   LONG_BREAK_MS,
   SHORT_BREAK_MS,
+  SCHEDULE_ID,
   DISPLAY_REFRESH_SCHEDULE_ID,
   breakMs,
   focusMs,
@@ -18,6 +19,16 @@ try {
   ({ createTestHarness } = await import(new URL("../../../packages/sdk/dist/testing.js", import.meta.url)));
 }
 
+const realDateNow = Date.now;
+const makeHarness = createTestHarness;
+let clock;
+Date.now = () => clock?.now() ?? realDateNow();
+createTestHarness = (...args) => {
+  const harness = makeHarness(...args);
+  clock = harness.clock;
+  return harness;
+};
+
 assert.equal(focusMs({ focusLength: "25" }), 25 * 60_000);
 assert.equal(focusMs({ focusLength: "45" }), 45 * 60_000);
 assert.equal(focusMs({ focusLength: "bad" }), 25 * 60_000);
@@ -26,7 +37,9 @@ assert.equal(breakMs(4), LONG_BREAK_MS);
 assert.equal(minutesLeft({ endsAt: 61_000 }, 1_000), 1);
 assert.equal(minutesLeft({ pausedRemainingMs: 121_000 }, 1_000), 3);
 
-const PERMISSIONS = ["pet:speak", "pet:interact", "pet:pin", "audio", "schedule", "storage", "commands", "status"];
+const PERMISSIONS = ["pet:speak", "pet:interact", "pet:pin", "audio", "schedule", "storage", "commands", "status", "bus"];
+const FOCUS_COMPLETE = "openpets/self-care.focus-completed";
+const FOCUS_UNTIL = "openpets/self-care.focus-until";
 const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", import.meta.url), "utf8")) };
 
 // 1) Start schedules/stores and shows one pinned bubble.
@@ -271,12 +284,15 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.runCommand("start-focus");
   await h.clock.advance("5m");
   await h.runCommand("pause-resume");
+  assert.deepEqual(h.calls.busPublishes.at(-1), { topic: FOCUS_UNTIL, payload: 0 }, "paused focus frees quiet policy");
   h.expectStored("session", (v) => v.mode === "focus" && v.pausedRemainingMs > 0);
   assert.equal(h.calls.schedules.size, 0, "paused timer should not stay scheduled");
   await h.runCommand("pause-resume");
+  assert.ok(h.calls.busPublishes.at(-1)?.payload > Date.now(), "resumed focus restores the quiet deadline");
   h.expectStored("session", (v) => v.mode === "focus" && !v.pausedRemainingMs);
   assert.equal(h.calls.schedules.size, 2, "resumed timer should have both schedules");
   await h.runCommand("end-session");
+  assert.ok(h.calls.busPublishes.every(({ topic }) => topic !== FOCUS_COMPLETE), "ending early does not earn a treat");
   h.expectStored("session", null);
   assert.equal(h.calls.schedules.size, 0, "ended session should cancel schedule");
   h.expectNoErrors();
@@ -343,7 +359,18 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, config: { focusLength: "25", breakStyle: "normal", sound: "gong" }, nowMs: 3_000_000 });
   await h.start();
   await h.runCommand("start-focus");
-  await h.clock.advance("26m");
+  // The Electron plugin document exposes random bytes without the secure-context UUID API.
+  const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  const getRandomValues = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: { getRandomValues } });
+  try {
+    await h.clock.advance("26m");
+  } finally {
+    Object.defineProperty(globalThis, "crypto", cryptoDescriptor);
+  }
+  const completed = h.calls.busPublishes.filter(({ topic }) => topic === FOCUS_COMPLETE);
+  assert.equal(completed.length, 1);
+  assert.match(completed[0].payload, /^[a-z0-9-]{1,80}$/, "focus completion carries only an opaque identifier");
   h.expectBubble({ textMatch: /Nice focus session/ });
   assert.equal(h.calls.alerts.length, 1, "focus end should create one alert");
   const bubble = h.calls.bubbles[h.calls.bubbles.length - 1];
@@ -355,6 +382,32 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   h.expectNoErrors();
 }
 
+// An early timer callback re-arms the session and awards only after the deadline.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 3_500_000 });
+  await h.start();
+  await h.runCapability("focus.start", { minutes: 1 });
+  await h.calls.schedules.get(SCHEDULE_ID).handler();
+  assert.equal(h.calls.alerts.length, 0);
+  assert.ok(h.calls.busPublishes.every(({ topic }) => topic !== FOCUS_COMPLETE));
+  await h.clock.advance("1m");
+  assert.equal(h.calls.busPublishes.filter(({ topic }) => topic === FOCUS_COMPLETE).length, 1);
+  await h.stop();
+}
+
+// An old completion notice cannot end a newer timer.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 3_750_000 });
+  await h.start();
+  await h.runCapability("focus.start", { minutes: 1 });
+  await h.clock.advance("1m");
+  const oldAlert = h.calls.alerts.at(-1).bubble;
+  await h.runCapability("focus.start", { minutes: 1 });
+  await h.fireBubbleAction(oldAlert.handle.id, "skip-break");
+  assert.equal((await h.runCapability("focus.status", {})).state, "active");
+  await h.stop();
+}
+
 // 5) Break completion alerts, gentle style stays silent, action can start focus.
 {
   const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, config: { breakStyle: "gentle", sound: "gong" }, nowMs: 4_000_000 });
@@ -363,6 +416,7 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.start();
   await h.clock.advance("6m");
   h.expectBubble({ textMatch: /Break is done/ });
+  assert.ok(h.calls.busPublishes.every(({ topic }) => topic !== FOCUS_COMPLETE), "a completed break earns no treat");
   assert.equal(h.calls.alerts.length, 1, "break end should create one alert");
   assert.equal(h.calls.sounds.length, 0, "gentle style should stay silent");
   const bubble = h.calls.bubbles[h.calls.bubbles.length - 1];

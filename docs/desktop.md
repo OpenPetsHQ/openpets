@@ -325,6 +325,11 @@ frontend in scope for these docs; the companion renderer is documented above
 and the `web/` marketing site is out of scope. See
 `src/renderer/src/codemap.md` for component structure.
 
+The companion detail page has a **Journal** tab. Its Control Center IPC reads
+a fixed first-party care projection through the Plugin Service, scoped to the
+chosen installed companion. The renderer uses existing pet artwork for the
+memory cards. The underlying care record stays in plugin storage.
+
 A one-time **What's new** dialog (`renderer/src/whats-new/WhatsNewDialog.tsx`)
 opens over whichever route Control Center starts on when the running version has
 unseen changelog entries. The changelog and selection rules live in
@@ -576,9 +581,39 @@ pauses for fullscreen and unknown status. Explicit interaction remains available
 when status is unknown; confirmed fullscreen blocks or cancels fetch. This does
 not change saved visibility or bring a pet to the foreground.
 
+#### Companion effects and gestures
+
+`pet-window-effect.ts` owns the bounded visual slot on each carrier.
+`pet-window-effect-view.cjs` renders transforms and decorative overlays on the
+existing pet body. Treats and crumbs follow a short feeding sequence, hearts
+expire as individual particles, and sleep marks last for the effect’s
+duration. Reduced motion keeps the cues and suppresses spatial animation.
+Drag, hide, minimize, system sleep, pause, navigation,
+expanded attached surfaces, fetch admission, and plugin teardown clear the slot.
+During fetch, overlay-only effects can use the slot. `pet-window-accessory.ts`
+owns a separate slot keyed by companion identity and plugin generation. It
+replays the accessory when a persistent carrier reloads or is replaced, and
+clears it when the owning plugin stops or the companion is removed.
+Pointer input stays on the existing passthrough and alpha-hit-test path.
+`pet-stroke.cjs` recognizes
+back-and-forth cursor movement over the pet before the host validates and
+rate-limits the local stroke event. It requires pointer motion to reach the
+renderer. On native Wayland, Electron draggable regions can consume those
+pointer events. The
+layer-shell helper forwards surface-local motion and explicitly clears partial
+gestures when the pointer leaves the native surface.
+
+Finite plugin movement claims use `pet-motion-engine.ts`, which suspends
+ordinary autonomous motion until the reservation ends. Drag, explicit
+repositioning, fetch, and fullscreen take precedence. The cursor move travels
+at most 480 horizontal pixels toward the pointer on the same display. It
+leaves a gap beside the pointer and stops if reduced motion is enabled or
+updated display or confinement bounds would change its path.
+
 #### Builtin fetch
 
-`pet-fetch.ts` admits one captured companion game at a time. Its session owns the
+`pet-fetch.ts` admits one captured companion game at a time through the pet
+menu or the plugin’s `pet.startFetch()` request. Its session owns the
 ball, input clock and round lifecycle; pet movement goes through the motion owner
 and artwork through `pet-fetch-playback.ts` and the existing body arbiter.
 Playback preparation requires the session's abort signal. Each acquisition owns

@@ -11,6 +11,8 @@ import { createFetchBallWindow } from "./pet-fetch-ball-window.js";
 import { createPetFetchPlayback, type FetchPlayback } from "./pet-fetch-playback.js";
 import { clampWindow, createFetchSession, intersectFetchArea, type FetchBall } from "./pet-fetch-session.js";
 import { getPetFetchBody } from "./pet-window.js";
+import { clearPetWindowEffect } from "./pet-window-effect.js";
+import { emitPluginEvent } from "./plugin-events-source.js";
 import { getFullscreenStatus, subscribeFullscreenStatus } from "./window-tracker.js";
 
 interface Game {
@@ -29,9 +31,9 @@ interface Game {
 let current: Game | undefined;
 let generation = 0;
 
-function target(petId: string): { companionId: string; window: BrowserWindow } | undefined {
+function target(petId: string, companionId?: string): { companionId: string; window: BrowserWindow } | undefined {
   const state = getAppStateSnapshot();
-  const companion = getCompanionSnapshot().companions.find((item) => item.petId === petId);
+  const companion = getCompanionSnapshot().companions.find((item) => item.petId === petId && (companionId === undefined || item.id === companionId));
   if (!companion?.visible || !state.pets.installed.some((pet) => pet.id === petId && !pet.broken)) return undefined;
   const window = getCompanionCarrier(companion.id)?.getDefaultPetWindowForPlugins();
   if (!window || window.isDestroyed() || !window.isVisible()) return undefined;
@@ -73,8 +75,24 @@ function endGame(game: Game, reason: string): void {
   info("pet.window", "fetch ended", { petId: game.petId, reason });
 }
 
-export async function startPetFetch(petId: string): Promise<void> {
-  const resolved = target(petId);
+export async function startFetchForCompanion(companionId: string, window: BrowserWindow): Promise<boolean> {
+  const record = getCompanionSnapshot().companions.find((item) => item.id === companionId);
+  if (!record || target(record.petId, companionId)?.window !== window || !supports(window)
+    || getFullscreenStatus() === "fullscreen") return false;
+  if (current?.window === window && current.companionId === companionId && !current.ended) {
+    return current.session !== undefined;
+  }
+  try {
+    await startPetFetch(record.petId, companionId);
+    return true;
+  } catch {
+    // startPetFetch logs the failure and handles its own player feedback.
+    return false;
+  }
+}
+
+export async function startPetFetch(petId: string, companionId?: string): Promise<void> {
+  const resolved = target(petId, companionId);
   if (!resolved || !supports(resolved.window)) throw new Error("Fetch is unavailable for this companion.");
   if (getFullscreenStatus() === "fullscreen") throw new Error("Fetch is unavailable while a fullscreen app is active.");
   const originBounds = resolved.window.getBounds();
@@ -90,7 +108,7 @@ export async function startPetFetch(petId: string): Promise<void> {
   const game: Game = { petId, companionId: resolved.companionId, window: resolved.window, owner, abort: new AbortController(), ended: false };
   current = game;
   const accessor = () => {
-    const latest = target(petId);
+    const latest = target(petId, game.companionId);
     return latest?.companionId === game.companionId && latest.window === game.window ? game.window : null;
   };
   if (!motionAcquirePlay(game.companionId, accessor, owner, (reason) => endGame(game, reason))) {
@@ -99,6 +117,7 @@ export async function startPetFetch(petId: string): Promise<void> {
     throw new Error("Companion movement is unavailable.");
   }
   try {
+    clearPetWindowEffect(game.window);
     game.unsubscribe = subscribeFullscreenStatus((status) => {
       if (status === "fullscreen") endGame(game, "fullscreen");
     });
@@ -142,7 +161,14 @@ export async function startPetFetch(petId: string): Promise<void> {
       release: () => motionReleasePlay(game.companionId, owner),
       onEnd: (reason) => endGame(game, reason),
       onStage: (stage, result) => info("pet.window", "fetch stage", { sessionId: owner.sessionId, companionId: game.companionId, windowId: game.window.id, stage, result }),
-      onRoundComplete: () => info("pet.window", "fetch round completed", { sessionId: owner.sessionId, companionId: game.companionId, windowId: game.window.id }),
+      onRoundComplete: () => {
+        info("pet.window", "fetch round completed", {
+          sessionId: owner.sessionId,
+          companionId: game.companionId,
+          windowId: game.window.id,
+        });
+        emitPluginEvent("pet:fetchCompleted", { companionId: game.companionId });
+      },
     });
     game.session = session;
     info("pet.window", "fetch started", { petId, companionId: game.companionId, revision: playback.revision });

@@ -3,7 +3,7 @@
   "id": "openpets.water-reminder",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "runtime": "javascript",
   "icon": "droplet",
   "sdkVersion": "4.0.0",
@@ -20,7 +20,8 @@
     "audio",
     "schedule",
     "storage",
-    "commands"
+    "commands",
+    "bus"
   ],
   "configSchema": {
     "pace": {

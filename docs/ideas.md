@@ -14,8 +14,9 @@ to maintain.
 
 **Build next** (high value, fits the core, realistic scope):
 
-- **Care, rebuilt**: hearts, the reunion, petting, click-to-feed, and the
-  journal. This is the emotional core. Full plan in [care.md](care.md).
+- **Care, rebuilt**: hearts, the reunion, petting, click-to-feed, the
+  journal, and links to water logging and focus sessions. Full plan in
+  [care.md](care.md).
 - **Quiet and presence**: pets rest while the screen is locked or off, and
   bubbles hold in full-screen apps. Cheap, and it is what makes an always-on pet
   acceptable to keep running.
@@ -28,8 +29,6 @@ to maintain.
 
 **Build later** (good, but after the core or blocked on platform work):
 
-- **Self-care and agent links** in care: needs the cross-plugin event decision
-  (see [care.md](care.md)).
 - **A global quick-add shortcut** for reminders: real value, small. The rest of
   the "Today" view waits until the plugins it would aggregate are solid.
 - **Drag upward to dangle / jump**: cheap delight, after care's interaction

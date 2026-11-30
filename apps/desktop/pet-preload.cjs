@@ -15,6 +15,8 @@ const { createPetContentStageController } = require("./src/pet-content-stage.cjs
 const { createPetAlphaHitTester, decodeSpriteSheetPixels } = require("./src/pet-alpha-hit-test.ts");
 const { createPetMotionPlayer } = require("./src/pet-motion-player.cjs");
 const { createPetBodyCoordinator } = require("./src/pet-body-coordinator.cjs");
+const { createPetStrokeRecognizer } = require("./src/pet-stroke.cjs");
+const { createPetEffectView } = require("./src/pet-window-effect-view.cjs");
 const { getMotionOutfitBindings } = require("@open-pets/pet-format/motion");
 const petContentStage = createPetContentStageController(document, {
   onCommit: (payload) => ipcRenderer.send("openpets:pet-content-committed", payload),
@@ -64,6 +66,10 @@ const bodyCoordinator = createPetBodyCoordinator({
   },
 });
 const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+const petEffect = createPetEffectView(document, reducedMotionQuery, () => performance.now());
+const petStroke = createPetStrokeRecognizer();
+ipcRenderer.on("openpets:pet-effect", (_event, effect) => petEffect.show(effect));
+ipcRenderer.on("openpets:pet-accessory", (_event, accessory) => petEffect.setAccessory(accessory));
 let bodyEpoch = null;
 bodyCoordinator.setReducedMotion(reducedMotionQuery.matches);
 
@@ -75,6 +81,7 @@ function reportMotionPreference() {
 
 function onMotionPreferenceChange() {
   bodyCoordinator.setReducedMotion(reducedMotionQuery.matches);
+  petEffect.motionPreferenceChanged();
   reportMotionPreference();
 }
 
@@ -230,6 +237,8 @@ const isInteractivePanelOrBubble = (target) => {
   return Boolean(target.closest(".openpets-chat-panel, .openpets-compact-composer, .openpets-check-in-panel, .openpets-session-overlay, [data-openpets-companion-launcher], [data-openpets-check-in-button], .openpets-pet-buttons, .bubble, .openpets-context-menu"));
 };
 
+const usesNativePetDrag = () => document.documentElement?.dataset?.nativePetDrag === "wayland";
+
 const dismissBubble = (event) => {
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 
@@ -329,6 +338,8 @@ ipcRenderer.on("openpets:pet-content-state", (_event, state) => {
       applyMotionSpeed();
       bodyCoordinator.setFlipped(document.documentElement.dataset.flipX === "true");
       bodyCoordinator.refresh();
+      petEffect.refresh();
+      petStroke.reset();
       updateOnPetTalkButton(latestVoiceSnapshot);
       updateDefaultPetCheckInButton();
     });
@@ -412,7 +423,25 @@ const setInteractiveHit = (interactive, source = "mouse") => {
 
 const updateInteractiveHit = (event) => {
   const target = document.elementFromPoint(event.clientX, event.clientY);
-  setInteractiveHit(isOpaquePetSurfaceHit(target, event.clientX, event.clientY) || dragging);
+  const opaque = isOpaquePetSurfaceHit(target, event.clientX, event.clientY);
+  setInteractiveHit(opaque || dragging);
+  const shell = target instanceof Element ? target.closest(".pet-hitbox")?.querySelector(".pet-shell") : null;
+  if (!opaque || !shell || dragging || event.buttons !== 0 || isInteractivePanelOrBubble(target)
+    || document.documentElement.dataset.paused === "true" || document.documentElement.dataset.petRole !== "default") {
+    petStroke.reset();
+    return;
+  }
+  const body = shell.querySelector(".sprite[data-motion-body], .installed-card") ?? shell;
+  const rect = body.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width;
+  const y = (event.clientY - rect.top) / rect.height;
+  if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+    petStroke.reset();
+    return;
+  }
+  const pointerX = usesNativePetDrag() ? event.clientX : event.screenX;
+  const stroke = petStroke.sample({ x, y, pointerX, at: performance.now() });
+  if (stroke) ipcRenderer.send("openpets:pet-event", "pet:stroke", stroke);
 };
 
 ipcRenderer.on("openpets:pet-probe-hit-test", (_event, point) => {
@@ -2523,7 +2552,10 @@ const installLayerShellContextMenu = () => {
     setInteractiveHit(true, "context-menu");
   });
 
-  ipcRenderer.on("openpets:pet-menu-close", close);
+  ipcRenderer.on("openpets:pet-pointer-left-surface", () => {
+    petStroke.reset();
+    close();
+  });
 
   document.addEventListener("mousedown", (event) => {
     if (overlay && !overlay.contains(event.target)) close();
@@ -2537,8 +2569,6 @@ const installMouseInterop = () => {
   lastInteractiveHit = null;
   dragging = false;
 
-  const usesNativePetDrag = () => document.documentElement?.dataset?.nativePetDrag === "wayland";
-
   document.addEventListener("click", (event) => {
     if (handleBubbleInteraction(event)) return;
     dismissBubble(event);
@@ -2551,7 +2581,10 @@ const installMouseInterop = () => {
 
   let dragStartPoint = null;
   let previousDragX = null;
-  window.addEventListener("blur", () => bodyCoordinator.setDragDirection(null));
+  window.addEventListener("blur", () => {
+    petStroke.reset();
+    bodyCoordinator.setDragDirection(null);
+  });
 
   document.addEventListener("mousemove", (event) => {
     updateInteractiveHit(event);
@@ -2566,6 +2599,7 @@ const installMouseInterop = () => {
   }, { passive: true });
 
   document.addEventListener("mousedown", (event) => {
+    petStroke.reset();
     const target = event.target instanceof Element ? event.target : document.elementFromPoint(event.clientX, event.clientY);
     const interactive = isOpaquePetSurfaceHit(target, event.clientX, event.clientY);
     setInteractiveHit(interactive);
@@ -2600,11 +2634,13 @@ const installMouseInterop = () => {
   });
 
   document.addEventListener("mouseleave", () => {
+    petStroke.reset();
     markAlphaTransparency(false);
     if (!dragging) setInteractiveHit(false);
   }, { passive: true });
 
   setInteractiveHit(false, "ready");
+  petEffect.refresh();
   ipcRenderer.send("openpets:pet-ready");
 };
 

@@ -89,6 +89,15 @@ petting use a pet's declared `eat`/`petted` art with an `acknowledge` fallback.
 A real nap owns `resting`, including restart and expiry cleanup. The stats HUD
 is now opt-in, welcome-back greetings can be switched off, and nudges still
 require an explicit opt-in. Its copy is English-only for now.
+On refresh the HUD follows the current presenter and shows that companion's
+hearts. Changing the HUD setting applies immediately.
+Care serializes updates from commands, events, and timers. Reunions can follow
+system wake or unlock and share a cooldown. Food and energy pause during
+absences. A saved nap keeps its companion through restart and reclaims resting
+if the carrier returns before expiry.
+Automatic greetings and nudges respect the host's quiet policy, including
+observed desktop absence and microphone use managed by OpenPets. They share a
+daily limit of three. Requested care feedback stays available.
 Launch Buddy `2.0.0` uses advisory finite greetings and defaults startup speech
 and sound off. Its one-time saved-config migration maps waving to greet, success
 to acknowledge, celebrating to celebrate, and thinking/none to none, preserving
@@ -122,12 +131,27 @@ the pet menu.
 | Quick Reminders | Create, list, complete, snooze, and remove reminders. |
 | Focus Buddy | Start, inspect, pause, resume, end, or skip to a break in a focus session. |
 | Launch Buddy | Deliver the configured greeting on demand. |
-| Virtual Pet | Check on the pet (mood and hearts), give a treat, play, pet, or tuck it in for a nap. |
+| Virtual Pet | Read mood and hearts, give a cookie, launch built-in fetch, pet the companion, or tuck it in for a nap. |
 | System Resources | Read metrics and show or hide its pinned HUD. |
 
 Older installed plugins are retained with their saved choices and domain data.
 Compatibility gates prevent execution of unsupported packages; startup does not
 delete historical plugin IDs as a substitute for a data-preserving migration.
+
+Virtual Pet’s **Open pantry** menu action lets you choose a treat for the
+plugin’s assigned companion. Strokes and completed rounds of native fetch
+earn progress for the companion that took part. Needs and the pantry are
+shared across companions. Heart unlocks introduce the companion’s Control
+Center Journal, short reunions, the favourite treat reveal, daily gift treats,
+shared memories, and a wearable heart bandana. [Care guide](/care)
+
+Virtual Pet can also follow Water Reminder and Focus Buddy when the relevant
+plugins are enabled and have their `bus` permissions approved. Logging water
+shows a drink effect and manual logging closes an open reminder. A completed
+focus timer adds a gift to the shared pantry if it has room, including at low
+heart levels. The gift still arrives during quiet hours and appears in any
+open pantry. A running Focus Buddy timer suppresses unsolicited Virtual Pet
+feedback.
 
 ## Companion behavior rules
 

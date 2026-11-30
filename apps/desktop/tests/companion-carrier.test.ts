@@ -20,6 +20,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   class FakeWindow extends EventEmitter {
     destroyed = false;
     visible = false;
+    readonly webContents = new EventEmitter();
     constructor(readonly id: number, public position: { x: number; y: number }) { super(); }
     isDestroyed() { return this.destroyed; }
     isVisible() { return this.visible; }
@@ -48,6 +49,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   });
   stub("pet-motion-engine", {
     motionCancelExplicitMove: noop,
+    motionCancelClaimForWindow: noop,
     motionHasPlay: () => false,
     motionMoveTo: (id: string) => { motions.push(id); return Promise.resolve(); },
     motionSetRoaming: noop,

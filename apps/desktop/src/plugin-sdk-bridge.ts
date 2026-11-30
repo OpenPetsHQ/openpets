@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler } from "@open-pets/plugin-sdk";
+import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler, OpenPetsPetEffect, OpenPetsSystemInfo } from "@open-pets/plugin-sdk";
 import { getActiveLocaleLang } from "./i18n/index.js";
 import { validateSayMessage } from "./local-ipc-protocol.js";
 import { makePluginT } from "./plugin-i18n.js";
@@ -11,7 +11,7 @@ import type { OpenPetsJavascriptPluginManifest, PluginAssetKind, PluginPermissio
 import type { PluginPetApi } from "./plugin-pet-api.js";
 import type { PluginRuntimeScheduler } from "./plugin-runtime.js";
 import { createPluginAudioApi } from "./plugin-sdk-audio.js";
-import { createPluginBusApi, type PluginBusTopicEntry } from "./plugin-sdk-bus.js";
+import { createPluginBusApi, PluginSelfCareBus, type PluginBusTopicEntry } from "./plugin-sdk-bus.js";
 import { createPluginConfigApi } from "./plugin-sdk-config.js";
 import { createPluginEventsApi } from "./plugin-sdk-events.js";
 import { pluginSdkQuotas } from "./plugin-sdk-quotas.js";
@@ -21,6 +21,7 @@ import { createPluginStorageApi } from "./plugin-sdk-storage.js";
 import { createPluginUiApi } from "./plugin-sdk-ui.js";
 import { createPluginCompanionApi, type PluginPresentationProvider, type PluginCompanionInfo } from "./plugin-sdk-companion.js";
 import type { MotionOwner } from "./pet-motion-engine.js";
+import { validatePetEffect } from "./pet-window-effect.js";
 import type { PresentationOwnerToken } from "./companion-presentation.js";
 import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
@@ -160,6 +161,14 @@ export interface PluginHostCapabilities {
     show(petHandleId: string): Promise<void>;
     hide(petHandleId: string): Promise<void>;
     setScale(petHandleId: string, scale: number): Promise<void>;
+    setAccessory?(companionId: string, owner: MotionOwner, accessory: "heart-bandana" | null): boolean;
+    startFetch?(companionId: string, owner: MotionOwner): Promise<boolean>;
+    moveClaimToCursor?(owner: MotionOwner, token: unknown, onAdmitted: (companionId: string) => void): Promise<boolean>;
+    showEffect?(petHandleId: string, owner: MotionOwner, effect: OpenPetsPetEffect): string | null;
+    releaseEffect?(owner: MotionOwner, token: unknown): void;
+    claimMovement?(petHandleId: string, owner: MotionOwner): string | null;
+    moveClaim?(owner: MotionOwner, token: unknown, point: { x: number; y: number }, opts: { durationMs?: number; easing?: string }, onAdmitted: (companionId: string) => void): Promise<boolean>;
+    releaseClaim?(owner: MotionOwner, token: unknown): void;
     cancelMove(petHandleId: string, owner: MotionOwner): void | Promise<void>;
     clearMovementOwner(owner: MotionOwner): void;
     moveBy(petHandleId: string, opts: { x: number; y: number; durationMs?: number }, owner: MotionOwner): Promise<void>;
@@ -210,7 +219,7 @@ export interface PluginHostCapabilities {
     save(opts: { suggestedName: string; data: string | Uint8Array }): Promise<void>;
   };
   system: {
-    info(): Promise<{ platform: "mac" | "win" | "linux"; locale: string; timezone: string; theme: "light" | "dark"; appVersion: string; online: boolean }>;
+    info(): Promise<OpenPetsSystemInfo>;
     metrics(): Promise<{
       cpuPercent: number;
       memUsedPercent: number;
@@ -314,9 +323,9 @@ const quotas = pluginSdkQuotas;
 const commandIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
 const scheduleIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
 const allowedEventNames = new Set([
-  "pet:clicked", "pet:doubleClicked", "pet:dragStart", "pet:dragEnd", "pet:hover", "pet:drop",
+  "pet:clicked", "pet:doubleClicked", "pet:dragStart", "pet:dragEnd", "pet:hover", "pet:stroke", "pet:fetchCompleted", "pet:drop",
   "idle:enter", "idle:exit", "agent:activity", "config:changed",
-  "screen:locked", "screen:unlocked", "power:battery-low", "power:charging",
+  "screen:locked", "screen:unlocked", "power:battery-low", "power:charging", "power:resumed",
   "display:changed", "online", "offline", "day:partChanged",
 ]);
 export const pluginEventNames = allowedEventNames;
@@ -436,6 +445,7 @@ export class PluginSdkBridge {
   readonly #assistantHandles = new WeakMap<object, { readonly pluginId: string; readonly registration: PluginAssistantCapabilityRegistration; readonly generation: number }>();
   readonly #assistantHandleByRegistration = new WeakMap<object, PluginAssistantCapabilityHandle>();
   readonly #busTopics = new Map<string, Set<PluginBusTopicEntry>>();
+  readonly #selfCare = new PluginSelfCareBus();
   readonly #networkRequests = new Map<string, Map<number, Set<PendingNetworkRequest>>>();
 
   constructor(options: { stateStore: PluginStateStore; petApi: PluginPetApi; scheduler: PluginRuntimeScheduler; storage?: PluginStorageStore; onError?: (id: string, reason: string) => void; logger?: PluginRuntimeLogger; capabilities?: PluginHostCapabilities }) {
@@ -655,7 +665,16 @@ export class PluginSdkBridge {
     const storage = createPluginStorageApi({ pluginId, state, storage: this.#storage, requireActive, requirePermission, guardCallback, validateStorageKey, onError: (reason) => this.#onError(pluginId, reason), safeError, storageSubscriptionsQuota: quotas.storageSubscriptions });
     const config = createPluginConfigApi({ state, getConfig, requireActive });
     const events = createPluginEventsApi({ state, capabilities: caps, requireActive, requirePermission, guardCallback, allowedEventNames, eventSubscriptionsQuota: quotas.eventSubscriptions });
-    const bus = createPluginBusApi({ pluginId, state, topics: this.#busTopics, requireActive, requirePermission, guardCallback, normalizeJson, busPerMinute: quotas.busPerMinute, busPayloadBytes: quotas.busPayloadBytes, busSubscriptionsQuota: quotas.busSubscriptions });
+    const bus = createPluginBusApi({
+      pluginId, state, topics: this.#busTopics, selfCare: this.#selfCare,
+      careEnabled: () => {
+        const care = this.#stateStore.getRecord("openpets.virtual-pet");
+        return care?.enabled === true && !care.catalogDisabled && !care.brokenReason
+          && care.approvedPermissions.includes("bus");
+      },
+      requireActive, requirePermission, guardCallback, normalizeJson,
+      busPerMinute: quotas.busPerMinute, busPayloadBytes: quotas.busPayloadBytes, busSubscriptionsQuota: quotas.busSubscriptions,
+    });
     const guardStreamCallback = (handler: (chunk: string) => unknown) => async (chunk: string): Promise<void> => {
       try {
         requireActive();
@@ -700,6 +719,38 @@ export class PluginSdkBridge {
         perform: (action: unknown, options: unknown) => { requirePermission("pet:reaction"); return companion.perform(explicit, action, options); },
         holdState: (value: unknown) => { requirePermission("pet:reaction"); return companion.holdState(explicit, value); },
         setScale: async (scale: unknown) => { requirePermission("pet:animate"); const value = Number(scale); check(Number.isFinite(value) && value >= 0.5 && value <= 2, "Pet scale must be between 0.5 and 2."); await caps.pets.setScale(targetId(), value); },
+        setAccessory: async (accessory: unknown) => {
+          requirePermission("pet:animate");
+          if (accessory !== null && accessory !== "heart-bandana") throw new TypeError("Unknown pet accessory.");
+          const companionId = caps.presentations.resolveIdentity(pluginId, explicit);
+          if (!companionId) return false;
+          tickPetActionQuota(state, caps, companionId);
+          return caps.pets.setAccessory?.(companionId, owner, accessory) ?? false;
+        },
+        startFetch: async () => {
+          requirePermission("pet:interact");
+          const companionId = companion.target(explicit)?.companionId;
+          if (!companionId) return false;
+          tickPetActionQuota(state, caps, companionId);
+          return await caps.pets.startFetch?.(companionId, owner) ?? false;
+        },
+        showEffect: async (spec: unknown) => {
+          requirePermission("pet:animate");
+          const effect = validatePetEffect(spec);
+          const companionId = companion.target(explicit)?.companionId;
+          if (!companionId) return null;
+          tickPetActionQuota(state, caps, companionId);
+          const token = caps.pets.showEffect?.(companionId, owner, effect);
+          return token ? { companionId, token } : null;
+        },
+        claimMovement: async () => {
+          requirePermission("pet:move");
+          const companionId = companion.target(explicit)?.companionId;
+          if (!companionId) return null;
+          tickPetActionQuota(state, caps, companionId);
+          const token = caps.pets.claimMovement?.(companionId, owner);
+          return token ? { companionId, token } : null;
+        },
         cancelMove: async () => { requirePermission("pet:move"); await caps.pets.cancelMove(releaseId(), owner); },
         moveBy: async (options: unknown) => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.moveBy(id, validateMoveBy(options), owner); },
         wander: async (options: unknown) => { requirePermission("pet:move"); const id = motionId(); tickPetActionQuota(state, caps, id); await caps.pets.wander(id, validateWander(options), owner); },
@@ -754,6 +805,26 @@ export class PluginSdkBridge {
         },
         stateUpdate: (token: unknown, value: unknown) => companion.update(token, value),
         stateRelease: (token: unknown) => companion.release(token),
+        releaseEffect: (token: unknown) => {
+          requirePermission("pet:animate");
+          caps.pets.releaseEffect?.(owner, token);
+        },
+        moveClaim: async (token: unknown, point: unknown, opts: unknown) => {
+          requirePermission("pet:move");
+          return await caps.pets.moveClaim?.(owner, token, validatePoint(point), validateMoveToOptions(opts), (id) => {
+            tickPetActionQuota(state, caps, id);
+          }) ?? false;
+        },
+        moveClaimToCursor: async (token: unknown) => {
+          requirePermission("pet:move");
+          return await caps.pets.moveClaimToCursor?.(owner, token, (id) => {
+            tickPetActionQuota(state, caps, id);
+          }) ?? false;
+        },
+        releaseClaim: (token: unknown) => {
+          requirePermission("pet:move");
+          caps.pets.releaseClaim?.(owner, token);
+        },
         onChange: (handler: (pets: PluginCompanionInfo[]) => void) => {
           requirePermission("pets:read");
           check(state.eventSubscriptions.size < quotas.eventSubscriptions, "Plugin event subscription quota exceeded.");
@@ -886,7 +957,15 @@ export class PluginSdkBridge {
         },
       },
       system: {
-        info: async () => caps.system.info(),
+        info: async () => {
+          const info = await caps.system.info();
+          if (!approved.has("bus") || !this.#selfCare.supports(pluginId)) return info;
+          return {
+            ...info,
+            selfCareLinksAvailable: true as const,
+            ambientPresentationAllowed: this.#selfCare.canPresent(pluginId) && info.ambientPresentationAllowed,
+          };
+        },
         metrics: async () => { requirePermission("system:metrics"); return caps.system.metrics(); },
         openExternal: async (url: unknown) => {
           requirePermission("system:openExternal");
@@ -1083,6 +1162,7 @@ export class PluginSdkBridge {
   clearPlugin(id: string): Promise<void> {
     const currentGeneration = this.#apiGenerations.get(id) ?? 0;
     this.#apiGenerations.set(id, currentGeneration + 1);
+    this.#selfCare.clearPlugin(id);
     const mediaDrain = this.#capabilities.audio.stopOwner({ pluginId: id, generation: currentGeneration });
     this.#capabilities.pets.clearMovementOwner({ pluginId: id, generation: currentGeneration });
     this.#capabilities.presentations.invalidateOwner({ pluginId: id, generation: currentGeneration });

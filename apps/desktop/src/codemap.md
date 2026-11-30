@@ -392,6 +392,10 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-x11-map-core.ts`: Electron-free matching/cancellation state for the target window's MapNotify transition
 - `pet-window-show-coordinator.ts`: Generation-based readiness gate that prevents stale asynchronous completion from showing a pet after a later hide
 - `pet-window-interaction.ts`: Per-window interaction controller owning mouse passthrough, drag and renderer lifecycle IPC, recovery/watchdog timers, dragging state, and process-wide speech-completion subscriptions
+- `pet-window-accessory.ts`: Companion- and generation-owned accessory slot. Binds accessories to the current persistent carrier and restores them after renderer reload.
+- `care-journal.ts`: Validates and projects first-party Virtual Pet bond records into a read-only companion Journal snapshot. `plugin-service.ts` provides the fixed storage read to authorized Control Center IPC.
+- `pet-window-effect.ts` / `pet-window-effect-view.cjs`: Window- and plugin-generation-owned visual slots render bounded transforms and inert, body-anchored food, heart, and sleep overlays in the pet preload. A failed renderer delivery rejects the visual slot or retires a clearing slot.
+- `pet-stroke.cjs`: Pet-local pointer gesture recognition. The interaction controller validates and limits delivery to the plugin event bus. The offscreen Wayland adapter forwards native leave so a gesture cannot span a surface exit.
 - `wayland-layer-backend.ts`: Electron adapter that owns the native helper process/socket, reconnect generations, timers, frame scheduling, `NativeImage` conversion, renderer pointer replay, drag/menu behavior, and patched pet-window methods
 - `wayland-layer-protocol.ts`: Electron-free layer-shell wire encoders, incremental helper-message decoder, transparent BGRA cropping, and pointer button/coordinate mapping
 - `pet-click-greeting.ts`: Built-in click response — one cooldown-limited `greet` through the companion presentation engine.
@@ -403,12 +407,12 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-display-coordinator.ts`: Electron-free display/power listener lifecycle, independent topology debounce lanes, cache invalidation, ordered reclamp fanout, and resume recovery
 - `default-pet-controller.ts`: Default pet visibility, position persistence, persisted explicit Hide vs temporary window-manager-close hiding, transient reactions, status badges, and the private weekly Manager Check-in offer/action-circle presentation
 - `agent-pet-controller.ts`: Lease-triggered pet windows, dismissal tracking, transient displays, status badges, logging
-- `pet-motion-engine.ts`: Single autonomous position writer for finite movement, follow, physics and per-companion roaming. Companion registrations keep the motion handle separate from the package ID used for terminal confinement. Native play reservations outrank ordinary movement, fullscreen status gates automatic work, and intended window dimensions come from the geometry owner.
+- `pet-motion-engine.ts`: Single autonomous position writer for finite movement, follow, physics and per-companion roaming. Companion registrations keep the motion handle separate from the package ID used for terminal confinement. Temporary plugin movement claims suspend autonomous work, retain the captured carrier through settings changes, and yield to replacement, native play, explicit moves, drag, and fullscreen. Cursor claims sample a private pointer position and run a bounded same-display move while reduced motion and current bounds still permit the path.
 - `built-in-pet-installation.ts`: Checks the installed Motion Hoodie Cat manifest, thumbnail, balls, and clips against `assets/built-in-pet/`. Repairs missing or changed files through the existing install transaction before carriers start.
 - `plugin-companion-target.ts`: Resolves eligible companion identities for plugin management and committed, visible surfaces for presentation. Both prefer the assigned companion and can fall back to the primary.
 - `pet-fetch-playback.ts`: Snapshot-pinned user-play stage adapter over the existing body arbiter, actual first-frame/completion receipts and measured/flipped contact geometry.
 - `pet-fetch-session.ts`: Ball gesture/flight and repeatable fetch-round orchestration through injected movement, body playback and ball resources.
-- `pet-fetch.ts`: One captured companion game, admission, replacement, fullscreen cancellation and shutdown.
+- `pet-fetch.ts`: One captured companion game, menu and plugin launch admission, completed-round events, replacement, fullscreen cancellation and shutdown.
 - `pet-fetch-ball-window.ts`: Inactive ball window, sender-bound input and temporary document lifecycle; `pet-fetch-ball-document.ts` owns its visual document.
 - `pet-throw-core.ts` / `pet-throw.ts`: Ball-like throw after a drag release — pure velocity tracking and bounce/gravity stepping, plus the shared-timer adapter
 - `built-in-pet.ts`: The protected built-in pet identity (`hoodie-cat-motion`), its bundled asset folder and the reserved v4 id `builtin` that app-state migrates.
@@ -464,7 +468,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-sdk-bridge.ts`: Permission-checked JavaScript plugin SDK bridge that validates routes, creates plugin contexts, enforces approved permissions/quotas, and delegates namespace behavior to focused SDK modules.
 - `plugin-sdk-network.ts`: Guarded DNS and agent transport, bounded dispatch/response limits, and bounded agent cleanup; the bridge tracks, aborts, and drains requests by API generation.
 - `plugin-sdk-audio.ts`: Audio SDK facade that checks global audio settings, resolves plugin/user sound refs, and reports blocked playback through diagnostics.
-- `plugin-sdk-bus.ts`: Inter-plugin publish/subscribe namespace with clone-safe payload routing and plugin-scoped topic handling.
+- `plugin-sdk-bus.ts`: Inter-plugin publish/subscribe namespace with clone-safe payload routing, reserved self-care topics, a short startup handoff for focus completion, and host-only focus suppression for Virtual Pet.
 - `plugin-sdk-config.ts`: Runtime config read/change namespace backed by validated plugin config state.
 - `plugin-sdk-events.ts`: Curated host event subscription namespace for pet clicks, drag/drop, display, power, idle, and config change signals.
 - `plugin-sdk-quotas.ts`: Shared quota counters and limits for SDK namespaces.
@@ -478,8 +482,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `system-metrics-core.ts`: Electron-independent metric/counter types, pure parsers/calculations, network throughput sampler, and stale-while-revalidate cache.
 - `system-metrics.ts`: Best-effort OS command/filesystem adapters for GPU, disk, battery, and aggregate network throughput; optional fields carry extended-sample freshness metadata.
 - `plugin-diagnostics.ts`: Per-plugin error/quota/settings-block collector surfaced to inspector and plugin health views.
-- `plugin-events-source.ts`: Host event source adapter for pet/window/system events consumed by `plugin-sdk-events.ts`.
-- `plugin-host-capabilities.ts`: Main-process capability bundle injected into the bridge for Electron side effects.
+- `plugin-events-source.ts`: Host event source adapter for pet/window/system events consumed by `plugin-sdk-events.ts`, including strokes, completed fetch rounds, and system resume with elapsed suspension.
+- `plugin-host-capabilities.ts`: Main-process capability bundle injected into the bridge for Electron side effects. System info combines quiet hours, fullscreen, observed desktop presence, and the host's microphone ownership into an ambient feedback flag.
 - `plugin-i18n.ts`: Plugin locale catalog loader and `$t:`/`ctx.t()` resolver with English fallback.
 - `plugin-oauth.ts`: Host-mediated OAuth/PKCE flow and token session lifecycle for plugins.
 - `plugin-panels.ts`: Sandboxed plugin panel BrowserWindow coordinator and message bridge.

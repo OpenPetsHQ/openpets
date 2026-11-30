@@ -33,6 +33,7 @@ import type {
   OpenPetsDeliveryDismissReason,
   OpenPetsDeliveryHandle,
   OpenPetsEventName,
+  OpenPetsSystemInfo,
   OpenPetsMenuItem,
   OpenPetsPermission,
   OpenPetsPetHandle,
@@ -103,7 +104,8 @@ export interface RecordedNetCall {
 
 export interface RecordedPetAction {
   petId: string;
-  method: "cancelMove" | "moveBy" | "wander" | "moveToHome" | "moveTo" | "setAutomaticMovement" | "followCursor" | "physics";
+  method: "cancelMove" | "moveBy" | "wander" | "moveToHome" | "moveTo" | "setAutomaticMovement" | "followCursor" | "physics"
+    | "showEffect" | "releaseEffect" | "claimMovement" | "moveClaim" | "moveClaimToCursor" | "releaseClaim" | "startFetch" | "setAccessory";
   args?: unknown;
 }
 
@@ -344,6 +346,7 @@ export interface MockHarnessCore {
   clock: FakeClock;
   companions: MockCompanionControls;
   emit(event: OpenPetsEventName, payload: unknown): Promise<void>;
+  emitBus(topic: string, payload: unknown): Promise<void>;
   fireBubbleAction(bubbleId: string, actionId: string): Promise<void>;
   fireBubbleSubmit(bubbleId: string, values: Record<string, string | number>): Promise<void>;
   dismissBubble(bubbleId: string, reason?: OpenPetsBubbleDismissReason): Promise<void>;
@@ -363,7 +366,7 @@ export interface MockHarnessCore {
   auth: { mock(tokens: { accessToken: string; refreshToken?: string; expiresAt?: number }): void };
   voice: { mockListen(text: string): void };
   system: {
-    set(info: Partial<{ platform: "mac" | "win" | "linux"; locale: string; timezone: string; theme: "light" | "dark"; online: boolean }>): void;
+    set(info: Partial<OpenPetsSystemInfo>): void;
     setMetrics(metrics: { cpuPercent: number; memUsedPercent: number; gpuPercent?: number; diskUsedPercent?: number; battery?: { percent: number; charging: boolean }; network?: { downloadBytesPerSecond: number; uploadBytesPerSecond: number }; extendedMetricsSampledAt?: number; extendedMetricsFresh?: boolean }): void;
     setClipboard(text: string): void;
   };
@@ -411,7 +414,16 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
   let authTokens: { accessToken: string; refreshToken?: string; expiresAt?: number } | null = null;
   let listenText: string | null = null;
   let clipboardText = "";
-  let systemInfo: { platform: "mac" | "win" | "linux"; locale: string; timezone: string; theme: "light" | "dark"; appVersion: string; online: boolean } = { platform: "mac", locale: "en-US", timezone: "UTC", theme: "light", appVersion: "0.0.0-test", online: true };
+  let systemInfo: OpenPetsSystemInfo = {
+    platform: "mac",
+    locale: "en-US",
+    timezone: "UTC",
+    theme: "light",
+    appVersion: "0.0.0-test",
+    online: true,
+    ambientPresentationAllowed: true,
+    selfCareLinksAvailable: true,
+  };
   let systemMetrics: { cpuPercent: number; memUsedPercent: number; gpuPercent?: number; diskUsedPercent?: number; battery?: { percent: number; charging: boolean }; network?: { downloadBytesPerSecond: number; uploadBytesPerSecond: number }; extendedMetricsSampledAt?: number; extendedMetricsFresh?: boolean } = { cpuPercent: 5, memUsedPercent: 40 };
   let nextId = 0;
   const newId = (prefix: string) => `${prefix}-${++nextId}`;
@@ -549,6 +561,10 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     return state;
   };
   const tickHandlers = new Set<(dtMs: number) => void>();
+  const effects = new Map<string, { expiresAt: number }>();
+  const movementClaims = new Map<string, { expiresAt: number }>();
+  const canPresent = (companionId: string) =>
+    petInfos.some((pet) => pet.companionId === companionId && pet.visible) && !petStateFor(companionId).dragging;
 
   const makePetHandle = (target: string | null): OpenPetsPetHandle => {
     const resolvedId = () => companionModel.resolve(target) ?? target ?? "default";
@@ -557,6 +573,68 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
       ...companionModel.presentation(target),
       speak: async (spec) => makeBubble(resolvedId(), spec),
       setScale: async () => { requirePermission("pet:animate"); },
+      setAccessory: async (accessory) => {
+        requirePermission("pet:animate");
+        const companionId = resolvedId();
+        if (!petInfos.some((pet) => pet.companionId === companionId)) return false;
+        calls.petActions.push({ petId: companionId, method: "setAccessory", args: accessory });
+        return true;
+      },
+      startFetch: async () => {
+        requirePermission("pet:interact");
+        const companionId = resolvedId();
+        if (!canPresent(companionId)) return false;
+        calls.petActions.push({ petId: companionId, method: "startFetch" });
+        return true;
+      },
+      showEffect: async (effect) => {
+        requirePermission("pet:animate");
+        const companionId = resolvedId();
+        if (!canPresent(companionId)) return null;
+        const token = { expiresAt: clock.now() + effect.durationMs };
+        effects.set(companionId, token);
+        const overlays = effect.overlays?.map((item) => ({
+          kind: item.kind,
+          ...(item.anchor ? { anchor: { ...item.anchor } } : {}),
+        }));
+        calls.petActions.push({ petId: companionId, method: "showEffect", args: { ...effect, overlays } });
+        return {
+          companionId,
+          release: async () => {
+            if (effects.get(companionId) !== token) return;
+            effects.delete(companionId);
+            if (clock.now() < token.expiresAt) calls.petActions.push({ petId: companionId, method: "releaseEffect" });
+          },
+        };
+      },
+      claimMovement: async () => {
+        requirePermission("pet:move");
+        const companionId = resolvedId();
+        const current = movementClaims.get(companionId);
+        if (!canPresent(companionId) || (current && current.expiresAt > clock.now())) return null;
+        const claim = { expiresAt: clock.now() + 15_000 };
+        movementClaims.set(companionId, claim);
+        calls.petActions.push({ petId: companionId, method: "claimMovement" });
+        return {
+          companionId,
+          moveTo: async (point, options) => {
+            if (movementClaims.get(companionId) !== claim || clock.now() >= claim.expiresAt || !canPresent(companionId)) return false;
+            petStateFor(companionId).position = { ...point };
+            calls.petActions.push({ petId: companionId, method: "moveClaim", args: { point, options } });
+            return true;
+          },
+          moveToCursor: async () => {
+            if (movementClaims.get(companionId) !== claim || clock.now() >= claim.expiresAt || !canPresent(companionId)) return false;
+            calls.petActions.push({ petId: companionId, method: "moveClaimToCursor" });
+            return true;
+          },
+          release: async () => {
+            if (movementClaims.get(companionId) !== claim) return;
+            movementClaims.delete(companionId);
+            calls.petActions.push({ petId: companionId, method: "releaseClaim" });
+          },
+        };
+      },
       cancelMove: async () => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "cancelMove" }); },
       moveBy: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "moveBy", args: { ...options } }); },
       wander: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "wander", args: options === undefined ? undefined : { ...options } }); },
@@ -815,6 +893,9 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
   const harness: MockHarnessCore = {
     clock,
     emit: async (event, payload) => { for (const handler of eventSubscribers.get(event) ?? []) await Promise.resolve(handler(payload)); },
+    emitBus: async (topic, payload) => {
+      for (const handler of busSubscribers.get(topic) ?? []) await Promise.resolve(handler(payload));
+    },
     fireBubbleAction: async (bubbleId, actionId) => { const entry = bubbleCallbacks.get(bubbleId); if (!entry) throw new Error(`Unknown bubble: ${bubbleId}`); await entry.callbacks.onAction?.(actionId); const action = entry.record.spec.actions?.find((candidate) => candidate.id === actionId); if (action?.dismissesBubble !== false) await entry.record.handle.dismiss(); },
     fireBubbleSubmit: async (bubbleId, values) => { const entry = bubbleCallbacks.get(bubbleId); if (!entry) throw new Error(`Unknown bubble: ${bubbleId}`); await entry.callbacks.onSubmit?.(values); },
     dismissBubble: async (bubbleId, reason = "click") => { const entry = bubbleCallbacks.get(bubbleId); if (!entry || entry.record.dismissed) return; entry.record.dismissed = true; calls.dismissedBubbles.push(bubbleId); entry.callbacks.onDismiss?.(reason); },
@@ -862,6 +943,8 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     configListeners.clear();
     panelToPluginHandlers.clear();
     tickHandlers.clear();
+    effects.clear();
+    movementClaims.clear();
     bubbleCallbacks.clear();
     deliveryCallbacks.clear();
     panelClosers.clear();

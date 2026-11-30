@@ -6,7 +6,8 @@ import { canForwardMouseEvents as platformCanForwardMouseEvents, shouldWatchForw
 import { trackPetSpriteBytesWebContents } from "./pet-sprite-bytes.js";
 import { createVelocityTracker, resolveDragThrowVelocity } from "./pet-throw-core.js";
 import { cancelPetThrow, startPetThrow, type PetThrowPhysics } from "./pet-throw.js";
-import { motionCancelMoveForDrag } from "./pet-motion-engine.js";
+import { motionCancelClaimForWindow, motionCancelMoveForDrag } from "./pet-motion-engine.js";
+import { clearPetWindowEffect } from "./pet-window-effect.js";
 import { resetPetGazeWindow, setPetGazeDragging, setPetGazeRendererReady, suspendPetGazeForMovement } from "./pet-window-gaze.js";
 import type { PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 import { finishPetActivitySpeech, interruptPetActivity, setPetActivityDragging } from "./pet-activities.js";
@@ -78,6 +79,7 @@ export function installPetWindowInteraction(
   } | null = null;
   const velocityTracker = createVelocityTracker();
   let rendererReady = false;
+  let lastStrokeAt = 0;
   let listenersRemoved = false;
   let lastInteractive = false;
   let forwardingWatchTimer: NodeJS.Timeout | null = null;
@@ -285,6 +287,7 @@ export function installPetWindowInteraction(
     if (!isFromWindow(event) || !isScreenPoint(point) || window.isDestroyed()) return;
 
     const interruptedMotion = motionCancelMoveForDrag(window);
+    clearPetWindowEffect(window);
     setPetActivityDragging(window, true);
     dependencies.onDragChanged?.(true);
     setPetGazeDragging(window, true);
@@ -393,6 +396,16 @@ export function installPetWindowInteraction(
   const allowedPetEventNames = new Set(["pet:clicked", "pet:doubleClicked", "pet:hover", "pet:drop"]);
   const handlePetEvent = (event: IpcMainEvent, name: unknown, payload: unknown): void => {
     if (!isFromWindow(event)) return;
+    if (name === "pet:stroke") {
+      if (!onPetEvent || !rendererReady || dragging || window.isDestroyed() || !window.isVisible() || !isRecord(payload)) return;
+      const { x, y } = payload;
+      if (typeof x !== "number" || !(x >= 0 && x <= 1) || typeof y !== "number" || !(y >= 0 && y <= 1)) return;
+      const now = performance.now();
+      if (lastStrokeAt > 0 && now - lastStrokeAt < 300) return;
+      lastStrokeAt = now;
+      onPetEvent(name, { x, y });
+      return;
+    }
     if (typeof name !== "string" || !allowedPetEventNames.has(name)) return;
 
     const data = typeof payload === "object" && payload !== null && !Array.isArray(payload)
@@ -435,6 +448,8 @@ export function installPetWindowInteraction(
   };
 
   const resetForNavigation = (): void => {
+    clearPetWindowEffect(window);
+    motionCancelClaimForWindow(window);
     dragging = null;
     dependencies.onDragChanged?.(false);
     petWindowDragging.set(window, false);
@@ -493,6 +508,7 @@ export function installPetWindowInteraction(
       webContents.off("did-finish-load", rearmAfterLoad);
       webContents.off("dom-ready", handleDomReady);
       webContents.off("did-fail-load", handleLoadFailure);
+      webContents.off("render-process-gone", resetForNavigation);
     }
   };
 
@@ -515,6 +531,7 @@ export function installPetWindowInteraction(
   webContents.on("did-finish-load", rearmAfterLoad);
   webContents.on("dom-ready", handleDomReady);
   webContents.on("did-fail-load", handleLoadFailure);
+  webContents.on("render-process-gone", resetForNavigation);
   window.once("closed", removeListeners);
 }
 

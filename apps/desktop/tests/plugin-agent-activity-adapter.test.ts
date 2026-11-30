@@ -8,10 +8,11 @@ import { createTestHarness } from "@open-pets/plugin-sdk/testing";
 
 const globals = globalThis as typeof globalThis & { __activityUserData?: string };
 const electronMock = `data:text/javascript,${encodeURIComponent(`
+  import { EventEmitter } from "node:events";
   export const app = { getVersion: () => "5.0.0", getPath: () => globalThis.__activityUserData, isReady: () => true };
   export const net = {};
-  export const powerMonitor = { on: () => {}, getSystemIdleTime: () => 0 };
-  export const screen = { on: () => {}, getAllDisplays: () => [] };
+  export const powerMonitor = Object.assign(new EventEmitter(), { getSystemIdleTime: () => 0 });
+  export const screen = Object.assign(new EventEmitter(), { getAllDisplays: () => [] });
   export const shell = { openPath: async () => "" };
   export default { app, net, powerMonitor, screen, shell };
 `)}`;
@@ -24,7 +25,7 @@ register(`data:text/javascript,${encodeURIComponent(`
 
 const state = await import("../src/app-state.js");
 const { builtInPet } = await import("../src/built-in-pet.js");
-const { subscribePluginEvent } = await import("../src/plugin-events-source.js");
+const { isDesktopAwayForPluginEvents, startPluginEventSources, stopPluginEventSources, subscribePluginEvent } = await import("../src/plugin-events-source.js");
 const walkabout = await import(pathToFileURL(resolve("../../plugins/community/openpets.walkabout/index.js")).href);
 const directory = realpathSync(mkdtempSync(join(tmpdir(), "openpets-activity-adapter-")));
 globals.__activityUserData = directory;
@@ -83,4 +84,47 @@ try {
 } finally {
   state.releaseStartupInstallLock();
   rmSync(directory, { recursive: true, force: true });
+}
+
+// A plugin that starts after a lock or suspend can still read the current host policy.
+{
+  const { powerMonitor } = await import("electron");
+  startPluginEventSources();
+  try {
+    assert.equal(isDesktopAwayForPluginEvents(), false);
+    powerMonitor.emit("lock-screen");
+    powerMonitor.emit("suspend");
+    powerMonitor.emit("resume");
+    assert.equal(isDesktopAwayForPluginEvents(), true);
+    powerMonitor.emit("unlock-screen");
+    assert.equal(isDesktopAwayForPluginEvents(), false);
+  } finally {
+    stopPluginEventSources();
+  }
+}
+
+// Restarting event sources should still deliver each Electron event once.
+{
+  const { powerMonitor, screen } = await import("electron");
+  const events: string[] = [];
+  const stopLock = subscribePluginEvent("screen:locked", () => events.push("lock"));
+  const stopDisplay = subscribePluginEvent("display:changed", () => events.push("display"));
+  try {
+    startPluginEventSources();
+    powerMonitor.emit("lock-screen");
+    screen.emit("display-added");
+    stopPluginEventSources();
+    powerMonitor.emit("lock-screen");
+    screen.emit("display-added");
+    assert.deepEqual(events, ["lock", "display"]);
+
+    startPluginEventSources();
+    powerMonitor.emit("lock-screen");
+    screen.emit("display-added");
+    assert.deepEqual(events, ["lock", "display", "lock", "display"]);
+  } finally {
+    stopPluginEventSources();
+    stopLock();
+    stopDisplay();
+  }
 }

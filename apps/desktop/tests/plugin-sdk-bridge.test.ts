@@ -900,6 +900,79 @@ await scenario("assistant handler is not started after generation clear", async 
   assert.equal(calls, 0);
 });
 
+// Reserved self-care signals only cross between their authorized plugins, and
+// focus suppression must end on pause or runtime teardown.
+await scenario("self-care signals are private and follow plugin lifecycle", async ({ bridge, store, capabilities }) => {
+  const waterTopic = "openpets/self-care.water-logged";
+  const completedTopic = "openpets/self-care.focus-completed";
+  const deadlineTopic = "openpets/self-care.focus-until";
+  function plugin(id: string, approvedPermissions: PluginJavascriptPermission[] = ["bus"]) {
+    const base = store.getRecord("plug");
+    assert.ok(base);
+    const record = { ...base, id, approvedPermissions };
+    store.upsertRecord(record);
+    return bridge.createApi(record, manifest({ id, permissions: ["bus"] }));
+  }
+
+  const getSystemInfo = capabilities.system.info;
+  capabilities.system.info = async () => ({ ...await getSystemInfo(), ambientPresentationAllowed: true });
+  const care = plugin("openpets.virtual-pet");
+  const water = plugin("openpets.water-reminder");
+  let focus = plugin("openpets.focus-buddy");
+  const stranger = plugin("stranger");
+  const unapproved = plugin("unapproved", []);
+  assert.equal((await care.system.info()).selfCareLinksAvailable, true);
+  assert.equal((await stranger.system.info()).selfCareLinksAvailable, undefined);
+
+  await assert.rejects(() => stranger.bus.publish(completedTopic, "fake-completion"));
+  await assert.rejects(() => unapproved.bus.publish("unapproved/test", null));
+  assert.throws(() => stranger.bus.subscribe(waterTopic, () => assert.fail("hydration leaked")));
+  assert.throws(() => care.bus.subscribe(deadlineTopic, () => assert.fail("focus deadline leaked")));
+  await assert.rejects(() => water.bus.publish(waterTopic, { volume: 200 }));
+  await assert.rejects(() => focus.bus.publish(completedTopic, { id: "fake-completion", duration: 25 }));
+
+  const drinks: unknown[] = [];
+  care.bus.subscribe(waterTopic, (payload) => drinks.push(payload));
+  await water.bus.publish(waterTopic, null);
+  assert.deepEqual(drinks, [null]);
+
+  await focus.bus.publish(deadlineTopic, Date.now() + 60_000);
+  assert.equal((await care.system.info()).ambientPresentationAllowed, false);
+  assert.equal((await stranger.system.info()).ambientPresentationAllowed, true);
+  await focus.bus.publish(deadlineTopic, 0);
+  assert.equal((await care.system.info()).ambientPresentationAllowed, true);
+
+  // An elapsed quiet deadline must stay expired after a wall-clock rollback.
+  const realNow = Date.now;
+  const at = realNow();
+  try {
+    Date.now = () => at;
+    await focus.bus.publish(deadlineTopic, at + 1000);
+    Date.now = () => at + 2000;
+    assert.equal((await care.system.info()).ambientPresentationAllowed, true);
+    Date.now = () => at;
+    assert.equal((await care.system.info()).ambientPresentationAllowed, true);
+  } finally {
+    Date.now = realNow;
+  }
+
+  await focus.bus.publish(completedTopic, "while-care-starts");
+  await bridge.clearPlugin("openpets.focus-buddy");
+  const completions: unknown[] = [];
+  care.bus.subscribe(completedTopic, (payload) => completions.push(payload));
+  await Promise.resolve();
+  focus = plugin("openpets.focus-buddy");
+  await focus.bus.publish(completedTopic, "while-care-running");
+  store.setEnabled("openpets.virtual-pet", false);
+  await focus.bus.publish(completedTopic, "after-care-disabled");
+  assert.deepEqual(completions, ["while-care-starts", "while-care-running"]);
+
+  await focus.bus.publish(deadlineTopic, Date.now() + 60_000);
+  await bridge.clearPlugin("openpets.focus-buddy");
+  await assert.rejects(() => focus.bus.publish(deadlineTopic, Date.now() + 60_000));
+  assert.equal((await care.system.info()).ambientPresentationAllowed, true);
+});
+
 type ScenarioContext = {
   api: ReturnType<PluginSdkBridge["createApi"]>;
   bridge: PluginSdkBridge;

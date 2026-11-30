@@ -20,7 +20,8 @@ import { defaultPetSprite } from "@open-pets/pet-format/animation";
 import { defaultPetWindowSize } from "./display.js";
 import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "./manager-check-in-service.js";
 import { interruptPetActivity } from "./pet-activities.js";
-import { motionSetWindowSize } from "./pet-motion-engine.js";
+import { motionCancelClaimForWindow, motionSetWindowSize } from "./pet-motion-engine.js";
+import { clearPetWindowEffect } from "./pet-window-effect.js";
 
 let defaultPetWindowRef: BrowserWindow | null = null;
 const defaultPetPanelStates = ["collapsed", "compact-chat", "expanded-chat", "expanded-check-in", "expanded-session"] as const;
@@ -99,6 +100,10 @@ export function bindPetCarrierSurface(window: BrowserWindow): void {
     },
     publishPanelState: (next, previous) => {
       if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+      if (isExpandedCarrierState(next)) {
+        motionCancelClaimForWindow(window);
+        clearPetWindowEffect(window);
+      }
       const compactWasOpen = previous === "compact-chat";
       const compactIsOpen = next === "compact-chat";
       if (compactWasOpen !== compactIsOpen) window.webContents.send("openpets:default-pet-chat-compact-changed", compactIsOpen);

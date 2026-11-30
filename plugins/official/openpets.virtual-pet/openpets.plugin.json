@@ -18,12 +18,15 @@
     "pet:interact",
     "pet:pin",
     "pet:reaction",
+    "pet:animate",
+    "pet:move",
     "pets:read",
     "schedule",
     "storage",
     "commands",
     "audio",
-    "events"
+    "events",
+    "bus"
   ],
   "configSchema": {
     "showStats": {

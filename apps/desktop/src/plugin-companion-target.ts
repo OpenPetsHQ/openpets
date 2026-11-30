@@ -4,6 +4,8 @@ import type { ResolvedCompanionAppearance } from "@open-pets/pet-format/companio
 import { getAppStateSnapshot, type OpenPetsStateV1 } from "./app-state.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
 import type { CompanionRecord, CompanionSnapshot } from "./companion-state.js";
+import { companionCareTrait } from "./pet-assistant-personality.js";
+import type { PluginCompanionInfo } from "./plugin-sdk-companion.js";
 import { getCommittedCompanionAppearance } from "./pet-window.js";
 
 type Carrier = NonNullable<ReturnType<typeof getCompanionCarrier>>;
@@ -15,6 +17,16 @@ export type PluginCompanionTarget = {
   readonly appearanceRevision: string;
   readonly appearance: ResolvedCompanionAppearance;
 };
+
+export function describeCompanionForPlugin(record: CompanionRecord): PluginCompanionInfo {
+  return {
+    companionId: record.id,
+    petId: record.petId,
+    name: record.displayName,
+    visible: record.visible,
+    careTrait: companionCareTrait(record.personality),
+  };
+}
 
 function candidateIds(snapshot: CompanionSnapshot, pluginId: string, id: string | null): readonly string[] {
   if (id !== null && id !== "default") return [id];

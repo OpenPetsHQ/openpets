@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
 import type { BrowserWindow } from "electron";
@@ -111,6 +112,15 @@ export type MotionOwner = { readonly pluginId: string; readonly generation: numb
 export type PlayOwner = { readonly sessionId: string; readonly generation: number };
 export type PlayCancelReason = "drag" | "unregistered" | "fullscreen";
 type PlayReservation = { owner: PlayOwner; onCancel: (reason: PlayCancelReason) => void };
+type MovementClaim = {
+  token: string;
+  owner: MotionOwner;
+  window: BrowserWindow;
+  timer: NodeJS.Timeout;
+  moveRequest: number;
+  canContinue?: WindowStatePredicate;
+};
+type MoveKind = "plugin" | "play" | "claim" | "roam" | "explicit";
 type FullscreenStatus = "clear" | "fullscreen" | "unknown" | "unsupported";
 let fullscreenStatus: FullscreenStatus = "unknown";
 
@@ -133,9 +143,10 @@ type MotionState = {
   moveOwner: MotionOwner | null;
   automaticMovementOwners: Set<string>;
   play: PlayReservation | null;
+  claim: MovementClaim | null;
   roaming: boolean;
   roamDelay: number;
-  moveKind: "plugin" | "play" | "roam" | "explicit" | null;
+  moveKind: MoveKind | null;
   moveResolve: (() => void) | null;
   sizeWindow: BrowserWindow | null;
   windowSize: WindowSize | null;
@@ -192,6 +203,7 @@ function stateFor(petHandleId: string, accessor: WindowAccessor): MotionState {
         moveOwner: null,
         automaticMovementOwners: new Set(),
         play: null,
+        claim: null,
         roaming: false,
         roamDelay: 0,
         moveKind: null,
@@ -205,7 +217,9 @@ function stateFor(petHandleId: string, accessor: WindowAccessor): MotionState {
     };
     motionStates.set(petHandleId, entry);
   }
-  entry.accessor = accessor;
+  // Configuration requests can change future roaming without retargeting
+  // the window that an admitted claim currently owns.
+  if (!entry.state.claim) entry.accessor = accessor;
   return entry.state;
 }
 
@@ -221,8 +235,13 @@ function easeProgress(t: number, easing: string): number {
  * Call when a new pet window is shown/created (before starting motion).
  */
 export function registerPet(petHandleId: string, accessor: WindowAccessor, confinementPetId = petHandleId): void {
+  const previous = motionStates.get(petHandleId);
+  if (previous?.state.claim && previous.state.claim.window !== accessor()) {
+    clearMovementClaim(previous.state);
+  }
   const state = stateFor(petHandleId, accessor);
   state.confinementPetId = confinementPetId;
+  syncLoop(petHandleId, accessor, state);
 }
 
 /** Record a deliberate carrier geometry change from its surface owner. */
@@ -255,8 +274,9 @@ export function motionCancelMoveForDrag(window: BrowserWindow): boolean {
   let interruptedMove = false;
   for (const entry of motionStates.values()) {
     if (entry.accessor() !== window) continue;
-    interruptedMove ||= entry.state.play !== null;
+    interruptedMove ||= entry.state.play !== null || entry.state.claim !== null;
     cancelPlay(entry.state, "drag");
+    clearMovementClaim(entry.state);
     interruptedMove ||= entry.state.activeMoveGeneration === entry.state.moveGeneration
       || entry.state.moveTarget !== null
       || entry.state.automaticMovementOwners.size > 0;
@@ -269,7 +289,7 @@ export function motionCancelMoveForDrag(window: BrowserWindow): boolean {
 export function motionCancelMove(petHandleId: string, owner?: MotionOwner): void {
   const entry = motionStates.get(petHandleId);
   if (!entry) return;
-  if (entry.state.moveKind === "play") return;
+  if (entry.state.moveKind === "play" || entry.state.moveKind === "claim") return;
   if (owner && (entry.state.moveOwner?.pluginId !== owner.pluginId || entry.state.moveOwner.generation !== owner.generation)) return;
   clearPetMove(entry.state);
 }
@@ -287,6 +307,7 @@ export function motionClearOwner(owner: MotionOwner): void {
   for (const [id, entry] of motionStates) {
     motionCancelMove(id, owner);
     const matches = (candidate: MotionOwner | null | undefined) => candidate?.pluginId === owner.pluginId && candidate.generation === owner.generation;
+    if (matches(entry.state.claim?.owner)) clearMovementClaim(entry.state);
     if (matches(entry.state.follow?.owner)) entry.state.follow = null;
     if (matches(entry.state.physics?.owner)) entry.state.physics = null;
     syncLoop(id, entry.accessor, entry.state);
@@ -318,11 +339,139 @@ function samePlay(a: PlayOwner, b: PlayOwner): boolean {
   return a.sessionId === b.sessionId && a.generation === b.generation;
 }
 
+function clearMovementClaim(state: MotionState): void {
+  if (!state.claim) return;
+  clearTimeout(state.claim.timer);
+  state.claim = null;
+  if (state.moveKind === "claim") clearPetMove(state);
+}
+
+export function motionCancelClaimForWindow(window: BrowserWindow): void {
+  for (const [id, { state, accessor }] of motionStates) {
+    if (state.claim?.window !== window) continue;
+    clearMovementClaim(state);
+    syncLoop(id, accessor, state);
+  }
+}
+
+export function motionAcquireClaim(petHandleId: string, window: BrowserWindow, owner: MotionOwner): string | null {
+  const entry = motionStates.get(petHandleId);
+  if (!entry || entry.accessor() !== window || window.isDestroyed() || !window.isVisible()
+    || !automaticMovementAllowed() || entry.state.claim || entry.state.play
+    || entry.state.moveKind === "explicit" || entry.state.moveKind === "plugin"
+    || getIsPetWindowDragging()(window) || isPetWindowThrownLazy(window)) return null;
+
+  const { state, accessor } = entry;
+  clearPetMove(state);
+  const token = randomUUID();
+  const timer = setTimeout(() => motionReleaseClaim(owner, token), 15_000);
+  timer.unref();
+  state.claim = { token, owner: { ...owner }, window, timer, moveRequest: 0 };
+  syncLoop(petHandleId, accessor, state);
+  return token;
+}
+
+function matchesClaim(claim: MovementClaim, owner: MotionOwner, token: unknown): boolean {
+  return claim.token === token && claim.owner.pluginId === owner.pluginId && claim.owner.generation === owner.generation;
+}
+
+export function motionReleaseClaim(owner: MotionOwner, token: unknown): void {
+  for (const [id, { state, accessor }] of motionStates) {
+    if (!state.claim || !matchesClaim(state.claim, owner, token)) continue;
+    clearMovementClaim(state);
+    syncLoop(id, accessor, state);
+    return;
+  }
+}
+
+function positionTowardCursor(window: BrowserWindow, size: WindowSize): Point | null {
+  const [x, y] = window.getPosition();
+  const cursor = getScreen().getCursorScreenPoint();
+  if (![x, y, cursor.x, cursor.y].every(Number.isFinite)) return null;
+
+  const centerX = x + size.width / 2;
+  const centerY = y + size.height / 2;
+  const { workArea } = getScreen().getDisplayNearestPoint({
+    x: Math.round(centerX),
+    y: Math.round(centerY),
+  });
+  if (cursor.x < workArea.x || cursor.x >= workArea.x + workArea.width
+    || cursor.y < workArea.y || cursor.y >= workArea.y + workArea.height) return null;
+
+  const distance = cursor.x - centerX;
+  const step = Math.min(480, Math.abs(distance) - size.width / 2 - 16);
+  if (step < 12) return null;
+  const nextX = x + Math.sign(distance) * step;
+  return {
+    x: Math.max(workArea.x, Math.min(nextX, workArea.x + workArea.width - size.width)),
+    y,
+  };
+}
+
+export async function motionMoveClaim(
+  owner: MotionOwner,
+  token: unknown,
+  target: Point | { towardCursor: WindowStatePredicate },
+  options: { durationMs?: number; easing?: string },
+  onAdmitted: (companionId: string) => void,
+): Promise<boolean> {
+  for (const [id, { state, accessor }] of motionStates) {
+    const claim = state.claim;
+    if (!claim || !matchesClaim(claim, owner, token)) continue;
+    const { window } = claim;
+    if (accessor() !== window || window.isDestroyed() || !window.isVisible() || !automaticMovementAllowed()
+      || getIsPetWindowDragging()(window) || isPetWindowThrownLazy(window)) {
+      motionReleaseClaim(owner, token);
+      return false;
+    }
+    const size = getWindowSize(state, window);
+    const cursorMotion = "towardCursor" in target ? target.towardCursor : undefined;
+    const point = "towardCursor" in target
+      ? (target.towardCursor(window) ? positionTowardCursor(window, size) : null)
+      : target;
+    if (!point) return false;
+
+    const destination = clampPosition(state.confinementPetId, point, size);
+    let canContinue: WindowStatePredicate | undefined;
+    if (cursorMotion) {
+      const [startX, startY] = window.getPosition();
+      const step = destination.x - startX;
+      const requestedStep = point.x - startX;
+      if (destination.y !== startY || Math.abs(step) < 12 || Math.abs(step) > Math.abs(requestedStep)
+        || Math.sign(step) !== Math.sign(requestedStep)) {
+        return false;
+      }
+      canContinue = (activeWindow) => {
+        if (!cursorMotion(activeWindow)) return false;
+        const activeSize = getWindowSize(state, activeWindow);
+        const [x, y] = activeWindow.getPosition();
+        const origin = clampPosition(state.confinementPetId, { x, y }, activeSize);
+        const end = clampPosition(state.confinementPetId, destination, activeSize);
+        // A work-area or confinement change must not turn this greeting into a jump.
+        return origin.x === x && origin.y === y && end.x === destination.x && end.y === destination.y;
+      };
+      if (!canContinue(window)) return false;
+    }
+    onAdmitted(id);
+    claim.canContinue = canContinue;
+    const request = ++claim.moveRequest;
+    await startMove(id, accessor, destination, options, "claim");
+    if (request === claim.moveRequest) claim.canContinue = undefined;
+    if (state.claim !== claim || request !== claim.moveRequest || accessor() !== window
+      || window.isDestroyed() || !window.isVisible()) return false;
+    const [x, y] = window.getPosition();
+    return Math.hypot(x - destination.x, y - destination.y) <= 2;
+  }
+  return false;
+}
+
 export function motionAcquirePlay(petHandleId: string, accessor: WindowAccessor, owner: PlayOwner, onCancel: (reason: PlayCancelReason) => void): boolean {
-  const state = stateFor(petHandleId, accessor);
   const window = accessor();
-  if (!window || window.isDestroyed() || !window.isVisible() || state.play || fullscreenStatus === "fullscreen"
+  if (!window || window.isDestroyed() || !window.isVisible()
+    || motionStates.get(petHandleId)?.state.play || fullscreenStatus === "fullscreen"
     || getIsPetWindowDragging()(window) || isPetWindowThrownLazy(window)) return false;
+  const state = stateFor(petHandleId, accessor);
+  clearMovementClaim(state);
   clearPetMove(state);
   state.play = { owner: { ...owner }, onCancel };
   syncLoop(petHandleId, accessor, state);
@@ -346,6 +495,7 @@ export function motionMovePlay(petHandleId: string, owner: PlayOwner, target: Po
 export function motionSetFullscreenStatus(status: FullscreenStatus): void {
   fullscreenStatus = status;
   for (const [id, entry] of motionStates) {
+    if (!automaticMovementAllowed()) clearMovementClaim(entry.state);
     if (!automaticMovementAllowed() && (entry.state.moveKind === "plugin" || entry.state.moveKind === "roam")) clearPetMove(entry.state);
     if (status === "fullscreen") cancelPlay(entry.state, "fullscreen");
     syncLoop(id, entry.accessor, entry.state);
@@ -377,12 +527,13 @@ export function motionClearAutomaticMovementForOwner(ownerId: string): void {
 }
 
 export function motionMoveTo(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner } = {}): Promise<void> {
-  const state = stateFor(petHandleId, accessor);
-  if (state.play || (opts.owner && !automaticMovementAllowed())) return Promise.resolve();
+  const existing = motionStates.get(petHandleId)?.state;
+  if (existing?.play || (opts.owner && (existing?.claim || !automaticMovementAllowed()))) return Promise.resolve();
+  if (!opts.owner && existing) clearMovementClaim(existing);
   return startMove(petHandleId, accessor, target, opts, opts.owner ? "plugin" : "explicit");
 }
 
-function startMove(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner }, kind: "plugin" | "play" | "roam" | "explicit"): Promise<void> {
+function startMove(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner }, kind: MoveKind): Promise<void> {
   const state = stateFor(petHandleId, accessor);
   const window = accessor();
   if (!window || window.isDestroyed()) return Promise.resolve();
@@ -417,6 +568,7 @@ export function motionSetPhysics(petHandleId: string, accessor: WindowAccessor, 
 export function motionStop(petHandleId: string): void {
   const entry = motionStates.get(petHandleId);
   if (!entry) return;
+  clearMovementClaim(entry.state);
   entry.state.follow = null;
   entry.state.physics = null;
   if (entry.state.moveKind !== "play") clearPetMove(entry.state);
@@ -429,7 +581,8 @@ export function motionStopAll(): void {
 
 function wantsTick(state: MotionState): boolean {
   if (state.moveTarget) return true;
-  return automaticMovementAllowed() && !state.play && (state.follow !== null || state.physics !== null || state.roaming);
+  return automaticMovementAllowed() && !state.play && !state.claim
+    && (state.follow !== null || state.physics !== null || state.roaming);
 }
 
 function syncLoop(_petHandleId: string, _accessor: WindowAccessor, state: MotionState): void {
@@ -449,6 +602,10 @@ function syncLoop(_petHandleId: string, _accessor: WindowAccessor, state: Motion
 function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionState): void {
   const window = accessor();
   if (!window || window.isDestroyed()) { unregisterPet(petHandleId); return; }
+  if (state.claim && (state.claim.window !== window || !window.isVisible()
+    || state.claim.canContinue?.(window) === false || getIsPetWindowDragging()(window) || isPetWindowThrownLazy(window))) {
+    clearMovementClaim(state);
+  }
   // Settle the move-to clock even while hidden/dragging so an awaited
   // motionMoveTo() always completes (its promise resolves on moveGeneration
   // bump / moveTarget clear). We intentionally do NOT write position or apply
@@ -480,7 +637,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   let rawY = y + state.fracY;
   const windowSize = getWindowSize(state, window);
 
-  const automatic = automaticMovementAllowed() && !state.play;
+  const automatic = automaticMovementAllowed() && !state.play && !state.claim;
   if (automatic && state.roaming && !state.follow && state.automaticMovementOwners.size === 0 && !state.moveTarget) {
     state.roamDelay -= loopIntervalMs;
     if (state.roamDelay <= 0) {
