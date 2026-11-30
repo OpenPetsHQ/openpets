@@ -71,6 +71,15 @@ try {
   assert.ok(first !== undefined && first > 0, "the oldest entries should have been discarded");
   const expected = Array.from({ length: entryCount - first }, (_, index) => first + index);
   assert.deepEqual(retained, expected, "recent entries should be kept in order with none lost");
+
+  // One plugin log call may carry any amount of text; it must not outgrow a file.
+  info("plugin", "oversized", { text: "log entry ".repeat(400_000) });
+  info("app", "marker after oversized");
+  await waitForLogEntry("marker after oversized");
+  for (const file of readdirSync(logsDir)) {
+    const { size } = statSync(join(logsDir, file));
+    assert.ok(size <= maxFileBytes, `${file} grew to ${size} bytes`);
+  }
 } finally {
   rmSync(userData, { recursive: true, force: true });
 }

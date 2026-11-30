@@ -1063,7 +1063,7 @@ and Settings; `update-version.ts` does version parsing/comparison.
 `pet.*`, `state`, `tray`, `ui`, `voice`, `provider`, and the dev-only `capture`) with redaction of
 sensitive data, written to `userData/logs/openpets.log`. The file rotates at launch
 and whenever it reaches 2 MB, and the two previous files are kept, so logs stay
-around 6 MB however long the app runs. Keep recurring healthy events, such as lease
+around 6 MB however long the app runs. Lines over 16 KB are cut. Keep recurring healthy events, such as lease
 heartbeats, out of the log so they do not push out useful history. A plugin repeating the same
 failed network call is logged once per 10 minutes with the number skipped
 (`plugin-failure-throttle-core.ts`). Renderer diagnostics

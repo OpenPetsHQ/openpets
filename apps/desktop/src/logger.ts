@@ -36,6 +36,8 @@ type LogFields = Record<string, unknown>;
 
 const levelPriority = { debug: 10, info: 20, warn: 30, error: 40 } as const satisfies Record<LogLevel, number>;
 const maxLogBytes = 2 * 1024 * 1024;
+/** Plugin log arguments have no size limit of their own. */
+const maxLogLineChars = 16 * 1024;
 
 let configuredLevel: LogLevel = normalizeLogLevel(process.env.OPENPETS_LOG_LEVEL) ?? "debug";
 let logFilePath: string | null = null;
@@ -115,6 +117,8 @@ function writeLog(level: LogLevel, scope: LogScope, message: string, fields: Log
     line = `${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} ${scope.padEnd(12)} ${redactLogText(message)} logFormatError=${JSON.stringify(redactLogText(formatError instanceof Error ? formatError.message : String(formatError)))}\n`;
   }
 
+  line = truncateLogLine(line);
+
   if (mirrorToConsole) {
     try {
       const writer = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
@@ -127,6 +131,12 @@ function writeLog(level: LogLevel, scope: LogScope, message: string, fields: Log
   if (!logFilePath) return;
   pendingLines.push(Buffer.from(line, "utf8"));
   if (!flushing) void flushPendingLines();
+}
+
+/** Runs after redaction, so a cut can never expose part of a secret. */
+function truncateLogLine(line: string): string {
+  if (line.length <= maxLogLineChars) return line;
+  return `${line.slice(0, maxLogLineChars)}... [truncated ${line.length - maxLogLineChars} characters]\n`;
 }
 
 /** Single writer: keeps lines ordered and never rotates under an in-flight append. */
