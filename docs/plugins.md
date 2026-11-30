@@ -5,7 +5,7 @@ description: Understand the OpenPets plugin manifest, permissions, runtime sandb
 # Plugin platform
 
 OpenPets plugins are small companion programs that extend the pet: reminders,
-focus timers, a Tamagotchi-style virtual pet, GitHub notifications, and so on.
+focus timers, pet care, GitHub notifications, and so on.
 This doc is the platform architecture - the manifest contract, the permission
 model, the runtime and sandbox, install paths, and packaging/publishing. For the
 *author-facing* API see [Plugin SDK4](/sdk); for the reviewed catalog lineup,

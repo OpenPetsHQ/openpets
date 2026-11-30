@@ -4,11 +4,11 @@ description: Care plan for OpenPets v5 — the rebuilt Virtual Pet plugin, its b
 
 # Care
 
-> **Status: plan, not implemented.** This is the working design for rebuilding
-> the Virtual Pet plugin (`plugins/official/openpets.virtual-pet`) into the
-> care system. Nothing here is shipped until the matching phase lands and the
-> owning docs (`pets.md`, `motion-pets.md`, `plugins.md`, `sdk.md`,
-> `official-plugins.md`) are updated. Treat it as a draft to iterate on.
+> **Status: Phases 0 and 1 implemented; later phases are plan.** This is the
+> working design for the care system in the Virtual Pet plugin
+> (`plugins/official/openpets.virtual-pet`, v3.0.0). Phase 0 (Motion
+> vocabulary) and Phase 1 (foundation) are built; everything from Phase 2 on is
+> still a draft to iterate on. Copy is English-only for now.
 
 ## Vision
 
@@ -375,7 +375,7 @@ In order of need:
 
 0. **Vocabulary (done)**: `held`, `eat`, `petted` in Motion v2; generate
    first-party pets with the full set above.
-1. **Foundation (plugin-only, today's SDK)**: per-companion hearts with the
+1. **Foundation (done, plugin-only, today's SDK)**: per-companion hearts with the
    scoring rules, shared food/energy with the soft floor, reunion tiers using
    speech + `greet`/`celebrate`, heart feedback via speech and actions,
    removing the level, and the v2.0.0 migration. Use `eat`/`petted` when a pet

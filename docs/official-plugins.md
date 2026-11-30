@@ -45,7 +45,7 @@ Bundled defaults below remain application-managed and work offline.
 | Mood Check-in | Official | Prompts lightweight mood logging and check-ins. |
 | Simple Timer | Official | Runs a one-shot countdown timer with a pet HUD, pause controls, and an expiry alert. |
 | Quick Reminders | Official | Creates reminders with due/missed alerts, snooze, done, status, optional notifications, and sound. |
-| Virtual Pet | Official | Adds Tamagotchi-style state, actions, and a pinned HUD. |
+| Virtual Pet | Official | Care for your pet: per-pet hearts that never decrease, shared food and energy shown through behaviour, welcome-back reunions, and an opt-in stats HUD. See [Care](/care). |
 | Water Reminder | Official | Runs hydration reminders on a configurable cadence. |
 | System Resources | Official | Reports host CPU, RAM, optional GPU and system-volume Disk metrics in an integrated pinned HUD, with optional battery/network reporting and configurable alerts. |
 | Vocabulary Drag & Drop | Community | Drag words to see definitions and translations in a natively scrollable HUD card. |
@@ -80,12 +80,15 @@ Starters stay quiet until used and expose useful actions through the pet menu.
 ### V5 source migration status
 
 All thirteen official sources now target SDK protocol 4 and app v5. They have
-not been published by this implementation. Virtual Pet's local `2.0.0` source
-keeps its existing global care stats, counters
-and settings retain their storage identity. A real nap owns `resting`, including
-restart and expiry cleanup, rather than pretending the pet is waiting on a
-coding task. Finite feedback is advisory and cannot block saved care outcomes.
-Automatic nudges now require an explicit opt-in; enabling care alone stays quiet.
+not been published by this implementation. Virtual Pet `3.0.0` is the care
+rebuild (Phase 1 of [Care](/care)): bond is per-companion hearts (stored under
+`bond:<companionId>`), food and energy are shared timestamped needs with a soft
+floor (`care`), and the v2 `state` record is migrated once and removed (existing
+bond seeds up to three hearts on the first companion cared for). Feeding and
+petting use a pet's declared `eat`/`petted` art with an `acknowledge` fallback.
+A real nap owns `resting`, including restart and expiry cleanup. The stats HUD
+is now opt-in, welcome-back greetings can be switched off, and nudges still
+require an explicit opt-in. Its copy is English-only for now.
 Launch Buddy `2.0.0` uses advisory finite greetings and defaults startup speech
 and sound off. Its one-time saved-config migration maps waving to greet, success
 to acknowledge, celebrating to celebrate, and thinking/none to none, preserving
@@ -119,7 +122,7 @@ the pet menu.
 | Quick Reminders | Create, list, complete, snooze, and remove reminders. |
 | Focus Buddy | Start, inspect, pause, resume, end, or skip to a break in a focus session. |
 | Launch Buddy | Deliver the configured greeting on demand. |
-| Virtual Pet | Inspect its status, then feed, play with, pet, or put it down for a nap. |
+| Virtual Pet | Check on the pet (mood and hearts), give a treat, play, pet, or tuck it in for a nap. |
 | System Resources | Read metrics and show or hide its pinned HUD. |
 
 Older installed plugins are retained with their saved choices and domain data.
@@ -147,7 +150,7 @@ OpenPets plugins should feel like companion behaviors, not mini control panels.
   apply, and live controls sit at the menu root. See the
   [pet menu rules](/plugins#pet-menu-rules).
 - **State survives sleep and restart.** Reminders, routines, focus sessions, and
-  virtual-pet stats persist through `ctx.storage` and reconcile after resume.
+  virtual-pet care and per-companion bond persist through `ctx.storage`; needs are computed from timestamps, so nothing decays while the app is closed.
 - **One icon style.** Official plugins declare a colour SVG under
   `assets.icons`, shown in the Control Center and the catalog. Use Google Noto
   Emoji (Apache 2.0), fetched from `https://api.iconify.design/noto/<name>.svg`,
