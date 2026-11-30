@@ -85,6 +85,9 @@ still using reaction sprites (deferred with the agent migration).
 - Prepare and validate a staged configuration tree, then commit it atomically on the
   same volume. Source files remain intact. A failed or interrupted preparation
   must never become a partially trusted current domain.
+- The import retires saved v4 reaction overrides. Existing localized catalog
+  names become companion names in both Control Center and chat, including names
+  that take more bytes in UTF-8 than their character count.
 - Record whether the domain came from a fresh installation or an import.
   Starter defaults apply only to fresh installs. Existing enabled/disabled
   choices win, and absent plugins on upgrades are not silently enabled.

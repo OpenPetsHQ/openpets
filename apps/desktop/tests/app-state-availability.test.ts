@@ -116,3 +116,38 @@ await withProfile((_directory, sourcePath) => {
   assert.throws(() => state.initializeAppState(), /Invalid preferences.nodeCommandPath/);
   assert.equal(readFileSync(sourcePath, "utf8"), source);
 });
+
+// V4 profiles with user-selected reaction animations must still open in v5.
+await withProfile((_directory, sourcePath) => {
+  const source = JSON.stringify({
+    version: 1,
+    preferences: { defaultPetId: "builtin", reactionAnimationOverrides: { thinking: "waving" } },
+    pets: { installed: [builtin] },
+  });
+  writeFileSync(sourcePath, source);
+  state.initializeAppState();
+
+  assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "hoodie-cat-motion");
+  assert.equal(Object.hasOwn(state.getAppStateSnapshot().preferences, "reactionAnimationOverrides"), false);
+  assert.equal(readFileSync(sourcePath, "utf8"), source);
+});
+
+// A valid localized catalog name must survive import and identify the same pet in chat.
+await withProfile((_directory, sourcePath) => {
+  const displayName = "帽衫猫".repeat(24);
+  const pet = { id: "localized-cat", displayName, builtIn: false, protected: false, installed: true };
+  writeFileSync(sourcePath, JSON.stringify({
+    version: 1,
+    preferences: { defaultPetId: pet.id },
+    pets: { installed: [builtin, pet] },
+  }));
+  state.initializeAppState();
+
+  const companion = state.ensureCompanion(pet.id);
+  assert.equal(companion.displayName, displayName);
+  assert.equal(companion.personality.petName, displayName);
+
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
+  assert.equal(state.ensureCompanion(pet.id).personality.petName, displayName);
+});

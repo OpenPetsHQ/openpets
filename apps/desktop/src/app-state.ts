@@ -26,7 +26,7 @@ import { normalizePetWardrobePreference, normalizePetWardrobePreferences, type P
 import { normalizePetActivityPreferences } from "./pet-activity-policy.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { publishPluginAgentActivity } from "./plugin-events-source.js";
-import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
+import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, petAssistantPersonalityLimits, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
 import { isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
 import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
@@ -807,14 +807,15 @@ function validateCommonState(value: unknown): { record: Record<string, unknown>;
   const petIds = validateInstalledRecords(value.pets);
   if (value.defaultPet !== undefined) assertPreserved(value.defaultPet, normalizeDefaultPetPositionState(value.defaultPet), "defaultPet");
   if (value.activity !== undefined) assertPreserved(value.activity, normalizeActivity(value.activity), "activity");
-  assertPreserved(value.preferences, normalizePreferences(value.preferences), "preferences");
   return { record: value, petIds };
 }
 
 function validateLegacyState(value: unknown): void {
   const { record, petIds } = validateCommonState(value);
   if (record.version !== 1 || record.companions !== undefined) throw new Error("Expected a V1 OpenPets source state.");
-  const preferences = record.preferences as Record<string, unknown>;
+  // V4 users could customize reaction bindings, which v5 takes from the pet package.
+  const { reactionAnimationOverrides: _retiredOverrides, ...preferences } = record.preferences as Record<string, unknown>;
+  assertPreserved(preferences, normalizePreferences(preferences), "preferences");
   if (typeof preferences.defaultPetId !== "string" || !petIds.includes(preferences.defaultPetId)) {
     throw new Error("Legacy primary pet is not installed.");
   }
@@ -835,6 +836,7 @@ function validatePersistedState(value: unknown): void {
     throw new Error("Invalid V5 state version or inventory.");
   }
   const preferences = record.preferences as Record<string, unknown>;
+  assertPreserved(preferences, normalizePreferences(preferences), "preferences");
   for (const key of ["defaultPetId", "openDefaultPetOnLaunch", "personality", "pinnedPets", "pinnedPetPositions"]) {
     if (Object.hasOwn(preferences, key)) throw new Error(`Unexpected V5 preference projection: ${key}.`);
   }
@@ -852,7 +854,8 @@ function validatePersistedState(value: unknown): void {
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(companion.id)
       || typeof companion.petId !== "string" || !petIds.includes(companion.petId)
       || ids.has(companion.id) || companionPetIds.has(companion.petId)
-      || typeof companion.displayName !== "string" || !companion.displayName.trim() || Buffer.byteLength(companion.displayName, "utf8") > 128
+      || typeof companion.displayName !== "string" || !companion.displayName.trim()
+      || Buffer.byteLength(companion.displayName, "utf8") > petAssistantPersonalityLimits.petNameBytes
       || typeof companion.visible !== "boolean" || typeof companion.roamingEnabled !== "boolean"
       || Object.keys(companion).length !== 7) {
       throw new Error("Invalid V5 companion record.");
