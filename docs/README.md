@@ -40,6 +40,10 @@ Docs here are the *narrative* layer on top of those maps.
 - **[openpets_v4.md](openpets_v4.md)** - v4 delivery direction: a conversational
   Pet Assistant that uses enabled companion-plugin capabilities through voice
   and chat.
+- **[ideas.md](ideas.md)** - parking lot of uncommitted future product ideas,
+  with a build / later / not-now priority call.
+- **[care.md](care.md)** - plan for the rebuilt care plugin: hearts, needs,
+  reunion, host primitives, and the v5 Motion animation vocabulary.
 
 ## Content & catalogs (app-facing web data)
 
