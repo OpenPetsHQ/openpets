@@ -138,7 +138,7 @@ export function createPetController(port: PetControllerPort) {
     }
 
     showPetWindowInactive(window);
-    registerRoamingPet(port.motionHandleId, getDefaultPetWindowForPlugins);
+    registerRoamingPet(port.motionHandleId, getDefaultPetWindowForPlugins, port.getPetId());
   }
 
   function hideDefaultPet(): void {

@@ -10,7 +10,7 @@ export interface PluginPresentationEngine {
 }
 export interface PluginPresentationProvider {
   resolve(pluginId: string, companionId: string | null): { companionId: string; engine: PluginPresentationEngine } | null;
-  resolveIdentity(companionId: string): string | null;
+  resolveIdentity(pluginId: string, companionId: string | null): string | null;
   list(): PluginCompanionInfo[];
   onChange(handler: (pets: PluginCompanionInfo[]) => void): () => void;
   invalidateOwner(owner: PresentationOwnerToken): void;

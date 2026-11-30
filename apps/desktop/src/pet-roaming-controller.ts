@@ -70,9 +70,9 @@ function getBounciness(): number {
  * Register a pet with the roaming controller AND the motion engine.
  * Call after the pet window has been shown/created.
  */
-export function registerRoamingPet(petId: string, accessor: WindowAccessor): void {
+export function registerRoamingPet(petId: string, accessor: WindowAccessor, confinementPetId = petId): void {
   livePets.set(petId, accessor);
-  registerPet(petId, accessor);
+  registerPet(petId, accessor, confinementPetId);
   applyRoamingToPet(petId, accessor);
 }
 

@@ -74,13 +74,23 @@ await profile(async (root) => {
   assert.ok(existsSync(join(root, "pets", builtInPet.id, "pet.json")));
 });
 
-// Missing files are reinstalled on the next launch; the built-in cannot be removed.
+// A matching manifest must not stop startup from repairing missing or damaged artwork.
 await profile(async (root) => {
   await startup();
-  rmSync(join(root, "pets", builtInPet.id), { recursive: true, force: true });
+  const installed = join(root, "pets", builtInPet.id);
+  const ball = join(installed, "ball.webp");
+  rmSync(ball);
   state.releaseStartupInstallLock();
   await startup();
-  assert.ok(existsSync(join(root, "pets", builtInPet.id, "pet.json")));
+  const expectedBall = readFileSync(join(bundleDirectory, "ball.webp"));
+  assert.deepEqual(readFileSync(ball), expectedBall);
+
+  const damagedBall = Buffer.from(expectedBall);
+  damagedBall[0] = 0;
+  writeFileSync(ball, damagedBall);
+  state.releaseStartupInstallLock();
+  await startup();
+  assert.deepEqual(readFileSync(ball), expectedBall);
   assert.throws(() => state.removePetState(builtInPet.id));
 });
 

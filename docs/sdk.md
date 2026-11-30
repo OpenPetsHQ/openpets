@@ -103,6 +103,9 @@ package consumes them; the public SDK does not depend on that private package.
 
 Each default operation resolves its presenter once. Changing assignment or
 primary selection does not retarget an existing token or replay finite output.
+The root `getState()`, `hide()`, and `show()` methods use the assigned companion
+when it is installed and available, falling back to the primary. A companion
+remains manageable while hidden.
 Missing optional state artwork does not prohibit truthful state ownership.
 No presenter means unavailable capabilities, an unsupported action result, and
 rejected state acquisition. Deadlines are absolute Unix milliseconds covering

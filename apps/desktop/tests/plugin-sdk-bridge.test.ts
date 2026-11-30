@@ -280,7 +280,7 @@ await scenario("hidden explicit companions remain manageable and movement releas
   const provider = capabilities.presentations!;
   const originalResolve = provider.resolve;
   provider.resolve = (pluginId, id) => hidden && (id ?? selected) === "b" ? null : originalResolve(pluginId, id ?? selected);
-  provider.resolveIdentity = (id) => id === "b" || id === "a" ? id : null;
+  provider.resolveIdentity = (_pluginId, id) => id === "b" || id === "a" ? id : null;
   const shown: string[] = [];
   const cancelled: string[] = [];
   capabilities.pets.show = async (id) => { shown.push(id); };
@@ -297,6 +297,26 @@ await scenario("hidden explicit companions remain manageable and movement releas
   assert.deepEqual(shown, ["b"]);
   assert.deepEqual(cancelled, ["b", "b"]);
   assert.deepEqual(await api.pets.forPet("b").capabilities(), { available: false });
+});
+
+await scenario("the default handle can restore a hidden companion", async ({ store, bridge, capabilities }) => {
+  const permissions: PluginJavascriptPermission[] = ["pets:read", "pets:manage"];
+  const record = { ...store.getRecord("plug")!, approvedPermissions: permissions };
+  let visible = true;
+  capabilities.presentations!.resolve = () => null;
+  capabilities.presentations!.resolveIdentity = (_pluginId, id) => id ?? "companion";
+  capabilities.pets.getState = async (id) => {
+    assert.equal(id, "companion");
+    return { position: { x: 0, y: 0 }, bounds: { x: 0, y: 0, width: 1, height: 1 }, visible, dragging: false };
+  };
+  capabilities.pets.hide = async () => { visible = false; };
+  capabilities.pets.show = async () => { visible = true; };
+  const api = bridge.createApi(record, manifest({ permissions }));
+
+  await api.pet.hide();
+  assert.equal((await api.pet.getState()).visible, false);
+  await api.pet.show();
+  assert.equal((await api.pet.getState()).visible, true);
 });
 
 await scenario("audio and voice carry the owning generation into stop cleanup", async ({ store, bridge, capabilities }) => {
@@ -936,7 +956,7 @@ function createTestCapabilities(): TestCapabilities {
     presentations: {
       list: () => [],
       onChange: () => () => undefined,
-      resolveIdentity: (id) => id,
+      resolveIdentity: (_pluginId, id) => id ?? "default-id",
       resolve: (_pluginId, id) => ({ companionId: id ?? "default-id", engine: {
         capabilities: async () => ({ available: false }),
         perform: async (_owner, action) => ({ requestId: "unsupported", companionId: null, actionId: action, status: "unsupported" }),

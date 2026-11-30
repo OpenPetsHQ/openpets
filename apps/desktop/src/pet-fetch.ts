@@ -83,7 +83,7 @@ export async function startPetFetch(petId: string): Promise<void> {
     y: Math.round(originBounds.y + originBounds.height / 2),
   });
   const workArea = { ...display.workArea };
-  const confinement = getEffectiveConfinementBounds(resolved.companionId);
+  const confinement = getEffectiveConfinementBounds(petId);
   const capturedConfinement = confinement ? { ...confinement } : null;
   if (current) endGame(current, "replaced");
   const owner = { sessionId: randomUUID(), generation: ++generation };

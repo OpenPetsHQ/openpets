@@ -1,7 +1,7 @@
 import type { BrowserWindow } from "electron";
 import type { ResolvedCompanionAppearance } from "@open-pets/pet-format/companion";
 
-import { getAppStateSnapshot } from "./app-state.js";
+import { getAppStateSnapshot, type OpenPetsStateV1 } from "./app-state.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
 import type { CompanionRecord, CompanionSnapshot } from "./companion-state.js";
 import { getCommittedCompanionAppearance } from "./pet-window.js";
@@ -16,28 +16,43 @@ export type PluginCompanionTarget = {
   readonly appearance: ResolvedCompanionAppearance;
 };
 
+function candidateIds(snapshot: CompanionSnapshot, pluginId: string, id: string | null): readonly string[] {
+  if (id !== null && id !== "default") return [id];
+  const primary = snapshot.primaryCompanionId;
+  const assigned = snapshot.pluginPresenters[pluginId];
+  return assigned && assigned !== primary ? [assigned, primary] : [primary];
+}
+
+function installedCompanion(state: OpenPetsStateV1, id: string): CompanionRecord | undefined {
+  const record = state.companions.companions.find((item) => item.id === id);
+  if (!record || !state.pets.installed.some((pet) => pet.id === record.petId && !pet.broken)) return;
+  return record;
+}
+
+/** Management targets the assigned or primary identity even when its window is hidden. */
+export function resolvePluginCompanionIdentity(pluginId: string, id: string | null): string | null {
+  const state = getAppStateSnapshot();
+  for (const candidateId of candidateIds(state.companions, pluginId, id)) {
+    if (installedCompanion(state, candidateId) && getCompanionCarrier(candidateId)) return candidateId;
+  }
+  return null;
+}
+
 /** Resolve only existing, logically visible and fully committed companion surfaces. */
 export function resolvePluginCompanionTarget(pluginId: string, petId: string | null = null): PluginCompanionTarget | null {
   const state = getAppStateSnapshot();
-  const snapshot: CompanionSnapshot = state.companions;
-  // SDK v3's root ctx.pet currently sends this internal default-target sentinel.
-  const explicitId = petId === "default" ? null : petId;
-
-  function resolve(companionId: string): PluginCompanionTarget | null {
-    const record: CompanionRecord | undefined = snapshot.companions.find((item) => item.id === companionId);
-    if (!record?.visible || !state.pets.installed.some((pet) => pet.id === record.petId && !pet.broken)) return null;
+  for (const companionId of candidateIds(state.companions, pluginId, petId)) {
+    const record = installedCompanion(state, companionId);
+    if (!record?.visible) continue;
     const carrier = getCompanionCarrier(companionId);
-    if (!carrier || carrier.getDefaultPetPaused()) return null;
+    if (!carrier || carrier.getDefaultPetPaused()) continue;
     const window = carrier.getDefaultPetWindowForPlugins();
-    if (!window || window.isDestroyed()) return null;
+    if (!window || window.isDestroyed()) continue;
     const appearance = getCommittedCompanionAppearance(window, companionId);
-    if (!appearance) return null;
+    if (!appearance) continue;
     return { companionId, carrier, window, appearanceRevision: appearance.capabilities.appearanceRevision, appearance };
   }
-
-  if (explicitId !== null) return resolve(explicitId);
-  const assigned = snapshot.pluginPresenters[pluginId];
-  return (assigned ? resolve(assigned) : null) ?? resolve(snapshot.primaryCompanionId);
+  return null;
 }
 
 export function requirePluginCompanionTarget(pluginId: string, petId: string | null = null): PluginCompanionTarget {

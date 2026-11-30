@@ -5,7 +5,7 @@ import { basename, extname, join } from "node:path";
 import { app, clipboard, dialog, nativeTheme, net, Notification } from "electron";
 
 import { getCarrierSessionTarget } from "./default-pet-chat.js";
-import { requirePluginCompanionTarget } from "./plugin-companion-target.js";
+import { requirePluginCompanionTarget, resolvePluginCompanionIdentity } from "./plugin-companion-target.js";
 import { getActiveLocaleLang } from "./i18n/index.js";
 import { debug, warn } from "./logger.js";
 import { playPetWindowAudio, stopPetWindowAudio } from "./pet-window.js";
@@ -173,12 +173,7 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
         const target = resolvePluginCompanionTarget(pluginId, companionId);
         return target ? { companionId: target.companionId, engine: getCompanionPresentation(target.window, target.companionId) } : null;
       },
-      resolveIdentity(companionId) {
-        const state = getAppStateSnapshot();
-        const record = state.companions.companions.find((item) => item.id === companionId);
-        if (!record || !state.pets.installed.some((pet) => pet.id === record.petId && !pet.broken) || !getCompanionCarrier(companionId)) return null;
-        return record.id;
-      },
+      resolveIdentity: resolvePluginCompanionIdentity,
       list() {
         return getAppStateSnapshot().companions.companions.map((record) => ({
           companionId: record.id, petId: record.petId, name: record.displayName, visible: record.visible,

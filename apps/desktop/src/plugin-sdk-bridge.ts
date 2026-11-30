@@ -680,8 +680,7 @@ export class PluginSdkBridge {
         return target.companionId;
       };
       const identityId = () => {
-        if (explicit === null) return targetId();
-        const id = caps.presentations.resolveIdentity(explicit);
+        const id = caps.presentations.resolveIdentity(pluginId, explicit);
         if (!id) throw new Error("Companion is not available.");
         return id;
       };

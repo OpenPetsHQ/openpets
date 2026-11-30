@@ -133,7 +133,7 @@ await scenario("javascript sdk pet movement requires pet move permission", async
         holdState: async () => { throw new Error("Unavailable"); },
       },
     }),
-    resolveIdentity: (id) => id,
+    resolveIdentity: (_pluginId, id) => id,
     list: () => [],
     onChange: () => () => undefined,
     invalidateOwner: () => undefined,

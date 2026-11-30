@@ -124,6 +124,7 @@ function automaticMovementAllowed(): boolean {
 }
 
 type MotionState = {
+  confinementPetId: string;
   follow: { lag: number; owner: MotionOwner | null } | null;
   physics: { gravity: boolean; bounce: number; vy: number; owner: MotionOwner | null } | null;
   loop: NodeJS.Timeout | null;
@@ -179,7 +180,29 @@ function tickAll(): void {
 function stateFor(petHandleId: string, accessor: WindowAccessor): MotionState {
   let entry = motionStates.get(petHandleId);
   if (!entry) {
-    entry = { accessor, state: { follow: null, physics: null, loop: null, moveGeneration: 0, activeMoveGeneration: null, moveOwner: null, automaticMovementOwners: new Set(), play: null, roaming: false, roamDelay: 0, moveKind: null, moveResolve: null, sizeWindow: null, windowSize: null, moveTarget: null, fracX: 0, fracY: 0 } };
+    entry = {
+      accessor,
+      state: {
+        confinementPetId: petHandleId,
+        follow: null,
+        physics: null,
+        loop: null,
+        moveGeneration: 0,
+        activeMoveGeneration: null,
+        moveOwner: null,
+        automaticMovementOwners: new Set(),
+        play: null,
+        roaming: false,
+        roamDelay: 0,
+        moveKind: null,
+        moveResolve: null,
+        sizeWindow: null,
+        windowSize: null,
+        moveTarget: null,
+        fracX: 0,
+        fracY: 0,
+      },
+    };
     motionStates.set(petHandleId, entry);
   }
   entry.accessor = accessor;
@@ -197,8 +220,9 @@ function easeProgress(t: number, easing: string): number {
  * Register a pet window accessor with the motion engine.
  * Call when a new pet window is shown/created (before starting motion).
  */
-export function registerPet(petHandleId: string, accessor: WindowAccessor): void {
-  stateFor(petHandleId, accessor); // ensures entry exists, updates accessor
+export function registerPet(petHandleId: string, accessor: WindowAccessor, confinementPetId = petHandleId): void {
+  const state = stateFor(petHandleId, accessor);
+  state.confinementPetId = confinementPetId;
 }
 
 /** Record a deliberate carrier geometry change from its surface owner. */
@@ -368,7 +392,7 @@ function startMove(petHandleId: string, accessor: WindowAccessor, target: Point,
   state.moveOwner = opts.owner ? { ...opts.owner } : null;
   state.moveKind = kind;
   const [startX, startY] = window.getPosition();
-  const clamped = clampPosition(petHandleId, target, getWindowSize(state, window));
+  const clamped = clampPosition(state.confinementPetId, target, getWindowSize(state, window));
   state.moveTarget = { x: clamped.x, y: clamped.y, startX, startY, elapsed: 0, durationMs: Math.min(Math.max(opts.durationMs ?? 700, 100), 10_000), easing: opts.easing ?? "ease-in-out" };
   const result = new Promise<void>((resolve) => { state.moveResolve = resolve; });
   syncLoop(petHandleId, accessor, state);
@@ -502,7 +526,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
     const centerX = x + Math.round(windowSize.width / 2);
     const centerY = y + Math.round(windowSize.height / 2);
     const display = getScreen().getDisplayNearestPoint({ x: centerX, y: centerY });
-    const confinementBounds = getEffectiveConfinementBounds(petHandleId);
+    const confinementBounds = getEffectiveConfinementBounds(state.confinementPetId);
     const floor = computeGravityFloor(confinementBounds, display.workArea.y, display.workArea.height, windowSize.height);
     state.physics.vy = Math.min(state.physics.vy + 2.2, 48);
     rawY = y + state.physics.vy;
@@ -522,7 +546,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   state.fracY = nextYFull - nextY;
 
   if (nextX !== x || nextY !== y) {
-    const clamped = clampPosition(petHandleId, { x: nextX, y: nextY }, windowSize);
+    const clamped = clampPosition(state.confinementPetId, { x: nextX, y: nextY }, windowSize);
     if (!Number.isFinite(clamped.x) || !Number.isFinite(clamped.y)) return;  // skip write when clamp produces NaN (e.g. from NaN workArea on monitor disconnect)
     // Use the intended logical size, not a native size read back after each
     // write: XWayland fractional scaling can otherwise grow the carrier.
@@ -535,8 +559,8 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
  * - If the pet has active terminal confinement, clamp to terminal bounds.
  * - Otherwise clamp to visible work area (free-roam).
  */
-function clampPosition(petHandleId: string, pos: Point, windowSize: WindowSize = defaultPetWindowSize): Point {
-  const terminalBounds = getEffectiveConfinementBounds(petHandleId);
+function clampPosition(confinementPetId: string, pos: Point, windowSize: WindowSize = defaultPetWindowSize): Point {
+  const terminalBounds = getEffectiveConfinementBounds(confinementPetId);
   if (terminalBounds) return clampToTerminalBounds(pos, windowSize, terminalBounds);
   if (isCrossDisplayRoamingEnabled()) return clampToNearestDisplayIfOffscreen(pos, windowSize);
   return clampToVisibleWorkArea(pos, windowSize);
@@ -558,7 +582,7 @@ function getWindowSize(state: MotionState, window: BrowserWindow): WindowSize {
 
 /** Exported for unit testing only — do not call from production code. */
 export function _clampPositionForTesting(petHandleId: string, pos: Point): Point {
-  return clampPosition(petHandleId, pos);
+  return clampPosition(motionStates.get(petHandleId)?.state.confinementPetId ?? petHandleId, pos);
 }
 
 /**

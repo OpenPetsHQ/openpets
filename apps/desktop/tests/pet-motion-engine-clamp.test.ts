@@ -15,11 +15,12 @@
  */
 
 import assert from "node:assert/strict";
+import type { BrowserWindow } from "electron";
 
 // Set testability seams BEFORE importing the modules that contain lazy electron
 // requires, so that the lazy getters return our mocks instead of trying to load
 // the real Electron binary.
-import { _setScreenForTesting as setMotionScreen, _setIsPetWindowDraggingForTesting, _clampPositionForTesting } from "../src/pet-motion-engine.js";
+import { _setScreenForTesting as setMotionScreen, _setIsPetWindowDraggingForTesting, _clampPositionForTesting, _tickMotionForTesting, motionMoveTo, registerPet, unregisterPet } from "../src/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, isCrossDisplayRoamingEnabled, setCrossDisplayRoamingEnabled } from "../src/display.js";
 import { setConfinementEnabled, setConfinementState, clearConfinementState } from "../src/confinement-manager.js";
 
@@ -69,6 +70,40 @@ assert.equal(isCrossDisplayRoamingEnabled(), true, "flag can be restored to true
 // ---------------------------------------------------------------------------
 import { clampToNearestDisplayIfOffscreen } from "../src/display.js";
 const { width: petW, height: petH } = { width: 340, height: 420 };
+
+// A lease tracks the package ID while its carrier moves under a companion UUID.
+{
+  const companionId = "17685a9b-3af4-4755-82d9-849ec2b7f099";
+  const petId = "work-cat";
+  let position = { x: 200, y: 200 };
+  const window = {
+    isDestroyed: () => false,
+    isVisible: () => true,
+    getPosition: () => [position.x, position.y],
+    getBounds: () => ({ ...position, width: 100, height: 100 }),
+    setBounds: ({ x, y }: { x: number; y: number }) => {
+      position = { x, y };
+    },
+  } as unknown as BrowserWindow;
+  const accessor = () => window;
+  setConfinementState(petId, {
+    terminalBounds: { x: 100, y: 100, width: 400, height: 400 },
+    terminalMinimized: false,
+    terminalOccluded: false,
+    terminalOwnerPid: 9999,
+    appName: "TestTerminal",
+  });
+  registerPet(companionId, accessor, petId);
+  try {
+    const move = motionMoveTo(companionId, accessor, { x: 1000, y: 1200 }, { durationMs: 100 });
+    for (let frame = 0; frame < 7; frame += 1) _tickMotionForTesting();
+    await move;
+    assert.deepEqual(position, { x: 400, y: 400 });
+  } finally {
+    clearConfinementState(petId);
+    unregisterPet(companionId);
+  }
+}
 
 {
   const pos = { x: 1860, y: 100 };

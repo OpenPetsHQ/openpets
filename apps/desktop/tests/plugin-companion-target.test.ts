@@ -39,7 +39,8 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     getCommittedCompanionAppearance: (_window: unknown, id: string) =>
       committed ? { capabilities: { appearanceRevision: `revision-${id}` } } : null,
   });
-  const { resolvePluginCompanionTarget, requirePluginCompanionTarget } = await import("../src/plugin-companion-target.js");
+  const { resolvePluginCompanionTarget, resolvePluginCompanionIdentity, requirePluginCompanionTarget } =
+    await import("../src/plugin-companion-target.js");
   const selected = requirePluginCompanionTarget("plugin", "default");
   assert.equal(selected.companionId, "secondary");
   assert.equal(selected.appearanceRevision, "revision-secondary");
@@ -52,6 +53,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   state.companions.pluginPresenters.plugin = "secondary";
   records[1]!.visible = false;
   assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  assert.equal(resolvePluginCompanionIdentity("plugin", null), "secondary");
   assert.equal(resolvePluginCompanionTarget("plugin", "secondary"), null);
   records[1]!.visible = true;
   paused = true;
@@ -59,6 +61,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   paused = false;
   state.pets.installed[1]!.broken = true;
   assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  assert.equal(resolvePluginCompanionIdentity("plugin", null), "primary");
   state.pets.installed[1]!.broken = false;
   committed = false;
   assert.throws(() => requirePluginCompanionTarget("plugin"), /No visible, available companion presenter/);

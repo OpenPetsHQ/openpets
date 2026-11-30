@@ -101,7 +101,8 @@ There are three sources a pet can come from at runtime:
 1. **Built-in pet** (`built-in-pet.ts`) - the Motion Hoodie Cat (`hoodie-cat-motion`)
    bundled in `apps/desktop/assets/built-in-pet/`. `built-in-pet-installation.ts`
    installs it into `userData/pets/` at startup whenever it is missing or differs
-   from the bundle, so it renders through the normal installed Motion path. It is
+   from the bundle, including missing or damaged clips, balls, and the thumbnail.
+   It renders through the normal installed Motion path. It is
    protected (never removed) and is the fallback when any other pet is
    unavailable, even offline. It includes fetch artwork, the Amber Raincoat
    outfit and three activities. The Classic Hoodie Cat is no longer bundled; it
