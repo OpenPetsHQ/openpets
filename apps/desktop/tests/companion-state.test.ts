@@ -16,7 +16,7 @@ const legacy = {
   visible: true,
   pinnedPets: ["builtin"],
   positions: { builtin: { x: 10, y: 20 } },
-  defaultPosition: { x: 30, y: 40 },
+  defaultPosition: { position: { x: 30, y: 40 } },
   personality: { ...defaultPetAssistantPersonality, petName: "Buddy" },
 };
 let counter = 0;
@@ -69,11 +69,14 @@ const state = await import("../src/app-state.js");
 const directory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companions-"));
 globals.__companionTestData = directory;
 const path = join(directory, "openpets-state.json");
+const firstMonitor = "0,0,1920x1080";
+const secondMonitor = "1920,0,1920x1080";
+const legacyMonitorPosition = { x: 2040, y: 180 };
 const source = JSON.stringify({
   version: 1,
   preferences: { defaultPetId: "builtin", openDefaultPetOnLaunch: false, personality: legacy.personality },
   pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
-  defaultPet: { position: { x: 3, y: 4 } },
+  defaultPet: { position: { x: 3, y: 4 }, perMonitorPositions: { [secondMonitor]: legacyMonitorPosition } },
 });
 writeFileSync(path, source);
 try {
@@ -86,6 +89,7 @@ try {
   assert.equal(primary.visible, false);
   assert.equal(primary.personality.petName, "Buddy");
   assert.deepEqual(primary.position, { x: 3, y: 4 });
+  assert.deepEqual(primary.perMonitorPositions?.[secondMonitor], legacyMonitorPosition);
   let notifications = 0;
   const unsubscribe = state.subscribeCompanions(() => { notifications += 1; });
   state.updateCompanion(primary.id, { displayName: "Friend", visible: true });
@@ -97,17 +101,31 @@ try {
   state.setPluginPresenter("example.plugin", null);
   unsubscribe();
   assert.equal(notifications, 4);
-  const persisted = JSON.parse(readFileSync(v5Path, "utf8")) as { version: number; preferences: Record<string, unknown>; companions: unknown; defaultPet: Record<string, unknown> };
+  const persisted = JSON.parse(readFileSync(v5Path, "utf8")) as { version: number; preferences: Record<string, unknown>; companions: unknown };
   assert.equal(persisted.version, 5);
   assert.equal("personality" in persisted.preferences, false);
   assert.equal("defaultPetId" in persisted.preferences, false);
   assert.equal("pinnedPets" in persisted.preferences, false);
-  assert.equal("position" in persisted.defaultPet, false);
+  assert.equal("defaultPet" in persisted, false);
   assert.ok(persisted.companions);
+
+  // Display reconnect must find the right position after primary changes and restarts.
+  state.upsertPetState({ id: "dog", displayName: "Dog" });
+  const dog = state.ensureCompanion("dog");
+  state.setCompanionDesktopPosition(dog.id, { x: 220, y: 280 }, firstMonitor);
+  state.setPrimaryCompanion(dog.id);
   state.releaseStartupInstallLock();
   state.initializeAppState();
+  assert.equal(state.getCompanionSnapshot().primaryCompanionId, dog.id);
+  assert.deepEqual(state.ensureCompanion("dog").perMonitorPositions?.[firstMonitor], { x: 220, y: 280 });
+  state.setPrimaryCompanion(primary.id);
   assert.equal(state.getCompanionSnapshot().primaryCompanionId, primary.id);
-  assert.equal(state.getCompanionSnapshot().companions[0]?.displayName, "Friend");
+  const restored = state.ensureCompanion(primary.petId);
+  assert.equal(restored.displayName, "Friend");
+  assert.deepEqual(restored.perMonitorPositions?.[secondMonitor], legacyMonitorPosition);
+  state.setCompanionDesktopPosition(primary.id, { x: 1, y: 2 });
+  assert.equal(state.ensureCompanion(primary.petId).perMonitorPositions, undefined);
+  assert.deepEqual(state.ensureCompanion("dog").perMonitorPositions?.[firstMonitor], { x: 220, y: 280 });
   assert.equal(readFileSync(path, "utf8"), source);
   state.releaseStartupInstallLock();
   const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as { companions: { companions: Array<{ visible: unknown }> } };

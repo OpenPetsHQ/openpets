@@ -12,7 +12,7 @@ import { motionMaxTotalBytes } from "@open-pets/pet-format/node/package-validati
 
 import { bubbleDurationScaleOptions, bubbleScaleOptions, defaultMotionPlaybackSpeed, motionPlaybackSpeedOptions, normalizeMotionPlaybackSpeed, type MotionPlaybackSpeedValue, defaultBubbleDurationScale, defaultBubbleScale, defaultBubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, defaultAppearanceTheme, defaultHudScale, defaultIdleCursorGazeEnabled, defaultPetButtonsPosition, defaultPetButtonsSize, defaultPetScale, defaultWaitingAnimationDurationMs, getHudScaleForPetScale, markOnboardingCompleted, normalizeAppearanceTheme, normalizeHudScale, normalizeIdleCursorGazeEnabled, normalizeOnboardingCompleted, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetConfinementEnabled, normalizePetCrossDisplayEnabled, normalizePetGravityEnabled, normalizePetHorizontalFlip, normalizePetPhysicsFraction, defaultPetBounciness, defaultPetFloorFriction, normalizePetScale, normalizeWaitingAnimationDurationMs, hudScaleOptions, petScaleOptions, togglePetHorizontalFlipMap, waitingAnimationDurationOptions, type AppearanceTheme, type HudScaleValue, type PetButtonsPosition, type PetButtonsSize, type PetScaleValue, type WaitingAnimationDurationMs } from "./app-state-core.js";
 import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
-import { normalizeDefaultPetPositionState, normalizePosition, recordDefaultPetPositionState, resetDefaultPetPositionState, type DefaultPetPosition, type DefaultPetPositionState } from "./default-pet-position-state.js";
+import { normalizeDefaultPetPositionState, normalizePosition, recordDefaultPetPositionState, resetDefaultPetPositionState, type DefaultPetPosition } from "./default-pet-position-state.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/catalog.js";
 import { allowedReactions, type OpenPetsReaction } from "./local-ipc-protocol.js";
 import { warn } from "./logger.js";
@@ -156,7 +156,6 @@ export interface OpenPetsStateV1 {
   readonly pets: {
     readonly installed: readonly InstalledPetState[];
   };
-  readonly defaultPet: DefaultPetPositionState;
   readonly activity: OpenPetsActivityState;
 }
 
@@ -212,7 +211,7 @@ export function setPrimaryCompanion(id: string): CompanionSnapshot {
     throw new Error(`Companion is not available: ${id}`);
   }
   if (id === state.companions.primaryCompanionId) return getCompanionSnapshot();
-  commitState(normalizeState({ ...state, defaultPet: {}, companions: { ...state.companions, primaryCompanionId: id } }));
+  commitState(normalizeState({ ...state, companions: { ...state.companions, primaryCompanionId: id } }));
   return getCompanionSnapshot();
 }
 
@@ -329,7 +328,6 @@ export function updatePreferences(patch: OpenPetsPreferencePatch): OpenPetsState
     ...state,
     preferences,
     companions,
-    ...(companions.primaryCompanionId !== state.companions.primaryCompanionId ? { defaultPet: {} } : {}),
   });
 
   commitState(nextState);
@@ -493,50 +491,20 @@ export function recordPinnedPetPosition(petId: string, position: unknown): OpenP
   return getAppStateSnapshot();
 }
 
-export function getDefaultPetPositionState(): DefaultPetPositionState {
-  const defaultPet = getInitializedState().defaultPet;
-  const perMonitorPositions = defaultPet.perMonitorPositions
-    ? Object.fromEntries(
-      Object.entries(defaultPet.perMonitorPositions).map(([key, position]) => [key, { ...position }]),
-    )
-    : undefined;
-
-  return {
-    ...(defaultPet.position ? { position: { ...defaultPet.position } } : {}),
-    ...(perMonitorPositions ? { perMonitorPositions } : {}),
+/** A display key records a monitor position. An explicit reset clears that companion's monitor history. */
+export function setCompanionDesktopPosition(id: string, position: DefaultPetPosition, displayKey?: string): void {
+  const state = getInitializedState();
+  const companion = state.companions.companions.find((item) => item.id === id);
+  if (!companion || !normalizePosition(position)) return;
+  const next = displayKey === undefined
+    ? resetDefaultPetPositionState(position)
+    : recordDefaultPetPositionState(normalizeDefaultPetPositionState(companion), position, displayKey);
+  const updated = { ...companion, position: next.position ?? null, perMonitorPositions: next.perMonitorPositions };
+  const companions: CompanionSnapshot = {
+    ...state.companions,
+    companions: state.companions.companions.map((item) => item.id === id ? updated : item),
   };
-}
-
-/** Persist the flat fallback and monitor-specific position as one state update. */
-export function recordDefaultPetPosition(position: unknown, displayKey: unknown): OpenPetsStateV1 {
-  const state = getInitializedState();
-  const normalizedPosition = normalizePosition(position);
-  if (!normalizedPosition) return getAppStateSnapshot();
-
-  const nextState = normalizeState({
-    ...state,
-    defaultPet: recordDefaultPetPositionState(state.defaultPet, normalizedPosition, displayKey),
-    companions: patchCompanion(state.companions, state.companions.primaryCompanionId, { position: normalizedPosition }),
-  });
-
-  commitState(nextState);
-  return getAppStateSnapshot();
-}
-
-/** Persist a replacement flat position while clearing monitor-specific history. */
-export function resetDefaultPetPosition(position: unknown): OpenPetsStateV1 {
-  const state = getInitializedState();
-  const normalizedPosition = normalizePosition(position);
-  if (!normalizedPosition) return getAppStateSnapshot();
-
-  const nextState = normalizeState({
-    ...state,
-    defaultPet: resetDefaultPetPositionState(normalizedPosition),
-    companions: patchCompanion(state.companions, state.companions.primaryCompanionId, { position: normalizedPosition }),
-  });
-
-  commitState(nextState);
-  return getAppStateSnapshot();
+  commitState(normalizeState({ ...state, companions }));
 }
 
 export function getPetGravityEnabled(): boolean {
@@ -861,12 +829,15 @@ function validatePersistedState(value: unknown): void {
       || typeof companion.displayName !== "string" || !companion.displayName.trim()
       || Buffer.byteLength(companion.displayName, "utf8") > petAssistantPersonalityLimits.petNameBytes
       || typeof companion.visible !== "boolean" || typeof companion.roamingEnabled !== "boolean"
-      || Object.keys(companion).length !== 7) {
+      || Object.keys(companion).some((key) => !["id", "petId", "displayName", "visible", "roamingEnabled", "position", "perMonitorPositions", "personality"].includes(key))) {
       throw new Error("Invalid V5 companion record.");
     }
     if (companion.position !== null) {
       if (!normalizePosition(companion.position)) throw new Error("Invalid companion position.");
       assertPreserved(companion.position, normalizePosition(companion.position), "companion.position");
+    }
+    if (companion.perMonitorPositions !== undefined) {
+      assertPreserved(companion.perMonitorPositions, normalizeDefaultPetPositionState(companion).perMonitorPositions, "companion.perMonitorPositions");
     }
     const personality = validatePetAssistantPersonalityPatch(companion.personality);
     if (Object.keys(personality).length !== 5) throw new Error("Incomplete companion personality.");
@@ -957,11 +928,10 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
     visible: preferences.openDefaultPetOnLaunch,
     pinnedPets: preferences.pinnedPets ?? [],
     positions: preferences.pinnedPetPositions ?? {},
-    defaultPosition: defaultPet.position,
+    defaultPosition: defaultPet,
     personality: preferences.personality,
   }, randomUUID);
   const primary = companions.companions.find((item) => item.id === companions.primaryCompanionId)!;
-  const previousPrimary = isRecord(record.companions) ? record.companions.primaryCompanionId : undefined;
   const pinned = companions.companions.filter((item) => item.id !== primary.id && item.visible);
   return {
     version: 5,
@@ -977,7 +947,6 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
     pets: {
       installed: installedPets,
     },
-    defaultPet: { ...(primary.position ? { position: primary.position } : {}), ...(defaultPet.perMonitorPositions && (previousPrimary === undefined || previousPrimary === primary.id) ? { perMonitorPositions: defaultPet.perMonitorPositions } : {}) },
     activity: normalizeActivity(record.activity),
   };
 }
@@ -1238,7 +1207,6 @@ function createDefaultState(): OpenPetsStateV1 {
     pets: {
       installed: [builtInPet],
     },
-    defaultPet: {},
     activity: {
       messagesSent: 0,
       reactionsSent: 0,
@@ -1287,7 +1255,6 @@ function serializeState(state: OpenPetsStateV1): unknown {
   return JSON.parse(JSON.stringify({
     ...state,
     preferences,
-    defaultPet: { perMonitorPositions: state.defaultPet.perMonitorPositions },
   })) as unknown;
 }
 

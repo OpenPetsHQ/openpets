@@ -291,7 +291,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 
 **Core**:
 - `v5-domain.ts`: Locked, staged, validated one-time app-state/history import into `userData/domain-v5`. `app-state.ts` validates active preferences and retires v4 reaction overrides at import. Original resources and credentials retain their locations.
-- `companion-state.ts`: Pure durable companion records, identity uniqueness, initial import mapping and bounded patches.
+- `companion-state.ts`: Pure durable companion records, identity uniqueness, import mapping for saved monitor positions, and bounded patches.
 - `companion-runtime.ts`: Canonical snapshot subscription, reentrant reconciliation and teardown of the shared carrier owner; no role-promotion sequence.
 - `primary-companion-selection.ts`: One shared transaction queue for companion and catalog selection, covering assistant preparation, canonical commit and current-primary failure recovery.
 - `pet-carrier-surface.ts`: Window-bound panel/session state, geometry transitions and disposal through injected native operations; assistant subscriptions and IPC remain outside this owner.

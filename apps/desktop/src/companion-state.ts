@@ -1,4 +1,4 @@
-import { normalizePosition, type DefaultPetPosition } from "./default-pet-position-state.js";
+import { normalizeDefaultPetPositionState, normalizePosition, type DefaultPetPosition, type DefaultPetPositionState } from "./default-pet-position-state.js";
 import {
   defaultPetAssistantPersonality,
   mergePetAssistantPersonality,
@@ -15,6 +15,7 @@ export interface CompanionRecord {
   readonly visible: boolean;
   readonly roamingEnabled: boolean;
   readonly position: DefaultPetPosition | null;
+  readonly perMonitorPositions?: DefaultPetPositionState["perMonitorPositions"];
   readonly personality: PetAssistantPersonality;
 }
 
@@ -38,7 +39,7 @@ type Legacy = {
   readonly visible: boolean;
   readonly pinnedPets: readonly string[];
   readonly positions: Readonly<Record<string, DefaultPetPosition>>;
-  readonly defaultPosition?: DefaultPetPosition;
+  readonly defaultPosition?: DefaultPetPositionState;
   readonly personality: PetAssistantPersonality;
 };
 
@@ -91,6 +92,10 @@ export function normalizeCompanions(
     if (!id || usedIds.has(id)) throw new Error("Companion id generator returned a duplicate or empty id.");
     usedIds.add(id);
     const isLegacyPrimary = pet.id === legacy.defaultPetId;
+    const positionState = normalizeDefaultPetPositionState(entry);
+    const ownsLegacyMonitorHistory = saved ? saved.primaryCompanionId === id : isLegacyPrimary;
+    const perMonitorPositions = positionState.perMonitorPositions
+      ?? (ownsLegacyMonitorHistory ? legacy.defaultPosition?.perMonitorPositions : undefined);
     const importedName = !saved && isLegacyPrimary ? legacyPersonalName(legacy) : null;
     const displayName = typeof entry?.displayName === "string" && entry.displayName.trim()
       ? entry.displayName
@@ -104,7 +109,8 @@ export function normalizeCompanions(
       displayName,
       visible: typeof entry?.visible === "boolean" ? entry.visible : !saved && (isLegacyPrimary ? legacy.visible : legacy.pinnedPets.includes(pet.id)),
       roamingEnabled: typeof entry?.roamingEnabled === "boolean" ? entry.roamingEnabled : false,
-      position: normalizePosition(entry?.position) ?? (!saved ? (isLegacyPrimary ? legacy.defaultPosition : legacy.positions[pet.id]) : undefined) ?? null,
+      position: positionState.position ?? (!saved ? (isLegacyPrimary ? legacy.defaultPosition?.position : legacy.positions[pet.id]) : undefined) ?? null,
+      ...(perMonitorPositions ? { perMonitorPositions } : {}),
       personality: withCompanionName(personality, displayName),
     });
   }

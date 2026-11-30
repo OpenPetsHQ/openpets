@@ -1,9 +1,10 @@
 import type { BrowserWindow } from "electron";
 
-import { getAppStateSnapshot, getCompanionSnapshot, updateCompanion } from "./app-state.js";
+import { getAppStateSnapshot, getCompanionSnapshot, setCompanionDesktopPosition, updateCompanion } from "./app-state.js";
 import { createCompanionCarrierPool } from "./companion-carrier-pool.js";
 import { createPetController } from "./companion-carrier.js";
 import type { CompanionRecord, CompanionSnapshot } from "./companion-state.js";
+import { normalizeDefaultPetPositionState } from "./default-pet-position-state.js";
 import { bindDefaultPetChatWindow, collapseDefaultPetChat, openDefaultPetCheckIn, unbindDefaultPetChatWindow } from "./default-pet-chat.js";
 
 type Carrier = ReturnType<typeof createPetController>;
@@ -46,16 +47,9 @@ function createPool(): Pool {
       return createPetController({
         getPetId: () => (currentRecord() ?? lastRecord).petId,
         motionHandleId: companionId,
-        getPositionState: () => {
-          const position = (currentRecord() ?? lastRecord).position;
-          return position ? { position } : {};
-        },
-        recordPosition: (position) => {
-          if (currentRecord()) updateCompanion(companionId, { position });
-        },
-        resetPosition: (position) => {
-          if (currentRecord()) updateCompanion(companionId, { position });
-        },
+        getPositionState: () => normalizeDefaultPetPositionState(currentRecord() ?? lastRecord),
+        recordPosition: (position, displayKey) => setCompanionDesktopPosition(companionId, position, displayKey),
+        resetPosition: (position) => setCompanionDesktopPosition(companionId, position),
         setVisibleIntent: (visible) => {
           if (!visible) borrows.delete(companionId);
           if (currentRecord()) updateCompanion(companionId, { visible });

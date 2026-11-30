@@ -749,7 +749,10 @@ updates that exceed the startup read limit fail before replacing the saved file.
 
 The V5 state owns installed pets and opaque companion identities, with one
 companion per installed pet. Each companion owns its name, visibility, position,
-roaming preference and personality. Primary is a selection, not a distinct
+roaming preference, personality, and remembered positions per monitor. The v4
+monitor history follows the imported primary companion. Each companion restores
+its own position when a monitor reconnects, even after primary selection changes.
+Primary is a selection, not a distinct
 persistent identity class. Internal default/pinned preferences are derived
 projections, not separately persisted truths. `companion-runtime.ts` reconciles
 canonical visibility and primary selection through the existing carrier
