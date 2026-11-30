@@ -1064,7 +1064,9 @@ and Settings; `update-version.ts` does version parsing/comparison.
 sensitive data, written to `userData/logs/openpets.log`. The file rotates at launch
 and whenever it reaches 2 MB, and the two previous files are kept, so logs stay
 around 6 MB however long the app runs. Keep recurring healthy events, such as lease
-heartbeats, out of the log so they do not push out useful history. Renderer diagnostics
+heartbeats, out of the log so they do not push out useful history. A plugin repeating the same
+failed network call is logged once per 10 minutes with the number skipped
+(`plugin-failure-throttle-core.ts`). Renderer diagnostics
 should be routed here so failures are visible in the log file, not only DevTools
 (see the logging guidance in `AGENTS.md`).
 

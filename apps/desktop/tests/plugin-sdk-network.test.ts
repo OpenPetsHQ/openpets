@@ -209,7 +209,7 @@ await test("network diagnostics distinguish denied preparation from dispatch fai
   let restore = setPluginSdkNetworkTestHooks({});
   try {
     await assert.rejects(() => safeHttpFetch("https://1.1.1.1/", { method: "GET" }, new Set(), false, diagnostics, limits), /host is not approved/);
-    assert.deepEqual(phases, ["begin", "denied"]);
+    assert.deepEqual(phases, ["denied"]);
   } finally {
     restore();
   }
@@ -218,7 +218,7 @@ await test("network diagnostics distinguish denied preparation from dispatch fai
   restore = setPluginSdkNetworkTestHooks({ fetch: async () => { throw new Error("dispatch failed"); } });
   try {
     await assert.rejects(() => safeHttpFetch("https://1.1.1.1/", { method: "GET" }, new Set(["1.1.1.1"]), false, diagnostics, limits), /dispatch failed/);
-    assert.deepEqual(phases, ["begin", "fail"]);
+    assert.deepEqual(phases, ["fail"]);
   } finally {
     restore();
   }
@@ -230,7 +230,7 @@ await test("a throwing begin logger cannot leak the request timer", async () => 
   const restore = setPluginSdkNetworkTestHooks({ setTimeout: () => timer, clearTimeout: (value) => { assert.equal(value, timer); cleared = true; } });
   try {
     await assert.rejects(
-      () => safeHttpFetch("https://1.1.1.1/", { method: "GET" }, new Set(["1.1.1.1"]), false, { logger: () => { throw new Error("logger failed"); } }, limits),
+      () => safeHttpStream("https://1.1.1.1/", { method: "GET" }, new Set(["1.1.1.1"]), () => undefined, false, { logger: () => { throw new Error("logger failed"); } }, limits),
       /logger failed/,
     );
     assert.equal(cleared, true);

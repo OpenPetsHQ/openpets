@@ -251,7 +251,6 @@ export function createPetController(port: PetControllerPort) {
       return;
     }
 
-    debug("pet.default", "refresh content", { windowId: defaultPetWindow.id, paused, hasDisplay: Boolean(getRenderedDisplay()), badge: getRenderedBadge(), petId: port.getPetId() });
     void loadPersistentPetContent(defaultPetWindow, port.getPetId(), paused, getRenderedDisplay(), getRenderedBadge(), getCurrentDismissToken(), getDefaultPetPluginBubbles());
   }
 

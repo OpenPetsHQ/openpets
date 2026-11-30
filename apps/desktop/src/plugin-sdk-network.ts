@@ -363,7 +363,6 @@ async function fetchCapped(urlText: string, opts: ValidatedNetOptions, allowedHo
   let agent: Agent | undefined;
   let completed = false;
   try {
-    logPluginDiagnostic(diagnostics?.logger, "debug", "plugin network request", { pluginId: diagnostics?.pluginId, route, method: opts.method, host, phase: "begin" });
     const prepared = await prepareSafeRequest(urlText, opts, allowedHosts, allowLocal, controller);
     throwIfAborted(controller.signal);
     agent = (networkTestHook("createAgent") ?? createGuardedAgent)(prepared.url, prepared.addresses);

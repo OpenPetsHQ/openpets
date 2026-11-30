@@ -469,6 +469,8 @@ replacement generation's deliveries, pets, or motion.
   declared frame metadata; their dimensions are checked at package/install time.
 - `plugin-bubble-arbiter.ts` - priority/coalescing of transient vs pinned bubble
   slots.
+- `plugin-failure-throttle-core.ts` - collapses repeated identical network
+  failures in the app log.
 - `plugin-diagnostics.ts` - per-plugin error/quota/settings-block collector for
   the inspector and health UI.
 - `plugin-platform-settings.ts` - global gates for audio, voice, speech,
