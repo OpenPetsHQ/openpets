@@ -73,6 +73,13 @@ each gated by a permission ([Plugin platform](/plugins)):
 
 The exact signatures live in `packages/sdk/src/index.ts` - that file is the
 contract, so program against it rather than any list copied into a doc.
+
+Sandboxed panel pages send clone-safe data through
+`window.openPetsPanel.postMessage()`. The plugin receives it through the panel
+handle's `onMessage()` callback. Early messages wait in a bounded FIFO until
+the callback is registered. Closing the panel or stopping the plugin discards
+undelivered messages. Messages beyond the buffer capacity may be dropped.
+
 `ctx.pets.list()` and `ctx.pets.onChange()` expose `companionId`, content `petId`,
 name and visibility, without default/pinned role classes.
 `ctx.pets.get(companionId)` returns the same full presentation interface for

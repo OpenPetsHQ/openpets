@@ -24,7 +24,7 @@ import {
   type ProviderConfigurationSaveInput,
   type ProviderConfigurationTestResult,
 } from "./settings/providers/index.js";
-import type { VoiceDevicesSnapshot } from "./settings/general/index.js";
+import type { AppLauncherControlCenterApi, VoiceDevicesSnapshot } from "./settings/general/index.js";
 import { ShortcutRecorder } from "./settings/ShortcutRecorder.js";
 import { SettingsPage } from "./settings/SettingsPage.js";
 import { type PetAssistantArchivedMessage } from "./settings/history/index.js";
@@ -142,7 +142,7 @@ type ManagerCheckInSnapshot = {
   readonly lastError?: string;
 };
 type ManagerCheckInHistoryPage = { submissions: readonly ManagerCheckInSubmission[]; nextCursor: string | null };
-export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & {
+export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & {
   getPetsState(): Promise<StateSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
   getFullscreenStatus(): Promise<"clear" | "fullscreen" | "unknown" | "unsupported">;

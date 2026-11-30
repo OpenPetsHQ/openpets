@@ -4,7 +4,7 @@ import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 import { join, resolve, relative } from "node:path";
 import sharp from "sharp";
 
-import { app, BrowserWindow, dialog, ipcMain, protocol, screen, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, protocol, screen, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
 import { refreshAgentPetContent } from "./agent-pet-controller.js";
@@ -30,6 +30,8 @@ import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-p
 import { installControlCenterCompanionsIpcHandlers } from "./control-center-companions-ipc.js";
 import { ensureCompanion, getCompanionSnapshot, setPrimaryCompanion, updateCompanion, setPluginPresenter } from "./app-state.js";
 import { reconcileCompanionRuntime } from "./companion-runtime.js";
+import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
+import { getAppLauncherService, pickAppLauncherTarget } from "./app-launcher-runtime.js";
 import { refreshAllPetWindows, refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { refreshPetGazePreference, setPetWindowOverlaySuppressed } from "./pet-window.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan-controller.js";
@@ -283,6 +285,13 @@ export function installInternalUiHandlers(): void {
         .then(({ refreshTrayMenu }) => refreshTrayMenu())
         .catch((error: unknown) => warn("ui", "tray refresh after companion change failed", { error: error instanceof Error ? error.message : String(error) }));
     },
+  });
+
+  installControlCenterAppLauncherIpcHandlers<IpcMainInvokeEvent>({
+    registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
+    authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
+    service: getAppLauncherService(),
+    pickTarget: (event) => pickAppLauncherTarget(event.sender, t("settings.launchers.pickerTitle")),
   });
 
   ipcMain.handle("openpets:get-settings-state", (event) => {

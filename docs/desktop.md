@@ -384,6 +384,25 @@ create/update/delete a profile; select a profile independently for each role;
    its renderer actually settles. Plugin speech remains busy and later host
    speech waits behind that barrier even if intermediate requests are cancelled.
 
+#### Local app launchers
+
+Settings → General can add, rename, reorder, replace, and remove local
+applications shown in the **App launcher** context-menu submenu on persistent
+companions.
+Each launch requires a local menu click. The main process opens the native file
+picker and stores the selected target in `userData/openpets-app-launchers.json`;
+the Control Center receives only an opaque ID, display name, availability state,
+and optional OS-provided icon. Target paths are not sent to the renderer or
+included in app-launcher logs.
+
+The first version accepts Windows `.exe` files, macOS `.app` bundles, and
+executable Linux ELF files. Linux `.desktop` entries and scripts are not
+accepted. Launching uses the selected target directly with no shell, command
+arguments, environment overrides, or agent/plugin/MCP/remote-control route.
+When a saved target is missing or no longer valid, it is disabled in the pet
+menu and Settings offers a new file-picker selection without displaying the
+stored path.
+
 ### Pet Assistant In-Pet Attached Chat & Compact Composer
 
 The default pet carrier contains an in-place compact text composer and an attached expandable

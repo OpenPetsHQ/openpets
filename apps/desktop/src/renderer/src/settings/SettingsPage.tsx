@@ -15,7 +15,7 @@ import {
   Switch,
   type ChoiceOption,
 } from "../shell/page-kit.js";
-import { VoiceDevicesSection, type VoiceDevicesSnapshot } from "./general/index.js";
+import { AppLaunchersSection, VoiceDevicesSection, type VoiceDevicesSnapshot } from "./general/index.js";
 import { ShortcutRecorder } from "./ShortcutRecorder.js";
 import type {
   AppearanceTheme,
@@ -311,6 +311,8 @@ export function SettingsPage({ onAppearanceThemeChange }: {
             )}
           />
         </SettingsGroup>
+
+        <AppLaunchersSection api={api} />
       </>
     );
   }

@@ -95,6 +95,9 @@ The five community sources also target SDK4. Walkabout uses canonical companion
 IDs and opt-in per-companion movement. Spotify automatic announcements and lyrics
 are opt-in; Usage Buddy's startup greeting is opt-in. Higgsfield and vocabulary
 features retain their domain outcomes without coding-reaction aliases.
+The System Resources and Usage Buddy submodules pin SDK4 revisions
+from their OpenPetsHQ forks. Usage Buddy continues to credit its upstream
+project and author.
 
 Bundled plugins are approved with their manifest permissions. Anxiety Aid Tools
 is the one bundled plugin with `network` access, limited to its media host
