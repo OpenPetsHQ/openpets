@@ -82,7 +82,10 @@ export function createLocalIpcRequestHandler(deps: LocalIpcRequestHandlerDeps): 
     try {
       const request = parseIpcRequest(raw, token);
       requestId = request.id;
-      deps.debug("request received", { requestId, method: request.method });
+      // Agents heartbeat every few seconds for as long as they run; only failures are logged.
+      if (request.method !== "lease.heartbeat") {
+        deps.debug("request received", { requestId, method: request.method });
+      }
       return okResponse(request.id, await handleRequest(request, deps));
     } catch (error) {
       deps.logError(error, requestId);
@@ -185,10 +188,10 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
   if (request.method === "lease.heartbeat") {
     const params = isRecord(request.params) ? request.params : {};
     const leaseId = validateRequiredLeaseId(params.leaseId);
-    deps.debug("lease heartbeat requested", { requestId: request.id, leaseId });
     try {
       return deps.heartbeatLease(leaseId);
     } catch {
+      deps.debug("lease heartbeat failed", { requestId: request.id, leaseId });
       throw new IpcProtocolError("unknown_lease", "Unknown or expired lease.");
     }
   }

@@ -40,6 +40,9 @@ const maxLogBytes = 2 * 1024 * 1024;
 let configuredLevel: LogLevel = normalizeLogLevel(process.env.OPENPETS_LOG_LEVEL) ?? "debug";
 let logFilePath: string | null = null;
 let previousLogFilePath: string | null = null;
+let currentLogBytes = 0;
+let pendingLines: Buffer[] = [];
+let flushing = false;
 let mirrorToConsole = isDevRun() || process.env.OPENPETS_LOG_CONSOLE === "1";
 
 export function initializeLogger(): void {
@@ -50,6 +53,7 @@ export function initializeLogger(): void {
     previousLogFilePath = join(logsDir, "openpets.previous.log");
     rotateCurrentLog(logFilePath, previousLogFilePath);
     writeFileSync(logFilePath, "", { flag: "a" });
+    currentLogBytes = statSync(logFilePath).size;
     info("app", "logger initialized", { logFile: logFilePath, previousLogFile: previousLogFilePath, level: configuredLevel, console: mirrorToConsole });
   } catch (initError: unknown) {
     const message = initError instanceof Error ? initError.message : String(initError);
@@ -121,9 +125,55 @@ function writeLog(level: LogLevel, scope: LogScope, message: string, fields: Log
   }
 
   if (!logFilePath) return;
-  void appendFile(logFilePath, line, "utf8").catch((appendError: unknown) => {
-    if (mirrorToConsole) console.error("Failed to write OpenPets log file.", appendError instanceof Error ? formatError(appendError) : redactLogText(String(appendError)));
-  });
+  pendingLines.push(Buffer.from(line, "utf8"));
+  if (!flushing) void flushPendingLines();
+}
+
+/** Single writer: keeps lines ordered and never rotates under an in-flight append. */
+async function flushPendingLines(): Promise<void> {
+  flushing = true;
+  try {
+    while (logFilePath && previousLogFilePath && pendingLines.length > 0) {
+      if (currentLogBytes > 0 && currentLogBytes + pendingLines[0].length > maxLogBytes) {
+        rotateCurrentLog(logFilePath, previousLogFilePath);
+        // Reset even if rotation failed, so a locked file is retried once per
+        // maxLogBytes instead of on every line.
+        currentLogBytes = 0;
+      }
+
+      const chunk = takePendingChunk(maxLogBytes - currentLogBytes);
+      try {
+        await appendFile(logFilePath, chunk);
+        currentLogBytes += chunk.length;
+      } catch (appendError: unknown) {
+        reportLogFileFailure("Failed to write OpenPets log file.", appendError);
+      }
+    }
+  } finally {
+    flushing = false;
+  }
+}
+
+function reportLogFileFailure(message: string, failure: unknown): void {
+  if (!mirrorToConsole) return;
+  try {
+    console.error(message, failure instanceof Error ? formatError(failure) : redactLogText(String(failure)));
+  } catch {
+    // Logging must never affect app behavior.
+  }
+}
+
+/** Takes as many whole lines as fit, and always at least one. */
+function takePendingChunk(availableBytes: number): Buffer {
+  let count = 1;
+  let bytes = pendingLines[0].length;
+  while (count < pendingLines.length && bytes + pendingLines[count].length <= availableBytes) {
+    bytes += pendingLines[count].length;
+    count += 1;
+  }
+  const chunk = Buffer.concat(pendingLines.slice(0, count), bytes);
+  pendingLines = pendingLines.slice(count);
+  return chunk;
 }
 
 function rotateCurrentLog(currentPath: string, previousPath: string): void {
@@ -134,7 +184,7 @@ function rotateCurrentLog(currentPath: string, previousPath: string): void {
     if (existsSync(previousPath)) renameSync(previousPath, join(dirname(previousPath), "openpets.previous.old.log"));
     renameSync(currentPath, previousPath);
   } catch (rotationError: unknown) {
-    if (mirrorToConsole) console.error("Failed to rotate OpenPets log file.", rotationError instanceof Error ? formatError(rotationError) : redactLogText(String(rotationError)));
+    reportLogFileFailure("Failed to rotate OpenPets log file.", rotationError);
   }
 }
 

@@ -1060,8 +1060,11 @@ and Settings; `update-version.ts` does version parsing/comparison.
 ### Logging
 
 `logger.ts` provides scoped, structured logging (scopes include `app`, `ipc`, `lease`,
-`pet.*`, `state`, `tray`, `ui`, `voice`, `provider`, and the dev-only `capture`) with log rotation (~2MB) and redaction of
-sensitive data, written to `userData/logs/openpets.log`. Renderer diagnostics
+`pet.*`, `state`, `tray`, `ui`, `voice`, `provider`, and the dev-only `capture`) with redaction of
+sensitive data, written to `userData/logs/openpets.log`. The file rotates at launch
+and whenever it reaches 2 MB, and the two previous files are kept, so logs stay
+around 6 MB however long the app runs. Keep recurring healthy events, such as lease
+heartbeats, out of the log so they do not push out useful history. Renderer diagnostics
 should be routed here so failures are visible in the log file, not only DevTools
 (see the logging guidance in `AGENTS.md`).
 
