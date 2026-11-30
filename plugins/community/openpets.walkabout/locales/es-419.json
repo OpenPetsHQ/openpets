@@ -20,5 +20,11 @@
   "config.pauseWhenBusy.label": "Pausar cuando el agente esté ocupado",
   "config.pauseWhenBusy.description": "Deja de moverse mientras tu agente de código está trabajando activamente.",
   "status.active": "Caminando ({mode})",
-  "status.paused": "Paseo pausado"
+  "status.paused": "Paseo pausado",
+  "command.toggle.title": "Activar o pausar el movimiento",
+  "command.toggle.description": "Elige un compañero para iniciar o pausar Walkabout.",
+  "command.toggle.field": "Compañero",
+  "command.toggle.submit": "Cambiar movimiento",
+  "command.pet.moving": "En movimiento — {name}",
+  "command.pet.paused": "En pausa — {name}"
 }

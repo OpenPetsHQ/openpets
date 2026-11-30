@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useI18n } from "../../i18n.js";
+import { Select } from "../../shell/page-kit.js";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "./icons.js";
 import {
   getDefaultAuthHeader,
@@ -113,19 +114,25 @@ export function AdvancedConnectionSettings({
           {/* Custom Auth Header Scheme */}
           {!isSystem && (
             <div className="flex flex-col gap-2">
-              <label
-                htmlFor="modal-provider-auth-scheme"
-                className="text-[11px] font-bold text-navy dark:text-slate-100"
-              >
+              <span className="text-[11px] font-bold text-navy dark:text-slate-100">
                 {t("settings.providers.modal.advanced.authScheme")}
-              </label>
-              <select
-                id="modal-provider-auth-scheme"
-                className="settings-select w-full text-xs"
+              </span>
+              <Select
+                label={t("settings.providers.modal.advanced.authScheme")}
                 value={customAuth ? "custom" : "default"}
                 disabled={disabled}
-                onChange={(e) => {
-                  if (e.target.value === "default") {
+                options={[
+                  {
+                    value: "default",
+                    label: t("settings.providers.modal.advanced.authDefault", {
+                      header: getDefaultAuthHeader(adapter),
+                      strategy: getDefaultAuthStrategy(adapter),
+                    }),
+                  },
+                  { value: "custom", label: t("settings.providers.modal.advanced.authCustom") },
+                ]}
+                onChange={(value) => {
+                  if (value === "default") {
                     onCustomAuthChange(null);
                   } else {
                     onCustomAuthChange({
@@ -134,15 +141,7 @@ export function AdvancedConnectionSettings({
                     });
                   }
                 }}
-              >
-                <option value="default">
-                  {t("settings.providers.modal.advanced.authDefault", {
-                    header: getDefaultAuthHeader(adapter),
-                    strategy: getDefaultAuthStrategy(adapter),
-                  })}
-                </option>
-                <option value="custom">{t("settings.providers.modal.advanced.authCustom")}</option>
-              </select>
+              />
 
               {customAuth && (
                 <div className="grid grid-cols-2 gap-2 mt-1">
@@ -156,20 +155,16 @@ export function AdvancedConnectionSettings({
                       onCustomAuthChange({ ...customAuth, headerName: e.target.value })
                     }
                   />
-                  <select
-                    className="settings-select text-xs"
+                  <Select
+                    label={t("settings.providers.modal.advanced.authScheme")}
                     value={customAuth.strategy}
                     disabled={disabled}
-                    onChange={(e) =>
-                      onCustomAuthChange({
-                        ...customAuth,
-                        strategy: e.target.value as "bearer" | "raw",
-                      })
-                    }
-                  >
-                    <option value="bearer">Bearer &lt;token&gt;</option>
-                    <option value="raw">Raw &lt;token&gt;</option>
-                  </select>
+                    options={[
+                      { value: "bearer", label: "Bearer <token>" },
+                      { value: "raw", label: "Raw <token>" },
+                    ]}
+                    onChange={(strategy) => onCustomAuthChange({ ...customAuth, strategy })}
+                  />
                 </div>
               )}
             </div>

@@ -2,12 +2,12 @@
 
 ## Responsibility
 
-Source for the published plugin SDK v3 type surface and test harness.
+Source for SDK4 (npm major 5), portable companion semantics and its test harness.
 
 ## Design/Patterns
 
 - **Public Contract Module**: `index.ts` defines permissions, manifest-adjacent types, `OpenPetsContext`, namespace APIs, descriptor shapes, handles, and the ambient `OpenPetsPlugin` global.
-- **Mock Runtime Module**: `testing.ts` builds a deterministic fake SDK runtime with fake time, permission checks, event injection, mutable default/pinned/plugin pet listings, storage/config subscriptions, command execution, bubble actions, and recorded host effects.
+- **Mock Runtime Module**: `testing.ts` builds a deterministic SDK runtime with fake time, canonical companion listings, permission checks, events and recorded effects. `testing-companion.ts` owns modeled presentation routing, tokens, finite queues, deadlines and watchdogs.
 - **Contract Check**: `check-plugin-sdk.ts` compiles/runs a representative plugin against the test harness to detect SDK/test-kit drift.
 
 ## Data & Control Flow
@@ -25,6 +25,8 @@ Source for the published plugin SDK v3 type surface and test harness.
 
 ## Files
 
-- `index.ts`: Published SDK v3 contract for permissions, assets, bubbles/alerts, panels, audio, events/drop, pets/motion, schedules, storage, config, network/streaming, notifications, AI, secrets, voice, auth, files, system, commands, status, i18n, logging, and plugin registration.
+- `index.ts`: Public SDK4 namespace contract; full primary/secondary handles expose the same operations without public artwork or role aliases.
+- `companion.ts`: Dependency-free semantic states, action IDs, capabilities, results, state handles and action identity validation.
+- `testing-companion.ts`: Deterministic per-companion state claims, target pinning and controllable finite playback.
 - `testing.ts`: Deterministic mock context, fake clock, event/config/storage/bus subscriptions, network/AI/files/auth/voice/system mocks, panel messaging, command runner, and recorded effect assertions.
 - `check-plugin-sdk.ts`: Runtime/compile contract check for the SDK mock context.

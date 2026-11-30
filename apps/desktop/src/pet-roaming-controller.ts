@@ -1,22 +1,14 @@
 /**
- * pet-roaming-controller.ts — Phase C host module
- *
- * Maintains a registry of all live pet windows so that applyRoamingToAllPets()
- * can reach every registered pet. Native roaming applies gravity to ALL
- * registered pets (both the default pet and agent pets) based on the host
- * `petGravityEnabled` preference (default OFF), which is the single
- * source-of-truth for gravity. Both default-pet-controller.ts and
- * agent-pet-controller.ts register through here so coverage is uniform.
- * When the Walkabout plugin toggles gravity via ctx.pet.physics, it calls
- * setPluginPetPhysics → motionSetPhysics on the same pet id, overriding the
- * host default for that individual pet; applyRoamingToAllPets() can restore
- * the host default for all pets when the preference changes.
+ * Coordinates live pet registration, global gravity preferences, and the shared
+ * fullscreen observer. Companion-specific roaming intent is supplied by the
+ * carrier directly to the motion engine.
  */
 
 import { createRequire } from "node:module";
 
 import { defaultPetBounciness } from "./app-state-core.js";
-import { motionSetPhysics, motionStop, registerPet, unregisterPet, type WindowAccessor } from "./pet-motion-engine.js";
+import { motionSetFullscreenStatus, motionSetPhysics, motionStop, registerPet, unregisterPet, type WindowAccessor } from "./pet-motion-engine.js";
+import { subscribeFullscreenStatus } from "./window-tracker.js";
 
 // createRequire lets us lazy-load app-state (which imports Electron) only at
 // runtime — not at module-load time — so unit tests can import this module
@@ -47,6 +39,19 @@ function getPetBouncinessLazy(): number {
 
 // Map of petId -> accessor for all currently live pets
 const livePets = new Map<string, WindowAccessor>();
+let stopFullscreenTracking: (() => void) | null = null;
+
+/** Start the shared foreground observer after Electron is ready. */
+export function startRoamingFullscreenTracking(): void {
+  if (!stopFullscreenTracking) stopFullscreenTracking = subscribeFullscreenStatus(motionSetFullscreenStatus);
+}
+
+/** Release the observer at application shutdown. */
+export function stopRoamingFullscreenTracking(): void {
+  stopFullscreenTracking?.();
+  stopFullscreenTracking = null;
+  motionSetFullscreenStatus("unknown");
+}
 
 // Test-injectable override so unit tests can set gravity without triggering the
 // lazy app-state load (which would fail in plain-node test runners).
@@ -65,9 +70,9 @@ function getBounciness(): number {
  * Register a pet with the roaming controller AND the motion engine.
  * Call after the pet window has been shown/created.
  */
-export function registerRoamingPet(petId: string, accessor: WindowAccessor): void {
+export function registerRoamingPet(petId: string, accessor: WindowAccessor, confinementPetId = petId): void {
   livePets.set(petId, accessor);
-  registerPet(petId, accessor);
+  registerPet(petId, accessor, confinementPetId);
   applyRoamingToPet(petId, accessor);
 }
 
@@ -91,13 +96,12 @@ export function applyRoamingToAllPets(): void {
 }
 
 /**
- * Apply native roaming registration to a single pet.
+ * Apply the global gravity preference to a single registered pet.
  *
  * Reads the host `petGravityEnabled` preference to decide whether to enable
  * physics. When gravity is ON every registered pet falls with physics
  * (gravity:true, bounce:petBounciness). When OFF (the default) no gravity is applied —
- * pets still register for single-writer wander/moveTo motion but without
- * physics. Because both the default pet and all agent pets register through
+ * pets still register for motion but without physics. Because all pets register through
  * this function, the gravity toggle is uniformly applied to all of them.
  */
 export function applyRoamingToPet(petId: string, accessor: WindowAccessor): void {

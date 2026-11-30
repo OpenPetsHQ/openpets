@@ -159,7 +159,7 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.runCommand("feed");
   h.expectStored("state", (s) => s.hunger === 100 && s.xp === 5 && s.careCounts.fed === 1);
   h.expectSpoke(/food|munch|tasty|delicious/);
-  h.expectReacted("celebrating");
+
 
   // Play command: happiness +25, energy -15, xp +5
   await h.runCommand("play");
@@ -175,7 +175,7 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.runCommand("nap");
   h.expectStored("state", (s) => s.energy === 100 && s.sleptUntil === 102_000_000_000 + 15 * 60_000 && s.careCounts.napped === 1);
   h.expectSpoke(/Zzz|curls|Sleepy|Resting/);
-  h.expectReacted("waiting");
+  assert.equal(h.companions.state("default"), "resting");
 
   // Show status command
   await h.runCommand("status");
@@ -247,7 +247,7 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   assert.equal(napped.state.sleptUntil, now + 15 * 60_000);
 
   assert.equal(h.calls.speak.length, 0, "assistant care actions must not use command speech");
-  assert.deepEqual(h.calls.react, ["celebrating", "celebrating", "waving", "waiting"]);
+  assert.equal(h.companions.state("default"), "resting");
   assert.equal(h.calls.sounds.length, 4, "assistant care actions must preserve action sounds");
   assert.ok(h.calls.bubbles[0].updates.length >= 5, "assistant care actions must update the pinned HUD");
   h.expectNoErrors();
@@ -275,9 +275,8 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.ctx.storage.set("state", neglectedState);
   await h.start();
   
-  // check if nudge triggered
-  h.expectSpoke(/hungry/);
-  h.expectStored("state", (s) => s.lastNudgeAt === 105_000_000_000);
+  assert.equal(h.calls.speak.length, 0);
+  h.expectStored("state", (s) => s.lastNudgeAt === 0);
 
   // If we advance clock by 5 mins, nudge should NOT fire again (cooldown)
   const previousSpeakCount = h.calls.speak.length;
@@ -285,6 +284,103 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   assert.equal(h.calls.speak.length, previousSpeakCount, "nudge should not spam");
   
   h.expectNoErrors();
+}
+
+// The saved global care state survives a restart and a different presenter.
+{
+  const now = 106_000_000_000;
+  const saved = cleanState({ hunger: 41, energy: 63, lastSeenAt: now, sleptUntil: now + 60_000, careCounts: { fed: 7 } });
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: now });
+  activeHarness = h;
+  await h.ctx.storage.set("state", saved);
+  await h.start();
+  assert.equal(h.companions.state("default"), "resting");
+  h.expectStored("state", (state) => state.hunger === 41 && state.careCounts.fed === 7);
+  await h.clock.advance("1m");
+  assert.equal(h.companions.state("default"), "idle");
+  await h.stop();
+}
+
+// Retargeting changes presentation, not the global care data.
+{
+  const pets = [
+    { companionId: "first", petId: "cat", name: "Cat", visible: true },
+    { companionId: "second", petId: "dog", name: "Dog", visible: true },
+  ];
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 106_500_000_000, initialPets: pets });
+  activeHarness = h;
+  await h.start();
+  await h.runCapability("virtual-pet.feed", {});
+  h.companions.setTarget("second", "first");
+  const result = await h.runCapability("virtual-pet.nap", {});
+  assert.equal(result.state.careCounts.fed, 1);
+  assert.equal(h.companions.state("second"), "resting");
+  assert.equal(h.companions.state("first"), "idle");
+  await h.stop();
+}
+
+// Unsupported or absent presentation cannot prevent authoritative care outcomes.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 107_000_000_000, initialPets: [] });
+  activeHarness = h;
+  await h.start();
+  assert.equal((await h.runCapability("virtual-pet.feed", {})).state.careCounts.fed, 1);
+  assert.equal((await h.runCapability("virtual-pet.nap", {})).state.careCounts.napped, 1);
+  h.expectStored("state", (state) => state.careCounts.fed === 1 && state.careCounts.napped === 1);
+  await h.stop();
+}
+
+// Supported playback is decorative and may remain unfinished without blocking care.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 108_000_000_000 });
+  activeHarness = h;
+  h.companions.setCapabilities({ available: true, companionId: "default", appearanceRevision: "care", states: ["idle", "resting"], actions: ["celebrate", "acknowledge"], movement: { left: false, right: false } });
+  await h.start();
+  assert.equal((await h.runCapability("virtual-pet.feed", {})).state.careCounts.fed, 1);
+  await h.runCapability("virtual-pet.nap", {});
+  assert.equal(h.companions.state("default"), "resting");
+  await h.runCapability("virtual-pet.play", {});
+  assert.equal(h.companions.state("default"), "idle");
+  await h.runCapability("virtual-pet.nap", {});
+  assert.equal(h.companions.state("default"), "resting");
+  await h.stop();
+  assert.equal(h.companions.state("default"), "idle");
+}
+
+// A delayed old acquisition cannot replace or release a newer nap.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 108_500_000_000 });
+  activeHarness = h;
+  const holdState = h.ctx.pet.holdState.bind(h.ctx.pet);
+  let finishOld;
+  let first = true;
+  h.ctx.pet.holdState = async (state) => {
+    const handle = await holdState(state);
+    if (first) {
+      first = false;
+      await new Promise((resolve) => { finishOld = resolve; });
+    }
+    return handle;
+  };
+  await h.start();
+  await h.runCapability("virtual-pet.nap", {});
+  await h.runCapability("virtual-pet.feed", {});
+  await h.runCapability("virtual-pet.nap", {});
+  finishOld();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "resting");
+  await h.stop();
+}
+
+// Nudges remain available only after explicit opt-in.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, config: { nudges: true }, nowMs: 109_000_000_000 });
+  activeHarness = h;
+  await h.ctx.storage.set("state", cleanState({ hunger: 10 }));
+  await h.start();
+  h.expectSpoke(/hungry/);
+  await h.stop();
 }
 
 Object.defineProperty(Date, "now", {

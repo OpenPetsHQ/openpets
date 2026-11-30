@@ -205,10 +205,6 @@ the instance adds a second tray icon while it runs.
   high it shows its own usage warning, which replaces the snapshot bubble.
 - **Overlay glow:** the session overlay's orb glow is cut flat at the bottom
   edge of its window. The app clips it the same way on screen.
-- **Built-in pet haze:** the built-in spritesheet has faint near-transparent
-  residue around the cat, which the drop shadow makes visible as a light haze on
-  dark backgrounds. That is an asset issue; cleaning
-  `apps/desktop/assets/default-pet-spritesheet.webp` fixes it at the source.
 - **Platforms:** the control socket is a Unix socket, so sessions run on macOS
   and Linux, not Windows.
 - **Scope:** the session captures the default pet window. Pet choice, pet

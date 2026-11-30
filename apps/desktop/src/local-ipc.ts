@@ -5,7 +5,7 @@ import { Notification, shell, systemPreferences } from "electron";
 
 import { applyAgentPetReaction, applyAgentPetSay, applyAgentPetShowMedia, clearAgentPetLeaseState, repositionConfinedPet, showAgentPet } from "./agent-pet-controller.js";
 import { getAppStateSnapshot, recordOpenPetsActivity } from "./app-state.js";
-import { builtInPet } from "./built-in-pet.js";
+import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
 import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "./default-pet-controller.js";
 import { LeaseManager } from "./lease-manager.js";
 import { debug, error as logError, info } from "./logger.js";
@@ -343,7 +343,7 @@ function resolveLeaseTarget(requestedPetId: string | undefined): { readonly targ
 
   // Explicit request for the built-in or the current default: honour it directly
   // without consulting the pool (pre-pool semantics, "explicit always wins").
-  if (requestedPetId === builtInPet.id || requestedPetId === defaultPet.id) {
+  if (requestedPetId === builtInPet.id || requestedPetId === legacyBuiltInPetId || requestedPetId === defaultPet.id) {
     return { targetKind: "default", actualPetId: defaultPet.id };
   }
 

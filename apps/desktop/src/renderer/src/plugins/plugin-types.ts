@@ -1,0 +1,134 @@
+/**
+ * Renderer-side shapes of the plugin service snapshot and the Control Center
+ * plugin bridge. The main process owns the data; these types describe what
+ * crosses `window.openPetsControlCenter`.
+ */
+
+export type PluginPermission =
+  | "pet:speak" | "pet:reaction" | "pet:move" | "timer" | "schedule" | "storage" | "status" | "commands" | "network"
+  | "pet:interact" | "pet:pin" | "pet:animate" | "pet:speak:dynamic" | "pet:drop" | "pets:read" | "pets:manage"
+  | "audio" | "events" | "ui:toast" | "ui:panel" | "ui:delivery" | "notify" | "bus" | "ai" | "secrets" | "voice:speak" | "voice:listen"
+  | "auth" | "files" | "system:openExternal" | "system:metrics" | "clipboard" | "network:write" | "network:local";
+
+export type PluginIconName = "plugin" | "bell" | "timer" | "github" | "heart" | "sparkles" | "coffee" | "focus" | "droplet";
+
+export type PluginConfigFieldType =
+  | "text" | "textarea" | "number" | "boolean" | "select" | "time" | "date" | "multiSelect" | "list" | "secret" | "sound";
+
+export type PluginConfigOption = {
+  label: string;
+  value: string;
+  previewSprite?: string;
+};
+
+export type PluginConfigField = {
+  type: PluginConfigFieldType;
+  label?: string;
+  description?: string;
+  default?: string | number | boolean | string[] | Array<Record<string, unknown>>;
+  options?: PluginConfigOption[];
+  presentation?: "sprite-grid" | string;
+  min?: number;
+  max?: number;
+  step?: number;
+  maxLength?: number;
+  maxItems?: number;
+  itemSchema?: Record<string, PluginConfigField>;
+};
+
+export type PluginConfigSchema = Record<string, PluginConfigField>;
+export type PluginConfig = Record<string, unknown>;
+
+export type PluginCommandFormField = {
+  id: string;
+  type: "text" | "textarea" | "number" | "boolean" | "select" | "multiSelect" | "time" | "date" | "list";
+  label: string;
+  default?: string | number | boolean | string[];
+  options?: Array<{ label: string; value: string }>;
+  min?: number;
+  max?: number;
+  maxLength?: number;
+  required?: boolean;
+};
+
+export type PluginCommandForm = {
+  fields: PluginCommandFormField[];
+  submitLabel?: string;
+};
+
+export type PluginCommand = {
+  id: string;
+  title: string;
+  description?: string;
+  form?: PluginCommandForm;
+};
+
+export type PluginCategory = "Companion" | "Wellness" | "Focus" | "Developer" | "Advanced";
+
+export type PluginStatus = {
+  text: string;
+  tone?: "info" | "success" | "warning" | "error";
+};
+
+export type PluginConfigError = {
+  path?: string;
+  code?: string;
+  message?: string;
+};
+
+export type PluginSpritePreview = {
+  url: string;
+  frameWidth: number;
+  frameHeight: number;
+  frames: number;
+  durationMs: number;
+};
+
+export type SafePluginRecord = {
+  id: string;
+  name?: string;
+  description?: string;
+  version: string;
+  icon?: PluginIconName;
+  iconDataUrl?: string;
+  source: "catalog" | "local";
+  sourcePath?: string;
+  bundled?: boolean;
+  category?: PluginCategory;
+  enabled: boolean;
+  brokenReason?: string;
+  approvedPermissions: PluginPermission[];
+  runtime?: "declarative" | "javascript";
+  sdkVersion?: string;
+  catalogDisabled?: boolean;
+  catalogDeprecated?: boolean;
+  catalogStatusReason?: string;
+  configSchema?: PluginConfigSchema;
+  effectiveConfig?: PluginConfig;
+  configErrors?: PluginConfigError[];
+  spritePreviews?: Record<string, PluginSpritePreview>;
+  commands?: PluginCommand[];
+  status?: PluginStatus;
+};
+
+export type PluginServiceSnapshot = { plugins: SafePluginRecord[] };
+
+export type PluginServiceResult =
+  | { ok: true; snapshot: PluginServiceSnapshot }
+  | { ok: false; error: string; snapshot: PluginServiceSnapshot };
+
+export type PluginConfigSoundPickResult =
+  | { ok: true; sound: { kind: "user-sound"; id: string; name?: string }; snapshot: PluginServiceSnapshot }
+  | { ok: false; error: string; snapshot: PluginServiceSnapshot };
+
+export type PluginInspectorState = {
+  schedules: Array<{ id: string; type: string; nextRunMs: number }>;
+  commands: PluginCommand[];
+  menuItems: Array<{ id: string; title: string }>;
+  status?: PluginStatus;
+  activeBubbles: number;
+  activePanels: number;
+  eventSubscriptions: number;
+  lastError?: string;
+  quotaCounters: Record<string, number>;
+};

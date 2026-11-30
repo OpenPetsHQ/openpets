@@ -134,7 +134,6 @@ export type TeamsApi = {
 };
 
 export type TeamsNavigationRoute =
-  | "dashboard"
   | "pets"
   | "settings"
   | "plugins"

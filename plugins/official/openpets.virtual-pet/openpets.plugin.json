@@ -3,10 +3,10 @@
   "id": "openpets.virtual-pet",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "runtime": "javascript",
   "icon": "heart",
-  "sdkVersion": "3.0.0",
+  "sdkVersion": "4.0.0",
   "entry": "index.js",
   "assets": {
     "icons": {
@@ -35,6 +35,13 @@
       "type": "sound",
       "label": "$t:config.sound.label",
       "description": "$t:config.sound.description"
+    },
+    "nudges": {
+      "type": "boolean",
+      "default": false,
+      "label": "$t:config.nudges.label",
+      "description": "$t:config.nudges.description"
     }
-  }
+  },
+  "minOpenPetsVersion": "5.0.0"
 }

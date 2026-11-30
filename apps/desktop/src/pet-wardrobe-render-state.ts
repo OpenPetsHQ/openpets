@@ -16,11 +16,11 @@ export function getRenderedOutfits(petId: string): readonly RenderedOutfitState[
   return [...windows.values()].filter((entry) => entry.petId === petId);
 }
 
-export function noteOutfitRequest(windowId: number, petId: string, outfitId: string, presentationId: string, hidden: boolean, isDefault: boolean): void {
+export function noteOutfitRequest(windowId: number, petId: string, outfitId: string, presentationId: string, hidden: boolean, isCompanion: boolean): void {
   const previous = windows.get(windowId);
   if (previous?.petId === petId && previous.presentationId === presentationId) return;
   windows.set(windowId, {
-    windowId, isDefault, petId, outfitId: previous?.petId === petId ? previous.outfitId : null,
+    windowId, isCompanion, petId, outfitId: previous?.petId === petId ? previous.outfitId : null,
     requestedOutfitId: outfitId, presentationId, status: hidden ? "deferred" : "loading",
   });
   if (previous && previous.petId !== petId) notify(previous.petId);

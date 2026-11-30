@@ -1,0 +1,69 @@
+/* Shortcut recorder (settings/ShortcutRecorder.tsx), shared by Settings and Assistant. */
+
+.cc-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cc-shortcut-recorder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 132px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 8px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cc-shortcut-recorder:hover:not(:disabled) {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-shortcut-recorder:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-shortcut-recorder.armed {
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+}
+
+.cc-shortcut-recorder:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cc-shortcut-hint {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 5px;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.cc-shortcut-clear {
+  font-size: 16px;
+  line-height: 1;
+}

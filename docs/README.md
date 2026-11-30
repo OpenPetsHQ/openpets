@@ -34,8 +34,9 @@ Docs here are the *narrative* layer on top of those maps.
 
 ## Product direction
 
-- **[vscode.md](vscode.md)** - standalone OpenPets for VS Code: agreed
-  pets-and-outfits first release, shared foundations, and deferred plugin support.
+- **[v5.md](v5.md)** - agreed programmable desktop companion direction.
+- **[v5-implementation.md](v5-implementation.md)** - implementation boundaries,
+  safe import invariants, delivery passes and acceptance evidence.
 - **[openpets_v4.md](openpets_v4.md)** - v4 delivery direction: a conversational
   Pet Assistant that uses enabled companion-plugin capabilities through voice
   and chat.
@@ -62,7 +63,7 @@ Docs here are the *narrative* layer on top of those maps.
 - **[official-plugins.md](official-plugins.md)** - the reviewed official and
   community plugin lineup, bundling/enabled defaults, and the companion-first
   behavior rules.
-- **[sdk.md](sdk.md)** - the public SDK v3 contract for plugin authors: the
+- **[sdk.md](sdk.md)** - the public SDK4 contract for plugin authors: the
   capability namespaces, the permission surface, and the deterministic test
   harness.
 
@@ -75,6 +76,8 @@ Docs here are the *narrative* layer on top of those maps.
 
 - **[development.md](development.md)** - DX: monorepo layout, the command
   surface, dev modes, build conventions, and the npm/desktop release flows.
+- **[windows-vm.md](windows-vm.md)** - existing Windows ARM64 Fusion VM:
+  CLI access prerequisites, verified control status and isolated test state.
 - **[testing-and-validation.md](testing-and-validation.md)** - the full quality
   gate: behavior tests, contract tests, runtime checks, plugin release
   validators (`validate-release` / `validate-live`), catalog verification, and

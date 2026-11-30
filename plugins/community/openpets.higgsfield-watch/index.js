@@ -127,16 +127,13 @@ async function checkNow(ctx, manual) {
         const last = completions[completions.length - 1];
         const extra = completions.length > 1 ? ` (+${completions.length - 1} more)` : "";
         await ctx.pet.speak(safeText(`Your ${last.label} ${last.kind} is ready!${extra}`, "Your generation is ready!"));
-        await ctx.pet.react("celebrating");
       } else if (failures.length > 0) {
         await ctx.pet.speak(safeText(`Oh no, a ${failures[0]} generation failed.`, "Oh no, a generation failed."));
-        await ctx.pet.react("error");
       } else if (newPending > 0) {
         const config = await ctx.config.get();
         if (config.announceStarts !== false) {
           const plural = newPending > 1 ? "s" : "";
           await ctx.pet.speak(`Tracking ${newPending} new Higgsfield generation${plural}, stay tuned!`);
-          await ctx.pet.react("working");
         }
       }
     }

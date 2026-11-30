@@ -12,7 +12,7 @@ export function AccessibleDialog({
   preventEscapeClose = false,
   isBusy = false,
   children,
-  className = "max-w-md",
+  className = "",
   role = "dialog",
 }: {
   isOpen: boolean;
@@ -83,9 +83,9 @@ export function AccessibleDialog({
   if (!isOpen) return null;
 
   return (
-    <div className="plugin-config-overlay">
+    <div className="cc-modal-overlay">
       <div
-        className="plugin-config-backdrop"
+        className="cc-modal-backdrop"
         onClick={() => {
           if (closeOnBackdropClick && !isBusy && onClose) {
             onClose();
@@ -100,7 +100,7 @@ export function AccessibleDialog({
         aria-describedby={descriptionId}
         aria-label={ariaLabel}
         tabIndex={-1}
-        className={`plugin-inspector bg-white p-6 rounded-[24px] border border-blue-200 shadow-2xl relative z-10 flex flex-col gap-4 focus:outline-none ${className}`}
+        className={`cc-modal ${className}`}
       >
         {children}
       </div>

@@ -20,5 +20,11 @@
   "config.pauseWhenBusy.label": "에이전트가 바쁠 때 일시정지",
   "config.pauseWhenBusy.description": "코딩 에이전트가 작업 중일 때 움직임을 멈춥니다.",
   "status.active": "걷는 중 ({mode})",
-  "status.paused": "워크어바웃 일시정지됨"
+  "status.paused": "워크어바웃 일시정지됨",
+  "command.toggle.title": "동반자 이동 전환",
+  "command.toggle.description": "이동을 시작하거나 일시 정지할 동반자를 선택하세요.",
+  "command.toggle.field": "동반자",
+  "command.toggle.submit": "이동 전환",
+  "command.pet.moving": "이동 중 — {name}",
+  "command.pet.paused": "일시 정지 — {name}"
 }

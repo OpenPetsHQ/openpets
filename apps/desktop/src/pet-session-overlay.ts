@@ -3,16 +3,9 @@ import { readFileSync, statSync } from "node:fs";
 import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { getDefaultPetWindowForPlugins } from "./default-pet-controller.js";
 import { getPluginPlatformSettings, isInQuietHours } from "./plugin-platform-settings.js";
 import { maxUserSoundBytes, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
-import {
-  closeDefaultPetSession,
-  isDefaultPetSessionOpen,
-  openDefaultPetSession,
-  setDefaultPetSessionMeasuredHeight,
-  subscribeDefaultPetPanelState,
-} from "./default-pet-chat.js";
+import type { PetCarrierMode } from "./pet-carrier-surface.js";
 import {
   sessionBreathingCardEstimatedHeight,
   sessionGroundingCardEstimatedHeight,
@@ -130,7 +123,25 @@ export interface SessionOverlayHostHandle {
   close(): Promise<void>;
 }
 
+export interface SessionOverlayTarget {
+  readonly window: {
+    isDestroyed(): boolean;
+    readonly webContents: {
+      readonly id: number;
+      isDestroyed(): boolean;
+      send(channel: string, ...args: unknown[]): void;
+    };
+  };
+  open(height: number): void;
+  close(): void;
+  isOpen(): boolean;
+  setMeasuredHeight(height: number): void;
+  subscribe(listener: (state: PetCarrierMode) => void): () => void;
+}
+
 interface ActiveSessionOverlay {
+  readonly target: SessionOverlayTarget;
+  unsubscribe: () => void;
   readonly pluginId: string;
   descriptor: PluginSessionDescriptor;
   readonly callbacks: SessionOverlayCallbacks;
@@ -147,7 +158,6 @@ interface ActiveSessionOverlay {
 
 let activeSession: ActiveSessionOverlay | null = null;
 let handlersInstalled = false;
-let unsubscribePanelState: (() => void) | null = null;
 
 const sessionOverlayChannel = "openpets:session-overlay";
 /** Bounds on a renderer-reported carrier height (card + orb); the work area clamps further. */
@@ -155,15 +165,16 @@ const minSessionContentHeight = 240;
 const maxSessionContentHeight = 1400;
 
 export function openPluginSessionOverlay(options: {
+  readonly target: SessionOverlayTarget;
   readonly pluginId: string;
   readonly descriptor: PluginSessionDescriptor;
   readonly callbacks: SessionOverlayCallbacks;
   /** The plugin's approved network hosts (player media only). */
   readonly mediaHosts?: ReadonlySet<string>;
 }): SessionOverlayHostHandle {
-  const window = getDefaultPetWindowForPlugins();
-  if (!window || window.isDestroyed()) {
-    throw new Error("The default pet window is not available for a session overlay.");
+  const window = options.target.window;
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    throw new Error("The pet window is not available for a session overlay.");
   }
 
   installSessionOverlayIpcHandlers();
@@ -172,13 +183,15 @@ export function openPluginSessionOverlay(options: {
     activeSession &&
     !activeSession.closed &&
     activeSession.pluginId === options.pluginId &&
-    isDefaultPetSessionOpen()
+    activeSession.target.window === window &&
+    activeSession.target.isOpen()
   );
 
   if (isSamePluginReplace && activeSession) {
     const prev = activeSession;
     prev.closed = true;
     activeSession = null;
+    prev.unsubscribe();
     info("pet.session", "session overlay replaced in-place", { pluginId: prev.pluginId });
     if (prev.runActive) {
       emitToPlugin(prev, { type: "stopped", reason: "replaced", patternId: prev.lastPatternId, cycle: prev.lastCycle });
@@ -194,6 +207,8 @@ export function openPluginSessionOverlay(options: {
 
   const initialPatternId = initialSelectionId(options.descriptor);
   const session: ActiveSessionOverlay = {
+    target: options.target,
+    unsubscribe: () => {},
     pluginId: options.pluginId,
     descriptor: options.descriptor,
     callbacks: options.callbacks,
@@ -206,16 +221,14 @@ export function openPluginSessionOverlay(options: {
   };
   activeSession = session;
 
-  if (!unsubscribePanelState) {
-    unsubscribePanelState = subscribeDefaultPetPanelState((state) => {
-      if (!activeSession || activeSession.closed) return;
+  session.unsubscribe = session.target.subscribe((state) => {
+      if (activeSession !== session || session.closed) return;
       if (state === "expanded-session") return;
       // Another carrier surface (chat, check-in) or a collapse displaced the
       // overlay — the renderer side is already gone, so only settle state.
-      debug("pet.session", "session overlay displaced by carrier state", { state, pluginId: activeSession.pluginId });
+      debug("pet.session", "session overlay displaced by carrier state", { state, pluginId: session.pluginId });
       finishActiveSession("closed", { collapseCarrier: false, notifyRenderer: false });
     });
-  }
 
   info("pet.session", "session overlay opened", {
     pluginId: options.pluginId,
@@ -224,8 +237,8 @@ export function openPluginSessionOverlay(options: {
     items: selectableItemCount(options.descriptor),
     autoStart: options.descriptor.autoStart,
   });
-  openDefaultPetSession(estimatedCardHeight(options.descriptor));
-  sendDescriptorToRenderer();
+  session.target.open(estimatedCardHeight(options.descriptor));
+  sendDescriptorToRenderer(session, true);
   if (isSamePluginReplace) {
     refreshSessionInfoWindowIfOpen(session.descriptor, buildSessionChrome());
   }
@@ -265,8 +278,8 @@ export function openPluginSessionOverlay(options: {
       session.lastPatternId = patternId;
       // A new pattern list can add or drop the chip row, so the carrier's
       // height hint may change; this resizes in place when it does.
-      openDefaultPetSession(estimatedCardHeight(session.descriptor));
-      sendDescriptorToRenderer();
+      session.target.open(estimatedCardHeight(session.descriptor));
+      sendDescriptorToRenderer(session, true);
       refreshSessionInfoWindowIfOpen(session.descriptor, buildSessionChrome());
     },
     async pause(): Promise<void> {
@@ -311,8 +324,8 @@ function estimatedCardHeight(descriptor: PluginSessionDescriptor): number {
 
 function sendControlToRenderer(session: ActiveSessionOverlay, action: "pause" | "resume" | "stop"): void {
   if (session.closed || activeSession !== session) throw new Error("Plugin session overlay is no longer open.");
-  const window = getDefaultPetWindowForPlugins();
-  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+  const window = session.target.window;
+  if (window.isDestroyed() || window.webContents.isDestroyed()) return;
   debug("pet.session", "session overlay control", { pluginId: session.pluginId, action });
   window.webContents.send("openpets:session-overlay-control", action);
 }
@@ -328,8 +341,14 @@ function finishActiveSession(reason: SessionStopReason, options: { collapseCarri
   if (!session || session.closed) return;
   session.closed = true;
   activeSession = null;
+  session.unsubscribe();
   info("pet.session", "session overlay closed", { pluginId: session.pluginId, reason, runActive: session.runActive, cycle: session.lastCycle });
 
+  if (options.notifyRenderer !== false) sendDescriptorToRenderer(session, false);
+  closeSessionInfoWindow();
+  if (options.collapseCarrier !== false && session.target.isOpen()) {
+    session.target.close();
+  }
   if (options.notifyPlugin !== false && session.runActive) {
     emitToPlugin(session, { type: "stopped", reason, patternId: session.lastPatternId, cycle: session.lastCycle });
   }
@@ -339,11 +358,6 @@ function finishActiveSession(reason: SessionStopReason, options: { collapseCarri
     } catch (error) {
       warn("pet.session", "session close delivery failed", { pluginId: session.pluginId, error: error instanceof Error ? error.message : String(error) });
     }
-  }
-  if (options.notifyRenderer !== false) sendDescriptorToRenderer();
-  closeSessionInfoWindow();
-  if (options.collapseCarrier !== false && isDefaultPetSessionOpen()) {
-    closeDefaultPetSession();
   }
 }
 
@@ -477,15 +491,15 @@ function currentRendererPayload(): { descriptor: PluginSessionDescriptor; chrome
   };
 }
 
-function sendDescriptorToRenderer(): void {
-  const window = getDefaultPetWindowForPlugins();
-  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
-  window.webContents.send(sessionOverlayChannel, currentRendererPayload());
+function sendDescriptorToRenderer(session: ActiveSessionOverlay, visible: boolean): void {
+  const window = session.target.window;
+  if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+  window.webContents.send(sessionOverlayChannel, visible ? currentRendererPayload() : null);
 }
 
 function isAuthorizedSessionSender(senderWebContentsId: number): boolean {
-  const window = getDefaultPetWindowForPlugins();
-  return Boolean(window && !window.isDestroyed() && window.webContents.id === senderWebContentsId);
+  const window = activeSession?.target.window;
+  return Boolean(window && !window.isDestroyed() && !window.webContents.isDestroyed() && window.webContents.id === senderWebContentsId);
 }
 
 /**
@@ -553,7 +567,7 @@ export function installSessionOverlayIpcHandlers(): void {
       orbRadius: numberField("orbRadius"),
       petLift: numberField("petLift"),
     });
-    setDefaultPetSessionMeasuredHeight(clamped);
+    session.target.setMeasuredHeight(clamped);
   });
 
   // Player media: resolve a segment URL from the open descriptor to a local
@@ -567,7 +581,8 @@ export function installSessionOverlayIpcHandlers(): void {
       return null;
     }
     try {
-      return await resolveSessionMedia(rawUrl, session.mediaHosts, { pluginId: session.pluginId, route: "session.media" });
+      const media = await resolveSessionMedia(rawUrl, session.mediaHosts, { pluginId: session.pluginId, route: "session.media" });
+      return activeSession === session && !session.closed && isAuthorizedSessionSender(event.sender.id) ? media : null;
     } catch (error) {
       warn("pet.session", "session media unavailable", { pluginId: session.pluginId, error: error instanceof Error ? error.message : String(error) });
       return null;

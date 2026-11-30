@@ -281,8 +281,16 @@ pet keeps rendering during fullscreen video and games.
   logs" action.
 - `windows.ts` is the Control Center coordinator: it creates the hardened
   `BrowserWindow`, loads the Vite renderer (dev) or packaged `dist/renderer`
-  (prod), targets a route, registers all renderer-facing IPC handlers, builds
-  the Dashboard snapshot, and defines the internal asset protocols.
+  (prod), targets a route, registers all renderer-facing IPC handlers, and defines the internal asset protocols.
+  On macOS it also owns Dock visibility through the app's activation policy:
+  OpenPets starts as an `accessory` app (no Dock icon), becomes `regular` (Dock
+  and ⌘-Tab) while Control Center is open, and activates itself when Control
+  Center is opened. It does not use `app.dock.hide()`/`show()`: those go through
+  the asynchronous `TransformProcessType`, which left Control Center unable to
+  take focus or update the cursor. Other windows that float on
+  every Space (pets, plugin deliveries, the voice indicator) call
+  `setVisibleOnAllWorkspaces` with `skipTransformProcessType: true`; without it
+  Electron hides the Dock on every call and Control Center drops out of ⌘-Tab.
 - `external-url-opener.ts` owns ordinary external browser launches across the
   desktop. Linux uses `xdg-open` with a copied environment that omits
   `GDK_BACKEND` and bounds the launcher to 10 seconds. A timeout force-terminates
@@ -298,8 +306,19 @@ pet keeps rendering during fullscreen video and games.
 
 ### Control Center (renderer)
 
-The React/Tailwind UI under `src/renderer/`. Pages: **Dashboard,
-Pets, Settings, Marketplace, Integrations, Teams**. It is a pure consumer of main-process
+The React/Tailwind UI under `src/renderer/`. The window frame
+(`renderer/src/shell/AppShell.tsx`, styles in `shell/control-center.css`) is a
+sidebar with **Companions** (the home page), **Get pets**, **Plugins** and
+**Assistant**, then a quieter group with **Agents** (coding-agent integrations),
+**Teams** and **Settings**. Every page is built from the shared page kit
+(`renderer/src/shell/page-kit.tsx`): an illustrated `PageHeader` (title, one-line
+purpose, actions, and a pixel-art scene from `renderer/public/illustrations/`),
+`PageTabs`, `SettingsGroup`/`SettingRow` rows, and styled controls (`Switch`,
+`Segmented`, `Select`) that replace native form controls. The illustrations are
+decorative, share the openpets.dev pixel-art cast (corgi, robot cat, penguin),
+and ship as transparent WebP cut-outs with hard alpha edges so they sit cleanly
+on light and dark backgrounds. New strings are English-only keys under `cc.*` in
+`src/i18n/locales/en.ts`; other locales fall back to English per key. It is a pure consumer of main-process
 snapshots and actions exposed over the preload bridge - it holds no privileged
 capability of its own. The Control Center renderer is the only management
 frontend in scope for these docs; the companion renderer is documented above
@@ -351,7 +370,7 @@ create/update/delete a profile; select a profile independently for each role;
    unavailable/unsupported states. Unsupported
    or rejected sink routing is reported as OS-default fallback; System TTS stays
    on `speechSynthesis` and does not claim speaker routing. Control Center
-   Settings → General exposes a cohesive Voice Devices routing section allowing
+   Settings → Voice devices exposes a cohesive routing section allowing
    the user to inspect discovered inputs/outputs, select preferred devices with
    truthful disconnected fallbacks, and refresh hardware lists; microphone changes apply
    to the next turn without mutating in-progress audio. Responses contain only credential
@@ -360,11 +379,16 @@ create/update/delete a profile; select a profile independently for each role;
    its request; it does not shut down the shared media player. Permanent shared
    player shutdown is reserved for application voice shutdown, so later Talk,
    preview, and plugin-generated speech remain usable.
+   Host output waiting behind a preempted voice can be cancelled immediately,
+   while the shared output owner retains the predecessor's drain barrier until
+   its renderer actually settles. Plugin speech remains busy and later host
+   speech waits behind that barrier even if intermediate requests are cancelled.
 
 #### Local app launchers
 
 Settings → General can add, rename, reorder, replace, and remove local
-applications shown in the default pet's **App launcher** context-menu submenu.
+applications shown in the **App launcher** context-menu submenu on persistent
+companions.
 Each launch requires a local menu click. The main process opens the native file
 picker and stores the selected target in `userData/openpets-app-launchers.json`;
 the Control Center receives only an opaque ID, display name, availability state,
@@ -514,6 +538,70 @@ cross-controller topology/recovery fanout. `pet-window-interaction.ts` owns the 
 IPC lifecycle, recovery/watchdog, and speech-completion bridge. This is covered
 in depth in [Pets](/pets).
 
+Persistent primary and secondary companions use the same pet document with an
+explicit artwork identity. Each live persistent window owns its own carrier
+surface and session geometry; changing one surface does not resize another.
+Each carrier owns a distinct reloadable document file, even when two companions
+use the same presentation role. Missing persistent artwork is not silently
+substituted with another companion's artwork.
+The selected carrier alone receives assistant conversation and Talk subscriptions
+and may invoke their IPC. Selection transitions block those requests. Plugin
+session admission captures its carrier and does not focus it.
+`companion-carrier-pool.ts` owns UUID-keyed carrier
+instances through `companion-carriers.ts`; the default and pinned modules are
+non-owning facades. Primary changes select an existing carrier rather than
+promoting artwork into another window. Plugins resolve assigned presentation
+targets with primary fallback; integrations borrow existing carriers without
+owning or destroying those companions.
+
+The built-in Motion Hoodie Cat is installed from `assets/built-in-pet/` by
+`built-in-pet-installation.ts` after installation recovery and before carriers
+start, whenever the installed copy is missing or its manifest differs from the
+bundle. The existing installation transaction owns its files. New profiles show
+it as the primary pet. On import, v4's Classic built-in id `builtin` is migrated
+in app-state to the Motion built-in: the companion keeps its id, name,
+personality and position.
+
+Per-companion `roamingEnabled` controls builtin wandering, not whether plugins
+are permitted to move a pet. `pet-motion-engine.ts` owns autonomous movement and
+native play reservations. It preserves the intended logical carrier size from
+the surface geometry owner instead of repeatedly round-tripping native bounds.
+Direct user dragging and pet-fling physics retain their existing higher-priority
+drivers.
+
+`window-tracker.ts` observes foreground bounds on its existing polling cadence
+without requesting macOS permissions. It reports clear, fullscreen or unknown;
+failed, stale and unsupported observations remain unknown. Automatic movement
+pauses for fullscreen and unknown status. Explicit interaction remains available
+when status is unknown; confirmed fullscreen blocks or cancels fetch. This does
+not change saved visibility or bring a pet to the foreground.
+
+#### Builtin fetch
+
+`pet-fetch.ts` admits one captured companion game at a time. Its session owns the
+ball, input clock and round lifecycle; pet movement goes through the motion owner
+and artwork through `pet-fetch-playback.ts` and the existing body arbiter.
+Playback preparation requires the session's abort signal. Each acquisition owns
+its own window blocking lease, so cancelling old preparation cannot unblock a
+successor. Unexpected termination of the current chase/carry loop ends the game;
+intentional stage replacement retires the old generation first.
+Pickup and release await actual renderer receipts. The separate, inactive ball
+window has a sender-bound preload and a disposable document, not a full-desktop
+input overlay.
+
+The game captures the committed outfit and its measured, flipped body geometry,
+the origin display and effective movement bounds. It verifies arrival before
+pickup instead of collecting a ball the pet could not reach. Appearance or layout
+replacement, hiding/removal, direct manipulation, renderer loss, fullscreen and
+system suspend or shutdown cancel owned resources without cancelling a newer game.
+Suspension includes ready and in-flight ball phases, not only active pet movement.
+The host ball stays hidden while authored pickup/carry/release artwork contains it.
+
+See [Motion pets](/motion-pets) for creator declarations and
+[Testing and validation](/testing-and-validation#v5-play-acceptance) for the
+runtime and packaged-app acceptance path. Implementation alone is not native
+platform or release acceptance.
+
 Closing the default pet through the window manager temporarily hides its existing
 window: it saves the current position and runs normal hide cleanup, but does not
 change the persisted open-on-launch preference. The explicit context-menu Hide
@@ -578,7 +666,7 @@ contract in [IPC and remote control](/ipc).
 
 #### Speech bubble size and duration
 
-Two preferences in Control Center → Settings → Pet Behavior tune transient
+Two preferences in Control Center → Settings → Pets on desktop tune transient
 speech bubbles (`pet.say`, reaction messages) without touching the pinned plugin
 HUD. `bubbleScale` (Small 0.85, Normal 1, Large 1.2, Huge 1.4) scales the bubble
 from its arrow tip; `getEffectiveBubbleScale` in `pet-window-shape.ts` caps growth
@@ -619,7 +707,7 @@ Pairing creates a named client and a high-entropy token. The plaintext token is
 returned only by the local pairing/rotation API; persistence stores only its
 SHA-256 verifier plus client metadata and activity timestamps. The main-process
 IPC interface (`openpets:remote-*`) supports Control Center management: configuration,
-pairing, listing, rotation, and revocation. Control Center (Settings → Remote)
+pairing, listing, rotation, and revocation. Control Center (Agents → Connections)
 provides a dedicated UI with listener configuration, explicit IPv4 bind validation,
 a prominent unencrypted TCP transport warning with explicit acknowledgement before
 enabling, paired client listing with scope badges, pairing with `say` unchecked by default,
@@ -644,22 +732,54 @@ macOS notification (once per unique pet ID) so the user knows why confinement
 is inactive. The notification includes the command to use once the pet is
 installed.
 
+An explicit lease uses the pet package ID for terminal tracking. Its borrowed
+companion still moves under its own UUID, with terminal bounds applied to
+automatic movement, gravity, and fetch.
+
 ### App state
 
 `app-state.ts` persists a versioned JSON document under
-`userData/openpets-state.json` using atomic temp-write + rename. It holds
-installed pets, the default-pet config, reaction→animation overrides, onboarding
+`userData/domain-v5/openpets-state.json` using atomic temp-write + rename.
+`v5-domain.ts` validates and stages the one-time V1 import while holding the
+startup installation lock. The source remains untouched; normal v5 startup never
+merges or falls back to V1. Invalid source or committed state stops startup with
+an actionable error. An invalid optional conversation archive stays in the v4
+profile for recovery while the v5 profile opens with empty history. State
+updates that exceed the startup read limit fail before replacing the saved file.
+
+The V5 state owns installed pets and opaque companion identities, with one
+companion per installed pet. Each companion owns its name, visibility, position,
+roaming preference, personality, and remembered positions per monitor. The v4
+monitor history follows the imported primary companion. Each companion restores
+its own position when a monitor reconnects, even after primary selection changes.
+Primary is a selection, not a distinct
+persistent identity class. Internal default/pinned preferences are derived
+projections, not separately persisted truths. `companion-runtime.ts` reconciles
+canonical visibility and primary selection through the existing carrier
+adapters, including built-in secondary companions, and stops its subscription
+before window teardown. Unchanged artifact, plugin, provider and credential stores
+retain their existing sole locations and owners.
+
+Persisted validation checks structure, not current resource availability.
+Unavailable configured commands remain saved. Installed-pet diagnostics and
+primary fallback are refreshed explicitly only after installation journals have
+recovered. New command settings still receive live executable validation.
+
+Both companion selection and catalog “set default” commands use one
+`primary-companion-selection.ts` transaction queue. Preparation, canonical
+commit and failure recovery are serialized together; recovery follows the
+current canonical primary instead of a stale pre-wait identity.
+
+The document also holds preserved Classic reaction bindings, onboarding
 state, locale preference, the pet pool preference (ordered pet list +
-`petPoolEnabled` toggle), the pinned-pet preference (ordered `pinnedPets` list plus the
-per-pet `pinnedPetPositions` map, written through the dedicated
-`openpets:set-pet-pinned` / `setPinnedPets` paths rather than the preference patch), the host Pet Assistant personality profile, and display-roaming preferences (`petConfinementEnabled`,
+`petPoolEnabled` toggle), and display-roaming preferences (`petConfinementEnabled`,
 `petCrossDisplayEnabled`), speech bubble `bubbleScale` / `bubbleDurationScale` / `bubbleTheme`, plus the global `waitingAnimationDurationMs`
 preference, the `idleCursorGazeEnabled` V2 idle-gaze toggle, and canonical
 `voiceAssistantShortcut` accelerator, and `lastSeenWhatsNewVersion` (the newest
 version whose What's new entries were dismissed; written on first launch of a
 fresh install so new users never see the dialog, absent for upgrades from older
 versions). Idle cursor gaze defaults to enabled and
-is configurable in Control Center → Settings → General. Eligible V2 pets play
+is configurable in Control Center → Settings → Pets on desktop. Eligible V2 pets play
 the six-frame row 0 breathing loop, and cursor movement selects a static
 look-direction cell while the cursor is moving and for about 1.2 seconds
 afterward. Expiration, the dead zone, and disabling the setting resume that
@@ -681,14 +801,14 @@ pets.
 
 The **pet pool** is an ordered list of installed pets plus a master enable/disable
 toggle (`petPoolEnabled`, default `true`), both configurable in Control Center →
-Settings → General. When enabled, the lease manager uses the ordered list to
+Settings → Pets on desktop. When enabled, the lease manager uses the ordered list to
 assign a distinct pet to each concurrent agent session that does not explicitly
 request one via `--pet <id>`. Slot 1 is the primary/default pet; slot 2 onwards
 are assigned to additional sessions in order. When all pool slots are taken,
 further sessions receive a random eligible pet (installed, non-broken, not the
 built-in default). Slots free up when their session ends. `--pet <id>` bypasses
-the pool entirely. A pet that is [pinned](#pinned-pets) is skipped by pool assignment,
-because it already owns a persistent window. When disabled, all sessions without
+the pool entirely. A pet that is a visible [companion](#desktop-companions) is skipped by pool
+assignment, because it already owns a persistent window. When disabled, all sessions without
 `--pet` share the single default pet (legacy behavior). Pool assignment is pure lease
 logic and works on
 all platforms.
@@ -709,52 +829,38 @@ the backstop; liveness is the prompt path.
 See [Agent integrations](/agent-integrations) for the
 full behavioral description.
 
-#### Pinned pets
+#### Desktop companions
 
-A **pinned pet** is a desktop pet the user owns directly: no agent session, no plugin
-and no lease is involved. In Control Center → **Pets**, use **Add to desktop** on
-an eligible installed pet's card or detail view; repeat with different pets to keep
-several companions on screen. **Remove from desktop** removes only that pet's pin.
-Adding or removing a pin does not change the default pet: **Set as default** is a
-separate choice, and the default companion is not counted as an extra pin.
+Every installed pet has one persistent **companion** (`companion-state.ts`); there
+are no duplicate copies of a catalog pet. The Control Center **Companions** page
+shows one card per companion, grouped into **On your desktop**
+and **Hidden**, each with an **On desktop** switch; **Add companion** offers Get
+pets, Pet Studio and Import pet file in one dialog. Opening a card shows the pet
+page: a header (name, Primary/Motion badges, On desktop), two equal panels -
+**Preview** (plays the selected animation, Motion speed) and **Outfit** (pick
+what the pet wears) - and tabs for **Animations** (every animation, filterable by
+group; tricks can be played on the desktop), **Personality** (how this
+companion talks; moved here from Assistant), **Behavior** (name, primary,
+wander, remove) and **Outfit schedule**. **Get pets** (`pets/GetPetsPage.tsx`)
+offers Pet Studio and pet-file import as two cards, then the pet gallery with
+search and All/Featured/Originals filters; a Motion row appears only once the
+catalog publishes Motion pets. Codex pet
+import is not offered. The primary pet is
+the default target for plugins and chat. Showing several companions keeps several
+pets on screen; there is no separate pin list or pin limit, and the old
+`openpets:set-pet-pinned` channel is gone. Visibility, position and roaming are
+saved per companion through `openpets:update-companion` and restored on launch.
 
-Pin candidates are installed, non-broken pets other than the built-in pet and the
-current default pet. Each pet ID can be pinned only once; this action adds a different
-pet, not another copy of an existing pin. At most eight extra pets can be pinned,
-because every pin is a real OS window. At the cap, adding another pet is disabled
-until a pin is removed; existing pins can still be removed. Settings → General
-exposes the same pins, not a second collection. The ordered `pinnedPets` list is
-saved in app state and restored when the app next launches.
-
-Pin toggles go through their own `openpets:set-pet-pinned` channel
-(`{ petId, pinned }`), the same shape the pool order uses, instead of the
-`pinnedPets` preference patch. The handler applies the change against the **saved**
-list and returns the fresh settings snapshot, so a page holding a stale snapshot -
-for example one that says pet A is still pinned after the user closed A's window -
-can never resurrect that pin.
-
-Every pinned pet remembers its own window position (`pinnedPetPositions`, restored on
-launch, clamped to a connected display before the window is created; the map is pruned
-against `pinnedPets` during preference normalization, so no unpin path can leave a
-stale entry). The last position is written before the window is destroyed, so a move
-inside the debounce window is not lost on quit. `pinned-pet-controller.ts` reconciles
-the preference with the live windows (`syncPinnedPets()`) at startup, on a pin change,
-and after any pet-management action that can change eligibility - install (catalog,
-folder, ZIP), Codex import, removal, and default-pet selection - so uninstalling a
-pinned pet, or promoting it to the default pet, closes its window with the rest of the
-list. Uninstalling keeps the pin, so reinstalling the pet brings its window back.
-Pinned windows also take part in display recovery: the display coordinator calls
-`reclampPinnedPetWindows()` on display add/remove/metrics change, and the pet context
-menu (size, flip) and the appearance settings reload their content like every other
-pet owner. Right-click a pinned pet and choose **Close pet** to remove its pin;
-closing it this way means it will not return on restart. Quitting the app closes
-the windows without removing their pins. Pinned pets also support installed native
-Pet Activities, with the same per-pet opt-ins and idle/appearance eligibility rules.
-Pinning is independent of the
-pool: a pinned pet keeps its window for the whole session and is never released by the
-lease liveness sweep, because it holds no lease. The reverse is also true - the pool
-does not implicitly assign a pinned pet to a session. Explicit agent requests remain
-separate lease-owned carriers.
+`companion-carriers.ts` reconciles the companion snapshot with live carrier
+windows on every change, including install, removal and primary selection.
+Uninstalling a pet removes its companion's carrier; plugin data is untouched.
+Carriers take part in display recovery and in the pet context menu (size, flip,
+outfit) like every other pet owner. Right-click a companion and choose **Hide
+{name}** to hide it; it stays hidden after restart until shown again. Companions
+support installed native Pet Activities with the same per-pet opt-ins and
+idle/appearance rules. The agent pet pool skips any pet that is already a visible
+companion; explicit agent requests borrow the existing companion carrier instead of
+opening a second window for the same pet.
 
 ### Plugin subsystem
 
@@ -873,8 +979,11 @@ future timestamps. Realtime voice sessions compose it once when the session
 opens. The
 most-recent local archive window follows the system message and is bounded to
 24 entries/128 KiB; active in-memory context remains a separate bounded layer.
-The archive contains only terminal user/assistant text from the canonical shared
-conversation. Tool definitions/results, provider payloads, and personality data
+Each companion archive contains only terminal user/assistant text from that
+companion's typed/voice conversation. Archives live under
+`domain-v5/conversations/<companion-uuid>.json`; the old global archive is
+attributed to the import-time primary inside the same staged cutover, never
+reassigned when primary later changes. Tool definitions/results, provider payloads, and personality data
 never enter it. The current structured capability definitions and authoritative
 results remain provider-neutral tool data. Personality is explicitly
 communication-only and cannot grant capabilities, change permissions, or
@@ -896,7 +1005,7 @@ capability ids. The host adds a deterministic suffix only when normalization
 collides or a provider length limit requires truncation. The in-pet action row
 shows the capability description as a friendly label while retaining the exact
 provider name separately for dispatch and event correlation.
-The attached chat header and Dashboard hero title use the companion's personal
+The attached chat header uses the companion's personal
 display name from the saved personality `petName` (falling back to the active
 pet asset name if the personal name is unusable, and `Assistant` if neither is
 available). Pet manager cards, the pet catalog, and system tray continue to display
@@ -946,7 +1055,7 @@ reaction speech, with English fallback. See [Internationalization](/i18n).
 ### Updates
 
 `update-checker.ts` polls GitHub releases and surfaces update status to the tray
-and Dashboard; `update-version.ts` does version parsing/comparison.
+and Settings; `update-version.ts` does version parsing/comparison.
 
 ### Logging
 

@@ -1,5 +1,6 @@
 import { defaultOutfitId, type PetOutfitIdentity, type WardrobeDefinition } from "./wardrobe.js";
 import type { PetActivityIdentity } from "./activities.js";
+import type { CompanionActionId, CompanionState } from "@open-pets/plugin-sdk/companion";
 
 /** Accepted encoded clip ceiling; runtime caches have independent budgets. */
 export const motionMaxClipBytes = 1024 * 1024 * 1024;
@@ -33,11 +34,29 @@ export type MotionAnimation =
     readonly outro?: string;
   };
 
+export interface MotionFetch {
+  readonly pickup: string;
+  readonly carryLeft: string;
+  readonly carryRight: string;
+  readonly release: string;
+  readonly ball: {
+    readonly file: string;
+    readonly width: number;
+    readonly height: number;
+    readonly pickup: { readonly x: number; readonly y: number };
+    readonly release: { readonly x: number; readonly y: number };
+  };
+}
+
 export interface MotionBindings {
   readonly idle: MotionVariant[];
   readonly movement: { readonly left: string; readonly right: string };
   readonly contexts?: Partial<Record<MotionContextReaction, MotionVariant[]>>;
   readonly events?: Partial<Record<MotionEventReaction, MotionVariant[]>>;
+  /** Version 2 only: creator-authored companion representations. */
+  readonly states?: Partial<Record<CompanionState, MotionVariant[]>>;
+  readonly actions?: Partial<Record<CompanionActionId, MotionVariant[]>>;
+  readonly fetch?: MotionFetch;
 }
 
 export interface MotionOutfit extends PetOutfitIdentity {
@@ -59,7 +78,7 @@ export interface MotionActivity extends PetActivityIdentity, MotionActivityAnima
 
 export interface MotionPetMetadata {
   readonly format: "motion";
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly id: string;
   readonly displayName: string;
   readonly description: string;
@@ -78,6 +97,35 @@ export interface MotionPetMetadata {
   readonly bindings: MotionBindings;
   readonly wardrobe?: MotionWardrobe;
   readonly activities?: readonly MotionActivity[];
+}
+
+export function motionReactionContextVariants(
+  version: MotionPetMetadata["version"],
+  bindings: MotionBindings,
+  reaction: MotionContextReaction | "idle",
+): readonly MotionVariant[] {
+  if (reaction === "idle") return bindings.idle;
+  if (version === 2) {
+    const state = reaction === "waiting" ? "listening" : "processing";
+    return bindings.states?.[state] ?? bindings.idle;
+  }
+  return bindings.contexts?.[reaction] ?? bindings.idle;
+}
+
+const motionActionForReaction = {
+  waving: "greet",
+  success: "acknowledge",
+  celebrating: "celebrate",
+} satisfies Partial<Record<MotionEventReaction, CompanionActionId>>;
+
+export function motionReactionEventVariants(
+  version: MotionPetMetadata["version"],
+  bindings: MotionBindings,
+  reaction: MotionEventReaction,
+): readonly MotionVariant[] | undefined {
+  if (version !== 2) return bindings.events?.[reaction];
+  if (reaction === "error") return undefined;
+  return bindings.actions?.[motionActionForReaction[reaction]];
 }
 
 export function enumerateMotionActivityAnimations(activity: MotionActivity): readonly MotionActivityAnimation[] {
@@ -118,6 +166,15 @@ export function getMotionOutfitBindings(metadata: MotionPetMetadata, outfitId: s
   const outfit = metadata.wardrobe?.outfits.find((candidate) => candidate.id === outfitId);
   if (!outfit) throw new Error(`Unknown Motion outfit: ${outfitId}`);
   return outfit.bindings;
+}
+
+/** All static resources across independent outfit bindings, deduplicated by path. */
+export function enumerateMotionBallAssets(metadata: MotionPetMetadata): readonly MotionFetch["ball"][] {
+  const assets = new Map<string, MotionFetch["ball"]>();
+  for (const bindings of [metadata.bindings, ...(metadata.wardrobe?.outfits.map((outfit) => outfit.bindings) ?? [])]) {
+    if (bindings.fetch) assets.set(bindings.fetch.ball.file, bindings.fetch.ball);
+  }
+  return [...assets.values()];
 }
 
 /** Native encoded durations; the authored playback rate is applied at runtime. */

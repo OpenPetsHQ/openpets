@@ -727,7 +727,8 @@ async function createOrUpdateAirmailWindow(displayKey: string, activeItem: Queue
 
       // Show on all workspaces for macOS Spaces compatibility
       if (process.platform === "darwin" && typeof window.setVisibleOnAllWorkspaces === "function") {
-        window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        // Skip Electron's Dock-hiding process transform; windows.ts owns Dock visibility.
+        window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       }
 
       activeWindows.set(displayKey, window);

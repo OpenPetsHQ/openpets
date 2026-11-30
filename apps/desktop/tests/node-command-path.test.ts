@@ -11,7 +11,13 @@ const rawNodePath = `${nodeDirectory}${sep}..${sep}node${sep}node.exe`;
 mkdirSync(nodeDirectory, { recursive: true });
 writeFileSync(nodePath, "node", "utf8");
 chmodSync(nodePath, 0o700);
-writeFileSync(join(userDataPath, "openpets-state.json"), JSON.stringify({ version: 1, preferences: { nodeCommandPath: rawNodePath } }), "utf8");
+const sourcePath = join(userDataPath, "openpets-state.json");
+const source = JSON.stringify({
+  version: 1,
+  preferences: { defaultPetId: "builtin", nodeCommandPath: rawNodePath },
+  pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+});
+writeFileSync(sourcePath, source, "utf8");
 
 const electronMock = `data:text/javascript,${encodeURIComponent(`
   export const app = { getVersion: () => "4.1.0", getPath: (name) => name === "userData" ? ${JSON.stringify(userDataPath)} : ${JSON.stringify(userDataPath)}, isReady: () => true };
@@ -29,12 +35,13 @@ register(`data:text/javascript,${encodeURIComponent(`
 `)}`, import.meta.url);
 
 try {
-  const { getAppStateSnapshot, initializeAppState, releaseStartupInstallLock } = await import("../src/app-state.js");
+  const { getAppStateSnapshot, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock } = await import("../src/app-state.js");
   try {
     initializeAppState();
     assert.equal(getAppStateSnapshot().preferences.nodeCommandPath, rawNodePath);
-    const persisted = JSON.parse(readFileSync(join(userDataPath, "openpets-state.json"), "utf8")) as { preferences?: { nodeCommandPath?: unknown } };
+    const persisted = JSON.parse(readFileSync(join(getV5DomainRootPath(), "openpets-state.json"), "utf8")) as { preferences?: { nodeCommandPath?: unknown } };
     assert.equal(persisted.preferences?.nodeCommandPath, rawNodePath);
+    assert.equal(readFileSync(sourcePath, "utf8"), source);
   } finally {
     releaseStartupInstallLock();
   }

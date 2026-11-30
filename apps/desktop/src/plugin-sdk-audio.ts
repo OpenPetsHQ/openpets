@@ -2,18 +2,20 @@ import type { PluginAssetKind, PluginPermission } from "./plugin-manifest.js";
 import type { PluginHostCapabilities } from "./plugin-sdk-bridge.js";
 import type { PluginRuntimeState } from "./plugin-sdk-state.js";
 import { pluginNamedHostSounds } from "./plugin-sdk-types.js";
+import type { PresentationOwnerToken } from "./companion-presentation.js";
 
 export type PluginAudioApi = ReturnType<typeof createPluginAudioApi>;
 
 export function createPluginAudioApi(options: {
   readonly pluginId: string;
+  readonly owner: PresentationOwnerToken;
   readonly state: PluginRuntimeState;
   readonly capabilities: PluginHostCapabilities;
   readonly requirePermission: (permission: PluginPermission) => void;
   readonly audioPerMinute: number;
   readonly resolveAssetRef: (ref: unknown, kinds: readonly PluginAssetKind[]) => { path: string };
 }) {
-  const { pluginId, state, capabilities, requirePermission, audioPerMinute, resolveAssetRef } = options;
+  const { pluginId, owner, state, capabilities, requirePermission, audioPerMinute, resolveAssetRef } = options;
 
   const play = async (sound: unknown, playOptions?: unknown) => {
     requirePermission("audio");
@@ -23,11 +25,11 @@ export function createPluginAudioApi(options: {
     const volume = clampNumber(Number(isRecord(playOptions) && playOptions.volume !== undefined ? playOptions.volume : 0.6), 0, 1);
     if (typeof sound === "string") {
       check(pluginNamedHostSounds.has(sound), `Unknown host sound: ${sound}`);
-      await capabilities.audio.play({ kind: "named", name: sound }, volume);
+      await capabilities.audio.play(owner, { kind: "named", name: sound }, volume);
     } else if (isRecord(sound) && sound.kind === "user-sound" && typeof sound.id === "string") {
-      await capabilities.audio.play({ kind: "user-sound", pluginId, id: sound.id }, volume);
+      await capabilities.audio.play(owner, { kind: "user-sound", pluginId, id: sound.id }, volume);
     } else {
-      await capabilities.audio.play({ kind: "file", path: resolveAssetRef(sound, ["sounds"]).path }, volume);
+      await capabilities.audio.play(owner, { kind: "file", path: resolveAssetRef(sound, ["sounds"]).path }, volume);
     }
   };
 
@@ -46,7 +48,7 @@ export function createPluginAudioApi(options: {
       if (!isRecord(ref) || ref.kind !== "user-sound" || typeof ref.id !== "string") throw new Error("Invalid user sound reference.");
       await capabilities.audio.forgetUserSound(pluginId, { kind: "user-sound", id: ref.id });
     },
-    stop: async () => { requirePermission("audio"); await capabilities.audio.stop(); },
+    stop: async () => { requirePermission("audio"); await capabilities.audio.stop(owner); },
   };
 }
 

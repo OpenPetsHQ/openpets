@@ -100,3 +100,38 @@ function fixture(enabled: readonly string[] = ["read", "stretch"]) {
 }
 
 assert.deepEqual(normalizePetActivityPreferences({ cat: ["read", "read", "cat_nap", false, "../bad"], dog: [] }), { cat: ["read", "cat_nap"] });
+
+// A semantic claim stops automatic playback without disabling explicit user play.
+{
+  let now = 0;
+  let semantic = true;
+  const played: string[] = [];
+  const stopped: string[] = [];
+  const service = new PetActivityService({
+    now: () => now, random: () => 0, enabledIds: () => ["read"], onFailure: () => {},
+  });
+  service.register({
+    id: 1, petId: "cat", outfitId: "default", revision: "one", failureRevision: "one",
+    activities,
+    availabilityReason: origin => semantic && origin === "automatic" ? "busy" : null,
+    play: (_activity, _generation, origin) => played.push(origin),
+    stop: (_activity, _generation, origin) => stopped.push(origin),
+  });
+  service.tick();
+  now = 120_000;
+  service.tick();
+  assert.deepEqual(played, []);
+  service.play("cat", "read", 1);
+  service.cancelAutomatic(1);
+  assert.deepEqual(played, ["user"]);
+  assert.deepEqual(stopped, []);
+  service.cancel(1);
+  semantic = false;
+  service.tick();
+  now += 120_000;
+  service.tick();
+  assert.deepEqual(played, ["user", "automatic"]);
+  semantic = true;
+  service.cancelAutomatic(1);
+  assert.deepEqual(stopped, ["user", "automatic"]);
+}

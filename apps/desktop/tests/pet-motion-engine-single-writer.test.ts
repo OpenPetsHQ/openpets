@@ -9,7 +9,7 @@
  * established in pet-motion-engine-clamp.test.ts.
  */
 import assert from "node:assert/strict";
-import { _setScreenForTesting, _setIsPetWindowDraggingForTesting, motionSetFollowCursor, motionSetPhysics, motionStop, motionMoveTo } from "../src/pet-motion-engine.js";
+import { _setScreenForTesting, _setIsPetWindowDraggingForTesting, motionCancelMove, motionClearOwner, motionSetFollowCursor, motionSetFullscreenStatus, motionSetPhysics, motionStop, motionMoveTo } from "../src/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/display.js";
 
 let currentPos = { x: 500, y: 500 };
@@ -41,6 +41,7 @@ invalidateDisplayCache();
 _setScreenForTesting(mockScreen as any);
 _setIsPetWindowDraggingForTesting(() => false);
 setCrossDisplayRoamingEnabled(false);
+motionSetFullscreenStatus("clear");
 
 // ---------------------------------------------------------------------------
 // 1. motionMoveTo with physics active returns a promise immediately (no step loop).
@@ -94,22 +95,59 @@ setCrossDisplayRoamingEnabled(false);
 }
 
 // ---------------------------------------------------------------------------
-// 3. motionMoveTo WITHOUT physics/follow falls back to step loop (resolves on its own)
+// 3. motionMoveTo without physics/follow also settles through the shared ticker.
 // ---------------------------------------------------------------------------
 {
   const petId = "no-loop-test";
   currentPos = { x: 200, y: 200 };
   const accessor = () => mockWindow;
-  // No physics or follow set — uses legacy step loop
   const movePromise = motionMoveTo(petId, accessor, { x: 250, y: 250 }, { durationMs: 100 });
   await movePromise;
-  // Should have moved via step loop
-  assert.ok(currentPos.x >= 200, "position updated via step loop");
+  assert.ok(currentPos.x >= 200, "position updated through the shared ticker");
 }
 
 // ---------------------------------------------------------------------------
 // Cleanup
 // ---------------------------------------------------------------------------
+{
+  const id = "owned-movement";
+  const accessor = () => mockWindow;
+  const old = { pluginId: "old", generation: 1 };
+  const newer = { pluginId: "other", generation: 1 };
+  currentPos = { x: 300, y: 300 };
+  const first = motionMoveTo(id, accessor, { x: 400, y: 300 }, { durationMs: 100, owner: old });
+  const second = motionMoveTo(id, accessor, { x: 500, y: 300 }, { durationMs: 100, owner: newer });
+  motionCancelMove(id, old);
+  motionClearOwner(old);
+  await Promise.all([first, second]);
+  assert.equal(currentPos.x, 500);
+  const native = motionMoveTo(id, accessor, { x: 600, y: 300 }, { durationMs: 100 });
+  motionClearOwner(newer);
+  await native;
+  assert.equal(currentPos.x, 600);
+  const own = motionMoveTo(id, accessor, { x: 800, y: 300 }, { durationMs: 100, owner: newer });
+  motionCancelMove(id, newer);
+  await own;
+  assert.notEqual(currentPos.x, 800);
+  const nextGeneration = motionMoveTo(id, accessor, { x: 700, y: 300 }, { durationMs: 100, owner: { ...old, generation: 2 } });
+  motionClearOwner(old);
+  await nextGeneration;
+  assert.equal(currentPos.x, 700);
+  motionSetFollowCursor(id, accessor, { enabled: true }, old);
+  const otherMove = motionMoveTo(id, accessor, { x: 800, y: 300 }, { durationMs: 100, owner: newer });
+  motionClearOwner(old);
+  await new Promise<void>((resolve) => setTimeout(resolve, 180));
+  await otherMove;
+  assert.equal(currentPos.x, 800);
+  await new Promise<void>((resolve) => setTimeout(resolve, 80));
+  assert.equal(currentPos.x, 800, "stopped owner's follow no longer moves the companion");
+  motionSetFollowCursor(id, accessor, { enabled: true }, old);
+  motionSetFollowCursor(id, accessor, { enabled: true }, newer);
+  motionClearOwner(old);
+  await new Promise<void>((resolve) => setTimeout(resolve, 80));
+  assert.notEqual(currentPos.x, 800, "stopping an old owner preserves a newer follow");
+  motionStop(id);
+}
 setDisplayScreen(null);
 _setScreenForTesting(null);
 _setIsPetWindowDraggingForTesting(null);

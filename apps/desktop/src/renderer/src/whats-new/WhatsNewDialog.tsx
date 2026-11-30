@@ -3,8 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useI18n } from "../i18n.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
-import { SpriteFrame, builtInPetSpritesheetUrl } from "../components/PetSprite.js";
-import { catalogV2SpriteLayout } from "../pet-preview-state.js";
+import { builtInPetThumbnailUrl } from "../components/PetSprite.js";
 
 // One-time "What's new" dialog shown when Control Center opens after an update.
 // The main process owns the changelog, version selection, and the seen marker
@@ -195,12 +194,7 @@ function WhatsNewEntrySection({
             <span className="whats-new-sparkle whats-new-sparkle-a" />
             <span className="whats-new-sparkle whats-new-sparkle-b" />
             <span className="whats-new-sparkle whats-new-sparkle-c" />
-            <SpriteFrame
-              src={builtInPetSpritesheetUrl}
-              label={t("whatsNew.showcaseLabel")}
-              spriteLayout={catalogV2SpriteLayout}
-              state="wave"
-            />
+            <img className="built-in-pet-art" src={builtInPetThumbnailUrl} alt={t("whatsNew.showcaseLabel")} draggable="false" />
           </div>
         )}
         <div className="whats-new-hero-text">

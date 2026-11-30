@@ -82,7 +82,6 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
   const checkInBadgeSizePx = Math.max(12, Math.round(petButtonSizePx * 0.58));
   const checkInBadgeFontPx = Math.max(8, Math.round(petButtonSizePx * 0.36));
   const emojiFontUrl = pathToFileURL(join(app.getAppPath(), "assets", "NotoColorEmoji.ttf")).toString();
-  const petShellFilter = process.platform === "win32" ? "none" : "drop-shadow(0 10px 12px rgba(15, 23, 42, 0.24)) drop-shadow(0 2px 3px rgba(15, 23, 42, 0.18))";
   const bubbleBackdropFilter = process.platform === "win32" ? "none" : "blur(10px)";
   return `
     @font-face { font-family: "OpenPets Emoji"; src: url("${escapeCssUrl(emojiFontUrl)}") format("truetype"); font-display: block; }
@@ -183,7 +182,7 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
       display: none !important;
     }
     .pet-hitbox { position: absolute; left: 50%; bottom: ${Math.max(0, petBottom - petWindowHitPadding)}px; z-index: 1; width: ${scaledWidth + petWindowHitPadding * 2}px; height: ${scaledHeight + petWindowHitPadding * 2}px; display: grid; place-items: center; transform: translateX(-50%); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
-    .pet-shell { position: relative; width: ${scaledWidth}px; height: ${scaledHeight}px; display: block; opacity: var(--pet-opacity); filter: ${petShellFilter}; transition-property: opacity, filter; transition-duration: 180ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
+    .pet-shell { position: relative; width: ${scaledWidth}px; height: ${scaledHeight}px; display: block; opacity: var(--pet-opacity); transition-property: opacity; transition-duration: 180ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
     html[data-flip-x="true"] .pet-shell { transform: scaleX(-1); }
     /* Wayland native drag starts on the CSS drag region without consulting the
        preload, so the preload marks transparent-pixel hovers to lift it. */

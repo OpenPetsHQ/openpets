@@ -57,13 +57,13 @@ port-forwarded listeners, or shared/untrusted Wi-Fi; prefer an encrypted
 overlay with its own ACLs. A CGNAT-range endpoint is only an allowed private
 address classification, not an encryption boundary. Remote control configuration,
 client pairing, token rotation, and credential revocation can be managed directly
-in Control Center under Settings → Remote.
+in Control Center under Agents → Connections.
 
 ## Pet pool: multiple agents, multiple pets
 
 When the pet pool is disabled, every agent session that does not pass
 `--pet <id>` shares the single default pet. The **pet pool** preference (Control
-Center → Settings → General, `petPoolEnabled`, on by default) changes this so
+Center → Settings → Pets on desktop, `petPoolEnabled`, on by default) changes this so
 concurrent sessions each get their own pet from a user-configured ordered list.
 
 **How it works when enabled:**

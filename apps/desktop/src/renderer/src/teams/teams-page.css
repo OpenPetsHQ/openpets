@@ -1,0 +1,364 @@
+/* Teams page (teams/TeamsView.tsx and its sections). Builds on shell/control-center.css tokens. */
+
+.cc-team-callout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--cc-radius);
+  font-size: 12.5px;
+}
+
+.cc-team-callout > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.cc-team-callout > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-team-callout strong {
+  display: block;
+  font-size: 13px;
+}
+
+.cc-team-callout p {
+  margin: 2px 0 0;
+  opacity: 0.9;
+}
+
+.cc-team-callout.warning {
+  background: color-mix(in srgb, #f59e0b 13%, transparent);
+  color: #92400e;
+}
+
+.cc-team-callout.error {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+body.theme-dark .cc-team-callout.warning {
+  color: #fbbf24;
+}
+
+/* Not in a team yet */
+
+.cc-team-join {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: var(--cc-radius);
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+}
+
+.cc-team-join h2,
+.cc-team-invite h2 {
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.cc-team-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 6px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-team-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+}
+
+.cc-team-steps strong {
+  display: block;
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-team-steps small {
+  display: block;
+  margin-top: 2px;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-team-step-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-team-step-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cc-team-footnotes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cc-team-footnotes .cc-foot-note {
+  margin: 0;
+}
+
+/* Pending invitation */
+
+.cc-team-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+  border: 1px solid var(--cc-accent-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-glass-strong);
+}
+
+.cc-team-invite-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cc-team-invite-head .cc-muted {
+  margin-top: 3px;
+}
+
+.cc-team-invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 520px;
+}
+
+.cc-team-invite-form label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--cc-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cc-team-invite-form .cc-actions {
+  margin-top: 6px;
+}
+
+/* Enrolled: overview values, pets, plugins */
+
+.cc-team-value {
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cc-team-code {
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--cc-ink-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-team-pet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.cc-team-pet {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: var(--cc-radius);
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+}
+
+.cc-team-pet-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-stage);
+  overflow: hidden;
+}
+
+.cc-team-pet-art img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.cc-team-plugin {
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-team-plugin:last-child {
+  border-bottom: 0;
+}
+
+.cc-team-plugin .cc-row {
+  border-bottom: 0;
+}
+
+.cc-team-plugin.is-blocked {
+  background: color-mix(in srgb, #f59e0b 6%, transparent);
+}
+
+.cc-team-plugin-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-team-plugin-icon svg,
+.cc-team-plugin-icon img {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-team-plugin-version {
+  margin-left: 6px;
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* Fixed columns keep status, permissions and switch aligned across rows. */
+.cc-team-plugin-actions {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto 136px 36px;
+  align-items: center;
+  justify-items: end;
+  gap: 10px;
+}
+
+.cc-team-plugin-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 16px 16px 66px;
+}
+
+.cc-team-permissions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-team-permissions li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-team-permission-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+}
+
+.cc-team-hosts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-team-hosts .cc-muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cc-team-hosts svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cc-team-hosts code {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+.cc-team-approved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--cc-ok);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cc-team-approved svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cc-team-leave-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 18px;
+  padding-left: 18px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .cc-team-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cc-team-plugin .cc-row {
+    flex-wrap: wrap;
+  }
+
+  .cc-team-plugin-details {
+    padding-left: 16px;
+  }
+}

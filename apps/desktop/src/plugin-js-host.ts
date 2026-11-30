@@ -159,10 +159,12 @@ const requiredCallbackOf = (runCallback: RunCallback, id: unknown): ((...callbac
 export const sdkCallHandlers: Record<PluginSdkRoute, SdkCallHandler> = {
   // Pet handles (first arg is the pet handle id; "default" targets the default pet).
   "pet.speak": (sdk, args) => sdk.pets.forPet(args[0]).speak(args[1]),
-  "pet.react": (sdk, args) => sdk.pets.forPet(args[0]).react(args[1] as never, args[2]),
-  "pet.setAnimation": (sdk, args) => sdk.pets.forPet(args[0]).setAnimation(args[1]),
+  "pet.capabilities": (sdk, args) => sdk.pets.forPet(args[0]).capabilities(),
+  "pet.perform": (sdk, args) => sdk.pets.forPet(args[0]).perform(args[1], args[2]),
+  "pet.holdState": (sdk, args) => sdk.pets.forPet(args[0]).holdState(args[1]),
+  "pet.stateUpdate": (sdk, args) => sdk.pets.stateUpdate(args[0], args[1]),
+  "pet.stateRelease": (sdk, args) => sdk.pets.stateRelease(args[0]),
   "pet.setScale": (sdk, args) => sdk.pets.forPet(args[0]).setScale(args[1]),
-  "pet.setStatusReaction": (sdk, args) => sdk.pets.forPet(args[0]).setStatusReaction(args[1]),
   "pet.cancelMove": (sdk, args) => sdk.pets.forPet(args[0]).cancelMove(),
   "pet.moveBy": (sdk, args) => sdk.pets.forPet(args[0]).moveBy(args[1]),
   "pet.wander": (sdk, args) => sdk.pets.forPet(args[0]).wander(args[1]),
@@ -172,13 +174,11 @@ export const sdkCallHandlers: Record<PluginSdkRoute, SdkCallHandler> = {
   "pet.followCursor": (sdk, args) => sdk.pets.forPet(args[0]).followCursor(args[1]),
   "pet.physics": (sdk, args) => sdk.pets.forPet(args[0]).physics(args[1]),
   "pet.onTick": (sdk, args, runCallback) => sdk.pets.forPet(args[0]).onTick(callbackOf(runCallback, args[1])),
-  "pet.offTick": (sdk, args) => sdk.pets.forPet("default").offTick(args[0]),
+  "pet.offTick": (sdk, args) => sdk.pets.forPet(null).offTick(args[0]),
   "pet.getState": (sdk, args) => sdk.pets.forPet(args[0]).getState(),
   "pet.show": (sdk, args) => sdk.pets.forPet(args[0]).show(),
   "pet.hide": (sdk, args) => sdk.pets.forPet(args[0]).hide(),
-  "pet.close": (sdk, args) => sdk.pets.forPet(args[0]).close(),
   "pets.list": (sdk) => sdk.pets.list(),
-  "pets.spawn": (sdk, args) => sdk.pets.spawn(args[0]),
   "pets.onChange": (sdk, args, runCallback) => sdk.pets.onChange(callbackOf(runCallback, args[0])),
   "pets.offChange": (sdk, args) => sdk.pets.offChange(args[0]),
   // UI: bubbles, toasts, panels, menus.
@@ -357,7 +357,7 @@ export function buildPluginRegistrationHandshakeCode(entryUrl: string): string {
     let done = false;
     const sdk = globalThis.__openPetsSdk;
     const finish = (value) => { if (done) return; done = true; globalThis.__openPetsRegisteredPlugin = value; Promise.resolve(value && typeof value.start === "function" ? value.start(sdk) : undefined).then(() => resolve(true), reject); };
-    Object.defineProperty(globalThis, "OpenPetsPlugin", { configurable: false, enumerable: false, writable: false, value: Object.freeze({ register: finish }) });
+    Object.defineProperty(globalThis, "OpenPetsPlugin", { configurable: false, enumerable: false, writable: false, value: Object.freeze({ sdkVersion: "4.0.0", register: finish }) });
     import(${JSON.stringify(entryUrl)}).then((mod) => {
       if (mod && typeof mod.register === "function") Promise.resolve(mod.register(globalThis.OpenPetsPlugin)).then(finish, reject);
       else if (mod && typeof mod.default === "function") Promise.resolve(mod.default(globalThis.OpenPetsPlugin)).then(finish, reject);

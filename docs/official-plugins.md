@@ -7,7 +7,7 @@ sidebar:
 
 OpenPets plugins are reviewed companion features that run through the desktop
 plugin host. Users install and enable them from the Control Center. Maintainers
-ship them through the plugin catalog, and plugin authors can study them as SDK v3
+ship reviewed versions through the marketplace, and plugin authors can study them as SDK4
 examples.
 
 This page is intentionally practical. It answers:
@@ -20,7 +20,7 @@ This page is intentionally practical. It answers:
 
 For the plugin architecture, permissions, runtime, sandbox, and packaging flow,
 see [Plugin platform](/plugins). For the author-facing API, see
-[Plugin SDK v3](/sdk).
+[Plugin SDK4](/sdk).
 
 ## Current catalog lineup
 
@@ -66,12 +66,38 @@ Those defaults are defined in `apps/desktop/src/bundled-plugins.ts` and consumed
 | Default | Plugins |
 | --- | --- |
 | Bundled with the app | Quick Reminders, Simple Timer, Anxiety Aid Tools, Focus Buddy, Launch Buddy, Daily Fortune Cookie, Virtual Pet, System Resources |
-| Enabled by default | Quick Reminders, Simple Timer, Anxiety Aid Tools, Focus Buddy, Launch Buddy, Daily Fortune Cookie |
-| Bundled but disabled by default | Virtual Pet, System Resources |
+| Enabled by default on fresh v5 profiles | Quick Reminders, Simple Timer, Anxiety Aid Tools |
+| Bundled but disabled by default | Focus Buddy, Launch Buddy, Daily Fortune Cookie, Virtual Pet, System Resources |
 
-A bundled plugin's saved enabled state wins over the default. A plugin newly
-added to the bundled lineup has no saved state yet, so users who upgrade get it
-with its default (enabled for the list above), not only fresh installs.
+A bundled plugin's saved enabled state wins. Imported profiles retain their
+choices; missing bundled records are seeded disabled on upgrades. Newly enabled
+starter defaults apply once during fresh-profile initialization. The plugin
+state records completion only after all required starter packages are seeded;
+interrupted initialization retries on later starts without overriding saved
+choices. Completed profiles do not enable newly missing records on restart.
+Starters stay quiet until used and expose useful actions through the pet menu.
+
+### V5 source migration status
+
+All thirteen official sources now target SDK protocol 4 and app v5. They have
+not been published by this implementation. Virtual Pet's local `2.0.0` source
+keeps its existing global care stats, counters
+and settings retain their storage identity. A real nap owns `resting`, including
+restart and expiry cleanup, rather than pretending the pet is waiting on a
+coding task. Finite feedback is advisory and cannot block saved care outcomes.
+Automatic nudges now require an explicit opt-in; enabling care alone stays quiet.
+Launch Buddy `2.0.0` uses advisory finite greetings and defaults startup speech
+and sound off. Its one-time saved-config migration maps waving to greet, success
+to acknowledge, celebrating to celebrate, and thinking/none to none, preserving
+other saved choices. System Resources `3.x` retains measurement alerts and
+HUDs without treating high resource usage as the pet's emotional state.
+The five community sources also target SDK4. Walkabout uses canonical companion
+IDs and opt-in per-companion movement. Spotify automatic announcements and lyrics
+are opt-in; Usage Buddy's startup greeting is opt-in. Higgsfield and vocabulary
+features retain their domain outcomes without coding-reaction aliases.
+The System Resources and Usage Buddy submodules pin SDK4 revisions
+from their OpenPetsHQ forks. Usage Buddy continues to credit its upstream
+project and author.
 
 Bundled plugins are approved with their manifest permissions. Anxiety Aid Tools
 is the one bundled plugin with `network` access, limited to its media host
@@ -96,10 +122,9 @@ the pet menu.
 | Virtual Pet | Inspect its status, then feed, play with, pet, or put it down for a nap. |
 | System Resources | Read metrics and show or hide its pinned HUD. |
 
-The same file also defines `staleBundledPluginIds`, a cleanup list for old
-bundled plugins that should be removed during upgrade. Keep that list when old
-plugin ids need a clean migration, but do not optimize new runtime behavior for
-deprecated plugin names.
+Older installed plugins are retained with their saved choices and domain data.
+Compatibility gates prevent execution of unsupported packages; startup does not
+delete historical plugin IDs as a substitute for a data-preserving migration.
 
 ## Companion behavior rules
 
@@ -116,7 +141,7 @@ OpenPets plugins should feel like companion behaviors, not mini control panels.
 - **Small appliances beat giant knobs.** A plugin should do one clear thing and
   explain itself by name.
 - **Commands belong on the pet.** Enabled plugins expose clear, verb-first
-  commands through the default pet right-click menu. Bubble buttons and pinned
+  commands through every pet's right-click menu. Bubble buttons and pinned
   HUDs handle in-the-moment actions such as snooze, done, feed, or dismiss.
 - **The menu reflects the current state.** Commands appear only while they
   apply, and live controls sit at the menu root. See the
@@ -151,12 +176,13 @@ When plugin lineup, bundling, or catalog behavior changes:
    source.
 2. Update `apps/desktop/src/plugin-service.ts` if bundled or default-enabled
    plugins changed.
-3. Regenerate and commit the plugin catalog output under `web/public/plugins/`.
+3. Prepare immutable v5 artifacts and validate their explicit release index.
+   Do not overwrite the preserved older-app catalog or fixed ZIP paths.
 4. Update this page and [Plugin platform](/plugins) when behavior, permissions,
    commands, or packaging rules changed.
 5. Run the plugin release validators listed in
    [Testing and validation](/testing-and-validation).
 
 Do not leave an older plugin lineup in docs after changing catalog output. The
-source of truth is the plugin source plus the generated catalog that the desktop
-actually consumes.
+source of truth is the plugin source and the reviewed immutable marketplace
+release that the desktop actually consumes.

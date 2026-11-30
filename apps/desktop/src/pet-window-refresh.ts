@@ -3,7 +3,7 @@ import { error as logError } from "./logger.js";
 
 /**
  * Re-render every window currently showing `petId`, whatever its role
- * (default, agent, plugin-spawned, LAN visitor, pinned). Used when a per-pet
+ * (default, agent, LAN visitor, pinned). Used when a per-pet
  * presentation preference changes: horizontal flip or the worn outfit.
  *
  * Controllers are imported lazily because they depend on the pet-window
@@ -18,9 +18,6 @@ export function refreshPetWindowsForPetId(petId: string, reason: string): void {
   void import("./agent-pet-controller.js")
     .then(({ refreshAgentPetContent }) => refreshAgentPetContent(petId))
     .catch((error: unknown) => logRefreshFailure("agent", reason, error));
-  void import("./plugin-pet-registry.js")
-    .then(({ refreshPluginPetsForPetId }) => refreshPluginPetsForPetId(petId))
-    .catch((error: unknown) => logRefreshFailure("plugin", reason, error));
   void import("./lan-pet-controller.js")
     .then(({ refreshLanVisitingPetsForPetId }) => refreshLanVisitingPetsForPetId(petId))
     .catch((error: unknown) => logRefreshFailure("lan", reason, error));
@@ -40,9 +37,6 @@ export function refreshAllPetWindows(reason: string): void {
   void import("./agent-pet-controller.js")
     .then(({ refreshAgentPetContent }) => refreshAgentPetContent())
     .catch((error: unknown) => logRefreshFailure("agent", reason, error));
-  void import("./plugin-pet-registry.js")
-    .then(({ refreshAllPluginPets }) => refreshAllPluginPets())
-    .catch((error: unknown) => logRefreshFailure("plugin", reason, error));
   void import("./lan-pet-controller.js")
     .then(({ refreshAllLanVisitingPets }) => refreshAllLanVisitingPets())
     .catch((error: unknown) => logRefreshFailure("lan", reason, error));

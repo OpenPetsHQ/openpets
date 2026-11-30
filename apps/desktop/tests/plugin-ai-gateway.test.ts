@@ -53,6 +53,20 @@ try {
   assert.deepEqual(Array.from((await gateway.synthesizeSpeech("eleven", { voice: "voice-id" }))?.bytes ?? []), [1, 2, 3]);
   assert.equal(calls.at(-1)?.input, "https://api.elevenlabs.io/v1/text-to-speech/voice-id");
   assert.equal(new Headers(calls.at(-1)?.init?.headers).get("xi-api-key"), "test-key");
+  const controller = new AbortController();
+  let observedSignal: AbortSignal | undefined;
+  const cancellableProvider = {
+    snapshot: async () => ({ role: "tts", profile: { id: "voice", label: "Voice", adapter: "system-tts" } }),
+    synthesize: async (_snapshot: unknown, _text: string, _opts: unknown, signal?: AbortSignal) => {
+      observedSignal = signal;
+      return new Promise<null>((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("cancelled")), { once: true }));
+    },
+  } as unknown as HostProviderOperations;
+  const pendingSpeech = new PluginAiGateway(cancellableProvider).synthesizeSpeech("hello", {}, controller.signal);
+  await Promise.resolve();
+  controller.abort();
+  await assert.rejects(pendingSpeech, /cancelled/);
+  assert.equal(observedSignal, controller.signal);
 
   selectProviderProfile("text", "realtime");
   calls.length = 0;

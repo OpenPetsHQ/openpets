@@ -19,7 +19,10 @@ An [OpenPets](https://github.com/open-pets/openpets) plugin that provides instan
 
 ## Usage
 
-Simply highlight a word or phrase in any application (like your browser, text editor, or PDF viewer) and drag it over your desktop pet. The pet will think for a moment and then pop up a text bubble with the translation and definition of the first word. If you've connected Anki, you'll see an "Add to Anki" button to instantly save the flashcard.
+Highlight text in an application and drag it over a companion. The plugin shows
+the first word's translation and definition in a bubble, without requiring an AI
+provider. If connected to Anki, **Add to Anki** saves the flashcard. The local
+v2 source requires OpenPets v5 and SDK4; no coding-reaction artwork is required.
 
 ## Required Permissions
 
@@ -30,7 +33,6 @@ This plugin requires the following permissions to function:
 - `network:local` - To communicate with your local Anki instance.
 - `network:write` - To create flashcards in Anki.
 - `events` - To listen to the drop events.
-- `pet:reaction` - To show "thinking" and "success" visual reactions.
 - `pet:interact` - To allow dismissing the bubble via the "Close" button.
 
 ## License

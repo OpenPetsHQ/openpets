@@ -38,7 +38,7 @@ test("dispatch preserves Classic validation, including ignored extra fields", ()
 test("Motion rejects unsupported fields, unsafe paths, invalid references, playback and budgets", () => {
   const mutations = [
     (v) => { v.wardrobe = {}; },
-    (v) => { v.version = 2; },
+    (v) => { v.version = 3; },
     (v) => { v.clips.idle.file = "clips/../idle.webp"; },
     (v) => { v.clips.idle.playbackRate = Infinity; },
     (v) => { v.animations.idle.loop = "missing"; },

@@ -1,5 +1,3 @@
-import { getDefaultPetWindowForPlugins } from "./default-pet-controller.js";
-import { speakPetWindowTts, stopPetWindowTts } from "./pet-window.js";
 import type { PluginAiGateway } from "./plugin-ai-gateway.js";
 import { createElectronVoiceCaptureFactory } from "./voice-capture-electron.js";
 import type { VoiceCaptureService } from "./voice-capture.js";
@@ -9,7 +7,7 @@ import { createElectronVoicePrivacyIndicator } from "./voice-privacy-indicator-e
 import { VoiceResourceOwner } from "./voice-resource-owner.js";
 import type { VoiceMicrophoneArbiter } from "./voice-microphone-arbiter.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
-import { getSharedVoiceMediaPlayer, shutdownSharedVoiceMediaPlayer } from "./voice-media-player.js";
+import { shutdownSharedVoiceMediaPlayer } from "./voice-media-player.js";
 import type { VoiceOperationPhase } from "./voice-operation-state.js";
 
 /**
@@ -20,33 +18,6 @@ import type { VoiceOperationPhase } from "./voice-operation-state.js";
  * session granted microphone permission), and the clip is transcribed through
  * the user's configured AI provider. Never ambient.
  */
-
-let ttsRequestGeneration = 0;
-
-export async function pluginVoiceSpeak(gateway: PluginAiGateway, text: string, opts: { voice?: string; rate?: number }): Promise<void> {
-  const window = getDefaultPetWindowForPlugins();
-  if (!window) throw new Error("No pet window is available for speech.");
-  const requestGeneration = ++ttsRequestGeneration;
-  const speech = await gateway.synthesizeSpeech(text, opts);
-  if (requestGeneration !== ttsRequestGeneration) return;
-  if (speech) {
-    stopPetWindowTts(window);
-    const requestId = `plugin-voice-${requestGeneration}`;
-    void getSharedVoiceMediaPlayer().play(requestId, speech.bytes, speech.mimeType).catch(() => undefined);
-    return;
-  }
-  await getSharedVoiceMediaPlayer().stop();
-  speakPetWindowTts(window, text, opts);
-}
-
-export function pluginVoiceStop(): void {
-  ttsRequestGeneration++;
-  const window = getDefaultPetWindowForPlugins();
-  if (window) {
-    stopPetWindowTts(window);
-  }
-  void getSharedVoiceMediaPlayer().stop();
-}
 
 let activeListeningService: VoiceListeningService | null = null;
 let activePluginId: string | undefined;

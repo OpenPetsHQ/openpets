@@ -1,6 +1,5 @@
 import type { PetAssistantService } from "./pet-assistant-service.js";
 import type { PetAssistantRealtimeSession, PetAssistantRealtimeTurn, PetAssistantToolCall } from "./pet-assistant-types.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "./pet-assistant-conversation.js";
 import type { PetAssistantModalityCoordinator, PetAssistantModalityLease } from "./pet-assistant-modality.js";
 import type { HostProviderOperations, ProviderOperationSnapshot } from "./provider-service.js";
 import { VoiceConversationService, type VoiceConversationEvent, type VoiceConversationTransportFactory, type VoiceRealtimeSessionConfig } from "./voice-conversation.js";
@@ -11,6 +10,7 @@ import type { VoiceAssistantSessionEvent, VoiceAssistantSessionEventInput, Voice
 import { info, warn } from "./logger.js";
 
 export type RealtimeVoiceSessionOptions = {
+  readonly conversationId: string;
   readonly provider: HostProviderOperations;
   readonly assistant: PetAssistantService;
   readonly microphoneArbiter: VoiceMicrophoneArbiter;
@@ -76,7 +76,7 @@ export class OpenAIRealtimeVoiceAssistantSession implements VoiceAssistantSessio
   constructor(options: RealtimeVoiceSessionOptions) {
     this.#options = options;
     this.#turnIdPrefix = options.turnIdPrefix ?? "realtime-turn";
-    this.#snapshot = freeze({ status: "idle", activity: null, muted: false, conversationId: PET_ASSISTANT_CONVERSATION_ID, generation: 0, turnId: null, userTranscript: null, assistantTranscript: null, interruptionCount: 0, error: null });
+    this.#snapshot = freeze({ status: "idle", activity: null, muted: false, conversationId: options.conversationId, generation: 0, turnId: null, userTranscript: null, assistantTranscript: null, interruptionCount: 0, error: null });
   }
 
   snapshot(): VoiceAssistantSessionSnapshot { return this.#snapshot; }
@@ -136,7 +136,7 @@ export class OpenAIRealtimeVoiceAssistantSession implements VoiceAssistantSessio
         : { inputDeviceId: null, outputDeviceId: null };
       // Both snapshots are captured before WebRTC negotiation and remain fixed.
       const provider = await this.#options.provider.snapshot("realtime");
-      const realtime = await this.#options.assistant.openRealtimeSession(this.#sessionController.signal);
+      const realtime = await this.#options.assistant.openRealtimeSession({ conversationId: this.#options.conversationId }, this.#sessionController.signal);
       this.#realtime = realtime;
         const conversation = new VoiceConversationService({
         microphoneArbiter: this.#options.microphoneArbiter,

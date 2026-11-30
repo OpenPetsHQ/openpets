@@ -35,3 +35,38 @@ test("replaced or unmounted panels cannot apply old reads or mutations", () => {
   assert.equal(requests.beginRead(), null);
   assert.equal(requests.beginMutation(), null);
 });
+
+test("late presenter reads and mutations cannot replace newer or unmounted state", async () => {
+  const deferred = () => {
+    let resolve!: (value: string) => void;
+    const promise = new Promise<string>((done) => { resolve = done; });
+    return { promise, resolve };
+  };
+  const requests = new WardrobeRequests();
+  const oldLoad = deferred();
+  const newLoad = deferred();
+  let visible = "";
+  const first = requests.beginRead()!;
+  const firstResult = oldLoad.promise.then((value) => {
+    if (requests.ownsRead(first)) visible = value;
+  });
+  const second = requests.beginRead()!;
+  const secondResult = newLoad.promise.then((value) => {
+    if (requests.ownsRead(second)) visible = value;
+  });
+  newLoad.resolve("new");
+  await secondResult;
+  oldLoad.resolve("old");
+  await firstResult;
+  assert.equal(visible, "new");
+
+  const pendingMutation = deferred();
+  const token = requests.beginMutation()!;
+  const mutationResult = pendingMutation.promise.then((value) => {
+    if (requests.ownsMutation(token)) visible = value;
+  });
+  requests.invalidate();
+  pendingMutation.resolve("unmounted");
+  await mutationResult;
+  assert.equal(visible, "new");
+});

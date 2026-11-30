@@ -207,7 +207,7 @@ export async function installPetFromFolder(folderPath: string): Promise<OpenPets
   return (await installPetFromFolderWithResult(folderPath)).state;
 }
 
-export async function installPetFromFolderWithResult(folderPath: string): Promise<LocalPetInstallResult> {
+export async function installPetFromFolderWithResult(folderPath: string, expectedId?: string): Promise<LocalPetInstallResult> {
   const sourceDir = resolve(folderPath);
   const sourceStats = await lstat(sourceDir);
   if (sourceStats.isSymbolicLink()) throw new Error("Pet folder cannot be a symlink.");
@@ -217,6 +217,7 @@ export async function installPetFromFolderWithResult(folderPath: string): Promis
   const parsedId = isRecord(parsed) && typeof parsed.id === "string" ? parsed.id : basename(sourceDir);
   const petPackage = validatePetPackageMetadata(parsed, parsedId);
   const { metadata } = petPackage;
+  if (expectedId !== undefined && metadata.id !== expectedId) throw new Error("Pet package id does not match the expected pet.");
   assertSafePetId(metadata.id);
   const petsRoot = getPetsRoot();
   const candidate = await createPetInstallCandidate(petsRoot, metadata.id);

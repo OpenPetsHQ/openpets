@@ -251,4 +251,11 @@ for (const { key, errMsg } of booleanKeys) {
   console.log("validatePreferencePatch: speech bubble size, duration and theme — PASS");
 }
 
+{
+  assert.equal(validatePreferencePatch({ motionPlaybackSpeed: 1.5 }).motionPlaybackSpeed, 1.5);
+  assert.throws(() => validatePreferencePatch({ motionPlaybackSpeed: 0.5 }), /Invalid Motion playback speed/);
+  assert.throws(() => validatePreferencePatch({ motionPlaybackSpeed: "fast" }), /Invalid Motion playback speed/);
+  console.log("validatePreferencePatch: Motion playback speed — PASS");
+}
+
 console.log("\nAll preference-patch tests passed.");

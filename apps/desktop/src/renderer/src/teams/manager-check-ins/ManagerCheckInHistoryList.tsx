@@ -67,7 +67,7 @@ function HistorySubmissionCard({
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-2 flex-wrap">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-monoDisplay font-black border ${config.badgeClass}`}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${config.badgeClass}`}
           >
             {renderFeelingIcon(submission.feelingCode)}
             <span>{label}</span>

@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { mock } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { BrowserWindow } from "electron";
+import type { PetControllerPort } from "../src/companion-carrier.js";
+import type { AgentPetWindowOptions } from "../src/pet-window.js";
+
+if (Number(process.versions.node.split(".")[0]) < 22) {
+  console.warn("Carrier isolation test requires Node 22 module mocking.");
+} else if (!process.execArgv.includes("--experimental-test-module-mocks")) {
+  const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", fileURLToPath(import.meta.url)], { stdio: "inherit" });
+  assert.equal(result.status, 0, "carrier isolation subprocess failed");
+} else {
+  const noop = () => {};
+  const stub = (name: string, namedExports: Record<string, unknown>): void => {
+    mock.module(new URL(`../src/${name}.js`, import.meta.url), { namedExports });
+  };
+  class FakeWindow extends EventEmitter {
+    destroyed = false;
+    visible = false;
+    constructor(readonly id: number, public position: { x: number; y: number }) { super(); }
+    isDestroyed() { return this.destroyed; }
+    isVisible() { return this.visible; }
+    isMinimized() { return false; }
+    setIgnoreMouseEvents() {}
+    destroy() { this.destroyed = true; this.emit("closed"); }
+  }
+  const windows: FakeWindow[] = [];
+  const options: AgentPetWindowOptions[] = [];
+  const renders: Array<{ window: FakeWindow; petId: string }> = [];
+  const motions: string[] = [];
+  let primary = "a";
+  let selectedChat: BrowserWindow | null = null;
+
+  mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
+  stub("app-state", {
+    getAppStateSnapshot: () => ({
+      preferences: { defaultPetId: primary, petScale: 1, bubbleDurationScale: 1 },
+      pets: { installed: [{ id: "a", displayName: "A" }, { id: "b", displayName: "B" }] },
+    }),
+  });
+  stub("display", {
+    defaultPetWindowSize: {}, getAllDisplayKeys: () => [],
+    getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }),
+    getDisplayKey: () => "display", getDisplayKeyForPosition: () => "display",
+  });
+  stub("pet-motion-engine", {
+    motionCancelExplicitMove: noop,
+    motionHasPlay: () => false,
+    motionMoveTo: (id: string) => { motions.push(id); return Promise.resolve(); },
+    motionSetRoaming: noop,
+    motionStop: noop,
+  });
+  stub("pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
+  stub("logger", { debug: noop, info: noop, warn: noop });
+  stub("i18n/index", { t: noop });
+  stub("pet-window", {
+    applyPetBodyReaction: noop, clearTransientReaction: noop, getCompanionPresentation: noop,
+    createPersistentPetWindow: (input: AgentPetWindowOptions) => {
+      options.push(input);
+      const window = new FakeWindow(windows.length + 1, input.position);
+      windows.push(window);
+      return window;
+    },
+    getSafeDefaultPetPosition: (position?: { x: number; y: number }) => position ?? { x: 0, y: 0 },
+    getTransientDisplayDurationMs: () => 1000,
+    getTransientReactionAnimationMs: () => null,
+    hidePetWindow: (window: FakeWindow) => { window.visible = false; },
+    isPetWindowDragging: () => false,
+    loadPersistentPetContent: (window: FakeWindow, petId: string) => {
+      renders.push({ window, petId });
+      return Promise.resolve();
+    },
+    mergePetTransientDisplay: noop,
+    readWindowPosition: (window: FakeWindow) => window.position,
+    recoverPetMouseInterop: noop, setPetReactionState: noop,
+    showPetWindowInactive: (window: FakeWindow) => { window.visible = true; },
+  });
+  stub("plugin-events-source", { publishPluginPetEvent: noop });
+  stub("window-position", { setWindowPosition: noop });
+  stub("external-url-opener", { openExternalUrl: noop });
+
+  const { createPetController } = await import("../src/companion-carrier.js");
+  const saved: Record<string, Array<{ x: number; y: number }>> = { a: [], b: [] };
+  const makePort = (petId: "a" | "b", x: number): PetControllerPort => ({
+    getPetId: () => petId,
+    motionHandleId: `carrier:${petId}`,
+    getPositionState: () => ({ position: { x, y: 0 } }),
+    recordPosition: (position) => { saved[petId].push(position); },
+    resetPosition: noop,
+    setVisibleIntent: noop,
+    getVisibleIntent: () => true,
+    shouldShowForExternalEvent: (_visible, paused) => !paused,
+    bindChatWindow: (window) => { selectedChat = window; },
+    collapseChatWindow: noop,
+    unbindChatWindow: (window) => { if (selectedChat === window) selectedChat = null; },
+    openManagerCheckIn: noop,
+  });
+  const first = createPetController(makePort("a", 10));
+  const second = createPetController(makePort("b", 20));
+  first.showDefaultPet();
+  second.showDefaultPet();
+  assert.deepEqual(windows.map((window) => window.position.x), [10, 20]);
+  primary = "b";
+  first.refreshDefaultPetContent();
+  assert.equal(renders.at(-1)?.petId, "a");
+  assert.equal(renders.at(-1)?.window, windows[0]);
+  windows[0].position = { x: 33, y: 44 };
+  windows[0].emit("move");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.deepEqual(saved.a.at(-1), { x: 33, y: 44 });
+  assert.deepEqual(saved.b, []);
+  await second.applyExternalPetWander({});
+  assert.deepEqual(motions, ["carrier:b"]);
+
+  first.setDefaultPetPaused(true);
+  assert.equal(second.getDefaultPetPaused(), false);
+  second.setDefaultPetPaused(true);
+  const callbacks = { onAction: noop, onSubmit: noop, onDismiss: noop };
+  first.defaultPetBubbleArbiter.show("first", { text: "first", priority: "normal", sticky: true }, callbacks);
+  second.defaultPetBubbleArbiter.show("second", { text: "second", priority: "normal", sticky: true }, callbacks);
+  assert.equal(first.getDefaultPetPluginBubbles()?.transient?.bubble.text, "first");
+  assert.equal(second.getDefaultPetPluginBubbles()?.transient?.bubble.text, "second");
+  first.defaultPetBubbleArbiter.clearPlugin("first");
+  first.destroyDefaultPet();
+  assert.equal(selectedChat, windows[1] as unknown as BrowserWindow);
+  assert.equal(windows[1].destroyed, false);
+  const stale = new FakeWindow(3, { x: 0, y: 0 });
+  options[0].onWindowReplaced?.(stale as unknown as BrowserWindow);
+  assert.equal(stale.destroyed, true);
+  assert.equal(selectedChat, windows[1] as unknown as BrowserWindow);
+  second.defaultPetBubbleArbiter.clearPlugin("second");
+  second.destroyDefaultPet();
+
+  const third = createPetController(makePort("a", 30));
+  third.showDefaultPet();
+  const closed: string[] = [];
+  const makeCallbacks = (name: string, throws = false) => ({
+    onAction: noop,
+    onSubmit: noop,
+    onDismiss: () => {
+      closed.push(name);
+      third.showDefaultPet();
+      if (throws) throw new Error("dismiss callback failed");
+    },
+  });
+  const current = third.defaultPetBubbleArbiter.show("one", { text: "current", priority: "normal", durationMs: 20 }, makeCallbacks("current", true));
+  const queued = third.defaultPetBubbleArbiter.show("two", { text: "queued", priority: "normal" }, makeCallbacks("queued"));
+  const pinned = third.defaultPetBubbleArbiter.show("three", { text: "pinned", priority: "normal", pin: true, durationMs: 20 }, makeCallbacks("pinned"));
+  const windowCount = windows.length;
+  third.destroyDefaultPet();
+  third.destroyDefaultPet();
+  await current.update({ text: "late", priority: "normal" });
+  await queued.pin();
+  await pinned.unpin();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(closed.sort(), ["current", "pinned", "queued"]);
+  assert.equal(windows.length, windowCount);
+  assert.equal(windows.at(-1)?.destroyed, true);
+  assert.throws(() => third.defaultPetBubbleArbiter.show("late", { text: "late", priority: "normal" }, makeCallbacks("late")), /disposed/);
+}

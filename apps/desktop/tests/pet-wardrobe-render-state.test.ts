@@ -14,7 +14,7 @@ it("tracks each window independently through pending, failure, and cleanup", () 
     failOutfitRequest(1, "cat", "c", "failed", "decode failed");
     const windows = getRenderedOutfits("cat");
     assert.equal(windows.find((entry) => entry.windowId === 1)?.outfitId, "default");
-    assert.equal(windows.find((entry) => entry.windowId === 1)?.isDefault, true);
+    assert.equal(windows.find((entry) => entry.windowId === 1)?.isCompanion, true);
     assert.equal(windows.find((entry) => entry.windowId === 1)?.status, "failed");
     assert.equal(windows.find((entry) => entry.windowId === 2)?.status, "deferred");
     commitRenderedOutfit(2, "cat", "b");

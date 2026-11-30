@@ -3,8 +3,7 @@ import type { Announcement } from "../../../announcements-contract.js";
 import { useI18n } from "../i18n.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
-import { SpriteFrame, builtInPetSpritesheetUrl } from "../components/PetSprite.js";
-import { catalogV2SpriteLayout } from "../pet-preview-state.js";
+import { builtInPetThumbnailUrl } from "../components/PetSprite.js";
 
 export function AnnouncementsModal({
   isOpen,
@@ -76,12 +75,7 @@ export function AnnouncementsModal({
             </div>
           ) : (
             <div className="announcement-pet-stage">
-              <SpriteFrame
-                src={builtInPetSpritesheetUrl}
-                label={announcement.title}
-                spriteLayout={catalogV2SpriteLayout}
-                state="wave"
-              />
+              <img className="built-in-pet-art" src={builtInPetThumbnailUrl} alt={announcement.title} draggable="false" />
             </div>
           )}
         </div>

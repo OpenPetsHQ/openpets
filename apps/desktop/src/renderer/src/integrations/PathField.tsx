@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useI18n } from "../i18n.js";
-import { SaveIcon } from "./icons.js";
 import type { PathFieldProps } from "./types.js";
 
+/** A command path with its own Save, so a half-typed path is never applied. */
 export function PathField({ label, value, placeholder, onSave, disabled }: PathFieldProps) {
   const { t } = useI18n();
+  const inputId = useId();
   const [draft, setDraft] = useState(value);
 
   useEffect(() => {
@@ -12,25 +13,24 @@ export function PathField({ label, value, placeholder, onSave, disabled }: PathF
   }, [value]);
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-bold text-slatecopy uppercase tracking-wider">{label}</label>
-      <div className="flex gap-2">
+    <div className="cc-path-field">
+      <label htmlFor={inputId}>{label}</label>
+      <div className="cc-path-field-row">
         <input
-          className="plugin-input flex-1"
+          id={inputId}
+          className="cc-input"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          spellCheck={false}
+          onChange={(event) => setDraft(event.target.value)}
           placeholder={placeholder}
           disabled={disabled}
         />
         <button
           type="button"
-          className="btn btn-secondary btn-compact has-icon"
+          className="btn btn-secondary btn-compact"
           disabled={disabled || draft === value}
           onClick={() => onSave(draft)}
         >
-          <span className="btn-icon-wrapper mr-1.5 inline-flex items-center justify-center">
-            <SaveIcon />
-          </span>
           <span className="btn-text">{t("common.save")}</span>
         </button>
       </div>

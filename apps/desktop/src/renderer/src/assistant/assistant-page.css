@@ -1,0 +1,409 @@
+/*
+ * Assistant page (assistant/AssistantPage.tsx) and the sections it hosts:
+ * chat history (settings/history) and models & voices (settings/providers).
+ * Colors come from the Control Center tokens in shell/control-center.css.
+ */
+
+/* History */
+
+.cc-history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-history-loading {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+}
+
+.cc-history-day + .cc-history-day {
+  border-top: 1px solid var(--cc-line);
+}
+
+.cc-history-day-title {
+  margin: 0;
+  padding: 12px 16px 4px;
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cc-history-message {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 52px 10px 16px;
+}
+
+.cc-history-message:hover {
+  background: color-mix(in srgb, var(--cc-ink) 3%, transparent);
+}
+
+.cc-history-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.cc-history-meta strong {
+  font-weight: 650;
+}
+
+.cc-history-message.from-user .cc-history-meta strong {
+  color: var(--cc-ink);
+}
+
+.cc-history-message.from-pet .cc-history-meta strong {
+  color: var(--cc-accent-ink);
+}
+
+.cc-history-meta time {
+  color: var(--cc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-history-text {
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The delete button appears on hover or focus so the transcript reads calmly. */
+.cc-history-delete {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.cc-history-message:hover .cc-history-delete,
+.cc-history-delete:focus-visible {
+  opacity: 1;
+}
+
+.cc-history-privacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-history-privacy svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--cc-ok);
+}
+
+.cc-history-dialog-body {
+  margin: 10px 0 18px;
+  font-size: 13px;
+}
+
+.cc-history-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-history-delete {
+    transition: none;
+  }
+}
+
+/* Models & voices: role rows */
+
+.cc-role-icon.role-text {
+  background: color-mix(in srgb, #6366f1 14%, transparent);
+  color: #4f46e5;
+}
+
+.cc-role-icon.role-stt {
+  background: color-mix(in srgb, #0ea5e9 14%, transparent);
+  color: #0284c7;
+}
+
+.cc-role-icon.role-tts {
+  background: color-mix(in srgb, #10b981 14%, transparent);
+  color: #059669;
+}
+
+.cc-role-icon.role-realtime {
+  background: var(--cc-motion-soft);
+  color: var(--cc-motion);
+}
+
+body.theme-dark .cc-role-icon.role-text {
+  color: #a5b4fc;
+}
+
+body.theme-dark .cc-role-icon.role-stt {
+  color: #7dd3fc;
+}
+
+body.theme-dark .cc-role-icon.role-tts {
+  color: #6ee7b7;
+}
+
+.cc-provider-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.cc-provider-context .cc-link-button,
+.cc-provider-role .cc-row-text > .cc-link-button {
+  align-self: flex-start;
+  font-size: 12px;
+}
+
+/* Every role row lines its select and badge up in the same columns. */
+.cc-provider-role .cc-select-trigger {
+  width: 220px;
+}
+
+.cc-provider-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 104px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--cc-surface-2);
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cc-provider-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.cc-provider-status.state-ready {
+  background: color-mix(in srgb, var(--cc-ok) 12%, transparent);
+  color: var(--cc-ok);
+}
+
+.cc-provider-status.state-missing-secret {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #b45309;
+}
+
+.cc-provider-status.state-invalid,
+.cc-provider-status.state-unsupported {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+body.theme-dark .cc-provider-status.state-missing-secret {
+  color: #fbbf24;
+}
+
+/* Models & voices: provider rows */
+
+.cc-provider-item + .cc-provider-item {
+  border-top: 1px solid var(--cc-line);
+}
+
+.cc-provider-item .cc-row {
+  border-bottom: 0;
+}
+
+.cc-provider-logo {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: #ffffff;
+  color: var(--cc-ink-2);
+}
+
+.cc-provider-logo img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.cc-provider-logo svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cc-provider-logo.is-generic {
+  background: var(--cc-surface-2);
+}
+
+body.theme-dark .cc-provider-logo {
+  background: var(--cc-surface-2);
+}
+
+body.theme-dark .cc-provider-logo img.is-mono {
+  filter: invert(1);
+}
+
+.cc-provider-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-provider-row .cc-row-text small.cc-provider-used {
+  color: var(--cc-accent-ink);
+}
+
+.cc-provider-key-control {
+  gap: 10px;
+}
+
+.cc-provider-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cc-provider-key svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cc-provider-key.ok {
+  color: var(--cc-ok);
+}
+
+.cc-provider-key.warn {
+  color: #b45309;
+}
+
+body.theme-dark .cc-provider-key.warn {
+  color: #fbbf24;
+}
+
+.cc-provider-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.cc-provider-key-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 16px 14px 70px;
+  padding: 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+}
+
+.cc-provider-key-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--cc-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cc-provider-key-field .cc-input {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Provider setup dialog (settings/providers/ProviderModal.tsx) */
+
+.cc-provider-modal {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(640px, calc(100vw - 3rem));
+  max-height: calc(100vh - 4rem);
+  padding: 22px;
+  overflow-y: auto;
+  border: 1px solid var(--cc-line);
+  border-radius: 18px;
+  background: var(--cc-surface);
+  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.06), 0 16px 40px rgba(18, 26, 46, 0.16);
+  color: var(--cc-ink);
+}
+
+.cc-provider-modal-title {
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.cc-provider-modal-label {
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-provider-modal-group {
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cc-provider-modal .cc-select,
+.cc-provider-modal .cc-select-trigger {
+  width: 100%;
+  max-width: none;
+}
+
+/* Text fields and selects share one height so fields in a row line up. */
+.cc-provider-modal .settings-select,
+.cc-provider-modal .cc-select-trigger {
+  min-height: 36px;
+  height: 36px;
+}
+
+.cc-provider-modal .settings-select {
+  padding: 0 10px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 8px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font-size: 12.5px;
+  box-shadow: none;
+}
+
+.cc-provider-modal .settings-select:focus {
+  outline: none;
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+}
+
+.cc-provider-modal .btn {
+  font-family: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}

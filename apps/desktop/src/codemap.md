@@ -73,8 +73,8 @@ Registration also issues a random per-host session credential:
 mutations, while `lan-http-controller.ts` rejects shared-token peers that claim
 another active host identity.
 pet-window.ts
-├── createDefaultPetWindow() / createAgentPetWindow()
-├── loadDefaultPetContent() / loadExplicitPetContent()
+├── createPersistentPetWindow() / createAgentPetWindow()
+├── loadPersistentPetContent() / loadExplicitPetContent()
 │   ├── HTML generation with CSS sprite animation
 │   ├── @open-pets/pet-format/animation (resolveReactionSpriteState)
 │   ├── reaction-messages.ts (pickReactionMessage for bubbles)
@@ -184,9 +184,8 @@ catalog.ts
 tray.ts → openControlCenterWindow(route) → windows.ts
 ├── hardened BrowserWindow loads Vite renderer or packaged dist/renderer/index.html
 ├── control-center-preload.cjs exposes page-specific APIs
-├── Dashboard snapshot: default pet, catalog, plugin health, update status, activity
 ├── Teams Manager Check-ins: sync, immutable history, and device-private pause/resume controls (no submission form)
-└── renderer/src/main.tsx routes Dashboard/Pets/Integrations/Plugins/Settings/Teams
+└── renderer/src/main.tsx routes Pets/Assistant/Integrations/Plugins/Settings/Teams
 ```
 
 Control Center pet-management IPC:
@@ -262,7 +261,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
   - `main.ts` → all modules (orchestrator), including `ElectronPluginJsHost` for JavaScript plugins
   - `local-ipc.ts` ↔ `lease-manager.ts` ↔ `agent-pet-controller.ts`
   - `windows.ts` ↔ `app-state.ts`, `agent-setup.ts`, `catalog.ts`, `codex-pets.ts`, `update-checker.ts` for Control Center route snapshots/actions
-   - `windows.ts` ↔ `plugin-service.ts` for Control Center plugin UI IPC, plugin commands, and Dashboard plugin health
+   - `windows.ts` ↔ `plugin-service.ts` for Control Center plugin UI IPC, plugin commands,
    - `manager-check-in-service.ts` ↔ `team-api-client.ts`, `manager-check-in-state.ts`, `default-pet-controller.ts`, and `default-pet-chat.ts` for weekly sync, local offer state, private pet-card submission, and bounded retry
   - `pet-window.ts` ↔ `pet-window-interaction.ts`, `default-pet-controller.ts`, `agent-pet-controller.ts`
   - `default-pet-chat.ts` ↔ `pet-window.ts` for main-owned compact/expanded carrier focus and Linux input-shape transitions
@@ -291,12 +290,27 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 ## Key Modules
 
 **Core**:
+- `v5-domain.ts`: Locked, staged, validated one-time app-state/history import into `userData/domain-v5`. `app-state.ts` validates active preferences and retires v4 reaction overrides at import. Original resources and credentials retain their locations.
+- `companion-state.ts`: Pure durable companion records, identity uniqueness, import mapping for saved monitor positions, and bounded patches.
+- `companion-runtime.ts`: Canonical snapshot subscription, reentrant reconciliation and teardown of the shared carrier owner; no role-promotion sequence.
+- `primary-companion-selection.ts`: One shared transaction queue for companion and catalog selection, covering assistant preparation, canonical commit and current-primary failure recovery.
+- `pet-carrier-surface.ts`: Window-bound panel/session state, geometry transitions and disposal through injected native operations; assistant subscriptions and IPC remain outside this owner.
+- `companion-carrier.ts`: Instance-owned native window, bubble/transient presentation, voice feedback, movement and terminal cleanup through explicit identity/lifecycle ports.
+- `companion-carrier-pool.ts`: Pure UUID-keyed carrier identity, eligibility, selection and reentrant reconciliation.
+- `companion-carriers.ts`: App-state adapter for the sole persistent pool, pinned position/visibility writes and selected-only chat binding. Default/pinned modules are non-owning facades.
+- `companion-presentation.ts`: Per-carrier semantic operation tokens, fixed host/plugin priority, finite queues, absolute deadlines, watchdogs and invalidation.
+- `pet-window-companion-presentation.ts`: Window-owned adapter for semantic delivery, committed appearance changes, interaction blocking and fail-closed renderer loss.
+- `plugin-sdk-companion.ts`: Generation-owned SDK state handles and semantic invocation routing through the injected presentation provider.
+- `plugin-companion-target.ts`: Captures eligible assigned/primary presentation targets without creating or revealing windows; identity management remains distinct from presentation admission.
+- `plugin-media-provider.ts`: Request/generation-owned sound and speech preparation, captured targets and speaking-claim lifecycle.
+- `voice-output-owner.ts`: Shared host-priority admission for synthesized and system speech; cancelled waiters retain the predecessor drain barrier and competing plugin speech rejects without interrupting another owner.
+- `v5-conversation-store.ts`: UUID-safe per-companion archive paths and cached identity-bound archive access.
 - `bootstrap.ts`: Package-entry pre-main backend bootstrap; uses `startup-backend-policy.ts` and starts a normalized replacement with Node `child_process.spawn` when needed, waits up to 15 seconds for a bounded ready/failure IPC handoff, supervises unpackaged replacements with signal/exit propagation, and detaches packaged replacements
 - `startup-backend-policy.ts`: Pure platform/argv/environment policy for normal X11, Wayland opt-out, and native layer-shell startup selection
 - `main.ts`: Application bootstrap after backend selection, single-instance lock, JavaScript plugin host construction, and dev-only Control Center route opening
 - `lifecycle.ts`: App event handlers (quit, window-all-closed, second-instance, open-url routing of Teams enrollment and pet install links) with logging; stops plugin service, IPC, and pet windows on quit
 - `state.ts`: Simple shell pause state
-- `app-state.ts`: Persistent JSON state with V1 schema, atomic writes, reaction animation overrides, validated waiting animation duration, persisted idle cursor-gaze preference, and host Pet Assistant personality preferences
+- `app-state.ts`: Canonical V5 JSON state, atomic writes, companion mutations/subscriptions, derived internal default/pinned projections, preserved appearance preferences and strict one-time V1 import validation.
 - `default-pet-position-state.ts`: Electron-free default-pet position shape, coordinate/display-key normalization, and bounded per-monitor LRU updates
 - `app-state-core.ts`: Pet scale options, waiting-duration options/normalization, idle cursor-gaze default/normalization, onboarding normalization
 - `pet-assistant-host.ts` / `pet-assistant-service.ts`: Host-owned provider-neutral assistant lifecycle, per-turn prompt composition, terminal outcome reduction, and generation-pinned capability routing
@@ -318,10 +332,11 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `artifact-payload.ts`: Cross-platform distributable extraction for target-aware packaged payload validation
 
 **UI**:
+- `control-center-companions-ipc.ts`: Authorized companion snapshots/mutations with async pre-primary-switch cancellation and canonical boundary validation.
 - `tray.ts`: Tray icon (nativeImage), context menu builder, update status integration, route-targeted Control Center entries, logs folder
 - `external-url-opener.ts`: Shared ordinary external-browser opener; uses Linux `xdg-open` with `GDK_BACKEND` removed from a copied environment, force-terminates only the owned launcher after a 10-second timeout, and preserves caller URL policy
 - `external-url-opener-core.ts`: Electron-free platform/environment policy for external-browser opening; bounds launcher wait, avoids ambiguous-success fallback on timeout, and retains shell fallback for ordinary launcher errors
-  - `windows.ts`: Control Center BrowserWindow factory, Dashboard snapshot, IPC handler registration, route targeting, reaction animation settings, plugin/integration/pet/settings/app-launcher UI IPC endpoints, atomic provider configuration saves, and scoped internal protocols
+  - `windows.ts`: Control Center BrowserWindow factory, IPC handler registration, route targeting, companion/plugin/integration/pet/settings/app-launcher UI endpoints, atomic provider configuration saves, and scoped internal protocols
   - `control-center-route.ts`: Canonical `ControlCenterRoute` and typed startup-target validation shared by window routing and the unpackaged development startup route
 - `control-center-plugin-ipc.ts`: Injected fixed Control Center plugin IPC registrations, sender authorization, boundary validation, PluginService delegation, catalog refresh normalization, inspector access, and picker diagnostics
 - `control-center-agent-setup-ipc.ts`: Injected fixed Control Center agent-setup IPC registrations, sender authorization, action validation, and agent-setup delegation
@@ -333,30 +348,30 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `announcements-service.ts`: Bounded main-process feed retrieval/cache and dedicated persistent campaign dismissal state; development-only preview.
 - `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, dismissal by ID, and host-owned CTA opening.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset
-- `app-launcher-service.ts` / `app-launcher-platform.ts`: Main-process-owned local launcher records, availability, safe platform target validation, and shell-free process-start policy
-- `app-launcher-runtime.ts`: Local launcher persistence, native file-picker adapter, OS icon lookup, and detached process startup; target paths remain main-process-only
-- `control-center-app-launcher-ipc.ts`: Sender-authorized Control Center launcher list/name/order/removal operations; target selection always comes from the main-process native picker and no renderer launch operation is registered
-- `app-launcher-types.ts`: Path-free launcher snapshot contract exposed to the Control Center renderer
+- `control-center-app-launcher-ipc.ts`: Authorized launcher management IPC and native picker delegation without exposing target paths.
+- `app-launcher-service.ts` / `app-launcher-platform.ts`: Main-process-owned local launcher records, availability, platform target validation, and shell-free startup.
+- `app-launcher-runtime.ts`: Local launcher persistence, native file picker, OS icon lookup, and detached process startup.
 - `preference-patch.ts`: Pure validation of Control Center preference patches (`validatePreferencePatch`/`PreferencePatch`) for the `update-preferences` IPC path, including waiting animation duration, idle cursor gaze, `petCrossDisplayEnabled`, and Pet Assistant personality fields; consumed by `windows.ts`
 - `assets.ts`: Tray icon loading with generated fallback
 - `display.ts`: Screen geometry helpers, pet window positioning
 - `pet-window-shape.ts`: Shared pet hit-padding, pinned-HUD lift and capped speech-bubble scale geometry plus pure Linux pet hit-shape calculation, including input masks for the compact carrier and the bottom-anchored expanded attached chat panel
-- `default-pet-chat.ts`: Host-side in-pet chat coordinator, handling attached chat expansion, dynamic panel height synchronization, IPC dispatch, conversation transcript streams, talk status, and prompt suggestions
+- `default-pet-chat.ts`: Window-bound persistent carrier surfaces and selected-carrier chat coordinator, handling independent session geometry, selected-only conversation/Talk IPC and subscriptions, check-in state, and panel height synchronization.
 - `default-pet-chat-geometry.ts`: Bijective coordinate mappings and anchor-preserving window bounds for collapsed, expanded-chat (420x640), and pet-scale-derived session carrier states, plus bottom-relative panel positioning and session orb/window sizing calculations
-- `pet-session-overlay.ts`: Practice session overlay coordinator for the `ui:session` plugin surface — owns the single active session descriptor (breathing or PMR; tracks the overlay's pattern pick as the live selection) the per-practice carrier height hint, and the renderer-measured carrier height (card + orb) the carrier then fits, host-localized chrome strings, plugin-driven pause/resume/stop controls, in-place same-plugin session replacement without carrier flicker, practice-switch event relay to the owning plugin, the Info window lifecycle, and carrier open/replace/displacement/close lifecycles
+- `pet-session-overlay.ts`: Practice session overlay coordinator for the `ui:session` plugin surface — captures the admitted window and carrier surface for the single active session, renderer authorization and lifecycle, without activating the window.
 - `session-media-cache.ts`: Host-owned cache for player-session media — downloads each approved-host https segment once via `safeHttpFetchBytes`, keeps it under userData (LRU cap), and serves it on the privileged `openpets-session-media:` scheme
 - `session-icons.ts`: Stroke-only SVG paths for the allowlisted session icon names, shared by the Info window and (via the coordinator's renderer payload) the pet overlay's practice picker and grounding senses
 - `pet-session-info-window.ts`: Host-rendered, script-free session Info window (logo header, mechanism/science cards with allowlisted study links, checklists, citations, disclaimer, site attribution) built from the validated descriptor
 - `plugin-session-descriptor.ts`: Pure validation and types for the practice session overlay descriptor union (breathing patterns/phases vs PMR 10s tense/release steps and cues vs self-paced grounding senses with items, practice-switching options, Info content with sections/items/cards, https-only links, manifest logo ref)
 - `window-tracker-latch.ts`: Re-entrancy latch helper (`createLatchedTick`) that prevents overlapping async ticks from stacking; used by the window-tracking poller
-- `renderer/`: Vite React/Tailwind Control Center shell for Dashboard, Pets, Integrations, Plugins, and Settings.
+- `renderer/`: Vite React/Tailwind Control Center shell for Pets (home), Assistant, Integrations, Plugins, and Settings.
 
 **Pets**:
 - `local-ipc-transport.ts`: Single-request socket framing with separate bounded read-idle and in-flight processing deadlines and close-time timer cleanup.
-- `pet-window.ts`: Public pet-window lifecycle facade: transparent frameless window creation, HTML/CSS composition, sprite and transient presentation updates, gaze configuration, and plugin scale override updates; companion launcher, attached chat styling, bubble suppression, status badges, validated atlas layout selection, context-menu installation delegation, and Linux X11 show/hide gating
+- `pet-window.ts`: Pet-window lifecycle facade: primary and secondary persistent companions share an explicit-content document path and window-local surface geometry; temporary agent windows retain their separate presentation. Also owns sprite presentation, gaze, context menus, and Linux show/hide gating.
 - `pet-activities.ts`: Native activity runtime adapter: exact rendered-outfit carrier registration, raw busy/interruption signals, outfit-specific validated assets and previews, saved logical opt-ins, Control Center snapshots, and dedicated generation-guarded playback IPC.
 - `pet-activity-service.ts` / `pet-activity-policy.ts`: Artwork-neutral logical activity reservations and the single timed quiet-opportunity owner; first-frame history, per-pet cooldowns, cancellation/watchdog policy and injectable time/random. Unused opportunities may request a neutral variation through the carrier.
 - `pet-activity-contract.ts`: Format-discriminated play/cancel/variation commands and activity-only results; Motion targets include epoch, immutable snapshot, presentation and outfit identities.
+- `pet-animation-catalog.ts` / `pet-animation-catalog-types.ts`: Pure description of everything an installed pet can show in one outfit (idle variants, movement, core actions, companion states, tricks, fetch), including subjects without artwork, for the Control Center pet page; served by `openpets:get-pet-animations`, with clip bytes for speed-aware previews served by `openpets:get-pet-animation-clip`.
 - `pet-motion-activity-assets.ts`: Exact committed-outfit activity options, verified finite duration and static first-phase previews from retained immutable Motion snapshots.
 - `pet-activity-asset-cache.ts`: Snapshot-only outfit-specific asset validation cache, keyed by activity and outfit with filesystem freshness checks and bounded installed-pet ownership.
 - `pet-activity-player.cjs`: Dedicated finite rectangular-strip preload player, with image-load/completion generations, cleanup, baseline/scale preservation, and isolation from plugin overrides.
@@ -364,10 +379,11 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-body-cleanup.ts`: Captured-WebContents teardown for the per-window body bridge, listener/state removal and unconditional snapshot release without destroyed-window getters.
 - `pet-wardrobe-types.ts` / `pet-wardrobe-render-state.ts`: Canonical clone-safe wardrobe snapshots and pure per-window requested/committed outfit projections with narrow change notifications.
 - `pet-window-document.ts` / `pet-motion-render.ts`: Shared pet document/CSP envelope and focused Motion appearance markup adapter; window-local presentation generations remain outside rendering composition.
+- `pet-window-document-storage.ts`: Per-carrier document file ownership, stable for reloads and disposed after window teardown; serialized writes and generation checks remain in `pet-window.ts`.
 - `pet-motion-layout.ts`: Pure foot-anchored containment and CSS variables shared by initial Motion presentation, remembered scale overrides and committed native input geometry; fits logical display bounds without resizing source artwork.
-- `pet-motion-snapshot.ts`: Installed-revision validation and immutable clip copies under the existing install lock, per-window pending/current ownership, byte authorization, and cleanup.
+- `pet-motion-snapshot.ts`: Installed-revision validation and immutable clip/ball copies under the existing install lock, per-window pending/current ownership, byte authorization, and cleanup.
 - `pet-body-coordinator.cjs`: Renderer body arbitration for direct manipulation, plugin overrides, events, activities and context; phase completion, event settlement and restrained idle variation.
-- `pet-motion-player.cjs`: Named animated WebP clip decoding and canvas playback with native durations and authored clip pace, first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
+- `pet-motion-player.cjs`: Named animated WebP clip decoding and canvas playback with native durations, authored clip pace and the user Motion speed multiplier (`setSpeed`, read from the document's `data-motion-speed`; `clipDurationMs` for coordinator deadline checks), first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
 - `pet-activities-types.ts` / `control-center-pet-activities-ipc.ts`: Clone-safe activity UI snapshot and authorized narrow get/enable/play IPC contracts.
 - `pet-window-styles.ts`: Pet-window CSS generation for reaction/movement sprite states and V2 cursor-glance atlas overrides; V2 idle keeps its animated row-zero loop outside an active glance, and paused V2 idle holds the static neutral cell
 - `pet-content-stage.cjs`: Pet-preload DOM stage replacement and renderer-side retention/application of the host-owned scale override; Motion stages use their own serialized layout input and shared fitted CSS variables rather than a raw sprite transform.
@@ -378,7 +394,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-interaction.ts`: Per-window interaction controller owning mouse passthrough, drag and renderer lifecycle IPC, recovery/watchdog timers, dragging state, and process-wide speech-completion subscriptions
 - `wayland-layer-backend.ts`: Electron adapter that owns the native helper process/socket, reconnect generations, timers, frame scheduling, `NativeImage` conversion, renderer pointer replay, drag/menu behavior, and patched pet-window methods
 - `wayland-layer-protocol.ts`: Electron-free layer-shell wire encoders, incremental helper-message decoder, transparent BGRA cropping, and pointer button/coordinate mapping
-- `pet-window-context-menu.ts`: Native/layer-shell pet context-menu lifecycle, explicit-click app launcher submenu on the default pet, scale/flip actions, Outfit submenu (always-wear/automatic choice plus "Edit Wardrobe…" deep link) for pets with a wardrobe, plugin command layout (root commands grouped per plugin above the plugin submenus), and plugin command form handling
+- `pet-click-greeting.ts`: Built-in click response — one cooldown-limited `greet` through the companion presentation engine.
+- `pet-window-context-menu.ts`: Native/layer-shell pet context-menu lifecycle; persistent companions offer global plugin actions, the local App launcher submenu, fetch when supported, a per-companion Wander toggle, Control Center, and Hide {name}. Temporary agent windows keep a minimal menu. Owns scale and flip actions, the Outfit submenu and deep link, grouped plugin commands, and plugin command forms.
 - `pet-window-gaze.ts`: Shared preference-gated, movement-driven V2 idle cursor-glance controller; active glances select static gaze cells while expiration, dead-zone, and disable reset the sprite to animated idle, including custom manifest gaze-anchor geometry and flipped gaze IPC updates
 - `default-pet-chat.ts`: Host-side in-pet chat and Manager Check-in coordinator managing expanded/collapsed carrier states, IPC authorization, conversation transcript streams, Talk subscriptions, and the private check-in card lifecycle
 - `pet-transient-duration.ts`: Pure display duration for transient bubbles/reactions: reading time from message length, scaled by the speech bubble duration preference; explicit caller and media durations unchanged
@@ -386,9 +403,15 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-display-coordinator.ts`: Electron-free display/power listener lifecycle, independent topology debounce lanes, cache invalidation, ordered reclamp fanout, and resume recovery
 - `default-pet-controller.ts`: Default pet visibility, position persistence, persisted explicit Hide vs temporary window-manager-close hiding, transient reactions, status badges, and the private weekly Manager Check-in offer/action-circle presentation
 - `agent-pet-controller.ts`: Lease-triggered pet windows, dismissal tracking, transient displays, status badges, logging
-- `pet-motion-engine.ts`: Interpolated movement vector/tick engine for plugin-driven pet motion and target-following behavior
+- `pet-motion-engine.ts`: Single autonomous position writer for finite movement, follow, physics and per-companion roaming. Companion registrations keep the motion handle separate from the package ID used for terminal confinement. Native play reservations outrank ordinary movement, fullscreen status gates automatic work, and intended window dimensions come from the geometry owner.
+- `built-in-pet-installation.ts`: Checks the installed Motion Hoodie Cat manifest, thumbnail, balls, and clips against `assets/built-in-pet/`. Repairs missing or changed files through the existing install transaction before carriers start.
+- `plugin-companion-target.ts`: Resolves eligible companion identities for plugin management and committed, visible surfaces for presentation. Both prefer the assigned companion and can fall back to the primary.
+- `pet-fetch-playback.ts`: Snapshot-pinned user-play stage adapter over the existing body arbiter, actual first-frame/completion receipts and measured/flipped contact geometry.
+- `pet-fetch-session.ts`: Ball gesture/flight and repeatable fetch-round orchestration through injected movement, body playback and ball resources.
+- `pet-fetch.ts`: One captured companion game, admission, replacement, fullscreen cancellation and shutdown.
+- `pet-fetch-ball-window.ts`: Inactive ball window, sender-bound input and temporary document lifecycle; `pet-fetch-ball-document.ts` owns its visual document.
 - `pet-throw-core.ts` / `pet-throw.ts`: Ball-like throw after a drag release — pure velocity tracking and bounce/gravity stepping, plus the shared-timer adapter
-- `built-in-pet.ts`: Built-in pet constant and its bundled wardrobe (`assets/default-pet-outfits/`)
+- `built-in-pet.ts`: The protected built-in pet identity (`hoodie-cat-motion`), its bundled asset folder and the reserved v4 id `builtin` that app-state migrates.
 - `reaction-messages.ts`: Message pools for each reaction type
 - `@open-pets/pet-format/animation`: Shared reaction-to-animation mapping, configurable overrides, sprite state definitions, and waiting-duration tables.
 - `i18n/`: Host message catalogs and localized reaction pools; see [i18n/codemap.md](i18n/codemap.md)
@@ -419,7 +442,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `codex-pets.ts`: Import from `~/.codex/pets/` with validation
 - `codex-pets-core.ts`: Desktop gaze geometry and Codex enumeration limits; metadata, layout, and atlas policy belong to `@open-pets/pet-format`.
 - `codex-pet-migration.ts`: Idempotent startup repair for legacy Codex V2 imports gated by canonical source, exact local atlas validation, and byte hash equality
-- `installed-pet-layout.ts`: Bounded installed-manifest reader shared by pet windows and Control Center sprite previews, preserving metadata such as gaze anchors; resolves and validates manifest-selected atlas bytes/MIME (base or one declared outfit) for image protocols
+- `installed-pet-layout.ts`: Bounded installed-manifest reader shared by pet windows and Control Center sprite previews, preserving metadata such as gaze anchors; resolves and validates manifest-selected atlas bytes/MIME (base or one declared outfit) and manifest-declared Motion clips (animated WebP or first-frame PNG poster) for image protocols
 - `catalog-remote.ts`: Shared V3 client adapter, V3-to-V2 conversion, and V2 fallback cache
 - `catalog.ts`: Public catalog façade with V3 pagination/search composition, V3-only curated visibility, all-pet V2/fixture fallback, lookup (rejecting pets whose `minOpenPetsVersion` is newer than the app, and marking them `requiresOpenPetsVersion` for the UI), and V1/V2 sprite metadata conversion
 - `@open-pets/pet-format/catalog-validation`: Shared catalog validation and V3-to-V2 adaptation, imported directly by desktop catalog consumers

@@ -4,12 +4,35 @@ import type {
   MotionPetMetadata,
   VerifiedMotionClip,
 } from "@open-pets/pet-format/motion";
+import type { CompanionActionId, CompanionState } from "@open-pets/plugin-sdk/companion";
 
 /** Semantic intent is independent of bubble lifetime and artwork timing. */
 export interface PetBodyInput {
   readonly epoch: string;
   readonly revision: number;
   readonly context: MotionContextReaction | "idle";
+  readonly semanticState?: CompanionState | null;
+  readonly classicRevision?: string;
+  readonly fetchAction?: {
+    readonly id: string;
+    readonly stage: "chaseLeft" | "chaseRight" | "pickup" | "carryLeft" | "carryRight" | "release";
+    readonly snapshotId: string;
+    readonly presentationId: string;
+    readonly outfitId: string;
+  };
+  readonly semanticAction?: {
+    readonly id: string;
+    readonly actionId: CompanionActionId;
+    readonly snapshotId: string;
+    readonly presentationId: string;
+    readonly outfitId: string;
+  } & ({ readonly format: "motion" } | {
+    readonly format: "classic";
+    readonly imageUrl: string;
+    readonly frameCount: number;
+    readonly fps: number;
+    readonly scale: number;
+  });
   readonly event?: {
     readonly id: string;
     readonly reaction: MotionEventReaction;
@@ -23,6 +46,7 @@ export interface MotionBodyDescriptor {
   readonly snapshotId: string;
   readonly metadata: MotionPetMetadata;
   readonly urls: Readonly<Record<string, string>>;
+  readonly ballUrls?: Readonly<Record<string, string>>;
   readonly verifiedClips: Readonly<Record<string, VerifiedMotionClip>>;
 }
 

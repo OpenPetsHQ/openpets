@@ -1,5 +1,5 @@
 import type { MotionBodyDescriptor } from "./pet-body-contract.js";
-import type { HudScaleValue, PetScaleValue } from "./app-state.js";
+import type { HudScaleValue, MotionPlaybackSpeedValue, PetScaleValue } from "./app-state.js";
 import type { UniversalSpriteState } from "@open-pets/pet-format/animation";
 import type { PetContentRender } from "./pet-window-types.js";
 import { createPetWindowCss } from "./pet-window-styles.js";
@@ -16,6 +16,7 @@ export function createInstalledMotionRender(options: {
   readonly paused: boolean;
   readonly scale: PetScaleValue;
   readonly hudScale: HudScaleValue;
+  readonly motionSpeed: MotionPlaybackSpeedValue;
   readonly gazeSpriteBottomInset: number;
   readonly flipped: boolean;
   readonly cacheKey: string;
@@ -61,6 +62,7 @@ export function createInstalledMotionRender(options: {
       flipped: options.flipped,
       spriteVersion: 1,
       paused: options.paused,
+      motionSpeed: options.motionSpeed,
       title: "OpenPets Pet",
       styles,
       bodyHtml: options.bodyHtml,

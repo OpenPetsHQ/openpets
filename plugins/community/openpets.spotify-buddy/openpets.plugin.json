@@ -3,10 +3,11 @@
   "id": "openpets.spotify-buddy",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "1.8.1",
+  "version": "2.0.1",
   "runtime": "javascript",
   "icon": "sparkles",
-  "sdkVersion": "3.0.0",
+  "sdkVersion": "4.0.0",
+  "minOpenPetsVersion": "5.0.0",
   "entry": "index.js",
   "permissions": [
     "network",
@@ -14,7 +15,6 @@
     "schedule",
     "storage",
     "pet:speak",
-    "pet:reaction",
     "commands",
     "status",
     "auth",
@@ -43,9 +43,8 @@
       "max": 300,
       "step": 1
     },
-    "announceTrackChanges": { "type": "boolean", "label": "Announce track changes", "default": true },
-    "reactToMood": { "type": "boolean", "label": "React to track mood", "default": true },
-    "reactWhenPaused": { "type": "boolean", "label": "React when paused", "default": true },
+    "announceTrackChanges": { "type": "boolean", "label": "Announce track changes", "default": false },
+    "automaticLyrics": { "type": "boolean", "label": "Automatically recite synced lyrics", "default": false },
     "announceTemplate": {
       "type": "text",
       "label": "Announcement template",

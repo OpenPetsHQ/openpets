@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Control Center Wireframe</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #e9ebef;
+    --win: #ffffff;
+    --side: #f6f7f9;
+    --line: #e2e5ea;
+    --box: #f1f3f6;
+    --box-2: #e6e9ee;
+    --ink: #1d2330;
+    --muted: #6b7383;
+    --accent: #2f6bff;
+    --accent-soft: #e8efff;
+    --note: #fff6c7;
+    --note-line: #e8d77a;
+    --off: #c9ced8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  }
+  button { font: inherit; color: inherit; }
+
+  /* Toolbar outside the window: prototype controls only */
+  .proto-bar {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 14px 16px 0;
+    color: var(--muted);
+  }
+  .proto-bar .seg { display: inline-flex; border: 1px solid var(--off); border-radius: 6px; overflow: hidden; }
+  .proto-bar .seg button { border: 0; background: #fff; padding: 4px 10px; cursor: pointer; }
+  .proto-bar .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+  /* App window */
+  .window {
+    width: min(1200px, calc(100vw - 32px));
+    height: 780px;
+    margin: 14px auto 40px;
+    background: var(--win);
+    border-radius: 10px;
+    box-shadow: 0 20px 50px rgba(20, 30, 50, .18), 0 0 0 1px rgba(20, 30, 50, .08);
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--side);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    padding: 12px 10px;
+    gap: 2px;
+  }
+  .traffic { display: flex; gap: 7px; padding: 2px 4px 14px; }
+  .traffic i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; display: block; }
+  .traffic i:nth-child(2) { background: #febc2e; }
+  .traffic i:nth-child(3) { background: #28c840; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 0 6px 14px; font-weight: 700; font-size: 15px; }
+  .brand .mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+  }
+  .nav-item:hover { background: var(--box-2); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-item svg { width: 17px; height: 17px; flex: none; }
+  .nav-item .count { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 400; }
+  .nav-gap { height: 14px; border-bottom: 1px solid var(--line); margin: 0 6px 12px; }
+  .nav-item.quiet { color: var(--muted); }
+  .nav-item.quiet.active { color: var(--accent); }
+  .side-foot { margin-top: auto; padding: 8px 10px 0; color: var(--muted); font-size: 11px; }
+
+  /* Main */
+  .main { overflow: auto; position: relative; }
+  .page { padding: 22px 28px 40px; display: flex; flex-direction: column; gap: 18px; }
+  .page-head { display: flex; align-items: center; gap: 12px; }
+  .page-head h1 { font-size: 22px; margin: 0; }
+  .page-head .sub { color: var(--muted); }
+  .spacer { flex: 1; }
+  .back { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; width: fit-content; }
+
+  .btn { border: 1px solid var(--off); background: #fff; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.small { padding: 3px 9px; font-size: 12px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--box-2); font-size: 11px; color: var(--muted); }
+  .badge.blue { background: var(--accent-soft); color: var(--accent); }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tab { border: 0; background: none; padding: 8px 12px; cursor: pointer; color: var(--muted); border-radius: 7px 7px 0 0; }
+  .tab.active { color: var(--ink); font-weight: 600; background: var(--box); }
+
+  .toggle { width: 30px; height: 18px; border-radius: 999px; background: var(--off); position: relative; flex: none; border: 0; cursor: pointer; }
+  .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .toggle[aria-pressed="true"] { background: var(--accent); }
+  .toggle[aria-pressed="true"]::after { left: 14px; }
+
+  .seg-ctl { display: inline-flex; border: 1px solid var(--off); border-radius: 7px; overflow: hidden; }
+  .seg-ctl span { padding: 4px 10px; border-right: 1px solid var(--off); }
+  .seg-ctl span:last-child { border-right: 0; }
+  .seg-ctl span.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .ph {
+    background: repeating-linear-gradient(45deg, var(--box) 0 8px, var(--box-2) 8px 16px);
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  /* Companion cards */
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #fff; cursor: pointer; }
+  .card:hover { border-color: var(--accent); }
+  .card.faded .ph { opacity: .45; }
+  .card .row { display: flex; align-items: center; gap: 8px; }
+  .card .name { font-weight: 700; font-size: 15px; }
+  .card.add { border-style: dashed; align-items: center; justify-content: center; color: var(--muted); min-height: 250px; }
+
+  /* Settings list */
+  .group { display: flex; flex-direction: column; gap: 8px; }
+  .group h2 { font-size: 13px; margin: 0; color: var(--muted); font-weight: 600; }
+  .list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: 0; }
+  .item .lbl { flex: 1; min-width: 0; }
+  .item .lbl small { display: block; color: var(--muted); }
+  .ctl { color: var(--muted); font-size: 12px; }
+  .ctl.box { border: 1px solid var(--off); border-radius: 6px; padding: 3px 10px; color: var(--ink); }
+
+  /* Animations */
+  .anim-group { display: flex; flex-direction: column; gap: 8px; }
+  .anim-group h3 { margin: 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .anim-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .anim { border: 1px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 5px; cursor: pointer; background: #fff; }
+  .anim .ph { height: 66px; }
+  .anim.on { border-color: var(--accent); background: var(--accent-soft); }
+  .anim span { font-size: 12px; }
+
+
+  /* Pet page */
+  .pet-head { display: flex; align-items: center; gap: 10px; }
+  .pet-head h1 { margin: 0; font-size: 24px; }
+  .badges { display: flex; gap: 6px; margin-top: 4px; }
+  .showcase { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; height: 480px; }
+  .panel-head, .panel-foot { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .panel-head h2 { margin: 0; font-size: 13px; }
+  .stage-box { flex: 1; }
+  .outfit-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 10px; overflow-y: auto; min-height: 0; }
+  .outfit { border: 1px solid var(--line); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+  .outfit .ph { aspect-ratio: 600 / 641; }  /* pet geometry: Hoodie Cat is 600x641 */
+  .outfit span { font-size: 12px; text-align: center; }
+  .outfit.on { border-color: var(--accent); background: var(--accent-soft); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+  .chip span { color: var(--muted); margin-left: 3px; }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .anim-grid.even { grid-template-columns: repeat(6, 1fr); }
+
+  /* Add chooser */
+  .main { position: relative; }
+  .scrim { position: absolute; inset: 0; background: rgba(20, 30, 50, .28); display: grid; place-items: center; padding: 24px; }
+  .sheet { background: #fff; border-radius: 12px; width: min(560px, 100%); padding: 18px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 40px rgba(20, 30, 50, .25); }
+  .choices { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .choice { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .choice:last-child { border-bottom: 0; }
+  .choice:hover { background: var(--box); }
+  .choice .lbl { flex: 1; }
+  .choice small { display: block; color: var(--muted); }
+  .drop { border: 1px dashed var(--off); border-radius: 10px; padding: 14px; text-align: center; color: var(--muted); }
+  .card.add { gap: 4px; }
+
+  /* Notes */
+  .note {
+    background: var(--note);
+    border: 1px solid var(--note-line);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 12px;
+    color: #5a4b00;
+  }
+  .note b { color: #3d3300; }
+  body.hide-notes .note { display: none; }
+
+  .empty { border: 1px dashed var(--off); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: 10px; align-items: center; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <span>Wireframe: structure only, not visual design</span>
+  <span>Companions data
+    <span class="seg" id="data-seg">
+      <button data-data="real" aria-pressed="true">Real (1)</button>
+      <button data-data="several" aria-pressed="false">Several</button>
+      <button data-data="none" aria-pressed="false">None</button>
+    </span>
+  </span>
+  <span>Outfits
+    <span class="seg" id="outfit-seg">
+      <button data-outfits="real" aria-pressed="true">Real (2)</button>
+      <button data-outfits="many" aria-pressed="false">Many (6)</button>
+    </span>
+  </span>
+  <span>Notes
+    <span class="seg" id="notes-seg">
+      <button data-notes="on" aria-pressed="true">Show</button>
+      <button data-notes="off" aria-pressed="false">Hide</button>
+    </span>
+  </span>
+</div>
+
+<div class="window">
+  <aside class="sidebar">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="brand"><span class="mark"></span>OpenPets</div>
+    <nav id="nav"></nav>
+    <div class="side-foot">v5.0.0</div>
+  </aside>
+  <main class="main"><div class="page" id="page"></div><div id="modal"></div></main>
+</div>
+
+<script>
+// ---------- Data (real where it exists) ----------
+const PETS = {
+  real: [
+    { id: "tony", name: "Tony", kind: "Motion", primary: true, onDesktop: true, source: "Hoodie Cat" },
+  ],
+  several: [
+    { id: "tony", name: "Tony", kind: "Motion", primary: true, onDesktop: true, source: "Hoodie Cat" },
+    { id: "penguin", name: "Prompt Penguin", kind: "Classic", primary: false, onDesktop: true, source: "Prompt Penguin" },
+    { id: "cogwick", name: "Cogwick", kind: "Classic", primary: false, onDesktop: false, source: "Cogwick" },
+  ],
+  none: [],
+};
+
+const ANIMATIONS = [
+  ["Idle", ["Idle", "Quiet idle 1", "Quiet idle 2"]],
+  ["Moving", ["Run left", "Run right"]],
+  ["Reactions", ["Greet", "Greet 2", "Acknowledge", "Celebrate", "Failed"]],
+  ["Busy states", ["Listening", "Thinking", "Focusing"]],
+  ["Activities", ["Stretch", "Groom", "Look around"]],
+  ["Play", ["Fetch"]],
+];
+
+const OUTFITS = ["Blue Hoodie", "Amber Raincoat"];
+const OUTFITS_MANY = ["Blue Hoodie", "Amber Raincoat", "Example: Pajamas", "Example: Party", "Example: Winter", "Example: Chef"];
+
+const PLUGINS = [
+  "Anxiety Aid Tools", "Calendar Airmail", "Morning & Evening Routine", "Focus Buddy",
+  "Daily Fortune Cookie", "Launch Buddy", "Magic 8-Ball", "Mood Check-in",
+  "Quick Reminders", "Simple Timer", "System Resources", "Virtual Pet", "Water Reminder",
+];
+
+const AGENTS = ["Claude Code", "OpenCode", "Cursor", "Zed", "Devin", "Pi", "OpenClaw"];
+
+// ---------- Icons ----------
+const ICON = {
+  companions: '<circle cx="12" cy="5" r="2"/><circle cx="18" cy="9" r="2"/><circle cx="6" cy="9" r="2"/><path d="M8 15a4 4 0 0 1 8 0v2a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z"/>',
+  getpets: '<path d="M4 8h16l-1.5 11a2 2 0 0 1-2 1.7h-9a2 2 0 0 1-2-1.7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  plugins: '<path d="M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0z"/><path d="M12 17v4"/>',
+  assistant: '<path d="M4 5h16v11H9l-5 4z"/>',
+  agents: '<rect x="4" y="5" width="16" height="12" rx="2"/><path d="m8 10 2 2-2 2M13 14h3"/>',
+  teams: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19a6 6 0 0 1 12 0M14 19a4 4 0 0 1 7 0"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+};
+const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
+
+const NAV = [
+  { id: "companions", label: "Companions" },
+  { id: "getpets", label: "Get pets" },
+  { id: "plugins", label: "Plugins" },
+  { id: "assistant", label: "Assistant" },
+  { gap: true },
+  { id: "agents", label: "Agents", quiet: true },
+  { id: "teams", label: "Teams", quiet: true },
+  { id: "settings", label: "Settings", quiet: true },
+];
+
+// ---------- State ----------
+const state = {
+  route: "companions",
+  petId: null,
+  petTab: "animations",
+  outfitData: "real",
+  animGroup: "All",
+  addOpen: false,
+  getTab: "motion",
+  pluginTab: "installed",
+  assistantTab: "chat",
+  agentTab: "agents",
+  teamTab: "overview",
+  settingsTab: "general",
+  data: "real",
+  anim: "Greet",
+  outfit: "Blue Hoodie",
+};
+
+// ---------- Small builders ----------
+const note = (html) => `<div class="note">${html}</div>`;
+const toggle = (on) => `<button class="toggle" aria-pressed="${on}" data-flip></button>`;
+const ctl = (text) => `<span class="ctl box">${text}</span>`;
+const seg = (options, on) => `<span class="seg-ctl">${options.map((o) => `<span class="${o === on ? "on" : ""}">${o}</span>`).join("")}</span>`;
+
+function tabs(key, list) {
+  return `<div class="tabs">${list.map(([id, label]) =>
+    `<button class="tab ${state[key] === id ? "active" : ""}" data-tab="${key}:${id}">${label}</button>`).join("")}</div>`;
+}
+
+function item(label, control, hint) {
+  const small = hint ? `<small>${hint}</small>` : "";
+  return `<div class="item"><div class="lbl">${label}${small}</div>${control}</div>`;
+}
+
+function group(title, items) {
+  return `<section class="group"><h2>${title}</h2><div class="list">${items.join("")}</div></section>`;
+}
+
+function pets() {
+  return PETS[state.data];
+}
+
+// ---------- Pages ----------
+function pageCompanions() {
+  const list = pets();
+  if (list.length === 0) {
+    return `
+      <div class="page-head"><h1>Companions</h1></div>
+      <div class="empty">
+        <div class="ph" style="width:120px;height:120px">pet art</div>
+        <strong>No companions yet</strong>
+        <span>Pick a pet and it appears on your desktop.</span>
+        <button class="btn primary" data-add>Add companion</button>
+      </div>
+      ${note("<b>Empty state:</b> shouldn't really happen (built-in Hoodie Cat), but covers someone removing every pet.")}`;
+  }
+
+  const cards = list.map((p) => `
+    <div class="card ${p.onDesktop ? "" : "faded"}" data-pet="${p.id}">
+      <div class="ph" style="height:170px">${p.source} (${p.kind}) idle</div>
+      <div class="row"><span class="name">${p.name}</span><span class="spacer"></span><button class="btn small" data-stop>⋯</button></div>
+      <div class="row">
+        ${p.primary ? '<span class="badge blue">Primary</span>' : ""}
+        <span class="badge">${p.kind}</span>
+      </div>
+      <div class="row" data-stop>${toggle(p.onDesktop)}<span>${p.onDesktop ? "On desktop" : "Hidden"}</span></div>
+    </div>`).join("");
+
+  return `
+    <div class="page-head"><h1>Companions</h1><span class="sub">${list.length} ${list.length === 1 ? "pet" : "pets"}</span><span class="spacer"></span><button class="btn primary" data-add>Add companion</button></div>
+    <div class="grid">${cards}<div class="card add" data-add><strong>+ Add companion</strong><span>Pick, get, make or import a pet</span><span class="sub">or drop a pet file here</span></div></div>
+    ${note("<b>Picker only.</b> Click a card to open that pet's page. ⋯ menu: Make primary, Rename, Remove. No details on this page.")}`;
+}
+
+function outfits() {
+  return state.outfitData === "many" ? OUTFITS_MANY : OUTFITS;
+}
+
+function pageCompanion() {
+  const p = pets().find((x) => x.id === state.petId) || pets()[0];
+  const list = outfits();
+  const outfitTiles = list.map((o) => `
+    <div class="outfit ${o === state.outfit ? "on" : ""}" data-outfit="${o}">
+      <div class="ph">${o}</div>
+      <span>${o}</span>
+    </div>`).join("");
+
+  const header = `
+    <button class="back" data-go="companions">‹ Companions</button>
+    <div class="pet-head">
+      <div>
+        <h1>${p.name}</h1>
+        <div class="badges">${p.primary ? '<span class="badge blue">Primary</span>' : ""}<span class="badge">${p.kind}</span><span class="badge">${p.source}</span></div>
+      </div>
+      <span class="spacer"></span>
+      ${toggle(p.onDesktop)}<span>On desktop</span>
+      <button class="btn small">⋯</button>
+    </div>`;
+
+  const showcase = `
+    <section class="showcase">
+      <div class="panel">
+        <div class="panel-head"><h2>Preview</h2><span class="spacer"></span>${seg(["0.5×", "1×", "2×"], "1×")}</div>
+        <div class="ph stage-box">${state.anim}<br>(${state.outfit})</div>
+        <div class="panel-foot"><span class="sub">Playing: <b>${state.anim}</b></span><span class="spacer"></span><button class="btn small">Play on desktop</button></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Outfit</h2><span class="sub">${list.length}</span><span class="spacer"></span><button class="btn small" data-tab="petTab:schedule">Schedule</button></div>
+        <div class="outfit-grid">${outfitTiles}</div>
+        <div class="panel-foot"><span class="sub">Wearing <b>${state.outfit}</b> all day</span></div>
+      </div>
+    </section>`;
+
+  const body = {
+    animations: petAnimations,
+    personality: petPersonality,
+    behavior: petBehavior,
+    schedule: petSchedule,
+  }[state.petTab](p);
+
+  return header + showcase
+    + tabs("petTab", [["animations", "Animations"], ["personality", "Personality"], ["behavior", "Behavior"], ["schedule", "Outfit schedule"]])
+    + body
+    + note("<b>Symmetric:</b> header row, then two equal panels (Preview | Outfit) of the same height, then tabs. Outfits are a 3-column grid; more than 6 scroll inside the panel. Animations are one even grid with group filters, so small groups don't leave holes.");
+}
+
+function petAnimations(p) {
+  const total = ANIMATIONS.reduce((n, [, names]) => n + names.length, 0);
+  const groups = [["All", total], ...ANIMATIONS.map(([title, names]) => [title, names.length])];
+  const chips = groups.map(([title, count]) =>
+    `<button class="chip ${state.animGroup === title ? "on" : ""}" data-group="${title}">${title} <span>${count}</span></button>`).join("");
+
+  const shown = ANIMATIONS
+    .filter(([title]) => state.animGroup === "All" || state.animGroup === title)
+    .flatMap(([, names]) => names);
+
+  const tiles = shown.map((n) =>
+    `<div class="anim ${state.anim === n ? "on" : ""}" data-anim="${n}"><div class="ph">${n}</div><span>${n}</span></div>`).join("");
+
+  return `
+    <div class="chips">${chips}</div>
+    <div class="anim-grid even">${tiles}</div>`;
+}
+
+function petSchedule(p) {
+  return `
+    <div class="group"><h2>When to change outfits</h2>
+      <div>${seg(["Always wear the chosen outfit", "Follow schedule"], "Always wear the chosen outfit")}</div>
+    </div>
+    <div class="group"><h2>Rules</h2>
+      <div class="empty" style="padding:16px">No rules yet. ${p.name} wears the ${state.outfit} all day.<button class="btn small">Add rule</button></div>
+    </div>`;
+}
+
+function petPersonality(p) {
+  return `
+    ${group("How " + p.name + " talks to you", [
+      item("Name", ctl(p.name), "Also the name used in chat"),
+      item("Tone", ctl("Warm and clear")),
+      item("Style guidance", ctl("Friendly, grounded, and helpful.")),
+      item("Address me as", ctl("there")),
+      item("Response length", seg(["Short", "Balanced", "Detailed"], "Balanced")),
+    ])}
+    ${note("<b>Moved here</b> from Assistant → Personality, since personality is per companion.")}`;
+}
+
+function petBehavior(p) {
+  return `
+    ${group("On the desktop", [
+      item("Wander around", toggle(false), "Walks along the bottom of the screen on its own"),
+      item("Greet when clicked", toggle(true)),
+      item("Play fetch", '<button class="btn small">Throw ball</button>', "Only for pets that support it"),
+      item("Position", '<button class="btn small">Reset position</button>'),
+    ])}
+    ${group("Plugins this pet presents", [
+      item("Focus Buddy", ctl("This pet"), "Which companion shows the plugin's speech/HUD"),
+    ])}
+    ${note("<b>Question:</b> should pet scale and motion speed be per pet (here) or stay global (Settings → Pets on desktop)? Currently global.")}`;
+}
+
+function pageGetPets() {
+  const body = {
+    motion: `
+      <div class="empty">
+        <div class="ph" style="width:220px;height:120px">Motion pet art</div>
+        <strong>More Motion pets are on the way</strong>
+        <span>Until then, make your own pet in Pet Studio, import a pet file, or browse Classic pets.</span>
+        <div style="display:flex;gap:8px"><button class="btn primary">Open Pet Studio</button><button class="btn">Import pet file</button><button class="btn" data-tab="getTab:classic">Browse Classic pets</button></div>
+      </div>`,
+    classic: `
+      <div style="display:flex;gap:8px"><span class="ctl box" style="flex:1">Search Classic pets</span>${seg(["All", "Animals", "Robots", "Characters"], "All")}</div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${Array.from({ length: 12 }, (_, i) =>
+        `<div class="card" style="gap:6px"><div class="ph" style="height:96px">sprite</div><span>Pet ${i + 1}</span><button class="btn small">Add</button></div>`).join("")}</div>
+      ${note("Catalog v3 pages + search index. Clicking a pet opens a preview sheet with its animations, then <b>Add as companion</b>.")}`,
+    library: `
+      ${group("Installed pets not on your shelf", [
+        item("Aku", '<button class="btn small">Make companion</button>'),
+        item("Tux", '<button class="btn small">Make companion</button>'),
+        item("Wall-E", '<button class="btn small">Make companion</button>'),
+        item("+ 25 more", ""),
+      ])}
+      ${group("Import", [
+        item("Codex pets", '<button class="btn small">Import</button>', "Pets from your Codex folder"),
+        item("Pet file (.zip)", '<button class="btn small">Choose file</button>'),
+      ])}
+      ${note("<b>Question:</b> is \"Installed\" vs \"Companion\" still a distinction users should see? You have 28 installed pets but 1 companion.")}`,
+  }[state.getTab];
+
+  return `
+    <div class="page-head"><h1>Get pets</h1></div>
+    ${tabs("getTab", [["motion", "Motion"], ["classic", "Classic"], ["library", "Installed & import"]])}
+    ${body}`;
+}
+
+function pagePlugins() {
+  const body = {
+    installed: `
+      <div class="list">${PLUGINS.map((n, i) => item(n, toggle(i % 3 !== 2), "Official")).join("")}</div>
+      ${note("Click a row → plugin detail (description, its settings, commands, which pet presents it).")}`,
+    browse: `
+      <div style="display:flex;gap:8px"><span class="ctl box" style="flex:1">Search plugins</span></div>
+      <div class="grid">${Array.from({ length: 6 }, (_, i) =>
+        `<div class="card"><div class="ph" style="height:90px">screenshot</div><strong>Community plugin ${i + 1}</strong><button class="btn small" style="width:fit-content">Install</button></div>`).join("")}</div>`,
+    permissions: `
+      ${group("What plugins may do", [
+        item("Plugins may play sound", toggle(true)),
+        item("Plugins may speak (voice)", toggle(false)),
+        item("Allow AI-generated pet speech", toggle(false)),
+        item("Allow microphone (push-to-talk)", toggle(false)),
+      ])}
+      ${group("Quiet hours", [
+        item("Quiet hours", toggle(false)),
+        item("Quiet window", ctl("22:00 – 08:00")),
+      ])}
+      ${group("AI for plugins", [
+        item("AI provider", ctl("Default")),
+        item("Model", ctl("Default")),
+        item("API key", ctl("Not set")),
+      ])}
+      ${note("<b>Moved here</b> from Settings → Plugin Permissions & AI.")}`,
+  }[state.pluginTab];
+
+  return `
+    <div class="page-head"><h1>Plugins</h1></div>
+    ${tabs("pluginTab", [["installed", "Installed (13)"], ["browse", "Browse"], ["permissions", "Permissions"]])}
+    ${body}`;
+}
+
+function pageAssistant() {
+  const body = {
+    chat: `
+      <div class="ph" style="height:360px">Chat with Tony (primary pet)</div>
+      ${note("Chat talks to the <b>primary</b> pet. <b>Question:</b> keep chat in Control Center at all, or only on the pet?")}`,
+    history: `
+      <div class="list">${["Today", "Yesterday", "Nov 10", "Nov 8"].map((d) => item(d, '<span class="ctl">Open</span>', "Conversation with Tony")).join("")}</div>`,
+    providers: `
+      <div class="ph" style="height:200px">AI Models & Voice Providers (provider library)</div>`,
+    buttons: `
+      ${group("On-pet buttons", [
+        item("Chat button", toggle(true)),
+        item("Talk button", toggle(true)),
+        item("Buttons position", seg(["Left", "Right"], "Right")),
+        item("Buttons size", seg(["S", "M", "L"], "M")),
+      ])}
+      ${group("Shortcuts", [
+        item("Pet Chat shortcut", ctl("⌥⇧C")),
+        item("Pet Talk shortcut", ctl("⌥⇧T")),
+      ])}`,
+  }[state.assistantTab];
+
+  return `
+    <div class="page-head"><h1>Assistant</h1><span class="sub">Talking to Tony</span></div>
+    ${tabs("assistantTab", [["chat", "Chat"], ["history", "History"], ["providers", "Models & voices"], ["buttons", "Chat & voice"]])}
+    ${body}`;
+}
+
+function pageAgents() {
+  const body = {
+    agents: `
+      <div class="list">${AGENTS.map((a, i) => item(a, i < 2 ? '<span class="badge blue">Connected</span>' : '<button class="btn small">Set up</button>', "Pet reacts while this agent works")).join("")}</div>
+      ${note("Was <b>Integrations</b>. Deferred in v5; kept as-is, just renamed and quieter.")}`,
+    connections: `
+      ${group("LAN Mode", [item("Allow agents on this network", toggle(false))])}
+      ${group("Remote Agent Control", [
+        item("Remote control", toggle(false)),
+        item("Paired clients", '<button class="btn small">Pair new client</button>', "None paired"),
+      ])}
+      ${note("<b>Moved here</b> from Settings → LAN / Remote: these are for agents, not general settings.")}`,
+  }[state.agentTab];
+
+  return `
+    <div class="page-head"><h1>Agents</h1></div>
+    ${tabs("agentTab", [["agents", "Coding agents"], ["connections", "Connections"]])}
+    ${body}`;
+}
+
+function pageTeams() {
+  const body = {
+    overview: '<div class="ph" style="height:220px">Team overview / join a team</div>',
+    pets: '<div class="ph" style="height:220px">Team pets</div>',
+    plugins: '<div class="ph" style="height:220px">Team plugins</div>',
+    checkins: '<div class="ph" style="height:220px">Manager Check-ins</div>',
+  }[state.teamTab];
+
+  return `
+    <div class="page-head"><h1>Teams</h1></div>
+    ${tabs("teamTab", [["overview", "Overview"], ["pets", "Team pets"], ["plugins", "Team plugins"], ["checkins", "Check-ins"]])}
+    ${body}
+    ${note("Unchanged content; only moved lower in the sidebar.")}`;
+}
+
+function pageSettings() {
+  const body = {
+    general: `
+      ${group("App", [
+        item("Launch at login", toggle(true)),
+        item("Show pet on launch", toggle(true)),
+        item("Language", ctl("English")),
+        item("Appearance", seg(["System", "Light", "Dark"], "System")),
+      ])}
+      ${group("Updates", [item("Version 5.0.0", '<button class="btn small">Check for updates</button>')])}`,
+    desktop: `
+      ${group("All pets", [
+        item("Pet scale", ctl("100%")),
+        item("Motion pet speed", ctl("1×")),
+        item("Idle cursor gaze", toggle(true), "Pets look at your cursor when idle"),
+        item("Hide/show pet shortcut", ctl("⌥⇧P")),
+      ])}
+      ${group("Speech bubbles", [
+        item("Speech bubble size", ctl("Medium")),
+        item("Speech bubble duration", ctl("5 s")),
+        item("Speech bubble theme", seg(["Light", "Dark"], "Light")),
+        item("Preview speech bubble", '<button class="btn small">Preview</button>'),
+      ])}
+      ${group("Plugin HUD", [item("Plugin HUD scale", ctl("100%"))])}
+      ${note("Was the \"Pet Behavior\" block inside General. Settings that apply to <b>all</b> pets; per-pet stuff lives on the pet's page.")}`,
+    voice: `
+      ${group("Voice Devices", [item("Microphone", ctl("MacBook Pro Microphone")), item("Speaker", ctl("System default"))])}`,
+  }[state.settingsTab];
+
+  return `
+    <div class="page-head"><h1>Settings</h1></div>
+    ${tabs("settingsTab", [["general", "General"], ["desktop", "Pets on desktop"], ["voice", "Voice devices"]])}
+    ${body}`;
+}
+
+function addChooser() {
+  const options = [
+    ["Your pets", "28 pets already installed on this Mac", "Choose", "library"],
+    ["Get pets", "Browse Motion and Classic pets", "Browse", "catalog"],
+    ["Pet Studio", "Make your own pet from a photo or idea", "Open Studio", ""],
+    ["Import pet file", "A .zip or folder someone shared with you", "Choose file", ""],
+    ["Import from Codex", "3 Codex pets found on this Mac", "Import", ""],
+  ];
+  const rows = options.map(([title, hint, action, target]) => `
+    <div class="choice" ${target ? `data-choice="${target}"` : ""}>
+      <div class="ph" style="width:56px;height:56px">icon</div>
+      <div class="lbl"><strong>${title}</strong><small>${hint}</small></div>
+      <button class="btn small">${action}</button>
+    </div>`).join("");
+
+  return `
+    <div class="scrim" data-close>
+      <div class="sheet" data-stop>
+        <div class="page-head"><h1 style="font-size:18px">Add a companion</h1><span class="spacer"></span><button class="btn small" data-close>Close</button></div>
+        <div class="choices">${rows}</div>
+        <div class="drop">Or drop a pet file anywhere on this window</div>
+        ${note("<b>One entry point</b> for every way to get a pet. Import is visible here always, not only when the Motion catalog is empty. Whatever you pick ends with \"Add as companion\" and lands back on Companions.")}
+      </div>
+    </div>`;
+}
+
+// ---------- Render ----------
+function renderNav() {
+  document.getElementById("nav").innerHTML = NAV.map((n) => {
+    if (n.gap) return '<div class="nav-gap"></div>';
+    const active = state.route === n.id || (n.id === "companions" && state.route === "companion");
+    const count = n.id === "companions" ? `<span class="count">${pets().length}</span>` : "";
+    return `<button class="nav-item ${n.quiet ? "quiet" : ""} ${active ? "active" : ""}" data-go="${n.id}">${svg(n.id)}${n.label}${count}</button>`;
+  }).join("");
+}
+
+function render() {
+  renderNav();
+  const page = {
+    companions: pageCompanions,
+    companion: pageCompanion,
+    getpets: pageGetPets,
+    plugins: pagePlugins,
+    assistant: pageAssistant,
+    agents: pageAgents,
+    teams: pageTeams,
+    settings: pageSettings,
+  }[state.route];
+  document.getElementById("page").innerHTML = page();
+  document.getElementById("modal").innerHTML = state.addOpen ? addChooser() : "";
+}
+
+// ---------- Events ----------
+document.addEventListener("click", (event) => {
+  const target = event.target;
+
+  const flip = target.closest("[data-flip]");
+  if (flip) {
+    flip.setAttribute("aria-pressed", flip.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    return;
+  }
+  if (target.closest("[data-add]")) {
+    state.addOpen = true;
+    render();
+    return;
+  }
+  if (target.closest("[data-close]") && (target.matches("[data-close]") || !target.closest("[data-stop]"))) {
+    state.addOpen = false;
+    render();
+    return;
+  }
+  const choice = target.closest("[data-choice]");
+  if (choice) {
+    state.addOpen = false;
+    state.route = "getpets";
+    state.getTab = choice.dataset.choice === "library" ? "library" : "motion";
+    render();
+    return;
+  }
+  if (target.closest("[data-stop]")) {
+    return;
+  }
+
+  const go = target.closest("[data-go]");
+  if (go) {
+    state.route = go.dataset.go;
+    render();
+    return;
+  }
+
+  const pet = target.closest("[data-pet]");
+  if (pet) {
+    state.route = "companion";
+    state.petId = pet.dataset.pet;
+    render();
+    return;
+  }
+
+  const tab = target.closest("[data-tab]");
+  if (tab) {
+    const [key, value] = tab.dataset.tab.split(":");
+    state[key] = value;
+    render();
+    return;
+  }
+
+  const anim = target.closest("[data-anim]");
+  if (anim) {
+    state.anim = anim.dataset.anim;
+    render();
+    return;
+  }
+
+  const outfit = target.closest("[data-outfit]");
+  if (outfit) {
+    state.outfit = outfit.dataset.outfit;
+    render();
+    return;
+  }
+
+  const dataBtn = target.closest("[data-data]");
+  if (dataBtn) {
+    state.data = dataBtn.dataset.data;
+    if (state.route === "companion" && pets().length === 0) state.route = "companions";
+    document.querySelectorAll("[data-data]").forEach((b) => b.setAttribute("aria-pressed", String(b === dataBtn)));
+    render();
+    return;
+  }
+
+  const groupBtn = target.closest("[data-group]");
+  if (groupBtn) {
+    state.animGroup = groupBtn.dataset.group;
+    render();
+    return;
+  }
+
+  const outfitsBtn = target.closest("[data-outfits]");
+  if (outfitsBtn) {
+    state.outfitData = outfitsBtn.dataset.outfits;
+    document.querySelectorAll("[data-outfits]").forEach((b) => b.setAttribute("aria-pressed", String(b === outfitsBtn)));
+    render();
+    return;
+  }
+
+  const notesBtn = target.closest("[data-notes]");
+  if (notesBtn) {
+    document.body.classList.toggle("hide-notes", notesBtn.dataset.notes === "off");
+    document.querySelectorAll("[data-notes]").forEach((b) => b.setAttribute("aria-pressed", String(b === notesBtn)));
+  }
+});
+
+render();
+</script>
+</body>
+</html>

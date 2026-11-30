@@ -1,4 +1,4 @@
-import { allowedReactions, type OpenPetsReaction } from "./reactions.js";
+import type { OpenPetsReaction } from "./reactions.js";
 import { codexV2SpriteLayout } from "./sprite-layout.js";
 
 export type PetMotionState = "idle" | "run-left" | "run-right";
@@ -74,33 +74,6 @@ export const defaultPetSprite = {
   } satisfies Record<UniversalSpriteState, SpriteStateDefinition>,
 } as const;
 
-export const selectableAnimationMetadata = [
-  { id: "idle", label: "Idle", description: "Neutral/no special movement." },
-  { id: "review", label: "Review", description: "Thinking, reading, reviewing." },
-  { id: "running", label: "Running", description: "Active work, editing, executing." },
-  { id: "waiting", label: "Waiting", description: "Waiting, blocked, testing, permission pending." },
-  { id: "waving", label: "Waving", description: "Attention, greeting, notification." },
-  { id: "jumping", label: "Jumping", description: "Success, celebration." },
-  { id: "failed", label: "Failed", description: "Error or failure." },
-] as const satisfies readonly { readonly id: UserSelectableAnimationState; readonly label: string; readonly description: string }[];
-
-export const reactionAnimationMetadata = [
-  { id: "idle", label: "Idle", description: "Explicit neutral reaction.", defaultAnimation: defaultReactionToSpriteState.idle },
-  { id: "thinking", label: "Thinking", description: "Agent is reasoning or reviewing.", defaultAnimation: defaultReactionToSpriteState.thinking },
-  { id: "working", label: "Working", description: "Agent is doing general tool work.", defaultAnimation: defaultReactionToSpriteState.working },
-  { id: "editing", label: "Editing", description: "Agent is changing files.", defaultAnimation: defaultReactionToSpriteState.editing },
-  { id: "running", label: "Running", description: "Agent is running a command.", defaultAnimation: defaultReactionToSpriteState.running },
-  { id: "testing", label: "Testing", description: "Agent is running checks.", defaultAnimation: defaultReactionToSpriteState.testing },
-  { id: "waiting", label: "Waiting", description: "Agent is blocked or waiting for permission.", defaultAnimation: defaultReactionToSpriteState.waiting },
-  { id: "waving", label: "Waving", description: "Pet is greeting or getting attention.", defaultAnimation: defaultReactionToSpriteState.waving },
-  { id: "success", label: "Success", description: "Task completed successfully.", defaultAnimation: defaultReactionToSpriteState.success },
-  { id: "error", label: "Error", description: "Something failed.", defaultAnimation: defaultReactionToSpriteState.error },
-  { id: "celebrating", label: "Celebrating", description: "Positive manual reaction.", defaultAnimation: defaultReactionToSpriteState.celebrating },
-] as const satisfies readonly { readonly id: OpenPetsReaction; readonly label: string; readonly description: string; readonly defaultAnimation: UserSelectableAnimationState }[];
-
-const allowedReactionSet = new Set<OpenPetsReaction>(allowedReactions);
-const selectableAnimationSet = new Set<UserSelectableAnimationState>(selectableAnimationMetadata.map((animation) => animation.id));
-
 export function getConfiguredSpriteStates(waitingAnimationDurationMs: WaitingAnimationDurationMs = defaultWaitingAnimationDurationMs): Record<UniversalSpriteState, SpriteStateDefinition> {
   return {
     ...defaultPetSprite.states,
@@ -113,30 +86,6 @@ export function getConfiguredSpriteStates(waitingAnimationDurationMs: WaitingAni
 
 export function getConfiguredSpriteCacheKey(waitingAnimationDurationMs: WaitingAnimationDurationMs): string {
   return `waiting-animation-duration:${waitingAnimationDurationMs}`;
-}
-
-export function isUserSelectableAnimationState(value: unknown): value is UserSelectableAnimationState {
-  return typeof value === "string" && selectableAnimationSet.has(value as UserSelectableAnimationState);
-}
-
-export function normalizeReactionAnimationOverrides(value: unknown): ReactionAnimationOverrides | undefined {
-  if (!isRecord(value)) return undefined;
-  const overrides: ReactionAnimationOverrides = {};
-  for (const [reaction, animation] of Object.entries(value)) {
-    if (!allowedReactionSet.has(reaction as OpenPetsReaction) || !isUserSelectableAnimationState(animation)) continue;
-    if (defaultReactionToSpriteState[reaction as OpenPetsReaction] !== animation) overrides[reaction as OpenPetsReaction] = animation;
-  }
-  return Object.keys(overrides).length > 0 ? overrides : undefined;
-}
-
-export function validateReactionAnimationOverrides(value: unknown): ReactionAnimationOverrides | undefined {
-  if (value === undefined) return undefined;
-  if (!isRecord(value)) throw new Error("Invalid reaction animation overrides.");
-  for (const [reaction, animation] of Object.entries(value)) {
-    if (!allowedReactionSet.has(reaction as OpenPetsReaction)) throw new Error("Invalid reaction animation reaction.");
-    if (!isUserSelectableAnimationState(animation)) throw new Error("Invalid reaction animation state.");
-  }
-  return normalizeReactionAnimationOverrides(value);
 }
 
 export function resolveReactionSpriteState(reaction: OpenPetsReaction | undefined, overrides: ReactionAnimationOverrides | undefined): UserSelectableAnimationState {
@@ -177,8 +126,4 @@ export function resolveEffectiveSpriteState(
     return "idle";
   }
   return badgeState;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

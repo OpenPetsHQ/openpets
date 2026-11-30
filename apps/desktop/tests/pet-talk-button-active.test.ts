@@ -5,8 +5,8 @@
  * hide the button.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { register } from "node:module";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { createRequire, register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -56,6 +56,13 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
+// pet-paths loads electron through CommonJS require, which the ESM loader above
+// does not see; seed the CommonJS cache with the same app mock.
+const nodeRequire = createRequire(import.meta.url);
+nodeRequire.cache[nodeRequire.resolve("electron")] = {
+  exports: { app: { getPath: (name: string) => (name === "userData" ? userDataPath : "") } },
+} as NodeJS.Module;
+
 const {
   initializeAppState,
   releaseStartupInstallLock,
@@ -69,6 +76,8 @@ const {
 
 try {
   initializeAppState();
+  // The default pet is the installed Motion Hoodie Cat; give the render real files.
+  cpSync(new URL("../../assets/built-in-pet", import.meta.url), join(userDataPath, "pets", "hoodie-cat-motion"), { recursive: true });
   updatePreferences({ showChatButton: true, showTalkButton: true });
 
   // 1. Inactive Talk button rendering (normal default pet)

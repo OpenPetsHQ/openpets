@@ -16,7 +16,6 @@ const permissions = [
   "schedule",
   "storage",
   "pet:speak",
-  "pet:reaction",
   "commands",
   "status",
 ];
@@ -63,7 +62,7 @@ h.net.mock(JOBS, { status: 200, json: [
 ] });
 await h.clock.advance("10s");
 assert.ok(h.calls.speak.some((m) => m.includes("Your Nano Banana Pro image is ready!")), "celebrates completion");
-assert.ok(h.calls.react.includes("celebrating"), "celebrating reaction fires");
+assert.equal(h.calls.storage.get("hf-jobs")["new-1"], "done", "completion persists without a body reaction");
 
 // Expired token — status warns, no crash.
 h.net.mock(JOBS, { status: 401, json: {} });

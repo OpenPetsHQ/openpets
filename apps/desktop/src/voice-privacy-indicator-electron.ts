@@ -30,7 +30,8 @@ class ElectronVoicePrivacyIndicatorSurface implements VoicePrivacyIndicatorSurfa
       });
       created.setAlwaysOnTop(true, process.platform === "linux" ? "screen-saver" : "floating");
       created.setIgnoreMouseEvents(true);
-      if (process.platform === "darwin") created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      // Skip Electron's Dock-hiding process transform; windows.ts owns Dock visibility.
+      if (process.platform === "darwin") created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       else if (process.platform === "linux") created.setVisibleOnAllWorkspaces(true);
       created.once("closed", () => {
         this.#window = null;

@@ -1,7 +1,7 @@
 import {
   PET_ASSISTANT_ARCHIVED_CONTEXT_MAX_BYTES,
   PET_ASSISTANT_ARCHIVED_CONTEXT_MAX_MESSAGES,
-  PET_ASSISTANT_CONVERSATION_ID,
+  type PetAssistantArchiveAccessor,
   type PetAssistantArchivedMessage,
   type PetAssistantConversationArchive,
 } from "./pet-assistant-archive.js";
@@ -17,20 +17,20 @@ type ArchiveErrorObserver = (error: unknown) => void;
 /** Owns completed active context and its optional terminal-text archive seam. */
 export class PetAssistantMemory {
   readonly #maxConversationTurns: number;
-  readonly #conversationArchive?: PetAssistantConversationArchive;
+  readonly #getArchive?: PetAssistantArchiveAccessor;
   readonly #onConversationArchiveError?: ArchiveErrorObserver;
   readonly #conversations = new Map<string, StoredTurn[]>();
 
   constructor(
     maxConversationTurns: number,
-    conversationArchive?: PetAssistantConversationArchive,
+    getArchive?: PetAssistantArchiveAccessor,
     onConversationArchiveError?: ArchiveErrorObserver,
   ) {
     if (!Number.isInteger(maxConversationTurns) || maxConversationTurns < 1) {
       throw new Error("Invalid assistant conversation-turn limit.");
     }
     this.#maxConversationTurns = maxConversationTurns;
-    this.#conversationArchive = conversationArchive;
+    this.#getArchive = getArchive;
     this.#onConversationArchiveError = onConversationArchiveError;
   }
 
@@ -66,17 +66,16 @@ export class PetAssistantMemory {
     this.#conversations.delete(conversationId);
   }
 
-  getConversationHistory(): readonly PetAssistantArchivedMessage[] {
-    if (!this.#conversationArchive) return [];
-    return this.#conversationArchive.list();
+  getConversationHistory(conversationId: string): readonly PetAssistantArchivedMessage[] {
+    return this.#archiveFor(conversationId)?.list() ?? [];
   }
 
-  deleteConversationHistoryMessage(id: string): boolean {
-    return this.#conversationArchive?.deleteMessage(id) ?? false;
+  deleteConversationHistoryMessage(conversationId: string, id: string): boolean {
+    return this.#archiveFor(conversationId)?.deleteMessage(id) ?? false;
   }
 
-  clearConversationHistory(): void {
-    this.#conversationArchive?.clear();
+  clearConversationHistory(conversationId: string): void {
+    this.#archiveFor(conversationId)?.clear();
   }
 
   #archiveTerminalText(
@@ -84,7 +83,7 @@ export class PetAssistantMemory {
     archiveTurnId: string,
     messages: readonly PetAssistantMessage[],
   ): void {
-    if (!this.#conversationArchive || conversationId !== PET_ASSISTANT_CONVERSATION_ID) return;
+    if (!this.#getArchive) return;
     const user = messages.find((message): message is Extract<PetAssistantMessage, { readonly role: "user" }> => message.role === "user");
     const assistant = [...messages].reverse().find((message): message is Extract<PetAssistantMessage, { readonly role: "assistant" }> => message.role === "assistant"
       && message.toolCalls === undefined && typeof message.content === "string" && message.content.trim() !== "");
@@ -94,20 +93,29 @@ export class PetAssistantMemory {
     ].filter((message): message is { readonly turnId: string; readonly role: "user" | "assistant"; readonly text: string } => Boolean(message));
     if (archived.length === 0) return;
     try {
-      this.#conversationArchive.append(archived);
+      this.#archiveFor(conversationId)?.append(archived);
     } catch (error) {
       this.#onConversationArchiveError?.(error);
     }
   }
 
   #getArchivedContext(conversationId: string, activeArchiveTurnIds: ReadonlySet<string>): PetAssistantMessage[] {
-    if (!this.#conversationArchive || conversationId !== PET_ASSISTANT_CONVERSATION_ID) return [];
+    if (!this.#getArchive) return [];
     try {
-      return selectArchivedContext(this.#conversationArchive.list(), activeArchiveTurnIds);
+      const archive = this.#archiveFor(conversationId);
+      return archive ? selectArchivedContext(archive.list(), activeArchiveTurnIds) : [];
     } catch (error) {
       this.#onConversationArchiveError?.(error);
       return [];
     }
+  }
+
+  #archiveFor(conversationId: string): PetAssistantConversationArchive | undefined {
+    const archive = this.#getArchive?.(conversationId);
+    if (archive && archive.conversationId !== conversationId) {
+      throw new Error("Conversation archive identity does not match the requested conversation.");
+    }
+    return archive;
   }
 }
 

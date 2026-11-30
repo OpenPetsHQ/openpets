@@ -224,7 +224,7 @@ encryption or confidentiality.
 
 ### Control Center Setup & Pairing Flow
 
-Control Center provides UI management under **Settings → Remote**:
+Control Center provides UI management under **Agents → Connections**:
 
 1. **Status & Listener Configuration**: Disabled by default. Enabling requires entering an explicit concrete IPv4 bind address and port (no wildcard `0.0.0.0` or default autocomplete).
 2. **Transport Warning & Acknowledgement**: Enabling requires reading a prominent warning regarding raw unencrypted TCP and explicitly checking an acknowledgement of the private network requirement before the listener can be started.

@@ -11,6 +11,7 @@ import { readPluginManifestFromZip } from "./plugin-package.js";
 import { validatePluginConfigReplacement } from "./plugin-config.js";
 import {
   validatePluginManifest,
+  pluginCompatibilityReason,
   type OpenPetsPluginManifest,
 } from "./plugin-manifest.js";
 import type { TeamPackItem } from "./team-protocol.js";
@@ -40,6 +41,7 @@ export async function stageTeamArtifact(
   userDataPath: string,
   item: TeamPackItem,
   bytes: Buffer,
+  currentAppVersion: string,
 ): Promise<StagedTeamArtifact> {
   if (
     bytes.byteLength !== item.size
@@ -71,6 +73,8 @@ export async function stageTeamArtifact(
       || result.manifest.runtime !== "javascript"
     ) throw new Error("Team plugin manifest does not match the Team Pack.");
     const checked = await readPluginManifestFromZip({ zip: bytes });
+    const incompatible = pluginCompatibilityReason(checked.manifest, currentAppVersion);
+    if (incompatible) throw new Error(incompatible);
     if (!validatePluginConfigReplacement(checked.manifest, item.config ?? {}).ok) {
       throw new Error("Team plugin configuration does not match its manifest.");
     }

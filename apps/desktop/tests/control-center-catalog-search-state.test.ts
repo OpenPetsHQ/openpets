@@ -76,7 +76,7 @@ async function testLeavingRouteResetsPendingSearch() {
   const deferred = createDeferred<{ pets: SearchPetEntry[] }>();
   const fetchPromise = controller.startFetch("pets", () => deferred.promise);
 
-  controller.onRouteTransition("dashboard");
+  controller.onRouteTransition("settings");
   assert.equal(controller.getState().status, "idle");
   deferred.resolve({ pets: [{ id: "late-pet", displayName: "Late" }] });
   assert.equal(await fetchPromise, null);

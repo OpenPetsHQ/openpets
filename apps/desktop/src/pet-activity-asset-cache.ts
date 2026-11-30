@@ -1,7 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { PetActivity } from "@open-pets/pet-format/activities";
+import type { PetActivity, PetActivityAnimation } from "@open-pets/pet-format/activities";
 import { readPetActivitySpritesheet } from "./pet-atlas-validation.js";
 
 interface AssetValidation {
@@ -20,6 +20,17 @@ export class PetActivityAssetCache {
   private readonly pets = new Map<string, PetValidation>();
 
   constructor(private readonly readSpritesheet = readPetActivitySpritesheet) {}
+
+  async readPinned(directory: string, activity: PetActivity, packageVersion: string, assetVersion: string): Promise<Buffer> {
+    if (await readPackageVersion(directory) !== packageVersion || await readAssetVersion(directory, activity) !== assetVersion) {
+      throw new Error("Committed activity artwork changed.");
+    }
+    const bytes = await this.readSpritesheet(directory, activity);
+    if (await readPackageVersion(directory) !== packageVersion || await readAssetVersion(directory, activity) !== assetVersion) {
+      throw new Error("Committed activity artwork changed during reading.");
+    }
+    return bytes;
+  }
 
   retainPets(installedIds: readonly string[]): void {
     const installed = new Set(installedIds);
@@ -84,7 +95,16 @@ export class PetActivityAssetCache {
   }
 }
 
-async function readAssetVersion(directory: string, activity: PetActivity): Promise<string> {
+export async function readPackageVersion(directory: string): Promise<string> {
+  const [root, metadata] = await Promise.all([
+    lstat(directory, { bigint: true }),
+    lstat(join(directory, "pet.json"), { bigint: true }),
+  ]);
+  if (!root.isDirectory() || !metadata.isFile()) throw new Error("Pet package is unavailable.");
+  return [root, metadata].map((stats) => [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join(":")).join("/");
+}
+
+export async function readAssetVersion(directory: string, activity: PetActivityAnimation): Promise<string> {
   const [packageStats, directoryStats, fileStats] = await Promise.all([
     lstat(directory, { bigint: true }),
     lstat(join(directory, "activities"), { bigint: true }),

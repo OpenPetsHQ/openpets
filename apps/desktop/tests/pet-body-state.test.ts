@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { MotionBodyDescriptor, PetBodySnapshot } from "../src/pet-body-contract.js";
-import { createPetBodyState, createPetBodyVisibility, effectivePetBodyContext, isCurrentPetContentCommit, readPetMotionPreference, replacePluginSpriteWithReaction, updateLoadedPetDocument } from "../src/pet-body-state.js";
+import { createPetBodyState, createPetBodyVisibility, isCurrentPetContentCommit, readPetMotionPreference, replacePluginSpriteWithReaction, updateLoadedPetDocument } from "../src/pet-body-state.js";
 
 it("accepts the motion preference only from the ready current document", () => {
   const snapshots: PetBodySnapshot[] = [];
@@ -170,9 +170,15 @@ it("rejects stale content acknowledgements", () => {
   assert.equal(isCurrentPetContentCommit(classic, 5, { token: "2:5" }), false);
 });
 
-it("restores the underlying work context after voice clears", () => {
-  assert.equal(effectivePetBodyContext("working", "waiting"), "waiting");
-  assert.equal(effectivePetBodyContext("working", null), "working");
+it("semantic ownership leaves the latest integration context intact when cleared", () => {
+  const snapshots: PetBodySnapshot[] = [];
+  const state = createPetBodyState((snapshot) => snapshots.push(snapshot), () => {});
+  state.react("working");
+  state.setSemanticState("listening");
+  state.react("waiting");
+  state.setSemanticState(null);
+  assert.equal(snapshots.at(-1)!.input.context, "waiting");
+  assert.equal(snapshots.at(-1)!.input.semanticState, null);
 });
 
 it("invalidates playback after navigation without replaying the event", () => {

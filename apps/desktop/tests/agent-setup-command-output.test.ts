@@ -11,6 +11,7 @@ const responsesPath = join(homeDir, "responses.json");
 const scriptPath = join(homeDir, "fake-claude.cjs");
 const isWindows = process.platform === "win32";
 const claudePath = join(homeDir, isWindows ? "claude.cmd" : "claude");
+const failingCliPath = join(homeDir, isWindows ? "failing-cli.cmd" : "failing-cli");
 
 interface FakeResponse {
   readonly stdout?: string;
@@ -39,22 +40,11 @@ const launcher = isWindows
   : `#!/bin/sh\nexec "${process.execPath}" "${scriptPath}" "$@"\n`;
 writeFileSync(claudePath, launcher, "utf8");
 chmodSync(claudePath, 0o700);
-writeFileSync(
-  join(homeDir, "openpets-state.json"),
-  JSON.stringify({
-    version: 1,
-    preferences: {
-      claudeCommandPath: claudePath,
-      // Nonexistent paths keep the snapshot from running the developer's own CLIs.
-      opencodeCommandPath: join(homeDir, "missing-opencode"),
-      openclawCommandPath: join(homeDir, "missing-openclaw"),
-    },
-  }),
-  "utf8",
-);
+writeFileSync(failingCliPath, isWindows ? "@exit /b 1\r\n" : "#!/bin/sh\nexit 1\n", "utf8");
+chmodSync(failingCliPath, 0o700);
 
 const electronMock = `data:text/javascript,${encodeURIComponent(`
-  export const app = { isPackaged: false, getVersion: () => "4.1.0", getPath: () => ${JSON.stringify(homeDir)}, isReady: () => true };
+  export const app = { isPackaged: false, getVersion: () => "5.0.0", getPath: () => ${JSON.stringify(homeDir)}, isReady: () => true };
   export const net = {};
   export const powerMonitor = { on: () => {}, getSystemIdleTime: () => 0 };
   export const screen = { on: () => {}, getAllDisplays: () => [] };
@@ -77,9 +67,15 @@ for (const name of ["HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME", "OPENCO
 const getUnavailable: FakeResponse = { stderr: "error: unknown command 'get'", exitCode: 1 };
 
 try {
-  const { initializeAppState, releaseStartupInstallLock } = await import("../src/app-state.js");
+  const { initializeAppState, releaseStartupInstallLock, updatePreferences } = await import("../src/app-state.js");
   try {
     initializeAppState();
+    updatePreferences({
+      claudeCommandPath: claudePath,
+      // Keeps the snapshot from running the developer's own CLIs.
+      opencodeCommandPath: failingCliPath,
+      openclawCommandPath: failingCliPath,
+    });
     const { getAgentSetupSnapshot } = await import("../src/agent-setup.js");
 
     // An expected entry contains a path-like package name or script path.

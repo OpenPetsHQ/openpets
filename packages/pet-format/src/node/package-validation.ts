@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { maxCodexSpritesheetBytes } from "../metadata.js";
 import { maxPetActivityDurationMs, minPetActivityDurationMs } from "../activities.js";
 import { motionMaxDecodedPixels } from "../package.js";
-import { calculateMotionActivityDurationMs, enumerateMotionActivityAnimations, motionMaxClipBytes, type VerifiedMotionClip } from "../motion.js";
+import { calculateMotionActivityDurationMs, enumerateMotionActivityAnimations, enumerateMotionBallAssets, motionMaxClipBytes, type VerifiedMotionClip } from "../motion.js";
 import type { PetPackage, ValidatedPetPackage } from "../package-types.js";
 import { validatePetAtlases, type ImageDecoder } from "./atlas-validation.js";
 import { readBoundedRegularFile } from "./files.js";
@@ -24,8 +24,11 @@ export async function validatePetPackageAssets(
 
   const { metadata } = petPackage;
   const names = await readdir(directory);
-  if (options.exactPackage && (names.length !== 2 || !names.includes("pet.json") || !names.includes("clips"))) {
-    throw new Error("Motion package must contain exactly pet.json and clips/.");
+  const balls = enumerateMotionBallAssets(metadata);
+  const hasThumbnail = metadata.version === 2 && names.includes("thumbnail.webp");
+  const allowed = new Set(["pet.json", "clips", ...balls.map((ball) => ball.file), ...(hasThumbnail ? ["thumbnail.webp"] : [])]);
+  if (options.exactPackage && (names.length !== allowed.size || names.some((name) => !allowed.has(name)))) {
+    throw new Error("Motion package must contain exactly its manifest, clips, declared balls and optional thumbnail.");
   }
   const clipsDirectory = join(directory, "clips");
   const stats = await lstat(clipsDirectory);
@@ -37,6 +40,28 @@ export async function validatePetPackageAssets(
   }
   if (options.copyTo) await mkdir(join(options.copyTo, "clips"), { mode: 0o700 });
   let totalBytes = 0;
+  for (const ball of balls) {
+    const bytes = await readBoundedRegularFile(join(directory, ball.file), motionMaxClipBytes, `Motion ball ${ball.file}`);
+    totalBytes += bytes.byteLength;
+    if (totalBytes > motionMaxTotalBytes) throw new Error("Motion assets exceed the aggregate size limit.");
+    const image = decoder.open(bytes, motionMaxDecodedPixels);
+    const facts = await image.metadata();
+    if (facts.format !== "webp" || (facts.pages ?? 1) !== 1 || !facts.hasAlpha || facts.width !== ball.width || facts.height !== ball.height) {
+      throw new Error(`Motion ball ${ball.file} has invalid format, alpha, dimensions or frame count.`);
+    }
+    await image.decode();
+    if (options.copyTo) await writeFile(join(options.copyTo, ball.file), bytes, { mode: 0o600, flag: "wx" });
+  }
+  if (hasThumbnail) {
+    const bytes = await readBoundedRegularFile(join(directory, "thumbnail.webp"), motionMaxClipBytes, "Motion thumbnail");
+    totalBytes += bytes.byteLength;
+    if (totalBytes > motionMaxTotalBytes) throw new Error("Motion assets exceed the aggregate size limit.");
+    const image = decoder.open(bytes, motionMaxDecodedPixels);
+    const facts = await image.metadata();
+    if (facts.format !== "webp" || (facts.pages ?? 1) !== 1) throw new Error("Motion thumbnail must be static WebP.");
+    await image.decode();
+    if (options.copyTo) await writeFile(join(options.copyTo, "thumbnail.webp"), bytes, { mode: 0o600, flag: "wx" });
+  }
   const verifiedClips: Record<string, VerifiedMotionClip> = Object.create(null);
   for (const [name, clip] of Object.entries(metadata.clips)) {
     const bytes = await readBoundedRegularFile(join(clipsDirectory, clip.file.slice("clips/".length)), motionMaxClipBytes, `Motion clip ${name}`);

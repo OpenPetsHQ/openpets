@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { prepareV5Domain, type V5DomainOrigin } from "../src/v5-domain.js";
+import { companionConversationId, companionConversationPath, createV5ConversationStore } from "../src/v5-conversation-store.js";
+
+const primaryId = "47e009f0-f064-41e1-b9c2-e7a00f5b9ec4";
+const secondId = "8c871ce5-d613-48fb-a3a3-f7a8b72fef67";
+
+function fixture(run: (root: string) => void): void {
+  const root = mkdtempSync(join(tmpdir(), "openpets-v5-test-"));
+  mkdirSync(join(root, ".install-pet.lock"));
+  writeFileSync(join(root, ".install-pet.lock", "owner.json"), JSON.stringify({ pid: process.pid }));
+  try {
+    run(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function normalizeState(source: unknown, origin: V5DomainOrigin): unknown {
+  return {
+    version: 5,
+    companions: {
+      primaryCompanionId: primaryId,
+      companions: [{
+        id: primaryId, petId: "builtin", displayName: "Cat", visible: true,
+        roamingEnabled: false, position: null,
+        personality: {
+          petName: "OpenPets", tone: "Warm and clear", style: "Friendly, grounded, and helpful.",
+          ownerAddress: "there", responseLength: "balanced",
+        },
+      }],
+      pluginPresenters: {},
+    },
+    preferences: {},
+    pets: { installed: [{ id: "builtin", displayName: "Cat", builtIn: true, protected: true, installed: true }] },
+    defaultPet: {}, activity: {},
+    importedSource: source, importOrigin: origin,
+  };
+}
+
+function validateState(value: unknown): void {
+  assert.ok(value && typeof value === "object");
+  const state = value as Record<string, unknown>;
+  assert.equal(state.version, 5);
+  assert.ok(state.companions && typeof state.companions === "object");
+  const companions = state.companions as Record<string, unknown>;
+  assert.ok(companions.primaryCompanionId === primaryId || companions.primaryCompanionId === secondId);
+  assert.ok(Array.isArray(companions.companions) && companions.companions.length >= 1);
+  assert.ok(companions.pluginPresenters && typeof companions.pluginPresenters === "object");
+}
+
+function readJson(path: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+}
+
+test("imports once, preserves source and history, and validates on restart", () => fixture((root) => {
+  const source = '{"version":1,"pets":{"installed":[]}}\n';
+  const message = {
+    id: "original-message", conversationId: "openpets-control-center-current", turnId: "turn-1",
+    role: "user", text: "My history", createdAt: Date.now(),
+  };
+  const history = `${JSON.stringify({ version: 1, messages: [message] })}\n`;
+  writeFileSync(join(root, "openpets-state.json"), source);
+  writeFileSync(join(root, "openpets-conversation-history.json"), history);
+  const first = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(first.origin, "imported");
+  assert.equal(first.created, true);
+  assert.equal(readFileSync(join(root, "openpets-state.json"), "utf8"), source);
+  assert.equal(readFileSync(join(root, "openpets-conversation-history.json"), "utf8"), history);
+  writeFileSync(join(root, "openpets-state.json"), '{"changed":true}');
+  const second = prepareV5Domain({
+    userDataPath: root, validateState,
+    normalizeState: () => { throw new Error("must not reimport"); },
+  });
+  assert.equal(second.rootPath, first.rootPath);
+  assert.equal(second.statePath, first.statePath);
+  assert.equal(second.origin, "imported");
+  assert.equal(second.created, false);
+  assert.deepEqual(readJson(second.statePath).importedSource, JSON.parse(source));
+  const path = companionConversationPath(first.rootPath, primaryId);
+  assert.deepEqual(readJson(path).messages, [{ ...message, conversationId: companionConversationId(primaryId) }]);
+  const state = readJson(first.statePath);
+  const companions = state.companions as Record<string, unknown>;
+  const records = companions.companions as Record<string, unknown>[];
+  records.push({ ...records[0], id: secondId, petId: "dog" });
+  companions.primaryCompanionId = secondId;
+  writeFileSync(first.statePath, JSON.stringify(state));
+  prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(existsSync(companionConversationPath(first.rootPath, secondId)), false);
+  const store = createV5ConversationStore({ rootPath: first.rootPath });
+  const archive = store.getArchive(store.getConversationId(primaryId));
+  assert.equal(archive?.list()[0]?.text, "My history");
+  assert.equal(store.getArchive(store.getConversationId(primaryId)), archive);
+  assert.deepEqual(store.getArchive(store.getConversationId(secondId))?.list(), []);
+  assert.throws(() => store.getConversationId("../invalid"));
+}));
+
+test("fresh origin is durable", () => fixture((root) => {
+  const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(domain.origin, "fresh");
+  assert.equal(domain.created, true);
+  assert.equal(existsSync(join(domain.rootPath, "conversations")), false);
+  const restarted = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(restarted.origin, "fresh");
+  assert.equal(restarted.created, false);
+}));
+
+test("failed normalization cannot commit or change the source", () => fixture((root) => {
+  const source = '{"version":1}';
+  writeFileSync(join(root, "openpets-state.json"), source);
+  assert.throws(() => prepareV5Domain({
+    userDataPath: root, validateState,
+    normalizeState: () => { throw new Error("bad state"); },
+  }), /bad state/);
+  assert.equal(readFileSync(join(root, "openpets-state.json"), "utf8"), source);
+  assert.deepEqual(readdirSync(root).sort(), [".install-pet.lock", "openpets-state.json"]);
+}));
+
+test("malformed or symlinked state and missing state with prior data fail closed", () => fixture((root) => {
+  const source = join(root, "openpets-state.json");
+  writeFileSync(source, "{");
+  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /Invalid JSON/);
+  rmSync(source);
+  symlinkSync(join(root, "missing"), source);
+  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /regular/);
+  rmSync(source);
+  mkdirSync(join(root, "pets"));
+  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /without/);
+}));
+
+test("requires lock and rejects semantically invalid committed state", () => fixture((root) => {
+  writeFileSync(join(root, ".install-pet.lock", "owner.json"), JSON.stringify({ pid: -1 }));
+  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /lock/);
+  writeFileSync(join(root, ".install-pet.lock", "owner.json"), JSON.stringify({ pid: process.pid }));
+  const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  writeFileSync(domain.statePath, '{"version":1}');
+  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }));
+  assert.equal(readFileSync(domain.statePath, "utf8"), '{"version":1}');
+}));
+
+test("failed promotion cleans its stage, preserves source and permits retry", () => fixture((root) => {
+  const source = '{"version":1}';
+  const history = '{"version":1,"messages":[]}\n';
+  writeFileSync(join(root, "openpets-state.json"), source);
+  writeFileSync(join(root, "openpets-conversation-history.json"), history);
+  assert.throws(() => prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    renameStage: (stage, destination) => {
+      assert.ok(existsSync(join(stage.toString(), "openpets-state.json")));
+      mkdirSync(destination);
+      writeFileSync(join(destination.toString(), "keep"), "conflict");
+      renameSync(stage, destination);
+    },
+  }));
+  assert.equal(readFileSync(join(root, "openpets-state.json"), "utf8"), source);
+  assert.equal(readFileSync(join(root, "openpets-conversation-history.json"), "utf8"), history);
+  assert.equal(readFileSync(join(root, "domain-v5", "keep"), "utf8"), "conflict");
+  assert.equal(readdirSync(root).some((name) => name.startsWith(".domain-v5-stage-")), false);
+  rmSync(join(root, "domain-v5"), { recursive: true });
+  assert.equal(prepareV5Domain({ userDataPath: root, normalizeState, validateState }).origin, "imported");
+  assert.equal(readFileSync(join(root, "openpets-conversation-history.json"), "utf8"), history);
+}));
+
+test("invalid legacy history is left recoverable while the main profile opens", () => fixture((root) => {
+  writeFileSync(join(root, "openpets-state.json"), '{"version":1}');
+  const historyPath = join(root, "openpets-conversation-history.json");
+  let skipped = 0;
+  for (const history of [
+    'invalid JSON',
+    '{"version":2,"messages":[]}',
+    '{"version":1,"messages":[{"id":"1","conversationId":"other","turnId":"t","role":"user","text":"hello","createdAt":1}]}',
+    '{"version":1,"messages":[{"id":"1"}]}',
+  ]) {
+    writeFileSync(historyPath, history);
+    const domain = prepareV5Domain({
+      userDataPath: root, normalizeState, validateState,
+      onLegacyArchiveUnavailable: () => { skipped += 1; },
+    });
+    assert.equal(domain.origin, "imported");
+    assert.equal(existsSync(companionConversationPath(domain.rootPath, primaryId)), false);
+    assert.equal(readFileSync(historyPath, "utf8"), history);
+    rmSync(domain.rootPath, { recursive: true });
+  }
+  assert.equal(skipped, 4);
+}));
+
+test("retry removes marked interrupted stages without following symlinks or removing unowned entries", () => fixture((root) => {
+  const outside = join(root, "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "keep"), "safe");
+  const stale = join(root, ".domain-v5-stage-abcdef");
+  mkdirSync(stale);
+  writeFileSync(join(stale, ".openpets-v5-import"), "openpets-v5-import-stage-1\n");
+  symlinkSync(outside, join(stale, "link"), "dir");
+  const unowned = join(root, ".domain-v5-stage-ghijkl");
+  mkdirSync(unowned);
+  symlinkSync(outside, join(root, ".domain-v5-stage-mnopqr"), "dir");
+  prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(existsSync(stale), false);
+  assert.equal(existsSync(unowned), true);
+  assert.equal(readFileSync(join(outside, "keep"), "utf8"), "safe");
+  assert.equal(existsSync(join(root, ".domain-v5-stage-mnopqr")), true);
+}));

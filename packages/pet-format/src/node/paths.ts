@@ -4,7 +4,7 @@ export interface SafeZipEntryPath {
   readonly originalName: string;
   readonly normalizedName: string;
   readonly topLevelDirectory: string;
-  readonly relativeOutputPath: "pet.json" | "spritesheet.webp" | "spritesheet.svg" | `outfits/${string}` | `activities/${string}` | `clips/${string}` | null;
+  readonly relativeOutputPath: "pet.json" | "spritesheet.webp" | "spritesheet.svg" | `${string}.webp` | `outfits/${string}` | `activities/${string}` | `clips/${string}` | null;
   readonly isDirectory: boolean;
   /** A wardrobe atlas under `outfits/`; the manifest decides later whether it is expected. */
   readonly isOutfitAtlas: boolean;
@@ -74,6 +74,9 @@ export function validateZipEntryName(fileName: string, format: "classic" | "moti
   if (format === "motion") {
     if ((parts.length === 2 || parts.length === 3) && parts.at(-2) === "clips" && /^[a-z0-9][a-z0-9_-]{0,79}\.webp$/.test(leaf)) {
       return { originalName: fileName, normalizedName: parts.join("/"), topLevelDirectory: parts.length === 3 ? parts[0] ?? "" : "", relativeOutputPath: `clips/${leaf}`, isDirectory: false, isOutfitAtlas: false };
+    }
+    if ((parts.length === 1 || (parts.length === 2 && !["clips", "outfits", "activities"].includes(parts[0] ?? ""))) && /^[a-z0-9][a-z0-9_-]{0,79}\.webp$/.test(leaf)) {
+      return { originalName: fileName, normalizedName: parts.join("/"), topLevelDirectory: parts.length === 2 ? parts[0] ?? "" : "", relativeOutputPath: leaf as `${string}.webp`, isDirectory: false, isOutfitAtlas: false };
     }
     if (leaf !== "pet.json") throw new Error(`Unexpected Motion zip file: ${leaf}`);
   }

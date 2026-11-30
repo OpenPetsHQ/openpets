@@ -15,7 +15,13 @@ const electron = mock(`
 `);
 const paths = mock(`export function getPetDir(id) { return ${JSON.stringify(root)} + '/pets/' + id; }`);
 const installed = mock(`export async function readInstalledPetPackage(id) {
-  return { format: 'motion', metadata: { id, clips: { idle: { file: 'clips/idle.webp' } } } };
+  return { format: 'motion', metadata: {
+    format: 'motion', version: 1, id, displayName: id, description: 'Snapshot fixture',
+    geometry: { width: 1, height: 1, pixelsPerUnit: 1, footAnchor: { x: 0, y: 0 } },
+    clips: { idle: { file: 'clips/idle.webp', frames: 1 } },
+    animations: { idle: { play: 'loop', loop: 'idle' } },
+    bindings: { idle: [{ animation: 'idle' }], movement: { left: 'idle', right: 'idle' } },
+  } };
 }`);
 const validator = mock(`
   import { mkdir, copyFile } from 'node:fs/promises';

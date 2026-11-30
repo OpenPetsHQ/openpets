@@ -106,6 +106,7 @@ type TeamApiClientAdapter = Pick<
   | "leaveOrganization"
 >;
 type TeamPluginServiceAdapter = {
+  readonly currentAppVersion: string;
   readonly stateStore: Pick<
     PluginStateStore,
     "listRecords" | "getRecord" | "upsertRecord" | "removeRecord" | "setEnabled"
@@ -627,7 +628,7 @@ export class TeamService {
       signal,
     );
     if (signal.aborted || this.#leaveQueued) throw new Error("Teams sync was cancelled.");
-    return stageTeamArtifact(this.#userDataPath, item, bytes);
+    return stageTeamArtifact(this.#userDataPath, item, bytes, this.#pluginService.currentAppVersion);
   }
 
   #requireCurrentTeamPlugin(id: string, teamState: TeamEnrollmentState): PluginStateRecord {

@@ -1,4 +1,4 @@
-import type { AvailablePetActivity } from "./pet-activity-contract.js";
+import type { AvailablePetActivity, PetActivityOrigin } from "./pet-activity-contract.js";
 import { nextActivityOpportunityMs, selectIdlePetActivity } from "./pet-activity-policy.js";
 
 export interface PetActivityCarrier {
@@ -9,9 +9,9 @@ export interface PetActivityCarrier {
   readonly revision: string;
   readonly failureRevision: string;
   readonly activities: readonly AvailablePetActivity[];
-  readonly availabilityReason: () => string | null;
-  readonly play: (activity: AvailablePetActivity, generation: number) => void;
-  readonly stop: (activity: AvailablePetActivity, generation: number) => void;
+  readonly availabilityReason: (origin: PetActivityOrigin) => string | null;
+  readonly play: (activity: AvailablePetActivity, generation: number, origin: PetActivityOrigin) => void;
+  readonly stop: (activity: AvailablePetActivity, generation: number, origin: PetActivityOrigin) => void;
   readonly variation?: () => void;
 }
 
@@ -20,6 +20,7 @@ interface ActiveActivity {
   readonly generation: number;
   readonly deadline: number;
   readonly carrier: PetActivityCarrier;
+  readonly origin: PetActivityOrigin;
   started: boolean;
 }
 
@@ -87,7 +88,7 @@ export class PetActivityService {
     entry.active = null;
     entry.opportunityAt = null;
     if (active) {
-      active.carrier.stop(active.activity, active.generation);
+      active.carrier.stop(active.activity, active.generation, active.origin);
     }
   }
 
@@ -117,6 +118,15 @@ export class PetActivityService {
     return active?.generation === generation && (activityId === undefined || active.activity.id === activityId);
   }
 
+  getOrigin(id: number, generation: number): PetActivityOrigin | null {
+    const active = this.carriers.get(id)?.active;
+    return active?.generation === generation ? active.origin : null;
+  }
+
+  cancelAutomatic(id: number): void {
+    if (this.carriers.get(id)?.active?.origin === "automatic") this.cancel(id);
+  }
+
   getAvailabilityReason(petId: string, windowId?: number): string | null {
     const entries = [...this.carriers.values()].filter((entry) => {
       return entry.carrier.petId === petId && (windowId === undefined || entry.carrier.id === windowId);
@@ -127,7 +137,7 @@ export class PetActivityService {
     if (this.getPlayingActivityId(petId)) {
       return "An activity is already playing.";
     }
-    const reasons = entries.map((entry) => entry.carrier.availabilityReason());
+    const reasons = entries.map((entry) => entry.carrier.availabilityReason("user"));
     return reasons.some((reason) => reason === null) ? null : reasons[0] ?? null;
   }
 
@@ -141,7 +151,7 @@ export class PetActivityService {
     if (!entry || entry.carrier.petId !== petId || !activity) {
       throw new Error("This activity is unavailable for the current outfit.");
     }
-    this.start(entry, activity);
+    this.start(entry, activity, "user");
   }
 
   result(id: number, generation: number, activityId: string, outcome: "started" | "completed" | "cancelled" | "failed"): void {
@@ -170,7 +180,7 @@ export class PetActivityService {
   tick(): void {
     const now = this.options.now();
     for (const entry of this.carriers.values()) {
-      if (entry.carrier.availabilityReason()) {
+      if (entry.carrier.availabilityReason(entry.active?.origin ?? "automatic")) {
         this.cancel(entry.carrier.id);
         continue;
       }
@@ -202,7 +212,7 @@ export class PetActivityService {
         this.options.random,
       );
       if (activity) {
-        this.start(entry, activity);
+        this.start(entry, activity, "automatic");
       } else {
         entry.opportunityAt = now + nextActivityOpportunityMs(this.options.random);
         entry.carrier.variation?.();
@@ -235,16 +245,17 @@ export class PetActivityService {
     this.options.onFailure(active.carrier.petId, active.activity.id, active.carrier.outfitId, active.carrier.failureRevision);
   }
 
-  private start(entry: CarrierEntry, activity: AvailablePetActivity): void {
+  private start(entry: CarrierEntry, activity: AvailablePetActivity, origin: PetActivityOrigin): void {
     const generation = ++this.generation;
     entry.active = {
       activity,
       generation,
       deadline: this.options.now() + activity.durationMs + 5_000,
       carrier: entry.carrier,
+      origin,
       started: false,
     };
     entry.opportunityAt = null;
-    entry.carrier.play(activity, generation);
+    entry.carrier.play(activity, generation, origin);
   }
 }

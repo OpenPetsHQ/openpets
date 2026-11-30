@@ -20,5 +20,11 @@
   "config.pauseWhenBusy.label": "エージェントが忙しいときは一時停止",
   "config.pauseWhenBusy.description": "コーディングエージェントが作業中は移動を止めます。",
   "status.active": "歩行中（{mode}）",
-  "status.paused": "ウォークアバウト一時停止中"
+  "status.paused": "ウォークアバウト一時停止中",
+  "command.toggle.title": "コンパニオンの移動を切り替え",
+  "command.toggle.description": "移動を開始または停止するコンパニオンを選びます。",
+  "command.toggle.field": "コンパニオン",
+  "command.toggle.submit": "移動を切り替え",
+  "command.pet.moving": "移動中 — {name}",
+  "command.pet.paused": "一時停止中 — {name}"
 }
