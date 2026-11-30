@@ -33,16 +33,24 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const previous: Array<{ id: string; prior: string | undefined; away: boolean }> = [];
   const installed = [{ id: "pet-a", broken: false }, { id: "pet-b", broken: false }];
 
+  function updateCompanion(id: string, patch: Partial<CompanionRecord>): void {
+    assert.ok(snapshot.companions.some((item) => item.id === id));
+    writes.push({ id, patch });
+    snapshot = {
+      ...snapshot,
+      companions: snapshot.companions.map((item) => item.id === id ? { ...item, ...patch } : item),
+    };
+  }
+
   stub("app-state", {
     getAppStateSnapshot: () => ({ pets: { installed } }),
     getCompanionSnapshot: () => snapshot,
-    updateCompanion: (id: string, patch: Partial<CompanionRecord>) => {
-      assert.ok(snapshot.companions.some((item) => item.id === id));
-      writes.push({ id, patch });
-      snapshot = {
-        ...snapshot,
-        companions: snapshot.companions.map((item) => item.id === id ? { ...item, ...patch } : item),
-      };
+    updateCompanion,
+    setCompanionDesktopPosition: (id: string, position: { x: number; y: number }, displayKey?: string) => {
+      const companion = snapshot.companions.find((item) => item.id === id);
+      if (!companion) return;
+      const perMonitorPositions = displayKey ? { ...companion.perMonitorPositions, [displayKey]: position } : undefined;
+      updateCompanion(id, { position, perMonitorPositions });
     },
   });
   stub("default-pet-chat", {
@@ -109,8 +117,11 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   assert.ok(collapseCount >= 2);
   assert.ok(previous.some((entry) => entry.id === "b" && entry.prior === "b"));
 
-  ports.get("b")?.recordPosition({ x: 55, y: 66 }, "display");
-  assert.deepEqual(writes.at(-1), { id: "b", patch: { position: { x: 55, y: 66 } } });
+  const secondMonitor = "1920,0,1920x1080";
+  const savedPosition = { x: 2055, y: 66 };
+  ports.get("b")?.recordPosition(savedPosition, secondMonitor);
+  assert.deepEqual(ports.get("b")?.getPositionState().perMonitorPositions?.[secondMonitor], savedPosition);
+  assert.equal(ports.get("a")?.getPositionState().perMonitorPositions, undefined);
   ports.get("b")?.setVisibleIntent(false);
   assert.equal(ports.get("b")?.getVisibleIntent(), false);
   adapter.reconcileCompanionCarriers(snapshot, false);

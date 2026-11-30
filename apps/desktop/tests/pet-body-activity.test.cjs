@@ -48,7 +48,12 @@ test('semantic states use only v2 declared art and clearing restores the latest 
   f.update(3, { context: 'working', semanticState: 'listening' });
   assert.equal(f.calls.at(-1).clip, 'idle');
   f.appearance.assets.metadata.version = 2;
-  f.appearance.assets.metadata.bindings.states = { speaking: [{ animation: 'alternate' }] };
+  delete f.appearance.assets.metadata.bindings.contexts;
+  delete f.appearance.assets.metadata.bindings.events;
+  f.appearance.assets.metadata.bindings.states = {
+    processing: [{ animation: 'work' }],
+    speaking: [{ animation: 'alternate' }],
+  };
   f.update(4, { context: 'working', semanticState: 'speaking' });
   assert.equal(f.calls.at(-1).clip, 'alternate');
   f.update(5, { context: 'idle', semanticState: 'speaking' });

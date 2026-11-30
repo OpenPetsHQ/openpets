@@ -44,6 +44,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   stub("app-state", {
     getAppStateSnapshot: () => ({ pets: { installed }, preferences: { petScale: 1, bubbleDurationScale: 1 } }),
     getCompanionSnapshot: () => snapshot,
+    setCompanionDesktopPosition: noop,
     updateCompanion: (id: string, patch: Partial<CompanionRecord>) => {
       snapshot = { ...snapshot, companions: snapshot.companions.map((item) => item.id === id ? { ...item, ...patch } : item) };
       reconcile();
