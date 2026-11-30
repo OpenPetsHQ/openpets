@@ -123,7 +123,7 @@ function validateMotionActivities(value: unknown, animations: Record<string, Mot
 
 function validateMotionBindings(value: unknown, animations: Record<string, MotionAnimation>, label: string, version: 1 | 2, packageId: string, width: number, height: number): MotionBindings {
   const binding = object(value, label);
-  keys(binding, version === 1 ? ["idle", "movement", "contexts", "events"] : ["idle", "movement", "states", "actions", "fetch"], label);
+  keys(binding, version === 1 ? ["idle", "movement", "contexts", "events"] : ["idle", "movement", "states", "actions", "fetch", "held"], label);
   const movement = object(binding.movement, `${label}.movement`);
   keys(movement, ["left", "right"], `${label}.movement`);
   const left = animationReference(movement.left, animations, "loop", `${label}.movement.left`);
@@ -145,7 +145,8 @@ function validateMotionBindings(value: unknown, animations: Record<string, Motio
     }
   }
   const fetch = binding.fetch === undefined ? undefined : validateMotionFetch(binding.fetch, animations, label, width, height);
-  return { idle, movement: { left, right }, ...(contextBindings ? { contexts: contextBindings } : {}), ...(eventBindings ? { events: eventBindings } : {}), ...(stateBindings ? { states: stateBindings } : {}), ...(actionBindings ? { actions: actionBindings } : {}), ...(fetch ? { fetch } : {}) };
+  const held = binding.held === undefined ? undefined : animationReference(binding.held, animations, "loop", `${label}.held`);
+  return { idle, movement: { left, right }, ...(contextBindings ? { contexts: contextBindings } : {}), ...(eventBindings ? { events: eventBindings } : {}), ...(stateBindings ? { states: stateBindings } : {}), ...(actionBindings ? { actions: actionBindings } : {}), ...(fetch ? { fetch } : {}), ...(held ? { held } : {}) };
 }
 
 function validateMotionFetch(value: unknown, animations: Record<string, MotionAnimation>, label: string, width: number, height: number): MotionFetch {

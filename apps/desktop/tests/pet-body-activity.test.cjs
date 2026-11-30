@@ -585,3 +585,22 @@ test('event decode failure does not disable an unrelated activity', () => {
   assert.equal(f.activityResults.at(-1).outcome, 'started');
   f.coordinator.dispose();
 });
+
+test('dragging a v2 pet with declared held art plays it in both directions, else movement', () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.animations.dangle = { play: 'loop', loop: 'dangle' };
+  f.appearance.assets.metadata.bindings.held = 'dangle';
+  f.update(2);
+  f.coordinator.setDragDirection('run-right');
+  assert.equal(f.calls.at(-1).clip, 'dangle');
+  const playsBeforeSwing = f.calls.length;
+  f.coordinator.setDragDirection('run-left');
+  assert.equal(f.calls.length, playsBeforeSwing, 'swinging must not restart the held loop');
+  f.coordinator.setDragDirection(null);
+  delete f.appearance.assets.metadata.bindings.held;
+  f.update(3);
+  f.coordinator.setDragDirection('run-left');
+  assert.equal(f.calls.at(-1).clip, 'run');
+  f.coordinator.dispose();
+});

@@ -57,6 +57,12 @@ export interface MotionBindings {
   readonly states?: Partial<Record<CompanionState, MotionVariant[]>>;
   readonly actions?: Partial<Record<CompanionActionId, MotionVariant[]>>;
   readonly fetch?: MotionFetch;
+  /**
+   * Version 2 only: loop shown while the user drags the pet. Host-owned like
+   * fetch, so it is not a plugin-claimable companion state. Without it, dragging
+   * shows directional movement.
+   */
+  readonly held?: string;
 }
 
 export interface MotionOutfit extends PetOutfitIdentity {

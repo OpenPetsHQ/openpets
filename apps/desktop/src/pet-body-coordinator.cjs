@@ -127,6 +127,12 @@ function createPetBodyCoordinator(options) {
   function desired(appearance) {
     if (!appearance || !snapshot || snapshot.input.suspended || ((plugin || activity?.request.format === 'classic') && !drag)) return null;
     if (drag) {
+      const held = appearance.assets.metadata.version === 2 ? bindings(appearance).held : undefined;
+      if (held) {
+        // Declared "held" artwork is direction-agnostic, so swinging the pet
+        // left and right keeps one continuous loop.
+        return { kind: 'drag', key: 'held', animation: held, appearance, epoch: snapshot.input.epoch };
+      }
       const direction = flipped ? (drag === 'left' ? 'right' : 'left') : drag;
       return { kind: 'drag', key: drag, animation: bindings(appearance).movement[direction], appearance, epoch: snapshot.input.epoch };
     }

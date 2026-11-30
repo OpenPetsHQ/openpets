@@ -10,6 +10,7 @@ function subjectKey(subject: PetAnimationSubject): string | null {
   if (subject.kind === "action") return `action.${subject.action}`;
   if (subject.kind === "movement") return `movement.${subject.direction}`;
   if (subject.kind === "fetch") return "fetch";
+  if (subject.kind === "held") return "held";
   return null;
 }
 
