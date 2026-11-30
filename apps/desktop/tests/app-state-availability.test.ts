@@ -151,3 +151,19 @@ await withProfile((_directory, sourcePath) => {
   state.initializeAppState();
   assert.equal(state.ensureCompanion(pet.id).personality.petName, displayName);
 });
+
+// A state update beyond the startup read limit must leave the valid profile in place.
+await withProfile(() => {
+  state.initializeAppState();
+  const previouslySaved = readFileSync(state.getStateFilePath(), "utf8");
+  assert.throws(() => state.upsertPetState({
+    id: "too-large",
+    displayName: "Too large",
+    description: "x".repeat(4 * 1024 * 1024),
+  }));
+  assert.equal(readFileSync(state.getStateFilePath(), "utf8"), previouslySaved);
+
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
+  assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "too-large"), false);
+});

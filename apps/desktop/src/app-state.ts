@@ -15,6 +15,7 @@ import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
 import { normalizeDefaultPetPositionState, normalizePosition, recordDefaultPetPositionState, resetDefaultPetPositionState, type DefaultPetPosition, type DefaultPetPositionState } from "./default-pet-position-state.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/catalog.js";
 import { allowedReactions, type OpenPetsReaction } from "./local-ipc-protocol.js";
+import { warn } from "./logger.js";
 import {
   assertSafePetId,
   getInstalledPetDir,
@@ -30,7 +31,7 @@ import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalize
 import { isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
 import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
-import { prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
+import { encodeV5State, prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
 
 export { normalizePetPoolOrder } from "./pet-pool.js";
 
@@ -244,6 +245,9 @@ export function initializeAppState(): void {
         return serializeState(withStartupWhatsNewSeenVersion(normalizeState(source, false), origin === "fresh"));
       },
       validateState: validatePersistedState,
+      onLegacyArchiveUnavailable: () => {
+        warn("state", "v4 conversation history could not be imported; the original archive was left in place");
+      },
     });
     const persisted = readStateFile(domain.statePath);
     validatePersistedState(persisted);
@@ -1267,7 +1271,7 @@ function writeStateToDisk(state: OpenPetsStateV1): void {
   const tempPath = `${path}.${process.pid}.tmp`;
   const serialized = serializeState(state);
   validatePersistedState(serialized);
-  writeFileSync(tempPath, `${JSON.stringify(serialized, null, 2)}\n`, "utf8");
+  writeFileSync(tempPath, encodeV5State(serialized), { encoding: "utf8", mode: 0o600 });
   renameSync(tempPath, path);
 }
 

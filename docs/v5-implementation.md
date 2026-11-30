@@ -88,6 +88,9 @@ still using reaction sprites (deferred with the agent migration).
 - The import retires saved v4 reaction overrides. Existing localized catalog
   names become companion names in both Control Center and chat, including names
   that take more bytes in UTF-8 than their character count.
+- An unreadable or invalid v4 conversation archive is left in the original
+  profile for recovery. The app logs the archive import failure and opens the
+  v5 profile with empty history. Core app-state validation still gates startup.
 - Record whether the domain came from a fresh installation or an import.
   Starter defaults apply only to fresh installs. Existing enabled/disabled
   choices win, and absent plugins on upgrades are not silently enabled.

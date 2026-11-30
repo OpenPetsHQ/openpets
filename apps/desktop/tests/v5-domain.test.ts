@@ -71,7 +71,6 @@ test("imports once, preserves source and history, and validates on restart", () 
   assert.equal(first.created, true);
   assert.equal(readFileSync(join(root, "openpets-state.json"), "utf8"), source);
   assert.equal(readFileSync(join(root, "openpets-conversation-history.json"), "utf8"), history);
-  assert.equal(readFileSync(join(first.rootPath, "openpets-conversation-history.json"), "utf8"), history);
   writeFileSync(join(root, "openpets-state.json"), '{"changed":true}');
   const second = prepareV5Domain({
     userDataPath: root, validateState,
@@ -166,19 +165,27 @@ test("failed promotion cleans its stage, preserves source and permits retry", ()
   assert.equal(readFileSync(join(root, "openpets-conversation-history.json"), "utf8"), history);
 }));
 
-test("invalid legacy conversation fails without committing or modifying source", () => fixture((root) => {
+test("invalid legacy history is left recoverable while the main profile opens", () => fixture((root) => {
   writeFileSync(join(root, "openpets-state.json"), '{"version":1}');
   const historyPath = join(root, "openpets-conversation-history.json");
+  let skipped = 0;
   for (const history of [
+    'invalid JSON',
     '{"version":2,"messages":[]}',
     '{"version":1,"messages":[{"id":"1","conversationId":"other","turnId":"t","role":"user","text":"hello","createdAt":1}]}',
     '{"version":1,"messages":[{"id":"1"}]}',
   ]) {
     writeFileSync(historyPath, history);
-    assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /conversation/i);
+    const domain = prepareV5Domain({
+      userDataPath: root, normalizeState, validateState,
+      onLegacyArchiveUnavailable: () => { skipped += 1; },
+    });
+    assert.equal(domain.origin, "imported");
+    assert.equal(existsSync(companionConversationPath(domain.rootPath, primaryId)), false);
     assert.equal(readFileSync(historyPath, "utf8"), history);
-    assert.equal(existsSync(join(root, "domain-v5")), false);
+    rmSync(domain.rootPath, { recursive: true });
   }
+  assert.equal(skipped, 4);
 }));
 
 test("retry removes marked interrupted stages without following symlinks or removing unowned entries", () => fixture((root) => {

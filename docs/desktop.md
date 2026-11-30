@@ -732,6 +732,10 @@ macOS notification (once per unique pet ID) so the user knows why confinement
 is inactive. The notification includes the command to use once the pet is
 installed.
 
+An explicit lease uses the pet package ID for terminal tracking. Its borrowed
+companion still moves under its own UUID, with terminal bounds applied to
+automatic movement, gravity, and fetch.
+
 ### App state
 
 `app-state.ts` persists a versioned JSON document under
@@ -739,7 +743,9 @@ installed.
 `v5-domain.ts` validates and stages the one-time V1 import while holding the
 startup installation lock. The source remains untouched; normal v5 startup never
 merges or falls back to V1. Invalid source or committed state stops startup with
-an actionable error.
+an actionable error. An invalid optional conversation archive stays in the v4
+profile for recovery while the v5 profile opens with empty history. State
+updates that exceed the startup read limit fail before replacing the saved file.
 
 The V5 state owns installed pets and opaque companion identities, with one
 companion per installed pet. Each companion owns its name, visibility, position,

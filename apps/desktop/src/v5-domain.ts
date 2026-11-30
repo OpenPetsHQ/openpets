@@ -13,7 +13,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { PET_ASSISTANT_CONVERSATION_ID, LOCAL_CONVERSATION_ARCHIVE_MAX_MESSAGE_BYTES } from "./pet-assistant-archive.js";
+import {
+  LOCAL_CONVERSATION_ARCHIVE_MAX_BYTES,
+  PET_ASSISTANT_ARCHIVE_FILE_NAME,
+  PET_ASSISTANT_CONVERSATION_ID,
+  parsePetAssistantArchive,
+  type PetAssistantArchivedMessage,
+} from "./pet-assistant-archive.js";
 import { companionConversationId, companionConversationPath } from "./v5-conversation-store.js";
 
 export type V5DomainOrigin = "fresh" | "imported";
@@ -23,6 +29,7 @@ export interface PrepareV5DomainOptions {
   readonly normalizeState: (source: unknown, origin: V5DomainOrigin) => unknown;
   /** Throw if the normalized or previously committed state is invalid. */
   readonly validateState: (state: unknown) => void;
+  readonly onLegacyArchiveUnavailable?: (error: unknown) => void;
   /** Test seam for a failed atomic promotion. */
   readonly renameStage?: typeof renameSync;
 }
@@ -35,10 +42,9 @@ export interface V5Domain {
 }
 
 const stateName = "openpets-state.json";
-const historyName = "openpets-conversation-history.json";
+const historyName = PET_ASSISTANT_ARCHIVE_FILE_NAME;
 const manifestName = "manifest.json";
 const maxStateBytes = 4 * 1024 * 1024;
-const maxHistoryBytes = 512 * 1024;
 const stageMarker = ".openpets-v5-import";
 const stageMarkerContents = "openpets-v5-import-stage-1\n";
 const profileEvidence = [
@@ -59,6 +65,17 @@ const profileEvidence = [
   "openpets-remote-control.json",
   "agent-setup-actions.json",
 ];
+
+/** Every v5 state writer uses the same byte ceiling as startup. */
+export function encodeV5State(state: unknown): string {
+  const json = JSON.stringify(state);
+  if (json === undefined) throw new Error("Invalid OpenPets v5 state.");
+  const contents = `${json}\n`;
+  if (Buffer.byteLength(contents, "utf8") > maxStateBytes) {
+    throw new Error("OpenPets v5 state exceeds the supported size.");
+  }
+  return contents;
+}
 
 function pathExists(path: string): boolean {
   try {
@@ -131,7 +148,18 @@ function validateState(state: unknown, validate: (state: unknown) => void): void
   validate(state);
 }
 
-function importConversation(history: Buffer, historyPath: string, state: Record<string, unknown>): {
+function readLegacyArchive(path: string, onUnavailable: PrepareV5DomainOptions["onLegacyArchiveUnavailable"]): readonly PetAssistantArchivedMessage[] | undefined {
+  try {
+    // Archive writes include a trailing newline outside the retained message budget.
+    const bytes = readBoundedFile(path, LOCAL_CONVERSATION_ARCHIVE_MAX_BYTES + 1);
+    return parsePetAssistantArchive(bytes.toString("utf8"), PET_ASSISTANT_CONVERSATION_ID);
+  } catch (error) {
+    if (!isMissing(error)) onUnavailable?.(error);
+    return undefined;
+  }
+}
+
+function importConversation(history: readonly PetAssistantArchivedMessage[], state: Record<string, unknown>): {
   readonly companionId: string;
   readonly contents: string;
 } {
@@ -147,29 +175,8 @@ function importConversation(history: Buffer, historyPath: string, state: Record<
     throw new Error("Cannot import conversation: primary companion is not present in v5 state.");
   }
   const conversationId = companionConversationId(primary);
-  const archive = parseObject(history, historyPath);
-  if (archive.version !== 1 || !Array.isArray(archive.messages)) {
-    throw new Error(`Invalid conversation archive in ${historyPath}; restore it before starting OpenPets.`);
-  }
-  const ids = new Set<string>();
-  const messages = archive.messages.map((value: unknown) => {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      throw new Error(`Invalid conversation message in ${historyPath}; restore it before starting OpenPets.`);
-    }
-    const message = value as Record<string, unknown>;
-    if (typeof message.id !== "string" || !message.id.trim() || message.id.length > 256 || ids.has(message.id)
-      || message.conversationId !== PET_ASSISTANT_CONVERSATION_ID
-      || typeof message.turnId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(message.turnId)
-      || (message.role !== "user" && message.role !== "assistant")
-      || typeof message.text !== "string" || !message.text.trim()
-      || Buffer.byteLength(message.text, "utf8") > LOCAL_CONVERSATION_ARCHIVE_MAX_MESSAGE_BYTES
-      || typeof message.createdAt !== "number" || !Number.isSafeInteger(message.createdAt) || message.createdAt < 1) {
-      throw new Error(`Invalid conversation message in ${historyPath}; restore it before starting OpenPets.`);
-    }
-    ids.add(message.id);
-    return { ...message, conversationId };
-  });
-  return { companionId: primary, contents: `${JSON.stringify({ ...archive, messages })}\n` };
+  const messages = history.map((message) => ({ ...message, conversationId }));
+  return { companionId: primary, contents: `${JSON.stringify({ version: 1, messages })}\n` };
 }
 
 function cleanupInterruptedStages(userDataPath: string): void {
@@ -220,22 +227,17 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   const source = hasState ? parseObject(readBoundedFile(sourcePath, maxStateBytes), sourcePath) : undefined;
   const normalized = options.normalizeState(source, origin);
   validateState(normalized, options.validateState);
-  const serialized = JSON.stringify(normalized);
-  if (serialized === undefined || Buffer.byteLength(serialized) > maxStateBytes) {
-    throw new Error("Invalid or oversized normalized OpenPets v5 state.");
-  }
+  const serialized = encodeV5State(normalized);
   const serializedState = parseObject(Buffer.from(serialized), statePath);
   validateState(serializedState, options.validateState);
-  const historyPath = join(userDataPath, historyName);
-  const history = pathExists(historyPath) ? readBoundedFile(historyPath, maxHistoryBytes) : undefined;
-  const importedConversation = history ? importConversation(history, historyPath, serializedState) : undefined;
+  const history = readLegacyArchive(join(userDataPath, historyName), options.onLegacyArchiveUnavailable);
+  const importedConversation = history ? importConversation(history, serializedState) : undefined;
 
   const stage = mkdtempSync(join(userDataPath, ".domain-v5-stage-"));
   try {
     writeFileSync(join(stage, stageMarker), stageMarkerContents, { mode: 0o600, flag: "wx" });
-    writeFileSync(join(stage, stateName), `${serialized}\n`, { mode: 0o600, flag: "wx" });
-    if (history && importedConversation) {
-      writeFileSync(join(stage, historyName), history, { mode: 0o600, flag: "wx" });
+    writeFileSync(join(stage, stateName), serialized, { mode: 0o600, flag: "wx" });
+    if (importedConversation) {
       mkdirSync(join(stage, "conversations"), { mode: 0o700 });
       writeFileSync(companionConversationPath(stage, importedConversation.companionId), importedConversation.contents, { mode: 0o600, flag: "wx" });
     }

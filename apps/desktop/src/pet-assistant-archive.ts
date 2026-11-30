@@ -161,15 +161,24 @@ function persistArchiveFile(path: string, contents: string): void {
 function readArchiveFile(path: string, conversationId: string): { readonly messages: readonly PetAssistantArchivedMessage[]; readonly missing: boolean; readonly corrupt: boolean } {
   if (!existsSync(path)) return { messages: [], missing: true, corrupt: false };
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.messages)) return { messages: [], missing: false, corrupt: true };
-    const ids = new Set<string>();
-    const messages = parsed.messages.map((value) => normalizeMessage(value, ids, conversationId));
-    if (messages.some((message) => message === null)) return { messages: [], missing: false, corrupt: true };
-    return { messages: messages as PetAssistantArchivedMessage[], missing: false, corrupt: false };
+    const messages = parsePetAssistantArchive(readFileSync(path, "utf8"), conversationId);
+    return { messages, missing: false, corrupt: false };
   } catch {
     return { messages: [], missing: false, corrupt: true };
   }
+}
+
+export function parsePetAssistantArchive(contents: string, conversationId: string): readonly PetAssistantArchivedMessage[] {
+  const parsed: unknown = JSON.parse(contents);
+  if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.messages)) {
+    throw new Error("Invalid conversation archive.");
+  }
+  const ids = new Set<string>();
+  return parsed.messages.map((value: unknown) => {
+    const message = normalizeMessage(value, ids, conversationId);
+    if (!message) throw new Error("Invalid conversation archive message.");
+    return message;
+  });
 }
 
 function normalizeMessage(value: unknown, ids: Set<string>, conversationId: string): PetAssistantArchivedMessage | null {
@@ -180,7 +189,7 @@ function normalizeMessage(value: unknown, ids: Set<string>, conversationId: stri
     || (value.role !== "user" && value.role !== "assistant")
     || typeof value.text !== "string" || value.text.trim() === ""
     || Buffer.byteLength(value.text, "utf8") > LOCAL_CONVERSATION_ARCHIVE_MAX_MESSAGE_BYTES
-    || !Number.isSafeInteger(value.createdAt) || value.createdAt < 1) return null;
+    || typeof value.createdAt !== "number" || !Number.isSafeInteger(value.createdAt) || value.createdAt < 1) return null;
   ids.add(value.id);
   return Object.freeze({
     id: value.id,
@@ -234,6 +243,6 @@ function quarantineArchive(path: string): string | undefined {
   return undefined;
 }
 
-function isRecord(value: unknown): value is Record<string, any> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
