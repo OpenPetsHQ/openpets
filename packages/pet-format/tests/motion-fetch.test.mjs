@@ -81,3 +81,18 @@ test("static ball bytes are verified and copied into the immutable asset set", a
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("held is a v2-only loop binding resolved per outfit and hidden from plugin capabilities", () => {
+  const valid = fixture();
+  valid.bindings.held = "loop";
+  const pet = validatePetPackageMetadata(valid, "cat");
+  const resolve = (outfitId) => resolveCompanionAppearance({ package: pet, outfitId, companionId: "c", appearanceRevision: "r" });
+  assert.deepEqual(resolve("default").held, { format: "motion", variants: [{ animation: "loop" }] });
+  assert.equal(resolve("coat").held, undefined);
+  assert.equal(resolve("default").capabilities.states.includes("held"), false);
+  for (const mutate of [(v) => { v.bindings.held = "once"; }, (v) => { v.bindings.held = "missing"; }, (v) => { v.version = 1; delete v.bindings.fetch; v.bindings.held = "loop"; }]) {
+    const input = fixture();
+    mutate(input);
+    assert.throws(() => validatePetPackageMetadata(input, "cat"));
+  }
+});

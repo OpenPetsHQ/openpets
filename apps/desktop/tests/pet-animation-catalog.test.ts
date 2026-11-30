@@ -33,7 +33,8 @@ const motionPet = {
       idle: [{ animation: "idle" }, { animation: "idle-2" }],
       movement: { left: "walk-l", right: "walk-r" },
       states: { processing: [{ animation: "think" }] },
-      actions: { greet: [{ animation: "wave" }] },
+      actions: { greet: [{ animation: "wave" }], eat: [{ animation: "wave" }] },
+      held: "carry",
       fetch: {
         pickup: "wave",
         carryLeft: "carry",
@@ -71,6 +72,13 @@ test("reports states and reactions without artwork instead of hiding them", () =
   assert.equal(find("default", "state:processing")?.preview?.format, "motion");
   assert.equal(find("default", "state:speaking")?.preview, null);
   assert.equal(find("default", "action:celebrate")?.preview, null);
+});
+
+test("lists optional care animations only when the outfit declares them", () => {
+  assert.equal(find("default", "action:eat")?.preview?.format, "motion");
+  assert.equal(find("default", "held")?.preview?.format, "motion");
+  assert.equal(find("default", "action:petted"), undefined, "undeclared care actions are not reported as missing");
+  assert.equal(find("coat", "held"), undefined);
 });
 
 test("previews follow the chosen outfit's bindings", () => {

@@ -94,7 +94,9 @@ package consumes them; the public SDK does not depend on that private package.
 - `capabilities()` reports explicit unavailability or a resolved companion,
   committed appearance revision, represented states, finite actions and movement.
 - `perform(actionId, { expiresAt? })` requests a finite declared action. Core
-  IDs are `greet`, `acknowledge` and `celebrate`; tricks are qualified as
+  IDs are `greet`, `acknowledge`, `celebrate`, `eat` and `petted` (the last two
+  serve care and are optional artwork, so many pets report them unsupported);
+  tricks are qualified as
   `pet:<packageId>:<localId>`. Results identify the request and target and end as
   completed, cancelled, unsupported, expired or failed.
 - `holdState(state)` acquires an operation-owned state handle. States are idle,

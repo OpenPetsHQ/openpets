@@ -7,13 +7,19 @@ export type CompanionState =
   | "resting"
   | "focusing";
 
-export type CompanionCoreActionId = "greet" | "acknowledge" | "celebrate";
+/**
+ * Shared finite actions any plugin may request. `eat` and `petted` serve care:
+ * a pet that declares them shows its own artwork; otherwise they are unsupported.
+ */
+export type CompanionCoreActionId = "greet" | "acknowledge" | "celebrate" | "eat" | "petted";
+
+const coreActionIds: ReadonlySet<string> = new Set<CompanionCoreActionId>(["greet", "acknowledge", "celebrate", "eat", "petted"]);
 export type CompanionActionId = CompanionCoreActionId | `pet:${string}:${string}`;
 
 /** Validate a core action or a package-local action identity at an input boundary. */
 export function isCompanionActionId(value: unknown): value is CompanionActionId {
   if (typeof value !== "string") return false;
-  if (value === "greet" || value === "acknowledge" || value === "celebrate") return true;
+  if (coreActionIds.has(value)) return true;
   return /^pet:[a-z0-9][a-z0-9_-]{0,63}:[a-z0-9][a-z0-9_-]{0,31}$/.test(value);
 }
 

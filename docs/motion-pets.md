@@ -32,8 +32,16 @@ features still require their own runtime acceptance.
 Version 2 retains required `idle` and directional `movement` bindings. Optional
 `states` use `idle`, `listening`, `processing`, `speaking`, `resting` or `focusing`
 and reference loop animations. Optional `actions` use `greet`, `acknowledge`,
-`celebrate` or a validated `pet:<packageId>:<localId>` identity and reference
-one-shot animations. Variants retain existing weighting and clip validation.
+`celebrate`, `eat`, `petted` or a validated `pet:<packageId>:<localId>` identity
+and reference one-shot animations. `eat` and `petted` are the shared care
+actions (see [Care](/care)); shared behaviours use these standard names rather
+than per-pet tricks so plugins can find them on any pet.
+
+Version 2 also accepts an optional `held` binding: one loop animation shown
+while the user drags the pet. It is host-owned like fetch, not a
+plugin-claimable state, and it is direction-agnostic, so swinging the pet left
+and right keeps one continuous loop. Without it, dragging shows directional
+movement as before. Like every binding, each outfit declares its own. Variants retain existing weighting and clip validation.
 Each outfit supplies its own complete bindings. Version 2 rejects the old
 `contexts` and `events` fields; it does not accept inactive legacy authoring.
 
