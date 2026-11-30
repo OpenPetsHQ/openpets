@@ -383,7 +383,8 @@ components.
 ## Motion
 
 The motion engine (`pet-motion-engine.ts`) drives all pet windows through a
-single shared ticker (≈60 fps). Each registered pet gets its own `MotionState`
+single shared ticker (≈60 fps while any pet moves, 10 per second once all are at
+rest, so gravity stays cheap). Each registered pet gets its own `MotionState`
 entry in a `Map<petHandleId, MotionState>`, but all pets share one `setInterval`
 so positions advance in lock-step with one `getAllDisplaysCached()` read per
 tick.

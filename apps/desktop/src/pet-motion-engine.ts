@@ -148,13 +148,18 @@ type MotionState = {
 
 const motionStates = new Map<string, { accessor: WindowAccessor; state: MotionState }>();
 const loopIntervalMs = 16;
+/** Slower watch rate once nothing moves; still notices drags, display and confinement changes. */
+const restIntervalMs = 100;
 
 // Shared ticker — one interval for all pets
 let sharedTicker: NodeJS.Timeout | null = null;
+let sharedTickerIntervalMs = loopIntervalMs;
 
-function startSharedTicker(): void {
-  if (sharedTicker) return;
-  sharedTicker = setInterval(tickAll, loopIntervalMs);
+function startSharedTicker(intervalMs: number = loopIntervalMs): void {
+  if (sharedTicker && sharedTickerIntervalMs === intervalMs) return;
+  stopSharedTicker();
+  sharedTickerIntervalMs = intervalMs;
+  sharedTicker = setInterval(tickAll, intervalMs);
   sharedTicker.unref?.();
 }
 
@@ -163,14 +168,20 @@ function stopSharedTicker(): void {
 }
 
 function tickAll(): void {
+  let needsFrameRate = false;
   for (const [petHandleId, { accessor, state }] of motionStates) {
     if (state.follow === null && state.physics === null && state.moveTarget === null && !state.roaming) continue;
-    tickPet(petHandleId, accessor, state);
+    const moving = tickPet(petHandleId, accessor, state);
+    needsFrameRate ||= moving;
   }
   // Stop ticker when no pet needs continuous motion
   if ([...motionStates.values()].every(e => !wantsTick(e.state))) {
     stopSharedTicker();
-  } else if ([...motionStates.values()].some(e => e.state.moveTarget !== null)) {
+    return;
+  }
+  const hasPendingMove = [...motionStates.values()].some(e => e.state.moveTarget !== null);
+  startSharedTicker(needsFrameRate || hasPendingMove ? loopIntervalMs : restIntervalMs);
+  if (hasPendingMove) {
     sharedTicker?.ref?.();
   } else {
     sharedTicker?.unref?.();
@@ -446,21 +457,26 @@ function syncLoop(_petHandleId: string, _accessor: WindowAccessor, state: Motion
   if (state.moveTarget) sharedTicker?.ref?.();
 }
 
-function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionState): void {
+/** Returns whether the pet still needs frame-rate ticks. Move-to clocks count ticks, so a pending move always does. */
+function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionState): boolean {
   const window = accessor();
-  if (!window || window.isDestroyed()) { unregisterPet(petHandleId); return; }
+  if (!window || window.isDestroyed()) {
+    unregisterPet(petHandleId);
+    return false;
+  }
   // Settle the move-to clock even while hidden/dragging so an awaited
   // motionMoveTo() always completes (its promise resolves on moveGeneration
   // bump / moveTarget clear). We intentionally do NOT write position or apply
   // gravity here (a thrown pet is owned by pet-throw.ts), preserving the single-writer model and the gravity clamp.
-  if (!window.isVisible() || getIsPetWindowDragging()(window) || isPetWindowThrownLazy(window)) {
+  const hidden = !window.isVisible();
+  if (hidden || getIsPetWindowDragging()(window) || isPetWindowThrownLazy(window)) {
     if (state.moveTarget) {
       state.moveTarget.elapsed += loopIntervalMs;
       if (state.moveTarget.elapsed >= state.moveTarget.durationMs) {
         clearPetMove(state);
       }
     }
-    return;
+    return !hidden || state.moveTarget !== null;
   }
   const [x, y] = window.getPosition();
   if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -474,7 +490,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
         clearPetMove(state);
       }
     }
-    return;
+    return state.moveTarget !== null;
   }
   let rawX = x + state.fracX;
   let rawY = y + state.fracY;
@@ -482,7 +498,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
 
   const automatic = automaticMovementAllowed() && !state.play;
   if (automatic && state.roaming && !state.follow && state.automaticMovementOwners.size === 0 && !state.moveTarget) {
-    state.roamDelay -= loopIntervalMs;
+    state.roamDelay -= sharedTickerIntervalMs;
     if (state.roamDelay <= 0) {
       state.roamDelay = 3000 + Math.random() * 5000;
       const direction = Math.random() < 0.5 ? -1 : 1;
@@ -514,6 +530,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
     }
   }
 
+  let airborne = false;
   if (automatic && state.physics?.gravity) {
     // Use the geometric center of the pet window for display lookup. This keeps the
     // anchor well inside the work area even when the pet is resting on the floor, so
@@ -530,6 +547,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
     const floor = computeGravityFloor(confinementBounds, display.workArea.y, display.workArea.height, windowSize.height);
     state.physics.vy = Math.min(state.physics.vy + 2.2, 48);
     rawY = y + state.physics.vy;
+    airborne = rawY < floor;
     if (rawY >= floor) {
       rawY = floor;
       if (Math.abs(state.physics.vy) > 6 && state.physics.bounce > 0) state.physics.vy = -state.physics.vy * state.physics.bounce;
@@ -545,13 +563,22 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   state.fracX = nextXFull - nextX;
   state.fracY = nextYFull - nextY;
 
+  let positionChanged = false;
   if (nextX !== x || nextY !== y) {
     const clamped = clampPosition(state.confinementPetId, { x: nextX, y: nextY }, windowSize);
-    if (!Number.isFinite(clamped.x) || !Number.isFinite(clamped.y)) return;  // skip write when clamp produces NaN (e.g. from NaN workArea on monitor disconnect)
-    // Use the intended logical size, not a native size read back after each
-    // write: XWayland fractional scaling can otherwise grow the carrier.
-    window.setBounds({ x: clamped.x, y: clamped.y, width: windowSize.width, height: windowSize.height }, false);
+    if (!Number.isFinite(clamped.x) || !Number.isFinite(clamped.y)) return true;  // skip write when clamp produces NaN (e.g. from NaN workArea on monitor disconnect)
+    // A floor above the clamp (terminal shorter than the pet) wants a move the clamp undoes.
+    positionChanged = clamped.x !== x || clamped.y !== y;
+    if (positionChanged) {
+      // Use the intended logical size, not a native size read back after each
+      // write: XWayland fractional scaling can otherwise grow the carrier.
+      window.setBounds({ x: clamped.x, y: clamped.y, width: windowSize.width, height: windowSize.height }, false);
+    }
   }
+
+  const falling = airborne || (state.physics !== null && state.physics.vy !== 0);
+  const automaticMotion = automatic && (falling || state.follow !== null);
+  return positionChanged || automaticMotion || state.moveTarget !== null;
 }
 
 /**
