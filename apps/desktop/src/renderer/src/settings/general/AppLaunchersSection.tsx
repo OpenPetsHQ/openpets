@@ -4,6 +4,7 @@ import { reconcileAppLauncherDraftNames } from "../../../../app-launcher-draft-n
 import type { AppLauncherSnapshotEntry } from "../../../../app-launcher-types.js";
 import { useI18n } from "../../i18n.js";
 import { Button } from "../../components/ui/Button.js";
+import { PageNotice, SettingRow, SettingsGroup } from "../../shell/page-kit.js";
 
 export interface AppLauncherControlCenterApi {
   getAppLaunchers(): Promise<readonly AppLauncherSnapshotEntry[]>;
@@ -57,22 +58,19 @@ export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlC
   }
 
   return (
-    <div className="settings-section">
-      <h2 className="settings-section-title">{t("settings.launchers.title")}</h2>
-      <p className="mb-4 max-w-3xl text-sm leading-relaxed text-slatecopy">{t("settings.launchers.description")}</p>
-
-      <div className="settings-group">
-        <div className="settings-row flex-wrap">
-          <div className="settings-row-info">
-            <label htmlFor="app-launcher-new-name"><strong>{t("settings.launchers.displayName")}</strong></label>
-            <small>{t("settings.launchers.supportedTypes")}</small>
-          </div>
-          <div className="flex w-full max-w-xl flex-wrap items-center gap-2 sm:w-auto">
+    <SettingsGroup title={t("settings.launchers.title")} description={t("settings.launchers.description")}>
+      <SettingRow
+        block
+        label={<label htmlFor="app-launcher-new-name">{t("settings.launchers.displayName")}</label>}
+        description={<span id="app-launcher-types">{t("settings.launchers.supportedTypes")}</span>}
+        control={(
+          <div className="flex w-full max-w-xl flex-wrap items-center gap-2">
             <input
               id="app-launcher-new-name"
-              className="settings-text-input min-w-0 flex-1"
+              className="cc-input min-w-0 flex-1"
               value={newName}
               maxLength={80}
+              aria-describedby="app-launcher-types"
               placeholder={t("settings.launchers.displayNamePlaceholder")}
               disabled={busy || entries.length >= 20}
               onChange={(event) => setNewName(event.target.value)}
@@ -86,34 +84,37 @@ export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlC
               {t("settings.launchers.add")}
             </Button>
           </div>
-        </div>
+        )}
+      />
 
-        {entries.length === 0 ? (
-          <div className="settings-row">
-            <div className="settings-row-info"><small>{t("settings.launchers.empty")}</small></div>
-          </div>
-        ) : entries.map((entry, index) => {
-          const draftName = draftNames[entry.id] ?? entry.name;
-          const nameChanged = draftName.trim() !== entry.name;
-          return (
-            <div key={entry.id} className="settings-row flex-wrap">
-              <div className="settings-row-info flex min-w-0 items-center gap-3">
-                {entry.iconDataUrl && <img className="h-8 w-8 shrink-0 object-contain" src={entry.iconDataUrl} alt="" />}
-                <div className="min-w-0 flex-1">
-                  <label htmlFor={`app-launcher-name-${entry.id}`}><strong>{entry.name}</strong></label>
-                  <small>{entry.available ? t("settings.launchers.available") : t("settings.launchers.unavailable")}</small>
-                  <input
-                    id={`app-launcher-name-${entry.id}`}
-                    className="settings-text-input mt-2 w-full"
-                    value={draftName}
-                    maxLength={80}
-                    disabled={busy}
-                    aria-label={`${t("settings.launchers.displayName")} — ${entry.name}`}
-                    onChange={(event) => setDraftNames((current) => ({ ...current, [entry.id]: event.target.value }))}
-                  />
-                </div>
-              </div>
+      {entries.length === 0 ? (
+        <SettingRow label={t("settings.launchers.empty")} />
+      ) : entries.map((entry, index) => {
+        const draftName = draftNames[entry.id] ?? entry.name;
+        const nameChanged = draftName.trim() !== entry.name;
+        const fieldId = `app-launcher-name-${entry.id}`;
+        return (
+          <SettingRow
+            key={entry.id}
+            block
+            label={<label htmlFor={fieldId}>{entry.name}</label>}
+            description={(
+              <span id={`${fieldId}-availability`}>
+                {entry.available ? t("settings.launchers.available") : t("settings.launchers.unavailable")}
+              </span>
+            )}
+            control={(
               <div className="flex flex-wrap items-center gap-2">
+                {entry.iconDataUrl && <img className="h-8 w-8 shrink-0 object-contain" src={entry.iconDataUrl} alt="" />}
+                <input
+                  id={fieldId}
+                  className="cc-input max-w-full"
+                  value={draftName}
+                  maxLength={80}
+                  disabled={busy}
+                  aria-describedby={`${fieldId}-availability`}
+                  onChange={(event) => setDraftNames((current) => ({ ...current, [entry.id]: event.target.value }))}
+                />
                 <Button
                   variant="secondary"
                   size="compact"
@@ -157,12 +158,12 @@ export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlC
                   {t("settings.launchers.remove")}
                 </Button>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            )}
+          />
+        );
+      })}
 
-      {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
-    </div>
+      {error && <PageNotice tone="error">{error}</PageNotice>}
+    </SettingsGroup>
   );
 }

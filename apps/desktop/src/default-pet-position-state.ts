@@ -1,5 +1,5 @@
 /**
- * The persisted position state for the default pet.
+ * Persistent desktop position and monitor history for a pet.
  *
  * This module deliberately has no Electron or app-state dependencies.  It owns
  * the shape and rules for the flat fallback position and the bounded,

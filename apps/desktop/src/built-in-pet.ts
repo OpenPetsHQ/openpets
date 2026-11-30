@@ -1,15 +1,22 @@
-export { builtInPetWardrobe, builtInPetOutfitsDirectory, builtInPetOutfitFileName } from "@open-pets/pet-format/builtin-hoodie-cat";
-
+/**
+ * The bundled Motion Hoodie Cat. It is installed from the app bundle into the
+ * pets directory like any other pet, but it is protected: always present,
+ * never removable, and the fallback whenever another pet is unavailable.
+ */
 export const builtInPet = {
-  id: "builtin",
+  id: "hoodie-cat-motion",
   displayName: "Hoodie Cat",
   builtIn: true,
   protected: true,
   installed: true,
 } as const;
 
+/** Bundled package folder, relative to the app's `assets` directory. */
+export const builtInPetAssetDirectory = "built-in-pet";
+
 /**
- * Catalog entries that publish the built-in pet itself. Control Center hides
- * them so Hoodie Cat is not listed twice; the website gallery still shows them.
+ * The id v4 and earlier used for the bundled Classic Hoodie Cat. Imported state
+ * maps it to the Motion built-in, and local IPC still accepts it as an alias.
+ * It stays reserved so no installed pet can claim it.
  */
-export const builtInPetCatalogIds: ReadonlySet<string> = new Set(["hoodie-cat"]);
+export const legacyBuiltInPetId = "builtin";

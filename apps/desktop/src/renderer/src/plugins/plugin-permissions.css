@@ -1,0 +1,11 @@
+/* Plugin permissions panel (plugins/PluginPermissionsPanel.tsx) */
+
+.cc-time-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-time-range .cc-input {
+  width: 112px;
+}

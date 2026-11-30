@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {
   MAX_CONVERSATION_MESSAGE_BYTES,
   MAX_CONVERSATION_ITEMS,
-  PET_ASSISTANT_CONVERSATION_ID,
   PetAssistantConversationController,
   PetAssistantConversationProjection,
   validateConversationMessageInput,
   type PetAssistantNormalizedVoiceTranscriptEvent,
 } from "../src/pet-assistant-conversation.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
 import { PetAssistantService } from "../src/pet-assistant-service.js";
 import { petAssistantToolName } from "../src/pet-assistant-tools.js";
 import type { PetAssistantCapabilityRuntime, PetAssistantGenerationHandle, PetAssistantTextModelResponse } from "../src/pet-assistant-types.js";
@@ -28,7 +28,7 @@ async function flush(): Promise<void> {
 // Typed turns use one stable conversation id and project only display-safe messages.
 {
   const service = createService([{ type: "text", text: "Hello from the pet." }]);
-  const controller = new PetAssistantConversationController(service);
+  const controller = new PetAssistantConversationController(service, PET_ASSISTANT_CONVERSATION_ID);
   const result = await controller.sendTypedMessage("Hello");
   assert.equal(result.conversationId, PET_ASSISTANT_CONVERSATION_ID);
   assert.deepEqual(controller.getSnapshot().items, [
@@ -49,7 +49,7 @@ async function flush(): Promise<void> {
     snapshot: () => ({ capabilities: [capability] }),
     execute: async () => ({ ok: true, result: { privatePluginPayload: "not projected" } }),
   });
-  const controller = new PetAssistantConversationController(service);
+  const controller = new PetAssistantConversationController(service, PET_ASSISTANT_CONVERSATION_ID);
   await controller.sendTypedMessage("Start focus.");
   const action = controller.getSnapshot().items.find((item) => item.kind === "action");
   assert.deepEqual(action, {
@@ -74,7 +74,7 @@ async function flush(): Promise<void> {
     snapshot: () => ({ capabilities: [capability] }),
     execute: async () => ({ ok: false, error: { stage: "provider", code: "failure", message: "capability secret must not cross" } }),
   });
-  const controller = new PetAssistantConversationController(service);
+  const controller = new PetAssistantConversationController(service, PET_ASSISTANT_CONVERSATION_ID);
   await controller.sendTypedMessage("Try it.");
   const serialized = JSON.stringify(controller.getSnapshot());
   assert.equal(serialized.includes("capability secret must not cross"), false);
@@ -86,7 +86,7 @@ async function flush(): Promise<void> {
 // Failed turns retain a terminal failure and do not expose provider error objects.
 {
   const failingService = new PetAssistantService({ generate: async () => { throw new Error("provider secret should not cross the projection"); } }, { snapshot: () => ({ capabilities: [] }), execute: async () => ({ ok: true, result: {} }) });
-  const controller = new PetAssistantConversationController(failingService);
+  const controller = new PetAssistantConversationController(failingService, PET_ASSISTANT_CONVERSATION_ID);
   const result = await controller.sendTypedMessage("Fail");
   assert.equal(result.status, "failed");
   assert.equal(controller.getSnapshot().terminal?.status, "failed");
@@ -98,7 +98,7 @@ async function flush(): Promise<void> {
 // The controller owns the typed-turn AbortController and preserves cancellation semantics.
 {
   const service = new PetAssistantService({ generate: () => new Promise<PetAssistantTextModelResponse>(() => undefined) }, { snapshot: () => ({ capabilities: [] }), execute: async () => ({ ok: true, result: {} }) });
-  const controller = new PetAssistantConversationController(service);
+  const controller = new PetAssistantConversationController(service, PET_ASSISTANT_CONVERSATION_ID);
   const pending = controller.sendTypedMessage("Cancel me");
   await flush();
   assert.equal(controller.cancelTypedTurn(), true);
@@ -111,7 +111,7 @@ async function flush(): Promise<void> {
 
 // Canonical and normalized voice ordering reject stale updates and retain one voice message.
 {
-  const projection = new PetAssistantConversationProjection();
+  const projection = new PetAssistantConversationProjection(PET_ASSISTANT_CONVERSATION_ID);
   const voice = (sequence: number, status: "partial" | "final", text: string): PetAssistantNormalizedVoiceTranscriptEvent => ({
     type: "transcript", sequence, conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "voice-turn", entryId: "voice-entry", speaker: "user", status, text,
   });
@@ -130,7 +130,7 @@ async function flush(): Promise<void> {
 // The canonical assistant transcript can arrive before the session adapter's
 // normalized voice event; the shared projection must replace it, not duplicate it.
 {
-  const projection = new PetAssistantConversationProjection();
+  const projection = new PetAssistantConversationProjection(PET_ASSISTANT_CONVERSATION_ID);
   assert.equal(projection.applyAssistantEvent({ type: "transcript", sequence: 1, conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "voice-turn", message: { role: "assistant", content: "spoken answer" } }), true);
   assert.equal(projection.applyNormalizedVoiceTranscript({ type: "transcript", sequence: 3, conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "voice-turn", entryId: "voice-answer", speaker: "assistant", status: "final", text: "spoken answer" }), true);
   assert.equal(projection.getSnapshot().items.length, 1);
@@ -141,7 +141,7 @@ async function flush(): Promise<void> {
 
 // Voice correlation never falls back to matching text from another turn.
 {
-  const projection = new PetAssistantConversationProjection();
+  const projection = new PetAssistantConversationProjection(PET_ASSISTANT_CONVERSATION_ID);
   assert.equal(projection.applyNormalizedVoiceTranscript({ type: "transcript", sequence: 1, conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "voice-turn-a", entryId: "entry-a", speaker: "user", status: "final", text: "same words" }), true);
   assert.equal(projection.applyAssistantEvent({ type: "transcript", sequence: 2, conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "canonical-turn-b", message: { role: "user", content: "same words" } }), true);
   assert.equal(projection.getSnapshot().items.length, 2);
@@ -150,7 +150,7 @@ async function flush(): Promise<void> {
 
 // The host projection keeps a bounded current-session transcript.
 {
-  const projection = new PetAssistantConversationProjection();
+  const projection = new PetAssistantConversationProjection(PET_ASSISTANT_CONVERSATION_ID);
   for (let sequence = 1; sequence <= MAX_CONVERSATION_ITEMS + 1; sequence += 1) {
     assert.equal(projection.applyAssistantEvent({ type: "transcript", sequence, conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: `turn-${sequence}`, message: { role: "user", content: `message-${sequence}` } }), true);
   }
@@ -162,7 +162,7 @@ async function flush(): Promise<void> {
 
 // Cancelling a turn settles only that turn's outstanding capability actions as indeterminate.
 {
-  const projection = new PetAssistantConversationProjection();
+  const projection = new PetAssistantConversationProjection(PET_ASSISTANT_CONVERSATION_ID);
   assert.equal(projection.applyAssistantEvent({ type: "lifecycle", sequence: 1, lifecycle: "opening", conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "turn-1" }), true);
   assert.equal(projection.applyAssistantEvent({
     type: "transcript",

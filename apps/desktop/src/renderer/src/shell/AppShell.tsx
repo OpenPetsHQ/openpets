@@ -1,0 +1,77 @@
+import React from "react";
+import { useI18n } from "../i18n.js";
+import { PawPrint, Puzzle, Settings, ShoppingBag, Sparkles, SquareTerminal, Users } from "lucide-react";
+
+/** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
+export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "integrations" | "teams" | "settings";
+
+type NavItem = {
+  readonly id: ShellRoute;
+  readonly labelKey: string;
+  readonly icon: React.ReactNode;
+};
+
+const primaryNav: readonly NavItem[] = [
+  { id: "pets", labelKey: "cc.nav.companions", icon: <PawPrint /> },
+  { id: "get-pets", labelKey: "cc.nav.getPets", icon: <ShoppingBag /> },
+  { id: "plugins", labelKey: "cc.nav.plugins", icon: <Puzzle /> },
+  { id: "assistant", labelKey: "cc.nav.assistant", icon: <Sparkles /> },
+];
+
+const secondaryNav: readonly NavItem[] = [
+  { id: "integrations", labelKey: "cc.nav.agents", icon: <SquareTerminal /> },
+  { id: "teams", labelKey: "cc.nav.teams", icon: <Users /> },
+  { id: "settings", labelKey: "cc.nav.settings", icon: <Settings /> },
+];
+
+/**
+ * The Control Center window frame: a sidebar with the main destinations and a
+ * quieter group for agents, teams and settings, next to one scrolling page.
+ */
+export function AppShell({ route, logoUrl, companionCount, onNavigate, children }: {
+  readonly route: ShellRoute;
+  readonly logoUrl: string;
+  readonly companionCount: number | null;
+  readonly onNavigate: (route: ShellRoute) => void;
+  readonly children: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  const renderItem = (item: NavItem, quiet: boolean) => {
+    const active = item.id === route;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`cc-nav-item ${active ? "active" : ""} ${quiet ? "quiet" : ""}`}
+        aria-current={active ? "page" : undefined}
+        onClick={() => onNavigate(item.id)}
+      >
+        <span className="cc-nav-icon">{item.icon}</span>
+        <span className="cc-nav-label">{t(item.labelKey)}</span>
+        {item.id === "pets" && companionCount !== null && <span className="cc-nav-count">{companionCount}</span>}
+      </button>
+    );
+  };
+
+  return (
+    <div className="cc-shell">
+      <aside className="cc-sidebar">
+        <div className="cc-brand">
+          <img src={logoUrl} alt="" className="cc-brand-logo" />
+          <div className="cc-brand-text">
+            <strong>OpenPets</strong>
+            <span>{t("cc.nav.subtitle")}</span>
+          </div>
+        </div>
+        <nav className="cc-nav" aria-label={t("cc.nav.main")}>
+          {primaryNav.map((item) => renderItem(item, false))}
+        </nav>
+        <div className="cc-nav-divider" />
+        <nav className="cc-nav" aria-label={t("cc.nav.more")}>
+          {secondaryNav.map((item) => renderItem(item, true))}
+        </nav>
+      </aside>
+      <main className="cc-main">{children}</main>
+    </div>
+  );
+}

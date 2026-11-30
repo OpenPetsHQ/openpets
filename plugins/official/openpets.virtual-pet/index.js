@@ -1,4 +1,4 @@
-// Virtual Pet (openpets.virtual-pet) — SDK v3 Virtual Pet companion.
+// Virtual Pet (openpets.virtual-pet) — SDK v4 Virtual Pet companion.
 
 export const SCHEDULE_ID = "virtual-pet-tick";
 
@@ -11,6 +11,46 @@ function getPinnedBubble(ctx) {
 function setPinnedBubble(ctx, handle) {
   if (handle) pinnedBubbles.set(ctx, handle);
   else pinnedBubbles.delete(ctx);
+}
+
+// Presentation is advisory; the saved care state is the authority.
+const resting = new WeakMap();
+
+function reportPresentationError(ctx, operation, error) {
+  void ctx.log.warn(`Virtual Pet ${operation} failed`, String(error));
+}
+
+function releaseResting(ctx) {
+  const current = resting.get(ctx);
+  resting.delete(ctx);
+  if (current?.handle) {
+    void current.handle.release().catch((error) => reportPresentationError(ctx, "rest release", error));
+  }
+}
+
+function acquireResting(ctx, sleptUntil, now) {
+  releaseResting(ctx);
+  if (sleptUntil <= now) return;
+  const request = { handle: null };
+  resting.set(ctx, request);
+  void ctx.pet.holdState("resting").then(async (handle) => {
+    if (resting.get(ctx) !== request || Date.now() >= sleptUntil) {
+      await handle.release();
+      return;
+    }
+    request.handle = handle;
+  }).catch((error) => {
+    if (resting.get(ctx) === request) resting.delete(ctx);
+    reportPresentationError(ctx, "rest presentation", error);
+  });
+}
+
+function performAction(ctx, action, now) {
+  void ctx.pet.perform(action, { expiresAt: now + 10_000 }).then((result) => {
+    if (result.status === "failed") {
+      reportPresentationError(ctx, `${action} presentation`, result.status);
+    }
+  }).catch((error) => reportPresentationError(ctx, `${action} presentation`, error));
 }
 
 export function cleanState(state = {}) {
@@ -166,6 +206,9 @@ export async function updatePinned(ctx, state, now = Date.now()) {
 }
 
 export async function maybeNudge(ctx, state, now = Date.now()) {
+  const config = (await ctx.config.get()) ?? {};
+  if (config.nudges !== true) return;
+
   const isHungry = state.hunger < 30;
   const isTired = state.energy < 30;
   const isBored = state.happiness < 30;
@@ -190,12 +233,13 @@ export async function maybeNudge(ctx, state, now = Date.now()) {
   }
 }
 
-async function scheduleNextTick(ctx, now = Date.now()) {
+async function scheduleNextTick(ctx, state, now = Date.now()) {
   try {
     await ctx.schedule.cancel(SCHEDULE_ID);
     // Check/tick every 15 minutes.
     const checkInterval = 15 * 60_000;
-    await ctx.schedule.once(SCHEDULE_ID, checkInterval, () => reconcile(ctx));
+    const delay = state.sleptUntil > now ? Math.min(checkInterval, state.sleptUntil - now) : checkInterval;
+    await ctx.schedule.once(SCHEDULE_ID, delay, () => reconcile(ctx));
   } catch {}
 }
 
@@ -218,10 +262,11 @@ export async function feed(ctx, now = Date.now(), { speak = true } = {}) {
   };
   
   await ctx.storage.set("state", newState);
+  releaseResting(ctx);
   await playActionSound(ctx);
 
   try {
-    await ctx.pet.react("celebrating", { showMessage: false });
+    performAction(ctx, "celebrate", now);
     if (speak) {
       if (xpInfo.leveledUp) {
         await ctx.pet.speak(ctx.t("speech.levelup"));
@@ -257,10 +302,11 @@ export async function play(ctx, now = Date.now(), { speak = true } = {}) {
   };
   
   await ctx.storage.set("state", newState);
+  releaseResting(ctx);
   await playActionSound(ctx);
 
   try {
-    await ctx.pet.react("celebrating", { showMessage: false });
+    performAction(ctx, "celebrate", now);
     if (speak) {
       if (xpInfo.leveledUp) {
         await ctx.pet.speak(ctx.t("speech.levelup"));
@@ -296,10 +342,11 @@ export async function pet(ctx, now = Date.now(), { speak = true } = {}) {
   };
   
   await ctx.storage.set("state", newState);
+  releaseResting(ctx);
   await playActionSound(ctx);
 
   try {
-    await ctx.pet.react("waving", { showMessage: false });
+    performAction(ctx, "acknowledge", now);
     if (speak) {
       if (xpInfo.leveledUp) {
         await ctx.pet.speak(ctx.t("speech.levelup"));
@@ -337,7 +384,7 @@ export async function nap(ctx, now = Date.now(), { speak = true } = {}) {
   await playActionSound(ctx);
 
   try {
-    await ctx.pet.react("waiting", { showMessage: false });
+    acquireResting(ctx, sleptUntil, now);
     if (speak) {
       if (xpInfo.leveledUp) {
         await ctx.pet.speak(ctx.t("speech.levelup"));
@@ -349,6 +396,7 @@ export async function nap(ctx, now = Date.now(), { speak = true } = {}) {
   } catch {}
   
   await updatePinned(ctx, newState, now);
+  await scheduleNextTick(ctx, newState, now);
   return newState;
 }
 
@@ -381,9 +429,14 @@ export async function reconcile(ctx, now = Date.now()) {
   const savedState = cleanState(updatedState);
   await ctx.storage.set("state", savedState);
   
+  if (savedState.sleptUntil > now) {
+    if (!resting.has(ctx)) acquireResting(ctx, savedState.sleptUntil, now);
+  } else {
+    releaseResting(ctx);
+  }
   await updatePinned(ctx, savedState, now);
   await maybeNudge(ctx, savedState, now);
-  await scheduleNextTick(ctx, now);
+  await scheduleNextTick(ctx, savedState, now);
   return savedState;
 }
 
@@ -425,8 +478,10 @@ async function registerAssistantCapabilities(ctx) {
 }
 
 export function register(OpenPetsPlugin) {
+  let context = null;
   OpenPetsPlugin.register({
     async start(ctx) {
+      context = ctx;
       await reconcile(ctx);
       await registerAssistantCapabilities(ctx);
       
@@ -442,6 +497,9 @@ export function register(OpenPetsPlugin) {
       await ctx.commands.register({ id: "nap", title: "$t:command.nap.title", description: "$t:command.nap.description", icon }, () => nap(ctx));
       await ctx.commands.register({ id: "status", title: "$t:command.status.title", description: "$t:command.status.description", icon }, () => showStatus(ctx));
     },
-    async stop() {},
+    async stop() {
+      if (context) releaseResting(context);
+      context = null;
+    },
   });
 }

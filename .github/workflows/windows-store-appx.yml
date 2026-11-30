@@ -23,6 +23,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           submodules: recursive
+          lfs: true
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

@@ -1,6 +1,6 @@
 import { Menu, Tray, type MenuItemConstructorOptions } from "electron";
 
-import { getAppStateSnapshot } from "./app-state.js";
+import { getAppStateSnapshot, getCompanionSnapshot } from "./app-state.js";
 import { createTrayIcon } from "./assets.js";
 import { hideDefaultPet, isDefaultPetVisible, setDefaultPetPaused, showDefaultPet } from "./default-pet-controller.js";
 import { t } from "./i18n/index.js";
@@ -46,8 +46,19 @@ export function refreshTrayMenu(): void {
   }
 
   const state = getAppStateSnapshot();
-  const defaultPet = state.pets.installed.find((pet) => pet.id === state.preferences.defaultPetId && !pet.broken) ?? state.pets.installed[0];
-  const defaultPetName = defaultPet?.displayName ?? t("common.builtInPet");
+  const companions = getCompanionSnapshot();
+  const primary = companions.companions.find((companion) => companion.id === companions.primaryCompanionId);
+  const primaryName = primary?.displayName ?? t("common.builtInPet");
+  const voiceStatus = getVoiceAssistantSnapshot().status;
+  // Talk is opt-in like the pet's Talk button; an active session can always be ended.
+  const talkItems: MenuItemConstructorOptions[] = state.preferences.showTalkButton || voiceStatus !== "ended"
+    ? [{
+        label: createVoiceAssistantTalkMenuLabel(voiceStatus),
+        click: () => {
+          void import("./voice-assistant-host.js").then(({ toggleVoiceAssistant }) => toggleVoiceAssistant()).catch((error: unknown) => warn("tray", "Talk toggle failed", { reason: error instanceof Error ? error.message : String(error) }));
+        },
+      }]
+    : [];
 
   const menu = Menu.buildFromTemplate([
     {
@@ -56,19 +67,14 @@ export function refreshTrayMenu(): void {
     },
     ...createUpdateMenuItems(),
     { type: "separator" },
-    {
-      label: createVoiceAssistantTalkMenuLabel(getVoiceAssistantSnapshot().status),
-      click: () => {
-        void import("./voice-assistant-host.js").then(({ toggleVoiceAssistant }) => toggleVoiceAssistant()).catch((error: unknown) => warn("tray", "Talk toggle failed", { reason: error instanceof Error ? error.message : String(error) }));
-      },
-    },
+    ...talkItems,
     ...createVoiceMenuItems(getPluginVoiceOperation()),
     {
-      label: t("tray.defaultPet", { name: defaultPetName }),
+      label: t("tray.primaryPet", { name: primaryName }),
       click: () => openControlCenterWindow("pets"),
     },
     {
-      label: isDefaultPetVisible() ? t("tray.hideDefaultPet") : t("tray.showDefaultPet"),
+      label: isDefaultPetVisible() ? t("tray.hidePet", { name: primaryName }) : t("tray.showPet", { name: primaryName }),
       click: () => {
         if (isDefaultPetVisible()) {
           hideDefaultPet();
@@ -90,10 +96,6 @@ export function refreshTrayMenu(): void {
       },
     },
     { type: "separator" },
-    {
-      label: t("tray.managePets"),
-      click: () => openControlCenterWindow("pets"),
-    },
     {
       label: t("tray.controlCenter"),
       click: () => openControlCenterWindow(),

@@ -20,5 +20,11 @@
   "config.pauseWhenBusy.label": "代理忙碌时暂停",
   "config.pauseWhenBusy.description": "当你的编码代理正在工作时停止移动。",
   "status.active": "正在行走（{mode}）",
-  "status.paused": "遛弯已暂停"
+  "status.paused": "遛弯已暂停",
+  "command.toggle.title": "切换伙伴移动",
+  "command.toggle.description": "选择要开始或暂停移动的伙伴。",
+  "command.toggle.field": "伙伴",
+  "command.toggle.submit": "切换移动",
+  "command.pet.moving": "移动中 — {name}",
+  "command.pet.paused": "已暂停 — {name}"
 }

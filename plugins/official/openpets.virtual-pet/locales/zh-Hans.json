@@ -9,7 +9,6 @@
   "config.showStats.description": "在宠物旁边显示食物、能量、玩耍和羁绊面板。关闭后将其隐藏以腾出屏幕空间。",
   "config.sound.label": "动作声音",
   "config.sound.description": "喂食、玩耍、抚摸或休息等直接照顾动作可选择播放声音。",
-
   "command.feed.title": "喂零食",
   "command.feed.description": "给你的宠物喂一份零食。",
   "command.play.title": "玩游戏",
@@ -20,38 +19,33 @@
   "command.nap.description": "让你的宠物休息 15 分钟。",
   "command.status.title": "查看宠物",
   "command.status.description": "看看你的宠物感觉怎么样。",
-
   "speech.feed.0": "谢谢你的零食！",
   "speech.feed.1": "*嚼嚼嚼*",
   "speech.feed.2": "好吃！",
   "speech.feed.3": "太美味了！",
-
   "speech.play.0": "真好玩！",
   "speech.play.1": "耶！",
   "speech.play.2": "我喜欢玩游戏！",
   "speech.play.3": "再来一次！",
-
   "speech.pet.0": "呼噜...",
   "speech.pet.1": "*蹭蹭*",
   "speech.pet.2": "暖暖的...",
   "speech.pet.3": "好柔软！",
-
   "speech.nap.0": "Zzz...",
   "speech.nap.1": "*蜷起来*",
   "speech.nap.2": "困困的...",
   "speech.nap.3": "休息中...",
-
   "speech.levelup": "我们更亲近了！",
-
   "speech.status.sleeping": "Zzz...正在休息。",
   "speech.status.hungry": "我有点饿了。",
   "speech.status.tired": "我有点困。",
   "speech.status.bored": "我想玩。",
   "speech.status.happy": "我感觉棒极了！",
   "speech.status.content": "我很满足。",
-
   "nudge.hungry": "我有点饿了。",
   "nudge.tired": "我有点困了。",
   "nudge.bored": "想一起玩吗？",
-  "nudge.neglected": "可以陪陪我吗？"
+  "nudge.neglected": "可以陪陪我吗？",
+  "config.nudges.label": "照顾提醒",
+  "config.nudges.description": "当宠物需要照顾时，允许偶尔发出语音提醒。"
 }

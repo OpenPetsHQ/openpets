@@ -34,6 +34,7 @@ register(`data:text/javascript,${encodeURIComponent(`
 `)}`, import.meta.url);
 
 const state = await import("../src/app-state.js");
+const { builtInPet } = await import("../src/built-in-pet.js");
 const extraIds = Array.from({ length: maxPinnedPets + 1 }, (_, index) => `pet-${index}`);
 
 try {
@@ -46,6 +47,10 @@ try {
     state.upsertPetState({ id: petId, displayName: petId });
   }
   state.setDefaultPet("primary");
+  // The built-in pet stays a visible companion after it stops being primary;
+  // hide it so the pins below are only the extra pets under test.
+  const builtInCompanion = state.getCompanionSnapshot().companions.find((companion) => companion.petId === builtInPet.id)!;
+  state.updateCompanion(builtInCompanion.id, { visible: false });
 
   // Adding two different desktop companions must not replace the default or lose either saved pin on restart.
   state.setPetPinned(extraIds[0]!, true);

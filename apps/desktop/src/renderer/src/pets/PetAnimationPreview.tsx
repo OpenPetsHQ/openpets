@@ -1,0 +1,242 @@
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+
+import { SpriteFrame, imageDebug, logPetsEvent, safePetImage } from "../components/PetSprite.js";
+import type { PetSpriteLayout } from "../pet-preview-state.js";
+import type { PetAnimationPreview as Preview } from "../../../pet-animation-catalog-types.js";
+
+const classicFrame = { width: 192, height: 208 };
+
+type MotionPreview = Extract<Preview, { readonly format: "motion" }>;
+
+/** Reads one declared Motion clip's encoded bytes from the host. */
+export type LoadMotionClip = (petId: string, clipId: string) => Promise<Uint8Array>;
+
+/**
+ * How playing Motion previews read clips and how fast they run. Without a
+ * loader, Motion previews stay on their poster frame.
+ */
+export interface MotionPreviewPlayback {
+  readonly speed: number;
+  readonly loadClip: LoadMotionClip | null;
+}
+
+export const MotionPreviewPlaybackContext = createContext<MotionPreviewPlayback>({ speed: 1, loadClip: null });
+
+/**
+ * One pet animation. Playing Motion clips are decoded onto a canvas so their
+ * timing follows the authored clip rate times the user's Motion speed, the
+ * same timing the desktop pet uses. A paused Motion preview shows the clip's
+ * first-frame poster so a grid of tiles does not decode every clip at once.
+ */
+export function PetAnimationPreview({
+  preview,
+  label,
+  spritesheet,
+  spriteLayout,
+  size,
+  playing,
+}: {
+  readonly preview: Preview;
+  readonly label: string;
+  readonly spritesheet?: string;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly size: "tile" | "stage";
+  readonly playing: boolean;
+}) {
+  const motionPlayback = useContext(MotionPreviewPlaybackContext);
+  const [failed, setFailed] = useState(false);
+  const previewKey = preview.format === "motion"
+    ? `${preview.petId}/${preview.clipId}`
+    : preview.format === "classic-activity" ? preview.url : preview.state;
+
+  useEffect(() => {
+    setFailed(false);
+  }, [previewKey]);
+
+  if (failed) {
+    return <div className={`pet-anim-preview pet-anim-${size} pet-anim-missing`} role="img" aria-label={label} />;
+  }
+
+  if (preview.format === "motion") {
+    if (playing && motionPlayback.loadClip) {
+      return (
+        <div className={`pet-anim-preview pet-anim-${size}`}>
+          <MotionClipCanvas
+            preview={preview}
+            label={label}
+            speed={motionPlayback.speed}
+            loadClip={motionPlayback.loadClip}
+            onFailed={(message) => {
+              setFailed(true);
+              logPetsEvent("animation-preview-failed", { label, petId: preview.petId, clipId: preview.clipId, message });
+            }}
+          />
+        </div>
+      );
+    }
+    const src = safePetImage(preview.posterUrl);
+    if (!src) {
+      return <div className={`pet-anim-preview pet-anim-${size} pet-anim-missing`} role="img" aria-label={label} />;
+    }
+    return (
+      <div className={`pet-anim-preview pet-anim-${size}`}>
+        <img
+          src={src}
+          alt={label}
+          draggable={false}
+          onError={() => {
+            setFailed(true);
+            logPetsEvent("animation-preview-failed", { label, src: imageDebug(src) });
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (preview.format === "classic-sprite") {
+    return (
+      <div className={`pet-anim-preview pet-anim-${size}`}>
+        <SpriteFrame
+          src={spritesheet}
+          label={label}
+          spriteLayout={spriteLayout}
+          state={preview.state}
+          size={size === "stage" ? "detail" : "mini"}
+        />
+      </div>
+    );
+  }
+
+  const src = safePetImage(preview.url);
+  if (!src) {
+    return <div className={`pet-anim-preview pet-anim-${size} pet-anim-missing`} role="img" aria-label={label} />;
+  }
+  const durationSec = Math.max(0.5, preview.frameCount / Math.max(1, preview.fps));
+  const xValues = Array.from({ length: preview.frameCount }, (_, index) => String(-index * classicFrame.width)).join(";");
+  return (
+    <div className={`pet-anim-preview pet-anim-${size}`}>
+      <svg viewBox={`0 0 ${classicFrame.width} ${classicFrame.height}`} role="img" aria-label={label}>
+        <image
+          href={src}
+          x={0}
+          y={0}
+          width={classicFrame.width * preview.frameCount}
+          height={classicFrame.height}
+          preserveAspectRatio="none"
+          onError={() => setFailed(true)}
+        >
+          {playing && (
+            <animate
+              attributeName="x"
+              values={xValues}
+              dur={`${durationSec}s`}
+              repeatCount="indefinite"
+              calcMode="discrete"
+            />
+          )}
+        </image>
+      </svg>
+    </div>
+  );
+}
+
+/** Frame duration used when a decoded WebP frame does not report one. */
+const fallbackFrameDurationMs = 100;
+
+/**
+ * Loops one Motion clip on a canvas. Speed changes apply from the next frame
+ * without restarting the clip; the decoder and timer are released on unmount
+ * or when the clip changes.
+ */
+function MotionClipCanvas({
+  preview,
+  label,
+  speed,
+  loadClip,
+  onFailed,
+}: {
+  readonly preview: MotionPreview;
+  readonly label: string;
+  readonly speed: number;
+  readonly loadClip: LoadMotionClip;
+  readonly onFailed: (message: string) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rateRef = useRef(1);
+  rateRef.current = Math.max(0.1, preview.playbackRate * speed);
+  const onFailedRef = useRef(onFailed);
+  onFailedRef.current = onFailed;
+
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let decoder: ImageDecoder | null = null;
+
+    const wait = (ms: number) => new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, Math.max(0, ms));
+    });
+
+    const run = async () => {
+      const bytes = await readMotionClipBytes(loadClip, preview.petId, preview.clipId);
+      if (cancelled) return;
+      decoder = new ImageDecoder({ data: bytes, type: "image/webp", preferAnimation: true });
+      await decoder.tracks.ready;
+      const frameCount = Math.max(1, decoder.tracks.selectedTrack?.frameCount ?? 1);
+      let index = 0;
+      let due = performance.now();
+      while (!cancelled && decoder) {
+        const { image } = await decoder.decode({ frameIndex: index, completeFramesOnly: true });
+        if (cancelled) {
+          image.close();
+          return;
+        }
+        await wait(due - performance.now());
+        if (cancelled) {
+          image.close();
+          return;
+        }
+        drawFrame(canvasRef.current, image);
+        const frameMs = image.duration ? image.duration / 1000 : fallbackFrameDurationMs;
+        image.close();
+        due = Math.max(due, performance.now()) + frameMs / rateRef.current;
+        if (frameCount === 1) return;
+        index = (index + 1) % frameCount;
+
+      }
+    };
+
+    run().catch((error: unknown) => {
+      if (!cancelled) onFailedRef.current(String(error instanceof Error ? error.message : error));
+    });
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      decoder?.close();
+      decoder = null;
+    };
+  }, [loadClip, preview.petId, preview.clipId]);
+
+  return <canvas ref={canvasRef} role="img" aria-label={label} />;
+}
+
+function drawFrame(canvas: HTMLCanvasElement | null, image: VideoFrame): void {
+  if (!canvas) return;
+  if (canvas.width !== image.displayWidth || canvas.height !== image.displayHeight) {
+    canvas.width = image.displayWidth;
+    canvas.height = image.displayHeight;
+  }
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0);
+}
+
+async function readMotionClipBytes(loadClip: LoadMotionClip, petId: string, clipId: string): Promise<Uint8Array> {
+  const bytes = await loadClip(petId, clipId);
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
+    throw new Error("Motion clip bytes are unavailable.");
+  }
+  return bytes;
+}

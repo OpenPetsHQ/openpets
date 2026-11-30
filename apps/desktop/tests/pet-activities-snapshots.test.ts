@@ -239,7 +239,6 @@ try {
   const beforeReinstalled = state.validations;
   await assertAvailable();
   assert.ok(state.validations > beforeReinstalled, "cache retention is bounded to current installed pets");
-  assert.deepEqual((await getSnapshot("builtin")).activities, []);
 
   for (const invalidate of [
     () => runtime.resetPetActivitiesForPet("cat", true),

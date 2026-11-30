@@ -11,6 +11,27 @@ recent pass.
 
 ---
 
+## V5 foundation — 2026-11-13
+
+- 🟢 **Import validation no longer depends on optional resource availability.**
+  Saved paths survive missing executables, and pet diagnostics run after install
+  journal recovery. The regression exercises an actual interrupted transaction.
+- 🟢 **Starter defaults are crash-recoverable.** Plugin state owns completion;
+  partially initialized fresh profiles retry without changing saved choices.
+- 🟢 **Primary changes share a transaction queue.** Both management entry points
+  serialize assistant preparation, canonical commit and recovery.
+- 🔴 **V5 is not release-complete.** Semantic SDK/presenter cutover, full fetch,
+  the Motion starter and movement/fullscreen policy remain subsequent work.
+- 🟠 **Carrier cleanup remains.** Canonical companion state now has one owner,
+  but the first-pass reconciler still uses historical primary/secondary carrier
+  adapters. Consolidate their genuine shared responsibilities without losing
+  platform-specific window behavior.
+- 🔴 **Native release evidence is incomplete.** The available Windows VM is
+  password-gated and the documented Linux VM driver is missing from this checkout.
+  macOS unit/runtime evidence is not a substitute.
+
+---
+
 ## Documentation pass — 2026-08-08
 
 Context: moved the public docs source of truth into the root `docs/` tree and

@@ -176,33 +176,28 @@ function makePetHandle(petId) {
   return {
     ...makePetMovementHandle(petId),
     speak: (spec) => call("pet.speak", [petId, spec]).then(makeBubbleHandle),
-    react: (reaction, options) => call("pet.react", [petId, reaction, options]),
-    setAnimation: (state) => call("pet.setAnimation", [petId, state]),
+    capabilities: () => call("pet.capabilities", [petId]),
+    perform: (action, options) => call("pet.perform", [petId, action, options]),
+    holdState: (state) => call("pet.holdState", [petId, state]).then((handle) => ({
+      companionId: handle.companionId,
+      token: handle.token,
+      update: (next) => call("pet.stateUpdate", [handle.token, next]),
+      release: () => call("pet.stateRelease", [handle.token]),
+    })),
     setScale: (scale) => call("pet.setScale", [petId, scale]),
-    setStatusReaction: (reaction) => call("pet.setStatusReaction", [petId, reaction]),
     show: () => call("pet.show", [petId]),
     hide: () => call("pet.hide", [petId]),
-    close: () => call("pet.close", [petId]),
   };
 }
 
-const defaultPet = makePetHandle("default");
+const defaultPet = makePetHandle(null);
 
 const sdk = {
   pet: defaultPet,
   pets: {
     default: defaultPet,
     list: () => call("pets.list", []),
-    get: (petId) => {
-      if (String(petId).startsWith("pinned:")) throw new Error("Use pets.getPinned() for user-pinned pets.");
-      return makePetHandle(petId);
-    },
-    getPinned: (petId) => {
-      const id = String(petId);
-      if (!id.startsWith("pinned:")) throw new Error("A user-pinned pet id is required.");
-      return makePetMovementHandle(id);
-    },
-    spawn: (spec) => call("pets.spawn", [spec]).then((result) => makePetHandle(result && result.petHandleId)),
+    get: (petId) => makePetHandle(petId),
     onChange: (fn) => subscription("pets.onChange", "pets.offChange", [], fn),
   },
   ui: {

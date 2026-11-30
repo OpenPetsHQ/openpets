@@ -55,8 +55,10 @@ export class PluginAiGateway {
     };
   }
 
-  async synthesizeSpeech(text: string, opts: { voice?: string; rate?: number }): Promise<SynthesizedSpeech | null> {
-    return this.#provider.synthesize(await this.#provider.snapshot("tts"), text, opts);
+  async synthesizeSpeech(text: string, opts: { voice?: string; rate?: number }, signal?: AbortSignal): Promise<SynthesizedSpeech | null> {
+    const snapshot = await this.#provider.snapshot("tts");
+    if (signal?.aborted) throw new Error("Speech synthesis was cancelled.");
+    return this.#provider.synthesize(snapshot, text, opts, signal);
   }
 
   /** Voice and SDK operations use a fresh facade, while the provider operation snapshots at call start. */

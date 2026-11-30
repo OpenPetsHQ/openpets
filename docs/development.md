@@ -17,9 +17,15 @@ their own doc, [Testing and validation](/testing-and-validation).
 - **`web/` uses Bun + Nuxt** and is a separate toolchain - its commands run from
   `web/` with `bun`, not pnpm. Only its data/catalog side is in scope here (see
   [Catalogs](/catalog)).
-- **Versioning**: packages align around SDK v3 / `manifestVersion 3`. The
+- **Versioning**: public npm packages align on major 5; plugin protocol SDK4
+  retains `manifestVersion: 3` and requires app v5. The
   workspace version is owned by the root `package.json`; do not duplicate a
   frozen version number in docs.
+- **Git LFS**: the bundled Motion Hoodie Cat clips under
+  `apps/desktop/assets/built-in-pet/` are stored with Git LFS. Install it once
+  (`brew install git-lfs`, then `git lfs install`) before cloning or pulling;
+  without it the clips check out as small pointer files and the desktop pet
+  fails validation. Packaging workflows check out with `lfs: true`.
 
 The authoritative structural map is the root `codemap.md` plus per-folder
 `codemap.md` files; read those before editing a subsystem.
@@ -40,9 +46,6 @@ All from the repo root unless noted (full list in root `package.json`):
 | `pnpm dev:desktop:third-parties` | Dev with direct plugin folders under `third-parties` hot-loaded |
 | `pnpm capture <cmd>` | Long-running dev capture session for transparent pet/plugin screenshots (see [Screenshots](/screenshots)) |
 | `pnpm package:desktop` / `:dir` | Build + package the desktop app (full / unpacked dir) |
-| `pnpm vscode:check` | Build extension workspace dependencies, then type-check and test the VS Code extension |
-| `pnpm vscode:build` | Build extension workspace dependencies and bundles |
-| `pnpm vscode:package` | Build dependencies and package a local VSIX without dependency collection |
 | `pnpm release:desktop` | macOS-local build, automatic SignPath Windows signing, and verified GitHub publication |
 | `pnpm release:npm` | Publish npm packages |
 | `pnpm plugins:*` | Plugin test/validate/package/publish/deploy (see below) |
@@ -90,21 +93,19 @@ The former `motion.json`/`OPENPETS_MOTION_PREVIEW_DIR` experiment is removed; se
 
 ### Plugin DX commands
 
-For new publication, use the [marketplace](/marketplace). The `plugins:publish`,
-`plugins:deploy` and `plugins:release` commands below are the repository/R2
-catalog workflow for older app versions, not the marketplace publishing path.
+For publication, use the [marketplace](/marketplace). The commands below prepare
+immutable artifacts offline; they do not publish, deploy or overwrite older-app
+catalog ZIPs. The old combined publish/release/deploy shortcuts are removed.
 
 | Command | Purpose |
 |---------|---------|
-| `openpets plugin new <name> --template <t>` | Scaffold an SDK v3 plugin |
+| `openpets plugin new <name> --template <t>` | Scaffold an SDK4 plugin |
 | `openpets plugin validate <dir>` | Validate a plugin locally |
 | `pnpm plugins:test` | Locale checks + official-plugin harness tests |
-| `pnpm plugins:check` | Dry-run the catalog package plan |
-| `pnpm plugins:package` | Build catalog + ZIP staging (no upload) |
-| `pnpm plugins:validate-release` | Pre-ship release gate |
-| `pnpm plugins:publish` | Upload ZIPs to R2 |
-| `pnpm plugins:validate-live` | Post-deploy live check |
-| `pnpm plugins:deploy` | Deploy the web catalog |
+| `pnpm plugins:check` | Validate source packages using temporary offline artifacts |
+| `pnpm plugins:package` | Prepare immutable v5 ZIPs and an explicit release index |
+| `pnpm plugins:validate-release` | Validate the prepared index and exact ZIPs |
+| `pnpm plugins:validate-release --legacy-catalog --live` | Explicit older-app catalog check |
 
 See [Plugin platform](/plugins) for the authoring workflow and
 [Testing and validation](/testing-and-validation) for what the validators
@@ -153,7 +154,7 @@ catch.
 - To open the Control Center on a route during development, set
    `OPENPETS_DEV_ROUTE` before starting the Control Center-focused dev command,
    for example `OPENPETS_DEV_ROUTE=teams pnpm dev:desktop:control-center`.
-   Use one of the canonical `ControlCenterRoute` values (`dashboard`, `pets`,
+   Use one of the canonical `ControlCenterRoute` values (`pets`, `assistant`,
    `settings`, `plugins`, `integrations`, or `teams`). To open Settings directly
    on its Providers subtab, use `OPENPETS_DEV_ROUTE=providers pnpm dev:desktop:control-center`.
    The variable is ignored by packaged builds.
@@ -216,26 +217,6 @@ provider or capture failure without exposing content.
 
 ## Release flows
 
-### VS Code extension
-
-`pnpm vscode:check`, `pnpm vscode:build`, and `pnpm vscode:package` run from
-the repository root. The package command uses the extension's `package:local`
-script (`vsce package --no-dependencies`) and produces a VSIX under
-`apps/vscode-extension/`. The build bundles extension code and includes its
-decoder assets; it does not rely on a workspace `node_modules` tree inside the
-VSIX. `.github/workflows/vscode-extension.yml` runs those commands after a
-frozen-lockfile install on path-filtered pull requests or manual dispatch and
-uploads the local VSIX as an artifact; it does not publish it.
-
-The current `openpets-local-development` publisher is a placeholder for local
-packages, not a Marketplace identity. Before a public release, the owner must
-create or choose a Marketplace publisher, explicitly confirm its publisher ID
-and name, configure that identity in the extension manifest, and establish
-the Marketplace release credentials and approval process. No public publish
-automation is configured, and a local VSIX or passing workflow does not establish
-Marketplace readiness. See [Testing and validation](/testing-and-validation)
-for the release gates.
-
 ### npm packages
 
 `pnpm release:npm` (`scripts/release-npm.mjs`) determines the current public
@@ -297,12 +278,17 @@ before uploading it.
 
 ### Web catalog
 
-Pet and plugin catalog deploys run from `web/` with Bun (`bun run deploy`,
-`pnpm plugins:deploy`). Catalog generation/verification is in [Catalogs](/catalog)
+Pet catalog deploys run from `web/` with Bun (`bun run deploy`) after explicit
+authorization. Current plugin publication is marketplace-owned, not a web deploy.
+Catalog generation/verification is in [Catalogs](/catalog)
 and the release gates are in [Testing and validation](/testing-and-validation)
 and [Release guide](/release).
 
 ## Cross-platform & Linux testing
+
+For the existing Windows ARM64 Fusion guest, see [Windows test VM](/windows-vm).
+It is not managed by the Ubuntu Vagrant environments. That guide records the
+verified CLI access status, credential distinction and isolated build state.
 
 Linux desktop bugs are usually specific to one compositor or window manager, so
 the repo defines one reproducible VMware Fusion VM per desktop environment under

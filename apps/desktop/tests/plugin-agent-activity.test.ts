@@ -8,16 +8,16 @@ assert.deepEqual(
   { kind: "react", reaction: "wave", active: true, petId: "fox-pet", surface: "agent" },
 );
 
-// (2) kind "idle" → active=false; missing petId → "default"
+// (2) kind "idle" → active=false; unresolved petId is omitted
 assert.deepEqual(
   buildAgentActivityPayload({ kind: "idle" }),
-  { kind: "idle", reaction: undefined, active: false, petId: "default", surface: "default" },
+  { kind: "idle", reaction: undefined, active: false, surface: "default" },
 );
 
-// (3) kind "say" with reaction, no petId → active=true, petId="default"
+// (3) kind "say" with reaction, no resolved petId
 assert.deepEqual(
   buildAgentActivityPayload({ kind: "say", reaction: "speak" }),
-  { kind: "say", reaction: "speak", active: true, petId: "default", surface: "default" },
+  { kind: "say", reaction: "speak", active: true, surface: "default" },
 );
 
 // (4) explicit default surface can accompany an actual pet asset id

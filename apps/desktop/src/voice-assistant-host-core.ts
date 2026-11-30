@@ -300,10 +300,3 @@ export class PetAssistantVoiceAdapter implements VoiceAssistantTurnAdapter {
   }
 
 }
-
-export function reactionForVoiceActivity(activity: "listening" | "thinking" | "acting" | "speaking"): "waiting" | "thinking" | "working" | "running" {
-  if (activity === "listening") return "waiting";
-  if (activity === "acting") return "working";
-  if (activity === "speaking") return "running";
-  return "thinking";
-}

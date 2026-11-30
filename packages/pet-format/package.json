@@ -36,6 +36,10 @@
       "types": "./dist/motion.d.ts",
       "default": "./dist/motion.js"
     },
+    "./companion": {
+      "types": "./dist/companion.d.ts",
+      "default": "./dist/companion.js"
+    },
     "./package-types": {
       "types": "./dist/package-types.d.ts",
       "default": "./dist/package-types.js"
@@ -47,10 +51,6 @@
     "./wardrobe": {
       "types": "./dist/wardrobe.d.ts",
       "default": "./dist/wardrobe.js"
-    },
-    "./builtin-hoodie-cat": {
-      "types": "./dist/builtin-hoodie-cat.d.ts",
-      "default": "./dist/builtin-hoodie-cat.js"
     },
     "./activities": {
       "types": "./dist/activities.d.ts",
@@ -92,6 +92,7 @@
     "test": "pnpm build && node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@open-pets/plugin-sdk": "workspace:*",
     "install-pet": "workspace:*",
     "yauzl": "3.3.0"
   },

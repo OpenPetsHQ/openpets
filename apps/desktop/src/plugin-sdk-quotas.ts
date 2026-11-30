@@ -37,7 +37,6 @@ export const pluginSdkQuotas = {
   activeBubbles: 8,
   activePanels: 3,
   deliveriesPerMinute: 9,
-  spawnedPets: 4,
   secretBytes: 8 * 1024,
   dynamicTextChars: 2000,
   markdownChars: 1000,

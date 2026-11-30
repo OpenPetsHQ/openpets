@@ -1,0 +1,619 @@
+/*
+ * Plugins page (plugins/PluginsPage.tsx), its plugin dialog, the plugin
+ * config fields and the marketplace browser. Colors come from the shell tokens.
+ */
+
+/* Plugin icon tile */
+
+.cc-plugin-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-plugin-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.cc-plugin-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cc-plugin-icon.large {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+
+.cc-plugin-icon.large svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* Installed list rows */
+
+.cc-plugin-row {
+  gap: 10px;
+  padding: 0 16px 0 0;
+}
+
+.cc-plugin-row-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 10px 6px 10px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-plugin-row:hover {
+  background: color-mix(in srgb, var(--cc-accent) 4%, transparent);
+}
+
+.cc-plugin-row:hover .cc-plugin-row-title strong {
+  color: var(--cc-accent-ink);
+}
+
+.cc-plugin-row-open:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+  border-radius: var(--cc-radius-sm);
+}
+
+.cc-plugin-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cc-plugin-row-title .cc-badge {
+  height: 19px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+.cc-plugin-row .cc-row-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-plugin-note {
+  font-weight: 600;
+}
+
+.cc-plugin-note.danger {
+  color: var(--cc-danger);
+}
+
+.cc-plugin-note.warning {
+  color: #b45309;
+}
+
+body.theme-dark .cc-plugin-note.warning {
+  color: #fbbf24;
+}
+
+.cc-plugin-row-chevron {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--cc-muted);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.cc-plugin-row:hover .cc-plugin-row-chevron,
+.cc-plugin-row-open:focus-visible .cc-plugin-note {
+  font-weight: 600;
+}
+
+.cc-plugin-note.danger {
+  color: var(--cc-danger);
+}
+
+.cc-plugin-note.warning {
+  color: #b45309;
+}
+
+body.theme-dark .cc-plugin-note.warning {
+  color: #fbbf24;
+}
+
+.cc-plugin-row-chevron {
+  opacity: 1;
+}
+
+.cc-plugin-row.is-off .cc-plugin-icon {
+  background: var(--cc-surface-2);
+  color: var(--cc-muted);
+}
+
+.cc-plugin-developer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.cc-plugin-developer .cc-link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Notices used inside the plugin views */
+
+.cc-plugin-config-error {
+  display: block;
+  font-weight: 400;
+}
+
+/* Plugin dialog (installed plugin and marketplace detail) */
+
+.cc-shell .cc-plugin-dialog {
+  width: min(680px, calc(100vw - 3rem));
+  max-height: calc(100vh - 4rem);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.cc-plugin-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 20px 16px 22px;
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-plugin-dialog-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cc-shell .cc-plugin-dialog .cc-plugin-dialog-title h2 {
+  margin: 0;
+  color: var(--cc-ink);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.cc-plugin-dialog-title p {
+  margin: 0 0 4px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+}
+
+.cc-plugin-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 22px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cc-plugin-dialog-body > * {
+  flex: none;
+}
+
+.cc-plugin-dialog .cc-textarea {
+  font-weight: 400;
+}
+
+.cc-plugin-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+}
+
+.cc-plugin-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-plugin-section h3 {
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.cc-plugin-path {
+  overflow-wrap: anywhere;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-chip-static svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cc-chip-static.sensitive {
+  border-color: transparent;
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.cc-plugin-command-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+}
+
+/* Config fields */
+
+.cc-plugin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cc-field-inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cc-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cc-field-label strong,
+.cc-field-label label {
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-field-label small {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-field .cc-input:not(.cc-input-compact) {
+  width: 100%;
+}
+
+.cc-input-compact {
+  width: 150px;
+  flex: none;
+}
+
+.cc-sound-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-sound-name {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: 8px;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-list-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+}
+
+.cc-list-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-list-item-head strong {
+  overflow: hidden;
+  color: var(--cc-ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-list-item-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-list-item-group-title {
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Marketplace browser */
+
+.cc-market {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cc-market-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+
+.cc-market-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cc-glass-edge);
+  border-radius: var(--cc-radius);
+  background: var(--cc-glass);
+  box-shadow: var(--cc-glass-shadow);
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+
+.cc-market-card:hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-market-card:hover .cc-market-name strong {
+  color: var(--cc-accent-ink);
+}
+
+.cc-market-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-market-open:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+  border-radius: var(--cc-radius);
+}
+
+.cc-market-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.cc-market-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cc-market-name strong {
+  overflow: hidden;
+  color: var(--cc-ink);
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-market-name small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-market-official {
+  width: 13px;
+  height: 13px;
+  color: var(--cc-accent);
+}
+
+.cc-market-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cc-market-card .cc-card-foot {
+  min-height: 46px;
+  padding: 8px 10px 8px 14px;
+}
+
+.cc-market-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-market-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cc-market-stats svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cc-market-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cc-market-state.installed {
+  color: var(--cc-ok);
+}
+
+.cc-market-state svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cc-market-skeleton {
+  min-height: 140px;
+  background: var(--cc-surface-2);
+  animation: cc-pulse 1.2s ease-in-out infinite;
+}
+
+.cc-market-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+}
+
+.cc-market-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-market-facts small {
+  color: var(--cc-muted);
+  font-size: 11.5px;
+}
+
+.cc-market-facts strong {
+  overflow: hidden;
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-market-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.cc-market-shots button,
+.cc-market-shot-large {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+  cursor: zoom-in;
+}
+
+.cc-market-shots img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.cc-market-shot-large {
+  cursor: zoom-out;
+}
+
+.cc-market-shot-large img {
+  display: block;
+  width: 100%;
+}
+
+.cc-market-text {
+  padding: 12px 14px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.cc-market .cc-select-trigger {
+  min-width: 150px;
+}
+
+@media (max-width: 860px) {
+  .cc-market-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

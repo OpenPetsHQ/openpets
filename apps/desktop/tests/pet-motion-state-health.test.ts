@@ -52,6 +52,7 @@ test("Motion install and restart retain healthy state, while damaged assets are 
     const { installPetFromFolderWithResult } = await import("../src/pet-installation.js");
     release = state.releaseStartupInstallLock;
     state.initializeAppState();
+    state.refreshInstalledPetAvailability();
     const folder = join(root, "source");
     await mkdir(join(folder, "clips"), { recursive: true });
     const pixels = Buffer.alloc(8 * 16 * 4, 255);
@@ -73,19 +74,20 @@ test("Motion install and restart retain healthy state, while damaged assets are 
     assert.notEqual(pet()?.broken, true);
     release();
     state.initializeAppState();
+    state.refreshInstalledPetAvailability();
     assert.notEqual(pet()?.broken, true);
 
     const installedClip = join(userData, "pets", "motion", "clips", "idle.webp");
     await unlink(installedClip);
-    state.updatePreferences({});
+    state.refreshInstalledPetAvailability();
     assert.equal(pet()?.broken, true);
     assert.match(pet()?.brokenReason ?? "", /Motion clip idle is missing/);
     await writeFile(installedClip, Buffer.alloc(0));
-    state.updatePreferences({});
+    state.refreshInstalledPetAvailability();
     assert.match(pet()?.brokenReason ?? "", /Motion clip idle is invalid/);
     await writeFile(installedClip, bytes);
     await writeFile(join(userData, "pets", "motion", "pet.json"), JSON.stringify({ ...manifest, version: 99 }));
-    state.updatePreferences({});
+    state.refreshInstalledPetAvailability();
     assert.equal(pet()?.broken, true);
     assert.match(pet()?.brokenReason ?? "", /Motion/);
     await installPetFromFolderWithResult(folder);
@@ -99,7 +101,7 @@ test("Motion install and restart retain healthy state, while damaged assets are 
     state.upsertPetState({ id: "classic", displayName: "Classic" });
     assert.notEqual(state.getAppStateSnapshot().pets.installed.find((entry) => entry.id === "classic")?.broken, true);
     await unlink(join(classicDir, "spritesheet.webp"));
-    state.updatePreferences({});
+    state.refreshInstalledPetAvailability();
     assert.equal(state.getAppStateSnapshot().pets.installed.find((entry) => entry.id === "classic")?.broken, true);
   } finally {
     release();

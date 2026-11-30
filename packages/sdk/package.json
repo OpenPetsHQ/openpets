@@ -1,6 +1,6 @@
 {
   "name": "@open-pets/plugin-sdk",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "description": "Type definitions and testing harness for building OpenPets desktop pet plugins (SDK v3). The OpenPets runtime injects the SDK implementation at load time; the ./testing entry point runs plugins without the app.",
   "license": "MIT",
   "repository": {
@@ -29,13 +29,17 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./companion": {
+      "types": "./dist/companion.d.ts",
+      "default": "./dist/companion.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
     }
   },
   "scripts": {
-    "test": "node dist/check-plugin-sdk.js",
+    "test": "node dist/check-plugin-sdk.js && node --test tests/*.test.mjs",
     "check": "pnpm typecheck && pnpm build && pnpm test",
     "typecheck": "tsc --noEmit",
     "build": "tsc"

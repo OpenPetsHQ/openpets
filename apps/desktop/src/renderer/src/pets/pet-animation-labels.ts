@@ -1,0 +1,32 @@
+import type { PetAnimationEntry, PetAnimationGroup, PetAnimationSubject } from "../../../pet-animation-catalog-types.js";
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+/** Display order of the groups on the pet page. */
+export const petAnimationGroupOrder: readonly PetAnimationGroup[] = ["idle", "movement", "click", "games", "reactions", "busy", "tricks"];
+
+function subjectKey(subject: PetAnimationSubject): string | null {
+  if (subject.kind === "state") return `state.${subject.state}`;
+  if (subject.kind === "action") return `action.${subject.action}`;
+  if (subject.kind === "movement") return `movement.${subject.direction}`;
+  if (subject.kind === "fetch") return "fetch";
+  return null;
+}
+
+/** Short name, e.g. "Greet" or a pet's own trick name. */
+export function petAnimationName(subject: PetAnimationSubject, t: Translate): string {
+  if (subject.kind === "trick") return subject.displayName;
+  return t(`pets.anim.name.${subjectKey(subject)}`);
+}
+
+/** Tile label, numbering variants: "Idle", "Idle 2", "Idle 3". */
+export function petAnimationLabel(entry: PetAnimationEntry, t: Translate): string {
+  const name = petAnimationName(entry.subject, t);
+  return entry.variant > 1 ? `${name} ${entry.variant}` : name;
+}
+
+/** When the pet shows this animation, in plain words. */
+export function petAnimationWhen(subject: PetAnimationSubject, t: Translate): string {
+  if (subject.kind === "trick") return t("pets.anim.when.trick");
+  return t(`pets.anim.when.${subjectKey(subject)}`);
+}

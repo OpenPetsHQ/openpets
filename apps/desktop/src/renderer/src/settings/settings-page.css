@@ -1,0 +1,100 @@
+/* Settings page (settings/SettingsPage.tsx) */
+
+.cc-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-range input[type="range"] {
+  width: 180px;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.cc-range input[type="range"]:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cc-range input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--cc-accent) 0,
+    var(--cc-accent) var(--cc-range-fill, 50%),
+    var(--cc-line-strong) var(--cc-range-fill, 50%)
+  );
+}
+
+.cc-range input[type="range"]::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(18, 26, 46, 0.3), 0 0 0 1px var(--cc-line-strong);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.cc-range input[type="range"]:focus-visible {
+  outline: none;
+}
+
+.cc-range input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--cc-accent-soft), 0 0 0 1px var(--cc-accent);
+}
+
+.cc-range-value {
+  min-width: 36px;
+  color: var(--cc-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-pool-row,
+.cc-pool-empty,
+.cc-pool-add {
+  min-height: 48px;
+}
+
+.cc-pool-row {
+  gap: 8px;
+}
+
+.cc-pool-slot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-pool-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-pool-add {
+  gap: 8px;
+}

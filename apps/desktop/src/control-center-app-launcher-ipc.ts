@@ -4,19 +4,21 @@ export interface ControlCenterAppLauncherIpcEvent {
   readonly sender: { readonly id: number };
 }
 
-export type ControlCenterAppLauncherIpcHandler = (
-  event: ControlCenterAppLauncherIpcEvent,
+export type ControlCenterAppLauncherIpcHandler<Event extends ControlCenterAppLauncherIpcEvent = ControlCenterAppLauncherIpcEvent> = (
+  event: Event,
   ...args: unknown[]
 ) => unknown | Promise<unknown>;
 
-export interface ControlCenterAppLauncherIpcOptions {
-  readonly registerHandle: (channel: string, handler: ControlCenterAppLauncherIpcHandler) => void;
-  readonly authorizeSender: (event: ControlCenterAppLauncherIpcEvent) => void;
+export interface ControlCenterAppLauncherIpcOptions<Event extends ControlCenterAppLauncherIpcEvent> {
+  readonly registerHandle: (channel: string, handler: ControlCenterAppLauncherIpcHandler<Event>) => void;
+  readonly authorizeSender: (event: Event) => void;
   readonly service: AppLauncherService;
-  readonly pickTarget: (event: ControlCenterAppLauncherIpcEvent) => Promise<string | undefined>;
+  readonly pickTarget: (event: Event) => Promise<string | undefined>;
 }
 
-export function installControlCenterAppLauncherIpcHandlers(options: ControlCenterAppLauncherIpcOptions): void {
+export function installControlCenterAppLauncherIpcHandlers<Event extends ControlCenterAppLauncherIpcEvent>(
+  options: ControlCenterAppLauncherIpcOptions<Event>,
+): void {
   options.registerHandle("openpets:app-launchers-get", (event) => {
     options.authorizeSender(event);
     return options.service.list();

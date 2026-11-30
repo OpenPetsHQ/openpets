@@ -16,6 +16,112 @@ function descriptor(id = "one") {
 function appearance(assets = descriptor(), outfitId = "default", presentationId = assets.snapshotId, reason = "initial") { return { assets, outfitId, presentationId, reason }; }
 function state(revision: number, extra: Record<string, unknown> = {}) { return { input: { epoch: "epoch", revision, context: "idle", paused: false, suspended: false, ...extra }, motion: appearance() }; }
 
+test("loop cycles reuse one decoder at authored frame times until the appearance changes", async () => {
+  let clock = 0;
+  let sequence = 0;
+  let created = 0;
+  let closed = 0;
+  let framesClosed = 0;
+  let framesDecoded = 0;
+  const draws: Array<[number, number]> = [];
+  const results: Array<{ outcome: string; presentationId: string }> = [];
+  const timers = new Map<number, { at: number; run(): void }>();
+  const assets = descriptor();
+  assets.metadata.clips.idle.frames = 2;
+  assets.verifiedClips.idle.frameDurationsMs = [40, 60];
+  const first = appearance(assets);
+  const base = { style: {}, appendChild(element: { parentNode: unknown }) { element.parentNode = this; } };
+  const player = createPetMotionPlayer({
+    document: { documentElement: { dataset: {} }, querySelector: () => base, createElement: () => ({ style: {}, parentNode: null, width: 0, height: 0, remove() {}, getContext: () => ({ clearRect() {}, drawImage(frame: { index: number }) { draws.push([clock, frame.index]); } }) }) },
+    loadBytes: async () => new Uint8Array([1]),
+    createDecoder: () => {
+      created++;
+      return {
+        tracks: { ready: Promise.resolve(), selectedTrack: { frameCount: 2 } },
+        decode: async ({ frameIndex }: { frameIndex: number }) => {
+          framesDecoded++;
+          return { image: { index: frameIndex, displayWidth: 10, displayHeight: 10, close() { framesClosed++; } } };
+        },
+        close() { closed++; },
+      };
+    },
+    now: () => clock,
+    setTimeout: (run: () => void, delay: number) => { timers.set(++sequence, { at: clock + delay, run }); return sequence; },
+    clearTimeout: (id: number) => timers.delete(id),
+    onError: () => assert.fail("unexpected failure"),
+  });
+  const coordinator = createPetBodyCoordinator({ player, now: () => clock, random: () => 0, onResult: (result: typeof results[number]) => results.push(result) });
+  coordinator.update({ ...state(1), motion: first });
+  async function tick() {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0]!;
+    assert.ok(next);
+    timers.delete(next[0]);
+    clock = next[1].at;
+    next[1].run();
+  }
+  for (let i = 0; i < 6; i++) await tick();
+  assert.deepEqual(draws, [[0, 0], [40, 1], [100, 0], [140, 1]]);
+  assert.equal(created, 1);
+  assert.equal(closed, 0);
+  assert.equal(framesClosed, 4);
+  assert.equal(results.filter((result) => result.outcome === "started").length, 1);
+
+  const replacementAssets = descriptor("replacement");
+  replacementAssets.metadata.clips.idle.frames = 2;
+  replacementAssets.verifiedClips.idle.frameDurationsMs = [40, 60];
+  const replacement = appearance(replacementAssets);
+  coordinator.update({ ...state(2), motion: replacement });
+  assert.equal(closed, 1);
+  await tick();
+  assert.equal(created, 2);
+  assert.ok(results.some((result) => result.presentationId === "replacement" && result.outcome === "started"));
+  coordinator.dispose();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(closed, 2);
+  assert.equal(framesClosed, framesDecoded);
+  assert.equal(timers.size, 0);
+});
+
+test("the user's Motion speed scales authored frame timing on top of the clip rate", async () => {
+  let clock = 0;
+  let sequence = 0;
+  const draws: Array<[number, number]> = [];
+  const timers = new Map<number, { at: number; run(): void }>();
+  const assets = descriptor();
+  assets.metadata.clips.work.frames = 3;
+  assets.verifiedClips.work.frameDurationsMs = [40, 60, 100];
+  const base = { style: {}, appendChild(element: { parentNode: unknown }) { element.parentNode = this; } };
+  const player = createPetMotionPlayer({
+    document: { documentElement: { dataset: {} }, querySelector: () => base, createElement: () => ({ style: {}, parentNode: null, width: 0, height: 0, remove() {}, getContext: () => ({ clearRect() {}, drawImage(frame: { index: number }) { draws.push([clock, frame.index]); } }) }) },
+    loadBytes: async () => new Uint8Array([1]),
+    createDecoder: () => ({
+      tracks: { ready: Promise.resolve(), selectedTrack: { frameCount: 3 } },
+      decode: async ({ frameIndex }: { frameIndex: number }) => ({ image: { index: frameIndex, displayWidth: 10, displayHeight: 10, close() {} } }),
+      close() {},
+    }),
+    now: () => clock,
+    setTimeout: (run: () => void, delay: number) => { timers.set(++sequence, { at: clock + delay, run }); return sequence; },
+    clearTimeout: (id: number) => timers.delete(id),
+    onError: () => assert.fail("unexpected failure"),
+  });
+  // The "work" clip is authored at playbackRate 2; a 2x user speed makes it 4x.
+  player.setSpeed(2);
+  assert.equal(player.clipDurationMs(appearance(assets), "work"), 100 / 4);
+  let ended = false;
+  void player.play(appearance(assets), "work", { onStarted() {}, onEnd() { ended = true; }, onFailed() { assert.fail("unexpected failure"); } });
+  while (!ended) {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0]!;
+    assert.ok(next);
+    timers.delete(next[0]);
+    clock = next[1].at;
+    next[1].run();
+  }
+  assert.deepEqual(draws, [[0, 0], [10, 1], [25, 2]]);
+  assert.equal(clock, 50);
+  player.dispose();
+});
 test("large valid clips reach the decoder without exceeding the encoded cache budget", async () => {
   const large = new Uint8Array(33 * 1024 * 1024);
   const overBudget = new Uint8Array(49 * 1024 * 1024);
@@ -58,6 +164,53 @@ test("event phases return to current context without HUD resetting playback", ()
   assert.ok(results.some((result) => result.intentId === "e" && result.outcome === "completed"));
   coordinator.dispose();
 });
+
+test("coding activity plays the Motion v2 processing loop and success animation", () => {
+  const calls: string[] = [];
+  let end: (() => void) | undefined;
+  const player = {
+    play(_appearance: unknown, clip: string, callbacks: { onStarted(): void; onEnd(): void }) {
+      calls.push(clip);
+      end = callbacks.onEnd;
+      callbacks.onStarted();
+    },
+    stop() {}, clear() {}, setPaused() {}, remaining: () => 100, mount() {}, hitTest: () => null, dispose() {},
+  };
+  const assets = descriptor();
+  const motion = {
+    ...appearance(assets),
+    assets: {
+      ...assets,
+      metadata: {
+        ...assets.metadata,
+        version: 2,
+        bindings: {
+          idle: assets.metadata.bindings.idle,
+          movement: assets.metadata.bindings.movement,
+          states: { processing: [{ animation: "work" }] },
+          actions: { acknowledge: [{ animation: "wave" }] },
+        },
+      },
+    },
+  };
+  const coordinator = createPetBodyCoordinator({ player, now: () => 0, random: () => 0, onResult() {} });
+  try {
+    coordinator.update({ ...state(1), motion });
+    coordinator.update({ ...state(2, { context: "editing" }), motion });
+    end?.();
+    assert.equal(calls.at(-1), "work");
+
+    coordinator.update({ ...state(3, { event: { id: "finished", reaction: "success" } }), motion });
+    end?.();
+    assert.equal(calls.at(-1), "wave");
+    end?.();
+    end?.();
+    assert.equal(calls.at(-1), "idle");
+  } finally {
+    coordinator.dispose();
+  }
+});
+
 test("drag preempts a live plugin and blocked events do not replay", () => {
   const calls: string[] = [];
   const player = { play(_d: unknown, clip: string, callbacks: { onStarted(): void }) { calls.push(clip); callbacks.onStarted(); }, stop() {}, clear() {}, setPaused() {}, remaining: () => 200, mount() {}, hitTest: () => true, dispose() {} };

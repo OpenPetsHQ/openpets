@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { validatePluginCatalog } from "../src/plugin-catalog-validation.js";
 import { stageCatalogPluginPackage, readPluginManifestFromZip, safeDeletePluginInstallDir, validatePluginZipUrl } from "../src/plugin-package.js";
 import type { OpenPetsPluginManifest } from "../src/plugin-manifest.js";
+import { makePluginTestZip as makeZipFiles } from "./plugin-test-zip.js";
 
 const manifest: OpenPetsPluginManifest = { manifestVersion: 1, id: "zip-plug", name: "Zip Plug", version: "1.0.0", runtime: "declarative", permissions: ["timer", "pet:speak"], triggers: [{ on: "timer", everyMinutes: 5, actions: [{ type: "pet.speak", message: "hi" }] }] };
 const text = JSON.stringify(manifest);
@@ -97,16 +98,3 @@ console.error("Plugin package validation passed.");
 function makeZip(name: string, data: Buffer): Buffer {
   return makeZipFiles([{ name, data }]);
 }
-
-function makeZipFiles(files: Array<{ name: string; data: Buffer }>): Buffer {
-  const locals: Buffer[] = []; const centrals: Buffer[] = []; let offset = 0;
-  for (const file of files) {
-    const nameBuffer = Buffer.from(file.name); const crc = crc32(file.data); const now = 0;
-    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0, 6); local.writeUInt16LE(0, 8); local.writeUInt32LE(now, 10); local.writeUInt32LE(crc, 14); local.writeUInt32LE(file.data.length, 18); local.writeUInt32LE(file.data.length, 22); local.writeUInt16LE(nameBuffer.length, 26);
-    const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0, 8); central.writeUInt16LE(0, 10); central.writeUInt32LE(now, 12); central.writeUInt32LE(crc, 16); central.writeUInt32LE(file.data.length, 20); central.writeUInt32LE(file.data.length, 24); central.writeUInt16LE(nameBuffer.length, 28); central.writeUInt32LE((0o100644 << 16) >>> 0, 38); central.writeUInt32LE(offset, 42);
-    const localPart = Buffer.concat([local, nameBuffer, file.data]); locals.push(localPart); centrals.push(Buffer.concat([central, nameBuffer])); offset += localPart.length;
-  }
-  const localPart = Buffer.concat(locals); const centralPart = Buffer.concat(centrals); const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(centralPart.length, 12); end.writeUInt32LE(localPart.length, 16); return Buffer.concat([localPart, centralPart, end]);
-}
-
-function crc32(buffer: Buffer): number { let crc = -1; for (const byte of buffer) { crc ^= byte; for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1)); } return (crc ^ -1) >>> 0; }

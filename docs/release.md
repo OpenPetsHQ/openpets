@@ -59,10 +59,12 @@ Manual desktop QA:
    descriptions. See [Official plugins](/official-plugins) for the current
    bundled/default-enabled set.
 4. Confirm community plugins appear separately/labeled as community when present.
-5. Confirm stale sample/legacy plugins do not appear unless intentionally
-   migrated and listed in the current catalog.
+5. Confirm incompatible installed packages retain their settings and data, show
+   a useful compatibility reason, and do not execute.
 6. Confirm plugin names, descriptions, config labels, command labels, and pet messages resolve through translations rather than raw `$t:` keys.
-7. Exercise the SDK v3 surfaces used by official/community plugins: schedule, storage/state, commands, status, audio, notifications, pet reactions/interactions, movement, and any panel UI.
+7. Exercise SDK4 surfaces: schedule, storage, commands, status, audio,
+   notifications, declared actions, owned states, movement and panel UI. Check
+   assigned secondary presentation, primary fallback and token cleanup.
 8. Configure Reminders, Water Reminder, Focus Buddy, Launch Buddy, Day Routine, Walkabout, and other config-heavy plugins with form controls, not JSON.
 9. Run plugin commands from the Plugins UI and pet right-click menu when available.
 10. Restart desktop and confirm enabled plugins reload without broken state or duplicate timers/listeners.
@@ -70,58 +72,29 @@ Manual desktop QA:
 
 For explicit local plugin development, run `pnpm dev:desktop:plugins` separately and confirm official plugins are loaded as local dev plugins and start disabled; this mode intentionally skips bundled seeding.
 
-## Plugin catalog release checklist
+## Plugin release checklist
 
-Plugin catalog release includes:
+Current plugin releases use reviewed immutable marketplace artifacts, not
+regenerated fixed-path catalog ZIPs. Preserve older-app catalog data and bytes.
 
-- `plugins/official/**` and reviewed community plugin source.
-- `web/public/plugins/catalog.v2.json`, regenerated from the current manifest v3 official and community plugin sources. Catalog entries include `publisherType: "official" | "community"`; desktop treats missing `publisherType` as official for older catalogs. The desktop runtime currently reads the v2 catalog endpoint even when the contained plugins use manifest v3 / SDK v3.
-- `web/public/plugins/catalog.v1.json` retained as an empty compatibility catalog for old desktop versions.
-- Removal or hiding of legacy sample plugin manifests from current public discovery.
-- Updated public docs when lineup, permissions, commands, provenance, or
-  publishing behavior changes.
+1. Run `pnpm plugins:locales` and `pnpm plugins:test` for the official and
+   community sources.
+2. Run `pnpm plugins:package`, then `pnpm plugins:validate-release`. The ignored
+   output is `local/.artifacts/plugins-v5`: ID/version ZIPs and an explicit index.
+   Changed bytes at an existing ID/version are rejected, never overwritten.
+3. Run the portable validator build/check when its canonical source changes.
+   Commit nested repository changes intentionally before updating parent gitlinks.
+4. Inspect the prepared package, translated metadata, declared assets and runtime
+   behavior. Passing local checks does not establish native platform readiness.
+5. Only after explicit authorization, submit the exact ZIP and listing snapshot
+   through Publisher Hub or `marketplace:publish submit`. Administrator review
+   is required for publication; submission does not approve a release.
+6. After publication, verify the actual API release and downloaded checksum with
+   the desktop client. Older-catalog work, if separately authorized, uses the
+   explicit `--legacy-catalog` validator mode.
 
-Required validation from the repository root:
-
-```bash
-pnpm plugins:locales
-pnpm plugins:test
-pnpm plugins:check
-pnpm plugins:package
-pnpm --dir web generate
-```
-
-Publishing sequence:
-
-1. From the repository root, validate and stage local catalog/ZIP artifacts:
-   ```bash
-   pnpm plugins:locales
-   pnpm plugins:test
-   pnpm plugins:check
-   pnpm plugins:package
-   ```
-2. Confirm `pnpm plugins:package` regenerated `web/public/plugins/catalog.v2.json` from the current official and community manifest v3 plugin lineup. Do not release if the checked-in v2 catalog still lists deprecated sample plugins instead of the current catalog.
-3. Confirm `web/public/plugins/catalog.v1.json` has `plugins: []` and does not expose stale legacy plugins.
-4. Upload plugin ZIPs to R2 and regenerate catalogs:
-   ```bash
-   pnpm plugins:publish
-   ```
-5. Deploy web:
-   ```bash
-   pnpm plugins:deploy
-   ```
-   If the local web deploy times out during the large static upload, commit and
-   push both root and nested `web/` repos, then trigger the remote deploy helper:
-   ```bash
-   ./web/deploy.sh
-   ```
-   The helper SSHes to the remote checkout, force-resets it to `origin/main`, and
-   runs `npm run deploy` inside a tmux session. Remote reset is acceptable for
-   this deployment lane because the remote checkout is disposable deploy state.
-6. Verify live endpoints:
-   - `https://openpets.dev/plugins/catalog.v2.json`
-   - `https://openpets.dev/plugins/catalog.v1.json`
-   - each `https://zip.openpets.dev/plugins/<plugin-id>.zip`
+The old root publish/release/deploy shortcuts are removed. No implementation or
+offline preparation step authorizes upload, deployment or publication.
 
 ## GitHub Release notes
 

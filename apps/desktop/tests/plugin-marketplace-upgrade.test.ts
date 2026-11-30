@@ -7,11 +7,11 @@ import { join } from "node:path";
 import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugin-js-host.js";
 import { PluginService } from "../src/plugin-service.js";
 import type { PluginStateRecord } from "../src/plugin-state.js";
+import { makePluginTestZip } from "./plugin-test-zip.js";
 
 const catalogId = "upgrade.catalog";
 const localId = "upgrade.local";
 const bundledId = "openpets.reminders";
-const fixtureRoot = join(process.env.OPENPETS_DESKTOP_ROOT ?? process.cwd(), "tests", "fixtures");
 
 // Protect installed pre-marketplace profiles against startup data loss, API outages,
 // marketplace replacement, and a declined permission escalation.
@@ -36,14 +36,17 @@ for (const outage of ["offline", 404, 500] as const) {
       if (outage === "offline") throw new Error("offline");
       return new Response("unavailable", { status: outage });
     }
-    const zip = readFileSync(join(fixtureRoot, `marketplace-upgrade-${releaseVersion}.zip`));
+    const permissions = releaseVersion === "2.0.0" ? ["network", "storage"] : ["network", "storage", "pet:speak"];
+    const zip = makePluginTestZip([
+      { name: "openpets.plugin.json", data: Buffer.from(JSON.stringify(pluginManifest(catalogId, releaseVersion, permissions))) },
+      { name: "index.js", data: Buffer.from("OpenPetsPlugin.register({ start() {} });\n") },
+    ]);
     const downloadUrl = `https://studio-api.openpets.dev/api/marketplace/plugins/${catalogId}/releases/${releaseVersion}/download`;
     if (url === downloadUrl) return new Response(new Uint8Array(zip));
     assert.equal(url, `https://studio-api.openpets.dev/api/marketplace/plugins/${catalogId}`);
-    const permissions = releaseVersion === "2.0.0" ? ["network", "storage"] : ["network", "storage", "pet:speak"];
     const release = {
       id: `release-${releaseVersion}`, pluginId: catalogId, version: releaseVersion,
-      status: "approved", runtime: "javascript", sdkVersion: "3.0.0", permissions,
+      status: "approved", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", permissions,
       network: { hosts: ["api.example.com"] }, downloadUrl,
       sha256: createHash("sha256").update(zip).digest("hex"),
     };
@@ -57,8 +60,8 @@ for (const outage of ["offline", 404, 500] as const) {
     });
   };
   const service = new PluginService({
-    userDataPath, seedBundledPlugins: false, jsHost, fetchImpl, currentAppVersion: "2.0.0",
-    petApi: { speak() {}, react() {}, moveBy() {}, wander() {}, moveToHome() {} },
+    userDataPath, seedBundledPlugins: false, jsHost, fetchImpl, currentAppVersion: "5.0.0",
+    petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
     confirmPermissions: async () => { prompts += 1; return false; },
   });
   try {
@@ -126,7 +129,7 @@ function makeRecord(userDataPath: string, id: string, source: "catalog" | "local
   return {
     id, version: "1.0.0", source, installPath, manifestPath: join(installPath, "openpets.plugin.json"),
     ...(source === "local" ? { sourcePath: join(userDataPath, "developer-source", id) } : {}),
-    manifestVersion: 3, runtime: "javascript", sdkVersion: "3.0.0", enabled,
+    manifestVersion: 3, runtime: "javascript", sdkVersion: "4.0.0", enabled,
     approvedPermissions: ["storage", "network"], approvedNetworkHosts: ["api.example.com"],
     config: { message: `custom ${id}` },
   };
@@ -134,13 +137,17 @@ function makeRecord(userDataPath: string, id: string, source: "catalog" | "local
 
 function writePackageAndStorage(userDataPath: string, record: PluginStateRecord): void {
   mkdirSync(record.installPath, { recursive: true });
-  writeFileSync(record.manifestPath, JSON.stringify({
-    manifestVersion: 3, id: record.id, name: record.id, version: record.version,
-    runtime: "javascript", sdkVersion: "3.0.0", entry: "index.js", permissions: record.approvedPermissions,
-    network: { hosts: record.approvedNetworkHosts }, configSchema: { message: { type: "text", default: "default" } },
-  }));
+  writeFileSync(record.manifestPath, JSON.stringify(pluginManifest(record.id, record.version, record.approvedPermissions)));
   writeFileSync(join(record.installPath, "index.js"), "OpenPetsPlugin.register({ start() {} });\n");
   const storageRoot = join(userDataPath, "plugin-storage");
   mkdirSync(storageRoot, { recursive: true });
   writeFileSync(join(storageRoot, `${record.id}.json`), JSON.stringify({ saved: { owner: record.id, count: 17 } }));
+}
+
+function pluginManifest(id: string, version: string, permissions: readonly string[]) {
+  return {
+    manifestVersion: 3, id, name: id, version, runtime: "javascript",
+    sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions,
+    network: { hosts: ["api.example.com"] }, configSchema: { message: { type: "text", default: "default" } },
+  };
 }

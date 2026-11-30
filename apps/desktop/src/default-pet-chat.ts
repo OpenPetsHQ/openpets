@@ -1,8 +1,8 @@
 import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from "electron";
 
 import { debug, error as logError, warn } from "./logger.js";
-import { getPetAssistantConversationController, onPetAssistantConversationControllerReady } from "./pet-assistant-host.js";
-import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput } from "./pet-assistant-conversation.js";
+import { getPetAssistantConversationController, getPetAssistantConversationId, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange } from "./pet-assistant-host.js";
+import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput, type PetAssistantConversationSnapshot } from "./pet-assistant-conversation.js";
 import {
   endVoiceAssistant,
   getVoiceAssistantSnapshot,
@@ -14,284 +14,164 @@ import {
   toggleVoiceAssistant,
   unmuteVoiceAssistant,
 } from "./voice-assistant-host.js";
-import {
-  calculateCollapsedCarrierBounds,
-  calculateExpandedCarrierBounds,
-  calculateSessionWindowSize,
-  defaultPetChatPanelLayout,
-  expandedPetWindowSize,
-  sessionBreathingCardEstimatedHeight,
-  sessionPetWindowWidth,
-  toCollapsedPosition,
-} from "./default-pet-chat-geometry.js";
+import { createPetCarrierSurface, isExpandedCarrierState, type PetCarrierMode } from "./pet-carrier-surface.js";
 import { getAppStateSnapshot } from "./app-state.js";
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
-import { defaultPetWindowSize, type Point, type WindowSize } from "./display.js";
+import { defaultPetWindowSize } from "./display.js";
 import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "./manager-check-in-service.js";
 import { interruptPetActivity } from "./pet-activities.js";
+import { motionSetWindowSize } from "./pet-motion-engine.js";
 
 let defaultPetWindowRef: BrowserWindow | null = null;
 const defaultPetPanelStates = ["collapsed", "compact-chat", "expanded-chat", "expanded-check-in", "expanded-session"] as const;
-export type DefaultPetPanelState = (typeof defaultPetPanelStates)[number];
-let carrierState: DefaultPetPanelState = "collapsed";
-let activeChatPanelHeight: number | undefined;
-let sessionCardEstimatedHeight = sessionBreathingCardEstimatedHeight;
-/**
- * Exact carrier height the session overlay measured for its card + orb. The
- * card estimate only sizes the first frame; once the renderer reports, the
- * carrier fits the real content so no empty band opens between card and orb.
- */
-let sessionMeasuredHeight: number | null = null;
+export type DefaultPetPanelState = PetCarrierMode;
+const carrierSurfaces = new WeakMap<BrowserWindow, ReturnType<typeof createPetCarrierSurface>>();
 let handlersInstalled = false;
 let conversationUnsubscribe: (() => void) | null = null;
 let voiceUnsubscribe: (() => void) | null = null;
 let petPanelEventSequence = 0;
+let conversationPresentationSequence = 0;
 let petCheckInSubmission: Promise<ManagerCheckInPetSnapshot> | null = null;
 
 /** Returns true only when the assistant Chat history surface is expanded. */
 export function isDefaultPetChatExpanded(): boolean {
-  return carrierState === "expanded-chat";
+  return getDefaultPetPanelState() === "expanded-chat";
 }
 
-/** Returns whether the shared pet window is carrying any expanded surface. */
 export function isDefaultPetCarrierExpanded(): boolean {
-  return isExpandedCarrierState(carrierState);
+  return isExpandedCarrierState(getDefaultPetPanelState());
 }
 
 export function isDefaultPetChatCompactOpen(): boolean {
-  return carrierState === "compact-chat";
+  return getDefaultPetPanelState() === "compact-chat";
 }
 
 export function isDefaultPetCheckInOpen(): boolean {
-  return carrierState === "expanded-check-in";
+  return getDefaultPetPanelState() === "expanded-check-in";
 }
 
 export function getDefaultPetPanelState(): DefaultPetPanelState {
-  return projectDefaultPetPanelState(carrierState);
+  return defaultPetWindowRef ? getCarrierPanelState(defaultPetWindowRef) : "collapsed";
+}
+
+export function getCarrierPanelState(window: BrowserWindow): DefaultPetPanelState {
+  return carrierSurfaces.get(window)?.getState() ?? "collapsed";
+}
+
+export function getCarrierChatPanelHeight(window: BrowserWindow): number | undefined {
+  return carrierSurfaces.get(window)?.getChatHeight();
 }
 
 export function isDefaultPetPanelState(value: unknown): value is DefaultPetPanelState {
   return typeof value === "string" && defaultPetPanelStates.includes(value as DefaultPetPanelState);
 }
 
-/** Projects unknown state at the preload boundary to one exact carrier state. */
 export function projectDefaultPetPanelState(value: unknown): DefaultPetPanelState {
   return isDefaultPetPanelState(value) ? value : "collapsed";
 }
 
-export function getActiveChatPanelHeight(): number | undefined {
-  return carrierState === "expanded-chat" ? activeChatPanelHeight : undefined;
+export function bindPetCarrierSurface(window: BrowserWindow): void {
+  if (carrierSurfaces.has(window)) return;
+  const surface = createPetCarrierSurface({
+    getBounds: () => window.isDestroyed() ? null : window.getBounds(),
+    getWorkArea: (bounds) => screen.getDisplayMatching(bounds)?.workArea,
+    getCollapsedSize: () => defaultPetWindowSize,
+    getScaledSpriteHeight: () => Math.ceil(defaultPetSprite.frameHeight * (Number(getAppStateSnapshot().preferences.petScale) || 1)),
+    applyBounds: (bounds) => {
+      debug("pet.chat", "carrier bounds changed", { windowId: window.id, bounds });
+      if (!window.isDestroyed()) {
+        window.setBounds(bounds, false);
+        motionSetWindowSize(window, bounds);
+      }
+    },
+    interruptActivity: () => interruptPetActivity(window),
+    refreshInput: (state, chatHeight) => {
+      void import("./pet-window.js").then(({ applyLinuxPetWindowShapeWithExpansion, refreshDefaultPetFocusPolicy }) => {
+        if (window.isDestroyed() || carrierSurfaces.get(window) !== surface || surface.getState() !== state || surface.getChatHeight() !== chatHeight) return;
+        applyLinuxPetWindowShapeWithExpansion(window, isExpandedCarrierState(state), state === "compact-chat", chatHeight);
+        refreshDefaultPetFocusPolicy(window);
+      }).catch((error: unknown) => logError("pet.chat", "carrier input refresh failed", error instanceof Error ? error : { error }));
+    },
+    activate: () => {
+      if (window.isDestroyed()) return;
+      window.setFocusable(true);
+      window.focus();
+    },
+    publishPanelState: (next, previous) => {
+      if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+      const compactWasOpen = previous === "compact-chat";
+      const compactIsOpen = next === "compact-chat";
+      if (compactWasOpen !== compactIsOpen) window.webContents.send("openpets:default-pet-chat-compact-changed", compactIsOpen);
+      const sessionInvolved = previous === "expanded-session" || next === "expanded-session";
+      if (isExpandedCarrierState(previous) !== isExpandedCarrierState(next) && !sessionInvolved) {
+        window.webContents.send("openpets:default-pet-chat-expansion-changed", isExpandedCarrierState(next));
+      }
+      sendPanelState(window);
+    },
+    onListenerError: (error) => logError("pet.chat", "panel state listener failed", error instanceof Error ? error : { error }),
+  });
+  carrierSurfaces.set(window, surface);
+  window.once("closed", () => {
+    if (defaultPetWindowRef === window) unbindDefaultPetChatWindow();
+    carrierSurfaces.delete(window);
+    surface.dispose();
+  });
 }
 
 export function bindDefaultPetChatWindow(window: BrowserWindow): void {
   if (defaultPetWindowRef === window) return;
   unbindDefaultPetChatWindow();
+  bindPetCarrierSurface(window);
   defaultPetWindowRef = window;
   attachHostSubscriptions(window);
   sendInitialManagerCheckInState(window);
   sendPanelState(window);
-
-  window.on("closed", () => {
-    if (defaultPetWindowRef === window) {
-      unbindDefaultPetChatWindow();
-    }
-  });
 }
 
 export function unbindDefaultPetChatWindow(): void {
   teardownHostSubscriptions();
   defaultPetWindowRef = null;
-  const previousState = carrierState;
-  carrierState = "collapsed";
-  activeChatPanelHeight = undefined;
-  if (previousState !== "collapsed") notifyPanelStateListeners("collapsed");
+}
+
+function selectedSurface() {
+  return defaultPetWindowRef ? carrierSurfaces.get(defaultPetWindowRef) : undefined;
 }
 
 export function expandDefaultPetChat(): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  setCarrierMode(defaultPetWindowRef, "expanded-chat");
+  selectedSurface()?.setMode("expanded-chat", true);
 }
-
 export function collapseDefaultPetChat(): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  setCarrierMode(defaultPetWindowRef, "collapsed");
+  selectedSurface()?.setMode("collapsed");
 }
-
 export function toggleDefaultPetChat(): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  setCarrierMode(
-    defaultPetWindowRef,
-    carrierState === "expanded-chat" ? "collapsed" : "expanded-chat",
-  );
+  selectedSurface()?.setMode(isDefaultPetChatExpanded() ? "collapsed" : "expanded-chat", true);
 }
-
 export function setDefaultPetChatCompactOpen(open: boolean): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  if (isExpandedCarrierState(carrierState)) return;
-  setCarrierMode(defaultPetWindowRef, open ? "compact-chat" : "collapsed");
+  if (isDefaultPetCarrierExpanded()) return;
+  selectedSurface()?.setMode(open ? "compact-chat" : "collapsed");
+}
+export function getDefaultPetSessionTarget() {
+  const window = defaultPetWindowRef;
+  return window ? getCarrierSessionTarget(window) : null;
 }
 
-export function setCarrierExpansion(window: BrowserWindow, expanded: boolean): void {
-  setCarrierMode(window, expanded ? "expanded-chat" : "collapsed");
+export function getCarrierSessionTarget(window: BrowserWindow) {
+  const surface = carrierSurfaces.get(window);
+  if (window.isDestroyed() || !surface) return null;
+  return {
+    window,
+    open: (height: number) => surface.openSession(height),
+    close: () => surface.closeSession(),
+    isOpen: () => surface.getState() === "expanded-session",
+    setMeasuredHeight: (height: number) => surface.setSessionMeasuredHeight(height),
+    subscribe: (listener: (state: PetCarrierMode) => void) => surface.subscribe(listener),
+  };
 }
-
-export function isDefaultPetSessionOpen(): boolean {
-  return carrierState === "expanded-session";
-}
-
-/** Expand the carrier into the practice session overlay surface. */
-export function openDefaultPetSession(cardEstimatedHeight = sessionBreathingCardEstimatedHeight): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  sessionCardEstimatedHeight = cardEstimatedHeight;
-  sessionMeasuredHeight = null;
-  if (carrierState === "expanded-session") {
-    resizeExpandedSessionWindow(defaultPetWindowRef);
-    return;
-  }
-  setCarrierMode(defaultPetWindowRef, "expanded-session");
-}
-
-/** Fit the open session carrier to the height the overlay measured (pet stays anchored). */
-export function setDefaultPetSessionMeasuredHeight(height: number): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  if (carrierState !== "expanded-session") return;
-  if (sessionMeasuredHeight === height) return;
-  sessionMeasuredHeight = height;
-  resizeExpandedSessionWindow(defaultPetWindowRef);
-}
-
-function resizeExpandedSessionWindow(window: BrowserWindow): void {
-  if (window.isDestroyed() || carrierState !== "expanded-session") return;
-  const nextSize = expandedCarrierSizeFor("expanded-session");
-  if (!nextSize) return;
-  const currentBounds = window.getBounds();
-  if (nextSize.width === currentBounds.width && nextSize.height === currentBounds.height) return;
-  const currentPos: Point = { x: currentBounds.x, y: currentBounds.y };
-  const workArea = screen.getDisplayMatching(currentBounds)?.workArea;
-  const previousSize = { width: currentBounds.width, height: currentBounds.height };
-  const collapsedPos = toCollapsedPosition(currentPos, previousSize, defaultPetWindowSize);
-  const nextBounds = calculateExpandedCarrierBounds(collapsedPos, defaultPetWindowSize, nextSize, workArea);
-  debug("pet.chat", "resizing session carrier for practice", { currentPos, nextBounds, windowId: window.id });
-  window.setBounds(nextBounds, false);
-}
-
-/** Collapse the session overlay if it is the active carrier surface. */
-export function closeDefaultPetSession(): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  if (carrierState === "expanded-session") setCarrierMode(defaultPetWindowRef, "collapsed");
-}
-
-const panelStateListeners = new Set<(state: DefaultPetPanelState) => void>();
-
-/**
- * Host-side carrier state subscription (renderer state travels separately via
- * `openpets:default-pet-panel-state`). The session coordinator uses this to
- * notice when another surface displaces an active session overlay.
- */
-export function subscribeDefaultPetPanelState(listener: (state: DefaultPetPanelState) => void): () => void {
-  panelStateListeners.add(listener);
-  return () => panelStateListeners.delete(listener);
-}
-
-function notifyPanelStateListeners(state: DefaultPetPanelState): void {
-  for (const listener of panelStateListeners) {
-    try {
-      listener(state);
-    } catch (error) {
-      logError("pet.chat", "panel state listener failed", error instanceof Error ? error : { error });
-    }
-  }
-}
-
 export function openDefaultPetCheckIn(): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  setCarrierMode(defaultPetWindowRef, "expanded-check-in");
+  selectedSurface()?.setMode("expanded-check-in", true);
 }
-
 export function closeDefaultPetCheckIn(): void {
-  if (!defaultPetWindowRef || defaultPetWindowRef.isDestroyed()) return;
-  if (carrierState === "expanded-check-in") setCarrierMode(defaultPetWindowRef, "collapsed");
-}
-
-/** The expanded window size a carrier state renders at, or null when collapsed-sized. */
-function expandedCarrierSizeFor(state: DefaultPetPanelState): WindowSize | null {
-  if (state === "expanded-chat" || state === "expanded-check-in") return expandedPetWindowSize;
-  if (state === "expanded-session") {
-    if (sessionMeasuredHeight !== null) return { width: sessionPetWindowWidth, height: sessionMeasuredHeight };
-    const scale = Number(getAppStateSnapshot().preferences.petScale) || 1;
-    return calculateSessionWindowSize(Math.ceil(defaultPetSprite.frameHeight * scale), sessionCardEstimatedHeight);
-  }
-  return null;
-}
-
-function setCarrierMode(window: BrowserWindow, nextState: DefaultPetPanelState): void {
-  if (window.isDestroyed()) return;
-  if (carrierState === nextState) return;
-  interruptPetActivity(window);
-  const previousState = carrierState;
-  const wasExpanded = isExpandedCarrierState(previousState);
-  const isExpanded = isExpandedCarrierState(nextState);
-  const compactWasOpen = previousState === "compact-chat";
-  const compactIsOpen = nextState === "compact-chat";
-  carrierState = nextState;
-  if (nextState !== "expanded-chat") activeChatPanelHeight = undefined;
-  if (nextState !== "expanded-session") sessionMeasuredHeight = null;
-
-  const currentBounds = window.getBounds();
-  const currentPos: Point = { x: currentBounds.x, y: currentBounds.y };
-  const currentDisplay = screen.getDisplayMatching(currentBounds);
-  const workArea = currentDisplay?.workArea;
-  // The previous expanded size is read from the live bounds (not recomputed)
-  // so a pet-scale change mid-session cannot desync the collapse math.
-  const previousSize = isExpandedCarrierState(previousState)
-    ? { width: currentBounds.width, height: currentBounds.height }
-    : null;
-  const nextSize = expandedCarrierSizeFor(nextState);
-
-  if (nextSize && !previousSize) {
-    const nextBounds = calculateExpandedCarrierBounds(currentPos, defaultPetWindowSize, nextSize, workArea);
-    debug("pet.chat", "expanding carrier window", { currentPos, nextBounds, state: nextState, windowId: window.id });
-    window.setBounds(nextBounds, false);
-    window.setFocusable(true);
-    window.focus();
-  } else if (!nextSize && previousSize) {
-    const nextBounds = calculateCollapsedCarrierBounds(currentPos, previousSize, defaultPetWindowSize, workArea);
-    debug("pet.chat", "collapsing carrier window", { currentPos, nextBounds, state: nextState, windowId: window.id });
-    window.setBounds(nextBounds, false);
-  } else if (nextSize && previousSize && (nextSize.width !== previousSize.width || nextSize.height !== previousSize.height)) {
-    // Expanded-to-expanded with different sizes: re-anchor through the
-    // collapsed position so the pet's on-screen anchor stays stationary.
-    const collapsedPos = toCollapsedPosition(currentPos, previousSize, defaultPetWindowSize);
-    const nextBounds = calculateExpandedCarrierBounds(collapsedPos, defaultPetWindowSize, nextSize, workArea);
-    debug("pet.chat", "resizing carrier window between expanded states", { currentPos, nextBounds, state: nextState, windowId: window.id });
-    window.setBounds(nextBounds, false);
-  }
-
-  // Refresh Linux shape and focus policy if needed
-  if (isExpanded) {
-    window.setFocusable(true);
-    window.focus();
-  }
-
-  void import("./pet-window.js").then(({ applyLinuxPetWindowShapeWithExpansion, refreshDefaultPetFocusPolicy }) => {
-    applyLinuxPetWindowShapeWithExpansion(window, isExpanded, compactIsOpen, activeChatPanelHeight);
-    refreshDefaultPetFocusPolicy(window);
-  }).catch(() => {});
-
-  if (!window.webContents.isDestroyed()) {
-    if (compactWasOpen !== compactIsOpen) {
-      window.webContents.send("openpets:default-pet-chat-compact-changed", compactIsOpen);
-    }
-    // The expansion-changed signal drives the chat panel specifically; session
-    // transitions are carried by the panel-state message alone so the chat UI
-    // never flashes open while the session overlay owns the carrier.
-    const sessionInvolved = previousState === "expanded-session" || nextState === "expanded-session";
-    if (wasExpanded !== isExpanded && !sessionInvolved) {
-      window.webContents.send("openpets:default-pet-chat-expansion-changed", isExpanded);
-    }
-    sendPanelState(window);
-  }
-  notifyPanelStateListeners(nextState);
+  if (isDefaultPetCheckInOpen()) selectedSurface()?.setMode("collapsed");
 }
 
 export function installDefaultPetChatIpcHandlers(): void {
@@ -328,24 +208,11 @@ export function installDefaultPetChatIpcHandlers(): void {
 
   ipcMain.on("openpets:default-pet-chat-panel-resize", (event, rawHeight: unknown) => {
     if (!isAuthorizedDefaultPetSender(event.sender.id)) return;
-    if (typeof rawHeight !== "number" || !Number.isFinite(rawHeight) || rawHeight <= 0) return;
-    const height = Math.min(
-      defaultPetChatPanelLayout.maxHeight,
-      Math.max(defaultPetChatPanelLayout.minHeight, Math.round(rawHeight)),
-    );
-    if (activeChatPanelHeight === height) return;
-    activeChatPanelHeight = height;
-    if (carrierState === "expanded-chat" && defaultPetWindowRef && !defaultPetWindowRef.isDestroyed()) {
-      const win = defaultPetWindowRef;
-      void import("./pet-window.js").then(({ applyLinuxPetWindowShapeWithExpansion }) => {
-        if (win.isDestroyed()) return;
-        applyLinuxPetWindowShapeWithExpansion(win, true, false, activeChatPanelHeight);
-      }).catch(() => {});
-    }
+    if (typeof rawHeight === "number") selectedSurface()?.setChatHeight(rawHeight);
   });
 
   handleChat("openpets:default-pet-chat-get-snapshot", () => {
-    return getPetAssistantConversationController()?.getSnapshot() ?? createEmptyPetAssistantConversationSnapshot();
+    return presentConversationSnapshot(getPetAssistantConversationController()?.getSnapshot() ?? createEmptyPetAssistantConversationSnapshot(getPetAssistantConversationId() ?? ""));
   });
 
   handleChat("openpets:default-pet-chat-is-expanded", () => {
@@ -388,9 +255,13 @@ export function installDefaultPetChatIpcHandlers(): void {
     }
   });
 
-  handleChat("openpets:default-pet-panel-get-state", () => getDefaultPetPanelState());
+  ipcMain.handle("openpets:default-pet-panel-get-state", (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    return window ? getCarrierPanelState(window) : "collapsed";
+  });
 
   handleChat("openpets:default-pet-chat-send-message", async (_event, text: unknown) => {
+    if (isPetAssistantConversationSwitching()) throw new Error("Companion selection is in progress.");
     const controller = getPetAssistantConversationController();
     if (!controller) {
       throw new Error("Pet Assistant is still starting.");
@@ -454,6 +325,7 @@ function isAuthorizedDefaultPetSender(senderWebContentsId: number): boolean {
   return Boolean(
     defaultPetWindowRef
     && !defaultPetWindowRef.isDestroyed()
+    && !isPetAssistantConversationSwitching()
     && defaultPetWindowRef.webContents.id === senderWebContentsId,
   );
 }
@@ -470,6 +342,7 @@ function attachHostSubscriptions(window: BrowserWindow): void {
       teardownHostSubscriptions();
       return;
     }
+    if (defaultPetWindowRef !== window || isPetAssistantConversationSwitching()) return;
     try {
       webContents.send("openpets:default-pet-chat-voice-event", voiceEvent);
     } catch (error) {
@@ -478,24 +351,29 @@ function attachHostSubscriptions(window: BrowserWindow): void {
   });
 
   // 2. Conversation events
+  let unsubscribeProjection: (() => void) | null = null;
   const attachConversation = (controller: NonNullable<ReturnType<typeof getPetAssistantConversationController>>): void => {
     if (webContents.isDestroyed()) return;
-    const unsub = controller.subscribe((event) => {
+    unsubscribeProjection?.();
+    unsubscribeProjection = controller.subscribe((event) => {
       if (webContents.isDestroyed()) {
         teardownHostSubscriptions();
         return;
       }
+      if (defaultPetWindowRef !== window) return;
+      if (event.snapshot.conversationId !== getPetAssistantConversationId()) return;
       try {
-        webContents.send("openpets:default-pet-chat-event", event);
+        const snapshot = presentConversationSnapshot(event.snapshot);
+        webContents.send("openpets:default-pet-chat-event", { ...event, sequence: snapshot.lastSequence, snapshot });
       } catch (error) {
         logError("pet.chat", "conversation event send failed", error instanceof Error ? error : { error });
       }
     });
-    conversationUnsubscribe = unsub;
-
     // Send initial snapshot on attach
     try {
-      const snapshot = controller.getSnapshot();
+      const current = controller.getSnapshot();
+      if (defaultPetWindowRef !== window || current.conversationId !== getPetAssistantConversationId()) return;
+      const snapshot = presentConversationSnapshot(current);
       webContents.send("openpets:default-pet-chat-event", {
         type: "snapshot",
         sequence: snapshot.lastSequence,
@@ -504,15 +382,15 @@ function attachHostSubscriptions(window: BrowserWindow): void {
     } catch {}
   };
 
-  const controller = getPetAssistantConversationController();
-  if (controller) {
-    attachConversation(controller);
-  } else {
-    const readyDisposer = onPetAssistantConversationControllerReady((readyController) => {
-      attachConversation(readyController);
-    });
-    conversationUnsubscribe = readyDisposer;
-  }
+  const unsubscribeSelection = onPetAssistantConversationControllerChange(attachConversation);
+  conversationUnsubscribe = () => {
+    unsubscribeProjection?.();
+    unsubscribeSelection();
+  };
+}
+
+function presentConversationSnapshot(snapshot: PetAssistantConversationSnapshot): PetAssistantConversationSnapshot {
+  return { ...snapshot, lastSequence: ++conversationPresentationSequence };
 }
 
 function teardownHostSubscriptions(): void {
@@ -556,10 +434,6 @@ function sendPanelState(window: BrowserWindow): void {
   window.webContents.send("openpets:default-pet-panel-state", {
     type: "panel-state",
     sequence: ++petPanelEventSequence,
-    state: getDefaultPetPanelState(),
+    state: getCarrierPanelState(window),
   });
-}
-
-function isExpandedCarrierState(state: DefaultPetPanelState): boolean {
-  return state === "expanded-chat" || state === "expanded-check-in" || state === "expanded-session";
 }

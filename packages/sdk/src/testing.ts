@@ -36,19 +36,18 @@ import type {
   OpenPetsMenuItem,
   OpenPetsPermission,
   OpenPetsPetHandle,
-  OpenPetsPinnedPetHandle,
   OpenPetsPetInfo,
   OpenPetsPetState,
   OpenPetsPluginApi,
   OpenPetsPluginDefinition,
   OpenPetsPluginEntry,
-  OpenPetsReaction,
   OpenPetsScheduleHandler,
   OpenPetsStatus,
   OpenPetsSessionEvent,
   OpenPetsSessionOptions,
   OpenPetsUserSoundRef,
 } from "./index.js";
+import { createCompanionModel, type MockCompanionControls } from "./testing-companion.js";
 
 // ---------------------------------------------------------------------------
 // Recorded call shapes
@@ -110,9 +109,6 @@ export interface RecordedPetAction {
 
 export interface MockCalls {
   speak: string[];
-  react: string[];
-  reactions: Array<{ reaction: string; options?: { showMessage?: boolean } }>;
-  statusReactions: Array<string | null>;
   status: OpenPetsStatus[];
   petActions: RecordedPetAction[];
   storage: Map<string, unknown>;
@@ -135,17 +131,10 @@ export interface MockCalls {
   voiceSpeaks: string[];
   openedExternal: string[];
   clipboardWrites: string[];
-  spawnedPets: string[];
   panelMessages: unknown[];
   savedFiles: Array<{ suggestedName: string; data: string | Uint8Array }>;
   secrets: Map<string, string>;
   errors: string[];
-}
-
-const allowedReactions = new Set<string>(["idle", "thinking", "working", "editing", "running", "testing", "waiting", "waving", "success", "error", "celebrating"]);
-
-function assertReaction(value: unknown): void {
-  if (typeof value !== "string" || !allowedReactions.has(value)) throw new Error("Invalid pet reaction.");
 }
 
 export interface MockContextOptions {
@@ -184,6 +173,10 @@ export class FakeClock {
   #nowMs: number;
   readonly #schedules: Map<string, RecordedSchedule>;
   readonly #onError: (message: string) => void;
+  readonly #timers = new Map<number, { dueMs: number; callback: () => void }>();
+  readonly #timerListeners = new Set<() => void>();
+  readonly #handlers = new Set<Promise<void>>();
+  #nextTimer = 0;
 
   constructor(nowMs: number, schedules: Map<string, RecordedSchedule>, onError: (message: string) => void) {
     this.#nowMs = nowMs;
@@ -195,14 +188,55 @@ export class FakeClock {
     return this.#nowMs;
   }
 
+  setTimer(dueMs: number, callback: () => void): number {
+    const id = ++this.#nextTimer;
+    this.#timers.set(id, { dueMs, callback });
+    for (const listener of this.#timerListeners) listener();
+    return id;
+  }
+
+  clearTimer(id: number): void {
+    this.#timers.delete(id);
+  }
+
   /** Advance virtual time, firing due schedules in order. Accepts ms or "30s"/"90m"/"2h"/"1d". */
   async advance(amount: number | string): Promise<void> {
     const target = this.#nowMs + parseDuration(amount);
+    const waitForHandlerOrTimer = async (handler: Promise<void>): Promise<void> => {
+      if (this.#timers.size > 0) {
+        await Promise.race([handler, Promise.resolve()]);
+        return;
+      }
+      let notify = () => {};
+      const timerAdded = new Promise<void>((resolve) => { notify = resolve; });
+      this.#timerListeners.add(notify);
+      try {
+        await Promise.race([handler, timerAdded]);
+      } finally {
+        this.#timerListeners.delete(notify);
+      }
+    };
     for (;;) {
       let nextId: string | undefined;
       let nextDue = Number.POSITIVE_INFINITY;
       for (const [id, schedule] of this.#schedules) {
         if (schedule.dueMs <= target && schedule.dueMs < nextDue) { nextDue = schedule.dueMs; nextId = id; }
+      }
+      let timerId: number | undefined;
+      for (const [id, timer] of this.#timers) {
+        if (timer.dueMs <= target && timer.dueMs <= nextDue) {
+          nextDue = timer.dueMs;
+          nextId = undefined;
+          timerId = id;
+        }
+      }
+      if (timerId !== undefined) {
+        const timer = this.#timers.get(timerId)!;
+        this.#timers.delete(timerId);
+        this.#nowMs = Math.max(this.#nowMs, timer.dueMs);
+        timer.callback();
+        for (const handler of this.#handlers) await waitForHandlerOrTimer(handler);
+        continue;
       }
       if (nextId === undefined) break;
       const schedule = this.#schedules.get(nextId)!;
@@ -211,7 +245,12 @@ export class FakeClock {
       else if (schedule.type === "every") schedule.dueMs += schedule.intervalMs ?? 60_000;
       else if (schedule.type === "daily") schedule.dueMs = nextDailyRunMs(schedule.daily!, this.#nowMs);
       else schedule.dueMs = nextCronRunMs(schedule.cronExpr!, this.#nowMs) ?? Number.POSITIVE_INFINITY;
-      try { await schedule.handler(); } catch (error) { this.#onError(error instanceof Error ? error.message : String(error)); }
+      const handler = Promise.resolve()
+        .then(() => schedule.handler())
+        .catch((error: unknown) => this.#onError(error instanceof Error ? error.message : String(error)));
+      this.#handlers.add(handler);
+      void handler.then(() => this.#handlers.delete(handler));
+      await waitForHandlerOrTimer(handler);
     }
     this.#nowMs = target;
   }
@@ -303,6 +342,7 @@ declare class TextEncoder { encode(input?: string): Uint8Array }
 
 export interface MockHarnessCore {
   clock: FakeClock;
+  companions: MockCompanionControls;
   emit(event: OpenPetsEventName, payload: unknown): Promise<void>;
   fireBubbleAction(bubbleId: string, actionId: string): Promise<void>;
   fireBubbleSubmit(bubbleId: string, values: Record<string, string | number>): Promise<void>;
@@ -353,9 +393,9 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
   const approved = options.permissions === undefined ? null : new Set(options.permissions);
   let config = { ...(options.config ?? {}) };
   const calls: MockCalls = {
-    speak: [], react: [], reactions: [], statusReactions: [], status: [], petActions: [], storage: new Map(), schedules: new Map(), commands: new Map(), menuItems: [],
+    speak: [], status: [], petActions: [], storage: new Map(), schedules: new Map(), commands: new Map(), menuItems: [],
     bubbles: [], alerts: [], deliveries: [], dismissedBubbles: [], toasts: [], notifications: [], sounds: [], importedUserSounds: [], forgottenUserSounds: [], busPublishes: [], netCalls: [],
-    aiCalls: [], voiceSpeaks: [], openedExternal: [], clipboardWrites: [], spawnedPets: [], panelMessages: [], assistantCapabilities: new Map(),
+    aiCalls: [], voiceSpeaks: [], openedExternal: [], clipboardWrites: [], panelMessages: [], assistantCapabilities: new Map(),
     savedFiles: [], secrets: new Map(), errors: [],
   };
   const clock = new FakeClock(options.nowMs ?? Date.now(), calls.schedules, (message) => calls.errors.push(message));
@@ -490,7 +530,8 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     return record.handle;
   };
 
-  const petInfos: OpenPetsPetInfo[] = (options.initialPets ?? [{ id: "default", name: "Default pet", kind: "default", visible: true }]).map((pet) => ({ ...pet }));
+  const petInfos: OpenPetsPetInfo[] = (options.initialPets ?? [{ companionId: "default", petId: "builtin", name: "Default pet", visible: true }]).map((pet) => ({ ...pet }));
+  const companionModel = createCompanionModel(clock, () => petInfos, requirePermission);
   const petInfoListeners = new Set<(pets: OpenPetsPetInfo[]) => void>();
   const notifyPetsChanged = (): void => {
     const snapshot = petInfos.map((pet) => ({ ...pet }));
@@ -502,71 +543,43 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
   const petStateFor = (petId: string): OpenPetsPetState => {
     let state = petStates.get(petId);
     if (!state) {
-      state = { position: { x: 100, y: 100 }, bounds: { x: 100, y: 100, width: 220, height: 240 }, currentAnimation: "idle", visible: true, dragging: false };
+      state = { position: { x: 100, y: 100 }, bounds: { x: 100, y: 100, width: 220, height: 240 }, visible: true, dragging: false };
       petStates.set(petId, state);
     }
     return state;
   };
   const tickHandlers = new Set<(dtMs: number) => void>();
 
-  const makePetHandle = (petId: string): OpenPetsPetHandle => {
-    const petState = petStateFor(petId);
+  const makePetHandle = (target: string | null): OpenPetsPetHandle => {
+    const resolvedId = () => companionModel.resolve(target) ?? target ?? "default";
     return {
-      id: petId,
-      speak: async (spec) => makeBubble(petId, spec),
-      react: async (reaction: OpenPetsReaction, options) => { requirePermission("pet:reaction"); assertReaction(reaction); const record = { reaction: String(reaction), ...(options === undefined ? {} : { options: { ...options } }) }; calls.react.push(record.reaction); calls.reactions.push(record); },
-      setAnimation: async (state) => { if (typeof state === "string") { requirePermission("pet:reaction"); calls.react.push(String(state)); } else { requirePermission("pet:animate"); petState.currentAnimation = `sprite:${state.sprite.name}`; } },
+      id: target ?? "default",
+      ...companionModel.presentation(target),
+      speak: async (spec) => makeBubble(resolvedId(), spec),
       setScale: async () => { requirePermission("pet:animate"); },
-      setStatusReaction: async (reaction) => { requirePermission("pet:reaction"); if (reaction !== null) assertReaction(reaction); calls.statusReactions.push(reaction === null ? null : String(reaction)); },
-      cancelMove: async () => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "cancelMove" }); },
-      moveBy: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "moveBy", args: { ...options } }); },
-      wander: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "wander", args: options === undefined ? undefined : { ...options } }); },
-      moveToHome: async () => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "moveToHome" }); },
-      moveTo: async (point, options) => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "moveTo", args: { point: { ...point }, options: options ? { ...options } : undefined } }); petState.position = { ...point }; },
-      setAutomaticMovement: async (enabled) => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "setAutomaticMovement", args: { enabled } }); },
-      followCursor: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "followCursor", args: { ...options } }); },
-      physics: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId, method: "physics", args: options ? { ...options } : undefined }); },
+      cancelMove: async () => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "cancelMove" }); },
+      moveBy: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "moveBy", args: { ...options } }); },
+      wander: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "wander", args: options === undefined ? undefined : { ...options } }); },
+      moveToHome: async () => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "moveToHome" }); },
+      moveTo: async (point, options) => { requirePermission("pet:move"); const petId = resolvedId(); calls.petActions.push({ petId, method: "moveTo", args: { point: { ...point }, options: options ? { ...options } : undefined } }); petStateFor(petId).position = { ...point }; },
+      setAutomaticMovement: async (enabled) => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "setAutomaticMovement", args: { enabled } }); },
+      followCursor: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "followCursor", args: { ...options } }); },
+      physics: async (options) => { requirePermission("pet:move"); calls.petActions.push({ petId: resolvedId(), method: "physics", args: options ? { ...options } : undefined }); },
       onTick: (handler) => { requirePermission("events"); tickHandlers.add(handler); return () => tickHandlers.delete(handler); },
-      getState: async () => { requirePermission("pets:read"); return { ...petState, position: { ...petState.position }, bounds: { ...petState.bounds } }; },
+      getState: async () => { requirePermission("pets:read"); const petState = petStateFor(resolvedId()); return { ...petState, position: { ...petState.position }, bounds: { ...petState.bounds } }; },
       show: async () => { requirePermission("pets:manage"); },
       hide: async () => { requirePermission("pets:manage"); },
-      close: async () => { requirePermission("pets:manage"); },
-    };
-  };
-
-  const makePinnedPetHandle = (petId: string): OpenPetsPinnedPetHandle => {
-    const pet = makePetHandle(petId);
-    return {
-      id: pet.id,
-      cancelMove: pet.cancelMove,
-      moveBy: pet.moveBy,
-      wander: pet.wander,
-      moveToHome: pet.moveToHome,
-      moveTo: pet.moveTo,
-      setAutomaticMovement: pet.setAutomaticMovement,
-      followCursor: pet.followCursor,
-      physics: pet.physics,
-      onTick: pet.onTick,
-      getState: pet.getState,
     };
   };
 
   const matchNetMock = (url: string) => netMocks.find((mock) => url.startsWith(mock.urlPrefix));
 
   const ctx: OpenPetsContext = {
-    pet: makePetHandle("default"),
+    pet: makePetHandle(null),
     pets: {
-      default: makePetHandle("default"),
+      default: makePetHandle(null),
       list: async () => { requirePermission("pets:read"); return petInfos.map((info) => ({ ...info })); },
-      get: (petId) => {
-        if (petId.startsWith("pinned:")) throw new Error("Use pets.getPinned() for user-pinned pets.");
-        return makePetHandle(petId);
-      },
-      getPinned: (petId) => {
-        if (!petId.startsWith("pinned:")) throw new Error("A user-pinned pet id is required.");
-        return makePinnedPetHandle(petId);
-      },
-      spawn: async (spec) => { requirePermission("pets:manage"); const id = newId("pet"); calls.spawnedPets.push(spec.petId); petInfos.push({ id, name: spec.name ?? spec.petId, kind: "plugin", visible: true }); notifyPetsChanged(); return makePetHandle(id); },
+      get: (petId) => makePetHandle(petId),
       onChange: (handler) => { requirePermission("pets:read"); petInfoListeners.add(handler); return () => petInfoListeners.delete(handler); },
     },
     ui: {
@@ -813,7 +826,8 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     },
     runCommand: async (commandId, values) => { const command = calls.commands.get(commandId); if (!command) throw new Error(`Unknown command: ${commandId}`); await command.handler(values); },
     setConfig: async (next) => { config = { ...next }; for (const listener of configListeners) await Promise.resolve(listener({ ...config })); },
-    setPets: (pets) => { petInfos.splice(0, petInfos.length, ...pets.map((pet) => ({ ...pet }))); notifyPetsChanged(); },
+    companions: companionModel.controls,
+    setPets: (pets) => { petInfos.splice(0, petInfos.length, ...pets.map((pet) => ({ ...pet }))); companionModel.reconcile(); notifyPetsChanged(); },
     net: { mock: (urlPrefix, response) => { netMocks.unshift({ urlPrefix, response }); } },
     ai: { mock: (responder) => { aiResponder = responder; } },
     files: { provide: (files) => { pickableFiles = files; } },
@@ -828,6 +842,7 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
   };
 
   const cleanup = async (): Promise<void> => {
+    companionModel.stop();
     calls.schedules.clear();
     calls.commands.clear();
     calls.assistantCapabilities.clear();
@@ -856,7 +871,7 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
 }
 
 function isMockOptions(value: MockContextOptions | Record<string, unknown>): value is MockContextOptions {
-  return "permissions" in value || "config" in value || "nowMs" in value || "locales" in value;
+  return "permissions" in value || "config" in value || "nowMs" in value || "locales" in value || "initialPets" in value;
 }
 
 // ---------------------------------------------------------------------------
@@ -871,7 +886,6 @@ export interface TestHarness extends MockHarnessCore {
   /** Drive every registered onTick handler once with the given dt. */
   tick(dtMs: number): Promise<void>;
   expectSpoke(matcher: string | RegExp): void;
-  expectReacted(reaction: string): void;
   expectScheduled(id: string): void;
   expectBubble(matcher: Partial<OpenPetsBubble> & { textMatch?: RegExp }): void;
   expectStored(key: string, predicate?: (value: unknown) => boolean): void;
@@ -920,9 +934,6 @@ export function createTestHarness(
     expectSpoke(matcher) {
       const found = calls.speak.some((message) => (typeof matcher === "string" ? message.includes(matcher) : matcher.test(message)));
       if (!found) fail(`Expected pet speech matching ${String(matcher)}; got ${JSON.stringify(calls.speak)}`);
-    },
-    expectReacted(reaction) {
-      if (!calls.react.includes(reaction)) fail(`Expected reaction "${reaction}"; got ${JSON.stringify(calls.react)}`);
     },
     expectScheduled(id) {
       if (!calls.schedules.has(id)) fail(`Expected schedule "${id}"; got ${JSON.stringify([...calls.schedules.keys()])}`);

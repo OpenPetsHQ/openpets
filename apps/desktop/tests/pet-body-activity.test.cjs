@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createPetBodyCoordinator } = require('../src/pet-body-coordinator.cjs');
+const { createNativePetActivityPlayer } = require('../src/pet-activity-player.cjs');
 
 function fixture(classic = false) {
   const calls = [];
@@ -33,11 +34,328 @@ function fixture(classic = false) {
   coordinator.update({ input, motion: classic ? null : appearance });
   if (!classic) calls.at(-1).callbacks.onStarted();
   const target = { epoch: 'epoch', snapshotId: 'snapshot', presentationId: 'presentation', outfitId: 'default' };
-  const motion = generation => ({ kind: 'play', format: 'motion', generation, activityId: 'test', target, animation: 'wave' });
-  const strip = generation => ({ kind: 'play', format: 'classic', generation, activityId: 'test', imageUrl: 'data:image/webp;base64,AA==', frameCount: 4, fps: 4, scale: 1 });
+  const motion = generation => ({ kind: 'play', origin: 'user', format: 'motion', generation, activityId: 'test', target, animation: 'wave' });
+  const strip = generation => ({ kind: 'play', origin: 'user', format: 'classic', generation, activityId: 'test', imageUrl: 'data:image/webp;base64,AA==', frameCount: 4, fps: 4, scale: 1 });
   const update = (revision, overrides = {}, nextAppearance = classic ? null : appearance) => coordinator.update({ input: { ...input, revision, ...overrides }, motion: nextAppearance });
   return { coordinator, calls, bodyResults, activityResults, visibility, external, stops, motion, strip, update, appearance };
 }
+
+test('semantic states use only v2 declared art and clearing restores the latest context', () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 1;
+  f.update(2, { context: 'working' });
+  assert.equal(f.calls.at(-1).clip, 'work');
+  f.update(3, { context: 'working', semanticState: 'listening' });
+  assert.equal(f.calls.at(-1).clip, 'idle');
+  f.appearance.assets.metadata.version = 2;
+  delete f.appearance.assets.metadata.bindings.contexts;
+  delete f.appearance.assets.metadata.bindings.events;
+  f.appearance.assets.metadata.bindings.states = {
+    processing: [{ animation: 'work' }],
+    speaking: [{ animation: 'alternate' }],
+  };
+  f.update(4, { context: 'working', semanticState: 'speaking' });
+  assert.equal(f.calls.at(-1).clip, 'alternate');
+  f.update(5, { context: 'idle', semanticState: 'speaking' });
+  f.update(6, { context: 'working', semanticState: null });
+  assert.equal(f.calls.at(-1).clip, 'work');
+  f.coordinator.dispose();
+});
+
+test('semantic state changes do not interrupt a user activity', () => {
+  const f = fixture();
+  assert.equal(f.coordinator.startActivity(f.motion(1)), true);
+  f.calls.at(-1).callbacks.onStarted();
+  f.update(2, { semanticState: 'speaking' });
+  assert.deepEqual(f.activityResults.map(result => result.outcome), ['started']);
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.calls.at(-1).clip, 'wave');
+  f.coordinator.dispose();
+});
+
+test('fetch stages use the existing player and release settles after the replacement frame', () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.bindings.fetch = {
+    pickup: 'wave', release: 'wave', carryLeft: 'run', carryRight: 'run',
+    ball: { file: 'ball.webp', width: 10, height: 10, pickup: { x: 1, y: 1 }, release: { x: 2, y: 2 } },
+  };
+  const action = (id, stage) => ({ id, stage, snapshotId: 'snapshot', presentationId: 'presentation', outfitId: 'default' });
+  f.update(2, { semanticState: 'speaking', fetchAction: action('chase', 'chaseLeft') });
+  assert.equal(f.calls.at(-1).clip, 'run');
+  f.calls.at(-1).callbacks.onStarted();
+  f.update(3, { semanticState: 'speaking', fetchAction: action('pickup', 'pickup') });
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'chase').at(-1).outcome, 'cancelled');
+  assert.equal(f.calls.at(-1).clip, 'intro');
+  f.calls.at(-1).callbacks.onStarted();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'pickup').at(-1).outcome, 'completed');
+  f.update(4, { semanticState: 'resting', fetchAction: action('carry', 'carryRight') });
+  f.calls.at(-1).callbacks.onStarted();
+  f.update(5, { semanticState: 'resting', fetchAction: action('release', 'release') });
+  f.calls.at(-1).callbacks.onStarted();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'release').at(-1).outcome, 'started');
+  assert.equal(f.calls.at(-1).clip, 'idle');
+  f.calls.at(-1).callbacks.onStarted();
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'release').at(-1).outcome, 'completed');
+  f.coordinator.dispose();
+});
+
+test('flipped fetch directions swap and direct drag cancels without replay', () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.bindings.movement = { left: 'run', right: 'work' };
+  f.appearance.assets.metadata.bindings.fetch = { pickup: 'wave', release: 'wave', carryLeft: 'run', carryRight: 'work' };
+  f.coordinator.setFlipped(true);
+  const action = { id: 'fetch', stage: 'carryLeft', snapshotId: 'snapshot', presentationId: 'presentation', outfitId: 'default' };
+  f.update(2, { fetchAction: action });
+  assert.equal(f.calls.at(-1).clip, 'work');
+  f.coordinator.setDragDirection('run-left');
+  assert.equal(f.bodyResults.filter(result => result.intentId === 'fetch').at(-1).outcome, 'cancelled');
+  f.coordinator.setDragDirection(null);
+  f.update(3, { fetchAction: action });
+  assert.notEqual(f.calls.at(-1).clip, 'work');
+  f.coordinator.dispose();
+});
+
+for (const semanticState of ['speaking', 'resting']) {
+  test(`automatic activity yields to held ${semanticState} even without artwork`, () => {
+    const f = fixture();
+    f.appearance.assets.metadata.version = 2;
+    f.update(2, { semanticState });
+    const current = f.calls.at(-1);
+    assert.equal(f.coordinator.startActivity({ ...f.motion(1), origin: 'automatic' }), false);
+    assert.equal(f.calls.at(-1), current);
+    assert.equal(f.activityResults.at(-1).outcome, 'cancelled');
+    f.coordinator.dispose();
+  });
+}
+
+test('new semantic claim cancels a running automatic activity', () => {
+  const f = fixture();
+  assert.equal(f.coordinator.startActivity({ ...f.motion(1), origin: 'automatic' }), true);
+  const old = f.calls.at(-1).callbacks;
+  old.onStarted();
+  f.update(2, { semanticState: 'speaking' });
+  old.onEnd();
+  assert.deepEqual(f.activityResults.map(result => result.outcome), ['started', 'cancelled']);
+  f.coordinator.dispose();
+});
+
+test('user activity survives semantic release over an unchanged working context', () => {
+  const f = fixture();
+  f.update(2, { context: 'working', semanticState: 'speaking' });
+  assert.equal(f.coordinator.startActivity(f.motion(1)), true);
+  f.calls.at(-1).callbacks.onStarted();
+  f.update(3, { context: 'working', semanticState: null });
+  assert.deepEqual(f.activityResults.map(result => result.outcome), ['started']);
+  f.coordinator.dispose();
+});
+
+test('Classic automatic activity also yields to logical state without artwork', () => {
+  const f = fixture(true);
+  f.update(2, { semanticState: 'resting' });
+  assert.equal(f.coordinator.startActivity({ ...f.strip(1), origin: 'automatic' }), false);
+  assert.equal(f.external.length, 0);
+  f.coordinator.dispose();
+});
+
+function semanticFixture(version = 2) {
+  const f = fixture();
+  f.appearance.assets.metadata.version = version;
+  f.appearance.assets.metadata.id = 'cat';
+  if (version === 1) f.appearance.assets.metadata.bindings.events.waving = [{ animation: 'wave' }];
+  else {
+    f.appearance.assets.metadata.bindings.actions = { greet: [{ animation: 'wave' }] };
+    f.appearance.assets.metadata.bindings.states = { speaking: [{ animation: 'alternate' }] };
+  }
+  const action = { format: 'motion', id: 'request', actionId: 'greet', snapshotId: 'snapshot', presentationId: 'presentation', outfitId: 'default' };
+  return { ...f, action };
+}
+
+for (const version of [1, 2]) {
+  test(`Motion ${version} semantic action completes only after all authored phases`, () => {
+    const f = semanticFixture(version);
+    f.update(2, { semanticAction: f.action });
+    assert.equal(f.calls.at(-1).clip, 'intro');
+    const intro = f.calls.at(-1).callbacks;
+    intro.onStarted();
+    intro.onEnd();
+    assert.equal(f.calls.at(-1).clip, 'wave');
+    intro.onEnd();
+    assert.equal(f.calls.at(-1).clip, 'wave');
+    f.update(3, { semanticAction: f.action, semanticState: 'speaking' });
+    f.calls.at(-1).callbacks.onEnd();
+    assert.equal(f.calls.at(-1).clip, 'outro');
+    assert.equal(f.bodyResults.filter(result => result.intentId === 'request' && result.outcome === 'completed').length, 0);
+    f.calls.at(-1).callbacks.onEnd();
+    assert.equal(f.bodyResults.filter(result => result.intentId === 'request' && result.outcome === 'completed').length, 1);
+    assert.equal(f.calls.at(-1).clip, version === 1 ? 'idle' : 'alternate');
+    f.coordinator.dispose();
+  });
+}
+
+test('drag and user activity cancel semantic action without replay', () => {
+  const f = semanticFixture();
+  f.update(2, { semanticAction: f.action });
+  const late = f.calls.at(-1).callbacks;
+  f.coordinator.setDragDirection('run-left');
+  late.onEnd();
+  assert.deepEqual(f.bodyResults.filter(result => result.intentId === 'request').map(result => result.outcome), ['cancelled']);
+  f.coordinator.setDragDirection(null);
+  f.update(3, { semanticAction: f.action });
+  assert.notEqual(f.calls.at(-1).clip, 'intro');
+  const next = { ...f.action, id: 'next' };
+  f.update(4, { semanticAction: next });
+  assert.equal(f.coordinator.startActivity(f.motion(1)), true);
+  assert.deepEqual(f.bodyResults.filter(result => result.intentId === 'next').map(result => result.outcome), ['cancelled']);
+  f.coordinator.dispose();
+});
+
+test('ordinary movement waits for a semantic finite action to finish', () => {
+  const f = semanticFixture();
+  f.update(2, { semanticAction: f.action });
+  const intro = f.calls.at(-1).callbacks;
+  intro.onStarted();
+  f.coordinator.setMotionState('run-left');
+  assert.equal(f.calls.at(-1).clip, 'intro');
+  intro.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.deepEqual(f.bodyResults.filter(result => result.intentId === 'request').map(result => result.outcome), ['started', 'completed']);
+  assert.equal(f.calls.at(-1).clip, 'run');
+  f.coordinator.dispose();
+});
+
+test('automatic activity cannot interrupt a semantic finite action; user play can', () => {
+  const f = semanticFixture();
+  f.update(2, { semanticAction: f.action });
+  const semantic = f.calls.at(-1).callbacks;
+  semantic.onStarted();
+  assert.equal(f.coordinator.startActivity({ ...f.motion(1), origin: 'automatic' }), false);
+  assert.equal(f.calls.at(-1).callbacks, semantic);
+  assert.equal(f.coordinator.startActivity(f.motion(2)), true);
+  assert.deepEqual(f.bodyResults.filter(result => result.intentId === 'request').map(result => result.outcome), ['started', 'cancelled']);
+  f.update(3, { semanticState: 'speaking' });
+  f.calls.at(-1).callbacks.onStarted();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.calls.at(-1).clip, 'alternate');
+  f.coordinator.dispose();
+});
+
+test('semantic decode failure settles once and late callbacks are ignored', () => {
+  const f = semanticFixture();
+  f.update(2, { semanticAction: f.action });
+  const callbacks = f.calls.at(-1).callbacks;
+  callbacks.onFailed();
+  callbacks.onEnd();
+  assert.deepEqual(f.bodyResults.filter(result => result.intentId === 'request').map(result => result.outcome), ['failed']);
+  f.coordinator.dispose();
+});
+
+test('appearance replacement cancels the old semantic action without replay', () => {
+  const f = semanticFixture();
+  f.update(2, { semanticAction: f.action });
+  const callbacks = f.calls.at(-1).callbacks;
+  const replacement = { ...f.appearance, presentationId: 'replacement', reason: 'scheduled' };
+  f.update(3, { semanticAction: f.action }, replacement);
+  callbacks.onEnd();
+  assert.deepEqual(f.bodyResults.filter(result => result.intentId === 'request').map(result => result.outcome), ['cancelled']);
+  f.coordinator.dispose();
+});
+
+function classicSemanticFixture() {
+  let now = 0;
+  let sequence = 0;
+  const timers = new Map();
+  const images = [];
+  const results = [];
+  const document = {
+    querySelector: () => ({ appendChild() {} }),
+    createElement: () => ({ style: {}, remove() {} }),
+  };
+  const native = createNativePetActivityPlayer({
+    document, now: () => now,
+    setTimeout(callback, delay) { const id = ++sequence; timers.set(id, { at: now + delay, callback }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    createImage() {
+      const image = { src: '', naturalWidth: 4 * 192, naturalHeight: 208, onload: null, onerror: null };
+      images.push(image);
+      return image;
+    },
+  });
+  const coordinator = createPetBodyCoordinator({
+    player: { stop() {}, clear() {}, setPaused() {}, dispose() {}, hitTest() {} },
+    now: () => now, random: () => 0, getBindings: () => ({}),
+    onResult: result => results.push(result),
+    playExternalActivity: native.play, stopExternalActivity: native.cancel,
+  });
+  const action = { format: 'classic', id: 'classic-1', actionId: 'pet:cat:dance', snapshotId: 'rev', presentationId: 'rev',
+    outfitId: 'default', imageUrl: 'data:image/webp;base64,YQ==', frameCount: 4, fps: 4, scale: 1 };
+  function update(revision, semanticAction = action, classicRevision = 'rev') {
+    coordinator.update({ input: { epoch: 'epoch', revision, context: 'idle', classicRevision, semanticAction, paused: false, suspended: false }, motion: null });
+  }
+  function advance(delay) {
+    const end = now + delay;
+    while (true) {
+      const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next || next[1].at > end) break;
+      timers.delete(next[0]); now = next[1].at; next[1].callback();
+    }
+    now = end;
+  }
+  update(1);
+  return { coordinator, images, results, action, update, advance };
+}
+
+test('Classic semantic action uses native frame player and completes after the final frame', () => {
+  const f = classicSemanticFixture();
+  f.images[0].onload();
+  assert.deepEqual(f.results.map(result => result.outcome), ['started']);
+  f.advance(999);
+  assert.equal(f.results.length, 1);
+  f.advance(1);
+  assert.deepEqual(f.results.map(result => result.outcome), ['started', 'completed']);
+  f.update(2);
+  assert.equal(f.images.length, 1);
+  f.coordinator.dispose();
+});
+
+test('Classic semantic load failure, drag and stale callbacks settle without replay', () => {
+  const failed = classicSemanticFixture();
+  failed.images[0].onerror();
+  assert.deepEqual(failed.results.map(result => result.outcome), ['failed']);
+  failed.coordinator.dispose();
+  const f = classicSemanticFixture();
+  const late = f.images[0].onload;
+  f.coordinator.setDragDirection('run-left');
+  late();
+  f.coordinator.setDragDirection(null);
+  f.update(2);
+  assert.deepEqual(f.results.map(result => result.outcome), ['cancelled']);
+  assert.equal(f.images.length, 1);
+  f.coordinator.dispose();
+});
+
+test('Classic semantic revision change and user play cancel prior operation', () => {
+  const f = classicSemanticFixture();
+  const late = f.images[0].onload;
+  f.update(2, f.action, 'replacement');
+  late();
+  assert.deepEqual(f.results.map(result => result.outcome), ['cancelled']);
+  const next = { ...f.action, id: 'classic-2', snapshotId: 'replacement', presentationId: 'replacement' };
+  f.update(3, next, 'replacement');
+  assert.equal(f.coordinator.startActivity({ kind: 'play', origin: 'user', format: 'classic', generation: 1, activityId: 'user', imageUrl: 'data:image/webp;base64,YQ==', frameCount: 4, fps: 4, scale: 1 }), true);
+  assert.deepEqual(f.results.map(result => result.outcome), ['cancelled', 'cancelled']);
+  f.coordinator.dispose();
+});
 
 test('motion reports first frame and completes only after all finite phases', () => {
   const f = fixture(); const initial = f.bodyResults.length;

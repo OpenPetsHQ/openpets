@@ -23,9 +23,11 @@ assert.equal(cleanMessage("  hi\nthere  "), "hi there");
 assert.equal(cleanMessage("", "fallback"), "fallback");
 assert.equal(cleanMessage("x".repeat(500)).length, 180);
 assert.deepEqual(parseMessageList("One\n\nTwo"), ["One", "Two"]);
-assert.equal(normalizeConfig({ delaySeconds: 999, awayHours: 0, reaction: "nope" }).delaySeconds, 60);
-assert.equal(normalizeConfig({ delaySeconds: 999, awayHours: 0, reaction: "nope" }).awayHours, 1);
-assert.equal(normalizeConfig({ delaySeconds: 999, awayHours: 0, reaction: "nope" }).reaction, "waving");
+assert.equal(normalizeConfig({ delaySeconds: 999, awayHours: 0, action: "nope" }).delaySeconds, 60);
+assert.equal(normalizeConfig({ delaySeconds: 999, awayHours: 0, action: "nope" }).awayHours, 1);
+assert.equal(normalizeConfig({ action: "nope" }).action, "greet");
+assert.equal(normalizeConfig({}).enabled, false);
+assert.equal(normalizeConfig({}).soundEnabled, false);
 assert.equal(normalizeConfig({}).greetingMode, "custom");
 assert.equal(normalizeConfig({}).frequency, "everyLaunch");
 assert.equal(normalizeConfig({}).delaySeconds, 3);
@@ -38,7 +40,7 @@ assert.equal(shouldGreet({ enabled: true, frequency: "afterAwayHours", awayHours
 const PERMISSIONS = ["pet:speak", "pet:reaction", "audio", "schedule", "storage", "commands"];
 const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", import.meta.url), "utf8")) };
 
-// 1) Default startup greeting is a filled custom message and runs every launch.
+// 1) Fresh defaults stay quiet, while a user-started greeting works.
 {
   const h = createTestHarness(register, {
     permissions: PERMISSIONS,
@@ -46,29 +48,31 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
     nowMs: Date.UTC(2026, 0, 1, 9, 0, 0),
   });
   await h.start();
-  assert.equal(h.calls.schedules.size, 1, "expected delayed launch greeting");
+  assert.equal(h.calls.schedules.size, 0, "startup greeting requires opt-in");
   await h.clock.advance("4s");
+  assert.equal(h.calls.speak.length, 0);
+  await h.runCommand("greet-now");
   h.expectSpoke(/Welcome back! I’m ready when you are\./);
   assert.equal(h.calls.bubbles.at(-1)?.spec.indicator, undefined, "launch greeting should not show an indicator header");
-  h.expectReacted("waving");
-  assert.deepEqual(h.calls.reactions[0], { reaction: "waving", options: { showMessage: false } }, "default launch reaction should be silent");
+  assert.equal(h.calls.sounds.length, 0);
   h.expectNoErrors();
 }
 
-// 2) Startup greeting can still use once-per-day smart mode and configured sound/reaction.
+// 2) Startup greeting can still use once-per-day smart mode and configured sound/action.
 {
   const h = createTestHarness(register, {
     permissions: PERMISSIONS,
-    config: { enabled: true, greetingMode: "smart", frequency: "oncePerDay", delaySeconds: 2, reaction: "celebrating", soundEnabled: true, soundChoice: "success" },
+    config: { enabled: true, greetingMode: "smart", frequency: "oncePerDay", delaySeconds: 2, action: "celebrate", soundEnabled: true, soundChoice: "success" },
     locales: LOCALES,
     nowMs: Date.UTC(2026, 0, 1, 9, 0, 0),
   });
   await h.start();
+  const actions = [];
+  h.ctx.pet.perform = async (action) => { actions.push(action); return { status: "unsupported" }; };
   assert.equal(h.calls.schedules.size, 1, "expected delayed launch greeting");
   await h.clock.advance("3s");
   h.expectSpoke(/Good (morning|afternoon|evening)|late/);
-  h.expectReacted("celebrating");
-  assert.deepEqual(h.calls.reactions[0], { reaction: "celebrating", options: { showMessage: false } }, "launch greeting reaction should be silent");
+  assert.deepEqual(actions, ["celebrate"]);
   assert.ok(h.calls.sounds.some((s) => s.sound === "success"), "expected selected sound");
   h.expectStored("lastGreetingDate", (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v));
   h.expectNoErrors();
@@ -77,7 +81,7 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
 // 3) Once-per-day suppresses normal startup but greet-now forces a greeting.
 {
   const nowMs = Date.UTC(2026, 0, 2, 13, 0, 0);
-  const h = createTestHarness(register, { permissions: PERMISSIONS, config: { greetingMode: "smart", frequency: "oncePerDay", delaySeconds: 0, soundEnabled: false }, locales: LOCALES, nowMs });
+  const h = createTestHarness(register, { permissions: PERMISSIONS, config: { enabled: true, greetingMode: "smart", frequency: "oncePerDay", delaySeconds: 0, soundEnabled: false }, locales: LOCALES, nowMs });
   await h.start();
   await h.ctx.storage.set("lastGreetingDate", dayKey(Date.now()));
   await h.clock.advance("1s");
@@ -105,24 +109,44 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
 
 // 5) Custom message mode and custom sound are honored.
 {
-  const h = createTestHarness(register, { permissions: PERMISSIONS, config: { greetingMode: "custom", customMessage: "Welcome, Captain.", frequency: "everyLaunch", delaySeconds: 0, reaction: "none", soundEnabled: true, soundChoice: "custom", customSound: "soft-pop" }, locales: LOCALES, nowMs: 10_000 });
+  const h = createTestHarness(register, { permissions: PERMISSIONS, config: { enabled: true, greetingMode: "custom", customMessage: "Welcome, Captain.", frequency: "everyLaunch", delaySeconds: 0, action: "none", soundEnabled: true, soundChoice: "custom", customSound: "soft-pop" }, locales: LOCALES, nowMs: 10_000 });
   await h.start();
   await h.clock.advance("1s");
   h.expectSpoke(/Welcome, Captain\./);
   h.expectBubble({ durationMs: 6500 });
-  assert.equal(h.calls.react.length, 0, "reaction none should not react");
-  assert.equal(h.calls.reactions.length, 0, "reaction none should not record reaction options");
   assert.ok(h.calls.sounds.some((s) => s.sound === "soft-pop"), "expected custom sound");
   h.expectNoErrors();
 }
 
 // 6) Random mode uses the configured list deterministically.
 {
-  const h = createTestHarness(register, { permissions: PERMISSIONS, config: { greetingMode: "random", messageList: "Alpha\nBeta\nGamma", frequency: "everyLaunch", delaySeconds: 0, soundEnabled: false }, locales: LOCALES, nowMs: 120_000 });
+  const h = createTestHarness(register, { permissions: PERMISSIONS, config: { enabled: true, greetingMode: "random", messageList: "Alpha\nBeta\nGamma", frequency: "everyLaunch", delaySeconds: 0, soundEnabled: false }, locales: LOCALES, nowMs: 120_000 });
   await h.start();
   await h.clock.advance("1s");
   h.expectSpoke(/Alpha|Beta|Gamma/);
   h.expectNoErrors();
+}
+
+// A missing presenter or a stalled action cannot block the greeting and storage.
+{
+  for (const perform of [
+    async () => ({ status: "unsupported" }),
+    () => new Promise(() => {}),
+    async () => { throw new Error("no presenter"); },
+  ]) {
+    const h = createTestHarness(register, { permissions: PERMISSIONS, config: { action: "greet" }, locales: LOCALES, nowMs: 10_000 });
+    await h.start();
+    h.ctx.pet.perform = perform;
+    await h.runCommand("greet-now");
+    h.expectSpoke(/Welcome back/);
+    h.expectStored("lastGreetingAt", (value) => typeof value === "number");
+    h.expectNoErrors();
+  }
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 10_000 });
+  await h.start();
+  h.ctx.pet.speak = async () => { throw new Error("no presenter"); };
+  assert.deepEqual(await h.runCapability("launch.greet", {}), { ok: true });
+  h.expectStored("lastGreetingAt", (value) => typeof value === "number");
 }
 
 // 7) Away-hours gate waits until enough time has passed, then reset clears state.

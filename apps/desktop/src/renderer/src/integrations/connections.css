@@ -1,0 +1,137 @@
+/* Connections panel (integrations/ConnectionsPanel.tsx): LAN status and Remote Agent Control. */
+
+.cc-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+
+.cc-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-metric:nth-last-child(-n + 4) {
+  border-bottom: 0;
+}
+
+.cc-metric dt {
+  color: var(--cc-muted);
+  font-size: 11.5px;
+}
+
+.cc-metric dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-metric dd.tone-ok {
+  color: var(--cc-ok);
+}
+
+.cc-metric dd.tone-warn {
+  color: #b45309;
+}
+
+body.theme-dark .cc-metric dd.tone-warn {
+  color: #fbbf24;
+}
+
+.cc-badge-ok {
+  background: color-mix(in srgb, var(--cc-ok) 12%, transparent);
+  border-color: transparent;
+  color: var(--cc-ok);
+}
+
+.cc-mono-input {
+  width: 200px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.cc-port-input {
+  width: 96px;
+}
+
+.cc-connections-notice {
+  min-height: 0;
+  gap: 10px;
+  background: color-mix(in srgb, var(--cc-accent) 5%, transparent);
+  color: var(--cc-ink-2);
+}
+
+.cc-connections-notice svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--cc-accent-ink);
+}
+
+.cc-connections-notice small {
+  font-size: 12px;
+}
+
+.cc-subgroup-head {
+  margin-top: 6px;
+}
+
+.cc-subgroup-head .cc-group-title {
+  font-size: 13px;
+}
+
+.cc-dialog-warning-icon {
+  width: 20px;
+  height: 20px;
+  color: #d97706;
+}
+
+.cc-ack-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--cc-radius-sm);
+  background: color-mix(in srgb, #f59e0b 10%, transparent);
+  color: var(--cc-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cc-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--cc-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .cc-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cc-metric:nth-last-child(-n + 4) {
+    border-bottom: 1px solid var(--cc-line);
+  }
+
+  .cc-metric:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+}

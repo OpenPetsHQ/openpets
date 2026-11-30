@@ -132,13 +132,12 @@ async function withFakeNow(nowMs, run) {
   });
 }
 
-// 5) no reactions, network, notifications, or errors are produced.
+// 5) no network, notifications, or errors are produced.
 {
   await withFakeNow(new Date(2026, 6, 8, 10).getTime(), async () => {
     const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: Date.now() });
     await h.start();
     await h.runCommand("another-fortune");
-    assert.equal(h.calls.react.length, 0, "fortune cookie should not trigger reactions");
     assert.equal(h.calls.netCalls.length, 0, "fortune cookie should not use network");
     assert.equal(h.calls.notifications.length, 0, "fortune cookie should not notify");
     assert.ok(FORTUNE_COUNT >= 10, "expected a curated local fortune set");

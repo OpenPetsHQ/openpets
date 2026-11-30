@@ -1,4 +1,4 @@
-// Launch Buddy (openpets.launch-buddy) — gentle startup greetings for SDK v3.
+// Launch Buddy (openpets.launch-buddy) — optional startup greetings.
 
 export const MAX_MESSAGE_LENGTH = 180;
 export const MAX_DELAY_SECONDS = 60;
@@ -6,7 +6,7 @@ export const MAX_AWAY_HOURS = 72;
 export const STORAGE_LAST_GREETING_AT = "lastGreetingAt";
 export const STORAGE_LAST_GREETING_DATE = "lastGreetingDate";
 
-const VALID_REACTIONS = new Set(["waving", "celebrating", "thinking", "success", "none"]);
+const VALID_ACTIONS = new Set(["greet", "acknowledge", "celebrate", "none"]);
 const VALID_MODES = new Set(["smart", "custom", "random"]);
 const VALID_FREQUENCIES = new Set(["everyLaunch", "oncePerDay", "afterAwayHours"]);
 
@@ -30,17 +30,17 @@ export function parseMessageList(value) {
 export function normalizeConfig(config = {}) {
   const mode = VALID_MODES.has(config.greetingMode) ? config.greetingMode : "custom";
   const frequency = VALID_FREQUENCIES.has(config.frequency) ? config.frequency : "everyLaunch";
-  const reaction = VALID_REACTIONS.has(config.reaction) ? config.reaction : "waving";
+  const action = VALID_ACTIONS.has(config.action) ? config.action : "greet";
   return {
-    enabled: config.enabled !== false,
+    enabled: config.enabled === true,
     greetingMode: mode,
     customMessage: cleanMessage(config.customMessage, ""),
     messageList: parseMessageList(config.messageList),
     frequency,
     awayHours: clampNumber(config.awayHours, 1, MAX_AWAY_HOURS, 6),
     delaySeconds: clampNumber(config.delaySeconds, 0, MAX_DELAY_SECONDS, 3),
-    reaction,
-    soundEnabled: config.soundEnabled !== false,
+    action,
+    soundEnabled: config.soundEnabled === true,
     soundChoice: ["chime", "success", "custom"].includes(config.soundChoice) ? config.soundChoice : "chime",
     customSound: normalizeSoundRef(config.customSound),
   };
@@ -113,18 +113,34 @@ export async function greet(ctx, { force = false, now = Date.now() } = {}) {
   if (!shouldGreet(config, state, now, force)) return false;
 
   const text = selectMessage(ctx, config, now);
-  if (config.reaction !== "none") await ctx.pet.react(config.reaction, { showMessage: false });
+  if (config.action !== "none") {
+    void Promise.resolve()
+      .then(() => ctx.pet.perform(config.action, { expiresAt: Date.now() + 10_000 }))
+      .catch(() => {
+        // Presentation is advisory; greeting state must not depend on a presenter.
+      });
+  }
   if (config.soundEnabled) {
     const sound = config.soundChoice === "custom" ? config.customSound : config.soundChoice;
-    if (sound) await ctx.audio.play(sound);
+    if (sound) {
+      try {
+        await ctx.audio.play(sound);
+      } catch {
+        // A missing audio output must not discard the greeting state.
+      }
+    }
   }
-  await ctx.pet.speak({
-    text,
-    tone: "info",
-    durationMs: 6500,
-    dismissOn: ["petClick", "click"],
-    priority: force ? "high" : "normal",
-  });
+  try {
+    await ctx.pet.speak({
+      text,
+      tone: "info",
+      durationMs: 6500,
+      dismissOn: ["petClick", "click"],
+      priority: force ? "high" : "normal",
+    });
+  } catch {
+    // A presenter may disappear while the greeting is being delivered.
+  }
   await writeState(ctx, now);
   return true;
 }

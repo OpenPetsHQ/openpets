@@ -319,7 +319,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
         {/* Section Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="m-0 font-monoDisplay text-lg font-black text-navy dark:text-slate-100 flex items-center gap-2">
+            <h3 className="cc-group-title">
               <HeartHandshakeIcon className="w-5 h-5 text-brand" />
               <span>{t("teams.checkIn.title")}</span>
             </h3>
@@ -371,7 +371,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
         {historicalSubmissions.length > 0 && (
           <div className="flex flex-col gap-2 pt-2">
             <div className="flex items-center justify-between">
-              <span className="font-monoDisplay text-xs font-black uppercase tracking-wider text-slatecopy dark:text-slate-300">
+              <span className="cc-group-title">
                 {t("teams.checkIn.timeline.title")}
               </span>
               <span className="text-[11px] text-slatecopy/80 dark:text-slate-400">
@@ -398,7 +398,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="m-0 font-monoDisplay text-lg font-black text-navy dark:text-slate-100 flex items-center gap-2">
+          <h3 className="cc-group-title">
             <HeartHandshakeIcon className="w-5 h-5 text-brand" />
             <span>{t("teams.checkIn.title")}</span>
           </h3>
@@ -474,7 +474,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
       {/* Reflection History Section */}
       <div className="flex flex-col gap-2 pt-2">
         <div className="flex items-center justify-between">
-          <span className="font-monoDisplay text-xs font-black uppercase tracking-wider text-slatecopy dark:text-slate-300">
+          <span className="cc-group-title">
             {t("teams.checkIn.timeline.title")}
           </span>
           <span className="text-[11px] text-slatecopy/80 dark:text-slate-400">

@@ -55,6 +55,7 @@ export type PluginStateRecord = {
 export type OpenPetsPluginStateV1 = {
   readonly version: 1;
   readonly plugins: Record<string, PluginStateRecord>;
+  readonly initialStarterSeedingComplete?: true;
 };
 
 export type PluginStateStoreOptions =
@@ -93,7 +94,7 @@ export class PluginStateStore {
   upsertRecord(record: PluginStateRecord): PluginStateRecord {
     const normalized = normalizePluginRecordForApi(record);
     const state = this.#getState();
-    this.#commit({ version: 1, plugins: { ...state.plugins, [normalized.id]: normalized } });
+    this.#commit({ ...state, plugins: { ...state.plugins, [normalized.id]: normalized } });
     return cloneRecord(normalized);
   }
 
@@ -101,7 +102,7 @@ export class PluginStateStore {
     const state = this.#getState();
     const plugins = { ...state.plugins };
     delete plugins[id];
-    this.#commit({ version: 1, plugins });
+    this.#commit({ ...state, plugins });
     return this.snapshot();
   }
 
@@ -138,6 +139,10 @@ export class PluginStateStore {
     return cloneState(this.#getState());
   }
 
+  markInitialStarterSeedingComplete(): void {
+    this.#commit({ ...this.#getState(), initialStarterSeedingComplete: true });
+  }
+
   #updateRecord(id: string, patch: Partial<PluginStateRecord>): PluginStateRecord {
     return this.#replaceRecord({ ...this.#requireRecord(id), ...patch });
   }
@@ -145,7 +150,7 @@ export class PluginStateStore {
   #replaceRecord(record: PluginStateRecord): PluginStateRecord {
     const normalized = normalizePluginRecordForApi(record);
     const state = this.#getState();
-    this.#commit({ version: 1, plugins: { ...state.plugins, [normalized.id]: normalized } });
+    this.#commit({ ...state, plugins: { ...state.plugins, [normalized.id]: normalized } });
     return cloneRecord(normalized);
   }
 
@@ -190,7 +195,13 @@ function normalizePluginState(value: unknown): OpenPetsPluginStateV1 {
       if (normalized) plugins[normalized.id] = normalized;
     }
   }
-  return { version: 1, plugins };
+  return {
+    version: 1,
+    plugins,
+    ...(isPlainRecord(value) && value.initialStarterSeedingComplete === true
+      ? { initialStarterSeedingComplete: true as const }
+      : {}),
+  };
 }
 
 function normalizePluginRecordFromDisk(key: string, value: unknown): PluginStateRecord | null {

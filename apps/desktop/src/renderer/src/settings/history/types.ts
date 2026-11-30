@@ -14,8 +14,9 @@ export type ConversationArchiveSectionApi = {
 };
 
 export type ConversationArchiveSectionProps = {
+  /** The primary pet whose chats these are; labels its messages. */
+  readonly petName?: string | null;
   readonly busy?: string;
-  readonly run?: (label: string, fn: () => Promise<void>) => Promise<void>;
   readonly setMessage?: (msg: string) => void;
   readonly setError?: (err: string) => void;
   readonly api?: ConversationArchiveSectionApi;

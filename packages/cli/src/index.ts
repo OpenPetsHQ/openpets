@@ -849,7 +849,8 @@ export function scaffoldPlugin(options: PluginNewOptions): { readonly dir: strin
     description: `${options.name} — ${template.description}`,
     runtime: "javascript",
     entry: "index.js",
-    sdkVersion: "3.0.0",
+    sdkVersion: "4.0.0",
+    minOpenPetsVersion: "5.0.0",
     permissions: template.permissions,
     configSchema: template.configSchema,
   };
@@ -867,7 +868,7 @@ export function scaffoldPlugin(options: PluginNewOptions): { readonly dir: strin
   }
   const packageJsonPath = join(targetDir, "package.json");
   if (!existsSync(packageJsonPath)) {
-    writeFileSync(packageJsonPath, `${JSON.stringify({ name: slugifyPluginName(options.name) || "openpets-plugin", private: true, type: "module", scripts: { test: "node test.js" }, devDependencies: { "@open-pets/plugin-sdk": "^3.0.0" } }, null, 2)}\n`, { encoding: "utf8" });
+    writeFileSync(packageJsonPath, `${JSON.stringify({ name: slugifyPluginName(options.name) || "openpets-plugin", private: true, type: "module", scripts: { test: "node test.js" }, devDependencies: { "@open-pets/plugin-sdk": "^5.0.0" } }, null, 2)}\n`, { encoding: "utf8" });
   }
   const readmePath = join(targetDir, "README.md");
   if (!existsSync(readmePath)) writeFileSync(readmePath, pluginReadmeTemplate(options, targetDir), { encoding: "utf8" });

@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mock } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { PetBubbleArbiter } from "../src/plugin-bubble-arbiter.js";
+
+if (!process.execArgv.includes("--experimental-test-module-mocks")) {
+  const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", fileURLToPath(import.meta.url)], { stdio: "inherit" });
+  assert.equal(result.status, 0);
+} else {
+  const records = [
+    { id: "primary", petId: "cat", visible: true },
+    { id: "secondary", petId: "dog", visible: true },
+  ];
+  const state = {
+    companions: { companions: records, primaryCompanionId: "primary", pluginPresenters: { plugin: "secondary" } },
+    pets: { installed: [{ id: "cat", broken: false }, { id: "dog", broken: false }] },
+  };
+  const presented: Record<string, string | null> = {};
+  const windows = {
+    primary: { isDestroyed: () => false },
+    secondary: { isDestroyed: () => false },
+  };
+  let paused = false;
+  let committed = true;
+  const carriers = Object.fromEntries(Object.entries(windows).map(([id, window]) => [id, {
+    getDefaultPetPaused: () => id === "secondary" && paused,
+    getDefaultPetWindowForPlugins: () => window,
+    defaultPetBubbleArbiter: new PetBubbleArbiter({
+      present(slot, content) { presented[`${id}:${slot}`] = content?.bubble.text ?? null; },
+    }),
+  }]));
+  const stub = (name: string, namedExports: Record<string, unknown>) =>
+    mock.module(new URL(`../src/${name}.js`, import.meta.url), { namedExports });
+  stub("app-state", { getAppStateSnapshot: () => state });
+  stub("companion-carriers", { getCompanionCarrier: (id: string) => carriers[id] });
+  stub("pet-window", {
+    getCommittedCompanionAppearance: (_window: unknown, id: string) =>
+      committed ? { capabilities: { appearanceRevision: `revision-${id}` } } : null,
+  });
+  const { resolvePluginCompanionTarget, resolvePluginCompanionIdentity, requirePluginCompanionTarget } =
+    await import("../src/plugin-companion-target.js");
+  const selected = requirePluginCompanionTarget("plugin", "default");
+  assert.equal(selected.companionId, "secondary");
+  assert.equal(selected.appearanceRevision, "revision-secondary");
+  const callbacks = { onAction: () => {}, onSubmit: () => {}, onDismiss: () => {} };
+  const bubble = selected.carrier.defaultPetBubbleArbiter.show("plugin", { text: "first", priority: "normal", pin: true }, callbacks);
+  state.companions.pluginPresenters.plugin = "primary";
+  await bubble.update({ text: "updated", priority: "normal", pin: true });
+  assert.equal(presented["secondary:pinned"], "updated");
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  state.companions.pluginPresenters.plugin = "secondary";
+  records[1]!.visible = false;
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  assert.equal(resolvePluginCompanionIdentity("plugin", null), "secondary");
+  assert.equal(resolvePluginCompanionTarget("plugin", "secondary"), null);
+  records[1]!.visible = true;
+  paused = true;
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  paused = false;
+  state.pets.installed[1]!.broken = true;
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  assert.equal(resolvePluginCompanionIdentity("plugin", null), "primary");
+  state.pets.installed[1]!.broken = false;
+  committed = false;
+  assert.throws(() => requirePluginCompanionTarget("plugin"), /No visible, available companion presenter/);
+  await bubble.dismiss();
+}

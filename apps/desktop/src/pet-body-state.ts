@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { MotionContextReaction, MotionEventReaction } from "@open-pets/pet-format/motion";
+import { isCompanionActionId, type CompanionActionId, type CompanionActionStatus, type CompanionState } from "@open-pets/plugin-sdk/companion";
+import { resolveCompanionAppearance, type ResolvedCompanionAppearance } from "@open-pets/pet-format/companion";
+import type { PetPackage } from "@open-pets/pet-format/package";
+import type { PetActivityAnimation } from "@open-pets/pet-format/activities";
 import type { MotionActivityBodyState, MotionAppearance, MotionBodyDescriptor, PetBodyInput, PetBodyResult, PetBodySnapshot } from "./pet-body-contract.js";
 
 export function createMotionAppearance(current: MotionAppearance | null, assets: MotionBodyDescriptor, outfitId: string, reason: MotionAppearance["reason"], retry: boolean, allocateId: () => string): MotionAppearance {
@@ -14,10 +18,6 @@ export function petBodyContext(reaction: MotionContextReaction | MotionEventReac
     default:
       return null;
   }
-}
-
-export function effectivePetBodyContext(underlying: MotionContextReaction | "idle", voice: MotionContextReaction | MotionEventReaction | "idle" | null): MotionContextReaction | "idle" {
-  return petBodyContext(voice) ?? underlying;
 }
 
 /** A live pet document can accept new content regardless of its previous artwork. */
@@ -48,6 +48,7 @@ export function createPetBodyVisibility(systemSuspended: boolean, publish: (susp
     reconcile(source);
   };
   return {
+    isAvailable() { return visible && !systemSuspended; },
     setVisible(next: boolean, source = "host") { setVisible(next, source); },
     show(show: () => void) { show(); setVisible(true, "host-show"); },
     hide(hide: () => void) { hide(); setVisible(false, "host-hide"); },
@@ -91,9 +92,27 @@ export function createPetBodyState(
   let artwork: "unknown" | "classic" | "motion" = "unknown";
   let motion: MotionAppearance | null = null;
   let presented: MotionAppearance | null = null;
+  let classic: { package: PetPackage; outfitId: string; key: string; revision: string } | null = null;
   let appearancePending = false;
   let prepared: MotionAppearance | null = null;
   let eventAttempt: { intentId: string; presentationId: string; playbackId: number } | null = null;
+  let finite: {
+    id: string;
+    epoch: string;
+    snapshotId: string;
+    presentationId: string;
+    outfitId: string;
+    playbackId?: number;
+    onTerminal: (status: Extract<CompanionActionStatus, "completed" | "cancelled" | "failed" | "unsupported">) => void;
+  } | null = null;
+  let invalidatingFinite = false;
+  let fetchAttempt: {
+    id: string;
+    epoch: string;
+    appearance: MotionAppearance;
+    playbackId?: number;
+    onResult: (outcome: "started" | "completed" | "cancelled" | "failed") => void;
+  } | null = null;
   let playbackId = 0;
   const send = () => publish({ input, motion });
   const notifyActivityBody = () => {
@@ -108,7 +127,154 @@ export function createPetBodyState(
     send();
     notifyActivityBody();
   };
+  const finishFinite = (status: Extract<CompanionActionStatus, "completed" | "cancelled" | "failed" | "unsupported">, publish = true) => {
+    const previous = finite;
+    if (!previous) return;
+    finite = null;
+    try {
+      if (input.semanticAction?.id === previous.id) {
+        if (publish) update({ semanticAction: undefined });
+        else input = { ...input, semanticAction: undefined };
+      }
+    } finally {
+      if (!publish) invalidatingFinite = true;
+      try {
+        previous.onTerminal(status);
+      } finally {
+        if (!publish) invalidatingFinite = false;
+      }
+    }
+  };
+  const finishFetch = (outcome: "completed" | "cancelled" | "failed", publish = true) => {
+    const previous = fetchAttempt;
+    if (!previous) return;
+    fetchAttempt = null;
+    if (input.fetchAction?.id === previous.id) {
+      if (publish) update({ fetchAction: undefined });
+      else input = { ...input, fetchAction: undefined };
+    }
+    previous.onResult(outcome);
+  };
   return {
+    committedMotionAppearance() {
+      return !appearancePending && !input.suspended ? presented : null;
+    },
+    startFetchAction(id: string, stage: NonNullable<PetBodyInput["fetchAction"]>["stage"], revision: string, onResult: (outcome: "started" | "completed" | "cancelled" | "failed") => void) {
+      if (!presented || appearancePending || input.suspended || input.paused || presented.presentationId !== revision) {
+        onResult("cancelled");
+        return;
+      }
+      finishFinite("cancelled");
+      finishFetch("cancelled");
+      fetchAttempt = { id, epoch: input.epoch, appearance: presented, onResult };
+      update({ fetchAction: { id, stage, snapshotId: presented.assets.snapshotId, presentationId: revision, outfitId: presented.outfitId } });
+    },
+    cancelFetchAction(id: string) {
+      if (fetchAttempt?.id === id) finishFetch("cancelled");
+    },
+    startFiniteAction(
+      id: string,
+      actionId: CompanionActionId,
+      revision: string,
+      onTerminal: (status: Extract<CompanionActionStatus, "completed" | "cancelled" | "failed" | "unsupported">) => void,
+      prepareClassic?: (animation: PetActivityAnimation) => Promise<{ imageUrl: string; scale: number }>,
+    ) {
+      if (!isCompanionActionId(actionId) || !id) {
+        onTerminal("unsupported");
+        return;
+      }
+      if (!presented && classic) {
+        if (invalidatingFinite || classic.revision !== revision || input.suspended || input.paused || finite) {
+          onTerminal("cancelled");
+          return;
+        }
+        const representation = resolveCompanionAppearance({
+          package: classic.package, outfitId: classic.outfitId, companionId: "", appearanceRevision: revision,
+        }).actions[actionId];
+        if (!representation || representation.format !== "classic" || representation.kind !== "activity" || !prepareClassic) {
+          onTerminal("unsupported");
+          return;
+        }
+        const animation = representation.activity;
+        const operation = {
+          id, epoch: input.epoch, snapshotId: revision, presentationId: revision,
+          outfitId: classic.outfitId, onTerminal,
+        };
+        finite = operation;
+        void prepareClassic(animation).then(({ imageUrl, scale }) => {
+          if (finite !== operation) return;
+          update({ semanticAction: {
+            format: "classic", id, actionId, snapshotId: revision, presentationId: revision,
+            outfitId: operation.outfitId, imageUrl, scale, frameCount: animation.frameCount, fps: animation.fps,
+          } });
+        }).catch(() => {
+          if (finite === operation) finishFinite("failed");
+        });
+        return;
+      }
+      if (invalidatingFinite || !presented || presented.presentationId !== revision || input.suspended || input.paused || appearancePending || finite) {
+        onTerminal("cancelled");
+        return;
+      }
+      const representation = resolveCompanionAppearance({
+        package: { format: "motion", metadata: presented.assets.metadata },
+        outfitId: presented.outfitId, companionId: "", appearanceRevision: revision,
+      }).actions[actionId];
+      if (!representation || representation.format !== "motion") {
+        onTerminal("unsupported");
+        return;
+      }
+      finite = {
+        id, epoch: input.epoch, snapshotId: presented.assets.snapshotId,
+        presentationId: presented.presentationId, outfitId: presented.outfitId, onTerminal,
+      };
+      try {
+        update({ semanticAction: {
+          format: "motion", id, actionId, snapshotId: presented.assets.snapshotId,
+          presentationId: presented.presentationId, outfitId: presented.outfitId,
+        } });
+      } catch (error) {
+        finishFinite("failed", false);
+        throw error;
+      }
+    },
+    cancelFiniteAction(id: string) {
+      if (finite?.id === id) finishFinite("cancelled");
+    },
+    cancelAllFiniteActions() {
+      finishFinite("cancelled", false);
+    },
+    committedAppearance(companionId: string): ResolvedCompanionAppearance | null {
+      if (presented) {
+        return resolveCompanionAppearance({
+          package: { format: "motion", metadata: presented.assets.metadata },
+          outfitId: presented.outfitId,
+          companionId,
+          appearanceRevision: presented.presentationId,
+        });
+      }
+      if (!classic) return null;
+      return resolveCompanionAppearance({
+        package: classic.package,
+        outfitId: classic.outfitId,
+        companionId,
+        appearanceRevision: classic.revision,
+      });
+    },
+    commitClassicAppearance(petPackage: PetPackage, outfitId: string, key: string) {
+      if (petPackage.format !== "classic") throw new Error("Expected Classic package");
+      const revision = !presented && classic?.key === key ? classic.revision : randomUUID();
+      if (classic?.revision !== revision || presented) finishFinite("cancelled", false);
+      classic = { package: petPackage, outfitId, key, revision };
+      presented = null;
+      if (input.classicRevision !== revision) update({ classicRevision: revision });
+    },
+    setSemanticState(state: CompanionState | null) {
+      if ((input.semanticState ?? null) !== state) update({ semanticState: state });
+    },
+    semanticState() {
+      return input.semanticState ?? null;
+    },
     isCurrentEpoch(epoch: unknown): boolean {
       return typeof epoch === "string" && epoch === input.epoch;
     },
@@ -117,9 +283,12 @@ export function createPetBodyState(
       notifyActivityBody();
     },
     documentLost() {
-      input = { ...input, epoch: randomUUID(), revision: 0, event: undefined };
+      finishFetch("cancelled", false);
+      finishFinite("cancelled", false);
+      input = { ...input, epoch: randomUUID(), revision: 0, event: undefined, classicRevision: undefined };
       artwork = motion ? "motion" : "unknown";
       presented = null;
+      classic = null;
       appearancePending = motion !== null;
       eventAttempt = null;
       playbackId = 0;
@@ -135,6 +304,8 @@ export function createPetBodyState(
       prepared = null;
       artwork = "motion";
       if (motion === candidate) return true;
+      finishFetch("cancelled", false);
+      finishFinite("cancelled", false);
       motion = candidate;
       appearancePending = candidate !== presented;
       playbackId = 0;
@@ -142,6 +313,8 @@ export function createPetBodyState(
       return true;
     },
     clearMotion() {
+      finishFetch("cancelled", false);
+      if (motion || presented) finishFinite("cancelled", false);
       artwork = "classic";
       prepared = null;
       presented = null;
@@ -158,6 +331,8 @@ export function createPetBodyState(
     setSuspended(suspended: boolean) {
       if (input.suspended === suspended) return;
       if (suspended) {
+        finishFetch("cancelled", false);
+        finishFinite("cancelled", false);
         playbackId = 0;
         input = { ...input, epoch: randomUUID(), revision: 0, event: undefined, suspended: true };
         eventAttempt = null;
@@ -180,10 +355,38 @@ export function createPetBodyState(
       const result = value as Partial<PetBodyResult>;
       if (result.epoch !== input.epoch || !Number.isSafeInteger(result.playbackId) || (result.playbackId ?? 0) <= 0) return;
       const matches = (appearance: MotionAppearance | null) => appearance !== null && result.snapshotId === appearance.assets.snapshotId && result.presentationId === appearance.presentationId && result.outfitId === appearance.outfitId;
+      const id = result.playbackId as number;
+      if (fetchAttempt && result.intentId === fetchAttempt.id && result.epoch === fetchAttempt.epoch
+        && result.snapshotId === fetchAttempt.appearance.assets.snapshotId
+        && result.presentationId === fetchAttempt.appearance.presentationId
+        && result.outfitId === fetchAttempt.appearance.outfitId) {
+        if (result.outcome === "started" && fetchAttempt.playbackId === undefined) {
+          fetchAttempt.playbackId = id;
+          fetchAttempt.onResult("started");
+        } else if ((result.outcome === "completed" || result.outcome === "cancelled" || result.outcome === "failed")
+          && (result.outcome !== "completed" || fetchAttempt.playbackId !== undefined)
+          && (fetchAttempt.playbackId === undefined || fetchAttempt.playbackId === id)) {
+          finishFetch(result.outcome);
+        }
+        return;
+      }
+      if (finite && result.intentId === finite.id
+        && result.epoch === finite.epoch
+        && result.snapshotId === finite.snapshotId
+        && result.presentationId === finite.presentationId
+        && result.outfitId === finite.outfitId) {
+        if (result.outcome === "started") {
+          if (finite.playbackId === undefined) finite.playbackId = id;
+        } else if ((result.outcome === "completed" || result.outcome === "cancelled" || result.outcome === "failed")
+          && (result.outcome !== "completed" || finite.playbackId !== undefined)
+          && (finite.playbackId === undefined || finite.playbackId === id)) {
+          finishFinite(result.outcome);
+        }
+        return;
+      }
       const requested = matches(motion);
       const wasPresented = matches(presented);
       if (!requested && !wasPresented) return;
-      const id = result.playbackId as number;
       if (result.outcome === "started") {
         if (!requested || !motion) {
           if (wasPresented && presented && result.intentId && result.intentId === input.event?.id) {

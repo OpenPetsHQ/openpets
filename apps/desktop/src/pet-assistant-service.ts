@@ -23,7 +23,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { buildPetAssistantTools, type PetAssistantToolSet } from "./pet-assistant-tools.js";
 import { normalizePetAssistantPersonality, serializePetAssistantPersonality, type PetAssistantPersonality } from "./pet-assistant-personality.js";
-import { PET_ASSISTANT_CONVERSATION_ID, type PetAssistantArchivedMessage, type PetAssistantConversationArchive } from "./pet-assistant-archive.js";
+import type { PetAssistantArchivedMessage, PetAssistantArchiveAccessor } from "./pet-assistant-archive.js";
 import { PetAssistantMemory } from "./pet-assistant-memory.js";
 
 export type PetAssistantServiceOptions = {
@@ -35,7 +35,7 @@ export type PetAssistantServiceOptions = {
   /** Called synchronously when a turn starts so active turns keep one snapshot. */
   readonly compositionProvider?: () => PetAssistantComposition;
   /** Optional host-owned archive; active in-memory context remains independent. */
-  readonly conversationArchive?: PetAssistantConversationArchive;
+  readonly getArchive?: PetAssistantArchiveAccessor;
   readonly onConversationArchiveError?: (error: unknown) => void;
   /** Wall clock for the prompt's current-time section; injectable for tests. */
   readonly now?: () => Date;
@@ -57,6 +57,7 @@ type ActiveTurn = {
 };
 
 type RealtimeTurnState = {
+  readonly conversationId: string;
   readonly turnId: string;
   readonly archiveTurnId: string;
   readonly controller: AbortController;
@@ -107,7 +108,7 @@ export class PetAssistantService {
       ? () => normalizeComposition(options.compositionProvider!(), this.#limits.maxCompositionBytes)
       : () => initialComposition;
     this.#now = options.now ?? (() => new Date());
-    this.#memory = new PetAssistantMemory(this.#limits.maxConversationTurns, options.conversationArchive, options.onConversationArchiveError);
+    this.#memory = new PetAssistantMemory(this.#limits.maxConversationTurns, options.getArchive, options.onConversationArchiveError);
   }
 
   get limits(): PetAssistantLimits { return this.#limits; }
@@ -120,7 +121,7 @@ export class PetAssistantService {
   startTurn(conversationId: string, text: string, signal: AbortSignal = new AbortController().signal, options: PetAssistantTurnOptions = {}): Promise<PetAssistantTurnResult> {
     if (this.#stopped) throw new Error("Pet Assistant service is stopped.");
     if (conversationId.trim() === "") throw new Error("Conversation id must not be empty.");
-    if (this.#active.has(conversationId)) throw new Error(`Conversation ${conversationId} already has an active turn.`);
+    if (this.#active.has(conversationId) || this.#realtimeTurns.has(conversationId)) throw new Error(`Conversation ${conversationId} already has an active turn.`);
     const turnId = options.turnId === undefined ? `turn-${this.#nextTurn++}` : validateTurnId(options.turnId);
     const controller = new AbortController();
     const abortFromCaller = () => controller.abort();
@@ -151,11 +152,14 @@ export class PetAssistantService {
   }
 
   /** Snapshot provider-safe capabilities and expose only host-owned execution. */
-  async openRealtimeSession(signal: AbortSignal = new AbortController().signal): Promise<PetAssistantRealtimeSession> {
+  async openRealtimeSession(options: { readonly conversationId: string }, signal: AbortSignal = new AbortController().signal): Promise<PetAssistantRealtimeSession> {
     if (this.#stopped) throw new Error("Pet Assistant service is stopped.");
+    const { conversationId } = options;
+    if (typeof conversationId !== "string" || conversationId.trim() === "") throw new Error("Conversation id must not be empty.");
+    const composition = this.#compositionProvider();
     const snapshot = await waitFor(this.#runtime.snapshot(signal), signal);
     const toolSet = buildPetAssistantTools(snapshot);
-    const instructions = composeHostSystemPrompt(this.#compositionProvider(), this.#now());
+    const instructions = composeHostSystemPrompt(composition, this.#now());
     let closed = false;
     const turns = new Set<RealtimeTurnState>();
     const session: PetAssistantRealtimeSession = {
@@ -164,14 +168,15 @@ export class PetAssistantService {
       beginTurn: (turnId, turnSignal) => {
         if (closed) throw new Error("Pet Assistant realtime session is closed.");
         const normalizedTurnId = validateTurnId(turnId);
-        if (this.#realtimeTurns.has(normalizedTurnId) || this.#active.has(PET_ASSISTANT_CONVERSATION_ID)) {
-          throw new Error(`Conversation ${PET_ASSISTANT_CONVERSATION_ID} already has an active turn.`);
+        if (this.#realtimeTurns.has(conversationId) || this.#active.has(conversationId)) {
+          throw new Error(`Conversation ${conversationId} already has an active turn.`);
         }
         const controller = new AbortController();
         const abort = () => controller.abort();
         if (turnSignal.aborted) controller.abort();
         else turnSignal.addEventListener("abort", abort, { once: true });
         const state: RealtimeTurnState = {
+          conversationId,
           turnId: normalizedTurnId,
           archiveTurnId: randomUUID(),
           controller,
@@ -183,12 +188,12 @@ export class PetAssistantService {
           closePromise: null,
         };
         turns.add(state);
-        this.#realtimeTurns.set(PET_ASSISTANT_CONVERSATION_ID, state);
-        this.#emit({ type: "lifecycle", sequence: 0, lifecycle: "opening", conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: normalizedTurnId });
+        this.#realtimeTurns.set(conversationId, state);
+        this.#emit({ type: "lifecycle", sequence: 0, lifecycle: "opening", conversationId, turnId: normalizedTurnId });
         const finish = (result: PetAssistantTurnResult): PetAssistantTurnResult => this.#finishRealtimeTurn(state, result, () => {
           turnSignal.removeEventListener("abort", abort);
           turns.delete(state);
-          if (this.#realtimeTurns.get(PET_ASSISTANT_CONVERSATION_ID) === state) this.#realtimeTurns.delete(PET_ASSISTANT_CONVERSATION_ID);
+          if (this.#realtimeTurns.get(conversationId) === state) this.#realtimeTurns.delete(conversationId);
         });
         const turn: PetAssistantRealtimeTurn = {
           turnId: normalizedTurnId,
@@ -197,15 +202,15 @@ export class PetAssistantService {
             if (byteLength(text) > this.#limits.maxMessageBytes) throw new Error("Realtime transcript is too large.");
             const message: PetAssistantMessage = deepFreeze({ role, content: text });
             state.messages.push(message);
-            this.#emitTranscript(PET_ASSISTANT_CONVERSATION_ID, normalizedTurnId, message);
+            this.#emitTranscript(conversationId, normalizedTurnId, message);
           },
           recordToolCall: (call) => {
             if (state.terminal.value || !this.#isCurrentRealtimeTurn(state)) return;
             if (!validateRealtimeToolCall(call, this.#limits, state.seenToolCallIds)) throw new Error("Realtime tool call is invalid.");
             const message: PetAssistantMessage = deepFreeze({ role: "assistant", toolCalls: [presentToolCall(toolSet, call)] });
             state.messages.push(message);
-            this.#emitTranscript(PET_ASSISTANT_CONVERSATION_ID, normalizedTurnId, message);
-            this.#emitActivity(PET_ASSISTANT_CONVERSATION_ID, normalizedTurnId, "acting", call.name);
+            this.#emitTranscript(conversationId, normalizedTurnId, message);
+            this.#emitActivity(conversationId, normalizedTurnId, "acting", call.name);
           },
           executeToolCall: (call, callSignal) => {
             if (state.terminal.value || !this.#isCurrentRealtimeTurn(state)) return Promise.resolve(deepFreeze({ status: "indeterminate", reason: "Capability result was not available." }));
@@ -218,18 +223,18 @@ export class PetAssistantService {
                 if (state.terminal.value || !this.#isCurrentRealtimeTurn(state)) return deepFreeze({ status: "indeterminate", reason: "Capability result arrived after the turn ended." });
                 const message: PetAssistantMessage = deepFreeze({ role: "tool", toolCallId: call.id, name: call.name, result });
                 state.messages.push(message);
-                this.#emitTranscript(PET_ASSISTANT_CONVERSATION_ID, normalizedTurnId, message);
-                this.#emitActivity(PET_ASSISTANT_CONVERSATION_ID, normalizedTurnId, "thinking");
+                this.#emitTranscript(conversationId, normalizedTurnId, message);
+                this.#emitActivity(conversationId, normalizedTurnId, "thinking");
                 return result;
               });
             this.#realtimePromises.add(operation);
             void operation.finally(() => this.#realtimePromises.delete(operation));
             return operation;
           },
-          complete: (response) => finish({ conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: normalizedTurnId, status: "completed", ...(response === undefined ? {} : { response }) }),
+          complete: (response) => finish({ conversationId, turnId: normalizedTurnId, status: "completed", ...(response === undefined ? {} : { response }) }),
           cancel: () => {
             state.controller.abort();
-            if (!state.closePromise) state.closePromise = Promise.resolve(finish({ conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: normalizedTurnId, status: "cancelled", error: state.invocationStarted ? "Pet Assistant turn cancelled after capability invocation started." : cancelledError.message }));
+            if (!state.closePromise) state.closePromise = Promise.resolve(finish({ conversationId, turnId: normalizedTurnId, status: "cancelled", error: state.invocationStarted ? "Pet Assistant turn cancelled after capability invocation started." : cancelledError.message }));
             return state.closePromise;
           },
         };
@@ -240,9 +245,9 @@ export class PetAssistantService {
         await Promise.all([...turns].map((turn) => {
           turn.controller.abort();
           if (turn.closePromise) return turn.closePromise;
-          const result = this.#finishRealtimeTurn(turn, { conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: turn.turnId, status: "cancelled", error: turn.invocationStarted ? "Pet Assistant turn cancelled after capability invocation started." : cancelledError.message }, () => {
+          const result = this.#finishRealtimeTurn(turn, { conversationId, turnId: turn.turnId, status: "cancelled", error: turn.invocationStarted ? "Pet Assistant turn cancelled after capability invocation started." : cancelledError.message }, () => {
             turns.delete(turn);
-            if (this.#realtimeTurns.get(PET_ASSISTANT_CONVERSATION_ID) === turn) this.#realtimeTurns.delete(PET_ASSISTANT_CONVERSATION_ID);
+            if (this.#realtimeTurns.get(conversationId) === turn) this.#realtimeTurns.delete(conversationId);
           });
           turn.closePromise = Promise.resolve(result);
           return turn.closePromise;
@@ -253,23 +258,23 @@ export class PetAssistantService {
   }
 
   clearConversation(conversationId: string): void {
-    if (this.#active.has(conversationId)) throw new Error(`Conversation ${conversationId} has an active turn.`);
+    if (this.#active.has(conversationId) || this.#realtimeTurns.has(conversationId)) throw new Error(`Conversation ${conversationId} has an active turn.`);
     this.#memory.clearConversation(conversationId);
   }
 
   /** Read persisted terminal text without touching the text model or provider. */
-  getConversationHistory(): readonly PetAssistantArchivedMessage[] {
-    return this.#memory.getConversationHistory();
+  getConversationHistory(conversationId: string): readonly PetAssistantArchivedMessage[] {
+    return this.#memory.getConversationHistory(conversationId);
   }
 
   /** Delete one persisted message; the later IPC lane can expose this narrow operation. */
-  deleteConversationHistoryMessage(id: string): boolean {
-    return this.#memory.deleteConversationHistoryMessage(id);
+  deleteConversationHistoryMessage(conversationId: string, id: string): boolean {
+    return this.#memory.deleteConversationHistoryMessage(conversationId, id);
   }
 
   /** Delete the complete persisted archive without clearing active in-memory context. */
-  clearConversationHistory(): void {
-    this.#memory.clearConversationHistory();
+  clearConversationHistory(conversationId: string): void {
+    this.#memory.clearConversationHistory(conversationId);
   }
 
   async #runTurn(conversationId: string, text: string, signal: AbortSignal, active: ActiveTurn): Promise<PetAssistantTurnResult> {
@@ -443,17 +448,17 @@ export class PetAssistantService {
     const summary = summarizeCapabilityOutcomes(outcomes);
     replaceTerminalAssistantText(state.messages, summary);
     const terminalResult = outcomes.length > 0 ? { ...result, ...(summary === undefined ? {} : { response: summary }), toolOutcomes: outcomes } : result;
-    this.#memory.commitCompletedTurn(PET_ASSISTANT_CONVERSATION_ID, state.archiveTurnId, terminalResult, state.messages);
+    this.#memory.commitCompletedTurn(state.conversationId, state.archiveTurnId, terminalResult, state.messages);
     state.terminal.value = freezeEvent(terminalResult);
-    if (result.status === "cancelled") this.#emitActivity(PET_ASSISTANT_CONVERSATION_ID, state.turnId, "cancelled", state.activeToolName);
-    this.#emit({ type: "lifecycle", sequence: 0, lifecycle: "idle", conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: state.turnId });
+    if (result.status === "cancelled") this.#emitActivity(state.conversationId, state.turnId, "cancelled", state.activeToolName);
+    this.#emit({ type: "lifecycle", sequence: 0, lifecycle: "idle", conversationId: state.conversationId, turnId: state.turnId });
     this.#emit({ type: "terminal", sequence: 0, result: state.terminal.value });
     cleanup();
     return state.terminal.value;
   }
 
   #isCurrentRealtimeTurn(state: RealtimeTurnState): boolean {
-    return !this.#stopped && this.#realtimeTurns.get(PET_ASSISTANT_CONVERSATION_ID) === state && !state.terminal.value;
+    return !this.#stopped && this.#realtimeTurns.get(state.conversationId) === state && !state.terminal.value;
   }
 
   #failed(conversationId: string, turnId: string, error: string): PetAssistantTurnResult {

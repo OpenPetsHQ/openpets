@@ -1,12 +1,14 @@
-import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetStatusReaction, getDefaultPetWindowForPlugins, setDefaultPetVoiceActivity, setDefaultPetVoiceTerminalFeedback } from "./default-pet-controller.js";
+import { applyExternalPetSay, getDefaultPetWindowForPlugins } from "./default-pet-controller.js";
+import { getCompanionSnapshot } from "./app-state.js";
+import { companionConversationId } from "./v5-conversation-store.js";
 import { isDefaultPetChatExpanded } from "./default-pet-chat.js";
 import { info, warn } from "./logger.js";
 import type { PetAssistantService } from "./pet-assistant-service.js";
-import { getPetAssistantConversationController, getPetAssistantModalityCoordinator } from "./pet-assistant-host.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "./pet-assistant-conversation.js";
-import { PetAssistantFeedbackReducer } from "./pet-assistant-feedback.js";
+import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantConversationId, getPetAssistantModalityCoordinator, isPetAssistantConversationSwitching } from "./pet-assistant-host.js";
+import { createHostStateProjection, PetAssistantFeedbackReducer } from "./pet-assistant-feedback.js";
 import type { HostProviderOperations } from "./provider-service.js";
-import { speakPetWindowTts, stopPetWindowTts, subscribePetWindowSpeechCompletion } from "./pet-window.js";
+import { getCompanionPresentation, speakPetWindowTts, stopPetWindowTts, subscribePetWindowSpeechCompletion, subscribePetWindowSpeechStart } from "./pet-window.js";
+import { acquireVoiceOutput } from "./voice-output-owner.js";
 import type { VoiceAssistantPlayer, VoiceAssistantSessionLike, VoiceAssistantSessionSnapshot, VoiceAssistantSpeech } from "./voice-assistant-session-contract.js";
 import { VoiceAssistantSession } from "./voice-assistant-session.js";
 import { getVoicePlaybackTimeoutMs, VoiceAssistantPlaybackCoordinator } from "./voice-assistant-playback.js";
@@ -27,6 +29,7 @@ import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { getSharedVoiceMediaPlayer } from "./voice-media-player.js";
 
 export type VoiceAssistantHostOptions = {
+  readonly conversationId: string;
   readonly sessionId: number;
   readonly provider: HostProviderOperations;
   readonly assistant: PetAssistantService;
@@ -72,6 +75,7 @@ export class VoiceAssistantHost {
     const nativeRealtime = isNativeRealtimeSelected();
     this.#session = nativeRealtime
       ? new OpenAIRealtimeVoiceAssistantSession({
+        conversationId: options.conversationId,
         provider: options.provider,
         assistant: options.assistant,
         microphoneArbiter,
@@ -84,7 +88,7 @@ export class VoiceAssistantHost {
         turnIdPrefix: `voice-session-${options.sessionId}`,
       })
       : new VoiceAssistantSession({
-        conversationId: PET_ASSISTANT_CONVERSATION_ID,
+        conversationId: options.conversationId,
         turnIdPrefix: `voice-session-${options.sessionId}`,
         microphoneArbiter,
         input,
@@ -96,6 +100,7 @@ export class VoiceAssistantHost {
     const realtimeBrainStarts = new Map<string, number>();
     let latestSnapshot = this.#session.snapshot();
     this.#unsubscribeSession = this.#session.subscribe((event) => {
+      if (getPetAssistantConversationId() !== options.conversationId) return;
       if (event.type === "snapshot") {
         latestSnapshot = event.snapshot;
         if (nativeRealtime && event.snapshot.turnId && !realtimeBrainStarts.has(event.snapshot.turnId)) {
@@ -115,7 +120,7 @@ export class VoiceAssistantHost {
         this.#conversationController?.applyNormalizedVoiceTranscript({
           type: "transcript",
           sequence: nextVoiceProjectionSequence(),
-          conversationId: PET_ASSISTANT_CONVERSATION_ID,
+          conversationId: options.conversationId,
           turnId: event.turnId,
           entryId: `voice-${event.sequence}-${event.turnId}-${event.speaker}`,
           speaker: event.speaker,
@@ -147,17 +152,27 @@ let voiceSessionOrdinal = 0;
 let activeSessionId = 0;
 let feedbackReducer: PetAssistantFeedbackReducer | null = null;
 let unsubscribeAssistantFeedback: (() => void) | null = null;
+let unsubscribeConversationSwitch: (() => void) | null = null;
 
 export function startVoiceAssistantHost(provider: HostProviderOperations, assistant: PetAssistantService): VoiceAssistantHostController {
   if (activeHost) return activeHost;
   if (stopping) throw new Error("Voice assistant host shutdown is in progress.");
   feedbackReducer = new PetAssistantFeedbackReducer(defaultPetFeedbackTarget);
-  unsubscribeAssistantFeedback = assistant.subscribe((event) => feedbackReducer?.applyAssistantEvent(event));
-  activeHost = new VoiceAssistantHostController(() => {
-    activeSessionId = ++voiceSessionOrdinal;
-    return new VoiceAssistantHost({ provider, assistant, feedbackReducer: feedbackReducer!, sessionId: activeSessionId });
+  unsubscribeAssistantFeedback = assistant.subscribe((event) => {
+    const conversationId = event.type === "terminal" ? event.result.conversationId : event.conversationId;
+    if (conversationId === getPetAssistantConversationId()) feedbackReducer?.applyAssistantEvent(event);
   });
-  for (const listener of voiceEventListeners) voiceEventUnsubscribers.set(listener, activeHost.subscribe((event) => listener(addShortcutToEvent(event))));
+  activeHost = new VoiceAssistantHostController(() => {
+    const conversationId = getPetAssistantConversationId();
+    if (!conversationId) throw new Error("Pet Assistant conversation is not ready.");
+    activeSessionId = ++voiceSessionOrdinal;
+    return new VoiceAssistantHost({ provider, assistant, conversationId, feedbackReducer: feedbackReducer!, sessionId: activeSessionId });
+  });
+  unsubscribeConversationSwitch = beforePetAssistantConversationSwitch(async () => {
+    await activeHost?.end();
+    feedbackReducer?.clear();
+  });
+  for (const listener of voiceEventListeners) voiceEventUnsubscribers.set(listener, activeHost.subscribe((event) => forwardVoiceEvent(listener, event)));
   info("app", "Voice assistant host ready");
   return activeHost;
 }
@@ -179,10 +194,11 @@ export function stopVoiceAssistantHost(): Promise<void> {
       voiceEventUnsubscribers.clear();
       unsubscribeAssistantFeedback?.();
       unsubscribeAssistantFeedback = null;
+      unsubscribeConversationSwitch?.();
+      unsubscribeConversationSwitch = null;
       feedbackReducer?.clear();
       feedbackReducer = null;
       getPetAssistantModalityCoordinator().releaseModality("voice");
-      setDefaultPetVoiceTerminalFeedback(null);
       if (activeHost === host) activeHost = null;
       activeSessionId = 0;
       info("app", "Voice assistant host stopped");
@@ -192,12 +208,14 @@ export function stopVoiceAssistantHost(): Promise<void> {
 }
 
 export function getVoiceAssistantSnapshot(): VoiceAssistantTalkSnapshot {
-  return addShortcutSnapshot(activeHost?.session?.snapshot() ?? createIdleVoiceAssistantSnapshot(), activeSessionId);
+  const snapshot = activeHost?.session?.snapshot();
+  const current = snapshot?.conversationId === getPetAssistantConversationId() ? snapshot : createIdleVoiceAssistantSnapshot();
+  return addShortcutSnapshot(current, current === snapshot ? activeSessionId : 0);
 }
 
 export function onVoiceAssistantEvent(listener: (event: VoiceAssistantTalkEvent) => void): () => void {
   voiceEventListeners.add(listener);
-  const unsubscribe = activeHost?.subscribe((event) => listener(addShortcutToEvent(event)));
+  const unsubscribe = activeHost?.subscribe((event) => forwardVoiceEvent(listener, event));
   if (unsubscribe) voiceEventUnsubscribers.set(listener, unsubscribe);
   else listener({ type: "snapshot", sequence: 0, sessionId: activeSessionId, snapshot: getVoiceAssistantSnapshot() });
   return () => {
@@ -208,6 +226,8 @@ export function onVoiceAssistantEvent(listener: (event: VoiceAssistantTalkEvent)
 }
 
 export async function startVoiceAssistant(): Promise<VoiceAssistantTalkSnapshot> {
+  if (isPetAssistantConversationSwitching()) throw new Error("Companion selection is in progress.");
+  if (!getPetAssistantConversationController()) throw new Error("Companion conversation is changing.");
   const host = activeHost;
   if (!host) throw new Error("Voice assistant is still starting.");
   const session = await host.activate();
@@ -222,6 +242,8 @@ export async function retryVoiceAssistant(): Promise<VoiceAssistantTalkSnapshot>
 }
 
 export async function toggleVoiceAssistant(): Promise<VoiceAssistantTalkSnapshot> {
+  if (isPetAssistantConversationSwitching()) throw new Error("Companion selection is in progress.");
+  if (!getPetAssistantConversationController()) throw new Error("Companion conversation is changing.");
   const host = activeHost;
   if (!host) throw new Error("Voice assistant is still starting.");
   const session = await host.toggle();
@@ -255,7 +277,7 @@ async function runVoiceAssistantControl(operation: (session: NonNullable<VoiceAs
 }
 
 function createIdleVoiceAssistantSnapshot(): VoiceAssistantSessionSnapshot {
-  return Object.freeze({ status: "ended", activity: null, muted: false, conversationId: PET_ASSISTANT_CONVERSATION_ID, generation: 0, turnId: null, userTranscript: null, assistantTranscript: null, interruptionCount: 0, error: null, canSubmitRecording: false });
+  return Object.freeze({ status: "ended", activity: null, muted: false, conversationId: getPetAssistantConversationId() ?? "", generation: 0, turnId: null, userTranscript: null, assistantTranscript: null, interruptionCount: 0, error: null, canSubmitRecording: false });
 }
 
 function addShortcutSnapshot(snapshot: VoiceAssistantSessionSnapshot, sessionId: number): VoiceAssistantTalkSnapshot {
@@ -267,27 +289,53 @@ function addShortcutToEvent(event: VoiceAssistantHostEvent): VoiceAssistantTalkE
   return event.type === "snapshot" ? { ...event, snapshot: addShortcutSnapshot(event.snapshot, event.sessionId) } : event;
 }
 
+function forwardVoiceEvent(listener: (event: VoiceAssistantTalkEvent) => void, event: VoiceAssistantHostEvent): void {
+  const conversationId = event.type === "snapshot" ? event.snapshot.conversationId : activeHost?.session?.snapshot().conversationId;
+  if (conversationId !== getPetAssistantConversationId()) return;
+  listener(addShortcutToEvent(event));
+}
+
 function nextVoiceProjectionSequence(): number { voiceProjectionSequence += 1; return voiceProjectionSequence; }
 
+const hostStateProjection = createHostStateProjection(() => {
+  if (isPetAssistantConversationSwitching()) return null;
+  const companionId = getCompanionSnapshot().primaryCompanionId;
+  if (!companionId || companionConversationId(companionId) !== getPetAssistantConversationId()) return null;
+  const window = getDefaultPetWindowForPlugins();
+  if (!window || window.isDestroyed()) return null;
+  return { presentation: getCompanionPresentation(window, companionId) };
+}, (error) => warn("voice", "companion state presentation unavailable", {
+  error: error instanceof Error ? error.message : String(error),
+}));
+
 const defaultPetFeedbackTarget = {
-  setActivity: (reaction: import("./local-ipc-protocol.js").OpenPetsReaction | null) => setDefaultPetVoiceActivity(reaction),
-  showReaction: (reaction: import("./local-ipc-protocol.js").OpenPetsReaction | null, message?: string) => {
-    if (message) applyExternalPetSay(message, reaction ?? undefined);
-    else if (reaction) applyExternalPetReaction(reaction, { showMessage: false });
-    setDefaultPetVoiceTerminalFeedback(reaction);
+  setActivity: hostStateProjection.setActivity,
+  showMessage: (message: string) => {
+    try {
+      if (!isPetAssistantConversationSwitching()) applyExternalPetSay(message);
+    } catch (error) {
+      warn("voice", "companion message presentation unavailable", { error: error instanceof Error ? error.message : String(error) });
+    }
   },
-  setStatus: (reaction: import("./local-ipc-protocol.js").OpenPetsReaction | null) => applyExternalPetStatusReaction(reaction),
   isChatExpanded: () => isDefaultPetChatExpanded(),
 };
 
-class PetWindowVoicePlayer implements VoiceAssistantPlayer {
+export class PetWindowVoicePlayer implements VoiceAssistantPlayer {
   readonly #coordinator = new VoiceAssistantPlaybackCoordinator();
   readonly #mediaPlayer = getSharedVoiceMediaPlayer();
+  readonly #speechStarts = new Map<string, { window: NonNullable<ReturnType<typeof getDefaultPetWindowForPlugins>>; started?: () => void }>();
+  readonly #unsubscribeStart = subscribePetWindowSpeechStart((event) => {
+    const pending = this.#speechStarts.get(event.requestId);
+    if (!pending || pending.window !== event.window || event.kind !== "system") return;
+    this.#speechStarts.delete(event.requestId);
+    pending.started?.();
+  });
   readonly #unsubscribe = subscribePetWindowSpeechCompletion((completion) => {
     this.#coordinator.complete({ owner: completion.window, requestId: completion.requestId, kind: completion.kind, outcome: completion.outcome });
   });
   readonly #cancelReasons = new Map<string, "user" | "session">();
   readonly #mediaRequestIds = new Set<string>();
+  readonly #systemRequests = new Map<string, AbortController>();
   #disposed = false;
 
   play(requestId: string, speech: VoiceAssistantSpeech, signal: AbortSignal, onStarted?: () => void): Promise<void> {
@@ -321,37 +369,62 @@ class PetWindowVoicePlayer implements VoiceAssistantPlayer {
       warn("voice", "playback failed", { elapsedMs: Date.now() - startedAt, errorCode: "voice.pet_window.missing" });
       return Promise.reject(new Error("No pet window is available for speech."));
     }
-    const cleanupWindow = installWindowLossHandlers(window, () => this.#coordinator.failOwner(window));
-    const playback = this.#coordinator.play(requestId, kind, window, {
-      start: () => {
-        info("voice", "playback started", mediaFields);
-        onStarted?.();
-        speakPetWindowTts(window, speech.text, { requestId });
-      },
-      stop: () => {
-        stopPetWindowTts(window, requestId);
-      },
-    }, getVoicePlaybackTimeoutMs(speech));
-    const abort = () => { this.#cancelReasons.set(requestId, "session"); this.#coordinator.stop(requestId); };
+    const controller = new AbortController();
+    const cancel = () => {
+      controller.abort();
+      this.#coordinator.stop(requestId);
+    };
+    this.#systemRequests.set(requestId, controller);
+    const abort = () => {
+      this.#cancelReasons.set(requestId, "session");
+      cancel();
+    };
     signal.addEventListener("abort", abort, { once: true });
-    void playback.then(() => {
-      info("voice", "playback completed", { elapsedMs: Date.now() - startedAt, ...mediaFields });
-      signal.removeEventListener("abort", abort);
-      cleanupWindow();
-      this.#cancelReasons.delete(requestId);
-    }, () => {
-      const reason = this.#cancelReasons.get(requestId);
-      if (signal.aborted || reason) info("voice", "playback cancelled", { elapsedMs: Date.now() - startedAt, reason: reason ?? "session", ...mediaFields });
-      else warn("voice", "playback failed", { elapsedMs: Date.now() - startedAt, errorCode: "voice.playback.failed", ...mediaFields });
-      signal.removeEventListener("abort", abort);
-      cleanupWindow();
-      this.#cancelReasons.delete(requestId);
-    });
-    return playback;
+    const output = acquireVoiceOutput("host", cancel);
+    return (async () => {
+      let cleanupWindow: (() => void) | undefined;
+      try {
+        await waitForOutput(output.ready, controller.signal);
+        if (!output.isCurrent() || signal.aborted || controller.signal.aborted) {
+          throw new Error("Voice playback was cancelled.");
+        }
+        cleanupWindow = installWindowLossHandlers(window, () => this.#coordinator.failOwner(window));
+        this.#speechStarts.set(requestId, {
+          window,
+          started: () => {
+            info("voice", "playback started", mediaFields);
+            onStarted?.();
+          },
+        });
+        const playback = this.#coordinator.play(requestId, kind, window, {
+          start: () => {
+            speakPetWindowTts(window, speech.text, { requestId });
+          },
+          stop: () => {
+            stopPetWindowTts(window, requestId);
+          },
+        }, getVoicePlaybackTimeoutMs(speech));
+        await playback;
+        info("voice", "playback completed", { elapsedMs: Date.now() - startedAt, ...mediaFields });
+      } catch (error) {
+        const reason = this.#cancelReasons.get(requestId);
+        if (signal.aborted || controller.signal.aborted || reason) info("voice", "playback cancelled", { elapsedMs: Date.now() - startedAt, reason: reason ?? "session", ...mediaFields });
+        else warn("voice", "playback failed", { elapsedMs: Date.now() - startedAt, errorCode: "voice.playback.failed", ...mediaFields });
+        throw error;
+      } finally {
+        signal.removeEventListener("abort", abort);
+        cleanupWindow?.();
+        this.#speechStarts.delete(requestId);
+        this.#cancelReasons.delete(requestId);
+        if (this.#systemRequests.get(requestId) === controller) this.#systemRequests.delete(requestId);
+        output.release();
+      }
+    })();
   }
 
   async stop(requestId: string, reason: "user" | "session" = "session"): Promise<void> {
     this.#cancelReasons.set(requestId, reason);
+    this.#systemRequests.get(requestId)?.abort();
     this.#coordinator.stop(requestId);
     await this.#mediaPlayer.stop(requestId);
   }
@@ -359,10 +432,27 @@ class PetWindowVoicePlayer implements VoiceAssistantPlayer {
   async dispose(): Promise<void> {
     if (this.#disposed) return;
     this.#disposed = true;
+    for (const controller of this.#systemRequests.values()) controller.abort();
     this.#coordinator.shutdown();
     await Promise.all([...this.#mediaRequestIds].map((requestId) => this.#mediaPlayer.stop(requestId)));
     this.#mediaRequestIds.clear();
     this.#cancelReasons.clear();
+    this.#speechStarts.clear();
+    this.#unsubscribeStart();
     this.#unsubscribe();
+  }
+}
+
+async function waitForOutput(ready: Promise<void>, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) throw new Error("Voice playback was cancelled.");
+  let abort!: () => void;
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    abort = () => reject(new Error("Voice playback was cancelled."));
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    await Promise.race([ready, cancelled]);
+  } finally {
+    signal.removeEventListener("abort", abort);
   }
 }

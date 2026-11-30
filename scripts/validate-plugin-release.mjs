@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "node:zlib";
 import { validateSpriteAssetBytes } from "./plugin-sprite-validation.mjs";
@@ -345,14 +346,67 @@ function validateSubmissions(submissions, catalogPlugins) {
   }
 }
 
-const expectedEntries = await expectedPluginEntries();
-const catalog = await loadCatalog();
-const plugins = validateCatalog(catalog, expectedEntries);
-const provenance = await loadProvenance();
-validateProvenance(provenance, plugins);
-const submissions = await loadSubmissions();
-validateSubmissions(submissions, plugins);
-for (const entry of plugins) await validatePluginPackage(entry);
+async function validateV5Index(indexPath) {
+  const index = await readJson(indexPath);
+  if (!isRecord(index) || index.version !== 1 || !Array.isArray(index.releases)) {
+    throw new Error("Invalid v5 release index.");
+  }
+  const seen = new Set();
+  for (const entry of index.releases) {
+    if (!isRecord(entry) || typeof entry.id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(entry.id)
+        || typeof entry.version !== "string" || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(entry.version)
+        || entry.path !== `${entry.id}/${entry.version}.zip` || typeof entry.sha256 !== "string"
+        || !/^[0-9a-f]{64}$/.test(entry.sha256)) {
+      fail("Invalid v5 release index entry.");
+      continue;
+    }
+    const identity = `${entry.id}@${entry.version}`;
+    if (seen.has(identity)) {
+      fail(`${identity}: duplicate release index entry.`);
+      continue;
+    }
+    seen.add(identity);
+    const zipPath = join(dirname(indexPath), entry.path);
+    try {
+      const bytes = await readFile(zipPath);
+      const sha = createHash("sha256").update(bytes).digest("hex");
+      if (sha !== entry.sha256) throw new Error("ZIP sha256 mismatch.");
+      const child = spawnSync(process.execPath, [join(repoRoot, "scripts/marketplace-publish.mjs"), "validate", zipPath], {
+        encoding: "utf8", timeout: 60_000, maxBuffer: 4 * 1024 * 1024,
+      });
+      if (child.error) throw child.error;
+      if (child.status !== 0) throw new Error(child.stderr.trim() || "Package validation failed.");
+      const report = JSON.parse(child.stdout);
+      if (report.manifest.id !== entry.id || report.manifest.version !== entry.version
+          || report.resolvedName !== entry.name || report.resolvedDescription !== entry.description) {
+        throw new Error("Release index does not match package metadata.");
+      }
+    } catch (error) {
+      fail(`${identity}: ${error.message}`);
+    }
+  }
+  return index.releases.length;
+}
+
+const args = process.argv.slice(2);
+let count;
+if (args.length === 0 || (args[0] === "--v5-index" && args.length === 2)) {
+  count = await validateV5Index(args.length === 0
+    ? join(repoRoot, "local", ".artifacts", "plugins-v5", "release-index.json")
+    : resolve(args[1]));
+} else if (args[0] === "--legacy-catalog" && args.slice(1).every((arg) => ["--live", "--require-local-zips"].includes(arg))) {
+  const expectedEntries = await expectedPluginEntries();
+  const catalog = await loadCatalog();
+  const plugins = validateCatalog(catalog, expectedEntries);
+  const provenance = await loadProvenance();
+  validateProvenance(provenance, plugins);
+  const submissions = await loadSubmissions();
+  validateSubmissions(submissions, plugins);
+  for (const entry of plugins) await validatePluginPackage(entry);
+  count = plugins.length;
+} else {
+  throw new Error("Usage: validate-plugin-release.mjs [--v5-index <release-index.json> | --legacy-catalog [--live] [--require-local-zips]]");
+}
 
 if (errors.length > 0) {
   console.error(`Plugin release validation failed with ${errors.length} issue${errors.length === 1 ? "" : "s"}:`);
@@ -360,4 +414,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`Plugin release validation passed for ${plugins.length} plugin${plugins.length === 1 ? "" : "s"}${useLive ? " (live)" : ""}.`);
+console.log(`Plugin release validation passed for ${count} plugin${count === 1 ? "" : "s"}${useLive ? " (live)" : ""}.`);

@@ -33,7 +33,8 @@ export const defaultPetAssistantPersonality: PetAssistantPersonality = Object.fr
 });
 
 export const petAssistantPersonalityLimits = Object.freeze({
-  petNameBytes: 64,
+  // Catalog titles allow 120 UTF-16 code units, each using up to three UTF-8 bytes.
+  petNameBytes: 360,
   toneBytes: 96,
   styleBytes: 1024,
   ownerAddressBytes: 96,
@@ -123,5 +124,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function byteLength(value: string): number {
-  return Buffer.byteLength(value, "utf8");
+  return new TextEncoder().encode(value).byteLength;
 }

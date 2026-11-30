@@ -83,14 +83,27 @@ export function validatePluginFolder(sourceDir: string): PluginValidationResult 
   if (typeof manifest.version !== "string" || !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(manifest.version)) fail("$.version", "version must be semver (x.y.z).");
 
   if (manifestVersion === 1) {
-    if (manifest.runtime !== "declarative") fail("$.runtime", 'manifestVersion 1 runtime must be "declarative".');
+    fail("$.runtime", "Current OpenPets requires JavaScript SDK protocol 4.");
     return { ok: issues.length === 0, issues };
   }
 
   if (manifest.runtime !== "javascript") fail("$.runtime", 'runtime must be "javascript" for manifestVersion 2/3.');
-  if (typeof manifest.sdkVersion !== "string" || !/^\d+\.\d+\.\d+/.test(manifest.sdkVersion)) fail("$.sdkVersion", "sdkVersion must be semver.");
-  else if (manifestVersion === 3 && !manifest.sdkVersion.startsWith("3.")) fail("$.sdkVersion", "manifestVersion 3 requires sdkVersion 3.x.y.");
-  else if (manifestVersion === 2 && manifest.sdkVersion.startsWith("3.")) fail("$.sdkVersion", "sdkVersion 3.x.y requires manifestVersion 3.");
+  if (manifestVersion !== 3 || typeof manifest.sdkVersion !== "string" || !/^4\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(manifest.sdkVersion)) {
+    fail("$.sdkVersion", "Current OpenPets requires manifestVersion 3 and SDK protocol 4.");
+  }
+  const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+  const min = manifest.minOpenPetsVersion;
+  const max = manifest.maxOpenPetsVersion;
+  const compareStable = (a: string, b: string): number => {
+    const left = a.split(".");
+    const right = b.split(".");
+    for (let i = 0; i < 3; i += 1) {
+      if (left[i] !== right[i]) return left[i].length === right[i].length ? (left[i] > right[i] ? 1 : -1) : left[i].length > right[i].length ? 1 : -1;
+    }
+    return 0;
+  };
+  if (typeof min !== "string" || !stableVersion.test(min) || compareStable(min, "5.0.0") < 0) fail("$.minOpenPetsVersion", "minOpenPetsVersion must be a stable version of at least 5.0.0.");
+  if (max !== undefined && (typeof max !== "string" || !stableVersion.test(max) || (typeof min === "string" && stableVersion.test(min) && compareStable(max, min) < 0))) fail("$.maxOpenPetsVersion", "maxOpenPetsVersion must be a stable version not below the minimum.");
 
   // entry
   if (typeof manifest.entry !== "string" || manifest.entry.startsWith("/") || manifest.entry.includes("\\") || manifest.entry.split("/").includes("..") || !/\.(?:mjs|js)$/.test(manifest.entry)) {

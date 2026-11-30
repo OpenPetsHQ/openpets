@@ -9,12 +9,8 @@ import {
   defaultReactionToSpriteState,
   getConfiguredSpriteCacheKey,
   getConfiguredSpriteStates,
-  normalizeReactionAnimationOverrides,
-  reactionAnimationMetadata,
   resolveReactionSpriteState,
-  selectableAnimationMetadata,
   waitingAnimationDurationOptions,
-  validateReactionAnimationOverrides,
   type SpriteStateDefinition,
   type UniversalSpriteState,
   type UserSelectableAnimationState,
@@ -43,7 +39,6 @@ const EXPECTED_SELECTABLE_ANIMATION_IDS: UserSelectableAnimationState[] = [
   "failed",
 ];
 
-const DRAG_ONLY_STATES = ["running-left", "running-right"] as const;
 
 // Tiny helpers
 function ids<T extends { id: string }>(arr: readonly T[]): string[] {
@@ -55,7 +50,6 @@ function assertSameMembers<T>(actual: T[], expected: T[], message: string): void
 }
 
 // Sprite fixed metadata
-assert.equal(defaultPetSprite.fileName, "default-pet-spritesheet.webp", "sprite filename must match bundled asset");
 assert.equal(defaultPetSprite.frameWidth, 192, "sprite frame width must be 192");
 assert.equal(defaultPetSprite.frameHeight, 208, "sprite frame height must be 208");
 assert.equal(defaultPetSprite.columns, 8, "sprite columns must be 8");
@@ -128,52 +122,6 @@ for (const [reaction, state] of Object.entries(defaultReactionToSpriteState) as 
   assert.ok(selectableSet.has(state), `${reaction}: mapped state ${state} must be user-selectable`);
   assert.ok(spriteStateSet.has(state), `${reaction}: mapped state ${state} must exist in sprite states`);
 }
-
-// Metadata ids match allowedReactions
-const allowedReactionsArray: string[] = [...allowedReactions];
-assert.deepEqual(ids(reactionAnimationMetadata), allowedReactionsArray, "reactionAnimationMetadata ids must match allowedReactions");
-
-// Each metadata defaultAnimation equals defaultReactionToSpriteState
-for (const row of reactionAnimationMetadata) {
-  const expectedDefault = defaultReactionToSpriteState[row.id];
-  assert.equal(row.defaultAnimation, expectedDefault, `${row.id}: metadata defaultAnimation must match defaultReactionToSpriteState`);
-  assert.ok(selectableSet.has(row.defaultAnimation), `${row.id}: defaultAnimation must be user-selectable`);
-}
-
-// Selectable animation metadata exact ids excluding drag-only states
-assert.deepEqual(ids(selectableAnimationMetadata), EXPECTED_SELECTABLE_ANIMATION_IDS, "selectableAnimationMetadata ids must match expected");
-
-// Verify drag-only states are excluded from selectable metadata
-for (const dragState of DRAG_ONLY_STATES as readonly string[]) {
-  assert.ok(
-    !selectableAnimationMetadata.some((m) => m.id === dragState),
-    `drag-only state ${dragState} must not be in selectableAnimationMetadata`
-  );
-}
-
-// Override behavior: both drag-only states rejected
-for (const dragState of DRAG_ONLY_STATES) {
-  assert.throws(
-    () => validateReactionAnimationOverrides({ thinking: dragState }),
-    /Invalid reaction animation state/,
-    `must reject drag-only state ${dragState} in overrides`
-  );
-}
-
-// Override behavior: default-equivalent normalization
-assert.equal(
-  normalizeReactionAnimationOverrides({ thinking: defaultReactionToSpriteState.thinking }),
-  undefined,
-  "default-equivalent overrides must normalize to undefined"
-);
-
-// Override behavior: invalid saved entries dropped
-const withInvalid = normalizeReactionAnimationOverrides({
-  thinking: "running",
-  nope: "waiting",
-  success: "running-right",
-} as Record<string, string>);
-assert.deepEqual(withInvalid, { thinking: "running" }, "invalid saved entries must be dropped, valid ones kept");
 
 // Override behavior: no-reaction canonical idle
 assert.equal(

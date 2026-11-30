@@ -61,6 +61,10 @@ assert.match(builderConfig, /extraResources:[\s\S]*from:\s*\.\.\/\.\.\/plugins\/
 assert.match(builderConfig, /icon:\s*assets\/app-icon\.icns/);
 
 assert.ok(existsSync(join(appDir, "control-center-preload.cjs")), "control-center-preload.cjs must exist for Control Center IPC.");
+assertNonEmptyFile(join(appDir, "pet-fetch-ball-preload.cjs"), "fetch ball input preload must exist for packaging.");
+for (const file of ["pet.json", "ball.webp", "thumbnail.webp"]) {
+  assertNonEmptyFile(join(appDir, "assets", "built-in-pet", file), `built-in pet asset must exist: ${file}`);
+}
 const generatedPetPreloadPath = join(distDir, "pet-preload.cjs");
 assert.ok(existsSync(generatedPetPreloadPath), "generated dist/pet-preload.cjs must exist for pet window motion state updates.");
 assert.ok(existsSync(join(appDir, "plugin-sdk-preload.cjs")), "plugin-sdk-preload.cjs must exist for JavaScript plugin SDK hosting.");
@@ -69,8 +73,6 @@ assert.ok(existsSync(join(appDir, "voice-realtime-preload.cjs")), "voice-realtim
 assert.ok(existsSync(join(appDir, "assets", "tray-icon.png")), "tray icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.icns")), "app icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.ico")), "Windows app icon must exist for packaging.");
-assertNonEmptyFile(join(appDir, "assets", "default-pet-spritesheet.webp"), "default pet spritesheet must exist for packaging.");
-assertNonEmptyFile(join(appDir, "assets", "default-pet-thumbnail.png"), "default pet thumbnail must exist for Pet Manager preview.");
 assertNonEmptyFile(join(appDir, "assets", "NotoColorEmoji.ttf"), "pet windows must bundle an emoji font so fresh Linux installs render plugin emoji icons.");
 for (const icon of ["claude.svg", "cursor.svg", "opencode.svg", "pi.svg", "vscode.svg", "devin.svg", "zed.svg"]) {
   assertSafeBundledSvg(join(appDir, "assets", "integrations", icon), `integration icon must be safe and packaged: ${icon}`);
@@ -117,6 +119,9 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   const packagedEntries = listPackagedEntries(join(appResourceDir, "app.asar"));
   assert.ok(packagedEntries.includes("/dist/bootstrap.js"), "packaged app.asar is missing the Electron bootstrap entry.");
   assert.ok(packagedEntries.includes("/dist/startup-backend-policy.js"), "packaged app.asar is missing the early backend policy module.");
+  for (const entry of ["/pet-fetch-ball-preload.cjs", "/assets/built-in-pet/pet.json", "/assets/built-in-pet/ball.webp", "/assets/built-in-pet/thumbnail.webp"]) {
+    assert.ok(packagedEntries.includes(entry), `packaged app.asar is missing a required built-in pet resource: ${entry}`);
+  }
   assertRendererBundled(join(appResourceDir, "app.asar"));
   assertBundledOfficialPlugins(appResourceDir, join(repoRoot, "plugins", "official"));
   const appContents = join(appResourceDir, "app.asar.unpacked");

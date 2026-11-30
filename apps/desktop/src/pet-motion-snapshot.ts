@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { enumerateMotionBallAssets } from "@open-pets/pet-format/motion";
 
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
 import { validateDesktopPetPackageAssets } from "./pet-atlas-validation.js";
@@ -105,7 +106,8 @@ export function prepareInstalledMotionSnapshot(
 
     // The install transaction promotes a new directory. Include file identities as
     // well so direct edits to an installed package also invalidate the cache.
-    const paths = [directory, join(directory, "pet.json"), ...Object.values(petPackage.metadata.clips).map((clip) => join(directory, clip.file))];
+    const balls = enumerateMotionBallAssets(petPackage.metadata);
+    const paths = [directory, join(directory, "pet.json"), ...Object.values(petPackage.metadata.clips).map((clip) => join(directory, clip.file)), ...balls.map((ball) => join(directory, ball.file))];
     const identities = await Promise.all(paths.map(async (path) => {
       const value = await stat(path, { bigint: true });
       return `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
@@ -132,10 +134,13 @@ export function prepareInstalledMotionSnapshot(
       for (const [id, clip] of Object.entries(petPackage.metadata.clips)) {
         urls[id] = pathToFileURL(join(target, clip.file)).toString();
       }
+      const ballUrls: Record<string, string> = Object.create(null);
+      for (const ball of balls) ballUrls[ball.file] = pathToFileURL(join(target, ball.file)).toString();
       const descriptor: MotionBodyDescriptor = {
         snapshotId: randomUUID(),
         metadata: petPackage.metadata,
         urls,
+        ballUrls,
         verifiedClips: validated.verifiedClips,
       };
       const snapshot: Snapshot = { descriptor, directory: target, revision, owners: new Set() };
@@ -213,7 +218,7 @@ export async function isMotionSnapshotPath(path: string): Promise<boolean> {
 
 export function isWindowMotionSnapshotUrlAuthorized(contents: WebContents, url: string): boolean {
   for (const snapshot of snapshots.values()) {
-    if (snapshot.owners.has(contents) && Object.values(snapshot.descriptor.urls).includes(url)) return true;
+    if (snapshot.owners.has(contents) && (Object.values(snapshot.descriptor.urls).includes(url) || Object.values(snapshot.descriptor.ballUrls ?? {}).includes(url))) return true;
   }
   return false;
 }

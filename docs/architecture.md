@@ -11,14 +11,17 @@ end to end, and the vocabulary used throughout the rest of the docs.
 
 ## The product in one sentence
 
-A small animated pet lives on your desktop and reacts to what your coding agent
-is doing - thinking, editing, waiting for permission, succeeding, failing - and
-can be extended with companion plugins, while pets themselves are downloadable
-from a public catalog.
+Choose pets from a catalog, keep companions on the desktop, and give them useful
+or enjoyable behaviors through global plugins. AI conversation and coding-agent
+integrations are optional interfaces, not prerequisites for using a pet.
+
+V5 replaces artwork-keyed persistent ownership with companion identities. See
+[V5 implementation](/v5-implementation) for delivery passes and acceptance gates;
+not every planned v5 interaction is delivered yet.
 
 ## Runtime topology
 
-There are five runtime worlds. Keep their ownership distinct.
+There are four runtime worlds. Keep their ownership distinct.
 
 1. **The desktop app** (`apps/desktop/`) - an Electron process tree. The main
    process owns state, windows, the tray, the pet windows, the plugin runtime,
@@ -40,13 +43,7 @@ There are five runtime worlds. Keep their ownership distinct.
    pet catalogs and asset hosting, plus older-app plugin catalog boundaries.
    Only the *data* side of `web/` (catalogs, ZIP hosting, pet
    metadata) is in scope for these docs; the marketing site/frontend is not.
-4. **The VS Code extension foundation** (`apps/vscode-extension/`) - a standalone
-   UI-host preview with editor/sidebar webviews and independent SQLite-backed
-   state. It provides catalog installation, whole-package ZIP import and manual
-   outfits without the desktop app or its IPC server. It is locally packaged
-    for evaluation, not released on the Marketplace. See [OpenPets for VS Code](/vscode).
-
-5. **The Studio service** (`web/studio/`) - the existing Python account and pet
+4. **The Studio service** (`web/studio/`) - the existing Python account and pet
    generation service also hosts a separate marketplace domain. It owns shared
    account identity, SQLite marketplace state and immutable package/media bytes
    on its durable volume, publishing only administrator-approved snapshots. The
@@ -60,7 +57,7 @@ coding agent  ──(hook/MCP/plugin event)──▶  @open-pets/client
                                                   ▼
                                          desktop app (main process)
                                           ├─ lease manager → pet windows
-                                          ├─ app state (JSON)
+                                          ├─ v5 companion/app state (JSON)
                                           ├─ plugin runtime + SDK bridge
                                           └─ catalog/install
                                                   │  HTTPS
@@ -111,7 +108,7 @@ Whisper-compatible transcription retain their distinct wire contracts.
 | `@open-pets/openclaw` | Native OpenClaw plugin and OpenClaw plugin lifecycle management | [Agent integrations](/agent-integrations) |
 | `@open-pets/agent-events` | Shared, validated speech pools for agent feedback | [Agent integrations](/agent-integrations) |
 | `@open-pets/dsh` | Strict local-only v1 Cordis bundle for DSH lifecycle reactions | [Agent integrations](/agent-integrations) |
-| `@open-pets/plugin-sdk` | Public SDK v3 type contract + deterministic test harness | [Plugin SDK v3](/sdk) |
+| `@open-pets/plugin-sdk` | SDK4 companion contract, npm package major 5, and deterministic harness | [Plugin SDK4](/sdk) |
 | `install-pet` | Standalone pet installer (works with or without the running app) | [Pets](/pets) |
 | `@open-pets/pet-format` | Shared pet metadata, animation, catalog and Node package-validation contracts | [Pets](/pets), [Catalogs](/catalog) |
 
@@ -134,9 +131,8 @@ default pet and ignores remote configuration.
 metadata, wardrobe and activity contracts, plus catalog V3 validation and
 bounded transport. Its separate Node subpaths own archive, path, file and atlas
 validation policy; image decoding is injected by the host. Desktop supplies the
-Sharp adapter in `apps/desktop/src/pet-atlas-validation.ts`. The VS Code UI-host
-foundation and desktop remain independent consumers, with their own lifecycle,
-storage and presentation.
+Sharp adapter in `apps/desktop/src/pet-atlas-validation.ts` and owns lifecycle,
+storage, and presentation.
 
 Motion is an explicit versioned artwork contract, not a second pet lifecycle.
 The shared `package` and Node `package-validation` subpaths dispatch before
@@ -148,6 +144,13 @@ current implementation and acceptance boundary.
 ## End-to-end flows
 
 ### Host Pet Assistant loop (#138)
+
+Each companion has its own `companion:<uuid>` conversation, archive and projection.
+The host selects a bound controller while the canonical service remains shared.
+Typed and voice work capture identity before starting; late results retain their
+original identity. Primary switching cancels the old typed turn and drains voice.
+New starts are blocked during selection, and feedback from another identity is
+not displayed on the selected pet.
 
 After `PluginService.start()` resolves, the desktop constructs one canonical
 in-memory Pet Assistant service. Each turn reads the current host text-provider
@@ -338,10 +341,10 @@ These hold everywhere; the rest of the docs assume them.
 
 ## Glossary
 
-- **Default pet** - the always-on pet shown when enabled; persistent, not
-  lease-bound.
-- **Agent pet** - a pet shown on explicit agent request, routed by a lease and
-  closed when the last lease for it is released.
+- **Primary companion** - the selected persistent companion and fallback for
+  presentation, not a separate class of native window.
+- **Agent pet** - an integration borrows an existing companion's presentation
+  and temporary visibility. Final lease release does not destroy that companion.
 - **Lease** - a short-lived (15s TTL) claim with heartbeat renewal that routes
   agent commands to a specific pet and governs agent-pet visibility. See
   [IPC and remote control](/ipc).
@@ -352,9 +355,10 @@ These hold everywhere; the rest of the docs assume them.
   to sprite animation states.
 - **Spritesheet** - the `spritesheet.webp` grid of frames a pet animates from.
 - **Codex pet** - a locally-developed pet imported from `~/.codex/pets/`.
-- **Control Center** - the React/Tailwind renderer UI (Dashboard, Pets,
-  Integrations, Plugins, Settings) opened from the tray.
-- **SDK v3 / manifestVersion 3** - the current plugin contract. See [Plugin SDK v3](/sdk)
+- **Control Center** - the React/Tailwind renderer UI (Pets, Assistant,
+  Settings, Plugins, Integrations, Teams) opened from the tray.
+- **SDK4 / manifestVersion 3** - the current plugin protocol; npm SDK package
+  major 5 and minimum app v5. See [Plugin SDK4](/sdk)
   and [Plugin platform](/plugins).
 - **Official plugins** - the reviewed companion plugin lineup and bundling
   rules. See [Official plugins](/official-plugins).

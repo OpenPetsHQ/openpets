@@ -58,6 +58,23 @@ export function normalizeBubbleDurationScale(value: unknown): BubbleDurationScal
   return bubbleDurationScaleOptions.find((option) => option.value === value)?.value ?? defaultBubbleDurationScale;
 }
 
+// Multiplier on Motion pet clip timing, applied on top of each clip's authored
+// playbackRate. Only faster speeds are offered: activity completion deadlines
+// are derived from authored durations, so slowing clips down could miss them.
+export const motionPlaybackSpeedOptions = [
+  { label: "1×", value: 1 },
+  { label: "1.25×", value: 1.25 },
+  { label: "1.5×", value: 1.5 },
+  { label: "1.75×", value: 1.75 },
+  { label: "2×", value: 2 },
+] as const;
+export type MotionPlaybackSpeedValue = typeof motionPlaybackSpeedOptions[number]["value"];
+export const defaultMotionPlaybackSpeed: MotionPlaybackSpeedValue = 1;
+
+export function normalizeMotionPlaybackSpeed(value: unknown): MotionPlaybackSpeedValue {
+  return motionPlaybackSpeedOptions.find((option) => option.value === value)?.value ?? defaultMotionPlaybackSpeed;
+}
+
 // Color scheme for transient speech bubbles. "system" follows the desktop's
 // dark mode setting.
 export const bubbleThemeOptions = ["light", "dark", "system"] as const;

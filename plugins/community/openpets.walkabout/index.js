@@ -7,8 +7,9 @@
 export const SCHEDULE_ID = "walkabout-tick";
 export const STATUS_ACTIVE = "walkabout";
 export const CONFIG_KEY = "config";
-export const PINNED_PET_COMMAND_ID = "walkabout.pinned-pet-toggle";
-const disabledPinnedPetsStorageKey = "disabled-pinned-pets";
+export const COMPANION_COMMAND_ID = "walkabout.companion-toggle";
+const enabledCompanionsStorageKey = "enabled-companions";
+const legacyDisabledPetsStorageKey = "disabled-pinned-pets";
 const dragResumeDelayMs = 1000;
 
 /** Duration multipliers per speed setting (ms per move). */
@@ -89,8 +90,6 @@ export function nextPatrolTarget(position, goingRight) {
 // ── Mode runners ───────────────────────────────────────────────────────────────
 
 function getPetHandle(ctx, petId) {
-  if (petId === "default") return ctx.pet;
-  if (petId.startsWith("pinned:")) return ctx.pets.getPinned(petId);
   return ctx.pets.get(petId);
 }
 
@@ -101,7 +100,7 @@ function getPetHandle(ctx, petId) {
  * @param {string} petId
  * @returns {() => void}
  */
-export function startWander(ctx, cfg, petId = "default") {
+export function startWander(ctx, cfg, petId) {
   const pet = getPetHandle(ctx, petId);
   let active = true;
   let busy = false;
@@ -139,7 +138,7 @@ export function startWander(ctx, cfg, petId = "default") {
  * @param {string} petId
  * @returns {() => void}
  */
-export function startFollowCursor(ctx, cfg, petId = "default") {
+export function startFollowCursor(ctx, cfg, petId) {
   const pet = getPetHandle(ctx, petId);
   // Lag 0 = instant (brisk), 0.85 = slow trail, 0.7 = normal.
   const lagBySpeed = { slow: 0.88, normal: 0.72, brisk: 0.45 };
@@ -163,7 +162,7 @@ export function startFollowCursor(ctx, cfg, petId = "default") {
  * @param {string} petId
  * @returns {() => void}
  */
-export function startPatrol(ctx, cfg, petId = "default") {
+export function startPatrol(ctx, cfg, petId) {
   const pet = getPetHandle(ctx, petId);
   let active = true;
   let busy = false;
@@ -203,7 +202,7 @@ export function startPatrol(ctx, cfg, petId = "default") {
  * @param {string} petId
  * @returns {() => void}
  */
-function startModeRunner(ctx, cfg, petId = "default") {
+function startModeRunner(ctx, cfg, petId) {
   switch (cfg.mode) {
     case "follow-cursor": return startFollowCursor(ctx, cfg, petId);
     case "patrol":        return startPatrol(ctx, cfg, petId);
@@ -211,7 +210,7 @@ function startModeRunner(ctx, cfg, petId = "default") {
   }
 }
 
-export function startMode(ctx, cfg, petId = "default") {
+export function startMode(ctx, cfg, petId) {
   return startModeRunner(ctx, cfg, petId);
 }
 
@@ -296,7 +295,7 @@ export function register(OpenPetsPlugin) {
       await cleanup();
       let active = true;
       let cfg = cleanConfig({});
-      const disabledPinnedPets = new Set();
+      const enabledCompanions = new Set();
       const draggingPets = new Set();
       const runners = new Map();
       const movementOwners = new Map();
@@ -305,11 +304,21 @@ export function register(OpenPetsPlugin) {
       let commandRefresh = Promise.resolve();
       let configChanges = Promise.resolve();
       let configRevision = 0;
+      let legacyDisabledPets = null;
       let unsubPets = () => {};
       let unsubConfig = () => {};
       let unsubActivity = () => {};
       let unsubDragStart = () => {};
       let unsubDragEnd = () => {};
+
+      function setCurrentPets(pets) {
+        const unique = new Map();
+        for (const pet of pets) {
+          if (typeof pet?.companionId !== "string" || unique.has(pet.companionId)) continue;
+          unique.set(pet.companionId, pet);
+        }
+        currentPets = [...unique.values()];
+      }
 
       cleanup = async function stopWalkabout() {
         if (!active) return;
@@ -329,7 +338,7 @@ export function register(OpenPetsPlugin) {
         await Promise.all([...releaseOwners, ...cancelMoves]);
         await configChanges.catch(() => undefined);
         await commandRefresh.catch(() => undefined);
-        await ctx.commands.unregister(PINNED_PET_COMMAND_ID).catch(() => {});
+        await ctx.commands.unregister(COMPANION_COMMAND_ID).catch(() => {});
         await ctx.status.clear().catch(() => {});
       };
 
@@ -344,13 +353,14 @@ export function register(OpenPetsPlugin) {
       if (!active) return;
 
       try {
-        const storedDisabled = await ctx.storage.get(disabledPinnedPetsStorageKey);
-        if (Array.isArray(storedDisabled)) {
-          for (const petId of storedDisabled) {
-            if (typeof petId === "string" && /^pinned:[A-Za-z0-9._:-]{1,120}$/.test(petId)) {
-              disabledPinnedPets.add(petId);
-            }
+        const storedEnabled = await ctx.storage.get(enabledCompanionsStorageKey);
+        if (Array.isArray(storedEnabled)) {
+          for (const id of storedEnabled) {
+            if (typeof id === "string") enabledCompanions.add(id);
           }
+        } else {
+          const legacy = await ctx.storage.get(legacyDisabledPetsStorageKey);
+          if (Array.isArray(legacy)) legacyDisabledPets = new Set(legacy.filter((id) => typeof id === "string"));
         }
       } catch (err) {
         ctx.log.warn("could not load per-pet movement preferences", err?.message);
@@ -358,11 +368,12 @@ export function register(OpenPetsPlugin) {
       if (!active) return;
 
       function reconcileRunners() {
-        const controllable = currentPets.filter((pet) => pet.kind === "default" || pet.kind === "pinned");
-        const desiredIds = new Set(controllable.map((pet) => pet.id));
-        for (const petId of movementOwners.keys()) {
+        const controllable = currentPets.filter((pet) => pet.visible && enabledCompanions.has(pet.companionId));
+        const desiredIds = new Set(controllable.map((pet) => pet.companionId));
+        for (const [petId, handle] of movementOwners) {
           if (desiredIds.has(petId)) continue;
           movementOwners.delete(petId);
+          void setMovementOwnership(petId, handle, false).catch(() => undefined);
         }
         for (const petId of draggingPets) {
           if (!desiredIds.has(petId)) draggingPets.delete(petId);
@@ -370,50 +381,49 @@ export function register(OpenPetsPlugin) {
         // Drag ownership lasts while Walkabout controls the pet, even when its
         // individual wander timer is paused, so repositioning never becomes a fling.
         for (const pet of controllable) {
-          if (movementOwners.has(pet.id)) continue;
-          const petHandle = getPetHandle(ctx, pet.id);
-          movementOwners.set(pet.id, petHandle);
-          void setMovementOwnership(pet.id, petHandle, true).catch((err) => {
-            if (movementOwners.get(pet.id) === petHandle) movementOwners.delete(pet.id);
+          if (movementOwners.has(pet.companionId)) continue;
+          const petHandle = getPetHandle(ctx, pet.companionId);
+          movementOwners.set(pet.companionId, petHandle);
+          void setMovementOwnership(pet.companionId, petHandle, true).catch((err) => {
+            if (movementOwners.get(pet.companionId) === petHandle) movementOwners.delete(pet.companionId);
             ctx.log.warn("could not register automatic movement", err?.message);
           });
         }
         for (const [petId, runner] of runners) {
-          if (!desiredIds.has(petId) || (petId !== "default" && disabledPinnedPets.has(petId))) {
+          if (!desiredIds.has(petId)) {
             void runner.stop();
             runners.delete(petId);
           }
         }
         for (const pet of controllable) {
-          if (pet.kind === "pinned" && disabledPinnedPets.has(pet.id)) continue;
-          if (runners.has(pet.id)) continue;
+          if (runners.has(pet.companionId)) continue;
           let runner;
-          runner = createPetRunner(ctx, pet.id, cfg, () => {
-            if (!active || runners.get(pet.id) !== runner || pet.id !== "default") return;
+          runner = createPetRunner(ctx, pet.companionId, cfg, () => {
+            if (!active || runners.get(pet.companionId) !== runner) return;
             ctx.status.set({ text: ctx.t("status.active", { mode: cfg.mode }), tone: "info" }).catch(() => {});
           });
-          runners.set(pet.id, runner);
-          if (draggingPets.has(pet.id)) void runner.pauseForDrag();
+          runners.set(pet.companionId, runner);
+          if (draggingPets.has(pet.companionId)) void runner.pauseForDrag();
         }
       }
 
-      function refreshPinnedPetCommand() {
+      function refreshCompanionCommand() {
         commandRefresh = commandRefresh.catch(() => undefined).then(async () => {
           if (!active) return;
-          const pinnedPets = currentPets.filter((pet) => pet.kind === "pinned");
-          if (pinnedPets.length === 0) {
-            await ctx.commands.unregister(PINNED_PET_COMMAND_ID);
+          const companions = currentPets.filter((pet) => pet.visible);
+          if (companions.length === 0) {
+            await ctx.commands.unregister(COMPANION_COMMAND_ID);
             return;
           }
 
-          const enabledPet = pinnedPets.find((pet) => !disabledPinnedPets.has(pet.id));
-          const options = pinnedPets.map((pet) => {
+          const enabledPet = companions.find((pet) => enabledCompanions.has(pet.companionId));
+          const options = companions.map((pet) => {
             const name = pet.name.length > 60 ? `${pet.name.slice(0, 57)}…` : pet.name;
-            const label = ctx.t(disabledPinnedPets.has(pet.id) ? "command.pet.paused" : "command.pet.moving", { name });
-            return { label, value: pet.id };
+            const label = ctx.t(enabledCompanions.has(pet.companionId) ? "command.pet.moving" : "command.pet.paused", { name });
+            return { label, value: pet.companionId };
           });
           await ctx.commands.register({
-            id: PINNED_PET_COMMAND_ID,
+            id: COMPANION_COMMAND_ID,
             title: ctx.t("command.toggle.title"),
             description: ctx.t("command.toggle.description"),
             form: {
@@ -421,7 +431,7 @@ export function register(OpenPetsPlugin) {
                 id: "petId",
                 type: "select",
                 label: ctx.t("command.toggle.field"),
-                default: enabledPet?.id ?? pinnedPets[0].id,
+                default: enabledPet?.companionId ?? companions[0].companionId,
                 options,
               }],
               submitLabel: ctx.t("command.toggle.submit"),
@@ -429,44 +439,53 @@ export function register(OpenPetsPlugin) {
           }, async (values = {}) => {
             if (!active) return;
             const selectedId = typeof values.petId === "string" ? values.petId : "";
-            const selectedPet = currentPets.find((pet) => pet.id === selectedId && pet.kind === "pinned");
+            const selectedPet = currentPets.find((pet) => pet.companionId === selectedId && pet.visible);
             if (!selectedPet) return;
-            if (disabledPinnedPets.has(selectedId)) disabledPinnedPets.delete(selectedId);
-            else disabledPinnedPets.add(selectedId);
+            if (enabledCompanions.has(selectedId)) enabledCompanions.delete(selectedId);
+            else enabledCompanions.add(selectedId);
             reconcileRunners();
+            await ctx.status.set({ text: ctx.t(runners.size ? "status.active" : "status.paused", { mode: cfg.mode }), tone: "info" });
             try {
-              await ctx.storage.set(disabledPinnedPetsStorageKey, [...disabledPinnedPets]);
+              await ctx.storage.set(enabledCompanionsStorageKey, [...enabledCompanions]);
             } catch (err) {
               ctx.log.warn("could not save per-pet movement preferences", err?.message);
             }
-            await refreshPinnedPetCommand();
+            await refreshCompanionCommand();
           });
         }).catch((err) => {
-          ctx.log.warn("pinned pet movement command update failed", err?.message);
+          ctx.log.warn("companion movement command update failed", err?.message);
         });
         return commandRefresh;
       }
 
-      // Set a visible status so the user can see the plugin is active.
-      await ctx.status.set({ text: ctx.t("status.active", { mode: cfg.mode }), tone: "info" });
+      // Startup remains quiet until at least one companion has opted in.
+      await ctx.status.set({ text: ctx.t(enabledCompanions.size ? "status.active" : "status.paused", { mode: cfg.mode }), tone: "info" });
       if (!active) return;
 
       let petListRevision = 0;
       unsubPets = ctx.pets.onChange((pets) => {
         if (!active) return;
         petListRevision += 1;
-        currentPets = pets;
-        reconcileRunners();
-        void refreshPinnedPetCommand();
+        setCurrentPets(pets);
+        if (legacyDisabledPets === null) reconcileRunners();
+        void refreshCompanionCommand();
       });
       const initialRevision = petListRevision;
       const initialPets = await ctx.pets.list();
       if (!active) return;
       if (petListRevision === initialRevision) {
-        currentPets = initialPets;
-        reconcileRunners();
+        setCurrentPets(initialPets);
       }
-      await refreshPinnedPetCommand();
+      if (legacyDisabledPets !== null) {
+        for (const pet of currentPets) {
+          if (!legacyDisabledPets.has(`pinned:${pet.petId}`)) enabledCompanions.add(pet.companionId);
+        }
+        await ctx.storage.set(enabledCompanionsStorageKey, [...enabledCompanions]);
+        legacyDisabledPets = null;
+      }
+      reconcileRunners();
+      await ctx.status.set({ text: ctx.t(runners.size ? "status.active" : "status.paused", { mode: cfg.mode }), tone: "info" });
+      await refreshCompanionCommand();
       if (!active) return;
 
       // React to config changes — tear down old mode, spin up new one.
@@ -480,21 +499,19 @@ export function register(OpenPetsPlugin) {
           await Promise.all(previousRunners.map((runner) => runner.stop()));
           if (!active || revision !== configRevision) return;
           reconcileRunners();
-          await ctx.status.set({ text: ctx.t("status.active", { mode: cfg.mode }), tone: "info" });
+          await ctx.status.set({ text: ctx.t(runners.size ? "status.active" : "status.paused", { mode: cfg.mode }), tone: "info" });
         });
         return configChanges;
       });
 
-      // Preserve the original busy-pause behavior for the default pet. Pinned pets
-      // are user-owned and continue their independent movement while an agent works.
+      // A busy pulse pauses only the companion identified by the event.
       unsubActivity = ctx.events.on("agent:activity", async (event) => {
         if (!cfg.pauseWhenBusy) return;
-        if ((event?.surface ?? "default") !== "default") return; // ignore other surfaces
-        if (event?.petId && event.petId !== "default") return;   // ignore other sessions' pets
         if (event?.active !== true) return;                    // only react to activity pulses
-        const defaultRunner = runners.get("default");
-        if (!defaultRunner) return;
-        await defaultRunner.pause();
+        const pet = currentPets.find((candidate) => candidate.companionId === event.petId);
+        const runner = pet && runners.get(pet.companionId);
+        if (!runner) return;
+        await runner.pause();
         await ctx.status.set({ text: ctx.t("status.paused"), tone: "warning" });
       });
 
@@ -502,15 +519,17 @@ export function register(OpenPetsPlugin) {
       // pet's runner prevents a new move during the drag or immediately after it.
       unsubDragStart = ctx.events.on("pet:dragStart", (event) => {
         if (typeof event?.petId !== "string") return;
-        const draggedPet = currentPets.find((pet) => pet.id === event.petId && (pet.kind === "default" || pet.kind === "pinned"));
+        const draggedPet = currentPets.find((pet) => pet.companionId === event.petId);
         if (!draggedPet) return;
-        draggingPets.add(event.petId);
-        void runners.get(event.petId)?.pauseForDrag();
+        draggingPets.add(draggedPet.companionId);
+        void runners.get(draggedPet.companionId)?.pauseForDrag();
       });
       unsubDragEnd = ctx.events.on("pet:dragEnd", (event) => {
         if (typeof event?.petId !== "string") return;
-        draggingPets.delete(event.petId);
-        runners.get(event.petId)?.resumeAfterDrag();
+        const pet = currentPets.find((candidate) => candidate.companionId === event.petId);
+        if (!pet) return;
+        draggingPets.delete(pet.companionId);
+        runners.get(pet.companionId)?.resumeAfterDrag();
       });
 
     },

@@ -1,12 +1,12 @@
 {
   "name": "openpets.spotify-buddy",
-  "version": "1.8.0",
+  "version": "2.0.1",
   "description": "OpenPets community plugin for Spotify playback reactions and lyrics.",
   "type": "module",
   "scripts": {
     "test": "node --experimental-vm-modules test.js"
   },
   "devDependencies": {
-    "@open-pets/plugin-sdk": "^3.0.0"
+    "@open-pets/plugin-sdk": "^5.0.0"
   }
 }

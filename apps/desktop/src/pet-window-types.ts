@@ -8,25 +8,13 @@ import type { ActiveBubble } from "./plugin-bubble-arbiter.js";
 import type { UniversalSpriteState } from "@open-pets/pet-format/animation";
 import type { MotionBodyDescriptor } from "./pet-body-contract.js";
 import type { MotionLayout } from "./pet-motion-layout.js";
+import type { PetPackage } from "@open-pets/pet-format/package";
 
 export interface PetWindowInteractionHooks {
   readonly onBubbleDismissed?: (dismissToken: string) => void;
   readonly onBubbleAction?: (dismissToken: string, actionId: string) => void;
   readonly onBubbleSubmit?: (dismissToken: string, values: Record<string, string | number>) => void;
   readonly onPetEvent?: (name: string, payload: Record<string, unknown>) => void;
-}
-
-export interface DefaultPetWindowOptions extends PetWindowInteractionHooks {
-  readonly position: Point;
-  readonly paused: boolean;
-  readonly display: PetTransientDisplay | null;
-  readonly badge: PetStatusBadgeReaction | null;
-  readonly pluginBubbles?: PetPluginBubbles | null;
-  readonly onPositionChanged: (position: Point) => void;
-  readonly onHideRequested: () => void;
-  readonly onWindowCloseRequested: () => void;
-  /** Called when an asynchronous layer-shell failure rebuilds this pet as a normal window. */
-  readonly onWindowReplaced?: (window: BrowserWindow) => void;
 }
 
 export interface AgentPetWindowOptions extends PetWindowInteractionHooks {
@@ -80,6 +68,13 @@ export interface PetShowMediaOptions {
 export type PetStatusBadgeReaction = Exclude<OpenPetsReaction, "idle">;
 
 export interface PetContentRender {
+  readonly petPackage?: PetPackage;
+  readonly appearanceKey?: string;
+  readonly classicActivityAssets?: {
+    readonly directory: string;
+    readonly packageVersion: string;
+    readonly versions: Readonly<Record<string, string>>;
+  };
   readonly motion?: MotionBodyDescriptor;
   readonly motionLayout?: MotionLayout;
   /** Actual rendered identity/appearance, including base-atlas fallback. */

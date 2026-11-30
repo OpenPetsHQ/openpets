@@ -19,9 +19,58 @@ preview is replaced by normal package import, described in [Pets](/pets).
 
 `packages/pet-format/src/motion.ts` defines named clips, loop/finite animations,
 optional introduction/ending clips, weighted semantic variants and logical
-geometry. `package.ts` validates `format: "motion"`, `version: 1` before the
+geometry. `package.ts` validates versioned `format: "motion"` metadata before the
 Classic atlas parser. Missing contexts resolve to neutral; missing events leave
 the current body unchanged without suppressing speech.
+
+### Companion semantic bindings
+
+The shared package contract accepts Motion v2 alongside published v1.
+Desktop SDK4 execution and carrier integration passed the Pass 2 gate; new play
+features still require their own runtime acceptance.
+
+Version 2 retains required `idle` and directional `movement` bindings. Optional
+`states` use `idle`, `listening`, `processing`, `speaking`, `resting` or `focusing`
+and reference loop animations. Optional `actions` use `greet`, `acknowledge`,
+`celebrate` or a validated `pet:<packageId>:<localId>` identity and reference
+one-shot animations. Variants retain existing weighting and clip validation.
+Each outfit supplies its own complete bindings. Version 2 rejects the old
+`contexts` and `events` fields; it does not accept inactive legacy authoring.
+
+`packages/pet-format/src/companion.ts` resolves representations and capability
+snapshots for the committed package/outfit and owner-supplied revision:
+
+- V1 exposes idle/movement, exact-outfit activities, and its authored finite
+  waving/success/celebrating events as greet/acknowledge/celebrate. Coding
+  contexts are not reinterpreted as listening, speaking or other new states.
+- V2 exposes its explicit states/actions and exact-outfit activities; explicit
+  actions take precedence over an activity with the same qualified identity.
+- Classic exposes baseline idle/movement and exact-outfit finite activities,
+  without inventing optional semantic artwork.
+
+Missing state artwork does not forbid truthful state ownership; it only means
+there is no declared representation for that state. Capability discovery is not
+a promise that a future invocation still has the same committed appearance.
+Movement alone never implies fetch support. Motion v2 now accepts an optional,
+complete `bindings.fetch` declaration for the host's user-started game:
+
+- `pickup` and `release` reference one-shot animations.
+- `carryLeft` and `carryRight` reference looping animations with actual carrying
+  artwork, not ordinary walking used as a substitute.
+- `ball.file` references a static package image; `width` and `height` must match
+  its decoded dimensions. `ball.pickup` and `ball.release` are `{ x, y }` contact
+  points in the package canvas, transformed through the committed layout.
+
+Every outfit declares its own complete set. The resolver does not inherit fetch
+from another outfit, reinterpret v1 events or replace unsupported Classic art.
+Ball bytes participate in immutable snapshot identity and authorized delivery
+alongside clips. This internal host capability adds no plugin SDK namespace.
+
+For artwork that includes the ball throughout pickup, carrying and release,
+the host ball is hidden before pickup's first frame and stays hidden until the
+release artwork has finished and been replaced. Authors must align the contact
+points with that handoff to avoid duplicated or jumping balls. The game runtime
+and its native interaction remain Pass 3 acceptance work.
 
 `node/package-validation.ts` checks exact declared clip inventory, safe regular
 files, animated WebP geometry, alpha, native frame durations and full decoding.
@@ -37,6 +86,21 @@ The accepted encoded-clip ceiling lives in the browser-safe Motion contract and
 is shared by package validation, authorized snapshot byte delivery and renderer
 playback. The renderer's 48 MiB encoded LRU cache is a separate retention budget:
 larger valid clips play without entering that cache.
+
+The body coordinator explicitly identifies completed loop restarts. The Motion
+player retains that loop's decoder only while the committed appearance, clip,
+verified metadata and URL still match. Frames are still decoded at authored
+timing and closed after drawing; finite actions do not use this restart path.
+Replacement, static/reduced-motion presentation and disposal retain their
+decoder cleanup boundaries. This avoids per-cycle decoder reconstruction without
+adding a decoded-frame cache or changing artwork speed. Resource targets still
+require measured runtime evidence.
+
+Frame timing is the verified native duration divided by the clip's authored
+`playbackRate` and the user's global Motion speed preference (see
+[Motion speed](/pets#motion-speed)). The player owns that multiplication, so
+loop scheduling, `remaining()` and the coordinator's outro-fits-deadline check
+all use the same effective rate.
 
 Motion presentation fits the complete foot-anchored canvas and nominal hitbox
 inside the existing carrier, accounting for HUD lift and horizontal flipping.
@@ -59,8 +123,8 @@ Finite idle activities have passed integrated checks and live macOS
 synthetic-contract verification, including interruption, exact-outfit availability,
 automatic opportunities, first-frame history and restart/cleanup. This does not
 establish genuine activity artwork quality or production readiness. Gaze remains
-unsupported. Control Center's pet previews are deliberately static neutral
-frames. See [Wardrobe](/wardrobe#motion-wardrobes) for appearance commitment,
+unsupported. Control Center's pet cards show a static neutral frame; the pet
+detail page plays the real clips (see [Pet detail page](/pets#pet-detail-page)). See [Wardrobe](/wardrobe#motion-wardrobes) for appearance commitment,
 failure/retry and the shared preference/schedule contract.
 
 Motion activity representations reference finite named animations for an exact

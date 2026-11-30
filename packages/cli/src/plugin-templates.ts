@@ -1,5 +1,5 @@
 /**
- * SDK v3 plugin templates for `openpets plugin new --template <name>` (§18.4).
+ * SDK v4 plugin templates for `openpets plugin new --template <name>`.
  * Each template ships a typed entry, a valid manifestVersion-3 manifest, a
  * passing test built on `@open-pets/plugin-sdk/testing`, and a README.
  */
@@ -29,13 +29,27 @@ import { createTestHarness } from "@open-pets/plugin-sdk/testing";
 import { register } from "./index.js";
 `;
 
+const advisoryAction = `
+function presentAction(ctx, action) {
+  void ctx.pet.perform(action).then((result) => {
+    if (result.status === "failed") {
+      void ctx.log.warn("Companion action failed", action).catch(() => undefined);
+    }
+  }).catch((error) => {
+    void ctx.log.warn("Companion action rejected", action, String(error)).catch(() => undefined);
+  });
+}
+`;
+
 export const pluginTemplates: Record<PluginTemplateName, PluginTemplate> = {
   blank: {
     description: "A minimal starting point with one command.",
     permissions: ["pet:speak", "pet:reaction", "commands", "status"],
     configSchema: {},
     entry: ({ name }) => `/// <reference types="@open-pets/plugin-sdk" />
+${advisoryAction}
 
+/** @param {import("@open-pets/plugin-sdk").OpenPetsPluginApi} OpenPetsPlugin */
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
@@ -45,7 +59,7 @@ export function register(OpenPetsPlugin) {
         { id: "say-hello", title: "Say hello", description: "Get a friendly greeting." },
         async () => {
           await ctx.pet.speak(${JSON.stringify(`Hello from ${name}!`)});
-          await ctx.pet.react("waving");
+          presentAction(ctx, "greet");
         },
       );
     },
@@ -57,9 +71,13 @@ export function register(OpenPetsPlugin) {
     test: () => `${sharedTestHeader}
 const h = createTestHarness(register, { permissions: ["pet:speak", "pet:reaction", "commands", "status"] });
 await h.start();
+h.companions.setCapabilities({
+  available: true, companionId: "default", appearanceRevision: "mock",
+  states: ["idle"], actions: ["greet"], movement: { left: false, right: false },
+});
 await h.runCommand("say-hello");
 h.expectSpoke(/hello/i);
-h.expectReacted("waving");
+h.companions.complete("default", "completed");
 console.log("blank template tests passed.");
 `,
   },
@@ -156,8 +174,8 @@ export async function addReminder(ctx, message, delayMs) {
 
 async function deliver(ctx, message, { missed = false } = {}) {
   const config = (await ctx.config.get()) ?? {};
-  const soundEnabled = config.soundEnabled !== false;
-  const osNotification = config.osNotification !== false;
+  const soundEnabled = !missed && config.soundEnabled !== false;
+  const osNotification = !missed && config.osNotification !== false;
 
   const text = missed ? ctx.t("bubble.missed", { message }) : ctx.t("bubble.due", { message });
 
@@ -178,10 +196,12 @@ async function deliver(ctx, message, { missed = false } = {}) {
       ],
     });
   } catch {
-    try {
-      await ctx.pet.speak(text);
-    } catch {
-      // last resort already attempted.
+    if (!missed) {
+      try {
+        await ctx.pet.speak(text);
+      } catch {
+        // Last resort already attempted.
+      }
     }
   }
 
@@ -243,6 +263,7 @@ async function showReminderList(ctx) {
   );
 }
 
+/** @param {import("@open-pets/plugin-sdk").OpenPetsPluginApi} OpenPetsPlugin */
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
@@ -262,20 +283,20 @@ export function register(OpenPetsPlugin) {
             ],
           },
         },
-        async (values) => addReminder(ctx, values.message, durationMs(values)),
+        async (values) => { await addReminder(ctx, values.message, durationMs(values)); },
       );
 
       await ctx.commands.register(
         { id: "reminder-15", title: "$t:command.reminder15.title", description: "$t:command.reminder15.description" },
-        () => addReminder(ctx, ctx.t("reminder.defaultMessage"), 15 * 60_000),
+        async () => { await addReminder(ctx, ctx.t("reminder.defaultMessage"), 15 * 60_000); },
       );
       await ctx.commands.register(
         { id: "reminder-30", title: "$t:command.reminder30.title", description: "$t:command.reminder30.description" },
-        () => addReminder(ctx, ctx.t("reminder.defaultMessage"), 30 * 60_000),
+        async () => { await addReminder(ctx, ctx.t("reminder.defaultMessage"), 30 * 60_000); },
       );
       await ctx.commands.register(
         { id: "reminder-60", title: "$t:command.reminder60.title", description: "$t:command.reminder60.description" },
-        () => addReminder(ctx, ctx.t("reminder.defaultMessage"), 60 * 60_000),
+        async () => { await addReminder(ctx, ctx.t("reminder.defaultMessage"), 60 * 60_000); },
       );
 
       await ctx.commands.register(
@@ -438,45 +459,56 @@ console.log("reminder template tests passed.");
     permissions: ["pet:speak", "pet:reaction", "schedule", "events", "status"],
     configSchema: {
       checkInMinutes: { type: "number", label: "Check-in minutes", default: 45, min: 10, max: 480 },
+      ambientSpeech: { type: "boolean", label: "Ambient speech", description: "Allow scheduled and evening check-ins.", default: false },
     },
     entry: () => `/// <reference types="@open-pets/plugin-sdk" />
+${advisoryAction}
 
+/** @param {import("@open-pets/plugin-sdk").OpenPetsPluginApi} OpenPetsPlugin */
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       const config = await ctx.config.get();
       const intervalMinutes = Math.max(10, Number(config.checkInMinutes ?? 45));
 
-      await ctx.schedule.every("ambient-check-in", intervalMinutes * 60_000, async () => {
-        await ctx.pet.speak("Still here with you.");
-      });
+      if (config.ambientSpeech === true) {
+        await ctx.schedule.every("ambient-check-in", intervalMinutes * 60_000, async () => {
+          await ctx.pet.speak("Still here with you.");
+        });
+      }
 
       ctx.events.on("idle:exit", () => {
-        void ctx.pet.react("waving");
+        presentAction(ctx, "greet");
       });
 
       ctx.events.on("pet:clicked", () => {
-        void ctx.pet.react("celebrating");
+        presentAction(ctx, "celebrate");
       });
 
       ctx.events.on("day:partChanged", (event) => {
-        if (event.part === "evening") void ctx.pet.speak("Evening already. Pace yourself.");
+        if (config.ambientSpeech === true && event.part === "evening") void ctx.pet.speak("Evening already. Pace yourself.").catch(() => undefined);
       });
     },
   });
 }
 `,
     test: () => `${sharedTestHeader}
+const quiet = createTestHarness(register, {
+  permissions: ["pet:speak", "pet:reaction", "schedule", "events", "status"],
+});
+await quiet.start();
+await quiet.clock.advance("45m");
+await quiet.emit("day:partChanged", { part: "evening" });
+assert.equal(quiet.calls.speak.length, 0);
 const h = createTestHarness(register, {
   permissions: ["pet:speak", "pet:reaction", "schedule", "events", "status"],
-  config: { checkInMinutes: 45 },
+  config: { checkInMinutes: 45, ambientSpeech: true },
 });
 await h.start();
 h.expectScheduled("ambient-check-in");
 await h.clock.advance("45m");
 h.expectSpoke(/still here/i);
 await h.emit("pet:clicked", { petId: "default" });
-h.expectReacted("celebrating");
 await h.emit("day:partChanged", { part: "evening" });
 h.expectSpoke(/evening/i);
 h.expectNoErrors();
@@ -491,7 +523,9 @@ console.log("ambient template tests passed.");
       personality: { type: "textarea", label: "Personality", default: "You are a tiny upbeat desktop pet. Reply in one short sentence.", maxLength: 500 },
     },
     entry: () => `/// <reference types="@open-pets/plugin-sdk" />
+${advisoryAction}
 
+/** @param {import("@open-pets/plugin-sdk").OpenPetsPluginApi} OpenPetsPlugin */
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
@@ -507,18 +541,25 @@ export function register(OpenPetsPlugin) {
             return;
           }
           const config = await ctx.config.get();
-          await ctx.pet.react("thinking");
-          const bubble = await ctx.pet.speak({ text: "…", dynamic: true, sticky: true });
+          const bubble = await ctx.pet.speak({ text: "…", dynamic: true, sticky: true }).catch(() => null);
+          let bubbleActive = bubble !== null;
           let answer = "";
-          await ctx.ai.stream(
-            { system: String(config.personality ?? ""), messages: [{ role: "user", content: String(values?.question ?? "") }], maxTokens: 200 },
-            (token) => {
-              answer += token;
-              void bubble.update({ markdown: answer, dynamic: true });
-            },
-          );
-          await bubble.update({ markdown: answer, dynamic: true, sticky: false, durationMs: 12_000 });
-          await ctx.pet.react("success");
+          const processing = await ctx.pet.holdState("processing").catch(() => null);
+          try {
+            await ctx.ai.stream(
+              { system: String(config.personality ?? ""), messages: [{ role: "user", content: String(values?.question ?? "") }], maxTokens: 200 },
+              (token) => {
+                answer += token;
+                if (bubble && bubbleActive) {
+                  void bubble.update({ markdown: answer, dynamic: true }).catch(() => { bubbleActive = false; });
+                }
+              },
+            );
+          } finally {
+            if (processing) await processing.release().catch(() => undefined);
+          }
+          if (bubble && bubbleActive) await bubble.update({ markdown: answer, dynamic: true, sticky: false, durationMs: 12_000 }).catch(() => { bubbleActive = false; });
+          presentAction(ctx, "acknowledge");
         },
       );
     },
@@ -529,14 +570,32 @@ export function register(OpenPetsPlugin) {
 const h = createTestHarness(register, {
   permissions: ["pet:speak", "pet:speak:dynamic", "pet:interact", "pet:reaction", "commands", "status", "ai"],
 });
-h.ai.mock(() => "I feel sleepy but happy.");
+h.ai.mock(() => {
+  assert.equal(h.companions.state("default"), "processing");
+  return "I feel sleepy but happy.";
+});
 await h.start();
 await h.runCommand("ask-pet", { question: "How do you feel?" });
 assert.equal(h.calls.aiCalls.length, 1);
-h.expectReacted("success");
+assert.equal(h.companions.state("default"), "idle");
 const live = h.calls.bubbles.find((bubble) => bubble.spec.dynamic);
 assert.ok(live, "asked question produced a dynamic bubble");
 assert.ok(live.updates.length > 0, "streaming updated the bubble in place");
+const unavailable = createTestHarness(register, {
+  permissions: ["pet:speak", "pet:speak:dynamic", "pet:interact", "pet:reaction", "commands", "status", "ai"],
+  initialPets: [],
+});
+unavailable.ai.mock(() => "Still working.");
+await unavailable.start();
+await unavailable.runCommand("ask-pet", { question: "Hello?" });
+assert.equal(unavailable.calls.aiCalls.length, 1);
+const failing = createTestHarness(register, {
+  permissions: ["pet:speak", "pet:speak:dynamic", "pet:interact", "pet:reaction", "commands", "status", "ai"],
+});
+failing.ai.mock(() => { throw new Error("AI unavailable"); });
+await failing.start();
+await assert.rejects(failing.runCommand("ask-pet", { question: "Hello?" }));
+assert.equal(failing.companions.state("default"), "idle");
 console.log("ai-chat template tests passed.");
 `,
   },
@@ -548,19 +607,22 @@ console.log("ai-chat template tests passed.");
       decayMinutes: { type: "number", label: "Need decay minutes", default: 30, min: 10, max: 240 },
     },
     entry: ({ name }) => `/// <reference types="@open-pets/plugin-sdk" />
+${advisoryAction}
 
 const clamp = (value) => Math.max(0, Math.min(100, Math.round(value)));
+/** @typedef {{ hunger: number, energy: number, affection: number, lastSeen: number }} Stats */
 
+/** @param {import("@open-pets/plugin-sdk").OpenPetsPluginApi} OpenPetsPlugin */
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       const config = await ctx.config.get();
       const decayMinutes = Math.max(10, Number(config.decayMinutes ?? 30));
 
-      const loadStats = async () => {
-        const stats = (await ctx.storage.get("stats")) ?? { hunger: 80, energy: 80, affection: 60, lastSeen: Date.now() };
+      const loadStats = async (scheduledTick = false) => {
+        const stats = /** @type {Stats | undefined} */ (await ctx.storage.get("stats")) ?? { hunger: 80, energy: 80, affection: 60, lastSeen: Date.now() };
         // Catch up decay across restarts/sleep from wall-clock time.
-        const elapsedTicks = Math.floor((Date.now() - (stats.lastSeen ?? Date.now())) / (decayMinutes * 60_000));
+        const elapsedTicks = Math.max(scheduledTick ? 1 : 0, Math.floor((Date.now() - (stats.lastSeen ?? Date.now())) / (decayMinutes * 60_000)));
         if (elapsedTicks > 0) {
           stats.hunger = clamp(stats.hunger - elapsedTicks * 6);
           stats.energy = clamp(stats.energy - elapsedTicks * 4);
@@ -584,29 +646,23 @@ export function register(OpenPetsPlugin) {
         const text = mood === "happy"
           ? \`Mood: happy · 🍖 \${stats.hunger} ⚡ \${stats.energy} ♥ \${stats.affection}\`
           : \`I'm \${mood}! · 🍖 \${stats.hunger} ⚡ \${stats.energy} ♥ \${stats.affection}\`;
-        if (pinned) { await pinned.update({ text }); return; }
-        pinned = await ctx.pet.speak({ text, pin: true, icon: "heart", priority: mood === "happy" ? "low" : "high" });
+        if (pinned) { await pinned.update({ text }).catch(() => undefined); return; }
+        pinned = await ctx.pet.speak({ text, pin: true, icon: "heart", priority: mood === "happy" ? "low" : "high" }).catch(() => null);
+        if (!pinned) return;
         pinned.onDismiss(() => { pinned = null; });
       };
 
-      const applyMood = async (stats) => {
+      const applyMood = async (stats, showPin = true) => {
         const mood = moodOf(stats);
-        if (mood === "hungry") await ctx.pet.react("waiting");
-        else if (mood === "sleepy") await ctx.pet.react("idle");
-        else if (mood === "lonely") await ctx.pet.react("error");
-        else await ctx.pet.react("success");
-        await refreshPin(stats);
+        await ctx.status.set({ text: \`Needs: \${mood} · food \${stats.hunger} · energy \${stats.energy} · affection \${stats.affection}\`, tone: "info" });
+        if (showPin && pinned) await refreshPin(stats);
       };
 
       const stats = await loadStats();
-      await applyMood(stats);
+      await applyMood(stats, false);
 
       await ctx.schedule.every("decay", decayMinutes * 60_000, async () => {
-        const current = await loadStats();
-        current.hunger = clamp(current.hunger - 6);
-        current.energy = clamp(current.energy - 4);
-        current.affection = clamp(current.affection - 3);
-        await ctx.storage.set("stats", current);
+        const current = await loadStats(true);
         await applyMood(current);
         if (moodOf(current) !== "happy") {
           await ctx.notify.notify({ title: ${JSON.stringify(name)}, body: "Your pet needs attention." });
@@ -617,7 +673,7 @@ export function register(OpenPetsPlugin) {
         const current = await loadStats();
         current.affection = clamp(current.affection + 8);
         await ctx.storage.set("stats", current);
-        await ctx.pet.speak({ text: "♥", icon: "heart", durationMs: 1500, priority: "low" });
+        await ctx.pet.speak({ text: "♥", icon: "heart", durationMs: 1500, priority: "low" }).catch(() => undefined);
         await applyMood(current);
       });
 
@@ -626,8 +682,9 @@ export function register(OpenPetsPlugin) {
         current.hunger = clamp(current.hunger + 30);
         await ctx.storage.set("stats", current);
         await ctx.audio.play("nom").catch(() => undefined);
-        await ctx.pet.speak({ text: "Nom nom!", icon: "food", durationMs: 2500 });
+        await ctx.pet.speak({ text: "Nom nom!", icon: "food", durationMs: 2500 }).catch(() => undefined);
         await applyMood(current);
+        await refreshPin(current);
       });
 
       await ctx.commands.register({ id: "play", title: "Play", placement: "top", priority: 9 }, async () => {
@@ -635,16 +692,18 @@ export function register(OpenPetsPlugin) {
         current.affection = clamp(current.affection + 15);
         current.energy = clamp(current.energy - 10);
         await ctx.storage.set("stats", current);
-        await ctx.pet.react("celebrating");
         await applyMood(current);
+        await refreshPin(current);
+        presentAction(ctx, "celebrate");
       });
 
       await ctx.commands.register({ id: "nap", title: "Nap time" }, async () => {
         const current = await loadStats();
         current.energy = clamp(current.energy + 40);
         await ctx.storage.set("stats", current);
-        await ctx.pet.speak("Zzz…");
+        await ctx.pet.speak("Zzz…").catch(() => undefined);
         await applyMood(current);
+        await refreshPin(current);
       });
     },
   });
@@ -656,10 +715,11 @@ const h = createTestHarness(register, { permissions: PERMISSIONS, config: { deca
 await h.start();
 h.expectScheduled("decay");
 h.expectStored("stats", (stats) => stats.hunger <= 100 && stats.hunger >= 0);
-h.expectBubble({ pin: true });
+assert.equal(h.calls.speak.length, 0);
 
 await h.runCommand("feed");
 h.expectSpoke(/nom/i);
+h.expectBubble({ pin: true });
 h.expectStored("stats", (stats) => stats.hunger >= 80);
 
 await h.emit("pet:clicked", { petId: "default" });
@@ -694,6 +754,9 @@ const parseIcs = (text) => {
   return events.sort((a, b) => a.startsAt - b.startsAt);
 };
 
+/** @typedef {{ summary: string, startsAt: number }} CalendarEvent */
+
+/** @param {import("@open-pets/plugin-sdk").OpenPetsPluginApi} OpenPetsPlugin */
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
@@ -701,26 +764,26 @@ export function register(OpenPetsPlugin) {
       const reminderMinutes = Math.max(1, Number(config.reminderMinutes ?? 10));
       let pinned = null;
 
-      const armReminders = async () => {
-        const events = (await ctx.storage.get("events")) ?? [];
+      const armReminders = async (showPin = false) => {
+        const events = /** @type {CalendarEvent[] | undefined} */ (await ctx.storage.get("events")) ?? [];
         const upcoming = events.filter((event) => event.startsAt > Date.now());
         await ctx.storage.set("events", upcoming);
         const next = upcoming[0];
         if (!next) { if (pinned) { await pinned.dismiss(); pinned = null; } return; }
         const label = \`Next: \${next.summary}\`;
-        if (pinned) await pinned.update({ text: label });
-        else {
-          pinned = await ctx.pet.speak({ text: label, pin: true, icon: "timer" });
-          pinned.onDismiss(() => { pinned = null; });
+        if (pinned) await pinned.update({ text: label }).catch(() => undefined);
+        else if (showPin) {
+          pinned = await ctx.pet.speak({ text: label, pin: true, icon: "timer" }).catch(() => null);
+          if (pinned) pinned.onDismiss(() => { pinned = null; });
         }
         const remindAt = new Date(next.startsAt - reminderMinutes * 60_000).toISOString();
         await ctx.schedule.at("next-event-reminder", remindAt, async () => {
           // Drop the reminded event first so re-arming never repeats it.
-          const remaining = ((await ctx.storage.get("events")) ?? []).filter((event) => !(event.summary === next.summary && event.startsAt === next.startsAt));
+          const events = /** @type {CalendarEvent[] | undefined} */ (await ctx.storage.get("events")) ?? [];
+          const remaining = events.filter((event) => !(event.summary === next.summary && event.startsAt === next.startsAt));
           await ctx.storage.set("events", remaining);
           await ctx.notify.notify({ title: "Upcoming event", body: next.summary });
-          await ctx.pet.speak({ text: \`\${next.summary} in \${reminderMinutes} min\`, icon: "bell", sticky: true, actions: [{ id: "ok", label: "OK", style: "primary" }] });
-          await ctx.pet.react("waiting");
+          await ctx.pet.speak({ text: \`\${next.summary} in \${reminderMinutes} min\`, icon: "bell", sticky: true, actions: [{ id: "ok", label: "OK", style: "primary" }] }).catch(() => undefined);
           await armReminders();
         });
       };
@@ -731,12 +794,12 @@ export function register(OpenPetsPlugin) {
         const text = await files[0].readText();
         const events = parseIcs(text).filter((event) => event.startsAt > Date.now()).slice(0, 50);
         await ctx.storage.set("events", events);
-        await ctx.pet.speak(\`Imported \${events.length} upcoming events.\`);
-        await armReminders();
+        await armReminders(true);
+        await ctx.pet.speak(\`Imported \${events.length} upcoming events.\`).catch(() => undefined);
       });
 
       await ctx.commands.register({ id: "whats-next", title: "What's next?" }, async () => {
-        const events = (await ctx.storage.get("events")) ?? [];
+        const events = /** @type {CalendarEvent[] | undefined} */ (await ctx.storage.get("events")) ?? [];
         const next = events.find((event) => event.startsAt > Date.now());
         await ctx.pet.speak(next ? \`Next up: \${next.summary}\` : "Nothing on the calendar.");
       });

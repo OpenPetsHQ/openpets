@@ -9,7 +9,6 @@
   "config.showStats.description": "Mostra o painel de Comida, Energia, Brincar e Vínculo ao lado do seu pet. Desative para ocultá-lo e liberar espaço na tela.",
   "config.sound.label": "Som de ação",
   "config.sound.description": "Opcionalmente reproduz um som para ações diretas de cuidado, como alimentar, brincar, fazer carinho ou descansar.",
-
   "command.feed.title": "Dar petisco",
   "command.feed.description": "Dê um petisco ao seu pet.",
   "command.play.title": "Brincar",
@@ -20,38 +19,33 @@
   "command.nap.description": "Deixe seu pet descansar por 15 minutos.",
   "command.status.title": "Ver pet",
   "command.status.description": "Veja como seu pet está se sentindo.",
-
   "speech.feed.0": "Valeu pelo petisco!",
   "speech.feed.1": "*nhac nhac nhac*",
   "speech.feed.2": "Que delícia!",
   "speech.feed.3": "Estava delicioso!",
-
   "speech.play.0": "Foi divertido!",
   "speech.play.1": "Eba!",
   "speech.play.2": "Eu adoro brincar!",
   "speech.play.3": "De novo!",
-
   "speech.pet.0": "Ronron...",
   "speech.pet.1": "*se aconchega*",
   "speech.pet.2": "Quentinho...",
   "speech.pet.3": "Tão macio!",
-
   "speech.nap.0": "Zzz...",
   "speech.nap.1": "*se enrosca*",
   "speech.nap.2": "Com soninho...",
   "speech.nap.3": "Descansando...",
-
   "speech.levelup": "Estamos ficando mais próximos!",
-
   "speech.status.sleeping": "Zzz... descansando.",
   "speech.status.hungry": "Estou com um pouco de fome.",
   "speech.status.tired": "Estou com sono.",
   "speech.status.bored": "Quero brincar.",
   "speech.status.happy": "Estou me sentindo muito bem!",
   "speech.status.content": "Estou em paz.",
-
   "nudge.hungry": "Estou ficando com um pouco de fome.",
   "nudge.tired": "Estou ficando com sono.",
   "nudge.bored": "Quer brincar?",
-  "nudge.neglected": "Posso receber um pouco de atenção?"
+  "nudge.neglected": "Posso receber um pouco de atenção?",
+  "config.nudges.label": "Lembretes de cuidados",
+  "config.nudges.description": "Permitir lembretes falados ocasionais quando seu pet precisar de cuidados."
 }

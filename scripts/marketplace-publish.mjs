@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdtemp, open, rename, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, link, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { build } from "esbuild";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const validator = fileURLToPath(new URL("../web/studio/tools/plugin-validator.cjs", import.meta.url));
+const root = fileURLToPath(new URL("..", import.meta.url));
 const usage = `Usage:
   node scripts/marketplace-publish.mjs prepare <plugin-directory> <output.zip>
+  node scripts/marketplace-publish.mjs offline-batch <output-directory> <plugin-directory> [...]
+  node scripts/marketplace-publish.mjs offline-local <output-directory> [source-root ...]
+  node scripts/marketplace-publish.mjs offline-check [source-root ...]
   node scripts/marketplace-publish.mjs validate <package.zip>
   node scripts/marketplace-publish.mjs reserve <plugin-id>
   node scripts/marketplace-publish.mjs submit <package.zip> --metadata <metadata.json> [--icon <image>] [--screenshot <image> ...]
@@ -15,30 +20,54 @@ const usage = `Usage:
 Set OPENPETS_STUDIO_API_URL and OPENPETS_STUDIO_TOKEN for reserve/submit/import.
 For catalog migration, run import once per original ZIP and matching metadata; do not repackage the ZIPs.`;
 
-function validate(path) {
-  const child = spawnSync(process.execPath, [validator, path], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 30_000 });
-  if (child.error) throw child.error;
-  if (child.status !== 0) throw new Error(child.stderr.trim() || "Package validation failed.");
-  return JSON.parse(child.stdout);
+async function validate(path) {
+  const temp = await mkdtemp(join(tmpdir(), "openpets-validator-"));
+  try {
+    const validator = join(temp, "validator.cjs");
+    const result = await build({
+      absWorkingDir: root, entryPoints: ["scripts/marketplace-validator.mjs"], bundle: true,
+      platform: "node", format: "cjs", target: "node20", external: ["sharp"],
+      legalComments: "none", write: false, outfile: validator,
+    });
+    await writeFile(validator, result.outputFiles[0].contents);
+    const nodePath = [join(root, "apps/desktop/node_modules"), join(root, "node_modules"), process.env.NODE_PATH].filter(Boolean).join(delimiter);
+    const child = spawnSync(process.execPath, [validator, path], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 30_000, env: { ...process.env, NODE_PATH: nodePath } });
+    if (child.error) throw child.error;
+    if (child.status !== 0) throw new Error(child.stderr.trim() || "Package validation failed.");
+    return JSON.parse(child.stdout);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 }
 
-async function prepare(source, destination) {
+async function prepare(source, destination, immutable = false) {
   const temp = await mkdtemp(join(tmpdir(), "openpets-package-"));
   try {
     const archive = join(temp, "plugin.zip");
-    const zip = spawnSync("zip", ["-qry", archive, ".", "-x", ".git/*", "*/.git/*", "node_modules/*", "*/node_modules/*"], {
+    const zip = spawnSync("zip", ["-Xqry", archive, ".", "-x", ".git/*", "*/.git/*", "node_modules/*", "*/node_modules/*"], {
       cwd: resolve(source), encoding: "utf8", timeout: 60_000,
     });
     if (zip.error) throw zip.error;
     if (zip.status !== 0) throw new Error(zip.stderr || zip.stdout || "zip failed.");
-    const result = validate(archive);
+    const result = await validate(archive);
     // Copy via a temporary sibling so promotion is atomic even across filesystems.
-    const target = resolve(destination);
+    const target = resolve(typeof destination === "function" ? destination(result) : destination);
+    await mkdir(dirname(target), { recursive: true });
     const siblingDir = await mkdtemp(join(dirname(target), ".openpets-package-"));
     const sibling = join(siblingDir, "package.zip");
     try {
       await copyFile(archive, sibling);
-      await rename(sibling, target);
+      if (immutable) {
+        try {
+          await link(sibling, target);
+        } catch (error) {
+          if (error.code !== "EEXIST") throw error;
+          const [existing, candidate] = await Promise.all([readFile(target), readFile(sibling)]);
+          if (!existing.equals(candidate)) throw new Error(`Immutable plugin artifact collision: ${target}`);
+        }
+      } else {
+        await rename(sibling, target);
+      }
     } finally {
       await rm(siblingDir, { recursive: true, force: true });
     }
@@ -46,6 +75,64 @@ async function prepare(source, destination) {
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
+}
+
+async function offlineBatch(output, sources) {
+  const rootPath = resolve(output);
+  await mkdir(rootPath, { recursive: true });
+  const releases = [];
+  const identities = new Set();
+  for (const source of sources) {
+    const report = await prepare(source, ({ manifest }) => {
+      if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(manifest.version)) {
+        throw new Error("Offline releases require a canonical stable version.");
+      }
+      return join(rootPath, manifest.id, `${manifest.version}.zip`);
+    }, true);
+    const { id, version } = report.manifest;
+    const identity = `${id}@${version}`;
+    if (identities.has(identity)) throw new Error(`Duplicate plugin release: ${identity}`);
+    identities.add(identity);
+    const path = `${id}/${version}.zip`;
+    const sha256 = createHash("sha256").update(await readFile(join(rootPath, path))).digest("hex");
+    releases.push({ id, version, path, sha256, name: report.resolvedName, description: report.resolvedDescription });
+  }
+  releases.sort((a, b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version));
+  const index = { version: 1, releases };
+  const staging = await mkdtemp(join(rootPath, ".openpets-index-"));
+  try {
+    const indexPath = join(staging, "release-index.json");
+    await writeFile(indexPath, `${JSON.stringify(index, null, 2)}\n`);
+    await rename(indexPath, join(rootPath, "release-index.json"));
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+  return index;
+}
+
+async function localSources(roots) {
+  const sources = [];
+  for (const sourceRoot of roots) {
+    let entries;
+    try {
+      entries = await readdir(sourceRoot, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !entry.name.startsWith(".")) {
+        sources.push(join(sourceRoot, entry.name));
+      }
+    }
+  }
+  sources.sort();
+  if (sources.length === 0) throw new Error("No local plugin sources found.");
+  return sources;
+}
+
+function sourceRoots(roots) {
+  return roots.length ? roots : [join(root, "plugins/official"), join(root, "plugins/community")];
 }
 
 function options(args) {
@@ -126,12 +213,23 @@ async function main(args) {
   const [command, first, ...rest] = args;
   if (command === "validate" && first && rest.length === 0) return validate(resolve(first));
   if (command === "prepare" && first && rest.length === 1) return prepare(first, rest[0]);
+  if (command === "offline-batch" && first && rest.length > 0) return offlineBatch(first, rest);
+  if (command === "offline-local" && first) return offlineBatch(first, await localSources(sourceRoots(rest)));
+  if (command === "offline-check") {
+    const sources = await localSources(sourceRoots([first, ...rest].filter(Boolean)));
+    const temp = await mkdtemp(join(tmpdir(), "openpets-offline-check-"));
+    try {
+      return await offlineBatch(temp, sources);
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
+  }
   if (command === "reserve" && first && rest.length === 0) {
     return api("/api/marketplace/publisher/plugins", JSON.stringify({ id: first }), true);
   }
   if ((command === "submit" || command === "import") && first) {
     const opts = options(rest);
-    const report = validate(resolve(first));
+    const report = await validate(resolve(first));
     const metadata = JSON.parse((await readBounded(opts.metadata, 1024 * 1024)).toString("utf8"));
     const form = new FormData();
     await attach(form, "package", first, "application/zip");

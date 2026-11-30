@@ -573,6 +573,7 @@ test("Team pet staging rejects invalid gaze anchors and preserves a valid ZIP an
       root,
       makeItemForZip(invalidZip),
       invalidZip,
+      "5.0.0",
     ));
 
     const validZip = createPetZip("team-pet", {
@@ -583,12 +584,32 @@ test("Team pet staging rejects invalid gaze anchors and preserves a valid ZIP an
       root,
       makeItemForZip(validZip),
       validZip,
+      "5.0.0",
     );
     const stagedMetadata = JSON.parse(
       await readFile(join(staged.stagingPath, "pet.json"), "utf8"),
     ) as { gazeAnchor?: { x: number; y: number } };
 
     assert.deepEqual(stagedMetadata.gazeAnchor, { x: 0.5, y: 0.25 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("incompatible Team plugin staging leaves the installed package untouched", async () => {
+  const root = await mkdtemp(join(tmpdir(), "openpets-team-plugin-compatibility-"));
+  try {
+    const target = join(root, "team-plugins", "team-plugin");
+    await mkdir(target, { recursive: true });
+    await writeFile(join(target, "index.js"), "previous package");
+    const zip = createPluginZip("team-plugin", "2.0.0", [], "3.0.0");
+    const packItem = validateTeamPack({
+      version: 1,
+      revision: 1,
+      items: [item({ id: "team-plugin", itemId: "team-plugin", type: "plugin", policy: "required", version: "2.0.0", sha256: createHash("sha256").update(zip).digest("hex"), size: zip.byteLength })],
+    }).items[0]!;
+    await assert.rejects(() => stageTeamArtifact(root, packItem, zip, "5.0.0"));
+    assert.equal(await readFile(join(target, "index.js"), "utf8"), "previous package");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -617,9 +638,9 @@ test("Team pet staging accepts a manifest-selected static SVG and rejects active
         items: [item({ sha256: createHash("sha256").update(zip).digest("hex"), size: zip.byteLength })],
       }).items[0]!;
       if (active) {
-        await assert.rejects(() => stageTeamArtifact(root, packItem, zip));
+        await assert.rejects(() => stageTeamArtifact(root, packItem, zip, "5.0.0"));
       } else {
-        const staged = await stageTeamArtifact(root, packItem, zip);
+        const staged = await stageTeamArtifact(root, packItem, zip, "5.0.0");
         assert.deepEqual(await readFile(join(staged.stagingPath, "spritesheet.svg")), svg);
       }
     }
@@ -685,7 +706,7 @@ test("TeamService cancels an in-flight sync before leave and never resurrects ol
       apiClient: api,
       stateStore: teamState,
       credentialStore,
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: {
           reloadPlugin: async (id: string) => {
@@ -761,7 +782,7 @@ test("TeamService requires the current approval token, scopes snapshots, and adv
       apiClient: api,
       stateStore: teamState,
       credentialStore,
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: {
           reloadPlugin: async (id: string) => {
@@ -856,7 +877,7 @@ test("TeamService approves Team plugins whose manifest lists permissions out of 
       apiClient: api,
       stateStore: teamState,
       credentialStore: new MemoryCredentialStore("credential_" + "b".repeat(32)),
-      pluginService: { stateStore: pluginState, runtime: { reloadPlugin: async () => undefined } },
+      pluginService: { currentAppVersion: "5.0.0", stateStore: pluginState, runtime: { reloadPlugin: async () => undefined } },
       petState: createPetStateAdapter(() => [], () => undefined),
     });
 
@@ -902,7 +923,7 @@ test("TeamService clears stale pending approval when the same revision replaces 
       apiClient: api,
       stateStore: teamState,
       credentialStore,
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: { reloadPlugin: async () => undefined },
       },
@@ -958,7 +979,7 @@ test("TeamService enrollment returns the snapshot produced by its initial sync",
       apiClient: api,
       stateStore: teamState,
       credentialStore: new MemoryCredentialStore(null),
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: { reloadPlugin: async () => undefined },
       },
@@ -1016,7 +1037,7 @@ test("TeamService refreshes pending enrollment previews and exposes authoritativ
       apiClient: api,
       stateStore: teamState,
       credentialStore: new MemoryCredentialStore(null),
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: { reloadPlugin: async () => undefined },
       },
@@ -1082,7 +1103,7 @@ test("delayed enrollment preview keeps Accept unavailable until authoritative st
       apiClient: api,
       stateStore: teamState,
       credentialStore: new MemoryCredentialStore(null),
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: { reloadPlugin: async () => undefined },
       },
@@ -1146,7 +1167,7 @@ test("TeamService clears an expired persisted enrollment intent during refresh",
       apiClient: api,
       stateStore: teamState,
       credentialStore: new MemoryCredentialStore(null),
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: { reloadPlugin: async () => undefined },
       },
@@ -1200,7 +1221,7 @@ test("TeamService uses persisted pet ownership to reject a personal collision", 
       apiClient: api,
       stateStore: teamState,
       credentialStore: new MemoryCredentialStore("credential_" + "c".repeat(32)),
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: { reloadPlugin: async () => undefined },
       },
@@ -1280,7 +1301,7 @@ test("TeamService does not make a failed revision current when an earlier plugin
       apiClient: api,
       stateStore: teamState,
       credentialStore,
-      pluginService: {
+      pluginService: { currentAppVersion: "5.0.0",
         stateStore: pluginState,
         runtime: { reloadPlugin: async () => undefined },
       },
@@ -1446,6 +1467,7 @@ function createPluginZip(
   id: string,
   version: string,
   permissions: string[] = ["pet:speak"],
+  sdkVersion = "4.0.0",
 ): Buffer {
   const manifest = JSON.stringify({
     manifestVersion: 3,
@@ -1453,7 +1475,8 @@ function createPluginZip(
     name: "Team Plugin",
     version,
     runtime: "javascript",
-    sdkVersion: "3.0.0",
+    sdkVersion,
+    minOpenPetsVersion: "5.0.0",
     entry: "index.js",
     permissions,
   });

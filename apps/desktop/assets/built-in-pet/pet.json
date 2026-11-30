@@ -1,0 +1,619 @@
+{
+  "format": "motion",
+  "version": 2,
+  "id": "hoodie-cat-motion",
+  "displayName": "Hoodie Cat",
+  "description": "A hoodie-wearing cat ready to greet, roam and play fetch.",
+  "geometry": {
+    "width": 600,
+    "height": 641,
+    "pixelsPerUnit": 2.463917525773196,
+    "footAnchor": {
+      "x": 320,
+      "y": 617
+    }
+  },
+  "clips": {
+    "idle": {
+      "file": "clips/idle.webp",
+      "frames": 71,
+      "playbackRate": 1.5
+    },
+    "running-right": {
+      "file": "clips/running-right.webp",
+      "frames": 21,
+      "playbackRate": 1.5
+    },
+    "running-right-enter": {
+      "file": "clips/running-right-enter.webp",
+      "frames": 37,
+      "playbackRate": 1.5
+    },
+    "running-right-exit": {
+      "file": "clips/running-right-exit.webp",
+      "frames": 36,
+      "playbackRate": 1.5
+    },
+    "running-left": {
+      "file": "clips/running-left.webp",
+      "frames": 20,
+      "playbackRate": 1.5
+    },
+    "running-left-enter": {
+      "file": "clips/running-left-enter.webp",
+      "frames": 69,
+      "playbackRate": 1.5
+    },
+    "running-left-exit": {
+      "file": "clips/running-left-exit.webp",
+      "frames": 36,
+      "playbackRate": 1.5
+    },
+    "waving": {
+      "file": "clips/waving.webp",
+      "frames": 96,
+      "playbackRate": 1.5
+    },
+    "jumping": {
+      "file": "clips/jumping.webp",
+      "frames": 96,
+      "playbackRate": 1.5
+    },
+    "failed": {
+      "file": "clips/failed.webp",
+      "frames": 96,
+      "playbackRate": 1.5
+    },
+    "waiting": {
+      "file": "clips/waiting.webp",
+      "frames": 95,
+      "playbackRate": 1.5
+    },
+    "running": {
+      "file": "clips/running.webp",
+      "frames": 95,
+      "playbackRate": 1.5
+    },
+    "review": {
+      "file": "clips/review.webp",
+      "frames": 95,
+      "playbackRate": 1.5
+    },
+    "amber-neutral": {
+      "file": "clips/amber-neutral.webp",
+      "frames": 72
+    },
+    "amber-right": {
+      "file": "clips/amber-right.webp",
+      "frames": 19
+    },
+    "amber-left": {
+      "file": "clips/amber-left.webp",
+      "frames": 19
+    },
+    "amber-waving": {
+      "file": "clips/amber-waving.webp",
+      "frames": 96
+    },
+    "amber-jumping": {
+      "file": "clips/amber-jumping.webp",
+      "frames": 96
+    },
+    "amber-failed": {
+      "file": "clips/amber-failed.webp",
+      "frames": 96
+    },
+    "amber-waiting": {
+      "file": "clips/amber-waiting.webp",
+      "frames": 96
+    },
+    "amber-running": {
+      "file": "clips/amber-running.webp",
+      "frames": 96
+    },
+    "amber-review": {
+      "file": "clips/amber-review.webp",
+      "frames": 96
+    },
+    "blue-hoodie-quiet-idle-1": {
+      "file": "clips/blue-hoodie-quiet-idle-1.webp",
+      "frames": 96
+    },
+    "blue-hoodie-quiet-idle-2": {
+      "file": "clips/blue-hoodie-quiet-idle-2.webp",
+      "frames": 96
+    },
+    "blue-hoodie-event-greeting": {
+      "file": "clips/blue-hoodie-event-greeting.webp",
+      "frames": 96
+    },
+    "blue-hoodie-event-completion": {
+      "file": "clips/blue-hoodie-event-completion.webp",
+      "frames": 96
+    },
+    "blue-hoodie-event-failure": {
+      "file": "clips/blue-hoodie-event-failure.webp",
+      "frames": 96
+    },
+    "blue-hoodie-activity-stretch-intro": {
+      "file": "clips/blue-hoodie-activity-stretch-intro.webp",
+      "frames": 36
+    },
+    "blue-hoodie-activity-stretch-clip": {
+      "file": "clips/blue-hoodie-activity-stretch-clip.webp",
+      "frames": 72
+    },
+    "blue-hoodie-activity-stretch-outro": {
+      "file": "clips/blue-hoodie-activity-stretch-outro.webp",
+      "frames": 36
+    },
+    "blue-hoodie-activity-groom-intro": {
+      "file": "clips/blue-hoodie-activity-groom-intro.webp",
+      "frames": 32
+    },
+    "blue-hoodie-activity-groom-clip": {
+      "file": "clips/blue-hoodie-activity-groom-clip.webp",
+      "frames": 80
+    },
+    "blue-hoodie-activity-groom-outro": {
+      "file": "clips/blue-hoodie-activity-groom-outro.webp",
+      "frames": 32
+    },
+    "blue-hoodie-activity-lookaround-intro": {
+      "file": "clips/blue-hoodie-activity-lookaround-intro.webp",
+      "frames": 30
+    },
+    "blue-hoodie-activity-lookaround-clip": {
+      "file": "clips/blue-hoodie-activity-lookaround-clip.webp",
+      "frames": 84
+    },
+    "blue-hoodie-activity-lookaround-outro": {
+      "file": "clips/blue-hoodie-activity-lookaround-outro.webp",
+      "frames": 30
+    },
+    "amber-raincoat-quiet-idle-1": {
+      "file": "clips/amber-raincoat-quiet-idle-1.webp",
+      "frames": 96
+    },
+    "amber-raincoat-quiet-idle-2": {
+      "file": "clips/amber-raincoat-quiet-idle-2.webp",
+      "frames": 96
+    },
+    "amber-raincoat-event-greeting": {
+      "file": "clips/amber-raincoat-event-greeting.webp",
+      "frames": 96
+    },
+    "amber-raincoat-event-completion": {
+      "file": "clips/amber-raincoat-event-completion.webp",
+      "frames": 96
+    },
+    "amber-raincoat-event-failure": {
+      "file": "clips/amber-raincoat-event-failure.webp",
+      "frames": 96
+    },
+    "amber-raincoat-activity-stretch-intro": {
+      "file": "clips/amber-raincoat-activity-stretch-intro.webp",
+      "frames": 24
+    },
+    "amber-raincoat-activity-stretch-clip": {
+      "file": "clips/amber-raincoat-activity-stretch-clip.webp",
+      "frames": 96
+    },
+    "amber-raincoat-activity-stretch-outro": {
+      "file": "clips/amber-raincoat-activity-stretch-outro.webp",
+      "frames": 24
+    },
+    "amber-raincoat-activity-groom-intro": {
+      "file": "clips/amber-raincoat-activity-groom-intro.webp",
+      "frames": 24
+    },
+    "amber-raincoat-activity-groom-clip": {
+      "file": "clips/amber-raincoat-activity-groom-clip.webp",
+      "frames": 96
+    },
+    "amber-raincoat-activity-groom-outro": {
+      "file": "clips/amber-raincoat-activity-groom-outro.webp",
+      "frames": 24
+    },
+    "amber-raincoat-activity-lookaround-intro": {
+      "file": "clips/amber-raincoat-activity-lookaround-intro.webp",
+      "frames": 24
+    },
+    "amber-raincoat-activity-lookaround-clip": {
+      "file": "clips/amber-raincoat-activity-lookaround-clip.webp",
+      "frames": 96
+    },
+    "amber-raincoat-activity-lookaround-outro": {
+      "file": "clips/amber-raincoat-activity-lookaround-outro.webp",
+      "frames": 24
+    },
+    "fetch-pickup": {
+      "file": "clips/fetch-pickup.webp",
+      "frames": 96,
+      "playbackRate": 1.5
+    },
+    "fetch-release": {
+      "file": "clips/fetch-release.webp",
+      "frames": 96,
+      "playbackRate": 1.5
+    },
+    "fetch-carry-right-enter": {
+      "file": "clips/fetch-carry-right-enter.webp",
+      "frames": 45,
+      "playbackRate": 1.5
+    },
+    "fetch-carry-right": {
+      "file": "clips/fetch-carry-right.webp",
+      "frames": 45,
+      "playbackRate": 1.5
+    },
+    "fetch-carry-right-exit": {
+      "file": "clips/fetch-carry-right-exit.webp",
+      "frames": 54,
+      "playbackRate": 1.5
+    },
+    "fetch-carry-left-enter": {
+      "file": "clips/fetch-carry-left-enter.webp",
+      "frames": 63,
+      "playbackRate": 1.5
+    },
+    "fetch-carry-left": {
+      "file": "clips/fetch-carry-left.webp",
+      "frames": 56,
+      "playbackRate": 1.5
+    },
+    "fetch-carry-left-exit": {
+      "file": "clips/fetch-carry-left-exit.webp",
+      "frames": 25,
+      "playbackRate": 1.5
+    }
+  },
+  "animations": {
+    "idle": {
+      "play": "loop",
+      "loop": "idle"
+    },
+    "running-right": {
+      "play": "loop",
+      "intro": "running-right-enter",
+      "loop": "running-right",
+      "outro": "running-right-exit"
+    },
+    "running-left": {
+      "play": "loop",
+      "intro": "running-left-enter",
+      "loop": "running-left",
+      "outro": "running-left-exit"
+    },
+    "waving": {
+      "play": "once",
+      "clip": "waving"
+    },
+    "jumping": {
+      "play": "once",
+      "clip": "jumping"
+    },
+    "failed": {
+      "play": "once",
+      "clip": "failed"
+    },
+    "waiting": {
+      "play": "loop",
+      "loop": "waiting"
+    },
+    "running": {
+      "play": "loop",
+      "loop": "running"
+    },
+    "review": {
+      "play": "loop",
+      "loop": "review"
+    },
+    "amber-neutral": {
+      "play": "loop",
+      "loop": "amber-neutral"
+    },
+    "amber-right": {
+      "play": "loop",
+      "loop": "amber-right"
+    },
+    "amber-left": {
+      "play": "loop",
+      "loop": "amber-left"
+    },
+    "amber-waving": {
+      "play": "once",
+      "clip": "amber-waving"
+    },
+    "amber-jumping": {
+      "play": "once",
+      "clip": "amber-jumping"
+    },
+    "amber-failed": {
+      "play": "once",
+      "clip": "amber-failed"
+    },
+    "amber-waiting": {
+      "play": "loop",
+      "loop": "amber-waiting"
+    },
+    "amber-running": {
+      "play": "loop",
+      "loop": "amber-running"
+    },
+    "amber-review": {
+      "play": "loop",
+      "loop": "amber-review"
+    },
+    "blue-hoodie-quiet-idle-1": {
+      "play": "loop",
+      "loop": "blue-hoodie-quiet-idle-1"
+    },
+    "blue-hoodie-quiet-idle-2": {
+      "play": "loop",
+      "loop": "blue-hoodie-quiet-idle-2"
+    },
+    "blue-hoodie-event-greeting": {
+      "play": "once",
+      "clip": "blue-hoodie-event-greeting"
+    },
+    "blue-hoodie-event-completion": {
+      "play": "once",
+      "clip": "blue-hoodie-event-completion"
+    },
+    "blue-hoodie-event-failure": {
+      "play": "once",
+      "clip": "blue-hoodie-event-failure"
+    },
+    "blue-hoodie-activity-stretch": {
+      "play": "once",
+      "intro": "blue-hoodie-activity-stretch-intro",
+      "clip": "blue-hoodie-activity-stretch-clip",
+      "outro": "blue-hoodie-activity-stretch-outro"
+    },
+    "blue-hoodie-activity-groom": {
+      "play": "once",
+      "intro": "blue-hoodie-activity-groom-intro",
+      "clip": "blue-hoodie-activity-groom-clip",
+      "outro": "blue-hoodie-activity-groom-outro"
+    },
+    "blue-hoodie-activity-lookaround": {
+      "play": "once",
+      "intro": "blue-hoodie-activity-lookaround-intro",
+      "clip": "blue-hoodie-activity-lookaround-clip",
+      "outro": "blue-hoodie-activity-lookaround-outro"
+    },
+    "amber-raincoat-quiet-idle-1": {
+      "play": "loop",
+      "loop": "amber-raincoat-quiet-idle-1"
+    },
+    "amber-raincoat-quiet-idle-2": {
+      "play": "loop",
+      "loop": "amber-raincoat-quiet-idle-2"
+    },
+    "amber-raincoat-event-greeting": {
+      "play": "once",
+      "clip": "amber-raincoat-event-greeting"
+    },
+    "amber-raincoat-event-completion": {
+      "play": "once",
+      "clip": "amber-raincoat-event-completion"
+    },
+    "amber-raincoat-event-failure": {
+      "play": "once",
+      "clip": "amber-raincoat-event-failure"
+    },
+    "amber-raincoat-activity-stretch": {
+      "play": "once",
+      "intro": "amber-raincoat-activity-stretch-intro",
+      "clip": "amber-raincoat-activity-stretch-clip",
+      "outro": "amber-raincoat-activity-stretch-outro"
+    },
+    "amber-raincoat-activity-groom": {
+      "play": "once",
+      "intro": "amber-raincoat-activity-groom-intro",
+      "clip": "amber-raincoat-activity-groom-clip",
+      "outro": "amber-raincoat-activity-groom-outro"
+    },
+    "amber-raincoat-activity-lookaround": {
+      "play": "once",
+      "intro": "amber-raincoat-activity-lookaround-intro",
+      "clip": "amber-raincoat-activity-lookaround-clip",
+      "outro": "amber-raincoat-activity-lookaround-outro"
+    },
+    "fetch-pickup": {
+      "play": "once",
+      "clip": "fetch-pickup"
+    },
+    "fetch-release": {
+      "play": "once",
+      "clip": "fetch-release"
+    },
+    "fetch-carry-right": {
+      "play": "loop",
+      "intro": "fetch-carry-right-enter",
+      "loop": "fetch-carry-right",
+      "outro": "fetch-carry-right-exit"
+    },
+    "fetch-carry-left": {
+      "play": "loop",
+      "intro": "fetch-carry-left-enter",
+      "loop": "fetch-carry-left",
+      "outro": "fetch-carry-left-exit"
+    }
+  },
+  "bindings": {
+    "idle": [
+      {
+        "animation": "idle"
+      },
+      {
+        "animation": "blue-hoodie-quiet-idle-1"
+      },
+      {
+        "animation": "blue-hoodie-quiet-idle-2"
+      }
+    ],
+    "movement": {
+      "left": "running-left",
+      "right": "running-right"
+    },
+    "states": {
+      "listening": [
+        {
+          "animation": "waiting"
+        }
+      ],
+      "processing": [
+        {
+          "animation": "review"
+        }
+      ],
+      "focusing": [
+        {
+          "animation": "running"
+        }
+      ]
+    },
+    "actions": {
+      "greet": [
+        {
+          "animation": "waving"
+        },
+        {
+          "animation": "blue-hoodie-event-greeting"
+        }
+      ],
+      "acknowledge": [
+        {
+          "animation": "blue-hoodie-event-completion"
+        }
+      ],
+      "celebrate": [
+        {
+          "animation": "jumping"
+        }
+      ]
+    },
+    "fetch": {
+      "pickup": "fetch-pickup",
+      "carryLeft": "fetch-carry-left",
+      "carryRight": "fetch-carry-right",
+      "release": "fetch-release",
+      "ball": {
+        "file": "ball.webp",
+        "width": 62,
+        "height": 62,
+        "pickup": {
+          "x": 336,
+          "y": 589
+        },
+        "release": {
+          "x": 89,
+          "y": 590
+        }
+      }
+    }
+  },
+  "wardrobe": {
+    "outfits": [
+      {
+        "id": "amber-raincoat",
+        "displayName": "Amber Raincoat",
+        "bindings": {
+          "idle": [
+            {
+              "animation": "amber-neutral"
+            },
+            {
+              "animation": "amber-raincoat-quiet-idle-1"
+            },
+            {
+              "animation": "amber-raincoat-quiet-idle-2"
+            }
+          ],
+          "movement": {
+            "left": "amber-left",
+            "right": "amber-right"
+          },
+          "states": {
+            "listening": [
+              {
+                "animation": "amber-waiting"
+              }
+            ],
+            "processing": [
+              {
+                "animation": "amber-review"
+              }
+            ],
+            "focusing": [
+              {
+                "animation": "amber-running"
+              }
+            ]
+          },
+          "actions": {
+            "greet": [
+              {
+                "animation": "amber-waving"
+              },
+              {
+                "animation": "amber-raincoat-event-greeting"
+              }
+            ],
+            "acknowledge": [
+              {
+                "animation": "amber-raincoat-event-completion"
+              }
+            ],
+            "celebrate": [
+              {
+                "animation": "amber-jumping"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "schedule": []
+  },
+  "activities": [
+    {
+      "id": "stretch",
+      "displayName": "Stretch",
+      "outfitId": "default",
+      "animation": "blue-hoodie-activity-stretch",
+      "outfitVariants": [
+        {
+          "outfitId": "amber-raincoat",
+          "animation": "amber-raincoat-activity-stretch"
+        }
+      ]
+    },
+    {
+      "id": "groom",
+      "displayName": "Groom",
+      "outfitId": "default",
+      "animation": "blue-hoodie-activity-groom",
+      "outfitVariants": [
+        {
+          "outfitId": "amber-raincoat",
+          "animation": "amber-raincoat-activity-groom"
+        }
+      ]
+    },
+    {
+      "id": "lookaround",
+      "displayName": "Look Around",
+      "outfitId": "default",
+      "animation": "blue-hoodie-activity-lookaround",
+      "outfitVariants": [
+        {
+          "outfitId": "amber-raincoat",
+          "animation": "amber-raincoat-activity-lookaround"
+        }
+      ]
+    }
+  ]
+}

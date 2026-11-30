@@ -3,7 +3,7 @@
   "id": "openpets.walkabout",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "1.0.0",
+  "version": "2.0.2",
   "runtime": "javascript",
   "icon": "sparkles",
   "assets": {
@@ -11,7 +11,8 @@
       "footprints": "assets/footprints.svg"
     }
   },
-  "sdkVersion": "3.0.0",
+  "sdkVersion": "4.0.0",
+  "minOpenPetsVersion": "5.0.0",
   "entry": "index.js",
   "permissions": ["pet:move", "events", "pets:read", "status", "commands", "storage"],
   "configSchema": {

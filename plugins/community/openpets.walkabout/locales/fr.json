@@ -20,5 +20,11 @@
   "config.pauseWhenBusy.label": "Pause quand l’agent est occupé",
   "config.pauseWhenBusy.description": "Arrêter de bouger pendant que votre agent de code travaille.",
   "status.active": "En promenade ({mode})",
-  "status.paused": "Balade en pause"
+  "status.paused": "Balade en pause",
+  "command.toggle.title": "Activer ou suspendre le déplacement",
+  "command.toggle.description": "Choisissez un compagnon à faire marcher ou à arrêter.",
+  "command.toggle.field": "Compagnon",
+  "command.toggle.submit": "Changer le déplacement",
+  "command.pet.moving": "En mouvement — {name}",
+  "command.pet.paused": "En pause — {name}"
 }

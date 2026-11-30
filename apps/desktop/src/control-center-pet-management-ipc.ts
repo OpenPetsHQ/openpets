@@ -1,5 +1,4 @@
 import type { getAppStateSnapshot } from "./app-state.js";
-import { codexV2SpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import type { InstalledPetPresentation } from "./installed-pet-layout.js";
 
 export type ControlCenterPetManagementIpcChannel =
@@ -10,8 +9,9 @@ export type ControlCenterPetManagementIpcChannel =
   | "openpets:get-codex-pets"
   | "openpets:set-default-pet"
   | "openpets:set-pet-pool-order"
-  | "openpets:set-pet-pinned"
   | "openpets:get-pet-wardrobe"
+  | "openpets:get-pet-animations"
+  | "openpets:get-pet-animation-clip"
   | "openpets:update-pet-wardrobe"
   | "openpets:retry-pet-outfit"
   | "openpets:install-pet-wardrobe"
@@ -92,12 +92,14 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly broadcastDashboardRefresh: () => void;
   readonly normalizePetPoolOrder: (ids: unknown) => readonly string[] | undefined;
   readonly setPetPoolOrder: (ids: readonly string[]) => unknown;
-  /** Pin or unpin a single pet against the current saved list. */
-  readonly setPetPinned: (petId: string, pinned: boolean) => unknown;
   /** Reconcile the pinned pet windows with the updated installed-pet set. */
   readonly syncPinnedPets: () => void;
   /** Wardrobe view for one installed pet, or null when it has no outfits. */
   readonly getPetWardrobeSnapshot: (petId: string) => Promise<unknown>;
+  /** Everything one installed pet can show in one outfit, for the pet detail page. */
+  readonly getPetAnimations: (petId: string, outfitId: string) => Promise<unknown>;
+  /** Encoded bytes of one declared Motion clip, for speed-aware previews. */
+  readonly getPetAnimationClip: (petId: string, clipId: string) => Promise<Uint8Array>;
   /** Validate and apply a wardrobe change; returns the updated wardrobe view. */
   readonly updatePetWardrobe: (petId: string, patch: unknown) => Promise<unknown>;
   readonly retryPetOutfit: (petId: string, outfitId: string) => Promise<unknown>;
@@ -149,10 +151,11 @@ export function installControlCenterPetManagementIpcHandlers({
   broadcastDashboardRefresh,
   normalizePetPoolOrder,
   setPetPoolOrder,
-  setPetPinned,
   /** Bring pinned pet windows in line with the pinned-pet preference after install/remove. */
   syncPinnedPets,
   getPetWardrobeSnapshot,
+  getPetAnimations,
+  getPetAnimationClip,
   updatePetWardrobe,
   retryPetOutfit,
   installPetWardrobe,
@@ -216,23 +219,28 @@ export function installControlCenterPetManagementIpcHandlers({
     return getSettingsStateSnapshot();
   });
 
-  registerHandle("openpets:set-pet-pinned", (event, payload: unknown) => {
-    authorizeSender(event);
-    if (typeof payload !== "object" || payload === null) throw new Error("Invalid pin request: expected an object.");
-    const { petId, pinned } = payload as { readonly petId?: unknown; readonly pinned?: unknown };
-    if (typeof petId !== "string" || petId.length === 0) throw new Error("Invalid pin request: expected a pet id.");
-    if (typeof pinned !== "boolean") throw new Error("Invalid pin request: expected a pinned flag.");
-    // Applied against the saved list, not a list sent by the renderer: a stale snapshot
-    // must not resurrect a pin that a closed pet window already removed.
-    setPetPinned(petId, pinned);
-    syncPinnedPets();
-    return getSettingsStateSnapshot();
-  });
-
   registerHandle("openpets:get-pet-wardrobe", async (event, petId: unknown) => {
     authorizeSender(event);
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
     return getPetWardrobeSnapshot(petId);
+  });
+
+  registerHandle("openpets:get-pet-animations", async (event, payload: unknown) => {
+    authorizeSender(event);
+    if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("outfitId" in payload)
+      || typeof payload.petId !== "string" || typeof payload.outfitId !== "string") {
+      throw new Error("Invalid pet animations request.");
+    }
+    return getPetAnimations(payload.petId, payload.outfitId);
+  });
+
+  registerHandle("openpets:get-pet-animation-clip", async (event, payload: unknown) => {
+    authorizeSender(event);
+    if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("clipId" in payload)
+      || typeof payload.petId !== "string" || typeof payload.clipId !== "string") {
+      throw new Error("Invalid pet animation clip request.");
+    }
+    return getPetAnimationClip(payload.petId, payload.clipId);
   });
 
   registerHandle("openpets:update-pet-wardrobe", async (event, payload: unknown) => {
@@ -363,7 +371,6 @@ async function getPetsStateSnapshot(
 }> {
   const state = getAppStateSnapshot();
   const installed = await Promise.all(state.pets.installed.map(async (pet) => {
-    if (pet.builtIn) return { ...pet, format: "classic" as const, previewFormat: "atlas" as const, spriteLayout: codexV2SpriteLayout, capabilities: { outfits: true, activities: false, gaze: true } };
     try {
       return {
         ...pet,

@@ -28,7 +28,7 @@ test("Motion activity targets the committed body and rejects stale renderer resu
     ["./pet-atlas-validation.js", moduleUrl("export async function readPetActivitySpritesheet(){return Buffer.from('unused')}")],
     ["./pet-activity-asset-cache.js", moduleUrl("export class PetActivityAssetCache { retainPets(){} forgetPet(){} clear(){} async getUnavailableIds(){return new Set()} }")],
     ["./pet-motion-activity-assets.js", moduleUrl("export function getMotionActivityOptions(appearance){return appearance.assets.metadata.activities.map(({id,displayName})=>({id,displayName,durationMs:1000}))} export async function readMotionActivityPreview(){return {bytes:Buffer.from('preview'),mimeType:'image/png'}}")],
-    ["./pet-wardrobe-render-state.js", moduleUrl("export function getRenderedOutfits(){return [{windowId:7,isDefault:true}]}")],
+    ["./pet-wardrobe-render-state.js", moduleUrl("export function getRenderedOutfits(){return [{windowId:7,isCompanion:true}]}")],
   ]);
   const hooks = typeof moduleApi.registerHooks === "function" ? moduleApi.registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -105,7 +105,11 @@ test("Motion activity targets the committed body and rejects stale renderer resu
     ipc.emit("openpets:pet-activity-complete", { sender: window.webContents }, { format: "motion", generation: command.generation, activityId: "wave", outcome: "started", target: command.target });
     ipc.emit("openpets:pet-activity-complete", { sender: window.webContents }, { format: "motion", generation: command.generation, activityId: "wave", outcome: "completed", target: command.target });
     assert.equal((await runtime.getPetActivities("motion")).playingActivityId, null);
+    runtime.updatePetActivityBody(window as never, { ...body, input: { ...body.input, revision: 3, semanticState: "speaking" } } as never);
     await runtime.playPetActivity("motion", "wave");
+    assert.equal((window.webContents.sent.at(-1)?.payload as { origin: string }).origin, "user");
+    runtime.updatePetActivityBody(window as never, { ...body, input: { ...body.input, revision: 4, semanticState: "resting" } } as never);
+    assert.equal((await runtime.getPetActivities("motion")).playingActivityId, "wave");
     runtime.updatePetActivityBody(window as never, { ...body, appearancePending: true } as never);
     assert.equal((await runtime.getPetActivities("motion")).playingActivityId, null);
     await assert.rejects(() => runtime.playPetActivity("motion", "wave"));

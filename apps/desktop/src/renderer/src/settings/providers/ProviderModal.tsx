@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useI18n } from "../../i18n.js";
+import { Select } from "../../shell/page-kit.js";
 import {
   BrainIcon,
   CloseIcon,
@@ -500,11 +501,8 @@ export function ProviderModal({
       <button
         key={preset.id}
         type="button"
-        className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-          isSelected
-            ? "border-brand bg-brand text-white shadow-sm"
-            : "border-blue-200 bg-white text-navy shadow-xs hover:border-brand hover:text-brand dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-brand dark:hover:text-blue-300"
-        }`}
+        className={`cc-chip ${isSelected ? "active" : ""}`}
+        aria-pressed={isSelected}
         disabled={isBusy}
         onClick={() => {
           if ("adapter" in preset) {
@@ -521,7 +519,7 @@ export function ProviderModal({
 
   return (
     <div
-      className="plugin-config-overlay"
+      className="cc-modal-overlay"
       role="dialog"
       aria-modal="true"
       aria-label={
@@ -531,12 +529,12 @@ export function ProviderModal({
       }
     >
       <button
-        className="plugin-config-backdrop"
+        className="cc-modal-backdrop"
         type="button"
         aria-label="Close dialog"
         onClick={() => !Boolean(busy) && !isSaving && void handleClose()}
       />
-      <div className="relative z-10 flex max-h-[calc(100vh-4rem)] w-[min(640px,calc(100vw-3rem))] flex-col gap-4 rounded-[28px] border border-blue-100/80 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-2xl overflow-y-auto">
+      <div className="cc-provider-modal">
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-3 border-b border-blue-50 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-3">
@@ -544,7 +542,7 @@ export function ProviderModal({
               <BrainIcon className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="m-0 font-monoDisplay text-xl font-black text-navy dark:text-slate-100">
+              <h3 className="cc-provider-modal-title">
                 {isEditing
                   ? t("settings.providers.modal.titleEdit", { id: profileId })
                   : t("settings.providers.modal.titleAdd")}
@@ -568,7 +566,7 @@ export function ProviderModal({
         {/* Template Selector (Creating Only) */}
         {!isEditing && (
           <div className="flex flex-col gap-3 border-b border-blue-100 dark:border-slate-800 pb-4">
-            <span className="text-xs font-black text-navy dark:text-slate-100 uppercase tracking-wider">
+            <span className="cc-provider-modal-label">
               {t("settings.providers.modal.templateLabel")}
             </span>
             {TEMPLATE_ROLE_GROUPS.map((group) => {
@@ -589,7 +587,7 @@ export function ProviderModal({
                     {group.key === "tts" && (
                       <SpeakerIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     )}
-                    <span className="text-[11px] font-bold text-navy/80 dark:text-slate-200 uppercase tracking-wider">
+                    <span className="cc-provider-modal-group">
                       {t(group.titleKey as any)}
                     </span>
                   </div>
@@ -631,25 +629,19 @@ export function ProviderModal({
           </div>
 
           <div>
-            <label
-              htmlFor="modal-provider-adapter"
-              className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-            >
+            <span className="block text-xs font-bold text-navy dark:text-slate-100 mb-1">
               {t("settings.providers.modal.field.adapter")}
-            </label>
-            <select
-              id="modal-provider-adapter"
-              className="settings-select w-full text-xs"
+            </span>
+            <Select
+              label={t("settings.providers.modal.field.adapter")}
               value={adapter}
               disabled={isBusy}
-              onChange={(e) => handleAdapterChange(e.target.value as ProviderAdapter)}
-            >
-              {ADAPTER_OPTIONS.map((adapterOption) => (
-                <option key={adapterOption} value={adapterOption}>
-                  {t(`settings.providers.adapter.${adapterOption}`)}
-                </option>
-              ))}
-            </select>
+              options={ADAPTER_OPTIONS.map((adapterOption) => ({
+                value: adapterOption,
+                label: t(`settings.providers.adapter.${adapterOption}`),
+              }))}
+              onChange={handleAdapterChange}
+            />
           </div>
         </div>
 

@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest } from "../src/plugin-manifest.js";
+import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
 import { PluginService, executeDefaultPetPluginCommand, formatPermissionDialogDetail, getDefaultPetPluginCommands, getDefaultPetPluginMenuItems, setPluginServiceForTests, stopPluginService } from "../src/plugin-service.js";
 import { PluginStateStore, type PluginStateRecord } from "../src/plugin-state.js";
+import { makePluginTestZip } from "./plugin-test-zip.js";
 
 let lastRoot = "";
 
@@ -40,7 +41,7 @@ class ThrowingStateStore extends PluginStateStore {
 }
 
 await scenario("initializes store and roots", async ({ userData }) => {
-  const service = new PluginService({ userDataPath: userData, petApi: { speak() {}, react() {}, moveBy() {}, wander() {}, moveToHome() {} } });
+  const service = new PluginService({ userDataPath: userData, petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} } });
   await service.start();
   assert.equal(existsSync(join(userData, "plugins")), true);
   assert.equal(existsSync(join(userData, "plugins-dev")), true);
@@ -84,8 +85,9 @@ await scenario("missing manifest does not leak absolute paths", async ({ service
   assert.equal(reason.includes(root), false);
 });
 
-await scenario("stored path-like broken reason is sanitized", async ({ service, store, root }) => {
-  addPlugin(store, { brokenReason: `ENOENT: no such file or directory, open '${join(root, "plug", OPENPETS_PLUGIN_MANIFEST_FILENAME)}'` });
+await scenario("stored path-like broken reason is sanitized", async ({ store, root, runtime }) => {
+  const service = new PluginService({ stateStore: store, runtime: runtime as never, allowedPluginRoots: [root], currentAppVersion: "5.0.0" });
+  addPlugin(store, { brokenReason: `ENOENT: no such file or directory, open '${join(root, "plug", OPENPETS_PLUGIN_MANIFEST_FILENAME)}'` }, { manifestVersion: 3, id: "plug", name: "Plug", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: [] });
   const snapshot = await service.getSnapshot();
   const reason = snapshot.plugins[0].brokenReason ?? "";
   assert.equal(reason, "Plugin needs attention. Check logs for details.");
@@ -203,7 +205,7 @@ await localScenario("loadLocal snapshots manifest enabled", async ({ service, st
   const record = store.getRecord("local-plug");
   assert.equal(record?.enabled, true);
   assert.equal(record?.source, "local");
-  assert.deepEqual(record?.approvedPermissions, ["pet:speak", "timer"]);
+  assert.deepEqual(record?.approvedPermissions, ["pet:speak", "schedule"]);
   assert.deepEqual(runtime.reloads, ["local-plug"]);
   assert.equal(existsSync(join(record?.installPath ?? "", OPENPETS_PLUGIN_MANIFEST_FILENAME)), true);
   assert.equal("installPath" in result.snapshot.plugins[0], false);
@@ -303,7 +305,7 @@ await localScenario("loadLocal permission change preserves enabled after approva
   const result = await service.loadLocal();
   assert.equal(result.ok, true);
   assert.equal(store.getRecord("perm-plug")?.enabled, true);
-  assert.deepEqual(store.getRecord("perm-plug")?.approvedPermissions, ["pet:speak", "pet:reaction", "timer"]);
+  assert.deepEqual(store.getRecord("perm-plug")?.approvedPermissions, ["pet:speak", "pet:reaction", "schedule"]);
   assert.deepEqual(service["__runtimeReloads"], ["perm-plug"]);
 });
 
@@ -325,7 +327,7 @@ await localScenario("loadLocal copies only manifest", async ({ service, source, 
 });
 
 await localScenario("loadLocal snapshots javascript entry", async ({ service, source, store, userData }) => {
-  writeManifest(source, { manifestVersion: 2, id: "js-local", name: "JS Local", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.mjs", permissions: ["pet:speak"] });
+  writeManifest(source, { manifestVersion: 3, id: "js-local", name: "JS Local", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.mjs", permissions: ["pet:speak"] });
   writeFileSync(join(source, "index.mjs"), "export default {};\n", "utf8");
   const result = await service.loadLocal();
   assert.equal(result.ok, true);
@@ -342,7 +344,8 @@ await localScenario("loadLocal snapshots v3 locale catalogs for translated UI", 
     description: "$t:plugin.description",
     version: "1.0.0",
     runtime: "javascript",
-    sdkVersion: "3.0.0",
+    sdkVersion: "4.0.0",
+    minOpenPetsVersion: "5.0.0",
     entry: "index.js",
     permissions: ["pet:speak"],
     configSchema: {
@@ -383,9 +386,9 @@ await localScenario("loadLocal snapshots v3 locale catalogs for translated UI", 
 await localScenario("bundled seeding copies manifest and preserves user choices", async ({ userData, root, store }) => {
   const official = join(root, "official");
   const source = join(official, "openpets.reminders");
-  writeManifest(source, { manifestVersion: 2, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"], configSchema: { minutes: { type: "number", default: 30 } } });
+  writeManifest(source, { manifestVersion: 3, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak"], configSchema: { minutes: { type: "number", default: 30 } } });
   writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [official] });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official] });
   await service.start();
   let record = store.getRecord("openpets.reminders");
   assert.equal(record?.source, "catalog");
@@ -394,7 +397,7 @@ await localScenario("bundled seeding copies manifest and preserves user choices"
   assert.equal(readFileSync(join(record?.installPath ?? "", "index.js"), "utf8"), "OpenPetsPlugin.register({ start() {} });\n");
   store.replaceConfig("openpets.reminders", { minutes: 45 });
   store.setEnabled("openpets.reminders", false);
-  writeManifest(source, { manifestVersion: 2, id: "openpets.reminders", name: "Quick Reminders", version: "2.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak", "pet:reaction"] });
+  writeManifest(source, { manifestVersion: 3, id: "openpets.reminders", name: "Quick Reminders", version: "2.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak", "pet:reaction"] });
   await service.seedBundledPlugins();
   record = store.getRecord("openpets.reminders");
   assert.equal(record?.version, "2.0.0");
@@ -403,28 +406,76 @@ await localScenario("bundled seeding copies manifest and preserves user choices"
   assert.deepEqual(record?.approvedPermissions, ["pet:speak", "pet:reaction"]);
 });
 
-await localScenario("bundled defaults enable the companion lineup but not Virtual Pet on a fresh install", async ({ userData, root, store }) => {
+await localScenario("fresh installs enable quiet starters but leave optional plugins disabled", async ({ userData, root, store }) => {
   const official = join(root, "official");
-  const enabledIds = ["openpets.simple-timer", "openpets.anxiety-aid-tools", "openpets.focus-buddy", "openpets.launch-buddy", "openpets.fortune-cookie"];
-  for (const id of [...enabledIds, "openpets.virtual-pet"]) {
+  const enabledIds = ["openpets.reminders", "openpets.simple-timer", "openpets.anxiety-aid-tools"];
+  const optionalIds = ["openpets.focus-buddy", "openpets.launch-buddy", "openpets.fortune-cookie", "openpets.virtual-pet"];
+  for (const id of [...enabledIds, ...optionalIds]) {
     const source = join(official, id);
-    writeManifest(source, { manifestVersion: 2, id, name: id, version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"] });
+    writeManifest(source, { manifestVersion: 3, id, name: id, version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak"] });
     writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
   }
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [official] });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official] });
 
   await service.start();
 
   for (const id of enabledIds) assert.equal(store.getRecord(id)?.enabled, true, `${id} is enabled on a fresh install`);
-  assert.equal(store.getRecord("openpets.virtual-pet")?.enabled, false);
+  for (const id of optionalIds) assert.equal(store.getRecord(id)?.enabled, false);
+});
+
+await localScenario("upgrades do not enable an absent starter plugin", async ({ userData, root, store }) => {
+  const official = join(root, "official");
+  const source = join(official, "openpets.reminders");
+  writeManifest(source, { manifestVersion: 3, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak"] });
+  writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official], applyFreshInstallDefaults: false });
+  await service.start();
+  assert.equal(store.getRecord("openpets.reminders")?.enabled, false);
+});
+
+await localScenario("fresh origin retries interrupted starter seeding without overriding choices", async ({ userData, root }) => {
+  const official = join(root, "official");
+  const ids = ["openpets.reminders", "openpets.simple-timer", "openpets.anxiety-aid-tools"];
+  for (const id of ids) {
+    const source = join(official, id);
+    writeManifest(source, { manifestVersion: 3, id, name: id, version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak"] });
+    if (id !== "openpets.simple-timer") {
+      writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
+    } else {
+      rmSync(join(source, "index.js"));
+    }
+  }
+  const options = { userDataPath: userData, runtime: new FakeRuntime() as never, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official], applyFreshInstallDefaults: true };
+
+  // A committed fresh domain can outlive a process that never seeded plugins.
+  await new PluginService({ ...options, seedBundledPlugins: false }).start();
+  const partial = new PluginService(options);
+  await partial.start();
+  assert.equal(partial.stateStore.getRecord(ids[0])?.enabled, true);
+  assert.equal(partial.stateStore.getRecord(ids[1]), undefined);
+  partial.stateStore.setEnabled(ids[0], false);
+  partial.stateStore.replaceConfig(ids[0], { minutes: 45 });
+
+  writeFileSync(join(official, ids[1], "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
+  const retry = new PluginService(options);
+  await retry.start();
+  assert.equal(retry.stateStore.getRecord(ids[0])?.enabled, false);
+  assert.deepEqual(retry.stateStore.getRecord(ids[0])?.config, { minutes: 45 });
+  assert.equal(retry.stateStore.getRecord(ids[1])?.enabled, true);
+  assert.equal(retry.stateStore.getRecord(ids[2])?.enabled, true);
+
+  retry.stateStore.removeRecord(ids[1]);
+  const later = new PluginService(options);
+  await later.start();
+  assert.equal(later.stateStore.getRecord(ids[1])?.enabled, false);
 });
 
 await localScenario("bundled Focus Buddy keeps the user's choices across restarts", async ({ userData, root, store }) => {
   const official = join(root, "official");
   const source = join(official, "openpets.focus-buddy");
-  writeManifest(source, { manifestVersion: 2, id: "openpets.focus-buddy", name: "Focus Buddy", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"], configSchema: { minutes: { type: "number", default: 25 } } });
+  writeManifest(source, { manifestVersion: 3, id: "openpets.focus-buddy", name: "Focus Buddy", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak"], configSchema: { minutes: { type: "number", default: 25 } } });
   writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
-  const options = { userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [official] };
+  const options = { userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official] };
   await new PluginService(options).start();
   store.replaceConfig("openpets.focus-buddy", { minutes: 50 });
   store.setEnabled("openpets.focus-buddy", false);
@@ -436,47 +487,55 @@ await localScenario("bundled Focus Buddy keeps the user's choices across restart
   assert.deepEqual(record?.config, { minutes: 50 }, "Focus Buddy settings survive restart");
 });
 
-await localScenario("bundled seeding prunes stale ids and blocks uninstall update", async ({ userData, root, store }) => {
+await localScenario("bundled seeding preserves incompatible old ids and blocks bundled uninstall update", async ({ userData, root, store }) => {
   const oldInstall = join(userData, "plugins", "openpets.pomodoro");
-  const oldManifest = writeManifest(oldInstall, manifest({ id: "openpets.pomodoro" }));
-  store.upsertRecord({ id: "openpets.pomodoro", version: "1.0.0", installPath: oldInstall, manifestPath: oldManifest, source: "catalog", enabled: true, approvedPermissions: ["timer", "pet:speak"], config: {} });
+  const oldManifest = writeManifest(oldInstall, { manifestVersion: 1, id: "openpets.pomodoro", name: "Old", version: "1.0.0", runtime: "declarative", permissions: ["timer"], triggers: [] });
+  store.upsertRecord({ id: "openpets.pomodoro", version: "1.0.0", installPath: oldInstall, manifestPath: oldManifest, source: "catalog", enabled: true, approvedPermissions: ["timer"], config: { retained: true } });
   const official = join(root, "official");
   const source = join(official, "openpets.reminders");
-  writeManifest(source, { manifestVersion: 2, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["network"], network: { hosts: ["api.github.com"] } });
+  writeManifest(source, { manifestVersion: 3, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["network"], network: { hosts: ["api.github.com"] } });
   writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [official] });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} }, jsHost: { async startPlugin() { return { stop() {} }; } }, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official] });
   await service.start();
-  assert.equal(store.getRecord("openpets.pomodoro"), undefined);
+  assert.equal(store.getRecord("openpets.pomodoro")?.enabled, true);
+  assert.deepEqual(store.getRecord("openpets.pomodoro")?.config, { retained: true });
+  assert.equal(existsSync(oldManifest), true);
+  assert.equal(service.runtime.isPluginActive("openpets.pomodoro", "1.0.0"), false);
   assert.equal(store.getRecord("openpets.reminders")?.enabled, true);
   assert.deepEqual(store.getRecord("openpets.reminders")?.approvedNetworkHosts, ["api.github.com"]);
   assert.equal((await service.uninstall("openpets.reminders")).ok, false);
   const update = await service.updateCatalog("openpets.reminders");
   assert.equal(update.ok, false);
   assert.match(update.error, /Bundled plugins update/);
+  await service.stop();
 });
 
-await localScenario("bundled seeding prunes stale local old ids", async ({ userData, store }) => {
+await localScenario("bundled seeding preserves incompatible local old ids", async ({ userData, store }) => {
   const oldInstall = join(userData, "plugins-dev", "openpets.daily-reminders");
-  const oldManifest = writeManifest(oldInstall, manifest({ id: "openpets.daily-reminders" }));
-  store.upsertRecord({ id: "openpets.daily-reminders", version: "1.0.0", installPath: oldInstall, manifestPath: oldManifest, source: "local", enabled: true, approvedPermissions: ["timer", "pet:speak"], config: {} });
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [] });
-  await service.seedBundledPlugins();
-  assert.equal(store.getRecord("openpets.daily-reminders"), undefined);
-  assert.equal(existsSync(oldInstall), false);
+  const oldManifest = writeManifest(oldInstall, { manifestVersion: 1, id: "openpets.daily-reminders", name: "Old", version: "1.0.0", runtime: "declarative", permissions: ["timer"], triggers: [] });
+  store.upsertRecord({ id: "openpets.daily-reminders", version: "1.0.0", installPath: oldInstall, manifestPath: oldManifest, source: "local", enabled: true, approvedPermissions: ["timer"], config: { retained: true } });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} }, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [] });
+  await service.start();
+  assert.equal(store.getRecord("openpets.daily-reminders")?.enabled, true);
+  assert.deepEqual(store.getRecord("openpets.daily-reminders")?.config, { retained: true });
+  assert.equal(existsSync(oldInstall), true);
+  assert.equal(service.runtime.isPluginActive("openpets.daily-reminders", "1.0.0"), false);
+  await service.stop();
 });
 
-await localScenario("bundled stale prune refuses unsafe path", async ({ userData, root, store }) => {
+await localScenario("bundled seeding preserves a stale unsafe path without touching its target", async ({ userData, root, store }) => {
   const outside = join(root, "outside-stale");
   mkdirSync(outside, { recursive: true });
   const link = join(userData, "plugins", "openpets.pomodoro");
   symlinkSync(outside, link, "dir");
   store.upsertRecord({ id: "openpets.pomodoro", version: "1.0.0", installPath: link, manifestPath: join(link, OPENPETS_PLUGIN_MANIFEST_FILENAME), source: "catalog", enabled: true, approvedPermissions: ["timer", "pet:speak"], config: {} });
-  const runtime = new FakeRuntime();
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: runtime as never, bundledPluginSourceDirs: [] });
-  await service.seedBundledPlugins();
+  const service = new PluginService({ userDataPath: userData, stateStore: store, petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} }, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [] });
+  await service.start();
   assert.equal(store.getRecord("openpets.pomodoro")?.id, "openpets.pomodoro");
   assert.equal(existsSync(outside), true);
-  assert.equal(runtime.logs.some((entry) => entry.message.includes("Refused to prune")), true);
+  assert.equal(store.getRecord("openpets.pomodoro")?.enabled, true);
+  assert.equal(service.runtime.isPluginActive("openpets.pomodoro", "1.0.0"), false);
+  await service.stop();
 });
 
 await localScenario("bundled seeding rejects plugins root symlink", async ({ userData, root, store }) => {
@@ -486,10 +545,10 @@ await localScenario("bundled seeding rejects plugins root symlink", async ({ use
   symlinkSync(outsideRoot, join(userData, "plugins"), "dir");
   const official = join(root, "official");
   const source = join(official, "openpets.reminders");
-  writeManifest(source, { manifestVersion: 2, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"] });
+  writeManifest(source, { manifestVersion: 3, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak"] });
   writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
   const runtime = new FakeRuntime();
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: runtime as never, bundledPluginSourceDirs: [official] });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: runtime as never, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official] });
   await service.seedBundledPlugins();
   assert.equal(store.getRecord("openpets.reminders"), undefined);
   assert.equal(existsSync(join(outsideRoot, "openpets.reminders")), false);
@@ -499,9 +558,9 @@ await localScenario("bundled seeding rejects plugins root symlink", async ({ use
 await localScenario("start skips bundled seeding when disabled", async ({ userData, root, store }) => {
   const official = join(root, "official");
   const source = join(official, "openpets.reminders");
-  writeManifest(source, { manifestVersion: 2, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["pet:speak"] });
+  writeManifest(source, { manifestVersion: 3, id: "openpets.reminders", name: "Quick Reminders", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["pet:speak"] });
   writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, bundledPluginSourceDirs: [official], seedBundledPlugins: false });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, currentAppVersion: "5.0.0", bundledPluginSourceDirs: [official], seedBundledPlugins: false });
   await service.start();
   assert.equal(store.getRecord("openpets.reminders"), undefined);
 });
@@ -518,7 +577,7 @@ await scenario("catalog metadata ignores bundled records", async ({ userData, st
 });
 
 await localScenario("loadLocalPath auto-approves explicit dev path", async ({ service, source, store }) => {
-  writeManifest(source, { manifestVersion: 2, id: "dev-js", name: "Dev JS", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["network"], network: { hosts: ["api.github.com"] } });
+  writeManifest(source, { manifestVersion: 3, id: "dev-js", name: "Dev JS", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: ["network"], network: { hosts: ["api.github.com"] } });
   writeFileSync(join(source, "index.js"), "OpenPetsPlugin.register({ start() {} });\n", "utf8");
   service["__denyPermissions"] = true;
   const result = await service.loadLocalPath(source, { autoApprove: true });
@@ -555,7 +614,7 @@ await localScenario("loadLocalRoots prunes stale plugins-dev records", async ({ 
 });
 
 await localScenario("loadLocal rejects javascript nested entry symlink", async ({ service, source, root }) => {
-  writeManifest(source, { manifestVersion: 2, id: "js-entry-link", name: "JS Entry Link", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "nested/index.mjs", permissions: ["pet:speak"] });
+  writeManifest(source, { manifestVersion: 3, id: "js-entry-link", name: "JS Entry Link", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "nested/index.mjs", permissions: ["pet:speak"] });
   mkdirSync(join(source, "nested"), { recursive: true });
   const real = join(root, "real-entry.mjs");
   writeFileSync(real, "export default {};\n", "utf8");
@@ -565,7 +624,7 @@ await localScenario("loadLocal rejects javascript nested entry symlink", async (
 });
 
 await localScenario("loadLocal rejects javascript symlinked entry parent", async ({ service, source, root }) => {
-  writeManifest(source, { manifestVersion: 2, id: "js-parent-link", name: "JS Parent Link", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "nested/index.mjs", permissions: ["pet:speak"] });
+  writeManifest(source, { manifestVersion: 3, id: "js-parent-link", name: "JS Parent Link", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "nested/index.mjs", permissions: ["pet:speak"] });
   const realNested = join(root, "real-nested");
   mkdirSync(realNested, { recursive: true });
   writeFileSync(join(realNested, "index.mjs"), "export default {};\n", "utf8");
@@ -755,7 +814,7 @@ async function localScenario(name: string, fn: (ctx: { root: string; userData: s
   store.initialize();
   const runtime = new FakeRuntime();
   let service: PluginService & Record<string, unknown>;
-  service = new PluginService({ userDataPath: userData, stateStore: store, runtime: runtime as never, showOpenDialog: async () => service["__cancelPicker"] ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [String(service["__source"] ?? source)] }, confirmPermissions: async () => !service["__denyPermissions"] }) as PluginService & Record<string, unknown>;
+  service = new PluginService({ userDataPath: userData, stateStore: store, runtime: runtime as never, currentAppVersion: "5.0.0", showOpenDialog: async () => service["__cancelPicker"] ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [String(service["__source"] ?? source)] }, confirmPermissions: async () => !service["__denyPermissions"] }) as PluginService & Record<string, unknown>;
   service["__userData"] = userData;
   service["__runtimeReloads"] = runtime.reloads;
   try { await fn({ root, userData, source, store, service, runtime }); } catch (error) { throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
@@ -770,16 +829,19 @@ async function catalogRollbackScenario(name: string, fn: (ctx: { root: string; u
   store.initialize();
   const runtime = new FakeRuntime();
   const nextManifest = manifest({ id: "rollback-plug", version: "2.0.0" });
-  const zip = makeZip(OPENPETS_PLUGIN_MANIFEST_FILENAME, Buffer.from(JSON.stringify(nextManifest), "utf8"));
+  const zip = makePluginTestZip([
+    { name: OPENPETS_PLUGIN_MANIFEST_FILENAME, data: Buffer.from(JSON.stringify(nextManifest), "utf8") },
+    { name: "index.js", data: Buffer.from("export default {};\n") },
+  ]);
   const downloadUrl = "https://studio-api.openpets.dev/api/marketplace/plugins/rollback-plug/releases/2.0.0/download";
-  const catalog = { version: 1, generatedAt: new Date().toISOString(), plugins: [{ id: nextManifest.id, name: nextManifest.name, version: nextManifest.version, description: "Rollback", runtime: "declarative", permissions: nextManifest.permissions, downloadUrl, sha256: createHash("sha256").update(zip).digest("hex") }] };
+  const catalog = { version: 1, generatedAt: new Date().toISOString(), plugins: [{ id: nextManifest.id, name: nextManifest.name, version: nextManifest.version, description: "Rollback", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", permissions: nextManifest.permissions, downloadUrl, sha256: createHash("sha256").update(zip).digest("hex") }] };
   const fetchImpl = async (url: string | URL | Request): Promise<Response> => {
     const value = String(url);
     if (value === downloadUrl) return new Response(new Uint8Array(zip), { status: 200 });
     const detail = marketplaceDetail(catalog.plugins[0]);
     return Response.json({ ...detail, releases: [...detail.releases, { ...detail.releases[0], id: "release-3", version: "3.0.0", minOpenPetsVersion: "99.0.0", downloadUrl: "https://studio-api.openpets.dev/api/marketplace/plugins/rollback-plug/releases/3.0.0/download" }] });
   };
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: runtime as never, fetchImpl, confirmPermissions: async () => approve });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: runtime as never, currentAppVersion: "5.0.0", fetchImpl, confirmPermissions: async () => approve });
   try { await fn({ root, userData, store, service, runtime }); } catch (error) { throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 
@@ -787,17 +849,17 @@ async function catalogCompatibilityScenario(name: string, fn: (ctx: { service: P
   const userData = mkdtempSync(join(tmpdir(), "openpets-plugin-compat-user-"));
   const store = new PluginStateStore({ statePath: join(userData, "state.json") });
   store.initialize();
-  const catalog = { version: 2, generatedAt: new Date().toISOString(), plugins: [catalogEntry("compatible-plug", "1.0.0"), catalogEntry("future-plug", "9.0.0")] };
+  const catalog = { version: 2, generatedAt: new Date().toISOString(), plugins: [catalogEntry("compatible-plug", "5.0.0"), catalogEntry("future-plug", "9.0.0")] };
   const fetchImpl = async (url: string | URL | Request): Promise<Response> => String(url).includes("catalog.v2.json") ? Response.json(catalog) : Response.json(marketplaceDetail(catalog.plugins[1]));
-  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, fetchImpl, currentAppVersion: "2.0.0", confirmPermissions: async () => true });
+  const service = new PluginService({ userDataPath: userData, stateStore: store, runtime: new FakeRuntime() as never, fetchImpl, currentAppVersion: "5.0.0", confirmPermissions: async () => true });
   try { await fn({ service }); } catch (error) { throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 
 function catalogEntry(id: string, minOpenPetsVersion: string) {
-  return { id, name: id, version: "1.0.0", description: "Test", runtime: "declarative", permissions: ["timer", "pet:speak"], downloadUrl: `https://studio-api.openpets.dev/api/marketplace/plugins/${id}/releases/1.0.0/download`, sha256: "0".repeat(64), minOpenPetsVersion };
+  return { id, name: id, version: "1.0.0", description: "Test", runtime: "javascript", sdkVersion: "4.0.0", permissions: ["schedule", "pet:speak"], downloadUrl: `https://studio-api.openpets.dev/api/marketplace/plugins/${id}/releases/1.0.0/download`, sha256: "0".repeat(64), minOpenPetsVersion };
 }
 
-function marketplaceDetail(entry: { id: string; name: string; description: string; version: string; runtime: string; permissions: readonly string[]; downloadUrl: string; sha256: string; minOpenPetsVersion?: string }) {
+function marketplaceDetail(entry: { id: string; name: string; description: string; version: string; runtime: string; sdkVersion?: string; permissions: readonly string[]; downloadUrl: string; sha256: string; minOpenPetsVersion?: string }) {
   return { ...entry, releaseId: "release-1", category: "tools", tags: [], publisher: { id: "author", username: "author", displayName: "Author", publisherType: "community" }, iconUrl: null, heartCount: 0, ratingAverage: null, ratingCount: 0, downloadCount: 0, hearted: false, myRating: null, readme: "", screenshots: [], sourceUrl: null, homepageUrl: null, license: null, changelog: "", releases: [{ ...entry, id: "release-1", pluginId: entry.id, status: "approved" }] };
 }
 
@@ -818,27 +880,17 @@ function addCommandPlugin(store: PluginStateStore, userData: string, id: string,
 
 function currentRootFromStore(_store: PluginStateStore): string { return lastRoot; }
 
-function manifest(patch: Partial<OpenPetsDeclarativePluginManifest> & { everyMinutes?: OpenPetsDeclarativePluginManifest["triggers"][number]["everyMinutes"] } = {}): OpenPetsDeclarativePluginManifest {
-  return { manifestVersion: 1, id: patch.id ?? "plug", name: "Plug", version: patch.version ?? "1.0.0", runtime: "declarative", permissions: patch.permissions ?? ["timer", "pet:speak"], configSchema: patch.configSchema, triggers: patch.triggers ?? [{ on: "timer", everyMinutes: patch.everyMinutes ?? 5, actions: [{ type: "pet.speak", message: "Stretch" }] }] };
+function manifest(patch: Partial<OpenPetsDeclarativePluginManifest> & { everyMinutes?: OpenPetsDeclarativePluginManifest["triggers"][number]["everyMinutes"] } = {}): OpenPetsJavascriptPluginManifest {
+  return { manifestVersion: 3, id: patch.id ?? "plug", name: "Plug", version: patch.version ?? "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: (patch.permissions ?? ["timer", "pet:speak"]).map((permission) => permission === "timer" ? "schedule" : permission), configSchema: patch.configSchema };
 }
 
 function writeManifest(dir: string, data: unknown): string {
   mkdirSync(dir, { recursive: true });
+  if (typeof data === "object" && data !== null && "entry" in data && data.entry === "index.js" && !existsSync(join(dir, "index.js"))) writeFileSync(join(dir, "index.js"), "export default {};\n");
   const path = join(dir, OPENPETS_PLUGIN_MANIFEST_FILENAME);
   writeFileSync(path, JSON.stringify(data), "utf8");
   return path;
 }
-
-function makeZip(name: string, data: Buffer): Buffer {
-  const nameBuffer = Buffer.from(name); const crc = crc32(data); const now = 0;
-  const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0, 6); local.writeUInt16LE(0, 8); local.writeUInt32LE(now, 10); local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameBuffer.length, 26);
-  const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0, 8); central.writeUInt16LE(0, 10); central.writeUInt32LE(now, 12); central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(nameBuffer.length, 28); central.writeUInt32LE((0o100644 << 16) >>> 0, 38);
-  const localPart = Buffer.concat([local, nameBuffer, data]); const centralPart = Buffer.concat([central, nameBuffer]);
-  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(centralPart.length, 12); end.writeUInt32LE(localPart.length, 16);
-  return Buffer.concat([localPart, centralPart, end]);
-}
-
-function crc32(buffer: Buffer): number { let crc = -1; for (const byte of buffer) { crc ^= byte; for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1)); } return (crc ^ -1) >>> 0; }
 
 {
   const detailNoNet = formatPermissionDialogDetail({ manifestVersion: 1, id: "plug.no.net", name: "No Net", version: "1.0.0", runtime: "declarative", permissions: ["timer", "pet:speak"], triggers: [] });

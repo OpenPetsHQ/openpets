@@ -147,6 +147,7 @@ export const pluginAssetMaxBytes: Record<PluginAssetKind, number> = {
 };
 export const pluginPanelMaxBytes = 1024 * 1024;
 const assetNamePattern = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const semanticVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
 export function canonicalizePluginPermissions(value: unknown): PluginPermission[] {
   if (!Array.isArray(value)) throw new Error("Plugin permissions must be an array.");
@@ -172,7 +173,7 @@ export function validatePluginManifest(input: unknown): PluginManifestValidation
   validateString(input.id, "$.id", "id", errors, /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/);
   validateString(input.name, "$.name", "name", errors);
   if (input.description !== undefined) validateString(input.description, "$.description", "description", errors);
-  validateString(input.version, "$.version", "version", errors, /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
+  validateString(input.version, "$.version", "version", errors, semanticVersionPattern);
   validatePluginIcon(input.icon, errors);
 
   if (input.runtime === "javascript") {
@@ -195,13 +196,10 @@ function validateJavascriptPluginManifest(input: Record<string, unknown>, manife
   validateString(input.id, "$.id", "id", errors, /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/);
   validateString(input.name, "$.name", "name", errors);
   if (input.description !== undefined) validateString(input.description, "$.description", "description", errors);
-  validateString(input.version, "$.version", "version", errors, /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
+  validateString(input.version, "$.version", "version", errors, semanticVersionPattern);
   validatePluginIcon(input.icon, errors);
   if (input.runtime !== "javascript") addError(errors, "$.runtime", "invalid_runtime", `manifestVersion ${manifestVersion} runtime must be "javascript".`);
-  validateString(input.sdkVersion, "$.sdkVersion", "sdkVersion", errors, /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
-  if (manifestVersion === 3 && typeof input.sdkVersion === "string" && !input.sdkVersion.startsWith("3.")) {
-    addError(errors, "$.sdkVersion", "invalid_sdk_version", "manifestVersion 3 requires sdkVersion 3.x.y.");
-  }
+  validateString(input.sdkVersion, "$.sdkVersion", "sdkVersion", errors, semanticVersionPattern);
   validateEntryPath(input.entry, errors);
   validateJavascriptPermissions(input.permissions, manifestVersion, errors);
   validateConfigSchema(input.configSchema, errors, manifestVersion);
@@ -214,6 +212,67 @@ function validateJavascriptPluginManifest(input: Record<string, unknown>, manife
   }
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, manifest: input as OpenPetsPluginManifest, errors: [] };
+}
+
+/** Current runtime policy, separate from schema validation so old packages remain inspectable. */
+export function pluginCompatibilityReason(
+  plugin: { readonly runtime: string; readonly manifestVersion?: number; readonly sdkVersion?: string; readonly minOpenPetsVersion?: string; readonly maxOpenPetsVersion?: string },
+  appVersion: string,
+): string | undefined {
+  if (plugin.runtime !== "javascript" || (plugin.manifestVersion !== undefined && plugin.manifestVersion !== 3)
+      || !plugin.sdkVersion || !semanticVersionPattern.test(plugin.sdkVersion) || !plugin.sdkVersion.startsWith("4.")) {
+    return "Plugin requires the OpenPets SDK protocol 4 JavaScript runtime.";
+  }
+  const min = plugin.minOpenPetsVersion;
+  const max = plugin.maxOpenPetsVersion;
+  const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+  if (!min || !stable.test(min) || comparePluginVersions(min, "5.0.0") < 0
+      || (max !== undefined && (!stable.test(max) || comparePluginVersions(max, min) < 0))) {
+    return "Plugin requires a valid minimum OpenPets version of at least 5.0.0.";
+  }
+  if (!semanticVersionPattern.test(appVersion)) {
+    return "The OpenPets application version is invalid.";
+  }
+  const prereleaseFloor = min === "5.0.0" && /^5\.0\.0-/.test(appVersion);
+  if ((!prereleaseFloor && comparePluginVersions(appVersion, min) < 0)
+      || (max !== undefined && comparePluginVersions(appVersion, max) > 0)) {
+    return "Plugin is incompatible with this OpenPets version.";
+  }
+  return undefined;
+}
+
+/** SemVer precedence, including prereleases; build metadata does not affect ordering. */
+export function comparePluginVersions(a: string, b: string): number {
+  const splitVersion = (version: string): [string, string | undefined] => {
+    const withoutBuild = version.split("+")[0];
+    const separator = withoutBuild.indexOf("-");
+    return separator < 0 ? [withoutBuild, undefined] : [withoutBuild.slice(0, separator), withoutBuild.slice(separator + 1)];
+  };
+  const [leftCore, leftPre] = splitVersion(a);
+  const [rightCore, rightPre] = splitVersion(b);
+  const compareNumeric = (left: string, right: string): number =>
+    left.length === right.length ? (left === right ? 0 : left > right ? 1 : -1) : left.length > right.length ? 1 : -1;
+  const leftParts = leftCore.split(".");
+  const rightParts = rightCore.split(".");
+  for (let i = 0; i < 3; i += 1) {
+    const result = compareNumeric(leftParts[i], rightParts[i]);
+    if (result) return result;
+  }
+  if (leftPre === undefined || rightPre === undefined) return leftPre === rightPre ? 0 : leftPre === undefined ? 1 : -1;
+  const leftIds = leftPre.split(".");
+  const rightIds = rightPre.split(".");
+  for (let i = 0; i < Math.max(leftIds.length, rightIds.length); i += 1) {
+    const left = leftIds[i];
+    const right = rightIds[i];
+    if (left === undefined || right === undefined) return left === right ? 0 : left === undefined ? -1 : 1;
+    if (left === right) continue;
+    const leftNumeric = /^\d+$/.test(left);
+    const rightNumeric = /^\d+$/.test(right);
+    if (leftNumeric && rightNumeric) return compareNumeric(left, right);
+    if (leftNumeric !== rightNumeric) return leftNumeric ? -1 : 1;
+    return left > right ? 1 : -1;
+  }
+  return 0;
 }
 
 function validateAppVersionBounds(input: Record<string, unknown>, errors: PluginManifestValidationError[]): void {

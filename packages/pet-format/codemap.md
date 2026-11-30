@@ -4,7 +4,7 @@ Shared pet-format contracts and validation boundaries for independent hosts.
 
 ## Responsibility
 
-Defines reaction names, sprite layouts, animations, metadata, wardrobe and activities, the bundled Hoodie Cat wardrobe, catalog v3, and Node package validation boundaries.
+Defines reaction names, sprite layouts, animations, metadata, wardrobe and activities, catalog v3, and Node package validation boundaries.
 
 ## Design
 
@@ -19,6 +19,8 @@ Motion v1 metadata is strictly validated before its declared animated WebP clips
 Optional Motion wardrobes share the Classic outfit identity, schedule and preference-resolution rules. Each named outfit supplies its own complete idle and movement bindings, plus optional context and event bindings, referencing the package-wide clips and animations. The default outfit uses root bindings; named outfits do not inherit them.
 
 Motion activities share Classic logical identity and outfit matching, but reference finite package animations instead of strip atlases. Every representation must match an actual outfit; after all clips are decoded, its full intro/main/outro playback duration, adjusted by each clip's authored rate, must be 1–12 seconds. They use the same package-wide clip inventory and budgets.
+
+The companion subpath resolves validated metadata for an owner-supplied committed outfit and appearance revision. Motion v1 uses an explicit legacy event adapter; v2 permits explicitly authored state and finite-action bindings. Classic activities resolve only for their declared outfit.
 
 ## Integration Points
 

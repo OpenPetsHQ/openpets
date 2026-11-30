@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client";
 import { I18nProvider, useI18n, type I18nSnapshot } from "./i18n";
 import "./styles.css";
+import "./shell/control-center.css";
 import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
-import defaultThumbUrl from "../../../assets/default-pet-thumbnail.png";
+import defaultThumbUrl from "../../../assets/built-in-pet/thumbnail.webp";
 import { TeamsView } from "./teams/TeamsView.js";
 import {
-  ProvidersSection,
   type ProviderRole,
   type ProviderAdapter,
   type ProviderHeader,
@@ -24,10 +24,12 @@ import {
   type ProviderConfigurationSaveInput,
   type ProviderConfigurationTestResult,
 } from "./settings/providers/index.js";
-import { AppLaunchersSection, VoiceDevicesSection, type AppLauncherControlCenterApi, type VoiceDevicesSnapshot } from "./settings/general/index.js";
-import { ConversationArchiveSection, type PetAssistantArchivedMessage } from "./settings/history/index.js";
-import { buildReactionPreviewModel, getCatalogPetSpriteLayout, type PetSpriteLayout } from "./pet-preview-state.js";
-import { acceleratorDisplayParts, acceleratorFromKeyboardEvent, isModifierOnlyKeyEvent, resolveShortcutSaveOutcome } from "./settings-shortcut-state.js";
+import type { AppLauncherControlCenterApi, VoiceDevicesSnapshot } from "./settings/general/index.js";
+import { ShortcutRecorder } from "./settings/ShortcutRecorder.js";
+import { SettingsPage } from "./settings/SettingsPage.js";
+import { type PetAssistantArchivedMessage } from "./settings/history/index.js";
+import { AssistantPage } from "./assistant/AssistantPage.js";
+import { getCatalogPetSpriteLayout, type PetSpriteLayout } from "./pet-preview-state.js";
 import {
   createCatalogSearchController,
   initialCatalogSearchState,
@@ -37,79 +39,53 @@ import {
 } from "./catalog-search-state.js";
 
 import {
-  IntegrationsView,
+  AgentsPage,
   type AgentSetupAction,
   type AgentSetupCommandPaths,
   type AgentSetupSnapshot,
 } from "./integrations/index.js";
 import { AccessibleDialog } from "./components/ui/AccessibleDialog.js";
-import { MarketplaceBrowser } from "./components/MarketplaceBrowser.js";
 import { Button } from "./components/ui/Button.js";
-import { GlassCard } from "./components/ui/GlassCard.js";
-import { isPluginIconDataUrl } from "./plugin-icon.js";
 import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "./components/PetSprite.js";
-import { StatusPill, statusPillToneClass, type StatusTone } from "./components/ui/StatusPill.js";
-import { WardrobePanel } from "./pets/WardrobePanel.js";
-import { ActivitiesPanel } from "./pets/ActivitiesPanel.js";
+import { StatusPill } from "./components/ui/StatusPill.js";
+import { PetDetailPage } from "./pets/PetDetailPage.js";
+import type { PetAnimationCatalog } from "../../pet-animation-catalog-types.js";
+import { CompanionsPage, type CompanionCardPet } from "./pets/CompanionsPage.js";
+import { GetPetsPage } from "./pets/GetPetsPage.js";
+import { AppShell, type ShellRoute } from "./shell/AppShell.js";
+import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
 import { hasCatalogPetExtrasUpdate, type PetWardrobeSnapshot, type PetWardrobeUpdate } from "./pets/wardrobe-state.js";
+import type { PetWardrobeApi } from "./pets/use-pet-wardrobe.js";
+import type {
+  AppearanceTheme,
+  LaunchAtLoginState,
+  PreferencePatch,
+  SettingsState,
+  UpdateStatus,
+} from "./settings/settings-types.js";
+import type {
+  LanStatusSnapshot,
+  RemoteControlScope,
+  RemoteControlSnapshot,
+  RemotePairingResult,
+} from "./integrations/connections-types.js";
+import type {
+  PluginConfig,
+  PluginConfigSoundPickResult,
+  PluginInspectorState,
+  PluginServiceResult,
+  PluginServiceSnapshot,
+} from "./plugins/plugin-types.js";
+import { PluginsPage } from "./plugins/PluginsPage.js";
 
-type Filter = "all" | "installed" | "featured" | "originals" | "codex";
+type Filter = "all" | "featured" | "originals";
 type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } };
 type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; thumbnail?: string; spritesheet?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
 type StateSnapshot = { preferences: { defaultPetId: string }; pets: { installed: InstalledPet[] } };
 type CatalogState = { pets: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
-type CodexState = { pets: PetEntry[]; error?: string };
-type PetScaleOption = { label: string; value: number };
-type UserSelectableAnimationState = "idle" | "review" | "running" | "waiting" | "waving" | "jumping" | "failed";
-type ReactionAnimationOverrides = Record<string, UserSelectableAnimationState>;
-type PetPoolCandidate = { id: string; displayName: string };
-type AppearanceTheme = "system" | "light" | "dark";
-type PetAssistantResponseLength = "concise" | "balanced" | "detailed";
-type PetAssistantPersonality = { petName: string; tone: string; style: string; ownerAddress: string; responseLength: PetAssistantResponseLength };
-type VoiceAssistantShortcutStatus = "registered" | "conflict" | "unavailable" | "invalid";
-type VoiceAssistantShortcutSnapshot = {
-  readonly accelerator: string;
-  readonly status: VoiceAssistantShortcutStatus;
-  readonly reason?: string;
-};
-type SettingsState = { preferences: { openDefaultPetOnLaunch: boolean; appearanceTheme: AppearanceTheme; locale?: "system" | string; petScale: number; hudScale: number; bubbleScale: number; bubbleDurationScale: number; bubbleTheme: "light" | "dark" | "system"; waitingAnimationDurationMs: number; idleCursorGazeEnabled: boolean; reactionAnimationOverrides?: ReactionAnimationOverrides; petPoolEnabled: boolean; petPoolOrder?: readonly string[]; pinnedPets?: readonly string[]; petConfinementEnabled: boolean; petCrossDisplayEnabled: boolean; petGravityEnabled: boolean; petBounciness: number; petFloorFriction: number; personality: PetAssistantPersonality; voiceAssistantShortcut?: string; chatShortcut?: string; petToggleShortcut?: string; showChatButton: boolean; showTalkButton: boolean; petButtonsPosition: "left" | "right"; petButtonsSize: "small" | "medium" | "large" }; petScaleOptions: PetScaleOption[]; hudScaleOptions: PetScaleOption[]; bubbleScaleOptions: PetScaleOption[]; bubbleDurationScaleOptions: PetScaleOption[]; petPoolCandidates: ReadonlyArray<PetPoolCandidate>; pinnedPetsLimit: number; voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot; chatShortcutStatus?: VoiceAssistantShortcutSnapshot; petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot };
-type PreferencePatch = Omit<Partial<SettingsState["preferences"]>, "personality"> & { personality?: Partial<PetAssistantPersonality> };
-type LaunchAtLoginState = { supported: boolean; enabled: boolean };
-type LanTopologyIssue = { code: "self_reference" | "missing_reverse"; host: string; edge: "left" | "right" | "up" | "down"; neighbor: string };
-type LanStatusSnapshot = { mode: "off" | "server" | "client"; localHost: string; serverUrl: string; port: number; auth: "token" | "none"; authSource: "env" | "stored" | "generated" | "none"; authInsecure: boolean; tokenHint: string | null; topologyHosts: number; topologyLinks: number; topologyIssues: LanTopologyIssue[]; currentHost: string | null; clients: Array<{ host: string; lastSeen: number; position?: { x: number; y: number } }>; updatedAt: number; persistedCurrentHost: string | null; persistedUpdatedAt: number | null };
-type UpdateStatus = { state: "idle" | "checking" | "available" | "current" | "error"; currentVersion: string; latestVersion?: string; releaseUrl?: string; checkedAt?: number; error?: string };
-type DashboardActivity = { messagesSent: number; reactionsSent: number; reactionCounts: Record<string, number>; perPetActivityCounts: Record<string, number>; lastActivityAt?: number };
-type DashboardSnapshot = { defaultPet: { id: string; displayName: string; assetName?: string; petName?: string; previewSpriteUrl: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; spriteLayout?: PetSpriteLayout }; installedPetCount: number; catalog: { source: string; total?: number; page?: number; pageCount?: number; error?: string }; plugins: { installed: number; enabled: number; broken: number }; updateStatus: UpdateStatus; activity: DashboardActivity };
-type ReactionAnimationSettings = { reactions: { id: string; label: string; description: string; defaultAnimation: UserSelectableAnimationState }[]; animations: { id: UserSelectableAnimationState; label: string; description: string }[]; sprite: PetSpriteLayout & { states: Record<UserSelectableAnimationState, { row: number; frames: number; durationMs: number; iterations?: number | "infinite" }> }; overrides: ReactionAnimationOverrides; previewSpriteUrl: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; waitingAnimationDurationMs: number; waitingAnimationDurationOptions: { value: number; label: string }[] };
-type PluginFilter = "all" | "local" | "broken";
-type PluginPermission =
-  | "pet:speak" | "pet:reaction" | "pet:move" | "timer" | "schedule" | "storage" | "status" | "commands" | "network"
-  | "pet:interact" | "pet:pin" | "pet:animate" | "pet:speak:dynamic" | "pet:drop" | "pets:read" | "pets:manage"
-  | "audio" | "events" | "ui:toast" | "ui:panel" | "ui:delivery" | "notify" | "bus" | "ai" | "secrets" | "voice:speak" | "voice:listen"
-  | "auth" | "files" | "system:openExternal" | "system:metrics" | "clipboard" | "network:write" | "network:local";
-type PluginInspectorState = { schedules: Array<{ id: string; type: string; nextRunMs: number }>; commands: PluginCommand[]; menuItems: Array<{ id: string; title: string }>; status?: PluginStatus; activeBubbles: number; activePanels: number; eventSubscriptions: number; lastError?: string; quotaCounters: Record<string, number> };
-type PluginIconName = "plugin" | "bell" | "timer" | "github" | "heart" | "sparkles" | "coffee" | "focus" | "droplet";
-type PluginConfigField = { type: "text" | "textarea" | "number" | "boolean" | "select" | "time" | "date" | "multiSelect" | "list" | "secret" | "sound"; label?: string; description?: string; default?: string | number | boolean | string[] | Array<Record<string, unknown>>; options?: Array<{ label: string; value: string; previewSprite?: string }>; presentation?: "sprite-grid" | string; min?: number; max?: number; step?: number; maxLength?: number; maxItems?: number; itemSchema?: Record<string, PluginConfigField> };
-type PluginConfigSchema = Record<string, PluginConfigField>;
-type PluginConfig = Record<string, unknown>;
-type PluginCommandFormField = { id: string; type: "text" | "textarea" | "number" | "boolean" | "select" | "multiSelect" | "time" | "date" | "list"; label: string; default?: string | number | boolean | string[]; options?: Array<{ label: string; value: string }>; min?: number; max?: number; maxLength?: number; required?: boolean };
-type PluginCommandForm = { fields: PluginCommandFormField[]; submitLabel?: string };
-type PluginCommand = { id: string; title: string; description?: string; form?: PluginCommandForm };
-type PluginCategory = "Companion" | "Wellness" | "Focus" | "Developer" | "Advanced";
-type PluginStatus = { text: string; tone?: "info" | "success" | "warning" | "error" };
-type PluginConfigError = { path?: string; code?: string; message?: string };type SafePluginRecord = { id: string; name?: string; description?: string; version: string; icon?: PluginIconName; iconDataUrl?: string; source: "catalog" | "local"; sourcePath?: string; bundled?: boolean; category?: PluginCategory; enabled: boolean; brokenReason?: string; approvedPermissions: PluginPermission[]; runtime?: "declarative" | "javascript"; sdkVersion?: string; catalogDisabled?: boolean; catalogDeprecated?: boolean; catalogStatusReason?: string; configSchema?: PluginConfigSchema; effectiveConfig?: PluginConfig; configErrors?: PluginConfigError[]; spritePreviews?: Record<string, { url: string; frameWidth: number; frameHeight: number; frames: number; durationMs: number }>; commands?: PluginCommand[]; status?: PluginStatus };
-type PluginServiceSnapshot = { plugins: SafePluginRecord[] };
-type PluginServiceResult = { ok: true; snapshot: PluginServiceSnapshot } | { ok: false; error: string; snapshot: PluginServiceSnapshot };
-type PluginConfigSoundPickResult = { ok: true; sound: { kind: "user-sound"; id: string; name?: string }; snapshot: PluginServiceSnapshot } | { ok: false; error: string; snapshot: PluginServiceSnapshot };
-type PluginEntry = { id: string; installed: SafePluginRecord };
-type RemoteControlScope = "status" | "react" | "say";
-type RemoteControlConfigSnapshot = { enabled: boolean; address?: string; port?: number; listening: boolean };
-type RemoteControlClientSummary = { id: string; name: string; scopes: RemoteControlScope[]; createdAt: number; updatedAt: number; lastActivityAt?: number; revoked: boolean; revokedAt?: number };
-type RemoteControlSnapshot = { config: RemoteControlConfigSnapshot; clients: RemoteControlClientSummary[] };
-type RemotePairingResult = { clientId: string; token: string };
 type ManagerCheckInFeelingCode = "good" | "steady" | "stretched" | "struggling" | "need_support";
 type ManagerCheckInRecurrence =
   | { readonly kind: "daily"; readonly intervalDays: number; readonly startsOn: string }
@@ -166,23 +142,13 @@ type ManagerCheckInSnapshot = {
   readonly lastError?: string;
 };
 type ManagerCheckInHistoryPage = { submissions: readonly ManagerCheckInSubmission[]; nextCursor: string | null };
-const utf8Encoder = new TextEncoder();
-
-function limitUtf8Bytes(value: string, maxBytes: number): string {
-  let result = "";
-  let bytes = 0;
-  for (const character of value) {
-    const characterBytes = utf8Encoder.encode(character).byteLength;
-    if (bytes + characterBytes > maxBytes) break;
-    result += character;
-    bytes += characterBytes;
-  }
-  return result;
-}
-
-type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & {
+export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & {
   getPetsState(): Promise<StateSnapshot>;
-  getDashboardSnapshot(): Promise<DashboardSnapshot>;
+  getCompanions(): Promise<CompanionSnapshot>;
+  getFullscreenStatus(): Promise<"clear" | "fullscreen" | "unknown" | "unsupported">;
+  setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
+  updateCompanion(id: string, patch: CompanionPatch): Promise<CompanionSnapshot>;
+  setPluginPresenter(pluginId: string, id: string | null): Promise<CompanionSnapshot>;
   getTeamsSnapshot(): Promise<TeamsSnapshot>;
   submitTeamsEnrollment(displayName: string): Promise<TeamsSnapshot>;
   syncTeamsNow(): Promise<TeamsSnapshot>;
@@ -201,7 +167,6 @@ type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCente
   getLanStatus(): Promise<LanStatusSnapshot>;
   getI18n(): Promise<I18nSnapshot>;
   updatePreferences(patch: PreferencePatch): Promise<SettingsState>;
-  getReactionAnimationSettings(): Promise<ReactionAnimationSettings>;
   getLaunchAtLogin(): Promise<LaunchAtLoginState>;
   setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLoginState>;
   showTestSpeechBubble(): Promise<{ shown: boolean; reason?: string }>;
@@ -210,10 +175,11 @@ type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCente
   openUpdateReleasePage(): Promise<void>;
   resetDefaultPetPosition(): Promise<SettingsState>;
   setPetPoolOrder(ids: string[]): Promise<SettingsState>;
-  setPetPinned(petId: string, pinned: boolean): Promise<SettingsState>;
   getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;
   retryPetOutfit?: (petId: string, outfitId: string) => Promise<PetWardrobeSnapshot | null>;
   onPetWardrobeChanged?: (listener: (petId: string) => void) => () => void;
+  getPetAnimations(petId: string, outfitId: string): Promise<PetAnimationCatalog>;
+  getPetAnimationClip(petId: string, clipId: string): Promise<Uint8Array>;
   getPetActivities(petId: string): Promise<PetActivitiesSnapshot | null>;
   setPetActivityEnabled(petId: string, activityId: string, enabled: boolean): Promise<PetActivitiesSnapshot | null>;
   playPetActivity(petId: string, activityId: string): Promise<PetActivitiesSnapshot | null>;
@@ -252,11 +218,9 @@ type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCente
   getCatalog(): Promise<CatalogState>;
   getCatalogPage(page: number): Promise<CatalogState>;
   getCatalogSearch(): Promise<{ pets: SearchPetEntry[]; error?: string }>;
-  getCodexPets(): Promise<CodexState>;
   setDefaultPet(petId: string): Promise<StateSnapshot>;
   installPet(petId: string): Promise<unknown>;
   installLocalPet(): Promise<unknown>;
-  importCodexPet(petId: string): Promise<unknown>;
   openGallery(): Promise<void>;
   openStudio(): Promise<void>;
   openMarketplacePage(pluginId?: string): Promise<void>;
@@ -291,38 +255,11 @@ function applyAppearanceTheme(theme: AppearanceTheme) {
   document.body.style.colorScheme = resolved;
 }
 
-
 // Inline SVG Icons for actions, pagination, and filters
-const InstallIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="7 10 12 15 17 10" />
-    <line x1="12" y1="15" x2="12" y2="3" />
-  </svg>
-);
-
-const ImportIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-    <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-    <path d="M12 18v-6" />
-    <path d="m9 15 3 3 3-3" />
-  </svg>
-);
 
 const SetDefaultIcon = () => (
   <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
-);
-
-const RemoveIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 6h18" />
-    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-    <line x1="10" y1="11" x2="10" y2="17" />
-    <line x1="14" y1="11" x2="14" y2="17" />
   </svg>
 );
 
@@ -332,173 +269,6 @@ const RefreshIcon = () => (
     <path d="M21 3v5h-5" />
     <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
     <path d="M3 21v-5h5" />
-  </svg>
-);
-
-const ConfigureIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="21" x2="14" y1="4" y2="4" />
-    <line x1="10" x2="3" y1="4" y2="4" />
-    <line x1="21" x2="12" y1="12" y2="12" />
-    <line x1="8" x2="3" y1="12" y2="12" />
-    <line x1="21" x2="16" y1="20" y2="20" />
-    <line x1="12" x2="3" y1="20" y2="20" />
-    <line x1="14" x2="14" y1="2" y2="6" />
-    <line x1="8" x2="8" y1="10" y2="14" />
-    <line x1="16" x2="16" y1="18" y2="22" />
-  </svg>
-);
-
-const EyeIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-
-const FolderPlusIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 10v6" />
-    <path d="M9 13h6" />
-    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-  </svg>
-);
-
-const SaveIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
-    <path d="M17 21v-7H7v7" />
-    <path d="M7 3v5h8" />
-  </svg>
-);
-
-const CloseIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 6 6 18" />
-    <path d="m6 6 12 12" />
-  </svg>
-);
-
-const KeyIcon = () => (
-  <svg className="settings-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
-    <path d="m21 2-9.6 9.6" />
-    <circle cx="7.5" cy="16.5" r="4.5" />
-  </svg>
-);
-
-const PrevIcon = () => (
-  <svg className="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m15 18-6-6 6-6" />
-  </svg>
-);
-
-const NextIcon = () => (
-  <svg className="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m9 18 6-6-6-6" />
-  </svg>
-);
-
-const FilterAllIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <rect width="7" height="7" x="3" y="3" rx="1" />
-    <rect width="7" height="7" x="14" y="3" rx="1" />
-    <rect width="7" height="7" x="14" y="14" rx="1" />
-    <rect width="7" height="7" x="3" y="14" rx="1" />
-  </svg>
-);
-
-const FilterInstalledIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="m9 12 2 2 4-4" />
-  </svg>
-);
-
-const FilterFeaturedIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3q1 4 4 6.5t3 5.5a7 7 0 0 1-14 0 5 5 0 0 1 1-3 3 3 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" />
-  </svg>
-);
-
-const FilterOriginalIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z" />
-  </svg>
-);
-
-const FilterWesternIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-    <path d="M2 12h20" />
-  </svg>
-);
-
-const FilterAsianIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="4" />
-    <path d="M12 2v2" />
-    <path d="M12 20v2" />
-    <path d="m4.93 4.93 1.41 1.41" />
-    <path d="m17.66 17.66 1.41 1.41" />
-    <path d="M2 12h2" />
-    <path d="M20 12h2" />
-    <path d="m6.34 17.66-1.41 1.41" />
-    <path d="m19.07 4.93-1.41 1.41" />
-  </svg>
-);
-
-const FilterCodexIcon = () => (
-  <svg className="filter-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-  </svg>
-);
-
-const MessageIcon = ({ className }: { className?: string } = {}) => (
-  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </svg>
-);
-
-const MicIcon = ({ className }: { className?: string } = {}) => (
-  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-    <line x1="12" y1="19" x2="12" y2="22" />
-  </svg>
-);
-
-const HeartIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-  </svg>
-);
-
-const StarIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
-);
-
-const ZapIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-  </svg>
-);
-
-const ActivityIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-  </svg>
-);
-
-const BoxIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-    <path d="m3.3 7 8.7 5 8.7-5" />
-    <path d="M12 22V12" />
   </svg>
 );
 
@@ -528,68 +298,11 @@ type TeamsSnapshot = {
     source: "team";
   }>;
 };
-type Route = "dashboard" | "pets" | "assistant" | "settings" | "plugins" | "integrations" | "teams";
+type Route = "pets" | "assistant" | "settings" | "plugins" | "integrations" | "teams";
 type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: "providers"; readonly petId?: never }
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
   | { readonly route: Exclude<Route, "assistant" | "pets">; readonly assistantTab?: never; readonly petId?: never };
-
-
-const DashboardIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect fill="currentColor" width="7" height="9" x="3" y="3" rx="1" />
-    <rect fill="currentColor" width="7" height="5" x="14" y="3" rx="1" />
-    <rect fill="currentColor" width="7" height="9" x="14" y="12" rx="1" />
-    <rect fill="currentColor" width="7" height="5" x="3" y="16" rx="1" />
-  </svg>
-);
-
-const PetsIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle fill="currentColor" cx="11" cy="4" r="2" />
-    <circle fill="currentColor" cx="18" cy="8" r="2" />
-    <circle fill="currentColor" cx="20" cy="16" r="2" />
-    <path fill="currentColor" d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z" />
-  </svg>
-);
-
-const SettingsIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="21" x2="14" y1="4" y2="4" />
-    <line x1="10" x2="3" y1="4" y2="4" />
-    <line x1="21" x2="12" y1="12" y2="12" />
-    <line x1="8" x2="3" y1="12" y2="12" />
-    <line x1="21" x2="16" y1="20" y2="20" />
-    <line x1="12" x2="3" y1="20" y2="20" />
-    <line x1="14" x2="14" y1="2" y2="6" />
-    <line x1="8" x2="8" y1="10" y2="14" />
-    <line x1="16" x2="16" y1="18" y2="22" />
-  </svg>
-);
-
-const PluginsIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path fill="currentColor" d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
-    <rect fill="currentColor" width="8" height="8" x="14" y="2" rx="1" />
-  </svg>
-);
-
-const ProvidersIcon = ({ className = "nav-icon" }: { className?: string }) => (
-  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
-    <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
-    <line x1="6" y1="6" x2="6.01" y2="6" />
-    <line x1="6" y1="18" x2="6.01" y2="18" />
-  </svg>
-);
-
-const HistoryIcon = ({ className = "nav-icon" }: { className?: string }) => (
-  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 3v5h5" />
-    <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8" />
-    <path d="M12 7v5l4 2" />
-  </svg>
-);
 
 const SparklesIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
   <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -597,355 +310,13 @@ const SparklesIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
   </svg>
 );
 
-const IntegrationsIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="6" cy="6" r="3" />
-    <circle cx="18" cy="6" r="3" />
-    <circle cx="12" cy="18" r="3" />
-    <path d="M8.6 7.5 10.8 15" />
-    <path d="M15.4 7.5 13.2 15" />
-    <path d="M9 6h6" />
-  </svg>
-);
-
-const TeamsIcon = () => (
-  <svg className="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-    <circle cx="9" cy="7" r="4" />
-    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-  </svg>
-);
-
-const navTabs = [
-  { id: "dashboard" as const, labelKey: "nav.dashboard", icon: <DashboardIcon /> },
-  { id: "pets" as const, labelKey: "nav.pets", icon: <PetsIcon /> },
-  { id: "assistant" as const, labelKey: "nav.assistant", icon: <SparklesIcon className="nav-icon" /> },
-  { id: "settings" as const, labelKey: "nav.settings", icon: <SettingsIcon /> },
-  { id: "plugins" as const, labelKey: "nav.plugins", icon: <PluginsIcon /> },
-  { id: "integrations" as const, labelKey: "nav.integrations", icon: <IntegrationsIcon /> },
-  { id: "teams" as const, labelKey: "nav.teams", icon: <TeamsIcon /> },
-];
-
-const routeMetadata: Record<Route, { titleKey: string; descKey: string }> = {
-  dashboard: {
-    titleKey: "route.dashboard.title",
-    descKey: "route.dashboard.description",
-  },
-  pets: {
-    titleKey: "route.pets.title",
-    descKey: "route.pets.description",
-  },
-  assistant: {
-    titleKey: "route.assistant.title",
-    descKey: "route.assistant.description",
-  },
-  settings: {
-    titleKey: "route.settings.title",
-    descKey: "route.settings.description",
-  },
-  plugins: {
-    titleKey: "route.plugins.title",
-    descKey: "route.plugins.description",
-  },
-  integrations: {
-    titleKey: "route.integrations.title",
-    descKey: "route.integrations.description",
-  },
-  teams: {
-    titleKey: "route.teams.title",
-    descKey: "route.teams.description",
-  },
-};
-
-function DashboardView({ onNavigate }: { onNavigate: (route: Route) => void }) {
-  const { t } = useI18n();
-  const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
-  const [error, setError] = useState("");
-
-  const load = async () => {
-    try {
-      const next = await api.getDashboardSnapshot();
-      setSnapshot(next);
-      setError("");
-    } catch (err) {
-      setError(String((err as Error)?.message ?? err));
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    return api.onDashboardRefresh?.(() => {
-      void load();
-    });
-  }, []);
-
-  if (!snapshot) {
-    return (
-      <div className="flex flex-col gap-6 h-full">
-        <GlassCard className="flex h-full flex-col items-center justify-center gap-4 text-center py-16">
-          <p className="text-sm font-semibold text-slatecopy">{error || t("dashboard.loading")}</p>
-          {error && <Button variant="secondary" size="compact" icon={<RefreshIcon />} onClick={() => void load()}>{t("common.retry")}</Button>}
-        </GlassCard>
-      </div>
-    );
-  }
-
-  const { activity, defaultPet, plugins, installedPetCount, updateStatus, catalog } = snapshot;
-
-  // Find top pet by activity or fallback to default
-  const topPetId = Object.entries(activity.perPetActivityCounts).sort(([, a], [, b]) => b - a)[0]?.[0];
-  const topPetName = topPetId === defaultPet.id ? (defaultPet.assetName ?? defaultPet.displayName) : (topPetId || defaultPet.displayName);
-
-  // Find top reaction
-  const reactionEntries = Object.entries(activity.reactionCounts)
-    .filter(([, count]) => count > 0)
-    .sort(([, a], [, b]) => b - a);
-  const reactionTotal = reactionEntries.reduce((total, [, count]) => total + count, 0);
-  const reactionColors = ["#3b82f6", "#a855f7", "#f97316", "#14b8a6"];
-  const reactionDonutSegments = reactionEntries.slice(0, 4).map(([label, count], index) => ({
-    label,
-    count,
-    color: reactionColors[index] ?? "#64748b",
-  }));
-  const topCompanionEntries = Object.entries(activity.perPetActivityCounts)
-    .filter(([, count]) => count > 0)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 4);
-  const maxCompanionActivity = Math.max(...topCompanionEntries.map(([, count]) => count), 1);
-  const lastActiveLabel = activity.lastActivityAt ? new Date(activity.lastActivityAt).toLocaleString() : t("dashboard.lastActive.none");
-  const updateLabel = updateStatus.state === "available" ? t("dashboard.update.available") : updateStatus.state === "error" ? t("dashboard.update.error") : updateStatus.state === "checking" ? t("dashboard.update.checking") : updateStatus.state === "current" ? t("dashboard.update.current") : t("dashboard.update.notChecked");
-
-  return (
-    <div className="dashboard-layout">
-      {error && <div className="error">{error}</div>}
-
-      <section className="dashboard-hero">
-        <div className="dashboard-hero-content">
-          <p className="eyebrow !text-blue-100 opacity-80">{t("dashboard.hero.eyebrow")}</p>
-          <h2 className="dashboard-hero-title">{defaultPet.displayName}</h2>
-          <p className="dashboard-hero-desc">
-            {t("dashboard.hero.desc")}
-          </p>
-          <div className="flex gap-3 mt-3">
-            <Button variant="secondary" size="compact" onClick={() => onNavigate("pets")}>{t("dashboard.hero.changePet")}</Button>
-          </div>
-        </div>
-        <div className="dashboard-hero-pet">
-          <PetPreviewCard
-            src={defaultPet.previewSpriteUrl}
-            label={defaultPet.displayName}
-            spriteLayout={defaultPet.spriteLayout}
-            previewFormat={defaultPet.previewFormat}
-            previewWidth={defaultPet.previewWidth}
-            previewHeight={defaultPet.previewHeight}
-            state="idle"
-            size="detail"
-          />
-        </div>
-      </section>
-
-      <div className="dashboard-grid">
-        <article className="dashboard-stat-card">
-          <div className="dashboard-stat-header">
-            <div className="dashboard-stat-icon"><MessageIcon /></div>
-            <span className="dashboard-stat-label">{t("dashboard.stat.messages")}</span>
-          </div>
-          <div className="dashboard-stat-value">{activity.messagesSent.toLocaleString()}</div>
-          <div className="dashboard-stat-footer">{t("dashboard.stat.messages.footer")}</div>
-        </article>
-
-        <article className="dashboard-stat-card">
-          <div className="dashboard-stat-header">
-            <div className="dashboard-stat-icon"><HeartIcon /></div>
-            <span className="dashboard-stat-label">{t("dashboard.stat.reactions")}</span>
-          </div>
-          <div className="dashboard-stat-value">{activity.reactionsSent.toLocaleString()}</div>
-          <div className="dashboard-stat-footer">{t("dashboard.stat.reactions.footer")}</div>
-        </article>
-
-        <article className="dashboard-stat-card">
-          <div className="dashboard-stat-header">
-            <div className="dashboard-stat-icon"><StarIcon /></div>
-            <span className="dashboard-stat-label">{t("dashboard.stat.topCompanion")}</span>
-          </div>
-          <div className="dashboard-stat-value truncate text-2xl">{topPetName}</div>
-          <div className="dashboard-stat-footer">{t("dashboard.stat.topCompanion.footer")}</div>
-        </article>
-      </div>
-
-      <div className="dashboard-row">
-        <GlassCard className="dashboard-activity-card">
-          <div className="dashboard-section-title"><ActivityIcon /> {t("dashboard.activity.title")}</div>
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-3">
-              <span className="text-[10px] font-bold text-slatecopy uppercase tracking-wider">{t("dashboard.activity.topReactions")}</span>
-              <div className="dashboard-reaction-list">
-                {reactionEntries.length > 0 ? (
-                  reactionEntries.slice(0, 6)
-                    .map(([label, count]) => (
-                      <div key={label} className="dashboard-reaction-item">
-                        <span className="dashboard-reaction-count">{count}</span>
-                        <span className="dashboard-reaction-label">{label}</span>
-                      </div>
-                    ))
-                ) : (
-                  <div className="text-xs text-slatecopy italic py-2">{t("dashboard.activity.noReactions")}</div>
-                )}
-              </div>
-            </div>
-
-            <div className="dashboard-activity-charts">
-              <section className="dashboard-chart-panel dashboard-reaction-mix">
-                <div className="dashboard-chart-heading">
-                  <span>{t("dashboard.reactionMix.title")}</span>
-                  <small>{reactionTotal ? t("dashboard.reactionMix.total", { count: reactionTotal.toLocaleString() }) : t("dashboard.reactionMix.waiting")}</small>
-                </div>
-                <div className="dashboard-donut-row">
-                  <div className="dashboard-donut" aria-label={t("dashboard.reactionMix.chartLabel")}>
-                    <svg viewBox="0 0 100 100" role="img">
-                      <circle className="dashboard-donut-track" cx="50" cy="50" r="40" />
-                      {reactionTotal > 0 && reactionDonutSegments.map((segment, index) => {
-                        const circumference = 251.327;
-                        const previousTotal = reactionDonutSegments.slice(0, index).reduce((total, item) => total + item.count, 0);
-                        const dash = (segment.count / reactionTotal) * circumference;
-                        const offset = -(previousTotal / reactionTotal) * circumference;
-                        return <circle key={segment.label} className="dashboard-donut-segment" cx="50" cy="50" r="40" stroke={segment.color} strokeDasharray={`${dash} ${circumference - dash}`} strokeDashoffset={offset} />;
-                      })}
-                    </svg>
-                    <div className="dashboard-donut-center">
-                      <strong>{reactionTotal.toLocaleString()}</strong>
-                      <span>{t("dashboard.reactionMix.reactions")}</span>
-                    </div>
-                  </div>
-                  <div className="dashboard-donut-legend">
-                    {reactionDonutSegments.length ? reactionDonutSegments.map((segment) => (
-                      <div key={segment.label} className="dashboard-donut-legend-item">
-                        <span className="dashboard-donut-dot" style={{ background: segment.color }} />
-                        <span>{segment.label}</span>
-                        <strong>{segment.count}</strong>
-                      </div>
-                    )) : <p>{t("dashboard.reactionMix.empty")}</p>}
-                  </div>
-                </div>
-              </section>
-
-              <section className="dashboard-chart-panel dashboard-companion-bars">
-                <div className="dashboard-chart-heading">
-                  <span>{t("dashboard.companions.title")}</span>
-                  <small>{t("dashboard.companions.subtitle")}</small>
-                </div>
-                <div className="dashboard-bars-list">
-                  {topCompanionEntries.length ? topCompanionEntries.map(([petId, count]) => {
-                    const label = petId === defaultPet.id ? (defaultPet.assetName ?? defaultPet.displayName) : petId.replace(/[-_]/g, " ");
-                    return (
-                      <div key={petId} className="dashboard-bar-item">
-                        <div className="dashboard-bar-labels">
-                          <span>{label}</span>
-                          <strong>{count}</strong>
-                        </div>
-                        <div className="dashboard-bar-track"><span style={{ width: `${Math.max(8, Math.round((count / maxCompanionActivity) * 100))}%` }} /></div>
-                      </div>
-                    );
-                  }) : <p className="dashboard-empty-note">{t("dashboard.companions.empty")}</p>}
-                </div>
-              </section>
-
-              <div className="dashboard-last-active-pill">{t("dashboard.lastActive.label")}<strong>{lastActiveLabel}</strong></div>
-            </div>
-          </div>
-        </GlassCard>
-
-        <GlassCard className="dashboard-system-card">
-          <div className="dashboard-section-title"><ZapIcon /> {t("dashboard.system.title")}</div>
-          <div className="dashboard-system-list">
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><BoxIcon /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.pets")}</span>
-              </div>
-              <span className="dashboard-system-value">{t("dashboard.system.pets.value", { count: installedPetCount })}</span>
-            </div>
-
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><PluginGlyph className="w-4 h-4" /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.plugins")}</span>
-              </div>
-              <div className="flex gap-1.5">
-                <StatusPill tone="green">{t("dashboard.system.plugins.enabled", { count: plugins.enabled })}</StatusPill>
-                {plugins.broken > 0 && <StatusPill tone="red">{plugins.broken}</StatusPill>}
-              </div>
-            </div>
-
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><StarIcon /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.catalog")}</span>
-              </div>
-              <span className="dashboard-system-value">{catalog.error ? t("dashboard.system.catalog.offline") : catalog.total ? t("dashboard.system.catalog.pets", { count: catalog.total }) : t("dashboard.system.catalog.ready")}</span>
-            </div>
-
-            <div className="dashboard-system-item">
-              <div className="dashboard-system-info">
-                <div className="dashboard-system-icon"><ShieldIcon /></div>
-                <span className="dashboard-system-label">{t("dashboard.system.updates")}</span>
-              </div>
-              <StatusPill tone={updateStatus.state === "available" ? "orange" : "blue"}>
-                {updateLabel}
-              </StatusPill>
-            </div>
-          </div>
-
-          <div className="mt-auto pt-4 border-t border-blue-100/30">
-             <div className="flex items-center justify-between text-[10px] font-bold text-slatecopy uppercase tracking-wider">
-               <span>{t("dashboard.system.version")}</span>
-               <span className="font-mono">{updateStatus.currentVersion}</span>
-             </div>
-          </div>
-        </GlassCard>
-      </div>
-    </div>
-  );
+/** Routes whose pages read the pets state and catalog. */
+function isPetsRoute(route: ShellRoute): boolean {
+  return route === "pets" || route === "get-pets";
 }
-
-function PlaceholderView({ route }: { route: "dashboard" }) {
-  const { t } = useI18n();
-  const meta = routeMetadata[route];
-  return (
-    <div className="grid grid-cols-1 w-full">
-      <GlassCard className="flex flex-col items-center justify-center text-center py-16 px-8 h-full min-h-[420px]">
-        <div className="p-4 rounded-3xl bg-blue-50/80 border border-blue-100/50 mb-6 text-brand">
-          {route === "dashboard" && <DashboardIcon />}
-        </div>
-        <h2 className="font-monoDisplay text-2xl font-black mb-2 text-navy">{t(meta.titleKey)}</h2>
-        <p className="text-sm text-slatecopy max-w-md mb-6">{t(meta.descKey)}</p>
-        <span className="inline-flex items-center rounded-full bg-blue-50/80 px-4 py-1.5 text-xs font-bold text-brand border border-blue-200/50">
-          {t("placeholder.comingSoon")}
-        </span>
-      </GlassCard>
-    </div>
-  );
-}
-
-const filterIcons: Record<Filter, React.ReactNode> = {
-  all: <FilterAllIcon />,
-  installed: <FilterInstalledIcon />,
-  featured: <FilterFeaturedIcon />,
-  originals: <FilterOriginalIcon />,
-  codex: <FilterCodexIcon />,
-};
-
-const filterLabelKeys: Record<Filter, string> = {
-  all: "pets.filter.all",
-  installed: "pets.filter.installed",
-  featured: "pets.filter.featured",
-  originals: "pets.filter.originals",
-  codex: "pets.filter.codex",
-};
 
 function isRoute(value: string | null | undefined): value is Route {
-  return value === "dashboard" || value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "integrations" || value === "teams";
+  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "integrations" || value === "teams";
 }
 
 function isControlCenterRouteTarget(value: unknown): value is ControlCenterRouteTarget {
@@ -966,1465 +337,11 @@ function initialControlCenterRoute(): ControlCenterRouteTarget {
     const route = params.get("route");
     const assistantTab = params.get("assistantTab");
     const petId = params.get("petId");
-    if (!isRoute(route)) return { route: "dashboard" };
+    if (!isRoute(route)) return { route: "pets" };
     if (route === "pets" && isTargetPetId(petId)) return { route, petId };
     return route === "assistant" && assistantTab === "providers" ? { route, assistantTab } : { route };
   } catch {
-    return { route: "dashboard" };
-  }
-}
-
-function SearchInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  const { t } = useI18n();
-  return <input className="search" placeholder={t("pets.search.placeholder")} {...props} />;
-}
-
-function PetPoolOrderList({
-  order,
-  candidates,
-  disabled,
-  onChangeOrder,
-}: {
-  order: readonly string[];
-  candidates: ReadonlyArray<PetPoolCandidate>;
-  disabled: boolean;
-  onChangeOrder: (newOrder: string[]) => void;
-}) {
-  const [addValue, setAddValue] = useState("");
-  const nameFor = (id: string) => candidates.find((c) => c.id === id)?.displayName ?? id;
-  const available = candidates.filter((c) => !order.includes(c.id));
-
-  function handleAdd() {
-    const val = addValue || available[0]?.id;
-    if (!val) return;
-    onChangeOrder([...order, val]);
-    setAddValue("");
-  }
-
-  function handleRemove(idx: number) {
-    onChangeOrder([...order.slice(0, idx), ...order.slice(idx + 1)]);
-  }
-
-  function handleMoveUp(idx: number) {
-    if (idx === 0) return;
-    const next = [...order];
-    const above = next[idx - 1] as string;
-    const current = next[idx] as string;
-    next[idx - 1] = current;
-    next[idx] = above;
-    onChangeOrder(next);
-  }
-
-  function handleMoveDown(idx: number) {
-    if (idx === order.length - 1) return;
-    const next = [...order];
-    const below = next[idx + 1] as string;
-    const current = next[idx] as string;
-    next[idx + 1] = current;
-    next[idx] = below;
-    onChangeOrder(next);
-  }
-
-  return (
-    <div className="flex flex-col border-t border-blue-50">
-      {order.length === 0 && (
-        <p className="px-5 py-4 text-xs text-slatecopy">No pets in the pool yet. Add one below.</p>
-      )}
-      {order.map((id, idx) => (
-        <div
-          key={id}
-          className="flex items-center gap-3 border-b border-blue-50 px-5 py-3 transition-colors hover:bg-white/80 last:border-b-0"
-        >
-          <span className="w-14 shrink-0 font-mono text-xs font-bold text-slatecopy">
-            {`Slot ${idx + 1}`}
-          </span>
-          <span className="flex-1 truncate text-sm font-semibold text-navy">{nameFor(id)}</span>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              className="btn btn-compact btn-secondary"
-              disabled={disabled || idx === 0}
-              onClick={() => handleMoveUp(idx)}
-              aria-label="Move up"
-            >
-              ↑
-            </button>
-            <button
-              className="btn btn-compact btn-secondary"
-              disabled={disabled || idx === order.length - 1}
-              onClick={() => handleMoveDown(idx)}
-              aria-label="Move down"
-            >
-              ↓
-            </button>
-            <button
-              className="btn btn-compact btn-danger"
-              disabled={disabled}
-              onClick={() => handleRemove(idx)}
-              aria-label="Remove from pool"
-            >
-              Remove
-            </button>
-          </div>
-        </div>
-      ))}
-      <div className="flex items-center gap-3 px-5 py-3">
-        {candidates.length === 0 ? (
-          <p className="text-xs text-slatecopy">No additional pets installed. Install pets from the catalog to add them here.</p>
-        ) : available.length === 0 ? (
-          <p className="text-xs text-slatecopy">All installed pets are already in the pool.</p>
-        ) : (
-          <>
-            <select
-              className="settings-select flex-1"
-              value={addValue || (available[0]?.id ?? "")}
-              disabled={disabled}
-              onChange={(e) => setAddValue(e.target.value)}
-            >
-              {available.map((c) => (
-                <option key={c.id} value={c.id}>{c.displayName}</option>
-              ))}
-            </select>
-            <Button
-              variant="secondary"
-              size="compact"
-              disabled={disabled || available.length === 0}
-              onClick={handleAdd}
-            >
-              Add to pool
-            </Button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SliderRow({ title, description, value, disabled, onCommit, testId }: { title: string; description: string; value: number; disabled?: boolean; onCommit: (value: number) => void; testId?: string }) {
-  const [draft, setDraft] = useState(value);
-  const pointerDown = useRef(false);
-  const keyboardTimer = useRef<number | undefined>(undefined);
-  const savedValue = useRef(value);
-  // Re-sync once a save finishes (or the saved value changes) so a failed save never leaves the slider showing an unused setting.
-  useEffect(() => {
-    savedValue.current = value;
-    if (!disabled) setDraft(value);
-  }, [value, disabled]);
-  useEffect(() => () => window.clearTimeout(keyboardTimer.current), []);
-
-  const commit = (next: number) => {
-    window.clearTimeout(keyboardTimer.current);
-    if (next !== savedValue.current) onCommit(next);
-  };
-  // Pointer drags commit on release. Keyboard and assistive-technology steps wait for a pause, since
-  // saving disables the control and would otherwise drop focus after the first arrow press.
-  const commitSoon = (next: number) => {
-    window.clearTimeout(keyboardTimer.current);
-    keyboardTimer.current = window.setTimeout(() => commit(next), 400);
-  };
-
-  return <label className={`settings-row ${disabled ? "opacity-60" : ""}`}>
-    <div className="settings-row-info"><strong>{title}</strong><small>{description}</small></div>
-    <input
-      type="range"
-      min={0}
-      max={1}
-      step={0.05}
-      value={draft}
-      disabled={disabled}
-      data-testid={testId}
-      onPointerDown={() => { pointerDown.current = true; }}
-      onPointerUp={(event) => { pointerDown.current = false; commit(Number(event.currentTarget.value)); }}
-      onPointerCancel={() => { pointerDown.current = false; setDraft(savedValue.current); }}
-      onBlur={() => { pointerDown.current = false; }}
-      onChange={(event) => {
-        const next = Number(event.target.value);
-        setDraft(next);
-        if (!pointerDown.current) commitSoon(next);
-      }}
-    />
-  </label>;
-}
-
-function ToggleRow({ title, description, checked, disabled, onChange, testId }: { title: string; description: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; testId?: string }) {
-  return <label className={`settings-row ${disabled ? "opacity-60" : ""}`}>
-    <div className="settings-row-info"><strong>{title}</strong><small>{description}</small></div>
-    <input className="settings-toggle" type="checkbox" checked={checked} disabled={disabled} data-testid={testId} onChange={(event) => { const next = event.target.checked; onChange(next); }} />
-  </label>;
-}
-
-// Message keys for the speech bubble option labels, keyed by option value.
-const bubbleScaleLabelKeys = new Map<number, string>([
-  [0.85, "settings.general.bubbleScale.small"],
-  [1, "settings.general.bubbleScale.normal"],
-  [1.2, "settings.general.bubbleScale.large"],
-  [1.4, "settings.general.bubbleScale.huge"],
-]);
-const bubbleDurationLabelKeys = new Map<number, string>([
-  [0.6, "settings.general.bubbleDuration.short"],
-  [1, "settings.general.bubbleDuration.normal"],
-  [1.75, "settings.general.bubbleDuration.long"],
-  [2.5, "settings.general.bubbleDuration.veryLong"],
-]);
-
-function formatUpdateStatus(status: UpdateStatus | null, t: (key: string, vars?: Record<string, string | number>) => string): string {
-  if (!status) return t("settings.update.notLoaded");
-  if (status.state === "checking") return t("settings.update.checking");
-  if (status.state === "available") return t("settings.update.available", { version: status.latestVersion ?? t("common.latest") });
-  if (status.state === "current") return t("settings.update.current");
-  if (status.state === "error") return status.error || t("settings.update.failed");
-  return t("settings.update.version", { version: status.currentVersion });
-}
-
-function ReactionPreviewSprite({ settings, state }: { settings: ReactionAnimationSettings; state: UserSelectableAnimationState }) {
-  const { t } = useI18n();
-  const preview = buildReactionPreviewModel(settings, state);
-  if (preview.format === "image") {
-    return (
-      <PetPreviewCard
-        src={preview.src}
-        label={t("settings.reactions.previewAria", { state })}
-        previewFormat="image"
-        previewWidth={preview.width}
-        previewHeight={preview.height}
-        size="mini"
-      />
-    );
-  }
-  return (
-    <div className="reaction-preview-sprite-shell">
-      <svg className="reaction-preview-sprite" width={preview.frame.width} height={preview.frame.height} viewBox={`0 0 ${preview.frame.width} ${preview.frame.height}`} role="img" aria-label={t("settings.reactions.previewAria", { state })}>
-        <image href={preview.src} x={preview.x} y={preview.y} width={preview.atlasWidth} height={preview.atlasHeight} preserveAspectRatio="none">
-          {preview.animated && <animate attributeName="x" values={preview.xValues} dur={`${preview.durationMs}ms`} repeatCount="indefinite" calcMode="discrete" />}
-        </image>
-      </svg>
-    </div>
-  );
-}
-
-const isMacPlatform = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
-
-/**
- * Click-to-record shortcut capture. There is deliberately no free-text entry:
- * the button arms recording and the next key combination the canonical
- * validator accepts becomes the accelerator. Bare Escape cancels;
- * modifier-only presses keep waiting.
- */
-function ShortcutRecorder({ accelerator, disabled, clearable, onCapture, onClear }: {
-  accelerator: string;
-  disabled?: boolean;
-  clearable?: boolean;
-  onCapture: (accelerator: string) => void;
-  onClear?: () => void;
-}) {
-  const { t } = useI18n();
-  const [recording, setRecording] = useState(false);
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
-    if (!recording) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (isModifierOnlyKeyEvent(event.nativeEvent)) return;
-    if (event.code === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-      setRecording(false);
-      return;
-    }
-    const captured = acceleratorFromKeyboardEvent(event.nativeEvent);
-    if (!captured) return;
-    setRecording(false);
-    onCapture(captured);
-  }
-
-  const displayParts = acceleratorDisplayParts(accelerator, isMacPlatform);
-
-  return (
-    <>
-      <button
-        type="button"
-        className={`settings-select shortcut-recorder ${recording ? "shortcut-recorder-armed animate-pulse" : ""}`}
-        disabled={disabled}
-        aria-pressed={recording}
-        onClick={() => setRecording((current) => !current)}
-        onKeyDown={handleKeyDown}
-        onBlur={() => setRecording(false)}
-      >
-        {recording ? (
-          <span className="text-xs">{t("settings.shortcut.recording")}</span>
-        ) : displayParts.length > 0 ? (
-          displayParts.map((part, index) => <kbd key={index} className="shortcut-keycap">{part}</kbd>)
-        ) : (
-          <span className="text-xs opacity-70">{t("settings.shortcut.record")}</span>
-        )}
-      </button>
-      {clearable && !!accelerator && !recording && (
-        <Button variant="secondary" size="compact" disabled={disabled} onClick={onClear}>
-          {t("settings.shortcut.clear")}
-        </Button>
-      )}
-    </>
-  );
-}
-
-type SettingsTab = "general" | "reactions" | "plugins" | "lan" | "remote";
-
-const settingsNavGroups: ReadonlyArray<{
-  readonly labelKey: string;
-  readonly items: ReadonlyArray<{ readonly id: SettingsTab; readonly labelKey: string; readonly icon: React.ReactNode }>;
-}> = [
-  {
-    labelKey: "settings.nav.group.app",
-    items: [
-      { id: "general", labelKey: "settings.nav.general", icon: <SettingsIcon /> },
-      { id: "reactions", labelKey: "settings.nav.reactions", icon: <PetsIcon /> },
-    ],
-  },
-  {
-    labelKey: "settings.nav.group.platform",
-    items: [{ id: "plugins", labelKey: "settings.nav.plugins", icon: <PluginsIcon /> }],
-  },
-  {
-    labelKey: "settings.nav.group.connectivity",
-    items: [
-      { id: "lan", labelKey: "settings.nav.lan", icon: <IntegrationsIcon /> },
-      { id: "remote", labelKey: "settings.nav.remote", icon: <KeyIcon /> },
-    ],
-  },
-];
-
-function SettingsView({ onAppearanceThemeChange, onTokenHandoff }: { onAppearanceThemeChange: (theme: AppearanceTheme) => void; onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void }) {
-  const { t, localePreference, availableLocales, reload: reloadI18n } = useI18n();
-  const [settings, setSettings] = useState<SettingsState | null>(null);
-  const [petToggleShortcutSaveError, setPetToggleShortcutSaveError] = useState<string>("");
-  const [reactionSettings, setReactionSettings] = useState<ReactionAnimationSettings | null>(null);
-  const [launchAtLogin, setLaunchAtLogin] = useState<LaunchAtLoginState | null>(null);
-  const [lanStatus, setLanStatus] = useState<LanStatusSnapshot | null>(null);
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
-  const [pluginsSnapshot, setPluginsSnapshot] = useState<PluginServiceSnapshot | null>(null);
-  const [providerSnapshot, setProviderSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
-  const [voiceDevicesSnapshot, setVoiceDevicesSnapshot] = useState<VoiceDevicesSnapshot | null>(null);
-  const [refreshingVoiceDevices, setRefreshingVoiceDevices] = useState(false);
-  const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const reactionSaveQueue = useRef(Promise.resolve());
-
-  async function loadSettings() {
-    setError("");
-    const [nextSettings, nextReactions, nextLaunch, nextUpdate, nextProvider, nextLanStatus, nextPluginsSnapshot, nextVoiceDevices] = await Promise.all([
-      api.getSettingsState(),
-      api.getReactionAnimationSettings(),
-      api.getLaunchAtLogin(),
-      api.getUpdateStatus(),
-      api.getProviderProfiles().catch(() => null),
-      api.getLanStatus().catch(() => null),
-      api.getPluginsSnapshot().catch(() => null),
-      api.getVoiceDevices().catch(() => null),
-    ]);
-    setSettings(nextSettings);
-    onAppearanceThemeChange(nextSettings.preferences.appearanceTheme);
-    setReactionSettings(nextReactions);
-    setLaunchAtLogin(nextLaunch);
-    setUpdateStatus(nextUpdate);
-    setProviderSnapshot(nextProvider);
-    setVoiceDevicesSnapshot(nextVoiceDevices);
-    setLanStatus(nextLanStatus);
-    setPluginsSnapshot(nextPluginsSnapshot);
-    if (nextUpdate.state === "checking") {
-      void api.checkForUpdates().then(setUpdateStatus).catch((err) => setError(String(err?.message ?? err)));
-    }
-  }
-
-  useEffect(() => {
-    void loadSettings().catch((err) => setError(String(err?.message ?? err)));
-    // A pinned pet can be unpinned from its own window; reload so the list stays honest.
-    return api.onDashboardRefresh?.(() => {
-      void loadSettings().catch((err) => setError(String(err?.message ?? err)));
-    });
-  }, []);
-
-  useEffect(() => api.onPluginsRefresh(() => {
-    void api.getPluginsSnapshot().then(setPluginsSnapshot).catch((err) => setError(String(err?.message ?? err)));
-  }), []);
-
-  useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => setMessage(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
-
-  async function run(label: string, fn: () => Promise<void>) {
-    try { setBusy(label); setError(""); setMessage(""); await fn(); }
-    catch (err) { setError(String((err as Error)?.message ?? err)); }
-    finally { setBusy(""); }
-  }
-
-  function patchPreferences(patch: PreferencePatch, success: string) {
-    void run(t("settings.busy.saving"), async () => {
-      const next = await api.updatePreferences(patch);
-      setSettings(next);
-      if ("appearanceTheme" in patch) onAppearanceThemeChange(next.preferences.appearanceTheme);
-      if ("reactionAnimationOverrides" in patch) {
-        setReactionSettings((current) => current ? { ...current, overrides: next.preferences.reactionAnimationOverrides ?? {} } : current);
-      }
-      if ("waitingAnimationDurationMs" in patch) {
-        setReactionSettings(await api.getReactionAnimationSettings());
-      }
-      setMessage(success);
-    });
-  }
-
-  // Pin toggles are applied one pet at a time against the saved list, so a change made
-  // elsewhere (closing a pinned pet's window) cannot be undone by a stale page state.
-  function togglePinnedPet(petId: string, pinned: boolean) {
-    void run(t("settings.busy.saving"), async () => {
-      const next = await api.setPetPinned(petId, pinned);
-      setSettings(next);
-      const actuallyPinned = (next.preferences.pinnedPets ?? []).includes(petId);
-      setMessage(actuallyPinned === pinned
-        ? (pinned ? t("settings.toast.pinnedPetAdded") : t("settings.toast.pinnedPetRemoved"))
-        : t("settings.toast.pinnedPetsLimit"));
-    });
-  }
-
-  function savePetToggleShortcut(value: string) {
-    setPetToggleShortcutSaveError("");
-    void run(t("settings.busy.saving"), async () => {
-      try {
-        const next = await api.updatePreferences({ petToggleShortcut: value });
-        setSettings(next);
-        const saved = next.preferences.petToggleShortcut ?? "";
-        const status = next.petToggleShortcutStatus;
-        const accepted = saved === value
-          && (value === "" || (status?.status === "registered" && status.accelerator === value && !status.reason));
-        if (accepted) {
-          setMessage(t("settings.toast.petToggleShortcutSaved"));
-        } else {
-          const reason = status?.reason ?? t("settings.general.petToggleShortcut.failed");
-          setPetToggleShortcutSaveError(reason);
-          setError(reason);
-        }
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : t("settings.general.petToggleShortcut.failed");
-        setPetToggleShortcutSaveError(errMsg);
-        setError(errMsg);
-      }
-    });
-  }
-
-  function changeLocale(value: string) {
-    void run(t("settings.busy.saving"), async () => {
-      await api.updatePreferences({ locale: value });
-      reloadI18n();
-      setMessage(t("settings.language.title"));
-    });
-  }
-
-  function updateReactionOverride(reaction: ReactionAnimationSettings["reactions"][number], value: UserSelectableAnimationState) {
-    const queuedSave = reactionSaveQueue.current.catch(() => undefined).then(() => run(t("settings.busy.saving"), async () => {
-      const latestReactions = await api.getReactionAnimationSettings();
-      const nextOverrides = { ...(latestReactions.overrides ?? {}) };
-      if (value === reaction.defaultAnimation) delete nextOverrides[reaction.id];
-      else nextOverrides[reaction.id] = value;
-      const nextSettings = await api.updatePreferences({ reactionAnimationOverrides: nextOverrides });
-      setSettings(nextSettings);
-      setReactionSettings({ ...latestReactions, overrides: nextSettings.preferences.reactionAnimationOverrides ?? {} });
-      setMessage(t("settings.toast.reactionSaved"));
-    }));
-    reactionSaveQueue.current = queuedSave;
-    void queuedSave;
-  }
-
-  const overrides = settings?.preferences.reactionAnimationOverrides ?? {};
-
-  function patchProviderGates(patch: ProviderGatesPatch, success: string) {
-    void run(t("settings.busy.saving") || "Saving...", async () => {
-      const next = await api.updateProviderGates(patch);
-      setProviderSnapshot(next);
-      setMessage(success);
-    });
-  }
-
-  function updatePetPoolOrder(ids: string[]) {
-    void run(t("settings.busy.saving"), async () => {
-      const next = await api.setPetPoolOrder(ids);
-      setSettings(next);
-      setMessage("Saved");
-    });
-  }
-
-  async function handleSelectInputDevice(deviceId: string | null) {
-    await run(t("settings.voiceDevices.busy.saving"), async () => {
-      try {
-        const next = await api.saveVoiceDevicePreferences({ preferredInputDeviceId: deviceId });
-        setVoiceDevicesSnapshot(next);
-        setMessage(t("settings.voiceDevices.toast.inputSaved"));
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : t("settings.voiceDevices.toast.saveFailed"));
-      }
-    });
-  }
-
-  async function handleSelectOutputDevice(deviceId: string | null) {
-    await run(t("settings.voiceDevices.busy.saving"), async () => {
-      try {
-        const next = await api.saveVoiceDevicePreferences({ preferredOutputDeviceId: deviceId });
-        setVoiceDevicesSnapshot(next);
-        setMessage(t("settings.voiceDevices.toast.outputSaved"));
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : t("settings.voiceDevices.toast.saveFailed"));
-      }
-    });
-  }
-
-  async function handleRefreshVoiceDevices() {
-    setRefreshingVoiceDevices(true);
-    try {
-      const next = await api.refreshVoiceDevices();
-      setVoiceDevicesSnapshot(next);
-      setMessage(t("settings.voiceDevices.toast.refreshed"));
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : t("settings.voiceDevices.toast.refreshFailed"));
-    } finally {
-      setRefreshingVoiceDevices(false);
-    }
-  }
-
-  const isMoverActive = (pluginsSnapshot?.plugins ?? []).some(
-    (p) => p.enabled && p.approvedPermissions.includes("pet:move")
-  );
-
-  return <div className="settings-layout">
-    {error && <div className="error settings-message">{error}</div>}
-    {message && <div className="settings-success settings-message">{message}</div>}
-
-    <div className="settings-container">
-      <aside className="settings-sidebar">
-        {settingsNavGroups.map((group) => (
-          <div key={group.labelKey} className="settings-nav-group">
-            <p className="settings-nav-group-label">{t(group.labelKey)}</p>
-            {group.items.map((item) => (
-              <button
-                key={item.id}
-                className={`settings-nav-item ${activeTab === item.id ? "active" : ""}`}
-                onClick={() => setActiveTab(item.id)}
-              >
-                {item.icon}
-                <span>{t(item.labelKey)}</span>
-              </button>
-            ))}
-          </div>
-        ))}
-      </aside>
-
-      <main className="settings-content">
-        {activeTab === "general" && (
-          <>
-            <div className="settings-section">
-              <p className="eyebrow">{t("settings.general.eyebrow")}</p>
-              <h2 className="settings-section-title">{t("settings.general.title")}</h2>
-
-              <div className="settings-group">
-                <ToggleRow
-                  title={t("settings.general.showOnLaunch.title")}
-                  description={t("settings.general.showOnLaunch.description")}
-                  checked={settings?.preferences.openDefaultPetOnLaunch ?? false}
-                  disabled={!settings || !!busy}
-                  onChange={(checked) => patchPreferences({ openDefaultPetOnLaunch: checked }, t("settings.toast.startupSaved"))}
-                />
-                <ToggleRow
-                  title={t("settings.general.launchAtLogin.title")}
-                  description={launchAtLogin?.supported ? t("settings.general.launchAtLogin.supported") : t("settings.general.launchAtLogin.unsupported")}
-                  checked={launchAtLogin?.enabled ?? false}
-                  disabled={!launchAtLogin?.supported || !!busy}
-                  onChange={(checked) => void run(t("settings.busy.saving"), async () => { setLaunchAtLogin(await api.setLaunchAtLogin(checked)); setMessage(t("settings.toast.loginStartupSaved")); })}
-                />
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.language.title")}</strong>
-                    <small>{t("settings.language.description")}</small>
-                  </div>
-                  <select className="settings-select" value={localePreference} disabled={!!busy} onChange={(event) => changeLocale(event.target.value)}>
-                    <option value="system">{t("settings.language.system")}</option>
-                    {availableLocales.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                </div>
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.appearance.title")}</strong>
-                    <small>{t("settings.appearance.description")}</small>
-                  </div>
-                  <select className="settings-select" value={settings?.preferences.appearanceTheme ?? "system"} disabled={!settings || !!busy} onChange={(event) => patchPreferences({ appearanceTheme: event.target.value as AppearanceTheme }, t("settings.toast.appearanceSaved"))}>
-                    <option value="system">{t("settings.appearance.system")}</option>
-                    <option value="light">{t("settings.appearance.light")}</option>
-                    <option value="dark">{t("settings.appearance.dark")}</option>
-                  </select>
-                </div>
-              </div>
-
-            </div>
-
-            <div className="settings-section">
-              <h2 className="settings-section-title">{t("settings.voiceDevices.sectionTitle")}</h2>
-              <VoiceDevicesSection
-                snapshot={voiceDevicesSnapshot}
-                busy={busy}
-                isRefreshing={refreshingVoiceDevices}
-                onSelectInputDevice={handleSelectInputDevice}
-                onSelectOutputDevice={handleSelectOutputDevice}
-                onRefresh={() => void handleRefreshVoiceDevices()}
-              />
-            </div>
-
-            <AppLaunchersSection api={api} />
-
-            <div className="settings-section">
-              <h2 className="settings-section-title">{t("settings.petBehavior.title")}</h2>
-
-              <div className="settings-group">
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.general.petScale.title")}</strong>
-                    <small>{t("settings.general.petScale.description")}</small>
-                  </div>
-                  <select className="settings-select" value={settings?.preferences.petScale ?? ""} disabled={!settings || !!busy} onChange={(event) => patchPreferences({ petScale: Number(event.target.value) }, t("settings.toast.petScaleSaved"))}>
-                    {(settings?.petScaleOptions ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                </div>
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.general.hudScale.title")}</strong>
-                    <small>{t("settings.general.hudScale.description")}</small>
-                  </div>
-                  <select className="settings-select" value={settings?.preferences.hudScale ?? ""} disabled={!settings || !!busy} onChange={(event) => patchPreferences({ hudScale: Number(event.target.value) }, t("settings.toast.hudScaleSaved"))}>
-                    {(settings?.hudScaleOptions ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                </div>
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.general.bubbleScale.title")}</strong>
-                    <small>{t("settings.general.bubbleScale.description")}</small>
-                  </div>
-                  <select className="settings-select" data-testid="setting-bubble-scale" value={settings?.preferences.bubbleScale ?? ""} disabled={!settings || !!busy} onChange={(event) => patchPreferences({ bubbleScale: Number(event.target.value) }, t("settings.toast.bubbleScaleSaved"))}>
-                    {(settings?.bubbleScaleOptions ?? []).map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {t(bubbleScaleLabelKeys.get(option.value) ?? option.label)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.general.bubbleDuration.title")}</strong>
-                    <small>{t("settings.general.bubbleDuration.description")}</small>
-                  </div>
-                  <select className="settings-select" data-testid="setting-bubble-duration" value={settings?.preferences.bubbleDurationScale ?? ""} disabled={!settings || !!busy} onChange={(event) => patchPreferences({ bubbleDurationScale: Number(event.target.value) }, t("settings.toast.bubbleDurationSaved"))}>
-                    {(settings?.bubbleDurationScaleOptions ?? []).map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {t(bubbleDurationLabelKeys.get(option.value) ?? option.label)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.general.bubbleTheme.title")}</strong>
-                    <small>{t("settings.general.bubbleTheme.description")}</small>
-                  </div>
-                  <select
-                    className="settings-select"
-                    data-testid="setting-bubble-theme"
-                    value={settings?.preferences.bubbleTheme ?? ""}
-                    disabled={!settings || !!busy}
-                    onChange={(event) => patchPreferences({ bubbleTheme: event.target.value as SettingsState["preferences"]["bubbleTheme"] }, t("settings.toast.bubbleThemeSaved"))}
-                  >
-                    <option value="light">{t("settings.general.bubbleTheme.light")}</option>
-                    <option value="dark">{t("settings.general.bubbleTheme.dark")}</option>
-                    <option value="system">{t("settings.general.bubbleTheme.system")}</option>
-                  </select>
-                </div>
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.general.bubbleTest.title")}</strong>
-                    <small>{t("settings.general.bubbleTest.description")}</small>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="compact"
-                    disabled={!settings || !!busy}
-                    onClick={() => void run(t("settings.busy.showing"), async () => {
-                      const result = await api.showTestSpeechBubble();
-                      if (result.reason === "plugin-bubble") {
-                        throw new Error(t("settings.general.bubbleTest.otherBubble"));
-                      }
-                      if (!result.shown) {
-                        throw new Error(t("settings.general.bubbleTest.notShown"));
-                      }
-                    })}
-                  >
-                    {t("settings.general.bubbleTest.button")}
-                  </Button>
-                </div>
-                <ToggleRow
-                  title={t("settings.general.idleCursorGaze.title")}
-                  description={t("settings.general.idleCursorGaze.description")}
-                  checked={settings?.preferences.idleCursorGazeEnabled ?? true}
-                  disabled={!settings || !!busy}
-                  testId="setting-idle-cursor-gaze-toggle"
-                  onChange={(checked) => patchPreferences({ idleCursorGazeEnabled: checked }, t("settings.toast.idleCursorGazeSaved"))}
-                />
-                <ToggleRow
-                  title={t("settings.petConfinement.label")}
-                  description={t("settings.petConfinement.description")}
-                  checked={settings?.preferences.petConfinementEnabled ?? false}
-                  disabled={!settings || !!busy}
-                  testId="setting-pet-confinement-toggle"
-                  onChange={(checked) => patchPreferences({ petConfinementEnabled: checked }, t("settings.toast.confinementSaved"))}
-                />
-                <ToggleRow
-                  title={t("settings.petCrossDisplay.label")}
-                  description={isMoverActive ? t("settings.petCrossDisplay.description") : t("settings.petCrossDisplay.helperNoMover")}
-                  checked={settings?.preferences.petCrossDisplayEnabled ?? false}
-                  disabled={!settings || !!busy || !isMoverActive}
-                  testId="setting-pet-cross-display-toggle"
-                  onChange={(checked) => patchPreferences({ petCrossDisplayEnabled: checked }, t("settings.toast.crossDisplaySaved"))}
-                />
-                <ToggleRow
-                  title={t("settings.petGravity.label")}
-                  description={t("settings.petGravity.description")}
-                  checked={settings?.preferences.petGravityEnabled ?? false}
-                  disabled={!settings || !!busy}
-                  testId="setting-pet-gravity-toggle"
-                  onChange={(checked) => patchPreferences({ petGravityEnabled: checked }, t("settings.toast.gravitySaved"))}
-                />
-                <SliderRow
-                  title={t("settings.petBounciness.label")}
-                  description={t("settings.petBounciness.description")}
-                  value={settings?.preferences.petBounciness ?? 0.5}
-                  disabled={!settings || !!busy}
-                  testId="setting-pet-bounciness-slider"
-                  onCommit={(value) => patchPreferences({ petBounciness: value }, t("settings.toast.physicsSaved"))}
-                />
-                <SliderRow
-                  title={t("settings.petFloorFriction.label")}
-                  description={t("settings.petFloorFriction.description")}
-                  value={settings?.preferences.petFloorFriction ?? 0.3}
-                  disabled={!settings || !!busy}
-                  testId="setting-pet-floor-friction-slider"
-                  onCommit={(value) => patchPreferences({ petFloorFriction: value }, t("settings.toast.physicsSaved"))}
-                />
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.general.petToggleShortcut.title")}</strong>
-                    <small>{t("settings.general.petToggleShortcut.description")}</small>
-                    {Boolean(settings?.preferences.petToggleShortcut) && settings?.petToggleShortcutStatus?.reason && (
-                      <small className="mt-1 block text-xs font-semibold text-amber-700 dark:text-amber-400">
-                        {settings.petToggleShortcutStatus.reason}
-                      </small>
-                    )}
-                    {petToggleShortcutSaveError && (
-                      <small className="mt-1 block text-xs font-semibold text-red-600 dark:text-red-400">
-                        {petToggleShortcutSaveError}
-                      </small>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <ShortcutRecorder
-                      accelerator={settings?.preferences.petToggleShortcut ?? ""}
-                      disabled={!settings || !!busy}
-                      clearable
-                      onCapture={savePetToggleShortcut}
-                      onClear={() => savePetToggleShortcut("")}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="settings-group">
-                <ToggleRow
-                  title={t("settings.petPool.label")}
-                  description={t("settings.petPool.description")}
-                  checked={settings?.preferences.petPoolEnabled ?? false}
-                  disabled={!settings || !!busy}
-                  onChange={(checked) => patchPreferences({ petPoolEnabled: checked }, t("settings.toast.petPoolSaved"))}
-                />
-                <div className={settings?.preferences.petPoolEnabled ? "" : "opacity-50 pointer-events-none"}>
-                  <PetPoolOrderList
-                    order={settings?.preferences.petPoolOrder ?? []}
-                    candidates={settings?.petPoolCandidates ?? []}
-                    disabled={!settings || !!busy || !(settings?.preferences.petPoolEnabled)}
-                    onChangeOrder={updatePetPoolOrder}
-                  />
-                </div>
-              </div>
-
-              <div className="settings-group">
-                <div className="settings-row">
-                  <div className="settings-row-info">
-                    <strong>{t("settings.pinnedPets.label")}</strong>
-                    <small>{t("settings.pinnedPets.description")}</small>
-                  </div>
-                </div>
-                {(settings?.petPoolCandidates ?? []).length === 0 ? (
-                  <p className="px-5 py-4 text-xs opacity-70">{t("settings.pinnedPets.empty")}</p>
-                ) : (
-                  <>
-                    {(settings?.preferences.pinnedPets ?? []).length >= (settings?.pinnedPetsLimit ?? Number.POSITIVE_INFINITY) && (
-                      <p className="px-5 py-2 text-xs opacity-70">{t("settings.pinnedPets.limitReached")}</p>
-                    )}
-                    {(settings?.petPoolCandidates ?? []).map((candidate) => (
-                      <ToggleRow
-                        key={candidate.id}
-                        title={candidate.displayName}
-                        description={candidate.id}
-                        checked={(settings?.preferences.pinnedPets ?? []).includes(candidate.id)}
-                        disabled={!settings || !!busy || (!(settings?.preferences.pinnedPets ?? []).includes(candidate.id) && (settings?.preferences.pinnedPets ?? []).length >= (settings?.pinnedPetsLimit ?? Number.POSITIVE_INFINITY))}
-                        testId={`pinned-pet-${candidate.id}`}
-                        onChange={(checked) => togglePinnedPet(candidate.id, checked)}
-                      />
-                    ))}
-                  </>
-                )}
-              </div>
-
-              <div className="settings-actions">
-                <Button variant="secondary" size="compact" disabled={!!busy} onClick={() => void run(t("settings.busy.resetting"), async () => { setSettings(await api.resetDefaultPetPosition()); setMessage(t("settings.toast.positionReset")); })}>{t("settings.general.resetPosition")}</Button>
-              </div>
-            </div>
-
-            {/* App version and update check live at the very bottom of the tab. */}
-            <div className="settings-system-footer">
-              <div className="settings-system-info">
-                <RefreshIcon />
-                <span>{t("settings.general.systemStatus")}</span>
-                <span className="settings-system-version">{updateStatus?.currentVersion}</span>
-                <span className="opacity-60">{formatUpdateStatus(updateStatus, t)}</span>
-              </div>
-              <div className="flex gap-2">
-                {updateStatus?.state === "available" && (
-                  <Button variant="primary" size="compact" disabled={!!busy} onClick={() => void run(t("settings.busy.opening"), async () => { await api.openUpdateReleasePage(); })}>{t("settings.general.updateAvailable")}</Button>
-                )}
-                <Button variant="secondary" size="compact" disabled={!!busy || updateStatus?.state === "checking"} onClick={() => void run(t("settings.busy.checking"), async () => { setUpdateStatus(await api.checkForUpdates()); })}>
-                  {busy === t("settings.busy.checking") ? t("settings.general.checking") : t("settings.general.checkForUpdates")}
-                </Button>
-              </div>
-            </div>
-          </>
-        )}
-
-        {activeTab === "reactions" && (
-          <div className="settings-section">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="eyebrow">{t("settings.reactions.eyebrow")}</p>
-                <h2 className="settings-section-title">{t("settings.reactions.title")}</h2>
-              </div>
-              <Button variant="secondary" size="compact" disabled={!settings || !!busy || !Object.keys(overrides).length} onClick={() => patchPreferences({ reactionAnimationOverrides: {} }, t("settings.toast.reactionsReset"))}>{t("settings.reactions.resetDefaults")}</Button>
-            </div>
-            <p className="text-sm text-slatecopy -mt-2 mb-2">{t("settings.reactions.description")}</p>
-
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.waitingAnimationDuration.title")}</strong>
-                  <small>{t("settings.waitingAnimationDuration.description")}</small>
-                </div>
-                <select
-                  className="settings-select"
-                  value={settings?.preferences.waitingAnimationDurationMs ?? ""}
-                  disabled={!reactionSettings || !settings || !!busy}
-                  data-testid="setting-waiting-animation-duration"
-                  onChange={(event) => patchPreferences({ waitingAnimationDurationMs: Number(event.target.value) }, t("settings.toast.waitingAnimationSaved"))}
-                >
-                  {(reactionSettings?.waitingAnimationDurationOptions ?? []).map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="reaction-grid">
-                {(reactionSettings?.reactions ?? []).map((reaction) => {
-                  const currentAnimation = overrides[reaction.id] ?? reaction.defaultAnimation;
-                  return (
-                    <div className="reaction-row" key={reaction.id}>
-                      <div className="reaction-preview-box">
-                        {reactionSettings?.previewSpriteUrl && (
-                          <ReactionPreviewSprite settings={reactionSettings} state={currentAnimation} />
-                        )}
-                      </div>
-                      <div className="reaction-info">
-                        <strong>{reaction.label}</strong>
-                        <small>{reaction.description}</small>
-                      </div>
-                      <select
-                        className="settings-select"
-                        value={currentAnimation}
-                        disabled={!reactionSettings || !settings || !!busy}
-                        onChange={(event) => {
-                          const value = event.target.value as UserSelectableAnimationState;
-                          updateReactionOverride(reaction, value);
-                        }}
-                      >
-                        {(reactionSettings?.animations ?? []).map((animation) => (
-                          <option key={animation.id} value={animation.id}>{animation.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-
-        {activeTab === "lan" && (
-          <LanSettingsPanel status={lanStatus} onRefresh={() => void run(t("settings.busy.checking"), async () => { setLanStatus(await api.getLanStatus()); })} busy={!!busy} />
-        )}
-
-        {activeTab === "remote" && (
-          <RemoteControlSettingsPanel busy={!!busy} onSetMessage={setMessage} onSetError={setError} onTokenHandoff={onTokenHandoff} />
-        )}
-
-        {activeTab === "plugins" && (
-          <div className="settings-section">
-            <p className="eyebrow">{t("settings.plugins.eyebrow")}</p>
-            <h2 className="settings-section-title">{t("settings.plugins.title")}</h2>
-            <p className="text-sm text-slatecopy -mt-2 mb-2">{t("settings.plugins.description")}</p>
-
-            <div className="settings-group">
-              <ToggleRow
-                title={t("settings.plugins.audio.title")}
-                description={t("settings.plugins.audio.description")}
-                checked={providerSnapshot?.gates.allowPluginAudio ?? true}
-                disabled={!providerSnapshot || !!busy}
-                onChange={(checked) => patchProviderGates({ allowPluginAudio: checked }, t("settings.toast.audioSaved"))}
-              />
-              <ToggleRow
-                title={t("settings.plugins.voice.title")}
-                description={t("settings.plugins.voice.description")}
-                checked={providerSnapshot?.gates.allowPluginVoice ?? true}
-                disabled={!providerSnapshot || !!busy}
-                onChange={(checked) => patchProviderGates({ allowPluginVoice: checked }, t("settings.toast.voiceSaved"))}
-              />
-              <ToggleRow
-                title={t("settings.plugins.dynamicSpeech.title")}
-                description={t("settings.plugins.dynamicSpeech.description")}
-                checked={providerSnapshot?.gates.allowDynamicSpeech ?? false}
-                disabled={!providerSnapshot || !!busy}
-                onChange={(checked) => patchProviderGates({ allowDynamicSpeech: checked }, t("settings.toast.dynamicSpeechSaved"))}
-              />
-              <ToggleRow
-                title={t("settings.plugins.microphone.title")}
-                description={t("settings.plugins.microphone.description")}
-                checked={providerSnapshot?.gates.allowMicrophone ?? false}
-                disabled={!providerSnapshot || !!busy}
-                onChange={(checked) => patchProviderGates({ allowMicrophone: checked }, t("settings.toast.microphoneSaved"))}
-              />
-            </div>
-
-            <div className="settings-group">
-              <ToggleRow
-                title={t("settings.plugins.quietHours.title")}
-                description={t("settings.plugins.quietHours.description")}
-                checked={providerSnapshot?.gates.quietHours.enabled ?? false}
-                disabled={!providerSnapshot || !!busy}
-                onChange={(checked) => patchProviderGates({ quietHours: { ...(providerSnapshot?.gates.quietHours ?? { start: "22:00", end: "08:00" }), enabled: checked } }, t("settings.toast.quietHoursSaved"))}
-              />
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.plugins.quietWindow.title")}</strong>
-                  <small>{t("settings.plugins.quietWindow.description")}</small>
-                </div>
-                <div className="flex gap-2 items-center">
-                  <input type="time" className="settings-select" value={providerSnapshot?.gates.quietHours.start ?? "22:00"} disabled={!providerSnapshot || !!busy} onChange={(event) => patchProviderGates({ quietHours: { ...(providerSnapshot?.gates.quietHours ?? { enabled: false, end: "08:00" }), start: event.target.value } }, t("settings.toast.quietHoursSaved"))} />
-                  <span className="opacity-60">{t("common.to")}</span>
-                  <input type="time" className="settings-select" value={providerSnapshot?.gates.quietHours.end ?? "08:00"} disabled={!providerSnapshot || !!busy} onChange={(event) => patchProviderGates({ quietHours: { ...(providerSnapshot?.gates.quietHours ?? { enabled: false, start: "22:00" }), end: event.target.value } }, t("settings.toast.quietHoursSaved"))} />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </main>
-    </div>
-  </div>;
-}
-
-type AssistantTab = "chat" | "personality" | "history" | "providers";
-
-const assistantNavItems: ReadonlyArray<{ readonly id: AssistantTab; readonly labelKey: string; readonly icon: React.ReactNode }> = [
-  { id: "chat", labelKey: "settings.nav.assistant", icon: <MicIcon className="settings-nav-icon" /> },
-  { id: "personality", labelKey: "settings.nav.personality", icon: <MessageIcon className="settings-nav-icon" /> },
-  { id: "history", labelKey: "settings.nav.history", icon: <HistoryIcon className="settings-nav-icon" /> },
-  { id: "providers", labelKey: "settings.nav.providers", icon: <ProvidersIcon className="settings-nav-icon" /> },
-];
-
-function AssistantView({ initialTab = "chat" }: { initialTab?: AssistantTab }) {
-  const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<AssistantTab>(initialTab);
-  const [settings, setSettings] = useState<SettingsState | null>(null);
-  const [shortcutSaveError, setShortcutSaveError] = useState<string>("");
-  const [chatShortcutSaveError, setChatShortcutSaveError] = useState<string>("");
-  const [personalityDraft, setPersonalityDraft] = useState<PetAssistantPersonality | null>(null);
-  const [providerSnapshot, setProviderSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
-  const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
-
-  useEffect(() => {
-    void (async () => {
-      const [nextSettings, nextProvider] = await Promise.all([
-        api.getSettingsState(),
-        api.getProviderProfiles().catch(() => null),
-      ]);
-      setSettings(nextSettings);
-      setShortcutSaveError("");
-      setPersonalityDraft(nextSettings.preferences.personality);
-      setProviderSnapshot(nextProvider);
-    })().catch((err) => setError(String((err as Error)?.message ?? err)));
-  }, []);
-
-  useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => setMessage(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
-
-  async function run(label: string, fn: () => Promise<void>) {
-    try { setBusy(label); setError(""); setMessage(""); await fn(); }
-    catch (err) { setError(String((err as Error)?.message ?? err)); }
-    finally { setBusy(""); }
-  }
-
-  function patchPreferences(patch: PreferencePatch, success: string) {
-    void run(t("settings.busy.saving"), async () => {
-      const next = await api.updatePreferences(patch);
-      setSettings(next);
-      setMessage(success);
-    });
-  }
-
-  function saveVoiceShortcut(value: string) {
-    setShortcutSaveError("");
-    void run(t("settings.busy.saving"), async () => {
-      try {
-        const next = await api.updatePreferences({ voiceAssistantShortcut: value });
-        setSettings(next);
-        const outcome = resolveShortcutSaveOutcome(value, next);
-        if (outcome.accepted) {
-          setShortcutSaveError("");
-          setMessage(t("settings.toast.talkShortcutSaved"));
-        } else {
-          const reason = outcome.reason ?? t("settings.assistant.talkShortcut.failed");
-          setShortcutSaveError(reason);
-          setError(reason);
-        }
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : t("settings.assistant.shortcut.saveFailed");
-        setShortcutSaveError(errMsg);
-        setError(errMsg);
-      }
-    });
-  }
-
-  function saveChatShortcut(value: string) {
-    setChatShortcutSaveError("");
-    void run(t("settings.busy.saving"), async () => {
-      try {
-        const next = await api.updatePreferences({ chatShortcut: value });
-        setSettings(next);
-        const saved = next.preferences.chatShortcut ?? "";
-        const status = next.chatShortcutStatus;
-        const accepted = saved === value
-          && (value === "" || (status?.status === "registered" && status.accelerator === value && !status.reason));
-        if (accepted) {
-          setMessage(t("settings.toast.chatShortcutSaved"));
-        } else {
-          const reason = status?.reason ?? t("settings.assistant.chatShortcut.failed");
-          setChatShortcutSaveError(reason);
-          setError(reason);
-        }
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : t("settings.assistant.chatShortcut.failed");
-        setChatShortcutSaveError(errMsg);
-        setError(errMsg);
-      }
-    });
-  }
-
-  function savePersonality() {
-    if (!personalityDraft) return;
-    void run(t("settings.busy.saving"), async () => {
-      const next = await api.updatePreferences({ personality: personalityDraft });
-      setSettings(next);
-      setPersonalityDraft(next.preferences.personality);
-      setMessage(t("settings.toast.personalitySaved"));
-    });
-  }
-
-  return <div className="settings-layout">
-    {error && <div className="error settings-message">{error}</div>}
-    {message && <div className="settings-success settings-message">{message}</div>}
-
-    <div className="settings-container">
-      <aside className="settings-sidebar">
-        <div className="settings-nav-group">
-          {assistantNavItems.map((item) => (
-            <button
-              key={item.id}
-              className={`settings-nav-item ${activeTab === item.id ? "active" : ""}`}
-              onClick={() => setActiveTab(item.id)}
-            >
-              {item.icon}
-              <span>{t(item.labelKey)}</span>
-            </button>
-          ))}
-        </div>
-      </aside>
-
-      <main className="settings-content">
-        {activeTab === "chat" && (
-          <div className="settings-section">
-            <div>
-              <p className="eyebrow">{t("settings.assistant.eyebrow")}</p>
-              <h2 className="settings-section-title">{t("settings.assistant.title")}</h2>
-            </div>
-            <p className="text-sm text-slatecopy -mt-2 mb-1">{t("settings.assistant.intro")}</p>
-
-            <div className="settings-group">
-              <ToggleRow
-                title={t("settings.assistant.chatButton.title")}
-                description={t("settings.assistant.chatButton.description")}
-                checked={settings?.preferences.showChatButton ?? false}
-                disabled={!settings || !!busy}
-                onChange={(checked) => patchPreferences({ showChatButton: checked }, t("settings.toast.assistantButtonsSaved"))}
-              />
-              <ToggleRow
-                title={t("settings.assistant.talkButton.title")}
-                description={t("settings.assistant.talkButton.description")}
-                checked={settings?.preferences.showTalkButton ?? false}
-                disabled={!settings || !!busy}
-                onChange={(checked) => patchPreferences({ showTalkButton: checked }, t("settings.toast.assistantButtonsSaved"))}
-              />
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.assistant.buttons.position.title")}</strong>
-                  <small>{t("settings.assistant.buttons.position.description")}</small>
-                </div>
-                <select
-                  className="settings-select"
-                  value={settings?.preferences.petButtonsPosition ?? "right"}
-                  disabled={!settings || !!busy}
-                  onChange={(event) => patchPreferences({ petButtonsPosition: event.target.value as "left" | "right" }, t("settings.toast.assistantButtonsSaved"))}
-                >
-                  <option value="right">{t("settings.assistant.buttons.position.right")}</option>
-                  <option value="left">{t("settings.assistant.buttons.position.left")}</option>
-                </select>
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.assistant.buttons.size.title")}</strong>
-                  <small>{t("settings.assistant.buttons.size.description")}</small>
-                </div>
-                <select
-                  className="settings-select"
-                  value={settings?.preferences.petButtonsSize ?? "medium"}
-                  disabled={!settings || !!busy}
-                  onChange={(event) => patchPreferences({ petButtonsSize: event.target.value as "small" | "medium" | "large" }, t("settings.toast.assistantButtonsSaved"))}
-                >
-                  <option value="small">{t("settings.assistant.buttons.size.small")}</option>
-                  <option value="medium">{t("settings.assistant.buttons.size.medium")}</option>
-                  <option value="large">{t("settings.assistant.buttons.size.large")}</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.assistant.talkShortcut.title")}</strong>
-                  <small>{t("settings.assistant.talkShortcut.description")}</small>
-                  {Boolean(settings?.preferences.voiceAssistantShortcut) && settings?.voiceAssistantShortcutStatus?.reason && (
-                    <small className="mt-1 block text-xs font-semibold text-amber-700 dark:text-amber-400">
-                      {settings.voiceAssistantShortcutStatus.reason}
-                    </small>
-                  )}
-                  {shortcutSaveError && (
-                    <small className="mt-1 block text-xs font-semibold text-red-600 dark:text-red-400">
-                      {shortcutSaveError}
-                    </small>
-                  )}
-                </div>
-                <div className="flex flex-col items-end gap-2 min-w-0">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <ShortcutRecorder
-                      accelerator={settings?.preferences.voiceAssistantShortcut ?? ""}
-                      disabled={!settings || !!busy}
-                      clearable
-                      onCapture={(captured) => {
-                        setShortcutSaveError("");
-                        saveVoiceShortcut(captured);
-                      }}
-                      onClear={() => {
-                        setShortcutSaveError("");
-                        saveVoiceShortcut("");
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.assistant.chatShortcut.title")}</strong>
-                  <small>{t("settings.assistant.chatShortcut.description")}</small>
-                  {chatShortcutSaveError && (
-                    <small className="mt-1 block text-xs font-semibold text-red-600 dark:text-red-400">
-                      {chatShortcutSaveError}
-                    </small>
-                  )}
-                </div>
-                <div className="flex flex-col items-end gap-2 min-w-0">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <ShortcutRecorder
-                      accelerator={settings?.preferences.chatShortcut ?? ""}
-                      disabled={!settings || !!busy}
-                      clearable
-                      onCapture={saveChatShortcut}
-                      onClear={() => saveChatShortcut("")}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === "personality" && (
-          <div className="settings-section">
-            <p className="eyebrow">{t("settings.personality.eyebrow")}</p>
-            <h2 className="settings-section-title">{t("settings.personality.title")}</h2>
-            <p className="text-sm text-slatecopy -mt-2 mb-2">{t("settings.personality.description")}</p>
-
-            <div className="personality-boundary">
-              <ShieldIcon />
-              <div>
-                <strong>{t("settings.personality.boundary.title")}</strong>
-                <p>{t("settings.personality.boundary.description")}</p>
-              </div>
-            </div>
-
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.petName.title")}</strong>
-                  <small>{t("settings.personality.petName.description")}</small>
-                </div>
-                <input
-                  className="settings-select settings-text-input"
-                  type="text"
-                  maxLength={64}
-                  spellCheck={false}
-                  value={personalityDraft?.petName ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, petName: limitUtf8Bytes(event.target.value, 64) } : current)}
-                />
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.tone.title")}</strong>
-                  <small>{t("settings.personality.tone.description")}</small>
-                </div>
-                <input
-                  className="settings-select settings-text-input"
-                  type="text"
-                  maxLength={96}
-                  value={personalityDraft?.tone ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, tone: limitUtf8Bytes(event.target.value, 96) } : current)}
-                />
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.ownerAddress.title")}</strong>
-                  <small>{t("settings.personality.ownerAddress.description")}</small>
-                </div>
-                <input
-                  className="settings-select settings-text-input"
-                  type="text"
-                  maxLength={96}
-                  spellCheck={false}
-                  value={personalityDraft?.ownerAddress ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, ownerAddress: limitUtf8Bytes(event.target.value, 96) } : current)}
-                />
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.responseLength.title")}</strong>
-                  <small>{t("settings.personality.responseLength.description")}</small>
-                </div>
-                <select
-                  className="settings-select"
-                  value={personalityDraft?.responseLength ?? "balanced"}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, responseLength: event.target.value as PetAssistantResponseLength } : current)}
-                >
-                  <option value="concise">{t("settings.personality.responseLength.concise")}</option>
-                  <option value="balanced">{t("settings.personality.responseLength.balanced")}</option>
-                  <option value="detailed">{t("settings.personality.responseLength.detailed")}</option>
-                </select>
-              </div>
-              <div className="settings-row personality-style-row">
-                <div className="settings-row-info">
-                  <strong>{t("settings.personality.style.title")}</strong>
-                  <small>{t("settings.personality.style.description")}</small>
-                </div>
-                <textarea
-                  className="settings-select settings-textarea"
-                  maxLength={1024}
-                  value={personalityDraft?.style ?? ""}
-                  disabled={!personalityDraft || !!busy}
-                  onChange={(event) => setPersonalityDraft((current) => current ? { ...current, style: limitUtf8Bytes(event.target.value, 1024) } : current)}
-                />
-              </div>
-            </div>
-
-            <div className="personality-actions">
-              <p>{t("settings.personality.saveHint")}</p>
-              <Button variant="primary" disabled={!personalityDraft || !!busy} onClick={savePersonality} icon={<SaveIcon />}>
-                {busy === t("settings.busy.saving") ? t("settings.busy.saving") : t("settings.personality.save")}
-              </Button>
-            </div>
-
-          </div>
-        )}
-
-        {activeTab === "history" && (
-          <ConversationArchiveSection
-            busy={busy}
-            run={run}
-            setMessage={setMessage}
-            setError={setError}
-          />
-        )}
-
-        {activeTab === "providers" && (
-          <ProvidersSection
-            snapshot={providerSnapshot}
-            onSnapshotChange={setProviderSnapshot}
-            busy={busy}
-            run={run}
-            setMessage={setMessage}
-            setError={setError}
-          />
-        )}
-      </main>
-    </div>
-  </div>;
-}
-
-
-function LanSettingsPanel({ status, onRefresh, busy }: { status: LanStatusSnapshot | null; onRefresh: () => void; busy: boolean }) {
-  const { t } = useI18n();
-  const clients = status?.clients ?? [];
-  const authLabel = getLanAuthLabel(status, t);
-  const topologyIssues = status?.topologyIssues ?? [];
-  return (
-    <div className="settings-section">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="eyebrow">{t("settings.lan.eyebrow")}</p>
-          <h2 className="settings-section-title">{t("settings.lan.title")}</h2>
-        </div>
-        <Button variant="secondary" size="compact" disabled={busy} onClick={onRefresh}>
-          <RefreshIcon />
-          {t("settings.lan.refresh")}
-        </Button>
-      </div>
-      <p className="text-sm text-slatecopy -mt-2 mb-2">{t("settings.lan.description")}</p>
-
-      <div className="settings-group">
-        <div className="lan-status-grid">
-          <LanStatusMetric label={t("settings.lan.mode")} value={status?.mode ?? "off"} />
-          <LanStatusMetric label={t("settings.lan.host")} value={status?.localHost ?? "-"} />
-          <LanStatusMetric label={t("settings.lan.server")} value={status?.serverUrl ?? "-"} />
-          <LanStatusMetric label={t("settings.lan.auth")} value={authLabel} tone={status?.auth === "token" ? "ok" : "warn"} />
-          <LanStatusMetric label={t("settings.lan.tokenHint")} value={status?.tokenHint ? t("settings.lan.tokenHintValue", { hint: status.tokenHint }) : t("settings.lan.none")} />
-          <LanStatusMetric label={t("settings.lan.currentOwner")} value={status?.currentHost ?? t("settings.lan.none")} />
-          <LanStatusMetric label={t("settings.lan.persistedOwner")} value={status?.persistedCurrentHost ?? t("settings.lan.none")} />
-          <LanStatusMetric label={t("settings.lan.clients")} value={String(clients.length)} />
-          <LanStatusMetric label={t("settings.lan.topology")} value={status?.topologyHosts ? t("settings.lan.topologyConfigured", { hosts: status.topologyHosts, links: status.topologyLinks }) : t("settings.lan.topologyFallback")} />
-          <LanStatusMetric label={t("settings.lan.topologyWarnings")} value={String(topologyIssues.length)} tone={topologyIssues.length ? "warn" : "ok"} />
-        </div>
-      </div>
-
-      {topologyIssues.length ? (
-        <div className="settings-group">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <strong>{t("settings.lan.topologyWarnings")}</strong>
-              <small>{t("settings.lan.topologyWarningsDescription")}</small>
-            </div>
-          </div>
-          {topologyIssues.map((issue) => (
-            <div className="settings-row" key={`${issue.host}-${issue.edge}-${issue.neighbor}-${issue.code}`}>
-              <div className="settings-row-info">
-                <strong>{issue.host} {issue.edge} {issue.neighbor}</strong>
-                <small>{getLanTopologyIssueLabel(issue, t)}</small>
-              </div>
-              <span className="pill pill-orange">{t("settings.lan.warning")}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="settings-group">
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <strong>{t("settings.lan.connectedHosts")}</strong>
-            <small>{t("settings.lan.connectedHostsDescription")}</small>
-          </div>
-        </div>
-        {clients.length ? clients.map((client) => (
-          <div className="settings-row" key={client.host}>
-            <div className="settings-row-info">
-              <strong>{client.host}</strong>
-              <small>{client.position ? [client.position.x, client.position.y].join(", ") : t("settings.lan.noPosition")}</small>
-            </div>
-            <span className={client.host === status?.currentHost ? "pill pill-green" : "pill pill-slate"}>{client.host === status?.currentHost ? t("settings.lan.owner") : t("settings.lan.connected")}</span>
-          </div>
-        )) : (
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <strong>{t("settings.lan.noClients")}</strong>
-              <small>{t("settings.lan.noClientsDescription")}</small>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function getLanAuthLabel(status: LanStatusSnapshot | null, t: (key: string, values?: Record<string, string | number>) => string): string {
-  if (!status) return t("settings.lan.authNone");
-  if (status.authInsecure) return t("settings.lan.authInsecure");
-  if (status.authSource === "env") return t("settings.lan.authEnv");
-  if (status.authSource === "stored") return t("settings.lan.authStored");
-  if (status.authSource === "generated") return t("settings.lan.authGenerated");
-  return t("settings.lan.authNone");
-}
-
-function formatRemoteDate(timestampMs: number, locale: string): string {
-  try {
-    return new Date(timestampMs).toLocaleString(locale, {
-      dateStyle: "short",
-      timeStyle: "short",
-    });
-  } catch {
-    return new Date(timestampMs).toLocaleString();
+    return { route: "pets" };
   }
 }
 
@@ -2605,1247 +522,14 @@ $env:OPENPETS_REMOTE_TOKEN="${result.token}"` : "";
   );
 }
 
-function RemoteControlSettingsPanel({
-  busy,
-  onSetMessage,
-  onSetError,
-  onTokenHandoff,
-}: {
-  busy: boolean;
-  onSetMessage: (msg: string) => void;
-  onSetError: (err: string) => void;
-  onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void;
-}) {
-  const { t, locale } = useI18n();
-  const [snapshot, setSnapshot] = useState<RemoteControlSnapshot | null>(null);
-  const [addressDraft, setAddressDraft] = useState("");
-  const [portDraft, setPortDraft] = useState("");
-  const [showWarningModal, setShowWarningModal] = useState(false);
-  const [warningAck, setWarningAck] = useState(false);
-  const [showPairModal, setShowPairModal] = useState(false);
-  const [pairNameDraft, setPairNameDraft] = useState("");
-  const [pairSayScope, setPairSayScope] = useState(false);
-  const [confirmRotateClient, setConfirmRotateClient] = useState<RemoteControlClientSummary | null>(null);
-  const [confirmRevokeClient, setConfirmRevokeClient] = useState<RemoteControlClientSummary | null>(null);
-  const [actionBusy, setActionBusy] = useState(false);
-
-  const isBusy = busy || actionBusy;
-
-  async function loadSnapshot() {
-    try {
-      const snap = await api.getRemoteSnapshot();
-      setSnapshot(snap);
-      setAddressDraft(snap.config.address || "");
-      setPortDraft(snap.config.port ? String(snap.config.port) : "");
-    } catch (err) {
-      onSetError(String((err as Error)?.message ?? err));
-    }
-  }
-
-  useEffect(() => {
-    void loadSnapshot();
-  }, []);
-
-  const isEnabled = snapshot?.config.enabled ?? false;
-  const isListening = snapshot?.config.listening === true;
-  const clients = snapshot?.clients ?? [];
-
-  // Pairing readiness and setup guidance MUST require config.listening === true
-  const activeEndpoint = isListening && snapshot?.config.address && snapshot?.config.port
-    ? `tcp://${snapshot.config.address}:${snapshot.config.port}`
-    : null;
-
-  async function handleToggleEnable(nextEnabled: boolean) {
-    if (nextEnabled) {
-      setWarningAck(false);
-      setShowWarningModal(true);
-    } else {
-      try {
-        setActionBusy(true);
-        onSetError("");
-        const nextSnap = await api.configureRemote({ enabled: false });
-        setSnapshot(nextSnap);
-        onSetMessage(t("settings.toast.remoteConfigSaved"));
-      } catch {
-        onSetError(t("settings.remote.error.configInvalid"));
-      } finally {
-        setActionBusy(false);
-      }
-    }
-  }
-
-  async function confirmEnableRemote() {
-    if (!warningAck) return;
-    setShowWarningModal(false);
-    try {
-      setActionBusy(true);
-      onSetError("");
-      const portNum = Number(portDraft);
-      const nextSnap = await api.configureRemote({
-        enabled: true,
-        address: addressDraft.trim(),
-        port: portNum,
-      });
-      setSnapshot(nextSnap);
-      onSetMessage(t("settings.toast.remoteConfigSaved"));
-    } catch {
-      onSetError(t("settings.remote.error.configInvalid"));
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleSaveConfig() {
-    try {
-      setActionBusy(true);
-      onSetError("");
-      const portNum = Number(portDraft);
-      const nextSnap = await api.configureRemote({
-        enabled: true,
-        address: addressDraft.trim(),
-        port: portNum,
-      });
-      setSnapshot(nextSnap);
-      onSetMessage(t("settings.toast.remoteConfigSaved"));
-    } catch {
-      onSetError(t("settings.remote.error.configInvalid"));
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handlePairSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!pairNameDraft.trim()) return;
-    try {
-      setActionBusy(true);
-      onSetError("");
-      const scopes: RemoteControlScope[] = pairSayScope
-        ? ["status", "react", "say"]
-        : ["status", "react"];
-      const result = await api.pairRemoteClient({
-        name: pairNameDraft.trim(),
-        scopes,
-      });
-      setShowPairModal(false);
-      setPairNameDraft("");
-      setPairSayScope(false);
-      onTokenHandoff(result, activeEndpoint);
-      await loadSnapshot();
-      onSetMessage(t("settings.toast.remoteClientPaired"));
-    } catch {
-      onSetError(t("settings.remote.error.pairFailed"));
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleConfirmRotate() {
-    if (!confirmRotateClient) return;
-    const clientId = confirmRotateClient.id;
-    setConfirmRotateClient(null);
-    try {
-      setActionBusy(true);
-      onSetError("");
-      const result = await api.rotateRemoteClient(clientId);
-      onTokenHandoff(result, activeEndpoint);
-      await loadSnapshot();
-      onSetMessage(t("settings.toast.remoteClientRotated"));
-    } catch {
-      onSetError(t("settings.remote.error.rotateFailed"));
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleConfirmRevoke() {
-    if (!confirmRevokeClient) return;
-    const clientId = confirmRevokeClient.id;
-    setConfirmRevokeClient(null);
-    try {
-      setActionBusy(true);
-      onSetError("");
-      await api.revokeRemoteClient(clientId);
-      await loadSnapshot();
-      onSetMessage(t("settings.toast.remoteClientRevoked"));
-    } catch {
-      onSetError(t("settings.remote.error.revokeFailed"));
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  return (
-    <div className="settings-section">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="eyebrow">{t("settings.remote.eyebrow")}</p>
-          <h2 className="settings-section-title">{t("settings.remote.title")}</h2>
-        </div>
-        <Button variant="secondary" size="compact" disabled={isBusy} onClick={() => void loadSnapshot()}>
-          <RefreshIcon />
-          {t("settings.lan.refresh")}
-        </Button>
-      </div>
-      <p className="text-sm text-slatecopy -mt-2 mb-2">{t("settings.remote.description")}</p>
-
-      {/* Scope & Safety Boundary Notice */}
-      <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-100/70 flex flex-col gap-1.5">
-        <span className="text-[10px] font-bold text-brand uppercase tracking-wider">{t("settings.remote.notice.eyebrow")}</span>
-        <p className="text-xs text-slatecopy leading-relaxed m-0">{t("settings.remote.notice.body")}</p>
-      </div>
-
-      {/* Listener Status & Configuration Group */}
-      <div className="settings-group">
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <label htmlFor="remote-enable-toggle" className="font-bold text-navy text-sm cursor-pointer">
-              {t("settings.remote.status.label")}
-            </label>
-            <small>{t("settings.remote.enable.description")}</small>
-          </div>
-          <div className="flex items-center gap-3">
-            {isListening ? (
-              <StatusPill tone="green">{t("settings.remote.status.listening", { address: snapshot?.config.address ?? "127.0.0.1", port: snapshot?.config.port ?? 18420 })}</StatusPill>
-            ) : isEnabled ? (
-              <StatusPill tone="red">{t("settings.remote.status.error")}</StatusPill>
-            ) : (
-              <StatusPill tone="slate">{t("settings.remote.status.disabled")}</StatusPill>
-            )}
-            <input
-              id="remote-enable-toggle"
-              type="checkbox"
-              className="settings-toggle"
-              checked={isEnabled}
-              disabled={isBusy}
-              onChange={(e) => void handleToggleEnable(e.target.checked)}
-            />
-          </div>
-        </div>
-
-        {/* Concrete IPv4 Bind Address Input */}
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <label htmlFor="remote-bind-address" className="font-bold text-navy text-sm cursor-pointer">
-              {t("settings.remote.bindAddress.label")}
-            </label>
-            <small id="remote-bind-address-desc">{t("settings.remote.bindAddress.description")}</small>
-          </div>
-          <input
-            id="remote-bind-address"
-            type="text"
-            aria-describedby="remote-bind-address-desc"
-            className="settings-select w-56 font-mono text-xs"
-            placeholder={t("settings.remote.bindAddress.placeholder")}
-            value={addressDraft}
-            disabled={isBusy}
-            onChange={(e) => setAddressDraft(e.target.value)}
-          />
-        </div>
-
-        {/* Port Input */}
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <label htmlFor="remote-port" className="font-bold text-navy text-sm cursor-pointer">
-              {t("settings.remote.port.label")}
-            </label>
-            <small id="remote-port-desc">{t("settings.remote.port.description")}</small>
-          </div>
-          <div className="flex items-center gap-3">
-            <input
-              id="remote-port"
-              type="number"
-              aria-describedby="remote-port-desc"
-              className="settings-select w-32 font-mono text-xs"
-              placeholder={t("settings.remote.port.placeholder")}
-              value={portDraft}
-              disabled={isBusy}
-              onChange={(e) => setPortDraft(e.target.value)}
-            />
-            <Button
-              variant="secondary"
-              size="compact"
-              disabled={isBusy || !isEnabled || !addressDraft || !portDraft}
-              onClick={() => void handleSaveConfig()}
-            >
-              {t("settings.remote.saveConfig")}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Paired Clients Section */}
-      <div className="settings-section mt-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="settings-section-title text-xl">{t("settings.remote.clients.title")}</h2>
-            <p className="text-xs text-slatecopy mt-0.5">{t("settings.remote.clients.description")}</p>
-          </div>
-          <Button
-            variant="primary"
-            size="compact"
-            disabled={isBusy || !activeEndpoint}
-            onClick={() => {
-              setPairNameDraft("");
-              setPairSayScope(false);
-              setShowPairModal(true);
-            }}
-          >
-            {t("settings.remote.clients.pairNew")}
-          </Button>
-        </div>
-
-        <div className="settings-group">
-          {clients.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slatecopy">
-              {t("settings.remote.clients.none")}
-            </div>
-          ) : (
-            <div className="divide-y divide-blue-50">
-              {clients.map((client) => {
-                const isRevoked = client.revoked;
-                const formattedLastActive = client.lastActivityAt
-                  ? formatRemoteDate(client.lastActivityAt, locale)
-                  : t("settings.remote.clients.neverActive");
-                return (
-                  <div key={client.id} className="flex items-center justify-between gap-4 p-4 hover:bg-white/80 transition-colors">
-                    <div className="flex flex-col gap-1 min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <strong className="text-sm font-bold text-navy">{client.name}</strong>
-                        <StatusPill tone={isRevoked ? "red" : "green"}>
-                          {isRevoked ? t("settings.remote.clients.revoked") : t("settings.remote.clients.active")}
-                        </StatusPill>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-slatecopy">
-                        <span>{t("settings.remote.clients.idLabel", { id: `${client.id.slice(0, 8)}…` })}</span>
-                        <span>•</span>
-                        <span>{t("settings.remote.clients.lastActive", { time: formattedLastActive })}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {client.scopes.map((scope) => (
-                          <StatusPill key={scope} tone={scope === "say" ? "orange" : "blue"}>
-                            {scope}
-                          </StatusPill>
-                        ))}
-                      </div>
-                    </div>
-
-                    {!isRevoked && (
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                          variant="secondary"
-                          size="compact"
-                          disabled={isBusy}
-                          onClick={() => setConfirmRotateClient(client)}
-                        >
-                          {t("settings.remote.clients.rotate")}
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="compact"
-                          disabled={isBusy}
-                          onClick={() => setConfirmRevokeClient(client)}
-                        >
-                          {t("settings.remote.clients.revoke")}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Warning Modal before Enable */}
-      <AccessibleDialog
-        isOpen={showWarningModal}
-        onClose={() => setShowWarningModal(false)}
-        titleId="remote-warning-title"
-        descriptionId="remote-warning-body"
-        role="alertdialog"
-        isBusy={isBusy}
-        className="max-w-lg"
-      >
-        <div className="flex items-center gap-3 text-amber-600">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-            <line x1="12" y1="9" x2="12" y2="13" />
-            <line x1="12" y1="17" x2="12.01" y2="17" />
-          </svg>
-          <h3 id="remote-warning-title" className="m-0 font-monoDisplay text-xl font-black text-navy">{t("settings.remote.warning.title")}</h3>
-        </div>
-        <p id="remote-warning-body" className="text-sm text-slatecopy leading-relaxed m-0">
-          {t("settings.remote.warning.body")}
-        </p>
-        <label htmlFor="remote-warning-ack" className="flex items-start gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200/70 text-xs font-semibold text-amber-900 cursor-pointer">
-          <input
-            id="remote-warning-ack"
-            type="checkbox"
-            className="mt-0.5 accent-amber-600 shrink-0"
-            checked={warningAck}
-            onChange={(e) => setWarningAck(e.target.checked)}
-          />
-          <span>{t("settings.remote.warning.ack")}</span>
-        </label>
-        <div className="flex justify-end gap-3 mt-2">
-          <Button variant="secondary" size="compact" onClick={() => setShowWarningModal(false)}>
-            {t("settings.remote.warning.cancel")}
-          </Button>
-          <Button variant="primary" size="compact" disabled={!warningAck || isBusy} onClick={() => void confirmEnableRemote()}>
-            {t("settings.remote.warning.confirm")}
-          </Button>
-        </div>
-      </AccessibleDialog>
-
-      {/* Pair New Client Modal */}
-      <AccessibleDialog
-        isOpen={showPairModal}
-        onClose={() => setShowPairModal(false)}
-        titleId="remote-pair-title"
-        isBusy={isBusy}
-        className="max-w-md"
-      >
-        <form onSubmit={(e) => void handlePairSubmit(e)} className="flex flex-col gap-4">
-          <h3 id="remote-pair-title" className="m-0 font-monoDisplay text-xl font-black text-navy">{t("settings.remote.pairModal.title")}</h3>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="remote-pair-name" className="text-xs font-bold text-navy">{t("settings.remote.pairModal.nameLabel")}</label>
-            <input
-              id="remote-pair-name"
-              type="text"
-              className="settings-select w-full"
-              placeholder={t("settings.remote.pairModal.namePlaceholder")}
-              value={pairNameDraft}
-              onChange={(e) => setPairNameDraft(e.target.value)}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-navy">{t("settings.remote.pairModal.scopesLabel")}</label>
-            <label className="flex items-center gap-2 text-xs text-slatecopy cursor-not-allowed opacity-80">
-              <input type="checkbox" checked disabled readOnly className="accent-brand" />
-              <span>{t("settings.remote.pairModal.scopeStatus")}</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs text-slatecopy cursor-not-allowed opacity-80">
-              <input type="checkbox" checked disabled readOnly className="accent-brand" />
-              <span>{t("settings.remote.pairModal.scopeReact")}</span>
-            </label>
-            <label htmlFor="remote-scope-say" className="flex items-center gap-2 text-xs text-navy font-semibold cursor-pointer">
-              <input
-                id="remote-scope-say"
-                type="checkbox"
-                checked={pairSayScope}
-                onChange={(e) => setPairSayScope(e.target.checked)}
-                className="accent-brand"
-              />
-              <span>{t("settings.remote.pairModal.scopeSay")}</span>
-            </label>
-          </div>
-          <div className="flex justify-end gap-3 mt-2">
-            <Button variant="secondary" size="compact" type="button" onClick={() => setShowPairModal(false)}>
-              {t("settings.remote.warning.cancel")}
-            </Button>
-            <Button variant="primary" size="compact" type="submit" disabled={!pairNameDraft.trim() || isBusy}>
-              {t("settings.remote.pairModal.submit")}
-            </Button>
-          </div>
-        </form>
-      </AccessibleDialog>
-
-      {/* Confirmation Modal for Token Rotation */}
-      <AccessibleDialog
-        isOpen={Boolean(confirmRotateClient)}
-        onClose={() => setConfirmRotateClient(null)}
-        titleId="remote-rotate-title"
-        descriptionId="remote-rotate-body"
-        role="alertdialog"
-        isBusy={isBusy}
-        className="max-w-md"
-      >
-        <h3 id="remote-rotate-title" className="m-0 font-monoDisplay text-xl font-black text-navy">{t("settings.remote.clients.confirmRotateTitle")}</h3>
-        <p id="remote-rotate-body" className="text-sm text-slatecopy leading-relaxed m-0">
-          {confirmRotateClient && t("settings.remote.clients.confirmRotateBody").replace("{name}", confirmRotateClient.name)}
-        </p>
-        <div className="flex justify-end gap-3 mt-2">
-          <Button variant="secondary" size="compact" onClick={() => setConfirmRotateClient(null)}>
-            {t("settings.remote.warning.cancel")}
-          </Button>
-          <Button variant="primary" size="compact" disabled={isBusy} onClick={() => void handleConfirmRotate()}>
-            {t("settings.remote.clients.rotate")}
-          </Button>
-        </div>
-      </AccessibleDialog>
-
-      {/* Confirmation Modal for Client Revocation */}
-      <AccessibleDialog
-        isOpen={Boolean(confirmRevokeClient)}
-        onClose={() => setConfirmRevokeClient(null)}
-        titleId="remote-revoke-title"
-        descriptionId="remote-revoke-body"
-        role="alertdialog"
-        isBusy={isBusy}
-        className="max-w-md"
-      >
-        <h3 id="remote-revoke-title" className="m-0 font-monoDisplay text-xl font-black text-navy">{t("settings.remote.clients.confirmRevokeTitle")}</h3>
-        <p id="remote-revoke-body" className="text-sm text-slatecopy leading-relaxed m-0">
-          {confirmRevokeClient && t("settings.remote.clients.confirmRevokeBody").replace("{name}", confirmRevokeClient.name)}
-        </p>
-        <div className="flex justify-end gap-3 mt-2">
-          <Button variant="secondary" size="compact" onClick={() => setConfirmRevokeClient(null)}>
-            {t("settings.remote.warning.cancel")}
-          </Button>
-          <Button variant="danger" size="compact" disabled={isBusy} onClick={() => void handleConfirmRevoke()}>
-            {t("settings.remote.clients.revoke")}
-          </Button>
-        </div>
-      </AccessibleDialog>
-    </div>
-  );
-}
-
-function getLanTopologyIssueLabel(issue: LanTopologyIssue, t: (key: string, values?: Record<string, string | number>) => string): string {
-  if (issue.code === "self_reference") return t("settings.lan.topologySelfReference");
-  return t("settings.lan.topologyMissingReverse", { reverse: oppositeLanEdge(issue.edge), neighbor: issue.neighbor, host: issue.host });
-}
-
-function oppositeLanEdge(edge: LanTopologyIssue["edge"]): LanTopologyIssue["edge"] {
-  if (edge === "left") return "right";
-  if (edge === "right") return "left";
-  if (edge === "up") return "down";
-  return "up";
-}
-
-function LanStatusMetric({ label, value, tone }: { label: string; value: string; tone?: "ok" | "warn" }) {
-  const pillClass = tone === "ok" ? "pill pill-green" : tone === "warn" ? "pill pill-orange" : "pill pill-blue";
-  return (
-    <div className="lan-status-metric">
-      <span>{label}</span>
-      <strong className={pillClass}>{value}</strong>
-    </div>
-  );
-}
-const pluginFilterLabelKeys: Record<PluginFilter, string> = {
-  all: "plugins.filter.all",
-  local: "plugins.filter.local",
-  broken: "plugins.filter.broken",
-};
-
-const pluginPermissionLabelKeys: Record<PluginPermission, string> = {
-  "pet:speak": "plugins.permission.pet:speak",
-  "pet:reaction": "plugins.permission.pet:reaction",
-  "pet:move": "plugins.permission.pet:move",
-  timer: "plugins.permission.timer",
-  schedule: "plugins.permission.schedule",
-  storage: "plugins.permission.storage",
-  status: "plugins.permission.status",
-  commands: "plugins.permission.commands",
-  network: "plugins.permission.network",
-  "pet:interact": "plugins.permission.pet:interact",
-  "pet:pin": "plugins.permission.pet:pin",
-  "pet:animate": "plugins.permission.pet:animate",
-  "pet:speak:dynamic": "plugins.permission.pet:speak:dynamic",
-  "pet:drop": "plugins.permission.pet:drop",
-  "pets:read": "plugins.permission.pets:read",
-  "pets:manage": "plugins.permission.pets:manage",
-  audio: "plugins.permission.audio",
-  events: "plugins.permission.events",
-  "ui:toast": "plugins.permission.ui:toast",
-  "ui:panel": "plugins.permission.ui:panel",
-  "ui:delivery": "plugins.permission.ui:delivery",
-  notify: "plugins.permission.notify",
-  bus: "plugins.permission.bus",
-  ai: "plugins.permission.ai",
-  secrets: "plugins.permission.secrets",
-  "voice:speak": "plugins.permission.voice:speak",
-  "voice:listen": "plugins.permission.voice:listen",
-  auth: "plugins.permission.auth",
-  files: "plugins.permission.files",
-  "system:openExternal": "plugins.permission.system:openExternal",
-  "system:metrics": "plugins.permission.system:metrics",
-  clipboard: "plugins.permission.clipboard",
-  "network:write": "plugins.permission.network:write",
-  "network:local": "plugins.permission.network:local",
-};
-const sensitivePermissionSet = new Set<PluginPermission>(["voice:listen", "clipboard", "pet:speak:dynamic", "network:local"]);
-
-const pluginStatusTone: Record<NonNullable<PluginStatus["tone"]>, keyof typeof statusPillToneClass> = {
-  info: "blue",
-  success: "green",
-  warning: "orange",
-  error: "red",
-};
-
-function PluginGlyph({ className = "plugin-glyph" }: { className?: string }) {
-  return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 2 3 6.5l9 4.5 9-4.5z" />
-    <path d="m3 12 9 4.5 9-4.5" />
-    <path d="m3 17.5 9 4.5 9-4.5" />
-  </svg>;
-}
-
-function PluginIcon({ icon = "plugin", className = "plugin-glyph" }: { icon?: PluginIconName; className?: string }) {
-  if (icon === "bell") return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6M9 17v1a3 3 0 0 0 6 0v-1" />
-  </svg>;
-  if (icon === "timer") return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0" />
-    <path d="M12 7v5l3 3" />
-  </svg>;
-  if (icon === "github") return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M9 19c-4.3 1.4-4.3-2.5-6-3" />
-    <path d="M15 21v-3.5c0-1 .1-1.4-.5-2c2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2a4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6c-.6.6-.6 1.2-.5 2V21" />
-  </svg>;
-  if (icon === "heart") return <HeartIcon />;
-  if (icon === "sparkles") return <StarIcon />;
-  if (icon === "coffee") return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M10 2v2" /><path d="M14 2v2" /><path d="M16 8h1a4 4 0 0 1 0 8h-1" /><path d="M6 8h10v7a5 5 0 0 1-5 5h0a5 5 0 0 1-5-5Z" /><path d="M4 22h14" />
-  </svg>;
-  if (icon === "focus") return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
-  </svg>;
-  if (icon === "droplet") return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 2.5S5 10 5 15a7 7 0 0 0 14 0c0-5-7-12.5-7-12.5Z" />
-    <path d="M8.5 15.5a3.5 3.5 0 0 0 5.5 2.9" />
-  </svg>;
-  return <PluginGlyph className={className} />;
-}
-
-function PluginIconImage({ entry, className = "plugin-glyph" }: { entry: PluginEntry; className?: string }) {
-  const iconDataUrl = isPluginIconDataUrl(entry.installed.iconDataUrl) ? entry.installed.iconDataUrl : undefined;
-  if (iconDataUrl) return <img className={`${className} plugin-icon-img`} src={iconDataUrl} alt="" aria-hidden="true" draggable="false" />;
-  return <PluginIcon icon={pluginIcon(entry)} className={className} />;
-}
-
-function pluginIcon(entry: PluginEntry): PluginIconName {
-  return entry.installed.icon || "plugin";
-}
-
-function pluginName(entry: PluginEntry): string {
-  return entry.installed.name || entry.id;
-}
-
-function pluginDescription(entry: PluginEntry, t: (key: string, vars?: Record<string, string | number>) => string): string {
-  if (entry.installed?.brokenReason) return entry.installed.brokenReason;
-  return entry.installed.description || t("plugins.description.installedReady");
-}
-
-function pluginPrimaryTone(entry: PluginEntry): keyof typeof statusPillToneClass {
-  if (entry.installed?.brokenReason) return "red";
-  if (entry.installed?.catalogDisabled) return "orange";
-  if (entry.installed?.enabled) return "green";
-  return "slate";
-}
-
-function pluginPrimaryLabel(entry: PluginEntry, t: (key: string, vars?: Record<string, string | number>) => string): string {
-  if (entry.installed?.brokenReason) return t("plugins.status.broken");
-  if (entry.installed?.catalogDisabled) return t("plugins.status.catalogDisabled");
-  if (entry.installed?.enabled) return t("plugins.status.active");
-  return t("plugins.status.disabled");
-}
-
-function initialConfigValue(field: PluginConfigField): unknown {
-  if (field.default !== undefined) return field.default;
-  if (field.type === "boolean") return false;
-  if (field.type === "number") return field.min ?? 0;
-  if (field.type === "multiSelect" || field.type === "list") return [];
-  return "";
-}
-
-function commandFieldToConfigField(field: PluginCommandFormField): PluginConfigField {
-  return { type: field.type, label: field.label, default: field.default, options: field.options, min: field.min, max: field.max, maxLength: field.maxLength };
-}
-
-function materializeCommandDraft(form: PluginCommandForm | undefined, values: Record<string, unknown> | undefined): Record<string, unknown> {
-  const next: Record<string, unknown> = {};
-  for (const field of form?.fields ?? []) next[field.id] = values?.[field.id] ?? initialConfigValue(commandFieldToConfigField(field));
-  return next;
-}
-
-function materializeListItemDefaults(schema: PluginConfigSchema, value: Record<string, unknown> = {}): Record<string, unknown> {
-  const next: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(schema)) next[key] = materializeConfigValue(field, value[key]);
-  return next;
-}
-
-function materializeConfigValue(field: PluginConfigField, value: unknown): unknown {
-  if (field.type === "list" && field.itemSchema) {
-    const items = Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
-    return items.map((item) => materializeListItemDefaults(field.itemSchema ?? {}, item));
-  }
-  return value ?? initialConfigValue(field);
-}
-
-function materializeConfigDraft(schema: PluginConfigSchema | undefined, config: PluginConfig | undefined): PluginConfig {
-  const next: PluginConfig = {};
-  for (const [key, field] of Object.entries(schema ?? {})) next[key] = materializeConfigValue(field, config?.[key]);
-  return next;
-}
-
-export function computeNextRovingIndex(
-  key: string,
-  currentIndex: number,
-  totalCount: number
-): { nextIndex: number } {
-  if (key === "ArrowRight" || key === "ArrowDown") {
-    return { nextIndex: (currentIndex + 1) % totalCount };
-  }
-  if (key === "ArrowLeft" || key === "ArrowUp") {
-    return { nextIndex: (currentIndex - 1 + totalCount) % totalCount };
-  }
-  if (key === "Home") {
-    return { nextIndex: 0 };
-  }
-  if (key === "End") {
-    return { nextIndex: totalCount - 1 };
-  }
-  return { nextIndex: currentIndex };
-}
-
-function ConfigFieldEditor({ pluginId, fieldKey, field, value, onChange, onPickSound, spritePreviews }: { pluginId?: string; fieldKey: string; field: PluginConfigField; value: unknown; onChange: (value: unknown) => void; onPickSound?: (pluginId: string) => Promise<void>; spritePreviews?: SafePluginRecord["spritePreviews"] }) {
-  const { t } = useI18n();
-  const label = field.label || fieldKey;
-  const description = field.description;
-  const textValue = typeof value === "string" ? value : typeof field.default === "string" ? field.default : "";
-
-  if (field.type === "boolean") {
-    return <label className="plugin-config-row plugin-config-row-boolean">
-      <span><strong>{label}</strong>{description && <small>{description}</small>}</span>
-      <input className="settings-toggle" type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />
-    </label>;
-  }
-
-  if (field.type === "list" && field.itemSchema) {
-    const items = Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
-    const maxed = typeof field.maxItems === "number" && items.length >= field.maxItems;
-
-    const isReminders = (pluginId === "openpets.break-buddy" || fieldKey === "reminders") && ["reminders", "breaks"].includes(fieldKey);
-    const addLabel = isReminders ? t("plugins.config.addReminder") : t("plugins.config.addItem");
-
-    return <div className="plugin-config-row">
-      <span><strong>{label}</strong>{description && <small>{description}</small>}</span>
-      <div className="plugin-list-editor">
-        {items.map((item, index) => {
-          let itemTitle = t("plugins.config.item", { index: index + 1 });
-          let removeLabel = t("plugins.config.remove");
-
-          if (isReminders) {
-            removeLabel = t("plugins.config.removeReminder");
-            const id = String(item.id || "").trim();
-            const scheduleType = item.scheduleType;
-            if (scheduleType === "daily") {
-              const time = String(item.time || "09:00");
-              itemTitle = t("plugins.config.dailyAt", { id: id || t("plugins.config.reminder"), time });
-            } else if (scheduleType === "interval") {
-              const mins = Number(item.intervalMinutes) || 60;
-              itemTitle = t("plugins.config.everyMin", { id: id || t("plugins.config.reminder"), mins });
-            } else if (id) {
-              itemTitle = id;
-            }
-          }
-
-          const schemaEntries = Object.entries(field.itemSchema ?? {});
-          const messageField = schemaEntries.find(([k]) => k === "message");
-          const scheduleFields = schemaEntries.filter(([k]) => ["scheduleType", "time", "days", "intervalMinutes"].includes(k));
-          const behaviorFields = schemaEntries.filter(([k]) => ["id", "enabled", "reaction"].includes(k));
-          const otherFields = schemaEntries.filter(([k]) => !["message", "scheduleType", "time", "days", "intervalMinutes", "id", "enabled", "reaction"].includes(k));
-
-          const renderField = ([childKey, childField]: [string, PluginConfigField]) => {
-            if (isReminders) {
-              const scheduleType = item.scheduleType;
-              if (scheduleType === "daily" && childKey === "intervalMinutes") return null;
-              if (scheduleType === "interval" && (childKey === "time" || childKey === "days")) return null;
-            }
-            return <ConfigFieldEditor key={childKey} pluginId={pluginId} fieldKey={childKey} field={childField} value={item[childKey] ?? initialConfigValue(childField)} onChange={(nextValue) => onChange(items.map((existing, itemIndex) => itemIndex === index ? { ...existing, [childKey]: nextValue } : existing))} spritePreviews={spritePreviews} />;
-          };
-
-          return (
-            <div className="plugin-list-item" key={index}>
-              <div className="plugin-list-item-header">
-                <span className="truncate mr-2">{itemTitle}</span>
-                <Button variant="danger" size="compact" onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))}>{removeLabel}</Button>
-              </div>
-              <div className="flex flex-col gap-3">
-                {isReminders ? (
-                  <>
-                    {behaviorFields.length > 0 && (
-                      <div className="plugin-config-group">
-                        <div className="plugin-config-group-title">{t("plugins.config.group.identity")}</div>
-                        {behaviorFields.map(renderField)}
-                      </div>
-                    )}
-                    {messageField && (
-                      <div className="plugin-config-group">
-                        <div className="plugin-config-group-title">{t("plugins.config.group.message")}</div>
-                        {renderField(messageField)}
-                      </div>
-                    )}
-                    {scheduleFields.length > 0 && (
-                      <div className="plugin-config-group">
-                        <div className="plugin-config-group-title">{t("plugins.config.group.schedule")}</div>
-                        {scheduleFields.map(renderField)}
-                      </div>
-                    )}
-                    {otherFields.map(renderField)}
-                  </>
-                ) : (
-                  schemaEntries.map(renderField)
-                )}
-              </div>
-            </div>
-          );
-        })}
-        <Button variant="secondary" size="compact" disabled={maxed} onClick={() => onChange([...items, materializeListItemDefaults(field.itemSchema ?? {})])}>{addLabel}</Button>
-      </div>
-    </div>;
-  }
-
-  if (field.type === "sound") {
-    const soundLabel = typeof value === "string" ? (value || t("plugins.config.defaultSound")) : value && typeof value === "object" && "name" in value && typeof value.name === "string" ? value.name : t("plugins.config.defaultSound");
-    return <label className="plugin-config-row">
-      <span><strong>{label}</strong>{description && <small>{description}</small>}</span>
-      <span className="flex items-center gap-2">
-        <span className="plugin-input flex-1 truncate" aria-live="polite">{soundLabel}</span>
-        <Button variant="secondary" size="compact" disabled={!pluginId || !onPickSound} onClick={() => { if (pluginId) void onPickSound?.(pluginId); }}>{t("plugins.config.browseSound")}</Button>
-        <Button variant="secondary" size="compact" onClick={() => onChange("alert")}>{t("plugins.config.useDefaultSound")}</Button>
-        <Button variant="secondary" size="compact" onClick={() => onChange("")}>{t("plugins.config.clearSound")}</Button>
-      </span>
-    </label>;
-  }
-
-  if (field.type === "select" && field.presentation === "sprite-grid") {
-    const options = field.options ?? [];
-    const [focusedValue, setFocusedValue] = React.useState<string>(textValue || (options[0]?.value ?? ""));
-    const cardRefs = React.useRef<Map<string, HTMLDivElement | null>>(new Map());
-
-    React.useEffect(() => {
-      if (textValue) setFocusedValue(textValue);
-    }, [textValue]);
-
-    return <div className="plugin-config-row">
-      <span><strong>{label}</strong>{description && <small>{description}</small>}</span>
-      <div className="courier-sprite-grid" role="radiogroup" aria-label={label}>
-        {options.map((option, index) => {
-          const isSelected = textValue === option.value;
-          const isFocused = focusedValue === option.value || (!focusedValue && index === 0);
-
-          const spriteInfo = spritePreviews?.[option.previewSprite || ""];
-          const spriteUrl = spriteInfo?.url || "";
-          const frames = spriteInfo?.frames ?? 1;
-          const duration = spriteInfo?.durationMs ?? 0;
-          const frameWidth = spriteInfo?.frameWidth || 256;
-          const frameHeight = spriteInfo?.frameHeight || 256;
-          const scaleVal = 80 / frameWidth;
-
-          const previewStyle: React.CSSProperties = {
-            backgroundImage: `url("${spriteUrl}")`,
-            width: `${frameWidth}px`,
-            height: `${frameHeight}px`,
-            backgroundSize: `${frameWidth * frames}px ${frameHeight}px`,
-            transform: `scale(${scaleVal})`,
-            transformOrigin: "top left",
-            position: "absolute",
-            top: 0,
-            left: 0,
-            backgroundRepeat: "repeat-x",
-            backgroundPosition: "0 0",
-            pointerEvents: "none",
-            animationDuration: `${duration}ms`,
-            animationTimingFunction: `steps(${frames})`,
-          };
-
-          const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-            const idx = options.findIndex((o) => o.value === option.value);
-            const { nextIndex } = computeNextRovingIndex(event.key, idx, options.length);
-
-            const isArrowKey = event.key === "ArrowRight" || event.key === "ArrowDown" || event.key === "ArrowLeft" || event.key === "ArrowUp";
-            const isHomeEnd = event.key === "Home" || event.key === "End";
-
-            if (isArrowKey || isHomeEnd) {
-              event.preventDefault();
-              const targetValue = options[nextIndex].value;
-              onChange(targetValue); // ARIA: arrow navigation both focus and select next option; Home/End also select
-              setFocusedValue(targetValue);
-              setTimeout(() => {
-                const targetEl = cardRefs.current.get(targetValue);
-                targetEl?.focus();
-              }, 0);
-            } else if (event.key === " " || event.key === "Enter") {
-              event.preventDefault();
-              onChange(option.value);
-            }
-          };
-
-          return (
-            <div
-              key={option.value}
-              ref={(el) => {
-                if (el) cardRefs.current.set(option.value, el);
-                else cardRefs.current.delete(option.value);
-              }}
-              role="radio"
-              aria-checked={isSelected}
-              tabIndex={isFocused ? 0 : -1}
-              data-courier-value={option.value}
-              onFocus={() => setFocusedValue(option.value)}
-              onKeyDown={handleKeyDown}
-              onClick={() => onChange(option.value)}
-              className={`courier-card ${isSelected ? "selected" : ""}`}
-              style={{
-                "--courier-total-width": `-${frameWidth * frames}px`
-              } as React.CSSProperties}
-            >
-              <div className="courier-sprite-frame">
-                {spriteUrl && (
-                  <div
-                    className="courier-sprite-preview"
-                    style={previewStyle}
-                  />
-                )}
-              </div>
-              <div className="courier-card-meta">
-                <span className="courier-card-title">{option.label || option.value}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>;
-  }
-
-  return <label className="plugin-config-row">
-    <span><strong>{label}</strong>{description && <small>{description}</small>}</span>
-    {field.type === "textarea" ? (
-      <textarea className="plugin-input plugin-textarea" value={textValue} maxLength={field.maxLength} onChange={(event) => onChange(event.target.value)} />
-    ) : field.type === "select" ? (
-      <select className="settings-select plugin-select" value={textValue} onChange={(event) => onChange(event.target.value)}>
-        {(field.options ?? []).map((option) => <option key={option.value} value={option.value}>{option.label || option.value}</option>)}
-      </select>
-    ) : field.type === "multiSelect" ? (
-      <span className="plugin-chip-list">
-        {(field.options ?? []).map((option) => {
-          const selected = Array.isArray(value) && value.includes(option.value);
-          return <button type="button" key={option.value} className={`plugin-chip ${selected ? "active" : ""}`} onClick={() => {
-            const current = Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-            onChange(selected ? current.filter((item) => item !== option.value) : [...current, option.value]);
-          }}>{option.label || option.value}</button>;
-        })}
-      </span>
-    ) : (
-      <input className="plugin-input" type={field.type === "number" ? "number" : field.type === "time" ? "time" : field.type === "date" ? "date" : field.type === "secret" ? "password" : "text"} autoComplete={field.type === "secret" ? "off" : undefined} value={field.type === "number" && typeof value === "number" ? String(value) : textValue} min={field.min} max={field.max} step={field.step} maxLength={field.maxLength} onChange={(event) => onChange(field.type === "number" ? Number(event.target.value) : event.target.value)} />
-    )}
-  </label>;
-}
-
-
-function PluginsView() {
-  const { t } = useI18n();
-  const [snapshot, setSnapshot] = useState<PluginServiceSnapshot | null>(null);
-  const [selectedId, setSelectedId] = useState("");
-  const [filter, setFilter] = useState<PluginFilter>("all");
-  const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [configDraft, setConfigDraft] = useState<PluginConfig>({});
-  const [commandDrafts, setCommandDrafts] = useState<Record<string, Record<string, unknown>>>({});
-  const [activeCommandId, setActiveCommandId] = useState("");
-  const [showDeveloperMode, setShowDeveloperMode] = useState(false);
-  const [pluginTab, setPluginTab] = useState<"installed" | "browse">("installed");
-  const initialTabChosen = useRef(false);
-
-  async function load(clearMessages = true) {
-    if (clearMessages) setError("");
-    const nextSnapshot = await api.getPluginsSnapshot();
-    setSnapshot(nextSnapshot);
-    if (!initialTabChosen.current) {
-      initialTabChosen.current = true;
-      setPluginTab(nextSnapshot.plugins.length ? "installed" : "browse");
-    }
-    setSelectedId((current) => nextSnapshot.plugins.some((plugin) => plugin.id === current) ? current : "");
-  }
-
-  useEffect(() => { void load().catch((err) => setError(String(err?.message ?? err))); }, []);
-  // Re-fetch translated records without changing the user's tab.
-  useEffect(() => api.onPluginsRefresh(() => { void load(false).catch((err) => setError(String(err?.message ?? err))); }), []);
-  useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => setMessage(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
-
-  const entries = useMemo(() => (snapshot?.plugins ?? []).map((installed) => ({ id: installed.id, installed })).sort((a, b) => pluginName(a).localeCompare(pluginName(b))), [snapshot]);
-  const selected = entries.find((entry) => entry.id === selectedId);
-  const installed = selected?.installed;
-  const hasConfigFields = Boolean(installed?.configSchema && Object.keys(installed.configSchema).length > 0);
-  const activeCommand = installed?.commands?.find((command) => command.id === activeCommandId);
-
-  useEffect(() => { setConfigDraft(materializeConfigDraft(installed?.configSchema, installed?.effectiveConfig)); }, [installed?.id, installed?.configSchema, installed?.effectiveConfig]);
-  useEffect(() => { setCommandDrafts({}); setActiveCommandId(""); }, [installed?.id]);
-
-  const filteredEntries = useMemo(() => {
-    return entries.filter((entry) => {
-      if (filter === "local" && entry.installed?.source !== "local") return false;
-      if (filter === "broken" && !entry.installed?.brokenReason) return false;
-      return true;
-    });
-  }, [entries, filter]);
-
-  async function run(label: string, fn: () => Promise<void>) {
-    try { setBusy(label); setError(""); setMessage(""); await fn(); }
-    catch (err) { setError(String((err as Error)?.message ?? err)); }
-    finally { setBusy(""); }
-  }
-
-  function applyResult(result: PluginServiceResult, success?: string) {
-    setSnapshot(result.snapshot);
-    if (!result.ok) { setError(result.error); return false; }
-    if (success) setMessage(success);
-    return true;
-  }
-
-  function updateDraft(key: string, value: unknown) {
-    setConfigDraft((current) => ({ ...current, [key]: value }));
-  }
-
-  function updateCommandDraft(commandId: string, key: string, value: unknown) {
-    setCommandDrafts((current) => ({ ...current, [commandId]: { ...(current[commandId] ?? {}), [key]: value } }));
-  }
-
-  async function pickConfigSound(pluginId: string, key: string) {
-    try {
-      setError("");
-      const result = await api.pickPluginConfigSound(pluginId);
-      if (!result.ok) { setSnapshot(result.snapshot); setError(result.error); return; }
-      if (!result.sound.id) { setSnapshot(result.snapshot); return; }
-      updateDraft(key, result.sound);
-      setMessage(t("plugins.toast.soundImported"));
-    } catch (err) { setError(String((err as Error)?.message ?? err)); }
-  }
-
-  async function installCatalogEntry(id: string) {
-    const result = await api.installCatalogPlugin(id);
-    if (!applyResult(result)) return;
-    const installedPlugin = result.snapshot.plugins.find((plugin) => plugin.id === id);
-    if (!installedPlugin) { setMessage(t("plugins.toast.noPluginInstalled")); return; }
-    await load(false);
-    setMessage(t("plugins.toast.pluginInstalled"));
-  }
-
-  async function updateCatalogEntry(plugin: SafePluginRecord) {
-    const previousVersion = plugin.version;
-    const result = await api.updateCatalogPlugin(plugin.id);
-    if (!applyResult(result)) return;
-    const updatedPlugin = result.snapshot.plugins.find((nextPlugin) => nextPlugin.id === plugin.id);
-    await load(false);
-    setMessage(updatedPlugin && updatedPlugin.version !== previousVersion ? t("plugins.toast.pluginUpdated") : t("plugins.toast.noPluginUpdate"));
-  }
-
-  return (
-    <div className="plugins-layout">
-      {error && <div className="error settings-message">{error}</div>}
-      {message && <div className="settings-success settings-message">{message}</div>}
-      <div className="filters">
-        <button className={`filter ${pluginTab === "browse" ? "active" : ""}`} onClick={() => { initialTabChosen.current = true; setPluginTab("browse"); }}>{t("plugins.tab.browse")}</button>
-        <button className={`filter ${pluginTab === "installed" ? "active" : ""}`} onClick={() => { initialTabChosen.current = true; setPluginTab("installed"); }}>{t("plugins.filter.installed")}</button>
-      </div>
-      {pluginTab === "browse" ? (
-        <MarketplaceBrowser
-          api={api}
-          installed={snapshot?.plugins ?? []}
-          onInstall={async (id) => {
-            await run(t("plugins.busy.installing"), () => installCatalogEntry(id));
-          }}
-          onUpdate={async (id) => {
-            const plugin = snapshot?.plugins.find((item) => item.id === id);
-            if (!plugin) throw new Error("Plugin is no longer installed.");
-            await run(t("plugins.busy.updating"), () => updateCatalogEntry(plugin));
-          }}
-          onOpenExternal={(value) => {
-            try {
-              const url = new URL(value);
-              const match = /^\/plugins\/([a-z0-9][a-z0-9._-]{1,62}[a-z0-9])$/.exec(url.pathname);
-              if (url.origin !== "https://openpets.dev" || url.username || url.password || url.search || url.hash || !match) {
-                throw new Error("Only OpenPets marketplace pages can be opened here.");
-              }
-              void api.openMarketplacePage(match[1] === "publish" ? undefined : match[1]).catch((err: unknown) => {
-                setError(err instanceof Error ? err.message : String(err));
-              });
-            } catch (err) {
-              setError(err instanceof Error ? err.message : String(err));
-            }
-          }}
-        />
-      ) : <>
-      <div className={`plugin-developer-panel ${showDeveloperMode ? "open" : ""}`}>
-        <button className="plugin-developer-toggle" type="button" onClick={() => setShowDeveloperMode((open) => !open)} aria-expanded={showDeveloperMode}>
-          <span>{t("plugins.developer.eyebrow")}</span>
-          <small>{showDeveloperMode ? t("plugins.developer.hide") : t("plugins.developer.show")}</small>
-        </button>
-        {showDeveloperMode && <div className="plugin-developer-body">
-          <p>{t("plugins.developer.description")}</p>
-          <Button variant="secondary" size="compact" icon={<FolderPlusIcon />} disabled={!!busy} onClick={() => void run(t("plugins.busy.loading"), async () => {
-            const beforeIds = new Set(snapshot?.plugins.map((plugin) => plugin.id) ?? []);
-            const result = await api.loadLocalPlugin();
-            if (!applyResult(result)) return;
-            const loadedPlugin = result.snapshot.plugins.find((plugin) => plugin.source === "local" && !beforeIds.has(plugin.id));
-            setMessage(loadedPlugin ? t("plugins.toast.localLoaded") : t("plugins.toast.noLocalLoaded"));
-          })}>{t("plugins.developer.loadUnpacked")}</Button>
-        </div>}
-      </div>
-      <GlassCard className="plugins-hub">
-        <div className="filters">
-          {(["all", "local", "broken"] as PluginFilter[]).map((nextFilter) => (
-            <button key={nextFilter} className={`filter ${filter === nextFilter ? "active" : ""}`} onClick={() => setFilter(nextFilter)}>{t(pluginFilterLabelKeys[nextFilter])}</button>
-          ))}
-        </div>
-        <div className="plugin-grid">
-          {filteredEntries.map((entry) => (
-            <article key={entry.id} className={`plugin-card ${entry.installed?.brokenReason ? "broken" : ""}`}>
-              <div className="plugin-card-body">
-                <span className="plugin-card-icon"><PluginIconImage entry={entry} /></span>
-                <div className="plugin-card-content">
-                  <strong>{pluginName(entry)}</strong>
-                  <small>{pluginDescription(entry, t)}</small>
-                  <div className="badges mt-1">
-                    <StatusPill tone={pluginPrimaryTone(entry)}>{pluginPrimaryLabel(entry, t)}</StatusPill>
-                    {entry.installed?.bundled && <StatusPill tone="blue">{t("plugins.badge.bundled")}</StatusPill>}
-                    {entry.installed?.source === "local" && <StatusPill tone="orange">{t("plugins.badge.local")}</StatusPill>}
-                    {entry.installed.runtime === "javascript" ? <StatusPill tone="purple">{t("plugins.badge.js")}</StatusPill> : <StatusPill tone="slate">{t("plugins.badge.declarative")}</StatusPill>}
-                  </div>
-                </div>
-              </div>
-
-              <div className="plugin-card-footer">
-                <div className="plugin-card-meta">
-                  <span className="text-[10px] font-bold text-slatecopy/50 uppercase tracking-tight">v{entry.installed.version}</span>
-                </div>
-
-                <div className="plugin-card-actions">
-                  {entry.installed && (
-                    <div className="plugin-card-toggle-zone">
-                      <span className="plugin-card-toggle-label">{entry.installed.enabled ? t("plugins.card.active") : t("plugins.card.off")}</span>
-                      <input
-                        className="settings-toggle plugin-card-toggle"
-                        type="checkbox"
-                        checked={entry.installed.enabled}
-                        disabled={!!busy || entry.installed.catalogDisabled || Boolean(entry.installed.brokenReason)}
-                        onChange={(event) => {
-                          const nextEnabled = event.target.checked;
-                          void run(t("plugins.busy.saving"), async () => {
-                            applyResult(await api.setPluginEnabled(entry.id, nextEnabled), nextEnabled ? t("plugins.toast.pluginEnabled") : t("plugins.toast.pluginDisabled"));
-                          });
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {entry.installed.source === "local" && entry.installed.sourcePath && <Button variant="secondary" size="compact" icon={<RefreshIcon />} disabled={!!busy} onClick={() => void run(t("plugins.busy.refreshingSource"), async () => { applyResult(await api.refreshLocalPlugin(entry.id), t("plugins.toast.localRefreshed")); })}>{t("plugins.card.refresh")}</Button>}
-                  <Button variant="secondary" size="compact" icon={<ConfigureIcon />} disabled={!!busy} onClick={() => setSelectedId(entry.id)}>{t("plugins.card.configure")}</Button>
-                </div>
-              </div>
-            </article>
-          ))}
-          {!filteredEntries.length && <div className="plugin-empty"><PluginGlyph /><strong>{t("plugins.empty.title")}</strong><small>{t("plugins.empty.description")}</small></div>}
-        </div>
-        <div className="plugin-hub-footer">
-          <span><strong>{snapshot?.plugins.length ?? 0}</strong> {t("plugins.footer.installed")}</span>
-          <span className="plugin-hub-actions">
-            <Button variant="secondary" size="compact" icon={<FolderPlusIcon />} disabled={!!busy} onClick={() => void run(t("plugins.busy.loading"), async () => {
-              const result = await api.loadLocalPlugin();
-              if (applyResult(result, t("plugins.toast.localLoaded"))) await load(false);
-            })}>{t("plugins.footer.loadLocal")}</Button>
-          </span>
-        </div>
-      </GlassCard>
-      {selected && <div className="plugin-config-overlay" role="dialog" aria-modal="true" aria-label={t("plugins.inspector.configAria", { name: pluginName(selected) })}>
-        <button className="plugin-config-backdrop" type="button" aria-label={t("plugins.inspector.closeAria")} onClick={() => setSelectedId("")} />
-        <GlassCard className="plugin-inspector">
-        {selected ? <>
-          <div className="plugin-inspector-head">
-            <span className="plugin-inspector-icon"><PluginIconImage entry={selected} /></span>
-            <div className="flex-1 min-w-0"><p className="eyebrow">{t("plugins.inspector.details")}</p><h2>{pluginName(selected)}</h2><p className="desc">{pluginDescription(selected, t)}</p></div>
-            <Button variant="secondary" size="compact" icon={<CloseIcon />} onClick={() => setSelectedId("")}>{t("plugins.inspector.close")}</Button>
-          </div>
-          <div className="meta">
-            <StatusPill tone={pluginPrimaryTone(selected)}>{pluginPrimaryLabel(selected, t)}</StatusPill>
-            <StatusPill tone="slate">v{installed?.version}</StatusPill>
-            {installed?.bundled && <StatusPill tone="blue">{t("plugins.badge.bundled")}</StatusPill>}
-            {installed?.source === "local" && <StatusPill tone="orange">{t("plugins.badge.local")}</StatusPill>}
-            {installed?.catalogDeprecated && <StatusPill tone="orange">{t("plugins.badge.deprecated")}</StatusPill>}
-          </div>
-          {(installed?.catalogStatusReason || installed?.status?.text) && <div className="plugin-status-strip">
-            {installed?.status?.text && <StatusPill tone={installed.status.tone ? pluginStatusTone[installed.status.tone] : "blue"}>{installed.status.text}</StatusPill>}
-            <span>{installed?.catalogStatusReason}</span>
-          </div>}
-          {installed ? <>
-            <section className="plugin-section">
-              <div className="plugin-section-title"><small>{t("plugins.inspector.runtime")}</small><strong>{t("plugins.inspector.statePermissions")}</strong></div>
-              <label className="settings-row plugin-toggle-row">
-                <div className="settings-row-info"><strong>{installed.enabled ? t("plugins.inspector.enabled") : t("plugins.inspector.disabled")}</strong><small>{installed.brokenReason || (installed.catalogDisabled ? t("plugins.inspector.catalogDisabledNote") : t("plugins.inspector.toggleNote"))}</small></div>
-                <input className="settings-toggle" type="checkbox" checked={installed.enabled} disabled={!!busy || installed.catalogDisabled || Boolean(installed.brokenReason)} onChange={(event) => { const nextEnabled = event.target.checked; void run(t("plugins.busy.saving"), async () => { applyResult(await api.setPluginEnabled(installed.id, nextEnabled), nextEnabled ? t("plugins.toast.pluginEnabled") : t("plugins.toast.pluginDisabled")); }); }} />
-              </label>
-              {installed.source === "local" && installed.sourcePath && <div className="plugin-source-path"><small>{t("plugins.inspector.sourceFolder")}</small><code>{installed.sourcePath}</code></div>}
-              <div className="badges plugin-permissions">{installed.approvedPermissions.length ? installed.approvedPermissions.map((permission) => <StatusPill key={permission} tone={sensitivePermissionSet.has(permission) ? "red" : permission === "network" || permission === "network:write" ? "orange" : "blue"}>{t(pluginPermissionLabelKeys[permission])}</StatusPill>) : <StatusPill tone="slate">{t("plugins.inspector.noPermissions")}</StatusPill>}</div>
-            </section>
-            {!!installed.configErrors?.length && <section className="plugin-section plugin-section-danger"><div className="plugin-section-title"><small>{t("plugins.inspector.configuration")}</small><strong>{t("plugins.inspector.needsAttention")}</strong></div><ul>{installed.configErrors.map((configError, index) => <li key={index}>{configError.message || String(configError)}</li>)}</ul></section>}
-            {hasConfigFields && <section className="plugin-section">
-              <div className="plugin-section-title"><small>{t("plugins.inspector.settings")}</small><strong>{t("plugins.inspector.configuration")}</strong></div>
-              <div className="plugin-config-form">{Object.entries(installed.configSchema ?? {}).map(([key, field]) => <ConfigFieldEditor key={key} pluginId={installed.id} fieldKey={key} field={field} value={configDraft[key] ?? initialConfigValue(field)} onChange={(value) => updateDraft(key, value)} onPickSound={(pluginId) => pickConfigSound(pluginId, key)} spritePreviews={installed.spritePreviews} />)}</div>
-              <Button variant="primary" fullWidth icon={<SaveIcon />} disabled={!!busy} onClick={() => void run(t("plugins.busy.saving"), async () => { applyResult(await api.savePluginConfig(installed.id, configDraft), t("plugins.toast.configSaved")); })}>{t("plugins.inspector.saveConfiguration")}</Button>
-            </section>}
-            {!!installed.commands?.length && <section className="plugin-section">
-              <div className="plugin-section-title"><small>{t("plugins.inspector.commands")}</small><strong>{t("plugins.inspector.quickActions")}</strong></div>
-              <div className="plugin-command-list">
-                {installed.commands.map((command) => (
-                  <div key={command.id} className="flex flex-col gap-2">
-                    <Button variant="secondary" size="compact" disabled={!!busy} onClick={() => {
-                      if (command.form) { setActiveCommandId((current) => current === command.id ? "" : command.id); return; }
-                      void run(t("plugins.busy.running"), async () => { applyResult(await api.executePluginCommand(installed.id, command.id), t("plugins.toast.commandRan")); });
-                    }}>
-                      {command.title}
-                    </Button>
-                    {command.description && <small className="text-[10px] text-slatecopy px-1 leading-tight">{command.description}</small>}
-                  </div>
-                ))}
-              </div>
-              {activeCommand?.form && (() => {
-                const formDraft = materializeCommandDraft(activeCommand.form, commandDrafts[activeCommand.id]);
-                return <div className="plugin-command-form-panel">
-                  <div className="plugin-section-title"><small>{activeCommand.title}</small><strong>{activeCommand.form.submitLabel || activeCommand.title}</strong></div>
-                  <div className="plugin-command-form">
-                    {activeCommand.form.fields.map((field) => <ConfigFieldEditor key={field.id} pluginId={installed.id} fieldKey={field.id} field={commandFieldToConfigField(field)} value={formDraft[field.id]} onChange={(value) => updateCommandDraft(activeCommand.id, field.id, value)} />)}
-                  </div>
-                  <div className="flex gap-2">
-                    <Button variant="primary" size="compact" disabled={!!busy} onClick={() => void run(t("plugins.busy.running"), async () => { if (applyResult(await api.executePluginCommand(installed.id, activeCommand.id, formDraft), t("plugins.toast.commandRan"))) setActiveCommandId(""); })}>{activeCommand.form.submitLabel || activeCommand.title}</Button>
-                    <Button variant="secondary" size="compact" disabled={!!busy} onClick={() => setActiveCommandId("")}>{t("plugins.inspector.close")}</Button>
-                  </div>
-                </div>;
-              })()}
-            </section>}
-            <section className="plugin-section plugin-actions-section">
-              {installed.source === "local" && installed.sourcePath && <Button variant="secondary" disabled={!!busy} icon={<FolderPlusIcon />} onClick={() => void run(t("plugins.busy.refreshingSource"), async () => { applyResult(await api.refreshLocalPlugin(installed.id), t("plugins.toast.localRefreshed")); })}>{t("plugins.inspector.refreshFromFolder")}</Button>}
-              <Button variant="secondary" disabled={!!busy} icon={<RefreshIcon />} onClick={() => void run(t("plugins.busy.reloading"), async () => { applyResult(await api.reloadPlugin(installed.id), t("plugins.toast.pluginReloaded")); })}>{t("plugins.inspector.reload")}</Button>
-              {installed.source === "catalog" && !installed.bundled && <Button variant="primary" icon={<InstallIcon />} disabled={!!busy} onClick={() => void run(t("plugins.busy.updating"), async () => { await updateCatalogEntry(installed); })}>{t("settings.general.checkForUpdates")}</Button>}
-              {!installed.bundled && <Button variant="danger" icon={<RemoveIcon />} disabled={!!busy} onClick={() => { if (window.confirm(t("plugins.inspector.uninstallConfirm", { name: pluginName(selected) }))) void run(t("plugins.busy.uninstalling"), async () => { if (applyResult(await api.uninstallPlugin(installed.id), t("plugins.toast.pluginUninstalled"))) setSelectedId(""); }); }}>{t("plugins.inspector.uninstall")}</Button>}
-            </section>
-          </> : null}
-        </> : <div className="plugin-empty plugin-empty-detail"><PluginGlyph /><strong>{t("plugins.emptyDetail.title")}</strong><small>{t("plugins.emptyDetail.description")}</small></div>}
-        </GlassCard>
-      </div>}
-      </>}
-    </div>
-  );
-}
-
 function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (theme: AppearanceTheme) => void }) {
   const { t } = useI18n();
   const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
-  const [currentRoute, setCurrentRoute] = useState<Route>(initialTarget.route);
+  const [currentRoute, setCurrentRoute] = useState<ShellRoute>(initialTarget.route);
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
   const [state, setState] = useState<StateSnapshot | null>(null);
-  const [petSettings, setPetSettings] = useState<SettingsState | null>(null);
+  const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [catalogPages, setCatalogPages] = useState<Record<number, PetEntry[]>>({});
   const [catalogSearchState, setCatalogSearchState] = useState<CatalogSearchState>(initialCatalogSearchState);
@@ -3860,14 +544,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const handleWhatsNewSettled = useCallback(() => setWhatsNewSettled(true), []);
   const catalogSearch = catalogSearchState.pets;
   const [catalogPage, setCatalogPage] = useState(0);
-  const [codex, setCodex] = useState<CodexState>({ pets: [] });
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const petDetailDialogRef = useRef<HTMLDivElement | null>(null);
-  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
   const petsRequestOwnerRef = useRef({ mounted: false, generation: 0 });
   const petOperationPendingRef = useRef(false);
 
@@ -3880,9 +561,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     };
   }, []);
 
-  function navigateToRoute(route: Route): void {
+  function navigateToRoute(route: ShellRoute): void {
     setCurrentRoute(route);
     setAssistantTab(undefined);
+    setSelectedId("");
   }
 
   useEffect(() => api.onRouteChange((target) => {
@@ -3902,23 +584,24 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const owner = petsRequestOwnerRef.current;
     const generation = ++owner.generation;
     setError("");
-    const [nextState, nextCatalog, nextCodex, nextSettings] = await Promise.all([
+    const [nextState, nextCatalog, nextCompanions] = await Promise.all([
       api.getPetsState(),
       api.getCatalog(),
-      api.getCodexPets(),
-      api.getSettingsState(),
+      api.getCompanions(),
     ]);
     if (!owner.mounted || owner.generation !== generation) return;
-    logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, codexPets: nextCodex.pets.length, catalogError: nextCatalog.error, codexError: nextCodex.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
-    setState(nextState); setCatalog(nextCatalog); setCodex(nextCodex);
-    setPetSettings(nextSettings);
+    logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, companions: nextCompanions.companions.length, catalogError: nextCatalog.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
+    setState(nextState); setCatalog(nextCatalog);
+    setCompanions(nextCompanions);
     setCatalogPage(nextCatalog.page ?? 0);
     setCatalogPages({ [nextCatalog.page ?? 0]: nextCatalog.pets });
-    const visiblePetIds = new Set<string>([...nextState.pets.installed.map((pet) => pet.id), ...nextCatalog.pets.map((pet) => pet.id), ...nextCodex.pets.map((pet) => pet.id)]);
+    const visiblePetIds = new Set<string>([...nextState.pets.installed.map((pet) => pet.id), ...nextCatalog.pets.map((pet) => pet.id)]);
     setSelectedId((current) => current && visiblePetIds.has(current) ? current : "");
   }
+  const petsRouteActive = isPetsRoute(currentRoute);
+
   useEffect(() => {
-    if (currentRoute !== "pets") return;
+    if (!petsRouteActive) return;
     const owner = petsRequestOwnerRef.current;
     const request = loadPetsData();
     const generation = owner.generation;
@@ -3927,7 +610,21 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         setError(String(err?.message ?? err));
       }
     });
-  }, [currentRoute]);
+  }, [petsRouteActive]);
+
+  // Companion changes made elsewhere (the Companions panel, a pet's menu) keep
+  // the gallery's Primary badge and detail actions current.
+  useEffect(() => {
+    if (!petsRouteActive) return;
+    const owner = petsRequestOwnerRef.current;
+    return api.onDashboardRefresh?.(() => {
+      void api.getCompanions().then((next) => {
+        if (owner.mounted) setCompanions(next);
+      }).catch((err: unknown) => {
+        logPetsEvent("companions-refresh-failed", { error: String((err as Error)?.message ?? err) });
+      });
+    });
+  }, [petsRouteActive]);
 
   const pets = useMemo(() => {
     const installed = new Map((state?.pets.installed ?? []).map((p) => [p.id, p]));
@@ -3937,25 +634,22 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         catalogMap.set(p.id, p);
       }
     }
-    const codexMap = new Map<string, PetEntry>((codex.pets ?? []).map((p) => [p.id, p]));
 
     const rows: PetEntry[] = (state?.pets.installed ?? []).map((p) => {
       const catalogPet = catalogMap.get(p.id);
-      const codexPet = codexMap.get(p.id);
-      const localSpritesheet = p.id && !catalogPet && !codexPet && !p.builtIn ? installedPetSpritesheetUrl(p.id) : undefined;
-      const spritesheet = safePetImage(codexPet?.spritesheet) || safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
-      const preview = safePetImage(codexPet?.preview) || safePetImage(catalogPet?.preview) || safePetImage(catalogPet?.thumbnail) || safePetImage(p.source && "preview" in p.source ? (p.source as { preview?: string }).preview : undefined) || safePetImage(localSpritesheet) || defaultThumbUrl;
-      const spriteLayout = codexPet?.spriteLayout ?? catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout;
+      const localSpritesheet = p.id && !catalogPet ? installedPetSpritesheetUrl(p.id) : undefined;
+      const spritesheet = safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
+      const preview = safePetImage(catalogPet?.preview) || safePetImage(catalogPet?.thumbnail) || safePetImage(p.source && "preview" in p.source ? (p.source as { preview?: string }).preview : undefined) || safePetImage(localSpritesheet) || defaultThumbUrl;
+      const spriteLayout = catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout;
       const category = catalogPet?.category;
       const original = catalogPet?.original;
       const featured = catalogPet?.featured;
-      const format = p.format ?? catalogPet?.format ?? codexPet?.format;
-      const previewFormat = p.previewFormat ?? catalogPet?.previewFormat ?? codexPet?.previewFormat;
-      const previewWidth = p.previewWidth ?? catalogPet?.previewWidth ?? codexPet?.previewWidth;
-      const previewHeight = p.previewHeight ?? catalogPet?.previewHeight ?? codexPet?.previewHeight;
-      const capabilities = p.capabilities ?? catalogPet?.capabilities ?? codexPet?.capabilities;
+      const format = p.format ?? catalogPet?.format;
+      const previewFormat = p.previewFormat ?? catalogPet?.previewFormat;
+      const previewWidth = p.previewWidth ?? catalogPet?.previewWidth;
+      const previewHeight = p.previewHeight ?? catalogPet?.previewHeight;
+      const capabilities = p.capabilities ?? catalogPet?.capabilities;
       const spriteVersionNumber = catalogPet?.spriteVersionNumber
-        ?? codexPet?.spriteVersionNumber
         ?? (p.spriteLayout?.version === 2 ? 2 : undefined);
       return {
         ...p,
@@ -3996,109 +690,29 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       }
     }
 
-    for (const p of codexMap.values()) {
-      if (!installed.has(p.id) && !catalogMap.has(p.id)) {
-        rows.push({
-          ...p,
-          preview: safePetImage(p.preview),
-          spritesheet: safePetImage(p.spritesheet),
-          format: p.format,
-          previewFormat: p.previewFormat,
-          previewWidth: p.previewWidth,
-          previewHeight: p.previewHeight,
-          capabilities: p.capabilities,
-          sourceKind: "codex",
-          installed: false,
-        });
-      }
-    }
-
     return rows.filter((p) => {
-      if (filter === "installed" && !p.installed) return false;
-      if (filter === "codex" && p.sourceKind !== "codex" && !(installed.get(p.id)?.source?.kind === "codex")) return false;
       if (filter === "originals" && !p.original && !p.builtIn) return false;
       if (filter === "featured" && (!p.featured || p.original)) return false;
       const q = query.trim().toLowerCase();
       return !q || `${p.displayName} ${p.description ?? ""} ${p.searchText ?? ""} ${p.id}`.toLowerCase().includes(q);
     });
-  }, [state, catalogPages, catalogSearch, codex, filter, query]);
+  }, [state, catalogPages, catalogSearch, filter, query]);
 
   const selected = selectedId ? pets.find((p) => p.id === selectedId) ?? null : null;
-  const defaultId = state?.preferences.defaultPetId;
-  const pinnedPetIds = petSettings?.preferences.pinnedPets ?? [];
-  const pinLimitReached = petSettings !== null && pinnedPetIds.length >= petSettings.pinnedPetsLimit;
+  const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
+  const defaultId = primaryCompanion?.petId ?? state?.preferences.defaultPetId;
 
-  function canManageDesktopPet(pet: PetEntry): boolean {
-    return Boolean(
-      pet.installed
-      && !pet.builtIn
-      && !pet.broken
-      && pet.id !== defaultId
-      && petSettings?.petPoolCandidates.some((candidate) => candidate.id === pet.id),
-    );
+  function companionForPet(petId: string) {
+    return companions?.companions.find((companion) => companion.petId === petId) ?? null;
   }
+  const selectedCompanion = selected?.installed ? companionForPet(selected.id) : null;
 
-  useEffect(() => {
-    if (!selected) return;
-
-    const dialog = petDetailDialogRef.current;
-    if (!dialog) return;
-
-    previouslyFocusedElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusableSelector = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
-    requestAnimationFrame(() => {
-      dialog.querySelector<HTMLElement>(focusableSelector)?.focus();
-    });
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setSelectedId("");
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) => element.offsetParent !== null);
-      if (!focusable.length) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      }
-      if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      previouslyFocusedElementRef.current?.focus();
-    };
-  }, [selected]);
+  const closePetDetail = useCallback(() => setSelectedId(""), []);
 
   useEffect(() => {
     if (!selected) return;
     logPetsEvent("selected-pet", { id: selected.id, sourceKind: selected.sourceKind, installed: selected.installed, builtIn: selected.builtIn, spriteVersion: selected.spriteLayout?.version, spriteRows: selected.spriteLayout?.rows, preview: imageDebug(selected.preview), spritesheet: imageDebug(selected.spritesheet), hasSafePreview: Boolean(safePetImage(selected.preview)), hasSafeSpritesheet: Boolean(safePetImage(selected.spritesheet)), catalogPages: Object.keys(catalogPages).join(",") });
   }, [selected]);
-
-  const statusText = useMemo(() => {
-    if (!selected) return "";
-    const isDefault = selected.id === defaultId;
-    const isCodex = selected.sourceKind === "codex" || (state?.pets.installed.find(p => p.id === selected.id)?.source?.kind === "codex");
-    if (selected.broken) return selected.brokenReason || t("pets.status.broken");
-    if (isDefault) return selected.protected ? t("pets.status.defaultProtected") : t("pets.status.default");
-    if (selected.installed) {
-      if (isCodex) return t("pets.status.installedCodex");
-      return t("pets.status.installed");
-    }
-    if (selected.sourceKind === "codex") return t("pets.status.availableCodex");
-    return t("pets.status.availableCatalog");
-  }, [selected, defaultId, state, t]);
 
   async function act(label: string, fn: () => Promise<unknown>) {
     const owner = petsRequestOwnerRef.current;
@@ -4118,20 +732,40 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
   }
 
-  async function handleDesktopPin(pet: PetEntry): Promise<void> {
-    if (!canManageDesktopPet(pet)) return;
-    const pinned = pinnedPetIds.includes(pet.id);
-    if (!pinned && pinLimitReached) return;
-    const owner = petsRequestOwnerRef.current;
-    await act(t("pets.busy.pinning"), async () => {
-      const nextSettings = await api.setPetPinned(pet.id, !pinned);
-      if (!owner.mounted) return;
-      setPetSettings(nextSettings);
-      logPetsEvent("desktop-pin-updated", {
-        petId: pet.id,
-        pinned: (nextSettings.preferences.pinnedPets ?? []).includes(pet.id),
-        pinnedCount: nextSettings.preferences.pinnedPets?.length ?? 0,
-      });
+  async function handleMakePrimary(pet: PetEntry): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || pet.broken) return;
+    await act(t("pets.busy.settingPrimary"), async () => {
+      await api.setPrimaryCompanion(companion.id);
+      logPetsEvent("primary-updated", { petId: pet.id, companionId: companion.id });
+    });
+  }
+
+  async function handleRename(pet: PetEntry, displayName: string): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || !displayName || displayName === companion.displayName) return;
+    await act(t("pets.busy.renaming"), async () => {
+      await api.updateCompanion(companion.id, { displayName });
+      logPetsEvent("companion-renamed", { petId: pet.id, companionId: companion.id });
+    });
+  }
+
+  async function handleRoaming(pet: PetEntry, roamingEnabled: boolean): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion) return;
+    await act(t("pets.busy.saving"), async () => {
+      await api.updateCompanion(companion.id, { roamingEnabled });
+      logPetsEvent("companion-roaming-updated", { petId: pet.id, companionId: companion.id, roamingEnabled });
+    });
+  }
+
+  async function handleDesktopVisibility(pet: PetEntry): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || pet.broken) return;
+    const visible = !companion.visible;
+    await act(visible ? t("pets.busy.showing") : t("pets.busy.hiding"), async () => {
+      await api.updateCompanion(companion.id, { visible });
+      logPetsEvent("visibility-updated", { petId: pet.id, companionId: companion.id, visible });
     });
   }
 
@@ -4139,7 +773,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const controller = catalogSearchControllerRef.current;
     if (!controller) return;
     controller.retry();
-    if (currentRoute === "pets") {
+    if (petsRouteActive) {
       void controller.startFetch("pets", () => api.getCatalogSearch());
     }
   }
@@ -4147,15 +781,16 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   useEffect(() => {
     const controller = catalogSearchControllerRef.current;
     if (!controller) return;
-    controller.onRouteTransition(currentRoute);
-    if (currentRoute === "pets") {
+    // The search controller knows one pets route; both pet pages share it.
+    controller.onRouteTransition(petsRouteActive ? "pets" : currentRoute);
+    if (petsRouteActive) {
       void controller.startFetch("pets", () => api.getCatalogSearch());
     }
     return () => controller.cancelPending();
-  }, [currentRoute]);
+  }, [petsRouteActive, currentRoute]);
 
   useEffect(() => {
-    if (currentRoute !== "pets") return;
+    if (!petsRouteActive) return;
     if (!catalogSearch) return;
     const q = query.trim().toLowerCase();
     const needsRemotePages = !!q || filter === "featured" || filter === "originals";
@@ -4194,7 +829,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       if (firstError) setError(firstError);
     });
     return () => { cancelled = true; };
-  }, [catalogPages, catalogSearch, filter, query, state, currentRoute]);
+  }, [catalogPages, catalogSearch, filter, query, state, petsRouteActive]);
 
   async function loadCatalogPage(page: number) {
     if (catalogPages[page]) { setCatalogPage(page); return; }
@@ -4206,52 +841,162 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     finally { setBusy(""); }
   }
 
-  const currentMeta = routeMetadata[currentRoute];
-
   // Pet Studio is how people get a pet that is not in the catalog: offer it on
   // the browsing views, and in place of an empty search result.
-  const hasSearchQuery = query.trim().length > 0;
-  const showStudioCta = hasSearchQuery
-    ? pets.length === 0
-    : filter === "all" || filter === "installed";
+  const myPets: CompanionCardPet[] = (state?.pets.installed ?? []).map((installed) => {
+    const entry = pets.find((pet) => pet.id === installed.id && pet.installed);
+    return {
+      id: installed.id,
+      artworkName: installed.displayName,
+      preview: entry?.preview,
+      spritesheet: entry?.spritesheet,
+      spriteLayout: entry?.spriteLayout,
+      format: entry?.format ?? installed.format,
+      previewFormat: entry?.previewFormat,
+      previewWidth: entry?.previewWidth,
+      previewHeight: entry?.previewHeight,
+      broken: installed.broken,
+      companion: companionForPet(installed.id),
+    };
+  });
 
   function openStudio() {
     void api.openStudio().catch((err) => setError(String(err?.message ?? err)));
   }
 
+  const petDetailApi = {
+    ...api,
+    updatePersonality: async (companionId: string, personality: Omit<CompanionRecord["personality"], "petName">) => {
+      const next = await api.updateCompanion(companionId, { personality });
+      setCompanions(next);
+      return next;
+    },
+  };
+
+  function wardrobeApiFor(pet: PetEntry): PetWardrobeApi {
+    const canGetCatalogOutfits = hasCatalogPetExtrasUpdate(pet.installedZip, pet.wardrobeZip);
+    return {
+      load: api.getPetWardrobe,
+      update: api.updatePetWardrobe,
+      retryOutfit: api.retryPetOutfit!,
+      onWardrobeChanged: api.onPetWardrobeChanged!,
+      installCatalogOutfits: canGetCatalogOutfits
+        ? async () => {
+          await api.installPetWardrobe(pet.id);
+          await loadPetsData();
+        }
+        : undefined,
+    };
+  }
+
+  function renderPetsPage(): React.ReactNode {
+    if (selected) {
+      return (
+        <PetDetailPage
+          key={selected.id}
+          pet={selected}
+          companion={selectedCompanion}
+          isPrimary={selected.id === defaultId}
+          busy={!!busy}
+          api={petDetailApi}
+          wardrobeApi={wardrobeApiFor(selected)}
+          backLabel={currentRoute === "get-pets" ? "Get pets" : "Companions"}
+          onBack={closePetDetail}
+          onInstall={() => void act(t("pets.busy.installing"), () => api.installPet(selected.id))}
+          onRemove={() => void act(t("pets.busy.removing"), async () => {
+            await api.removePet(selected.id);
+            closePetDetail();
+          })}
+          onMakePrimary={() => void handleMakePrimary(selected)}
+          onToggleVisible={() => void handleDesktopVisibility(selected)}
+          onRename={(displayName) => void handleRename(selected, displayName)}
+          onRoaming={(enabled) => void handleRoaming(selected, enabled)}
+        />
+      );
+    }
+
+    if (currentRoute === "pets") {
+      return (
+        <CompanionsPage
+          pets={myPets}
+          primaryCompanionId={companions?.primaryCompanionId ?? null}
+          busy={!!busy}
+          onOpen={(petId) => setSelectedId(petId)}
+          onToggleVisible={(petId) => {
+            const entry = pets.find((pet) => pet.id === petId);
+            if (entry) void handleDesktopVisibility(entry);
+          }}
+          onGetPets={() => navigateToRoute("get-pets")}
+          onOpenStudio={openStudio}
+          onImportFile={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}
+        />
+      );
+    }
+
+    return (
+      <GetPetsPage
+        pets={pets}
+        loading={!state || !catalog}
+        counts={{
+          total: catalog?.total ?? null,
+          featured: catalog?.featuredCount ?? null,
+          originals: catalog?.originalsCount ?? null,
+        }}
+        filter={filter}
+        query={query}
+        page={catalogPage}
+        pageCount={catalog?.pageCount ?? 0}
+        busy={!!busy}
+        onFilterChange={setFilter}
+        onQueryChange={setQuery}
+        onPageChange={(page) => void loadCatalogPage(page)}
+        onOpen={(petId) => setSelectedId(petId)}
+        onInstall={(petId) => void act(t("pets.busy.installing"), () => api.installPet(petId))}
+        onOpenStudio={openStudio}
+        onImportFile={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}
+        onOpenWebsiteGallery={() => void api.openGallery().catch((err) => setError(String(err?.message ?? err)))}
+      />
+    );
+  }
+
+  function renderPage(): React.ReactNode {
+    if (petsRouteActive) {
+      return renderPetsPage();
+    }
+    if (currentRoute === "assistant") {
+      return <AssistantPage api={api} initialTab={assistantTab ?? "chat"} />;
+    }
+    if (currentRoute === "settings") {
+      return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} />;
+    }
+    if (currentRoute === "plugins") {
+      return <PluginsPage api={api} />;
+    }
+    if (currentRoute === "integrations") {
+      return <AgentsPage api={api} onTokenHandoff={(result, endpoint) => setRemoteTokenHandoff({ result, endpoint })} />;
+    }
+    return (
+      <TeamsView
+        api={{
+          ...api,
+          onRouteChange: (callback: (route: string) => void) => api.onRouteChange((target) => callback(target.route)),
+        }}
+        onNavigate={navigateToRoute}
+      />
+    );
+  }
+
   return (
-    <main className="app-shell">
-      <header className="hero">
-        <img src={openPetsLogoUrl} className="hero-brand-logo" alt={t("app.logo.alt")} />
-        <div className="hero-content">
-          <p className="eyebrow">{t("app.controlCenter")}</p>
-          <h1>{t(currentMeta.titleKey)}</h1>
-        </div>
-        <p className="hero-desc">{t(currentMeta.descKey)}</p>
-      </header>
+    <AppShell
+      route={currentRoute}
+      logoUrl={openPetsLogoUrl}
+      companionCount={state ? myPets.length : null}
+      onNavigate={navigateToRoute}
+    >
+      {error && <div className="error cc-banner">{error}</div>}
 
-      <nav className="nav-bar">
-        {navTabs.map((tab) => {
-          const translated = t(tab.labelKey);
-          // "nav.teams" may be missing from some locales; fall back to English.
-          const label = tab.labelKey === "nav.teams" && translated === tab.labelKey ? "Teams" : translated;
-          return (
-            <button
-              key={tab.id}
-              className={`nav-tab ${currentRoute === tab.id ? "active" : ""}`}
-              onClick={() => navigateToRoute(tab.id)}
-            >
-              {tab.icon}
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {error && <div className="error">{error}</div>}
-
-      {currentRoute === "pets" && catalogSearchState.status === "error" && catalogSearchState.error && (
-        <div className="error flex items-center justify-between gap-3">
+      {petsRouteActive && catalogSearchState.status === "error" && catalogSearchState.error && (
+        <div className="error cc-banner flex items-center justify-between gap-3">
           <span>{catalogSearchState.error}</span>
           <Button
             variant="secondary"
@@ -4265,399 +1010,15 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         </div>
       )}
 
-      {currentRoute === "dashboard" ? (
-        <DashboardView onNavigate={navigateToRoute} />
-      ) : currentRoute === "assistant" ? (
-        <AssistantView initialTab={assistantTab ?? "chat"} />
-      ) : currentRoute === "settings" ? (
-        <SettingsView onAppearanceThemeChange={onAppearanceThemeChange} onTokenHandoff={(result, endpoint) => setRemoteTokenHandoff({ result, endpoint })} />
-      ) : currentRoute === "plugins" ? (
-        <PluginsView />
-      ) : currentRoute === "integrations" ? (
-        <IntegrationsView api={api} />
-      ) : currentRoute === "teams" ? (
-        <TeamsView
-          api={{
-            ...api,
-            onRouteChange: (callback: (route: string) => void) => api.onRouteChange((target) => callback(target.route)),
-          }}
-          onNavigate={navigateToRoute}
-        />
-      ) : (
-        <div className="layout">
-          <GlassCard className="gallery">
-            <div className="toolbar"><SearchInput value={query} onChange={(e) => setQuery(e.target.value)} /></div>
-            <div className="filter-row">
-              <div className="filters">
-                {(["all", "installed", "featured", "originals", "codex"] as Filter[]).map((f) => (
-                  <button
-                    key={f}
-                    className={`filter ${filter === f ? "active" : ""} ${f === "originals" ? "original" : ""} ${f === "featured" ? "featured" : ""}`}
-                    onClick={() => setFilter(f)}
-                    aria-current={filter === f ? "page" : undefined}
-                  >
-                    <span className="filter-icon-wrapper">{filterIcons[f]}</span>
-                    <span className="filter-text">{t(filterLabelKeys[f])}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="filter-actions">
-                <Button variant="secondary" size="compact" icon={<FolderPlusIcon />} disabled={!!busy} onClick={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}>{t("pets.import")}</Button>
-                <Button
-                  variant="accent"
-                  size="compact"
-                  icon={<HeartIcon />}
-                  onClick={() => void api.openGallery().catch((err) => setError(String(err?.message ?? err)))}
-                >
-                  {t("pets.gallery")}
-                </Button>
-              </div>
-            </div>
-            <div className="pets-grid">
-              {showStudioCta && (
-                <section className="studio-cta" aria-labelledby="studio-cta-title">
-                  <div className="studio-cta-copy">
-                    <span className="studio-cta-eyebrow">
-                      <SparklesIcon className="w-3.5 h-3.5" />
-                      {t("pets.studio.eyebrow")}
-                    </span>
-                    <h2 id="studio-cta-title" className="studio-cta-title">
-                      {hasSearchQuery ? t("pets.studio.titleNoResults") : t("pets.studio.title")}
-                    </h2>
-                    <p className="studio-cta-body">{t("pets.studio.body")}</p>
-                    <div>
-                      <Button variant="accent" icon={<SparklesIcon />} onClick={openStudio}>
-                        {t("pets.studio.action")}
-                      </Button>
-                    </div>
-                  </div>
-                  <img
-                    className="studio-cta-art"
-                    src="studio/studio-hero.webp"
-                    alt={t("pets.studio.artAlt")}
-                    draggable={false}
-                  />
-                </section>
-              )}
-              {pets.map((pet) => {
-              const isBuiltIn = pet.builtIn;
-              const hasDistinctPreview = pet.preview && pet.preview !== pet.spritesheet;
-              const useSpritesheetFrame = !isBuiltIn && !hasDistinctPreview && !!pet.spritesheet;
-              const isDefault = pet.id === defaultId;
-              const canInstall = !pet.installed && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
-              const canImport = !pet.installed && pet.sourceKind === "codex";
-              const canSetDefault = pet.installed && !isDefault && !pet.broken;
-              const canRemove = pet.installed && !pet.builtIn && !pet.protected;
-              const isPinned = pinnedPetIds.includes(pet.id);
+      {renderPage()}
 
-              return (
-                <div
-                  key={`${pet.sourceKind}-${pet.id}`}
-                  className={`pet-card group ${selected?.id === pet.id ? "selected" : ""}`}
-                >
-                  <span className="thumb">
-                    <PetPreviewCard
-                      src={pet.spritesheet || pet.preview}
-                      label={t("pets.spriteLabel.thumbnail", { name: pet.displayName })}
-                      spriteLayout={pet.spriteLayout}
-                      previewFormat={pet.previewFormat}
-                      previewWidth={pet.previewWidth}
-                      previewHeight={pet.previewHeight}
-                      size="thumb"
-                    />
-                  </span>
-                  <div className="card-content">
-                    <span className="card-title-row">
-                      <b className="card-title">{pet.displayName}</b>
-                    </span>
-                    <p className="card-desc">{pet.description || pet.id}</p>
-                    <div className="badges">{isDefault && <StatusPill tone="green">{t("pets.badge.default")}</StatusPill>}{pet.original || pet.builtIn ? <StatusPill tone="yellow">{t("pets.badge.original")}</StatusPill> : pet.featured ? <StatusPill tone="purple">{t("pets.badge.featured")}</StatusPill> : null}{pet.spriteVersionNumber === 2 && <StatusPill tone="blue">V2</StatusPill>}{pet.installed && <StatusPill>{t("pets.badge.installed")}</StatusPill>}{pet.sourceKind === "codex" && <StatusPill tone="orange">{t("pets.badge.codex")}</StatusPill>}{!pet.installed && pet.requiresOpenPetsVersion && <StatusPill tone="slate">{t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}</StatusPill>}</div>
-
-                    <div className="pet-card-actions" onClick={(event) => event.stopPropagation()}>
-                      <Button
-                        variant="secondary"
-                        size="compact"
-                        icon={<EyeIcon />}
-                        ariaLabel={t("pets.aria.view", { name: pet.displayName })}
-                        onClick={() => setSelectedId(pet.id)}
-                      >
-                        {t("pets.action.viewPet")}
-                      </Button>
-                      {canInstall && (
-                        <Button
-                          variant="primary"
-                          size="compact"
-                          icon={<InstallIcon />}
-                          disabled={!!busy}
-                          ariaLabel={t("pets.aria.install", { name: pet.displayName })}
-                          onClick={() => { void act(t("pets.busy.installing"), () => api.installPet(pet.id)); }}
-                        >
-                          {t("pets.action.install")}
-                        </Button>
-                      )}
-                      {canImport && (
-                        <Button
-                          variant="warning"
-                          size="compact"
-                          icon={<ImportIcon />}
-                          disabled={!!busy}
-                          ariaLabel={t("pets.aria.import", { name: pet.displayName })}
-                          onClick={() => { void act(t("pets.busy.importing"), () => api.importCodexPet(pet.id)); }}
-                        >
-                          {t("pets.action.import")}
-                        </Button>
-                      )}
-                      {canSetDefault && (
-                        <Button
-                          variant="primary"
-                          size="compact"
-                          icon={<SetDefaultIcon />}
-                          disabled={!!busy}
-                          ariaLabel={t("pets.aria.setDefault", { name: pet.displayName })}
-                          onClick={() => { void act(t("pets.busy.settingDefault"), () => api.setDefaultPet(pet.id)); }}
-                        >
-                          {t("pets.action.default")}
-                        </Button>
-                      )}
-                      {canManageDesktopPet(pet) && (
-                        <Button
-                          variant="secondary"
-                          size="compact"
-                          disabled={!!busy || (!isPinned && pinLimitReached)}
-                          ariaLabel={t(isPinned ? "pets.aria.unpin" : "pets.aria.pin", { name: pet.displayName })}
-                          title={!isPinned && pinLimitReached ? t("settings.pinnedPets.limitReached") : undefined}
-                          onClick={() => { void handleDesktopPin(pet); }}
-                        >
-                          {t(isPinned ? "pets.action.unpin" : "pets.action.pin")}
-                        </Button>
-                      )}
-                      {canRemove && (
-                        <Button
-                          variant="danger"
-                          size="compact"
-                          icon={<RemoveIcon />}
-                          disabled={!!busy}
-                          ariaLabel={t("pets.aria.remove", { name: pet.displayName })}
-                          onClick={() => { void act(t("pets.busy.removing"), () => api.removePet(pet.id)); }}
-                        >
-                          {t("pets.action.remove")}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-            </div>
-            <div className="pager">
-              {!!catalog?.pageCount && catalog.pageCount > 1 ? (
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  icon={<PrevIcon />}
-                  disabled={!!busy || catalogPage <= 0}
-                  onClick={() => void loadCatalogPage(catalogPage - 1)}
-                >
-                  {t("pets.pager.prev")}
-                </Button>
-              ) : <span />}
-              <span className="pager-text">{t("pets.pager.count", { count: pets.length })}{!!catalog?.pageCount && catalog.pageCount > 1 ? t("pets.pager.page", { page: catalogPage + 1, pageCount: catalog.pageCount }) : ""}</span>
-              {!!catalog?.pageCount && catalog.pageCount > 1 ? (
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  icon={<NextIcon />}
-                  iconPosition="right"
-                  disabled={!!busy || catalogPage >= catalog.pageCount - 1}
-                  onClick={() => void loadCatalogPage(catalogPage + 1)}
-                >
-                  {t("pets.pager.next")}
-                </Button>
-              ) : <span />}
-            </div>
-          </GlassCard>
-
-          {selected ? (
-            <div ref={petDetailDialogRef} className="plugin-config-overlay" role="dialog" aria-modal="true" aria-label={t("pets.detail.ariaLabel", { name: selected.displayName })}>
-              <button className="plugin-config-backdrop" type="button" aria-label={t("pets.detail.closeAria")} onClick={() => setSelectedId("")} />
-              <GlassCard className="plugin-inspector pet-detail-inspector">
-                <div className="plugin-inspector-head">
-                  <span className="plugin-inspector-icon">
-                    <PetPreviewCard
-                      src={selected.spritesheet || selected.preview}
-                      label={t("pets.spriteLabel.thumb", { name: selected.displayName })}
-                      spriteLayout={selected.spriteLayout}
-                      previewFormat={selected.previewFormat}
-                      previewWidth={selected.previewWidth}
-                      previewHeight={selected.previewHeight}
-                      size="thumb"
-                    />
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="eyebrow">{t("pets.detail.eyebrow")}</p>
-                    <h2>{selected.displayName}</h2>
-                  </div>
-                  <Button variant="secondary" size="compact" icon={<CloseIcon />} onClick={() => setSelectedId("")}>{t("common.close")}</Button>
-                </div>
-
-                <div className="pet-detail-content">
-                  <div className="pet-detail-main">
-                    <p className="desc">{selected.description || selected.id}</p>
-                    <div className="stage">
-                      <PetPreviewCard
-                        src={selected.spritesheet || selected.preview}
-                        label={t(selected.previewFormat === "image" ? "pets.spriteLabel.thumb" : "pets.spriteLabel.animatedPreview", { name: selected.displayName })}
-                        spriteLayout={selected.spriteLayout}
-                        previewFormat={selected.previewFormat}
-                        previewWidth={selected.previewWidth}
-                        previewHeight={selected.previewHeight}
-                        size="detail"
-                      />
-                    </div>
-                    <div className="meta">
-                      {defaultId === selected.id && <StatusPill tone="green">{t("pets.badge.default")}</StatusPill>}
-                      {selected.format === "motion" ? <StatusPill tone="purple">Motion</StatusPill> : <StatusPill tone="blue">Classic</StatusPill>}
-                      {selected.broken && <StatusPill tone="red">{t("pets.badge.broken")}</StatusPill>}
-                      {selected.installed && !selected.broken && <StatusPill tone="green">{t("pets.badge.ready")}</StatusPill>}
-                      {selected.builtIn && <StatusPill tone="orange">{t("pets.badge.originals")}</StatusPill>}
-                       {selected.original && !selected.builtIn && <StatusPill tone="yellow">{t("pets.badge.original")}</StatusPill>}
-                       {selected.featured && !selected.original && <StatusPill tone="purple">{t("pets.badge.featured")}</StatusPill>}
-                       {selected.spriteVersionNumber === 2 && <StatusPill tone="blue">V2</StatusPill>}
-                    </div>
-                    {statusText && <p className="text-sm text-slatecopy mt-3 mb-0 font-medium">{statusText}</p>}
-                  </div>
-
-                  <aside className="pet-detail-reactions">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slatecopy mb-3">{selected.format === "motion" ? t("pets.detail.previewStatic") : t("pets.detail.previewAnimations")}</h3>
-                    {selected.format === "motion" ? (
-                      <div className="text-xs text-slatecopy italic py-2">{t("pets.detail.motionStaticHint")}</div>
-                    ) : (
-                      <div className="pet-preview-grid">
-                        {[
-                          { label: t("pets.detail.preview.idle"), state: "idle" as const },
-                          { label: t("pets.detail.preview.thinking"), state: "thinking" as const },
-                          { label: t("pets.detail.preview.happy"), state: "happy" as const },
-                          { label: t("pets.detail.preview.wave"), state: "wave" as const },
-                        ].map((previewState) => (
-                          <article key={previewState.state} className="pet-preview-item">
-                            <SpriteFrame src={selected.spritesheet} label={t("pets.spriteLabel.statePreview", { name: selected.displayName, state: previewState.label })} spriteLayout={selected.spriteLayout} state={previewState.state} size="mini" />
-                            <span className="text-xs font-bold text-slatecopy">{previewState.label}</span>
-                          </article>
-                        ))}
-                      </div>
-                    )}
-                  </aside>
-                </div>
-
-                {selected.installed && !selected.broken && (selected.format !== "motion" || selected.capabilities?.outfits) && (
-                  <WardrobePanel
-                    key={selected.id}
-                    petId={selected.id}
-                    spriteLayout={selected.spriteLayout}
-                    load={api.getPetWardrobe}
-                    update={api.updatePetWardrobe}
-                    retryOutfit={api.retryPetOutfit!}
-                    onWardrobeChanged={api.onPetWardrobeChanged!}
-                    installCatalogOutfits={hasCatalogPetExtrasUpdate(selected.installedZip, selected.wardrobeZip)
-                      ? async () => {
-                        await api.installPetWardrobe(selected.id);
-                        await loadPetsData();
-                      }
-                      : undefined}
-                  />
-                )}
-
-                {selected.installed && !selected.broken && (selected.format !== "motion" || selected.capabilities?.activities) && (
-                  <ActivitiesPanel
-                    key={`activities-${selected.id}-${selected.installedZip ?? "local"}`}
-                    petId={selected.id}
-                    load={api.getPetActivities}
-                    setPetActivityEnabled={api.setPetActivityEnabled}
-                    playPetActivity={api.playPetActivity}
-                  />
-                )}
-
-                <div className="actions-container mt-6 flex flex-col gap-3 pet-detail-actions">
-                  {/* Main Action (Install, Import, Set Default) */}
-                  {!selected.installed && selected.sourceKind === "catalog" && (
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      icon={<InstallIcon />}
-                      disabled={!!busy || !!selected.requiresOpenPetsVersion}
-                      onClick={() => act(t("pets.busy.installing"), () => api.installPet(selected.id))}
-                    >
-                      {busy || (selected.requiresOpenPetsVersion ? t("pets.detail.needsUpdate", { version: selected.requiresOpenPetsVersion }) : t("pets.detail.installPet"))}
-                    </Button>
-                  )}
-                  {!selected.installed && selected.sourceKind === "codex" && (
-                    <Button
-                      variant="warning"
-                      fullWidth
-                      icon={<ImportIcon />}
-                      disabled={!!busy}
-                      onClick={() => act(t("pets.busy.importing"), () => api.importCodexPet(selected.id))}
-                    >
-                      {busy || t("pets.detail.importCodexPet")}
-                    </Button>
-                  )}
-                  {selected.installed && selected.id !== defaultId && !selected.broken && (
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      icon={<SetDefaultIcon />}
-                      disabled={!!busy}
-                      onClick={() => act(t("pets.busy.settingDefault"), () => api.setDefaultPet(selected.id))}
-                    >
-                      {busy || t("pets.detail.setDefaultPet")}
-                    </Button>
-                  )}
-                  {canManageDesktopPet(selected) && (
-                    <Button
-                      variant="secondary"
-                      fullWidth
-                      disabled={!!busy || (!pinnedPetIds.includes(selected.id) && pinLimitReached)}
-                      ariaLabel={t(pinnedPetIds.includes(selected.id) ? "pets.aria.unpin" : "pets.aria.pin", { name: selected.displayName })}
-                      title={!pinnedPetIds.includes(selected.id) && pinLimitReached ? t("settings.pinnedPets.limitReached") : undefined}
-                      onClick={() => { void handleDesktopPin(selected); }}
-                    >
-                      {t(pinnedPetIds.includes(selected.id) ? "pets.detail.unpinPet" : "pets.detail.pinPet")}
-                    </Button>
-                  )}
-
-                  <div className={`grid gap-3 ${selected.installed && !selected.builtIn && !selected.protected ? "grid-cols-2" : "grid-cols-1"}`}>
-                    {selected.installed && !selected.builtIn && !selected.protected && (
-                      <Button
-                        variant="danger"
-                        icon={<RemoveIcon />}
-                        disabled={!!busy}
-                        onClick={() => act(t("pets.busy.removing"), () => api.removePet(selected.id))}
-                      >
-                        {t("pets.detail.remove")}
-                      </Button>
-                    )}
-                    <Button
-                      variant="secondary"
-                      icon={<RefreshIcon />}
-                      disabled={!!busy}
-                      onClick={() => void loadPetsData()}
-                    >
-                      {t("pets.detail.refresh")}
-                    </Button>
-                  </div>
-                </div>
-              </GlassCard>
-            </div>
-          ) : null}
-        </div>
-      )}
       <WhatsNewHost api={api} onSettled={handleWhatsNewSettled} />
       <AnnouncementsHost api={api} whatsNewSettled={whatsNewSettled} />
       <RemoteTokenHandoffModal
         handoff={remoteTokenHandoff}
         onDismiss={() => setRemoteTokenHandoff(null)}
       />
-    </main>
+    </AppShell>
   );
 }
 
