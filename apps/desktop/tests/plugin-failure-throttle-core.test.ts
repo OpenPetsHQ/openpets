@@ -32,7 +32,7 @@ function createHarness() {
   advance(tenMinutes);
   fail();
   assert.equal(entries.length, 2, "a lasting failure should still be reported now and then");
-  assert.equal(entries[1]?.fields?.skipped, 2, "the report should say how many repeats were left out");
+  assert.equal(entries[1]?.fields?.skippedLines, 2, "the report should say how many repeats were left out");
 }
 
 {
@@ -75,7 +75,7 @@ function createHarness() {
   fail();
   fail();
   succeed();
-  assert.equal(entries[1]?.fields?.skipped, 1, "a recovery should say how many failures were left out");
+  assert.equal(entries[1]?.fields?.skippedLines, 1, "a recovery should say how many failures were left out");
 }
 
 {

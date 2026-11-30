@@ -5,7 +5,7 @@ interface FailureRecord {
   readonly pluginId: unknown;
   readonly host: unknown;
   readonly loggedAt: number;
-  readonly skipped: number;
+  readonly skippedLines: number;
 }
 
 const repeatWindowMs = 10 * 60_000;
@@ -35,8 +35,8 @@ export function throttleRepeatedPluginFailures<Level extends string>(
     }
 
     if (message === "plugin network request" && fields.phase === "success") {
-      const skipped = forgetFailures(failures, (failure) => failure.pluginId === fields.pluginId && failure.host === fields.host);
-      log(level, message, withSkipped(fields, skipped));
+      const skippedLines = forgetFailures(failures, (failure) => failure.pluginId === fields.pluginId && failure.host === fields.host);
+      log(level, message, withSkipped(fields, skippedLines));
       return;
     }
 
@@ -49,14 +49,14 @@ export function throttleRepeatedPluginFailures<Level extends string>(
     const previous = failures.get(key);
     const time = now();
     if (previous && time - previous.loggedAt < repeatWindowMs) {
-      failures.set(key, { ...previous, skipped: previous.skipped + 1 });
+      failures.set(key, { ...previous, skippedLines: previous.skippedLines + 1 });
       return;
     }
 
     failures.delete(key);
     evictOldestFailure(failures);
-    failures.set(key, { pluginId: fields.pluginId, host: fields.host, loggedAt: time, skipped: 0 });
-    log(level, message, withSkipped(fields, previous?.skipped ?? 0));
+    failures.set(key, { pluginId: fields.pluginId, host: fields.host, loggedAt: time, skippedLines: 0 });
+    log(level, message, withSkipped(fields, previous?.skippedLines ?? 0));
   };
 }
 
@@ -65,18 +65,18 @@ function isNetworkFailure(message: string, fields: LogFields): boolean {
   return message === "plugin sdk dispatch failed" && (fields.route === "net.fetch" || fields.route === "net.stream");
 }
 
-function withSkipped(fields: LogFields, skipped: number): LogFields {
-  return skipped > 0 ? { ...fields, skipped } : fields;
+function withSkipped(fields: LogFields, skippedLines: number): LogFields {
+  return skippedLines > 0 ? { ...fields, skippedLines } : fields;
 }
 
 function forgetFailures(failures: Map<string, FailureRecord>, matches: (failure: FailureRecord) => boolean): number {
-  let skipped = 0;
+  let skippedLines = 0;
   for (const [key, failure] of failures) {
     if (!matches(failure)) continue;
-    skipped += failure.skipped;
+    skippedLines += failure.skippedLines;
     failures.delete(key);
   }
-  return skipped;
+  return skippedLines;
 }
 
 function evictOldestFailure(failures: Map<string, FailureRecord>): void {
