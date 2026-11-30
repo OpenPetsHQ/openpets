@@ -6,7 +6,7 @@
 
 `catalog-service.ts` resolves catalog v3 pages and search. `package-installation.ts` coordinates native interactions, bounded preparation and commits; `package-interactions.ts` owns dialogs and external opening, and `studio-links.ts` constructs fixed Studio URLs. `pet-package-preparation.ts`, `package-validation.ts` and its worker validate complete packages; `pet-store.ts` promotes immutable generations and commits references by compare-and-swap. `local-storage.ts` validates the native storage path before resource projection.
 
-`scripts/build.mjs` bundles both runtimes and copies the desktop-owned Hoodie Cat base and five outfit atlases. The portable definition is shared in `packages/pet-format/src/builtin-hoodie-cat.ts`. Offline initialization retains choices and reports damaged assets; a damaged builtin override falls back to the bundled base and outfits.
+`scripts/build.mjs` bundles both runtimes and copies the Classic Hoodie Cat base and five outfit atlases from `media/hoodie-cat/`. `packages/pet-format/src/builtin-hoodie-cat.ts` owns the portable wardrobe definition. Offline initialization retains choices and reports damaged assets. A damaged builtin override falls back to the bundled base and outfits.
 
 The webview `App.tsx` composes snapshots and controls. `SceneControls.tsx` manages instances and settings; `SceneStage.tsx` owns the scene frame loop, pointer capture and transient positions using `scene-core.ts` and `companion-core.ts`. `Gallery.tsx` separates installation from adding; `Wardrobe.tsx` manages manual outfits; `view-state.ts` projects snapshots and `backend.ts` owns document transport and package-operation recovery.
 

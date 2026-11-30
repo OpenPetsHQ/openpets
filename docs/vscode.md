@@ -31,9 +31,9 @@ controls, and no copied vscode-pets scenery or artwork.
 
 A fresh installation includes the Hoodie Cat base and five bundled outfits:
 Pajamas, Weekend, Halloween, Winter Holidays and Summer. Choose outfits
-manually; automatic schedules are deferred. The portable builtin wardrobe
-definition is shared with desktop, and the extension build copies the canonical
-desktop assets rather than maintaining separate artwork.
+manually. The extension bundles the original Classic artwork from its own
+`media/hoodie-cat/` folder and uses the portable wardrobe definition in
+`@open-pets/pet-format`. Automatic schedules are deferred.
 
 Browse and search catalog v3 to install pets and compatible wardrobes, or use
 the Gallery to import a complete local pet ZIP. Downloads need network access;
