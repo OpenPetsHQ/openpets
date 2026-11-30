@@ -460,12 +460,13 @@ export function IntegrationsView({ api: injectedApi }: IntegrationsViewProps) {
                       <small>{t("integrations.connection")}</small>
                       <strong>{t("integrations.statusRouting")}</strong>
                     </div>
-                    <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50/50 border border-blue-100/50">
-                      <div className="flex flex-col">
-                        <strong className="text-sm text-navy">{snapshot.status.label}</strong>
-                        <small className="text-xs text-slatecopy">{snapshot.status.details}</small>
+                    <div className="integration-status-row">
+                      <div className="integration-status-info">
+                        <small>{snapshot.status.details}</small>
                       </div>
-                      <StatusPill tone={claudeStatusTone(snapshot.status.state)}>{snapshot.status.state}</StatusPill>
+                      <StatusPill tone={claudeStatusTone(snapshot.status.state)}>
+                        {snapshot.status.label}
+                      </StatusPill>
                     </div>
                     <div className="mt-2">
                       <label className="text-xs font-bold text-slatecopy uppercase tracking-wider mb-1 block">
@@ -635,13 +636,12 @@ export function IntegrationsView({ api: injectedApi }: IntegrationsViewProps) {
                       <small>{t("integrations.connection")}</small>
                       <strong>{t("integrations.globalSetup")}</strong>
                     </div>
-                    <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50/50 border border-blue-100/50">
-                      <div className="flex flex-col">
-                        <strong className="text-sm text-navy">{snapshot.opencodeStatus.label}</strong>
-                        <small className="text-xs text-slatecopy">{snapshot.opencodeStatus.details}</small>
+                    <div className="integration-status-row">
+                      <div className="integration-status-info">
+                        <small>{snapshot.opencodeStatus.details}</small>
                       </div>
                       <StatusPill tone={opencodeStatusTone(snapshot.opencodeStatus.state)}>
-                        {snapshot.opencodeStatus.state}
+                        {snapshot.opencodeStatus.label}
                       </StatusPill>
                     </div>
                     <div className="mt-2">
@@ -748,13 +748,12 @@ export function IntegrationsView({ api: injectedApi }: IntegrationsViewProps) {
                       <small>{t("integrations.connection")}</small>
                       <strong>{t("integrations.globalMcp")}</strong>
                     </div>
-                    <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50/50 border border-blue-100/50">
-                      <div className="flex flex-col">
-                        <strong className="text-sm text-navy">{snapshot.cursorStatus.label}</strong>
-                        <small className="text-xs text-slatecopy">{snapshot.cursorStatus.details}</small>
+                    <div className="integration-status-row">
+                      <div className="integration-status-info">
+                        <small>{snapshot.cursorStatus.details}</small>
                       </div>
                       <StatusPill tone={cursorStatusTone(snapshot.cursorStatus.state)}>
-                        {snapshot.cursorStatus.state}
+                        {snapshot.cursorStatus.label}
                       </StatusPill>
                     </div>
                     <div className="mt-2">
@@ -871,10 +870,10 @@ export function IntegrationsView({ api: injectedApi }: IntegrationsViewProps) {
                       <small>{t("integrations.connection")}</small>
                       <strong>{t("integrations.statusRouting")}</strong>
                     </div>
-                    <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50/50 border border-blue-100/50">
-                      <div className="flex flex-col">
-                        <strong className="text-sm text-navy">{snapshot.openclawStatus.label}</strong>
-                        <small className="text-xs text-slatecopy">{snapshot.openclawStatus.details}</small>
+                    <div className="integration-status-row">
+                      <div className="integration-status-info">
+                        <strong>{snapshot.openclawStatus.label}</strong>
+                        <small>{snapshot.openclawStatus.details}</small>
                       </div>
                       <StatusPill tone={openclawStatusTone(snapshot.openclawStatus.state)}>
                         {openclawStatusLabel(snapshot.openclawStatus.state, t)}
@@ -1103,13 +1102,12 @@ export function IntegrationsView({ api: injectedApi }: IntegrationsViewProps) {
                       <small>{t("integrations.connection")}</small>
                       <strong>{t("integrations.globalMcp")}</strong>
                     </div>
-                    <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50/50 border border-blue-100/50">
-                      <div className="flex flex-col">
-                        <strong className="text-sm text-navy">{snapshot.zedStatus.label}</strong>
-                        <small className="text-xs text-slatecopy">{snapshot.zedStatus.details}</small>
+                    <div className="integration-status-row">
+                      <div className="integration-status-info">
+                        <small>{snapshot.zedStatus.details}</small>
                       </div>
                       <StatusPill tone={zedStatusTone(snapshot.zedStatus.state)}>
-                        {snapshot.zedStatus.state}
+                        {snapshot.zedStatus.label}
                       </StatusPill>
                     </div>
                     <div className="mt-2">
@@ -1210,13 +1208,12 @@ export function IntegrationsView({ api: injectedApi }: IntegrationsViewProps) {
                       <strong>{t("integrations.globalMcp")}</strong>
                     </div>
                     <p className="text-xs text-slatecopy leading-relaxed mb-2">{t("integrations.devin.sharedConfig")}</p>
-                    <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50/50 border border-blue-100/50">
-                      <div className="flex flex-col">
-                        <strong className="text-sm text-navy">{snapshot.devinStatus.label}</strong>
-                        <small className="text-xs text-slatecopy">{snapshot.devinStatus.details}</small>
+                    <div className="integration-status-row">
+                      <div className="integration-status-info">
+                        <small>{snapshot.devinStatus.details}</small>
                       </div>
                       <StatusPill tone={devinStatusTone(snapshot.devinStatus.state)}>
-                        {snapshot.devinStatus.state}
+                        {snapshot.devinStatus.label}
                       </StatusPill>
                     </div>
                     <div className="mt-2">
@@ -1321,13 +1318,13 @@ export function IntegrationsView({ api: injectedApi }: IntegrationsViewProps) {
                       ] as const).map(([labelKey, hookStatus]) => (
                         <div
                           key={labelKey}
-                          className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-blue-50/50 border border-blue-100/50"
+                          className="integration-status-row"
                         >
-                          <div className="flex flex-col min-w-0">
-                            <strong className="text-sm text-navy">{t(labelKey)}</strong>
+                          <div className="integration-status-info">
+                            <strong>{t(labelKey)}</strong>
                             <code className="text-xs text-brand break-all">{hookStatus.path}</code>
                             {hookStatus.state === "error" && (
-                              <small className="text-xs text-slatecopy">{hookStatus.details}</small>
+                              <small>{hookStatus.details}</small>
                             )}
                           </div>
                           <StatusPill tone={devinHookStatusTone(hookStatus.state)}>{hookStatus.label}</StatusPill>

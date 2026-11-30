@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -38,6 +38,12 @@ try {
 
   const final = getOpenCodeSetup(dependencies);
   assert.equal(final.status.state, "needs_setup");
+
+  // A broken config must not be presented as ready to use.
+  writeFileSync(initial.preview.configPath, "{ not json", "utf8");
+  const broken = getOpenCodeSetup(dependencies);
+  assert.equal(broken.status.state, "error");
+  assert.equal(broken.status.label, "Needs attention");
 } finally {
   rmSync(configDir, { recursive: true, force: true });
 }

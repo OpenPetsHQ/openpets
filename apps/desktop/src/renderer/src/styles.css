@@ -31,6 +31,7 @@ body.theme-dark .card-title,
 body.theme-dark .detail h2,
 body.theme-dark .plugin-card-content strong,
 body.theme-dark .plugin-section-title strong,
+body.theme-dark .integration-status-info strong,
 body.theme-dark .plugin-config-row strong,
 body.theme-dark .plugin-inspector h2,
 body.theme-dark .plugin-empty strong,
@@ -61,6 +62,7 @@ body.theme-dark .plugin-developer-toggle span,
 body.theme-dark .plugin-developer-body p,
 body.theme-dark .plugin-source-path code,
 body.theme-dark .plugin-config-row small,
+body.theme-dark .integration-status-info small,
 body.theme-dark .plugin-list-item-header,
 body.theme-dark .dashboard-stat-label,
 body.theme-dark .dashboard-stat-footer,
@@ -155,6 +157,15 @@ body.theme-dark .settings-row,
 body.theme-dark .reaction-row,
 body.theme-dark .plugin-card-footer {
   border-color: rgba(116, 159, 221, 0.16);
+}
+
+body.theme-dark .integration-status-row {
+  border-color: rgba(116, 159, 221, 0.24);
+  background: rgba(15, 23, 42, 0.5);
+}
+
+body.theme-dark .integration-status-info code {
+  color: #7cc7ff;
 }
 
 body.theme-dark .settings-row:hover,
@@ -884,6 +895,11 @@ body.theme-dark .plugin-config-backdrop {
   .integration-grid { @apply grid grid-cols-2 gap-3.5 max-[850px]:grid-cols-1; }
   .integration-card { @apply flex min-h-[138px] flex-col justify-between rounded-2xl border border-blue-100/70 bg-white/70 p-0 text-left shadow-sm transition-[transform,border-color,background-color,box-shadow] active:scale-[0.96]; }
   .integration-card:hover { @apply border-brand/45 bg-white/90 shadow-md; }
+  .integration-status-row { @apply flex items-center justify-between gap-3 rounded-2xl border border-blue-100/50 bg-blue-50/50 p-3; }
+  .integration-status-row > .pill { @apply shrink-0; }
+  .integration-status-info { @apply flex min-w-0 flex-col; }
+  .integration-status-info strong { @apply text-sm text-navy; }
+  .integration-status-info small { @apply text-xs text-slatecopy; }
   .integration-icon { @apply grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-blue-100/70 bg-blue-50/70 text-brand shadow-sm; }
   .integration-logo { @apply h-8 w-8 object-contain; }
   .integration-icon svg { @apply w-6 h-6; }

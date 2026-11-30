@@ -33,7 +33,8 @@ export interface ClaudeCodeStatus {
   readonly claudeCommand?: string;
   readonly version?: string;
   readonly mcpListWorks: boolean;
-  readonly openPetsEntry: ParsedClaudeMcpEntry;
+  /** Excludes the raw command and arguments, which may hold secrets and cross IPC. */
+  readonly openPetsEntry: Omit<ParsedClaudeMcpEntry, "command" | "args">;
   readonly canConfigure: boolean;
   readonly canReplace: boolean;
   readonly canRemove: boolean;
@@ -392,7 +393,12 @@ function createStatus(
     claudeCommand: "claude",
     version,
     mcpListWorks: mcpResult.ok || isMissingMcpServerResult(mcpResult),
-    openPetsEntry: entry,
+    openPetsEntry: {
+      present: entry.present,
+      source: entry.source,
+      verified: entry.verified,
+      matchesExpected: entry.matchesExpected,
+    },
     canConfigure: state === "needs_setup",
     canReplace: entry.present && !(entry.verified && entry.matchesExpected),
     canRemove: entry.present,

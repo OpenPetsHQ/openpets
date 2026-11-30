@@ -122,7 +122,9 @@ The deepest integration, because Claude Code has a rich hook system.
   checks the OpenPets entry. `claude mcp list` health-checks every configured
   server and can outlast the status timeout, so it is only a fallback when
   `get` fails for a reason other than "no such server"
-  (`apps/desktop/src/agent-setup-claude.ts`).
+  (`apps/desktop/src/agent-setup-claude.ts`). Status is parsed from the raw
+  command output. Text is sanitized only when it is shown or logged, and the
+  entry's command and arguments are not sent to the renderer.
 - **Hooks** (`hook-settings.ts` + `hooks.ts`): installs command hooks into
   `~/.claude/settings.json` for the lifecycle events `UserPromptSubmit`,
   `PreToolUse`, `PermissionRequest`, `Notification`, `Stop`, `StopFailure`. Each
