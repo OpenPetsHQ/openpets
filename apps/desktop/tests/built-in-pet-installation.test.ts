@@ -40,12 +40,27 @@ const { builtInPet } = await import("../src/built-in-pet.js");
 const { recoverPetInstallTransactions } = await import("../src/pet-install-transaction.js");
 const { validateDesktopPetPackageAssets } = await import("../src/pet-atlas-validation.js");
 const { validatePetPackageMetadata } = await import("@open-pets/pet-format/package");
+const { resolveCompanionAppearance } = await import("@open-pets/pet-format/companion");
 globals.__builtInAppPath = resolve(".");
 
 // The bundled package is a complete, valid Motion pet under the built-in id.
 const bundleDirectory = join(globals.__builtInAppPath, "assets", "built-in-pet");
 const metadata: unknown = JSON.parse(readFileSync(join(bundleDirectory, "pet.json"), "utf8"));
-await validateDesktopPetPackageAssets(bundleDirectory, validatePetPackageMetadata(metadata, builtInPet.id), { exactPackage: true });
+const bundledPackage = validatePetPackageMetadata(metadata, builtInPet.id);
+await validateDesktopPetPackageAssets(bundleDirectory, bundledPackage, { exactPackage: true });
+
+// Changing between the bundled outfits keeps care and fetch available.
+for (const outfitId of ["default", "amber-raincoat"]) {
+  const { capabilities, held, fetch } = resolveCompanionAppearance({
+    package: bundledPackage,
+    outfitId,
+    companionId: builtInPet.id,
+    appearanceRevision: outfitId,
+  });
+  assert.ok(capabilities.actions.includes("eat") && capabilities.actions.includes("petted"), outfitId);
+  assert.ok(capabilities.states.includes("resting") && capabilities.states.includes("speaking"), outfitId);
+  assert.ok(held && fetch, outfitId);
+}
 
 async function startup(): Promise<void> {
   state.initializeAppState();

@@ -7,8 +7,8 @@ description: Care plan for OpenPets v5 — the rebuilt Virtual Pet plugin, its b
 > **Status: Phases 0–5 runtime implemented.** The Virtual Pet plugin includes the
 > pantry, strokes, fetch rewards, naps, reunions, personality-driven feedback,
 > companion journals, the ten-heart bandana, and water and focus-session links.
-> First-party artwork with the full Motion vocabulary
-> remains a separate deliverable. New copy is English-only.
+> Both Hoodie Cat outfits include eating, petting, dangling while dragged,
+> a three-part nap, a speaking loop, and fetch. New copy is English-only.
 
 ## Vision
 
@@ -213,8 +213,8 @@ Already supported by Motion v2 (`docs/motion-pets.md`), all optional:
 
 `resting` is the most valuable: it serves naps, screen lock, quiet mode, late
 night, and care. Author it as **intro (lies down) → loop (sleeping) → ending
-(wakes and stretches)**; Motion clips already support intro and ending, so the
-wake-up stretch comes for free.
+(wakes up)**. A normal return to idle from the sleeping loop plays the ending.
+Direct gestures and new actions can interrupt it.
 
 ### Three standard names (implemented)
 
@@ -225,7 +225,7 @@ Control Center's pet page lists them only when a pet declares them.
 
 | Name | Kind | Why |
 | --- | --- | --- |
-| `held` | looping state | Dangling while dragged. The classic desktop-pet moment; every user drags their pet. Today dragging only interrupts. |
+| `held` | looping state | Dangling while dragged. A pet with this binding plays it for the duration of the drag. |
 | `eat` | one-shot action | Happy chewing when fed. Pets without this action can use `acknowledge`. |
 | `petted` | one-shot action | Eyes closed, leaning in, content. Petting, clicks, bond moments. |
 
@@ -247,6 +247,9 @@ Optional fourth: a `yawn` action, so tiredness shows before a nap. Nice to have;
 `idle`, movement, `resting` (intro / loop / ending), `greet`, `acknowledge`,
 `celebrate`, `focusing`, `listening`, `processing`, `speaking`, fetch, `held`,
 `eat`, `petted`.
+
+See [Motion pets](/motion-pets#authoring-hoodie-cat-care-clips) for the
+generation and packaging workflow for both outfits.
 
 ## Personality and memory
 
