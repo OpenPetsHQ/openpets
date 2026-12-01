@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { _setScreenForTesting, _setIsPetWindowDraggingForTesting, motionCancelMove, motionClearOwner, motionSetFollowCursor, motionSetFullscreenStatus, motionSetPhysics, motionStop, motionMoveTo } from "../src/pet-motion-engine.js";
+import { _setIsPetWindowThrownForTesting, motionAcquireClaim, motionAcquirePlay, motionCancelMoveForDrag, motionMoveClaim, motionReleaseClaim, registerPet, unregisterPet } from "../src/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/display.js";
 
 let currentPos = { x: 500, y: 500 };
@@ -29,11 +30,13 @@ const mockWindow = {
   },
 } as any;
 
+let cursorPosition = { x: 600, y: 600 };
+const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
 const mockScreen = {
-  getCursorScreenPoint: () => ({ x: 600, y: 600 }),
-  getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }],
-  getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }),
-  getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }),
+  getCursorScreenPoint: () => cursorPosition,
+  getAllDisplays: () => [{ workArea }],
+  getPrimaryDisplay: () => ({ workArea }),
+  getDisplayNearestPoint: () => ({ workArea }),
 };
 
 setDisplayScreen(mockScreen as any);
@@ -147,6 +150,93 @@ motionSetFullscreenStatus("clear");
   await new Promise<void>((resolve) => setTimeout(resolve, 80));
   assert.notEqual(currentPos.x, 800, "stopping an old owner preserves a newer follow");
   motionStop(id);
+}
+{
+  const id = "claimed-movement";
+  const accessor = () => mockWindow;
+  const owner = { pluginId: "care", generation: 1 };
+  const other = { pluginId: "roaming", generation: 1 };
+  _setIsPetWindowThrownForTesting(() => false);
+  registerPet(id, accessor);
+  try {
+    currentPos = { x: 300, y: 300 };
+    motionSetPhysics(id, accessor, { gravity: true });
+    const claim = motionAcquireClaim(id, mockWindow, owner);
+    assert.ok(claim);
+    assert.equal(motionAcquireClaim(id, mockWindow, other), null);
+    await motionMoveTo(id, () => null, { x: 550, y: 450 }, { owner: other });
+    assert.equal(motionAcquirePlay(id, () => null, { sessionId: "fetch", generation: 1 }, () => {}), false);
+    motionSetFollowCursor(id, () => null, { enabled: true }, other);
+    motionSetPhysics(id, () => null, { gravity: false }, other);
+    assert.deepEqual(currentPos, { x: 300, y: 300 }, "physics and other plugins yield to the claim");
+    assert.equal(await motionMoveClaim(owner, claim, { x: 600, y: 400 }, { durationMs: 100 }, () => {}), true,
+      "denied requests with unavailable accessors leave the captured movement usable");
+    assert.deepEqual(currentPos, { x: 600, y: 400 });
+
+    const interrupted = motionMoveClaim(owner, claim, { x: 900, y: 400 }, { durationMs: 100 }, () => {});
+    assert.equal(motionCancelMoveForDrag(mockWindow), true);
+    assert.equal(await interrupted, false);
+
+    const replacement = motionAcquireClaim(id, mockWindow, owner);
+    assert.ok(replacement);
+    motionReleaseClaim(owner, claim);
+    assert.equal(await motionMoveClaim(owner, replacement, { x: 650, y: 320 }, { durationMs: 100 }, () => {}), true);
+    motionSetFullscreenStatus("fullscreen");
+    assert.equal(await motionMoveClaim(owner, replacement, { x: 800, y: 320 }, {}, () => {}), false);
+    motionSetFullscreenStatus("clear");
+    const priorWindow = motionAcquireClaim(id, mockWindow, owner);
+    assert.ok(priorWindow);
+    const nextWindow = { ...mockWindow };
+    registerPet(id, () => nextWindow);
+    assert.equal(await motionMoveClaim(owner, priorWindow, { x: 800, y: 320 }, {}, () => {}), false);
+    assert.ok(motionAcquireClaim(id, nextWindow, owner), "a replacement carrier can admit its own claim immediately");
+  } finally {
+    unregisterPet(id);
+    motionSetFullscreenStatus("clear");
+    _setIsPetWindowThrownForTesting(null);
+  }
+}
+{
+  const id = "cursor-reunion";
+  const owner = { pluginId: "care", generation: 1 };
+  let motionAllowed = false;
+  const target = { towardCursor: () => motionAllowed };
+  _setIsPetWindowThrownForTesting(() => false);
+  registerPet(id, () => mockWindow);
+  try {
+    currentPos = { x: 300, y: 300 };
+    const claim = motionAcquireClaim(id, mockWindow, owner);
+    assert.ok(claim);
+    assert.equal(await motionMoveClaim(owner, claim, target, {}, () => {}), false);
+    assert.deepEqual(currentPos, { x: 300, y: 300 });
+
+    motionAllowed = true;
+    cursorPosition = { x: 1921, y: 600 };
+    assert.equal(await motionMoveClaim(owner, claim, target, {}, () => {}), false);
+    cursorPosition = { x: 1400, y: 600 };
+    assert.equal(await motionMoveClaim(owner, claim, target, { durationMs: 100 }, () => {}), true);
+    assert.ok(currentPos.x > 300 && currentPos.x <= 780, "the greeting moves a bounded distance toward the cursor");
+    assert.equal(currentPos.y, 300);
+
+    const interruption = motionMoveClaim(owner, claim, target, { durationMs: 300 }, () => {});
+    motionAllowed = false;
+    assert.equal(await interruption, false, "turning on reduced motion interrupts the run");
+
+    motionAllowed = true;
+    const nextClaim = motionAcquireClaim(id, mockWindow, owner);
+    assert.ok(nextClaim);
+    const beforeDisplayChange = { ...currentPos };
+    const interruptedByDisplay = motionMoveClaim(owner, nextClaim, target, { durationMs: 300 }, () => {});
+    workArea.y = 500;
+    invalidateDisplayCache();
+    assert.equal(await interruptedByDisplay, false);
+    assert.deepEqual(currentPos, beforeDisplayChange, "new bounds cannot send the greeting down a different path");
+  } finally {
+    workArea.y = 0;
+    invalidateDisplayCache();
+    unregisterPet(id);
+    _setIsPetWindowThrownForTesting(null);
+  }
 }
 setDisplayScreen(null);
 _setScreenForTesting(null);

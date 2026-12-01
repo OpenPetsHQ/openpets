@@ -11,6 +11,24 @@ const PACE_MS = {
   often: 30 * MINUTE_MS,
 };
 
+const reminderStates = new WeakMap();
+
+function reminderState(ctx) {
+  let state = reminderStates.get(ctx);
+  if (!state) {
+    state = { alert: null, pending: Promise.resolve() };
+    reminderStates.set(ctx, state);
+  }
+  return state;
+}
+
+function runReminderOperation(ctx, operation) {
+  const state = reminderState(ctx);
+  const result = state.pending.then(() => operation(state));
+  state.pending = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 export function paceDelayMs(pace = "normal") {
   return PACE_MS[pace] ?? PACE_MS.normal;
 }
@@ -89,7 +107,8 @@ async function scheduleAt(ctx, target, state) {
   const now = Date.now();
   await ctx.schedule.cancel(SCHEDULE_ID);
   await saveState(ctx, { ...state, nextDueAt: target });
-  await ctx.schedule.once(SCHEDULE_ID, Math.max(1, target - now), () => fireScheduledReminder(ctx, target));
+  await ctx.schedule.once(SCHEDULE_ID, Math.max(1, target - now), () =>
+    runReminderOperation(ctx, () => fireScheduledReminder(ctx, target)));
 }
 
 async function fireScheduledReminder(ctx, dueAt) {
@@ -117,6 +136,13 @@ async function recordDrink(ctx, speechKey = null) {
   const state = recordDrinkState(await getState(ctx), now);
   const cfg = await config(ctx);
   await scheduleAt(ctx, now + paceDelayMs(cfg.pace), state);
+  try {
+    if ((await ctx.system.info()).selfCareLinksAvailable) {
+      await ctx.bus.publish("openpets/self-care.water-logged", null);
+    }
+  } catch (error) {
+    await ctx.log.warn("Water Reminder could not notify Virtual Pet", String(error));
+  }
   if (speechKey) await ctx.pet.speak(ctx.t(speechKey, { streakDays: state.streakDays }));
   return state;
 }
@@ -128,16 +154,15 @@ export async function pauseToday(ctx) {
   return cleanState(state);
 }
 
-let activeAlert = null;
-
 export async function fireReminder(ctx) {
+  const reminder = reminderState(ctx);
   const state = await getState(ctx);
   const now = Date.now();
   if (state.pausedUntil && state.pausedUntil > now) {
     await scheduleNext(ctx, state.pausedUntil - now);
     return false;
   }
-  if (activeAlert) {
+  if (reminder.alert) {
     await scheduleNext(ctx, MINUTE_MS);
     return false;
   }
@@ -164,24 +189,24 @@ export async function fireReminder(ctx) {
   if (cfg.customSound) alertSpec.sound = cfg.customSound;
 
   try {
-    activeAlert = await ctx.ui.alert(alertSpec);
-    activeAlert.onDismiss(async () => {
-      if (!activeAlert) return;
-      activeAlert = null;
+    const alert = await ctx.ui.alert(alertSpec);
+    reminder.alert = alert;
+    alert.onDismiss(() => runReminderOperation(ctx, async () => {
+      if (reminder.alert !== alert) return;
+      reminder.alert = null;
       await scheduleNext(ctx, paceDelayMs(cfg.pace));
-    });
-    activeAlert.onAction(async (actionId) => {
-      activeAlert = null;
+    }));
+    alert.onAction((actionId) => runReminderOperation(ctx, async () => {
+      if (reminder.alert !== alert) return;
+      reminder.alert = null;
       if (actionId === "done") {
         await recordDrink(ctx);
       } else if (actionId === "later") {
-        const next = Date.now() + SNOOZE_MS;
-        await saveState(ctx, { ...(await getState(ctx)), nextDueAt: next });
         await scheduleNext(ctx, SNOOZE_MS);
       }
-    });
+    }));
   } catch {
-    activeAlert = null;
+    reminder.alert = null;
     await scheduleNext(ctx, paceDelayMs(cfg.pace));
     try {
       await ctx.pet.speak(ctx.t("bubble.reminder"));
@@ -192,14 +217,24 @@ export async function fireReminder(ctx) {
 
 export async function reconcile(ctx) {
   await ctx.schedule.cancel(SCHEDULE_ID);
-  activeAlert = null;
+  await dismissReminder(ctx, reminderState(ctx));
   await scheduleFromState(ctx);
+}
+
+async function dismissReminder(ctx, reminder) {
+  const alert = reminder.alert;
+  reminder.alert = null;
+  try {
+    await alert?.dismiss();
+  } catch (error) {
+    await ctx.log.warn("Water Reminder could not close the previous alert", String(error));
+  }
 }
 
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
-      await reconcile(ctx);
+      await runReminderOperation(ctx, () => reconcile(ctx));
 
       await ctx.commands.register(
         {
@@ -208,7 +243,7 @@ export function register(OpenPetsPlugin) {
           description: "$t:command.testReminder.description",
           icon: "droplet",
         },
-        () => fireReminder(ctx),
+        () => runReminderOperation(ctx, () => fireReminder(ctx)),
       );
 
       await ctx.commands.register(
@@ -218,7 +253,10 @@ export function register(OpenPetsPlugin) {
           description: "$t:command.drinkNow.description",
           icon: "check",
         },
-        () => recordDrink(ctx, "speech.done"),
+        () => runReminderOperation(ctx, async (reminder) => {
+          await dismissReminder(ctx, reminder);
+          return recordDrink(ctx, "speech.done");
+        }),
       );
 
       await ctx.commands.register(
@@ -228,14 +266,12 @@ export function register(OpenPetsPlugin) {
           description: "$t:command.pauseToday.description",
           icon: "pause",
         },
-        async () => {
+        () => runReminderOperation(ctx, async (reminder) => {
+          await dismissReminder(ctx, reminder);
           await pauseToday(ctx);
           await ctx.pet.speak(ctx.t("speech.paused"));
-        },
+        }),
       );
-    },
-    async stop() {
-      activeAlert = null;
     },
   });
 }

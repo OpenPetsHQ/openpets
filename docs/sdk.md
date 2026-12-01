@@ -94,7 +94,9 @@ package consumes them; the public SDK does not depend on that private package.
 - `capabilities()` reports explicit unavailability or a resolved companion,
   committed appearance revision, represented states, finite actions and movement.
 - `perform(actionId, { expiresAt? })` requests a finite declared action. Core
-  IDs are `greet`, `acknowledge` and `celebrate`; tricks are qualified as
+  IDs are `greet`, `acknowledge`, `celebrate`, `eat` and `petted` (the last two
+  serve care and are optional artwork, so many pets report them unsupported);
+  tricks are qualified as
   `pet:<packageId>:<localId>`. Results identify the request and target and end as
   completed, cancelled, unsupported, expired or failed.
 - `holdState(state)` acquires an operation-owned state handle. States are idle,
@@ -119,6 +121,60 @@ Plugins that run ongoing movement across gaps between individual moves can use
 when paused or stopped. During that ownership, dragging repositions the pet
 without starting throw physics; the host also clears ownership when the plugin
 stops.
+
+`pet.claimMovement()` requires `pet:move` and returns a handle pinned to the
+companion it reserved, or `null` when the host is busy. The claim expires after
+15 seconds. Its `moveTo(point, options)` resolves to true on arrival at the
+host-clamped destination. A superseded or interrupted move resolves to false.
+Roaming, following, and gravity yield during the claim. Drag, fetch, an
+explicit user move, fullscreen, or loss of the carrier ends the claim.
+Native minimize and system sleep also end it.
+The host can update roaming settings for later use during a claim.
+`release()` is idempotent. `moveToCursor()` requests a short horizontal move
+toward the pointer on the same display. The host reads the pointer position
+internally and respects reduced motion and confinement. A change in bounds
+that would redirect the move interrupts it. The move resolves to false when
+unavailable or interrupted.
+
+`pet.startFetch()` requires `pet:interact`. It returns true when the built-in
+game is ready for the captured companion, including when that companion is
+already playing. It returns false if the artwork or play surface is
+unavailable or another request is still preparing that game. Care progress
+should be tied to `pet:fetchCompleted`.
+
+`pet.showEffect({ durationMs, transform, overlays })` requires `pet:animate` and
+uses one visual slot per visible companion. Durations are 250 ms to 30 minutes.
+Transforms are `hop`, `squash`, `wiggle`, `lean`, or `dim`. A request may also
+show up to three overlays chosen from `treat`, `berry`, `gift`, `water`, `crumbs`,
+`hearts`, `sleep`, and `bandana`. Fetch permits overlays while it owns the body.
+Each can supply an `anchor: { x, y }` in 0–1 display-relative coordinates on
+the body. The host renders preset artwork and respects reduced motion. An
+unavailable slot returns `null`. The same plugin can replace its effect, and
+the returned handle releases only its own effect.
+
+`pet.setAccessory("heart-bandana")` requires `pet:animate`. It uses a separate
+slot that follows the companion across carrier replacement and works when the
+companion is hidden. Pass `null` to clear it. It returns false if the companion
+is unavailable or another plugin generation owns the slot. The host clears
+the slot when the owner stops. Persist any user preference in plugin storage.
+
+With `pets:read`, companion snapshots can include an optional `careTrait`
+projected from the companion’s host-owned Personality settings. The values are
+`playful`, `laid-back`, `cuddly`, `independent`, and `foodie`. The host
+keeps the underlying profile text private.
+
+The `events` permission covers `pet:stroke`, `pet:fetchCompleted`, and
+`power:resumed`. A stroke reports a companion ID and a normalized point on the
+body after two opposing horizontal passes. A fetch completion reports the
+companion ID once per successful round. Resume reports the time asleep in
+`suspendedMs`. `idle:exit` reports the estimated duration of the idle period.
+
+`ctx.system.info()` includes `ambientPresentationAllowed` on hosts that
+report whether unsolicited pet presentation is welcome. Quiet hours, confirmed
+fullscreen, observed lock, idle, or sleep, and an active OpenPets microphone
+lease suppress it. Plugins can read the flag immediately before an automatic
+greeting or nudge. It carries no foreground application or microphone identity.
+
 `ctx.system.metrics()` always returns aggregate CPU and memory usage; GPU,
 system-volume, battery, and network fields are optional because host support
 varies by OS and hardware. Network throughput is derived from successive
@@ -131,6 +187,24 @@ extended values come from a new host probe or an expired cache awaiting refresh.
 They never expose process, application, file, interface, or device identity data.
 `OpenPetsPermission` in the SDK mirrors manifest validation so authors get
 autocomplete for exactly the capabilities they can request.
+
+### Self-care topics
+
+Hosts that support these topics expose `ctx.system.info().selfCareLinksAvailable`
+to participating plugins with the approved `bus` permission.
+
+| Topic | Publisher | Payload | Recipient |
+| --- | --- | --- | --- |
+| `openpets/self-care.water-logged` | Water Reminder | `null` | Virtual Pet |
+| `openpets/self-care.focus-completed` | Focus Buddy | Opaque completion ID of up to 80 lowercase letters, digits, or hyphens | Virtual Pet |
+| `openpets/self-care.focus-until` | Focus Buddy | Focus deadline in epoch milliseconds up to 120 minutes ahead, or `0` to clear | Host |
+
+The host uses the deadline to suppress unsolicited Virtual Pet feedback
+through `ambientPresentationAllowed`. An expired deadline stays expired
+when the system clock moves backward. Focus Buddy teardown clears its quiet
+deadline. The host can hold the latest authorized completion for up to
+30 seconds during Virtual Pet startup, including when Focus Buddy stops
+after publishing it. Water signals are delivered only to a current subscriber.
 
 ### `ctx.assistant`
 

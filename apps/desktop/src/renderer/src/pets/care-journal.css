@@ -1,0 +1,114 @@
+.cc-pet-section-tabs {
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+}
+
+.cc-care-journal {
+  display: grid;
+  gap: 1rem;
+  color: var(--cc-ink);
+}
+
+.cc-care-journal-heading,
+.cc-care-journal-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+}
+
+.cc-care-journal-heading h2,
+.cc-care-journal h3,
+.cc-care-journal h4 {
+  margin: 0;
+  font-weight: 700;
+}
+
+.cc-care-journal-hearts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2em;
+  font-size: 1.2rem;
+  color: var(--cc-muted);
+}
+
+.cc-care-journal-hearts [data-earned="true"] {
+  color: var(--cc-accent-ink);
+}
+
+.cc-care-journal-message,
+.cc-care-journal-facts {
+  margin: 0;
+  padding: .85rem 1rem;
+  border: 1px solid var(--cc-line);
+  border-radius: .8rem;
+  background: var(--cc-surface);
+}
+
+.cc-care-journal-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .85rem;
+}
+
+.cc-care-journal-facts dt,
+.cc-care-journal-polaroid time {
+  color: var(--cc-muted);
+  font-size: .78rem;
+}
+
+.cc-care-journal-facts dd {
+  margin: .2rem 0 0;
+  font-weight: 650;
+}
+
+.cc-care-journal-memories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: .8rem;
+  margin-block: .65rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-care-journal-polaroid {
+  display: grid;
+  gap: .25rem;
+  min-inline-size: 0;
+  block-size: 100%;
+  padding: .45rem .45rem .65rem;
+  border: 1px solid var(--cc-line);
+  border-radius: .6rem;
+  background: var(--cc-surface);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 5%);
+}
+
+.cc-care-journal-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: .4rem;
+  background: linear-gradient(145deg, var(--cc-accent-soft), var(--cc-surface-2));
+}
+
+.cc-care-journal-pose {
+  position: absolute;
+  inset: 5%;
+  inline-size: 90%;
+  block-size: 90%;
+  object-fit: contain;
+}
+
+.cc-care-journal-stamp {
+  position: absolute;
+  inset-block-start: .35rem;
+  inset-inline-end: .45rem;
+  color: var(--cc-accent-ink);
+  font-weight: 700;
+}
+
+.cc-care-journal-polaroid h4,
+.cc-care-journal-polaroid time {
+  padding-inline: .2rem;
+}

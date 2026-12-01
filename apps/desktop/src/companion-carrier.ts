@@ -2,7 +2,9 @@ import { BrowserWindow, type Display } from "electron";
 
 import { getAppStateSnapshot, type PetScaleValue } from "./app-state.js";
 import { defaultPetWindowSize, getAllDisplayKeys, getDefaultPetInitialPosition, getDisplayKey, getDisplayKeyForPosition, type Point } from "./display.js";
-import { motionCancelExplicitMove, motionHasPlay, motionMoveTo, motionSetRoaming, motionStop } from "./pet-motion-engine.js";
+import { motionCancelClaimForWindow, motionCancelExplicitMove, motionHasPlay, motionMoveTo, motionSetRoaming, motionStop } from "./pet-motion-engine.js";
+import { bindPetWindowAccessory } from "./pet-window-accessory.js";
+import { clearPetWindowEffect } from "./pet-window-effect.js";
 import { beginDefaultPetMove, cancelDefaultPetMove, finishDefaultPetMove, isDefaultPetMoveCurrent, type DefaultPetMoveCancellationState } from "./default-pet-move-cancellation.js";
 import { registerRoamingPet, unregisterRoamingPet } from "./pet-roaming-controller.js";
 import { debug, info, warn } from "./logger.js";
@@ -232,7 +234,11 @@ export function createPetController(port: PetControllerPort) {
       return;
     }
 
-    if (paused) applyPetBodyReaction(defaultPetWindow, underlyingBodyContext);
+    if (paused) {
+      motionCancelClaimForWindow(defaultPetWindow);
+      clearPetWindowEffect(defaultPetWindow);
+      applyPetBodyReaction(defaultPetWindow, underlyingBodyContext);
+    }
     refreshDefaultPetContent();
   }
 
@@ -506,6 +512,7 @@ export function createPetController(port: PetControllerPort) {
       cancelPositionPersistence?.();
       defaultPetWindow = window;
       expectedWindow = window;
+      bindPetWindowAccessory(port.motionHandleId, window);
       watchDefaultPetVisibility(window);
       port.bindChatWindow(window);
       let timer: NodeJS.Timeout | null = null;

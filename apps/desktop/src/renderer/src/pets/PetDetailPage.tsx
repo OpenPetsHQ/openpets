@@ -7,6 +7,7 @@ import { PetPreviewCard, installedPetSpritesheetUrl, logPetsEvent } from "../com
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
+import { CareJournal, type LoadCareJournal } from "./CareJournal.js";
 import { OutfitSchedule, outfitDisplayName } from "./OutfitSchedule.js";
 import { PersonalityForm } from "./PersonalityForm.js";
 import { MotionPreviewPlaybackContext, PetAnimationPreview, type LoadMotionClip, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
@@ -14,10 +15,10 @@ import { petAnimationGroupOrder, petAnimationLabel, petAnimationWhen } from "./p
 import { usePetActivities, type PetActivitiesApi } from "./use-pet-activities.js";
 import { usePetWardrobe, type PetWardrobeApi, type PetWardrobeState } from "./use-pet-wardrobe.js";
 import { defaultOutfitId } from "./wardrobe-state.js";
-import { AudioWaveform, CalendarDays, ChevronLeft, Clapperboard, Crown, Grid2x2, Play, Shirt, SlidersHorizontal, Smile } from "lucide-react";
+import { AudioWaveform, BookOpen, CalendarDays, ChevronLeft, Clapperboard, Crown, Grid2x2, Play, Shirt, SlidersHorizontal, Smile } from "lucide-react";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
-type PetTab = "animations" | "personality" | "behavior" | "schedule";
+type PetTab = "animations" | "personality" | "behavior" | "schedule" | "journal";
 
 /** The pet facts this page shows; a subset of the Pets view's entry. */
 export interface PetDetailPet {
@@ -47,6 +48,7 @@ export interface MotionSpeedSettings {
 }
 
 export interface PetDetailApi {
+  readonly getCareJournal: LoadCareJournal;
   readonly getPetAnimations: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
   readonly getPetAnimationClip: LoadMotionClip;
   readonly getSettingsState: () => Promise<MotionSpeedSettings>;
@@ -114,6 +116,7 @@ export function PetDetailPage({
   );
 
   const [tab, setTab] = useState<PetTab>("animations");
+  const showingJournal = usable && tab === "journal" && companion !== null;
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const entries = useMemo(
     () => (catalog.value?.entries ?? []).filter((entry) => entry.preview),
@@ -197,41 +200,45 @@ export function PetDetailPage({
 
         {pet.broken && <p className="cc-error" role="alert">{pet.brokenReason || t("cc.pet.brokenFallback")}</p>}
 
-        <section className="cc-showcase">
-          <PreviewPanel
-            petName={name}
-            pet={pet}
-            usable={usable}
-            entry={selectedEntry}
-            spritesheet={spritesheet}
-            loading={catalog.loading && !catalog.value}
-            speed={isMotion ? motionSpeed : null}
-            activitiesApi={activitiesApi}
-            t={t}
-          />
-          {usable ? (
-            <OutfitPanel
-              petId={pet.id}
+        {!showingJournal && (
+          <section className="cc-showcase">
+            <PreviewPanel
               petName={name}
-              spriteLayout={pet.spriteLayout}
-              state={wardrobe}
-              onOpenSchedule={() => setTab("schedule")}
+              pet={pet}
+              usable={usable}
+              entry={selectedEntry}
+              spritesheet={spritesheet}
+              loading={catalog.loading && !catalog.value}
+              speed={isMotion ? motionSpeed : null}
+              activitiesApi={activitiesApi}
               t={t}
             />
-          ) : (
-            <AboutPanel pet={pet} t={t} />
-          )}
-        </section>
+            {usable ? (
+              <OutfitPanel
+                petId={pet.id}
+                petName={name}
+                spriteLayout={pet.spriteLayout}
+                state={wardrobe}
+                onOpenSchedule={() => setTab("schedule")}
+                t={t}
+              />
+            ) : (
+              <AboutPanel pet={pet} t={t} />
+            )}
+          </section>
+        )}
 
         {usable && (
           <>
-            <nav className="cc-tabs" role="tablist" aria-label={t("cc.pet.sectionsLabel", { name })}>
-              {petTabs.map((item) => (
+            <nav className="cc-tabs cc-pet-section-tabs" role="tablist" aria-label={t("cc.pet.sectionsLabel", { name })}>
+              {petTabs.filter((item) => item.id !== "journal" || companion).map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   role="tab"
                   aria-selected={tab === item.id}
+                  id={item.id === "journal" ? "cc-pet-journal-tab" : undefined}
+                  aria-controls={tab === "journal" && item.id === "journal" ? "cc-pet-journal-panel" : undefined}
                   className={`cc-tab ${tab === item.id ? "active" : ""}`}
                   onClick={() => setTab(item.id)}
                 >
@@ -272,6 +279,16 @@ export function PetDetailPage({
               />
             )}
             {tab === "schedule" && <OutfitSchedule petName={name} state={wardrobe} />}
+            {showingJournal && companion && (
+              <CareJournal
+                key={companion.id}
+                companionId={companion.id}
+                name={name}
+                pet={pet}
+                entries={entries}
+                load={api.getCareJournal}
+              />
+            )}
           </>
         )}
       </div>
@@ -284,6 +301,7 @@ const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly labelKey: string; r
   { id: "personality", labelKey: "cc.pet.tab.personality", icon: <Smile /> },
   { id: "behavior", labelKey: "cc.pet.tab.behavior", icon: <SlidersHorizontal /> },
   { id: "schedule", labelKey: "cc.pet.tab.schedule", icon: <CalendarDays /> },
+  { id: "journal", labelKey: "cc.careJournal.tab", icon: <BookOpen /> },
 ];
 
 interface MotionSpeedState {

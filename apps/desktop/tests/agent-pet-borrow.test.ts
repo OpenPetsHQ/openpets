@@ -18,6 +18,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     mock.module(new URL(`../src/${name}.js`, import.meta.url), { namedExports });
   };
   class FakeWindow extends EventEmitter {
+    readonly webContents = new EventEmitter();
     visible = false;
     destroyed = false;
     constructor(readonly id: number, public position: { x: number; y: number }) { super(); }
@@ -60,6 +61,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     getDisplayKeyForPosition: () => "display",
   });
   stub("pet-motion-engine", {
+    motionCancelClaimForWindow: noop,
     motionCancelExplicitMove: noop,
     motionHasPlay: () => false,
     motionMoveTo: () => Promise.resolve(),

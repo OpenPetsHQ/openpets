@@ -14,6 +14,8 @@ import type {
 /** Busy states people can see on a pet; `idle` is listed separately. */
 const busyStates: readonly Exclude<CompanionState, "idle">[] = ["listening", "processing", "speaking", "focusing", "resting"];
 const reactionActions: readonly CompanionCoreActionId[] = ["acknowledge", "celebrate"];
+/** Care actions are optional extras, so they are listed only when declared. */
+const careActions: readonly CompanionCoreActionId[] = ["eat", "petted"];
 
 /** First-frame PNG poster for one declared Motion clip of an installed pet. */
 export function petAnimationPosterUrl(petId: string, clipId: string): string {
@@ -87,6 +89,15 @@ export function describePetAnimations(pet: PetPackage, outfitId: string): PetAni
   add("click", "action:greet", { kind: "action", action: "greet" }, previews(appearance.actions.greet));
   for (const action of reactionActions) {
     add("reactions", `action:${action}`, { kind: "action", action }, previews(appearance.actions[action]));
+  }
+  for (const action of careActions) {
+    const representation = appearance.actions[action];
+    if (representation) {
+      add("reactions", `action:${action}`, { kind: "action", action }, previews(representation));
+    }
+  }
+  if (appearance.held) {
+    add("movement", "held", { kind: "held" }, previews(appearance.held));
   }
   for (const state of busyStates) {
     add("busy", `state:${state}`, { kind: "state", state }, previews(appearance.states[state]));

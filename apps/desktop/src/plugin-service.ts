@@ -16,6 +16,8 @@ import { ensureLoaded as ensurePluginLocales, resolvePluginText } from "./plugin
 import { downloadCatalogPluginZip, stageCatalogPluginPackage, readCatalogPluginManifestFromZip, resolveSafePluginInstallDir } from "./plugin-package.js";
 import { commitPluginInstall, recoverPluginInstallTransactions, settlePluginInstallTransactionsForId } from "./plugin-install-transaction.js";
 import type { PluginPetApi } from "./plugin-pet-api.js";
+import { readCareJournal, virtualPetPluginId, type CareJournalSnapshot } from "./care-journal.js";
+import { companionCareTrait, type PetAssistantPersonality } from "./pet-assistant-personality.js";
 import { JsonPluginStorageStore, type PluginCommand, type PluginHostCapabilities, type PluginLogLevel, type PluginStatus } from "./plugin-sdk-bridge.js";
 import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "./plugin-sdk-assistant.js";
 import { PluginRuntime, type PluginRuntimeOptions, type PluginRuntimeScheduler } from "./plugin-runtime.js";
@@ -117,6 +119,7 @@ export class PluginService {
   readonly #onLocalPluginSourceLoaded?: (sourcePath: string) => void;
   readonly #onLocalPluginSourceRemoved?: (sourcePath: string) => void;
   readonly #pluginInstallRecoveryCleanup?: () => Promise<void>;
+  readonly #storageStore: JsonPluginStorageStore | undefined;
   readonly #catalogMutations = new Map<string, Promise<PluginServiceResult>>();
 
   constructor(options: PluginServiceOptions) {
@@ -143,13 +146,21 @@ export class PluginService {
     this.#onLocalPluginSourceRemoved = options.onLocalPluginSourceRemoved;
     this.#pluginInstallRecoveryCleanup = options.pluginInstallRecoveryCleanup;
     this.stateStore = options.stateStore ?? new PluginStateStore({ userDataPath: options.userDataPath ?? "" });
+    this.#storageStore = options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined;
     if (options.runtime) {
       this.runtime = options.runtime;
     } else {
       if (!options.petApi) throw new Error("Plugin service requires petApi when runtime is not provided.");
-      this.runtime = new PluginRuntime({ stateStore: this.stateStore, petApi: options.petApi, scheduler: options.scheduler, allowedPluginRoots: this.allowedPluginRoots, maxManifestBytes: options.maxManifestBytes, currentAppVersion: this.currentAppVersion, jsHost: options.jsHost, storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined, logger: options.runtimeLogger, capabilities: options.capabilities, onPluginRuntimeError: options.onPluginRuntimeError });
+      this.runtime = new PluginRuntime({ stateStore: this.stateStore, petApi: options.petApi, scheduler: options.scheduler, allowedPluginRoots: this.allowedPluginRoots, maxManifestBytes: options.maxManifestBytes, currentAppVersion: this.currentAppVersion, jsHost: options.jsHost, storageStore: this.#storageStore, logger: options.runtimeLogger, capabilities: options.capabilities, onPluginRuntimeError: options.onPluginRuntimeError });
     }
     this.#maxManifestBytes = options.maxManifestBytes;
+  }
+
+  getCareJournal(companionId: string, personality: PetAssistantPersonality): CareJournalSnapshot {
+    const plugin = this.stateStore.getRecord(virtualPetPluginId);
+    const enabled = plugin?.enabled === true && !plugin.brokenReason && !plugin.catalogDisabled;
+    const saved = this.#storageStore?.get(virtualPetPluginId, `bond:${companionId}`);
+    return readCareJournal(saved, enabled, companionCareTrait(personality));
   }
 
   async start(): Promise<void> {

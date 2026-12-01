@@ -159,6 +159,16 @@ function wrapEventPayload(event, payload) {
 function makePetMovementHandle(petId) {
   return {
     id: String(petId),
+    claimMovement: async () => {
+      const handle = await call("pet.claimMovement", [petId]);
+      if (!handle) return null;
+      return {
+        companionId: handle.companionId,
+        moveTo: (point, opts) => call("pet.moveClaim", [handle.token, point, opts]),
+        moveToCursor: () => call("pet.moveClaimToCursor", [handle.token]),
+        release: () => call("pet.releaseClaim", [handle.token]),
+      };
+    },
     cancelMove: () => call("pet.cancelMove", [petId]),
     moveBy: (options) => call("pet.moveBy", [petId, options]),
     wander: (options) => call("pet.wander", [petId, options]),
@@ -184,7 +194,17 @@ function makePetHandle(petId) {
       update: (next) => call("pet.stateUpdate", [handle.token, next]),
       release: () => call("pet.stateRelease", [handle.token]),
     })),
+    setAccessory: (accessory) => call("pet.setAccessory", [petId, accessory]),
+    startFetch: () => call("pet.startFetch", [petId]),
     setScale: (scale) => call("pet.setScale", [petId, scale]),
+    showEffect: async (spec) => {
+      const handle = await call("pet.showEffect", [petId, spec]);
+      if (!handle) return null;
+      return {
+        companionId: handle.companionId,
+        release: () => call("pet.releaseEffect", [handle.token]),
+      };
+    },
     show: () => call("pet.show", [petId]),
     hide: () => call("pet.hide", [petId]),
   };

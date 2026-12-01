@@ -4,6 +4,7 @@ import { getAppStateSnapshot, getCompanionSnapshot, setCompanionDesktopPosition,
 import { createCompanionCarrierPool } from "./companion-carrier-pool.js";
 import { createPetController } from "./companion-carrier.js";
 import type { CompanionRecord, CompanionSnapshot } from "./companion-state.js";
+import { forgetCompanionAccessory } from "./pet-window-accessory.js";
 import { normalizeDefaultPetPositionState } from "./default-pet-position-state.js";
 import { bindDefaultPetChatWindow, collapseDefaultPetChat, openDefaultPetCheckIn, unbindDefaultPetChatWindow } from "./default-pet-chat.js";
 
@@ -90,7 +91,10 @@ export function reconcileCompanionCarriers(snapshot: CompanionSnapshot, away: bo
   const installed = getAppStateSnapshot().pets.installed;
   const presentIds = new Set(snapshot.companions.map((record) => record.id));
   for (const id of canonicalVisibility.keys()) {
-    if (!presentIds.has(id)) canonicalVisibility.delete(id);
+    if (!presentIds.has(id)) {
+      canonicalVisibility.delete(id);
+      forgetCompanionAccessory(id);
+    }
   }
   for (const record of snapshot.companions) {
     if (canonicalVisibility.get(record.id) === true && !record.visible) borrows.delete(record.id);

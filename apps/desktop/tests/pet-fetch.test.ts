@@ -11,6 +11,8 @@ const globals = globalThis as typeof globalThis & {
     disposed: string[];
     hold?: Promise<void>;
     invalidate?: () => void;
+    throwBall?: () => void;
+    events: Array<{ name: string; payload: { companionId: string } }>;
     displayQueries: number;
     confinement: { x: number; y: number; width: number; height: number } | null;
   };
@@ -20,7 +22,7 @@ const makeWindow = (): MockWindow => ({
   getBounds: () => ({ x: -400, y: 300, width: 100, height: 200 }),
   getPosition: () => [-400, 300],
 });
-globals.__fetchHost = { windows: { a: makeWindow(), b: makeWindow() }, fullscreen: "unknown", released: [], disposed: [], displayQueries: 0, confinement: null };
+globals.__fetchHost = { windows: { a: makeWindow(), b: makeWindow() }, fullscreen: "unknown", released: [], disposed: [], events: [], displayQueries: 0, confinement: null };
 
 const mocks: Record<string, string> = {
   electron: `export const screen = { getCursorScreenPoint: () => ({x:200,y:0}), getDisplayNearestPoint: point => { globalThis.__fetchHost.displayQueries++; return {workArea:point.x < 0 ? {x:-1000,y:0,width:1000,height:800} : {x:0,y:0,width:1200,height:800}}; } };`,
@@ -32,6 +34,8 @@ const mocks: Record<string, string> = {
   "./companion-carriers.js": `export const getCompanionCarrier = id => ({getDefaultPetWindowForPlugins: () => globalThis.__fetchHost.windows[id]});`,
   "./confinement-manager.js": `export const getEffectiveConfinementBounds = () => globalThis.__fetchHost.confinement;`,
   "./pet-window.js": `export const getPetFetchBody = () => ({assets:{metadata:{version:2},ballUrls:{"ball.webp":"file:///ball.webp"}},outfitId:"default"});`,
+  "./pet-window-effect.js": `export const clearPetWindowEffect = () => {};`,
+  "./plugin-events-source.js": `export const emitPluginEvent = (name, payload) => globalThis.__fetchHost.events.push({ name, payload });`,
   "./logger.js": `export const info = () => {}; export const warn = () => {};`,
   "./window-tracker.js": `
     export const getFullscreenStatus = () => globalThis.__fetchHost.fullscreen;
@@ -43,10 +47,25 @@ const mocks: Record<string, string> = {
     export const motionMovePlay = async () => {};
   `,
   "./pet-fetch-playback.js": `
-    export const createPetFetchPlayback = async (_window, invalidate) => { if (globalThis.__fetchHost.hold) await globalThis.__fetchHost.hold; globalThis.__fetchHost.invalidate = invalidate; return {revision:"r",ballUrl:"file:///ball.webp",ballSize:{width:20,height:20},pickupOffset:{x:50,y:100},releaseOffset:{x:50,y:100},start:async()=>({finished:Promise.resolve("completed"),cancel(){}}),dispose(){globalThis.__fetchHost.disposed.push("playback")}}; };
+    export async function createPetFetchPlayback(_window, invalidate) {
+      if (globalThis.__fetchHost.hold) await globalThis.__fetchHost.hold;
+      globalThis.__fetchHost.invalidate = invalidate;
+      return {
+        revision: "r", ballUrl: "file:///ball.webp", ballSize: { width: 20, height: 20 },
+        pickupOffset: { x: 50, y: 100 }, releaseOffset: { x: 50, y: 100 },
+        async start(stage) {
+          const finite = stage === "pickup" || stage === "release";
+          return { finished: finite ? Promise.resolve("completed") : new Promise(() => {}), cancel() {} };
+        },
+        dispose() { globalThis.__fetchHost.disposed.push("playback"); },
+      };
+    }
   `,
   "./pet-fetch-ball-window.js": `
-    export const createFetchBallWindow = async () => ({show(){},move(){},hide(){},dispose(){globalThis.__fetchHost.disposed.push("ball")}});
+    export async function createFetchBallWindow({ beginDrag, endDrag }) {
+      globalThis.__fetchHost.throwBall = () => { beginDrag(); endDrag(); };
+      return { show() {}, move() {}, hide() {}, dispose() { globalThis.__fetchHost.disposed.push("ball"); } };
+    }
   `,
 };
 const urls = Object.fromEntries(Object.entries(mocks).map(([key, source]) => [key, `data:text/javascript,${encodeURIComponent(source)}`]));
@@ -93,3 +112,16 @@ assert.equal(game.getPetFetchMenuState("a").supported, false);
 globals.__fetchHost.windows.a = makeWindow();
 globals.__fetchHost.confinement = { x: -450, y: 250, width: 50, height: 100 };
 await assert.rejects(game.startPetFetch("a"), /Not enough space/);
+assert.deepEqual(globals.__fetchHost.events, [], "starting and cancelling games does not count as play");
+globals.__fetchHost.confinement = null;
+await game.startPetFetch("a");
+try {
+  globals.__fetchHost.throwBall!();
+  const deadline = Date.now() + 1_000;
+  while (globals.__fetchHost.events.length === 0 && Date.now() < deadline) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+  }
+  assert.deepEqual(globals.__fetchHost.events, [{ name: "pet:fetchCompleted", payload: { companionId: "a" } }]);
+} finally {
+  game.shutdownPetFetch();
+}

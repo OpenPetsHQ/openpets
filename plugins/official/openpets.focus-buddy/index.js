@@ -113,8 +113,32 @@ async function saveSession(ctx, session, token) {
   if (session) await ctx.storage.set(STORAGE_KEY, session);
   else await ctx.storage.set(STORAGE_KEY, null);
   if (!isCurrent(ctx, token)) return undefined;
+  await syncSelfCareFocus(ctx, session);
   await updateStatus(ctx, session, token);
   return session;
+}
+
+async function publishSelfCare(ctx, topic, payload) {
+  try {
+    if ((await ctx.system.info()).selfCareLinksAvailable) {
+      await ctx.bus.publish(topic, payload ?? focusCompletionId());
+    }
+  } catch (error) {
+    await ctx.log.warn("Focus Buddy could not notify Virtual Pet", String(error));
+  }
+}
+
+function focusCompletionId() {
+  // The plugin sandbox permits getRandomValues in its isolated document.
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function syncSelfCareFocus(ctx, session) {
+  const deadline = session?.mode === "focus" && active(session) && !session.pausedRemainingMs
+    ? session.endsAt
+    : 0;
+  return publishSelfCare(ctx, "openpets/self-care.focus-until", deadline);
 }
 
 async function config(ctx) {
@@ -338,10 +362,6 @@ async function startBreakImpl(ctx, completedFocusCount, token, options) {
   return startMode(ctx, "break", breakMs(completedFocusCount), completedFocusCount, token, options);
 }
 
-export async function startBreak(ctx, completedFocusCount) {
-  return lifecycle(ctx, (token) => startBreakImpl(ctx, completedFocusCount, token));
-}
-
 async function changePauseStateImpl(ctx, action, token, { showPinned = true, syncExistingPinned = false } = {}) {
   const session = await getSession(ctx);
   if (!isCurrent(ctx, token)) return;
@@ -410,6 +430,7 @@ async function focusComplete(ctx, session, token) {
   const completedFocusCount = (session?.completedFocusCount ?? 0) + 1;
   await saveSession(ctx, { ...session, mode: "complete", completedFocusCount }, token);
   if (!isCurrent(ctx, token)) return;
+  await publishSelfCare(ctx, "openpets/self-care.focus-completed");
   await updatePinned(ctx, null, token);
   const cfg = await config(ctx);
   if (!isCurrent(ctx, token)) return;
@@ -425,7 +446,9 @@ async function focusComplete(ctx, session, token) {
     try { await alert.dismiss(); } catch {}
     return;
   }
-  alert.onAction((id) => (id === "start-break" ? startBreak(ctx, completedFocusCount) : endSession(ctx)));
+  alert.onAction((id) => lifecycle(ctx, (nextToken) => id === "start-break"
+    ? startBreakImpl(ctx, completedFocusCount, nextToken)
+    : endSessionImpl(ctx, nextToken), token));
 }
 
 async function breakComplete(ctx, session, token) {
@@ -446,7 +469,9 @@ async function breakComplete(ctx, session, token) {
     try { await alert.dismiss(); } catch {}
     return;
   }
-  alert.onAction((id) => (id === "start-focus" ? startFocus(ctx) : endSession(ctx)));
+  alert.onAction((id) => lifecycle(ctx, (nextToken) => id === "start-focus"
+    ? startFocusImpl(ctx, nextToken)
+    : endSessionImpl(ctx, nextToken), token));
 }
 
 async function completeSessionImpl(ctx, token) {
@@ -455,7 +480,13 @@ async function completeSessionImpl(ctx, token) {
   await ctx.schedule.cancel(DISPLAY_REFRESH_SCHEDULE_ID);
   const session = await getSession(ctx);
   if (!isCurrent(ctx, token)) return;
-  if (!active(session)) return;
+  if (!active(session) || session.pausedRemainingMs) return;
+  if (session.endsAt > Date.now()) {
+    await syncSelfCareFocus(ctx, session);
+    await scheduleEnd(ctx, session, token);
+    await scheduleDisplayRefresh(ctx, session, token);
+    return;
+  }
   if (session.mode === "focus") await focusComplete(ctx, session, token);
   else await breakComplete(ctx, session, token);
 }
@@ -472,6 +503,7 @@ async function reconcileImpl(ctx, token) {
   if (!isCurrent(ctx, token)) return;
   if (!active(session)) return updateStatus(ctx, null, token);
   if (session.pausedRemainingMs || session.endsAt > Date.now()) {
+    await syncSelfCareFocus(ctx, session);
     await updateStatus(ctx, session, token);
     await scheduleEnd(ctx, session, token);
     await updatePinned(ctx, session, token);

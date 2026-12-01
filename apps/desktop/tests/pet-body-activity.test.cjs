@@ -73,6 +73,34 @@ test('semantic state changes do not interrupt a user activity', () => {
   f.coordinator.dispose();
 });
 
+test('a resting loop plays its wake-up clip when the pet returns to idle', () => {
+  const f = fixture();
+  const metadata = f.appearance.assets.metadata;
+  metadata.version = 2;
+  metadata.animations.sleep = {
+    play: 'loop',
+    intro: 'lie-down',
+    loop: 'sleep',
+    outro: 'wake-up',
+  };
+  metadata.bindings.states = { resting: [{ animation: 'sleep' }] };
+
+  f.update(2, { semanticState: 'resting' });
+  f.calls.at(-1).callbacks.onStarted();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.calls.at(-1).clip, 'sleep');
+
+  f.update(3);
+  const wakeUp = f.calls.at(-1);
+  assert.equal(wakeUp.clip, 'wake-up');
+  f.update(4);
+  assert.equal(f.calls.at(-1), wakeUp, 'an unchanged idle context must let waking finish');
+  wakeUp.callbacks.onEnd();
+  assert.equal(f.calls.at(-1).clip, 'idle');
+
+  f.coordinator.dispose();
+});
+
 test('fetch stages use the existing player and release settles after the replacement frame', () => {
   const f = fixture();
   f.appearance.assets.metadata.version = 2;
@@ -583,5 +611,24 @@ test('event decode failure does not disable an unrelated activity', () => {
   assert.equal(f.coordinator.startActivity(f.motion(1)), true);
   f.calls.at(-1).callbacks.onStarted();
   assert.equal(f.activityResults.at(-1).outcome, 'started');
+  f.coordinator.dispose();
+});
+
+test('dragging a v2 pet with declared held art plays it in both directions, else movement', () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.animations.dangle = { play: 'loop', loop: 'dangle' };
+  f.appearance.assets.metadata.bindings.held = 'dangle';
+  f.update(2);
+  f.coordinator.setDragDirection('run-right');
+  assert.equal(f.calls.at(-1).clip, 'dangle');
+  const playsBeforeSwing = f.calls.length;
+  f.coordinator.setDragDirection('run-left');
+  assert.equal(f.calls.length, playsBeforeSwing, 'swinging must not restart the held loop');
+  f.coordinator.setDragDirection(null);
+  delete f.appearance.assets.metadata.bindings.held;
+  f.update(3);
+  f.coordinator.setDragDirection('run-left');
+  assert.equal(f.calls.at(-1).clip, 'run');
   f.coordinator.dispose();
 });

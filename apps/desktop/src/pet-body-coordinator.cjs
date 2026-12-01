@@ -127,6 +127,12 @@ function createPetBodyCoordinator(options) {
   function desired(appearance) {
     if (!appearance || !snapshot || snapshot.input.suspended || ((plugin || activity?.request.format === 'classic') && !drag)) return null;
     if (drag) {
+      const held = appearance.assets.metadata.version === 2 ? bindings(appearance).held : undefined;
+      if (held) {
+        // Declared "held" artwork is direction-agnostic, so swinging the pet
+        // left and right keeps one continuous loop.
+        return { kind: 'drag', key: 'held', animation: held, appearance, epoch: snapshot.input.epoch };
+      }
       const direction = flipped ? (drag === 'left' ? 'right' : 'left') : drag;
       return { kind: 'drag', key: drag, animation: bindings(appearance).movement[direction], appearance, epoch: snapshot.input.epoch };
     }
@@ -202,7 +208,7 @@ function createPetBodyCoordinator(options) {
         }
         send(item.appearance, item.id, 'failed', item.intentId, item.epoch);
         if (committed && committed.presentationId !== item.appearance.presentationId) reconcile(true);
-        else if (item.kind === 'event' || item.kind === 'semantic' || item.kind === 'fetch') reconcile(true);
+        else if (item.kind === 'event' || item.kind === 'semantic' || item.kind === 'fetch' || phase === 'outro') reconcile(true);
       },
     });
   }
@@ -361,6 +367,21 @@ function createPetBodyCoordinator(options) {
     if (target.kind === 'drag') {
       start(target, true);
       return;
+    }
+    if (!candidate && active?.kind === 'context' && active.key === 'semantic:resting'
+      && active.appearance.presentationId === target.appearance.presentationId
+      && target.kind === 'context' && target.key === 'idle') {
+      // Waking is the normal return from sleep. Other intents can still
+      // replace it immediately, including direct gestures and new actions.
+      if (active.phase === 'outro') return;
+      const animation = active.appearance.assets.metadata.animations[active.animation];
+      const restingVariants = bindings(active.appearance).states?.resting;
+      if (active.phase === 'body' && active.started && animation.outro
+        && restingVariants?.some(variant => variant.animation === active.animation)) {
+        cancelTransition();
+        playPhase(active, 'outro');
+        return;
+      }
     }
     if (!immediate && active && player.remaining() <= 150) {
       if (transition) {

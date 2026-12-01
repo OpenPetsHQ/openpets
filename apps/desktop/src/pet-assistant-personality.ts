@@ -1,4 +1,5 @@
 /** Persisted, owner-authored communication preferences for the Pet Assistant. */
+import type { OpenPetsCareTrait } from "@open-pets/plugin-sdk";
 
 export const petAssistantResponseLengthOptions = [
   { value: "concise", label: "Concise" },
@@ -41,6 +42,31 @@ export const petAssistantPersonalityLimits = Object.freeze({
 });
 
 const responseLengths = new Set<PetAssistantResponseLength>(petAssistantResponseLengthOptions.map((option) => option.value));
+
+/** Project only a recognized trait, keeping free-form personality and owner data private. */
+export function companionCareTrait(personality: PetAssistantPersonality): OpenPetsCareTrait | undefined {
+  const traitWords = /\b(playful|energetic|laid[- ]back|relaxed|lazy|cuddly|affectionate|independent|foodie|food[- ]motivated)\b/i;
+  const word = (personality.tone.match(traitWords)?.[0] ?? personality.style.match(traitWords)?.[0])?.toLowerCase();
+  switch (word) {
+    case "playful":
+    case "energetic":
+      return "playful";
+    case "laid-back":
+    case "laid back":
+    case "relaxed":
+    case "lazy":
+      return "laid-back";
+    case "cuddly":
+    case "affectionate":
+      return "cuddly";
+    case "independent":
+      return "independent";
+    case "foodie":
+    case "food-motivated":
+    case "food motivated":
+      return "foodie";
+  }
+}
 
 /** Normalize persisted state, falling back field-by-field for malformed data. */
 export function normalizePetAssistantPersonality(value: unknown): PetAssistantPersonality {

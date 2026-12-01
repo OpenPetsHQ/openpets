@@ -837,6 +837,8 @@ export type OpenPetsEventName =
   | "pet:dragStart"
   | "pet:dragEnd"
   | "pet:hover"
+  | "pet:stroke"
+  | "pet:fetchCompleted"
   | "pet:drop"
   | "idle:enter"
   | "idle:exit"
@@ -846,6 +848,7 @@ export type OpenPetsEventName =
   | "screen:unlocked"
   | "power:battery-low"
   | "power:charging"
+  | "power:resumed"
   | "display:changed"
   | "online"
   | "offline"
@@ -876,6 +879,10 @@ export interface OpenPetsEventPayloads {
   /** petId is the companion UUID, not its catalog artwork ID. */
   "pet:dragEnd": { petId: string };
   "pet:hover": { petId: string };
+  /** One back-and-forth gesture. Coordinates are normalized to the visible pet body. */
+  "pet:stroke": { companionId: string; x: number; y: number };
+  /** One successful round, after the companion returns and releases the ball. */
+  "pet:fetchCompleted": { companionId: string };
   "pet:drop": OpenPetsDropEvent;
   "idle:enter": { idleSeconds: number };
   "idle:exit": { idleSeconds: number };
@@ -886,6 +893,7 @@ export interface OpenPetsEventPayloads {
   "screen:unlocked": Record<string, never>;
   "power:battery-low": { percent?: number };
   "power:charging": { charging: boolean };
+  "power:resumed": { suspendedMs: number };
   "display:changed": { displays: number };
   online: Record<string, never>;
   offline: Record<string, never>;
@@ -930,11 +938,48 @@ export interface OpenPetsPetState {
   dragging: boolean;
 }
 
+export type OpenPetsCareTrait = "playful" | "laid-back" | "cuddly" | "independent" | "foodie";
+
 export interface OpenPetsPetInfo {
   companionId: string;
   petId: string;
   name: string;
   visible: boolean;
+  /** Optional trait derived by the host from the authored personality. */
+  careTrait?: OpenPetsCareTrait;
+}
+
+export type OpenPetsPetAccessory = "heart-bandana";
+
+export type OpenPetsPetTransform = "hop" | "squash" | "wiggle" | "lean" | "dim";
+export type OpenPetsPetOverlayKind = "treat" | "berry" | "gift" | "water" | "crumbs" | "hearts" | "sleep" | "bandana";
+
+export interface OpenPetsPetOverlay {
+  kind: OpenPetsPetOverlayKind;
+  /** Optional normalized position on the displayed pet body. */
+  anchor?: OpenPetsPoint;
+}
+
+export interface OpenPetsPetEffect {
+  /** Lifespan in milliseconds. From 250 to 1,800,000. */
+  durationMs: number;
+  transform?: OpenPetsPetTransform;
+  /** Up to three host-rendered decorations. */
+  overlays?: readonly OpenPetsPetOverlay[];
+}
+
+export interface OpenPetsPetEffectHandle {
+  readonly companionId: string;
+  release(): Promise<void>;
+}
+
+export interface OpenPetsMovementClaim {
+  readonly companionId: string;
+  /** True if the companion reached the host-clamped destination. */
+  moveTo(point: OpenPetsPoint, opts?: { durationMs?: number; easing?: string }): Promise<boolean>;
+  /** Take a short step toward the pointer on the current display. No coordinates are returned. */
+  moveToCursor(): Promise<boolean>;
+  release(): Promise<void>;
 }
 
 /** Addressable handle to a single pet. */
@@ -942,8 +987,16 @@ export interface OpenPetsPetHandle extends CompanionPresentationApi {
   readonly id: string;
   /** Requires `pet:speak`. Accepts plain text or a full bubble descriptor. */
   speak(spec: string | OpenPetsBubble): Promise<OpenPetsBubbleHandle>;
+  /** Start or rejoin the built-in fetch game. Returns false when unavailable. Requires `pet:interact`. */
+  startFetch(): Promise<boolean>;
+  /** Set a host-rendered accessory until cleared or the plugin stops. Requires `pet:animate`. */
+  setAccessory(accessory: OpenPetsPetAccessory | null): Promise<boolean>;
   /** Bounded by the host (0.5–2). Requires `pet:animate`. */
   setScale(scale: number): Promise<void>;
+  /** Render a bounded effect or return null if the pet's effect slot is unavailable. Requires `pet:animate`. */
+  showEffect(effect: OpenPetsPetEffect): Promise<OpenPetsPetEffectHandle | null>;
+  /** Reserve the pet's movement for up to 15 seconds. Requires `pet:move`. */
+  claimMovement(): Promise<OpenPetsMovementClaim | null>;
   /** Cancel this plugin generation's interpolation on this companion, never a newer owner's move. Continuous physics is preserved. Requires `pet:move`. */
   cancelMove(): Promise<void>;
   /** Requires `pet:move`. Movement is bounded to the work area. */
@@ -1126,7 +1179,7 @@ export interface OpenPetsConfigApi {
 // Inter-plugin bus (§11)
 // ---------------------------------------------------------------------------
 
-/** Inter-plugin pub/sub. Topics should be namespaced `pluginId/topic`. Requires `bus`. */
+/** Inter-plugin pub/sub. Topics should be namespaced `pluginId/topic`. OpenPets self-care topics are reserved. Requires `bus`. */
 export interface OpenPetsBusApi {
   /** Publish a clone-safe payload. Rate- and size-capped by the host. */
   publish(topic: string, payload: unknown): Promise<void>;
@@ -1313,6 +1366,10 @@ export interface OpenPetsSystemInfo {
   theme: "light" | "dark";
   appVersion: string;
   online: boolean;
+  /** Whether the host's current quiet policy allows unsolicited pet feedback. */
+  ambientPresentationAllowed?: boolean;
+  /** The host supports reserved self-care topics for this plugin. */
+  selfCareLinksAvailable?: true;
 }
 
 export interface OpenPetsSystemNetworkMetrics {

@@ -267,6 +267,13 @@ export function installInternalUiHandlers(): void {
     playPetActivity,
   });
 
+  ipcMain.handle("openpets:get-care-journal", (event, companionId: unknown) => {
+    assertAllowedSender(event, ["control-center"]);
+    const companion = getCompanionSnapshot().companions.find(({ id }) => id === companionId);
+    if (!companion) throw new Error("Unknown companion.");
+    return getPluginService().getCareJournal(companion.id, companion.personality);
+  });
+
   installControlCenterCompanionsIpcHandlers({
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),

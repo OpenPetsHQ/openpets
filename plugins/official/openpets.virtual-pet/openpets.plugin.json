@@ -3,7 +3,7 @@
   "id": "openpets.virtual-pet",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "runtime": "javascript",
   "icon": "heart",
   "sdkVersion": "4.0.0",
@@ -18,18 +18,28 @@
     "pet:interact",
     "pet:pin",
     "pet:reaction",
+    "pet:animate",
+    "pet:move",
+    "pets:read",
     "schedule",
     "storage",
     "commands",
     "audio",
-    "events"
+    "events",
+    "bus"
   ],
   "configSchema": {
     "showStats": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "label": "$t:config.showStats.label",
       "description": "$t:config.showStats.description"
+    },
+    "greetings": {
+      "type": "boolean",
+      "default": true,
+      "label": "$t:config.greetings.label",
+      "description": "$t:config.greetings.description"
     },
     "sound": {
       "type": "sound",

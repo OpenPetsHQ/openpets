@@ -22,6 +22,8 @@ import { bubbleHasMediaPreview, createBubbleMarkup, createDefaultPetRenderConten
 import { registerPetGazeWindow, resetPetGazeWindow, setPetGazeDragging, setPetGazeMotionState, setPetGazePluginOverride, setPetGazeReactionState, setPetGazeRendererReady, setPetGazeScale, suspendPetGazeForMovement, updatePetGazeConfiguration } from "./pet-window-gaze.js";
 import { installPetContextMenu } from "./pet-window-context-menu.js";
 import { installPetWindowInteraction } from "./pet-window-interaction.js";
+import { clearPetWindowEffect } from "./pet-window-effect.js";
+import { motionCancelClaimForWindow } from "./pet-motion-engine.js";
 import { beginPetWindowX11MapLifecycle, type PetWindowX11MapLifecycle } from "./x11-pet-window-state.js";
 import { createPetWindowShowCoordinator, type PetWindowShowCoordinator } from "./pet-window-show-coordinator.js";
 import { finishPetActivitySpeech, movePetActivityWindow, preparePetActivityRender, registerPetActivityWindow, setPetActivityPluginOverride, setPetActivityReactionOverride, setPetActivityReducedMotion, setPetActivityScale, startPetActivitySpeech, updatePetActivityBody, updatePetActivityRender } from "./pet-activities.js";
@@ -107,7 +109,11 @@ function installPetBodyState(window: BrowserWindow): void {
   bodyStates.set(window, state);
   const visibility = createPetBodyVisibility(systemPetBodiesSuspended, (suspended, details) => {
     debug("pet.window", "body visibility changed", { windowId, ...details, suspended });
-    if (suspended) companionPresentations.get(window)?.adapter.invalidate();
+    if (suspended) {
+      clearPetWindowEffect(window);
+      motionCancelClaimForWindow(window);
+      companionPresentations.get(window)?.adapter.invalidate();
+    }
     state.setSuspended(suspended);
     if (!suspended) companionPresentations.get(window)?.adapter.recover(false);
   });
@@ -124,6 +130,8 @@ function installPetBodyState(window: BrowserWindow): void {
   };
   window.on("show", onShow);
   window.on("hide", onHide);
+  window.on("restore", onShow);
+  window.on("minimize", onHide);
   const onReady = (event: IpcMainEvent) => {
     if (event.sender !== contents || ready) return;
     ready = true;
@@ -666,8 +674,13 @@ export function hidePetWindow(window: BrowserWindow): void {
   getPetWindowShowCoordinator(window).cancel();
   cancelPetWindowX11MapLifecycle(window);
   const visibility = bodyVisibility.get(window);
-  if (visibility) visibility.hide(() => window.hide());
-  else window.hide();
+  if (visibility) {
+    visibility.hide(() => window.hide());
+  } else {
+    clearPetWindowEffect(window);
+    motionCancelClaimForWindow(window);
+    window.hide();
+  }
 }
 
 function cancelPetWindowX11MapLifecycle(window: BrowserWindow): void {

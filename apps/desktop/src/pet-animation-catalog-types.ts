@@ -22,7 +22,8 @@ export type PetAnimationSubject =
   | { readonly kind: "action"; readonly action: CompanionCoreActionId }
   | { readonly kind: "movement"; readonly direction: "left" | "right" }
   | { readonly kind: "trick"; readonly activityId: string; readonly displayName: string }
-  | { readonly kind: "fetch" };
+  | { readonly kind: "fetch" }
+  | { readonly kind: "held" };
 
 export interface PetAnimationEntry {
   /** Stable within one catalog; used as a React key and selection id. */

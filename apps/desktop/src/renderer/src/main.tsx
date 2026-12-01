@@ -48,6 +48,7 @@ import { AccessibleDialog } from "./components/ui/AccessibleDialog.js";
 import { Button } from "./components/ui/Button.js";
 import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "./components/PetSprite.js";
 import { StatusPill } from "./components/ui/StatusPill.js";
+import type { CareJournalSnapshot } from "../../care-journal.js";
 import { PetDetailPage } from "./pets/PetDetailPage.js";
 import type { PetAnimationCatalog } from "../../pet-animation-catalog-types.js";
 import { CompanionsPage, type CompanionCardPet } from "./pets/CompanionsPage.js";
@@ -145,6 +146,7 @@ type ManagerCheckInHistoryPage = { submissions: readonly ManagerCheckInSubmissio
 export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & {
   getPetsState(): Promise<StateSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
+  getCareJournal(id: string): Promise<CareJournalSnapshot>;
   getFullscreenStatus(): Promise<"clear" | "fullscreen" | "unknown" | "unsupported">;
   setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
   updateCompanion(id: string, patch: CompanionPatch): Promise<CompanionSnapshot>;

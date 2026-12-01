@@ -35,6 +35,8 @@ it("releases body ownership after the native window and its contents are destroy
   capturedContents.on("render-process-gone", navigation);
   window.on("show", show);
   window.on("hide", hide);
+  window.on("restore", show);
+  window.on("minimize", hide);
   let stateRetained = true;
   let snapshotRetained = true;
   registerPetBodyWindowCleanup({
@@ -58,4 +60,6 @@ it("releases body ownership after the native window and its contents are destroy
   assert.equal(contents.listenerCount("render-process-gone"), 0);
   assert.equal(window.listenerCount("show"), 0);
   assert.equal(window.listenerCount("hide"), 0);
+  assert.equal(window.listenerCount("restore"), 0);
+  assert.equal(window.listenerCount("minimize"), 0);
 });

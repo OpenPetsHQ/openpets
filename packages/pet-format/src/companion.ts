@@ -15,6 +15,8 @@ export interface ResolvedCompanionAppearance {
   readonly actions: Partial<Record<CompanionActionId, CompanionRepresentation>>;
   readonly movement: { readonly left: CompanionRepresentation; readonly right: CompanionRepresentation };
   readonly fetch?: MotionFetch;
+  /** Host-owned drag representation; never a plugin-visible capability. */
+  readonly held?: CompanionRepresentation;
 }
 
 /** Resolve only validated metadata and the appearance already committed by its owner. */
@@ -28,6 +30,7 @@ export function resolveCompanionAppearance(input: {
   const actions: Partial<Record<CompanionActionId, CompanionRepresentation>> = {};
   let movement: ResolvedCompanionAppearance["movement"];
   let fetch: MotionFetch | undefined;
+  let held: CompanionRepresentation | undefined;
   const pet = input.package;
   if (pet.format === "classic") {
     if (input.outfitId !== defaultOutfitId && !pet.metadata.wardrobe?.outfits.some((outfit) => outfit.id === input.outfitId)) {
@@ -49,6 +52,7 @@ export function resolveCompanionAppearance(input: {
     const bindings = getMotionOutfitBindings(pet.metadata, input.outfitId);
     fetch = pet.metadata.version === 2 && bindings.fetch ? structuredClone(bindings.fetch) : undefined;
     const motion = (variants: readonly MotionVariant[]): CompanionRepresentation => ({ format: "motion", variants });
+    held = pet.metadata.version === 2 && bindings.held ? motion([{ animation: bindings.held }]) : undefined;
     states.idle = motion(bindings.idle);
     movement = {
       left: motion([{ animation: bindings.movement.left }]),
@@ -84,6 +88,7 @@ export function resolveCompanionAppearance(input: {
     actions,
     movement,
     ...(fetch ? { fetch } : {}),
+    ...(held ? { held } : {}),
     capabilities: {
       available: true,
       companionId: input.companionId,

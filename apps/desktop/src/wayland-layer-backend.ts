@@ -364,12 +364,10 @@ class LayerShellSurface {
     }
     if (kind === "enter") return;
     if (kind === "leave") {
-      // Pointer left the pet surface. The inline context menu (if open) must
-      // close: clicks outside the surface (desktop / other windows) never
-      // reach the offscreen renderer, and layer-shell has no keyboard focus
-      // (Escape can't arrive), so this Leave is the only reliable signal.
+      // The offscreen renderer never receives a DOM leave when the native
+      // surface loses the pointer. Forward it to clear local interaction.
       try {
-        this.window.webContents.send("openpets:pet-menu-close");
+        this.window.webContents.send("openpets:pet-pointer-left-surface");
       } catch {
         // webContents may be mid-teardown
       }

@@ -88,6 +88,9 @@ function executePreload(source: string): {
     if (path === "pet.capabilities") return { available: true, companionId: "pet-1", appearanceRevision: "revision-1", states: ["idle"], actions: ["greet"], movement: { left: true, right: true } };
     if (path === "pet.perform") return { requestId: "request-1", companionId: "pet-1", actionId: "greet", status: "completed" };
     if (path === "pet.holdState") return { companionId: "pet-1", token: "state-1" };
+    if (path === "pet.showEffect") return { companionId: "pet-1", token: "effect-1" };
+    if (path === "pet.claimMovement") return { companionId: "pet-1", token: "claim-1" };
+    if (path === "pet.moveClaim" || path === "pet.moveClaimToCursor" || path === "pet.startFetch" || path === "pet.setAccessory") return true;
     if (path === "pet.getState") return { position: { x: 10, y: 20 }, bounds: { x: 10, y: 20, width: 100, height: 100 }, visible: true, dragging: false };
     if (path === "pet.speak" || path === "ui.bubble" || path === "ui.alert") return { bubbleId: "bubble-1" };
     if (path === "ui.panel") return { panelId: "panel-1" };
@@ -181,6 +184,16 @@ async function exercisePublicSdk(sdk: PreloadSdk, asyncCalls: TransportRecord[],
   await state.release();
   const bubble = await pet.speak("hello");
   await pet.setScale(1);
+  assertEqual(await pet.setAccessory("heart-bandana"), true, "accessory admission result drifted");
+  const effect = await pet.showEffect({ durationMs: 600, transform: "hop", overlays: [{ kind: "hearts" }] });
+  if (!effect || effect.companionId !== "pet-1") throw new Error("Expected an effect pinned to the original companion.");
+  await effect.release();
+  const claim = await pet.claimMovement();
+  if (!claim || claim.companionId !== "pet-1") throw new Error("Expected a claim pinned to the original companion.");
+  assertEqual(await claim.moveTo({ x: 10, y: 20 }), true, "claim arrival result drifted");
+  assertEqual(await claim.moveToCursor(), true, "cursor claim arrival result drifted");
+  await claim.release();
+  assertEqual(await pet.startFetch(), true, "fetch availability result drifted");
   await pet.cancelMove();
   await pet.moveBy({ x: 1, y: 2 });
   await pet.wander({ distance: 1 });

@@ -184,6 +184,34 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
     .pet-hitbox { position: absolute; left: 50%; bottom: ${Math.max(0, petBottom - petWindowHitPadding)}px; z-index: 1; width: ${scaledWidth + petWindowHitPadding * 2}px; height: ${scaledHeight + petWindowHitPadding * 2}px; display: grid; place-items: center; transform: translateX(-50%); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
     .pet-shell { position: relative; width: ${scaledWidth}px; height: ${scaledHeight}px; display: block; opacity: var(--pet-opacity); transition-property: opacity; transition-duration: 180ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
     html[data-flip-x="true"] .pet-shell { transform: scaleX(-1); }
+    .pet-shell { translate: 0 0; rotate: 0deg; scale: 1; transform-origin: center bottom; }
+    .pet-shell[data-effect-dim="true"] { opacity: calc(var(--pet-opacity) * 0.72); }
+    .pet-heart-bandana {
+      position: absolute;
+      z-index: 0;
+      left: 50%;
+      top: 61%;
+      width: min(26%, 58px);
+      aspect-ratio: 2 / 1;
+      transform: translate(-50%, -10%);
+      display: grid;
+      place-items: start center;
+      background: linear-gradient(150deg, #f0607c, #a62146);
+      clip-path: polygon(0 0, 100% 0, 54% 100%);
+      pointer-events: none;
+      user-select: none;
+      color: #fff3ed;
+      font: bold ${Math.max(7, Math.round(scaledWidth * 0.08))}px/1 system-ui, sans-serif;
+    }
+    .pet-heart-bandana > span { margin-top: 4%; }
+    html[data-flip-x="true"] .pet-heart-bandana > span { transform: scaleX(-1); }
+    .pet-effect-overlays { position: absolute; inset: 0; z-index: 1; pointer-events: none; user-select: none; }
+    html[data-flip-x="true"] .pet-effect-overlays { transform: scaleX(-1); }
+    .pet-effect-overlays > span { position: absolute; white-space: nowrap; font: bold 14px/1 system-ui, sans-serif; }
+    .pet-effect-overlays > span > span { position: absolute; transform: translate(-50%, -50%); translate: 0 0; scale: 1; }
+    .pet-effect-overlays > [data-effect-overlay="hearts"] { color: #e24d72; }
+    .pet-effect-overlays > [data-effect-overlay="sleep"] { color: #8c88d7; letter-spacing: 0.06em; }
+    .pet-effect-overlays > [data-effect-overlay="crumbs"] { color: #bf763f; }
     /* Wayland native drag starts on the CSS drag region without consulting the
        preload, so the preload marks transparent-pixel hovers to lift it. */
     html[data-pet-alpha-transparent="true"] .pet-hitbox,

@@ -83,8 +83,9 @@ metadata and Node asset validation check references, geometry, transparency,
 frame timing, full decoding and resource ceilings before installation. The
 shared desktop ZIP download/local-import, extracted-total and individual-file
 limits are 1 GiB. Motion clip and aggregate byte limits are also 1 GiB, allowing
-larger authored outfits without lowering quality. The 64-clip and 40-million
-decoded-pixel-per-clip guards remain; these byte limits are not runtime budgets.
+larger authored outfits without lowering quality. Motion limits each package to
+128 clips and each clip to 40 million decoded pixels. Measure runtime
+performance separately.
 The 97.61 MiB genuine two-outfit reference fits without re-encoding for size. The
 standalone Classic catalog installer has its own policy and is not changed by
 this desktop limit. Keep generated artwork outside the repository.

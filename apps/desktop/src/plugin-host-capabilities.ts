@@ -4,14 +4,14 @@ import { basename, extname, join } from "node:path";
 
 import { app, clipboard, dialog, nativeTheme, net, Notification } from "electron";
 
-import { getCarrierSessionTarget } from "./default-pet-chat.js";
-import { requirePluginCompanionTarget, resolvePluginCompanionIdentity } from "./plugin-companion-target.js";
+import { getCarrierPanelState, getCarrierSessionTarget } from "./default-pet-chat.js";
+import { describeCompanionForPlugin, requirePluginCompanionTarget, resolvePluginCompanionIdentity, resolvePluginCompanionTarget } from "./plugin-companion-target.js";
 import { getActiveLocaleLang } from "./i18n/index.js";
 import { debug, warn } from "./logger.js";
 import { playPetWindowAudio, stopPetWindowAudio } from "./pet-window.js";
 import { PluginAiGateway } from "./plugin-ai-gateway.js";
 import { HostProviderService } from "./provider-service.js";
-import { readDroppedFileText, startPluginEventSources, subscribePluginEvent } from "./plugin-events-source.js";
+import { isDesktopAwayForPluginEvents, readDroppedFileText, startPluginEventSources, stopPluginEventSources, subscribePluginEvent } from "./plugin-events-source.js";
 import { PluginOauthBroker } from "./plugin-oauth.js";
 import { openPluginPanel } from "./plugin-panels.js";
 import { getPluginPlatformSettings, isInQuietHours } from "./plugin-platform-settings.js";
@@ -22,7 +22,7 @@ import {
 } from "./plugin-pet-registry.js";
 import { PluginSecretsStore } from "./plugin-secrets.js";
 import { showPluginToast } from "./plugin-toast.js";
-import { cancelPluginVoiceListen, pluginVoiceListen, shutdownPluginVoice } from "./plugin-voice.js";
+import { cancelPluginVoiceListen, getSharedVoiceMicrophoneArbiter, pluginVoiceListen, shutdownPluginVoice } from "./plugin-voice.js";
 import { createPluginMediaProvider } from "./plugin-media-provider.js";
 import { playPluginSystemSpeech } from "./plugin-system-speech.js";
 import { getSharedVoiceMediaPlayer } from "./voice-media-player.js";
@@ -33,14 +33,21 @@ import { maxUserSoundBytes, UserSoundStore, userSoundMimeByExtension } from "./p
 import { classifyPluginError } from "./plugin-diagnostics.js";
 import { openExternalUrl } from "./external-url-opener.js";
 import { getAppStateSnapshot, subscribeCompanions } from "./app-state.js";
-import { resolvePluginCompanionTarget } from "./plugin-companion-target.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
 import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "./pet-window.js";
+import { isPetWindowDragging } from "./pet-window-interaction.js";
+import { isExpandedCarrierState } from "./pet-carrier-surface.js";
+import { clearCompanionAccessoriesForOwner, setCompanionAccessory } from "./pet-window-accessory.js";
+import { petAllowsMotion } from "./pet-activities.js";
+import { startFetchForCompanion } from "./pet-fetch.js";
+import { motionAcquireClaim, motionHasPlay, motionMoveClaim, motionReleaseClaim } from "./pet-motion-engine.js";
+import { clearPetWindowEffectsForOwner, releasePetWindowEffect, showPetWindowEffect } from "./pet-window-effect.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { resolveTrustedPluginSprite } from "./plugin-assets.js";
 import { getPluginService } from "./plugin-service.js";
 import { createNetworkRateSampler, createStaleWhileRevalidateCache } from "./system-metrics-core.js";
 import { readExtendedSystemMetrics, readNetworkCountersForPlatform } from "./system-metrics.js";
+import { getFullscreenStatus } from "./window-tracker.js";
 
 /**
  * The Electron implementation of every SDK v3 host capability. Built once at
@@ -161,7 +168,10 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
     media.shutdown();
     app.off("before-quit", shutdown);
     stopDeliverySystem();
-    if (activeCapabilities === capabilities) activeCapabilities = null;
+    if (activeCapabilities === capabilities) {
+      stopPluginEventSources();
+      activeCapabilities = null;
+    }
   };
 
   const capabilities: ElectronPluginHostCapabilities = {
@@ -175,16 +185,16 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       },
       resolveIdentity: resolvePluginCompanionIdentity,
       list() {
-        return getAppStateSnapshot().companions.companions.map((record) => ({
-          companionId: record.id, petId: record.petId, name: record.displayName, visible: record.visible,
-        }));
+        return getAppStateSnapshot().companions.companions.map(describeCompanionForPlugin);
       },
       onChange(handler) {
-        return subscribeCompanions((snapshot) => handler(snapshot.companions.map((record) => ({
-          companionId: record.id, petId: record.petId, name: record.displayName, visible: record.visible,
-        }))));
+        return subscribeCompanions((snapshot) => handler(snapshot.companions.map(describeCompanionForPlugin)));
       },
-      invalidateOwner: invalidateCompanionPresentationOwner,
+      invalidateOwner(owner) {
+        invalidateCompanionPresentationOwner(owner);
+        clearPetWindowEffectsForOwner(owner);
+        clearCompanionAccessoriesForOwner(owner);
+      },
     },
     bubbles: {
       async show({ petId, pluginId, bubble, callbacks }) {
@@ -224,6 +234,31 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       show: async (petHandleId) => showPluginPet(petHandleId),
       hide: async (petHandleId) => hidePluginPet(petHandleId),
       setScale: async (petHandleId, scale) => setPluginPetScale(petHandleId, scale),
+      setAccessory: setCompanionAccessory,
+      async startFetch(companionId, owner) {
+        const target = resolvePluginCompanionTarget(owner.pluginId, companionId);
+        if (!target || isExpandedCarrierState(getCarrierPanelState(target.window))) return false;
+        return startFetchForCompanion(companionId, target.window);
+      },
+      showEffect(companionId, owner, effect) {
+        const target = resolvePluginCompanionTarget(owner.pluginId, companionId);
+        if (!target || isPetWindowDragging(target.window) || (effect.transform && motionHasPlay(companionId))
+          || isExpandedCarrierState(getCarrierPanelState(target.window))) return null;
+        return showPetWindowEffect(target.window, owner, effect);
+      },
+      releaseEffect: releasePetWindowEffect,
+      claimMovement(companionId, owner) {
+        const target = resolvePluginCompanionTarget(owner.pluginId, companionId);
+        if (!target || isExpandedCarrierState(getCarrierPanelState(target.window))) return null;
+        const token = motionAcquireClaim(companionId, target.window, owner);
+        if (token) debug("plugin", "companion movement claimed", { companionId, pluginId: owner.pluginId });
+        return token;
+      },
+      moveClaim: motionMoveClaim,
+      moveClaimToCursor: (owner, token, onAdmitted) => motionMoveClaim(
+        owner, token, { towardCursor: petAllowsMotion }, { durationMs: 680, easing: "ease-out" }, onAdmitted,
+      ),
+      releaseClaim: motionReleaseClaim,
       cancelMove: (petHandleId, owner) => cancelPluginPetMove(petHandleId, owner),
       clearMovementOwner: clearPluginMovementOwner,
       moveBy: (petHandleId, opts, owner) => movePluginPetBy(petHandleId, opts, owner),
@@ -331,6 +366,10 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
           theme: nativeTheme.shouldUseDarkColors ? "dark" as const : "light" as const,
           appVersion: app.getVersion(),
           online: net.online,
+          ambientPresentationAllowed: !isInQuietHours()
+            && getFullscreenStatus() !== "fullscreen"
+            && !isDesktopAwayForPluginEvents()
+            && getSharedVoiceMicrophoneArbiter().activeOwner === null,
         };
       },
       async metrics() {

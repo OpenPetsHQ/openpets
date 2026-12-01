@@ -1,5 +1,6 @@
 export const pluginSdkPreloadAsyncRoutes = [
   "pet.speak", "pet.capabilities", "pet.perform", "pet.holdState", "pet.stateUpdate", "pet.stateRelease", "pet.setScale", "pet.cancelMove", "pet.moveBy", "pet.wander", "pet.moveToHome", "pet.moveTo", "pet.setAutomaticMovement", "pet.followCursor", "pet.physics", "pet.onTick", "pet.offTick", "pet.getState", "pet.show", "pet.hide",
+  "pet.showEffect", "pet.releaseEffect", "pet.claimMovement", "pet.moveClaim", "pet.moveClaimToCursor", "pet.releaseClaim", "pet.startFetch", "pet.setAccessory",
   "pets.list", "pets.onChange", "pets.offChange",
   "ui.bubble", "ui.alert", "ui.bubbleUpdate", "ui.bubbleDismiss", "ui.bubblePin", "ui.bubbleUnpin", "ui.bubbleSubscribe", "ui.toast", "ui.panel", "ui.panelShow", "ui.panelHide", "ui.panelPost", "ui.panelClose", "ui.panelOnMessage", "ui.delivery", "ui.deliveryDismiss", "ui.deliverySubscribe", "ui.session", "ui.sessionUpdate", "ui.sessionPause", "ui.sessionResume", "ui.sessionStop", "ui.sessionClose", "ui.sessionSubscribe", "ui.menuSetItems", "ui.menuOnSelect", "ui.menuOffSelect",
   "audio.play", "audio.importUserSound", "audio.forgetUserSound", "audio.stop",
