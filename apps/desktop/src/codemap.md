@@ -438,7 +438,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-atlas-validation.ts`: Sharp decoder adapter for shared package atlas and activity validation.
 - `@open-pets/pet-format/activities` and `/wardrobe`: Pure activity metadata and wardrobe/schedule contracts shared with other hosts.
 - `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role, minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot, and validated preference updates (always-wear choice, user schedule, reset)
-- `pet-window-refresh.ts`: Re-renders every window showing one pet id across default, agent, plugin, LAN, and pinned roles after a per-pet presentation change (flip, outfit), or every pet window after a global one (speech bubble size)
+- `pet-window-refresh.ts`: Re-renders every window showing one pet id across default, agent, plugin, LAN, and pinned roles after a per-pet presentation change (flip, outfit), or every pet window after global speech bubble changes (visibility, size, theme)
 - `codex-pets.ts`: Import from `~/.codex/pets/` with validation
 - `codex-pets-core.ts`: Desktop gaze geometry and Codex enumeration limits; metadata, layout, and atlas policy belong to `@open-pets/pet-format`.
 - `codex-pet-migration.ts`: Idempotent startup repair for legacy Codex V2 imports gated by canonical source, exact local atlas validation, and byte hash equality

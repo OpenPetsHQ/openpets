@@ -4,8 +4,8 @@
  * Covers:
  *   - The waitingAnimationDurationMs preference accepts only 1010 and 2200.
  *   - The appearanceTheme preference accepts system, light, and dark.
- *   - All four boolean preference keys: petPoolEnabled, petConfinementEnabled,
- *     petGravityEnabled, petCrossDisplayEnabled (the key added in FIX H1).
+ *   - Boolean preference keys: petPoolEnabled, petConfinementEnabled,
+ *     petGravityEnabled, petCrossDisplayEnabled, speechBubblesEnabled.
  *   - Each accepts true and false and lands in the returned patch.
  *   - Each throws on a non-boolean value.
  *   - Non-object input throws.
@@ -70,6 +70,7 @@ import { validatePreferencePatch } from "../src/preference-patch.js";
 // ---------------------------------------------------------------------------
 
 const booleanKeys = [
+  { key: "speechBubblesEnabled", errMsg: "Invalid speech-bubbles-enabled value." },
   { key: "petPoolEnabled", errMsg: "Invalid pet-pool-enabled value." },
   { key: "petConfinementEnabled", errMsg: "Invalid pet-confinement-enabled value." },
   { key: "petGravityEnabled", errMsg: "Invalid pet-gravity-enabled value." },

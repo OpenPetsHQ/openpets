@@ -437,6 +437,12 @@ export function SettingsPage({ onAppearanceThemeChange }: {
         </SettingsGroup>
 
         <SettingsGroup title={t("cc.settings.group.bubbles")}>
+          {toggleRow(
+            "settings.general.speechBubbles.title",
+            t("settings.general.speechBubbles.description"),
+            preferences.speechBubblesEnabled,
+            (checked) => patchPreferences({ speechBubblesEnabled: checked }, "settings.toast.speechBubblesSaved"),
+          )}
           <SettingRow
             label={t("settings.general.bubbleScale.title")}
             description={t("settings.general.bubbleScale.description")}
@@ -478,13 +484,15 @@ export function SettingsPage({ onAppearanceThemeChange }: {
           />
           <SettingRow
             label={t("settings.general.bubbleTest.title")}
-            description={t("settings.general.bubbleTest.description")}
+            description={t(preferences.speechBubblesEnabled
+              ? "settings.general.bubbleTest.description"
+              : "settings.general.bubbleTest.disabled")}
             control={(
               <Button
                 variant="secondary"
                 size="compact"
                 icon={<MessageCircle />}
-                disabled={locked}
+                disabled={locked || !preferences.speechBubblesEnabled}
                 onClick={() => void run(t("settings.busy.showing"), async () => {
                   const result = await api.showTestSpeechBubble();
                   if (result.reason === "plugin-bubble") throw new Error(t("settings.general.bubbleTest.otherBubble"));

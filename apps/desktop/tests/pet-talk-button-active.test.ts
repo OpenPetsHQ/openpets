@@ -78,7 +78,26 @@ try {
   initializeAppState();
   // The default pet is the installed Motion Hoodie Cat; give the render real files.
   cpSync(new URL("../../assets/built-in-pet", import.meta.url), join(userDataPath, "pets", "hoodie-cat-motion"), { recursive: true });
-  updatePreferences({ showChatButton: true, showTalkButton: true });
+  updatePreferences({ showChatButton: true, showTalkButton: true, speechBubblesEnabled: true });
+
+  const bubbleEnabledRender = await createDefaultPetRender(false, { message: "Bubble setting is on" }, null);
+  assert.ok(bubbleEnabledRender.bodyHtml.includes("Bubble setting is on"), "built-in speech bubble is rendered while enabled");
+
+  updatePreferences({ speechBubblesEnabled: false, showTalkButton: false });
+  const bubbleDisabledRender = await createDefaultPetRender(false, { message: "This should be hidden" }, null);
+  assert.ok(!bubbleDisabledRender.bodyHtml.includes('class="bubble'), "built-in speech bubble is hidden while disabled");
+  assert.ok(!bubbleDisabledRender.bodyHtml.includes("data-openpets-talk-button"), "muting bubbles does not expose a hidden Talk button");
+
+  const pluginBubble = {
+    token: "plugin-1",
+    pluginId: "test-plugin",
+    bubble: { priority: "normal" as const, text: "Plugin prompt remains visible" },
+  };
+  const pluginBubbleRender = await createDefaultPetRender(false, { message: "Hidden built-in text" }, null, undefined, { transient: pluginBubble, pinned: null });
+  assert.ok(pluginBubbleRender.bodyHtml.includes("Plugin prompt remains visible"), "plugin bubble remains visible while built-in speech bubbles are disabled");
+  assert.ok(!pluginBubbleRender.bodyHtml.includes("Hidden built-in text"), "plugin bubble takes precedence over the hidden built-in speech");
+
+  updatePreferences({ showTalkButton: true, speechBubblesEnabled: true });
 
   // 1. Inactive Talk button rendering (normal default pet)
   const inactiveRender = await createDefaultPetRender(false, null, null);

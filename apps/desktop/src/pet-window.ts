@@ -867,9 +867,10 @@ export async function loadPersistentPetContent(window: BrowserWindow, petId: str
     return;
   }
   const hasPinned = Boolean(pluginBubbles?.pinned);
-  const bubbleHtml = createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles);
+  const speechBubblesEnabled = getAppStateSnapshot().preferences.speechBubblesEnabled;
+  const bubbleHtml = createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, speechBubblesEnabled);
   const hasBubble = Boolean(bubbleHtml.trim());
-  const hasMediaBubble = bubbleHasMediaPreview(display, paused, pluginBubbles);
+  const hasMediaBubble = bubbleHasMediaPreview(display, paused, pluginBubbles, speechBubblesEnabled);
   const commit = () => {
     classicReactionStates.set(window, render.reactionState);
     rememberPetRenderGeometry(window, render);
@@ -927,9 +928,10 @@ export async function loadExplicitPetContent(window: BrowserWindow, petId: strin
       shouldUseWaylandNativePetDrag() ? "drag" : "no-drag",
     );
     const hasPinned = Boolean(pluginBubbles?.pinned);
-    const bubbleHtml = createBubbleMarkup(display, false, badge, dismissToken, pluginBubbles);
+    const speechBubblesEnabled = getAppStateSnapshot().preferences.speechBubblesEnabled;
+    const bubbleHtml = createBubbleMarkup(display, false, badge, dismissToken, pluginBubbles, speechBubblesEnabled);
     const hasBubble = Boolean(bubbleHtml.trim());
-    const hasMediaBubble = bubbleHasMediaPreview(display, false, pluginBubbles);
+    const hasMediaBubble = bubbleHasMediaPreview(display, false, pluginBubbles, speechBubblesEnabled);
     const commit = () => {
       classicReactionStates.set(window, render.reactionState);
       rememberPetRenderGeometry(window, render);

@@ -130,7 +130,7 @@ function syncDockVisibilityForInternalUi(): void {
 }
 
 function getSettingsStateSnapshot(): {
-  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "motionPlaybackSpeed" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
+  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "speechBubblesEnabled" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "motionPlaybackSpeed" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
   petScaleOptions: typeof petScaleOptions;
   hudScaleOptions: typeof hudScaleOptions;
   bubbleScaleOptions: typeof bubbleScaleOptions;
@@ -146,6 +146,7 @@ function getSettingsStateSnapshot(): {
   return {
     preferences: {
       openDefaultPetOnLaunch: state.preferences.openDefaultPetOnLaunch,
+      speechBubblesEnabled: state.preferences.speechBubblesEnabled,
       appearanceTheme: state.preferences.appearanceTheme,
       petScale: state.preferences.petScale,
       hudScale: state.preferences.hudScale,
@@ -495,6 +496,7 @@ export function installInternalUiHandlers(): void {
     const previousScale = getAppStateSnapshot().preferences.petScale;
     const previousHudScale = getAppStateSnapshot().preferences.hudScale;
     const previousBubbleScale = getAppStateSnapshot().preferences.bubbleScale;
+    const previousSpeechBubblesEnabled = getAppStateSnapshot().preferences.speechBubblesEnabled;
     const previousBubbleTheme = getAppStateSnapshot().preferences.bubbleTheme;
     const previousMotionPlaybackSpeed = getAppStateSnapshot().preferences.motionPlaybackSpeed;
     const previousWaitingAnimationDurationMs = getAppStateSnapshot().preferences.waitingAnimationDurationMs;
@@ -537,6 +539,7 @@ export function installInternalUiHandlers(): void {
       refreshPinnedPetContent();
     }
     const bubbleLookChanged = state.preferences.bubbleScale !== previousBubbleScale
+      || state.preferences.speechBubblesEnabled !== previousSpeechBubblesEnabled
       || state.preferences.bubbleTheme !== previousBubbleTheme;
     if (bubbleLookChanged) {
       // Speech bubbles show on every pet role, including plugin-spawned pets and LAN visitors.
@@ -585,6 +588,9 @@ export function installInternalUiHandlers(): void {
 
   ipcMain.handle("openpets:show-test-speech-bubble", (event): { readonly shown: boolean; readonly reason?: string } => {
     assertAllowedSender(event, ["control-center"]);
+    if (!getAppStateSnapshot().preferences.speechBubblesEnabled) {
+      return { shown: false, reason: "disabled" };
+    }
     // A default pet visiting another LAN host must not be woken here.
     if (isDefaultPetAwayForLan()) {
       return { shown: false, reason: "away" };

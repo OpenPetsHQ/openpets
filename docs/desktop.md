@@ -666,9 +666,12 @@ contract in [IPC and remote control](/ipc).
 
 #### Speech bubble size and duration
 
-Two preferences in Control Center → Settings → Pets on desktop tune transient
+Four preferences in Control Center → Settings → Pets on desktop tune transient
 speech bubbles (`pet.say`, reaction messages) without touching the pinned plugin
-HUD. `bubbleScale` (Small 0.85, Normal 1, Large 1.2, Huge 1.4) scales the bubble
+HUD. `speechBubblesEnabled` (default true) hides built-in floating speech,
+reaction, status, paused and media bubbles when false. Plugin bubbles and pinned
+plugin HUDs remain visible. `bubbleScale` (Small 0.85, Normal 1,
+Large 1.2, Huge 1.4) scales the bubble
 from its arrow tip; `getEffectiveBubbleScale` in `pet-window-shape.ts` caps growth
 so the largest bubble still fits in the pet window above the pet (never below 1),
 and the same value drives both the CSS and the Linux input shape.
@@ -686,8 +689,9 @@ pinned plugin HUD keeps its own look. Changing the theme also re-renders every
 pet window.
 A **Show Test Message** button below these settings makes the default pet say a
 sample message through `applyExternalPetSay`, so size, duration and theme can be
-previewed. It does nothing while the pet is paused, visiting another LAN host, or
-showing a plugin bubble in the transient slot, and the Control Center says so.
+previewed. It is disabled while speech bubbles are off. It also does nothing
+while the pet is paused, visiting another LAN host, or showing a plugin bubble in
+the transient slot, and the Control Center says so.
 If the default pet is hidden, the button shows it again, like any other external
 `say`; the open-on-launch preference is not changed.
 In dark mode, plugin bubbles with an accent color get dark accent backgrounds.
