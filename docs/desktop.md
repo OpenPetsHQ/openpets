@@ -261,8 +261,8 @@ Electron's cached always-on-top flag first - Electron short-circuits
 `setAlwaysOnTop(true)` when its cached state already matches, so without the
 cache-bust the re-assert never reaches the OS
 (`createBasePetWindow` in `pet-window.ts`); the call is a cheap no-op while the
-flag is intact, and keeping the pet above fullscreen content matches the
-explicit macOS `visibleOnFullScreen: true` behavior.
+flag is intact, so on Windows the pet stays above fullscreen content (only
+macOS hides pets for fullscreen apps; see `pet-fullscreen-hiding.ts` below).
 
 Separately, Chromium's native window occlusion tracker considers every window
 on a display occluded while a fullscreen app is active there and stops
@@ -571,10 +571,33 @@ drivers.
 
 `window-tracker.ts` observes foreground bounds on its existing polling cadence
 without requesting macOS permissions. It reports clear, fullscreen or unknown;
-failed, stale and unsupported observations remain unknown. Automatic movement
-pauses for fullscreen and unknown status. Explicit interaction remains available
-when status is unknown; confirmed fullscreen blocks or cancels fetch. This does
-not change saved visibility or bring a pet to the foreground.
+failed, stale and unsupported observations remain unknown. A window covering a
+whole display is fullscreen. On macOS a fullscreen app on a notched MacBook (or
+with the menu bar kept in full screen) sits below the menu bar, so its bounds
+match a maximized window. Only for such a window does the tracker read where
+macOS draws the desktop (`macos-desktop-windows.ts`: Finder's desktop-icon
+windows from the CoreGraphics window list, via `osascript`, with no permission
+prompt): an ordinary Space draws the desktop on every display, a fullscreen
+Space draws none on its own. The answer is reused while the same window keeps
+the same bounds. Automatic movement pauses for fullscreen and unknown status.
+Explicit interaction remains available when status is unknown; confirmed
+fullscreen blocks or cancels fetch. This does not change saved visibility or
+bring a pet to the foreground.
+
+`pet-fullscreen-hiding.ts` keeps pets off fullscreen apps (presentations,
+video, games) on macOS. While the tracker reports fullscreen, every pet window
+is made fully transparent and click-through. An unknown observation keeps the
+current state so a pet never flashes over the content, but pets come back
+after 3 seconds of unknown (for example a slideshow closed with Cmd-W, leaving
+its app in front with no window). Pets return with their normal pointer
+handling once the tracker reports clear. The windows stay shown, so hide/show,
+agent activity and plugin bubbles cannot bring a pet back mid-presentation.
+macOS keeps an accessory app's all-Spaces windows on fullscreen Spaces
+regardless of `visibleOnFullScreen`, which is why this is done in-app. Separate
+overlay windows (plugin deliveries and toasts, the voice privacy indicator) are
+not hidden. Windows is left out because its desktop and maximized windows
+classify as covering the display, and Electron cannot change window opacity on
+Linux.
 
 #### Builtin fetch
 

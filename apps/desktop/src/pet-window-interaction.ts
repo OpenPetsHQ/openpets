@@ -10,6 +10,7 @@ import { motionCancelMoveForDrag } from "./pet-motion-engine.js";
 import { resetPetGazeWindow, setPetGazeDragging, setPetGazeRendererReady, suspendPetGazeForMovement } from "./pet-window-gaze.js";
 import type { PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 import { finishPetActivitySpeech, interruptPetActivity, setPetActivityDragging } from "./pet-activities.js";
+import { isPetHiddenForFullscreen } from "./pet-fullscreen-hiding.js";
 
 export interface PetWindowInteractionDependencies {
   readonly useWaylandNativeDrag: boolean;
@@ -111,6 +112,12 @@ export function installPetWindowInteraction(
 
   const setPassthrough = (passthrough: boolean): void => {
     if (window.isDestroyed()) return;
+
+    if (isPetHiddenForFullscreen()) {
+      // An invisible pet over a fullscreen app must never take its clicks.
+      window.setIgnoreMouseEvents(true);
+      return;
+    }
 
     if (process.platform === "linux") {
       // Electron does not support forwarded mouse events on Linux, so ignored

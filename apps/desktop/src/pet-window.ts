@@ -21,7 +21,8 @@ import type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShow
 import { bubbleHasMediaPreview, createBubbleMarkup, createDefaultPetRenderContent, createInstalledPetRender, createPersistentPetRenderContent } from "./pet-window-render.js";
 import { registerPetGazeWindow, resetPetGazeWindow, setPetGazeDragging, setPetGazeMotionState, setPetGazePluginOverride, setPetGazeReactionState, setPetGazeRendererReady, setPetGazeScale, suspendPetGazeForMovement, updatePetGazeConfiguration } from "./pet-window-gaze.js";
 import { installPetContextMenu } from "./pet-window-context-menu.js";
-import { installPetWindowInteraction } from "./pet-window-interaction.js";
+import { installPetWindowInteraction, recoverPetMouseInterop } from "./pet-window-interaction.js";
+import { isPetHiddenForFullscreen, registerPetWindowForFullscreenHiding } from "./pet-fullscreen-hiding.js";
 import { beginPetWindowX11MapLifecycle, type PetWindowX11MapLifecycle } from "./x11-pet-window-state.js";
 import { createPetWindowShowCoordinator, type PetWindowShowCoordinator } from "./pet-window-show-coordinator.js";
 import { finishPetActivitySpeech, movePetActivityWindow, preparePetActivityRender, registerPetActivityWindow, setPetActivityPluginOverride, setPetActivityReactionOverride, setPetActivityReducedMotion, setPetActivityScale, startPetActivitySpeech, updatePetActivityBody, updatePetActivityRender } from "./pet-activities.js";
@@ -730,6 +731,9 @@ function createBasePetWindowWithMode(title: string, position: Point, focusOption
   petWindowLayerShellBackends.set(window, useLayerShell);
   trackedPetWindows.add(window);
   ensurePetWindowAlwaysOnTopTimer();
+  registerPetWindowForFullscreenHiding(window, () => {
+    recoverPetMouseInterop(window, "fullscreen-app-closed");
+  });
   window.once("closed", () => {
     cancelPetWindowX11MapLifecycle(window);
     trackedPetWindows.delete(window);
@@ -1349,7 +1353,8 @@ async function loadPetHtmlFile(window: BrowserWindow, html: string, name: string
       return;
     }
     debug("pet.window", "load file begin", { windowId: window.id, name: safeName, sequence, filePath });
-    window.setIgnoreMouseEvents(false);
+    // A pet hidden over a fullscreen app stays click-through while it reloads.
+    window.setIgnoreMouseEvents(isPetHiddenForFullscreen());
     try {
       await window.loadFile(filePath);
       debug("pet.window", "load file complete", { windowId: window.id, name: safeName, sequence, url: window.webContents.getURL() });
