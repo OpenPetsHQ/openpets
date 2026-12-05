@@ -572,13 +572,18 @@ async function runOpenClawCommand(action: OpenClawCommandAction, targetVersion?:
   const configured = getAppStateSnapshot().preferences.openclawCommandPath;
   const commands = configured ? [configured] : process.platform === "win32" ? ["openclaw", "openclaw.cmd"] : ["openclaw"];
   for (const command of commands) {
-    const result = await runCommand(buildOpenClawCommand(action, targetVersion, { openclaw: command }), timeoutMs, false, openClawMaxStructuredOutputBytes, true);
+    const result = await runCommand(buildOpenClawCommand(action, targetVersion, { openclaw: command }), timeoutMs, openClawMaxStructuredOutputBytes, true);
     if (result.ok || !isCommandNotFound(result)) return result;
   }
   return { ok: false, timedOut: false, exitCode: null, stdout: "", stderr: "", error: "OpenClaw command was not found." };
 }
 
-function runCommand(spec: ClaudeCommandSpec, timeoutMs = commandTimeoutMs, sanitizeOutput = true, outputLimitBytes = maxOutputBytes, structuredOutput = false): Promise<CommandResult> {
+/**
+ * Resolves with the raw, size-bounded command output so callers can parse it.
+ * Sanitize it (`sanitizeAgentSetupOutput`) before showing or logging it: the
+ * sanitizer truncates and redacts paths, which breaks parsing.
+ */
+function runCommand(spec: ClaudeCommandSpec, timeoutMs = commandTimeoutMs, outputLimitBytes = maxOutputBytes, structuredOutput = false): Promise<CommandResult> {
   return new Promise((resolve) => {
     const command = process.platform === "win32" && spec.command.toLowerCase().endsWith(".cmd") ? "cmd.exe" : spec.command;
     const args = process.platform === "win32" && spec.command.toLowerCase().endsWith(".cmd") ? ["/d", "/s", "/c", spec.command, ...spec.args] : spec.args;
@@ -597,7 +602,7 @@ function runCommand(spec: ClaudeCommandSpec, timeoutMs = commandTimeoutMs, sanit
       if (settled) return;
       settled = true;
       child.kill();
-      resolve({ ok: false, timedOut: true, exitCode: null, stdout: formatCommandOutput(stdout, sanitizeOutput, outputLimitBytes), stderr: formatCommandOutput(stderr, sanitizeOutput, outputLimitBytes), error: "Command timed out.", overflow });
+      resolve({ ok: false, timedOut: true, exitCode: null, stdout, stderr, error: "Command timed out.", overflow });
     }, timeoutMs);
 
     child.stdout?.on("data", (chunk: Buffer) => {
@@ -624,19 +629,15 @@ function runCommand(spec: ClaudeCommandSpec, timeoutMs = commandTimeoutMs, sanit
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ok: false, timedOut: false, exitCode: null, stdout: formatCommandOutput(stdout, sanitizeOutput, outputLimitBytes), stderr: formatCommandOutput(stderr, sanitizeOutput, outputLimitBytes), error: error.message, overflow });
+      resolve({ ok: false, timedOut: false, exitCode: null, stdout, stderr, error: error.message, overflow });
     });
     child.on("close", (code) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ok: code === 0, timedOut: false, exitCode: code, stdout: formatCommandOutput(stdout, sanitizeOutput, outputLimitBytes), stderr: formatCommandOutput(stderr, sanitizeOutput, outputLimitBytes), error: undefined, overflow });
+      resolve({ ok: code === 0, timedOut: false, exitCode: code, stdout, stderr, error: undefined, overflow });
     });
   });
-}
-
-function formatCommandOutput(value: string, sanitize: boolean, outputLimitBytes: number): string {
-  return sanitize ? sanitizeAgentSetupOutput(value) : value.slice(0, outputLimitBytes);
 }
 
 function getClaudeCommandCandidates(command: string): readonly string[] {

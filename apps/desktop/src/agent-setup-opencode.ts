@@ -64,10 +64,13 @@ export function getOpenCodeSetup(dependencies: OpenCodeSetupDependencies): { rea
   const prepared = safePrepareOpenCode(dependencies);
   const globalState = doctorOpenCodeGlobalSetup(dependencies.configDir);
   const configured = globalState.status === "installed";
+  const needsAttention = globalState.status === "error"
+    || globalState.status === "custom"
+    || globalState.status === "conflict";
 
   return {
     status: {
-      state: globalState.status === "error" || globalState.status === "custom" || globalState.status === "conflict"
+      state: needsAttention
         ? "error"
         : configured
           ? "configured"
@@ -76,12 +79,12 @@ export function getOpenCodeSetup(dependencies: OpenCodeSetupDependencies): { rea
             : "not_detected",
       label: configured
         ? "Installed"
-        : globalState.status === "custom" || globalState.status === "conflict"
+        : needsAttention
           ? "Needs attention"
           : dependencies.detected
             ? "Ready"
             : "Not detected",
-      details: globalState.status === "custom" || globalState.status === "conflict" || globalState.status === "error"
+      details: needsAttention
         ? globalState.message
         : configured
           ? globalState.message
