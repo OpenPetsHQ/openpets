@@ -6,6 +6,7 @@ import {
   _setFullscreenObserverForTesting,
   _windowPollerActiveForTesting,
   classifyFullscreenObservation,
+  createMacFullscreenClassifier,
   getFullscreenStatus,
   subscribeFullscreenStatus,
 } from "../src/window-tracker.js";
@@ -40,6 +41,23 @@ test("a window below the notch is fullscreen only when its display shows no desk
 
   const belowInset = { ownerPid: 2, bounds: { x: 0, y: 60, width: 1728, height: 1057 } };
   assert.equal(classifyFullscreenObservation(belowInset, [laptop], 1, evidence([])), "clear");
+});
+
+test("an unchanged macOS window frame is reclassified after a Space change", async () => {
+  const display = { x: 0, y: 0, width: 1728, height: 1117 };
+  const window = { id: 8, ownerPid: 2, bounds: { x: 0, y: 33, width: 1728, height: 1084 } };
+  let now = 0;
+  let desktopVisible = true;
+  const classify = createMacFullscreenClassifier(1, async () => desktopVisible ? [display] : [], () => now);
+  assert.equal(await classify(window, [display]), "clear");
+
+  desktopVisible = false;
+  now += 3_500;
+  assert.equal(await classify(window, [display]), "fullscreen");
+
+  desktopVisible = true;
+  now += 3_500;
+  assert.equal(await classify(window, [display]), "clear");
 });
 
 test("foreground failure and retired observations are unknown and last subscriber releases poller", async () => {

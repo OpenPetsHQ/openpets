@@ -579,7 +579,8 @@ macOS draws the desktop (`macos-desktop-windows.ts`: Finder's desktop-icon
 windows from the CoreGraphics window list, via `osascript`, with no permission
 prompt): an ordinary Space draws the desktop on every display, a fullscreen
 Space draws none on its own. The answer is reused while the same window keeps
-the same bounds. Automatic movement pauses for fullscreen and unknown status.
+the same bounds, for at most three seconds. A Space change can preserve the
+window's ID and frame. Automatic movement pauses for fullscreen and unknown status.
 Explicit interaction remains available when status is unknown; confirmed
 fullscreen blocks or cancels fetch. This does not change saved visibility or
 bring a pet to the foreground.

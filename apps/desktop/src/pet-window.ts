@@ -1361,7 +1361,8 @@ async function loadPetHtmlFile(window: BrowserWindow, html: string, name: string
       if (windowLoadSequences.get(window) === sequence) applyPetWindowScaleOverride(window);
     } catch (error) {
       if (!window.isDestroyed()) {
-        if (process.platform === "linux") window.setIgnoreMouseEvents(false);
+        if (isPetHiddenForFullscreen()) window.setIgnoreMouseEvents(true);
+        else if (process.platform === "linux") window.setIgnoreMouseEvents(false);
         else window.setIgnoreMouseEvents(true, { forward: true });
       }
       logError("pet.window", "load file rejected", error instanceof Error ? error : { windowId: window.id, name: safeName, sequence, error });

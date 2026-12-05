@@ -190,7 +190,7 @@ export function installPetWindowInteraction(
   };
 
   const rearmMouseForwarding = (reason: string, logRearm = true): void => {
-    if (window.isDestroyed()) return;
+    if (window.isDestroyed() || isPetHiddenForFullscreen()) return;
 
     if (dragging || lastInteractive) {
       if (logRearm) {
@@ -220,6 +220,7 @@ export function installPetWindowInteraction(
 
   const scheduleForwardingWatch = (reason: string): void => {
     if (!shouldWatchForwardedMouseEvents(process.platform) || forwardingWatchTimer || dragging || lastInteractive || window.isDestroyed()) return;
+    if (isPetHiddenForFullscreen()) return;
 
     forwardingWatchTimer = setTimeout(() => {
       forwardingWatchTimer = null;

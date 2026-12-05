@@ -354,6 +354,7 @@ export interface FullscreenInsetEvidence {
 /** Tallest macOS menu bar (notch included) a fullscreen window can sit below. */
 const macFullscreenMaxTopInset = 48;
 const fullscreenEdgeTolerance = 4;
+const macInsetRefreshMs = 3_000;
 
 function hasUsableBounds(bounds: WindowBounds): boolean {
   const finite = [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite);
@@ -405,32 +406,43 @@ function mayBeInsetFullscreen(window: ObservedWindow, displays: readonly WindowB
   return displays.some((display) => coversDisplay(window.bounds, display, macFullscreenMaxTopInset));
 }
 
-/**
- * The last inset decision, reused while the same window keeps the same bounds
- * so a maximized window in front does not re-read the window list every poll.
- * Entering or leaving fullscreen changes the window's bounds.
- */
-let lastInsetDecision: { readonly key: string; readonly status: FullscreenStatus } | null = null;
+export function createMacFullscreenClassifier(
+  ownProcessId: number,
+  readDesktopWindows: () => Promise<readonly WindowBounds[]>,
+  now: () => number = () => performance.now(),
+): (window: (ObservedWindow & { readonly id: number }) | null, displays: readonly WindowBounds[]) => Promise<FullscreenStatus> {
+  let lastDecision: { readonly key: string; readonly status: FullscreenStatus; readonly checkedAt: number } | null = null;
 
-async function classifyMacInsetCandidate(
-  windowId: number,
-  observed: ObservedWindow,
-  displays: readonly WindowBounds[],
-): Promise<FullscreenStatus> {
-  const boundsKey = (bounds: WindowBounds): number[] => [bounds.x, bounds.y, bounds.width, bounds.height];
-  const key = JSON.stringify([windowId, boundsKey(observed.bounds), displays.map(boundsKey)]);
-  if (lastInsetDecision?.key === key) return lastInsetDecision.status;
+  return async (window, displays) => {
+    const status = classifyFullscreenObservation(window, displays, ownProcessId);
+    if (!window || status !== "clear" || window.ownerPid === ownProcessId || !mayBeInsetFullscreen(window, displays)) {
+      lastDecision = null;
+      return status;
+    }
 
-  const { listMacDesktopWindows } = await import("./macos-desktop-windows.js");
-  const desktopWindows = await listMacDesktopWindows();
-  const status = classifyFullscreenObservation(observed, displays, process.pid, {
-    maxTopInset: macFullscreenMaxTopInset,
-    desktopWindows,
-  });
-  lastInsetDecision = { key, status };
-  debug("window-tracker", "macOS inset fullscreen checked", { windowId, status, desktopWindowCount: desktopWindows.length });
-  return status;
+    const { bounds } = window;
+    const frame = (value: WindowBounds) => [value.x, value.y, value.width, value.height];
+    const key = JSON.stringify([window.ownerPid, window.id, frame(bounds), displays.map(frame)]);
+    // macOS can switch Spaces with the same window ID and bounds.
+    if (lastDecision?.key === key && now() - lastDecision.checkedAt < macInsetRefreshMs) {
+      return lastDecision.status;
+    }
+
+    lastDecision = null;
+    const desktopWindows = await readDesktopWindows();
+    const insetStatus = classifyFullscreenObservation(window, displays, ownProcessId, {
+      maxTopInset: macFullscreenMaxTopInset,
+      desktopWindows,
+    });
+    lastDecision = { key, status: insetStatus, checkedAt: now() };
+    return insetStatus;
+  };
 }
+
+const classifyMacFullscreen = createMacFullscreenClassifier(process.pid, async () => {
+  const { listMacDesktopWindows } = await import("./macos-desktop-windows.js");
+  return listMacDesktopWindows();
+});
 
 async function observeFullscreen(): Promise<FullscreenStatus> {
   try {
@@ -447,15 +459,10 @@ async function observeFullscreen(): Promise<FullscreenStatus> {
     const window = await activeWindow({ accessibilityPermission: false, screenRecordingPermission: false });
     if (!window || !isGetWindowsEntry(window)) return "unknown";
     const bounds = process.platform === "win32" ? screen.screenToDipRect(null, window.bounds) : window.bounds;
-    const observed: ObservedWindow = { ownerPid: window.owner.processId, bounds };
+    const observed = { id: window.id, ownerPid: window.owner.processId, bounds };
     const displays = screen.getAllDisplays().map((display) => display.bounds);
-    const status = classifyFullscreenObservation(observed, displays, process.pid);
-    const checkInset = process.platform === "darwin"
-      && status === "clear"
-      && observed.ownerPid !== process.pid
-      && mayBeInsetFullscreen(observed, displays);
-    if (!checkInset) return status;
-    return await classifyMacInsetCandidate(window.id, observed, displays);
+    if (process.platform === "darwin") return await classifyMacFullscreen(observed, displays);
+    return classifyFullscreenObservation(observed, displays, process.pid);
   } catch {
     return "unknown";
   }
