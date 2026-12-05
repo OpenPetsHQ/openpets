@@ -173,7 +173,6 @@ export class LeaseManager {
     }
     const next: PetLease = { ...lease, lastHeartbeatAt: now, expiresAt: now + this.#ttlMs };
     this.#leases.set(leaseId, next);
-    this.#onLog("debug", "heartbeat", { leaseId, targetKind: next.targetKind, actualPetId: next.actualPetId, expiresAt: next.expiresAt });
     return { leaseId, expiresAt: next.expiresAt };
   }
 

@@ -299,14 +299,23 @@ extracted payload of the actual distributable before it reaches copy, tag, or
 publication stages. Externally staged DEB/RPM payloads are extracted and checked
 before copy. Artifact name, size, and checksum checks do not replace this
 validation; target selection is explicit so Linux packages require the matching
-`sharp-linux-*` native runtime rather than the release host's runtime. The
+`sharp-linux-*` native runtime rather than the release host's runtime. macOS and
+Linux packages must also contain the matching `sharp-libvips-*` shared library;
+Windows packages carry libvips as DLLs inside `sharp-win32-*`. pnpm installs the
+Sharp binaries of every release target so any host can cross-build, and the
+`afterPack` hook `scripts/prune-sharp-binaries.cjs` removes the ones the package
+being built cannot load before it is signed. The hook fails the build when the
+target's own binary is missing, and prunes a universal macOS app, which no release plan builds, only after its
+CPU slices are merged, keeping both CPUs.
+`prune-sharp-binaries.test.ts` covers every target on a fixture. The
 macOS release host uses `unsquashfs` (install with `brew install squashfs`) and
 the ELF section table to extract the actual Linux Type-2 AppImage payload without
 executing its Linux binary. RPM payloads are first spooled to a temporary CPIO
 file, avoiding a release-host memory limit on full desktop packages. The
 focused `packaging-contract.test.ts` fixture regression proves that staged DEB
 and RPM payloads missing `openpets.system-resources` or the target Sharp runtime
-are hard failures. Release checkpoints also persist SHA-256 digests for every
+are hard failures, and that a target Sharp runtime without its libvips library
+is rejected. Release checkpoints also persist SHA-256 digests for every
 artifact output; `release-checkpoint.test.mjs` proves that a same-size mutation
 stales the stage while an unchanged checkpoint remains reusable.
 

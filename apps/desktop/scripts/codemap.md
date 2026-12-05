@@ -18,6 +18,14 @@ Build and release automation scripts for the OpenPets desktop application. Handl
 Resolve dist-electron path → Validate path components → rmSync recursive
 ```
 
+**Sharp Binary Pruning** (`prune-sharp-binaries.cjs`, electron-builder `afterPack`, before signing):
+```
+Skip the per-CPU passes of a universal build (the merge needs both trees intact)
+→ Map electronPlatformName + arch to target runtimes (both CPUs for the merged universal app)
+→ Fail if a target's @img/sharp-<platform>-<arch> is missing
+→ rmSync every other @img/sharp-* folder (musl included); non-binary @img packages stay
+```
+
 **Local Release** (`release-local.mjs`):
 ```
 Load/validate checkpoint in .release-state/v<version>.json (discarded when HEAD or version moves)
@@ -52,6 +60,7 @@ Check preload syntax → Compile tests to .test-dist → Run behavior tests → 
 ## Key Scripts
 
 - `clean-package-output.cjs`: Removes `dist-electron` directory with path safety checks
+- `prune-sharp-binaries.cjs`: electron-builder `afterPack` hook that removes Sharp/libvips binaries of other platforms and CPUs from `app.asar.unpacked`
 - `release-local.mjs`: Full release orchestration with preflight validation, per-platform/architecture unpacked package validation, multi-platform builds, and GitHub draft creation
 - `package-artifact.mjs`: Extracts DMG/ZIP/AppImage/DEB/RPM/tar.gz payloads for release validation
 - `release-checkpoint.mjs`: Records and verifies checkpoint output sizes plus content digests

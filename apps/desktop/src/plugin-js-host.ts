@@ -117,6 +117,17 @@ function getPluginSdkPreloadPath(): string {
   return `${app.getAppPath()}/plugin-sdk-preload.cjs`;
 }
 
+/** Host only: plugin URLs can carry secrets in their path or query. */
+function networkCallHost(path: unknown, args: unknown): string | undefined {
+  if (path !== "net.fetch" && path !== "net.stream") return undefined;
+  if (!Array.isArray(args)) return undefined;
+  try {
+    return new URL(String(args[0])).hostname.toLowerCase();
+  } catch {
+    return "invalid";
+  }
+}
+
 function installSdkHandler(channel: string, contents: WebContents, sdk: PluginSdkApi | undefined, pluginId: string): () => void {
   const logger = (sdk as SdkWithLogger | undefined)?.__logger;
   const syncListener = (event: IpcMainEvent, path: unknown, args: unknown[]) => {
@@ -137,7 +148,7 @@ function installSdkHandler(channel: string, contents: WebContents, sdk: PluginSd
       if (!sdk || typeof path !== "string" || !isPluginSdkRoute(path) || !Array.isArray(args)) throw new Error("Invalid plugin SDK call.");
       return await dispatchSdkCall(contents, sdk, path, args);
     } catch (error) {
-      logPluginDiagnostic(logger, "warn", "plugin sdk dispatch failed", { pluginId, route: typeof path === "string" ? path : "invalid", ok: false, reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error), durationMs: Date.now() - started });
+      logPluginDiagnostic(logger, "warn", "plugin sdk dispatch failed", { pluginId, route: typeof path === "string" ? path : "invalid", host: networkCallHost(path, args), ok: false, reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error), durationMs: Date.now() - started });
       return serializePluginSdkError(error);
     }
   });
