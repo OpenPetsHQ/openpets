@@ -36,6 +36,8 @@ type LogFields = Record<string, unknown>;
 
 const levelPriority = { debug: 10, info: 20, warn: 30, error: 40 } as const satisfies Record<LogLevel, number>;
 const maxLogBytes = 2 * 1024 * 1024;
+const maxPendingLogBytes = maxLogBytes;
+const rotationRetryDelayMs = 1_000;
 /** Plugin log arguments have no size limit of their own. */
 const maxLogLineChars = 16 * 1024;
 
@@ -44,6 +46,9 @@ let logFilePath: string | null = null;
 let previousLogFilePath: string | null = null;
 let currentLogBytes = 0;
 let pendingLines: Buffer[] = [];
+let pendingBytes = 0;
+let droppedPendingLines = 0;
+let nextRotationAttempt = 0;
 let flushing = false;
 let currentFlush: Promise<void> = Promise.resolve();
 let mirrorToConsole = isDevRun() || process.env.OPENPETS_LOG_CONSOLE === "1";
@@ -130,7 +135,23 @@ function writeLog(level: LogLevel, scope: LogScope, message: string, fields: Log
   }
 
   if (!logFilePath) return;
-  pendingLines.push(Buffer.from(line, "utf8"));
+  if (performance.now() < nextRotationAttempt) {
+    droppedPendingLines += 1;
+    return;
+  }
+  const buffer = Buffer.from(line, "utf8");
+  pendingLines.push(buffer);
+  pendingBytes += buffer.length;
+  // Keep the most recent diagnostics if producers outpace the disk.
+  let dropped = 0;
+  while (pendingBytes > maxPendingLogBytes) {
+    pendingBytes -= pendingLines[dropped].length;
+    dropped += 1;
+  }
+  if (dropped > 0) {
+    pendingLines.splice(0, dropped);
+    droppedPendingLines += dropped;
+  }
   if (!flushing) currentFlush = flushPendingLines();
 }
 
@@ -150,10 +171,24 @@ async function flushPendingLines(): Promise<void> {
   flushing = true;
   try {
     while (logFilePath && previousLogFilePath && pendingLines.length > 0) {
+      const previouslyDropped = droppedPendingLines;
+      if (previouslyDropped > 0) {
+        const notice = Buffer.from(`${new Date().toISOString()} WARN  app          Dropped ${previouslyDropped} queued log lines while log storage was full.\n`);
+        pendingLines.unshift(notice);
+        pendingBytes += notice.length;
+        droppedPendingLines = 0;
+      }
+
       if (currentLogBytes > 0 && currentLogBytes + pendingLines[0].length > maxLogBytes) {
-        rotateCurrentLog(logFilePath, previousLogFilePath);
-        // Reset even if rotation failed, so a locked file is retried once per
-        // maxLogBytes instead of on every line.
+        if (!rotateCurrentLog(logFilePath, previousLogFilePath)) {
+          // A locked log must stay bounded. Retry later without queuing a backlog.
+          const noticeCount = previouslyDropped > 0 ? 1 : 0;
+          droppedPendingLines = previouslyDropped + pendingLines.length - noticeCount;
+          pendingLines = [];
+          pendingBytes = 0;
+          nextRotationAttempt = performance.now() + rotationRetryDelayMs;
+          return;
+        }
         currentLogBytes = 0;
       }
 
@@ -189,18 +224,21 @@ function takePendingChunk(availableBytes: number): Buffer {
   }
   const chunk = Buffer.concat(pendingLines.slice(0, count), bytes);
   pendingLines = pendingLines.slice(count);
+  pendingBytes -= bytes;
   return chunk;
 }
 
-function rotateCurrentLog(currentPath: string, previousPath: string): void {
-  if (!existsSync(currentPath)) return;
+function rotateCurrentLog(currentPath: string, previousPath: string): boolean {
+  if (!existsSync(currentPath)) return true;
   try {
     const current = statSync(currentPath);
-    if (current.size <= 0) return;
+    if (current.size <= 0) return true;
     if (existsSync(previousPath)) renameSync(previousPath, join(dirname(previousPath), "openpets.previous.old.log"));
     renameSync(currentPath, previousPath);
+    return true;
   } catch (rotationError: unknown) {
     reportLogFileFailure("Failed to rotate OpenPets log file.", rotationError);
+    return false;
   }
 }
 

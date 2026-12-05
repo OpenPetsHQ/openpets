@@ -1063,8 +1063,11 @@ and Settings; `update-version.ts` does version parsing/comparison.
 `pet.*`, `state`, `tray`, `ui`, `voice`, `provider`, and the dev-only `capture`) with redaction of
 sensitive data, written to `userData/logs/openpets.log`. The file rotates at launch
 and whenever it reaches 2 MB, and the two previous files are kept, so logs stay
-around 6 MB however long the app runs. Lines over 16 KB are cut. Quitting
-waits for queued lines to be written. Keep recurring healthy events, such as lease
+around 6 MB however long the app runs. Lines over 16 KB are cut. If writes fall
+behind, the 2 MB queue keeps the newest lines and records how many older lines
+were dropped. If a file cannot rotate, writes pause at the size limit and
+resume after a successful retry. Quitting gives queued writes a bounded time
+to finish. Keep recurring healthy events, such as lease
 heartbeats, out of the log so they do not push out useful history. A plugin repeating the same
 network failure logs it once per 10 minutes with the number of lines skipped
 (`plugin-failure-throttle-core.ts`); stream starts are still logged each time. Renderer diagnostics
