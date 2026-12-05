@@ -336,29 +336,113 @@ function setFullscreenStatus(status: FullscreenStatus): void {
   for (const callback of fullscreenSubscriptions) callback(status);
 }
 
+type ObservedWindow = { readonly ownerPid: number; readonly bounds: WindowBounds };
+
+/**
+ * Evidence for a macOS fullscreen Space whose app sits below the menu bar.
+ * On notched MacBooks (or with "show menu bar in full screen") a fullscreen
+ * window starts below the menu bar, so its bounds equal a maximized window's.
+ * An ordinary Space draws Finder's desktop on every display; a fullscreen
+ * Space draws none on its own display.
+ */
+export interface FullscreenInsetEvidence {
+  readonly maxTopInset: number;
+  /** On-screen desktop (Finder desktop-icon level) windows. */
+  readonly desktopWindows: readonly WindowBounds[];
+}
+
+/** Tallest macOS menu bar (notch included) a fullscreen window can sit below. */
+const macFullscreenMaxTopInset = 48;
+const fullscreenEdgeTolerance = 4;
+const macInsetRefreshMs = 3_000;
+
+function hasUsableBounds(bounds: WindowBounds): boolean {
+  const finite = [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite);
+  return finite && bounds.width > 0 && bounds.height > 0;
+}
+
+function coversDisplay(bounds: WindowBounds, display: WindowBounds, maxTopInset: number): boolean {
+  const tolerance = fullscreenEdgeTolerance;
+  const spansWidth = bounds.x <= display.x + tolerance
+    && bounds.x + bounds.width >= display.x + display.width - tolerance;
+  const reachesTop = bounds.y <= display.y + maxTopInset + tolerance;
+  const reachesBottom = bounds.y + bounds.height >= display.y + display.height - tolerance;
+  return spansWidth && reachesTop && reachesBottom;
+}
+
+function displayShowsDesktop(display: WindowBounds, desktopWindows: readonly WindowBounds[]): boolean {
+  return desktopWindows.some((desktop) => hasUsableBounds(desktop) && coversDisplay(desktop, display, 0));
+}
+
 /**
  * Classify an independently observed foreground window; missing evidence is
  * never clear. OpenPets itself in front (pet click, Control Center) is clear:
  * no other app is fullscreen while the user is interacting with us.
  */
 export function classifyFullscreenObservation(
-  window: { readonly ownerPid: number; readonly bounds: WindowBounds } | null,
+  window: ObservedWindow | null,
   displays: readonly WindowBounds[],
   ownProcessId: number,
+  insetEvidence: FullscreenInsetEvidence | null = null,
 ): FullscreenStatus {
   if (!window || !Number.isFinite(window.ownerPid) || window.ownerPid <= 0 || displays.length === 0) return "unknown";
   if (window.ownerPid === ownProcessId) return "clear";
-  const bounds = window.bounds;
-  if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return "unknown";
-  if (displays.some((display) => ![display.x, display.y, display.width, display.height].every(Number.isFinite) || display.width <= 0 || display.height <= 0)) return "unknown";
-  const covers = displays.some((display) => {
-    const tolerance = 4;
-    return bounds.x <= display.x + tolerance && bounds.y <= display.y + tolerance
-      && bounds.x + bounds.width >= display.x + display.width - tolerance
-      && bounds.y + bounds.height >= display.y + display.height - tolerance;
+  if (!hasUsableBounds(window.bounds)) return "unknown";
+  if (!displays.every(hasUsableBounds)) return "unknown";
+
+  const coversWholeDisplay = displays.some((display) => coversDisplay(window.bounds, display, 0));
+  if (coversWholeDisplay) return "fullscreen";
+  if (!insetEvidence) return "clear";
+
+  const insetFullscreen = displays.some((display) => {
+    if (!coversDisplay(window.bounds, display, insetEvidence.maxTopInset)) return false;
+    return !displayShowsDesktop(display, insetEvidence.desktopWindows);
   });
-  return covers ? "fullscreen" : "clear";
+  return insetFullscreen ? "fullscreen" : "clear";
 }
+
+/** Whether a window could be a fullscreen app below the macOS menu bar. */
+function mayBeInsetFullscreen(window: ObservedWindow, displays: readonly WindowBounds[]): boolean {
+  return displays.some((display) => coversDisplay(window.bounds, display, macFullscreenMaxTopInset));
+}
+
+export function createMacFullscreenClassifier(
+  ownProcessId: number,
+  readDesktopWindows: () => Promise<readonly WindowBounds[]>,
+  now: () => number = () => performance.now(),
+): (window: (ObservedWindow & { readonly id: number }) | null, displays: readonly WindowBounds[]) => Promise<FullscreenStatus> {
+  let lastDecision: { readonly key: string; readonly status: FullscreenStatus; readonly checkedAt: number } | null = null;
+
+  return async (window, displays) => {
+    const status = classifyFullscreenObservation(window, displays, ownProcessId);
+    if (!window || status !== "clear" || window.ownerPid === ownProcessId || !mayBeInsetFullscreen(window, displays)) {
+      lastDecision = null;
+      return status;
+    }
+
+    const { bounds } = window;
+    const frame = (value: WindowBounds) => [value.x, value.y, value.width, value.height];
+    const key = JSON.stringify([window.ownerPid, window.id, frame(bounds), displays.map(frame)]);
+    // macOS can switch Spaces with the same window ID and bounds.
+    if (lastDecision?.key === key && now() - lastDecision.checkedAt < macInsetRefreshMs) {
+      return lastDecision.status;
+    }
+
+    lastDecision = null;
+    const desktopWindows = await readDesktopWindows();
+    const insetStatus = classifyFullscreenObservation(window, displays, ownProcessId, {
+      maxTopInset: macFullscreenMaxTopInset,
+      desktopWindows,
+    });
+    lastDecision = { key, status: insetStatus, checkedAt: now() };
+    return insetStatus;
+  };
+}
+
+const classifyMacFullscreen = createMacFullscreenClassifier(process.pid, async () => {
+  const { listMacDesktopWindows } = await import("./macos-desktop-windows.js");
+  return listMacDesktopWindows();
+});
 
 async function observeFullscreen(): Promise<FullscreenStatus> {
   try {
@@ -375,7 +459,10 @@ async function observeFullscreen(): Promise<FullscreenStatus> {
     const window = await activeWindow({ accessibilityPermission: false, screenRecordingPermission: false });
     if (!window || !isGetWindowsEntry(window)) return "unknown";
     const bounds = process.platform === "win32" ? screen.screenToDipRect(null, window.bounds) : window.bounds;
-    return classifyFullscreenObservation({ ownerPid: window.owner.processId, bounds }, screen.getAllDisplays().map((display) => display.bounds), process.pid);
+    const observed = { id: window.id, ownerPid: window.owner.processId, bounds };
+    const displays = screen.getAllDisplays().map((display) => display.bounds);
+    if (process.platform === "darwin") return await classifyMacFullscreen(observed, displays);
+    return classifyFullscreenObservation(observed, displays, process.pid);
   } catch {
     return "unknown";
   }

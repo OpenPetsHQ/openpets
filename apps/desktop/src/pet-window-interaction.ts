@@ -10,6 +10,7 @@ import { motionCancelMoveForDrag } from "./pet-motion-engine.js";
 import { resetPetGazeWindow, setPetGazeDragging, setPetGazeRendererReady, suspendPetGazeForMovement } from "./pet-window-gaze.js";
 import type { PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 import { finishPetActivitySpeech, interruptPetActivity, setPetActivityDragging } from "./pet-activities.js";
+import { isPetHiddenForFullscreen } from "./pet-fullscreen-hiding.js";
 
 export interface PetWindowInteractionDependencies {
   readonly useWaylandNativeDrag: boolean;
@@ -112,6 +113,12 @@ export function installPetWindowInteraction(
   const setPassthrough = (passthrough: boolean): void => {
     if (window.isDestroyed()) return;
 
+    if (isPetHiddenForFullscreen()) {
+      // An invisible pet over a fullscreen app must never take its clicks.
+      window.setIgnoreMouseEvents(true);
+      return;
+    }
+
     if (process.platform === "linux") {
       // Electron does not support forwarded mouse events on Linux, so ignored
       // windows cannot receive the renderer events required to start dragging.
@@ -183,7 +190,7 @@ export function installPetWindowInteraction(
   };
 
   const rearmMouseForwarding = (reason: string, logRearm = true): void => {
-    if (window.isDestroyed()) return;
+    if (window.isDestroyed() || isPetHiddenForFullscreen()) return;
 
     if (dragging || lastInteractive) {
       if (logRearm) {
@@ -213,6 +220,7 @@ export function installPetWindowInteraction(
 
   const scheduleForwardingWatch = (reason: string): void => {
     if (!shouldWatchForwardedMouseEvents(process.platform) || forwardingWatchTimer || dragging || lastInteractive || window.isDestroyed()) return;
+    if (isPetHiddenForFullscreen()) return;
 
     forwardingWatchTimer = setTimeout(() => {
       forwardingWatchTimer = null;

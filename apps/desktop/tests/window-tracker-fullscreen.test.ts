@@ -6,6 +6,7 @@ import {
   _setFullscreenObserverForTesting,
   _windowPollerActiveForTesting,
   classifyFullscreenObservation,
+  createMacFullscreenClassifier,
   getFullscreenStatus,
   subscribeFullscreenStatus,
 } from "../src/window-tracker.js";
@@ -18,6 +19,45 @@ test("foreground classification fails closed on missing or invalid evidence", ()
   assert.equal(classifyFullscreenObservation({ ownerPid: 2, bounds: { ...display, width: NaN } }, [display], 1), "unknown");
   assert.equal(classifyFullscreenObservation({ ownerPid: 2, bounds: display }, [display], 1), "fullscreen");
   assert.equal(classifyFullscreenObservation({ ownerPid: 2, bounds: { ...display, height: 900 } }, [display], 1), "clear");
+});
+
+test("a window below the notch is fullscreen only when its display shows no desktop", () => {
+  // macOS on a notched MacBook places fullscreen windows below the menu bar,
+  // so their bounds match a maximized or "Fill" window. Only an ordinary Space
+  // draws Finder's desktop behind its windows; a fullscreen Space does not.
+  const laptop = { x: 0, y: 0, width: 1728, height: 1117 };
+  const external = { x: -3440, y: 0, width: 3440, height: 1440 };
+  const presentation = { ownerPid: 2, bounds: { x: 0, y: 33, width: 1728, height: 1084 } };
+  const evidence = (desktopWindows: readonly (typeof laptop)[]) => ({ maxTopInset: 48, desktopWindows });
+
+  assert.equal(classifyFullscreenObservation(presentation, [laptop, external], 1), "clear");
+  // Fullscreen Space on the laptop; the external monitor still shows its desktop.
+  assert.equal(classifyFullscreenObservation(presentation, [laptop, external], 1, evidence([external])), "fullscreen");
+  // Same bounds on an ordinary desktop: a maximized window, even with no other app around.
+  assert.equal(classifyFullscreenObservation(presentation, [laptop, external], 1, evidence([laptop, external])), "clear");
+
+  const zoomedOnExternal = { ownerPid: 2, bounds: { x: -3440, y: 25, width: 3440, height: 1415 } };
+  assert.equal(classifyFullscreenObservation(zoomedOnExternal, [laptop, external], 1, evidence([laptop, external])), "clear");
+
+  const belowInset = { ownerPid: 2, bounds: { x: 0, y: 60, width: 1728, height: 1057 } };
+  assert.equal(classifyFullscreenObservation(belowInset, [laptop], 1, evidence([])), "clear");
+});
+
+test("an unchanged macOS window frame is reclassified after a Space change", async () => {
+  const display = { x: 0, y: 0, width: 1728, height: 1117 };
+  const window = { id: 8, ownerPid: 2, bounds: { x: 0, y: 33, width: 1728, height: 1084 } };
+  let now = 0;
+  let desktopVisible = true;
+  const classify = createMacFullscreenClassifier(1, async () => desktopVisible ? [display] : [], () => now);
+  assert.equal(await classify(window, [display]), "clear");
+
+  desktopVisible = false;
+  now += 3_500;
+  assert.equal(await classify(window, [display]), "fullscreen");
+
+  desktopVisible = true;
+  now += 3_500;
+  assert.equal(await classify(window, [display]), "clear");
 });
 
 test("foreground failure and retired observations are unknown and last subscriber releases poller", async () => {
