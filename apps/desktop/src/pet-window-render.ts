@@ -158,7 +158,7 @@ export async function createInstalledPetRender(
       hitPadding: motionPetHitPadding,
       flipped,
     };
-    const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles), `<div class="sprite" data-motion-body data-motion-layout="${escapeHtml(JSON.stringify(layoutInput))}" role="img" aria-label="${escapeHtml(displayName)}"></div>`, createPinnedBubbleMarkup(pluginBubbles), hasPinned, petRole, voiceActive, voiceActive && display?.canSubmitRecording === true);
+    const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, preferences.speechBubblesEnabled), `<div class="sprite" data-motion-body data-motion-layout="${escapeHtml(JSON.stringify(layoutInput))}" role="img" aria-label="${escapeHtml(displayName)}"></div>`, createPinnedBubbleMarkup(pluginBubbles), hasPinned, petRole, voiceActive, voiceActive && display?.canSubmitRecording === true);
     return { ...createInstalledMotionRender({
       motion, outfitId, displayName, assetName: assetDisplayName, bodyHtml, layoutInput,
       reactionState: getEffectiveReactionSpriteState(display?.reaction, badge),
@@ -189,7 +189,7 @@ export async function createInstalledPetRender(
   const hasPinned = Boolean(pluginBubbles?.pinned);
   const isVoiceActive = petRole === "default" && display?.suppressReactionMessage === true;
   const canSubmitRecording = isVoiceActive && display?.canSubmitRecording === true;
-  const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles), `<div class="installed-card" role="img" aria-label="${escapeHtml(displayName)}"><div class="installed-sprite"></div></div>`, createPinnedBubbleMarkup(pluginBubbles), hasPinned, petRole, isVoiceActive, canSubmitRecording);
+  const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, getAppStateSnapshot().preferences.speechBubblesEnabled), `<div class="installed-card" role="img" aria-label="${escapeHtml(displayName)}"><div class="installed-sprite"></div></div>`, createPinnedBubbleMarkup(pluginBubbles), hasPinned, petRole, isVoiceActive, canSubmitRecording);
   const reactionState = getEffectiveReactionSpriteState(display?.reaction, badge);
   const waitingAnimationDurationMs = getAppStateSnapshot().preferences.waitingAnimationDurationMs;
   const hudScale = getAppStateSnapshot().preferences.hudScale as HudScaleValue;
@@ -439,16 +439,17 @@ export function pluginBubblesCacheKey(pluginBubbles: PetPluginBubbles | null): s
 }
 
 /** Whether the transient bubble shows a media preview (it gets the larger `.has-media` box). */
-export function bubbleHasMediaPreview(display: PetTransientDisplay | null, paused: boolean, pluginBubbles: PetPluginBubbles | null): boolean {
-  return !pluginBubbles?.transient && !paused && Boolean(display?.mediaPath);
+export function bubbleHasMediaPreview(display: PetTransientDisplay | null, paused: boolean, pluginBubbles: PetPluginBubbles | null, speechBubblesEnabled: boolean): boolean {
+  return speechBubblesEnabled && !pluginBubbles?.transient && !paused && Boolean(display?.mediaPath);
 }
 
-export function createBubbleMarkup(display: PetTransientDisplay | null, paused: boolean, badgeReaction: PetStatusBadgeReaction | null, dismissToken?: string, pluginBubbles: PetPluginBubbles | null = null): string {
+export function createBubbleMarkup(display: PetTransientDisplay | null, paused: boolean, badgeReaction: PetStatusBadgeReaction | null, dismissToken: string | undefined, pluginBubbles: PetPluginBubbles | null, speechBubblesEnabled: boolean): string {
   if (pluginBubbles?.transient) return createPluginBubbleMarkup(pluginBubbles.transient, false);
+  if (!speechBubblesEnabled) return "";
   const suppressReactionMessage = display?.suppressReactionMessage === true;
   const text = display?.message ?? display?.reactionMessage ?? (!suppressReactionMessage && display?.reaction ? pickReactionMessage(display.reaction, Math.random, getActiveLocale()) : undefined) ?? (paused ? t("pet.paused") : "");
   const status = !paused && !suppressReactionMessage && badgeReaction ? getStatusBadge(badgeReaction) : null;
-  const media = display?.mediaPath && bubbleHasMediaPreview(display, paused, pluginBubbles) ? `<img class="bubble-media-preview" src="${escapeHtml(pathToFileURL(display.mediaPath).toString())}" alt="" draggable="false">` : "";
+  const media = display?.mediaPath && bubbleHasMediaPreview(display, paused, pluginBubbles, speechBubblesEnabled) ? `<img class="bubble-media-preview" src="${escapeHtml(pathToFileURL(display.mediaPath).toString())}" alt="" draggable="false">` : "";
   if (!text && !status && !media) return "";
   const isExplicitMessage = Boolean(display?.message && !display?.reactionMessage);
   const className = getBubbleClassName(text, isExplicitMessage, status?.className) + (media ? " has-media" : "") + (media && display?.clickUrl ? " is-link" : "");

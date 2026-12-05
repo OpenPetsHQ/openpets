@@ -5,7 +5,7 @@ import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BrowserWindow } from "electron";
 import type { PetControllerPort } from "../src/companion-carrier.js";
-import type { AgentPetWindowOptions } from "../src/pet-window.js";
+import type { AgentPetWindowOptions, PetTransientDisplay } from "../src/pet-window.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
   console.warn("Carrier isolation test requires Node 22 module mocking.");
@@ -29,15 +29,17 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   }
   const windows: FakeWindow[] = [];
   const options: AgentPetWindowOptions[] = [];
-  const renders: Array<{ window: FakeWindow; petId: string }> = [];
+  const renders: Array<{ window: FakeWindow; petId: string; display?: { readonly reaction?: string; readonly suppressReactionMessage?: boolean } | null }> = [];
   const motions: string[] = [];
+  const appliedReactions: string[] = [];
   let primary = "a";
+  let speechBubblesEnabled = true;
   let selectedChat: BrowserWindow | null = null;
 
   mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
   stub("app-state", {
     getAppStateSnapshot: () => ({
-      preferences: { defaultPetId: primary, petScale: 1, bubbleDurationScale: 1 },
+      preferences: { defaultPetId: primary, petScale: 1, bubbleDurationScale: 1, speechBubblesEnabled },
       pets: { installed: [{ id: "a", displayName: "A" }, { id: "b", displayName: "B" }] },
     }),
   });
@@ -57,7 +59,8 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   stub("logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: noop });
   stub("pet-window", {
-    applyPetBodyReaction: noop, clearTransientReaction: noop, getCompanionPresentation: noop,
+    applyPetBodyReaction: (_window: FakeWindow, reaction: string) => { appliedReactions.push(reaction); },
+    clearTransientReaction: noop, getCompanionPresentation: noop,
     createPersistentPetWindow: (input: AgentPetWindowOptions) => {
       options.push(input);
       const window = new FakeWindow(windows.length + 1, input.position);
@@ -69,11 +72,11 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     getTransientReactionAnimationMs: () => null,
     hidePetWindow: (window: FakeWindow) => { window.visible = false; },
     isPetWindowDragging: () => false,
-    loadPersistentPetContent: (window: FakeWindow, petId: string) => {
-      renders.push({ window, petId });
+    loadPersistentPetContent: (window: FakeWindow, petId: string, _paused: boolean, display?: { readonly reaction?: string; readonly suppressReactionMessage?: boolean } | null) => {
+      renders.push({ window, petId, display });
       return Promise.resolve();
     },
-    mergePetTransientDisplay: noop,
+    mergePetTransientDisplay: (_current: PetTransientDisplay | null, next: PetTransientDisplay) => ({ ...next }),
     readWindowPosition: (window: FakeWindow) => window.position,
     recoverPetMouseInterop: noop, setPetReactionState: noop,
     showPetWindowInactive: (window: FakeWindow) => { window.visible = true; },
@@ -103,6 +106,16 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   first.showDefaultPet();
   second.showDefaultPet();
   assert.deepEqual(windows.map((window) => window.position.x), [10, 20]);
+  speechBubblesEnabled = false;
+  assert.deepEqual(first.applyExternalPetSay("Hidden text", "success"), { shown: false, reason: "disabled" });
+  assert.equal(appliedReactions.at(-1), "success", "a hidden speech bubble still applies its requested reaction");
+  assert.equal(renders.at(-1)?.display?.reaction, "success", "a hidden speech bubble still applies its requested reaction");
+  assert.equal(renders.at(-1)?.display?.suppressReactionMessage, undefined, "a hidden speech bubble does not mark voice input active");
+  assert.deepEqual(first.applyExternalPetShowMedia({ mediaPath: "preview.webp", reaction: "waving" }), { shown: false, reason: "disabled" });
+  assert.equal(appliedReactions.at(-1), "waving", "a hidden media bubble still applies its requested reaction");
+  assert.equal(renders.at(-1)?.display?.reaction, "waving", "a hidden media bubble still applies its requested reaction");
+  assert.equal(renders.at(-1)?.display?.suppressReactionMessage, undefined, "a hidden media bubble does not mark voice input active");
+  speechBubblesEnabled = true;
   primary = "b";
   first.refreshDefaultPetContent();
   assert.equal(renders.at(-1)?.petId, "a");

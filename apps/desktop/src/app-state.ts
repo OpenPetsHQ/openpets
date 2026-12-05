@@ -1025,7 +1025,9 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
       : defaultState.preferences.openDefaultPetOnLaunch,
     locale: normalizeLocalePreference(value.locale),
     appearanceTheme: normalizeAppearanceTheme(value.appearanceTheme),
-    speechBubblesEnabled: true,
+    speechBubblesEnabled: typeof value.speechBubblesEnabled === "boolean"
+      ? value.speechBubblesEnabled
+      : defaultState.preferences.speechBubblesEnabled,
     petScale: normalizePetScale(value.petScale),
     hudScale: normalizeHudScale(value.hudScale),
     bubbleScale: normalizeBubbleScale(value.bubbleScale),

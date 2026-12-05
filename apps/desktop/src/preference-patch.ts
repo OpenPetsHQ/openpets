@@ -12,6 +12,7 @@ import { validateVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 
 export type PreferencePatch = {
   openDefaultPetOnLaunch?: boolean;
+  speechBubblesEnabled?: boolean;
   locale?: LocalePreference;
   appearanceTheme?: AppearanceTheme;
   petScale?: number;
@@ -59,6 +60,11 @@ export function validatePreferencePatch(value: unknown): PreferencePatch {
   if ("openDefaultPetOnLaunch" in value) {
     if (typeof value.openDefaultPetOnLaunch !== "boolean") throw new Error("Invalid open-on-launch value.");
     patch.openDefaultPetOnLaunch = value.openDefaultPetOnLaunch;
+  }
+
+  if ("speechBubblesEnabled" in value) {
+    if (typeof value.speechBubblesEnabled !== "boolean") throw new Error("Invalid speech-bubbles-enabled value.");
+    patch.speechBubblesEnabled = value.speechBubblesEnabled;
   }
 
   if ("petPoolEnabled" in value) {

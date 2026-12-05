@@ -9,9 +9,9 @@ import type { Display } from "electron";
 import type { OpenPetsReaction } from "./local-ipc-protocol.js";
 import type { ManagerCheckInOffer } from "./manager-check-in-service.js";
 import type { PetShowMediaOptions } from "./pet-window.js";
-import type { PetMoveOptions, PetReactionOptions, PetWanderOptions } from "./companion-carrier.js";
+import type { PetMoveOptions, PetWanderOptions } from "./companion-carrier.js";
 
-export type { PetMoveOptions, PetWanderOptions, PetReactionOptions } from "./companion-carrier.js";
+export type { PetMoveOptions, PetWanderOptions } from "./companion-carrier.js";
 
 function requireCarrier() {
   let carrier = getPrimaryCompanionCarrier();
@@ -44,8 +44,8 @@ export const hideDefaultPetForLan = () => requireCarrier().hideDefaultPetForLan(
 export const setDefaultPetPaused = (paused: boolean) => requireCarrier().setDefaultPetPaused(paused);
 export const refreshDefaultPetContent = () => getPrimaryCompanionCarrier()?.refreshDefaultPetContent();
 export const recoverDefaultPetMouseInterop = (reason: string) => getPrimaryCompanionCarrier()?.recoverDefaultPetMouseInterop(reason);
-export const applyExternalPetReaction = (reaction: OpenPetsReaction, options?: PetReactionOptions) =>
-  requireCarrier().applyExternalPetReaction(reaction, options);
+export const applyExternalPetReaction = (reaction: OpenPetsReaction) =>
+  requireCarrier().applyExternalPetReaction(reaction);
 export const applyExternalPetSay = (message: string, reaction?: OpenPetsReaction) =>
   requireCarrier().applyExternalPetSay(message, reaction);
 export const presentManagerCheckInOffer = (

@@ -24,7 +24,6 @@ import type { DefaultPetPositionState } from "./default-pet-position-state.js";
 
 export type PetMoveOptions = { readonly x: number; readonly y: number; readonly durationMs?: number };
 export type PetWanderOptions = { readonly distance?: number; readonly durationMs?: number };
-export type PetReactionOptions = { readonly showMessage?: boolean };
 export interface AgentPresentationToken {
   readonly dismissToken: string;
   readonly previousBodyContext: MotionContextReaction | "idle";
@@ -265,12 +264,12 @@ export function createPetController(port: PetControllerPort) {
     recoverPetMouseInterop(defaultPetWindow, reason);
   }
 
-  function applyExternalPetReaction(reaction: OpenPetsReaction, options: PetReactionOptions = {}): { readonly shown: boolean; readonly reason?: string } {
+  function applyExternalPetReaction(reaction: OpenPetsReaction): { readonly shown: boolean; readonly reason?: string } {
     if (paused) {
       return { shown: false, reason: "paused" };
     }
 
-    setTransientDisplay({ reaction, ...(options.showMessage === false ? { suppressReactionMessage: true } : {}) });
+    setTransientDisplay({ reaction });
     showDefaultPetForExternalEvent();
     applyDefaultBodyReaction(reaction);
     return { shown: isDefaultPetVisible() };
@@ -279,6 +278,11 @@ export function createPetController(port: PetControllerPort) {
   function applyExternalPetSay(message: string, reaction?: OpenPetsReaction): { readonly shown: boolean; readonly reason?: string } {
     if (paused) {
       return { shown: false, reason: "paused" };
+    }
+
+    if (getAppStateSnapshot().preferences.speechBubblesEnabled === false) {
+      if (reaction) applyExternalPetReaction(reaction);
+      return { shown: false, reason: "disabled" };
     }
 
     if (!reaction) clearStatusBadge();
@@ -351,6 +355,11 @@ export function createPetController(port: PetControllerPort) {
   function applyExternalPetShowMedia(options: PetShowMediaOptions): { readonly shown: boolean; readonly reason?: string } {
     if (paused) {
       return { shown: false, reason: "paused" };
+    }
+
+    if (getAppStateSnapshot().preferences.speechBubblesEnabled === false) {
+      if (options.reaction) applyExternalPetReaction(options.reaction);
+      return { shown: false, reason: "disabled" };
     }
 
     if (!options.reaction) clearStatusBadge();

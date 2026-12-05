@@ -23,6 +23,7 @@ export type VoiceAssistantShortcutSnapshot = {
 
 export type SettingsPreferences = {
   openDefaultPetOnLaunch: boolean;
+  speechBubblesEnabled: boolean;
   appearanceTheme: AppearanceTheme;
   locale?: "system" | string;
   petScale: number;

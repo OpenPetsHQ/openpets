@@ -55,8 +55,26 @@ await withProfile((directory, sourcePath) => {
   writeFileSync(sourcePath, source);
   state.initializeAppState();
   assert.equal(state.getAppStateSnapshot().preferences.nodeCommandPath, missing);
+  assert.equal(state.getAppStateSnapshot().preferences.speechBubblesEnabled, true);
   assert.equal(readFileSync(sourcePath, "utf8"), source);
   assert.throws(() => state.updatePreferences({ nodeCommandPath: join(directory, "other-missing") }), /unavailable/);
+});
+
+// The speech-bubble preference survives V1 normalization and a persisted restart.
+await withProfile((_directory, sourcePath) => {
+  writeFileSync(sourcePath, JSON.stringify({
+    version: 1,
+    preferences: { defaultPetId: "builtin", speechBubblesEnabled: false },
+    pets: { installed: [builtin] },
+  }));
+  state.initializeAppState();
+  assert.equal(state.getAppStateSnapshot().preferences.speechBubblesEnabled, false);
+
+  state.updatePreferences({ speechBubblesEnabled: true });
+  state.updatePreferences({ speechBubblesEnabled: false });
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
+  assert.equal(state.getAppStateSnapshot().preferences.speechBubblesEnabled, false);
 });
 
 // A command disappearing after import must not invalidate the committed domain.
