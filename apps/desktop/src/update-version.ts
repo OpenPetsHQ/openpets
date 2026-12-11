@@ -126,8 +126,9 @@ export function createParsedUpdateStatus(
     throw new Error("Latest GitHub release did not include a valid version tag.");
   }
   const releaseUrl = validateGitHubReleaseUrl(release.html_url, repository) || releasesPageUrl;
+  const newer = (compareSemver(latestVersion, currentVersion) ?? 0) > 0;
   return {
-    state: isVersionNewer(latestVersion, currentVersion) ? "available" : "current",
+    state: newer ? "available" : "current",
     currentVersion,
     latestVersion,
     releaseUrl,
@@ -177,9 +178,7 @@ export function selectBestGitHubRelease(
     throw new Error("No matching GitHub release found for the selected update channel.");
   }
 
-  const newer = channel === "beta"
-    ? (compareSemver(best.version, currentVersion) ?? 0) > 0
-    : isVersionNewer(best.version, currentVersion);
+  const newer = (compareSemver(best.version, currentVersion) ?? 0) > 0;
 
   return {
     state: newer ? "available" : "current",

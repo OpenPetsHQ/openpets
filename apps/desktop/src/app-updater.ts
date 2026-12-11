@@ -26,7 +26,6 @@ import type { LaneCheckContext } from "./update-coordinator.js";
 import {
   compareSemver,
   createParsedUpdateStatus,
-  isVersionNewer,
   normalizeSemver,
   normalizeVersion,
   selectBestGitHubRelease,
@@ -426,13 +425,11 @@ export class AppUpdaterService {
   #snapshotFromCachedRelease(
     latestVersion: string,
     releaseUrl: string | undefined,
-    channel: AppUpdateChannel,
+    _channel: AppUpdateChannel,
     capability: AppUpdateCapabilityMode,
     checkedAt: number,
   ): AppUpdateLaneSnapshot {
-    const newer = channel === "beta"
-      ? (compareSemver(latestVersion, this.#currentVersion) ?? 0) > 0
-      : isVersionNewer(latestVersion, this.#currentVersion);
+    const newer = (compareSemver(latestVersion, this.#currentVersion) ?? 0) > 0;
     return this.#commitSnapshot({
       state: newer ? "available" : "current",
       capability,

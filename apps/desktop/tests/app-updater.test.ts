@@ -191,6 +191,36 @@ try {
     assert.equal(fetchCount, 3, "must not hit GitHub while rate-limit reset window is active");
   }
 
+  // 4b. Beta user switching to Stable receives final matching release (fresh + 304 cached).
+  {
+    const store = new UpdateStateStore({ domainRootPath: join(tempDir, "beta-to-stable") });
+    let calls = 0;
+    const updater = new AppUpdaterService({
+      currentVersion: "5.1.0-beta.2",
+      isPackaged: true,
+      probeCapability: async () => "manual-fallback",
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response(
+            JSON.stringify({
+              tag_name: "v5.1.0",
+              html_url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v5.1.0",
+            }),
+            { status: 200, headers: { etag: "\"etag-final\"" } },
+          );
+        }
+        return new Response(null, { status: 304 });
+      },
+    });
+    const fresh = await updater.checkForUpdates(makeContext(store, { channel: "stable" }));
+    assert.equal(fresh.state, "available");
+    assert.equal(fresh.latestVersion, "5.1.0");
+    const cached = await updater.checkForUpdates(makeContext(store, { channel: "stable" }));
+    assert.equal(cached.state, "available");
+    assert.equal(cached.latestVersion, "5.1.0");
+  }
+
   // 5. Store-managed Windows builds never poll GitHub or attempt self-update.
   {
     const store = new UpdateStateStore({ domainRootPath: join(tempDir, "store") });

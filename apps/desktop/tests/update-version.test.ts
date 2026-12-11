@@ -42,4 +42,15 @@ const betaPick = selectBestGitHubRelease(releases, "5.0.1", "beta", 201, repo, r
 assert.equal(betaPick.state, "available");
 assert.equal(betaPick.latestVersion, "5.1.0-beta.2");
 
+// Switching from a prerelease Beta to Stable must offer the final matching release (5.1.0 > 5.1.0-beta.2).
+const stableFromBeta = createParsedUpdateStatus(
+  "5.1.0-beta.2",
+  { tag_name: "v5.1.0", html_url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v5.1.0" },
+  202,
+  repo,
+  releasesUrl,
+);
+assert.equal(stableFromBeta.state, "available");
+assert.equal(stableFromBeta.latestVersion, "5.1.0");
+
 console.error("Update checker validation passed.");
