@@ -4,10 +4,9 @@ description: "v5.0.0 plan and contracts for remote announcements and update noti
 
 # Remote Announcements & Update Notifications
 
-> **Status:** Implemented for v5.0.0 on `feat/v5-notifications` (desktop
-> contracts, services, IPC, Control Center UI, and unit tests). Publishing the
-> initial public `announcements/v2.json` and `updates/v1.json` files to
-> `openpets.dev` happens in the web repository.
+OpenPets v5 supports remote announcements and update notifications in Control
+Center. The website repository publishes the public `announcements/v2.json`
+and `updates/v1.json` feeds to `openpets.dev`.
 
 ## Why this belongs in v5.0.0
 
@@ -28,9 +27,9 @@ Getting this foundation right in v5.0.0 gives you:
 - **Strict user-respect invariants** so notifications feel polished and helpful,
   never spammy or focus-stealing.
 
-## Current baseline vs. v5.0.0 target
+## Changes in v5.0.0
 
-| Capability | Current codebase | v5.0.0 target |
+| Capability | Before v5 | v5.0.0 |
 | --- | --- | --- |
 | Remote announcements | `announcements/v1.json`; 3 themes (`halloween`, `celebration`, `update`); plain text; modal + permanent banner; external `openpets.dev` CTA only | Flexible presentation modes (`modal`, `banner`, `modal+banner`), highlights, `image.fit` (`cover`/`contain`), broader themes, light/dark Control Center styling, in-app route + external CTAs, OS & locale targeting |
 | Update detection | `update-checker.ts` queries GitHub `releases/latest` once at startup; shown only in tray menu & Settings | Primary `updates/v1.json` manifest on `openpets.dev` (with GitHub Releases fallback), periodic re-checks, structured highlights & hero image, urgency control, Control Center sidebar pill + banner/modal, snooze & skip |

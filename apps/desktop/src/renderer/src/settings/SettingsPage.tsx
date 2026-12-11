@@ -397,6 +397,15 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
                   </>
                 )}
               />
+              {unifiedUpdates.pets.failures && (
+                <PageNotice tone="error">
+                  <ul>
+                    {unifiedUpdates.pets.failures.map(({ petId, reason }) => (
+                      <li key={petId}>{t("cc.settings.updates.petFailure", { petId, reason })}</li>
+                    ))}
+                  </ul>
+                </PageNotice>
+              )}
             </>
           )}
           <SettingRow
@@ -739,7 +748,7 @@ function formatUpdateStatus(status: UpdateStatus | null, t: Translate): string {
   }
   if (status.state === "installing") return t("cc.settings.updates.restarting");
   if (status.state === "available") {
-    return t("settings.update.available", { version: status.latestVersion ?? t("common.latest") });
+    return status.error || t("settings.update.available", { version: status.latestVersion ?? t("common.latest") });
   }
   if (status.state === "current") return t("settings.update.current");
   if (status.state === "error") return status.error || t("settings.update.failed");

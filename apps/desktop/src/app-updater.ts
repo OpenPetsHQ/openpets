@@ -18,9 +18,10 @@ import {
   validateAppUpdateFeedUrl,
   type MacSigningAuthority,
 } from "./app-update-capability.js";
-import type {
-  AppUpdateCapabilityMode,
-  AppUpdateLaneSnapshot,
+import {
+  summarizeUpdateError,
+  type AppUpdateCapabilityMode,
+  type AppUpdateLaneSnapshot,
 } from "./update-coordinator-core.js";
 import { createUpdateStatusFromManifest, type ReleaseManifest } from "./update-contract.js";
 import type { LaneCheckContext } from "./update-coordinator.js";
@@ -38,6 +39,9 @@ const defaultGitHubRepository = "OpenPetsHQ/openpets";
 const fallbackTimeoutMs = 6_000;
 const maxGitHubResponseBytes = 256 * 1024;
 const macCodesignTimeoutMs = 2_000;
+const appDownloadItemId = "desktop-app";
+
+type AppDownload = { readonly version: string; readonly context: LaneCheckContext };
 
 export interface ElectronAutoUpdaterLike {
   autoDownload: boolean;
@@ -97,6 +101,8 @@ export class AppUpdaterService {
   #updater: ElectronAutoUpdaterLike | null = null;
   #updaterBound = false;
   #releaseManifest: ReleaseManifest | null = null;
+  #offerContext: LaneCheckContext | undefined;
+  #download: AppDownload | undefined;
   #snapshot: AppUpdateLaneSnapshot;
 
   constructor(options: AppUpdaterOptions) {
@@ -196,12 +202,14 @@ export class AppUpdaterService {
       });
     }
 
-    if (this.#snapshot.state === "downloading" || this.#snapshot.state === "downloaded" ||
-        this.#snapshot.state === "installing") {
+    if (this.#isApplyingUpdate()) {
       return this.getSnapshot();
     }
 
     this.#releaseManifest = (await this.#loadReleaseManifest?.()) ?? null;
+    if (this.#isApplyingUpdate()) {
+      return this.getSnapshot();
+    }
     if (capability === "in-place") {
       return this.#checkInPlace(context, capability);
     }
@@ -220,6 +228,11 @@ export class AppUpdaterService {
     return this.#checkGitHubFallback(context, capability);
   }
 
+  #isApplyingUpdate(): boolean {
+    const state = this.#snapshot.state;
+    return state === "downloading" || state === "downloaded" || state === "installing";
+  }
+
   async downloadAvailableUpdate(expectedVersion?: string): Promise<AppUpdateLaneSnapshot> {
     const capability = await this.resolveCapability();
     if (capability !== "in-place") {
@@ -235,22 +248,57 @@ export class AppUpdaterService {
     if (this.#snapshot.state !== "available" || !this.#snapshot.latestVersion) {
       throw new Error("No OpenPets update is available to download.");
     }
-    this.#commitSnapshot({
-      ...this.#snapshot,
-      state: "downloading",
-      capability,
-      downloadPercent: this.#snapshot.downloadPercent ?? 0,
-      error: undefined,
+    if (!this.#offerContext) {
+      throw new Error("Check for updates before downloading OpenPets.");
+    }
+    await this.#downloadUpdate(updater, {
+      version: this.#snapshot.latestVersion,
+      context: this.#offerContext,
     });
-    await updater.downloadUpdate();
     return this.getSnapshot();
   }
 
+  async #downloadUpdate(updater: ElectronAutoUpdaterLike, download: AppDownload): Promise<void> {
+    this.#download = download;
+    this.#commitSnapshot({
+      ...this.#snapshot,
+      state: "downloading",
+      downloadPercent: 0,
+      error: undefined,
+    });
+    try {
+      await updater.downloadUpdate();
+    } catch (error) {
+      this.#failDownload(download, error);
+      throw error;
+    }
+  }
+
+  #failDownload(download: AppDownload, error: unknown): void {
+    if (this.#download !== download) {
+      return;
+    }
+    this.#download = undefined;
+    const reason = summarizeUpdateError(error instanceof Error ? error.message : String(error ?? "Download failed."));
+    try {
+      download.context.recordFailure(appDownloadItemId, download.version, reason);
+    } catch (persistError) {
+      this.#log?.("warn", "could not save app download retry state", { reason: String(persistError) });
+    }
+    this.#log?.("warn", "app update download failed", { version: download.version, reason });
+    this.#commitSnapshot({
+      ...this.#snapshot,
+      state: "available",
+      downloadPercent: undefined,
+      error: reason,
+    });
+  }
+
   async restartToInstallUpdate(): Promise<void> {
+    const updater = await this.#ensureElectronUpdater();
     if (this.#snapshot.state !== "downloaded") {
       throw new Error("No downloaded OpenPets update is ready to install.");
     }
-    const updater = await this.#ensureElectronUpdater();
     this.#commitSnapshot({
       ...this.#snapshot,
       state: "installing",
@@ -268,7 +316,9 @@ export class AppUpdaterService {
     capability: AppUpdateCapabilityMode,
   ): Promise<AppUpdateLaneSnapshot> {
     const updater = await this.#ensureElectronUpdater();
-    updater.autoDownload = context.preferences.autoUpdateApp;
+    // Select the native release before deciding whether its download can retry.
+    updater.autoDownload = false;
+    this.#offerContext = context;
     updater.autoInstallOnAppQuit = true;
     updater.allowPrerelease = context.preferences.appUpdateChannel === "beta";
     updater.allowDowngrade = false;
@@ -283,6 +333,12 @@ export class AppUpdaterService {
     try {
       await updater.checkForUpdates();
       const checkedAt = context.now();
+      const version = this.#snapshot.latestVersion;
+      if (this.#snapshot.state === "available" && version &&
+          context.preferences.autoUpdateApp && !context.shouldSkipBackoff(appDownloadItemId, version)) {
+        // The download reports its own outcome and can outlast the check.
+        void this.#downloadUpdate(updater, { version, context }).catch(() => undefined);
+      }
       if (this.#snapshot.state === "checking" || this.#snapshot.state === "idle") {
         return this.#commitSnapshot({
           ...this.#snapshot,
@@ -497,9 +553,10 @@ export class AppUpdaterService {
       this.#log?.("info", "in-place app update available", { version });
       this.#commitSnapshot({
         ...this.#snapshot,
-        state: updater.autoDownload ? "downloading" : "available",
-        latestVersion: version ?? this.#snapshot.latestVersion,
-        downloadPercent: updater.autoDownload ? 0 : undefined,
+        state: "available",
+        capability: "in-place",
+        latestVersion: version,
+        downloadPercent: undefined,
         releaseUrl: version ? `https://github.com/${this.#repository}/releases/tag/v${version}` : this.#releasesPageUrl,
         checkedAt: this.#now(),
         error: undefined,
@@ -520,7 +577,7 @@ export class AppUpdaterService {
 
     updater.on("download-progress", (progressObj: unknown) => {
       const percent = extractDownloadPercent(progressObj);
-      if (percent === undefined) {
+      if (!this.#download || percent === undefined) {
         return;
       }
       this.#commitSnapshot(
@@ -535,7 +592,17 @@ export class AppUpdaterService {
     });
 
     updater.on("update-downloaded", (infoObj: unknown) => {
-      const version = extractUpdaterVersion(infoObj);
+      const download = this.#download;
+      const version = extractUpdaterVersion(infoObj) ?? download?.version;
+      if (!download || version !== download.version) {
+        return;
+      }
+      this.#download = undefined;
+      try {
+        download.context.clearFailure(appDownloadItemId);
+      } catch (error) {
+        this.#log?.("warn", "could not clear app download retry state", { reason: String(error) });
+      }
       this.#log?.("info", "in-place app update downloaded and ready for restart", { version });
       this.#onDownloadedStateChange?.(true);
       this.#commitSnapshot({
@@ -550,6 +617,10 @@ export class AppUpdaterService {
     });
 
     updater.on("error", (error: unknown) => {
+      if (this.#download) {
+        this.#failDownload(this.#download, error);
+        return;
+      }
       const reason = error instanceof Error ? error.message : String(error ?? "Update error.");
       this.#log?.("warn", "electron-updater emitted error", { reason });
       if (this.#snapshot.state !== "downloaded") {

@@ -48,6 +48,7 @@ export interface PetUpdateLaneSnapshot {
   readonly availableIds: readonly string[];
   readonly deferredIds: readonly string[];
   readonly checkedAt?: number;
+  readonly failures?: readonly { readonly petId: string; readonly reason: string }[];
   readonly error?: string;
 }
 
@@ -179,7 +180,7 @@ export function recordBackoffFailure(
   const existing = backoff[key];
   const failureCount = existing && existing.target === target ? existing.failureCount + 1 : 1;
   const delayMs = computeBackoffDelayMs(failureCount);
-  const sanitizedError = sanitizeErrorString(error);
+  const sanitizedError = summarizeUpdateError(error);
   const next: Record<string, ItemBackoffRecord> = {
     ...backoff,
     [key]: {
@@ -287,7 +288,7 @@ export function normalizePersistedUpdateState(value: unknown): PersistedUpdateSt
       backoff[key] = {
         target,
         failureCount,
-        lastError: typeof rawRecord.lastError === "string" ? sanitizeErrorString(rawRecord.lastError) : "Update failed.",
+        lastError: typeof rawRecord.lastError === "string" ? summarizeUpdateError(rawRecord.lastError) : "Update failed.",
         lastAttemptAt,
         nextRetryAt,
       };
@@ -368,7 +369,7 @@ function isValidBackoffKey(key: string): boolean {
   return /^(app|plugins|pets):[A-Za-z0-9._-]{1,128}$/.test(key);
 }
 
-function sanitizeErrorString(value: string): string {
+export function summarizeUpdateError(value: string): string {
   const collapsed = value.replace(/[\r\n]+/g, " ").trim();
   return (collapsed || "Update failed.").slice(0, 300);
 }

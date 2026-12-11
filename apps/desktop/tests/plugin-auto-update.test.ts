@@ -249,12 +249,17 @@ try {
 
   let busyPluginId: string | null = null;
   let busyOnZipDownloadForId: string | null = null;
+  let onZipDownload: (() => Promise<void>) | undefined;
   const fetchImplWithHook: typeof fetch = async (input, init) => {
     const url = String(input);
     if (busyOnZipDownloadForId && url.includes(`/plugins/${busyOnZipDownloadForId}/releases/`)) {
       busyPluginId = busyOnZipDownloadForId;
     }
-    return fetchImpl(input, init);
+    const response = await fetchImpl(input, init);
+    if (url.includes("/plugins/test.narrow/releases/")) {
+      await onZipDownload?.();
+    }
+    return response;
   };
   const service = new PluginService({
     userDataPath,
@@ -494,6 +499,31 @@ try {
       "1.2.0",
       "disabled marketplace entry must revert bundled overlay back to immutable bundled copy",
     );
+
+    // A catalog disable during a ZIP download wins over activation of the replacement.
+    const offeredPlugin = { id: "test.narrow", version: "1.2.0", permissions: ["pet:speak"] } as const;
+    registerCatalog([{ ...offeredPlugin, permissions: [...offeredPlugin.permissions] }]);
+    let catalogDisable: ReturnType<typeof service.getCatalogSnapshot> | undefined;
+    onZipDownload = async () => {
+      registerCatalog([{ ...offeredPlugin, permissions: [...offeredPlugin.permissions], disabled: true }]);
+      catalogDisable = service.getCatalogSnapshot(true);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    };
+    const raced = await service.checkAndApplyPluginUpdates({
+      manual: false,
+      autoUpdatePlugins: true,
+      shouldSkipBackoff: () => false,
+      recordFailure: () => undefined,
+      clearFailure: () => undefined,
+      now: () => 35_000,
+    });
+    onZipDownload = undefined;
+    assert.ok(catalogDisable);
+    await catalogDisable;
+    assert.equal(raced.updatedIds.includes("test.narrow"), false);
+    assert.equal(service.stateStore.getRecord("test.narrow")?.enabled, false);
+    assert.equal(service.stateStore.getRecord("test.narrow")?.catalogDisabled, true);
+    assert.equal(startedIds.includes("test.narrow@1.2.0"), false);
 
     // If a retained bundled overlay fails runtime startup on launch, service.start() restores and starts the immutable bundled copy immediately.
     const crashRoot = mkdtempSync(join(tmpdir(), "openpets-bundled-overlay-crash-"));

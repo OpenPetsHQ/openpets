@@ -112,6 +112,8 @@ const bundledEnabledByDefault = new Set<string>([
   "openpets.anxiety-aid-tools",
 ]);
 
+class PluginCatalogDisabledDuringUpdateError extends Error {}
+
 class PluginDeferredBusyError extends Error {
   constructor() {
     super("Plugin became busy before activation.");
@@ -139,7 +141,8 @@ export class PluginService {
   readonly #onLocalPluginSourceRemoved?: (sourcePath: string) => void;
   readonly #pluginInstallRecoveryCleanup?: () => Promise<void>;
   #isPluginBusy?: (pluginId: string) => boolean;
-  readonly #catalogMutations = new Map<string, Promise<PluginServiceResult>>();
+  readonly #catalogMutations = new Map<string, Promise<unknown>>();
+  readonly #pendingCatalogDisables = new Map<string, object>();
 
   constructor(options: PluginServiceOptions) {
     if (!options.stateStore && !options.userDataPath) throw new Error("Plugin service requires userDataPath or stateStore.");
@@ -393,7 +396,7 @@ export class PluginService {
     }
   }
 
-  #queueCatalogMutation(id: string, action: () => Promise<PluginServiceResult>): Promise<PluginServiceResult> {
+  #queueCatalogMutation<T>(id: string, action: () => Promise<T>): Promise<T> {
     const previous = this.#catalogMutations.get(id);
     const operation = (previous ? previous.catch(() => undefined) : Promise.resolve()).then(action);
     this.#catalogMutations.set(id, operation);
@@ -854,23 +857,58 @@ export class PluginService {
   }
 
   async #updateCatalogMetadata(entry: PluginCatalogEntryV2 | { readonly id: string }): Promise<void> {
-    const existing = this.stateStore.getRecord(entry.id);
-    if (!existing || existing.source !== "catalog") return;
-    const disabled = isEntryDisabled(entry);
-    if (existing.bundled) {
-      if (disabled) {
-        await this.#queueCatalogMutation(entry.id, async () => {
-          const latest = this.stateStore.getRecord(entry.id);
-          if (latest && latest.source === "catalog" && latest.bundled) {
-            await this.#revertDisabledBundledOverlay(latest);
-          }
-          return { ok: true, snapshot: await this.getSnapshot() };
-        });
-      }
+    const current = this.stateStore.getRecord(entry.id);
+    if (!current || current.source !== "catalog") {
       return;
     }
-    this.stateStore.upsertRecord({ ...existing, enabled: disabled ? false : existing.enabled, catalogDisabled: disabled || undefined, catalogDeprecated: isEntryDeprecated(entry) || undefined, catalogStatusReason: getStatusReason(entry) });
-    if (disabled && existing.enabled) await this.runtime.reloadPlugin(entry.id);
+    const disabled = isEntryDisabled(entry);
+    const deprecated = isEntryDeprecated(entry) || undefined;
+    const reason = getStatusReason(entry);
+    if (!disabled && !this.#pendingCatalogDisables.has(entry.id) && (
+      current.bundled ||
+      (!current.catalogDisabled && current.catalogDeprecated === deprecated && current.catalogStatusReason === reason)
+    )) {
+      return;
+    }
+
+    // Register the disable before waiting on a package download holding the mutation queue.
+    const disable = disabled ? {} : undefined;
+    if (disable) {
+      this.#pendingCatalogDisables.set(entry.id, disable);
+    }
+    try {
+      await this.#queueCatalogMutation(entry.id, async () => {
+        const existing = this.stateStore.getRecord(entry.id);
+        if (!existing || existing.source !== "catalog") {
+          return;
+        }
+        if (existing.bundled) {
+          if (disabled) {
+            await this.#revertDisabledBundledOverlay(existing);
+          }
+          return;
+        }
+
+        this.stateStore.upsertRecord({
+          ...existing,
+          enabled: disabled ? false : existing.enabled,
+          catalogDisabled: disabled || undefined,
+          catalogDeprecated: deprecated,
+          catalogStatusReason: reason,
+        });
+        if (disabled && existing.enabled) {
+          await this.runtime.reloadPlugin(entry.id);
+        }
+      });
+    } finally {
+      if (disable && this.#pendingCatalogDisables.get(entry.id) === disable) {
+        this.#pendingCatalogDisables.delete(entry.id);
+      }
+    }
+  }
+
+  #backgroundPluginUpdateDisabled(id: string): boolean {
+    return this.#pendingCatalogDisables.has(id) || this.stateStore.getRecord(id)?.catalogDisabled === true;
   }
 
   async #revertDisabledBundledOverlay(existing: PluginStateRecord): Promise<void> {
@@ -976,7 +1014,7 @@ export class PluginService {
     }
     await this.#settlePluginInstall(id);
     const existing = this.stateStore.getRecord(id);
-    if (!existing || existing.source !== "catalog") {
+    if (!existing || existing.source !== "catalog" || this.#backgroundPluginUpdateDisabled(id)) {
       return "skipped";
     }
     if (comparePluginVersions(entry.version, existing.version) <= 0) {
@@ -1001,6 +1039,10 @@ export class PluginService {
       throw new Error(incompatible);
     }
 
+    if (this.#backgroundPluginUpdateDisabled(id)) {
+      return "skipped";
+    }
+
     const networkHosts = "network" in preview.manifest ? preview.manifest.network?.hosts : undefined;
     const realDiff = diffPluginApprovals({
       approvedPermissions: existing.approvedPermissions,
@@ -1021,6 +1063,10 @@ export class PluginService {
       zip,
       maxManifestBytes: this.#maxManifestBytes,
     });
+    if (this.#backgroundPluginUpdateDisabled(id)) {
+      await fs.rm(loaded.stagePath, { recursive: true, force: true });
+      return "skipped";
+    }
     if (this.#isPluginBusy?.(id)) {
       await fs.rm(loaded.stagePath, { recursive: true, force: true }).catch(() => undefined);
       this.#recordAvailableVersion(id, entry.version, checkedAt);
@@ -1043,6 +1089,9 @@ export class PluginService {
           this.#log("warn", "Committed plugin cleanup deferred.", { pluginId: id, reason: safeDetailedError(error) });
         },
         activate: async () => {
+          if (this.#backgroundPluginUpdateDisabled(id)) {
+            throw new PluginCatalogDisabledDuringUpdateError();
+          }
           if (enabled && this.#isPluginBusy?.(id)) {
             throw new PluginDeferredBusyError();
           }
@@ -1065,6 +1114,10 @@ export class PluginService {
           });
           if (enabled) {
             await this.runtime.reloadPlugin(id);
+            if (this.#backgroundPluginUpdateDisabled(id)) {
+              await this.runtime.suspendPlugin(id);
+              throw new PluginCatalogDisabledDuringUpdateError();
+            }
             if (!this.runtime.isPluginActive(id, loaded.manifest.version)) {
               throw new Error("Plugin activation failed.");
             }
@@ -1082,6 +1135,9 @@ export class PluginService {
       });
       return "updated";
     } catch (error) {
+      if (error instanceof PluginCatalogDisabledDuringUpdateError) {
+        return "skipped";
+      }
       if (error instanceof PluginDeferredBusyError) {
         this.#recordAvailableVersion(id, entry.version, checkedAt);
         this.#log("info", "Deferred background plugin commit because plugin became busy before reload.", {
@@ -1091,7 +1147,8 @@ export class PluginService {
         return "deferred";
       }
       await this.runtime.suspendPlugin(id);
-      if (existing.enabled && this.stateStore.getRecord(id)?.version === existing.version) {
+      if (existing.enabled && !this.#backgroundPluginUpdateDisabled(id) &&
+          this.stateStore.getRecord(id)?.version === existing.version) {
         await this.runtime.reloadPlugin(id);
       }
       throw error;

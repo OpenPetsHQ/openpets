@@ -211,6 +211,8 @@ update-verification metadata (**`revision`** positive integer, **`zipSha256`**,
 and **`wardrobeZipSha256`** lowercase 64-hex SHA-256 digests); apps that know
 these fields gate incompatible installs, verify downloaded archive digests, and
 detect catalog pet updates automatically (see [Auto-Updates](/auto-updates)).
+A manual **Update pets** run lists each failed pet and its error in Settings,
+while successfully updated pets keep their new packages.
 Old apps ignore unknown fields.
 Activity publication requires an explicitly configured confirmed released
 supporting version; the full ZIP and SHA-256 are retained in web Git LFS for

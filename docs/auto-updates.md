@@ -89,7 +89,8 @@ Every lane obeys the same operational rules:
   updates** action that triggers all three lanes in parallel (coalescing with
   any already in-flight check).
 - **Single-flight serialization:** Each lane serializes its own check/apply
-  mutations so overlapping manual checks and periodic timers cannot race.
+  mutations. Concurrent pet apply requests share one transaction pass after any
+  active pet check. Concurrent app restart requests give the installer one handoff.
 
 ### Persisted State Ownership (Two Clean Boundaries)
 
@@ -128,8 +129,11 @@ Tracked per `(lane, itemId, targetVersionOrHash)`:
 - First failure schedules a retry after 15 minutes, then 1 hour, then 6 hours,
   capped at 24 hours for the same failing target.
 - A **new** target version/hash resets the item's backoff immediately.
-- A manual **Update now** click bypasses backoff for that item and surfaces the
-  exact error in the UI if it still fails.
+- Explicit app downloads and pet applies bypass the saved retry delay.
+  Settings reports an app download failure and displays each pet that failed
+  during a manual apply, with its error. Automatic app downloads check backoff
+  against the native updater's selected version, and a verified download clears
+  that version’s saved failure.
 
 ---
 
@@ -298,6 +302,9 @@ marketplace release compatible with the current `appVersion` and `sdkVersion`:
    - Serialize through the existing per-plugin `#queueCatalogMutation(id, ...)`
      queue so background updates never race with user enable/disable/config/
      uninstall actions.
+   - A catalog disable received during staging or activation cancels the
+     background swap. Catalog status changes and package commits share the same
+     per-plugin mutation queue.
    - Run the existing transactional update flow (`download → SHA-256 verify →
      stage → atomic swap → activate`).
    - Preserve `bundled: existing.bundled` (so bundled official plugins never

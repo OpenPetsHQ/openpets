@@ -12,7 +12,7 @@ import {
   validateAppUpdateFeedUrl,
 } from "../src/app-update-capability.js";
 import { AppUpdaterService, type ElectronAutoUpdaterLike } from "../src/app-updater.js";
-import type { LaneCheckContext } from "../src/update-coordinator.js";
+import { UpdateCoordinator, type LaneCheckContext } from "../src/update-coordinator.js";
 import { UpdateStateStore } from "../src/update-state-store.js";
 
 // 1. Platform & install capability matrix.
@@ -102,10 +102,11 @@ try {
       on: (event, listener) => events.on(event, listener),
       checkForUpdates: async () => {
         events.emit("update-available", { version: "5.1.0" });
+      },
+      downloadUpdate: async () => {
         events.emit("download-progress", { percent: 55.4 });
         events.emit("update-downloaded", { version: "5.1.0" });
       },
-      downloadUpdate: async () => undefined,
       quitAndInstall: () => {
         callOrder.push("quitAndInstall");
       },
@@ -131,11 +132,66 @@ try {
     assert.equal(snapshot.latestVersion, "5.1.0");
     assert.equal(snapshot.downloadPercent, 100);
     assert.equal(downloadedReady, true);
-    assert.equal(fakeUpdater.autoDownload, true);
     assert.equal(fakeUpdater.autoInstallOnAppQuit, true);
 
-    await updater.restartToInstallUpdate();
+    const restartRequests = await Promise.allSettled([
+      updater.restartToInstallUpdate(),
+      updater.restartToInstallUpdate(),
+    ]);
+    assert.equal(restartRequests[0].status, "fulfilled");
+    assert.equal(restartRequests[1].status, "rejected");
     assert.deepEqual(callOrder, ["prepareForRestart", "quitAndInstall"]);
+  }
+
+  // A native download error is saved once, delays the same automatic offer, and allows explicit retry.
+  {
+    const events = new EventEmitter();
+    let attempts = 0;
+    const fakeUpdater: ElectronAutoUpdaterLike = {
+      autoDownload: false,
+      autoInstallOnAppQuit: false,
+      allowPrerelease: false,
+      allowDowngrade: false,
+      setFeedURL: () => undefined,
+      on: (event, listener) => events.on(event, listener),
+      checkForUpdates: async () => {
+        events.emit("update-available", { version: "5.1.0" });
+      },
+      downloadUpdate: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          const failure = new Error("Checksum verification failed.");
+          events.emit("error", failure);
+          throw failure;
+        }
+        events.emit("update-downloaded", { version: "5.1.0" });
+      },
+      quitAndInstall: () => undefined,
+    };
+    const store = new UpdateStateStore({ domainRootPath: join(tempDir, "download-retry") });
+    const updater = new AppUpdaterService({
+      currentVersion: "5.0.0",
+      isPackaged: true,
+      probeCapability: async () => "in-place",
+      loadElectronUpdater: async () => fakeUpdater,
+    });
+    const coordinator = new UpdateCoordinator({
+      currentAppVersion: "5.0.0",
+      stateStore: store,
+      getPreferences: () => makeContext(store).preferences,
+      runAppCheck: (context) => updater.checkForUpdates(context),
+    });
+
+    await coordinator.checkLane("app");
+    assert.equal(Object.values(store.read().backoff)[0]?.failureCount, 1);
+    const available = await coordinator.checkLane("app");
+    assert.equal(available.app.state, "available");
+    assert.equal(attempts, 1);
+
+    const retried = await updater.downloadAvailableUpdate("5.1.0");
+    assert.equal(retried.state, "downloaded");
+    assert.deepEqual(store.read().backoff, {});
+    coordinator.stop();
   }
 
   // 4. Manual fallback uses ETag / 304 and respects GitHub rate limits.

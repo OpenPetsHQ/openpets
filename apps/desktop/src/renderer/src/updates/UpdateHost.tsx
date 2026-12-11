@@ -114,7 +114,10 @@ export function UpdateHost({
       return () => clearTimeout(timer);
     }
     markSettled();
-  }, [whatsNewSettled, loaded, status, isOpen, openDialog]);
+  }, [
+    whatsNewSettled, loaded, status?.refreshing, status?.state,
+    status?.shouldAutoPrompt, status?.latestVersion, isOpen, openDialog,
+  ]);
 
   useEffect(() => {
     if (isOpen && status?.state !== "available") {

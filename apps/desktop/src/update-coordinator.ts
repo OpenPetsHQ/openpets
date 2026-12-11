@@ -89,6 +89,7 @@ export class UpdateCoordinator {
   #listeners = new Set<UpdateSnapshotListener>();
   #inFlightByLane: Partial<Record<UpdateLane, Promise<void>>> = {};
   #inFlightAll: Promise<UnifiedUpdateSnapshot> | null = null;
+  #petApply: Promise<UnifiedUpdateSnapshot> | null = null;
 
   constructor(options: UpdateCoordinatorOptions) {
     this.#stateStore = options.stateStore;
@@ -251,6 +252,9 @@ export class UpdateCoordinator {
     if (this.#stopped) {
       return this.getSnapshot();
     }
+    if (lane === "pets" && this.#petApply) {
+      return this.#petApply;
+    }
     const existing = this.#inFlightByLane[lane];
     if (existing) {
       await existing;
@@ -285,22 +289,30 @@ export class UpdateCoordinator {
   }
 
   async applyAvailablePetUpdates(): Promise<UnifiedUpdateSnapshot> {
-    if (this.#stopped || !this.#runPetApply) {
+    const apply = this.#runPetApply;
+    if (this.#stopped || !apply) {
       return this.getSnapshot();
     }
-    const existing = this.#inFlightByLane.pets;
-    if (existing) {
-      await existing;
+    if (!this.#petApply) {
+      const currentCheck = this.#inFlightByLane.pets;
+      this.#petApply = Promise.resolve(currentCheck).then(async () => {
+        if (!this.#stopped) {
+          await this.#applyPetUpdates(apply);
+        }
+        return this.getSnapshot();
+      }).finally(() => {
+        this.#petApply = null;
+      });
     }
-    if (this.#stopped) {
-      return this.getSnapshot();
-    }
-    const applyFn = this.#runPetApply;
+    return this.#petApply;
+  }
+
+  async #applyPetUpdates(apply: (context: LaneCheckContext) => Promise<PetUpdateLaneSnapshot>): Promise<void> {
     const task = (async () => {
       this.#markLaneChecking("pets");
       const context = this.#createLaneContext("pets", true);
       try {
-        const result = await applyFn(context);
+        const result = await apply(context);
         if (!this.#stopped) {
           this.#setSnapshot({ ...this.#snapshot, pets: result }, false);
         }
@@ -317,7 +329,6 @@ export class UpdateCoordinator {
     this.#inFlightByLane.pets = task;
     this.#refreshCheckingFlag();
     await task;
-    return this.getSnapshot();
   }
 
   #getLaneRunner(lane: UpdateLane): ((context: LaneCheckContext) => Promise<void>) | null {

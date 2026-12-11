@@ -208,6 +208,52 @@ try {
   assert.equal(petCalls, 2, "power resume after interval must trigger catch-up check");
 
   coordinator.stop();
+
+  // Requests from two open controls must not start concurrent installs after a background check.
+  let finishPetCheck: (() => void) | undefined;
+  let petInstalls = 0;
+  const petCoordinator = new UpdateCoordinator({
+    currentAppVersion: "5.0.0",
+    stateStore: new UpdateStateStore({ domainRootPath: join(tempDir, "pet-apply") }),
+    getPreferences: () => ({
+      autoUpdateApp: true,
+      autoUpdatePlugins: true,
+      autoUpdatePets: false,
+      appUpdateChannel: "stable",
+    }),
+    runPetCheck: async () => {
+      await new Promise<void>((resolve) => {
+        finishPetCheck = resolve;
+      });
+      return {
+        state: "available",
+        updatedCount: 0,
+        updatedIds: [],
+        availableIds: ["mochi"],
+        deferredIds: [],
+      };
+    },
+    runPetApply: async () => {
+      petInstalls += 1;
+      return {
+        state: "updated",
+        updatedCount: 1,
+        updatedIds: ["mochi"],
+        availableIds: [],
+        deferredIds: [],
+      };
+    },
+  });
+  const petCheck = petCoordinator.checkLane("pets");
+  const petApply = petCoordinator.applyAvailablePetUpdates();
+  const concurrentPetApply = petCoordinator.applyAvailablePetUpdates();
+  assert.ok(finishPetCheck);
+  finishPetCheck();
+  const [, applied, coalesced] = await Promise.all([petCheck, petApply, concurrentPetApply]);
+  assert.deepEqual(applied.pets.updatedIds, ["mochi"]);
+  assert.deepEqual(coalesced.pets.updatedIds, ["mochi"]);
+  assert.equal(petInstalls, 1);
+  petCoordinator.stop();
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }

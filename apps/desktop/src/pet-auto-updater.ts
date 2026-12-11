@@ -10,7 +10,7 @@ import type { CatalogPetV2, CatalogV3Index } from "@open-pets/pet-format/catalog
 
 import type { InstalledPetState } from "./app-state.js";
 import { evaluateCatalogPetUpdate } from "./pet-update-policy.js";
-import type { PetUpdateLaneSnapshot } from "./update-coordinator-core.js";
+import { summarizeUpdateError, type PetUpdateLaneSnapshot } from "./update-coordinator-core.js";
 import type { LaneCheckContext } from "./update-coordinator.js";
 
 export interface PetAutoUpdaterDependencies {
@@ -76,6 +76,7 @@ export async function checkAndApplyPetUpdates(
   const updatedIds: string[] = [];
   const availableIds: string[] = [];
   const deferredIds: string[] = [];
+  const failures: { petId: string; reason: string }[] = [];
 
   for (const installed of catalogInstalled) {
     const catalogPet = catalogPets.get(installed.id);
@@ -127,6 +128,9 @@ export async function checkAndApplyPetUpdates(
       const reason = error instanceof Error ? error.message : "Pet update failed.";
       context.recordFailure(installed.id, evaluation.targetKey, reason);
       availableIds.push(installed.id);
+      if (forceApply) {
+        failures.push({ petId: installed.id, reason: summarizeUpdateError(reason) });
+      }
       deps.log?.("warn", "background catalog pet update failed", {
         petId: installed.id,
         reason,
@@ -157,6 +161,7 @@ export async function checkAndApplyPetUpdates(
     updatedIds,
     availableIds,
     deferredIds,
+    ...(failures.length > 0 ? { failures } : {}),
     checkedAt,
   };
 }

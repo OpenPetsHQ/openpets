@@ -222,15 +222,18 @@ function createUpdateMenuItems(icon: Electron.NativeImage | undefined): MenuItem
       },
     ];
   }
-  if (status.state !== "available") return [];
+  if (status.state !== "available" || !status.latestVersion) {
+    return [];
+  }
+  const offeredVersion = status.latestVersion;
   return [
     {
       label: t("tray.updateAvailable", { version }),
       ...(icon ? { icon } : {}),
       click: () => {
         const action = status.capability === "in-place"
-          ? downloadAvailableAppUpdate()
-          : openUpdateReleasePage();
+          ? downloadAvailableAppUpdate(offeredVersion)
+          : openUpdateReleasePage(offeredVersion);
         void action.catch((error: unknown) => {
           warn("tray", "update action failed", { reason: error instanceof Error ? error.message : String(error) });
         });

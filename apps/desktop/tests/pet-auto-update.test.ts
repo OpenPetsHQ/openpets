@@ -254,6 +254,22 @@ try {
   );
   assert.equal(forcedResult.state, "updated");
   assert.deepEqual(forcedApplyIds, ["mochi"]);
+  const failedApply = await checkAndApplyPetUpdates(
+    makeContext({ autoUpdatePets: false, manual: true }),
+    {
+      currentAppVersion: "5.0.0",
+      getInstalledPets: () => installedPets,
+      fetchFreshCatalogIndex: async () => makeIndex("2026-12-11T10:00:00Z"),
+      lookupCatalogPetsByIds: async () => catalogMap,
+      applyPetUpdate: async () => {
+        throw new Error("Checksum verification failed.");
+      },
+    },
+    { forceApply: true },
+  );
+  assert.deepEqual(failedApply.availableIds, ["mochi"]);
+  assert.deepEqual(failedApply.failures, [{ petId: "mochi", reason: "Checksum verification failed." }]);
+  recordedFailures.length = 0;
   // Reset cached generatedAt so the subsequent autoUpdatePets=true test exercises normal flow cleanly.
   store.write({ version: 1, backoff: {} });
 

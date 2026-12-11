@@ -540,7 +540,8 @@ newer bundled version ships or if an overlay is damaged/disabled); see
 [Auto-Updates](/auto-updates). Updates replace stored permission/host approvals
 with the new manifest's declared set so dropped capabilities are revoked, and
 background auto-updates hold any permission/host expansion in `pendingApproval`
-until explicitly confirmed. Local development plugins are never silently
+until explicitly confirmed. A catalog disable received during an update prevents
+activation of the replacement. Local development plugins are never silently
 replaced by a marketplace package.
 
 ### Local development

@@ -520,9 +520,9 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `update-state-store.ts`: Atomic bounded cache store at `domain-v5/openpets-update-state.json`
 - `update-coordinator.ts`: Single-flight update orchestrator owning startup/periodic timers, power-resume catch-up, and throttled UI snapshot broadcasts
 - `app-update-capability.ts`: Pure platform/install capability classifier (NSIS, AppImage, Developer-ID macOS vs manual fallback/Store/dev), macOS `codesign` parser, and HTTPS-only feed override validator
-- `app-updater.ts`: Native installer lifecycle, Stable manifest offers, conditional GitHub fallback, matching manifest presentation, and restart handoff.
+- `app-updater.ts`: Native installer lifecycle, version-scoped download backoff, Stable manifest offers, conditional GitHub fallback, and restart handoff.
 - `plugin-update-policy.ts`: Pure canonical permission/host expansion diffing and bundled-vs-overlay startup seed decision policy
-- `pet-update-policy.ts` / `pet-auto-updater.ts`: Pure catalog pet compatibility/revision/SHA-256 update policy, deferred busy-carrier refresh queue, and `generatedAt`-cached background pet updater
+- `pet-update-policy.ts` / `pet-auto-updater.ts`: Pure catalog pet compatibility/revision/SHA-256 update policy, deferred busy-carrier refresh queue, and `generatedAt`-cached pet updates with per-pet failures for manual applies
 - `update-version.ts`: SemVer 2.0.0 version parsing, prerelease precedence, and GitHub release selection
 
 **Tests** (excluded from detailed codemap coverage per repository conventions):
