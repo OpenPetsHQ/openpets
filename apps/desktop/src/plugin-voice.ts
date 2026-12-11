@@ -33,6 +33,10 @@ export function getPluginVoiceOperation(): VoiceOperationSnapshot | null {
   return voiceOperationState.snapshot();
 }
 
+export function isPluginVoiceActive(pluginId: string): boolean {
+  return activePluginId === pluginId || initializingPluginListen?.pluginId === pluginId;
+}
+
 export function subscribePluginVoiceOperation(listener: () => void): () => void {
   return voiceOperationState.subscribe(listener);
 }

@@ -157,6 +157,23 @@ interface ActiveSessionOverlay {
 }
 
 let activeSession: ActiveSessionOverlay | null = null;
+
+export function isPluginSessionOverlayActive(pluginId?: string): boolean {
+  if (!activeSession || activeSession.closed) {
+    return false;
+  }
+  if (pluginId === undefined) {
+    return true;
+  }
+  return activeSession.pluginId === pluginId;
+}
+
+export function getActiveSessionOverlayWebContentsId(): number | null {
+  if (!activeSession || activeSession.closed || activeSession.target.window.isDestroyed()) {
+    return null;
+  }
+  return activeSession.target.window.webContents.id;
+}
 let handlersInstalled = false;
 
 const sessionOverlayChannel = "openpets:session-overlay";

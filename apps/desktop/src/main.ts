@@ -33,6 +33,9 @@ import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { initializeAppUpdater } from "./app-updater.js";
+import { isPluginSessionOverlayActive } from "./pet-session-overlay.js";
+import { isPluginVoiceActive } from "./plugin-voice.js";
+import { hasOpenPluginCommandForm } from "./pet-window-context-menu.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
@@ -512,6 +515,11 @@ if (!gotSingleInstanceLock) {
       openExternal: openExternalUrl,
       log: updateLog,
     });
+    pluginService.setPluginBusyPredicate((pluginId) => {
+      return isPluginSessionOverlayActive(pluginId)
+        || isPluginVoiceActive(pluginId)
+        || hasOpenPluginCommandForm(pluginId);
+    });
     const updateCoordinator = initializeUpdateCoordinator({
       currentAppVersion: app.getVersion(),
       initialAppCapability: app.isPackaged ? "manual-fallback" : "dev-disabled",
@@ -526,6 +534,21 @@ if (!gotSingleInstanceLock) {
         };
       },
       runAppCheck: (context) => appUpdater.checkForUpdates(context),
+      runPluginCheck: async (context) => {
+        await pluginStartup.catch(() => undefined);
+        const result = await pluginService.checkAndApplyPluginUpdates({
+          manual: context.manual,
+          autoUpdatePlugins: context.preferences.autoUpdatePlugins,
+          shouldSkipBackoff: context.shouldSkipBackoff,
+          recordFailure: context.recordFailure,
+          clearFailure: context.clearFailure,
+          now: context.now,
+        });
+        if (result.updatedCount > 0 || result.pendingApprovalIds.length > 0 || result.availableIds.length > 0) {
+          broadcastPluginRecordsRefresh();
+        }
+        return result;
+      },
       log: updateLog,
     });
     let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
