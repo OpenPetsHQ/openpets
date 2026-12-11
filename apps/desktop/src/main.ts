@@ -529,9 +529,14 @@ if (!gotSingleInstanceLock) {
       log: updateLog,
     });
     let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
+    let previousDownloadPercent = updateCoordinator.getSnapshot().app.downloadPercent;
     updateCoordinator.subscribe((snapshot) => {
-      if (snapshot.app.state !== previousAppUpdateState) {
+      const stateChanged = snapshot.app.state !== previousAppUpdateState;
+      const percentChanged = snapshot.app.state === "downloading"
+        && snapshot.app.downloadPercent !== previousDownloadPercent;
+      if (stateChanged || percentChanged) {
         previousAppUpdateState = snapshot.app.state;
+        previousDownloadPercent = snapshot.app.downloadPercent;
         refreshTrayMenu();
       }
     });
