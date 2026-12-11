@@ -846,10 +846,50 @@ export class PluginService {
 
   async #updateCatalogMetadata(entry: PluginCatalogEntryV2 | { readonly id: string }): Promise<void> {
     const existing = this.stateStore.getRecord(entry.id);
-    if (!existing || existing.source !== "catalog" || existing.bundled) return;
+    if (!existing || existing.source !== "catalog") return;
     const disabled = isEntryDisabled(entry);
+    if (existing.bundled) {
+      if (disabled) {
+        await this.#revertDisabledBundledOverlay(existing);
+      }
+      return;
+    }
     this.stateStore.upsertRecord({ ...existing, enabled: disabled ? false : existing.enabled, catalogDisabled: disabled || undefined, catalogDeprecated: isEntryDeprecated(entry) || undefined, catalogStatusReason: getStatusReason(entry) });
     if (disabled && existing.enabled) await this.runtime.reloadPlugin(entry.id);
+  }
+
+  async #revertDisabledBundledOverlay(existing: PluginStateRecord): Promise<void> {
+    const sourceFolder = this.#findBundledSourceFolder(existing.id);
+    if (!sourceFolder) {
+      return;
+    }
+    try {
+      const bundledSource = await readLocalPluginSourceManifest({
+        sourceFolder,
+        maxManifestBytes: this.#maxManifestBytes,
+      });
+      if (comparePluginVersions(existing.version, bundledSource.manifest.version) <= 0) {
+        return;
+      }
+      this.#log("warn", "Marketplace disabled bundled plugin overlay; restoring immutable bundled copy.", {
+        pluginId: existing.id,
+        overlayVersion: existing.version,
+        bundledVersion: bundledSource.manifest.version,
+      });
+      await this.#seedBundledPluginFromSource(sourceFolder, existing.id, false, true);
+      if (existing.enabled) {
+        await this.runtime.reloadPlugin(existing.id);
+      }
+    } catch (error) {
+      this.#log("warn", "Failed to restore bundled copy after marketplace disable; disabling overlay.", {
+        pluginId: existing.id,
+        reason: safeError(error),
+      });
+      this.stateStore.upsertRecord({ ...existing, enabled: false, catalogDisabled: true });
+      if (existing.enabled) {
+        await this.runtime.reloadPlugin(existing.id);
+      }
+    }
   }
 
   #readManifest(record: PluginStateRecord): Promise<OpenPetsPluginManifest> {
@@ -1085,7 +1125,12 @@ export class PluginService {
     });
   }
 
-  async #seedBundledPluginFromSource(sourceFolder: string, expectedId: string, initialSeeding: boolean): Promise<void> {
+  async #seedBundledPluginFromSource(
+    sourceFolder: string,
+    expectedId: string,
+    initialSeeding: boolean,
+    forceRestoreBundled = false,
+  ): Promise<void> {
     if (!this.#userDataPath) return;
     const source = await readLocalPluginSourceManifest({ sourceFolder, maxManifestBytes: this.#maxManifestBytes });
     if (source.manifest.id !== expectedId) throw new Error("Bundled plugin id mismatch.");
@@ -1095,7 +1140,8 @@ export class PluginService {
     const existingBeforeSeed = this.stateStore.getRecord(source.manifest.id);
     let overlayValidOnDisk = false;
     if (
-      existingBeforeSeed?.source === "catalog"
+      !forceRestoreBundled
+      && existingBeforeSeed?.source === "catalog"
       && existingBeforeSeed.bundled === true
       && !existingBeforeSeed.brokenReason
       && comparePluginVersions(existingBeforeSeed.version, source.manifest.version) > 0

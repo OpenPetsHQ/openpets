@@ -5,6 +5,7 @@
  * per-pet failure backoff and source-lane isolation.
  */
 
+import { createHash } from "node:crypto";
 import type { CatalogPetV2, CatalogV3Index } from "@open-pets/pet-format/catalog-validation";
 
 import type { InstalledPetState } from "./app-state.js";
@@ -44,15 +45,17 @@ export async function checkAndApplyPetUpdates(
   }
 
   const index = await deps.fetchFreshCatalogIndex();
+  const petIds = catalogInstalled.map((pet) => pet.id);
+  const cacheKey = buildPetCatalogCacheKey(index.generatedAt, deps.currentAppVersion, petIds);
   const persisted = context.stateStore.read();
   const hasPetBackoff = Object.keys(persisted.backoff).some((key) => key.startsWith("pets:"));
 
   if (
     !context.manual
     && !hasPetBackoff
-    && persisted.lastPetCatalogGeneratedAt === index.generatedAt
+    && persisted.lastPetCatalogGeneratedAt === cacheKey
   ) {
-    deps.log?.("debug", "pet catalog generatedAt unchanged; skipping page fetches", {
+    deps.log?.("debug", "pet catalog cache key unchanged; skipping page fetches", {
       generatedAt: index.generatedAt,
     });
     return {
@@ -65,7 +68,6 @@ export async function checkAndApplyPetUpdates(
     };
   }
 
-  const petIds = catalogInstalled.map((pet) => pet.id);
   const catalogPets = await deps.lookupCatalogPetsByIds(petIds, index);
 
   const updatedIds: string[] = [];
@@ -132,7 +134,7 @@ export async function checkAndApplyPetUpdates(
   if (availableIds.length === 0) {
     context.stateStore.update((current) => ({
       ...current,
-      lastPetCatalogGeneratedAt: index.generatedAt,
+      lastPetCatalogGeneratedAt: cacheKey,
     }));
   }
 
@@ -161,4 +163,12 @@ function isEligibleCatalogPet(pet: InstalledPetState): boolean {
     return false;
   }
   return Boolean(pet.source && pet.source.kind !== "codex" && pet.source.kind !== "team" && "zip" in pet.source);
+}
+
+function buildPetCatalogCacheKey(generatedAt: string, appVersion: string, petIds: readonly string[]): string {
+  const inventoryHash = createHash("sha256")
+    .update([...petIds].sort().join(","))
+    .digest("hex")
+    .slice(0, 16);
+  return `${generatedAt}|${appVersion}|${inventoryHash}`;
 }

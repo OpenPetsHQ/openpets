@@ -261,9 +261,9 @@ try {
   assert.deepEqual(applied.updatedIds, ["mochi"]);
   assert.deepEqual(applied.deferredIds, ["mochi"]);
   assert.deepEqual(recordedFailures, [], "incompatible minOpenPetsVersion must not record failure backoff");
-  assert.equal(store.read().lastPetCatalogGeneratedAt, "2026-12-11T10:00:00Z");
+  assert.ok(store.read().lastPetCatalogGeneratedAt?.startsWith("2026-12-11T10:00:00Z|5.0.0|"));
 
-  // Next background check with same generatedAt short-circuits BEFORE lookupCatalogPetsByIds!
+  // Next background check with same generatedAt AND same app version short-circuits BEFORE lookupCatalogPetsByIds!
   const beforeCalls = lookupCalls;
   const shortCircuited = await checkAndApplyPetUpdates(makeContext({ manual: false }), {
     currentAppVersion: "5.0.0",
@@ -276,11 +276,27 @@ try {
     applyPetUpdate: async () => undefined,
   });
   assert.equal(shortCircuited.state, "current");
-  assert.equal(lookupCalls, beforeCalls, "unchanged generatedAt must short-circuit page fetches");
+  assert.equal(lookupCalls, beforeCalls, "unchanged generatedAt and app version must short-circuit page fetches");
+
+  // After OpenPets upgrades to 5.5.0, the same generatedAt MUST re-check so future-pet becomes eligible!
+  const afterUpgrade = await checkAndApplyPetUpdates(makeContext({ manual: false }), {
+    currentAppVersion: "5.5.0",
+    getInstalledPets: () => installedPets,
+    fetchFreshCatalogIndex: async () => makeIndex("2026-12-11T10:00:00Z"),
+    lookupCatalogPetsByIds: async () => {
+      lookupCalls += 1;
+      return catalogMap;
+    },
+    applyPetUpdate: async (petId) => {
+      appliedIds.push(petId);
+    },
+  });
+  assert.ok(afterUpgrade.updatedIds.includes("future-pet"), "app upgrade must invalidate cached generatedAt so newly compatible pets update");
 
   // Manual check bypasses generatedAt short-circuit!
+  const beforeManualCalls = lookupCalls;
   await checkAndApplyPetUpdates(makeContext({ manual: true }), {
-    currentAppVersion: "5.0.0",
+    currentAppVersion: "5.5.0",
     getInstalledPets: () => installedPets,
     fetchFreshCatalogIndex: async () => makeIndex("2026-12-11T10:00:00Z"),
     lookupCatalogPetsByIds: async () => {
@@ -289,7 +305,7 @@ try {
     },
     applyPetUpdate: async () => undefined,
   });
-  assert.equal(lookupCalls, beforeCalls + 1, "manual check must bypass generatedAt short-circuit");
+  assert.equal(lookupCalls, beforeManualCalls + 1, "manual check must bypass generatedAt short-circuit");
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }

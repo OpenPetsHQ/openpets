@@ -90,6 +90,7 @@ interface MockReleaseSpec {
   readonly permissions: readonly PluginPermission[];
   readonly networkHosts?: readonly string[];
   readonly minOpenPetsVersion?: string;
+  readonly disabled?: boolean;
 }
 
 function buildPluginZip(spec: MockReleaseSpec): { readonly zip: Buffer; readonly sha256: string; readonly downloadUrl: string } {
@@ -192,6 +193,7 @@ try {
             downloadUrl: built.downloadUrl,
             sha256: built.sha256,
             publisherType: "official",
+            ...(spec.disabled ? { disabled: true } : {}),
           };
         }),
       });
@@ -465,6 +467,22 @@ try {
     await recoverPluginInstallTransactions(userDataPath, service.stateStore, () => undefined);
     assert.equal(service.stateStore.getRecord("openpets.reminders")?.version, "1.3.0");
     assert.equal(service.stateStore.getRecord("openpets.reminders")?.bundled, true);
+
+    // If the marketplace disables a bundled plugin while an overlay is running, revert immediately to the immutable bundled copy (1.2.0).
+    registerCatalog([{ id: "openpets.reminders", version: "1.3.0", permissions: ["pet:speak"], disabled: true }]);
+    await service.checkAndApplyPluginUpdates({
+      manual: false,
+      autoUpdatePlugins: true,
+      shouldSkipBackoff: () => false,
+      recordFailure: () => undefined,
+      clearFailure: () => undefined,
+      now: () => 30_000,
+    });
+    assert.equal(
+      service.stateStore.getRecord("openpets.reminders")?.version,
+      "1.2.0",
+      "disabled marketplace entry must revert bundled overlay back to immutable bundled copy",
+    );
   } finally {
     await service.stop();
   }
