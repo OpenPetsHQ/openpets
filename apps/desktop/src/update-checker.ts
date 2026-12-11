@@ -76,6 +76,22 @@ export async function openUpdateReleasePage(): Promise<void> {
   await openExternalUrl(url);
 }
 
+export async function downloadAvailableAppUpdate(): Promise<UpdateStatus> {
+  const updater = getAppUpdater();
+  if (!updater) {
+    throw new Error("App updater is not initialized.");
+  }
+  return updater.downloadAvailableUpdate();
+}
+
+export async function restartToInstallAppUpdate(): Promise<void> {
+  const updater = getAppUpdater();
+  if (!updater) {
+    throw new Error("App updater is not initialized.");
+  }
+  await updater.restartToInstallUpdate();
+}
+
 export function createUpdateStatusFromLatestRelease(currentVersion: string, release: GitHubReleaseResponse, checkedAt: number): UpdateStatus {
   return createParsedUpdateStatus(currentVersion, release, checkedAt, githubRepository, releasesPageUrl);
 }

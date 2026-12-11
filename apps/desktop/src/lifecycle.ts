@@ -88,7 +88,10 @@ export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
     if (!hasDownloadedAppUpdate) {
       scheduleHardExitFallback("before-quit");
     }
-    void runShutdownCleanup(installedLifecycleOptions).finally(() => {
+    const teardown = hasDownloadedAppUpdate
+      ? runBoundedShutdownCleanup("before-quit-app-update")
+      : runShutdownCleanup(installedLifecycleOptions);
+    void teardown.finally(() => {
       cleanupFinished = true;
       app.quit();
     });
@@ -118,12 +121,17 @@ export async function prepareForAppUpdateRestart(): Promise<void> {
   }
   cleanupStarted = true;
   info("app", "preparing teardown for app update restart");
+  await runBoundedShutdownCleanup("app-update-restart");
+  cleanupFinished = true;
+}
+
+async function runBoundedShutdownCleanup(reason: string): Promise<void> {
   let timeoutHandle: NodeJS.Timeout | null = null;
   await Promise.race([
     runShutdownCleanup(installedLifecycleOptions),
     new Promise<void>((resolve) => {
       timeoutHandle = setTimeout(() => {
-        warn("app", "app update restart teardown timed out; proceeding with installer handoff");
+        warn("app", "bounded shutdown cleanup timed out; proceeding with quit", { reason });
         resolve();
       }, appUpdateTeardownTimeoutMs);
     }),
@@ -132,7 +140,6 @@ export async function prepareForAppUpdateRestart(): Promise<void> {
       clearTimeout(timeoutHandle);
     }
   });
-  cleanupFinished = true;
 }
 
 export function quitOpenPets(): void {

@@ -187,6 +187,8 @@ export const en = {
   "marketplace.closeScreenshot": "Close screenshot",
   // --- Tray menu (main process, src/tray.ts) ---
   "tray.updateAvailable": "Update available: {version}...",
+  "tray.downloadingUpdate": "Downloading update {version} ({percent}%)...",
+  "tray.restartToUpdate": "Restart to update to {version}",
   "tray.primaryPet": "Primary pet: {name}",
   "tray.showPet": "Show {name}",
   "tray.hidePet": "Hide {name}",

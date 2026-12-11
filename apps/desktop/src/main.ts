@@ -32,7 +32,6 @@ import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-ass
 import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
-import { getCurrentAppVersion } from "./update-checker.js";
 import { initializeAppUpdater } from "./app-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
@@ -496,7 +495,7 @@ if (!gotSingleInstanceLock) {
       }
     };
     const appUpdater = initializeAppUpdater({
-      currentVersion: getCurrentAppVersion(),
+      currentVersion: app.getVersion(),
       repository: process.env.OPENPETS_GITHUB_REPOSITORY || "OpenPetsHQ/openpets",
       isPackaged: app.isPackaged,
       platform: process.platform,
@@ -514,7 +513,7 @@ if (!gotSingleInstanceLock) {
       log: updateLog,
     });
     const updateCoordinator = initializeUpdateCoordinator({
-      currentAppVersion: getCurrentAppVersion(),
+      currentAppVersion: app.getVersion(),
       initialAppCapability: app.isPackaged ? "manual-fallback" : "dev-disabled",
       stateStore: updateStateStore,
       getPreferences: () => {

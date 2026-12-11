@@ -21,6 +21,11 @@ const repository = "OpenPetsHQ/openpets";
 const signPathWorkflow = "signpath-windows.yml";
 const signedWindowsArtifact = "signed-openpets-windows-x64";
 const signedWindowsChecksum = "SHA256SUMS.windows.txt";
+const signedWindowsUpdateManifest = "latest.yml";
+const macUpdateManifest = "latest-mac.yml";
+const linuxUpdateManifest = "latest-linux.yml";
+const linuxArm64UpdateManifest = "latest-linux-arm64.yml";
+const updateManifestNames = new Set([signedWindowsUpdateManifest, macUpdateManifest, linuxUpdateManifest, linuxArm64UpdateManifest]);
 const signPathPollIntervalMs = 10_000;
 const signPathDiscoveryTimeoutMs = 10 * 60 * 1_000;
 const signPathTimeoutMs = 2 * 60 * 60 * 1_000;
@@ -96,9 +101,11 @@ const requiredPreSigningArtifactNames = new Set([
   `OpenPets-${version}-linux-amd64.deb`,
   `OpenPets-${version}-linux-x86_64.rpm`,
   `OpenPets-${version}-linux-x64.tar.gz`,
+  macUpdateManifest,
+  linuxUpdateManifest,
 ]);
-const requiredFinalArtifactNames = new Set([...requiredPreSigningArtifactNames, expectedWindowsInstaller]);
-const optionalExperimentalArtifactNames = new Set([`OpenPets-${version}-linux-arm64.AppImage`]);
+const requiredFinalArtifactNames = new Set([...requiredPreSigningArtifactNames, expectedWindowsInstaller, signedWindowsUpdateManifest]);
+const optionalExperimentalArtifactNames = new Set([`OpenPets-${version}-linux-arm64.AppImage`, linuxArm64UpdateManifest]);
 
 main();
 
@@ -752,11 +759,11 @@ function downloadSignedWindowsArtifact(runId, destination) {
 
 function installSignedWindowsInstaller(signedArtifactDir) {
   const files = listFilesRecursively(signedArtifactDir);
-  const expectedNames = new Set([expectedWindowsInstaller, signedWindowsChecksum]);
+  const expectedNames = new Set([expectedWindowsInstaller, signedWindowsChecksum, signedWindowsUpdateManifest]);
   const unexpected = files.filter((filePath) => !expectedNames.has(basename(filePath)));
   if (unexpected.length > 0 || files.length !== expectedNames.size) {
     throw new Error(
-      `SignPath artifact ${signedWindowsArtifact} must contain exactly ${expectedWindowsInstaller} and ${signedWindowsChecksum}; found ${files
+      `SignPath artifact ${signedWindowsArtifact} must contain exactly ${expectedWindowsInstaller}, ${signedWindowsChecksum}, and ${signedWindowsUpdateManifest}; found ${files
         .map((filePath) => basename(filePath))
         .join(", ") || "nothing"}.`,
     );
@@ -764,7 +771,10 @@ function installSignedWindowsInstaller(signedArtifactDir) {
 
   const signedInstaller = files.find((filePath) => basename(filePath) === expectedWindowsInstaller);
   const checksumFile = files.find((filePath) => basename(filePath) === signedWindowsChecksum);
-  if (!signedInstaller || !checksumFile) throw new Error(`SignPath artifact ${signedWindowsArtifact} is missing its expected files.`);
+  const updateManifestFile = files.find((filePath) => basename(filePath) === signedWindowsUpdateManifest);
+  if (!signedInstaller || !checksumFile || !updateManifestFile) {
+    throw new Error(`SignPath artifact ${signedWindowsArtifact} is missing its expected files.`);
+  }
 
   const checksumLines = readFileSync(checksumFile, "utf8").trim().split(/\r?\n/).filter(Boolean);
   if (checksumLines.length !== 1) throw new Error(`${signedWindowsChecksum} must contain exactly one checksum line.`);
@@ -778,6 +788,7 @@ function installSignedWindowsInstaller(signedArtifactDir) {
   }
 
   copyFileSync(signedInstaller, join(outputDir, expectedWindowsInstaller));
+  copyFileSync(updateManifestFile, join(outputDir, signedWindowsUpdateManifest));
 }
 
 function listFilesRecursively(dir) {
@@ -960,7 +971,9 @@ function collectArtifacts(dir) {
     if (!stat.isFile()) continue;
     const name = basename(filePath);
     if (extname(name) === ".exe" && name !== expectedWindowsInstaller) continue;
-    if (allowedExtensions.has(extname(name)) || name.endsWith(".tar.gz")) artifacts.push(filePath);
+    if (allowedExtensions.has(extname(name)) || name.endsWith(".tar.gz") || updateManifestNames.has(name)) {
+      artifacts.push(filePath);
+    }
   }
   return artifacts.filter((path) => basename(path) !== "SHA256SUMS").sort();
 }

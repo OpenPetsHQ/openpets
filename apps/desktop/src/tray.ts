@@ -7,7 +7,7 @@ import { t } from "./i18n/index.js";
 import { quitOpenPets } from "./lifecycle.js";
 import { info, openLogsFolder, warn } from "./logger.js";
 import { shellState, togglePaused } from "./state.js";
-import { getUpdateStatus, openUpdateReleasePage } from "./update-checker.js";
+import { downloadAvailableAppUpdate, getUpdateStatus, openUpdateReleasePage, restartToInstallAppUpdate } from "./update-checker.js";
 import { getPluginVoiceOperation, subscribePluginVoiceOperation } from "./plugin-voice.js";
 import { createVoiceAssistantTalkMenuLabel, createVoiceMenuItems } from "./tray-voice-menu.js";
 import { openControlCenterWindow } from "./windows.js";
@@ -194,14 +194,45 @@ function applyTrayMenu(
 
 function createUpdateMenuItems(icon: Electron.NativeImage | undefined): MenuItemConstructorOptions[] {
   const status = getUpdateStatus();
+  const version = status.latestVersion ?? t("common.latest");
+  if (status.state === "downloaded") {
+    return [
+      {
+        label: t("tray.restartToUpdate", { version }),
+        ...(icon ? { icon } : {}),
+        click: () => {
+          void restartToInstallAppUpdate().catch((error: unknown) => {
+            warn("tray", "restart to install update failed", {
+              reason: error instanceof Error ? error.message : String(error),
+            });
+          });
+        },
+      },
+    ];
+  }
+  if (status.state === "downloading") {
+    return [
+      {
+        label: t("tray.downloadingUpdate", {
+          version,
+          percent: String(status.downloadPercent ?? 0),
+        }),
+        ...(icon ? { icon } : {}),
+        enabled: false,
+      },
+    ];
+  }
   if (status.state !== "available") return [];
   return [
     {
-      label: t("tray.updateAvailable", { version: status.latestVersion ?? t("common.latest") }),
+      label: t("tray.updateAvailable", { version }),
       ...(icon ? { icon } : {}),
       click: () => {
-        void openUpdateReleasePage().catch((error: unknown) => {
-          warn("tray", "release page open failed", { reason: error instanceof Error ? error.message : String(error) });
+        const action = status.capability === "in-place"
+          ? downloadAvailableAppUpdate()
+          : openUpdateReleasePage();
+        void action.catch((error: unknown) => {
+          warn("tray", "update action failed", { reason: error instanceof Error ? error.message : String(error) });
         });
       },
     },
