@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -249,6 +249,32 @@ await withProfile(async (directory, sourcePath) => {
 
   state.initializeAppState();
   await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+});
+
+// Temporarily unreadable pet.json keeps rediscovery pending until access is restored.
+await withProfile(async (directory, sourcePath) => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  writeFileSync(sourcePath, "{not valid json");
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  const foxManifest = join(foxDir, "pet.json");
+  writeFileSync(foxManifest, JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+  chmodSync(foxManifest, 0o000);
+  try {
+    state.initializeAppState();
+    await recoverPetInstallTransactions({ petsRoot });
+    state.refreshInstalledPetAvailability();
+    assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox"), false);
+  } finally {
+    chmodSync(foxManifest, 0o600);
+  }
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
   state.refreshInstalledPetAvailability();
   assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
 });

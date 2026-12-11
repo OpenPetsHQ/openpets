@@ -109,7 +109,7 @@ const fileAccessErrorCodes = new Set([
 ]);
 
 /** OS/permission/IO errors indicate an unreadable environment, not corrupt content. */
-function isFileAccessError(error: unknown): boolean {
+export function isFileAccessError(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("code" in error)) return false;
   const code = (error as { readonly code?: unknown }).code;
   return typeof code === "string" && fileAccessErrorCodes.has(code);

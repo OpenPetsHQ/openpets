@@ -31,7 +31,7 @@ import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalize
 import { isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
 import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
-import { encodeV5State, pendingPetRediscoveryMarkerName, prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
+import { encodeV5State, isFileAccessError, pendingPetRediscoveryMarkerName, prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
 import { transactionPattern, transactionRootName } from "./pet-install-transaction-protocol.js";
 
 export { normalizePetPoolOrder } from "./pet-pool.js";
@@ -1315,6 +1315,7 @@ function discoverInstalledPetsOnDisk(userDataPath: string): {
 
   const { blockedPetIds, hasUnresolved, unreadable } = readUnresolvedTransactionPetIds(petsRoot);
   if (unreadable) return { pets: [], complete: false };
+  let hadTransientError = false;
   const found: InstalledPetState[] = [];
   for (const entry of entries) {
     if (entry === builtInPet.id || entry === legacyBuiltInPetId || entry.startsWith(".")) continue;
@@ -1340,11 +1341,11 @@ function discoverInstalledPetsOnDisk(userDataPath: string): {
         protected: false,
         installed: true,
       });
-    } catch {
-      // Skip unreadable or staging directories.
+    } catch (error) {
+      if (isFileAccessError(error)) hadTransientError = true;
     }
   }
-  return { pets: found, complete: !hasUnresolved };
+  return { pets: found, complete: !hasUnresolved && !hadTransientError };
 }
 
 /** Probe artwork only after interrupted installation transactions have recovered. */
