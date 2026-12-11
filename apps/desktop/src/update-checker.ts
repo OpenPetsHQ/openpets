@@ -180,7 +180,13 @@ export async function checkForGitHubReleaseUpdate(): Promise<UpdateStatus> {
 }
 
 export async function refreshUpdateStatusIfStale(): Promise<UpdateStatus> {
+  if (checkInFlight) {
+    return checkInFlight;
+  }
   const current = getUpdateStatus();
+  if (current.source === "preview") {
+    return current;
+  }
   const now = Date.now();
   const isStale =
     current.state === "idle" ||

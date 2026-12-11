@@ -63,6 +63,7 @@ import { clearConversationHistory, deleteConversationHistoryMessage, getConversa
 import {
   checkForGitHubReleaseUpdate,
   getCurrentAppVersion,
+  getUpdateStatus,
   openUpdateReleaseNotes,
   openUpdateReleasePage,
   refreshUpdateStatusIfStale,
@@ -617,11 +618,17 @@ export function installInternalUiHandlers(): void {
   installControlCenterUpdatesIpcHandlers({
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
-    getStatus: async () => {
-      const status = await refreshUpdateStatusIfStale();
-      const { refreshTrayMenu } = await import("./tray.js");
-      refreshTrayMenu();
-      return status;
+    getStatus: () => {
+      const cached = getUpdateStatus();
+      void refreshUpdateStatusIfStale()
+        .then(async (updated) => {
+          if (updated.checkedAt !== cached.checkedAt || updated.state !== cached.state) {
+            const { refreshTrayMenu } = await import("./tray.js");
+            refreshTrayMenu();
+          }
+        })
+        .catch(() => undefined);
+      return cached;
     },
     checkForUpdates: async () => {
       const status = await checkForGitHubReleaseUpdate();
