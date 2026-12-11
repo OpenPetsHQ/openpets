@@ -336,10 +336,10 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   }
 
   const sourcePath = join(userDataPath, stateName);
-  const hasState = pathExists(sourcePath);
-  const hasProfileEvidence = profileEvidence.some((name) => pathExists(join(userDataPath, name)));
+  const hasState = !recoveredFromQuarantine && pathExists(sourcePath);
+  const hasProfileEvidence = !recoveredFromQuarantine && profileEvidence.some((name) => pathExists(join(userDataPath, name)));
 
-  let origin: V5DomainOrigin = hasState || hasProfileEvidence || recoveredFromQuarantine ? "imported" : "fresh";
+  const origin: V5DomainOrigin = hasState || hasProfileEvidence || recoveredFromQuarantine ? "imported" : "fresh";
   let recovered = recoveredFromQuarantine;
   let source: Record<string, unknown> | undefined;
 
@@ -355,7 +355,7 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
         reason: errorMessage(error),
       });
     }
-  } else if (hasProfileEvidence && !recoveredFromQuarantine) {
+  } else if (hasProfileEvidence) {
     recovered = true;
     options.onRecovery?.({
       kind: "legacy-missing-state",
@@ -382,7 +382,11 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   const serialized = encodeV5State(normalized);
   const serializedState = parseObject(Buffer.from(serialized), statePath);
   validateState(serializedState, options.validateState);
-  const history = readLegacyArchive(join(userDataPath, historyName), options.onLegacyArchiveUnavailable);
+  // Never re-import legacy conversation history when recovering an already-upgraded v5 domain,
+  // so messages deleted after upgrading cannot resurrect into assistant context.
+  const history = recoveredFromQuarantine
+    ? undefined
+    : readLegacyArchive(join(userDataPath, historyName), options.onLegacyArchiveUnavailable);
   const importedConversation = history ? importConversation(history, serializedState) : undefined;
 
   const stage = mkdtempSync(join(userDataPath, ".domain-v5-stage-"));

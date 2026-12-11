@@ -195,6 +195,33 @@ test("requires lock; salvages compatible v5 state in place and quarantines corru
   assert.equal(readJson(rebuilt.statePath).version, 5);
 }));
 
+test("quarantine recovery of an existing v5 domain does not resurrect legacy chats or state", () => fixture((root) => {
+  const legacyState = '{"version":1,"pets":{"installed":[]}}\n';
+  const legacyHistory = `${JSON.stringify({
+    version: 1,
+    messages: [{
+      id: "deleted-later", conversationId: "openpets-control-center-current", turnId: "t1",
+      role: "user", text: "Deleted after upgrade", createdAt: Date.now(),
+    }],
+  })}\n`;
+  writeFileSync(join(root, "openpets-state.json"), legacyState);
+  writeFileSync(join(root, "openpets-conversation-history.json"), legacyHistory);
+
+  const first = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(existsSync(companionConversationPath(first.rootPath, primaryId)), true);
+
+  // Corrupt the already-upgraded v5 state and recover.
+  writeFileSync(first.statePath, "{corrupt");
+  const rebuilt = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(rebuilt.recovered, true);
+  assert.equal(rebuilt.created, true);
+  assert.equal(readJson(rebuilt.statePath).importedSource, undefined);
+  assert.equal(existsSync(companionConversationPath(rebuilt.rootPath, primaryId)), false);
+  // Original legacy files remain untouched on disk.
+  assert.equal(readFileSync(join(root, "openpets-state.json"), "utf8"), legacyState);
+  assert.equal(readFileSync(join(root, "openpets-conversation-history.json"), "utf8"), legacyHistory);
+}));
+
 test("failed salvage write leaves active domain-v5 in place instead of quarantining it", () => fixture((root) => {
   if (process.platform === "win32" || process.getuid?.() === 0) return;
   const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
