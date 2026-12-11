@@ -290,7 +290,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 ## Key Modules
 
 **Core**:
-- `v5-domain.ts`: Locked, staged, validated one-time app-state/history import into `userData/domain-v5`. `app-state.ts` validates active preferences and retires v4 reaction overrides at import. Original resources and credentials retain their locations.
+- `v5-domain.ts`: Locked, staged, self-healing one-time app-state/history import into `userData/domain-v5`. Salvages compatible state with backups or quarantines corrupt `domain-v5` directories (`domain-v5.corrupt-*`) so startup never locks out the user; legacy files remain untouched.
 - `companion-state.ts`: Pure durable companion records, identity uniqueness, import mapping for saved monitor positions, and bounded patches.
 - `companion-runtime.ts`: Canonical snapshot subscription, reentrant reconciliation and teardown of the shared carrier owner; no role-promotion sequence.
 - `primary-companion-selection.ts`: One shared transaction queue for companion and catalog selection, covering assistant preparation, canonical commit and current-primary failure recovery.
@@ -310,7 +310,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `main.ts`: Application bootstrap after backend selection, single-instance lock, JavaScript plugin host construction, and dev-only Control Center route opening
 - `lifecycle.ts`: App event handlers (quit, window-all-closed, second-instance, open-url routing of Teams enrollment and pet install links) with logging; stops plugin service, IPC, and pet windows on quit
 - `state.ts`: Simple shell pause state
-- `app-state.ts`: Canonical V5 JSON state, atomic writes, companion mutations/subscriptions, derived internal default/pinned projections, preserved appearance preferences and strict one-time V1 import validation.
+- `app-state.ts`: Canonical V5 JSON state, atomic writes, companion mutations/subscriptions, derived internal default/pinned projections, salvage-first V4/V5 normalization, and on-disk pet rediscovery during recovery.
 - `default-pet-position-state.ts`: Electron-free default-pet position shape, coordinate/display-key normalization, and bounded per-monitor LRU updates
 - `app-state-core.ts`: Pet scale options, waiting-duration options/normalization, idle cursor-gaze default/normalization, onboarding normalization
 - `pet-assistant-host.ts` / `pet-assistant-service.ts`: Host-owned provider-neutral assistant lifecycle, per-turn prompt composition, terminal outcome reduction, and generation-pinned capability routing

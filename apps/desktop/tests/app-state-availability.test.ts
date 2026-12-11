@@ -128,11 +128,25 @@ await withProfile(async (directory, sourcePath) => {
   assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, "hoodie-cat-motion");
 });
 
+// An unsafe or invalid legacy command path is dropped during import rather than locking the user out.
 await withProfile((_directory, sourcePath) => {
   const source = JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin", nodeCommandPath: "relative\nunsafe" }, pets: { installed: [builtin] } });
   writeFileSync(sourcePath, source);
-  assert.throws(() => state.initializeAppState(), /Invalid preferences.nodeCommandPath/);
+  state.initializeAppState();
+  assert.equal(state.getAppStateSnapshot().preferences.nodeCommandPath, undefined);
   assert.equal(readFileSync(sourcePath, "utf8"), source);
+});
+
+// Corrupt legacy state with installed pets on disk recovers and rediscovers pets under userData/pets/.
+await withProfile((directory, sourcePath) => {
+  writeFileSync(sourcePath, "{not valid json");
+  const foxDir = join(directory, "pets", "fox");
+  mkdirSync(foxDir, { recursive: true });
+  writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }));
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp");
+  state.initializeAppState();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox"));
+  assert.equal(readFileSync(sourcePath, "utf8"), "{not valid json");
 });
 
 // V4 profiles with user-selected reaction animations must still open in v5.

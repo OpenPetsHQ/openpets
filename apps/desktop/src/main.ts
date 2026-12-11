@@ -1,4 +1,4 @@
-import { app, dialog, globalShortcut, powerMonitor, protocol, screen, type Display } from "electron";
+import { app, dialog, globalShortcut, powerMonitor, protocol, screen, shell, type Display } from "electron";
 import { builtInPet } from "./built-in-pet.js";
 import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
@@ -493,14 +493,35 @@ if (!gotSingleInstanceLock) {
       completeOnboarding();
     }
     console.log("OpenPets desktop shell ready.");
-  }).catch((error: unknown) => {
+  }).catch(async (error: unknown) => {
     releaseStartupInstallLock();
     logError("app", "startup failed", error);
     console.error("Failed to start OpenPets desktop shell.", error);
-    dialog.showErrorBox(
-      "OpenPets could not start",
-      error instanceof Error ? error.message : "The application could not initialize its data.",
-    );
+    const detail = error instanceof Error ? error.message : "The application could not initialize its data.";
+    try {
+      const result = await dialog.showMessageBox({
+        type: "error",
+        title: "OpenPets could not start",
+        message: "OpenPets could not start",
+        detail: `${detail}\n\nYour data folder and logs are preserved so nothing is lost.`,
+        buttons: ["Quit", "Open Data Folder", "Open Logs"],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      if (result.response === 1) {
+        await shell.openPath(app.getPath("userData"));
+      } else if (result.response === 2) {
+        const logFile = getLogFilePath();
+        if (logFile) {
+          shell.showItemInFolder(logFile);
+        } else {
+          await shell.openPath(app.getPath("userData"));
+        }
+      }
+    } catch {
+      dialog.showErrorBox("OpenPets could not start", detail);
+    }
     app.quit();
   });
 }

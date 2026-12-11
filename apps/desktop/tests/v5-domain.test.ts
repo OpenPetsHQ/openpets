@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { prepareV5Domain, type V5DomainOrigin } from "../src/v5-domain.js";
+import { prepareV5Domain, type V5DomainOrigin, type V5DomainRecoveryEvent } from "../src/v5-domain.js";
 import { companionConversationId, companionConversationPath, createV5ConversationStore } from "../src/v5-conversation-store.js";
 
 const primaryId = "47e009f0-f064-41e1-b9c2-e7a00f5b9ec4";
@@ -120,26 +120,79 @@ test("failed normalization cannot commit or change the source", () => fixture((r
   assert.deepEqual(readdirSync(root).sort(), [".install-pet.lock", "openpets-state.json"]);
 }));
 
-test("malformed or symlinked state and missing state with prior data fail closed", () => fixture((root) => {
+test("malformed or symlinked legacy state and missing state with prior data recover without locking out", () => fixture((root) => {
   const source = join(root, "openpets-state.json");
+  const events: V5DomainRecoveryEvent[] = [];
+
+  // Corrupt legacy JSON: original file stays untouched, domain-v5 is created cleanly.
   writeFileSync(source, "{");
-  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /Invalid JSON/);
+  const fromCorrupt = prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    onRecovery: (event) => events.push(event),
+  });
+  assert.equal(fromCorrupt.origin, "imported");
+  assert.equal(fromCorrupt.recovered, true);
+  assert.equal(readFileSync(source, "utf8"), "{");
+  assert.equal(events.at(-1)?.kind, "legacy-corrupt-state");
+  rmSync(fromCorrupt.rootPath, { recursive: true });
+
+  // Symlinked legacy state: not followed, recovers cleanly.
   rmSync(source);
   symlinkSync(join(root, "missing"), source);
-  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /regular/);
+  const fromSymlink = prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    onRecovery: (event) => events.push(event),
+  });
+  assert.equal(fromSymlink.origin, "imported");
+  assert.equal(fromSymlink.recovered, true);
+  assert.equal(events.at(-1)?.kind, "legacy-corrupt-state");
+  rmSync(fromSymlink.rootPath, { recursive: true });
+
+  // Missing legacy state with existing pets/ folder: recovers instead of failing.
   rmSync(source);
   mkdirSync(join(root, "pets"));
-  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /without/);
+  const fromMissing = prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    onRecovery: (event) => events.push(event),
+  });
+  assert.equal(fromMissing.origin, "imported");
+  assert.equal(fromMissing.recovered, true);
+  assert.equal(events.at(-1)?.kind, "legacy-missing-state");
 }));
 
-test("requires lock and rejects semantically invalid committed state", () => fixture((root) => {
+test("requires lock; salvages compatible v5 state in place and quarantines corrupt domain-v5", () => fixture((root) => {
   writeFileSync(join(root, ".install-pet.lock", "owner.json"), JSON.stringify({ pid: -1 }));
   assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }), /lock/);
   writeFileSync(join(root, ".install-pet.lock", "owner.json"), JSON.stringify({ pid: process.pid }));
+
   const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
-  writeFileSync(domain.statePath, '{"version":1}');
-  assert.throws(() => prepareV5Domain({ userDataPath: root, normalizeState, validateState }));
-  assert.equal(readFileSync(domain.statePath, "utf8"), '{"version":1}');
+  assert.equal(domain.recovered, false);
+
+  // Semantically invalid JSON object in domain-v5: salvaged in place with backup.
+  const salvageEvents: V5DomainRecoveryEvent[] = [];
+  writeFileSync(domain.statePath, '{"version":1,"extra":true}');
+  const salvaged = prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    onRecovery: (event) => salvageEvents.push(event),
+  });
+  assert.equal(salvaged.recovered, true);
+  assert.equal(salvaged.created, false);
+  assert.equal(salvageEvents[0]?.kind, "v5-salvaged");
+  assert.equal(readJson(domain.statePath).version, 5);
+  assert.ok(readdirSync(domain.rootPath).some((name) => name.startsWith("openpets-state.json.backup-")));
+
+  // Unparseable JSON in domain-v5: quarantined and rebuilt cleanly.
+  const quarantineEvents: V5DomainRecoveryEvent[] = [];
+  writeFileSync(domain.statePath, "{corrupt");
+  const rebuilt = prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    onRecovery: (event) => quarantineEvents.push(event),
+  });
+  assert.equal(rebuilt.recovered, true);
+  assert.equal(rebuilt.created, true);
+  assert.equal(quarantineEvents[0]?.kind, "v5-quarantined");
+  assert.ok(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")));
+  assert.equal(readJson(rebuilt.statePath).version, 5);
 }));
 
 test("failed promotion cleans its stage, preserves source and permits retry", () => fixture((root) => {

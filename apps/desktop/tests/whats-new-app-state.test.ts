@@ -70,11 +70,14 @@ withUserData({
   assert.equal(persistedLastSeen(userDataPath), "4.1.0");
 });
 
-// Import rejects malformed stored data rather than committing a silently repaired profile.
-assert.throws(() => withUserData({
+// Malformed stored version is dropped during import rather than blocking startup.
+withUserData({
   version: 1,
   preferences: { defaultPetId: "builtin", lastSeenWhatsNewVersion: "soon" },
   pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
-}, () => {}), /Invalid/);
+}, (userDataPath) => {
+  assert.equal(getLastSeenWhatsNewVersion(), undefined);
+  assert.equal(persistedLastSeen(userDataPath), undefined);
+});
 
 console.error("What's new app-state validation passed.");

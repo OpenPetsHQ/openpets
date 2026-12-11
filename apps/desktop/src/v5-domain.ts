@@ -1,6 +1,7 @@
 import {
   closeSync,
   constants,
+  copyFileSync,
   fstatSync,
   lstatSync,
   mkdtempSync,
@@ -24,12 +25,19 @@ import { companionConversationId, companionConversationPath } from "./v5-convers
 
 export type V5DomainOrigin = "fresh" | "imported";
 
+export type V5DomainRecoveryEvent =
+  | { readonly kind: "legacy-missing-state"; readonly reason: string }
+  | { readonly kind: "legacy-corrupt-state"; readonly reason: string }
+  | { readonly kind: "v5-salvaged"; readonly reason: string; readonly backupPath?: string }
+  | { readonly kind: "v5-quarantined"; readonly reason: string; readonly quarantinePath: string };
+
 export interface PrepareV5DomainOptions {
   readonly userDataPath: string;
-  readonly normalizeState: (source: unknown, origin: V5DomainOrigin) => unknown;
+  readonly normalizeState: (source: unknown, origin: V5DomainOrigin, recovered?: boolean) => unknown;
   /** Throw if the normalized or previously committed state is invalid. */
   readonly validateState: (state: unknown) => void;
   readonly onLegacyArchiveUnavailable?: (error: unknown) => void;
+  readonly onRecovery?: (event: V5DomainRecoveryEvent) => void;
   /** Test seam for a failed atomic promotion. */
   readonly renameStage?: typeof renameSync;
 }
@@ -39,6 +47,7 @@ export interface V5Domain {
   readonly statePath: string;
   readonly origin: V5DomainOrigin;
   readonly created: boolean;
+  readonly recovered: boolean;
 }
 
 const stateName = "openpets-state.json";
@@ -194,9 +203,118 @@ function cleanupInterruptedStages(userDataPath: string): void {
   }
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function writeAtomicFile(path: string, contents: string): void {
+  const tempPath = `${path}.${process.pid}.tmp`;
+  writeFileSync(tempPath, contents, { encoding: "utf8", mode: 0o600 });
+  renameSync(tempPath, path);
+}
+
+function backupFileBestEffort(path: string): string | undefined {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const suffix = attempt === 0 ? "" : `-${attempt}`;
+    const backupPath = `${path}.backup-${Date.now()}-${process.pid}${suffix}`;
+    try {
+      copyFileSync(path, backupPath, constants.COPYFILE_EXCL);
+      return backupPath;
+    } catch {
+      // Best-effort backup; try next suffix or skip if file disappeared.
+    }
+  }
+  return undefined;
+}
+
+function quarantineDomainDir(rootPath: string): string {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const suffix = attempt === 0 ? "" : `-${attempt}`;
+    const target = `${rootPath}.corrupt-${Date.now()}-${process.pid}${suffix}`;
+    if (pathExists(target)) continue;
+    renameSync(rootPath, target);
+    return target;
+  }
+  const fallback = `${rootPath}.corrupt-${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  renameSync(rootPath, fallback);
+  return fallback;
+}
+
+function readDomainOriginBestEffort(rootPath: string): { readonly origin: V5DomainOrigin; readonly validManifest: boolean } {
+  try {
+    const manifest = parseObject(readBoundedFile(join(rootPath, manifestName), 4096), manifestName);
+    if (manifest.version === 1 && (manifest.origin === "fresh" || manifest.origin === "imported")) {
+      return { origin: manifest.origin, validManifest: true };
+    }
+  } catch {
+    // Missing or corrupt manifest; infer origin conservatively.
+  }
+  return { origin: "imported", validManifest: false };
+}
+
+function tryOpenOrSalvageExistingDomain(
+  rootPath: string,
+  statePath: string,
+  options: PrepareV5DomainOptions,
+): V5Domain | null {
+  let fastPathError: unknown;
+  try {
+    const root = lstatSync(rootPath);
+    if (!root.isDirectory() || root.isSymbolicLink()) {
+      throw new Error(`Invalid v5 domain directory: ${rootPath}`);
+    }
+    const manifest = parseObject(readBoundedFile(join(rootPath, manifestName), 4096), manifestName);
+    if (manifest.version !== 1 || (manifest.origin !== "fresh" && manifest.origin !== "imported")) {
+      throw new Error(`Invalid v5 domain manifest: ${rootPath}`);
+    }
+    const state = parseObject(readBoundedFile(statePath, maxStateBytes), statePath);
+    validateState(state, options.validateState);
+    return { rootPath, statePath, origin: manifest.origin, created: false, recovered: false };
+  } catch (error) {
+    fastPathError = error;
+  }
+
+  // Attempt in-place salvage when domain-v5 is a real directory with a parseable JSON state object.
+  try {
+    const root = lstatSync(rootPath);
+    if (!root.isDirectory() || root.isSymbolicLink()) {
+      throw fastPathError;
+    }
+    const { origin, validManifest } = readDomainOriginBestEffort(rootPath);
+    const rawState = parseObject(readBoundedFile(statePath, maxStateBytes), statePath);
+    const salvaged = options.normalizeState(rawState, origin, true);
+    validateState(salvaged, options.validateState);
+    const serialized = encodeV5State(salvaged);
+    const verified = parseObject(Buffer.from(serialized), statePath);
+    validateState(verified, options.validateState);
+
+    const backupPath = backupFileBestEffort(statePath);
+    writeAtomicFile(statePath, serialized);
+    if (!validManifest) {
+      writeAtomicFile(join(rootPath, manifestName), `${JSON.stringify({ version: 1, origin })}\n`);
+    }
+    options.onRecovery?.({
+      kind: "v5-salvaged",
+      reason: errorMessage(fastPathError),
+      ...(backupPath ? { backupPath } : {}),
+    });
+    return { rootPath, statePath, origin, created: false, recovered: true };
+  } catch {
+    // Salvage failed; quarantine the corrupt domain-v5 directory so we can rebuild cleanly.
+    const quarantinePath = quarantineDomainDir(rootPath);
+    options.onRecovery?.({
+      kind: "v5-quarantined",
+      reason: errorMessage(fastPathError),
+      quarantinePath,
+    });
+    return null;
+  }
+}
+
 /**
  * Call while holding the existing .install-pet.lock through startup recovery.
  * This function never mutates the legacy profile or reimports a committed domain.
+ * On corrupt/incompatible state, it salvages or quarantines and rebuilds so startup never locks out the user.
  */
 export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   const { userDataPath } = options;
@@ -206,27 +324,57 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   const rootPath = join(userDataPath, "domain-v5");
   const statePath = join(rootPath, stateName);
 
+  let recoveredFromQuarantine = false;
   if (pathExists(rootPath)) {
-    const root = lstatSync(rootPath);
-    if (!root.isDirectory() || root.isSymbolicLink()) throw new Error(`Invalid v5 domain directory: ${rootPath}`);
-    const manifest = parseObject(readBoundedFile(join(rootPath, manifestName), 4096), manifestName);
-    if (manifest.version !== 1 || (manifest.origin !== "fresh" && manifest.origin !== "imported")) {
-      throw new Error(`Invalid v5 domain manifest: ${rootPath}`);
-    }
-    const state = parseObject(readBoundedFile(statePath, maxStateBytes), statePath);
-    validateState(state, options.validateState);
-    return { rootPath, statePath, origin: manifest.origin, created: false };
+    const opened = tryOpenOrSalvageExistingDomain(rootPath, statePath, options);
+    if (opened) return opened;
+    recoveredFromQuarantine = true;
   }
 
   const sourcePath = join(userDataPath, stateName);
   const hasState = pathExists(sourcePath);
-  if (!hasState && profileEvidence.some((name) => pathExists(join(userDataPath, name)))) {
-    throw new Error(`Existing OpenPets profile data found without ${sourcePath}; restore the state file before starting.`);
+  const hasProfileEvidence = profileEvidence.some((name) => pathExists(join(userDataPath, name)));
+
+  let origin: V5DomainOrigin = hasState || hasProfileEvidence || recoveredFromQuarantine ? "imported" : "fresh";
+  let recovered = recoveredFromQuarantine;
+  let source: Record<string, unknown> | undefined;
+
+  if (hasState) {
+    try {
+      source = parseObject(readBoundedFile(sourcePath, maxStateBytes), sourcePath);
+    } catch (error) {
+      // Leave the legacy state file untouched on disk and rebuild cleanly.
+      source = undefined;
+      recovered = true;
+      options.onRecovery?.({
+        kind: "legacy-corrupt-state",
+        reason: errorMessage(error),
+      });
+    }
+  } else if (hasProfileEvidence && !recoveredFromQuarantine) {
+    recovered = true;
+    options.onRecovery?.({
+      kind: "legacy-missing-state",
+      reason: `Existing OpenPets profile data found without ${sourcePath}; rebuilding state.`,
+    });
   }
-  const origin: V5DomainOrigin = hasState ? "imported" : "fresh";
-  const source = hasState ? parseObject(readBoundedFile(sourcePath, maxStateBytes), sourcePath) : undefined;
-  const normalized = options.normalizeState(source, origin);
-  validateState(normalized, options.validateState);
+
+  let normalized: unknown;
+  try {
+    normalized = options.normalizeState(source, origin, recovered);
+    validateState(normalized, options.validateState);
+  } catch (error) {
+    if (source === undefined) throw error;
+    // Legacy source failed normalization; keep the original file untouched and fall back to a clean rebuilt state.
+    recovered = true;
+    options.onRecovery?.({
+      kind: "legacy-corrupt-state",
+      reason: errorMessage(error),
+    });
+    normalized = options.normalizeState(undefined, origin, true);
+    validateState(normalized, options.validateState);
+  }
+
   const serialized = encodeV5State(normalized);
   const serializedState = parseObject(Buffer.from(serialized), statePath);
   validateState(serializedState, options.validateState);
@@ -246,5 +394,5 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
-  return { rootPath, statePath, origin, created: true };
+  return { rootPath, statePath, origin, created: true, recovered };
 }

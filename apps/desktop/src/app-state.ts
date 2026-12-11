@@ -1,4 +1,4 @@
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -239,13 +239,22 @@ export function initializeAppState(): void {
   try {
     const domain = prepareV5Domain({
       userDataPath,
-      normalizeState: (source, origin) => {
-        if (origin === "imported") validateLegacyState(source);
-        return serializeState(withStartupWhatsNewSeenVersion(normalizeState(source, false), origin === "fresh"));
+      normalizeState: (source, origin, recovered = false) => {
+        const normalized = normalizeState(source, false);
+        const withPets = recovered ? mergeDiscoveredPetsOnDisk(normalized, userDataPath) : normalized;
+        return serializeState(withStartupWhatsNewSeenVersion(withPets, origin === "fresh"));
       },
       validateState: validatePersistedState,
       onLegacyArchiveUnavailable: () => {
         warn("state", "v4 conversation history could not be imported; the original archive was left in place");
+      },
+      onRecovery: (event) => {
+        warn("state", "recovered OpenPets state during startup", {
+          kind: event.kind,
+          reason: event.reason,
+          ...("backupPath" in event && event.backupPath ? { backupPath: event.backupPath } : {}),
+          ...("quarantinePath" in event ? { quarantinePath: event.quarantinePath } : {}),
+        });
       },
     });
     const persisted = readStateFile(domain.statePath);
@@ -782,26 +791,6 @@ function validateCommonState(value: unknown): { record: Record<string, unknown>;
   return { record: value, petIds };
 }
 
-function validateLegacyState(value: unknown): void {
-  const { record, petIds } = validateCommonState(value);
-  if (record.version !== 1 || record.companions !== undefined) throw new Error("Expected a V1 OpenPets source state.");
-  // V4 users could customize reaction bindings, which v5 takes from the pet package.
-  const { reactionAnimationOverrides: _retiredOverrides, ...preferences } = record.preferences as Record<string, unknown>;
-  assertPreserved(preferences, normalizePreferences(preferences), "preferences");
-  if (typeof preferences.defaultPetId !== "string" || !petIds.includes(preferences.defaultPetId)) {
-    throw new Error("Legacy primary pet is not installed.");
-  }
-  if (preferences.personality !== undefined) validatePetAssistantPersonalityPatch(preferences.personality);
-  const installed = (record.pets as { installed: unknown[] }).installed;
-  for (const rawPet of installed) {
-    if (!isRecord(rawPet)) throw new Error("Invalid installed pet.");
-    if (rawPet.id === legacyBuiltInPetId) continue;
-    const normalized = normalizeInstalledPet(rawPet);
-    if (!normalized) throw new Error("Invalid installed pet.");
-    assertPreserved(rawPet, normalized, "installed pet");
-  }
-}
-
 function validatePersistedState(value: unknown): void {
   const { record, petIds } = validateCommonState(value);
   if (record.version !== 5 || !(petIds.includes(builtInPet.id) || petIds.includes(legacyBuiltInPetId))) {
@@ -905,8 +894,9 @@ function withoutKey(record: Record<string, unknown>, key: string): Record<string
 
 function normalizeState(value: unknown, respectBroken = installedAvailabilityChecked): OpenPetsStateV1 {
   const record = migrateLegacyBuiltInPet(isRecord(value) ? value : {});
-  if (record.version !== undefined && record.version !== 1 && record.version !== 5) throw new Error("Unsupported OpenPets state version.");
-  if (record.version === 5 && !isRecord(record.companions)) throw new Error("V5 companion state is missing.");
+  if (record.version !== undefined && record.version !== 1 && record.version !== 5) {
+    warn("state", "encountered unexpected state version; salvaging compatible fields", { version: record.version });
+  }
   const defaultPetRecord = isRecord(record.defaultPet) ? record.defaultPet : {};
   const preferencesRecord = isRecord(record.preferences) ? record.preferences : {};
   const defaultState = createDefaultState();
@@ -918,19 +908,32 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
     : builtInPet.id;
 
   const preferences = normalizePreferences({
-      ...defaultState.preferences,
-      ...preferencesRecord,
-      defaultPetId,
-    });
+    ...defaultState.preferences,
+    ...preferencesRecord,
+    defaultPetId,
+  });
   const companionPets = respectBroken ? installedPets : installedPets.map((pet) => ({ ...pet, broken: false }));
-  const companions = normalizeCompanions(record.version === 5 ? record.companions : undefined, companionPets, {
+  const legacyCompanionContext = {
     defaultPetId,
     visible: preferences.openDefaultPetOnLaunch,
     pinnedPets: preferences.pinnedPets ?? [],
     positions: preferences.pinnedPetPositions ?? {},
     defaultPosition: defaultPet,
     personality: preferences.personality,
-  }, randomUUID);
+  };
+  let companions: CompanionSnapshot;
+  if (record.version === 5 && isRecord(record.companions)) {
+    try {
+      companions = normalizeCompanions(record.companions, companionPets, legacyCompanionContext, randomUUID);
+    } catch (error) {
+      warn("state", "saved companion state was invalid; rebuilding companion records from installed pets", {
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
+    }
+  } else {
+    companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
+  }
   const primary = companions.companions.find((item) => item.id === companions.primaryCompanionId)!;
   const pinned = companions.companions.filter((item) => item.id !== primary.id && item.visible);
   return {
@@ -1114,15 +1117,25 @@ function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetSta
     ? value.pets.installed
     : [];
 
-  const normalized = installed
-    .map((pet) => normalizeInstalledPet(pet))
-    .filter((pet): pet is InstalledPetState => Boolean(pet && pet.id !== builtInPet.id));
+  const seen = new Set<string>([builtInPet.id]);
+  const normalized: InstalledPetState[] = [];
+  for (const raw of installed) {
+    const pet = normalizeInstalledPet(raw);
+    if (!pet || seen.has(pet.id)) continue;
+    seen.add(pet.id);
+    normalized.push(pet);
+  }
 
   return [builtInPet, ...normalized];
 }
 
 function normalizeInstalledPet(value: unknown): InstalledPetState | null {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") {
+    return null;
+  }
+
+  const displayName = value.displayName.trim();
+  if (!displayName) {
     return null;
   }
 
@@ -1135,7 +1148,7 @@ function normalizeInstalledPet(value: unknown): InstalledPetState | null {
   const source = normalizeSource(value.source);
   return {
     id: value.id,
-    displayName: value.displayName,
+    displayName,
     description: typeof value.description === "string" ? value.description : undefined,
     builtIn: value.id === builtInPet.id ? true : value.builtIn === true,
     protected: value.id === builtInPet.id ? true : value.protected === true,
@@ -1144,6 +1157,71 @@ function normalizeInstalledPet(value: unknown): InstalledPetState | null {
     broken: typeof value.broken === "boolean" ? value.broken : undefined,
     brokenReason: typeof value.brokenReason === "string" ? value.brokenReason : undefined,
   };
+}
+
+/**
+ * During state recovery, scan userData/pets/ so users keep their installed pets
+ * even when the state file was missing or corrupted.
+ */
+function mergeDiscoveredPetsOnDisk(state: OpenPetsStateV1, userDataPath: string): OpenPetsStateV1 {
+  const discovered = discoverInstalledPetsOnDisk(userDataPath);
+  if (discovered.length === 0) return state;
+
+  const knownIds = new Set(state.pets.installed.map((pet) => pet.id));
+  const missing = discovered.filter((pet) => !knownIds.has(pet.id));
+  if (missing.length === 0) return state;
+
+  warn("state", "rediscovered installed pets on disk during recovery", {
+    petIds: missing.map((pet) => pet.id),
+  });
+  return normalizeState({
+    ...state,
+    pets: {
+      installed: [...state.pets.installed, ...missing],
+    },
+  }, false);
+}
+
+function discoverInstalledPetsOnDisk(userDataPath: string): InstalledPetState[] {
+  const petsRoot = join(userDataPath, "pets");
+  let entries: string[];
+  try {
+    const rootStats = lstatSync(petsRoot);
+    if (!rootStats.isDirectory() || rootStats.isSymbolicLink()) return [];
+    entries = readdirSync(petsRoot).sort();
+  } catch {
+    return [];
+  }
+
+  const found: InstalledPetState[] = [];
+  for (const entry of entries) {
+    if (entry === builtInPet.id || entry === legacyBuiltInPetId || entry.startsWith(".")) continue;
+    try {
+      assertSafePetId(entry);
+      const petDir = join(petsRoot, entry);
+      const stats = lstatSync(petDir);
+      if (!stats.isDirectory() || stats.isSymbolicLink()) continue;
+      const metadata = JSON.parse(readBoundedPetManifest(join(petDir, "pet.json"))) as unknown;
+      if (!isRecord(metadata)) continue;
+      const rawName = typeof metadata.displayName === "string" && metadata.displayName.trim()
+        ? metadata.displayName.trim()
+        : typeof metadata.name === "string" && metadata.name.trim()
+          ? metadata.name.trim()
+          : entry;
+      const description = typeof metadata.description === "string" ? metadata.description : undefined;
+      found.push({
+        id: entry,
+        displayName: rawName.slice(0, 80),
+        ...(description ? { description } : {}),
+        builtIn: false,
+        protected: false,
+        installed: true,
+      });
+    } catch {
+      // Skip unreadable or staging directories.
+    }
+  }
+  return found;
 }
 
 /** Probe artwork only after interrupted installation transactions have recovered. */

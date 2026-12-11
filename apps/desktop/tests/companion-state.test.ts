@@ -128,14 +128,19 @@ try {
   assert.deepEqual(state.ensureCompanion("dog").perMonitorPositions?.[firstMonitor], { x: 220, y: 280 });
   assert.equal(readFileSync(path, "utf8"), source);
   state.releaseStartupInstallLock();
+  // Damaged companion field is salvaged in place without losing the companion identity or touching v4 source.
   const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as { companions: { companions: Array<{ visible: unknown }> } };
   damaged.companions.companions[0]!.visible = "yes";
   writeFileSync(v5Path, JSON.stringify(damaged));
-  assert.throws(() => state.initializeAppState(), /Invalid V5 companion record/);
+  state.initializeAppState();
+  assert.equal(state.ensureCompanion(primary.petId).displayName, "Friend");
   assert.equal(readFileSync(path, "utf8"), source);
+  state.releaseStartupInstallLock();
+
+  // Corrupt JSON in domain-v5 is quarantined and rebuilt cleanly without touching v4 source.
   writeFileSync(v5Path, "{broken");
-  assert.throws(() => state.initializeAppState(), /Invalid JSON/);
-  assert.equal(readFileSync(v5Path, "utf8"), "{broken");
+  state.initializeAppState();
+  assert.ok(state.getCompanionSnapshot().companions.length >= 1);
   assert.equal(readFileSync(path, "utf8"), source);
 } finally {
   state.releaseStartupInstallLock();
@@ -159,7 +164,8 @@ const invalidSource = JSON.stringify({ version: 1, preferences: { defaultPetId: 
 const invalidPath = join(invalidDirectory, "openpets-state.json");
 writeFileSync(invalidPath, invalidSource);
 try {
-  assert.throws(() => state.initializeAppState(), /Invalid installed pet record/);
+  state.initializeAppState();
+  assert.equal(state.getCompanionSnapshot().companions.length, 1);
   assert.equal(readFileSync(invalidPath, "utf8"), invalidSource);
 } finally {
   state.releaseStartupInstallLock();
