@@ -31,6 +31,8 @@ Docs here are the *narrative* layer on top of those maps.
   distribution, old-app compatibility, and future work.
 - **[lan-mode.md](lan-mode.md)** - experimental LAN office-pet mode: one
   shared default pet moves between PCs on the same network.
+- **[notifications.md](notifications.md)** - v5.0.0 plan and contracts for
+  remote announcements and update notifications.
 
 ## Product direction
 

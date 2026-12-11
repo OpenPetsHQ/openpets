@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import type { Announcement } from "../../../announcements-contract.js";
+import type { ResolvedAnnouncement } from "../../../announcements-contract.js";
 import { useI18n } from "../i18n.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
@@ -13,7 +13,7 @@ export function AnnouncementsModal({
   onCta,
 }: {
   isOpen: boolean;
-  announcement: Announcement;
+  announcement: ResolvedAnnouncement;
   isBusy: boolean;
   onClose: () => void;
   onCta: () => void;

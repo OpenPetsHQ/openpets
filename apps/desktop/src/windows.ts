@@ -54,13 +54,22 @@ import { openExternalUrl } from "./external-url-opener.js";
 import { installControlCenterRemoteIpcHandlers } from "./control-center-remote-ipc.js";
 import { installControlCenterWhatsNewIpcHandlers } from "./control-center-whats-new-ipc.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
-import { AnnouncementsService } from "./announcements-service.js";
+import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./announcements-service.js";
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./whats-new.js";
 import { getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "./pet-assistant-host.js";
 import { companionConversationId } from "./v5-conversation-store.js";
 import { PrimaryCompanionSelection } from "./primary-companion-selection.js";
 import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
-import { checkForGitHubReleaseUpdate, getCurrentAppVersion, getUpdateStatus, openUpdateReleasePage } from "./update-checker.js";
+import {
+  checkForGitHubReleaseUpdate,
+  getCurrentAppVersion,
+  openUpdateReleaseNotes,
+  openUpdateReleasePage,
+  refreshUpdateStatusIfStale,
+  skipCurrentUpdateVersion,
+  snoozeCurrentUpdate,
+} from "./update-checker.js";
+import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
 import { getRemoteControlService } from "./remote-control-service.js";
 import { configureVoiceAssistantShortcut, getVoiceAssistantShortcutSnapshot, resolveVoiceAssistantShortcutPreference } from "./voice-assistant-shortcut.js";
 import { configureChatShortcut, getChatShortcutSnapshot, resolveChatShortcutPreference } from "./chat-shortcut.js";
@@ -476,7 +485,8 @@ export function installInternalUiHandlers(): void {
       announcementsService ??= new AnnouncementsService({
         userData: app.getPath("userData"),
         version: getCurrentAppVersion(),
-        preview: !app.isPackaged && process.env.OPENPETS_ANNOUNCEMENTS_PREVIEW === "1",
+        getLocale: getActiveLocale,
+        preview: resolveAnnouncementsPreviewEnv(app.isPackaged, process.env.OPENPETS_ANNOUNCEMENTS_PREVIEW),
         openExternal: openExternalUrl,
         log: (message, fields) => debug("ui", message, fields),
       });
@@ -604,22 +614,25 @@ export function installInternalUiHandlers(): void {
     return result;
   });
 
-  ipcMain.handle("openpets:get-update-status", (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    return getUpdateStatus();
-  });
-
-  ipcMain.handle("openpets:check-for-updates", async (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    const status = await checkForGitHubReleaseUpdate();
-    const { refreshTrayMenu } = await import("./tray.js");
-    refreshTrayMenu();
-    return status;
-  });
-
-  ipcMain.handle("openpets:open-update-release-page", async (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    await openUpdateReleasePage();
+  installControlCenterUpdatesIpcHandlers({
+    registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
+    authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
+    getStatus: async () => {
+      const status = await refreshUpdateStatusIfStale();
+      const { refreshTrayMenu } = await import("./tray.js");
+      refreshTrayMenu();
+      return status;
+    },
+    checkForUpdates: async () => {
+      const status = await checkForGitHubReleaseUpdate();
+      const { refreshTrayMenu } = await import("./tray.js");
+      refreshTrayMenu();
+      return status;
+    },
+    openReleasePage: openUpdateReleasePage,
+    openReleaseNotes: openUpdateReleaseNotes,
+    snoozeUpdate: snoozeCurrentUpdate,
+    skipUpdateVersion: skipCurrentUpdateVersion,
   });
 
   ipcMain.handle("openpets:open-organizations-page", async (event) => {

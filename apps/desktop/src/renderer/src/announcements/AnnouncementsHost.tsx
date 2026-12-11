@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { AnnouncementSnapshot } from "../../../announcements-contract.js";
+import type { AnnouncementActionSlot, AnnouncementDismissTarget, AnnouncementSnapshot } from "../../../announcements-contract.js";
 import { AnnouncementsModal } from "./AnnouncementsModal.js";
 
 export type AnnouncementsApi = {
   getAnnouncements(): Promise<AnnouncementSnapshot>;
-  dismissAnnouncement(id: string): Promise<void>;
-  openAnnouncementLink(id: string): Promise<void>;
+  dismissAnnouncement(id: string, target?: AnnouncementDismissTarget): Promise<AnnouncementSnapshot>;
+  openAnnouncementLink(id: string, slot?: AnnouncementActionSlot): Promise<void>;
 };
 
 const pollIntervalMs = 60 * 1000;
@@ -70,7 +70,7 @@ export function AnnouncementsHost({
   }, [api]);
 
   useEffect(() => {
-    if (!announcement || !snapshot?.unseen || !whatsNewSettled || isOpen || handledIds.current.has(announcement.id)) return;
+    if (!announcement || !snapshot?.modalUnseen || !whatsNewSettled || isOpen || handledIds.current.has(announcement.id)) return;
     const id = announcement.id;
     const timer = setTimeout(() => {
       handledIds.current.add(id);
@@ -78,7 +78,7 @@ export function AnnouncementsHost({
       setOpenId(id);
     }, showDelayMs);
     return () => clearTimeout(timer);
-  }, [announcement?.id, snapshot?.unseen, whatsNewSettled, isOpen]);
+  }, [announcement?.id, snapshot?.modalUnseen, whatsNewSettled, isOpen]);
 
   useEffect(() => {
     if (!announcement?.expiresAt) return;
@@ -120,10 +120,10 @@ export function AnnouncementsHost({
 
       handledIds.current.add(id);
       try {
-        await api.dismissAnnouncement(id);
+        const updated = await api.dismissAnnouncement(id, "modal");
         logAnnouncement("dismissed", { id, reason });
         if (mounted.current) {
-          setSnapshot((current) => current?.announcement?.id === id ? { ...current, unseen: false } : current);
+          setSnapshot(updated);
         }
       } catch (error) {
         console.error(`[ControlCenterAnnouncements] dismiss failed: ${String(error)}`);
@@ -148,7 +148,7 @@ export function AnnouncementsHost({
         onCta={() => void handleAction("cta")}
       />
 
-      {whatsNewSettled && !isOpen && (
+      {whatsNewSettled && !isOpen && snapshot?.bannerVisible && (
         <aside aria-label="Special Event Campaign" className="announcement-reopen-banner-wrap">
           <div className={`announcement-reopen-banner theme-${announcement.theme}`}>
             <div className="announcement-reopen-content">
