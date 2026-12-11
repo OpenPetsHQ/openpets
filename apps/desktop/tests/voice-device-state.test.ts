@@ -48,9 +48,14 @@ try {
       pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
     });
     try {
+      // Invalid saved device ID is dropped during import rather than blocking startup.
       writeFileSync(sourcePath, invalidSource, "utf8");
-      assert.throws(() => initializeAppState(), /Invalid/);
+      initializeAppState();
+      assert.equal(getAppStateSnapshot().preferences.preferredVoiceOutputDeviceId, null);
       assert.equal(readFileSync(sourcePath, "utf8"), invalidSource);
+      releaseStartupInstallLock();
+      rmSync(getV5DomainRootPath(), { recursive: true, force: true });
+
       writeFileSync(sourcePath, source, "utf8");
       initializeAppState();
       assert.equal(getAppStateSnapshot().preferences.showChatButton, false, "absent saved chat preference uses the opt-in default");
