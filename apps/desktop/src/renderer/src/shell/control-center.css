@@ -2137,6 +2137,420 @@ body.theme-dark .cc-modal-backdrop {
   }
 }
 
+/* Sidebar update pill & promo/update modals + banners */
+
+.cc-sidebar-footer {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.cc-update-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--cc-accent-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.cc-update-pill:hover {
+  background: color-mix(in srgb, var(--cc-accent) 18%, transparent);
+}
+
+.cc-update-pill:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-update-pill-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.cc-update-pill-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-update-pill-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-update-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--cc-accent);
+  flex: none;
+}
+
+.cc-promo-dialog,
+.cc-promo-banner {
+  --promo-accent: var(--cc-accent);
+  --promo-soft: var(--cc-accent-soft);
+  --promo-border: var(--cc-accent-line);
+}
+
+.cc-promo-dialog {
+  width: min(500px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--cc-line-strong);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+  overflow: hidden;
+}
+
+body.theme-dark .cc-promo-dialog {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.cc-promo-theme-feature {
+  --promo-accent: #6d4fe0;
+  --promo-soft: rgba(109, 79, 224, 0.12);
+  --promo-border: rgba(109, 79, 224, 0.32);
+}
+
+.cc-promo-theme-launch {
+  --promo-accent: #e06b24;
+  --promo-soft: rgba(224, 107, 36, 0.12);
+  --promo-border: rgba(224, 107, 36, 0.34);
+}
+
+.cc-promo-theme-update {
+  --promo-accent: var(--cc-accent);
+  --promo-soft: var(--cc-accent-soft);
+  --promo-border: var(--cc-accent-line);
+}
+
+.cc-promo-theme-celebration {
+  --promo-accent: #d9467a;
+  --promo-soft: rgba(217, 70, 122, 0.12);
+  --promo-border: rgba(217, 70, 122, 0.34);
+}
+
+.cc-promo-theme-halloween {
+  --promo-accent: #d97706;
+  --promo-soft: rgba(217, 119, 6, 0.14);
+  --promo-border: rgba(217, 119, 6, 0.36);
+}
+
+.cc-promo-theme-holiday {
+  --promo-accent: #12935b;
+  --promo-soft: rgba(18, 147, 91, 0.12);
+  --promo-border: rgba(18, 147, 91, 0.34);
+}
+
+.cc-promo-theme-notice {
+  --promo-accent: var(--cc-ink-2);
+  --promo-soft: var(--cc-surface-2);
+  --promo-border: var(--cc-line-strong);
+}
+
+.cc-promo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cc-promo-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cc-promo-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--promo-border);
+  background: var(--promo-soft);
+  color: var(--promo-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cc-promo-eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--promo-accent);
+}
+
+.cc-promo-version {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cc-muted);
+}
+
+.cc-promo-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+  color: var(--cc-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.cc-promo-close:hover {
+  background: var(--cc-line);
+  color: var(--cc-ink);
+}
+
+.cc-promo-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.cc-promo-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 196px;
+  border-radius: 14px;
+  border: 1px solid var(--promo-border);
+  background: var(--cc-stage);
+  overflow: hidden;
+}
+
+.cc-promo-stage-contain {
+  padding: 14px;
+}
+
+.cc-promo-art {
+  width: 100%;
+  height: 100%;
+}
+
+.cc-promo-art-cover {
+  object-fit: cover;
+}
+
+.cc-promo-art-contain {
+  object-fit: contain;
+}
+
+.cc-promo-fallback-pet {
+  height: 128px;
+  width: auto;
+  object-fit: contain;
+}
+
+.cc-promo-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-promo-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--cc-ink);
+}
+
+.cc-promo-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--cc-ink-2);
+}
+
+.cc-promo-highlights {
+  margin: 0;
+  padding: 12px 14px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+}
+
+.cc-promo-highlight-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cc-ink-2);
+}
+
+.cc-promo-highlight-item svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--promo-accent);
+}
+
+.cc-promo-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cc-line);
+}
+
+.cc-promo-footer-split {
+  justify-content: space-between;
+}
+
+.cc-promo-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-promo-text-link {
+  border: 0;
+  padding: 4px 2px;
+  background: transparent;
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-promo-text-link:hover {
+  text-decoration: underline;
+}
+
+.cc-promo-text-muted {
+  color: var(--cc-muted);
+  font-weight: 500;
+}
+
+.cc-promo-banner-wrap {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 45;
+  max-width: min(460px, calc(100vw - 252px));
+}
+
+.cc-promo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--promo-border);
+  background: var(--cc-glass-strong);
+  backdrop-filter: var(--cc-glass-blur);
+  color: var(--cc-ink);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+body.theme-dark .cc-promo-banner {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.cc-promo-banner-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-promo-banner-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--promo-accent);
+}
+
+.cc-promo-banner-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cc-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-promo-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.cc-promo-banner-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--promo-border);
+  background: var(--promo-soft);
+  color: var(--promo-accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.cc-promo-banner-btn:hover {
+  background: color-mix(in srgb, var(--promo-accent) 20%, transparent);
+}
+
+.cc-promo-banner-dismiss {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--cc-muted);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cc-promo-banner-dismiss:hover {
+  background: color-mix(in srgb, var(--cc-ink) 8%, transparent);
+  color: var(--cc-ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cc-switch,
   .cc-switch::after,
@@ -2145,7 +2559,9 @@ body.theme-dark .cc-modal-backdrop {
   .cc-anim-tile,
   .cc-outfit,
   .cc-modal,
-  .cc-modal-overlay {
+  .cc-modal-overlay,
+  .cc-update-pill,
+  .cc-promo-banner-btn {
     transition: none;
     animation: none;
   }

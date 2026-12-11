@@ -60,15 +60,15 @@ const segmentedOptionLimit = 5;
  * picks the microphone and speaker. Per-pet settings live on each pet's page;
  * plugin permissions live on Plugins, network connections on Agents.
  */
-export function SettingsPage({ onAppearanceThemeChange }: {
+export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
   readonly onAppearanceThemeChange: (theme: AppearanceTheme) => void;
+  readonly updateStatus: UpdateStatus | null;
 }) {
   const { t, localePreference, availableLocales, reload: reloadI18n } = useI18n();
   const api = controlCenterApi();
   const [tab, setTab] = useState<SettingsTab>("general");
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [launchAtLogin, setLaunchAtLogin] = useState<LaunchAtLoginState | null>(null);
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [unifiedUpdates, setUnifiedUpdates] = useState<UnifiedUpdateSnapshot | null>(null);
   const [moverActive, setMoverActive] = useState(false);
   const [voiceDevices, setVoiceDevices] = useState<VoiceDevicesSnapshot | null>(null);
@@ -92,25 +92,16 @@ export function SettingsPage({ onAppearanceThemeChange }: {
 
   async function loadSettings() {
     setError("");
-    const [nextSettings, nextLaunch, nextUpdate, nextUnified, nextVoiceDevices] = await Promise.all([
+    const [nextSettings, nextLaunch, nextVoiceDevices] = await Promise.all([
       api.getSettingsState(),
       api.getLaunchAtLogin(),
-      api.getUpdateStatus(),
-      api.getUnifiedUpdateSnapshot ? api.getUnifiedUpdateSnapshot().catch(() => null) : Promise.resolve(null),
       api.getVoiceDevices().catch(() => null),
       refreshMoverState(),
     ]);
     setSettings(nextSettings);
     onAppearanceThemeChange(nextSettings.preferences.appearanceTheme);
     setLaunchAtLogin(nextLaunch);
-    setUpdateStatus(nextUnified?.app ?? nextUpdate);
-    if (nextUnified) {
-      setUnifiedUpdates(nextUnified);
-    }
     setVoiceDevices(nextVoiceDevices);
-    if ((nextUnified?.app ?? nextUpdate).state === "checking" && !nextUnified?.checking) {
-      void api.checkForUpdates().then(setUpdateStatus).catch(reportError);
-    }
   }
 
   useEffect(() => {
@@ -125,10 +116,27 @@ export function SettingsPage({ onAppearanceThemeChange }: {
     void refreshMoverState();
   }), []);
 
-  useEffect(() => api.onUpdateSnapshotChanged?.((snapshot) => {
-    setUnifiedUpdates(snapshot);
-    setUpdateStatus(snapshot.app);
-  }), []);
+  useEffect(() => {
+    let closed = false;
+    let receivedUpdate = false;
+    const unsubscribe = api.onUpdateSnapshotChanged((snapshot) => {
+      receivedUpdate = true;
+      setUnifiedUpdates(snapshot);
+    });
+    void api.getUnifiedUpdateSnapshot().then((snapshot) => {
+      if (!closed && !receivedUpdate) {
+        setUnifiedUpdates(snapshot);
+      }
+    }).catch((error: unknown) => {
+      if (!closed) {
+        reportError(error);
+      }
+    });
+    return () => {
+      closed = true;
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!message) return;
@@ -220,6 +228,7 @@ export function SettingsPage({ onAppearanceThemeChange }: {
   const locked = !settings || !!busy;
 
   function renderGeneral(): React.ReactNode {
+    const updateVersion = updateStatus?.latestVersion;
     const preferences = settings?.preferences;
     const languageOptions: ChoiceOption<string>[] = [
       { value: "system", label: t("settings.language.system") },
@@ -301,23 +310,23 @@ export function SettingsPage({ onAppearanceThemeChange }: {
             description={formatUpdateStatus(updateStatus, t)}
             control={(
               <>
-                {updateStatus?.state === "downloaded" && api.restartToInstallUpdate && (
+                {updateStatus?.state === "downloaded" && (
                   <Button
                     variant="primary"
                     size="compact"
                     disabled={!!busy}
-                    onClick={() => void run(t("cc.settings.updates.restarting"), () => api.restartToInstallUpdate!())}
+                    onClick={() => void run(t("cc.settings.updates.restarting"), () => api.restartToInstallUpdate())}
                   >
                     {t("cc.settings.updates.restart")}
                   </Button>
                 )}
-                {updateStatus?.state === "available" && updateStatus.capability === "in-place" && api.downloadAppUpdate && (
+                {updateStatus?.state === "available" && updateStatus.capability === "in-place" && updateVersion && (
                   <Button
                     variant="primary"
                     size="compact"
                     disabled={!!busy}
                     onClick={() => void run(t("cc.settings.updates.downloadingBusy"), async () => {
-                      setUpdateStatus(await api.downloadAppUpdate!());
+                      await api.downloadAppUpdate(updateVersion);
                     })}
                   >
                     {t("cc.settings.updates.download")}
@@ -328,7 +337,7 @@ export function SettingsPage({ onAppearanceThemeChange }: {
                     variant="primary"
                     size="compact"
                     disabled={!!busy}
-                    onClick={() => void run(t("settings.busy.opening"), () => api.openUpdateReleasePage())}
+                    onClick={() => void run(t("settings.busy.opening"), () => api.openUpdateReleasePage(updateStatus.latestVersion))}
                   >
                     {t("cc.settings.updates.get")}
                   </Button>
@@ -338,13 +347,7 @@ export function SettingsPage({ onAppearanceThemeChange }: {
                   size="compact"
                   disabled={!!busy || updateStatus?.state === "checking" || unifiedUpdates?.checking}
                   onClick={() => void run(t("settings.busy.checking"), async () => {
-                    if (api.checkAllUpdates) {
-                      const next = await api.checkAllUpdates();
-                      setUnifiedUpdates(next);
-                      setUpdateStatus(next.app);
-                    } else {
-                      setUpdateStatus(await api.checkForUpdates());
-                    }
+                    await api.checkAllUpdates();
                   })}
                 >
                   {busy === t("settings.busy.checking") || unifiedUpdates?.checking
@@ -373,14 +376,13 @@ export function SettingsPage({ onAppearanceThemeChange }: {
                 description={formatPetUpdateStatus(unifiedUpdates.pets, t)}
                 control={(
                   <>
-                    {unifiedUpdates.pets.availableIds.length > 0 && api.applyPetUpdates && (
+                    {unifiedUpdates.pets.availableIds.length > 0 && (
                       <Button
                         variant="primary"
                         size="compact"
                         disabled={!!busy || unifiedUpdates.checking}
                         onClick={() => void run(t("cc.settings.updates.updatingPets"), async () => {
-                          const next = await api.applyPetUpdates!();
-                          setUnifiedUpdates(next);
+                          await api.applyPetUpdates();
                         })}
                       >
                         {t("cc.settings.updates.updatePets")}

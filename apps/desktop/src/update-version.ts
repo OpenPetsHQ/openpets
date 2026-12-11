@@ -207,6 +207,11 @@ export function validateGitHubReleaseUrl(value: unknown, repository: string): st
   }
 }
 
+/** Update feeds promote stable releases, including the final release of the running beta. */
+export function isStableReleaseNewer(candidate: string, current: string): boolean {
+  return (compareSemver(candidate, current) ?? 0) > 0;
+}
+
 export function isVersionNewer(candidate: string, current: string): boolean {
   const nextParts = parseVersionParts(candidate);
   const currentParts = parseVersionParts(current);

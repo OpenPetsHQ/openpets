@@ -33,6 +33,7 @@ import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { initializeAppUpdater } from "./app-updater.js";
+import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./update-checker.js";
 import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, subscribeSessionOverlayClosed } from "./pet-session-overlay.js";
 import { isPluginVoiceActive } from "./plugin-voice.js";
 import { hasOpenPluginCommandForm } from "./pet-window-context-menu.js";
@@ -45,7 +46,7 @@ import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -564,12 +565,12 @@ if (!gotSingleInstanceLock) {
       executablePath: app.getPath("exe"),
       appImagePath: process.env.APPIMAGE,
       feedUrlOverride: process.env.OPENPETS_APP_UPDATE_URL,
+      loadReleaseManifest: loadUpdateReleaseManifest,
       prepareForRestart: prepareForAppUpdateRestart,
       onDownloadedStateChange: setHasDownloadedAppUpdate,
       onStatusChange: (appSnapshot, throttle) => {
-        getUpdateCoordinator()?.updateAppLane(appSnapshot, { throttle });
+        getUpdateCoordinator()?.replaceAppLane(appSnapshot, { throttle });
       },
-      openExternal: openExternalUrl,
       log: updateLog,
     });
     pluginService.setPluginBusyPredicate((pluginId) => {
@@ -590,7 +591,7 @@ if (!gotSingleInstanceLock) {
           appUpdateChannel: preferences.appUpdateChannel,
         };
       },
-      runAppCheck: (context) => appUpdater.checkForUpdates(context),
+      runAppCheck: async (context) => getPreviewUpdateStatus() ?? appUpdater.checkForUpdates(context),
       runPluginCheck: async (context) => {
         await pluginStartup.catch(() => undefined);
         const result = await pluginService.checkAndApplyPluginUpdates({
@@ -664,12 +665,16 @@ if (!gotSingleInstanceLock) {
     });
     let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
     let previousDownloadPercent = updateCoordinator.getSnapshot().app.downloadPercent;
+    let previousUpdateVersion = updateCoordinator.getSnapshot().app.latestVersion;
     updateCoordinator.subscribe((snapshot) => {
       broadcastUpdateSnapshot(snapshot);
+      broadcastUpdateStatusChanged(getUpdateStatus());
       const stateChanged = snapshot.app.state !== previousAppUpdateState;
       const percentChanged = snapshot.app.state === "downloading"
         && snapshot.app.downloadPercent !== previousDownloadPercent;
-      if (stateChanged || percentChanged) {
+      const versionChanged = snapshot.app.latestVersion !== previousUpdateVersion;
+      if (stateChanged || percentChanged || versionChanged) {
+        previousUpdateVersion = snapshot.app.latestVersion;
         previousAppUpdateState = snapshot.app.state;
         previousDownloadPercent = snapshot.app.downloadPercent;
         refreshTrayMenu();

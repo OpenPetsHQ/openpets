@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -166,6 +166,117 @@ await withProfile(async (directory, sourcePath) => {
   assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
   assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "ghost"), false);
   assert.equal(readFileSync(sourcePath, "utf8"), "{not valid json");
+});
+
+// Parseable legacy state that drops an unidentifiable pet entry still rediscovers intact pets on disk.
+await withProfile(async (directory, sourcePath) => {
+  const source = JSON.stringify({
+    version: 1,
+    preferences: { defaultPetId: "builtin" },
+    pets: { installed: [builtin, null] },
+  });
+  writeFileSync(sourcePath, source);
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+  assert.equal(readFileSync(sourcePath, "utf8"), source);
+});
+
+// Interrupted startup after recovery finishes disk pet rediscovery on the next launch.
+await withProfile(async (directory, sourcePath) => {
+  writeFileSync(sourcePath, "{not valid json");
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+
+  // First launch recovers state, writes marker, then exits before refreshInstalledPetAvailability().
+  state.initializeAppState();
+  state.releaseStartupInstallLock();
+
+  // Second launch opens committed v5 state (recovered: false) and still completes pet rediscovery.
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+});
+
+// Pets with an unresolved (damaged) install transaction are skipped and keep rediscovery pending.
+await withProfile(async (directory, sourcePath) => {
+  writeFileSync(sourcePath, "{not valid json");
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const pendingDir = join(petsRoot, "pendingpet");
+  const pendingTx = join(petsRoot, ".openpets-pet-transactions", "tx-pendingpet-66666666666666666666666666666666");
+  mkdirSync(pendingDir, { mode: 0o700 });
+  mkdirSync(pendingTx, { recursive: true, mode: 0o700 });
+  writeFileSync(join(pendingDir, "pet.json"), JSON.stringify({ displayName: "Pending", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(pendingDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+  writeFileSync(join(pendingTx, "journal.json"), "{corrupt journal", { mode: 0o600 });
+
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "pendingpet"), false);
+
+  // Once the unresolved transaction is cleared, a subsequent restart finishes rediscovering the pet.
+  rmSync(pendingTx, { recursive: true, force: true });
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "pendingpet" && pet.displayName === "Pending" && !pet.broken));
+});
+
+// Malformed legacy pets container (e.g. pets: {}) triggers disk rediscovery so intact pets are not lost.
+await withProfile(async (directory, sourcePath) => {
+  writeFileSync(sourcePath, JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin" }, pets: {} }));
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+});
+
+// Temporarily unreadable pet.json keeps rediscovery pending until access is restored.
+await withProfile(async (directory, sourcePath) => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  writeFileSync(sourcePath, "{not valid json");
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  const foxManifest = join(foxDir, "pet.json");
+  writeFileSync(foxManifest, JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+  chmodSync(foxManifest, 0o000);
+  try {
+    state.initializeAppState();
+    await recoverPetInstallTransactions({ petsRoot });
+    state.refreshInstalledPetAvailability();
+    assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox"), false);
+  } finally {
+    chmodSync(foxManifest, 0o600);
+  }
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
 });
 
 // V4 profiles with user-selected reaction animations must still open in v5.

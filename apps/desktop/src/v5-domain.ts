@@ -38,9 +38,13 @@ export interface PrepareV5DomainOptions {
   readonly validateState: (state: unknown) => void;
   readonly onLegacyArchiveUnavailable?: (error: unknown) => void;
   readonly onRecovery?: (event: V5DomainRecoveryEvent) => void;
+  /** Returns true when disk pet rediscovery should be marked pending atomically with domain creation/salvage. */
+  readonly shouldMarkPendingRediscovery?: () => boolean;
   /** Test seam for a failed atomic promotion. */
   readonly renameStage?: typeof renameSync;
 }
+
+export const pendingPetRediscoveryMarkerName = ".pending-pet-rediscovery";
 
 export interface V5Domain {
   readonly rootPath: string;
@@ -98,6 +102,17 @@ function pathExists(path: string): boolean {
 
 function isMissing(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+
+const fileAccessErrorCodes = new Set([
+  "EACCES", "EPERM", "EIO", "EBUSY", "EMFILE", "ENFILE", "ENOMEM", "EROFS", "ENOSPC", "EAGAIN", "ETIMEDOUT",
+]);
+
+/** OS/permission/IO errors indicate an unreadable environment, not corrupt content. */
+export function isFileAccessError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  const code = (error as { readonly code?: unknown }).code;
+  return typeof code === "string" && fileAccessErrorCodes.has(code);
 }
 
 function readBoundedFile(path: string, maxBytes: number): Buffer {
@@ -271,6 +286,7 @@ function tryOpenOrSalvageExistingDomain(
     validateState(state, options.validateState);
     return { rootPath, statePath, origin: manifest.origin, created: false, recovered: false };
   } catch (error) {
+    if (isFileAccessError(error)) throw error;
     fastPathError = error;
   }
 
@@ -289,7 +305,8 @@ function tryOpenOrSalvageExistingDomain(
     const verified = parseObject(Buffer.from(serialized), statePath);
     validateState(verified, options.validateState);
     salvagedResult = { origin, validManifest, serialized };
-  } catch {
+  } catch (salvageError) {
+    if (isFileAccessError(salvageError)) throw salvageError;
     // Content could not be salvaged; quarantine the corrupt domain-v5 directory so we can rebuild cleanly.
     const quarantinePath = quarantineDomainDir(rootPath);
     options.onRecovery?.({
@@ -300,9 +317,10 @@ function tryOpenOrSalvageExistingDomain(
     return null;
   }
 
-  // Persist the salvaged state outside the quarantine catch so a write failure
-  // (e.g. read-only directory or full disk) never moves the active profile aside.
+  // Persist the pending-rediscovery marker BEFORE rewriting state so an interrupted
+  // startup cannot leave a repaired profile without its follow-up disk scan.
   const backupPath = backupFileBestEffort(statePath);
+  writeAtomicFile(join(rootPath, pendingPetRediscoveryMarkerName), "1\n");
   writeAtomicFile(statePath, salvagedResult.serialized);
   if (!salvagedResult.validManifest) {
     writeAtomicFile(join(rootPath, manifestName), `${JSON.stringify({ version: 1, origin: salvagedResult.origin })}\n`);
@@ -313,6 +331,10 @@ function tryOpenOrSalvageExistingDomain(
     ...(backupPath ? { backupPath } : {}),
   });
   return { rootPath, statePath, origin: salvagedResult.origin, created: false, recovered: true };
+}
+
+function hasQuarantinedV5Domain(userDataPath: string): boolean {
+  return readdirSync(userDataPath).some((name) => name.startsWith("domain-v5.corrupt-"));
 }
 
 /**
@@ -335,18 +357,20 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
     recoveredFromQuarantine = true;
   }
 
+  const priorV5Quarantined = recoveredFromQuarantine || hasQuarantinedV5Domain(userDataPath);
   const sourcePath = join(userDataPath, stateName);
-  const hasState = pathExists(sourcePath);
-  const hasProfileEvidence = profileEvidence.some((name) => pathExists(join(userDataPath, name)));
+  const hasState = !priorV5Quarantined && pathExists(sourcePath);
+  const hasProfileEvidence = !priorV5Quarantined && profileEvidence.some((name) => pathExists(join(userDataPath, name)));
 
-  let origin: V5DomainOrigin = hasState || hasProfileEvidence || recoveredFromQuarantine ? "imported" : "fresh";
-  let recovered = recoveredFromQuarantine;
+  const origin: V5DomainOrigin = hasState || hasProfileEvidence || priorV5Quarantined ? "imported" : "fresh";
+  let recovered = priorV5Quarantined;
   let source: Record<string, unknown> | undefined;
 
   if (hasState) {
     try {
       source = parseObject(readBoundedFile(sourcePath, maxStateBytes), sourcePath);
     } catch (error) {
+      if (isFileAccessError(error)) throw error;
       // Leave the legacy state file untouched on disk and rebuild cleanly.
       source = undefined;
       recovered = true;
@@ -355,7 +379,7 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
         reason: errorMessage(error),
       });
     }
-  } else if (hasProfileEvidence && !recoveredFromQuarantine) {
+  } else if (hasProfileEvidence) {
     recovered = true;
     options.onRecovery?.({
       kind: "legacy-missing-state",
@@ -382,13 +406,20 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   const serialized = encodeV5State(normalized);
   const serializedState = parseObject(Buffer.from(serialized), statePath);
   validateState(serializedState, options.validateState);
-  const history = readLegacyArchive(join(userDataPath, historyName), options.onLegacyArchiveUnavailable);
+  // Never re-import legacy conversation history when recovering an already-upgraded v5 domain,
+  // including across an interrupted quarantine recovery, so deleted messages cannot resurrect.
+  const history = priorV5Quarantined
+    ? undefined
+    : readLegacyArchive(join(userDataPath, historyName), options.onLegacyArchiveUnavailable);
   const importedConversation = history ? importConversation(history, serializedState) : undefined;
 
   const stage = mkdtempSync(join(userDataPath, ".domain-v5-stage-"));
   try {
     writeFileSync(join(stage, stageMarker), stageMarkerContents, { mode: 0o600, flag: "wx" });
     writeFileSync(join(stage, stateName), serialized, { mode: 0o600, flag: "wx" });
+    if (recovered || options.shouldMarkPendingRediscovery?.()) {
+      writeFileSync(join(stage, pendingPetRediscoveryMarkerName), "1\n", { mode: 0o600, flag: "wx" });
+    }
     if (importedConversation) {
       mkdirSync(join(stage, "conversations"), { mode: 0o700 });
       writeFileSync(companionConversationPath(stage, importedConversation.companionId), importedConversation.contents, { mode: 0o600, flag: "wx" });

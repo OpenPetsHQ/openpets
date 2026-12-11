@@ -22,6 +22,7 @@ import type {
   AppUpdateCapabilityMode,
   AppUpdateLaneSnapshot,
 } from "./update-coordinator-core.js";
+import { createUpdateStatusFromManifest, type ReleaseManifest } from "./update-contract.js";
 import type { LaneCheckContext } from "./update-coordinator.js";
 import {
   compareSemver,
@@ -61,12 +62,12 @@ export interface AppUpdaterOptions {
   readonly appImagePath?: string;
   readonly feedUrlOverride?: string;
   readonly fetchImpl?: typeof fetch;
+  readonly loadReleaseManifest?: () => Promise<ReleaseManifest | null>;
   readonly probeCapability?: () => Promise<AppUpdateCapabilityMode>;
   readonly loadElectronUpdater?: () => Promise<ElectronAutoUpdaterLike>;
   readonly prepareForRestart?: () => Promise<void>;
   readonly onDownloadedStateChange?: (downloaded: boolean) => void;
   readonly onStatusChange?: (snapshot: AppUpdateLaneSnapshot, throttle: boolean) => void;
-  readonly openExternal?: (url: string) => Promise<void>;
   readonly now?: () => number;
   readonly log?: (level: "debug" | "info" | "warn", message: string, fields?: Record<string, unknown>) => void;
 }
@@ -83,18 +84,19 @@ export class AppUpdaterService {
   readonly #appImagePath?: string;
   readonly #feedUrlOverride?: string;
   readonly #fetchImpl: typeof fetch;
+  readonly #loadReleaseManifest?: () => Promise<ReleaseManifest | null>;
   readonly #probeCapabilityOverride?: () => Promise<AppUpdateCapabilityMode>;
   readonly #loadElectronUpdaterOverride?: () => Promise<ElectronAutoUpdaterLike>;
   readonly #prepareForRestart?: () => Promise<void>;
   readonly #onDownloadedStateChange?: (downloaded: boolean) => void;
   readonly #onStatusChange?: (snapshot: AppUpdateLaneSnapshot, throttle: boolean) => void;
-  readonly #openExternal?: (url: string) => Promise<void>;
   readonly #now: () => number;
   readonly #log?: (level: "debug" | "info" | "warn", message: string, fields?: Record<string, unknown>) => void;
 
   #cachedCapability: AppUpdateCapabilityMode | null = null;
   #updater: ElectronAutoUpdaterLike | null = null;
   #updaterBound = false;
+  #releaseManifest: ReleaseManifest | null = null;
   #snapshot: AppUpdateLaneSnapshot;
 
   constructor(options: AppUpdaterOptions) {
@@ -111,12 +113,12 @@ export class AppUpdaterService {
     this.#appImagePath = options.appImagePath ?? process.env.APPIMAGE;
     this.#feedUrlOverride = options.feedUrlOverride;
     this.#fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    this.#loadReleaseManifest = options.loadReleaseManifest;
     this.#probeCapabilityOverride = options.probeCapability;
     this.#loadElectronUpdaterOverride = options.loadElectronUpdater;
     this.#prepareForRestart = options.prepareForRestart;
     this.#onDownloadedStateChange = options.onDownloadedStateChange;
     this.#onStatusChange = options.onStatusChange;
-    this.#openExternal = options.openExternal;
     this.#now = options.now ?? Date.now;
     this.#log = options.log;
     this.#snapshot = {
@@ -127,7 +129,20 @@ export class AppUpdaterService {
   }
 
   getSnapshot(): AppUpdateLaneSnapshot {
-    return structuredClone(this.#snapshot);
+    const snapshot = this.#snapshot;
+    const manifest = this.#releaseManifest;
+    if (!manifest || manifest.version !== snapshot.latestVersion || snapshot.checkedAt === undefined) {
+      return { ...snapshot };
+    }
+
+    const presentation = createUpdateStatusFromManifest({
+      currentVersion: snapshot.currentVersion,
+      manifest,
+      checkedAt: snapshot.checkedAt,
+      platform: this.#platform,
+      source: "manifest",
+    });
+    return { ...presentation, ...snapshot, releaseUrl: presentation.releaseUrl };
   }
 
   async resolveCapability(): Promise<AppUpdateCapabilityMode> {
@@ -181,27 +196,45 @@ export class AppUpdaterService {
       });
     }
 
-    // Never overwrite a downloaded update that is already ready to install on restart.
-    if (this.#snapshot.state === "downloaded" || this.#snapshot.state === "installing") {
+    if (this.#snapshot.state === "downloading" || this.#snapshot.state === "downloaded" ||
+        this.#snapshot.state === "installing") {
       return this.getSnapshot();
     }
 
+    this.#releaseManifest = (await this.#loadReleaseManifest?.()) ?? null;
     if (capability === "in-place") {
       return this.#checkInPlace(context, capability);
+    }
+
+    if (context.preferences.appUpdateChannel === "stable" && this.#releaseManifest) {
+      const status = createUpdateStatusFromManifest({
+        currentVersion: this.#currentVersion,
+        manifest: this.#releaseManifest,
+        checkedAt: context.now(),
+        platform: this.#platform,
+        source: "manifest",
+      });
+      return this.#commitSnapshot({ ...status, capability });
     }
 
     return this.#checkGitHubFallback(context, capability);
   }
 
-  async downloadAvailableUpdate(): Promise<AppUpdateLaneSnapshot> {
+  async downloadAvailableUpdate(expectedVersion?: string): Promise<AppUpdateLaneSnapshot> {
     const capability = await this.resolveCapability();
     if (capability !== "in-place") {
       throw new Error("In-place app update download is not available for this installation.");
     }
-    if (this.#snapshot.state === "downloaded") {
+    const updater = await this.#ensureElectronUpdater();
+    if (expectedVersion !== undefined && this.#snapshot.latestVersion !== expectedVersion) {
+      throw new Error("The available update has changed.");
+    }
+    if (this.#snapshot.state === "downloading" || this.#snapshot.state === "downloaded") {
       return this.getSnapshot();
     }
-    const updater = await this.#ensureElectronUpdater();
+    if (this.#snapshot.state !== "available" || !this.#snapshot.latestVersion) {
+      throw new Error("No OpenPets update is available to download.");
+    }
     this.#commitSnapshot({
       ...this.#snapshot,
       state: "downloading",
@@ -228,14 +261,6 @@ export class AppUpdaterService {
     });
     await this.#prepareForRestart?.();
     updater.quitAndInstall(false, true);
-  }
-
-  async openReleasePage(): Promise<void> {
-    const url = validateGitHubReleaseUrl(this.#snapshot.releaseUrl, this.#repository) || this.#releasesPageUrl;
-    if (!this.#openExternal) {
-      throw new Error("External URL opener is unavailable.");
-    }
-    await this.#openExternal(url);
   }
 
   async #checkInPlace(

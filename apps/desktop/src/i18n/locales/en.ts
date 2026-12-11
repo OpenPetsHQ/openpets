@@ -1813,4 +1813,17 @@ export const en = {
   "whatsNew.v4_1_0.chip.winterHolidays": "Winter Holidays",
   "whatsNew.v4_1_0.chip.summer": "Summer",
   "whatsNew.v4_1_0.cta.hoodieCat": "Meet Hoodie Cat's wardrobe",
+
+  // --- Remote update notifications & announcements (Control Center) ---
+  "cc.updates.sidebarPill": "Update to v{version}",
+  "cc.updates.eyebrow": "Update available",
+  "cc.updates.defaultTitle": "OpenPets {version} is available",
+  "cc.updates.defaultSummary": "You are running OpenPets {currentVersion}. Download the latest release to get new features and fixes.",
+  "cc.updates.releaseNotes": "Read release notes",
+  "cc.updates.remindLater": "Remind me later",
+  "cc.updates.skipVersion": "Skip v{version}",
+  "cc.updates.viewUpdate": "View update",
+  "cc.updates.actionFailed": "Couldn't complete the update action. Please try again.",
+  "cc.announcements.viewDetails": "View details",
+  "cc.announcements.dismissBanner": "Dismiss announcement",
 } as const;

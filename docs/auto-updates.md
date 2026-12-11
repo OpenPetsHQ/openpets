@@ -192,6 +192,19 @@ with a thin lazy runtime probe inspects the environment and selects
 | **Linux `.deb` / `.rpm` / `tar.gz`** | Manual fallback | Checks GitHub Releases API; notifies and opens release page (package manager owns installation). |
 | **Unpackaged / Dev builds** | Disabled (check-only) | Never downloads or replaces files; optional release check only. |
 
+### Release notifications
+
+The app lane loads the [remote release manifest](/notifications) during its
+coordinated check. Stable manual installs use the manifest as their primary
+release source, with GitHub Releases as the fallback. The Beta channel and
+native updater select releases through their own sources. A matching manifest
+adds highlights, artwork, and prompt urgency to the selected release.
+
+Control Center can request an early app check when its offer is stale. An
+existing offer stays actionable while the check finishes. Snooze and skip
+suppress prompts for that release. Automatic download and restart behavior
+follows the app update preference and installer capability.
+
 ### App Update State Machine
 
 ```

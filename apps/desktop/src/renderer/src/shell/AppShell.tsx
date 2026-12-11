@@ -1,6 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n.js";
-import { IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers } from "@tabler/icons-react";
+import { IconArrowUpCircle, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers } from "@tabler/icons-react";
 
 /** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
 export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "integrations" | "teams" | "settings";
@@ -28,10 +28,20 @@ const secondaryNav: readonly NavItem[] = [
  * The Control Center window frame: a sidebar with the main destinations and a
  * quieter group for agents, teams and settings, next to one scrolling page.
  */
-export function AppShell({ route, logoUrl, companionCount, onNavigate, children }: {
+export function AppShell({
+  route,
+  logoUrl,
+  companionCount,
+  updateAvailableVersion,
+  onOpenUpdate,
+  onNavigate,
+  children,
+}: {
   readonly route: ShellRoute;
   readonly logoUrl: string;
   readonly companionCount: number | null;
+  readonly updateAvailableVersion?: string | null;
+  readonly onOpenUpdate?: () => void;
   readonly onNavigate: (route: ShellRoute) => void;
   readonly children: React.ReactNode;
 }) {
@@ -70,6 +80,23 @@ export function AppShell({ route, logoUrl, companionCount, onNavigate, children 
         <nav className="cc-nav" aria-label={t("cc.nav.more")}>
           {secondaryNav.map((item) => renderItem(item, true))}
         </nav>
+        {updateAvailableVersion && onOpenUpdate && (
+          <div className="cc-sidebar-footer">
+            <button
+              type="button"
+              className="cc-update-pill"
+              onClick={onOpenUpdate}
+            >
+              <span className="cc-update-pill-icon">
+                <IconArrowUpCircle />
+              </span>
+              <span className="cc-update-pill-label">
+                {t("cc.updates.sidebarPill", { version: updateAvailableVersion })}
+              </span>
+              <span className="cc-update-pill-dot" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </aside>
       <main className="cc-main">{children}</main>
     </div>

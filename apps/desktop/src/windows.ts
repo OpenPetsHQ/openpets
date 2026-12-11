@@ -54,13 +54,27 @@ import { openExternalUrl } from "./external-url-opener.js";
 import { installControlCenterRemoteIpcHandlers } from "./control-center-remote-ipc.js";
 import { installControlCenterWhatsNewIpcHandlers } from "./control-center-whats-new-ipc.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
-import { AnnouncementsService } from "./announcements-service.js";
+import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./announcements-service.js";
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./whats-new.js";
 import { getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "./pet-assistant-host.js";
 import { companionConversationId } from "./v5-conversation-store.js";
 import { PrimaryCompanionSelection } from "./primary-companion-selection.js";
 import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
-import { checkForGitHubReleaseUpdate, downloadAvailableAppUpdate, getCurrentAppVersion, getUpdateStatus, openUpdateReleasePage, restartToInstallAppUpdate } from "./update-checker.js";
+import {
+  checkForAppUpdate,
+  downloadAvailableAppUpdate,
+  getCurrentAppVersion,
+  getUpdateStatus,
+  openUpdateReleaseNotes,
+  openUpdateReleasePage,
+  refreshUpdateStatusIfStale,
+  restartToInstallAppUpdate,
+  skipCurrentUpdateVersion,
+  snoozeCurrentUpdate,
+  type UpdateStatus,
+} from "./update-checker.js";
+import { isUpdateVersion } from "./update-contract.js";
+import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
 import { getUpdateCoordinator } from "./update-coordinator.js";
 import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./update-coordinator-core.js";
 import { getRemoteControlService } from "./remote-control-service.js";
@@ -478,7 +492,8 @@ export function installInternalUiHandlers(): void {
       announcementsService ??= new AnnouncementsService({
         userData: app.getPath("userData"),
         version: getCurrentAppVersion(),
-        preview: !app.isPackaged && process.env.OPENPETS_ANNOUNCEMENTS_PREVIEW === "1",
+        getLocale: getActiveLocale,
+        preview: resolveAnnouncementsPreviewEnv(app.isPackaged, process.env.OPENPETS_ANNOUNCEMENTS_PREVIEW),
         openExternal: openExternalUrl,
         log: (message, fields) => debug("ui", message, fields),
       });
@@ -606,22 +621,26 @@ export function installInternalUiHandlers(): void {
     return result;
   });
 
-  ipcMain.handle("openpets:get-update-status", (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    return getUpdateStatus();
-  });
-
-  ipcMain.handle("openpets:check-for-updates", async (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    const status = await checkForGitHubReleaseUpdate();
-    const { refreshTrayMenu } = await import("./tray.js");
-    refreshTrayMenu();
-    return status;
-  });
-
-  ipcMain.handle("openpets:open-update-release-page", async (event) => {
-    assertAllowedSender(event, ["control-center"]);
-    await openUpdateReleasePage();
+  installControlCenterUpdatesIpcHandlers({
+    registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
+    authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
+    getStatus: () => {
+      refreshUpdateStatusIfStale();
+      return getUpdateStatus();
+    },
+    checkForUpdates: checkForAppUpdate,
+    openReleasePage: openUpdateReleasePage,
+    openReleaseNotes: openUpdateReleaseNotes,
+    snoozeUpdate: (version) => {
+      const status = snoozeCurrentUpdate(version);
+      broadcastUpdateStatusChanged(status);
+      return status;
+    },
+    skipUpdateVersion: (version) => {
+      const status = skipCurrentUpdateVersion(version);
+      broadcastUpdateStatusChanged(status);
+      return status;
+    },
   });
 
   ipcMain.handle("openpets:get-unified-update-snapshot", (event) => {
@@ -632,30 +651,16 @@ export function installInternalUiHandlers(): void {
 
   ipcMain.handle("openpets:check-all-updates", async (event) => {
     assertAllowedSender(event, ["control-center"]);
-    const coordinator = getUpdateCoordinator();
-    if (!coordinator) {
-      const appStatus = await checkForGitHubReleaseUpdate();
-      const fallback = createInitialUnifiedUpdateSnapshot(appStatus.currentVersion);
-      return {
-        ...fallback,
-        app: {
-          ...fallback.app,
-          ...appStatus,
-        },
-      };
-    }
-    const snapshot = await coordinator.checkAll({ manual: true });
-    const { refreshTrayMenu } = await import("./tray.js");
-    refreshTrayMenu();
-    return snapshot;
+    return getUpdateCoordinator()?.checkAll({ manual: true })
+      ?? createInitialUnifiedUpdateSnapshot(getCurrentAppVersion());
   });
 
-  ipcMain.handle("openpets:download-app-update", async (event) => {
+  ipcMain.handle("openpets:download-app-update", (event, version: unknown) => {
     assertAllowedSender(event, ["control-center"]);
-    const status = await downloadAvailableAppUpdate();
-    const { refreshTrayMenu } = await import("./tray.js");
-    refreshTrayMenu();
-    return status;
+    if (!isUpdateVersion(version)) {
+      throw new Error("Invalid update version.");
+    }
+    return downloadAvailableAppUpdate(version);
   });
 
   ipcMain.handle("openpets:restart-to-install-update", async (event) => {
@@ -973,6 +978,13 @@ export function broadcastManagerCheckInsRefresh(): void {
 export function broadcastPluginRecordsRefresh(): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:plugins-refresh");
+  }
+}
+
+/** Tell the open Control Center that update status changed (e.g. background check, snooze, or skip). */
+export function broadcastUpdateStatusChanged(status: UpdateStatus): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:update-status-changed", status);
   }
 }
 

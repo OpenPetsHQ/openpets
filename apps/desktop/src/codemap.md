@@ -343,10 +343,14 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-remote-ipc.ts`: Injected fixed Control Center remote-control IPC registrations, sender authorization, request validation, snapshot composition, and RemoteControlService delegation
 - `control-center-whats-new-ipc.ts`: Injected Electron-free Control Center What's new IPC registrations: pending entries for the running version, mark seen, and opening only changelog-declared links by id
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
-- `announcements-contract.ts`: Versioned remote campaign feed and Control Center snapshot types, independent of app release notes.
-- `announcements-core.ts`: Dependency-light campaign validation and active/version-compatible priority selection.
-- `announcements-service.ts`: Bounded main-process feed retrieval/cache and dedicated persistent campaign dismissal state; development-only preview.
-- `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, dismissal by ID, and host-owned CTA opening.
+- `announcements-contract.ts`: Versioned v2 remote campaign feed, action, locale, and Control Center snapshot types, independent of app release notes.
+- `announcements-core.ts`: Dependency-light v2 campaign validation, locale resolution, and active/version/platform-compatible priority selection.
+- `announcements-service.ts`: Main-process `announcements/v2.json` cache, independent modal/banner selection and persistent dismissals, and development-only built-in or local-file preview.
+- `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, targeted modal/banner dismissal by ID, and host-owned primary/secondary external CTA opening.
+- `update-contract.ts`: Pure remote `updates/v1.json` release manifest validation, platform download selection, effective urgency targeting, and snooze/skip state application.
+- `update-checker.ts`: Release-manifest retrieval, dev preview, and Control Center/tray projection of the coordinated app lane with version-scoped actions and atomic notification preferences.
+- `notification-feed.ts`: Shared bounded JSON transport for announcement and update feeds, including GitHub fallback, with redirect rejection, a wall-clock deadline, and response cancellation.
+- `control-center-updates-ipc.ts`: Authorized Control Center update status, manual check, release/notes opening, snooze, and skip IPC handlers.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset
 - `control-center-app-launcher-ipc.ts`: Authorized launcher management IPC and native picker delegation without exposing target paths.
 - `app-launcher-service.ts` / `app-launcher-platform.ts`: Main-process-owned local launcher records, availability, platform target validation, and shell-free startup.
@@ -516,10 +520,9 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `update-state-store.ts`: Atomic bounded cache store at `domain-v5/openpets-update-state.json`
 - `update-coordinator.ts`: Single-flight update orchestrator owning startup/periodic timers, power-resume catch-up, and throttled UI snapshot broadcasts
 - `app-update-capability.ts`: Pure platform/install capability classifier (NSIS, AppImage, Developer-ID macOS vs manual fallback/Store/dev), macOS `codesign` parser, and HTTPS-only feed override validator
-- `app-updater.ts`: In-place `electron-updater` wrapper + ETag/304/rate-limit/beta-aware GitHub Releases fallback and restart-cleanup handoff
+- `app-updater.ts`: Native installer lifecycle, Stable manifest offers, conditional GitHub fallback, matching manifest presentation, and restart handoff.
 - `plugin-update-policy.ts`: Pure canonical permission/host expansion diffing and bundled-vs-overlay startup seed decision policy
 - `pet-update-policy.ts` / `pet-auto-updater.ts`: Pure catalog pet compatibility/revision/SHA-256 update policy, deferred busy-carrier refresh queue, and `generatedAt`-cached background pet updater
-- `update-checker.ts`: Legacy-compatible app update facade delegating to `app-updater.ts` / `update-coordinator.ts`
 - `update-version.ts`: SemVer 2.0.0 version parsing, prerelease precedence, and GitHub release selection
 
 **Tests** (excluded from detailed codemap coverage per repository conventions):

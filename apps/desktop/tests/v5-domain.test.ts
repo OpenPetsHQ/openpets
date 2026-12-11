@@ -195,6 +195,41 @@ test("requires lock; salvages compatible v5 state in place and quarantines corru
   assert.equal(readJson(rebuilt.statePath).version, 5);
 }));
 
+test("quarantine recovery of an existing v5 domain does not resurrect legacy chats or state", () => fixture((root) => {
+  const legacyState = '{"version":1,"pets":{"installed":[]}}\n';
+  const legacyHistory = `${JSON.stringify({
+    version: 1,
+    messages: [{
+      id: "deleted-later", conversationId: "openpets-control-center-current", turnId: "t1",
+      role: "user", text: "Deleted after upgrade", createdAt: Date.now(),
+    }],
+  })}\n`;
+  writeFileSync(join(root, "openpets-state.json"), legacyState);
+  writeFileSync(join(root, "openpets-conversation-history.json"), legacyHistory);
+
+  const first = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(existsSync(companionConversationPath(first.rootPath, primaryId)), true);
+
+  // Corrupt the already-upgraded v5 state and simulate an interrupted recovery (promotion fails).
+  writeFileSync(first.statePath, "{corrupt");
+  assert.throws(() => prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    renameStage: () => { throw new Error("simulated crash before promotion"); },
+  }), /simulated crash/);
+  assert.equal(existsSync(first.rootPath), false);
+  assert.ok(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")));
+
+  // Next launch after the interrupted quarantine still must NOT resurrect legacy chats or state.
+  const rebuilt = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  assert.equal(rebuilt.recovered, true);
+  assert.equal(rebuilt.created, true);
+  assert.equal(readJson(rebuilt.statePath).importedSource, undefined);
+  assert.equal(existsSync(companionConversationPath(rebuilt.rootPath, primaryId)), false);
+  // Original legacy files remain untouched on disk.
+  assert.equal(readFileSync(join(root, "openpets-state.json"), "utf8"), legacyState);
+  assert.equal(readFileSync(join(root, "openpets-conversation-history.json"), "utf8"), legacyHistory);
+}));
+
 test("failed salvage write leaves active domain-v5 in place instead of quarantining it", () => fixture((root) => {
   if (process.platform === "win32" || process.getuid?.() === 0) return;
   const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
@@ -213,6 +248,24 @@ test("failed salvage write leaves active domain-v5 in place instead of quarantin
     assert.equal(readFileSync(domain.statePath, "utf8"), repairable);
   } finally {
     chmodSync(domain.rootPath, 0o700);
+  }
+}));
+
+test("unreadable intact domain-v5 state file stops startup instead of quarantining it", () => fixture((root) => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  chmodSync(domain.statePath, 0o000);
+  try {
+    const events: V5DomainRecoveryEvent[] = [];
+    assert.throws(() => prepareV5Domain({
+      userDataPath: root, normalizeState, validateState,
+      onRecovery: (event) => events.push(event),
+    }));
+    assert.deepEqual(events, []);
+    assert.equal(existsSync(domain.rootPath), true);
+    assert.equal(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")), false);
+  } finally {
+    chmodSync(domain.statePath, 0o600);
   }
 }));
 

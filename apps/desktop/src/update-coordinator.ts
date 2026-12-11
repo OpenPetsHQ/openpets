@@ -185,6 +185,14 @@ export class UpdateCoordinator {
     this.#setSnapshot({ ...this.#snapshot, app: nextApp }, options.throttle === true);
   }
 
+  replaceAppLane(snapshot: AppUpdateLaneSnapshot, options: { readonly throttle?: boolean } = {}): void {
+    if (this.#stopped) {
+      return;
+    }
+    const app = this.#snapshot.app.refreshing ? { ...snapshot, refreshing: true } : snapshot;
+    this.#setSnapshot({ ...this.#snapshot, app }, options.throttle === true);
+  }
+
   updatePluginLane(patch: Partial<PluginUpdateLaneSnapshot>): void {
     if (this.#stopped) {
       return;
@@ -317,9 +325,7 @@ export class UpdateCoordinator {
       const fn = this.#runAppCheck;
       return async (context) => {
         const result = await fn(context);
-        if (!this.#stopped) {
-          this.#setSnapshot({ ...this.#snapshot, app: result }, false);
-        }
+        this.replaceAppLane(result);
       };
     }
     if (lane === "plugins" && this.#runPluginCheck) {
@@ -381,10 +387,14 @@ export class UpdateCoordinator {
 
   #markLaneChecking(lane: UpdateLane): void {
     if (lane === "app") {
+      const current = this.#snapshot.app;
+      const state = current.state === "idle" || current.state === "current" || current.state === "error"
+        ? "checking"
+        : current.state;
       this.#setSnapshot({
         ...this.#snapshot,
         checking: true,
-        app: { ...this.#snapshot.app, state: "checking", error: undefined },
+        app: { ...current, state, refreshing: true, error: undefined },
       }, false);
     } else if (lane === "plugins") {
       this.#setSnapshot({
@@ -441,8 +451,13 @@ export class UpdateCoordinator {
       return;
     }
     const checking = Object.keys(this.#inFlightByLane).length > 0;
-    if (checking !== this.#snapshot.checking) {
-      this.#setSnapshot({ ...this.#snapshot, checking }, false);
+    const appRefreshing = this.#inFlightByLane.app !== undefined;
+    if (checking !== this.#snapshot.checking || appRefreshing !== Boolean(this.#snapshot.app.refreshing)) {
+      this.#setSnapshot({
+        ...this.#snapshot,
+        checking,
+        app: { ...this.#snapshot.app, refreshing: appRefreshing || undefined },
+      }, false);
     }
   }
 

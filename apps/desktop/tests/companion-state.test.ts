@@ -128,18 +128,56 @@ try {
   assert.deepEqual(state.ensureCompanion("dog").perMonitorPositions?.[firstMonitor], { x: 220, y: 280 });
   assert.equal(readFileSync(path, "utf8"), source);
   state.releaseStartupInstallLock();
-  // Damaged companion field and a second broken companion entry preserve the healthy companion's exact UUID and name.
+  // Damaged companion field, invalid presenter key, broken extra entry, and wiped pets inventory preserve healthy UUIDs, valid presenters, team ownership, and name.
+  writeFileSync(join(directory, "openpets-team-state.json"), JSON.stringify({
+    version: 1,
+    organizationId: "org_123",
+    desiredPack: {
+      items: [{
+        type: "pet",
+        id: "dog",
+        itemId: "item_dog",
+        versionId: "ver_1",
+        releaseId: "rel_1",
+      }],
+    },
+  }));
   const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as {
-    companions: { companions: Array<Record<string, unknown>>; pluginPresenters: unknown };
+    pets: { installed: Array<Record<string, unknown>> };
+    companions: { companions: Array<Record<string, unknown>>; pluginPresenters: Record<string, unknown> };
   };
+  // Damage dog's source on an existing inventory entry so team-ownership repair covers both existing and missing entries.
+  const dogEntry = damaged.pets.installed.find((pet) => pet.id === "dog");
+  if (dogEntry) dogEntry.source = { kind: "team", organizationId: "" };
   damaged.companions.companions[0]!.visible = "yes";
   damaged.companions.companions.push({ id: "not-a-uuid", petId: "broken-extra" });
-  damaged.companions.pluginPresenters = "invalid";
+  damaged.companions.pluginPresenters = { "BAD KEY!": primary.id, "focus-buddy": primary.id };
   writeFileSync(v5Path, JSON.stringify(damaged));
   state.initializeAppState();
   assert.equal(state.ensureCompanion(primary.petId).id, primary.id);
   assert.equal(state.ensureCompanion(primary.petId).displayName, "Friend");
+  assert.equal(state.ensureCompanion("dog").id, dog.id);
+  assert.deepEqual(state.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "dog")?.source, {
+    kind: "team",
+    organizationId: "org_123",
+    itemId: "item_dog",
+    artifactVersionId: "recovered",
+    releaseId: "recovered",
+  });
+  assert.deepEqual(state.getCompanionSnapshot().pluginPresenters, { "focus-buddy": primary.id });
   assert.equal(readFileSync(path, "utf8"), source);
+
+  // Team-owned recovered pet blocks personal removal, and team removal cleanly deletes both pet and companion.
+  assert.throws(() => state.removePetState("dog"), /Team pets/);
+  state.removeTeamPetState({
+    kind: "team",
+    organizationId: "org_123",
+    itemId: "item_dog",
+    artifactVersionId: "recovered",
+    releaseId: "recovered",
+  });
+  assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "dog"), false);
+  assert.equal(state.getCompanionSnapshot().companions.some((companion) => companion.petId === "dog"), false);
   state.releaseStartupInstallLock();
 
   // Corrupt JSON in domain-v5 is quarantined and rebuilt cleanly without touching v4 source.

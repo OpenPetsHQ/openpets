@@ -63,7 +63,15 @@ function logWhatsNew(event: string, fields: Record<string, unknown>): void {
   console.info(`[ControlCenterWhatsNew] ${JSON.stringify({ event, ...fields })}`);
 }
 
-export function WhatsNewHost({ api, onSettled }: { api: WhatsNewApi; onSettled?: () => void }) {
+export function WhatsNewHost({
+  api,
+  onShown,
+  onSettled,
+}: {
+  api: WhatsNewApi;
+  onShown?: () => void;
+  onSettled?: () => void;
+}) {
   const [pending, setPending] = useState<PendingWhatsNew | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -80,6 +88,7 @@ export function WhatsNewHost({ api, onSettled }: { api: WhatsNewApi; onSettled?:
         }
         timer = setTimeout(() => {
           logWhatsNew("shown", { versions: result.entries.map((entry) => entry.version) });
+          onShown?.();
           setPending(result);
           setIsOpen(true);
         }, showDelayMs);
@@ -94,7 +103,7 @@ export function WhatsNewHost({ api, onSettled }: { api: WhatsNewApi; onSettled?:
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [api, onSettled]);
+  }, [api, onShown, onSettled]);
 
   function dismiss(reason: string): void {
     setIsOpen(false);

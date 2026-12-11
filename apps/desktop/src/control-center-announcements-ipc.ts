@@ -1,8 +1,15 @@
-import { isAnnouncementId } from "./announcements-core.js";
+import {
+  isAnnouncementActionSlot,
+  isAnnouncementDismissTarget,
+  isAnnouncementId,
+} from "./announcements-core.js";
 import type { AnnouncementsService } from "./announcements-service.js";
 
 type Event = { readonly sender: { readonly id: number } };
-type Channel = "openpets:announcements-get" | "openpets:announcements-dismiss" | "openpets:announcements-open-link";
+type Channel =
+  | "openpets:announcements-get"
+  | "openpets:announcements-dismiss"
+  | "openpets:announcements-open-link";
 type Handler = (event: Event, ...args: unknown[]) => unknown | Promise<unknown>;
 
 export function installControlCenterAnnouncementsIpcHandlers(options: {
@@ -10,18 +17,33 @@ export function installControlCenterAnnouncementsIpcHandlers(options: {
   authorizeSender: (event: Event) => void;
   getService: () => AnnouncementsService;
 }): void {
-  options.registerHandle("openpets:announcements-get", (event) => {
+  options.registerHandle("openpets:announcements-get", (event, openDialogId) => {
     options.authorizeSender(event);
-    return options.getService().get();
+    if (openDialogId !== undefined && !isAnnouncementId(openDialogId)) {
+      throw new Error("Invalid announcement ID.");
+    }
+    return options.getService().get(openDialogId);
   });
-  options.registerHandle("openpets:announcements-dismiss", (event, id) => {
+
+  options.registerHandle("openpets:announcements-dismiss", (event, id, target) => {
     options.authorizeSender(event);
-    if (!isAnnouncementId(id)) throw new Error("Invalid announcement ID.");
-    return options.getService().dismiss(id);
+    if (!isAnnouncementId(id)) {
+      throw new Error("Invalid announcement ID.");
+    }
+    if (target !== undefined && !isAnnouncementDismissTarget(target)) {
+      throw new Error("Invalid announcement dismiss target.");
+    }
+    return options.getService().dismiss(id, target);
   });
-  options.registerHandle("openpets:announcements-open-link", (event, id) => {
+
+  options.registerHandle("openpets:announcements-open-link", (event, id, slot) => {
     options.authorizeSender(event);
-    if (!isAnnouncementId(id)) throw new Error("Invalid announcement ID.");
-    return options.getService().openLink(id);
+    if (!isAnnouncementId(id)) {
+      throw new Error("Invalid announcement ID.");
+    }
+    if (slot !== undefined && !isAnnouncementActionSlot(slot)) {
+      throw new Error("Invalid announcement action slot.");
+    }
+    return options.getService().openLink(id, slot);
   });
 }

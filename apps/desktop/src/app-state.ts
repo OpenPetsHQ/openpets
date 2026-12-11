@@ -31,7 +31,8 @@ import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalize
 import { isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
 import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
-import { encodeV5State, prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
+import { encodeV5State, isFileAccessError, pendingPetRediscoveryMarkerName, prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
+import { transactionPattern, transactionRootName } from "./pet-install-transaction-protocol.js";
 
 export { normalizePetPoolOrder } from "./pet-pool.js";
 
@@ -198,6 +199,7 @@ let domainRootPath: string | null = null;
 let domainOrigin: V5DomainOrigin | null = null;
 let installedAvailabilityChecked = false;
 let needsDiskPetRediscovery = false;
+let droppedInvalidPetsDuringStartup = false;
 const companionListeners = new Set<(snapshot: CompanionSnapshot) => void>();
 
 export function getCompanionSnapshot(): CompanionSnapshot {
@@ -247,12 +249,13 @@ export function initializeAppState(): void {
   const userDataPath = app.getPath("userData");
   installedAvailabilityChecked = false;
   needsDiskPetRediscovery = false;
+  droppedInvalidPetsDuringStartup = false;
   startupInstallLockPath = acquireStartupInstallLock(userDataPath);
   try {
     const domain = prepareV5Domain({
       userDataPath,
       normalizeState: (source, origin) => {
-        const normalized = normalizeState(source, false);
+        const normalized = normalizeState(source, false, userDataPath);
         return serializeState(withStartupWhatsNewSeenVersion(normalized, origin === "fresh"));
       },
       validateState: validatePersistedState,
@@ -267,13 +270,16 @@ export function initializeAppState(): void {
           ...("quarantinePath" in event ? { quarantinePath: event.quarantinePath } : {}),
         });
       },
+      shouldMarkPendingRediscovery: () => droppedInvalidPetsDuringStartup,
     });
     const persisted = readStateFile(domain.statePath);
     validatePersistedState(persisted);
     statePath = domain.statePath;
     domainRootPath = domain.rootPath;
     domainOrigin = domain.origin;
-    needsDiskPetRediscovery = domain.recovered;
+    needsDiskPetRediscovery = domain.recovered
+      || droppedInvalidPetsDuringStartup
+      || existsSync(join(domain.rootPath, pendingPetRediscoveryMarkerName));
     currentState = normalizeState(persisted, false);
     console.log(`OpenPets state initialized at ${statePath}.`);
   } catch (error) {
@@ -281,6 +287,7 @@ export function initializeAppState(): void {
     domainRootPath = null;
     domainOrigin = null;
     needsDiskPetRediscovery = false;
+    droppedInvalidPetsDuringStartup = false;
     currentState = null;
     releaseStartupInstallLock();
     throw error;
@@ -905,7 +912,11 @@ function withoutKey(record: Record<string, unknown>, key: string): Record<string
   return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
 }
 
-function normalizeState(value: unknown, respectBroken = installedAvailabilityChecked): OpenPetsStateV1 {
+function normalizeState(
+  value: unknown,
+  respectBroken = installedAvailabilityChecked,
+  recoveryUserDataPath?: string,
+): OpenPetsStateV1 {
   const record = migrateLegacyBuiltInPet(isRecord(value) ? value : {});
   if (record.version !== undefined && record.version !== 1 && record.version !== 5) {
     warn("state", "encountered unexpected state version; salvaging compatible fields", { version: record.version });
@@ -914,7 +925,7 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
   const preferencesRecord = isRecord(record.preferences) ? record.preferences : {};
   const defaultState = createDefaultState();
   const defaultPet = normalizeDefaultPetPositionState(defaultPetRecord);
-  const installedPets = normalizeInstalledPets(record);
+  const installedPets = normalizeInstalledPets(record, recoveryUserDataPath);
   const defaultPetId = typeof preferencesRecord.defaultPetId === "string"
     && installedPets.some((pet) => pet.id === preferencesRecord.defaultPetId)
     ? preferencesRecord.defaultPetId
@@ -936,18 +947,14 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
   };
   let companions: CompanionSnapshot;
   if (record.version === 5 && isRecord(record.companions)) {
+    const sanitized = sanitizeCompanionsSnapshot(record.companions);
     try {
-      companions = normalizeCompanions(record.companions, companionPets, legacyCompanionContext, randomUUID);
+      companions = normalizeCompanions(sanitized, companionPets, legacyCompanionContext, randomUUID);
     } catch (error) {
-      warn("state", "saved companion state had invalid entries; salvaging healthy companion identities", {
+      warn("state", "sanitized companion state could not be normalized; rebuilding companion records from installed pets", {
         reason: error instanceof Error ? error.message : String(error),
       });
-      const sanitized = sanitizeCompanionsSnapshot(record.companions);
-      try {
-        companions = normalizeCompanions(sanitized, companionPets, legacyCompanionContext, randomUUID);
-      } catch {
-        companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
-      }
+      companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
     }
   } else {
     companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
@@ -1140,30 +1147,98 @@ function validateAvailableCommandPath(value: unknown, requireSafeNodeCommand: bo
   return true;
 }
 
-function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetState[] {
-  const installed = isRecord(value.pets) && Array.isArray(value.pets.installed)
-    ? value.pets.installed
-    : [];
+function loadTeamPetOwnershipMap(userDataPath: string): ReadonlyMap<string, InstalledPetState["source"]> {
+  const map = new Map<string, InstalledPetState["source"]>();
+  try {
+    const raw = JSON.parse(readFileSync(join(userDataPath, "openpets-team-state.json"), "utf8")) as unknown;
+    if (!isRecord(raw) || typeof raw.organizationId !== "string" || !isRecord(raw.desiredPack) || !Array.isArray(raw.desiredPack.items)) {
+      return map;
+    }
+    for (const item of raw.desiredPack.items) {
+      if (!isRecord(item) || item.type !== "pet" || typeof item.id !== "string") continue;
+      // Use sentinel version/release IDs so reconcileTeamPack does not assume the desired
+      // version is already installed on disk and will re-verify/reinstall on next sync.
+      const source = normalizeSource({
+        kind: "team",
+        organizationId: raw.organizationId,
+        itemId: item.itemId,
+        artifactVersionId: "recovered",
+        releaseId: "recovered",
+      });
+      if (source) map.set(item.id, source);
+    }
+  } catch {
+    // Missing or unreadable team state; no team ownership metadata available.
+  }
+  return map;
+}
 
+function normalizeInstalledPets(
+  value: Record<string, unknown>,
+  recoveryUserDataPath?: string,
+): InstalledPetState[] {
+  const hasValidInstalledArray = isRecord(value.pets) && Array.isArray(value.pets.installed);
+  if (!hasValidInstalledArray && (Object.hasOwn(value, "pets") || value.version !== undefined)) {
+    droppedInvalidPetsDuringStartup = true;
+  }
+  const installed = hasValidInstalledArray ? (value.pets as { installed: unknown[] }).installed : [];
+
+  const teamOwnership = recoveryUserDataPath ? loadTeamPetOwnershipMap(recoveryUserDataPath) : undefined;
   const seen = new Set<string>([builtInPet.id]);
   const normalized: InstalledPetState[] = [];
   for (const raw of installed) {
     const pet = normalizeInstalledPet(raw);
-    if (!pet || seen.has(pet.id)) continue;
+    if (!pet) {
+      droppedInvalidPetsDuringStartup = true;
+      continue;
+    }
+    if (seen.has(pet.id)) continue;
     seen.add(pet.id);
+    if (!pet.source && teamOwnership && recoveryUserDataPath) {
+      const teamSource = teamOwnership.get(pet.id);
+      if (teamSource && !existsSync(join(recoveryUserDataPath, "pets", pet.id))) {
+        normalized.push({ ...pet, protected: true, source: teamSource });
+        continue;
+      }
+    }
     normalized.push(pet);
+  }
+
+  // Only during startup recovery: if a V5 pets inventory was damaged/truncated while
+  // companion records are still intact, retain pet entries for those companions so
+  // their UUIDs, personalities, and chat archives survive (never run during normal uninstall).
+  if (recoveryUserDataPath && teamOwnership && value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
+    for (const entry of value.companions.companions) {
+      if (!isRecord(entry) || typeof entry.petId !== "string" || seen.has(entry.petId)) continue;
+      if (typeof entry.id !== "string" || !uuidV4Pattern.test(entry.id)) continue;
+      try {
+        assertSafePetId(entry.petId);
+      } catch {
+        continue;
+      }
+      const teamSource = teamOwnership.get(entry.petId);
+      // Do not misclassify an orphaned team-pets/ directory as a personal pet if team state is unavailable.
+      if (!teamSource && existsSync(join(recoveryUserDataPath, "team-pets", entry.petId)) && !existsSync(join(recoveryUserDataPath, "pets", entry.petId))) {
+        continue;
+      }
+      const rawName = typeof entry.displayName === "string" ? entry.displayName.trim() : "";
+      seen.add(entry.petId);
+      normalized.push({
+        id: entry.petId,
+        displayName: (rawName || entry.petId).slice(0, 80),
+        builtIn: false,
+        protected: Boolean(teamSource),
+        installed: true,
+        ...(teamSource ? { source: teamSource } : {}),
+      });
+    }
   }
 
   return [builtInPet, ...normalized];
 }
 
 function normalizeInstalledPet(value: unknown): InstalledPetState | null {
-  if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") {
-    return null;
-  }
-
-  const displayName = value.displayName.trim();
-  if (!displayName) {
+  if (!isRecord(value) || typeof value.id !== "string") {
     return null;
   }
 
@@ -1172,6 +1247,11 @@ function normalizeInstalledPet(value: unknown): InstalledPetState | null {
   } catch {
     return null;
   }
+
+  // Keep any pet with a valid safe ID even if its displayName was damaged,
+  // so its companion UUID, personality, and chat archive stay intact.
+  const rawName = typeof value.displayName === "string" ? value.displayName.trim() : "";
+  const displayName = (rawName || value.id).slice(0, 80);
 
   const source = normalizeSource(value.source);
   return {
@@ -1190,40 +1270,85 @@ function normalizeInstalledPet(value: unknown): InstalledPetState | null {
 /**
  * During state recovery, scan userData/pets/ so users keep their installed pets
  * even when the state file was missing or corrupted.
+ * Returns `complete: false` if the scan failed or skipped pets with unresolved install transactions.
  */
-function mergeDiscoveredPetsOnDisk(state: OpenPetsStateV1, userDataPath: string): OpenPetsStateV1 {
-  const discovered = discoverInstalledPetsOnDisk(userDataPath);
-  if (discovered.length === 0) return state;
+function mergeDiscoveredPetsOnDisk(
+  state: OpenPetsStateV1,
+  userDataPath: string,
+): { readonly state: OpenPetsStateV1; readonly complete: boolean } {
+  const discovery = discoverInstalledPetsOnDisk(userDataPath);
+  if (discovery.pets.length === 0) return { state, complete: discovery.complete };
 
   const knownIds = new Set(state.pets.installed.map((pet) => pet.id));
-  const missing = discovered.filter((pet) => !knownIds.has(pet.id));
-  if (missing.length === 0) return state;
+  const missing = discovery.pets.filter((pet) => !knownIds.has(pet.id));
+  if (missing.length === 0) return { state, complete: discovery.complete };
 
   warn("state", "rediscovered installed pets on disk during recovery", {
     petIds: missing.map((pet) => pet.id),
   });
-  return normalizeState({
-    ...state,
-    pets: {
-      installed: [...state.pets.installed, ...missing],
-    },
-  }, false);
+  return {
+    state: normalizeState({
+      ...state,
+      pets: {
+        installed: [...state.pets.installed, ...missing],
+      },
+    }, false),
+    complete: discovery.complete,
+  };
 }
 
-function discoverInstalledPetsOnDisk(userDataPath: string): InstalledPetState[] {
+function readUnresolvedTransactionPetIds(petsRoot: string): {
+  readonly blockedPetIds: ReadonlySet<string>;
+  readonly hasUnresolved: boolean;
+  readonly unreadable: boolean;
+} {
+  const txRoot = join(petsRoot, transactionRootName);
+  let entries: string[];
+  try {
+    const stats = lstatSync(txRoot);
+    if (!stats.isDirectory() || stats.isSymbolicLink()) {
+      return { blockedPetIds: new Set(), hasUnresolved: true, unreadable: true };
+    }
+    entries = readdirSync(txRoot);
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
+      return { blockedPetIds: new Set(), hasUnresolved: false, unreadable: false };
+    }
+    return { blockedPetIds: new Set(), hasUnresolved: true, unreadable: true };
+  }
+
+  const blockedPetIds = new Set<string>();
+  let hasUnknownEntry = false;
+  for (const name of entries) {
+    const match = transactionPattern.exec(name);
+    if (match?.[1]) blockedPetIds.add(match[1]);
+    else hasUnknownEntry = true;
+  }
+  return { blockedPetIds, hasUnresolved: entries.length > 0, unreadable: hasUnknownEntry };
+}
+
+function discoverInstalledPetsOnDisk(userDataPath: string): {
+  readonly pets: InstalledPetState[];
+  readonly complete: boolean;
+} {
   const petsRoot = join(userDataPath, "pets");
   let entries: string[];
   try {
     const rootStats = lstatSync(petsRoot);
-    if (!rootStats.isDirectory() || rootStats.isSymbolicLink()) return [];
+    if (!rootStats.isDirectory() || rootStats.isSymbolicLink()) return { pets: [], complete: false };
     entries = readdirSync(petsRoot).sort();
-  } catch {
-    return [];
+  } catch (error) {
+    const missing = typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+    return { pets: [], complete: missing };
   }
 
+  const { blockedPetIds, hasUnresolved, unreadable } = readUnresolvedTransactionPetIds(petsRoot);
+  if (unreadable) return { pets: [], complete: false };
+  let hadTransientError = false;
   const found: InstalledPetState[] = [];
   for (const entry of entries) {
     if (entry === builtInPet.id || entry === legacyBuiltInPetId || entry.startsWith(".")) continue;
+    if (blockedPetIds.has(entry)) continue;
     try {
       assertSafePetId(entry);
       const petDir = join(petsRoot, entry);
@@ -1245,20 +1370,20 @@ function discoverInstalledPetsOnDisk(userDataPath: string): InstalledPetState[] 
         protected: false,
         installed: true,
       });
-    } catch {
-      // Skip unreadable or staging directories.
+    } catch (error) {
+      if (isFileAccessError(error)) hadTransientError = true;
     }
   }
-  return found;
+  return { pets: found, complete: !hasUnresolved && !hadTransientError };
 }
 
 /** Probe artwork only after interrupted installation transactions have recovered. */
 export function refreshInstalledPetAvailability(): OpenPetsStateV1 {
   const initial = getInitializedState();
-  const state = needsDiskPetRediscovery
+  const discovery = needsDiskPetRediscovery
     ? mergeDiscoveredPetsOnDisk(initial, app.getPath("userData"))
-    : initial;
-  needsDiskPetRediscovery = false;
+    : { state: initial, complete: true };
+  const state = discovery.state;
   const installed = state.pets.installed.map((pet) => {
     if (pet.id === builtInPet.id) return pet;
     const brokenReason = validateInstalledPetFiles(pet.id, pet.source);
@@ -1266,11 +1391,16 @@ export function refreshInstalledPetAvailability(): OpenPetsStateV1 {
   });
   const nextState = normalizeState({ ...state, pets: { installed } }, true);
   if (JSON.stringify(nextState) !== JSON.stringify(initial)) commitState(nextState);
+  if (needsDiskPetRediscovery && discovery.complete && domainRootPath) {
+    rmSync(join(domainRootPath, pendingPetRediscoveryMarkerName), { force: true });
+    needsDiskPetRediscovery = false;
+  }
   installedAvailabilityChecked = true;
   return getAppStateSnapshot();
 }
 
 const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const pluginPresenterIdPattern = /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/;
 
 /**
  * Strip only damaged or duplicate entries from a persisted V5 companion snapshot
@@ -1302,7 +1432,7 @@ function sanitizeCompanionsSnapshot(raw: Record<string, unknown>): Record<string
   const pluginPresenters: Record<string, string> = {};
   if (isRecord(raw.pluginPresenters)) {
     for (const [pluginId, companionId] of Object.entries(raw.pluginPresenters)) {
-      if (typeof companionId === "string" && seenIds.has(companionId)) {
+      if (pluginPresenterIdPattern.test(pluginId) && typeof companionId === "string" && seenIds.has(companionId)) {
         pluginPresenters[pluginId] = companionId;
       }
     }

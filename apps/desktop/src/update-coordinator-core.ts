@@ -4,24 +4,11 @@
  */
 
 import { type AppUpdateChannel, normalizeAppUpdateChannel } from "./app-state-core.js";
+import type { AppUpdateCapabilityMode, UpdateStatus } from "./update-contract.js";
+
+export type { AppUpdateCapabilityMode } from "./update-contract.js";
 
 export type UpdateLane = "app" | "plugins" | "pets";
-
-export type AppUpdateCapabilityMode =
-  | "in-place"
-  | "manual-fallback"
-  | "store-managed"
-  | "dev-disabled";
-
-export type AppLaneState =
-  | "idle"
-  | "checking"
-  | "current"
-  | "available"
-  | "downloading"
-  | "downloaded"
-  | "installing"
-  | "error";
 
 export type PluginLaneState =
   | "idle"
@@ -39,15 +26,8 @@ export type PetLaneState =
   | "available"
   | "error";
 
-export interface AppUpdateLaneSnapshot {
-  readonly state: AppLaneState;
+export interface AppUpdateLaneSnapshot extends UpdateStatus {
   readonly capability: AppUpdateCapabilityMode;
-  readonly currentVersion: string;
-  readonly latestVersion?: string;
-  readonly releaseUrl?: string;
-  readonly downloadPercent?: number;
-  readonly checkedAt?: number;
-  readonly error?: string;
 }
 
 export interface PluginUpdateLaneSnapshot {
