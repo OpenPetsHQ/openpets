@@ -38,9 +38,13 @@ export interface PrepareV5DomainOptions {
   readonly validateState: (state: unknown) => void;
   readonly onLegacyArchiveUnavailable?: (error: unknown) => void;
   readonly onRecovery?: (event: V5DomainRecoveryEvent) => void;
+  /** Returns true when disk pet rediscovery should be marked pending atomically with domain creation/salvage. */
+  readonly shouldMarkPendingRediscovery?: () => boolean;
   /** Test seam for a failed atomic promotion. */
   readonly renameStage?: typeof renameSync;
 }
+
+export const pendingPetRediscoveryMarkerName = ".pending-pet-rediscovery";
 
 export interface V5Domain {
   readonly rootPath: string;
@@ -313,9 +317,10 @@ function tryOpenOrSalvageExistingDomain(
     return null;
   }
 
-  // Persist the salvaged state outside the quarantine catch so a write failure
-  // (e.g. read-only directory or full disk) never moves the active profile aside.
+  // Persist the pending-rediscovery marker BEFORE rewriting state so an interrupted
+  // startup cannot leave a repaired profile without its follow-up disk scan.
   const backupPath = backupFileBestEffort(statePath);
+  writeAtomicFile(join(rootPath, pendingPetRediscoveryMarkerName), "1\n");
   writeAtomicFile(statePath, salvagedResult.serialized);
   if (!salvagedResult.validManifest) {
     writeAtomicFile(join(rootPath, manifestName), `${JSON.stringify({ version: 1, origin: salvagedResult.origin })}\n`);
@@ -412,6 +417,9 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   try {
     writeFileSync(join(stage, stageMarker), stageMarkerContents, { mode: 0o600, flag: "wx" });
     writeFileSync(join(stage, stateName), serialized, { mode: 0o600, flag: "wx" });
+    if (recovered || options.shouldMarkPendingRediscovery?.()) {
+      writeFileSync(join(stage, pendingPetRediscoveryMarkerName), "1\n", { mode: 0o600, flag: "wx" });
+    }
     if (importedConversation) {
       mkdirSync(join(stage, "conversations"), { mode: 0o700 });
       writeFileSync(companionConversationPath(stage, importedConversation.companionId), importedConversation.contents, { mode: 0o600, flag: "wx" });

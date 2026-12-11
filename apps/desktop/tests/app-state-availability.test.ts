@@ -211,6 +211,32 @@ await withProfile(async (directory, sourcePath) => {
   assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
 });
 
+// Pets with an unresolved (damaged) install transaction are skipped and keep rediscovery pending.
+await withProfile(async (directory, sourcePath) => {
+  writeFileSync(sourcePath, "{not valid json");
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const pendingDir = join(petsRoot, "pendingpet");
+  const pendingTx = join(petsRoot, ".openpets-pet-transactions", "tx-pendingpet-66666666666666666666666666666666");
+  mkdirSync(pendingDir, { mode: 0o700 });
+  mkdirSync(pendingTx, { recursive: true, mode: 0o700 });
+  writeFileSync(join(pendingDir, "pet.json"), JSON.stringify({ displayName: "Pending", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(pendingDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+  writeFileSync(join(pendingTx, "journal.json"), "{corrupt journal", { mode: 0o600 });
+
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "pendingpet"), false);
+
+  // Once the unresolved transaction is cleared, a subsequent restart finishes rediscovering the pet.
+  rmSync(pendingTx, { recursive: true, force: true });
+  state.releaseStartupInstallLock();
+  state.initializeAppState();
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "pendingpet" && pet.displayName === "Pending" && !pet.broken));
+});
+
 // V4 profiles with user-selected reaction animations must still open in v5.
 await withProfile((_directory, sourcePath) => {
   const source = JSON.stringify({
