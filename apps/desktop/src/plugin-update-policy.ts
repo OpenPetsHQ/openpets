@@ -1,0 +1,81 @@
+/**
+ * Pure policy for v5 plugin auto-updates and bundled official plugin overlays.
+ * Contains no Electron, filesystem, or network dependencies.
+ */
+
+import {
+  canonicalizePluginPermissions,
+  comparePluginVersions,
+  type PluginPermission,
+} from "./plugin-manifest.js";
+import type { PluginSource } from "./plugin-state.js";
+
+export interface PluginApprovalDiffInput {
+  readonly approvedPermissions: readonly PluginPermission[];
+  readonly approvedNetworkHosts?: readonly string[];
+  readonly candidatePermissions: readonly PluginPermission[];
+  readonly candidateNetworkHosts?: readonly string[];
+}
+
+export interface PluginApprovalDiff {
+  readonly expanded: boolean;
+  readonly addedPermissions: readonly PluginPermission[];
+  readonly addedNetworkHosts: readonly string[];
+}
+
+export interface BundledSeedDecisionInput {
+  readonly bundledVersion: string;
+  readonly existingVersion?: string;
+  readonly existingIsBundled?: boolean;
+  readonly existingSource?: PluginSource;
+  readonly overlayValidOnDisk: boolean;
+}
+
+export type BundledSeedAction = "seed-bundled" | "keep-overlay" | "skip-local";
+
+/**
+ * Compare candidate permissions and exact `host` / `host:port` allowlists
+ * against currently approved ones. Any new permission or new network host
+ * (including a newly added explicit port on an already-approved hostname)
+ * counts as an expansion and must block silent background auto-updates.
+ */
+export function diffPluginApprovals(input: PluginApprovalDiffInput): PluginApprovalDiff {
+  const approvedSet = new Set(canonicalizePluginPermissions(input.approvedPermissions));
+  const candidatePermissions = canonicalizePluginPermissions(input.candidatePermissions);
+  const addedPermissions = candidatePermissions.filter((permission) => !approvedSet.has(permission));
+
+  const approvedHosts = new Set((input.approvedNetworkHosts ?? []).map(normalizeHostEntry));
+  const candidateHosts = Array.from(new Set((input.candidateNetworkHosts ?? []).map(normalizeHostEntry)));
+  const addedNetworkHosts = candidateHosts.filter((host) => host !== "" && !approvedHosts.has(host));
+
+  return {
+    expanded: addedPermissions.length > 0 || addedNetworkHosts.length > 0,
+    addedPermissions,
+    addedNetworkHosts,
+  };
+}
+
+/**
+ * Decide whether startup seeding should copy the bundled official plugin into
+ * `userData/plugins/{id}`, preserve a newer valid marketplace overlay, or skip
+ * a locally loaded developer copy.
+ */
+export function resolveBundledSeedAction(input: BundledSeedDecisionInput): BundledSeedAction {
+  if (input.existingSource === "local") {
+    return "skip-local";
+  }
+  if (
+    input.existingSource === "catalog"
+    && input.existingIsBundled === true
+    && typeof input.existingVersion === "string"
+    && input.overlayValidOnDisk
+    && comparePluginVersions(input.existingVersion, input.bundledVersion) > 0
+  ) {
+    return "keep-overlay";
+  }
+  return "seed-bundled";
+}
+
+function normalizeHostEntry(value: string): string {
+  return value.trim().toLowerCase();
+}

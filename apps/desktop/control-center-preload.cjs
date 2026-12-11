@@ -61,6 +61,16 @@ const api = {
   openUpdateReleaseNotes: (version) => ipcRenderer.invoke("openpets:open-update-release-notes", version),
   snoozeUpdate: (version) => ipcRenderer.invoke("openpets:snooze-update", version),
   skipUpdateVersion: (version) => ipcRenderer.invoke("openpets:skip-update-version", version),
+  getUnifiedUpdateSnapshot: () => ipcRenderer.invoke("openpets:get-unified-update-snapshot"),
+  checkAllUpdates: () => ipcRenderer.invoke("openpets:check-all-updates"),
+  downloadAppUpdate: (version) => ipcRenderer.invoke("openpets:download-app-update", version),
+  restartToInstallUpdate: () => ipcRenderer.invoke("openpets:restart-to-install-update"),
+  applyPetUpdates: () => ipcRenderer.invoke("openpets:apply-pet-updates"),
+  onUpdateSnapshotChanged: (callback) => {
+    const listener = (_event, snapshot) => callback(snapshot);
+    ipcRenderer.on("openpets:update-snapshot-changed", listener);
+    return () => ipcRenderer.removeListener("openpets:update-snapshot-changed", listener);
+  },
   getWhatsNew: () => ipcRenderer.invoke("openpets:whats-new-get"),
   getAnnouncements: (openDialogId) => ipcRenderer.invoke("openpets:announcements-get", openDialogId),
   dismissAnnouncement: (id, target) => ipcRenderer.invoke("openpets:announcements-dismiss", id, target),
@@ -69,6 +79,7 @@ const api = {
   openWhatsNewLink: (version, linkId) => ipcRenderer.invoke("openpets:whats-new-open-link", version, linkId),
   resetDefaultPetPosition: () =>ipcRenderer.invoke("openpets:reset-default-pet-position"),
   getPluginsSnapshot: () => ipcRenderer.invoke("openpets:plugins-snapshot"),
+  setInspectedPluginId: (id) => ipcRenderer.invoke("openpets:plugins-inspected-id", id),
   getPluginCatalogSnapshot: (refresh) => ipcRenderer.invoke("openpets:plugins-catalog-snapshot", refresh),
   getMarketplacePlugins: (query) => ipcRenderer.invoke("openpets:plugins-marketplace-list", query),
   getMarketplacePlugin: (id) => ipcRenderer.invoke("openpets:plugins-marketplace-detail", id),

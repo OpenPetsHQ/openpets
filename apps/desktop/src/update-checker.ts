@@ -3,9 +3,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { createParsedUpdateStatus, normalizeVersion } from "./update-version.js";
+import { normalizeVersion } from "./update-version.js";
 import { openExternalUrl } from "./external-url-opener.js";
+import { getAppUpdater } from "./app-updater.js";
 import { debug } from "./logger.js";
+import { getUpdateCoordinator } from "./update-coordinator.js";
+import type { AppUpdateLaneSnapshot } from "./update-coordinator-core.js";
 import { fetchNotificationJson } from "./notification-feed.js";
 import {
   applyUpdatePreferences,
@@ -22,20 +25,12 @@ import {
 
 export type { UpdateStatus, UpdateStatusState };
 
-interface GitHubReleaseResponse {
-  readonly tag_name?: unknown;
-  readonly name?: unknown;
-  readonly html_url?: unknown;
-}
-
 const githubRepository = process.env.OPENPETS_GITHUB_REPOSITORY || "OpenPetsHQ/openpets";
 const updatesFeedUrl = "https://openpets.dev/updates/v1.json";
-const latestReleaseApiUrl = `https://api.github.com/repos/${githubRepository}/releases/latest`;
 const releasesPageUrl = `https://github.com/${githubRepository}/releases`;
 const releaseCheckTimeoutMs = 6_000;
 const maxManifestBytes = 128 * 1024;
 const maxPreferencesBytes = 16 * 1024;
-const periodicCheckIntervalMs = 6 * 60 * 60 * 1000;
 const staleCheckThresholdMs = 60 * 60 * 1000;
 
 const builtinPreviewManifest: ReleaseManifest = {
@@ -58,9 +53,6 @@ const builtinPreviewManifest: ReleaseManifest = {
 
 type UpdatePreviewConfig = false | true | { readonly filePath: string };
 
-let rawUpdateStatus: UpdateStatus = { state: "idle", currentVersion: app.getVersion() };
-let checkInFlight: Promise<UpdateStatus> | null = null;
-let periodicTimer: ReturnType<typeof setInterval> | null = null;
 let cachedPreferences: UpdatePreferencesState | null = null;
 
 function getPreferencesPath(): string {
@@ -128,72 +120,66 @@ function loadPreviewManifest(preview: Exclude<UpdatePreviewConfig, false>): Rele
   return parseUpdatesFeed(parsed, githubRepository);
 }
 
-export function getUpdateStatus(): UpdateStatus {
+export function getPreviewUpdateStatus(): AppUpdateLaneSnapshot | null {
   const preview = resolveUpdatePreviewEnv();
-  if (preview) {
-    const now = Date.now();
-    try {
-      const status = createUpdateStatusFromManifest({
-        currentVersion: app.getVersion(),
-        manifest: loadPreviewManifest(preview),
-        checkedAt: now,
-        platform: process.platform,
-        source: "preview",
-      });
-      return applyUpdatePreferences(status, loadPreferences(), now);
-    } catch (error) {
-      debug("app", "update preview load failed", { error: String(error) });
-      return { ...createUpdateErrorStatus(app.getVersion(), error, now), source: "preview" };
-    }
+  if (!preview) {
+    return null;
   }
-  const status = applyUpdatePreferences(rawUpdateStatus, loadPreferences(), Date.now());
-  return checkInFlight ? { ...status, refreshing: true } : status;
-}
 
-export async function checkForGitHubReleaseUpdate(): Promise<UpdateStatus> {
-  const preview = resolveUpdatePreviewEnv();
-  if (preview) {
-    return getUpdateStatus();
-  }
-  if (checkInFlight) {
-    return checkInFlight;
-  }
   const currentVersion = app.getVersion();
-  if (rawUpdateStatus.state !== "available") {
-    rawUpdateStatus = { ...rawUpdateStatus, state: "checking", currentVersion };
+  const checkedAt = Date.now();
+  try {
+    const status = createUpdateStatusFromManifest({
+      currentVersion,
+      manifest: loadPreviewManifest(preview),
+      checkedAt,
+      platform: process.platform,
+      source: "preview",
+    });
+    return { ...status, capability: "dev-disabled" };
+  } catch (error) {
+    debug("app", "update preview load failed", { error: String(error) });
+    return {
+      state: "error",
+      capability: "dev-disabled",
+      currentVersion,
+      checkedAt,
+      source: "preview",
+      error: error instanceof Error ? error.message : "Update preview failed.",
+    };
   }
-  checkInFlight = resolveLatestUpdate(currentVersion)
-    .then((status) => {
-      rawUpdateStatus = status;
-    })
-    .catch((error: unknown) => {
-      rawUpdateStatus = createUpdateErrorStatus(currentVersion, error, Date.now());
-    })
-    .finally(() => {
-      checkInFlight = null;
-    })
-    .then(getUpdateStatus);
-  return checkInFlight;
 }
 
-export async function refreshUpdateStatusIfStale(): Promise<UpdateStatus> {
-  if (checkInFlight) {
-    return checkInFlight;
+export function getUpdateStatus(): UpdateStatus {
+  const status = getPreviewUpdateStatus() ?? getUpdateCoordinator()?.getSnapshot().app ?? {
+    state: "idle",
+    currentVersion: app.getVersion(),
+  };
+  return applyUpdatePreferences(status, loadPreferences(), Date.now());
+}
+
+export async function checkForAppUpdate(): Promise<UpdateStatus> {
+  if (!resolveUpdatePreviewEnv()) {
+    await getUpdateCoordinator()?.checkLane("app", { manual: true });
   }
-  const current = getUpdateStatus();
-  if (current.source === "preview") {
-    return current;
+  return getUpdateStatus();
+}
+
+export function refreshUpdateStatusIfStale(): void {
+  if (resolveUpdatePreviewEnv()) {
+    return;
   }
-  const now = Date.now();
-  const isStale =
-    current.state === "idle" ||
-    current.state === "error" ||
-    !current.checkedAt ||
-    now - current.checkedAt >= staleCheckThresholdMs;
-  if (!isStale) {
-    return current;
+  const coordinator = getUpdateCoordinator();
+  const current = coordinator?.getSnapshot().app;
+  if (!coordinator || !current || current.refreshing || current.state === "downloaded" ||
+      current.state === "downloading" || current.state === "installing") {
+    return;
   }
-  return checkForGitHubReleaseUpdate();
+  if (!current.checkedAt || Date.now() - current.checkedAt >= staleCheckThresholdMs) {
+    void coordinator.checkLane("app").catch((error: unknown) => {
+      debug("app", "background update status refresh failed", { error: String(error) });
+    });
+  }
 }
 
 export function snoozeCurrentUpdate(version: string): UpdateStatus {
@@ -218,21 +204,21 @@ export function skipCurrentUpdateVersion(version: string): UpdateStatus {
   return getUpdateStatus();
 }
 
-export function startPeriodicUpdateChecks(onStatusUpdated?: (status: UpdateStatus) => void): void {
-  stopPeriodicUpdateChecks();
-  periodicTimer = setInterval(() => {
-    void checkForGitHubReleaseUpdate().then((status) => {
-      onStatusUpdated?.(status);
-    });
-  }, periodicCheckIntervalMs);
-  periodicTimer.unref?.();
+export async function downloadAvailableAppUpdate(version?: string): Promise<UpdateStatus> {
+  const updater = getAppUpdater();
+  if (!updater) {
+    throw new Error("App updater is not initialized.");
+  }
+  await updater.downloadAvailableUpdate(version);
+  return getUpdateStatus();
 }
 
-export function stopPeriodicUpdateChecks(): void {
-  if (periodicTimer) {
-    clearInterval(periodicTimer);
-    periodicTimer = null;
+export async function restartToInstallAppUpdate(): Promise<void> {
+  const updater = getAppUpdater();
+  if (!updater) {
+    throw new Error("App updater is not initialized.");
   }
+  await updater.restartToInstallUpdate();
 }
 
 function getUpdateActionStatus(expectedVersion?: string): UpdateStatus {
@@ -258,88 +244,23 @@ export async function openUpdateReleaseNotes(expectedVersion?: string): Promise<
   await openExternalUrl(url);
 }
 
-export function createUpdateStatusFromLatestRelease(
-  currentVersion: string,
-  release: GitHubReleaseResponse,
-  checkedAt: number,
-): UpdateStatus {
-  const parsed = createParsedUpdateStatus(
-    currentVersion,
-    release,
-    checkedAt,
-    githubRepository,
-    releasesPageUrl,
-  );
-  return {
-    ...parsed,
-    downloadUrl: parsed.releaseUrl,
-    source: "github",
-    urgency: "quiet",
-    effectiveUrgency: "quiet",
-  };
-}
-
-export function createUpdateErrorStatus(
-  currentVersion: string,
-  error: unknown,
-  checkedAt: number,
-): UpdateStatus {
-  return {
-    state: "error",
-    currentVersion,
-    checkedAt,
-    error: error instanceof Error ? error.message : "Update check failed.",
-  };
-}
-
 export function getCurrentAppVersion(): string {
   return normalizeVersion(app.getVersion()) || "0.0.0";
 }
 
-async function resolveLatestUpdate(currentVersion: string): Promise<UpdateStatus> {
+export async function loadUpdateReleaseManifest(): Promise<ReleaseManifest | null> {
   try {
-    const manifest = await fetchUpdatesManifest();
-    debug("app", "updates manifest fetched", { version: manifest.version, urgency: manifest.urgency });
-    return createUpdateStatusFromManifest({
-      currentVersion,
-      manifest,
-      checkedAt: Date.now(),
-      platform: process.platform,
-      source: "manifest",
+    const feed = await fetchNotificationJson(updatesFeedUrl, {
+      maxBytes: maxManifestBytes,
+      timeoutMs: releaseCheckTimeoutMs,
+      headers: {
+        Accept: "application/json",
+        "User-Agent": `OpenPets/${app.getVersion()}`,
+      },
     });
+    return parseUpdatesFeed(feed, githubRepository);
   } catch (error) {
-    debug("app", "updates manifest unavailable; falling back to GitHub releases", {
-      error: String(error),
-    });
-    const release = await fetchLatestGitHubRelease();
-    return createUpdateStatusFromLatestRelease(currentVersion, release, Date.now());
+    debug("app", "updates manifest unavailable", { error: String(error) });
+    return null;
   }
-}
-
-async function fetchUpdatesManifest(): Promise<ReleaseManifest> {
-  const feed = await fetchReleaseJson(updatesFeedUrl, "application/json");
-  return parseUpdatesFeed(feed, githubRepository);
-}
-
-async function fetchLatestGitHubRelease(): Promise<GitHubReleaseResponse> {
-  const release = await fetchReleaseJson(latestReleaseApiUrl, "application/vnd.github+json");
-  if (typeof release !== "object" || release === null || Array.isArray(release)) {
-    throw new Error("GitHub release check returned an invalid release.");
-  }
-  return {
-    tag_name: "tag_name" in release ? release.tag_name : undefined,
-    name: "name" in release ? release.name : undefined,
-    html_url: "html_url" in release ? release.html_url : undefined,
-  };
-}
-
-function fetchReleaseJson(url: string, accept: string): Promise<unknown> {
-  return fetchNotificationJson(url, {
-    maxBytes: maxManifestBytes,
-    timeoutMs: releaseCheckTimeoutMs,
-    headers: {
-      Accept: accept,
-      "User-Agent": `OpenPets/${app.getVersion()}`,
-    },
-  });
 }

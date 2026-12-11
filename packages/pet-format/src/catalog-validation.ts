@@ -18,18 +18,26 @@ export interface CatalogPetV2 {
   readonly spriteVersionNumber?: 2;
   readonly wardrobeZip?: string;
   readonly minOpenPetsVersion?: string;
+  readonly revision?: number;
+  readonly zipSha256?: string;
+  readonly wardrobeZipSha256?: string;
 }
 
 /**
  * Optional package fields shared by v2/v3 pet entries. Old apps drop unknown
- * fields, so both are safe to add to any entry.
+ * fields, so all are safe to add to any entry.
  * - `wardrobeZip`: the full package including `outfits/`; `zip` stays the
  *   outfit-free base package that every app version can install.
  * - `minOpenPetsVersion`: the oldest app that can install this pet at all.
+ * - `revision`: optional monotonic positive integer incremented on package updates.
+ * - `zipSha256` / `wardrobeZipSha256`: optional lowercase 64-hex SHA-256 digests.
  */
 export interface CatalogPetPackageMeta {
   readonly wardrobeZip?: string;
   readonly minOpenPetsVersion?: string;
+  readonly revision?: number;
+  readonly zipSha256?: string;
+  readonly wardrobeZipSha256?: string;
 }
 
 export interface CatalogV3Index {
@@ -293,6 +301,9 @@ export function toCatalogPetV2Compat(pet: CatalogPetV3): CatalogPetV2 {
     ...(pet.spriteVersionNumber === undefined ? {} : { spriteVersionNumber: pet.spriteVersionNumber }),
     ...(pet.wardrobeZip === undefined ? {} : { wardrobeZip: pet.wardrobeZip }),
     ...(pet.minOpenPetsVersion === undefined ? {} : { minOpenPetsVersion: pet.minOpenPetsVersion }),
+    ...(pet.revision === undefined ? {} : { revision: pet.revision }),
+    ...(pet.zipSha256 === undefined ? {} : { zipSha256: pet.zipSha256 }),
+    ...(pet.wardrobeZipSha256 === undefined ? {} : { wardrobeZipSha256: pet.wardrobeZipSha256 }),
   };
 }
 
@@ -300,11 +311,25 @@ function validatePetPackageMeta(value: Record<string, unknown>): CatalogPetPacka
   return {
     ...(value.wardrobeZip === undefined ? {} : { wardrobeZip: validateCatalogUrl(value.wardrobeZip, "zip") }),
     ...(value.minOpenPetsVersion === undefined ? {} : { minOpenPetsVersion: validateMinOpenPetsVersion(value.minOpenPetsVersion) }),
+    ...(value.revision === undefined ? {} : { revision: validateRevision(value.revision) }),
+    ...(value.zipSha256 === undefined ? {} : { zipSha256: validateSha256(value.zipSha256, "zipSha256") }),
+    ...(value.wardrobeZipSha256 === undefined ? {} : { wardrobeZipSha256: validateSha256(value.wardrobeZipSha256, "wardrobeZipSha256") }),
   };
 }
 
 function validateMinOpenPetsVersion(value: unknown): string {
   if (typeof value !== "string" || !/^\d+\.\d+\.\d+$/.test(value)) throw new Error("Catalog pet minOpenPetsVersion must be MAJOR.MINOR.PATCH.");
+  return value;
+}
+
+function validateRevision(value: unknown): number {
+  return validateInteger(value, "Catalog pet revision", 1, 1_000_000_000);
+}
+
+function validateSha256(value: unknown, field: "zipSha256" | "wardrobeZipSha256"): string {
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
+    throw new Error(`Catalog pet ${field} must be a lowercase 64-character hex SHA-256 digest.`);
+  }
   return value;
 }
 

@@ -6,6 +6,7 @@
 export type PetScaleOption = { label: string; value: number };
 export type PetPoolCandidate = { id: string; displayName: string };
 export type AppearanceTheme = "system" | "light" | "dark";
+export type AppUpdateChannel = "stable" | "beta";
 export type PetAssistantResponseLength = "concise" | "balanced" | "detailed";
 export type PetAssistantPersonality = {
   petName: string;
@@ -48,6 +49,10 @@ export type SettingsPreferences = {
   showTalkButton: boolean;
   petButtonsPosition: "left" | "right";
   petButtonsSize: "small" | "medium" | "large";
+  autoUpdateApp: boolean;
+  autoUpdatePlugins: boolean;
+  autoUpdatePets: boolean;
+  appUpdateChannel: AppUpdateChannel;
 };
 
 export type SettingsState = {
@@ -70,3 +75,5 @@ export type PreferencePatch = Omit<Partial<SettingsPreferences>, "personality"> 
 export type LaunchAtLoginState = { supported: boolean; enabled: boolean };
 
 export type { UpdateStatus } from "../../../update-contract.js";
+
+export type { PetUpdateLaneSnapshot, PluginUpdateLaneSnapshot, UnifiedUpdateSnapshot } from "../../../update-coordinator-core.js";

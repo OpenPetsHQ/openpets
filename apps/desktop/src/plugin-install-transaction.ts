@@ -228,7 +228,7 @@ function parseMarker(value: unknown, root: string, filename: string): Marker {
       !previous
       || previous.id !== marker.id
       || previous.source !== "catalog"
-      || previous.bundled
+      || (previous.bundled !== undefined && typeof previous.bundled !== "boolean")
       || previous.installPath !== target
       || previous.manifestPath !== join(target, OPENPETS_PLUGIN_MANIFEST_FILENAME)
       || !Array.isArray(previous.approvedPermissions)

@@ -20,10 +20,18 @@ export type TeamPluginPendingApproval = {
   readonly previousEnabled?: boolean;
 };
 
+export type PluginPendingApprovalUpdate = {
+  readonly version: string;
+  readonly addedPermissions: readonly PluginPermission[];
+  readonly addedNetworkHosts: readonly string[];
+  readonly detectedAt?: string;
+};
+
 export type PluginUpdateMetadata = {
   readonly availableVersion?: string;
   readonly checkedAt?: string;
   readonly catalogUrl?: string;
+  readonly pendingApproval?: PluginPendingApprovalUpdate;
 };
 
 export type PluginStateRecord = {
@@ -363,12 +371,37 @@ function assertJsonCompatibleValue(value: unknown, path: string): void {
 
 function normalizeUpdateMetadata(value: unknown): PluginUpdateMetadata | undefined {
   if (!isPlainRecord(value)) return undefined;
-  const update: PluginUpdateMetadata = {
+  const pendingApproval = normalizePendingApprovalUpdate(value.pendingApproval);
+  const update = omitUndefined({
     availableVersion: isNonEmptyString(value.availableVersion) ? value.availableVersion : undefined,
     checkedAt: isNonEmptyString(value.checkedAt) ? value.checkedAt : undefined,
     catalogUrl: isNonEmptyString(value.catalogUrl) ? value.catalogUrl : undefined,
-  };
-  return update.availableVersion || update.checkedAt || update.catalogUrl ? update : undefined;
+    pendingApproval,
+  }) as PluginUpdateMetadata;
+  return update.availableVersion || update.checkedAt || update.catalogUrl || update.pendingApproval
+    ? update
+    : undefined;
+}
+
+function normalizePendingApprovalUpdate(value: unknown): PluginPendingApprovalUpdate | undefined {
+  if (!isPlainRecord(value) || !isNonEmptyString(value.version)) return undefined;
+  let addedPermissions: PluginPermission[];
+  try {
+    addedPermissions = value.addedPermissions === undefined
+      ? []
+      : canonicalizePermissions(value.addedPermissions);
+  } catch {
+    return undefined;
+  }
+  const addedNetworkHosts = normalizeStringArray(value.addedNetworkHosts) ?? [];
+  if (addedPermissions.length === 0 && addedNetworkHosts.length === 0) return undefined;
+  const detectedAt = isNonEmptyString(value.detectedAt) ? value.detectedAt : undefined;
+  return omitUndefined({
+    version: value.version.trim(),
+    addedPermissions,
+    addedNetworkHosts,
+    detectedAt,
+  }) as PluginPendingApprovalUpdate;
 }
 
 function normalizeTeamOwnership(value: unknown): TeamPluginOwnership | undefined {

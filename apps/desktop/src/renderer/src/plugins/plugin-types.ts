@@ -103,6 +103,17 @@ export type SafePluginRecord = {
   catalogDisabled?: boolean;
   catalogDeprecated?: boolean;
   catalogStatusReason?: string;
+  update?: {
+    availableVersion?: string;
+    checkedAt?: string;
+    catalogUrl?: string;
+    pendingApproval?: {
+      version: string;
+      addedPermissions: PluginPermission[];
+      addedNetworkHosts: string[];
+      detectedAt?: string;
+    };
+  };
   configSchema?: PluginConfigSchema;
   effectiveConfig?: PluginConfig;
   configErrors?: PluginConfigError[];

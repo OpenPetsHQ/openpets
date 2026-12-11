@@ -69,23 +69,21 @@ preview switches.
   selects the highest-priority visible campaign for each surface. Set
   `OPENPETS_ANNOUNCEMENTS_PREVIEW=1` (or a local JSON file path) in development
   to preview a campaign locally.
-- **Update notifications (`updates/v1.json` + GitHub fallback):**
-  `update-checker.ts` fetches `https://openpets.dev/updates/v1.json` first and
-  falls back to GitHub Releases (`releases/latest`) if unavailable, re-checking
-  every 6 hours and refreshing stale state in the background when Control Center
-  opens (pushing changes via `openpets:update-status-changed`). Local snooze
-  (3 days) and per-version skip state live in `userData/update-preferences.json`.
-  A background check preserves the current update offer and its actions until
-  the result is available. The final release also appears to users on a beta
-  with the same version number.
-  Control Center surfaces available updates via a calm sidebar footer pill,
-  optional banner, and `UpdateModal`. Set `OPENPETS_UPDATE_PREVIEW=1` (or a
-  local JSON file path) in development to preview the update flow.
+- **Update notifications:** The [unified update coordinator](/auto-updates)
+  schedules app checks and refreshes stale status when Control Center opens.
+  The app lane checks the release manifest for manual Stable offers and uses
+  GitHub Releases as its fallback. Native installs use the updater's selected
+  release and display rich manifest details when the versions match. Snooze and
+  skip apply to the offered version and are stored in
+  `userData/update-preferences.json`. Control Center shows available updates
+  through the sidebar, banner, and update dialog.
 - **Arbitration & safety:** Presentation is bundled native UI only (no remote
   HTML/JS). Network failures never block startup or Settings. Control Center
   enforces one shared auto-modal claim per open in the order
   **What's New > Update prompt > Announcement modal**. The modal decision
   waits for the opening update check while the rest of the window remains usable.
+  Control Center hides both promotional banners while an update or campaign
+  dialog is open.
 
 Ownership: `announcements-contract.ts`, `announcements-core.ts`,
 `announcements-service.ts`, `control-center-announcements-ipc.ts`,
@@ -1092,9 +1090,10 @@ reaction speech, with English fallback. See [Internationalization](/i18n).
 
 ### Updates
 
-`update-checker.ts` polls the update manifest and falls back to GitHub Releases.
-It supplies the tray and Control Center with update status. `update-version.ts`
-parses and compares versions.
+`update-coordinator.ts` schedules checks for apps, pets, and plugins.
+`app-updater.ts` selects app releases and manages the native install lifecycle.
+`update-checker.ts` projects app status and notification preferences to the
+tray and Control Center. `update-version.ts` parses and compares versions.
 
 ### Logging
 

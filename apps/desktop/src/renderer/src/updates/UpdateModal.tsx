@@ -42,10 +42,13 @@ export function UpdateModal({
     status.summary ||
     t("cc.updates.defaultSummary", { currentVersion: status.currentVersion });
   const imageFit = status.image?.fit ?? "cover";
-  const showReleaseNotesLink =
-    Boolean(status.releaseUrl) &&
-    Boolean(status.downloadUrl) &&
-    status.releaseUrl !== status.downloadUrl;
+  const showReleaseNotesLink = Boolean(status.releaseUrl) && (
+    status.capability === "in-place" ||
+    (Boolean(status.downloadUrl) && status.releaseUrl !== status.downloadUrl)
+  );
+  const downloadLabel = status.capability === "in-place"
+    ? t("cc.settings.updates.download")
+    : t("cc.settings.updates.get");
 
   return (
     <AccessibleDialog
@@ -145,7 +148,7 @@ export function UpdateModal({
             icon={<ExternalIcon />}
             iconPosition="right"
           >
-            {t("cc.settings.updates.get")}
+            {downloadLabel}
           </Button>
         </div>
       </div>

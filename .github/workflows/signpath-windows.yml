@@ -139,7 +139,9 @@ jobs:
           $signedInstaller = Get-ChildItem -Path signed-installer -Recurse -Filter "OpenPets-*-win-x64-setup.exe" | Select-Object -First 1
           if (-not $signedInstaller) { throw "Signed Windows installer was not returned by SignPath." }
           Copy-Item -Path $signedInstaller.FullName -Destination "signed-release/$($signedInstaller.Name)" -Force
-           Get-FileHash "signed-release/$($signedInstaller.Name)" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLowerInvariant())  $($signedInstaller.Name)" } | Set-Content -NoNewline signed-release/SHA256SUMS.windows.txt
+          Get-FileHash "signed-release/$($signedInstaller.Name)" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLowerInvariant())  $($signedInstaller.Name)" } | Set-Content -NoNewline signed-release/SHA256SUMS.windows.txt
+          $desktopVersion = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          node apps/desktop/scripts/generate-windows-latest-yml.cjs --installer "signed-release/$($signedInstaller.Name)" --version "$desktopVersion" --output "signed-release/latest.yml"
 
       - name: Validate signed installer payload
         shell: pwsh

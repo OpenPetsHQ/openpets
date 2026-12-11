@@ -188,9 +188,9 @@ export function MarketplaceBrowser({
   function installState(plugin: MarketplacePlugin): InstallState {
     const record = installedMap.get(plugin.id);
     if (!record) return { kind: "available" };
-    if (record.bundled) return { kind: "bundled" };
     if (record.source === "local") return { kind: "local" };
-    if (record.version !== plugin.version) return { kind: "update" };
+    if (isMarketplaceVersionNewer(plugin.version, record.version)) return { kind: "update" };
+    if (record.bundled) return { kind: "bundled" };
     return { kind: "installed", version: record.version };
   }
 
@@ -453,6 +453,44 @@ type InstallState =
   | { readonly kind: "local" }
   | { readonly kind: "update" }
   | { readonly kind: "installed"; readonly version: string };
+
+function isMarketplaceVersionNewer(candidate: string, current: string): boolean {
+  const parse = (value: string): { readonly core: readonly [number, number, number]; readonly pre: readonly (number | string)[] } | null => {
+    const match = value.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+    if (!match) return null;
+    const pre = match[4]
+      ? match[4].split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part))
+      : [];
+    return { core: [Number(match[1]), Number(match[2]), Number(match[3])], pre };
+  };
+  const left = parse(candidate);
+  const right = parse(current);
+  if (!left || !right) {
+    return candidate !== current;
+  }
+  for (let index = 0; index < 3; index += 1) {
+    if (left.core[index] > right.core[index]) return true;
+    if (left.core[index] < right.core[index]) return false;
+  }
+  if (left.pre.length === 0 && right.pre.length === 0) return false;
+  if (left.pre.length === 0) return true;
+  if (right.pre.length === 0) return false;
+  const maxLen = Math.max(left.pre.length, right.pre.length);
+  for (let index = 0; index < maxLen; index += 1) {
+    const l = left.pre[index];
+    const r = right.pre[index];
+    if (l === undefined) return false;
+    if (r === undefined) return true;
+    if (l === r) continue;
+    const lNum = typeof l === "number";
+    const rNum = typeof r === "number";
+    if (lNum && rNum) return l > r;
+    if (lNum && !rNum) return false;
+    if (!lNum && rNum) return true;
+    return String(l) > String(r);
+  }
+  return false;
+}
 
 /** The plugin's published icon, or a neutral plugin glyph when it has none. */
 function MarketplaceIcon({ url, large }: { readonly url: string | null; readonly large?: boolean }) {

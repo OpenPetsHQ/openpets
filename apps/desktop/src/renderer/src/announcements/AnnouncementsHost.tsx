@@ -51,14 +51,16 @@ export function AnnouncementsHost({
   api,
   whatsNewSettled,
   canAutoShow,
-  claimAutoModal,
+  openDialog,
+  closeDialog,
   suppressBanner = false,
   onNavigate,
 }: {
   readonly api: AnnouncementsApi;
   readonly whatsNewSettled: boolean;
   readonly canAutoShow: boolean;
-  readonly claimAutoModal: () => boolean;
+  readonly openDialog: (automatic: boolean) => boolean;
+  readonly closeDialog: () => void;
   readonly suppressBanner?: boolean;
   readonly onNavigate: (route: AnnouncementRoute) => void;
 }) {
@@ -79,8 +81,9 @@ export function AnnouncementsHost({
   useEffect(() => {
     if (openDialogId && !dialog) {
       setOpenDialogId(undefined);
+      closeDialog();
     }
-  }, [openDialogId, dialog]);
+  }, [openDialogId, dialog, closeDialog]);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,13 +124,13 @@ export function AnnouncementsHost({
       if (candidate.expiresAt && Date.parse(candidate.expiresAt) <= Date.now()) {
         return;
       }
-      if (claimAutoModal()) {
+      if (openDialog(true)) {
         logAnnouncement("auto-shown", { id: candidate.id });
         setOpenDialogId(candidate.id);
       }
     }, showDelayMs);
     return () => clearTimeout(timer);
-  }, [candidate, canAutoShow, dialog, claimAutoModal]);
+  }, [candidate, canAutoShow, dialog, openDialog]);
 
   async function runAction(action: () => Promise<void>): Promise<void> {
     if (busy.current) {
@@ -163,6 +166,7 @@ export function AnnouncementsHost({
     } finally {
       if (mounted.current) {
         setOpenDialogId((current) => current === id ? undefined : current);
+        closeDialog();
       }
     }
   }
@@ -211,8 +215,7 @@ export function AnnouncementsHost({
                 onClick={() => {
                   if (banner.presentation === "banner") {
                     void runAction(() => followAction(banner, "primary"));
-                  } else {
-                    claimAutoModal();
+                  } else if (openDialog(false)) {
                     setOpenDialogId(banner.id);
                   }
                 }}

@@ -26,6 +26,14 @@ let defaultPetWindowRef: BrowserWindow | null = null;
 const defaultPetPanelStates = ["collapsed", "compact-chat", "expanded-chat", "expanded-check-in", "expanded-session"] as const;
 export type DefaultPetPanelState = PetCarrierMode;
 const carrierSurfaces = new WeakMap<BrowserWindow, ReturnType<typeof createPetCarrierSurface>>();
+const panelCollapseListeners = new Set<() => void>();
+
+export function subscribeDefaultPetPanelCollapse(listener: () => void): () => void {
+  panelCollapseListeners.add(listener);
+  return () => {
+    panelCollapseListeners.delete(listener);
+  };
+}
 let handlersInstalled = false;
 let conversationUnsubscribe: (() => void) | null = null;
 let voiceUnsubscribe: (() => void) | null = null;
@@ -107,6 +115,15 @@ export function bindPetCarrierSurface(window: BrowserWindow): void {
         window.webContents.send("openpets:default-pet-chat-expansion-changed", isExpandedCarrierState(next));
       }
       sendPanelState(window);
+      if (next === "collapsed" && previous !== "collapsed") {
+        for (const listener of panelCollapseListeners) {
+          try {
+            listener();
+          } catch {
+            // Best-effort collapse listener notification.
+          }
+        }
+      }
     },
     onListenerError: (error) => logError("pet.chat", "panel state listener failed", error instanceof Error ? error : { error }),
   });

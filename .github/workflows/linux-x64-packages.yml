@@ -168,6 +168,7 @@ jobs:
             apps/desktop/dist-electron/OpenPets-${{ steps.provenance.outputs.version }}-linux-amd64.deb
             apps/desktop/dist-electron/OpenPets-${{ steps.provenance.outputs.version }}-linux-x86_64.rpm
             apps/desktop/dist-electron/OpenPets-${{ steps.provenance.outputs.version }}-linux-x64.tar.gz
+            apps/desktop/dist-electron/latest-linux.yml
             apps/desktop/dist-electron/SHA256SUMS
             apps/desktop/dist-electron/BUILD-METADATA.txt
           if-no-files-found: error

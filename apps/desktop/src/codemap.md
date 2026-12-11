@@ -348,9 +348,10 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `announcements-service.ts`: Main-process `announcements/v2.json` cache, independent modal/banner selection and persistent dismissals, and development-only built-in or local-file preview.
 - `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, targeted modal/banner dismissal by ID, and host-owned primary/secondary external CTA opening.
 - `update-contract.ts`: Pure remote `updates/v1.json` release manifest validation, platform download selection, effective urgency targeting, and snooze/skip state application.
-- `update-checker.ts`: Primary `updates/v1.json` retrieval with GitHub Releases fallback, 6-hour periodic checks, stale background refresh that preserves the current offer, version-scoped actions and atomic `update-preferences.json` snooze/skip persistence, and dev preview override.
+- `update-checker.ts`: Release-manifest retrieval, dev preview, and Control Center/tray projection of the coordinated app lane with version-scoped actions and atomic notification preferences.
 - `notification-feed.ts`: Shared bounded JSON transport for announcement and update feeds, including GitHub fallback, with redirect rejection, a wall-clock deadline, and response cancellation.
 - `control-center-updates-ipc.ts`: Authorized Control Center update status, manual check, release/notes opening, snooze, and skip IPC handlers.
+- `control-center-plugin-ipc.ts`: Validated plugin actions and inspected plugin ID; `windows.ts` clears the inspector on document replacement, renderer loss, or window close.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset
 - `control-center-app-launcher-ipc.ts`: Authorized launcher management IPC and native picker delegation without exposing target paths.
 - `app-launcher-service.ts` / `app-launcher-platform.ts`: Main-process-owned local launcher records, availability, platform target validation, and shell-free startup.
@@ -513,11 +514,17 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `voice-operation-state.ts`: Internal acquisition/recording/transcription state surfaced to host tray controls, including reservations held during asynchronous listen initialization.
 - `voice-privacy-indicator.ts`: Host-owned live microphone-track accounting shared by one-shot capture and realtime conversation; it creates no detached UI surface.
 
-**Agent Integration**:
+**Agent Integration & Updates**:
 - `agent-setup.ts`: Claude/OpenCode/Cursor detection, OpenClaw native plugin discovery/mutation, MCP configuration, hooks management, action journaling
 - `claude-memory.ts`: Claude instructions file management (`~/.claude/openpets.md`)
-- `update-checker.ts`: GitHub release polling, update status
-- `update-version.ts`: Version parsing and comparison
+- `update-coordinator-core.ts`: Pure scheduler jitter, per-item exponential backoff, persisted update-cache normalization, and unified snapshot types for App/Plugins/Pets lanes
+- `update-state-store.ts`: Atomic bounded cache store at `domain-v5/openpets-update-state.json`
+- `update-coordinator.ts`: Single-flight update orchestrator owning startup/periodic timers, power-resume catch-up, and throttled UI snapshot broadcasts
+- `app-update-capability.ts`: Pure platform/install capability classifier (NSIS, AppImage, Developer-ID macOS vs manual fallback/Store/dev), macOS `codesign` parser, and HTTPS-only feed override validator
+- `app-updater.ts`: Native installer lifecycle with serialized release checks and version-scoped downloads, retry backoff, Stable manifest offers, conditional GitHub fallback, and restart handoff.
+- `plugin-update-policy.ts`: Pure canonical permission/host expansion diffing and bundled-vs-overlay startup seed decision policy
+- `pet-update-policy.ts` / `pet-auto-updater.ts`: Pure catalog pet compatibility/revision/SHA-256 update policy, deferred busy-carrier refresh queue, and `generatedAt`-cached pet updates with per-pet failures for manual applies
+- `update-version.ts`: SemVer 2.0.0 version parsing, prerelease precedence, and GitHub release selection
 
 **Tests** (excluded from detailed codemap coverage per repository conventions):
 - Behavior tests live in `tests/*.test.ts` (compiled to `.test-dist/tests/`); provider foundation persistence, migration, credential ownership, preset/role behavior, routing, TTS voice precedence, and realtime boundaries are covered by `provider-profiles.test.ts`, `provider-presets-and-roles.test.ts`, `provider-migration.test.ts`, `provider-credential-deletion.test.ts`, `provider-service.test.ts`, `voice-assistant-host-core.test.ts`, `voice-realtime-assistant.test.ts`, `voice-device-state.test.ts`, `voice-device-selection.test.ts`, `pet-assistant-feedback.test.ts`, `text-model-client.test.ts`, and `plugin-ai-gateway.test.ts`; Talk tests cover atomic recording submission, non-destructive repeated toggles, immediate response feedback, one-shot terminal cleanup, explicit next-turn activation, and Realtime response completion; voice device tests cover durable preference normalization, device resolution, operation snapshots, and selected-input propagation without OS hardware; `codex-pets.test.ts` asserts released V1/V2 metadata fixtures, strict V2 atlas contracts, and gaze-anchor geometry; `pet-gaze-anchor-installation.test.ts` covers folder, Codex, and catalog ZIP metadata preservation; `pet-install-transaction.test.ts` covers staged promotion, rollback, conservative recovery, and path/marker safety

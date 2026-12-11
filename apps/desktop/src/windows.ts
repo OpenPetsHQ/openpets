@@ -61,17 +61,22 @@ import { companionConversationId } from "./v5-conversation-store.js";
 import { PrimaryCompanionSelection } from "./primary-companion-selection.js";
 import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
 import {
-  checkForGitHubReleaseUpdate,
+  checkForAppUpdate,
+  downloadAvailableAppUpdate,
   getCurrentAppVersion,
   getUpdateStatus,
   openUpdateReleaseNotes,
   openUpdateReleasePage,
   refreshUpdateStatusIfStale,
+  restartToInstallAppUpdate,
   skipCurrentUpdateVersion,
   snoozeCurrentUpdate,
   type UpdateStatus,
 } from "./update-checker.js";
+import { isUpdateVersion } from "./update-contract.js";
 import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
+import { getUpdateCoordinator } from "./update-coordinator.js";
+import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./update-coordinator-core.js";
 import { getRemoteControlService } from "./remote-control-service.js";
 import { configureVoiceAssistantShortcut, getVoiceAssistantShortcutSnapshot, resolveVoiceAssistantShortcutPreference } from "./voice-assistant-shortcut.js";
 import { configureChatShortcut, getChatShortcutSnapshot, resolveChatShortcutPreference } from "./chat-shortcut.js";
@@ -88,6 +93,11 @@ import { installPet, installPetFromFolder, installPetFromZipFile, installPetWard
 type InternalUiWindowKind = "control-center";
 export type { ControlCenterRoute } from "./control-center-route.js";
 let controlCenterWindow: BrowserWindow | null = null;
+let inspectedPluginId: string | null = null;
+
+export function isPluginInspectedInControlCenter(id: string): boolean {
+  return inspectedPluginId === id;
+}
 
 function broadcastWardrobeChanged(petId: string): void {
   if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
@@ -141,7 +151,39 @@ function syncDockVisibilityForInternalUi(): void {
 }
 
 function getSettingsStateSnapshot(): {
-  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "speechBubblesEnabled" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "motionPlaybackSpeed" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
+  preferences: Pick<
+    ReturnType<typeof getAppStateSnapshot>["preferences"],
+    | "openDefaultPetOnLaunch"
+    | "speechBubblesEnabled"
+    | "appearanceTheme"
+    | "petScale"
+    | "hudScale"
+    | "bubbleScale"
+    | "bubbleDurationScale"
+    | "motionPlaybackSpeed"
+    | "bubbleTheme"
+    | "waitingAnimationDurationMs"
+    | "idleCursorGazeEnabled"
+    | "petPoolOrder"
+    | "petPoolEnabled"
+    | "petConfinementEnabled"
+    | "petCrossDisplayEnabled"
+    | "petGravityEnabled"
+    | "petBounciness"
+    | "petFloorFriction"
+    | "personality"
+    | "voiceAssistantShortcut"
+    | "chatShortcut"
+    | "petToggleShortcut"
+    | "showChatButton"
+    | "showTalkButton"
+    | "petButtonsPosition"
+    | "petButtonsSize"
+    | "autoUpdateApp"
+    | "autoUpdatePlugins"
+    | "autoUpdatePets"
+    | "appUpdateChannel"
+  >;
   petScaleOptions: typeof petScaleOptions;
   hudScaleOptions: typeof hudScaleOptions;
   bubbleScaleOptions: typeof bubbleScaleOptions;
@@ -182,6 +224,10 @@ function getSettingsStateSnapshot(): {
       showTalkButton: state.preferences.showTalkButton,
       petButtonsPosition: state.preferences.petButtonsPosition,
       petButtonsSize: state.preferences.petButtonsSize,
+      autoUpdateApp: state.preferences.autoUpdateApp,
+      autoUpdatePlugins: state.preferences.autoUpdatePlugins,
+      autoUpdatePets: state.preferences.autoUpdatePets,
+      appUpdateChannel: state.preferences.appUpdateChannel,
     },
     petScaleOptions,
     hudScaleOptions,
@@ -445,6 +491,9 @@ export function installInternalUiHandlers(): void {
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
     getPluginService,
+    setInspectedPluginId: (id) => {
+      inspectedPluginId = id;
+    },
     logger: {
       debug: (message, fields) => debug("ui", message, fields),
       warn: (message, fields) => warn("ui", message, fields),
@@ -620,28 +669,10 @@ export function installInternalUiHandlers(): void {
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
     getStatus: () => {
-      const refresh = refreshUpdateStatusIfStale();
-      const cached = getUpdateStatus();
-      if (cached.refreshing) {
-        void refresh
-          .then(async () => {
-            const { refreshTrayMenu } = await import("./tray.js");
-            refreshTrayMenu();
-            broadcastUpdateStatusChanged(getUpdateStatus());
-          })
-          .catch((error: unknown) => {
-            debug("ui", "background update status refresh failed", { error: String(error) });
-          });
-      }
-      return cached;
+      refreshUpdateStatusIfStale();
+      return getUpdateStatus();
     },
-    checkForUpdates: async () => {
-      const status = await checkForGitHubReleaseUpdate();
-      const { refreshTrayMenu } = await import("./tray.js");
-      refreshTrayMenu();
-      broadcastUpdateStatusChanged(status);
-      return status;
-    },
+    checkForUpdates: checkForAppUpdate,
     openReleasePage: openUpdateReleasePage,
     openReleaseNotes: openUpdateReleaseNotes,
     snoozeUpdate: (version) => {
@@ -654,6 +685,40 @@ export function installInternalUiHandlers(): void {
       broadcastUpdateStatusChanged(status);
       return status;
     },
+  });
+
+  ipcMain.handle("openpets:get-unified-update-snapshot", (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    return getUpdateCoordinator()?.getSnapshot()
+      ?? createInitialUnifiedUpdateSnapshot(getCurrentAppVersion());
+  });
+
+  ipcMain.handle("openpets:check-all-updates", async (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    return getUpdateCoordinator()?.checkAll({ manual: true })
+      ?? createInitialUnifiedUpdateSnapshot(getCurrentAppVersion());
+  });
+
+  ipcMain.handle("openpets:download-app-update", (event, version: unknown) => {
+    assertAllowedSender(event, ["control-center"]);
+    if (!isUpdateVersion(version)) {
+      throw new Error("Invalid update version.");
+    }
+    return downloadAvailableAppUpdate(version);
+  });
+
+  ipcMain.handle("openpets:restart-to-install-update", async (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    await restartToInstallAppUpdate();
+  });
+
+  ipcMain.handle("openpets:apply-pet-updates", async (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    const coordinator = getUpdateCoordinator();
+    if (!coordinator) {
+      return createInitialUnifiedUpdateSnapshot(getCurrentAppVersion());
+    }
+    return coordinator.applyAvailablePetUpdates();
   });
 
   ipcMain.handle("openpets:open-organizations-page", async (event) => {
@@ -883,6 +948,11 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.on("will-redirect", (event) => event.preventDefault());
+  window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) {
+      inspectedPluginId = null;
+    }
+  });
   window.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => {
     console.error("Failed to load Control Center renderer.", { errorCode, errorDescription });
     logError("ui", "control center load failed", { errorCode, errorDescription });
@@ -894,6 +964,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     else debug("ui", "control center console", fields);
   });
   window.webContents.on("render-process-gone", (_event, details) => {
+    inspectedPluginId = null;
     console.error("Control Center renderer process gone.", details);
     logError("ui", "control center renderer gone", details);
     void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center renderer was lost.");
@@ -903,6 +974,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     unsubscribeRendered();
     void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center window was closed.");
     controlCenterWindow = null;
+    inspectedPluginId = null;
     setPetWindowOverlaySuppressed(false);
     syncDockVisibilityForInternalUi();
   });
@@ -971,6 +1043,13 @@ export function broadcastUpdateStatusChanged(status: UpdateStatus): void {
 export function broadcastDashboardRefresh(): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:dashboard-refresh");
+  }
+}
+
+/** Push throttled unified update snapshots only while Control Center is open. */
+export function broadcastUpdateSnapshot(snapshot: UnifiedUpdateSnapshot): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:update-snapshot-changed", snapshot);
   }
 }
 

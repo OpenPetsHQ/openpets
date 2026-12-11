@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
 import { createCatalogV3Client, getCuratedCatalogPage } from "../dist/catalog-v3.js";
+import { toCatalogPetV2Compat, validateCatalogV3Page } from "../dist/catalog-validation.js";
 
 test("curated virtual pages hydrate source pages in search order and coalesce requests", async () => {
   const base = "https://openpets.dev/pets/catalog.v3/";
@@ -82,4 +83,40 @@ test("a rejected final URL stops the unread response", async () => {
   await assert.rejects(createCatalogV3Client({ fetchImpl }).getIndex(), /final URL/);
   assert.equal(requestSignal.aborted, true);
   assert.equal(cancelled, true);
+});
+
+test("catalog v3 accepts optional revision and SHA-256 package metadata and propagates it to V2 compat", () => {
+  const digestA = "a".repeat(64);
+  const digestB = "b".repeat(64);
+  const basePet = {
+    id: "mochi",
+    displayName: "Mochi",
+    description: "Cat",
+    thumbnail: "https://openpets.dev/pets/mochi/thumb.webp",
+    spritesheet: "https://openpets.dev/pets/mochi/spritesheet.webp",
+    zip: "https://zip.openpets.dev/pets/mochi/mochi.zip",
+    wardrobeZip: "https://zip.openpets.dev/pets/mochi/mochi-wardrobe.zip",
+    category: "asian",
+    revision: 3,
+    zipSha256: digestA,
+    wardrobeZipSha256: digestB,
+  };
+  const page = validateCatalogV3Page({ version: 3, page: 0, pageSize: 10, pets: [basePet] }, 0);
+  const compat = toCatalogPetV2Compat(page.pets[0]);
+  assert.equal(compat.revision, 3);
+  assert.equal(compat.zipSha256, digestA);
+  assert.equal(compat.wardrobeZipSha256, digestB);
+
+  assert.throws(
+    () => validateCatalogV3Page({ version: 3, page: 0, pageSize: 10, pets: [{ ...basePet, revision: 0 }] }, 0),
+    /revision/,
+  );
+  assert.throws(
+    () => validateCatalogV3Page({ version: 3, page: 0, pageSize: 10, pets: [{ ...basePet, zipSha256: "ABCD".repeat(16) }] }, 0),
+    /zipSha256/,
+  );
+  assert.throws(
+    () => validateCatalogV3Page({ version: 3, page: 0, pageSize: 10, pets: [{ ...basePet, wardrobeZipSha256: "not-hex" }] }, 0),
+    /wardrobeZipSha256/,
+  );
 });

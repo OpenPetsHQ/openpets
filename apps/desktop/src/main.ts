@@ -16,7 +16,7 @@ import { subscribeFullscreenStatus } from "./window-tracker.js";
 import { shutdownPetFetch } from "./pet-fetch.js";
 import { setLocaleFromPreference } from "./i18n/index.js";
 import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch } from "./default-pet-controller.js";
-import { installAppLifecycle } from "./lifecycle.js";
+import { installAppLifecycle, prepareForAppUpdateRestart, setHasDownloadedAppUpdate } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "./logger.js";
 import { startLocalIpcServer } from "./local-ipc.js";
@@ -32,8 +32,21 @@ import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-ass
 import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
-import { checkForGitHubReleaseUpdate, startPeriodicUpdateChecks } from "./update-checker.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { initializeAppUpdater } from "./app-updater.js";
+import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./update-checker.js";
+import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, subscribeSessionOverlayClosed } from "./pet-session-overlay.js";
+import { isPluginVoiceActive } from "./plugin-voice.js";
+import { hasOpenPluginCommandForm } from "./pet-window-context-menu.js";
+import { getCarrierPanelState, subscribeDefaultPetPanelCollapse } from "./default-pet-chat.js";
+import { isPetWindowDragging, subscribePetWindowDragEnd } from "./pet-window-interaction.js";
+import { getCompanionCarrierWindowForPetId } from "./companion-carriers.js";
+import { openFreshCatalogV3LookupSession, resetCatalogRemoteCache } from "./catalog.js";
+import { createDeferredPetRefreshQueue } from "./pet-update-policy.js";
+import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
+import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
+import { UpdateStateStore } from "./update-state-store.js";
+import { openExternalUrl } from "./external-url-opener.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -45,7 +58,7 @@ import { initializeManagerCheckInService, type ManagerCheckInService } from "./m
 import { findTeamEnrollmentLink } from "./team-protocol.js";
 import { assertPetInstallZipUrl, findPetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "./pet-install-link-handler.js";
-import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler } from "./pet-installation.js";
+import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, updateCatalogPet } from "./pet-installation.js";
 import { resolveDevControlCenterRoute } from "./control-center-route.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "./voice-device-electron.js";
@@ -74,6 +87,7 @@ let petDisplayCoordinator: PetDisplayCoordinator<Display> | null = null;
 let stopCompanionRuntime: (() => void) | null = null;
 let stopCompanionAssistantSelection: (() => void) | null = null;
 let stopFullscreenUiRefresh: (() => void) | null = null;
+let stopDeferredPetRefreshListeners: (() => void) | null = null;
 
 // OpenPets stores plugin secrets via Electron safeStorage, which requires a
 // real encryption backend. On Linux use the keyring so safeStorage can
@@ -144,6 +158,7 @@ const onPetSystemSuspend = () => {
 const onPetSystemResume = () => {
   suspendPetActivities(false);
   suspendPetBodies(false);
+  getUpdateCoordinator()?.onPowerResume();
 };
 
 if (!gotSingleInstanceLock) {
@@ -185,6 +200,8 @@ if (!gotSingleInstanceLock) {
       powerMonitor.off("resume", onPetSystemResume);
       petDisplayCoordinator?.stop();
       stopPetActivities();
+      stopDeferredPetRefreshListeners?.();
+      stopDeferredPetRefreshListeners = null;
       setPetInstallationChangeHandler(null);
       setPetWardrobeChangeHandler(null);
     },
@@ -236,11 +253,59 @@ if (!gotSingleInstanceLock) {
       markOutfitRefresh(petId, reason, retry);
       refreshPetWindowsForPetId(petId, `outfit-${reason}`);
     });
-    setPetInstallationChangeHandler((petId, removed) => {
-      if (removed) removePetActivitiesForPet(petId);
-      else resetPetActivitiesForPet(petId, true);
-      refreshPetWindowsForPetId(petId, removed ? "pet-remove" : "pet-install");
-      broadcastDashboardRefresh();
+    const isPetCarrierBusy = (petId: string): boolean => {
+      const window = getCompanionCarrierWindowForPetId(petId);
+      if (!window || window.isDestroyed()) {
+        return false;
+      }
+      if (isPetWindowDragging(window)) {
+        return true;
+      }
+      if (getCarrierPanelState(window) !== "collapsed") {
+        return true;
+      }
+      const activeSessionWebContentsId = getActiveSessionOverlayWebContentsId();
+      if (activeSessionWebContentsId !== null && !window.webContents.isDestroyed() && window.webContents.id === activeSessionWebContentsId) {
+        return true;
+      }
+      return false;
+    };
+    const deferredPetRefreshQueue = createDeferredPetRefreshQueue({
+      isPetBusy: isPetCarrierBusy,
+      onRefresh: (petId) => {
+        resetPetActivitiesForPet(petId, true);
+        refreshPetWindowsForPetId(petId, "pet-install");
+        broadcastDashboardRefresh();
+      },
+    });
+    const flushDeferredPetRefreshes = () => {
+      deferredPetRefreshQueue.flushIfIdle();
+    };
+    const unsubDragEnd = subscribePetWindowDragEnd(flushDeferredPetRefreshes);
+    const unsubPanelCollapse = subscribeDefaultPetPanelCollapse(flushDeferredPetRefreshes);
+    const unsubSessionClosed = subscribeSessionOverlayClosed(flushDeferredPetRefreshes);
+    stopDeferredPetRefreshListeners = () => {
+      unsubDragEnd();
+      unsubPanelCollapse();
+      unsubSessionClosed();
+      deferredPetRefreshQueue.clear();
+    };
+    setPetInstallationChangeHandler((petId, removed, reason) => {
+      if (removed) {
+        deferredPetRefreshQueue.clear(petId);
+        removePetActivitiesForPet(petId);
+        refreshPetWindowsForPetId(petId, "pet-remove");
+        broadcastDashboardRefresh();
+        return;
+      }
+      if (reason === "background-update") {
+        const outcome = deferredPetRefreshQueue.requestRefresh(petId, "background-update");
+        if (outcome === "deferred") {
+          info("update", "deferred pet window refresh until carrier interaction finishes", { petId });
+        }
+        return;
+      }
+      deferredPetRefreshQueue.requestRefresh(petId, "install");
     });
     powerMonitor.on("suspend", onPetSystemSuspend);
     powerMonitor.on("resume", onPetSystemResume);
@@ -477,14 +542,146 @@ if (!gotSingleInstanceLock) {
     if (captureSessionDir) {
       startCaptureSession({ sessionDir: captureSessionDir, pluginService, pluginCapabilities, pluginStartup });
     }
-    void checkForGitHubReleaseUpdate().then((status) => {
-      refreshTrayMenu();
-      broadcastUpdateStatusChanged(status);
+    const updateStateStore = new UpdateStateStore({
+      domainRootPath: getV5DomainRootPath(),
+      onWarn: (message, fields) => warn("update", message, fields),
     });
-    startPeriodicUpdateChecks((status) => {
-      refreshTrayMenu();
-      broadcastUpdateStatusChanged(status);
+    const updateLog = (level: "debug" | "info" | "warn", message: string, fields?: Record<string, unknown>) => {
+      if (level === "warn") {
+        warn("update", message, fields);
+      } else if (level === "info") {
+        info("update", message, fields);
+      } else {
+        debug("update", message, fields);
+      }
+    };
+    const appUpdater = initializeAppUpdater({
+      currentVersion: app.getVersion(),
+      repository: process.env.OPENPETS_GITHUB_REPOSITORY || "OpenPetsHQ/openpets",
+      isPackaged: app.isPackaged,
+      platform: process.platform,
+      isWindowsStore: process.windowsStore === true,
+      resourcesPath: process.resourcesPath,
+      executablePath: app.getPath("exe"),
+      appImagePath: process.env.APPIMAGE,
+      feedUrlOverride: process.env.OPENPETS_APP_UPDATE_URL,
+      loadReleaseManifest: loadUpdateReleaseManifest,
+      prepareForRestart: prepareForAppUpdateRestart,
+      onDownloadedStateChange: setHasDownloadedAppUpdate,
+      onStatusChange: (appSnapshot, throttle) => {
+        getUpdateCoordinator()?.replaceAppLane(appSnapshot, { throttle });
+      },
+      log: updateLog,
     });
+    pluginService.setPluginBusyPredicate((pluginId) => {
+      return isPluginSessionOverlayActive(pluginId)
+        || isPluginVoiceActive(pluginId)
+        || hasOpenPluginCommandForm(pluginId)
+        || isPluginInspectedInControlCenter(pluginId);
+    });
+    const updateCoordinator = initializeUpdateCoordinator({
+      currentAppVersion: app.getVersion(),
+      initialAppCapability: app.isPackaged ? "manual-fallback" : "dev-disabled",
+      stateStore: updateStateStore,
+      getPreferences: () => {
+        const preferences = getAppStateSnapshot().preferences;
+        return {
+          autoUpdateApp: preferences.autoUpdateApp,
+          autoUpdatePlugins: preferences.autoUpdatePlugins,
+          autoUpdatePets: preferences.autoUpdatePets,
+          appUpdateChannel: preferences.appUpdateChannel,
+        };
+      },
+      runAppCheck: async (context) => getPreviewUpdateStatus() ?? appUpdater.checkForUpdates(context),
+      runPluginCheck: async (context) => {
+        await pluginStartup.catch(() => undefined);
+        const result = await pluginService.checkAndApplyPluginUpdates({
+          manual: context.manual,
+          autoUpdatePlugins: context.preferences.autoUpdatePlugins,
+          shouldSkipBackoff: context.shouldSkipBackoff,
+          recordFailure: context.recordFailure,
+          clearFailure: context.clearFailure,
+          now: context.now,
+        });
+        if (result.updatedCount > 0 || result.pendingApprovalIds.length > 0 || result.availableIds.length > 0) {
+          broadcastPluginRecordsRefresh();
+        }
+        return result;
+      },
+      runPetCheck: async (context) => {
+        let activeSession: Awaited<ReturnType<typeof openFreshCatalogV3LookupSession>> | null = null;
+        return checkAndApplyPetUpdates(context, {
+          currentAppVersion: app.getVersion(),
+          getInstalledPets: () => getAppStateSnapshot().pets.installed,
+          fetchFreshCatalogIndex: async () => {
+            activeSession = await openFreshCatalogV3LookupSession();
+            return activeSession.index;
+          },
+          lookupCatalogPetsByIds: async (petIds) => {
+            if (!activeSession) {
+              activeSession = await openFreshCatalogV3LookupSession();
+            }
+            return activeSession.lookupPets(petIds);
+          },
+          applyPetUpdate: async (petId, catalogPet) => {
+            await updateCatalogPet(petId, { catalogPet, reason: "background-update" });
+            return { deferred: deferredPetRefreshQueue.hasPending(petId) };
+          },
+          onCatalogRefreshed: () => {
+            resetCatalogRemoteCache();
+          },
+          log: updateLog,
+        });
+      },
+      runPetApply: async (context) => {
+        let activeSession: Awaited<ReturnType<typeof openFreshCatalogV3LookupSession>> | null = null;
+        return checkAndApplyPetUpdates(
+          context,
+          {
+            currentAppVersion: app.getVersion(),
+            getInstalledPets: () => getAppStateSnapshot().pets.installed,
+            fetchFreshCatalogIndex: async () => {
+              activeSession = await openFreshCatalogV3LookupSession();
+              return activeSession.index;
+            },
+            lookupCatalogPetsByIds: async (petIds) => {
+              if (!activeSession) {
+                activeSession = await openFreshCatalogV3LookupSession();
+              }
+              return activeSession.lookupPets(petIds);
+            },
+            applyPetUpdate: async (petId, catalogPet) => {
+              await updateCatalogPet(petId, { catalogPet, reason: "install" });
+              return { deferred: false };
+            },
+            onCatalogRefreshed: () => {
+              resetCatalogRemoteCache();
+            },
+            log: updateLog,
+          },
+          { forceApply: true },
+        );
+      },
+      log: updateLog,
+    });
+    let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
+    let previousDownloadPercent = updateCoordinator.getSnapshot().app.downloadPercent;
+    let previousUpdateVersion = updateCoordinator.getSnapshot().app.latestVersion;
+    updateCoordinator.subscribe((snapshot) => {
+      broadcastUpdateSnapshot(snapshot);
+      broadcastUpdateStatusChanged(getUpdateStatus());
+      const stateChanged = snapshot.app.state !== previousAppUpdateState;
+      const percentChanged = snapshot.app.state === "downloading"
+        && snapshot.app.downloadPercent !== previousDownloadPercent;
+      const versionChanged = snapshot.app.latestVersion !== previousUpdateVersion;
+      if (stateChanged || percentChanged || versionChanged) {
+        previousUpdateVersion = snapshot.app.latestVersion;
+        previousAppUpdateState = snapshot.app.state;
+        previousDownloadPercent = snapshot.app.downloadPercent;
+        refreshTrayMenu();
+      }
+    });
+    updateCoordinator.start();
     info("app", "startup complete", { logFile: getLogFilePath(), openDefaultPetOnLaunch: shouldOpenDefaultPetOnLaunch() });
     const devRoute = app.isPackaged
       ? null

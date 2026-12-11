@@ -7,6 +7,7 @@ export default defineMeta({
     "quickstart",
     "install",
     "desktop",
+    "auto-updates",
     "pets",
     "agent-integrations",
     "official-plugins",

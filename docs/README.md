@@ -20,6 +20,9 @@ Docs here are the *narrative* layer on top of those maps.
 
 - **[desktop.md](desktop.md)** - the Electron app: process model, tray-first UX,
   Control Center, windows, app state, lifecycle, security model, logging, CSP.
+- **[auto-updates.md](auto-updates.md)** - v5 unified auto-updates architecture:
+  in-place desktop app updates, plugin auto-updates (including bundled official
+  overlays), and hash-verified pet updates.
 - **[ipc.md](ipc.md)** - the local IPC protocol and `@open-pets/client`:
   discovery, transports, the lease model, request methods, security.
 - **[pets.md](pets.md)** - the pet model end to end: spritesheets, reactions,

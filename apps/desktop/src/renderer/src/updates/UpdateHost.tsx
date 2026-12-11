@@ -6,6 +6,7 @@ import { UpdateModal } from "./UpdateModal.js";
 export type UpdateNotificationsApi = {
   getUpdateStatus(): Promise<UpdateStatus>;
   openUpdateReleasePage(version?: string): Promise<void>;
+  downloadAppUpdate(version: string): Promise<UpdateStatus>;
   openUpdateReleaseNotes(version: string): Promise<void>;
   snoozeUpdate(version: string): Promise<UpdateStatus>;
   skipUpdateVersion(version: string): Promise<UpdateStatus>;
@@ -18,21 +19,26 @@ export function UpdateHost({
   api,
   whatsNewSettled,
   openRequestCount,
-  claimAutoModal,
+  isOpen,
+  hideBanner,
+  openDialog,
+  closeDialog,
   onStatusChange,
   onSettled,
 }: {
   readonly api: UpdateNotificationsApi;
   readonly whatsNewSettled: boolean;
   readonly openRequestCount: number;
-  readonly claimAutoModal: () => boolean;
+  readonly isOpen: boolean;
+  readonly hideBanner: boolean;
+  readonly openDialog: (automatic: boolean) => boolean;
+  readonly closeDialog: () => void;
   readonly onStatusChange: (status: UpdateStatus | null) => void;
   readonly onSettled: () => void;
 }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
   const busy = useRef(false);
@@ -86,12 +92,11 @@ export function UpdateHost({
   useEffect(() => {
     if (openRequestCount !== lastOpenRequest.current) {
       lastOpenRequest.current = openRequestCount;
-      if (status?.state === "available") {
-        claimAutoModal();
-        setIsOpen(true);
+      if (whatsNewSettled && status?.state === "available") {
+        openDialog(false);
       }
     }
-  }, [openRequestCount, status?.state, claimAutoModal]);
+  }, [openRequestCount, whatsNewSettled, status?.state, openDialog]);
 
   useEffect(() => {
     if (!whatsNewSettled || !loaded || settledRef.current || isOpen) {
@@ -102,25 +107,26 @@ export function UpdateHost({
     }
     if (status?.state === "available" && status.shouldAutoPrompt && status.latestVersion) {
       const timer = setTimeout(() => {
-        if (claimAutoModal()) {
-          setIsOpen(true);
-        } else {
+        if (!openDialog(true)) {
           markSettled();
         }
       }, showDelayMs);
       return () => clearTimeout(timer);
     }
     markSettled();
-  }, [whatsNewSettled, loaded, status, isOpen, claimAutoModal]);
+  }, [
+    whatsNewSettled, loaded, status?.refreshing, status?.state,
+    status?.shouldAutoPrompt, status?.latestVersion, isOpen, openDialog,
+  ]);
 
   useEffect(() => {
     if (isOpen && status?.state !== "available") {
-      setIsOpen(false);
+      closeDialog();
     }
-  }, [isOpen, status?.state]);
+  }, [isOpen, status?.state, closeDialog]);
 
   const handleClose = () => {
-    setIsOpen(false);
+    closeDialog();
     setActionFailed(false);
     markSettled();
   };
@@ -159,6 +165,9 @@ export function UpdateHost({
   }
   const version = status.latestVersion;
   const actionError = actionFailed ? t("cc.updates.actionFailed") : undefined;
+  const getUpdate = status.capability === "in-place"
+    ? () => api.downloadAppUpdate(version)
+    : () => api.openUpdateReleasePage(version);
 
   return (
     <>
@@ -168,13 +177,13 @@ export function UpdateHost({
         isBusy={isBusy}
         actionError={actionError}
         onClose={handleClose}
-        onDownload={() => void runAction(() => handleActionAndClose(() => api.openUpdateReleasePage(version)))}
+        onDownload={() => void runAction(() => handleActionAndClose(getUpdate))}
         onReleaseNotes={() => void runAction(() => api.openUpdateReleaseNotes(version))}
         onSnooze={() => void runAction(() => handleActionAndClose(() => api.snoozeUpdate(version)))}
         onSkip={() => void runAction(() => handleActionAndClose(() => api.skipUpdateVersion(version)))}
       />
 
-      {whatsNewSettled && !isOpen && status.shouldShowBanner && (
+      {whatsNewSettled && !hideBanner && status.shouldShowBanner && (
         <aside aria-label={t("cc.updates.eyebrow")} className="cc-promo-banner-wrap">
           <div className="cc-promo-banner cc-promo-theme-update">
             <div className="cc-promo-banner-content">
@@ -188,10 +197,7 @@ export function UpdateHost({
               <button
                 type="button"
                 className="cc-promo-banner-btn"
-                onClick={() => {
-                  claimAutoModal();
-                  setIsOpen(true);
-                }}
+                onClick={() => openDialog(false)}
                 disabled={isBusy}
               >
                 {t("cc.updates.viewUpdate")}

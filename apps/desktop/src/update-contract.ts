@@ -1,6 +1,16 @@
-import { isStableReleaseNewer, isVersionNewer, normalizeVersion } from "./update-version.js";
+import { isStableReleaseNewer, isVersionNewer, normalizeSemver, normalizeVersion } from "./update-version.js";
 
-export type UpdateStatusState = "idle" | "checking" | "available" | "current" | "error";
+export type UpdateStatusState =
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "downloaded"
+  | "installing"
+  | "current"
+  | "error";
+
+export type AppUpdateCapabilityMode = "in-place" | "manual-fallback" | "store-managed" | "dev-disabled";
 
 export type UpdateUrgency = "quiet" | "banner" | "prompt";
 
@@ -44,6 +54,8 @@ export interface UpdatePreferencesState {
 
 export interface UpdateStatus {
   readonly state: UpdateStatusState;
+  readonly capability?: AppUpdateCapabilityMode;
+  readonly downloadPercent?: number;
   readonly currentVersion: string;
   readonly latestVersion?: string;
   readonly releaseUrl?: string;
@@ -97,7 +109,11 @@ function isTimestamp(value: unknown): value is string {
 }
 
 export function isUpdateVersion(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 64 && normalizeVersion(value) === value;
+  return typeof value === "string" && value.length <= 64 && normalizeSemver(value) === value;
+}
+
+function isStableReleaseVersion(value: unknown): value is string {
+  return isUpdateVersion(value) && normalizeVersion(value) === value;
 }
 
 function isOpenPetsAssetUrl(value: unknown): value is string {
@@ -194,15 +210,15 @@ export function parseUpdatesFeed(value: unknown, repository = defaultRepository)
     throw new Error("Invalid updates feed.");
   }
   const latest = value.latest;
-  if (!isUpdateVersion(latest.version) || !isTimestamp(latest.publishedAt)) {
+  if (!isStableReleaseVersion(latest.version) || !isTimestamp(latest.publishedAt)) {
     throw new Error("Invalid release version or timestamp.");
   }
   if (latest.urgency !== "quiet" && latest.urgency !== "banner" && latest.urgency !== "prompt") {
     throw new Error("Invalid release urgency.");
   }
   if (
-    (latest.minPromptVersion !== undefined && !isUpdateVersion(latest.minPromptVersion)) ||
-    (latest.maxPromptVersion !== undefined && !isUpdateVersion(latest.maxPromptVersion))
+    (latest.minPromptVersion !== undefined && !isStableReleaseVersion(latest.minPromptVersion)) ||
+    (latest.maxPromptVersion !== undefined && !isStableReleaseVersion(latest.maxPromptVersion))
   ) {
     throw new Error("Invalid prompt version bounds.");
   }

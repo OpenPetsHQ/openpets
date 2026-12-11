@@ -4,10 +4,9 @@ description: "v5.0.0 plan and contracts for remote announcements and update noti
 
 # Remote Announcements & Update Notifications
 
-> **Status:** Implemented for v5.0.0 on `feat/v5-notifications` (desktop
-> contracts, services, IPC, Control Center UI, and unit tests). Publishing the
-> initial public `announcements/v2.json` and `updates/v1.json` files to
-> `openpets.dev` happens in the web repository.
+OpenPets v5 supports remote announcements and update notifications in Control
+Center. The website repository publishes the public `announcements/v2.json`
+and `updates/v1.json` feeds to `openpets.dev`.
 
 ## Why this belongs in v5.0.0
 
@@ -28,9 +27,9 @@ Getting this foundation right in v5.0.0 gives you:
 - **Strict user-respect invariants** so notifications feel polished and helpful,
   never spammy or focus-stealing.
 
-## Current baseline vs. v5.0.0 target
+## Changes in v5.0.0
 
-| Capability | Current codebase | v5.0.0 target |
+| Capability | Before v5 | v5.0.0 |
 | --- | --- | --- |
 | Remote announcements | `announcements/v1.json`; 3 themes (`halloween`, `celebration`, `update`); plain text; modal + permanent banner; external `openpets.dev` CTA only | Flexible presentation modes (`modal`, `banner`, `modal+banner`), highlights, `image.fit` (`cover`/`contain`), broader themes, light/dark Control Center styling, in-app route + external CTAs, OS & locale targeting |
 | Update detection | `update-checker.ts` queries GitHub `releases/latest` once at startup; shown only in tray menu & Settings | Primary `updates/v1.json` manifest on `openpets.dev` (with GitHub Releases fallback), periodic re-checks, structured highlights & hero image, urgency control, Control Center sidebar pill + banner/modal, snooze & skip |
@@ -144,14 +143,15 @@ Per-announcement fields:
 ## Pillar 2: Remote Update Notifications (`updates/v1.json`)
 
 ### Feed endpoint & fallback
-- **Primary source:** `https://openpets.dev/updates/v1.json` (bounded to 128 KiB,
-  6s timeout).
-- **Fallback source:** GitHub Releases API (`releases/latest`) in
-  `update-checker.ts` if the primary feed is unavailable. The same 128 KiB and
-  6-second limits apply to the fallback request.
-- Hosting the primary manifest on `openpets.dev` eliminates GitHub's 60 req/hr
-  unauthenticated IP rate limit, lets you decouple GitHub release publishing
-  from prompting users, and carries rich presentation metadata.
+- The Stable channel uses `https://openpets.dev/updates/v1.json` for manual
+  update offers (128 KiB and a 6-second deadline). If the manifest is
+  unavailable, it checks GitHub Releases. The Beta channel selects its
+  release through GitHub Releases.
+- On installations that update in place, the native updater selects the
+  release. The manifest supplies presentation details when its version matches
+  that release. See [Auto-updates](/auto-updates).
+- A newer final release is available to users running a prerelease with the
+  same version number.
 
 ### Feed contract
 
@@ -176,13 +176,12 @@ Top-level object:
 | `downloads` | `{ darwin?, win32?, linux?, default }` (optional) | Optional per-OS direct download / release URLs (allowlisted hosts only). |
 
 ### Check cadence & caching
-- **Startup:** one non-blocking check shortly after boot (existing behavior).
-- **Periodic background check:** every 6 hours while the app stays running in
-  the tray, refreshing the tray menu when status changes.
+- The unified coordinator runs the startup check after a short delay and
+  schedules periodic checks at a jittered four-hour interval.
 - **Control Center open:** if the last check is older than 1 hour, trigger a
   background refresh without blocking initial render.
-- **Manual check:** Settings → General → "Check for updates" bypasses the cache
-  and forces an immediate refresh.
+- **Manual check:** Settings → General → "Check for updates" checks the app,
+  plugin, and pet lanes immediately.
 
 ### User controls & local state
 - Local state file: `userData/update-preferences.json` (atomic write):
@@ -204,11 +203,13 @@ Top-level object:
 2. **Update Modal (`UpdateModal.tsx`):** matches the Control Center visual
    system (light & dark themes), displays optional hero artwork, headline,
    summary, highlights list, and three clean actions:
-   - **Get update** (primary — opens platform download or release page)
+   - **Download update** starts an in-place download on supported installs.
+     **Get update** opens the platform download or release page on other installs.
    - **Remind me later** (snooze 3 days)
    - **Skip this version** (quiet text button)
 3. **Control Center update banner:** shown for `banner` urgency (or after a
    `prompt` modal is closed without skipping/snoozing) unless dismissed/snoozed.
+   Both promotional banners wait while a notification dialog is open.
 4. **Tray menu & Settings → General:** retain their existing entries, now backed
    by the richer `UpdateStatus` snapshot.
 
@@ -248,8 +249,9 @@ To make designing and shipping announcements and update notices fast and safe:
 - **Updates:**
   - `apps/desktop/src/update-contract.ts` — `ReleaseManifest`, enriched
     `UpdateStatus`, and snooze/skip snapshot types
-  - `apps/desktop/src/update-checker.ts` — primary `updates/v1.json` fetch with
-    GitHub Releases fallback, periodic scheduler, and snooze/skip persistence
+  - `apps/desktop/src/update-checker.ts` — manifest retrieval, preview, and
+    snooze/skip persistence. The unified coordinator schedules the app updater,
+    which selects releases through the native updater or remote release data.
   - `apps/desktop/src/control-center-updates-ipc.ts` (or existing `windows.ts`
     update handlers) — snapshot, check, open download, snooze, skip
   - `apps/desktop/src/renderer/src/updates/` — `UpdateHost.tsx`,
@@ -262,8 +264,8 @@ To make designing and shipping announcements and update notices fast and safe:
      `announcements-service.ts` to v2 (presentation modes, `highlights`,
      `image.fit`, `platforms`, `locales`, `external`/`navigate` CTAs, separate
      modal/banner dismissal, local JSON preview).
-   - Add `updates/v1.json` support with GitHub Releases fallback, 6-hour
-     periodic re-check, and atomic snooze/skip state in `update-checker.ts`.
+   - Add `updates/v1.json` support and atomic snooze/skip state. The unified
+     coordinator runs periodic checks for all update lanes.
    - Unit tests for pure validation, targeting, precedence, snooze/skip expiry,
      and fallback behavior.
 2. **Pass 2 — Control Center UI & Arbitration**
@@ -284,8 +286,8 @@ To make designing and shipping announcements and update notices fast and safe:
 
 - **Surfaces:** Control Center + Tray only (no pet speech bubbles; never steals
   focus).
-- **Update feed:** `https://openpets.dev/updates/v1.json` primary with automatic
-  GitHub Releases fallback.
+- **Update feed:** Stable manual offers use `updates/v1.json` with GitHub
+  Releases fallback. In-place offers use native release selection.
 - **Snooze duration:** 3 days for "Remind me later"; "Skip version" resets
   automatically on the next release.
 - **In-app CTAs:** Supported in v5.0.0 alongside allowlisted external links.

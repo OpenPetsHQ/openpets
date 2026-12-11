@@ -202,13 +202,34 @@ test("snooze and skip persist across a background check for the displayed releas
     return Response.json({ ...validFeed, latest: { ...validFeed.latest, version } });
   });
   const updater = await import("../src/update-checker.js");
-  assert.equal((await updater.checkForGitHubReleaseUpdate()).latestVersion, "5.1.0");
+  const { AppUpdaterService } = await import("../src/app-updater.js");
+  const { initializeUpdateCoordinator, stopUpdateCoordinator } = await import("../src/update-coordinator.js");
+  const { UpdateStateStore } = await import("../src/update-state-store.js");
+  const appUpdater = new AppUpdaterService({
+    currentVersion: "5.0.0",
+    isPackaged: true,
+    probeCapability: async () => "manual-fallback",
+    loadReleaseManifest: updater.loadUpdateReleaseManifest,
+  });
+  const coordinator = initializeUpdateCoordinator({
+    currentAppVersion: "5.0.0",
+    stateStore: new UpdateStateStore({ domainRootPath: userData }),
+    getPreferences: () => ({
+      autoUpdateApp: true,
+      autoUpdatePlugins: true,
+      autoUpdatePets: true,
+      appUpdateChannel: "stable",
+    }),
+    runAppCheck: (context) => appUpdater.checkForUpdates(context),
+  });
+  t.after(() => stopUpdateCoordinator());
+  assert.equal((await updater.checkForAppUpdate()).latestVersion, "5.1.0");
 
   function startRefresh(): Promise<ReturnType<typeof updater.getUpdateStatus>> {
     backgroundResponse = new Promise((resolve) => {
       finishRefresh = resolve;
     });
-    return updater.checkForGitHubReleaseUpdate();
+    return coordinator.checkLane("app").then(updater.getUpdateStatus);
   }
 
   let refresh = startRefresh();
@@ -231,7 +252,7 @@ test("snooze and skip persist across a background check for the displayed releas
   assert.equal((await refresh).skipped, true);
 
   version = "5.2.0";
-  await updater.checkForGitHubReleaseUpdate();
+  await updater.checkForAppUpdate();
   assert.throws(() => updater.skipCurrentUpdateVersion("5.1.0"));
   assert.equal(updater.getUpdateStatus().skipped, false);
 });

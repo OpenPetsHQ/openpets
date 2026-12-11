@@ -45,7 +45,7 @@ assert.match(builderConfig, /productName:\s*OpenPets/);
 assert.match(builderConfig, /executableName:\s*openpets/, "desktop packages must use a safe executable name for the stricter AppImage toolset.");
 assert.match(builderConfig, /output:\s*dist-electron/);
 assert.match(builderConfig, /linux:[\s\S]*?target:[\s\S]*?- AppImage[\s\S]*?- deb[\s\S]*?- rpm[\s\S]*?- tar\.gz/, "desktop Linux packaging must include AppImage, deb, rpm, and tar.gz targets.");
-assert.match(builderConfig, /publish:\s*null/);
+assert.match(builderConfig, /publish:[\s\S]*?provider:\s*github[\s\S]*?owner:\s*OpenPetsHQ[\s\S]*?repo:\s*openpets/, "desktop packaging must configure GitHub publish metadata so app-update.yml is bundled.");
 assert.doesNotMatch(builderConfig, /no-sandbox/, "desktop packaging must not force --no-sandbox for every Linux AppImage launch.");
 assert.match(builderConfig, /toolsets:\s*\n\s*appimage:\s*1\.0\.3/, "desktop AppImage packaging must use the AppImage 1.0.3 toolset so the launcher can conditionally fall back when Linux sandboxing is unavailable.");
 assert.match(builderConfig, /asar:\s*true/);
@@ -116,6 +116,7 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   const appResourceDir = findPackagedAppResourceDir(outputDir);
   assert.ok(appResourceDir, "packaged app resources directory was not found.");
   assert.ok(existsSync(join(appResourceDir, "app.asar")), "packaged app.asar is missing.");
+  assert.ok(existsSync(join(appResourceDir, "app-update.yml")), "packaged app-update.yml is missing.");
   const packagedEntries = listPackagedEntries(join(appResourceDir, "app.asar"));
   assert.ok(packagedEntries.includes("/dist/bootstrap.js"), "packaged app.asar is missing the Electron bootstrap entry.");
   assert.ok(packagedEntries.includes("/dist/startup-backend-policy.js"), "packaged app.asar is missing the early backend policy module.");

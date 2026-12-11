@@ -157,6 +157,31 @@ interface ActiveSessionOverlay {
 }
 
 let activeSession: ActiveSessionOverlay | null = null;
+const sessionOverlayClosedListeners = new Set<() => void>();
+
+export function subscribeSessionOverlayClosed(listener: () => void): () => void {
+  sessionOverlayClosedListeners.add(listener);
+  return () => {
+    sessionOverlayClosedListeners.delete(listener);
+  };
+}
+
+export function isPluginSessionOverlayActive(pluginId?: string): boolean {
+  if (!activeSession || activeSession.closed) {
+    return false;
+  }
+  if (pluginId === undefined) {
+    return true;
+  }
+  return activeSession.pluginId === pluginId;
+}
+
+export function getActiveSessionOverlayWebContentsId(): number | null {
+  if (!activeSession || activeSession.closed || activeSession.target.window.isDestroyed()) {
+    return null;
+  }
+  return activeSession.target.window.webContents.id;
+}
 let handlersInstalled = false;
 
 const sessionOverlayChannel = "openpets:session-overlay";
@@ -357,6 +382,13 @@ function finishActiveSession(reason: SessionStopReason, options: { collapseCarri
       session.callbacks.onClosed?.(reason);
     } catch (error) {
       warn("pet.session", "session close delivery failed", { pluginId: session.pluginId, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  for (const listener of sessionOverlayClosedListeners) {
+    try {
+      listener();
+    } catch {
+      // Best-effort post-session listener notification.
     }
   }
 }

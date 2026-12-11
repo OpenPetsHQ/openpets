@@ -19,7 +19,8 @@ export type ControlCenterPluginIpcChannel =
   | "openpets:plugins-install-catalog"
   | "openpets:plugins-update-catalog"
   | "openpets:plugins-uninstall"
-  | "openpets:plugins-inspector";
+  | "openpets:plugins-inspector"
+  | "openpets:plugins-inspected-id";
 
 export type ControlCenterPluginIpcEvent = {
   readonly sender: { readonly id: number };
@@ -58,6 +59,7 @@ export type ControlCenterPluginIpcDependencies = {
   readonly registerHandle: ControlCenterPluginIpcHandleRegistrar;
   readonly authorizeSender: (event: ControlCenterPluginIpcEvent) => void;
   readonly getPluginService: () => ControlCenterPluginService;
+  readonly setInspectedPluginId: (id: string | null) => void;
   readonly logger: ControlCenterPluginIpcLogger;
 };
 
@@ -65,6 +67,7 @@ export function installControlCenterPluginIpcHandlers({
   registerHandle,
   authorizeSender,
   getPluginService,
+  setInspectedPluginId,
   logger,
 }: ControlCenterPluginIpcDependencies): void {
   registerHandle("openpets:plugins-snapshot", async (event) => {
@@ -165,6 +168,13 @@ export function installControlCenterPluginIpcHandlers({
     authorizeSender(event);
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) throw new Error("Invalid plugin inspector request.");
     return getPluginService().runtime.getInspectorState(id);
+  });
+  registerHandle("openpets:plugins-inspected-id", async (event, id) => {
+    authorizeSender(event);
+    if (id !== null && (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id))) {
+      throw new Error("Invalid inspected plugin ID.");
+    }
+    setInspectedPluginId(id);
   });
 }
 

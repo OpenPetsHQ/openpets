@@ -65,6 +65,7 @@ import type {
   LaunchAtLoginState,
   PreferencePatch,
   SettingsState,
+  UnifiedUpdateSnapshot,
   UpdateStatus,
 } from "./settings/settings-types.js";
 import type {
@@ -172,6 +173,11 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLoginState>;
   showTestSpeechBubble(): Promise<{ shown: boolean; reason?: string }>;
   checkForUpdates(): Promise<UpdateStatus>;
+  getUnifiedUpdateSnapshot(): Promise<UnifiedUpdateSnapshot>;
+  checkAllUpdates(): Promise<UnifiedUpdateSnapshot>;
+  restartToInstallUpdate(): Promise<void>;
+  applyPetUpdates(): Promise<UnifiedUpdateSnapshot>;
+  onUpdateSnapshotChanged(listener: (snapshot: UnifiedUpdateSnapshot) => void): () => void;
   resetDefaultPetPosition(): Promise<SettingsState>;
   setPetPoolOrder(ids: string[]): Promise<SettingsState>;
   getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;
@@ -185,6 +191,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   updatePetWardrobe(petId: string, patch: PetWardrobeUpdate): Promise<PetWardrobeSnapshot | null>;
   installPetWardrobe(petId: string): Promise<unknown>;
   getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
+  setInspectedPluginId(id: string | null): Promise<void>;
   getMarketplacePlugins(options?: { q?: string; sort?: string; category?: string; offset?: number; limit?: number }): Promise<import("../../../src/plugin-marketplace-types.js").MarketplacePage>;
   getMarketplacePlugin(id: string): Promise<import("../../../src/plugin-marketplace-types.js").MarketplaceDetail>;
   setPluginEnabled(id: string, enabled: boolean): Promise<PluginServiceResult>;
@@ -544,6 +551,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [updateModalRequestCount, setUpdateModalRequestCount] = useState(0);
   const autoModalClaimedRef = useRef(false);
+  type PromoDialog = "update" | "announcement";
+  const [activePromoDialog, setActivePromoDialog] = useState<PromoDialog | null>(null);
+  const activePromoDialogRef = useRef<PromoDialog | null>(null);
   const claimAutoModal = useCallback(() => {
     if (autoModalClaimedRef.current) {
       return false;
@@ -551,6 +561,25 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     autoModalClaimedRef.current = true;
     return true;
   }, []);
+  const openPromoDialog = useCallback((dialog: PromoDialog, automatic: boolean) => {
+    if (activePromoDialogRef.current || (automatic && !claimAutoModal())) {
+      return false;
+    }
+    autoModalClaimedRef.current = true;
+    activePromoDialogRef.current = dialog;
+    setActivePromoDialog(dialog);
+    return true;
+  }, [claimAutoModal]);
+  const closePromoDialog = useCallback((dialog: PromoDialog) => {
+    if (activePromoDialogRef.current === dialog) {
+      activePromoDialogRef.current = null;
+      setActivePromoDialog(null);
+    }
+  }, []);
+  const openUpdateDialog = useCallback((automatic: boolean) => openPromoDialog("update", automatic), [openPromoDialog]);
+  const closeUpdateDialog = useCallback(() => closePromoDialog("update"), [closePromoDialog]);
+  const openAnnouncementDialog = useCallback((automatic: boolean) => openPromoDialog("announcement", automatic), [openPromoDialog]);
+  const closeAnnouncementDialog = useCallback(() => closePromoDialog("announcement"), [closePromoDialog]);
   const handleWhatsNewSettled = useCallback(() => setWhatsNewSettled(true), []);
   const handleUpdatePromptSettled = useCallback(() => setUpdatePromptSettled(true), []);
   const handleUpdateStatusChange = useCallback((next: UpdateStatus | null) => setUpdateStatus(next), []);
@@ -1045,7 +1074,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         api={api}
         whatsNewSettled={whatsNewSettled}
         openRequestCount={updateModalRequestCount}
-        claimAutoModal={claimAutoModal}
+        isOpen={activePromoDialog === "update"}
+        hideBanner={activePromoDialog !== null}
+        openDialog={openUpdateDialog}
+        closeDialog={closeUpdateDialog}
         onStatusChange={handleUpdateStatusChange}
         onSettled={handleUpdatePromptSettled}
       />
@@ -1053,8 +1085,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         api={api}
         whatsNewSettled={whatsNewSettled}
         canAutoShow={whatsNewSettled && updatePromptSettled}
-        claimAutoModal={claimAutoModal}
-        suppressBanner={Boolean(updateStatus?.state === "available" && updateStatus.shouldShowBanner)}
+        openDialog={openAnnouncementDialog}
+        closeDialog={closeAnnouncementDialog}
+        suppressBanner={activePromoDialog !== null || Boolean(updateStatus?.state === "available" && updateStatus.shouldShowBanner)}
         onNavigate={navigateToRoute}
       />
       <RemoteTokenHandoffModal

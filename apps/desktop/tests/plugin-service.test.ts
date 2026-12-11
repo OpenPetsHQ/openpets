@@ -487,7 +487,7 @@ await localScenario("bundled Focus Buddy keeps the user's choices across restart
   assert.deepEqual(record?.config, { minutes: 50 }, "Focus Buddy settings survive restart");
 });
 
-await localScenario("bundled seeding preserves incompatible old ids and blocks bundled uninstall update", async ({ userData, root, store }) => {
+await localScenario("bundled seeding preserves incompatible old ids and blocks bundled uninstall", async ({ userData, root, store }) => {
   const oldInstall = join(userData, "plugins", "openpets.pomodoro");
   const oldManifest = writeManifest(oldInstall, { manifestVersion: 1, id: "openpets.pomodoro", name: "Old", version: "1.0.0", runtime: "declarative", permissions: ["timer"], triggers: [] });
   store.upsertRecord({ id: "openpets.pomodoro", version: "1.0.0", installPath: oldInstall, manifestPath: oldManifest, source: "catalog", enabled: true, approvedPermissions: ["timer"], config: { retained: true } });
@@ -504,9 +504,9 @@ await localScenario("bundled seeding preserves incompatible old ids and blocks b
   assert.equal(store.getRecord("openpets.reminders")?.enabled, true);
   assert.deepEqual(store.getRecord("openpets.reminders")?.approvedNetworkHosts, ["api.github.com"]);
   assert.equal((await service.uninstall("openpets.reminders")).ok, false);
-  const update = await service.updateCatalog("openpets.reminders");
-  assert.equal(update.ok, false);
-  assert.match(update.error, /Bundled plugins update/);
+  const duplicateInstall = await service.installCatalog("openpets.reminders");
+  assert.equal(duplicateInstall.ok, false);
+  assert.match(duplicateInstall.error, /bundled plugin/);
   await service.stop();
 });
 

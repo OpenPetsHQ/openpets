@@ -544,6 +544,12 @@ function escapeAppLauncherMenuLabel(name: string): string {
   return process.platform === "win32" ? name.replace(/&/g, "&&") : name;
 }
 
+const openCommandFormCounts = new Map<string, number>();
+
+export function hasOpenPluginCommandForm(pluginId: string): boolean {
+  return (openCommandFormCounts.get(pluginId) ?? 0) > 0;
+}
+
 async function openPluginCommandForm(
   command: {
     readonly pluginId: string;
@@ -629,12 +635,33 @@ async function openPluginCommandForm(
       setWindowPosition(window, nextX, nextY);
     }
   });
+  openCommandFormCounts.set(command.pluginId, (openCommandFormCounts.get(command.pluginId) ?? 0) + 1);
+  let formCountReleased = false;
+  const releaseFormCount = () => {
+    if (formCountReleased) return;
+    formCountReleased = true;
+    const next = (openCommandFormCounts.get(command.pluginId) ?? 1) - 1;
+    if (next <= 0) {
+      openCommandFormCounts.delete(command.pluginId);
+    } else {
+      openCommandFormCounts.set(command.pluginId, next);
+    }
+  };
   window.once("closed", () => {
+    releaseFormCount();
     ipcMain.removeHandler(token);
     ipcMain.removeAllListeners(resizeToken);
   });
-  await window.loadURL(buildPluginCommandFormUrl(command.commandTitle, command.form, token, resizeToken));
-  window.show();
+  try {
+    await window.loadURL(buildPluginCommandFormUrl(command.commandTitle, command.form, token, resizeToken));
+    window.show();
+  } catch (error) {
+    releaseFormCount();
+    if (!window.isDestroyed()) {
+      window.destroy();
+    }
+    throw error;
+  }
 }
 
 function estimatePluginCommandFormHeight(form: PluginCommandForm): number {

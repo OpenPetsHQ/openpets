@@ -533,8 +533,17 @@ that can be retried without revalidating the broken manifest.
 Plugin-written storage and external side effects are not rolled back.
 
 The selected release is the highest approved version compatible with the app,
-SDK and runtime; pending/rejected/withdrawn versions cannot be installed. Bundled
-plugins remain application-managed. Local development plugins are never silently
+SDK and runtime; pending/rejected/withdrawn versions cannot be installed.
+Bundled official plugins may receive out-of-band marketplace overlay updates
+(retaining `bundled: true` and falling back to the immutable bundled copy if a
+newer bundled version ships or if an overlay is damaged/disabled); see
+[Auto-Updates](/auto-updates). Updates replace stored permission/host approvals
+with the new manifest's declared set so dropped capabilities are revoked, and
+background auto-updates hold any permission/host expansion in `pendingApproval`
+until explicitly confirmed. A catalog disable received during an update prevents
+activation of the replacement. The open plugin detail dialog defers background
+updates and preserves edited settings when a snapshot refreshes. Local
+development plugins are never silently
 replaced by a marketplace package.
 
 ### Local development

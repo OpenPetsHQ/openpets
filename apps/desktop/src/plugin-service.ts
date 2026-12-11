@@ -20,7 +20,9 @@ import { throttleRepeatedPluginFailures } from "./plugin-failure-throttle-core.j
 import { JsonPluginStorageStore, type PluginCommand, type PluginHostCapabilities, type PluginLogLevel, type PluginStatus } from "./plugin-sdk-bridge.js";
 import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "./plugin-sdk-assistant.js";
 import { PluginRuntime, type PluginRuntimeOptions, type PluginRuntimeScheduler } from "./plugin-runtime.js";
-import { PluginStateStore, type PluginSource, type PluginStateRecord } from "./plugin-state.js";
+import { PluginStateStore, type PluginSource, type PluginStateRecord, type PluginUpdateMetadata } from "./plugin-state.js";
+import { diffPluginApprovals, resolveBundledSeedAction } from "./plugin-update-policy.js";
+import type { PluginUpdateLaneSnapshot } from "./update-coordinator-core.js";
 import { bundledOfficialPluginIds } from "./bundled-plugins.js";
 
 export { bundledOfficialPluginIds } from "./bundled-plugins.js";
@@ -45,6 +47,7 @@ export type SafePluginRecord = {
   readonly catalogDisabled?: boolean;
   readonly catalogDeprecated?: boolean;
   readonly catalogStatusReason?: string;
+  readonly update?: PluginUpdateMetadata;
   readonly configSchema?: OpenPetsPluginManifest["configSchema"];
   readonly effectiveConfig?: PluginConfig;
   readonly configErrors?: readonly PluginConfigValidationError[];
@@ -90,13 +93,32 @@ export type PluginServiceOptions = {
   readonly onLocalPluginSourceRemoved?: (sourcePath: string) => void;
   /** Test seam for persistent recovery cleanup failures. */
   readonly pluginInstallRecoveryCleanup?: () => Promise<void>;
+  /** Returns true when a plugin owns an active user session and must not be swapped in the background. */
+  readonly isPluginBusy?: (pluginId: string) => boolean;
 };
+
+export interface PluginBackgroundUpdateOptions {
+  readonly manual: boolean;
+  readonly autoUpdatePlugins: boolean;
+  readonly shouldSkipBackoff: (pluginId: string, version: string) => boolean;
+  readonly recordFailure: (pluginId: string, version: string, error: string) => void;
+  readonly clearFailure: (pluginId: string) => void;
+  readonly now: () => number;
+}
 
 const bundledEnabledByDefault = new Set<string>([
   "openpets.reminders",
   "openpets.simple-timer",
   "openpets.anxiety-aid-tools",
 ]);
+
+class PluginCatalogDisabledDuringUpdateError extends Error {}
+
+class PluginDeferredBusyError extends Error {
+  constructor() {
+    super("Plugin became busy before activation.");
+  }
+}
 
 export class PluginService {
   readonly stateStore: PluginStateStore;
@@ -118,7 +140,9 @@ export class PluginService {
   readonly #onLocalPluginSourceLoaded?: (sourcePath: string) => void;
   readonly #onLocalPluginSourceRemoved?: (sourcePath: string) => void;
   readonly #pluginInstallRecoveryCleanup?: () => Promise<void>;
-  readonly #catalogMutations = new Map<string, Promise<PluginServiceResult>>();
+  #isPluginBusy?: (pluginId: string) => boolean;
+  readonly #catalogMutations = new Map<string, Promise<unknown>>();
+  readonly #pendingCatalogDisables = new Map<string, object>();
 
   constructor(options: PluginServiceOptions) {
     if (!options.stateStore && !options.userDataPath) throw new Error("Plugin service requires userDataPath or stateStore.");
@@ -143,6 +167,7 @@ export class PluginService {
     this.#onLocalPluginSourceLoaded = options.onLocalPluginSourceLoaded;
     this.#onLocalPluginSourceRemoved = options.onLocalPluginSourceRemoved;
     this.#pluginInstallRecoveryCleanup = options.pluginInstallRecoveryCleanup;
+    this.#isPluginBusy = options.isPluginBusy;
     this.stateStore = options.stateStore ?? new PluginStateStore({ userDataPath: options.userDataPath ?? "" });
     if (options.runtime) {
       this.runtime = options.runtime;
@@ -167,6 +192,9 @@ export class PluginService {
     }
     if (this.#seedBundledPlugins) await this.seedBundledPlugins();
     await this.runtime.start();
+    if (this.#seedBundledPlugins) {
+      await this.#recoverFailedBundledOverlaysAfterStart();
+    }
   }
 
   async seedBundledPlugins(): Promise<void> {
@@ -368,7 +396,7 @@ export class PluginService {
     }
   }
 
-  #queueCatalogMutation(id: string, action: () => Promise<PluginServiceResult>): Promise<PluginServiceResult> {
+  #queueCatalogMutation<T>(id: string, action: () => Promise<T>): Promise<T> {
     const previous = this.#catalogMutations.get(id);
     const operation = (previous ? previous.catch(() => undefined) : Promise.resolve()).then(action);
     this.#catalogMutations.set(id, operation);
@@ -393,10 +421,145 @@ export class PluginService {
     return this.#queueCatalogMutation(id, () => this.#installOrUpdateCatalog(id, false));
   }
 
+  setPluginBusyPredicate(predicate: ((pluginId: string) => boolean) | undefined): void {
+    this.#isPluginBusy = predicate;
+  }
+
   async updateCatalog(id: string): Promise<PluginServiceResult> {
-    const record = this.stateStore.getRecord(id);
-    if (record?.bundled) return this.#error("Bundled plugins update with OpenPets.");
     return this.#queueCatalogMutation(id, () => this.#installOrUpdateCatalog(id, true));
+  }
+
+  async checkAndApplyPluginUpdates(options: PluginBackgroundUpdateOptions): Promise<PluginUpdateLaneSnapshot> {
+    const checkedAt = options.now();
+    if (this.#disableCatalog || !this.#userDataPath) {
+      return {
+        state: "current",
+        updatedCount: 0,
+        updatedIds: [],
+        pendingApprovalIds: [],
+        availableIds: [],
+        deferredIds: [],
+        checkedAt,
+      };
+    }
+
+    const catalog = await getPluginCatalog({
+      ...this.#catalogOptions,
+      fetchImpl: this.#fetchImpl ?? this.#catalogOptions?.fetchImpl,
+      refresh: true,
+    });
+    const catalogById = new Map<string, PluginCatalogEntryV2>();
+    for (const entry of catalog.plugins) {
+      await this.#updateCatalogMetadata(entry);
+      if ("sdkVersion" in entry || "network" in entry || catalog.version === 2) {
+        catalogById.set(entry.id, entry as PluginCatalogEntryV2);
+      }
+    }
+
+    const updatedIds: string[] = [];
+    const pendingApprovalIds: string[] = [];
+    const availableIds: string[] = [];
+    const deferredIds: string[] = [];
+
+    const installedCatalogRecords = this.stateStore.listRecords()
+      .filter((record) => record.source === "catalog");
+
+    for (const record of installedCatalogRecords) {
+      if (record.catalogDisabled && !record.bundled) {
+        continue;
+      }
+
+      const candidate = await this.#resolveCompatibleUpdateCandidate(record, catalogById);
+      if (!candidate) {
+        this.#clearStaleUpdateMetadata(record);
+        continue;
+      }
+
+      const candidateHosts = candidate.network?.hosts ?? [];
+      const precheckDiff = diffPluginApprovals({
+        approvedPermissions: record.approvedPermissions,
+        approvedNetworkHosts: record.approvedNetworkHosts,
+        candidatePermissions: candidate.permissions,
+        candidateNetworkHosts: candidateHosts,
+      });
+
+      if (precheckDiff.expanded) {
+        this.#recordPendingApproval(record.id, candidate.version, precheckDiff.addedPermissions, precheckDiff.addedNetworkHosts, checkedAt);
+        pendingApprovalIds.push(record.id);
+        continue;
+      }
+
+      if (!options.autoUpdatePlugins) {
+        this.#recordAvailableVersion(record.id, candidate.version, checkedAt);
+        availableIds.push(record.id);
+        continue;
+      }
+
+      if (options.shouldSkipBackoff(record.id, candidate.version)) {
+        this.#recordAvailableVersion(record.id, candidate.version, checkedAt);
+        availableIds.push(record.id);
+        continue;
+      }
+
+      if (this.#isPluginBusy?.(record.id)) {
+        this.#recordAvailableVersion(record.id, candidate.version, checkedAt);
+        deferredIds.push(record.id);
+        this.#log("info", "Deferred background plugin update while plugin session is active.", {
+          pluginId: record.id,
+          version: candidate.version,
+        });
+        continue;
+      }
+
+      const outcomeState: {
+        status: "updated" | "pending-approval" | "deferred" | "skipped" | "failed";
+        failureMessage: string;
+      } = { status: "skipped", failureMessage: "Plugin update failed." };
+      await this.#queueCatalogMutation(record.id, async () => {
+        try {
+          outcomeState.status = await this.#applyBackgroundPluginUpdate(record.id, candidate, checkedAt);
+          return { ok: true, snapshot: await this.getSnapshot() };
+        } catch (error) {
+          outcomeState.status = "failed";
+          outcomeState.failureMessage = safeDetailedError(error);
+          this.#log("warn", "Background plugin auto-update failed.", {
+            pluginId: record.id,
+            version: candidate.version,
+            reason: outcomeState.failureMessage,
+          });
+          return this.#error(safeError(error));
+        }
+      });
+
+      if (outcomeState.status === "updated") {
+        options.clearFailure(record.id);
+        updatedIds.push(record.id);
+      } else if (outcomeState.status === "pending-approval") {
+        pendingApprovalIds.push(record.id);
+      } else if (outcomeState.status === "deferred") {
+        deferredIds.push(record.id);
+      } else if (outcomeState.status === "failed") {
+        options.recordFailure(record.id, candidate.version, outcomeState.failureMessage);
+        this.#recordAvailableVersion(record.id, candidate.version, checkedAt);
+        availableIds.push(record.id);
+      }
+    }
+
+    const state = pendingApprovalIds.length > 0
+      ? "pending-approval"
+      : updatedIds.length > 0
+        ? "updated"
+        : "current";
+
+    return {
+      state,
+      updatedCount: updatedIds.length,
+      updatedIds,
+      pendingApprovalIds,
+      availableIds,
+      deferredIds,
+      checkedAt,
+    };
   }
 
   async uninstall(id: string): Promise<PluginServiceResult> {
@@ -567,7 +730,7 @@ export class PluginService {
       return this.#error(safeError(error));
     }
     const existing = this.stateStore.getRecord(id);
-    if (existing?.bundled) return this.#error(update ? "Bundled plugins update with OpenPets." : "Plugin is already installed as a bundled plugin.");
+    if (!update && existing?.bundled) return this.#error("Plugin is already installed as a bundled plugin.");
     if (!update && existing) return this.#error("Plugin is already installed.");
     if (update && (!existing || existing.source !== "catalog")) return this.#error("Catalog plugin is not installed.");
     if (existing?.source === "local") return this.#error("A local plugin with this id is already loaded.");
@@ -592,10 +755,18 @@ export class PluginService {
       if (incompatible) throw new Error(incompatible);
       this.#log("debug", "Plugin catalog manifest previewed.", { pluginId: id, manifestVersion: preview.manifest.manifestVersion, runtime: preview.manifest.runtime, sdkVersion: "sdkVersion" in preview.manifest ? preview.manifest.sdkVersion : undefined });
       const networkHosts = "network" in preview.manifest ? preview.manifest.network?.hosts : undefined;
-      const approvalsChanged = existing ? !isPermissionSubset(preview.manifest.permissions, existing.approvedPermissions) || !isStringSubset(networkHosts ?? [], existing.approvedNetworkHosts ?? []) : true;
+      const approvalDiff = existing
+        ? diffPluginApprovals({
+            approvedPermissions: existing.approvedPermissions,
+            approvedNetworkHosts: existing.approvedNetworkHosts,
+            candidatePermissions: preview.manifest.permissions,
+            candidateNetworkHosts: networkHosts,
+          })
+        : { expanded: true, addedPermissions: preview.manifest.permissions, addedNetworkHosts: networkHosts ?? [] };
+      const approvalsChanged = approvalDiff.expanded;
       if (approvalsChanged && !(await confirm(resolvePermissionDialogManifest(preview.manifest, preview.declaredFiles, detail.name, detail.description)))) return { ok: true, snapshot: await this.getSnapshot() };
-      const approvedPermissions = [...new Set([...(existing?.approvedPermissions ?? []), ...preview.manifest.permissions])];
-      const approvedNetworkHosts = [...new Set([...(existing?.approvedNetworkHosts ?? []), ...(networkHosts ?? [])])];
+      const approvedPermissions = [...preview.manifest.permissions];
+      const approvedNetworkHosts = networkHosts && networkHosts.length > 0 ? [...networkHosts] : undefined;
       const loaded = await stageCatalogPluginPackage({
         userDataPath: this.#userDataPath,
         catalogEntry: entry,
@@ -620,6 +791,7 @@ export class PluginService {
               id: loaded.manifest.id,
               version: loaded.manifest.version,
               source: "catalog",
+              bundled: existing?.bundled,
               installPath: loaded.installPath,
               manifestPath: loaded.manifestPath,
               manifestVersion: loaded.manifest.manifestVersion,
@@ -670,6 +842,7 @@ export class PluginService {
       catalogDisabled: record.catalogDisabled,
       catalogDeprecated: record.catalogDeprecated,
       catalogStatusReason: record.catalogStatusReason,
+      update: record.update,
     };
     try {
       const manifest = await this.#readManifest(record);
@@ -684,11 +857,92 @@ export class PluginService {
   }
 
   async #updateCatalogMetadata(entry: PluginCatalogEntryV2 | { readonly id: string }): Promise<void> {
-    const existing = this.stateStore.getRecord(entry.id);
-    if (!existing || existing.source !== "catalog" || existing.bundled) return;
+    const current = this.stateStore.getRecord(entry.id);
+    if (!current || current.source !== "catalog") {
+      return;
+    }
     const disabled = isEntryDisabled(entry);
-    this.stateStore.upsertRecord({ ...existing, enabled: disabled ? false : existing.enabled, catalogDisabled: disabled || undefined, catalogDeprecated: isEntryDeprecated(entry) || undefined, catalogStatusReason: getStatusReason(entry) });
-    if (disabled && existing.enabled) await this.runtime.reloadPlugin(entry.id);
+    const deprecated = isEntryDeprecated(entry) || undefined;
+    const reason = getStatusReason(entry);
+    if (!disabled && !this.#pendingCatalogDisables.has(entry.id) && (
+      current.bundled ||
+      (!current.catalogDisabled && current.catalogDeprecated === deprecated && current.catalogStatusReason === reason)
+    )) {
+      return;
+    }
+
+    // Register the disable before waiting on a package download holding the mutation queue.
+    const disable = disabled ? {} : undefined;
+    if (disable) {
+      this.#pendingCatalogDisables.set(entry.id, disable);
+    }
+    try {
+      await this.#queueCatalogMutation(entry.id, async () => {
+        const existing = this.stateStore.getRecord(entry.id);
+        if (!existing || existing.source !== "catalog") {
+          return;
+        }
+        if (existing.bundled) {
+          if (disabled) {
+            await this.#revertDisabledBundledOverlay(existing);
+          }
+          return;
+        }
+
+        this.stateStore.upsertRecord({
+          ...existing,
+          enabled: disabled ? false : existing.enabled,
+          catalogDisabled: disabled || undefined,
+          catalogDeprecated: deprecated,
+          catalogStatusReason: reason,
+        });
+        if (disabled && existing.enabled) {
+          await this.runtime.reloadPlugin(entry.id);
+        }
+      });
+    } finally {
+      if (disable && this.#pendingCatalogDisables.get(entry.id) === disable) {
+        this.#pendingCatalogDisables.delete(entry.id);
+      }
+    }
+  }
+
+  #backgroundPluginUpdateDisabled(id: string): boolean {
+    return this.#pendingCatalogDisables.has(id) || this.stateStore.getRecord(id)?.catalogDisabled === true;
+  }
+
+  async #revertDisabledBundledOverlay(existing: PluginStateRecord): Promise<void> {
+    const sourceFolder = this.#findBundledSourceFolder(existing.id);
+    if (!sourceFolder) {
+      return;
+    }
+    try {
+      const bundledSource = await readLocalPluginSourceManifest({
+        sourceFolder,
+        maxManifestBytes: this.#maxManifestBytes,
+      });
+      if (comparePluginVersions(existing.version, bundledSource.manifest.version) <= 0) {
+        return;
+      }
+      this.#log("warn", "Marketplace disabled bundled plugin overlay; restoring immutable bundled copy.", {
+        pluginId: existing.id,
+        overlayVersion: existing.version,
+        bundledVersion: bundledSource.manifest.version,
+      });
+      await this.#seedBundledPluginFromSource(sourceFolder, existing.id, false, true);
+      if (existing.enabled) {
+        await this.runtime.reloadPlugin(existing.id);
+      }
+    } catch (error) {
+      this.#log("warn", "Failed to restore bundled copy after marketplace disable; disabling overlay.", {
+        pluginId: existing.id,
+        reason: safeError(error),
+      });
+      this.stateStore.upsertRecord({ ...existing, enabled: false, catalogDisabled: true });
+      if (existing.enabled) {
+        await this.runtime.reloadPlugin(existing.id);
+      }
+    }
   }
 
   #readManifest(record: PluginStateRecord): Promise<OpenPetsPluginManifest> {
@@ -715,12 +969,349 @@ export class PluginService {
     return null;
   }
 
-  async #seedBundledPluginFromSource(sourceFolder: string, expectedId: string, initialSeeding: boolean): Promise<void> {
+  async #resolveCompatibleUpdateCandidate(
+    record: PluginStateRecord,
+    catalogById: ReadonlyMap<string, PluginCatalogEntryV2>,
+  ): Promise<PluginCatalogEntryV2 | null> {
+    const entry = catalogById.get(record.id);
+    if (!entry) {
+      return null;
+    }
+    if (comparePluginVersions(entry.version, record.version) <= 0) {
+      return null;
+    }
+    if (isEntryDisabled(entry) || isEntryDeprecated(entry)) {
+      return null;
+    }
+    if (!pluginCompatibilityReason(entry, this.currentAppVersion)) {
+      return entry;
+    }
+
+    // Latest catalog entry requires a newer OpenPets version; check release history for an intermediate compatible release.
+    try {
+      const detail = await this.getMarketplacePlugin(record.id);
+      const compatible = [...detail.releases]
+        .filter((release) => {
+          return !isEntryDisabled(release)
+            && !isEntryDeprecated(release)
+            && !pluginCompatibilityReason(release, this.currentAppVersion)
+            && comparePluginVersions(release.version, record.version) > 0;
+        })
+        .sort((a, b) => comparePluginVersions(b.version, a.version))[0];
+      return compatible ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async #applyBackgroundPluginUpdate(
+    id: string,
+    entry: PluginCatalogEntryV2,
+    checkedAt: number,
+  ): Promise<"updated" | "pending-approval" | "deferred" | "skipped"> {
+    if (!this.#userDataPath) {
+      return "skipped";
+    }
+    await this.#settlePluginInstall(id);
+    const existing = this.stateStore.getRecord(id);
+    if (!existing || existing.source !== "catalog" || this.#backgroundPluginUpdateDisabled(id)) {
+      return "skipped";
+    }
+    if (comparePluginVersions(entry.version, existing.version) <= 0) {
+      return "skipped";
+    }
+    if (this.#isPluginBusy?.(id)) {
+      this.#recordAvailableVersion(id, entry.version, checkedAt);
+      return "deferred";
+    }
+
+    const zip = await downloadCatalogPluginZip(entry, this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch);
+    const preview = await readCatalogPluginManifestFromZip({
+      catalogEntry: entry,
+      zip,
+      maxManifestBytes: this.#maxManifestBytes,
+    });
+    if (preview.manifest.runtime !== entry.runtime || ("sdkVersion" in preview.manifest && preview.manifest.sdkVersion !== entry.sdkVersion)) {
+      throw new Error("Plugin manifest runtime or SDK version mismatch.");
+    }
+    const incompatible = pluginCompatibilityReason(preview.manifest, this.currentAppVersion);
+    if (incompatible) {
+      throw new Error(incompatible);
+    }
+
+    if (this.#backgroundPluginUpdateDisabled(id)) {
+      return "skipped";
+    }
+
+    const networkHosts = "network" in preview.manifest ? preview.manifest.network?.hosts : undefined;
+    const realDiff = diffPluginApprovals({
+      approvedPermissions: existing.approvedPermissions,
+      approvedNetworkHosts: existing.approvedNetworkHosts,
+      candidatePermissions: preview.manifest.permissions,
+      candidateNetworkHosts: networkHosts,
+    });
+    if (realDiff.expanded) {
+      this.#recordPendingApproval(id, entry.version, realDiff.addedPermissions, realDiff.addedNetworkHosts, checkedAt);
+      return "pending-approval";
+    }
+
+    const approvedPermissions = [...preview.manifest.permissions];
+    const approvedNetworkHosts = networkHosts && networkHosts.length > 0 ? [...networkHosts] : undefined;
+    const loaded = await stageCatalogPluginPackage({
+      userDataPath: this.#userDataPath,
+      catalogEntry: entry,
+      zip,
+      maxManifestBytes: this.#maxManifestBytes,
+    });
+    if (this.#backgroundPluginUpdateDisabled(id)) {
+      await fs.rm(loaded.stagePath, { recursive: true, force: true });
+      return "skipped";
+    }
+    if (this.#isPluginBusy?.(id)) {
+      await fs.rm(loaded.stagePath, { recursive: true, force: true }).catch(() => undefined);
+      this.#recordAvailableVersion(id, entry.version, checkedAt);
+      this.#log("info", "Deferred staged background plugin swap because plugin became busy during download.", {
+        pluginId: id,
+        version: entry.version,
+      });
+      return "deferred";
+    }
+    const enabled = existing.enabled;
+    const migration = migratePluginConfig(existing, loaded.manifest);
+    try {
+      await commitPluginInstall({
+        userDataPath: this.#userDataPath,
+        id,
+        stagePath: loaded.stagePath,
+        previous: existing,
+        store: this.stateStore,
+        onCleanupWarning: (error) => {
+          this.#log("warn", "Committed plugin cleanup deferred.", { pluginId: id, reason: safeDetailedError(error) });
+        },
+        activate: async () => {
+          if (this.#backgroundPluginUpdateDisabled(id)) {
+            throw new PluginCatalogDisabledDuringUpdateError();
+          }
+          if (enabled && this.#isPluginBusy?.(id)) {
+            throw new PluginDeferredBusyError();
+          }
+          this.stateStore.upsertRecord({
+            id: loaded.manifest.id,
+            version: loaded.manifest.version,
+            source: "catalog",
+            bundled: existing.bundled,
+            installPath: loaded.installPath,
+            manifestPath: loaded.manifestPath,
+            manifestVersion: loaded.manifest.manifestVersion,
+            runtime: loaded.manifest.runtime,
+            sdkVersion: "sdkVersion" in loaded.manifest ? loaded.manifest.sdkVersion : getSdkVersion(entry),
+            enabled,
+            approvedPermissions,
+            approvedNetworkHosts,
+            config: migration.config,
+            catalogDeprecated: isEntryDeprecated(entry) || undefined,
+            catalogStatusReason: getStatusReason(entry),
+          });
+          if (enabled) {
+            await this.runtime.reloadPlugin(id);
+            if (this.#backgroundPluginUpdateDisabled(id)) {
+              await this.runtime.suspendPlugin(id);
+              throw new PluginCatalogDisabledDuringUpdateError();
+            }
+            if (!this.runtime.isPluginActive(id, loaded.manifest.version)) {
+              throw new Error("Plugin activation failed.");
+            }
+          }
+        },
+      });
+      if (migration.decision) {
+        this.#log("info", "Plugin config migrated.", { pluginId: id, decision: migration.decision });
+      }
+      this.#log("info", "Background plugin auto-update succeeded.", {
+        pluginId: id,
+        fromVersion: existing.version,
+        toVersion: loaded.manifest.version,
+        bundled: existing.bundled === true,
+      });
+      return "updated";
+    } catch (error) {
+      if (error instanceof PluginCatalogDisabledDuringUpdateError) {
+        return "skipped";
+      }
+      if (error instanceof PluginDeferredBusyError) {
+        this.#recordAvailableVersion(id, entry.version, checkedAt);
+        this.#log("info", "Deferred background plugin commit because plugin became busy before reload.", {
+          pluginId: id,
+          version: entry.version,
+        });
+        return "deferred";
+      }
+      await this.runtime.suspendPlugin(id);
+      if (existing.enabled && !this.#backgroundPluginUpdateDisabled(id) &&
+          this.stateStore.getRecord(id)?.version === existing.version) {
+        await this.runtime.reloadPlugin(id);
+      }
+      throw error;
+    }
+  }
+
+  #recordPendingApproval(
+    id: string,
+    version: string,
+    addedPermissions: readonly PluginPermission[],
+    addedNetworkHosts: readonly string[],
+    checkedAt: number,
+  ): void {
+    const existing = this.stateStore.getRecord(id);
+    if (!existing) return;
+    const iso = new Date(checkedAt).toISOString();
+    this.stateStore.upsertRecord({
+      ...existing,
+      update: {
+        ...existing.update,
+        availableVersion: version,
+        checkedAt: iso,
+        pendingApproval: {
+          version,
+          addedPermissions,
+          addedNetworkHosts,
+          detectedAt: iso,
+        },
+      },
+    });
+  }
+
+  #recordAvailableVersion(id: string, version: string, checkedAt: number): void {
+    const existing = this.stateStore.getRecord(id);
+    if (!existing) return;
+    const iso = new Date(checkedAt).toISOString();
+    this.stateStore.upsertRecord({
+      ...existing,
+      update: {
+        availableVersion: version,
+        checkedAt: iso,
+        ...(existing.update?.catalogUrl ? { catalogUrl: existing.update.catalogUrl } : {}),
+      },
+    });
+  }
+
+  #clearStaleUpdateMetadata(record: PluginStateRecord): void {
+    if (!record.update?.pendingApproval && !record.update?.availableVersion) {
+      return;
+    }
+    const existing = this.stateStore.getRecord(record.id);
+    if (!existing) return;
+    this.stateStore.upsertRecord({
+      ...existing,
+      update: existing.update?.checkedAt ? { checkedAt: existing.update.checkedAt } : undefined,
+    });
+  }
+
+  async #recoverFailedBundledOverlaysAfterStart(): Promise<void> {
+    if (!this.#userDataPath) return;
+    for (const id of bundledOfficialPluginIds) {
+      const record = this.stateStore.getRecord(id);
+      if (!record || record.source !== "catalog" || !record.bundled || !record.enabled) {
+        continue;
+      }
+      if (this.runtime.isPluginActive(id, record.version) && !record.brokenReason) {
+        continue;
+      }
+      const sourceFolder = this.#findBundledSourceFolder(id);
+      if (!sourceFolder) {
+        continue;
+      }
+      try {
+        const bundledSource = await readLocalPluginSourceManifest({
+          sourceFolder,
+          maxManifestBytes: this.#maxManifestBytes,
+        });
+        if (comparePluginVersions(record.version, bundledSource.manifest.version) <= 0) {
+          continue;
+        }
+        this.#log("warn", "Bundled plugin overlay failed to start; restoring and starting immutable bundled copy.", {
+          pluginId: id,
+          overlayVersion: record.version,
+          bundledVersion: bundledSource.manifest.version,
+          brokenReason: record.brokenReason,
+        });
+        await this.#seedBundledPluginFromSource(sourceFolder, id, false, true);
+        await this.runtime.reloadPlugin(id);
+      } catch (error) {
+        this.#log("warn", "Failed to recover broken bundled plugin overlay after startup.", {
+          pluginId: id,
+          reason: safeError(error),
+        });
+      }
+    }
+  }
+
+  async #seedBundledPluginFromSource(
+    sourceFolder: string,
+    expectedId: string,
+    initialSeeding: boolean,
+    forceRestoreBundled = false,
+  ): Promise<void> {
     if (!this.#userDataPath) return;
     const source = await readLocalPluginSourceManifest({ sourceFolder, maxManifestBytes: this.#maxManifestBytes });
     if (source.manifest.id !== expectedId) throw new Error("Bundled plugin id mismatch.");
     const incompatible = pluginCompatibilityReason(source.manifest, this.currentAppVersion);
     if (incompatible) throw new Error(incompatible);
+
+    const existingBeforeSeed = this.stateStore.getRecord(source.manifest.id);
+    let overlayValidOnDisk = false;
+    if (
+      !forceRestoreBundled
+      && existingBeforeSeed?.source === "catalog"
+      && existingBeforeSeed.bundled === true
+      && !existingBeforeSeed.brokenReason
+      && comparePluginVersions(existingBeforeSeed.version, source.manifest.version) > 0
+    ) {
+      try {
+        await this.#readManifest(existingBeforeSeed);
+        const overlayPackage = await readLocalPluginSourceManifest({
+          sourceFolder: existingBeforeSeed.installPath,
+          maxManifestBytes: this.#maxManifestBytes,
+        });
+        if (
+          overlayPackage.manifest.id !== expectedId
+          || overlayPackage.manifest.version !== existingBeforeSeed.version
+          || pluginCompatibilityReason(overlayPackage.manifest, this.currentAppVersion)
+        ) {
+          throw new Error("Overlay package metadata mismatch or incompatible.");
+        }
+        overlayValidOnDisk = true;
+      } catch (error) {
+        this.#log("warn", "Bundled plugin overlay failed validation; restoring immutable bundled copy.", {
+          pluginId: source.manifest.id,
+          overlayVersion: existingBeforeSeed.version,
+          bundledVersion: source.manifest.version,
+          reason: safeError(error),
+        });
+      }
+    }
+
+    const seedAction = resolveBundledSeedAction({
+      bundledVersion: source.manifest.version,
+      existingVersion: existingBeforeSeed?.version,
+      existingIsBundled: existingBeforeSeed?.bundled,
+      existingSource: existingBeforeSeed?.source,
+      overlayValidOnDisk,
+    });
+    if (seedAction === "keep-overlay") {
+      this.#log("info", "Keeping newer marketplace overlay for bundled official plugin.", {
+        pluginId: source.manifest.id,
+        overlayVersion: existingBeforeSeed?.version,
+        bundledVersion: source.manifest.version,
+      });
+      return;
+    }
+    if (seedAction === "skip-local") {
+      this.#log("debug", "Skipping bundled seed because a local dev copy is loaded.", {
+        pluginId: source.manifest.id,
+      });
+      return;
+    }
     const root = join(this.#userDataPath, "plugins");
     await ensureRealDirectory(root);
     const installPath = join(root, source.manifest.id);
