@@ -34,11 +34,11 @@ export function UpdateModal({
   }
 
   const version = status.latestVersion ?? "";
-  const eyebrow = status.eyebrow || `Update available`;
-  const title = status.title || `OpenPets ${version} is available`;
+  const eyebrow = status.eyebrow || t("cc.updates.eyebrow");
+  const title = status.title || t("cc.updates.defaultTitle", { version });
   const summary =
     status.summary ||
-    `You are running OpenPets ${status.currentVersion}. Download the latest release to get new features and fixes.`;
+    t("cc.updates.defaultSummary", { currentVersion: status.currentVersion });
   const imageFit = status.image?.fit ?? "cover";
   const showReleaseNotesLink =
     Boolean(status.releaseUrl) &&
@@ -110,7 +110,7 @@ export function UpdateModal({
               onClick={onReleaseNotes}
               disabled={isBusy}
             >
-              Read release notes
+              {t("cc.updates.releaseNotes")}
             </button>
           </div>
         )}
@@ -125,13 +125,13 @@ export function UpdateModal({
               onClick={onSkip}
               disabled={isBusy}
             >
-              Skip v{version}
+              {t("cc.updates.skipVersion", { version })}
             </button>
           )}
         </div>
         <div className="cc-promo-footer-actions">
           <Button variant="secondary" size="compact" onClick={onSnooze} disabled={isBusy}>
-            Remind me later
+            {t("cc.updates.remindLater")}
           </Button>
           <Button
             variant="primary"

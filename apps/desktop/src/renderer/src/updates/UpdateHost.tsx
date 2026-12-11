@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { UpdateStatus } from "../../../update-contract.js";
+import { useI18n } from "../i18n.js";
 import { UpdateModal } from "./UpdateModal.js";
 
 export type UpdateNotificationsApi = {
@@ -17,15 +18,18 @@ export function UpdateHost({
   api,
   whatsNewSettled,
   openRequestCount,
+  claimAutoModal,
   onStatusChange,
   onSettled,
 }: {
   readonly api: UpdateNotificationsApi;
   readonly whatsNewSettled: boolean;
   readonly openRequestCount: number;
+  readonly claimAutoModal: () => boolean;
   readonly onStatusChange: (status: UpdateStatus | null) => void;
   readonly onSettled: () => void;
 }) {
+  const { t } = useI18n();
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -97,14 +101,18 @@ export function UpdateHost({
     ) {
       const timer = setTimeout(() => {
         handledVersions.current.add(version);
-        setIsOpen(true);
+        if (claimAutoModal()) {
+          setIsOpen(true);
+        } else {
+          markSettled();
+        }
       }, showDelayMs);
       return () => clearTimeout(timer);
     }
     if (!isOpen) {
       markSettled();
     }
-  }, [whatsNewSettled, loaded, status?.state, status?.shouldAutoPrompt, status?.latestVersion, isOpen]);
+  }, [whatsNewSettled, loaded, status?.state, status?.shouldAutoPrompt, status?.latestVersion, isOpen, claimAutoModal]);
 
   const handleClose = () => {
     setIsOpen(false);
@@ -185,12 +193,12 @@ export function UpdateHost({
       />
 
       {whatsNewSettled && !isOpen && status.shouldShowBanner && (
-        <aside aria-label="Update available" className="cc-promo-banner-wrap">
+        <aside aria-label={t("cc.updates.eyebrow")} className="cc-promo-banner-wrap">
           <div className="cc-promo-banner cc-promo-theme-update">
             <div className="cc-promo-banner-content">
               <span className="cc-promo-banner-badge">v{status.latestVersion}</span>
               <span className="cc-promo-banner-title">
-                {status.title || `OpenPets ${status.latestVersion} is available`}
+                {status.title || t("cc.updates.defaultTitle", { version: status.latestVersion })}
               </span>
             </div>
             <div className="cc-promo-banner-actions">
@@ -200,12 +208,12 @@ export function UpdateHost({
                 onClick={() => setIsOpen(true)}
                 disabled={isBusy}
               >
-                View update
+                {t("cc.updates.viewUpdate")}
               </button>
               <button
                 type="button"
                 className="cc-promo-banner-dismiss"
-                aria-label="Remind me later"
+                aria-label={t("cc.updates.remindLater")}
                 onClick={() => void handleSnooze()}
                 disabled={isBusy}
               >

@@ -549,6 +549,14 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [updatePromptSettled, setUpdatePromptSettled] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [updateModalRequestCount, setUpdateModalRequestCount] = useState(0);
+  const autoModalClaimedRef = useRef(false);
+  const claimAutoModal = useCallback(() => {
+    if (autoModalClaimedRef.current) {
+      return false;
+    }
+    autoModalClaimedRef.current = true;
+    return true;
+  }, []);
   const handleWhatsNewSettled = useCallback(() => setWhatsNewSettled(true), []);
   const handleUpdatePromptSettled = useCallback(() => setUpdatePromptSettled(true), []);
   const handleUpdateStatusChange = useCallback((next: UpdateStatus | null) => setUpdateStatus(next), []);
@@ -1039,6 +1047,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         api={api as UpdateNotificationsApi}
         whatsNewSettled={whatsNewSettled}
         openRequestCount={updateModalRequestCount}
+        claimAutoModal={claimAutoModal}
         onStatusChange={handleUpdateStatusChange}
         onSettled={handleUpdatePromptSettled}
       />
@@ -1046,6 +1055,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         api={api}
         whatsNewSettled={whatsNewSettled}
         canAutoShow={whatsNewSettled && updatePromptSettled}
+        claimAutoModal={claimAutoModal}
         suppressBanner={Boolean(updateStatus?.state === "available" && updateStatus.shouldShowBanner)}
         onNavigate={navigateToRoute}
       />

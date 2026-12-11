@@ -5,6 +5,7 @@ import type {
   AnnouncementRoute,
   AnnouncementSnapshot,
 } from "../../../announcements-contract.js";
+import { useI18n } from "../i18n.js";
 import { AnnouncementsModal } from "./AnnouncementsModal.js";
 
 export type AnnouncementsApi = {
@@ -25,15 +26,18 @@ export function AnnouncementsHost({
   api,
   whatsNewSettled,
   canAutoShow,
+  claimAutoModal,
   suppressBanner = false,
   onNavigate,
 }: {
   readonly api: AnnouncementsApi;
   readonly whatsNewSettled: boolean;
   readonly canAutoShow: boolean;
+  readonly claimAutoModal: () => boolean;
   readonly suppressBanner?: boolean;
   readonly onNavigate: (route: AnnouncementRoute) => void;
 }) {
+  const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<AnnouncementSnapshot | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -95,11 +99,13 @@ export function AnnouncementsHost({
     const id = announcement.id;
     const timer = setTimeout(() => {
       handledIds.current.add(id);
-      logAnnouncement("auto-shown", { id });
-      setOpenId(id);
+      if (claimAutoModal()) {
+        logAnnouncement("auto-shown", { id });
+        setOpenId(id);
+      }
     }, showDelayMs);
     return () => clearTimeout(timer);
-  }, [announcement?.id, snapshot?.modalUnseen, canAutoShow, isOpen]);
+  }, [announcement?.id, snapshot?.modalUnseen, canAutoShow, isOpen, claimAutoModal]);
 
   useEffect(() => {
     if (!announcement?.expiresAt) return;
@@ -253,13 +259,15 @@ export function AnnouncementsHost({
                 onClick={handleBannerPrimary}
                 disabled={isBusy}
               >
-                {announcement.presentation === "banner" ? announcement.cta.label : "View details"}
+                {announcement.presentation === "banner"
+                  ? announcement.cta.label
+                  : t("cc.announcements.viewDetails")}
               </button>
               {announcement.bannerDismissible && (
                 <button
                   type="button"
                   className="cc-promo-banner-dismiss"
-                  aria-label="Dismiss announcement"
+                  aria-label={t("cc.announcements.dismissBanner")}
                   onClick={() => void handleBannerDismiss()}
                   disabled={isBusy}
                 >

@@ -90,7 +90,9 @@ export function AppShell({
               <span className="cc-update-pill-icon">
                 <IconArrowUpCircle />
               </span>
-              <span className="cc-update-pill-label">Update to v{updateAvailableVersion}</span>
+              <span className="cc-update-pill-label">
+                {t("cc.updates.sidebarPill", { version: updateAvailableVersion })}
+              </span>
               <span className="cc-update-pill-dot" aria-hidden="true" />
             </button>
           </div>
