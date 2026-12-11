@@ -1136,12 +1136,14 @@ function loadTeamPetOwnershipMap(userDataPath: string): ReadonlyMap<string, Inst
     }
     for (const item of raw.desiredPack.items) {
       if (!isRecord(item) || item.type !== "pet" || typeof item.id !== "string") continue;
+      // Use sentinel version/release IDs so reconcileTeamPack does not assume the desired
+      // version is already installed on disk and will re-verify/reinstall on next sync.
       const source = normalizeSource({
         kind: "team",
         organizationId: raw.organizationId,
         itemId: item.itemId,
-        artifactVersionId: item.versionId,
-        releaseId: item.releaseId,
+        artifactVersionId: "recovered",
+        releaseId: "recovered",
       });
       if (source) map.set(item.id, source);
     }

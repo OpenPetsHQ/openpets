@@ -159,8 +159,8 @@ try {
     kind: "team",
     organizationId: "org_123",
     itemId: "item_dog",
-    artifactVersionId: "ver_1",
-    releaseId: "rel_1",
+    artifactVersionId: "recovered",
+    releaseId: "recovered",
   });
   assert.deepEqual(state.getCompanionSnapshot().pluginPresenters, { "focus-buddy": primary.id });
   assert.equal(readFileSync(path, "utf8"), source);
@@ -171,8 +171,8 @@ try {
     kind: "team",
     organizationId: "org_123",
     itemId: "item_dog",
-    artifactVersionId: "ver_1",
-    releaseId: "rel_1",
+    artifactVersionId: "recovered",
+    releaseId: "recovered",
   });
   assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "dog"), false);
   assert.equal(state.getCompanionSnapshot().companions.some((companion) => companion.petId === "dog"), false);
