@@ -4,9 +4,10 @@ description: "v5.0.0 plan and contracts for remote announcements and update noti
 
 # Remote Announcements & Update Notifications
 
-> **Status:** Planning document for v5.0.0. Describes the target contracts,
-> surfaces, ownership, and delivery passes building on the existing
-> `announcements-*.ts` and `update-checker.ts` modules.
+> **Status:** Implemented for v5.0.0 on `feat/v5-notifications` (desktop
+> contracts, services, IPC, Control Center UI, and unit tests). Publishing the
+> initial public `announcements/v2.json` and `updates/v1.json` files to
+> `openpets.dev` happens in the web repository.
 
 ## Why this belongs in v5.0.0
 
@@ -269,10 +270,14 @@ To make designing and shipping announcements and update notices fast and safe:
      JSONs with both `cover` banners and `contain` illustrations.
    - Update `docs/desktop.md` and `apps/desktop/src/codemap.md` once shipped.
 
-## Open decisions to confirm before implementation
+## Locked v5.0.0 decisions
 
-- **Pet surface:** Keep notifications strictly in Control Center + Tray (current
-  plan), or allow an optional, super-subtle pet speech bubble for major updates?
-- **Snooze duration:** Default "Remind me later" to 3 days (or 24h / 7d)?
-- **Rollout order:** Ship Pass 1 + Pass 2 together in v5.0.0 so both remote
-  announcements and remote update notifications are live on day one.
+- **Surfaces:** Control Center + Tray only (no pet speech bubbles; never steals
+  focus).
+- **Update feed:** `https://openpets.dev/updates/v1.json` primary with automatic
+  GitHub Releases fallback.
+- **Snooze duration:** 3 days for "Remind me later"; "Skip version" resets
+  automatically on the next release.
+- **In-app CTAs:** Supported in v5.0.0 alongside allowlisted external links.
+- **Localization:** Optional `locales` map supported in v5.0.0 with English
+  fallback; UI chrome uses `cc.updates.*` / `cc.announcements.*` keys.

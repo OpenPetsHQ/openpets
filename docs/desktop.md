@@ -51,37 +51,43 @@ remote-control listener, local IPC server, and pet windows.
 Key files: `main.ts` (entry/bootstrap), `lifecycle.ts` (app events + cleanup),
 `state.ts` (shell pause flag).
 
-## Remote announcements
+## Remote announcements & update notifications
 
-Remote campaigns are separate from the app-version changelog. The Control Center
-requests `https://openpets.dev/announcements/v1.json` through the main process;
-publishing a new campaign does not require another desktop release once the
-installed app supports this feed. Older apps cannot acquire this capability
-without an initial update.
+Remote campaigns and update notifications are separate from the bundled
+app-version changelog (`whats-new.ts`). See [Remote Announcements & Update
+Notifications](/notifications) for the full contracts, targeting rules, and
+preview switches.
 
-The host validates bounded JSON content, selects an active campaign compatible
-with the running app version, and owns link opening and local dismissal state.
-Campaign IDs, not desktop versions, identify dismissals: editing copy under the
-same ID must not make a dismissed campaign pop up again. The latest eligible
-campaign remains available through a compact Control Center banner. Release
-notes take precedence over an automatic campaign reveal, so the dialogs do not
-stack. Campaigns do not create or focus a window over the user's work.
+- **Remote announcements (`announcements/v2.json`):** The Control Center
+  requests `https://openpets.dev/announcements/v2.json` through the main
+  process. The host validates bounded JSON content, evaluates schedule,
+  version, platform, and locale overrides, and owns external link opening plus
+  separate modal/banner dismissal state (`userData/announcements.json`).
+  Campaigns support `modal`, `banner`, and `modal+banner` presentation,
+  optional highlights, `image.fit` (`cover` or `contain`), and primary/secondary
+  CTAs (allowlisted external URLs or in-app Control Center routes). Set
+  `OPENPETS_ANNOUNCEMENTS_PREVIEW=1` (or a local JSON file path) in development
+  to preview a campaign locally.
+- **Update notifications (`updates/v1.json` + GitHub fallback):**
+  `update-checker.ts` fetches `https://openpets.dev/updates/v1.json` first and
+  falls back to GitHub Releases (`releases/latest`) if unavailable, re-checking
+  every 6 hours and refreshing stale state in the background when Control Center
+  opens (pushing changes via `openpets:update-status-changed`). Local snooze
+  (3 days) and per-version skip state live in `userData/update-preferences.json`.
+  Control Center surfaces available updates via a calm sidebar footer pill,
+  optional banner, and `UpdateModal`. Set `OPENPETS_UPDATE_PREVIEW=1` (or a
+  local JSON file path) in development to preview the update flow.
+- **Arbitration & safety:** Presentation is bundled native UI only (no remote
+  HTML/JS). Network failures never block startup or Settings. Control Center
+  enforces one shared auto-modal claim per open in priority order:
+  **What's New > Update prompt > Announcement modal**, and neither lane creates
+  or focuses a window over the user's work.
 
-Presentation is bundled native UI, not remotely supplied HTML or JavaScript.
-The feed supplies copy, a supported theme, optional artwork, and a website CTA.
-Network failures must not block desktop startup. Scheduling, version limits,
-and campaign priority are evaluated by the host, including for cached content.
-
-Ownership: `announcements-contract.ts` defines the feed and snapshot types;
-`announcements-core.ts` owns validation and selection;
-`announcements-service.ts` owns retrieval, cache, and dedicated dismissal state;
-`control-center-announcements-ipc.ts` exposes the narrow Control Center bridge.
-The renderer's `announcements/` folder owns the reveal and reopen banner.
-Publishing instructions and the initial empty public feed live in the separate
-web repository at `web/docs/announcements.md` and
-`web/public/announcements/v1.json`. Set
-`OPENPETS_ANNOUNCEMENTS_PREVIEW=1` in development to preview a campaign without
-publishing it publicly.
+Ownership: `announcements-contract.ts`, `announcements-core.ts`,
+`announcements-service.ts`, `control-center-announcements-ipc.ts`,
+`update-contract.ts`, `update-checker.ts`, and `control-center-updates-ipc.ts`
+in main; `renderer/src/announcements/` and `renderer/src/updates/` in Control
+Center.
 
 ## Deep links (`openpets://`)
 

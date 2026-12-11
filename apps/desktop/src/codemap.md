@@ -343,10 +343,13 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-remote-ipc.ts`: Injected fixed Control Center remote-control IPC registrations, sender authorization, request validation, snapshot composition, and RemoteControlService delegation
 - `control-center-whats-new-ipc.ts`: Injected Electron-free Control Center What's new IPC registrations: pending entries for the running version, mark seen, and opening only changelog-declared links by id
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
-- `announcements-contract.ts`: Versioned remote campaign feed and Control Center snapshot types, independent of app release notes.
-- `announcements-core.ts`: Dependency-light campaign validation and active/version-compatible priority selection.
-- `announcements-service.ts`: Bounded main-process feed retrieval/cache and dedicated persistent campaign dismissal state; development-only preview.
-- `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, dismissal by ID, and host-owned CTA opening.
+- `announcements-contract.ts`: Versioned v2 remote campaign feed, action, locale, and Control Center snapshot types, independent of app release notes.
+- `announcements-core.ts`: Dependency-light v2 campaign validation, locale resolution, and active/version/platform-compatible priority selection.
+- `announcements-service.ts`: Bounded main-process `announcements/v2.json` retrieval/cache, dedicated persistent modal/banner dismissal state, and development-only built-in or local-file preview.
+- `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, targeted modal/banner dismissal by ID, and host-owned primary/secondary external CTA opening.
+- `update-contract.ts`: Pure remote `updates/v1.json` release manifest validation, platform download selection, effective urgency targeting, and snooze/skip state application.
+- `update-checker.ts`: Primary `updates/v1.json` retrieval with GitHub Releases fallback, 6-hour periodic checks, stale background refresh, atomic `update-preferences.json` snooze/skip persistence, and dev preview override.
+- `control-center-updates-ipc.ts`: Authorized Control Center update status, manual check, release/notes opening, snooze, and skip IPC handlers.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset
 - `control-center-app-launcher-ipc.ts`: Authorized launcher management IPC and native picker delegation without exposing target paths.
 - `app-launcher-service.ts` / `app-launcher-platform.ts`: Main-process-owned local launcher records, availability, platform target validation, and shell-free startup.

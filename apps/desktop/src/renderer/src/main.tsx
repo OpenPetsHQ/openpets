@@ -1042,7 +1042,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
       {renderPage()}
 
-      <WhatsNewHost api={api} onSettled={handleWhatsNewSettled} />
+      <WhatsNewHost
+        api={api}
+        onShown={claimAutoModal}
+        onSettled={handleWhatsNewSettled}
+      />
       <UpdateHost
         api={api as UpdateNotificationsApi}
         whatsNewSettled={whatsNewSettled}
