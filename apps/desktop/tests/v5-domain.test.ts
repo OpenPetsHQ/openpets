@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -193,6 +193,27 @@ test("requires lock; salvages compatible v5 state in place and quarantines corru
   assert.equal(quarantineEvents[0]?.kind, "v5-quarantined");
   assert.ok(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")));
   assert.equal(readJson(rebuilt.statePath).version, 5);
+}));
+
+test("failed salvage write leaves active domain-v5 in place instead of quarantining it", () => fixture((root) => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  const repairable = '{"version":1,"extra":true}';
+  writeFileSync(domain.statePath, repairable);
+  chmodSync(domain.rootPath, 0o500);
+  try {
+    const events: V5DomainRecoveryEvent[] = [];
+    assert.throws(() => prepareV5Domain({
+      userDataPath: root, normalizeState, validateState,
+      onRecovery: (event) => events.push(event),
+    }));
+    assert.deepEqual(events, []);
+    assert.equal(existsSync(domain.rootPath), true);
+    assert.equal(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")), false);
+    assert.equal(readFileSync(domain.statePath, "utf8"), repairable);
+  } finally {
+    chmodSync(domain.rootPath, 0o700);
+  }
 }));
 
 test("failed promotion cleans its stage, preserves source and permits retry", () => fixture((root) => {

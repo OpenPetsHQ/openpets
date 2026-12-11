@@ -128,11 +128,16 @@ try {
   assert.deepEqual(state.ensureCompanion("dog").perMonitorPositions?.[firstMonitor], { x: 220, y: 280 });
   assert.equal(readFileSync(path, "utf8"), source);
   state.releaseStartupInstallLock();
-  // Damaged companion field is salvaged in place without losing the companion identity or touching v4 source.
-  const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as { companions: { companions: Array<{ visible: unknown }> } };
+  // Damaged companion field and a second broken companion entry preserve the healthy companion's exact UUID and name.
+  const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as {
+    companions: { companions: Array<Record<string, unknown>>; pluginPresenters: unknown };
+  };
   damaged.companions.companions[0]!.visible = "yes";
+  damaged.companions.companions.push({ id: "not-a-uuid", petId: "broken-extra" });
+  damaged.companions.pluginPresenters = "invalid";
   writeFileSync(v5Path, JSON.stringify(damaged));
   state.initializeAppState();
+  assert.equal(state.ensureCompanion(primary.petId).id, primary.id);
   assert.equal(state.ensureCompanion(primary.petId).displayName, "Friend");
   assert.equal(readFileSync(path, "utf8"), source);
   state.releaseStartupInstallLock();

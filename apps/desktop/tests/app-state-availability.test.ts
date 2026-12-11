@@ -137,15 +137,34 @@ await withProfile((_directory, sourcePath) => {
   assert.equal(readFileSync(sourcePath, "utf8"), source);
 });
 
-// Corrupt legacy state with installed pets on disk recovers and rediscovers pets under userData/pets/.
-await withProfile((directory, sourcePath) => {
+// Corrupt legacy state with installed pets on disk recovers and rediscovers pets after install recovery.
+await withProfile(async (directory, sourcePath) => {
   writeFileSync(sourcePath, "{not valid json");
-  const foxDir = join(directory, "pets", "fox");
-  mkdirSync(foxDir, { recursive: true });
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
   writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }));
   writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp");
+  // Simulate an uncommitted first-time install promoted right before a crash.
+  const ghostDir = join(petsRoot, "ghost");
+  const ghostTx = join(petsRoot, ".openpets-pet-transactions", "tx-ghost-55555555555555555555555555555555");
+  mkdirSync(ghostDir, { mode: 0o700 });
+  mkdirSync(ghostTx, { recursive: true, mode: 0o700 });
+  writeFileSync(join(ghostDir, "pet.json"), JSON.stringify({ displayName: "Ghost", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(ghostDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+  writeFileSync(join(ghostTx, "journal.json"), JSON.stringify({
+    version: 1, phase: "promoted", petId: "ghost", finalBasename: "ghost",
+    candidateBasename: ".openpets-pet-candidate-ghost-abcdef",
+    backupBasename: ".openpets-pet-backup-ghost-0123456789abcdef0123456789abcdef",
+    hadFinal: false,
+  }), { mode: 0o600 });
+
   state.initializeAppState();
-  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox"));
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+  assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "ghost"), false);
   assert.equal(readFileSync(sourcePath, "utf8"), "{not valid json");
 });
 

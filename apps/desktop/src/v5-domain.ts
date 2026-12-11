@@ -275,6 +275,7 @@ function tryOpenOrSalvageExistingDomain(
   }
 
   // Attempt in-place salvage when domain-v5 is a real directory with a parseable JSON state object.
+  let salvagedResult: { readonly origin: V5DomainOrigin; readonly validManifest: boolean; readonly serialized: string } | null = null;
   try {
     const root = lstatSync(rootPath);
     if (!root.isDirectory() || root.isSymbolicLink()) {
@@ -287,20 +288,9 @@ function tryOpenOrSalvageExistingDomain(
     const serialized = encodeV5State(salvaged);
     const verified = parseObject(Buffer.from(serialized), statePath);
     validateState(verified, options.validateState);
-
-    const backupPath = backupFileBestEffort(statePath);
-    writeAtomicFile(statePath, serialized);
-    if (!validManifest) {
-      writeAtomicFile(join(rootPath, manifestName), `${JSON.stringify({ version: 1, origin })}\n`);
-    }
-    options.onRecovery?.({
-      kind: "v5-salvaged",
-      reason: errorMessage(fastPathError),
-      ...(backupPath ? { backupPath } : {}),
-    });
-    return { rootPath, statePath, origin, created: false, recovered: true };
+    salvagedResult = { origin, validManifest, serialized };
   } catch {
-    // Salvage failed; quarantine the corrupt domain-v5 directory so we can rebuild cleanly.
+    // Content could not be salvaged; quarantine the corrupt domain-v5 directory so we can rebuild cleanly.
     const quarantinePath = quarantineDomainDir(rootPath);
     options.onRecovery?.({
       kind: "v5-quarantined",
@@ -309,6 +299,20 @@ function tryOpenOrSalvageExistingDomain(
     });
     return null;
   }
+
+  // Persist the salvaged state outside the quarantine catch so a write failure
+  // (e.g. read-only directory or full disk) never moves the active profile aside.
+  const backupPath = backupFileBestEffort(statePath);
+  writeAtomicFile(statePath, salvagedResult.serialized);
+  if (!salvagedResult.validManifest) {
+    writeAtomicFile(join(rootPath, manifestName), `${JSON.stringify({ version: 1, origin: salvagedResult.origin })}\n`);
+  }
+  options.onRecovery?.({
+    kind: "v5-salvaged",
+    reason: errorMessage(fastPathError),
+    ...(backupPath ? { backupPath } : {}),
+  });
+  return { rootPath, statePath, origin: salvagedResult.origin, created: false, recovered: true };
 }
 
 /**

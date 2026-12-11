@@ -187,6 +187,7 @@ let startupInstallLockPath: string | null = null;
 let domainRootPath: string | null = null;
 let domainOrigin: V5DomainOrigin | null = null;
 let installedAvailabilityChecked = false;
+let needsDiskPetRediscovery = false;
 const companionListeners = new Set<(snapshot: CompanionSnapshot) => void>();
 
 export function getCompanionSnapshot(): CompanionSnapshot {
@@ -235,14 +236,14 @@ export function setPluginPresenter(pluginId: string, id: string | null): Compani
 export function initializeAppState(): void {
   const userDataPath = app.getPath("userData");
   installedAvailabilityChecked = false;
+  needsDiskPetRediscovery = false;
   startupInstallLockPath = acquireStartupInstallLock(userDataPath);
   try {
     const domain = prepareV5Domain({
       userDataPath,
-      normalizeState: (source, origin, recovered = false) => {
+      normalizeState: (source, origin) => {
         const normalized = normalizeState(source, false);
-        const withPets = recovered ? mergeDiscoveredPetsOnDisk(normalized, userDataPath) : normalized;
-        return serializeState(withStartupWhatsNewSeenVersion(withPets, origin === "fresh"));
+        return serializeState(withStartupWhatsNewSeenVersion(normalized, origin === "fresh"));
       },
       validateState: validatePersistedState,
       onLegacyArchiveUnavailable: () => {
@@ -262,12 +263,14 @@ export function initializeAppState(): void {
     statePath = domain.statePath;
     domainRootPath = domain.rootPath;
     domainOrigin = domain.origin;
+    needsDiskPetRediscovery = domain.recovered;
     currentState = normalizeState(persisted, false);
     console.log(`OpenPets state initialized at ${statePath}.`);
   } catch (error) {
     statePath = null;
     domainRootPath = null;
     domainOrigin = null;
+    needsDiskPetRediscovery = false;
     currentState = null;
     releaseStartupInstallLock();
     throw error;
@@ -926,10 +929,15 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
     try {
       companions = normalizeCompanions(record.companions, companionPets, legacyCompanionContext, randomUUID);
     } catch (error) {
-      warn("state", "saved companion state was invalid; rebuilding companion records from installed pets", {
+      warn("state", "saved companion state had invalid entries; salvaging healthy companion identities", {
         reason: error instanceof Error ? error.message : String(error),
       });
-      companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
+      const sanitized = sanitizeCompanionsSnapshot(record.companions);
+      try {
+        companions = normalizeCompanions(sanitized, companionPets, legacyCompanionContext, randomUUID);
+      } catch {
+        companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
+      }
     }
   } else {
     companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
@@ -1226,16 +1234,60 @@ function discoverInstalledPetsOnDisk(userDataPath: string): InstalledPetState[] 
 
 /** Probe artwork only after interrupted installation transactions have recovered. */
 export function refreshInstalledPetAvailability(): OpenPetsStateV1 {
-  const state = getInitializedState();
+  const initial = getInitializedState();
+  const state = needsDiskPetRediscovery
+    ? mergeDiscoveredPetsOnDisk(initial, app.getPath("userData"))
+    : initial;
+  needsDiskPetRediscovery = false;
   const installed = state.pets.installed.map((pet) => {
     if (pet.id === builtInPet.id) return pet;
     const brokenReason = validateInstalledPetFiles(pet.id, pet.source);
     return { ...pet, broken: brokenReason ? true : undefined, brokenReason };
   });
   const nextState = normalizeState({ ...state, pets: { installed } }, true);
-  if (JSON.stringify(nextState) !== JSON.stringify(state)) commitState(nextState);
+  if (JSON.stringify(nextState) !== JSON.stringify(initial)) commitState(nextState);
   installedAvailabilityChecked = true;
   return getAppStateSnapshot();
+}
+
+const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Strip only damaged or duplicate entries from a persisted V5 companion snapshot
+ * so healthy companions keep their UUIDs, names, personalities, and chat archives.
+ */
+function sanitizeCompanionsSnapshot(raw: Record<string, unknown>): Record<string, unknown> {
+  const rawList = Array.isArray(raw.companions) ? raw.companions : [];
+  const seenIds = new Set<string>();
+  const seenPetIds = new Set<string>();
+  const companions: Record<string, unknown>[] = [];
+  for (const entry of rawList) {
+    if (!isRecord(entry)) continue;
+    if (typeof entry.id !== "string" || !uuidV4Pattern.test(entry.id) || seenIds.has(entry.id)) continue;
+    if (typeof entry.petId !== "string" || !entry.petId || seenPetIds.has(entry.petId)) continue;
+    seenIds.add(entry.id);
+    seenPetIds.add(entry.petId);
+    const cleaned: Record<string, unknown> = { ...entry };
+    if (typeof cleaned.displayName === "string") {
+      const trimmed = cleaned.displayName.trim();
+      cleaned.displayName = trimmed && Buffer.byteLength(trimmed, "utf8") <= petAssistantPersonalityLimits.petNameBytes
+        ? trimmed
+        : undefined;
+    }
+    companions.push(cleaned);
+  }
+  const primaryCompanionId = typeof raw.primaryCompanionId === "string" && seenIds.has(raw.primaryCompanionId)
+    ? raw.primaryCompanionId
+    : "";
+  const pluginPresenters: Record<string, string> = {};
+  if (isRecord(raw.pluginPresenters)) {
+    for (const [pluginId, companionId] of Object.entries(raw.pluginPresenters)) {
+      if (typeof companionId === "string" && seenIds.has(companionId)) {
+        pluginPresenters[pluginId] = companionId;
+      }
+    }
+  }
+  return { primaryCompanionId, companions, pluginPresenters };
 }
 
 function createDefaultState(): OpenPetsStateV1 {
