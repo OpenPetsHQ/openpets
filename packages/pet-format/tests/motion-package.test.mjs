@@ -62,6 +62,17 @@ test("Motion variants reject duplicate animations within a binding but allow reu
   assert.throws(() => validatePetPackageMetadata(value, "cat"), /duplicate animation/);
 });
 
+test("Motion accepts a package with 128 clips and rejects a larger inventory", () => {
+  const value = fixture();
+  for (let index = 1; index < 128; index += 1) {
+    const name = `extra-${index}`;
+    value.clips[name] = { file: `clips/${name}.webp`, frames: 2 };
+  }
+  assert.doesNotThrow(() => validatePetPackageMetadata(value, "cat"));
+  value.clips.overflow = { file: "clips/overflow.webp", frames: 2 };
+  assert.throws(() => validatePetPackageMetadata(value, "cat"));
+});
+
 function wardrobeFixture() {
   const value = fixture();
   value.clips.coat = { file: "clips/coat.webp", frames: 2 };

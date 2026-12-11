@@ -41,7 +41,7 @@ function validateMotionMetadata(value: Record<string, unknown>, expectedId: stri
   const footAnchor = { x: number(anchor.x, 0, width, "footAnchor.x"), y: number(anchor.y, 0, height, "footAnchor.y") };
 
   const clipsValue = object(value.clips, "clips");
-  const clipEntries = entries(clipsValue, "clips", 64);
+  const clipEntries = entries(clipsValue, "clips", 128);
   const clips: MotionPetMetadata["clips"] = Object.create(null);
   const files = new Set<string>();
   for (const [name, raw] of clipEntries) {

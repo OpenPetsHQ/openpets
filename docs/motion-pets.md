@@ -84,11 +84,10 @@ and its native interaction remain Pass 3 acceptance work.
 files, animated WebP geometry, alpha, native frame durations and full decoding.
 Verified timing comes from the image rather than duplicated author metadata.
 Byte ceilings are 1 GiB per clip and 1 GiB of clip assets per package. Shared ZIP,
-extracted-total and individual-file ceilings are also 1 GiB. The 64-clip and
-40-million decoded-pixel-per-clip guards remain: byte capacity is not a promise
-that a 1 GiB pet will run smoothly, nor permission to allocate unbounded decoded
-frames. These are safety ceilings, not measured performance budgets; authors
-need not reduce artwork quality to meet the former small byte limits.
+extracted-total and individual-file ceilings are also 1 GiB. A Motion package
+can declare up to 128 clips across all outfits and decode up to 40 million
+pixels per clip. These ceilings bound package validation. Measure startup and
+playback on the intended platforms separately.
 
 The accepted encoded-clip ceiling lives in the browser-safe Motion contract and
 is shared by package validation, authorized snapshot byte delivery and renderer
@@ -325,3 +324,44 @@ evidence does not establish Windows or Linux behavior.
 Motion packages must not enter existing public catalogs until a versioned
 distribution boundary protects older released clients. No publication or release
 is part of this work.
+
+### Authoring Hoodie Cat care clips
+
+1. Use the outfit's registered character reference on a 16:9 green canvas.
+   To recreate the framing, place the 600×641 idle frame at `[320, 9]` on a
+   1280×720 green canvas. The original Blue Hoodie reference is 1920×1080
+   with the same framing. Generate at 720p with APIMart's
+   `gemini-omni-1.2-flash-ext`.
+   For a one-shot action, use the reference as both the first and last frame
+   and describe a return to the same standing pose. For resting, request the
+   lie-down, breathing, and wake-up in one six-second take.
+2. Extract the native frames with [sprite-gen's video pipeline](https://github.com/aldegad/sprite-gen/blob/main/docs/video-pipeline.md).
+   Use `sprite-gen video-frames --clip <video> --out-dir <frames> --key green
+   --spill auto --reference <canvas> --source-manifest <json>`. Crop the keyed
+   frames to `[320, 9, 920, 650]` in source coordinates. Check the entire
+   silhouette stays in view and preserves the common 600×641 canvas and foot
+   anchor `[320, 617]`. Review transitions against idle and across the loop seam.
+   Four lie-down frames needed a vertical correction of 2–6 pixels to keep
+   the paw inside the canvas.
+3. Encode with `img2webp -loop 0 -lossless -exact`. Round the cumulative
+   frame timestamps to milliseconds to preserve the 24 fps source rate.
+   Split resting at matching poses and bind it as an intro, loop, and outro.
+   The sleeping loop's normal return to idle plays the outro; incoming actions
+   and direct gestures can preempt it. Bind eating and petting as one-shots,
+   and the dangling pose as the host-owned `bindings.held` loop. Validate the
+   exact package inventory and decode every clip before installing.
+
+Both outfits use this workflow for eating, petting, held, resting, and speaking.
+The held loops and the Raincoat breathing loop play a short sequence forward
+and backward to avoid a visible jump at the seam. The Raincoat nap adjusts
+framing during the lie-down and stretch so the tail stays inside the canvas.
+
+For Raincoat fetch, use registered references with the red ball beside the cat
+or in its mouth. Review each handoff against the keyed frames. In the bundled
+clips the pickup begins and the release ends with the same 62×62 ball used by
+the host. Each outfit declares its measured pickup and release points. The
+Raincoat's rightward carry mirrors its leftward gait, with a matching turn-in
+clip for each direction.
+
+The bundled two-outfit package contains 78 clips. A Motion package with more
+than 64 clips requires a desktop build that supports the higher limit.

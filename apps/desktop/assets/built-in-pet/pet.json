@@ -266,6 +266,90 @@
       "file": "clips/fetch-carry-left-exit.webp",
       "frames": 25,
       "playbackRate": 1.5
+    },
+    "blue-hoodie-care-eat": {
+      "file": "clips/blue-hoodie-care-eat.webp",
+      "frames": 73
+    },
+    "blue-hoodie-care-petted": {
+      "file": "clips/blue-hoodie-care-petted.webp",
+      "frames": 70
+    },
+    "blue-hoodie-care-held": {
+      "file": "clips/blue-hoodie-care-held.webp",
+      "frames": 38
+    },
+    "blue-hoodie-care-rest-intro": {
+      "file": "clips/blue-hoodie-care-rest-intro.webp",
+      "frames": 64
+    },
+    "blue-hoodie-care-rest-loop": {
+      "file": "clips/blue-hoodie-care-rest-loop.webp",
+      "frames": 44
+    },
+    "blue-hoodie-care-rest-outro": {
+      "file": "clips/blue-hoodie-care-rest-outro.webp",
+      "frames": 36
+    },
+    "blue-hoodie-care-speaking": {
+      "file": "clips/blue-hoodie-care-speaking.webp",
+      "frames": 39
+    },
+    "amber-raincoat-care-speaking": {
+      "file": "clips/amber-raincoat-care-speaking.webp",
+      "frames": 48
+    },
+    "amber-raincoat-care-eat": {
+      "file": "clips/amber-raincoat-care-eat.webp",
+      "frames": 69
+    },
+    "amber-raincoat-care-petted": {
+      "file": "clips/amber-raincoat-care-petted.webp",
+      "frames": 75
+    },
+    "amber-raincoat-care-held": {
+      "file": "clips/amber-raincoat-care-held.webp",
+      "frames": 48
+    },
+    "amber-raincoat-care-rest-loop": {
+      "file": "clips/amber-raincoat-care-rest-loop.webp",
+      "frames": 86
+    },
+    "amber-raincoat-care-rest-intro": {
+      "file": "clips/amber-raincoat-care-rest-intro.webp",
+      "frames": 48
+    },
+    "amber-raincoat-care-rest-outro": {
+      "file": "clips/amber-raincoat-care-rest-outro.webp",
+      "frames": 31
+    },
+    "amber-raincoat-fetch-pickup": {
+      "file": "clips/amber-raincoat-fetch-pickup.webp",
+      "frames": 92,
+      "playbackRate": 1.5
+    },
+    "amber-raincoat-fetch-release": {
+      "file": "clips/amber-raincoat-fetch-release.webp",
+      "frames": 70,
+      "playbackRate": 1.5
+    },
+    "amber-raincoat-fetch-carry-left-loop": {
+      "file": "clips/amber-raincoat-fetch-carry-left-loop.webp",
+      "frames": 24
+    },
+    "amber-raincoat-fetch-carry-left-intro": {
+      "file": "clips/amber-raincoat-fetch-carry-left-intro.webp",
+      "frames": 18,
+      "playbackRate": 1.5
+    },
+    "amber-raincoat-fetch-carry-right-loop": {
+      "file": "clips/amber-raincoat-fetch-carry-right-loop.webp",
+      "frames": 24
+    },
+    "amber-raincoat-fetch-carry-right-intro": {
+      "file": "clips/amber-raincoat-fetch-carry-right-intro.webp",
+      "frames": 18,
+      "playbackRate": 1.5
     }
   },
   "animations": {
@@ -440,6 +524,68 @@
       "intro": "fetch-carry-left-enter",
       "loop": "fetch-carry-left",
       "outro": "fetch-carry-left-exit"
+    },
+    "blue-hoodie-care-eat": {
+      "play": "once",
+      "clip": "blue-hoodie-care-eat"
+    },
+    "blue-hoodie-care-petted": {
+      "play": "once",
+      "clip": "blue-hoodie-care-petted"
+    },
+    "blue-hoodie-care-held": {
+      "play": "loop",
+      "loop": "blue-hoodie-care-held"
+    },
+    "blue-hoodie-care-resting": {
+      "play": "loop",
+      "intro": "blue-hoodie-care-rest-intro",
+      "loop": "blue-hoodie-care-rest-loop",
+      "outro": "blue-hoodie-care-rest-outro"
+    },
+    "blue-hoodie-care-speaking": {
+      "play": "loop",
+      "loop": "blue-hoodie-care-speaking"
+    },
+    "amber-raincoat-care-speaking": {
+      "play": "loop",
+      "loop": "amber-raincoat-care-speaking"
+    },
+    "amber-raincoat-care-eat": {
+      "play": "once",
+      "clip": "amber-raincoat-care-eat"
+    },
+    "amber-raincoat-care-petted": {
+      "play": "once",
+      "clip": "amber-raincoat-care-petted"
+    },
+    "amber-raincoat-care-held": {
+      "play": "loop",
+      "loop": "amber-raincoat-care-held"
+    },
+    "amber-raincoat-care-resting": {
+      "play": "loop",
+      "intro": "amber-raincoat-care-rest-intro",
+      "loop": "amber-raincoat-care-rest-loop",
+      "outro": "amber-raincoat-care-rest-outro"
+    },
+    "amber-raincoat-fetch-pickup": {
+      "play": "once",
+      "clip": "amber-raincoat-fetch-pickup"
+    },
+    "amber-raincoat-fetch-release": {
+      "play": "once",
+      "clip": "amber-raincoat-fetch-release"
+    },
+    "amber-raincoat-fetch-carry-left": {
+      "play": "loop",
+      "intro": "amber-raincoat-fetch-carry-left-intro",
+      "loop": "amber-raincoat-fetch-carry-left-loop"
+    },
+    "amber-raincoat-fetch-carry-right": {
+      "play": "loop",
+      "intro": "amber-raincoat-fetch-carry-right-intro",
+      "loop": "amber-raincoat-fetch-carry-right-loop"
     }
   },
   "bindings": {
@@ -473,6 +619,16 @@
         {
           "animation": "running"
         }
+      ],
+      "resting": [
+        {
+          "animation": "blue-hoodie-care-resting"
+        }
+      ],
+      "speaking": [
+        {
+          "animation": "blue-hoodie-care-speaking"
+        }
       ]
     },
     "actions": {
@@ -493,8 +649,19 @@
         {
           "animation": "jumping"
         }
+      ],
+      "eat": [
+        {
+          "animation": "blue-hoodie-care-eat"
+        }
+      ],
+      "petted": [
+        {
+          "animation": "blue-hoodie-care-petted"
+        }
       ]
     },
+    "held": "blue-hoodie-care-held",
     "fetch": {
       "pickup": "fetch-pickup",
       "carryLeft": "fetch-carry-left",
@@ -551,6 +718,16 @@
               {
                 "animation": "amber-running"
               }
+            ],
+            "speaking": [
+              {
+                "animation": "amber-raincoat-care-speaking"
+              }
+            ],
+            "resting": [
+              {
+                "animation": "amber-raincoat-care-resting"
+              }
             ]
           },
           "actions": {
@@ -571,7 +748,37 @@
               {
                 "animation": "amber-jumping"
               }
+            ],
+            "eat": [
+              {
+                "animation": "amber-raincoat-care-eat"
+              }
+            ],
+            "petted": [
+              {
+                "animation": "amber-raincoat-care-petted"
+              }
             ]
+          },
+          "held": "amber-raincoat-care-held",
+          "fetch": {
+            "pickup": "amber-raincoat-fetch-pickup",
+            "carryLeft": "amber-raincoat-fetch-carry-left",
+            "carryRight": "amber-raincoat-fetch-carry-right",
+            "release": "amber-raincoat-fetch-release",
+            "ball": {
+              "file": "ball.webp",
+              "width": 62,
+              "height": 62,
+              "pickup": {
+                "x": 488,
+                "y": 589
+              },
+              "release": {
+                "x": 58,
+                "y": 589
+              }
+            }
           }
         }
       }
