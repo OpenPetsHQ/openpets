@@ -4,9 +4,9 @@ description: Architecture and design specification for OpenPets v5 unified auto-
 
 # Auto-Updates (v5 Architecture)
 
-> **Status:** Proposed v5 foundation specification. This document defines the
-> recommended architecture, safety invariants, data contracts, and rollout plan
-> for unified auto-updates across the OpenPets desktop app, plugins, and pets.
+> **Status:** Implemented (Phases 0–5). This document describes the v5 unified
+> auto-update architecture, safety invariants, data contracts, and module
+> boundaries across the OpenPets desktop app, plugins, and pets.
 
 OpenPets v5 is designed as a long-lived companion platform where official
 plugins, community plugins, pets, and the desktop host itself evolve rapidly.

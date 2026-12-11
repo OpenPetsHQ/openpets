@@ -60,7 +60,9 @@ import { getPetAssistantConversationController, getPetAssistantService, holdPetA
 import { companionConversationId } from "./v5-conversation-store.js";
 import { PrimaryCompanionSelection } from "./primary-companion-selection.js";
 import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
-import { checkForGitHubReleaseUpdate, getCurrentAppVersion, getUpdateStatus, openUpdateReleasePage } from "./update-checker.js";
+import { checkForGitHubReleaseUpdate, downloadAvailableAppUpdate, getCurrentAppVersion, getUpdateStatus, openUpdateReleasePage, restartToInstallAppUpdate } from "./update-checker.js";
+import { getUpdateCoordinator } from "./update-coordinator.js";
+import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./update-coordinator-core.js";
 import { getRemoteControlService } from "./remote-control-service.js";
 import { configureVoiceAssistantShortcut, getVoiceAssistantShortcutSnapshot, resolveVoiceAssistantShortcutPreference } from "./voice-assistant-shortcut.js";
 import { configureChatShortcut, getChatShortcutSnapshot, resolveChatShortcutPreference } from "./chat-shortcut.js";
@@ -622,6 +624,45 @@ export function installInternalUiHandlers(): void {
     await openUpdateReleasePage();
   });
 
+  ipcMain.handle("openpets:get-unified-update-snapshot", (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    return getUpdateCoordinator()?.getSnapshot()
+      ?? createInitialUnifiedUpdateSnapshot(getCurrentAppVersion());
+  });
+
+  ipcMain.handle("openpets:check-all-updates", async (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    const coordinator = getUpdateCoordinator();
+    if (!coordinator) {
+      const appStatus = await checkForGitHubReleaseUpdate();
+      const fallback = createInitialUnifiedUpdateSnapshot(appStatus.currentVersion);
+      return {
+        ...fallback,
+        app: {
+          ...fallback.app,
+          ...appStatus,
+        },
+      };
+    }
+    const snapshot = await coordinator.checkAll({ manual: true });
+    const { refreshTrayMenu } = await import("./tray.js");
+    refreshTrayMenu();
+    return snapshot;
+  });
+
+  ipcMain.handle("openpets:download-app-update", async (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    const status = await downloadAvailableAppUpdate();
+    const { refreshTrayMenu } = await import("./tray.js");
+    refreshTrayMenu();
+    return status;
+  });
+
+  ipcMain.handle("openpets:restart-to-install-update", async (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    await restartToInstallAppUpdate();
+  });
+
   ipcMain.handle("openpets:open-organizations-page", async (event) => {
     assertAllowedSender(event, ["control-center"]);
     await openExternalUrl("https://openpets.dev/organizations");
@@ -930,6 +971,13 @@ export function broadcastPluginRecordsRefresh(): void {
 export function broadcastDashboardRefresh(): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:dashboard-refresh");
+  }
+}
+
+/** Push throttled unified update snapshots only while Control Center is open. */
+export function broadcastUpdateSnapshot(snapshot: UnifiedUpdateSnapshot): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:update-snapshot-changed", snapshot);
   }
 }
 

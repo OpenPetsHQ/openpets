@@ -509,11 +509,18 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `voice-operation-state.ts`: Internal acquisition/recording/transcription state surfaced to host tray controls, including reservations held during asynchronous listen initialization.
 - `voice-privacy-indicator.ts`: Host-owned live microphone-track accounting shared by one-shot capture and realtime conversation; it creates no detached UI surface.
 
-**Agent Integration**:
+**Agent Integration & Updates**:
 - `agent-setup.ts`: Claude/OpenCode/Cursor detection, OpenClaw native plugin discovery/mutation, MCP configuration, hooks management, action journaling
 - `claude-memory.ts`: Claude instructions file management (`~/.claude/openpets.md`)
-- `update-checker.ts`: GitHub release polling, update status
-- `update-version.ts`: Version parsing and comparison
+- `update-coordinator-core.ts`: Pure scheduler jitter, per-item exponential backoff, persisted update-cache normalization, and unified snapshot types for App/Plugins/Pets lanes
+- `update-state-store.ts`: Atomic bounded cache store at `domain-v5/openpets-update-state.json`
+- `update-coordinator.ts`: Single-flight update orchestrator owning startup/periodic timers, power-resume catch-up, and throttled UI snapshot broadcasts
+- `app-update-capability.ts`: Pure platform/install capability classifier (NSIS, AppImage, Developer-ID macOS vs manual fallback/Store/dev), macOS `codesign` parser, and HTTPS-only feed override validator
+- `app-updater.ts`: In-place `electron-updater` wrapper + ETag/304/rate-limit/beta-aware GitHub Releases fallback and restart-cleanup handoff
+- `plugin-update-policy.ts`: Pure canonical permission/host expansion diffing and bundled-vs-overlay startup seed decision policy
+- `pet-update-policy.ts` / `pet-auto-updater.ts`: Pure catalog pet compatibility/revision/SHA-256 update policy, deferred busy-carrier refresh queue, and `generatedAt`-cached background pet updater
+- `update-checker.ts`: Legacy-compatible app update facade delegating to `app-updater.ts` / `update-coordinator.ts`
+- `update-version.ts`: SemVer 2.0.0 version parsing, prerelease precedence, and GitHub release selection
 
 **Tests** (excluded from detailed codemap coverage per repository conventions):
 - Behavior tests live in `tests/*.test.ts` (compiled to `.test-dist/tests/`); provider foundation persistence, migration, credential ownership, preset/role behavior, routing, TTS voice precedence, and realtime boundaries are covered by `provider-profiles.test.ts`, `provider-presets-and-roles.test.ts`, `provider-migration.test.ts`, `provider-credential-deletion.test.ts`, `provider-service.test.ts`, `voice-assistant-host-core.test.ts`, `voice-realtime-assistant.test.ts`, `voice-device-state.test.ts`, `voice-device-selection.test.ts`, `pet-assistant-feedback.test.ts`, `text-model-client.test.ts`, and `plugin-ai-gateway.test.ts`; Talk tests cover atomic recording submission, non-destructive repeated toggles, immediate response feedback, one-shot terminal cleanup, explicit next-turn activation, and Realtime response completion; voice device tests cover durable preference normalization, device resolution, operation snapshots, and selected-input propagation without OS hardware; `codex-pets.test.ts` asserts released V1/V2 metadata fixtures, strict V2 atlas contracts, and gaze-anchor geometry; `pet-gaze-anchor-installation.test.ts` covers folder, Codex, and catalog ZIP metadata preservation; `pet-install-transaction.test.ts` covers staged promotion, rollback, conservative recovery, and path/marker safety

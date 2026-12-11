@@ -206,8 +206,12 @@ that it contains outfits. Desktop records the installed package URL as its sourc
 identity and offers an extras update only when the catalog full-package URL differs.
 `zip` must stay the two-file base package (with `wardrobe` and `activities` stripped from its
 `pet.json`), because apps released before wardrobes reject `outfits/`. Entries
-may also carry **`minOpenPetsVersion`** (`MAJOR.MINOR.PATCH`); apps that know
-the field disable installs when they are older. Old apps ignore both fields.
+may also carry **`minOpenPetsVersion`** (`MAJOR.MINOR.PATCH`) and optional
+update-verification metadata (**`revision`** positive integer, **`zipSha256`**,
+and **`wardrobeZipSha256`** lowercase 64-hex SHA-256 digests); apps that know
+these fields gate incompatible installs, verify downloaded archive digests, and
+detect catalog pet updates automatically (see [Auto-Updates](/auto-updates)).
+Old apps ignore unknown fields.
 Activity publication requires an explicitly configured confirmed released
 supporting version; the full ZIP and SHA-256 are retained in web Git LFS for
 lossless repair rather than reconstructed from preview images.

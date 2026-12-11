@@ -58,6 +58,15 @@ const api = {
   getUpdateStatus: () => ipcRenderer.invoke("openpets:get-update-status"),
   checkForUpdates: () => ipcRenderer.invoke("openpets:check-for-updates"),
   openUpdateReleasePage: () => ipcRenderer.invoke("openpets:open-update-release-page"),
+  getUnifiedUpdateSnapshot: () => ipcRenderer.invoke("openpets:get-unified-update-snapshot"),
+  checkAllUpdates: () => ipcRenderer.invoke("openpets:check-all-updates"),
+  downloadAppUpdate: () => ipcRenderer.invoke("openpets:download-app-update"),
+  restartToInstallUpdate: () => ipcRenderer.invoke("openpets:restart-to-install-update"),
+  onUpdateSnapshotChanged: (callback) => {
+    const listener = (_event, snapshot) => callback(snapshot);
+    ipcRenderer.on("openpets:update-snapshot-changed", listener);
+    return () => ipcRenderer.removeListener("openpets:update-snapshot-changed", listener);
+  },
   getWhatsNew: () => ipcRenderer.invoke("openpets:whats-new-get"),
   getAnnouncements: () => ipcRenderer.invoke("openpets:announcements-get"),
   dismissAnnouncement: (id) => ipcRenderer.invoke("openpets:announcements-dismiss", id),

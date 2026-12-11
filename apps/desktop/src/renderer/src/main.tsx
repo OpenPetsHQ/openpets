@@ -64,6 +64,7 @@ import type {
   LaunchAtLoginState,
   PreferencePatch,
   SettingsState,
+  UnifiedUpdateSnapshot,
   UpdateStatus,
 } from "./settings/settings-types.js";
 import type {
@@ -173,6 +174,11 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   getUpdateStatus(): Promise<UpdateStatus>;
   checkForUpdates(): Promise<UpdateStatus>;
   openUpdateReleasePage(): Promise<void>;
+  getUnifiedUpdateSnapshot?(): Promise<UnifiedUpdateSnapshot>;
+  checkAllUpdates?(): Promise<UnifiedUpdateSnapshot>;
+  downloadAppUpdate?(): Promise<UpdateStatus>;
+  restartToInstallUpdate?(): Promise<void>;
+  onUpdateSnapshotChanged?(listener: (snapshot: UnifiedUpdateSnapshot) => void): () => void;
   resetDefaultPetPosition(): Promise<SettingsState>;
   setPetPoolOrder(ids: string[]): Promise<SettingsState>;
   getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;

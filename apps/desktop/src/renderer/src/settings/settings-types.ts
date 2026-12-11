@@ -6,6 +6,8 @@
 export type PetScaleOption = { label: string; value: number };
 export type PetPoolCandidate = { id: string; displayName: string };
 export type AppearanceTheme = "system" | "light" | "dark";
+export type AppUpdateChannel = "stable" | "beta";
+export type AppUpdateCapabilityMode = "in-place" | "manual-fallback" | "store-managed" | "dev-disabled";
 export type PetAssistantResponseLength = "concise" | "balanced" | "detailed";
 export type PetAssistantPersonality = {
   petName: string;
@@ -48,6 +50,10 @@ export type SettingsPreferences = {
   showTalkButton: boolean;
   petButtonsPosition: "left" | "right";
   petButtonsSize: "small" | "medium" | "large";
+  autoUpdateApp?: boolean;
+  autoUpdatePlugins?: boolean;
+  autoUpdatePets?: boolean;
+  appUpdateChannel?: AppUpdateChannel;
 };
 
 export type SettingsState = {
@@ -70,10 +76,41 @@ export type PreferencePatch = Omit<Partial<SettingsPreferences>, "personality"> 
 export type LaunchAtLoginState = { supported: boolean; enabled: boolean };
 
 export type UpdateStatus = {
-  state: "idle" | "checking" | "available" | "current" | "error";
+  state: "idle" | "checking" | "available" | "downloading" | "downloaded" | "installing" | "current" | "error";
+  capability?: AppUpdateCapabilityMode;
   currentVersion: string;
   latestVersion?: string;
   releaseUrl?: string;
+  downloadPercent?: number;
   checkedAt?: number;
   error?: string;
+};
+
+export type PluginUpdateLaneSnapshot = {
+  state: "idle" | "checking" | "current" | "updated" | "pending-approval" | "error";
+  updatedCount: number;
+  updatedIds: readonly string[];
+  pendingApprovalIds: readonly string[];
+  availableIds: readonly string[];
+  deferredIds: readonly string[];
+  checkedAt?: number;
+  error?: string;
+};
+
+export type PetUpdateLaneSnapshot = {
+  state: "idle" | "checking" | "current" | "updated" | "available" | "error";
+  updatedCount: number;
+  updatedIds: readonly string[];
+  availableIds: readonly string[];
+  deferredIds: readonly string[];
+  checkedAt?: number;
+  error?: string;
+};
+
+export type UnifiedUpdateSnapshot = {
+  checking: boolean;
+  checkedAt?: number;
+  app: UpdateStatus;
+  plugins: PluginUpdateLaneSnapshot;
+  pets: PetUpdateLaneSnapshot;
 };

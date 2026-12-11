@@ -45,7 +45,7 @@ import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -636,6 +636,7 @@ if (!gotSingleInstanceLock) {
     let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
     let previousDownloadPercent = updateCoordinator.getSnapshot().app.downloadPercent;
     updateCoordinator.subscribe((snapshot) => {
+      broadcastUpdateSnapshot(snapshot);
       const stateChanged = snapshot.app.state !== previousAppUpdateState;
       const percentChanged = snapshot.app.state === "downloading"
         && snapshot.app.downloadPercent !== previousDownloadPercent;
