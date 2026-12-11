@@ -69,11 +69,4 @@ export type PreferencePatch = Omit<Partial<SettingsPreferences>, "personality"> 
 
 export type LaunchAtLoginState = { supported: boolean; enabled: boolean };
 
-export type UpdateStatus = {
-  state: "idle" | "checking" | "available" | "current" | "error";
-  currentVersion: string;
-  latestVersion?: string;
-  releaseUrl?: string;
-  checkedAt?: number;
-  error?: string;
-};
+export type { UpdateStatus } from "../../../update-contract.js";

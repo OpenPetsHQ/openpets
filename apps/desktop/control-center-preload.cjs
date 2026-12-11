@@ -147,6 +147,11 @@ const api = {
     ipcRenderer.on("openpets:dashboard-refresh", listener);
     return () => ipcRenderer.removeListener("openpets:dashboard-refresh", listener);
   },
+  onUpdateStatusChanged: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("openpets:update-status-changed", listener);
+    return () => ipcRenderer.removeListener("openpets:update-status-changed", listener);
+  },
   getIntegrationsState: (selectedPetId, commandMode) => ipcRenderer.invoke("openpets:agent-setup-snapshot", selectedPetId, commandMode),
   runIntegrationAction: (action, selectedPetId, commandMode) => ipcRenderer.invoke("openpets:agent-setup-action", action, selectedPetId, commandMode),
   updateIntegrationCommandPaths: (patch) => ipcRenderer.invoke("openpets:agent-setup-command-paths", patch),

@@ -116,6 +116,10 @@ export function SettingsPage({ onAppearanceThemeChange }: {
     void refreshMoverState();
   }), []);
 
+  useEffect(() => api.onUpdateStatusChanged?.((next) => {
+    setUpdateStatus(next);
+  }), []);
+
   useEffect(() => {
     if (!message) return;
     const timeout = window.setTimeout(() => setMessage(""), 2200);

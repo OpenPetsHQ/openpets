@@ -69,6 +69,7 @@ import {
   refreshUpdateStatusIfStale,
   skipCurrentUpdateVersion,
   snoozeCurrentUpdate,
+  type UpdateStatus,
 } from "./update-checker.js";
 import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
 import { getRemoteControlService } from "./remote-control-service.js";
@@ -625,6 +626,7 @@ export function installInternalUiHandlers(): void {
           if (updated.checkedAt !== cached.checkedAt || updated.state !== cached.state) {
             const { refreshTrayMenu } = await import("./tray.js");
             refreshTrayMenu();
+            broadcastUpdateStatusChanged(updated);
           }
         })
         .catch(() => undefined);
@@ -634,12 +636,21 @@ export function installInternalUiHandlers(): void {
       const status = await checkForGitHubReleaseUpdate();
       const { refreshTrayMenu } = await import("./tray.js");
       refreshTrayMenu();
+      broadcastUpdateStatusChanged(status);
       return status;
     },
     openReleasePage: openUpdateReleasePage,
     openReleaseNotes: openUpdateReleaseNotes,
-    snoozeUpdate: snoozeCurrentUpdate,
-    skipUpdateVersion: skipCurrentUpdateVersion,
+    snoozeUpdate: () => {
+      const status = snoozeCurrentUpdate();
+      broadcastUpdateStatusChanged(status);
+      return status;
+    },
+    skipUpdateVersion: () => {
+      const status = skipCurrentUpdateVersion();
+      broadcastUpdateStatusChanged(status);
+      return status;
+    },
   });
 
   ipcMain.handle("openpets:open-organizations-page", async (event) => {
@@ -943,6 +954,13 @@ export function broadcastManagerCheckInsRefresh(): void {
 export function broadcastPluginRecordsRefresh(): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:plugins-refresh");
+  }
+}
+
+/** Tell the open Control Center that update status changed (e.g. background check, snooze, or skip). */
+export function broadcastUpdateStatusChanged(status: UpdateStatus): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:update-status-changed", status);
   }
 }
 

@@ -33,7 +33,7 @@ import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { checkForGitHubReleaseUpdate, startPeriodicUpdateChecks } from "./update-checker.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -477,8 +477,14 @@ if (!gotSingleInstanceLock) {
     if (captureSessionDir) {
       startCaptureSession({ sessionDir: captureSessionDir, pluginService, pluginCapabilities, pluginStartup });
     }
-    void checkForGitHubReleaseUpdate().then(() => refreshTrayMenu());
-    startPeriodicUpdateChecks(() => refreshTrayMenu());
+    void checkForGitHubReleaseUpdate().then((status) => {
+      refreshTrayMenu();
+      broadcastUpdateStatusChanged(status);
+    });
+    startPeriodicUpdateChecks((status) => {
+      refreshTrayMenu();
+      broadcastUpdateStatusChanged(status);
+    });
     info("app", "startup complete", { logFile: getLogFilePath(), openDefaultPetOnLaunch: shouldOpenDefaultPetOnLaunch() });
     const devRoute = app.isPackaged
       ? null

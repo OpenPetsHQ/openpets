@@ -261,7 +261,7 @@ export function parseUpdatesFeed(value: unknown, repository = defaultRepository)
 
 export function resolvePlatformDownloadUrl(
   manifest: ReleaseManifest,
-  platform: NodeJS.Platform,
+  platform: string,
 ): string {
   if (!manifest.downloads) {
     return manifest.releaseNotesUrl;
@@ -294,7 +294,7 @@ export function createUpdateStatusFromManifest(options: {
   readonly currentVersion: string;
   readonly manifest: ReleaseManifest;
   readonly checkedAt: number;
-  readonly platform: NodeJS.Platform;
+  readonly platform: string;
   readonly source: "manifest" | "preview";
 }): UpdateStatus {
   const available = isVersionNewer(options.manifest.version, options.currentVersion);
