@@ -188,6 +188,7 @@ let domainRootPath: string | null = null;
 let domainOrigin: V5DomainOrigin | null = null;
 let installedAvailabilityChecked = false;
 let needsDiskPetRediscovery = false;
+let droppedInvalidPetsDuringStartup = false;
 const companionListeners = new Set<(snapshot: CompanionSnapshot) => void>();
 
 export function getCompanionSnapshot(): CompanionSnapshot {
@@ -237,6 +238,7 @@ export function initializeAppState(): void {
   const userDataPath = app.getPath("userData");
   installedAvailabilityChecked = false;
   needsDiskPetRediscovery = false;
+  droppedInvalidPetsDuringStartup = false;
   startupInstallLockPath = acquireStartupInstallLock(userDataPath);
   try {
     const domain = prepareV5Domain({
@@ -263,7 +265,7 @@ export function initializeAppState(): void {
     statePath = domain.statePath;
     domainRootPath = domain.rootPath;
     domainOrigin = domain.origin;
-    needsDiskPetRediscovery = domain.recovered;
+    needsDiskPetRediscovery = domain.recovered || droppedInvalidPetsDuringStartup;
     currentState = normalizeState(persisted, false);
     console.log(`OpenPets state initialized at ${statePath}.`);
   } catch (error) {
@@ -271,6 +273,7 @@ export function initializeAppState(): void {
     domainRootPath = null;
     domainOrigin = null;
     needsDiskPetRediscovery = false;
+    droppedInvalidPetsDuringStartup = false;
     currentState = null;
     releaseStartupInstallLock();
     throw error;
@@ -926,18 +929,14 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
   };
   let companions: CompanionSnapshot;
   if (record.version === 5 && isRecord(record.companions)) {
+    const sanitized = sanitizeCompanionsSnapshot(record.companions);
     try {
-      companions = normalizeCompanions(record.companions, companionPets, legacyCompanionContext, randomUUID);
+      companions = normalizeCompanions(sanitized, companionPets, legacyCompanionContext, randomUUID);
     } catch (error) {
-      warn("state", "saved companion state had invalid entries; salvaging healthy companion identities", {
+      warn("state", "sanitized companion state could not be normalized; rebuilding companion records from installed pets", {
         reason: error instanceof Error ? error.message : String(error),
       });
-      const sanitized = sanitizeCompanionsSnapshot(record.companions);
-      try {
-        companions = normalizeCompanions(sanitized, companionPets, legacyCompanionContext, randomUUID);
-      } catch {
-        companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
-      }
+      companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
     }
   } else {
     companions = normalizeCompanions(undefined, companionPets, legacyCompanionContext, randomUUID);
@@ -1129,7 +1128,11 @@ function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetSta
   const normalized: InstalledPetState[] = [];
   for (const raw of installed) {
     const pet = normalizeInstalledPet(raw);
-    if (!pet || seen.has(pet.id)) continue;
+    if (!pet) {
+      droppedInvalidPetsDuringStartup = true;
+      continue;
+    }
+    if (seen.has(pet.id)) continue;
     seen.add(pet.id);
     normalized.push(pet);
   }
@@ -1251,6 +1254,7 @@ export function refreshInstalledPetAvailability(): OpenPetsStateV1 {
 }
 
 const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const pluginPresenterIdPattern = /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/;
 
 /**
  * Strip only damaged or duplicate entries from a persisted V5 companion snapshot
@@ -1282,7 +1286,7 @@ function sanitizeCompanionsSnapshot(raw: Record<string, unknown>): Record<string
   const pluginPresenters: Record<string, string> = {};
   if (isRecord(raw.pluginPresenters)) {
     for (const [pluginId, companionId] of Object.entries(raw.pluginPresenters)) {
-      if (typeof companionId === "string" && seenIds.has(companionId)) {
+      if (pluginPresenterIdPattern.test(pluginId) && typeof companionId === "string" && seenIds.has(companionId)) {
         pluginPresenters[pluginId] = companionId;
       }
     }

@@ -168,6 +168,28 @@ await withProfile(async (directory, sourcePath) => {
   assert.equal(readFileSync(sourcePath, "utf8"), "{not valid json");
 });
 
+// Parseable legacy state that drops a damaged pet entry still rediscovers intact pets on disk.
+await withProfile(async (directory, sourcePath) => {
+  const source = JSON.stringify({
+    version: 1,
+    preferences: { defaultPetId: "builtin" },
+    pets: { installed: [builtin, { id: "fox", builtIn: false, protected: false, installed: true }] },
+  });
+  writeFileSync(sourcePath, source);
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+  assert.equal(readFileSync(sourcePath, "utf8"), source);
+});
+
 // V4 profiles with user-selected reaction animations must still open in v5.
 await withProfile((_directory, sourcePath) => {
   const source = JSON.stringify({
