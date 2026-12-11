@@ -128,13 +128,12 @@ try {
   assert.deepEqual(state.ensureCompanion("dog").perMonitorPositions?.[firstMonitor], { x: 220, y: 280 });
   assert.equal(readFileSync(path, "utf8"), source);
   state.releaseStartupInstallLock();
-  // Damaged companion field, invalid presenter key, broken extra entry, and missing pet displayName preserve healthy UUIDs, valid presenters, and name.
+  // Damaged companion field, invalid presenter key, broken extra entry, and wiped pets inventory preserve healthy UUIDs, valid presenters, and name.
   const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as {
-    pets: { installed: Array<Record<string, unknown>> };
+    pets: unknown;
     companions: { companions: Array<Record<string, unknown>>; pluginPresenters: Record<string, unknown> };
   };
-  const dogPetEntry = damaged.pets.installed.find((pet) => pet.id === "dog");
-  if (dogPetEntry) delete dogPetEntry.displayName;
+  damaged.pets = {};
   damaged.companions.companions[0]!.visible = "yes";
   damaged.companions.companions.push({ id: "not-a-uuid", petId: "broken-extra" });
   damaged.companions.pluginPresenters = { "BAD KEY!": primary.id, "focus-buddy": primary.id };

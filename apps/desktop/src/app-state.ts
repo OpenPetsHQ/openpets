@@ -1143,6 +1143,29 @@ function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetSta
     normalized.push(pet);
   }
 
+  // If a V5 pets inventory was damaged/truncated while companion records are still intact,
+  // retain pet entries for those companions so their UUIDs, personalities, and chat archives survive.
+  if (value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
+    for (const entry of value.companions.companions) {
+      if (!isRecord(entry) || typeof entry.petId !== "string" || seen.has(entry.petId)) continue;
+      if (typeof entry.id !== "string" || !uuidV4Pattern.test(entry.id)) continue;
+      try {
+        assertSafePetId(entry.petId);
+      } catch {
+        continue;
+      }
+      const rawName = typeof entry.displayName === "string" ? entry.displayName.trim() : "";
+      seen.add(entry.petId);
+      normalized.push({
+        id: entry.petId,
+        displayName: (rawName || entry.petId).slice(0, 80),
+        builtIn: false,
+        protected: false,
+        installed: true,
+      });
+    }
+  }
+
   return [builtInPet, ...normalized];
 }
 
