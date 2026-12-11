@@ -53,6 +53,7 @@ export interface UpdateCoordinatorOptions {
   readonly runAppCheck?: (context: LaneCheckContext) => Promise<AppUpdateLaneSnapshot>;
   readonly runPluginCheck?: (context: LaneCheckContext) => Promise<PluginUpdateLaneSnapshot>;
   readonly runPetCheck?: (context: LaneCheckContext) => Promise<PetUpdateLaneSnapshot>;
+  readonly runPetApply?: (context: LaneCheckContext) => Promise<PetUpdateLaneSnapshot>;
   readonly startupDelayMs?: number;
   readonly periodicIntervalMs?: number;
   readonly jitterRatio?: number;
@@ -70,6 +71,7 @@ export class UpdateCoordinator {
   readonly #runAppCheck?: (context: LaneCheckContext) => Promise<AppUpdateLaneSnapshot>;
   readonly #runPluginCheck?: (context: LaneCheckContext) => Promise<PluginUpdateLaneSnapshot>;
   readonly #runPetCheck?: (context: LaneCheckContext) => Promise<PetUpdateLaneSnapshot>;
+  readonly #runPetApply?: (context: LaneCheckContext) => Promise<PetUpdateLaneSnapshot>;
   readonly #startupDelayMs: number;
   readonly #periodicIntervalMs: number;
   readonly #jitterRatio: number;
@@ -94,6 +96,7 @@ export class UpdateCoordinator {
     this.#runAppCheck = options.runAppCheck;
     this.#runPluginCheck = options.runPluginCheck;
     this.#runPetCheck = options.runPetCheck;
+    this.#runPetApply = options.runPetApply;
     this.#startupDelayMs = options.startupDelayMs ?? defaultStartupUpdateDelayMs;
     this.#periodicIntervalMs = options.periodicIntervalMs ?? defaultPeriodicUpdateIntervalMs;
     this.#jitterRatio = options.jitterRatio ?? defaultScheduleJitterRatio;
@@ -268,6 +271,42 @@ export class UpdateCoordinator {
     });
 
     this.#inFlightByLane[lane] = task;
+    this.#refreshCheckingFlag();
+    await task;
+    return this.getSnapshot();
+  }
+
+  async applyAvailablePetUpdates(): Promise<UnifiedUpdateSnapshot> {
+    if (this.#stopped || !this.#runPetApply) {
+      return this.getSnapshot();
+    }
+    const existing = this.#inFlightByLane.pets;
+    if (existing) {
+      await existing;
+    }
+    if (this.#stopped) {
+      return this.getSnapshot();
+    }
+    const applyFn = this.#runPetApply;
+    const task = (async () => {
+      this.#markLaneChecking("pets");
+      const context = this.#createLaneContext("pets", true);
+      try {
+        const result = await applyFn(context);
+        if (!this.#stopped) {
+          this.#setSnapshot({ ...this.#snapshot, pets: result }, false);
+        }
+        this.#recordLaneChecked("pets", this.#now());
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Pet update failed.";
+        this.#log?.("warn", "manual pet update failed", { reason: message });
+        this.#markLaneError("pets", message, this.#now());
+      }
+    })().finally(() => {
+      delete this.#inFlightByLane.pets;
+      this.#refreshCheckingFlag();
+    });
+    this.#inFlightByLane.pets = task;
     this.#refreshCheckingFlag();
     await task;
     return this.getSnapshot();

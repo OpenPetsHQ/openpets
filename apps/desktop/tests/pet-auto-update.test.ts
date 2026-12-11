@@ -237,6 +237,26 @@ try {
   assert.equal(appliedIds.length, 0);
   assert.equal(store.read().lastPetCatalogGeneratedAt, undefined, "must not stamp generatedAt while updates remain pending");
 
+  // Explicit manual "Update pets" (forceApply: true) applies available updates even while autoUpdatePets is off!
+  const forcedApplyIds: string[] = [];
+  const forcedResult = await checkAndApplyPetUpdates(
+    makeContext({ autoUpdatePets: false, manual: true }),
+    {
+      currentAppVersion: "5.0.0",
+      getInstalledPets: () => installedPets,
+      fetchFreshCatalogIndex: async () => makeIndex("2026-12-11T10:00:00Z"),
+      lookupCatalogPetsByIds: async () => catalogMap,
+      applyPetUpdate: async (petId) => {
+        forcedApplyIds.push(petId);
+      },
+    },
+    { forceApply: true },
+  );
+  assert.equal(forcedResult.state, "updated");
+  assert.deepEqual(forcedApplyIds, ["mochi"]);
+  // Reset cached generatedAt so the subsequent autoUpdatePets=true test exercises normal flow cleanly.
+  store.write({ version: 1, backoff: {} });
+
   // autoUpdatePets=true applies mochi (deferred refresh), skips incompatible future-pet with 0 failures, and stamps generatedAt.
   const applied = await checkAndApplyPetUpdates(
     makeContext({

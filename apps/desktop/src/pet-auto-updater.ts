@@ -29,8 +29,10 @@ export interface PetAutoUpdaterDependencies {
 export async function checkAndApplyPetUpdates(
   context: LaneCheckContext,
   deps: PetAutoUpdaterDependencies,
+  options: { readonly forceApply?: boolean } = {},
 ): Promise<PetUpdateLaneSnapshot> {
   const checkedAt = context.now();
+  const forceApply = options.forceApply === true;
   const catalogInstalled = deps.getInstalledPets().filter(isEligibleCatalogPet);
 
   if (catalogInstalled.length === 0) {
@@ -52,6 +54,7 @@ export async function checkAndApplyPetUpdates(
 
   if (
     !context.manual
+    && !forceApply
     && !hasPetBackoff
     && persisted.lastPetCatalogGeneratedAt === cacheKey
   ) {
@@ -98,12 +101,12 @@ export async function checkAndApplyPetUpdates(
       continue;
     }
 
-    if (!context.preferences.autoUpdatePets) {
+    if (!forceApply && !context.preferences.autoUpdatePets) {
       availableIds.push(installed.id);
       continue;
     }
 
-    if (context.shouldSkipBackoff(installed.id, evaluation.targetKey)) {
+    if (!forceApply && context.shouldSkipBackoff(installed.id, evaluation.targetKey)) {
       availableIds.push(installed.id);
       continue;
     }

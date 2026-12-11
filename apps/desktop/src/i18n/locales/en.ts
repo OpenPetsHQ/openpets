@@ -754,6 +754,8 @@ export const en = {
   "cc.settings.updates.autoPetsDescription": "Keep catalog pets up to date with verified fixes and artwork in the background.",
   "cc.settings.updates.petsUpdated": "{count} pet update(s) applied automatically.",
   "cc.settings.updates.petsAvailable": "{count} pet update(s) available.",
+  "cc.settings.updates.updatePets": "Update pets",
+  "cc.settings.updates.updatingPets": "Updating pets…",
   "cc.settings.updates.channel": "Release channel",
   "cc.settings.updates.channelDescription": "Choose Stable releases or opt in to Beta prereleases.",
   "cc.settings.updates.channelStable": "Stable",

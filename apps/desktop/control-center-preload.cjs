@@ -62,6 +62,7 @@ const api = {
   checkAllUpdates: () => ipcRenderer.invoke("openpets:check-all-updates"),
   downloadAppUpdate: () => ipcRenderer.invoke("openpets:download-app-update"),
   restartToInstallUpdate: () => ipcRenderer.invoke("openpets:restart-to-install-update"),
+  applyPetUpdates: () => ipcRenderer.invoke("openpets:apply-pet-updates"),
   onUpdateSnapshotChanged: (callback) => {
     const listener = (_event, snapshot) => callback(snapshot);
     ipcRenderer.on("openpets:update-snapshot-changed", listener);

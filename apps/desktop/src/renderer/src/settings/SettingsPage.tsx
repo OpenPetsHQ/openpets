@@ -372,12 +372,27 @@ export function SettingsPage({ onAppearanceThemeChange }: {
                 label={t("cc.settings.updates.petsTitle")}
                 description={formatPetUpdateStatus(unifiedUpdates.pets, t)}
                 control={(
-                  <Switch
-                    label={t("cc.settings.updates.autoPets")}
-                    checked={preferences?.autoUpdatePets ?? true}
-                    disabled={locked}
-                    onChange={(autoUpdatePets) => patchPreferences({ autoUpdatePets }, "cc.settings.updates.saved")}
-                  />
+                  <>
+                    {unifiedUpdates.pets.availableIds.length > 0 && api.applyPetUpdates && (
+                      <Button
+                        variant="primary"
+                        size="compact"
+                        disabled={!!busy || unifiedUpdates.checking}
+                        onClick={() => void run(t("cc.settings.updates.updatingPets"), async () => {
+                          const next = await api.applyPetUpdates!();
+                          setUnifiedUpdates(next);
+                        })}
+                      >
+                        {t("cc.settings.updates.updatePets")}
+                      </Button>
+                    )}
+                    <Switch
+                      label={t("cc.settings.updates.autoPets")}
+                      checked={preferences?.autoUpdatePets ?? true}
+                      disabled={locked}
+                      onChange={(autoUpdatePets) => patchPreferences({ autoUpdatePets }, "cc.settings.updates.saved")}
+                    />
+                  </>
                 )}
               />
             </>

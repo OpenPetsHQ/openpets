@@ -663,6 +663,15 @@ export function installInternalUiHandlers(): void {
     await restartToInstallAppUpdate();
   });
 
+  ipcMain.handle("openpets:apply-pet-updates", async (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    const coordinator = getUpdateCoordinator();
+    if (!coordinator) {
+      return createInitialUnifiedUpdateSnapshot(getCurrentAppVersion());
+    }
+    return coordinator.applyAvailablePetUpdates();
+  });
+
   ipcMain.handle("openpets:open-organizations-page", async (event) => {
     assertAllowedSender(event, ["control-center"]);
     await openExternalUrl("https://openpets.dev/organizations");

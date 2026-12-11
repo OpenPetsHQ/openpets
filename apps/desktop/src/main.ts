@@ -631,6 +631,35 @@ if (!gotSingleInstanceLock) {
           log: updateLog,
         });
       },
+      runPetApply: async (context) => {
+        let activeSession: Awaited<ReturnType<typeof openFreshCatalogV3LookupSession>> | null = null;
+        return checkAndApplyPetUpdates(
+          context,
+          {
+            currentAppVersion: app.getVersion(),
+            getInstalledPets: () => getAppStateSnapshot().pets.installed,
+            fetchFreshCatalogIndex: async () => {
+              activeSession = await openFreshCatalogV3LookupSession();
+              return activeSession.index;
+            },
+            lookupCatalogPetsByIds: async (petIds) => {
+              if (!activeSession) {
+                activeSession = await openFreshCatalogV3LookupSession();
+              }
+              return activeSession.lookupPets(petIds);
+            },
+            applyPetUpdate: async (petId, catalogPet) => {
+              await updateCatalogPet(petId, { catalogPet, reason: "install" });
+              return { deferred: false };
+            },
+            onCatalogRefreshed: () => {
+              resetCatalogRemoteCache();
+            },
+            log: updateLog,
+          },
+          { forceApply: true },
+        );
+      },
       log: updateLog,
     });
     let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;

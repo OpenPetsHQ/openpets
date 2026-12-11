@@ -178,6 +178,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   checkAllUpdates?(): Promise<UnifiedUpdateSnapshot>;
   downloadAppUpdate?(): Promise<UpdateStatus>;
   restartToInstallUpdate?(): Promise<void>;
+  applyPetUpdates?(): Promise<UnifiedUpdateSnapshot>;
   onUpdateSnapshotChanged?(listener: (snapshot: UnifiedUpdateSnapshot) => void): () => void;
   resetDefaultPetPosition(): Promise<SettingsState>;
   setPetPoolOrder(ids: string[]): Promise<SettingsState>;
