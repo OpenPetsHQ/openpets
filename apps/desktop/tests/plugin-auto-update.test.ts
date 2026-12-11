@@ -494,6 +494,92 @@ try {
       "1.2.0",
       "disabled marketplace entry must revert bundled overlay back to immutable bundled copy",
     );
+
+    // If a retained bundled overlay fails runtime startup on launch, service.start() restores and starts the immutable bundled copy immediately.
+    const crashRoot = mkdtempSync(join(tmpdir(), "openpets-bundled-overlay-crash-"));
+    try {
+      const crashUserData = join(crashRoot, "userData");
+      const crashBundled = join(crashRoot, "bundled");
+      mkdirSync(crashUserData, { recursive: true });
+      const bundledDir = join(crashBundled, "openpets.reminders");
+      mkdirSync(bundledDir, { recursive: true });
+      writeFileSync(
+        join(bundledDir, "openpets.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 3,
+          id: "openpets.reminders",
+          name: "Quick Reminders",
+          version: "1.0.0",
+          runtime: "javascript",
+          sdkVersion: "4.0.0",
+          minOpenPetsVersion: "5.0.0",
+          entry: "index.js",
+          permissions: ["pet:speak"],
+        }),
+      );
+      writeFileSync(join(bundledDir, "index.js"), "OpenPetsPlugin.register({ start() {} });\n");
+
+      // Pre-populate a syntactically valid 1.5.0 overlay on disk that throws inside startPlugin.
+      const overlayInstall = join(crashUserData, "plugins", "openpets.reminders");
+      mkdirSync(overlayInstall, { recursive: true });
+      const overlayManifestPath = join(overlayInstall, "openpets.plugin.json");
+      writeFileSync(
+        overlayManifestPath,
+        JSON.stringify({
+          manifestVersion: 3,
+          id: "openpets.reminders",
+          name: "Quick Reminders",
+          version: "1.5.0",
+          runtime: "javascript",
+          sdkVersion: "4.0.0",
+          minOpenPetsVersion: "5.0.0",
+          entry: "index.js",
+          permissions: ["pet:speak"],
+        }),
+      );
+      writeFileSync(join(overlayInstall, "index.js"), "OpenPetsPlugin.register({ start() {} });\n");
+
+      const crashHost: PluginJsHost = {
+        async startPlugin(options: PluginJsHostStartOptions) {
+          if (options.record.version === "1.5.0") {
+            throw new Error("overlay runtime crash on startup");
+          }
+          return { stop() {} };
+        },
+      };
+      const crashService = new PluginService({
+        userDataPath: crashUserData,
+        bundledPluginSourceDirs: [crashBundled],
+        seedBundledPlugins: true,
+        jsHost: crashHost,
+        currentAppVersion: "5.0.0",
+        petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
+      });
+      crashService.stateStore.initialize();
+      crashService.stateStore.upsertRecord({
+        id: "openpets.reminders",
+        version: "1.5.0",
+        source: "catalog",
+        bundled: true,
+        installPath: overlayInstall,
+        manifestPath: overlayManifestPath,
+        manifestVersion: 3,
+        runtime: "javascript",
+        sdkVersion: "4.0.0",
+        enabled: true,
+        approvedPermissions: ["pet:speak"],
+        config: {},
+      });
+      try {
+        await crashService.start();
+        assert.equal(crashService.stateStore.getRecord("openpets.reminders")?.version, "1.0.0", "failed overlay startup must immediately restore bundled base");
+        assert.equal(crashService.runtime.isPluginActive("openpets.reminders", "1.0.0"), true, "restored bundled base must be active on the same launch");
+      } finally {
+        await crashService.stop();
+      }
+    } finally {
+      rmSync(crashRoot, { recursive: true, force: true });
+    }
   } finally {
     await service.stop();
   }

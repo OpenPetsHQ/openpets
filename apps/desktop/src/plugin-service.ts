@@ -112,6 +112,12 @@ const bundledEnabledByDefault = new Set<string>([
   "openpets.anxiety-aid-tools",
 ]);
 
+class PluginDeferredBusyError extends Error {
+  constructor() {
+    super("Plugin became busy before activation.");
+  }
+}
+
 export class PluginService {
   readonly stateStore: PluginStateStore;
   readonly runtime: PluginRuntime;
@@ -183,6 +189,9 @@ export class PluginService {
     }
     if (this.#seedBundledPlugins) await this.seedBundledPlugins();
     await this.runtime.start();
+    if (this.#seedBundledPlugins) {
+      await this.#recoverFailedBundledOverlaysAfterStart();
+    }
   }
 
   async seedBundledPlugins(): Promise<void> {
@@ -1034,6 +1043,9 @@ export class PluginService {
           this.#log("warn", "Committed plugin cleanup deferred.", { pluginId: id, reason: safeDetailedError(error) });
         },
         activate: async () => {
+          if (enabled && this.#isPluginBusy?.(id)) {
+            throw new PluginDeferredBusyError();
+          }
           this.stateStore.upsertRecord({
             id: loaded.manifest.id,
             version: loaded.manifest.version,
@@ -1070,6 +1082,14 @@ export class PluginService {
       });
       return "updated";
     } catch (error) {
+      if (error instanceof PluginDeferredBusyError) {
+        this.#recordAvailableVersion(id, entry.version, checkedAt);
+        this.#log("info", "Deferred background plugin commit because plugin became busy before reload.", {
+          pluginId: id,
+          version: entry.version,
+        });
+        return "deferred";
+      }
       await this.runtime.suspendPlugin(id);
       if (existing.enabled && this.stateStore.getRecord(id)?.version === existing.version) {
         await this.runtime.reloadPlugin(id);
@@ -1128,6 +1148,45 @@ export class PluginService {
       ...existing,
       update: existing.update?.checkedAt ? { checkedAt: existing.update.checkedAt } : undefined,
     });
+  }
+
+  async #recoverFailedBundledOverlaysAfterStart(): Promise<void> {
+    if (!this.#userDataPath) return;
+    for (const id of bundledOfficialPluginIds) {
+      const record = this.stateStore.getRecord(id);
+      if (!record || record.source !== "catalog" || !record.bundled || !record.enabled) {
+        continue;
+      }
+      if (this.runtime.isPluginActive(id, record.version) && !record.brokenReason) {
+        continue;
+      }
+      const sourceFolder = this.#findBundledSourceFolder(id);
+      if (!sourceFolder) {
+        continue;
+      }
+      try {
+        const bundledSource = await readLocalPluginSourceManifest({
+          sourceFolder,
+          maxManifestBytes: this.#maxManifestBytes,
+        });
+        if (comparePluginVersions(record.version, bundledSource.manifest.version) <= 0) {
+          continue;
+        }
+        this.#log("warn", "Bundled plugin overlay failed to start; restoring and starting immutable bundled copy.", {
+          pluginId: id,
+          overlayVersion: record.version,
+          bundledVersion: bundledSource.manifest.version,
+          brokenReason: record.brokenReason,
+        });
+        await this.#seedBundledPluginFromSource(sourceFolder, id, false, true);
+        await this.runtime.reloadPlugin(id);
+      } catch (error) {
+        this.#log("warn", "Failed to recover broken bundled plugin overlay after startup.", {
+          pluginId: id,
+          reason: safeError(error),
+        });
+      }
+    }
   }
 
   async #seedBundledPluginFromSource(
