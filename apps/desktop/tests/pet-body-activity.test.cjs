@@ -101,6 +101,32 @@ test('a resting loop plays its wake-up clip when the pet returns to idle', () =>
   f.coordinator.dispose();
 });
 
+test('a resting loop plays its wake-up clip when updated explicitly to semantic idle', () => {
+  const f = fixture();
+  const metadata = f.appearance.assets.metadata;
+  metadata.version = 2;
+  metadata.animations.sleep = {
+    play: 'loop',
+    intro: 'lie-down',
+    loop: 'sleep',
+    outro: 'wake-up',
+  };
+  metadata.bindings.states = { resting: [{ animation: 'sleep' }] };
+
+  f.update(2, { semanticState: 'resting' });
+  f.calls.at(-1).callbacks.onStarted();
+  f.calls.at(-1).callbacks.onEnd();
+  assert.equal(f.calls.at(-1).clip, 'sleep');
+
+  f.update(3, { semanticState: 'idle' });
+  const wakeUp = f.calls.at(-1);
+  assert.equal(wakeUp.clip, 'wake-up');
+  wakeUp.callbacks.onEnd();
+  assert.equal(f.calls.at(-1).clip, 'idle');
+
+  f.coordinator.dispose();
+});
+
 test('fetch stages use the existing player and release settles after the replacement frame', () => {
   const f = fixture();
   f.appearance.assets.metadata.version = 2;

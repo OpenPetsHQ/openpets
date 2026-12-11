@@ -370,7 +370,7 @@ function createPetBodyCoordinator(options) {
     }
     if (!candidate && active?.kind === 'context' && active.key === 'semantic:resting'
       && active.appearance.presentationId === target.appearance.presentationId
-      && target.kind === 'context' && target.key === 'idle') {
+      && target.kind === 'context' && (target.key === 'idle' || target.key === 'semantic:idle')) {
       // Waking is the normal return from sleep. Other intents can still
       // replace it immediately, including direct gestures and new actions.
       if (active.phase === 'outro') return;
