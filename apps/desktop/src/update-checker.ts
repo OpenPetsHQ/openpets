@@ -3,14 +3,19 @@ import https from "node:https";
 
 import { createParsedUpdateStatus, normalizeVersion } from "./update-version.js";
 import { openExternalUrl } from "./external-url-opener.js";
+import { getAppUpdater } from "./app-updater.js";
+import { getUpdateCoordinator } from "./update-coordinator.js";
+import type { AppUpdateCapabilityMode } from "./update-coordinator-core.js";
 
-export type UpdateStatusState = "idle" | "checking" | "available" | "current" | "error";
+export type UpdateStatusState = "idle" | "checking" | "available" | "downloading" | "downloaded" | "installing" | "current" | "error";
 
 export interface UpdateStatus {
   readonly state: UpdateStatusState;
+  readonly capability?: AppUpdateCapabilityMode;
   readonly currentVersion: string;
   readonly latestVersion?: string;
   readonly releaseUrl?: string;
+  readonly downloadPercent?: number;
   readonly checkedAt?: number;
   readonly error?: string;
 }
@@ -30,10 +35,19 @@ let updateStatus: UpdateStatus = { state: "idle", currentVersion: getCurrentAppV
 let checkInFlight: Promise<UpdateStatus> | null = null;
 
 export function getUpdateStatus(): UpdateStatus {
+  const updater = getAppUpdater();
+  if (updater) {
+    return updater.getSnapshot();
+  }
   return updateStatus;
 }
 
 export async function checkForGitHubReleaseUpdate(): Promise<UpdateStatus> {
+  const coordinator = getUpdateCoordinator();
+  if (coordinator && getAppUpdater()) {
+    const snapshot = await coordinator.checkLane("app", { manual: true });
+    return snapshot.app;
+  }
   if (checkInFlight) return checkInFlight;
   updateStatus = { ...updateStatus, state: "checking", currentVersion: getCurrentAppVersion() };
   checkInFlight = fetchLatestRelease()
@@ -53,6 +67,11 @@ export async function checkForGitHubReleaseUpdate(): Promise<UpdateStatus> {
 }
 
 export async function openUpdateReleasePage(): Promise<void> {
+  const updater = getAppUpdater();
+  if (updater) {
+    await updater.openReleasePage();
+    return;
+  }
   const url = validateGitHubReleaseUrl(updateStatus.releaseUrl) || releasesPageUrl;
   await openExternalUrl(url);
 }

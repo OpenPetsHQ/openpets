@@ -16,7 +16,7 @@ import { subscribeFullscreenStatus } from "./window-tracker.js";
 import { shutdownPetFetch } from "./pet-fetch.js";
 import { setLocaleFromPreference } from "./i18n/index.js";
 import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch } from "./default-pet-controller.js";
-import { installAppLifecycle } from "./lifecycle.js";
+import { installAppLifecycle, prepareForAppUpdateRestart, setHasDownloadedAppUpdate } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "./logger.js";
 import { startLocalIpcServer } from "./local-ipc.js";
@@ -32,9 +32,11 @@ import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-ass
 import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
-import { checkForGitHubReleaseUpdate, getCurrentAppVersion } from "./update-checker.js";
+import { getCurrentAppVersion } from "./update-checker.js";
+import { initializeAppUpdater } from "./app-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
+import { openExternalUrl } from "./external-url-opener.js";
 import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
@@ -484,8 +486,36 @@ if (!gotSingleInstanceLock) {
       domainRootPath: getV5DomainRootPath(),
       onWarn: (message, fields) => warn("update", message, fields),
     });
+    const updateLog = (level: "debug" | "info" | "warn", message: string, fields?: Record<string, unknown>) => {
+      if (level === "warn") {
+        warn("update", message, fields);
+      } else if (level === "info") {
+        info("update", message, fields);
+      } else {
+        debug("update", message, fields);
+      }
+    };
+    const appUpdater = initializeAppUpdater({
+      currentVersion: getCurrentAppVersion(),
+      repository: process.env.OPENPETS_GITHUB_REPOSITORY || "OpenPetsHQ/openpets",
+      isPackaged: app.isPackaged,
+      platform: process.platform,
+      isWindowsStore: process.windowsStore === true,
+      resourcesPath: process.resourcesPath,
+      executablePath: app.getPath("exe"),
+      appImagePath: process.env.APPIMAGE,
+      feedUrlOverride: process.env.OPENPETS_APP_UPDATE_URL,
+      prepareForRestart: prepareForAppUpdateRestart,
+      onDownloadedStateChange: setHasDownloadedAppUpdate,
+      onStatusChange: (appSnapshot, throttle) => {
+        getUpdateCoordinator()?.updateAppLane(appSnapshot, { throttle });
+      },
+      openExternal: openExternalUrl,
+      log: updateLog,
+    });
     const updateCoordinator = initializeUpdateCoordinator({
       currentAppVersion: getCurrentAppVersion(),
+      initialAppCapability: app.isPackaged ? "manual-fallback" : "dev-disabled",
       stateStore: updateStateStore,
       getPreferences: () => {
         const preferences = getAppStateSnapshot().preferences;
@@ -496,27 +526,8 @@ if (!gotSingleInstanceLock) {
           appUpdateChannel: preferences.appUpdateChannel,
         };
       },
-      runAppCheck: async () => {
-        const status = await checkForGitHubReleaseUpdate();
-        return {
-          state: status.state,
-          capability: "manual-fallback",
-          currentVersion: status.currentVersion,
-          latestVersion: status.latestVersion,
-          releaseUrl: status.releaseUrl,
-          checkedAt: status.checkedAt,
-          error: status.error,
-        };
-      },
-      log: (level, message, fields) => {
-        if (level === "warn") {
-          warn("update", message, fields);
-        } else if (level === "info") {
-          info("update", message, fields);
-        } else {
-          debug("update", message, fields);
-        }
-      },
+      runAppCheck: (context) => appUpdater.checkForUpdates(context),
+      log: updateLog,
     });
     let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
     updateCoordinator.subscribe((snapshot) => {

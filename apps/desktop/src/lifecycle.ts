@@ -20,8 +20,12 @@ import { stopUpdateCoordinator } from "./update-coordinator.js";
 let intentionalQuit = false;
 let cleanupStarted = false;
 let cleanupFinished = false;
+let cleanupPromise: Promise<void> | null = null;
+let installedLifecycleOptions: AppLifecycleOptions = {};
+let hasDownloadedAppUpdate = false;
 let hardExitTimer: NodeJS.Timeout | null = null;
 const forcedExitDrainMs = 250;
+const appUpdateTeardownTimeoutMs = 5_000;
 
 export type AppLifecycleOptions = {
   readonly onTeamEnrollmentLink?: (link: TeamEnrollmentLink) => void;
@@ -32,6 +36,7 @@ export type AppLifecycleOptions = {
 };
 
 export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
+  installedLifecycleOptions = options;
   app.on("open-url", (event, url) => {
     event.preventDefault();
     const link = parseTeamEnrollmentLink(url);
@@ -79,39 +84,92 @@ export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
     if (cleanupStarted) return;
     cleanupStarted = true;
     intentionalQuit = true;
-    info("app", "before quit cleanup begin");
-    scheduleHardExitFallback("before-quit");
-    void (async () => {
-      options.stopPetDisplayCoordinator?.();
-      stopUpdateCoordinator();
-      shutdownVoiceAssistantShortcut();
-      await stopVoiceAssistantHost().catch(() => undefined);
-      await stopPetAssistantHost().catch(() => undefined);
-      await shutdownPluginVoice().catch(() => undefined);
-      await options.stopManagerCheckIns?.().catch(() => undefined);
-      await options.stopTeams?.().catch(() => undefined);
-      await stopPluginService().catch(() => undefined);
-      await stopRemoteControlService().catch(() => undefined);
-      stopLocalIpcServer();
-      closeAllLanVisitingPets();
-      closeAllAgentPets();
-      closeAllPinnedPets();
-      destroyDefaultPet();
-      await cleanupAllMotionSnapshots().catch((error: unknown) => {
-        warn("pet.window", "motion snapshot cleanup failed", { error: String(error) });
-      });
-      await drainLogs();
+    info("app", "before quit cleanup begin", { hasDownloadedAppUpdate });
+    if (!hasDownloadedAppUpdate) {
+      scheduleHardExitFallback("before-quit");
+    }
+    void runShutdownCleanup(installedLifecycleOptions).finally(() => {
       cleanupFinished = true;
       app.quit();
-    })();
+    });
   });
+}
+
+export function setHasDownloadedAppUpdate(ready: boolean): void {
+  hasDownloadedAppUpdate = ready;
+  if (ready && hardExitTimer) {
+    clearTimeout(hardExitTimer);
+    hardExitTimer = null;
+  }
+}
+
+/**
+ * Complete async shutdown cleanup cleanly before `autoUpdater.quitAndInstall()`
+ * so `before-quit` does not intercept the installer handoff or trigger `app.exit(0)`.
+ */
+export async function prepareForAppUpdateRestart(): Promise<void> {
+  intentionalQuit = true;
+  if (hardExitTimer) {
+    clearTimeout(hardExitTimer);
+    hardExitTimer = null;
+  }
+  if (cleanupFinished) {
+    return;
+  }
+  cleanupStarted = true;
+  info("app", "preparing teardown for app update restart");
+  let timeoutHandle: NodeJS.Timeout | null = null;
+  await Promise.race([
+    runShutdownCleanup(installedLifecycleOptions),
+    new Promise<void>((resolve) => {
+      timeoutHandle = setTimeout(() => {
+        warn("app", "app update restart teardown timed out; proceeding with installer handoff");
+        resolve();
+      }, appUpdateTeardownTimeoutMs);
+    }),
+  ]).finally(() => {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+  });
+  cleanupFinished = true;
 }
 
 export function quitOpenPets(): void {
   intentionalQuit = true;
-  info("app", "quit requested");
-  scheduleHardExitFallback("quit-requested");
+  info("app", "quit requested", { hasDownloadedAppUpdate });
+  if (!hasDownloadedAppUpdate) {
+    scheduleHardExitFallback("quit-requested");
+  }
   app.quit();
+}
+
+function runShutdownCleanup(options: AppLifecycleOptions): Promise<void> {
+  if (cleanupPromise) {
+    return cleanupPromise;
+  }
+  cleanupPromise = (async () => {
+    options.stopPetDisplayCoordinator?.();
+    stopUpdateCoordinator();
+    shutdownVoiceAssistantShortcut();
+    await stopVoiceAssistantHost().catch(() => undefined);
+    await stopPetAssistantHost().catch(() => undefined);
+    await shutdownPluginVoice().catch(() => undefined);
+    await options.stopManagerCheckIns?.().catch(() => undefined);
+    await options.stopTeams?.().catch(() => undefined);
+    await stopPluginService().catch(() => undefined);
+    await stopRemoteControlService().catch(() => undefined);
+    stopLocalIpcServer();
+    closeAllLanVisitingPets();
+    closeAllAgentPets();
+    closeAllPinnedPets();
+    destroyDefaultPet();
+    await cleanupAllMotionSnapshots().catch((error: unknown) => {
+      warn("pet.window", "motion snapshot cleanup failed", { error: String(error) });
+    });
+    await drainLogs();
+  })();
+  return cleanupPromise;
 }
 
 function scheduleHardExitFallback(reason: string): void {

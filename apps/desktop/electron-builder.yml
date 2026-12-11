@@ -33,7 +33,11 @@ asarUnpack:
   - node_modules/**
 npmRebuild: false
 afterPack: ./scripts/prune-sharp-binaries.cjs
-publish: null
+publish:
+  provider: github
+  owner: OpenPetsHQ
+  repo: openpets
+  releaseType: release
 
 toolsets:
   appimage: 1.0.3

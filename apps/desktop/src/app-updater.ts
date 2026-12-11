@@ -1,0 +1,660 @@
+/**
+ * Desktop App Update Lane:
+ * - In-place updates via `electron-updater` on eligible packaged installs
+ *   (Windows NSIS, writable Linux AppImage, Developer-ID signed macOS).
+ * - Graceful ETag/304/beta-aware GitHub Releases fallback on unmanaged or
+ *   ad-hoc signed builds.
+ * - Clean quit/restart handoff coordinated with `lifecycle.ts`.
+ */
+
+import { execFile } from "node:child_process";
+import { accessSync, constants, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import type { AppUpdateChannel } from "./app-state-core.js";
+import {
+  classifyAppUpdateCapability,
+  parseMacCodesignAuthority,
+  validateAppUpdateFeedUrl,
+  type MacSigningAuthority,
+} from "./app-update-capability.js";
+import type {
+  AppUpdateCapabilityMode,
+  AppUpdateLaneSnapshot,
+} from "./update-coordinator-core.js";
+import type { LaneCheckContext } from "./update-coordinator.js";
+import {
+  compareSemver,
+  createParsedUpdateStatus,
+  isVersionNewer,
+  normalizeSemver,
+  normalizeVersion,
+  selectBestGitHubRelease,
+  validateGitHubReleaseUrl,
+  type UpdateStatusFromReleaseInput,
+} from "./update-version.js";
+
+const defaultGitHubRepository = "OpenPetsHQ/openpets";
+const fallbackTimeoutMs = 6_000;
+const maxGitHubResponseBytes = 256 * 1024;
+const macCodesignTimeoutMs = 2_000;
+
+export interface ElectronAutoUpdaterLike {
+  autoDownload: boolean;
+  autoInstallOnAppQuit: boolean;
+  allowPrerelease: boolean;
+  allowDowngrade: boolean;
+  setFeedURL(options: { readonly provider: "generic"; readonly url: string }): void;
+  checkForUpdates(): Promise<unknown>;
+  downloadUpdate(): Promise<unknown>;
+  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+}
+
+export interface AppUpdaterOptions {
+  readonly currentVersion: string;
+  readonly repository?: string;
+  readonly isPackaged: boolean;
+  readonly platform?: NodeJS.Platform;
+  readonly isWindowsStore?: boolean;
+  readonly resourcesPath?: string;
+  readonly executablePath?: string;
+  readonly appImagePath?: string;
+  readonly feedUrlOverride?: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly probeCapability?: () => Promise<AppUpdateCapabilityMode>;
+  readonly loadElectronUpdater?: () => Promise<ElectronAutoUpdaterLike>;
+  readonly prepareForRestart?: () => Promise<void>;
+  readonly onDownloadedStateChange?: (downloaded: boolean) => void;
+  readonly onStatusChange?: (snapshot: AppUpdateLaneSnapshot, throttle: boolean) => void;
+  readonly openExternal?: (url: string) => Promise<void>;
+  readonly now?: () => number;
+  readonly log?: (level: "debug" | "info" | "warn", message: string, fields?: Record<string, unknown>) => void;
+}
+
+export class AppUpdaterService {
+  readonly #currentVersion: string;
+  readonly #repository: string;
+  readonly #releasesPageUrl: string;
+  readonly #isPackaged: boolean;
+  readonly #platform: NodeJS.Platform;
+  readonly #isWindowsStore: boolean;
+  readonly #resourcesPath: string;
+  readonly #executablePath: string;
+  readonly #appImagePath?: string;
+  readonly #feedUrlOverride?: string;
+  readonly #fetchImpl: typeof fetch;
+  readonly #probeCapabilityOverride?: () => Promise<AppUpdateCapabilityMode>;
+  readonly #loadElectronUpdaterOverride?: () => Promise<ElectronAutoUpdaterLike>;
+  readonly #prepareForRestart?: () => Promise<void>;
+  readonly #onDownloadedStateChange?: (downloaded: boolean) => void;
+  readonly #onStatusChange?: (snapshot: AppUpdateLaneSnapshot, throttle: boolean) => void;
+  readonly #openExternal?: (url: string) => Promise<void>;
+  readonly #now: () => number;
+  readonly #log?: (level: "debug" | "info" | "warn", message: string, fields?: Record<string, unknown>) => void;
+
+  #cachedCapability: AppUpdateCapabilityMode | null = null;
+  #updater: ElectronAutoUpdaterLike | null = null;
+  #updaterBound = false;
+  #snapshot: AppUpdateLaneSnapshot;
+
+  constructor(options: AppUpdaterOptions) {
+    this.#currentVersion = normalizeSemver(options.currentVersion)
+      ?? normalizeVersion(options.currentVersion)
+      ?? "0.0.0";
+    this.#repository = options.repository || defaultGitHubRepository;
+    this.#releasesPageUrl = `https://github.com/${this.#repository}/releases`;
+    this.#isPackaged = options.isPackaged;
+    this.#platform = options.platform ?? process.platform;
+    this.#isWindowsStore = options.isWindowsStore === true;
+    this.#resourcesPath = options.resourcesPath ?? process.resourcesPath ?? "";
+    this.#executablePath = options.executablePath ?? process.execPath;
+    this.#appImagePath = options.appImagePath ?? process.env.APPIMAGE;
+    this.#feedUrlOverride = options.feedUrlOverride;
+    this.#fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    this.#probeCapabilityOverride = options.probeCapability;
+    this.#loadElectronUpdaterOverride = options.loadElectronUpdater;
+    this.#prepareForRestart = options.prepareForRestart;
+    this.#onDownloadedStateChange = options.onDownloadedStateChange;
+    this.#onStatusChange = options.onStatusChange;
+    this.#openExternal = options.openExternal;
+    this.#now = options.now ?? Date.now;
+    this.#log = options.log;
+    this.#snapshot = {
+      state: "idle",
+      capability: options.isPackaged ? "manual-fallback" : "dev-disabled",
+      currentVersion: this.#currentVersion,
+    };
+  }
+
+  getSnapshot(): AppUpdateLaneSnapshot {
+    return structuredClone(this.#snapshot);
+  }
+
+  async resolveCapability(): Promise<AppUpdateCapabilityMode> {
+    if (this.#cachedCapability !== null) {
+      return this.#cachedCapability;
+    }
+    if (this.#probeCapabilityOverride) {
+      this.#cachedCapability = await this.#probeCapabilityOverride();
+      return this.#cachedCapability;
+    }
+
+    const hasAppUpdateYml = this.#resourcesPath !== ""
+      && existsSync(join(this.#resourcesPath, "app-update.yml"));
+    const appImageWritable = this.#platform === "linux" && Boolean(this.#appImagePath)
+      ? isPathWritable(this.#appImagePath!)
+      : false;
+    const macSigningAuthority = this.#platform === "darwin" && this.#isPackaged && hasAppUpdateYml
+      ? await probeMacSigningAuthority(this.#executablePath)
+      : undefined;
+
+    const mode = classifyAppUpdateCapability({
+      platform: this.#platform,
+      isPackaged: this.#isPackaged,
+      hasAppUpdateYml,
+      isWindowsStore: this.#isWindowsStore,
+      macSigningAuthority,
+      appImagePath: this.#appImagePath,
+      appImageWritable,
+    });
+    this.#cachedCapability = mode;
+    this.#log?.("info", "resolved app update capability", {
+      mode,
+      platform: this.#platform,
+      packaged: this.#isPackaged,
+      hasAppUpdateYml,
+      ...(macSigningAuthority ? { macSigningAuthority } : {}),
+    });
+    return mode;
+  }
+
+  async checkForUpdates(context: LaneCheckContext): Promise<AppUpdateLaneSnapshot> {
+    const capability = await this.resolveCapability();
+    const checkedAt = context.now();
+
+    if (capability === "store-managed") {
+      return this.#commitSnapshot({
+        state: "current",
+        capability,
+        currentVersion: this.#currentVersion,
+        checkedAt,
+      });
+    }
+
+    // Never overwrite a downloaded update that is already ready to install on restart.
+    if (this.#snapshot.state === "downloaded" || this.#snapshot.state === "installing") {
+      return this.getSnapshot();
+    }
+
+    if (capability === "in-place") {
+      return this.#checkInPlace(context, capability);
+    }
+
+    return this.#checkGitHubFallback(context, capability);
+  }
+
+  async downloadAvailableUpdate(): Promise<AppUpdateLaneSnapshot> {
+    const capability = await this.resolveCapability();
+    if (capability !== "in-place") {
+      throw new Error("In-place app update download is not available for this installation.");
+    }
+    if (this.#snapshot.state === "downloaded") {
+      return this.getSnapshot();
+    }
+    const updater = await this.#ensureElectronUpdater();
+    this.#commitSnapshot({
+      ...this.#snapshot,
+      state: "downloading",
+      capability,
+      downloadPercent: this.#snapshot.downloadPercent ?? 0,
+      error: undefined,
+    });
+    await updater.downloadUpdate();
+    return this.getSnapshot();
+  }
+
+  async restartToInstallUpdate(): Promise<void> {
+    if (this.#snapshot.state !== "downloaded") {
+      throw new Error("No downloaded OpenPets update is ready to install.");
+    }
+    const updater = await this.#ensureElectronUpdater();
+    this.#commitSnapshot({
+      ...this.#snapshot,
+      state: "installing",
+      error: undefined,
+    });
+    this.#log?.("info", "preparing application teardown before update restart", {
+      latestVersion: this.#snapshot.latestVersion,
+    });
+    await this.#prepareForRestart?.();
+    updater.quitAndInstall(false, true);
+  }
+
+  async openReleasePage(): Promise<void> {
+    const url = validateGitHubReleaseUrl(this.#snapshot.releaseUrl, this.#repository) || this.#releasesPageUrl;
+    if (!this.#openExternal) {
+      throw new Error("External URL opener is unavailable.");
+    }
+    await this.#openExternal(url);
+  }
+
+  async #checkInPlace(
+    context: LaneCheckContext,
+    capability: AppUpdateCapabilityMode,
+  ): Promise<AppUpdateLaneSnapshot> {
+    const updater = await this.#ensureElectronUpdater();
+    updater.autoDownload = context.preferences.autoUpdateApp;
+    updater.autoInstallOnAppQuit = true;
+    updater.allowPrerelease = context.preferences.appUpdateChannel === "beta";
+    updater.allowDowngrade = false;
+
+    const validatedFeedUrl = validateAppUpdateFeedUrl(this.#feedUrlOverride, !this.#isPackaged);
+    if (validatedFeedUrl) {
+      updater.setFeedURL({ provider: "generic", url: validatedFeedUrl });
+    } else if (this.#feedUrlOverride) {
+      this.#log?.("warn", "ignored invalid OPENPETS_APP_UPDATE_URL override");
+    }
+
+    try {
+      await updater.checkForUpdates();
+      const checkedAt = context.now();
+      if (this.#snapshot.state === "checking" || this.#snapshot.state === "idle") {
+        return this.#commitSnapshot({
+          ...this.#snapshot,
+          state: "current",
+          capability,
+          checkedAt,
+          error: undefined,
+        });
+      }
+      return this.#commitSnapshot({
+        ...this.#snapshot,
+        capability,
+        checkedAt,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "In-place update check failed.";
+      this.#log?.("warn", "in-place app update check failed", { reason });
+      return this.#commitSnapshot({
+        state: "error",
+        capability,
+        currentVersion: this.#currentVersion,
+        checkedAt: context.now(),
+        error: reason,
+      });
+    }
+  }
+
+  async #checkGitHubFallback(
+    context: LaneCheckContext,
+    capability: AppUpdateCapabilityMode,
+  ): Promise<AppUpdateLaneSnapshot> {
+    const channel: AppUpdateChannel = context.preferences.appUpdateChannel;
+    const now = context.now();
+    const persisted = context.stateStore.read();
+    const cached = persisted.githubReleaseCache?.channel === channel
+      ? persisted.githubReleaseCache
+      : undefined;
+
+    if (!context.manual && cached?.rateLimitResetAt && now < cached.rateLimitResetAt) {
+      if (cached.latestVersion) {
+        return this.#snapshotFromCachedRelease(cached.latestVersion, cached.releaseUrl, channel, capability, now);
+      }
+      return this.#commitSnapshot({
+        state: "current",
+        capability,
+        currentVersion: this.#currentVersion,
+        checkedAt: now,
+      });
+    }
+
+    const endpoint = channel === "beta"
+      ? `https://api.github.com/repos/${this.#repository}/releases?per_page=10`
+      : `https://api.github.com/repos/${this.#repository}/releases/latest`;
+
+    const headers: Record<string, string> = {
+      Accept: "application/vnd.github+json",
+      "User-Agent": `OpenPets/${this.#currentVersion}`,
+    };
+    if (cached?.etag) {
+      headers["If-None-Match"] = cached.etag;
+    }
+
+    try {
+      const response = await this.#fetchImpl(endpoint, {
+        headers,
+        signal: AbortSignal.timeout(fallbackTimeoutMs),
+      });
+
+      if (response.status === 304 && cached?.latestVersion) {
+        context.stateStore.update((current) => ({
+          ...current,
+          githubReleaseCache: {
+            ...cached,
+            checkedAt: now,
+            rateLimitResetAt: undefined,
+          },
+        }));
+        return this.#snapshotFromCachedRelease(cached.latestVersion, cached.releaseUrl, channel, capability, now);
+      }
+
+      if (response.status === 403 || response.status === 429) {
+        const rateLimitResetAt = parseRateLimitResetMs(response.headers, now);
+        context.stateStore.update((current) => ({
+          ...current,
+          githubReleaseCache: {
+            channel,
+            ...(cached?.etag ? { etag: cached.etag } : {}),
+            ...(cached?.latestVersion ? { latestVersion: cached.latestVersion } : {}),
+            ...(cached?.releaseUrl ? { releaseUrl: cached.releaseUrl } : {}),
+            ...(cached?.checkedAt ? { checkedAt: cached.checkedAt } : {}),
+            rateLimitResetAt,
+          },
+        }));
+        if (!context.manual && cached?.latestVersion) {
+          return this.#snapshotFromCachedRelease(cached.latestVersion, cached.releaseUrl, channel, capability, now);
+        }
+        throw new Error(`GitHub release check was rate-limited (HTTP ${response.status}).`);
+      }
+
+      if (response.status === 404) {
+        throw new Error("No public OpenPets releases found yet.");
+      }
+
+      if (!response.ok) {
+        throw new Error(`GitHub release check failed with HTTP ${response.status}.`);
+      }
+
+      const rawText = await readBoundedResponseText(response, maxGitHubResponseBytes);
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        throw new Error("GitHub release response was not valid JSON.");
+      }
+
+      const parsed = channel === "beta"
+        ? selectBestGitHubRelease(
+          Array.isArray(parsedJson) ? (parsedJson as UpdateStatusFromReleaseInput[]) : [],
+          this.#currentVersion,
+          "beta",
+          now,
+          this.#repository,
+          this.#releasesPageUrl,
+        )
+        : createParsedUpdateStatus(
+          this.#currentVersion,
+          (parsedJson && typeof parsedJson === "object" ? parsedJson : {}) as UpdateStatusFromReleaseInput,
+          now,
+          this.#repository,
+          this.#releasesPageUrl,
+        );
+
+      const etag = response.headers.get("etag") ?? undefined;
+      context.stateStore.update((current) => ({
+        ...current,
+        githubReleaseCache: {
+          channel,
+          ...(etag ? { etag } : {}),
+          latestVersion: parsed.latestVersion,
+          releaseUrl: parsed.releaseUrl,
+          checkedAt: now,
+        },
+      }));
+
+      return this.#commitSnapshot({
+        state: parsed.state,
+        capability,
+        currentVersion: parsed.currentVersion,
+        latestVersion: parsed.latestVersion,
+        releaseUrl: parsed.releaseUrl,
+        checkedAt: now,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Update check failed.";
+      return this.#commitSnapshot({
+        state: "error",
+        capability,
+        currentVersion: this.#currentVersion,
+        checkedAt: now,
+        error: reason,
+      });
+    }
+  }
+
+  #snapshotFromCachedRelease(
+    latestVersion: string,
+    releaseUrl: string | undefined,
+    channel: AppUpdateChannel,
+    capability: AppUpdateCapabilityMode,
+    checkedAt: number,
+  ): AppUpdateLaneSnapshot {
+    const newer = channel === "beta"
+      ? (compareSemver(latestVersion, this.#currentVersion) ?? 0) > 0
+      : isVersionNewer(latestVersion, this.#currentVersion);
+    return this.#commitSnapshot({
+      state: newer ? "available" : "current",
+      capability,
+      currentVersion: this.#currentVersion,
+      latestVersion,
+      releaseUrl: validateGitHubReleaseUrl(releaseUrl, this.#repository) || this.#releasesPageUrl,
+      checkedAt,
+    });
+  }
+
+  async #ensureElectronUpdater(): Promise<ElectronAutoUpdaterLike> {
+    if (this.#updater) {
+      return this.#updater;
+    }
+    if (this.#loadElectronUpdaterOverride) {
+      this.#updater = await this.#loadElectronUpdaterOverride();
+    } else {
+      const mod = await import("electron-updater") as unknown as {
+        readonly autoUpdater?: ElectronAutoUpdaterLike;
+        readonly default?: { readonly autoUpdater?: ElectronAutoUpdaterLike };
+      };
+      const updater = mod.autoUpdater ?? mod.default?.autoUpdater;
+      if (!updater) {
+        throw new Error("electron-updater module did not expose autoUpdater.");
+      }
+      this.#updater = updater;
+    }
+    this.#bindUpdaterEvents(this.#updater);
+    return this.#updater;
+  }
+
+  #bindUpdaterEvents(updater: ElectronAutoUpdaterLike): void {
+    if (this.#updaterBound) {
+      return;
+    }
+    this.#updaterBound = true;
+
+    updater.on("update-available", (infoObj: unknown) => {
+      const version = extractUpdaterVersion(infoObj);
+      this.#log?.("info", "in-place app update available", { version });
+      this.#commitSnapshot({
+        ...this.#snapshot,
+        state: updater.autoDownload ? "downloading" : "available",
+        latestVersion: version ?? this.#snapshot.latestVersion,
+        downloadPercent: updater.autoDownload ? 0 : undefined,
+        releaseUrl: version ? `https://github.com/${this.#repository}/releases/tag/v${version}` : this.#releasesPageUrl,
+        checkedAt: this.#now(),
+        error: undefined,
+      });
+    });
+
+    updater.on("update-not-available", (infoObj: unknown) => {
+      const version = extractUpdaterVersion(infoObj);
+      this.#commitSnapshot({
+        ...this.#snapshot,
+        state: "current",
+        latestVersion: version ?? this.#currentVersion,
+        downloadPercent: undefined,
+        checkedAt: this.#now(),
+        error: undefined,
+      });
+    });
+
+    updater.on("download-progress", (progressObj: unknown) => {
+      const percent = extractDownloadPercent(progressObj);
+      if (percent === undefined) {
+        return;
+      }
+      this.#commitSnapshot(
+        {
+          ...this.#snapshot,
+          state: "downloading",
+          downloadPercent: percent,
+          error: undefined,
+        },
+        true,
+      );
+    });
+
+    updater.on("update-downloaded", (infoObj: unknown) => {
+      const version = extractUpdaterVersion(infoObj);
+      this.#log?.("info", "in-place app update downloaded and ready for restart", { version });
+      this.#onDownloadedStateChange?.(true);
+      this.#commitSnapshot({
+        ...this.#snapshot,
+        state: "downloaded",
+        latestVersion: version ?? this.#snapshot.latestVersion,
+        downloadPercent: 100,
+        releaseUrl: version ? `https://github.com/${this.#repository}/releases/tag/v${version}` : this.#releasesPageUrl,
+        checkedAt: this.#now(),
+        error: undefined,
+      });
+    });
+
+    updater.on("error", (error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error ?? "Update error.");
+      this.#log?.("warn", "electron-updater emitted error", { reason });
+      if (this.#snapshot.state !== "downloaded") {
+        this.#commitSnapshot({
+          ...this.#snapshot,
+          state: "error",
+          checkedAt: this.#now(),
+          error: reason,
+        });
+      }
+    });
+  }
+
+  #commitSnapshot(next: AppUpdateLaneSnapshot, throttle = false): AppUpdateLaneSnapshot {
+    this.#snapshot = next;
+    this.#onStatusChange?.(this.getSnapshot(), throttle);
+    return this.getSnapshot();
+  }
+}
+
+function extractUpdaterVersion(info: unknown): string | undefined {
+  if (!info || typeof info !== "object" || !("version" in info)) {
+    return undefined;
+  }
+  return normalizeSemver((info as { readonly version?: unknown }).version) ?? undefined;
+}
+
+function extractDownloadPercent(progress: unknown): number | undefined {
+  if (!progress || typeof progress !== "object" || !("percent" in progress)) {
+    return undefined;
+  }
+  const value = (progress as { readonly percent?: unknown }).percent;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return undefined;
+  }
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function parseRateLimitResetMs(headers: Headers, now: number): number {
+  const retryAfter = headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return now + Math.min(seconds, 3_600) * 1000;
+    }
+  }
+  const resetEpoch = headers.get("x-ratelimit-reset");
+  if (resetEpoch) {
+    const epochSeconds = Number(resetEpoch);
+    if (Number.isFinite(epochSeconds) && epochSeconds * 1000 > now) {
+      return Math.min(epochSeconds * 1000, now + 3_600 * 1000);
+    }
+  }
+  return now + 15 * 60 * 1000;
+}
+
+async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      throw new Error("GitHub release response is too large.");
+    }
+    return text;
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("GitHub release response is too large.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function isPathWritable(targetPath: string): boolean {
+  try {
+    accessSync(targetPath, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveMacAppBundlePath(executablePath: string): string {
+  // Typical path: /Applications/OpenPets.app/Contents/MacOS/OpenPets
+  const match = executablePath.match(/^(.*?\.app)(?:\/|$)/);
+  if (match) {
+    return match[1];
+  }
+  return dirname(dirname(dirname(executablePath)));
+}
+
+async function probeMacSigningAuthority(executablePath: string): Promise<MacSigningAuthority> {
+  const bundlePath = resolveMacAppBundlePath(executablePath);
+  return new Promise((resolve) => {
+    execFile(
+      "/usr/bin/codesign",
+      ["-dv", "--verbose=2", bundlePath],
+      { timeout: macCodesignTimeoutMs, maxBuffer: 64 * 1024 },
+      (error, stdout, stderr) => {
+        if (error) {
+          resolve("unknown");
+          return;
+        }
+        resolve(parseMacCodesignAuthority(`${stdout}\n${stderr}`));
+      },
+    );
+  });
+}
+
+let sharedAppUpdater: AppUpdaterService | null = null;
+
+export function initializeAppUpdater(options: AppUpdaterOptions): AppUpdaterService {
+  sharedAppUpdater = new AppUpdaterService(options);
+  return sharedAppUpdater;
+}
+
+export function getAppUpdater(): AppUpdaterService | null {
+  return sharedAppUpdater;
+}
