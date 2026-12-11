@@ -248,6 +248,37 @@ test("coalesces refresh, falls back on failure and never selects expired cache",
   assert.equal((await service.get()).modal, null);
 });
 
+test("an open campaign follows feed edits and withdrawal even after another campaign takes priority", async () => {
+  const userData = mkdtempSync(join(tmpdir(), "openpets-announcements-live-"));
+  try {
+    let clock = now;
+    const higherPriority = { ...baseAnnouncement, id: "higher-priority", priority: 10 };
+    let items = [baseAnnouncement];
+    const service = new AnnouncementsService({
+      userData,
+      version: "5.0.0",
+      preview: false,
+      now: () => clock,
+      log: () => {},
+      openExternal: async () => {},
+      fetch: async () => Response.json(feed(items)),
+    });
+
+    assert.equal((await service.get()).modal?.id, "first");
+    items = [{ ...baseAnnouncement, title: "Updated campaign" }, higherPriority];
+    clock += 16 * 60 * 1000;
+    const refreshed = await service.get("first");
+    assert.equal(refreshed.modal?.id, "higher-priority");
+    assert.equal(refreshed.openDialog?.title, "Updated campaign");
+
+    items = [higherPriority];
+    clock += 16 * 60 * 1000;
+    assert.equal((await service.get("first")).openDialog, undefined);
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
+  }
+});
+
 test("timeout fails quietly and cancels a stalled response body", async () => {
   let cancelled = false;
   const service = new AnnouncementsService({

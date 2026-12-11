@@ -2200,11 +2200,14 @@ body.theme-dark .cc-modal-backdrop {
   flex: none;
 }
 
-.cc-promo-dialog {
+.cc-promo-dialog,
+.cc-promo-banner {
   --promo-accent: var(--cc-accent);
   --promo-soft: var(--cc-accent-soft);
   --promo-border: var(--cc-accent-line);
+}
 
+.cc-promo-dialog {
   width: min(500px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   display: flex;
@@ -2464,10 +2467,6 @@ body.theme-dark .cc-promo-dialog {
 }
 
 .cc-promo-banner {
-  --promo-accent: var(--cc-accent);
-  --promo-soft: var(--cc-accent-soft);
-  --promo-border: var(--cc-accent-line);
-
   display: flex;
   align-items: center;
   justify-content: space-between;

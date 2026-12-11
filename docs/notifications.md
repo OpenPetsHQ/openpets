@@ -136,7 +136,8 @@ Per-announcement fields:
   - Clicking dismiss on a `banner` (when `bannerDismissible !== false`) adds its
     `id` to `dismissedBannerIds`.
 - The host picks the highest-priority eligible campaign independently for each
-  surface, respecting its presentation and dismissal state.
+  surface, respecting its presentation and dismissal state. A feed refresh
+  updates the visible dialog or closes it when that campaign is no longer eligible.
 
 ---
 
@@ -223,7 +224,7 @@ To make designing and shipping announcements and update notices fast and safe:
     announcement payload inside the running Control Center.
   - `OPENPETS_UPDATE_PREVIEW=1` or `OPENPETS_UPDATE_PREVIEW=/path/to/update.json`
     to preview the sidebar pill, banner, and Update Modal without cutting a
-    GitHub release.
+    GitHub release. Invalid preview files show an update error in Settings.
 - **Validation script:** a small schema-check script run before publishing
   `announcements/v2.json` or `updates/v1.json` to `openpets.dev` so invalid
   timestamps, bad URLs, oversized text, or duplicate IDs are caught locally.

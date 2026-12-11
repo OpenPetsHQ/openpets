@@ -10,7 +10,7 @@ import { useI18n } from "../i18n.js";
 import { AnnouncementsModal } from "./AnnouncementsModal.js";
 
 export type AnnouncementsApi = {
-  getAnnouncements(): Promise<AnnouncementSnapshot>;
+  getAnnouncements(openDialogId?: string): Promise<AnnouncementSnapshot>;
   dismissAnnouncement(id: string, target?: AnnouncementDismissTarget): Promise<AnnouncementSnapshot>;
   openAnnouncementLink(id: string, slot?: AnnouncementActionSlot): Promise<void>;
 };
@@ -64,14 +64,23 @@ export function AnnouncementsHost({
 }) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<AnnouncementSnapshot | null>(null);
-  const [openedAnnouncement, setOpenedAnnouncement] = useState<ResolvedAnnouncement | null>(null);
+  const [openDialogId, setOpenDialogId] = useState<string>();
   const [isBusy, setIsBusy] = useState(false);
   const busy = useRef(false);
   const generation = useRef(0);
   const mounted = useRef(false);
   const candidate = useLiveAnnouncement(snapshot?.modal ?? null);
   const banner = useLiveAnnouncement(snapshot?.banner ?? null);
-  const dialog = useLiveAnnouncement(openedAnnouncement);
+  const selected = snapshot && openDialogId
+    ? [snapshot.openDialog, snapshot.modal, snapshot.banner].find((item) => item?.id === openDialogId)
+    : undefined;
+  const dialog = useLiveAnnouncement(selected && selected.presentation !== "banner" ? selected : null);
+
+  useEffect(() => {
+    if (openDialogId && !dialog) {
+      setOpenDialogId(undefined);
+    }
+  }, [openDialogId, dialog]);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +90,7 @@ export function AnnouncementsHost({
     const check = async () => {
       const requestGeneration = generation.current;
       try {
-        const next = await api.getAnnouncements();
+        const next = await api.getAnnouncements(openDialogId);
         if (!cancelled && !busy.current && requestGeneration === generation.current) {
           setSnapshot(next);
         }
@@ -102,7 +111,7 @@ export function AnnouncementsHost({
       mounted.current = false;
       if (timer) clearTimeout(timer);
     };
-  }, [api]);
+  }, [api, openDialogId]);
 
   useEffect(() => {
     if (!candidate || !canAutoShow || dialog) {
@@ -114,7 +123,7 @@ export function AnnouncementsHost({
       }
       if (claimAutoModal()) {
         logAnnouncement("auto-shown", { id: candidate.id });
-        setOpenedAnnouncement(candidate);
+        setOpenDialogId(candidate.id);
       }
     }, showDelayMs);
     return () => clearTimeout(timer);
@@ -153,7 +162,7 @@ export function AnnouncementsHost({
       await dismiss(id, "modal");
     } finally {
       if (mounted.current) {
-        setOpenedAnnouncement((current) => current?.id === id ? null : current);
+        setOpenDialogId((current) => current === id ? undefined : current);
       }
     }
   }
@@ -204,7 +213,7 @@ export function AnnouncementsHost({
                     void runAction(() => followAction(banner, "primary"));
                   } else {
                     claimAutoModal();
-                    setOpenedAnnouncement(banner);
+                    setOpenDialogId(banner.id);
                   }
                 }}
                 disabled={isBusy}

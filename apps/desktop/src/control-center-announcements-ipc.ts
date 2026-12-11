@@ -17,9 +17,12 @@ export function installControlCenterAnnouncementsIpcHandlers(options: {
   authorizeSender: (event: Event) => void;
   getService: () => AnnouncementsService;
 }): void {
-  options.registerHandle("openpets:announcements-get", (event) => {
+  options.registerHandle("openpets:announcements-get", (event, openDialogId) => {
     options.authorizeSender(event);
-    return options.getService().get();
+    if (openDialogId !== undefined && !isAnnouncementId(openDialogId)) {
+      throw new Error("Invalid announcement ID.");
+    }
+    return options.getService().get(openDialogId);
   });
 
   options.registerHandle("openpets:announcements-dismiss", (event, id, target) => {

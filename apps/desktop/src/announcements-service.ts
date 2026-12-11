@@ -78,8 +78,8 @@ export class AnnouncementsService {
     this.loadPersistedState();
   }
 
-  async get(): Promise<AnnouncementSnapshot> {
-    return this.buildSnapshot(await this.getEligibleAnnouncements());
+  async get(openDialogId?: string): Promise<AnnouncementSnapshot> {
+    return this.buildSnapshot(await this.getEligibleAnnouncements(), openDialogId);
   }
 
   async dismiss(
@@ -157,7 +157,7 @@ export class AnnouncementsService {
     });
   }
 
-  private buildSnapshot(eligible: readonly Announcement[]): AnnouncementSnapshot {
+  private buildSnapshot(eligible: readonly Announcement[], openDialogId?: string): AnnouncementSnapshot {
     const locale = this.options.getLocale?.() ?? "en";
     const modal = eligible.find((item) =>
       item.presentation !== "banner" && !this.dismissedModalIds.includes(item.id),
@@ -166,9 +166,11 @@ export class AnnouncementsService {
       item.presentation !== "modal" &&
       (item.bannerDismissible === false || !this.dismissedBannerIds.includes(item.id)),
     );
+    const openDialog = eligible.find((item) => item.id === openDialogId && item.presentation !== "banner");
     return {
       modal: modal ? resolveAnnouncementForLocale(modal, locale) : null,
       banner: banner ? resolveAnnouncementForLocale(banner, locale) : null,
+      ...(openDialog ? { openDialog: resolveAnnouncementForLocale(openDialog, locale) } : {}),
     };
   }
 

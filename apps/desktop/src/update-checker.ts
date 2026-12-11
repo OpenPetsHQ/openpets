@@ -117,38 +117,33 @@ function resolveUpdatePreviewEnv(): UpdatePreviewConfig {
   return { filePath: raw };
 }
 
-function loadPreviewManifest(preview: UpdatePreviewConfig): ReleaseManifest | null {
+function loadPreviewManifest(preview: Exclude<UpdatePreviewConfig, false>): ReleaseManifest {
   if (preview === true) {
     return builtinPreviewManifest;
   }
-  if (typeof preview === "object") {
-    try {
-      if (!existsSync(preview.filePath) || statSync(preview.filePath).size > maxManifestBytes) {
-        throw new Error("Update preview file missing or too large.");
-      }
-      const parsed: unknown = JSON.parse(readFileSync(preview.filePath, "utf8"));
-      return parseUpdatesFeed(parsed, githubRepository);
-    } catch (error) {
-      debug("app", "update preview load failed", { filePath: preview.filePath, error: String(error) });
-      return null;
-    }
+  if (!existsSync(preview.filePath) || statSync(preview.filePath).size > maxManifestBytes) {
+    throw new Error("Update preview file missing or too large.");
   }
-  return null;
+  const parsed: unknown = JSON.parse(readFileSync(preview.filePath, "utf8"));
+  return parseUpdatesFeed(parsed, githubRepository);
 }
 
 export function getUpdateStatus(): UpdateStatus {
   const preview = resolveUpdatePreviewEnv();
   if (preview) {
-    const manifest = loadPreviewManifest(preview);
-    if (manifest) {
+    const now = Date.now();
+    try {
       const status = createUpdateStatusFromManifest({
         currentVersion: app.getVersion(),
-        manifest,
-        checkedAt: Date.now(),
+        manifest: loadPreviewManifest(preview),
+        checkedAt: now,
         platform: process.platform,
         source: "preview",
       });
-      return applyUpdatePreferences(status, loadPreferences(), Date.now());
+      return applyUpdatePreferences(status, loadPreferences(), now);
+    } catch (error) {
+      debug("app", "update preview load failed", { error: String(error) });
+      return { ...createUpdateErrorStatus(app.getVersion(), error, now), source: "preview" };
     }
   }
   const status = applyUpdatePreferences(rawUpdateStatus, loadPreferences(), Date.now());

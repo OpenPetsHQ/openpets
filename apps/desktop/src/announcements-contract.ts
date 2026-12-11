@@ -93,4 +93,5 @@ export type AnnouncementActionSlot = "primary" | "secondary";
 export interface AnnouncementSnapshot {
   readonly modal: ResolvedAnnouncement | null;
   readonly banner: ResolvedAnnouncement | null;
+  readonly openDialog?: ResolvedAnnouncement;
 }
