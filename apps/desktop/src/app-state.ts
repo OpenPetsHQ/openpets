@@ -245,7 +245,7 @@ export function initializeAppState(): void {
     const domain = prepareV5Domain({
       userDataPath,
       normalizeState: (source, origin) => {
-        const normalized = normalizeState(source, false, true);
+        const normalized = normalizeState(source, false, userDataPath);
         return serializeState(withStartupWhatsNewSeenVersion(normalized, origin === "fresh"));
       },
       validateState: validatePersistedState,
@@ -905,7 +905,7 @@ function withoutKey(record: Record<string, unknown>, key: string): Record<string
 function normalizeState(
   value: unknown,
   respectBroken = installedAvailabilityChecked,
-  reconstructMissingPetsFromCompanions = false,
+  recoveryUserDataPath?: string,
 ): OpenPetsStateV1 {
   const record = migrateLegacyBuiltInPet(isRecord(value) ? value : {});
   if (record.version !== undefined && record.version !== 1 && record.version !== 5) {
@@ -915,7 +915,7 @@ function normalizeState(
   const preferencesRecord = isRecord(record.preferences) ? record.preferences : {};
   const defaultState = createDefaultState();
   const defaultPet = normalizeDefaultPetPositionState(defaultPetRecord);
-  const installedPets = normalizeInstalledPets(record, reconstructMissingPetsFromCompanions);
+  const installedPets = normalizeInstalledPets(record, recoveryUserDataPath);
   const defaultPetId = typeof preferencesRecord.defaultPetId === "string"
     && installedPets.some((pet) => pet.id === preferencesRecord.defaultPetId)
     ? preferencesRecord.defaultPetId
@@ -1127,9 +1127,33 @@ function validateAvailableCommandPath(value: unknown, requireSafeNodeCommand: bo
   return true;
 }
 
+function loadTeamPetOwnershipMap(userDataPath: string): ReadonlyMap<string, InstalledPetState["source"]> {
+  const map = new Map<string, InstalledPetState["source"]>();
+  try {
+    const raw = JSON.parse(readFileSync(join(userDataPath, "openpets-team-state.json"), "utf8")) as unknown;
+    if (!isRecord(raw) || typeof raw.organizationId !== "string" || !isRecord(raw.desiredPack) || !Array.isArray(raw.desiredPack.items)) {
+      return map;
+    }
+    for (const item of raw.desiredPack.items) {
+      if (!isRecord(item) || item.type !== "pet" || typeof item.id !== "string") continue;
+      const source = normalizeSource({
+        kind: "team",
+        organizationId: raw.organizationId,
+        itemId: item.itemId,
+        artifactVersionId: item.versionId,
+        releaseId: item.releaseId,
+      });
+      if (source) map.set(item.id, source);
+    }
+  } catch {
+    // Missing or unreadable team state; no team ownership metadata available.
+  }
+  return map;
+}
+
 function normalizeInstalledPets(
   value: Record<string, unknown>,
-  reconstructMissingPetsFromCompanions = false,
+  recoveryUserDataPath?: string,
 ): InstalledPetState[] {
   const hasValidInstalledArray = isRecord(value.pets) && Array.isArray(value.pets.installed);
   if (!hasValidInstalledArray && (Object.hasOwn(value, "pets") || value.version !== undefined)) {
@@ -1153,7 +1177,8 @@ function normalizeInstalledPets(
   // Only during startup recovery: if a V5 pets inventory was damaged/truncated while
   // companion records are still intact, retain pet entries for those companions so
   // their UUIDs, personalities, and chat archives survive (never run during normal uninstall).
-  if (reconstructMissingPetsFromCompanions && value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
+  if (recoveryUserDataPath && value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
+    const teamOwnership = loadTeamPetOwnershipMap(recoveryUserDataPath);
     for (const entry of value.companions.companions) {
       if (!isRecord(entry) || typeof entry.petId !== "string" || seen.has(entry.petId)) continue;
       if (typeof entry.id !== "string" || !uuidV4Pattern.test(entry.id)) continue;
@@ -1162,14 +1187,20 @@ function normalizeInstalledPets(
       } catch {
         continue;
       }
+      const teamSource = teamOwnership.get(entry.petId);
+      // Do not misclassify an orphaned team-pets/ directory as a personal pet if team state is unavailable.
+      if (!teamSource && existsSync(join(recoveryUserDataPath, "team-pets", entry.petId)) && !existsSync(join(recoveryUserDataPath, "pets", entry.petId))) {
+        continue;
+      }
       const rawName = typeof entry.displayName === "string" ? entry.displayName.trim() : "";
       seen.add(entry.petId);
       normalized.push({
         id: entry.petId,
         displayName: (rawName || entry.petId).slice(0, 80),
         builtIn: false,
-        protected: false,
+        protected: Boolean(teamSource),
         installed: true,
+        ...(teamSource ? { source: teamSource } : {}),
       });
     }
   }
