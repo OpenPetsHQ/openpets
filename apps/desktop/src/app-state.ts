@@ -180,6 +180,7 @@ export type OpenPetsPreferencePatch = Omit<Partial<OpenPetsStateV1["preferences"
 };
 
 const directInstallLockName = ".install-pet.lock";
+const pendingPetRediscoveryMarkerName = ".pending-pet-rediscovery";
 const directInstallLockStaleMs = 10 * 60 * 1000;
 let statePath: string | null = null;
 let currentState: OpenPetsStateV1 | null = null;
@@ -265,7 +266,11 @@ export function initializeAppState(): void {
     statePath = domain.statePath;
     domainRootPath = domain.rootPath;
     domainOrigin = domain.origin;
-    needsDiskPetRediscovery = domain.recovered || droppedInvalidPetsDuringStartup;
+    const rediscoveryMarkerPath = join(domain.rootPath, pendingPetRediscoveryMarkerName);
+    if (domain.recovered || droppedInvalidPetsDuringStartup) {
+      writeFileSync(rediscoveryMarkerPath, "1\n", { encoding: "utf8", mode: 0o600 });
+    }
+    needsDiskPetRediscovery = domain.recovered || droppedInvalidPetsDuringStartup || existsSync(rediscoveryMarkerPath);
     currentState = normalizeState(persisted, false);
     console.log(`OpenPets state initialized at ${statePath}.`);
   } catch (error) {
@@ -1241,7 +1246,6 @@ export function refreshInstalledPetAvailability(): OpenPetsStateV1 {
   const state = needsDiskPetRediscovery
     ? mergeDiscoveredPetsOnDisk(initial, app.getPath("userData"))
     : initial;
-  needsDiskPetRediscovery = false;
   const installed = state.pets.installed.map((pet) => {
     if (pet.id === builtInPet.id) return pet;
     const brokenReason = validateInstalledPetFiles(pet.id, pet.source);
@@ -1249,6 +1253,10 @@ export function refreshInstalledPetAvailability(): OpenPetsStateV1 {
   });
   const nextState = normalizeState({ ...state, pets: { installed } }, true);
   if (JSON.stringify(nextState) !== JSON.stringify(initial)) commitState(nextState);
+  if (needsDiskPetRediscovery && domainRootPath) {
+    rmSync(join(domainRootPath, pendingPetRediscoveryMarkerName), { force: true });
+  }
+  needsDiskPetRediscovery = false;
   installedAvailabilityChecked = true;
   return getAppStateSnapshot();
 }

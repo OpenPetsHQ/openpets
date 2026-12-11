@@ -190,6 +190,27 @@ await withProfile(async (directory, sourcePath) => {
   assert.equal(readFileSync(sourcePath, "utf8"), source);
 });
 
+// Interrupted startup after recovery finishes disk pet rediscovery on the next launch.
+await withProfile(async (directory, sourcePath) => {
+  writeFileSync(sourcePath, "{not valid json");
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+
+  // First launch recovers state, writes marker, then exits before refreshInstalledPetAvailability().
+  state.initializeAppState();
+  state.releaseStartupInstallLock();
+
+  // Second launch opens committed v5 state (recovered: false) and still completes pet rediscovery.
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+});
+
 // V4 profiles with user-selected reaction animations must still open in v5.
 await withProfile((_directory, sourcePath) => {
   const source = JSON.stringify({

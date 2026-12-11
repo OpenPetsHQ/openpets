@@ -100,6 +100,17 @@ function isMissing(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
 
+const fileAccessErrorCodes = new Set([
+  "EACCES", "EPERM", "EIO", "EBUSY", "EMFILE", "ENFILE", "ENOMEM", "EROFS", "ENOSPC", "EAGAIN", "ETIMEDOUT",
+]);
+
+/** OS/permission/IO errors indicate an unreadable environment, not corrupt content. */
+function isFileAccessError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  const code = (error as { readonly code?: unknown }).code;
+  return typeof code === "string" && fileAccessErrorCodes.has(code);
+}
+
 function readBoundedFile(path: string, maxBytes: number): Buffer {
   const entry = lstatSync(path);
   if (!entry.isFile() || entry.isSymbolicLink()) {
@@ -271,6 +282,7 @@ function tryOpenOrSalvageExistingDomain(
     validateState(state, options.validateState);
     return { rootPath, statePath, origin: manifest.origin, created: false, recovered: false };
   } catch (error) {
+    if (isFileAccessError(error)) throw error;
     fastPathError = error;
   }
 
@@ -289,7 +301,8 @@ function tryOpenOrSalvageExistingDomain(
     const verified = parseObject(Buffer.from(serialized), statePath);
     validateState(verified, options.validateState);
     salvagedResult = { origin, validManifest, serialized };
-  } catch {
+  } catch (salvageError) {
+    if (isFileAccessError(salvageError)) throw salvageError;
     // Content could not be salvaged; quarantine the corrupt domain-v5 directory so we can rebuild cleanly.
     const quarantinePath = quarantineDomainDir(rootPath);
     options.onRecovery?.({
@@ -352,6 +365,7 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
     try {
       source = parseObject(readBoundedFile(sourcePath, maxStateBytes), sourcePath);
     } catch (error) {
+      if (isFileAccessError(error)) throw error;
       // Leave the legacy state file untouched on disk and rebuild cleanly.
       source = undefined;
       recovered = true;

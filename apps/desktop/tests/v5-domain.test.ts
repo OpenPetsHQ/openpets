@@ -251,6 +251,24 @@ test("failed salvage write leaves active domain-v5 in place instead of quarantin
   }
 }));
 
+test("unreadable intact domain-v5 state file stops startup instead of quarantining it", () => fixture((root) => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  const domain = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+  chmodSync(domain.statePath, 0o000);
+  try {
+    const events: V5DomainRecoveryEvent[] = [];
+    assert.throws(() => prepareV5Domain({
+      userDataPath: root, normalizeState, validateState,
+      onRecovery: (event) => events.push(event),
+    }));
+    assert.deepEqual(events, []);
+    assert.equal(existsSync(domain.rootPath), true);
+    assert.equal(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")), false);
+  } finally {
+    chmodSync(domain.statePath, 0o600);
+  }
+}));
+
 test("failed promotion cleans its stage, preserves source and permits retry", () => fixture((root) => {
   const source = '{"version":1}';
   const history = '{"version":1,"messages":[]}\n';
