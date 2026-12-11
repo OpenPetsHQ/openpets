@@ -143,7 +143,7 @@ type ManagerCheckInSnapshot = {
   readonly lastError?: string;
 };
 type ManagerCheckInHistoryPage = { submissions: readonly ManagerCheckInSubmission[]; nextCursor: string | null };
-export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & {
+export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & UpdateNotificationsApi & {
   getPetsState(): Promise<StateSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
   getFullscreenStatus(): Promise<"clear" | "fullscreen" | "unknown" | "unsupported">;
@@ -171,13 +171,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   getLaunchAtLogin(): Promise<LaunchAtLoginState>;
   setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLoginState>;
   showTestSpeechBubble(): Promise<{ shown: boolean; reason?: string }>;
-  getUpdateStatus(): Promise<UpdateStatus>;
   checkForUpdates(): Promise<UpdateStatus>;
-  openUpdateReleasePage(): Promise<void>;
-  openUpdateReleaseNotes(): Promise<void>;
-  snoozeUpdate(): Promise<UpdateStatus>;
-  skipUpdateVersion(): Promise<UpdateStatus>;
-  onUpdateStatusChanged?: (callback: (status: UpdateStatus) => void) => () => void;
   resetDefaultPetPosition(): Promise<SettingsState>;
   setPetPoolOrder(ids: string[]): Promise<SettingsState>;
   getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;
@@ -995,7 +989,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       return <AssistantPage api={api} initialTab={assistantTab ?? "chat"} />;
     }
     if (currentRoute === "settings") {
-      return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} />;
+      return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} updateStatus={updateStatus} />;
     }
     if (currentRoute === "plugins") {
       return <PluginsPage api={api} />;
@@ -1048,7 +1042,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         onSettled={handleWhatsNewSettled}
       />
       <UpdateHost
-        api={api as UpdateNotificationsApi}
+        api={api}
         whatsNewSettled={whatsNewSettled}
         openRequestCount={updateModalRequestCount}
         claimAutoModal={claimAutoModal}

@@ -36,6 +36,7 @@ export function AnnouncementsModal({
   return (
     <AccessibleDialog
       isOpen={isOpen}
+      isBusy={isBusy}
       onClose={onClose}
       titleId="announcement-dialog-title"
       className={`cc-promo-dialog ${themeClass}`}

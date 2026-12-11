@@ -6,7 +6,7 @@ import { test } from "node:test";
 import {
   parseAnnouncementsFeed,
   resolveAnnouncementForLocale,
-  selectAnnouncement,
+  listEligibleAnnouncements,
 } from "../src/announcements-core.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "../src/announcements-service.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "../src/control-center-announcements-ipc.js";
@@ -54,12 +54,12 @@ test("selects active compatible highest priority, platform-filtered, then newest
     { ...baseAnnouncement, id: "future", priority: 10, startsAt: "2026-12-01T00:00:00Z" },
   ]));
 
-  assert.equal(selectAnnouncement(items, { version: "5.0.0", platform: "darwin", now })?.id, "mac-only");
-  assert.equal(selectAnnouncement(items, { version: "5.0.0", platform: "win32", now })?.id, "new");
-  assert.equal(selectAnnouncement(items, { version: "5.1.0", platform: "win32", now })?.id, "old");
-  assert.equal(
-    selectAnnouncement(items, { version: "5.0.0", platform: "darwin", now: Date.parse("2027-01-01T00:00:00Z") }),
-    null,
+  assert.equal(listEligibleAnnouncements(items, { version: "5.0.0", platform: "darwin", now })[0]?.id, "mac-only");
+  assert.equal(listEligibleAnnouncements(items, { version: "5.0.0", platform: "win32", now })[0]?.id, "new");
+  assert.equal(listEligibleAnnouncements(items, { version: "5.1.0", platform: "win32", now })[0]?.id, "old");
+  assert.deepEqual(
+    listEligibleAnnouncements(items, { version: "5.0.0", platform: "darwin", now: Date.parse("2027-01-01T00:00:00Z") }),
+    [],
   );
 });
 
@@ -143,21 +143,21 @@ test("modal and banner dismissal survive restart independently and migrate legac
     writeFileSync(join(userData, "announcements.json"), JSON.stringify({ dismissedIds: ["legacy-id"] }));
     const first = new AnnouncementsService(options);
     const initial = await first.get();
-    assert.equal(initial.modalUnseen, true);
-    assert.equal(initial.bannerVisible, true);
+    assert.equal(initial.modal?.id, "first");
+    assert.equal(initial.banner?.id, "first");
 
     const afterModal = await first.dismiss("first", "modal");
-    assert.equal(afterModal.modalUnseen, false);
-    assert.equal(afterModal.bannerVisible, true);
+    assert.equal(afterModal.modal?.id, undefined);
+    assert.equal(afterModal.banner?.id, "first");
 
     const afterBanner = await first.dismiss("first", "banner");
-    assert.equal(afterBanner.modalUnseen, false);
-    assert.equal(afterBanner.bannerVisible, false);
+    assert.equal(afterBanner.modal?.id, undefined);
+    assert.equal(afterBanner.banner?.id, undefined);
 
     const restarted = new AnnouncementsService(options);
     const snap = await restarted.get();
-    assert.equal(snap.modalUnseen, false);
-    assert.equal(snap.bannerVisible, false);
+    assert.equal(snap.modal?.id, undefined);
+    assert.equal(snap.banner?.id, undefined);
 
     await restarted.openLink("first", "primary");
     await assert.rejects(restarted.openLink("first", "secondary"));
@@ -186,11 +186,39 @@ test("supports local JSON file preview in development", async () => {
       openExternal: async () => {},
     });
     const snap = await service.get();
-    assert.equal(snap.announcement?.id, "local-preview");
-    assert.equal(snap.modalUnseen, false);
-    assert.equal(snap.bannerVisible, true);
+    assert.equal(snap.modal?.id, undefined);
+    assert.equal(snap.banner?.id, "local-preview");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a higher-priority banner and a previously dismissed modal do not hide an unseen modal", async () => {
+  const userData = mkdtempSync(join(tmpdir(), "openpets-announcements-priority-"));
+  try {
+    writeFileSync(join(userData, "announcements.json"), JSON.stringify({ dismissedIds: ["seen"] }));
+    const service = new AnnouncementsService({
+      userData,
+      version: "5.0.0",
+      preview: false,
+      now: () => now,
+      log: () => {},
+      openExternal: async () => {},
+      fetch: async () => new Response(JSON.stringify(feed([
+        { ...baseAnnouncement, id: "banner", priority: 10, presentation: "banner" },
+        { ...baseAnnouncement, id: "seen", priority: 5, presentation: "modal" },
+        baseAnnouncement,
+      ]))),
+    });
+
+    const snapshot = await service.get();
+    assert.equal(snapshot.modal?.id, "first");
+    assert.equal(snapshot.banner?.id, "banner");
+
+    const afterDismiss = await service.dismiss("banner", "banner");
+    assert.equal(afterDismiss.banner?.id, "first");
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
   }
 });
 
@@ -215,9 +243,9 @@ test("coalesces refresh, falls back on failure and never selects expired cache",
   await Promise.all([service.get(), service.get()]);
   assert.equal(calls, 1);
   clock += 16 * 60 * 1000;
-  assert.equal((await service.get()).announcement?.id, "first");
+  assert.equal((await service.get()).modal?.id, "first");
   clock = Date.parse("2027-01-01T00:00:00Z");
-  assert.equal((await service.get()).announcement, null);
+  assert.equal((await service.get()).modal, null);
 });
 
 test("timeout fails quietly and cancels a stalled response body", async () => {
@@ -238,7 +266,7 @@ test("timeout fails quietly and cancels a stalled response body", async () => {
         }),
       ),
   });
-  assert.equal((await service.get()).announcement, null);
+  assert.equal((await service.get()).modal, null);
   assert.equal(cancelled, true);
 });
 
@@ -269,9 +297,9 @@ test("oversized response is cancelled without replacing the cached announcement"
       return new Response(body);
     },
   });
-  assert.equal((await service.get()).announcement?.id, "first");
+  assert.equal((await service.get()).modal?.id, "first");
   clock += 16 * 60 * 1000;
-  assert.equal((await service.get()).announcement?.id, "first");
+  assert.equal((await service.get()).modal?.id, "first");
   assert.equal(cancelled, true);
 });
 

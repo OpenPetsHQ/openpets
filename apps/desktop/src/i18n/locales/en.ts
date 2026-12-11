@@ -1793,6 +1793,7 @@ export const en = {
   "cc.updates.remindLater": "Remind me later",
   "cc.updates.skipVersion": "Skip v{version}",
   "cc.updates.viewUpdate": "View update",
+  "cc.updates.actionFailed": "Couldn't complete the update action. Please try again.",
   "cc.announcements.viewDetails": "View details",
   "cc.announcements.dismissBanner": "Dismiss announcement",
 } as const;

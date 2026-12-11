@@ -1,4 +1,4 @@
-import { isVersionNewer, normalizeVersion } from "./update-version.js";
+import { isStableReleaseNewer, isVersionNewer, normalizeVersion } from "./update-version.js";
 
 export type UpdateStatusState = "idle" | "checking" | "available" | "current" | "error";
 
@@ -49,6 +49,7 @@ export interface UpdateStatus {
   readonly releaseUrl?: string;
   readonly downloadUrl?: string;
   readonly checkedAt?: number;
+  readonly refreshing?: boolean;
   readonly error?: string;
   readonly source?: "manifest" | "github" | "preview";
   readonly publishedAt?: string;
@@ -95,7 +96,7 @@ function isTimestamp(value: unknown): value is string {
   );
 }
 
-function isStrictVersion(value: unknown): value is string {
+export function isUpdateVersion(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 && normalizeVersion(value) === value;
 }
 
@@ -193,15 +194,15 @@ export function parseUpdatesFeed(value: unknown, repository = defaultRepository)
     throw new Error("Invalid updates feed.");
   }
   const latest = value.latest;
-  if (!isStrictVersion(latest.version) || !isTimestamp(latest.publishedAt)) {
+  if (!isUpdateVersion(latest.version) || !isTimestamp(latest.publishedAt)) {
     throw new Error("Invalid release version or timestamp.");
   }
   if (latest.urgency !== "quiet" && latest.urgency !== "banner" && latest.urgency !== "prompt") {
     throw new Error("Invalid release urgency.");
   }
   if (
-    (latest.minPromptVersion !== undefined && !isStrictVersion(latest.minPromptVersion)) ||
-    (latest.maxPromptVersion !== undefined && !isStrictVersion(latest.maxPromptVersion))
+    (latest.minPromptVersion !== undefined && !isUpdateVersion(latest.minPromptVersion)) ||
+    (latest.maxPromptVersion !== undefined && !isUpdateVersion(latest.maxPromptVersion))
   ) {
     throw new Error("Invalid prompt version bounds.");
   }
@@ -297,7 +298,7 @@ export function createUpdateStatusFromManifest(options: {
   readonly platform: string;
   readonly source: "manifest" | "preview";
 }): UpdateStatus {
-  const available = isVersionNewer(options.manifest.version, options.currentVersion);
+  const available = isStableReleaseNewer(options.manifest.version, options.currentVersion);
   const downloadUrl = resolvePlatformDownloadUrl(options.manifest, options.platform);
   const effectiveUrgency = computeEffectiveUrgency(options.manifest, options.currentVersion);
 
@@ -359,8 +360,8 @@ export function parseUpdatePreferencesState(value: unknown): UpdatePreferencesSt
   if (!isRecord(value)) {
     return {};
   }
-  const skippedVersion = isStrictVersion(value.skippedVersion) ? value.skippedVersion : undefined;
-  const snoozedVersion = isStrictVersion(value.snoozedVersion) ? value.snoozedVersion : undefined;
+  const skippedVersion = isUpdateVersion(value.skippedVersion) ? value.skippedVersion : undefined;
+  const snoozedVersion = isUpdateVersion(value.snoozedVersion) ? value.snoozedVersion : undefined;
   const snoozedUntil =
     typeof value.snoozedUntil === "number" && Number.isFinite(value.snoozedUntil) && value.snoozedUntil > 0
       ? value.snoozedUntil

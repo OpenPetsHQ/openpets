@@ -91,7 +91,6 @@ export type AnnouncementDismissTarget = "modal" | "banner";
 export type AnnouncementActionSlot = "primary" | "secondary";
 
 export interface AnnouncementSnapshot {
-  readonly announcement: ResolvedAnnouncement | null;
-  readonly modalUnseen: boolean;
-  readonly bannerVisible: boolean;
+  readonly modal: ResolvedAnnouncement | null;
+  readonly banner: ResolvedAnnouncement | null;
 }

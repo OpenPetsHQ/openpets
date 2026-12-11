@@ -62,6 +62,9 @@ collide:
      skipped)
   3. Announcement modal (highest-priority unseen eligible announcement whose
      presentation includes `modal`)
+- The modal decision waits for the opening update refresh if one is needed.
+  The existing status stays visible while the refresh runs. Update results
+  received after the opening decision are shown through the sidebar and banners.
 - **Native UI only.** Feeds supply structured data and `openpets.dev` image
   URLs — never remote HTML, CSS, or JavaScript.
 - **Main process is the sole authority.** The main process owns HTTP fetches,
@@ -132,6 +135,8 @@ Per-announcement fields:
     its `id` to `dismissedModalIds`.
   - Clicking dismiss on a `banner` (when `bannerDismissible !== false`) adds its
     `id` to `dismissedBannerIds`.
+- The host picks the highest-priority eligible campaign independently for each
+  surface, respecting its presentation and dismissal state.
 
 ---
 
@@ -141,7 +146,8 @@ Per-announcement fields:
 - **Primary source:** `https://openpets.dev/updates/v1.json` (bounded to 128 KiB,
   6s timeout).
 - **Fallback source:** GitHub Releases API (`releases/latest`) in
-  `update-checker.ts` if the primary feed is unavailable.
+  `update-checker.ts` if the primary feed is unavailable. The same 128 KiB and
+  6-second limits apply to the fallback request.
 - Hosting the primary manifest on `openpets.dev` eliminates GitHub's 60 req/hr
   unauthenticated IP rate limit, lets you decouple GitHub release publishing
   from prompting users, and carries rich presentation metadata.
@@ -156,7 +162,7 @@ Top-level object:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `version` | semver string | Target release version (compared with `isVersionNewer`). |
+| `version` | Stable `major.minor.patch` version | Target release. A final release is available to users running a prerelease with the same version number. |
 | `publishedAt` | ISO-8601 UTC timestamp | Release date. |
 | `urgency` | `"quiet" \| "banner" \| "prompt"` | Controls visibility: `quiet` = sidebar pill + tray + Settings; `banner` = adds a Control Center top/bottom strip; `prompt` = eligible to auto-open the update modal when Control Center opens. |
 | `minPromptVersion` / `maxPromptVersion` | semver string (optional) | Optional targeting so you can prompt older versions more strongly while keeping recent versions quiet. |
@@ -185,6 +191,9 @@ Top-level object:
     their mind.
   - `snoozedVersion?: string` and `snoozedUntil?: number` — user clicked
     "Remind me later"; suppresses the modal/banner for 3 days.
+- Download, snooze, and skip actions target the version shown in the UI. A
+  refresh keeps the current offer actionable until its result arrives. If the
+  offer changes before an action starts, the host rejects the stale action.
 
 ### UI surfaces for updates
 1. **Control Center sidebar footer pill (`AppShell.tsx`):** whenever

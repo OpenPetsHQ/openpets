@@ -23,12 +23,21 @@ export function createParsedUpdateStatus(currentVersion: string, release: Update
   if (!latestVersion) throw new Error("Latest GitHub release did not include a valid version tag.");
   const releaseUrl = validateGitHubReleaseUrl(release.html_url, repository) || releasesPageUrl;
   return {
-    state: isVersionNewer(latestVersion, currentVersion) ? "available" : "current",
+    state: isStableReleaseNewer(latestVersion, currentVersion) ? "available" : "current",
     currentVersion,
     latestVersion,
     releaseUrl,
     checkedAt,
   };
+}
+
+/** Update feeds promote stable releases, including the final release of the running beta. */
+export function isStableReleaseNewer(candidate: string, current: string): boolean {
+  if (isVersionNewer(candidate, current)) {
+    return true;
+  }
+  const currentCore = normalizeVersion(current);
+  return currentCore !== null && candidate === currentCore && /^v?\d+\.\d+\.\d+-/.test(current);
 }
 
 function validateGitHubReleaseUrl(value: unknown, repository: string): string | null {

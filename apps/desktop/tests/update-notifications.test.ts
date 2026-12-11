@@ -1,4 +1,8 @@
 import { strict as assert } from "node:assert";
+import { mkdtempSync, rmSync } from "node:fs";
+import { register } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   applyUpdatePreferences,
@@ -9,6 +13,7 @@ import {
   resolvePlatformDownloadUrl,
 } from "../src/update-contract.js";
 import { installControlCenterUpdatesIpcHandlers } from "../src/control-center-updates-ipc.js";
+import { createParsedUpdateStatus } from "../src/update-version.js";
 
 const validFeed = {
   schemaVersion: 1,
@@ -64,6 +69,31 @@ test("downgrades prompt urgency to banner when current version is outside prompt
   const manifest = parseUpdatesFeed(validFeed);
   assert.equal(computeEffectiveUrgency(manifest, "5.0.0"), "prompt");
   assert.equal(computeEffectiveUrgency(manifest, "4.9.0"), "banner");
+});
+
+test("offers a final release to users running a beta with the same version number", () => {
+  const manifest = parseUpdatesFeed(validFeed);
+  const currentVersion = "5.1.0-beta.2";
+  const checkedAt = Date.parse("2026-12-16T00:00:00Z");
+  const repository = "OpenPetsHQ/openpets";
+
+  const primary = createUpdateStatusFromManifest({
+    currentVersion,
+    manifest,
+    checkedAt,
+    platform: "darwin",
+    source: "manifest",
+  });
+  const fallback = createParsedUpdateStatus(
+    currentVersion,
+    { tag_name: "v5.1.0" },
+    checkedAt,
+    repository,
+    `https://github.com/${repository}/releases`,
+  );
+
+  assert.equal(primary.state, "available");
+  assert.equal(fallback.state, "available");
 });
 
 test("applies snooze and skip preferences per version and resets when a newer release arrives", () => {
@@ -143,6 +173,65 @@ test("updates IPC handlers enforce sender authorization", async () => {
 
   const snooze = handlers.get("openpets:snooze-update")!;
   assert.throws(() => snooze({ sender: { id: 99 } }));
-  snooze({ sender: { id: 7 } });
+  assert.throws(() => snooze({ sender: { id: 7 } }, "invalid"));
+  snooze({ sender: { id: 7 } }, "5.1.0");
   assert.equal(snoozed, 1);
+});
+
+test("snooze and skip persist across a background check for the displayed release", async (t) => {
+  const userData = mkdtempSync(join(tmpdir(), "openpets-update-notifications-"));
+  t.after(() => rmSync(userData, { recursive: true, force: true }));
+
+  const electronMock = `data:text/javascript,${encodeURIComponent(`
+    export const app = { getVersion: () => "5.0.0", getPath: () => ${JSON.stringify(userData)}, isPackaged: true };
+    export const shell = {};
+    export default { app, shell };
+  `)}`;
+  register(`data:text/javascript,${encodeURIComponent(`
+    export async function resolve(specifier, context, nextResolve) {
+      if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
+      return nextResolve(specifier, context);
+    }
+  `)}`, import.meta.url);
+
+  let version = "5.1.0";
+  let finishRefresh = (): void => {};
+  let backgroundResponse: Promise<void> | undefined;
+  t.mock.method(globalThis, "fetch", async () => {
+    await backgroundResponse;
+    return Response.json({ ...validFeed, latest: { ...validFeed.latest, version } });
+  });
+  const updater = await import("../src/update-checker.js");
+  assert.equal((await updater.checkForGitHubReleaseUpdate()).latestVersion, "5.1.0");
+
+  function startRefresh(): Promise<ReturnType<typeof updater.getUpdateStatus>> {
+    backgroundResponse = new Promise((resolve) => {
+      finishRefresh = resolve;
+    });
+    return updater.checkForGitHubReleaseUpdate();
+  }
+
+  let refresh = startRefresh();
+  try {
+    assert.equal(updater.getUpdateStatus().state, "available");
+    updater.snoozeCurrentUpdate("5.1.0");
+  } finally {
+    finishRefresh();
+  }
+  const snoozed = await refresh;
+  assert.ok(snoozed.snoozedUntil);
+  assert.equal(snoozed.shouldAutoPrompt, false);
+
+  refresh = startRefresh();
+  try {
+    updater.skipCurrentUpdateVersion("5.1.0");
+  } finally {
+    finishRefresh();
+  }
+  assert.equal((await refresh).skipped, true);
+
+  version = "5.2.0";
+  await updater.checkForGitHubReleaseUpdate();
+  assert.throws(() => updater.skipCurrentUpdateVersion("5.1.0"));
+  assert.equal(updater.getUpdateStatus().skipped, false);
 });

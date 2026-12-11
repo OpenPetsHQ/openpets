@@ -4,6 +4,7 @@ import type {
   AnnouncementDismissTarget,
   AnnouncementRoute,
   AnnouncementSnapshot,
+  ResolvedAnnouncement,
 } from "../../../announcements-contract.js";
 import { useI18n } from "../i18n.js";
 import { AnnouncementsModal } from "./AnnouncementsModal.js";
@@ -20,6 +21,30 @@ const maxTimeoutMs = 2_147_483_647;
 
 function logAnnouncement(event: string, fields: Record<string, unknown>): void {
   console.info(`[ControlCenterAnnouncements] ${JSON.stringify({ event, ...fields })}`);
+}
+
+function useLiveAnnouncement(announcement: ResolvedAnnouncement | null): ResolvedAnnouncement | null {
+  const [, setExpiredAt] = useState<number>();
+  const expiresAt = announcement?.expiresAt ? Date.parse(announcement.expiresAt) : undefined;
+
+  useEffect(() => {
+    if (expiresAt === undefined) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const remaining = expiresAt - Date.now();
+      if (remaining <= 0) {
+        setExpiredAt(expiresAt);
+        return;
+      }
+      timer = setTimeout(schedule, Math.min(remaining, maxTimeoutMs));
+    };
+    schedule();
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
+
+  return expiresAt !== undefined && expiresAt <= Date.now() ? null : announcement;
 }
 
 export function AnnouncementsHost({
@@ -39,14 +64,14 @@ export function AnnouncementsHost({
 }) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<AnnouncementSnapshot | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openedAnnouncement, setOpenedAnnouncement] = useState<ResolvedAnnouncement | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const handledIds = useRef(new Set<string>());
   const busy = useRef(false);
   const generation = useRef(0);
   const mounted = useRef(false);
-  const announcement = snapshot?.announcement ?? null;
-  const isOpen = announcement !== null && openId === announcement.id;
+  const candidate = useLiveAnnouncement(snapshot?.modal ?? null);
+  const banner = useLiveAnnouncement(snapshot?.banner ?? null);
+  const dialog = useLiveAnnouncement(openedAnnouncement);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,14 +83,7 @@ export function AnnouncementsHost({
       try {
         const next = await api.getAnnouncements();
         if (!cancelled && !busy.current && requestGeneration === generation.current) {
-          const expiresAt = next.announcement?.expiresAt;
-          if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
-            setSnapshot(null);
-            setOpenId(null);
-          } else {
-            setSnapshot(next);
-            setOpenId((current) => (current === next.announcement?.id ? current : null));
-          }
+          setSnapshot(next);
         }
       } catch (error) {
         if (!cancelled) {
@@ -87,188 +105,120 @@ export function AnnouncementsHost({
   }, [api]);
 
   useEffect(() => {
-    if (
-      !announcement ||
-      !snapshot?.modalUnseen ||
-      !canAutoShow ||
-      isOpen ||
-      handledIds.current.has(announcement.id)
-    ) {
+    if (!candidate || !canAutoShow || dialog) {
       return;
     }
-    const id = announcement.id;
     const timer = setTimeout(() => {
-      handledIds.current.add(id);
+      if (candidate.expiresAt && Date.parse(candidate.expiresAt) <= Date.now()) {
+        return;
+      }
       if (claimAutoModal()) {
-        logAnnouncement("auto-shown", { id });
-        setOpenId(id);
+        logAnnouncement("auto-shown", { id: candidate.id });
+        setOpenedAnnouncement(candidate);
       }
     }, showDelayMs);
     return () => clearTimeout(timer);
-  }, [announcement?.id, snapshot?.modalUnseen, canAutoShow, isOpen, claimAutoModal]);
+  }, [candidate, canAutoShow, dialog, claimAutoModal]);
 
-  useEffect(() => {
-    if (!announcement?.expiresAt) return;
-    const id = announcement.id;
-    const expiresAt = Date.parse(announcement.expiresAt);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      const remaining = expiresAt - Date.now();
-      if (remaining <= 0) {
-        logAnnouncement("expired", { id });
-        setSnapshot((current) =>
-          current?.announcement?.id === id && current.announcement.expiresAt === announcement.expiresAt
-            ? null
-            : current,
-        );
-        setOpenId((current) => (current === id ? null : current));
-        return;
-      }
-      timer = setTimeout(schedule, Math.min(remaining, maxTimeoutMs));
-    };
-    schedule();
-    return () => {
-      if (timer) clearTimeout(timer);
-    };
-  }, [announcement?.id, announcement?.expiresAt]);
-
-  const handleModalClose = async () => {
-    if (!announcement || busy.current) return;
-    const id = announcement.id;
-    busy.current = true;
-    generation.current += 1;
-    setIsBusy(true);
-    try {
-      handledIds.current.add(id);
-      try {
-        const updated = await api.dismissAnnouncement(id, "modal");
-        logAnnouncement("dismissed", { id, target: "modal" });
-        if (mounted.current) {
-          setSnapshot(updated);
-        }
-      } catch (error) {
-        console.error(`[ControlCenterAnnouncements] dismiss failed: ${String(error)}`);
-      }
-      if (mounted.current) {
-        setOpenId((current) => (current === id ? null : current));
-      }
-    } finally {
-      generation.current += 1;
-      busy.current = false;
-      if (mounted.current) setIsBusy(false);
-    }
-  };
-
-  const handleAction = async (slot: AnnouncementActionSlot) => {
-    if (!announcement || busy.current) return;
-    const action = slot === "secondary" ? announcement.secondaryCta : announcement.cta;
-    if (!action) return;
-
-    const id = announcement.id;
-    busy.current = true;
-    generation.current += 1;
-    setIsBusy(true);
-    try {
-      if (action.type === "external") {
-        try {
-          await api.openAnnouncementLink(id, slot);
-          logAnnouncement("cta-clicked", { id, slot, type: "external" });
-        } catch (error) {
-          console.error(`[ControlCenterAnnouncements] open link failed: ${String(error)}`);
-          return;
-        }
-      } else {
-        logAnnouncement("cta-clicked", { id, slot, type: "navigate", route: action.route });
-        onNavigate(action.route);
-      }
-
-      handledIds.current.add(id);
-      try {
-        const updated = await api.dismissAnnouncement(id, "modal");
-        if (mounted.current) {
-          setSnapshot(updated);
-        }
-      } catch (error) {
-        console.error(`[ControlCenterAnnouncements] dismiss failed: ${String(error)}`);
-      }
-      if (mounted.current) {
-        setOpenId((current) => (current === id ? null : current));
-      }
-    } finally {
-      generation.current += 1;
-      busy.current = false;
-      if (mounted.current) setIsBusy(false);
-    }
-  };
-
-  const handleBannerDismiss = async () => {
-    if (!announcement || !announcement.bannerDismissible || busy.current) return;
-    const id = announcement.id;
-    busy.current = true;
-    generation.current += 1;
-    setIsBusy(true);
-    try {
-      const updated = await api.dismissAnnouncement(id, "banner");
-      logAnnouncement("dismissed", { id, target: "banner" });
-      if (mounted.current) {
-        setSnapshot(updated);
-      }
-    } catch (error) {
-      console.error(`[ControlCenterAnnouncements] banner dismiss failed: ${String(error)}`);
-    } finally {
-      generation.current += 1;
-      busy.current = false;
-      if (mounted.current) setIsBusy(false);
-    }
-  };
-
-  const handleBannerPrimary = () => {
-    if (!announcement) return;
-    if (announcement.presentation === "banner") {
-      void handleAction("primary");
+  async function runAction(action: () => Promise<void>): Promise<void> {
+    if (busy.current) {
       return;
     }
-    handledIds.current.add(announcement.id);
-    setOpenId(announcement.id);
-  };
+    busy.current = true;
+    generation.current += 1;
+    setIsBusy(true);
+    try {
+      await action();
+    } catch (error) {
+      console.error(`[ControlCenterAnnouncements] action failed: ${String(error)}`);
+    } finally {
+      generation.current += 1;
+      busy.current = false;
+      if (mounted.current) {
+        setIsBusy(false);
+      }
+    }
+  }
 
-  if (!announcement) return null;
+  async function dismiss(id: string, target: AnnouncementDismissTarget): Promise<void> {
+    const updated = await api.dismissAnnouncement(id, target);
+    logAnnouncement("dismissed", { id, target });
+    if (mounted.current) {
+      setSnapshot(updated);
+    }
+  }
+
+  async function dismissDialog(id: string): Promise<void> {
+    try {
+      await dismiss(id, "modal");
+    } finally {
+      if (mounted.current) {
+        setOpenedAnnouncement((current) => current?.id === id ? null : current);
+      }
+    }
+  }
+
+  async function followAction(announcement: ResolvedAnnouncement, slot: AnnouncementActionSlot): Promise<void> {
+    const action = slot === "secondary" ? announcement.secondaryCta : announcement.cta;
+    if (!action) {
+      return;
+    }
+    if (action.type === "external") {
+      await api.openAnnouncementLink(announcement.id, slot);
+    } else {
+      onNavigate(action.route);
+    }
+    logAnnouncement("cta-clicked", { id: announcement.id, slot, type: action.type });
+
+    if (announcement.presentation !== "banner") {
+      await dismissDialog(announcement.id);
+    }
+  }
 
   return (
     <>
-      <AnnouncementsModal
-        isOpen={isOpen && whatsNewSettled}
-        announcement={announcement}
-        isBusy={isBusy}
-        onClose={() => void handleModalClose()}
-        onPrimaryAction={() => void handleAction("primary")}
-        onSecondaryAction={() => void handleAction("secondary")}
-      />
+      {dialog && (
+        <AnnouncementsModal
+          isOpen={whatsNewSettled}
+          announcement={dialog}
+          isBusy={isBusy}
+          onClose={() => void runAction(() => dismissDialog(dialog.id))}
+          onPrimaryAction={() => void runAction(() => followAction(dialog, "primary"))}
+          onSecondaryAction={() => void runAction(() => followAction(dialog, "secondary"))}
+        />
+      )}
 
-      {whatsNewSettled && !isOpen && !suppressBanner && snapshot?.bannerVisible && (
-        <aside aria-label={announcement.eyebrow} className="cc-promo-banner-wrap">
-          <div className={`cc-promo-banner cc-promo-theme-${announcement.theme}`}>
+      {whatsNewSettled && !dialog && !suppressBanner && banner && (
+        <aside aria-label={banner.eyebrow} className="cc-promo-banner-wrap">
+          <div className={`cc-promo-banner cc-promo-theme-${banner.theme}`}>
             <div className="cc-promo-banner-content">
-              <span className="cc-promo-banner-badge">{announcement.eyebrow}</span>
-              <span className="cc-promo-banner-title">{announcement.title}</span>
+              <span className="cc-promo-banner-badge">{banner.eyebrow}</span>
+              <span className="cc-promo-banner-title">{banner.title}</span>
             </div>
             <div className="cc-promo-banner-actions">
               <button
                 type="button"
                 className="cc-promo-banner-btn"
-                onClick={handleBannerPrimary}
+                onClick={() => {
+                  if (banner.presentation === "banner") {
+                    void runAction(() => followAction(banner, "primary"));
+                  } else {
+                    claimAutoModal();
+                    setOpenedAnnouncement(banner);
+                  }
+                }}
                 disabled={isBusy}
               >
-                {announcement.presentation === "banner"
-                  ? announcement.cta.label
+                {banner.presentation === "banner"
+                  ? banner.cta.label
                   : t("cc.announcements.viewDetails")}
               </button>
-              {announcement.bannerDismissible && (
+              {banner.bannerDismissible && (
                 <button
                   type="button"
                   className="cc-promo-banner-dismiss"
                   aria-label={t("cc.announcements.dismissBanner")}
-                  onClick={() => void handleBannerDismiss()}
+                  onClick={() => void runAction(() => dismiss(banner.id, "banner"))}
                   disabled={isBusy}
                 >
                   ×

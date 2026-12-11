@@ -65,7 +65,8 @@ preview switches.
   separate modal/banner dismissal state (`userData/announcements.json`).
   Campaigns support `modal`, `banner`, and `modal+banner` presentation,
   optional highlights, `image.fit` (`cover` or `contain`), and primary/secondary
-  CTAs (allowlisted external URLs or in-app Control Center routes). Set
+  CTAs (allowlisted external URLs or in-app Control Center routes). The host
+  selects the highest-priority visible campaign for each surface. Set
   `OPENPETS_ANNOUNCEMENTS_PREVIEW=1` (or a local JSON file path) in development
   to preview a campaign locally.
 - **Update notifications (`updates/v1.json` + GitHub fallback):**
@@ -74,18 +75,21 @@ preview switches.
   every 6 hours and refreshing stale state in the background when Control Center
   opens (pushing changes via `openpets:update-status-changed`). Local snooze
   (3 days) and per-version skip state live in `userData/update-preferences.json`.
+  A background check preserves the current update offer and its actions until
+  the result is available. The final release also appears to users on a beta
+  with the same version number.
   Control Center surfaces available updates via a calm sidebar footer pill,
   optional banner, and `UpdateModal`. Set `OPENPETS_UPDATE_PREVIEW=1` (or a
   local JSON file path) in development to preview the update flow.
 - **Arbitration & safety:** Presentation is bundled native UI only (no remote
   HTML/JS). Network failures never block startup or Settings. Control Center
-  enforces one shared auto-modal claim per open in priority order:
-  **What's New > Update prompt > Announcement modal**, and neither lane creates
-  or focuses a window over the user's work.
+  enforces one shared auto-modal claim per open in the order
+  **What's New > Update prompt > Announcement modal**. The modal decision
+  waits for the opening update check while the rest of the window remains usable.
 
 Ownership: `announcements-contract.ts`, `announcements-core.ts`,
 `announcements-service.ts`, `control-center-announcements-ipc.ts`,
-`update-contract.ts`, `update-checker.ts`, and `control-center-updates-ipc.ts`
+`update-contract.ts`, `update-checker.ts`, `notification-feed.ts`, and `control-center-updates-ipc.ts`
 in main; `renderer/src/announcements/` and `renderer/src/updates/` in Control
 Center.
 
@@ -1088,8 +1092,9 @@ reaction speech, with English fallback. See [Internationalization](/i18n).
 
 ### Updates
 
-`update-checker.ts` polls GitHub releases and surfaces update status to the tray
-and Settings; `update-version.ts` does version parsing/comparison.
+`update-checker.ts` polls the update manifest and falls back to GitHub Releases.
+It supplies the tray and Control Center with update status. `update-version.ts`
+parses and compares versions.
 
 ### Logging
 

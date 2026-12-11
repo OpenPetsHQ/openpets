@@ -345,10 +345,11 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
 - `announcements-contract.ts`: Versioned v2 remote campaign feed, action, locale, and Control Center snapshot types, independent of app release notes.
 - `announcements-core.ts`: Dependency-light v2 campaign validation, locale resolution, and active/version/platform-compatible priority selection.
-- `announcements-service.ts`: Bounded main-process `announcements/v2.json` retrieval/cache, dedicated persistent modal/banner dismissal state, and development-only built-in or local-file preview.
+- `announcements-service.ts`: Main-process `announcements/v2.json` cache, independent modal/banner selection and persistent dismissals, and development-only built-in or local-file preview.
 - `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, targeted modal/banner dismissal by ID, and host-owned primary/secondary external CTA opening.
 - `update-contract.ts`: Pure remote `updates/v1.json` release manifest validation, platform download selection, effective urgency targeting, and snooze/skip state application.
-- `update-checker.ts`: Primary `updates/v1.json` retrieval with GitHub Releases fallback, 6-hour periodic checks, stale background refresh, atomic `update-preferences.json` snooze/skip persistence, and dev preview override.
+- `update-checker.ts`: Primary `updates/v1.json` retrieval with GitHub Releases fallback, 6-hour periodic checks, stale background refresh that preserves the current offer, version-scoped actions and atomic `update-preferences.json` snooze/skip persistence, and dev preview override.
+- `notification-feed.ts`: Shared bounded JSON transport for announcement and update feeds, including GitHub fallback, with redirect rejection, a wall-clock deadline, and response cancellation.
 - `control-center-updates-ipc.ts`: Authorized Control Center update status, manual check, release/notes opening, snooze, and skip IPC handlers.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset
 - `control-center-app-launcher-ipc.ts`: Authorized launcher management IPC and native picker delegation without exposing target paths.

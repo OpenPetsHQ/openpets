@@ -9,10 +9,12 @@ import type {
 } from "./announcements-contract.js";
 import {
   isAnnouncementId,
+  listEligibleAnnouncements,
   parseAnnouncementsFeed,
   resolveAnnouncementForLocale,
-  selectAnnouncement,
 } from "./announcements-core.js";
+
+import { fetchNotificationJson } from "./notification-feed.js";
 
 const feedUrl = "https://openpets.dev/announcements/v2.json";
 const maxBytes = 256 * 1024;
@@ -77,50 +79,28 @@ export class AnnouncementsService {
   }
 
   async get(): Promise<AnnouncementSnapshot> {
-    if (this.options.preview) {
-      const previewItems = this.loadPreviewAnnouncements();
-      const selected = selectAnnouncement(previewItems, {
-        version: this.options.version,
-        platform: this.options.platform ?? process.platform,
-        now: this.now(),
-      });
-      return this.buildSnapshot(selected);
-    }
-
-    const now = this.now();
-    if (this.pending) {
-      await this.pending;
-    } else if (now - this.lastAttempt >= ttlMs) {
-      this.lastAttempt = now;
-      this.pending = this.refresh().finally(() => {
-        this.pending = null;
-      });
-      await this.pending;
-    }
-
-    const selected = selectAnnouncement(this.announcements, {
-      version: this.options.version,
-      platform: this.options.platform ?? process.platform,
-      now: this.now(),
-    });
-    return this.buildSnapshot(selected);
+    return this.buildSnapshot(await this.getEligibleAnnouncements());
   }
 
   async dismiss(
     id: string,
     target: AnnouncementDismissTarget = "modal",
   ): Promise<AnnouncementSnapshot> {
-    const current = await this.get();
-    if (current.announcement?.id !== id) {
+    const eligible = await this.getEligibleAnnouncements();
+    const announcement = eligible.find((item) => item.id === id);
+    if (!announcement) {
       throw new Error("Unknown announcement.");
     }
-    if (target === "banner" && !current.announcement.bannerDismissible) {
-      return current;
+    if (target === "banner" && (announcement.presentation === "modal" || announcement.bannerDismissible === false)) {
+      return this.buildSnapshot(eligible);
+    }
+    if (target === "modal" && announcement.presentation === "banner") {
+      return this.buildSnapshot(eligible);
     }
 
     const list = target === "banner" ? this.dismissedBannerIds : this.dismissedModalIds;
     if (list.includes(id)) {
-      return current;
+      return this.buildSnapshot(eligible);
     }
 
     const nextModalIds = target === "modal"
@@ -137,47 +117,58 @@ export class AnnouncementsService {
     this.dismissedModalIds = nextModalIds;
     this.dismissedBannerIds = nextBannerIds;
 
-    return this.get();
+    return this.buildSnapshot(eligible);
   }
 
   async openLink(id: string, slot: AnnouncementActionSlot = "primary"): Promise<void> {
-    const current = await this.get();
-    if (current.announcement?.id !== id) {
+    const eligible = await this.getEligibleAnnouncements();
+    const announcement = eligible.find((item) => item.id === id);
+    if (!announcement) {
       throw new Error("Unknown announcement.");
     }
     const action = slot === "secondary"
-      ? current.announcement.secondaryCta
-      : current.announcement.cta;
+      ? announcement.secondaryCta
+      : announcement.cta;
     if (!action || action.type !== "external") {
       throw new Error("Announcement action is not an external link.");
     }
     await this.options.openExternal(action.url);
   }
 
-  private buildSnapshot(announcement: Announcement | null): AnnouncementSnapshot {
-    if (!announcement) {
-      return {
-        announcement: null,
-        modalUnseen: false,
-        bannerVisible: false,
-      };
+  private async getEligibleAnnouncements(): Promise<Announcement[]> {
+    if (!this.options.preview) {
+      const now = this.now();
+      if (!this.pending && now - this.lastAttempt >= ttlMs) {
+        this.lastAttempt = now;
+        this.pending = this.refresh().finally(() => {
+          this.pending = null;
+        });
+      }
+      if (this.pending) {
+        await this.pending;
+      }
     }
 
-    const resolved = resolveAnnouncementForLocale(
-      announcement,
-      this.options.getLocale?.() ?? "en",
-    );
-    const hasModal =
-      resolved.presentation === "modal" || resolved.presentation === "modal+banner";
-    const hasBanner =
-      resolved.presentation === "banner" || resolved.presentation === "modal+banner";
+    const announcements = this.options.preview ? this.loadPreviewAnnouncements() : this.announcements;
+    return listEligibleAnnouncements(announcements, {
+      version: this.options.version,
+      platform: this.options.platform ?? process.platform,
+      now: this.now(),
+    });
+  }
 
+  private buildSnapshot(eligible: readonly Announcement[]): AnnouncementSnapshot {
+    const locale = this.options.getLocale?.() ?? "en";
+    const modal = eligible.find((item) =>
+      item.presentation !== "banner" && !this.dismissedModalIds.includes(item.id),
+    );
+    const banner = eligible.find((item) =>
+      item.presentation !== "modal" &&
+      (item.bannerDismissible === false || !this.dismissedBannerIds.includes(item.id)),
+    );
     return {
-      announcement: resolved,
-      modalUnseen: hasModal && !this.dismissedModalIds.includes(resolved.id),
-      bannerVisible:
-        hasBanner &&
-        (!resolved.bannerDismissible || !this.dismissedBannerIds.includes(resolved.id)),
+      modal: modal ? resolveAnnouncementForLocale(modal, locale) : null,
+      banner: banner ? resolveAnnouncementForLocale(banner, locale) : null,
     };
   }
 
@@ -245,79 +236,16 @@ export class AnnouncementsService {
   }
 
   private async refresh(): Promise<void> {
-    const controller = new AbortController();
-    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const deadline = new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => {
-          controller.abort();
-          reject(new Error("Announcements request timed out."));
-        }, this.options.timeoutMs ?? 5000);
+      const feed = await fetchNotificationJson(feedUrl, {
+        fetch: this.options.fetch,
+        maxBytes,
+        timeoutMs: this.options.timeoutMs ?? 5_000,
       });
-      const fetchFeed = async (): Promise<Announcement[]> => {
-        const response = await (this.options.fetch ?? fetch)(feedUrl, {
-          signal: controller.signal,
-          redirect: "error",
-        });
-        if (!response.body) {
-          throw new Error("Announcements request failed.");
-        }
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let length = 0;
-        let completed = false;
-        let cancelled = false;
-        const cancelReader = () => {
-          if (cancelled) return;
-          cancelled = true;
-          // Cancellation is best effort; the original transport failure remains authoritative.
-          void reader.cancel().catch((error: unknown) => {
-            this.options.log("announcements response cleanup failed", { error: String(error) });
-          });
-        };
-        controller.signal.addEventListener("abort", cancelReader, { once: true });
-        try {
-          if (controller.signal.aborted) {
-            cancelReader();
-            throw new Error("Announcements request aborted.");
-          }
-          if (!response.ok) {
-            throw new Error("Announcements request failed.");
-          }
-          const declared = Number(response.headers.get("content-length"));
-          if (declared > maxBytes) {
-            throw new Error("Announcements response too large.");
-          }
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-              completed = true;
-              break;
-            }
-            length += value.byteLength;
-            if (length > maxBytes) {
-              throw new Error("Announcements response too large.");
-            }
-            chunks.push(value);
-          }
-        } finally {
-          controller.signal.removeEventListener("abort", cancelReader);
-          if (!completed) {
-            cancelReader();
-          }
-          reader.releaseLock();
-        }
-        return parseAnnouncementsFeed(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      };
-      this.announcements = await Promise.race([fetchFeed(), deadline]);
+      this.announcements = parseAnnouncementsFeed(feed);
       this.options.log("announcements refreshed", { count: this.announcements.length });
     } catch (error) {
       this.options.log("announcements refresh failed", { error: String(error) });
-    } finally {
-      if (timeout) {
-        clearTimeout(timeout);
-      }
-      controller.abort();
     }
   }
 }

@@ -381,16 +381,16 @@ export function parseAnnouncementsFeed(
   return result;
 }
 
-export function selectAnnouncement(
+export function listEligibleAnnouncements(
   announcements: readonly Announcement[],
   options: {
     readonly version: string;
     readonly now: number;
     readonly platform?: NodeJS.Platform;
   },
-): Announcement | null {
+): Announcement[] {
   if (!normalizeVersion(options.version)) {
-    return null;
+    return [];
   }
   const eligible = announcements.filter((item) => {
     if (Date.parse(item.startsAt) > options.now) {
@@ -417,7 +417,7 @@ export function selectAnnouncement(
       Date.parse(b.startsAt) - Date.parse(a.startsAt) ||
       a.id.localeCompare(b.id, "en"),
   );
-  return eligible[0] ?? null;
+  return eligible;
 }
 
 export function resolveAnnouncementForLocale(

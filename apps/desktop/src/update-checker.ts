@@ -1,12 +1,12 @@
 import { app } from "electron";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import https from "node:https";
 import { join } from "node:path";
 
 import { createParsedUpdateStatus, normalizeVersion } from "./update-version.js";
 import { openExternalUrl } from "./external-url-opener.js";
 import { debug } from "./logger.js";
+import { fetchNotificationJson } from "./notification-feed.js";
 import {
   applyUpdatePreferences,
   createUpdateStatusFromManifest,
@@ -58,7 +58,7 @@ const builtinPreviewManifest: ReleaseManifest = {
 
 type UpdatePreviewConfig = false | true | { readonly filePath: string };
 
-let rawUpdateStatus: UpdateStatus = { state: "idle", currentVersion: getCurrentAppVersion() };
+let rawUpdateStatus: UpdateStatus = { state: "idle", currentVersion: app.getVersion() };
 let checkInFlight: Promise<UpdateStatus> | null = null;
 let periodicTimer: ReturnType<typeof setInterval> | null = null;
 let cachedPreferences: UpdatePreferencesState | null = null;
@@ -142,7 +142,7 @@ export function getUpdateStatus(): UpdateStatus {
     const manifest = loadPreviewManifest(preview);
     if (manifest) {
       const status = createUpdateStatusFromManifest({
-        currentVersion: getCurrentAppVersion(),
+        currentVersion: app.getVersion(),
         manifest,
         checkedAt: Date.now(),
         platform: process.platform,
@@ -151,7 +151,8 @@ export function getUpdateStatus(): UpdateStatus {
       return applyUpdatePreferences(status, loadPreferences(), Date.now());
     }
   }
-  return applyUpdatePreferences(rawUpdateStatus, loadPreferences(), Date.now());
+  const status = applyUpdatePreferences(rawUpdateStatus, loadPreferences(), Date.now());
+  return checkInFlight ? { ...status, refreshing: true } : status;
 }
 
 export async function checkForGitHubReleaseUpdate(): Promise<UpdateStatus> {
@@ -162,20 +163,21 @@ export async function checkForGitHubReleaseUpdate(): Promise<UpdateStatus> {
   if (checkInFlight) {
     return checkInFlight;
   }
-  const currentVersion = getCurrentAppVersion();
-  rawUpdateStatus = { ...rawUpdateStatus, state: "checking", currentVersion };
+  const currentVersion = app.getVersion();
+  if (rawUpdateStatus.state !== "available") {
+    rawUpdateStatus = { ...rawUpdateStatus, state: "checking", currentVersion };
+  }
   checkInFlight = resolveLatestUpdate(currentVersion)
     .then((status) => {
       rawUpdateStatus = status;
-      return getUpdateStatus();
     })
     .catch((error: unknown) => {
-      rawUpdateStatus = createUpdateErrorStatus(getCurrentAppVersion(), error, Date.now());
-      return getUpdateStatus();
+      rawUpdateStatus = createUpdateErrorStatus(currentVersion, error, Date.now());
     })
     .finally(() => {
       checkInFlight = null;
-    });
+    })
+    .then(getUpdateStatus);
   return checkInFlight;
 }
 
@@ -199,35 +201,25 @@ export async function refreshUpdateStatusIfStale(): Promise<UpdateStatus> {
   return checkForGitHubReleaseUpdate();
 }
 
-export function snoozeCurrentUpdate(durationMs = defaultUpdateSnoozeMs): UpdateStatus {
-  const current = getUpdateStatus();
-  if (current.state !== "available" || !current.latestVersion) {
-    return current;
-  }
+export function snoozeCurrentUpdate(version: string): UpdateStatus {
+  getUpdateActionStatus(version);
   const prefs = loadPreferences();
-  const boundedMs = Math.max(60_000, Math.min(durationMs, 30 * 24 * 60 * 60 * 1000));
   const next: UpdatePreferencesState = {
-    ...(prefs.skippedVersion && prefs.skippedVersion !== current.latestVersion
+    ...(prefs.skippedVersion && prefs.skippedVersion !== version
       ? { skippedVersion: prefs.skippedVersion }
       : {}),
-    snoozedVersion: current.latestVersion,
-    snoozedUntil: Date.now() + boundedMs,
+    snoozedVersion: version,
+    snoozedUntil: Date.now() + defaultUpdateSnoozeMs,
   };
   savePreferences(next);
-  debug("app", "update snoozed", { version: current.latestVersion, snoozedUntil: next.snoozedUntil });
+  debug("app", "update snoozed", { version, snoozedUntil: next.snoozedUntil });
   return getUpdateStatus();
 }
 
-export function skipCurrentUpdateVersion(): UpdateStatus {
-  const current = getUpdateStatus();
-  if (current.state !== "available" || !current.latestVersion) {
-    return current;
-  }
-  const next: UpdatePreferencesState = {
-    skippedVersion: current.latestVersion,
-  };
-  savePreferences(next);
-  debug("app", "update version skipped", { version: current.latestVersion });
+export function skipCurrentUpdateVersion(version: string): UpdateStatus {
+  getUpdateActionStatus(version);
+  savePreferences({ skippedVersion: version });
+  debug("app", "update version skipped", { version });
   return getUpdateStatus();
 }
 
@@ -248,15 +240,23 @@ export function stopPeriodicUpdateChecks(): void {
   }
 }
 
-export async function openUpdateReleasePage(): Promise<void> {
+function getUpdateActionStatus(expectedVersion?: string): UpdateStatus {
   const status = getUpdateStatus();
+  if (expectedVersion !== undefined && (status.state !== "available" || status.latestVersion !== expectedVersion)) {
+    throw new Error("The available update has changed.");
+  }
+  return status;
+}
+
+export async function openUpdateReleasePage(expectedVersion?: string): Promise<void> {
+  const status = getUpdateActionStatus(expectedVersion);
   const candidate = status.downloadUrl || status.releaseUrl;
   const url = isAllowedUpdateUrl(candidate, githubRepository) ? candidate : releasesPageUrl;
   await openExternalUrl(url);
 }
 
-export async function openUpdateReleaseNotes(): Promise<void> {
-  const status = getUpdateStatus();
+export async function openUpdateReleaseNotes(expectedVersion?: string): Promise<void> {
+  const status = getUpdateActionStatus(expectedVersion);
   const url = isAllowedUpdateUrl(status.releaseUrl, githubRepository)
     ? status.releaseUrl
     : releasesPageUrl;
@@ -322,112 +322,29 @@ async function resolveLatestUpdate(currentVersion: string): Promise<UpdateStatus
 }
 
 async function fetchUpdatesManifest(): Promise<ReleaseManifest> {
-  const controller = new AbortController();
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const deadline = new Promise<never>((_, reject) => {
-      timeout = setTimeout(() => {
-        controller.abort();
-        reject(new Error("Updates manifest request timed out."));
-      }, releaseCheckTimeoutMs);
-    });
-    const load = async (): Promise<ReleaseManifest> => {
-      const response = await fetch(updatesFeedUrl, {
-        signal: controller.signal,
-        redirect: "error",
-        headers: {
-          Accept: "application/json",
-          "User-Agent": `OpenPets/${getCurrentAppVersion()}`,
-        },
-      });
-      if (!response.ok || !response.body) {
-        throw new Error(`Updates manifest request failed with HTTP ${response.status}.`);
-      }
-      const declared = Number(response.headers.get("content-length"));
-      if (declared > maxManifestBytes) {
-        throw new Error("Updates manifest response too large.");
-      }
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      let completed = false;
-      let cancelled = false;
-      const cancelReader = () => {
-        if (cancelled) return;
-        cancelled = true;
-        void reader.cancel().catch(() => undefined);
-      };
-      controller.signal.addEventListener("abort", cancelReader, { once: true });
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) {
-            completed = true;
-            break;
-          }
-          length += value.byteLength;
-          if (length > maxManifestBytes) {
-            throw new Error("Updates manifest response too large.");
-          }
-          chunks.push(value);
-        }
-      } finally {
-        controller.signal.removeEventListener("abort", cancelReader);
-        if (!completed) {
-          cancelReader();
-        }
-        reader.releaseLock();
-      }
-      const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      return parseUpdatesFeed(parsed, githubRepository);
-    };
-    return await Promise.race([load(), deadline]);
-  } finally {
-    if (timeout) {
-      clearTimeout(timeout);
-    }
-    controller.abort();
-  }
+  const feed = await fetchReleaseJson(updatesFeedUrl, "application/json");
+  return parseUpdatesFeed(feed, githubRepository);
 }
 
-function fetchLatestGitHubRelease(): Promise<GitHubReleaseResponse> {
-  return new Promise((resolve, reject) => {
-    const request = https.get(
-      latestReleaseApiUrl,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": `OpenPets/${getCurrentAppVersion()}`,
-        },
-        timeout: releaseCheckTimeoutMs,
-      },
-      (response) => {
-        let body = "";
-        response.setEncoding("utf8");
-        response.on("data", (chunk: string) => {
-          body += chunk;
-          if (Buffer.byteLength(body, "utf8") > maxManifestBytes) {
-            request.destroy(new Error("GitHub release response is too large."));
-          }
-        });
-        response.on("end", () => {
-          if (response.statusCode === 404) {
-            reject(new Error("No public OpenPets releases found yet."));
-            return;
-          }
-          if ((response.statusCode ?? 0) < 200 || (response.statusCode ?? 0) >= 300) {
-            reject(new Error(`GitHub release check failed with HTTP ${response.statusCode ?? "unknown"}.`));
-            return;
-          }
-          try {
-            resolve(JSON.parse(body) as GitHubReleaseResponse);
-          } catch {
-            reject(new Error("GitHub release response was not valid JSON."));
-          }
-        });
-      },
-    );
-    request.on("timeout", () => request.destroy(new Error("GitHub release check timed out.")));
-    request.on("error", reject);
+async function fetchLatestGitHubRelease(): Promise<GitHubReleaseResponse> {
+  const release = await fetchReleaseJson(latestReleaseApiUrl, "application/vnd.github+json");
+  if (typeof release !== "object" || release === null || Array.isArray(release)) {
+    throw new Error("GitHub release check returned an invalid release.");
+  }
+  return {
+    tag_name: "tag_name" in release ? release.tag_name : undefined,
+    name: "name" in release ? release.name : undefined,
+    html_url: "html_url" in release ? release.html_url : undefined,
+  };
+}
+
+function fetchReleaseJson(url: string, accept: string): Promise<unknown> {
+  return fetchNotificationJson(url, {
+    maxBytes: maxManifestBytes,
+    timeoutMs: releaseCheckTimeoutMs,
+    headers: {
+      Accept: accept,
+      "User-Agent": `OpenPets/${app.getVersion()}`,
+    },
   });
 }

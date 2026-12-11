@@ -620,16 +620,19 @@ export function installInternalUiHandlers(): void {
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
     getStatus: () => {
+      const refresh = refreshUpdateStatusIfStale();
       const cached = getUpdateStatus();
-      void refreshUpdateStatusIfStale()
-        .then(async (updated) => {
-          if (updated.checkedAt !== cached.checkedAt || updated.state !== cached.state) {
+      if (cached.refreshing) {
+        void refresh
+          .then(async () => {
             const { refreshTrayMenu } = await import("./tray.js");
             refreshTrayMenu();
-            broadcastUpdateStatusChanged(updated);
-          }
-        })
-        .catch(() => undefined);
+            broadcastUpdateStatusChanged(getUpdateStatus());
+          })
+          .catch((error: unknown) => {
+            debug("ui", "background update status refresh failed", { error: String(error) });
+          });
+      }
       return cached;
     },
     checkForUpdates: async () => {
@@ -641,13 +644,13 @@ export function installInternalUiHandlers(): void {
     },
     openReleasePage: openUpdateReleasePage,
     openReleaseNotes: openUpdateReleaseNotes,
-    snoozeUpdate: () => {
-      const status = snoozeCurrentUpdate();
+    snoozeUpdate: (version) => {
+      const status = snoozeCurrentUpdate(version);
       broadcastUpdateStatusChanged(status);
       return status;
     },
-    skipUpdateVersion: () => {
-      const status = skipCurrentUpdateVersion();
+    skipUpdateVersion: (version) => {
+      const status = skipCurrentUpdateVersion(version);
       broadcastUpdateStatusChanged(status);
       return status;
     },

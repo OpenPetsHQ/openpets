@@ -8,6 +8,7 @@ export function UpdateModal({
   isOpen,
   status,
   isBusy,
+  actionError,
   onClose,
   onDownload,
   onReleaseNotes,
@@ -17,6 +18,7 @@ export function UpdateModal({
   readonly isOpen: boolean;
   readonly status: UpdateStatus;
   readonly isBusy: boolean;
+  readonly actionError?: string;
   readonly onClose: () => void;
   readonly onDownload: () => void;
   readonly onReleaseNotes: () => void;
@@ -48,6 +50,7 @@ export function UpdateModal({
   return (
     <AccessibleDialog
       isOpen={isOpen}
+      isBusy={isBusy}
       onClose={onClose}
       titleId="update-dialog-title"
       className="cc-promo-dialog cc-promo-theme-update"
@@ -114,6 +117,7 @@ export function UpdateModal({
             </button>
           </div>
         )}
+        {actionError && <p role="alert" className="cc-promo-desc">{actionError}</p>}
       </div>
 
       <div className="cc-promo-footer cc-promo-footer-split">
