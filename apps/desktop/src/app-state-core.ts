@@ -119,6 +119,17 @@ export function normalizePetButtonsSize(value: unknown): PetButtonsSize {
 /** Whether idle V2 pets follow the global cursor by default. */
 export const defaultIdleCursorGazeEnabled = true;
 
+export const appUpdateChannelOptions = ["stable", "beta"] as const;
+export type AppUpdateChannel = typeof appUpdateChannelOptions[number];
+export const defaultAppUpdateChannel: AppUpdateChannel = "stable";
+export const defaultAutoUpdateApp = true;
+export const defaultAutoUpdatePlugins = true;
+export const defaultAutoUpdatePets = true;
+
+export function normalizeAppUpdateChannel(value: unknown): AppUpdateChannel {
+  return value === "stable" || value === "beta" ? value : defaultAppUpdateChannel;
+}
+
 export function normalizeIdleCursorGazeEnabled(value: unknown, defaultValue = defaultIdleCursorGazeEnabled): boolean {
   return typeof value === "boolean" ? value : defaultValue;
 }

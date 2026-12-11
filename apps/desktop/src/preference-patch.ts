@@ -5,7 +5,7 @@
  * without an Electron process context.
  */
 
-import { type MotionPlaybackSpeedValue, normalizeMotionPlaybackSpeed, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
+import { type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, type MotionPlaybackSpeedValue, normalizeMotionPlaybackSpeed, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/index.js";
 import { validatePetAssistantPersonalityPatch, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
 import { validateVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -39,6 +39,10 @@ export type PreferencePatch = {
   showTalkButton?: boolean;
   petButtonsPosition?: PetButtonsPosition;
   petButtonsSize?: PetButtonsSize;
+  autoUpdateApp?: boolean;
+  autoUpdatePlugins?: boolean;
+  autoUpdatePets?: boolean;
+  appUpdateChannel?: AppUpdateChannel;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -199,6 +203,27 @@ export function validatePreferencePatch(value: unknown): PreferencePatch {
     const size = normalizePetButtonsSize(value.petButtonsSize);
     if (size !== value.petButtonsSize) throw new Error("Invalid pet buttons size value.");
     patch.petButtonsSize = size;
+  }
+
+  if ("autoUpdateApp" in value) {
+    if (typeof value.autoUpdateApp !== "boolean") throw new Error("Invalid auto-update-app value.");
+    patch.autoUpdateApp = value.autoUpdateApp;
+  }
+
+  if ("autoUpdatePlugins" in value) {
+    if (typeof value.autoUpdatePlugins !== "boolean") throw new Error("Invalid auto-update-plugins value.");
+    patch.autoUpdatePlugins = value.autoUpdatePlugins;
+  }
+
+  if ("autoUpdatePets" in value) {
+    if (typeof value.autoUpdatePets !== "boolean") throw new Error("Invalid auto-update-pets value.");
+    patch.autoUpdatePets = value.autoUpdatePets;
+  }
+
+  if ("appUpdateChannel" in value) {
+    const channel = normalizeAppUpdateChannel(value.appUpdateChannel);
+    if (channel !== value.appUpdateChannel) throw new Error("Invalid app update channel value.");
+    patch.appUpdateChannel = channel;
   }
 
   return patch;

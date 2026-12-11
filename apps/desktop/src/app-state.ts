@@ -10,7 +10,7 @@ import { validatePetPackageMetadata } from "@open-pets/pet-format/package";
 import { motionMaxClipBytes } from "@open-pets/pet-format/motion";
 import { motionMaxTotalBytes } from "@open-pets/pet-format/node/package-validation";
 
-import { bubbleDurationScaleOptions, bubbleScaleOptions, defaultMotionPlaybackSpeed, motionPlaybackSpeedOptions, normalizeMotionPlaybackSpeed, type MotionPlaybackSpeedValue, defaultBubbleDurationScale, defaultBubbleScale, defaultBubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, defaultAppearanceTheme, defaultHudScale, defaultIdleCursorGazeEnabled, defaultPetButtonsPosition, defaultPetButtonsSize, defaultPetScale, defaultWaitingAnimationDurationMs, getHudScaleForPetScale, markOnboardingCompleted, normalizeAppearanceTheme, normalizeHudScale, normalizeIdleCursorGazeEnabled, normalizeOnboardingCompleted, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetConfinementEnabled, normalizePetCrossDisplayEnabled, normalizePetGravityEnabled, normalizePetHorizontalFlip, normalizePetPhysicsFraction, defaultPetBounciness, defaultPetFloorFriction, normalizePetScale, normalizeWaitingAnimationDurationMs, hudScaleOptions, petScaleOptions, togglePetHorizontalFlipMap, waitingAnimationDurationOptions, type AppearanceTheme, type HudScaleValue, type PetButtonsPosition, type PetButtonsSize, type PetScaleValue, type WaitingAnimationDurationMs } from "./app-state-core.js";
+import { appUpdateChannelOptions, type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, bubbleDurationScaleOptions, bubbleScaleOptions, defaultMotionPlaybackSpeed, motionPlaybackSpeedOptions, normalizeMotionPlaybackSpeed, type MotionPlaybackSpeedValue, defaultBubbleDurationScale, defaultBubbleScale, defaultBubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, defaultAppearanceTheme, defaultHudScale, defaultIdleCursorGazeEnabled, defaultPetButtonsPosition, defaultPetButtonsSize, defaultPetScale, defaultWaitingAnimationDurationMs, getHudScaleForPetScale, markOnboardingCompleted, normalizeAppearanceTheme, normalizeHudScale, normalizeIdleCursorGazeEnabled, normalizeOnboardingCompleted, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetConfinementEnabled, normalizePetCrossDisplayEnabled, normalizePetGravityEnabled, normalizePetHorizontalFlip, normalizePetPhysicsFraction, defaultPetBounciness, defaultPetFloorFriction, normalizePetScale, normalizeWaitingAnimationDurationMs, hudScaleOptions, petScaleOptions, togglePetHorizontalFlipMap, waitingAnimationDurationOptions, type AppearanceTheme, type HudScaleValue, type PetButtonsPosition, type PetButtonsSize, type PetScaleValue, type WaitingAnimationDurationMs } from "./app-state-core.js";
 import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
 import { normalizeDefaultPetPositionState, normalizePosition, recordDefaultPetPositionState, resetDefaultPetPositionState, type DefaultPetPosition } from "./default-pet-position-state.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/catalog.js";
@@ -47,6 +47,8 @@ export interface InstalledPetState {
     readonly catalogVersion: 2;
     readonly zip: string;
     readonly preview: string;
+    readonly revision?: number;
+    readonly zipSha256?: string;
   } | {
     readonly kind: "codex";
     readonly path: string;
@@ -152,6 +154,14 @@ export interface OpenPetsStateV1 {
      * Absent = an upgrade from a version that predates the dialog; fresh installs
      * record the running version on first launch so they never see it. */
     readonly lastSeenWhatsNewVersion?: string;
+    /** Auto-download eligible desktop app updates in the background and install on quit. */
+    readonly autoUpdateApp: boolean;
+    /** Auto-apply marketplace plugin updates in the background when permissions do not expand. */
+    readonly autoUpdatePlugins: boolean;
+    /** Auto-apply verified catalog pet updates in the background. */
+    readonly autoUpdatePets: boolean;
+    /** Release channel for desktop app updates ("stable" or "beta"). */
+    readonly appUpdateChannel: AppUpdateChannel;
   };
   readonly pets: {
     readonly installed: readonly InstalledPetState[];
@@ -172,7 +182,7 @@ export type OpenPetsActivityRecord =
   | { readonly kind: "say"; readonly reaction?: OpenPetsReaction; readonly petId?: string; readonly surface?: "default" | "agent" }
   | { readonly kind: "react"; readonly reaction: OpenPetsReaction; readonly petId?: string; readonly surface?: "default" | "agent" };
 
-export { bubbleDurationScaleOptions, bubbleScaleOptions, defaultMotionPlaybackSpeed, motionPlaybackSpeedOptions, normalizeMotionPlaybackSpeed, type MotionPlaybackSpeedValue, defaultBubbleDurationScale, defaultBubbleScale, normalizeBubbleDurationScale, normalizeBubbleScale, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, defaultAppearanceTheme, defaultHudScale, defaultIdleCursorGazeEnabled, defaultPetButtonsPosition, defaultPetButtonsSize, defaultPetScale, defaultWaitingAnimationDurationMs, getHudScaleForPetScale, normalizeAppearanceTheme, normalizeHudScale, normalizeIdleCursorGazeEnabled, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetHorizontalFlip, normalizePetScale, normalizeWaitingAnimationDurationMs, hudScaleOptions, petScaleOptions, waitingAnimationDurationOptions, type AppearanceTheme, type HudScaleValue, type PetButtonsPosition, type PetButtonsSize, type PetScaleValue, type WaitingAnimationDurationMs };
+export { appUpdateChannelOptions, type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, bubbleDurationScaleOptions, bubbleScaleOptions, defaultMotionPlaybackSpeed, motionPlaybackSpeedOptions, normalizeMotionPlaybackSpeed, type MotionPlaybackSpeedValue, defaultBubbleDurationScale, defaultBubbleScale, normalizeBubbleDurationScale, normalizeBubbleScale, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, defaultAppearanceTheme, defaultHudScale, defaultIdleCursorGazeEnabled, defaultPetButtonsPosition, defaultPetButtonsSize, defaultPetScale, defaultWaitingAnimationDurationMs, getHudScaleForPetScale, normalizeAppearanceTheme, normalizeHudScale, normalizeIdleCursorGazeEnabled, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetHorizontalFlip, normalizePetScale, normalizeWaitingAnimationDurationMs, hudScaleOptions, petScaleOptions, waitingAnimationDurationOptions, type AppearanceTheme, type HudScaleValue, type PetButtonsPosition, type PetButtonsSize, type PetScaleValue, type WaitingAnimationDurationMs };
 export { defaultPetAssistantPersonality, normalizePetAssistantPersonality, resolveCompanionDisplayName, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
 
 export type OpenPetsPreferencePatch = Omit<Partial<OpenPetsStateV1["preferences"]>, "personality"> & {
@@ -1079,6 +1089,16 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
     petWardrobePreferences: normalizePetWardrobePreferences(value.petWardrobePreferences),
     enabledPetActivityIds: normalizePetActivityPreferences(value.enabledPetActivityIds),
     lastSeenWhatsNewVersion: normalizeLastSeenWhatsNewVersion(value.lastSeenWhatsNewVersion),
+    autoUpdateApp: typeof value.autoUpdateApp === "boolean"
+      ? value.autoUpdateApp
+      : defaultState.preferences.autoUpdateApp,
+    autoUpdatePlugins: typeof value.autoUpdatePlugins === "boolean"
+      ? value.autoUpdatePlugins
+      : defaultState.preferences.autoUpdatePlugins,
+    autoUpdatePets: typeof value.autoUpdatePets === "boolean"
+      ? value.autoUpdatePets
+      : defaultState.preferences.autoUpdatePets,
+    appUpdateChannel: normalizeAppUpdateChannel(value.appUpdateChannel),
   };
 
   return preferences;
@@ -1335,6 +1355,10 @@ function createDefaultState(): OpenPetsStateV1 {
       pinnedPetPositions: undefined,
       petWardrobePreferences: undefined,
       lastSeenWhatsNewVersion: undefined,
+      autoUpdateApp: defaultAutoUpdateApp,
+      autoUpdatePlugins: defaultAutoUpdatePlugins,
+      autoUpdatePets: defaultAutoUpdatePets,
+      appUpdateChannel: defaultAppUpdateChannel,
     },
     pets: {
       installed: [builtInPet],
@@ -1486,11 +1510,23 @@ function normalizeSource(value: unknown): InstalledPetState["source"] | undefine
 
   if (value.catalogVersion !== 2 || typeof value.zip !== "string" || typeof value.preview !== "string") return undefined;
 
+  const revision = typeof value.revision === "number"
+    && Number.isInteger(value.revision)
+    && value.revision >= 1
+    && value.revision <= 1_000_000_000
+    ? value.revision
+    : undefined;
+  const zipSha256 = typeof value.zipSha256 === "string" && /^[0-9a-f]{64}$/.test(value.zipSha256)
+    ? value.zipSha256
+    : undefined;
+
   return {
     kind: "catalog",
     catalogVersion: 2,
     zip: value.zip,
     preview: value.preview,
+    ...(revision === undefined ? {} : { revision }),
+    ...(zipSha256 === undefined ? {} : { zipSha256 }),
   };
 }
 
