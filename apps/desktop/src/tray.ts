@@ -13,8 +13,10 @@ import { createVoiceAssistantTalkMenuLabel, createVoiceMenuItems } from "./tray-
 import { openControlCenterWindow } from "./windows.js";
 import { getVoiceAssistantSnapshot, onVoiceAssistantEvent } from "./voice-assistant-host.js";
 import { openExternalUrl } from "./external-url-opener.js";
+import { loadMenuIcons, type MenuIconName } from "./menu-icons.js";
 
 let tray: Tray | null = null;
+let trayMenuGeneration = 0;
 let voiceOperationSubscriptionInstalled = false;
 let voiceAssistantSubscriptionInstalled = false;
 
@@ -40,11 +42,54 @@ export function createAppTray(): Tray {
   return tray;
 }
 
+const trayIconNames = [
+  "apps",
+  "controlCenter",
+  "download",
+  "externalLink",
+  "folder",
+  "hide",
+  "microphone",
+  "pause",
+  "play",
+  "plugin",
+  "power",
+  "settings",
+  "show",
+  "terminal",
+] as const;
+
 export function refreshTrayMenu(): void {
   if (!tray) {
     return;
   }
 
+  const generation = ++trayMenuGeneration;
+  void loadMenuIcons(trayIconNames)
+    .then((icons) => {
+      if (!tray || generation !== trayMenuGeneration) {
+        return;
+      }
+      applyTrayMenu(icons);
+    })
+    .catch(() => {
+      if (!tray || generation !== trayMenuGeneration) {
+        return;
+      }
+      applyTrayMenu(undefined);
+    });
+}
+
+function applyTrayMenu(
+  icons: Partial<Record<MenuIconName, Electron.NativeImage | undefined>> | undefined,
+): void {
+  if (!tray) {
+    return;
+  }
+
+  const iconFor = (name: MenuIconName): { readonly icon?: Electron.NativeImage } => (
+    icons?.[name] ? { icon: icons[name] } : {}
+  );
   const state = getAppStateSnapshot();
   const companions = getCompanionSnapshot();
   const primary = companions.companions.find((companion) => companion.id === companions.primaryCompanionId);
@@ -54,27 +99,31 @@ export function refreshTrayMenu(): void {
   const talkItems: MenuItemConstructorOptions[] = state.preferences.showTalkButton || voiceStatus !== "ended"
     ? [{
         label: createVoiceAssistantTalkMenuLabel(voiceStatus),
+        ...iconFor("microphone"),
         click: () => {
           void import("./voice-assistant-host.js").then(({ toggleVoiceAssistant }) => toggleVoiceAssistant()).catch((error: unknown) => warn("tray", "Talk toggle failed", { reason: error instanceof Error ? error.message : String(error) }));
         },
       }]
     : [];
 
+  const petVisible = isDefaultPetVisible();
   const menu = Menu.buildFromTemplate([
     {
       label: "OpenPets",
       enabled: false,
     },
-    ...createUpdateMenuItems(),
+    ...createUpdateMenuItems(icons?.download),
     { type: "separator" },
     ...talkItems,
     ...createVoiceMenuItems(getPluginVoiceOperation()),
     {
       label: t("tray.primaryPet", { name: primaryName }),
+      ...iconFor("controlCenter"),
       click: () => openControlCenterWindow("pets"),
     },
     {
-      label: isDefaultPetVisible() ? t("tray.hidePet", { name: primaryName }) : t("tray.showPet", { name: primaryName }),
+      label: petVisible ? t("tray.hidePet", { name: primaryName }) : t("tray.showPet", { name: primaryName }),
+      ...iconFor(petVisible ? "hide" : "show"),
       click: () => {
         if (isDefaultPetVisible()) {
           hideDefaultPet();
@@ -87,6 +136,7 @@ export function refreshTrayMenu(): void {
     },
     {
       label: shellState.paused ? t("tray.resumeAllPets") : t("tray.pauseAllPets"),
+      ...iconFor(shellState.paused ? "play" : "pause"),
       click: () => {
         const paused = togglePaused();
         setDefaultPetPaused(paused);
@@ -98,23 +148,28 @@ export function refreshTrayMenu(): void {
     { type: "separator" },
     {
       label: t("tray.controlCenter"),
+      ...iconFor("apps"),
       click: () => openControlCenterWindow(),
     },
     {
       label: t("tray.integrations"),
+      ...iconFor("terminal"),
       click: () => openControlCenterWindow("integrations"),
     },
     {
       label: t("tray.plugins"),
+      ...iconFor("plugin"),
       click: () => openControlCenterWindow("plugins"),
     },
     {
       label: t("tray.settings"),
+      ...iconFor("settings"),
       click: () => openControlCenterWindow("settings"),
     },
     { type: "separator" },
     {
       label: t("tray.website"),
+      ...iconFor("externalLink"),
       click: () => {
         void openExternalUrl("https://openpets.dev/").catch((error: unknown) => {
           warn("tray", "website open failed", { reason: error instanceof Error ? error.message : String(error) });
@@ -123,11 +178,13 @@ export function refreshTrayMenu(): void {
     },
     {
       label: t("tray.openLogsFolder"),
+      ...iconFor("folder"),
       click: () => { void openLogsFolder(); },
     },
     { type: "separator" },
     {
       label: t("tray.quit"),
+      ...iconFor("power"),
       click: () => quitOpenPets(),
     },
   ]);
@@ -135,12 +192,13 @@ export function refreshTrayMenu(): void {
   tray.setContextMenu(menu);
 }
 
-function createUpdateMenuItems(): MenuItemConstructorOptions[] {
+function createUpdateMenuItems(icon: Electron.NativeImage | undefined): MenuItemConstructorOptions[] {
   const status = getUpdateStatus();
   if (status.state !== "available") return [];
   return [
     {
       label: t("tray.updateAvailable", { version: status.latestVersion ?? t("common.latest") }),
+      ...(icon ? { icon } : {}),
       click: () => {
         void openUpdateReleasePage().catch((error: unknown) => {
           warn("tray", "release page open failed", { reason: error instanceof Error ? error.message : String(error) });

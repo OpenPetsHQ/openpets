@@ -37,7 +37,7 @@ import { setWindowPosition } from "./window-position.js";
 import { getAppLauncherService } from "./app-launcher-runtime.js";
 import type { AppLauncherMenuEntry } from "./app-launcher-service.js";
 import { isCurrentLayerShellMenuSelection } from "./layer-shell-menu-selection.js";
-import { loadMenuIcons, type MenuIconName } from "./menu-icons.js";
+import { loadMenuIcons } from "./menu-icons.js";
 
 export function installPetContextMenu(
   window: BrowserWindow,
@@ -263,10 +263,11 @@ export async function buildPetContextMenuTemplate(
     "size",
     "wander",
   ] as const);
-  const checkboxIcon = (name: MenuIconName): { readonly icon?: Electron.NativeImage } => (
+  type PetMenuIcon = keyof typeof icons;
+  const checkboxIcon = (name: PetMenuIcon): { readonly icon?: Electron.NativeImage } => (
     process.platform === "darwin" && icons[name] ? { icon: icons[name] } : {}
   );
-  const itemIcon = (name: MenuIconName): { readonly icon?: Electron.NativeImage } => (
+  const itemIcon = (name: PetMenuIcon): { readonly icon?: Electron.NativeImage } => (
     icons[name] ? { icon: icons[name] } : {}
   );
 
