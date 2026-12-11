@@ -489,7 +489,7 @@ export class PluginService {
         continue;
       }
 
-      if (!options.manual && this.#isPluginBusy?.(record.id)) {
+      if (this.#isPluginBusy?.(record.id)) {
         this.#recordAvailableVersion(record.id, candidate.version, checkedAt);
         deferredIds.push(record.id);
         this.#log("info", "Deferred background plugin update while plugin session is active.", {
@@ -505,7 +505,7 @@ export class PluginService {
       } = { status: "skipped", failureMessage: "Plugin update failed." };
       await this.#queueCatalogMutation(record.id, async () => {
         try {
-          outcomeState.status = await this.#applyBackgroundPluginUpdate(record.id, candidate, options.manual, checkedAt);
+          outcomeState.status = await this.#applyBackgroundPluginUpdate(record.id, candidate, checkedAt);
           return { ok: true, snapshot: await this.getSnapshot() };
         } catch (error) {
           outcomeState.status = "failed";
@@ -850,7 +850,13 @@ export class PluginService {
     const disabled = isEntryDisabled(entry);
     if (existing.bundled) {
       if (disabled) {
-        await this.#revertDisabledBundledOverlay(existing);
+        await this.#queueCatalogMutation(entry.id, async () => {
+          const latest = this.stateStore.getRecord(entry.id);
+          if (latest && latest.source === "catalog" && latest.bundled) {
+            await this.#revertDisabledBundledOverlay(latest);
+          }
+          return { ok: true, snapshot: await this.getSnapshot() };
+        });
       }
       return;
     }
@@ -954,7 +960,6 @@ export class PluginService {
   async #applyBackgroundPluginUpdate(
     id: string,
     entry: PluginCatalogEntryV2,
-    manual: boolean,
     checkedAt: number,
   ): Promise<"updated" | "pending-approval" | "deferred" | "skipped"> {
     if (!this.#userDataPath) {
@@ -968,7 +973,7 @@ export class PluginService {
     if (comparePluginVersions(entry.version, existing.version) <= 0) {
       return "skipped";
     }
-    if (!manual && this.#isPluginBusy?.(id)) {
+    if (this.#isPluginBusy?.(id)) {
       this.#recordAvailableVersion(id, entry.version, checkedAt);
       return "deferred";
     }
@@ -1007,7 +1012,7 @@ export class PluginService {
       zip,
       maxManifestBytes: this.#maxManifestBytes,
     });
-    if (!manual && this.#isPluginBusy?.(id)) {
+    if (this.#isPluginBusy?.(id)) {
       await fs.rm(loaded.stagePath, { recursive: true, force: true }).catch(() => undefined);
       this.#recordAvailableVersion(id, entry.version, checkedAt);
       this.#log("info", "Deferred staged background plugin swap because plugin became busy during download.", {

@@ -455,9 +455,13 @@ type InstallState =
   | { readonly kind: "installed"; readonly version: string };
 
 function isMarketplaceVersionNewer(candidate: string, current: string): boolean {
-  const parse = (value: string): readonly [number, number, number] | null => {
-    const match = value.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
-    return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+  const parse = (value: string): { readonly core: readonly [number, number, number]; readonly pre: readonly (number | string)[] } | null => {
+    const match = value.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+    if (!match) return null;
+    const pre = match[4]
+      ? match[4].split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part))
+      : [];
+    return { core: [Number(match[1]), Number(match[2]), Number(match[3])], pre };
   };
   const left = parse(candidate);
   const right = parse(current);
@@ -465,8 +469,25 @@ function isMarketplaceVersionNewer(candidate: string, current: string): boolean 
     return candidate !== current;
   }
   for (let index = 0; index < 3; index += 1) {
-    if (left[index] > right[index]) return true;
-    if (left[index] < right[index]) return false;
+    if (left.core[index] > right.core[index]) return true;
+    if (left.core[index] < right.core[index]) return false;
+  }
+  if (left.pre.length === 0 && right.pre.length === 0) return false;
+  if (left.pre.length === 0) return true;
+  if (right.pre.length === 0) return false;
+  const maxLen = Math.max(left.pre.length, right.pre.length);
+  for (let index = 0; index < maxLen; index += 1) {
+    const l = left.pre[index];
+    const r = right.pre[index];
+    if (l === undefined) return false;
+    if (r === undefined) return true;
+    if (l === r) continue;
+    const lNum = typeof l === "number";
+    const rNum = typeof r === "number";
+    if (lNum && rNum) return l > r;
+    if (lNum && !rNum) return false;
+    if (!lNum && rNum) return true;
+    return String(l) > String(r);
   }
   return false;
 }

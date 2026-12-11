@@ -369,6 +369,17 @@ try {
     assert.equal(expandRecord?.update?.pendingApproval?.version, "1.1.0");
     assert.deepEqual(expandRecord?.update?.pendingApproval?.addedPermissions, ["clipboard"]);
 
+    // Even a shared manual "Check for updates" must still respect busy plugin sessions (only explicit per-plugin update bypasses).
+    const manualBusyPass = await service.checkAndApplyPluginUpdates({
+      manual: true,
+      autoUpdatePlugins: true,
+      shouldSkipBackoff: () => false,
+      recordFailure: () => undefined,
+      clearFailure: () => undefined,
+      now: () => 12_000,
+    });
+    assert.deepEqual(manualBusyPass.deferredIds, ["openpets.reminders"]);
+
     // Second pass: test.narrow tries to re-add "network" -> MUST be blocked because 1.1.0 revoked it!
     // Also clear busyPluginId so bundled openpets.reminders auto-updates to overlay 1.1.0.
     busyPluginId = null;
