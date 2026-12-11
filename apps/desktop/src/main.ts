@@ -32,7 +32,9 @@ import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-ass
 import { createV5ConversationStore } from "./v5-conversation-store.js";
 import { startVoiceAssistantHost } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
-import { checkForGitHubReleaseUpdate } from "./update-checker.js";
+import { checkForGitHubReleaseUpdate, getCurrentAppVersion } from "./update-checker.js";
+import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
+import { UpdateStateStore } from "./update-state-store.js";
 import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
@@ -144,6 +146,7 @@ const onPetSystemSuspend = () => {
 const onPetSystemResume = () => {
   suspendPetActivities(false);
   suspendPetBodies(false);
+  getUpdateCoordinator()?.onPowerResume();
 };
 
 if (!gotSingleInstanceLock) {
@@ -477,7 +480,52 @@ if (!gotSingleInstanceLock) {
     if (captureSessionDir) {
       startCaptureSession({ sessionDir: captureSessionDir, pluginService, pluginCapabilities, pluginStartup });
     }
-    void checkForGitHubReleaseUpdate().then(() => refreshTrayMenu());
+    const updateStateStore = new UpdateStateStore({
+      domainRootPath: getV5DomainRootPath(),
+      onWarn: (message, fields) => warn("update", message, fields),
+    });
+    const updateCoordinator = initializeUpdateCoordinator({
+      currentAppVersion: getCurrentAppVersion(),
+      stateStore: updateStateStore,
+      getPreferences: () => {
+        const preferences = getAppStateSnapshot().preferences;
+        return {
+          autoUpdateApp: preferences.autoUpdateApp,
+          autoUpdatePlugins: preferences.autoUpdatePlugins,
+          autoUpdatePets: preferences.autoUpdatePets,
+          appUpdateChannel: preferences.appUpdateChannel,
+        };
+      },
+      runAppCheck: async () => {
+        const status = await checkForGitHubReleaseUpdate();
+        return {
+          state: status.state,
+          capability: "manual-fallback",
+          currentVersion: status.currentVersion,
+          latestVersion: status.latestVersion,
+          releaseUrl: status.releaseUrl,
+          checkedAt: status.checkedAt,
+          error: status.error,
+        };
+      },
+      log: (level, message, fields) => {
+        if (level === "warn") {
+          warn("update", message, fields);
+        } else if (level === "info") {
+          info("update", message, fields);
+        } else {
+          debug("update", message, fields);
+        }
+      },
+    });
+    let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
+    updateCoordinator.subscribe((snapshot) => {
+      if (snapshot.app.state !== previousAppUpdateState) {
+        previousAppUpdateState = snapshot.app.state;
+        refreshTrayMenu();
+      }
+    });
+    updateCoordinator.start();
     info("app", "startup complete", { logFile: getLogFilePath(), openDefaultPetOnLaunch: shouldOpenDefaultPetOnLaunch() });
     const devRoute = app.isPackaged
       ? null
