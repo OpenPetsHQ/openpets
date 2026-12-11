@@ -38,7 +38,51 @@ export interface CatalogSearchUiState {
   readonly error?: string;
 }
 
-const catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url });
+let catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url });
+
+export function resetCatalogRemoteCache(): void {
+  catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url });
+}
+
+export interface FreshCatalogV3LookupSession {
+  readonly index: CatalogV3Index;
+  lookupPets(petIds: readonly string[]): Promise<ReadonlyMap<string, CatalogPetV2>>;
+}
+
+/**
+ * Fetch a fresh uncached `catalog.v3.json` index so background update checks
+ * observe newly published pet revisions during long-running sessions.
+ */
+export async function openFreshCatalogV3LookupSession(): Promise<FreshCatalogV3LookupSession> {
+  const freshRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url });
+  const index = await freshRemote.getV3Index();
+  return {
+    index,
+    async lookupPets(petIds: readonly string[]): Promise<ReadonlyMap<string, CatalogPetV2>> {
+      const requested = new Set(petIds);
+      const found = new Map<string, CatalogPetV2>();
+      if (requested.size === 0) {
+        return found;
+      }
+      const searchPets = await freshRemote.getV3Search(index);
+      const pagesToFetch = new Set<number>();
+      for (const item of searchPets) {
+        if (requested.has(item.id)) {
+          pagesToFetch.add(item.catalogPage);
+        }
+      }
+      for (const pageNumber of pagesToFetch) {
+        const pagePets = await freshRemote.getV3Page(pageNumber, index);
+        for (const pet of pagePets) {
+          if (requested.has(pet.id)) {
+            found.set(pet.id, pet);
+          }
+        }
+      }
+      return found;
+    },
+  };
+}
 
 export async function getCatalogUiState(): Promise<CatalogUiState> {
   const remoteV3 = await tryLoadRemoteCatalogV3Index();

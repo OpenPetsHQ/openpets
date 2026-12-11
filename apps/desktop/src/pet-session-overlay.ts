@@ -157,6 +157,14 @@ interface ActiveSessionOverlay {
 }
 
 let activeSession: ActiveSessionOverlay | null = null;
+const sessionOverlayClosedListeners = new Set<() => void>();
+
+export function subscribeSessionOverlayClosed(listener: () => void): () => void {
+  sessionOverlayClosedListeners.add(listener);
+  return () => {
+    sessionOverlayClosedListeners.delete(listener);
+  };
+}
 
 export function isPluginSessionOverlayActive(pluginId?: string): boolean {
   if (!activeSession || activeSession.closed) {
@@ -374,6 +382,13 @@ function finishActiveSession(reason: SessionStopReason, options: { collapseCarri
       session.callbacks.onClosed?.(reason);
     } catch (error) {
       warn("pet.session", "session close delivery failed", { pluginId: session.pluginId, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  for (const listener of sessionOverlayClosedListeners) {
+    try {
+      listener();
+    } catch {
+      // Best-effort post-session listener notification.
     }
   }
 }

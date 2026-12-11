@@ -4,6 +4,8 @@ import { basename, join, resolve } from "node:path";
 import { assertPetPackageFiles } from "install-pet/spritesheet";
 import { getAppStateSnapshot, installPetState, removePetState, setDefaultPet, upsertPetState, type OpenPetsStateV1 } from "./app-state.js";
 import { getCatalogPet } from "./catalog.js";
+import type { CatalogPetV2 } from "@open-pets/pet-format/catalog-validation";
+import { resolveEffectiveCatalogPetPackage, verifyBufferSha256, type PetRefreshReason } from "./pet-update-policy.js";
 import { maxCodexPetJsonBytes } from "@open-pets/pet-format/metadata";
 import { validatePetPackageMetadata } from "@open-pets/pet-format/package";
 import type { PetPackage } from "@open-pets/pet-format/package-types";
@@ -18,16 +20,17 @@ import { assertNoUnresolvedPetInstallTransaction, createPetInstallCandidate, cre
 const { maxZipDownloadBytes } = defaultPetZipLimits;
 const downloadTimeoutMs = 30_000;
 
-let installationChangeHandler: ((petId: string, removed: boolean) => void) | null = null;
+let installationChangeHandler: ((petId: string, removed: boolean, reason: PetRefreshReason) => void) | null = null;
 
 /** Main supplies window effects only after the install transaction has committed. */
 export function setPetInstallationChangeHandler(handler: typeof installationChangeHandler): void {
   installationChangeHandler = handler;
 }
 
-function notifyPetInstallationChanged(petId: string, removed = false): void {
+function notifyPetInstallationChanged(petId: string, removed = false, reason?: PetRefreshReason): void {
   try {
-    installationChangeHandler?.(petId, removed);
+    const resolvedReason: PetRefreshReason = reason ?? (removed ? "remove" : "install");
+    installationChangeHandler?.(petId, removed, resolvedReason);
   } catch (error) {
     // A presentation failure must not turn an already committed install into a reported rollback.
     console.error("Pet installation presentation refresh failed.", { petId, error });
@@ -53,8 +56,10 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
     // must not recreate a removed or duplicate ID after its preflight check.
     const catalogPet = await getCatalogPet(petId);
     // The historical wardrobeZip field carries the full package, including activity-only extras.
-    const zipUrl = catalogPet.wardrobeZip ?? catalogPet.zip;
+    const effectivePackage = resolveEffectiveCatalogPetPackage(catalogPet);
+    const zipUrl = effectivePackage.zipUrl;
     const zip = await downloadPetZip(zipUrl);
+    verifyBufferSha256(zip, effectivePackage.sha256);
     const candidate = await createPetInstallCandidate(petsRoot, petId);
     try {
       await extractPetZip(zip, candidate);
@@ -76,13 +81,16 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
           displayName: catalogPet.displayName,
           description: catalogPet.description,
           source: {
+            kind: "catalog",
             catalogVersion: 2,
             zip: zipUrl,
             preview: catalogPet.preview,
+            ...(effectivePackage.revision === undefined ? {} : { revision: effectivePackage.revision }),
+            ...(effectivePackage.sha256 === undefined ? {} : { zipSha256: effectivePackage.sha256 }),
           },
         }),
       });
-      notifyPetInstallationChanged(petId);
+      notifyPetInstallationChanged(petId, false, "install");
       return state;
     } catch (error) {
       await rm(candidate, { recursive: true, force: true });
@@ -112,6 +120,7 @@ export async function installPetWardrobe(petId: string): Promise<OpenPetsStateV1
     if (!catalogPet.wardrobeZip) throw new Error("This pet has no extras in the catalog.");
     const wardrobeZip = catalogPet.wardrobeZip;
     const zip = await downloadPetZip(wardrobeZip);
+    verifyBufferSha256(zip, catalogPet.wardrobeZipSha256);
     const candidate = await createPetInstallCandidate(petsRoot, petId);
     try {
       await extractPetZip(zip, candidate);
@@ -134,13 +143,83 @@ export async function installPetWardrobe(petId: string): Promise<OpenPetsStateV1
           displayName: installed.displayName,
           description: installed.description,
           source: {
+            kind: "catalog",
             catalogVersion: 2,
             zip: wardrobeZip,
             preview: catalogPet.preview,
+            ...(catalogPet.revision === undefined ? {} : { revision: catalogPet.revision }),
+            ...(catalogPet.wardrobeZipSha256 === undefined ? {} : { zipSha256: catalogPet.wardrobeZipSha256 }),
           },
         }),
       });
-      notifyPetInstallationChanged(petId);
+      notifyPetInstallationChanged(petId, false, "install");
+      return state;
+    } catch (error) {
+      await rm(candidate, { recursive: true, force: true });
+      throw error;
+    }
+  });
+}
+
+/**
+ * Update an installed catalog pet (Classic or Motion) in-place using the atomic
+ * install transaction, verifying optional SHA-256 metadata before extraction.
+ */
+export async function updateCatalogPet(
+  petId: string,
+  options: {
+    readonly catalogPet?: CatalogPetV2;
+    readonly reason?: "install" | "background-update";
+  } = {},
+): Promise<OpenPetsStateV1> {
+  assertSafePetId(petId);
+  return withPetInstallLock(petId, async () => {
+    const petsRoot = getPetsRoot();
+    await assertNoUnresolvedPetInstallTransaction(petsRoot, petId);
+    const installed = getAppStateSnapshot().pets.installed.find((pet) => pet.id === petId);
+    if (!installed || installed.builtIn) {
+      throw new Error(`Pet is not installed: ${petId}`);
+    }
+    if (!installed.source || installed.source.kind === "codex" || installed.source.kind === "team" || !("zip" in installed.source)) {
+      throw new Error("Only pets installed from the catalog can be updated from the catalog.");
+    }
+    const catalogPet = options.catalogPet ?? await getCatalogPet(petId);
+    const effective = resolveEffectiveCatalogPetPackage(catalogPet);
+    const zip = await downloadPetZip(effective.zipUrl);
+    verifyBufferSha256(zip, effective.sha256);
+    const candidate = await createPetInstallCandidate(petsRoot, petId);
+    try {
+      await extractPetZip(zip, candidate);
+      const petPackage = await validateExtractedPet(candidate);
+      if (petPackage.metadata.id !== petId || petPackage.metadata.id !== catalogPet.id) {
+        throw new Error("Catalog pet update package id does not match the installed pet.");
+      }
+      const state = await runPetInstallTransaction({
+        petsRoot,
+        petId,
+        candidateDir: candidate,
+        lockAlreadyHeld: true,
+        validateCandidate: async (directory) => {
+          const validated = await validateExtractedPet(directory);
+          if (validated.metadata.id !== petId) {
+            throw new Error("Catalog pet update package changed during installation.");
+          }
+        },
+        mutateState: () => upsertPetState({
+          id: petId,
+          displayName: installed.displayName,
+          description: installed.description,
+          source: {
+            kind: "catalog",
+            catalogVersion: 2,
+            zip: effective.zipUrl,
+            preview: catalogPet.preview,
+            ...(effective.revision === undefined ? {} : { revision: effective.revision }),
+            ...(effective.sha256 === undefined ? {} : { zipSha256: effective.sha256 }),
+          },
+        }),
+      });
+      notifyPetInstallationChanged(petId, false, options.reason ?? "install");
       return state;
     } catch (error) {
       await rm(candidate, { recursive: true, force: true });

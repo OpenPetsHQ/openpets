@@ -172,6 +172,13 @@ export function getPrimaryCompanionCarrier(): Carrier | undefined {
   return pool.get(getCompanionSnapshot().primaryCompanionId);
 }
 
+export function getCompanionCarrierWindowForPetId(petId: string): BrowserWindow | null {
+  if (!pool) return null;
+  const companion = getCompanionSnapshot().companions.find((item) => item.petId === petId);
+  if (!companion) return null;
+  return pool.get(companion.id)?.getDefaultPetWindowForPlugins() ?? null;
+}
+
 export function disposeCompanionCarriers(): void {
   if (!pool || disposing) return;
   disposing = true;

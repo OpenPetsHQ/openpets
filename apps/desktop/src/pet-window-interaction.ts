@@ -21,7 +21,15 @@ export interface PetWindowInteractionDependencies {
 
 const petMouseInteropRecovery = new WeakMap<BrowserWindow, (reason: string) => void>();
 const petWindowDragging = new WeakMap<BrowserWindow, boolean>();
+const petWindowDragEndListeners = new Set<() => void>();
 const petWindowSpeechCompletionListeners = new Set<(completion: PetWindowSpeechCompletion) => void>();
+
+export function subscribePetWindowDragEnd(listener: () => void): () => void {
+  petWindowDragEndListeners.add(listener);
+  return () => {
+    petWindowDragEndListeners.delete(listener);
+  };
+}
 const petWindowSpeechStartListeners = new Set<(event: { window: BrowserWindow; requestId: string; kind: "system" }) => void>();
 
 export function subscribePetWindowSpeechStart(listener: (event: { window: BrowserWindow; requestId: string; kind: "system" }) => void): () => void {
@@ -365,7 +373,16 @@ export function installPetWindowInteraction(
       windowId,
       position: window.isDestroyed() ? null : readWindowPosition(window),
     });
-    if (wasDragging) onPetEvent?.("pet:dragEnd", {});
+    if (wasDragging) {
+      onPetEvent?.("pet:dragEnd", {});
+      for (const listener of petWindowDragEndListeners) {
+        try {
+          listener();
+        } catch {
+          // Best-effort post-drag listener notification.
+        }
+      }
+    }
   };
 
   const handleBubbleDismissed = (event: IpcMainEvent, dismissToken: unknown): void => {
