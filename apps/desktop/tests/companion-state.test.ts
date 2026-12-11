@@ -143,10 +143,12 @@ try {
     },
   }));
   const damaged = JSON.parse(readFileSync(v5Path, "utf8")) as {
-    pets: unknown;
+    pets: { installed: Array<Record<string, unknown>> };
     companions: { companions: Array<Record<string, unknown>>; pluginPresenters: Record<string, unknown> };
   };
-  damaged.pets = {};
+  // Damage dog's source on an existing inventory entry so team-ownership repair covers both existing and missing entries.
+  const dogEntry = damaged.pets.installed.find((pet) => pet.id === "dog");
+  if (dogEntry) dogEntry.source = { kind: "team", organizationId: "" };
   damaged.companions.companions[0]!.visible = "yes";
   damaged.companions.companions.push({ id: "not-a-uuid", petId: "broken-extra" });
   damaged.companions.pluginPresenters = { "BAD KEY!": primary.id, "focus-buddy": primary.id };

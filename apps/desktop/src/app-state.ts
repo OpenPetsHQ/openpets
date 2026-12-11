@@ -1163,6 +1163,7 @@ function normalizeInstalledPets(
   }
   const installed = hasValidInstalledArray ? (value.pets as { installed: unknown[] }).installed : [];
 
+  const teamOwnership = recoveryUserDataPath ? loadTeamPetOwnershipMap(recoveryUserDataPath) : undefined;
   const seen = new Set<string>([builtInPet.id]);
   const normalized: InstalledPetState[] = [];
   for (const raw of installed) {
@@ -1173,14 +1174,20 @@ function normalizeInstalledPets(
     }
     if (seen.has(pet.id)) continue;
     seen.add(pet.id);
+    if (!pet.source && teamOwnership && recoveryUserDataPath) {
+      const teamSource = teamOwnership.get(pet.id);
+      if (teamSource && !existsSync(join(recoveryUserDataPath, "pets", pet.id))) {
+        normalized.push({ ...pet, protected: true, source: teamSource });
+        continue;
+      }
+    }
     normalized.push(pet);
   }
 
   // Only during startup recovery: if a V5 pets inventory was damaged/truncated while
   // companion records are still intact, retain pet entries for those companions so
   // their UUIDs, personalities, and chat archives survive (never run during normal uninstall).
-  if (recoveryUserDataPath && value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
-    const teamOwnership = loadTeamPetOwnershipMap(recoveryUserDataPath);
+  if (recoveryUserDataPath && teamOwnership && value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
     for (const entry of value.companions.companions) {
       if (!isRecord(entry) || typeof entry.petId !== "string" || seen.has(entry.petId)) continue;
       if (typeof entry.id !== "string" || !uuidV4Pattern.test(entry.id)) continue;
