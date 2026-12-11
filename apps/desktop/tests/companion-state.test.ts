@@ -144,6 +144,11 @@ try {
   assert.equal(state.ensureCompanion("dog").id, dog.id);
   assert.deepEqual(state.getCompanionSnapshot().pluginPresenters, { "focus-buddy": primary.id });
   assert.equal(readFileSync(path, "utf8"), source);
+
+  // Normal uninstall must actually remove the pet and its companion record (never restored by recovery).
+  state.removePetState("dog");
+  assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "dog"), false);
+  assert.equal(state.getCompanionSnapshot().companions.some((companion) => companion.petId === "dog"), false);
   state.releaseStartupInstallLock();
 
   // Corrupt JSON in domain-v5 is quarantined and rebuilt cleanly without touching v4 source.

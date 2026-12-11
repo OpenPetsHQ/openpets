@@ -245,7 +245,7 @@ export function initializeAppState(): void {
     const domain = prepareV5Domain({
       userDataPath,
       normalizeState: (source, origin) => {
-        const normalized = normalizeState(source, false);
+        const normalized = normalizeState(source, false, true);
         return serializeState(withStartupWhatsNewSeenVersion(normalized, origin === "fresh"));
       },
       validateState: validatePersistedState,
@@ -902,7 +902,11 @@ function withoutKey(record: Record<string, unknown>, key: string): Record<string
   return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
 }
 
-function normalizeState(value: unknown, respectBroken = installedAvailabilityChecked): OpenPetsStateV1 {
+function normalizeState(
+  value: unknown,
+  respectBroken = installedAvailabilityChecked,
+  reconstructMissingPetsFromCompanions = false,
+): OpenPetsStateV1 {
   const record = migrateLegacyBuiltInPet(isRecord(value) ? value : {});
   if (record.version !== undefined && record.version !== 1 && record.version !== 5) {
     warn("state", "encountered unexpected state version; salvaging compatible fields", { version: record.version });
@@ -911,7 +915,7 @@ function normalizeState(value: unknown, respectBroken = installedAvailabilityChe
   const preferencesRecord = isRecord(record.preferences) ? record.preferences : {};
   const defaultState = createDefaultState();
   const defaultPet = normalizeDefaultPetPositionState(defaultPetRecord);
-  const installedPets = normalizeInstalledPets(record);
+  const installedPets = normalizeInstalledPets(record, reconstructMissingPetsFromCompanions);
   const defaultPetId = typeof preferencesRecord.defaultPetId === "string"
     && installedPets.some((pet) => pet.id === preferencesRecord.defaultPetId)
     ? preferencesRecord.defaultPetId
@@ -1123,7 +1127,10 @@ function validateAvailableCommandPath(value: unknown, requireSafeNodeCommand: bo
   return true;
 }
 
-function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetState[] {
+function normalizeInstalledPets(
+  value: Record<string, unknown>,
+  reconstructMissingPetsFromCompanions = false,
+): InstalledPetState[] {
   const hasValidInstalledArray = isRecord(value.pets) && Array.isArray(value.pets.installed);
   if (!hasValidInstalledArray && (Object.hasOwn(value, "pets") || value.version !== undefined)) {
     droppedInvalidPetsDuringStartup = true;
@@ -1143,9 +1150,10 @@ function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetSta
     normalized.push(pet);
   }
 
-  // If a V5 pets inventory was damaged/truncated while companion records are still intact,
-  // retain pet entries for those companions so their UUIDs, personalities, and chat archives survive.
-  if (value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
+  // Only during startup recovery: if a V5 pets inventory was damaged/truncated while
+  // companion records are still intact, retain pet entries for those companions so
+  // their UUIDs, personalities, and chat archives survive (never run during normal uninstall).
+  if (reconstructMissingPetsFromCompanions && value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
     for (const entry of value.companions.companions) {
       if (!isRecord(entry) || typeof entry.petId !== "string" || seen.has(entry.petId)) continue;
       if (typeof entry.id !== "string" || !uuidV4Pattern.test(entry.id)) continue;
