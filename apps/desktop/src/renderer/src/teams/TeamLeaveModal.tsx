@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { IconX } from "@tabler/icons-react";
 
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
@@ -41,7 +41,7 @@ export function TeamLeaveModal({
         <h2 id="team-leave-title">{t("cc.teams.leave.title", { name: organizationName })}</h2>
         <span className="cc-spacer" />
         <button type="button" className="cc-icon-button" aria-label={t("common.close")} disabled={busy} onClick={onClose}>
-          <X />
+          <IconX />
         </button>
       </div>
       <ul className="cc-team-leave-list">

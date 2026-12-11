@@ -14,7 +14,8 @@ import { petAnimationGroupOrder, petAnimationLabel, petAnimationWhen } from "./p
 import { usePetActivities, type PetActivitiesApi } from "./use-pet-activities.js";
 import { usePetWardrobe, type PetWardrobeApi, type PetWardrobeState } from "./use-pet-wardrobe.js";
 import { defaultOutfitId } from "./wardrobe-state.js";
-import { AudioWaveform, CalendarDays, ChevronLeft, Clapperboard, Crown, Grid2x2, Play, Shirt, SlidersHorizontal, Smile } from "lucide-react";
+import type { ProviderControlCenterSnapshot } from "../settings/providers/types.js";
+import { IconAdjustmentsHorizontal, IconCalendarEvent, IconCheck, IconChevronLeft, IconCrown, IconEye, IconLayoutGrid, IconMoodSmile, IconMovie, IconPaw, IconPencil, IconPlayerPause, IconPlayerPlay, IconShirt, IconTrash, IconWaveform, IconX } from "@tabler/icons-react";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 type PetTab = "animations" | "personality" | "behavior" | "schedule";
@@ -55,6 +56,7 @@ export interface PetDetailApi {
   readonly setPetActivityEnabled: (petId: string, activityId: string, enabled: boolean) => Promise<PetActivitiesSnapshot | null>;
   readonly playPetActivity: (petId: string, activityId: string) => Promise<PetActivitiesSnapshot | null>;
   readonly updatePersonality: (companionId: string, personality: Omit<CompanionRecord["personality"], "petName">) => Promise<CompanionSnapshot>;
+  readonly getProviderProfiles?: () => Promise<ProviderControlCenterSnapshot>;
 }
 
 /**
@@ -77,6 +79,7 @@ export function PetDetailPage({
   onToggleVisible,
   onRename,
   onRoaming,
+  onOpenAssistantProviders,
 }: {
   readonly pet: PetDetailPet;
   readonly companion: CompanionRecord | null;
@@ -92,9 +95,11 @@ export function PetDetailPage({
   readonly onToggleVisible: () => void;
   readonly onRename: (displayName: string) => void;
   readonly onRoaming: (enabled: boolean) => void;
+  readonly onOpenAssistantProviders?: () => void;
 }) {
   const { t } = useI18n();
   const usable = Boolean(pet.installed && !pet.broken);
+  const canRemove = Boolean(pet.installed && !pet.builtIn && !pet.protected);
   const isMotion = pet.format === "motion";
   const name = companion?.displayName ?? pet.displayName;
 
@@ -115,6 +120,10 @@ export function PetDetailPage({
 
   const [tab, setTab] = useState<PetTab>("animations");
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState(name);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [aiReady, setAiReady] = useState<boolean | null>(null);
   const entries = useMemo(
     () => (catalog.value?.entries ?? []).filter((entry) => entry.preview),
     [catalog.value],
@@ -127,7 +136,54 @@ export function PetDetailPage({
   useEffect(() => {
     setTab("animations");
     setSelectedEntryId(null);
+    setRenaming(false);
+    setConfirmingRemove(false);
   }, [pet.id]);
+
+  useEffect(() => {
+    setNameDraft(name);
+  }, [name]);
+
+  useEffect(() => {
+    if (!usable || !api.getProviderProfiles) {
+      setAiReady(null);
+      return;
+    }
+    let cancelled = false;
+    void api.getProviderProfiles()
+      .then((snapshot) => {
+        if (cancelled) return;
+        const ready = snapshot.statuses.text.state === "ready"
+          || snapshot.statuses.realtime.state === "ready";
+        setAiReady(ready);
+      })
+      .catch(() => {
+        if (!cancelled) setAiReady(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [usable, api.getProviderProfiles]);
+
+  function startRenaming(): void {
+    setNameDraft(name);
+    setRenaming(true);
+  }
+
+  function cancelRenaming(): void {
+    setNameDraft(name);
+    setRenaming(false);
+  }
+
+  function commitRename(): void {
+    const trimmed = nameDraft.trim();
+    if (!trimmed || trimmed === name) {
+      cancelRenaming();
+      return;
+    }
+    onRename(trimmed);
+    setRenaming(false);
+  }
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -147,7 +203,7 @@ export function PetDetailPage({
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>
       <div className="cc-page cc-pet-page" role="region" aria-label={t("cc.pet.regionLabel", { name })}>
         <button type="button" className="cc-back" onClick={onBack}>
-          <ChevronLeft />
+          <IconChevronLeft />
           {backLabel}
         </button>
 
@@ -164,15 +220,80 @@ export function PetDetailPage({
             />
           </span>
           <div className="cc-pet-title">
-            <h1>{name}</h1>
+            {usable && companion && renaming ? (
+              <div className="cc-pet-name-edit">
+                <input
+                  className="cc-input cc-pet-name-input"
+                  type="text"
+                  maxLength={64}
+                  spellCheck={false}
+                  autoFocus
+                  aria-label={t("cc.pet.behavior.name")}
+                  value={nameDraft}
+                  disabled={busy}
+                  onChange={(event) => setNameDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      commitRename();
+                    }
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      cancelRenaming();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="cc-pet-name-btn"
+                  aria-label={t("common.save")}
+                  title={t("common.save")}
+                  disabled={busy || !nameDraft.trim()}
+                  onClick={commitRename}
+                >
+                  <IconCheck />
+                </button>
+                <button
+                  type="button"
+                  className="cc-pet-name-btn"
+                  aria-label={t("common.cancel")}
+                  title={t("common.cancel")}
+                  disabled={busy}
+                  onClick={cancelRenaming}
+                >
+                  <IconX />
+                </button>
+              </div>
+            ) : (
+              <div className="cc-pet-name-row">
+                <h1>{name}</h1>
+                {usable && companion && (
+                  <button
+                    type="button"
+                    className="cc-pet-name-btn"
+                    aria-label={t("cc.pet.behavior.name")}
+                    title={t("cc.pet.behavior.name")}
+                    disabled={busy}
+                    onClick={startRenaming}
+                  >
+                    <IconPencil />
+                  </button>
+                )}
+              </div>
+            )}
             <div className="cc-badges">
-              {isPrimary && <span className="cc-badge cc-badge-accent"><Crown />{t("pets.badge.primary")}</span>}
-              <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <AudioWaveform /> : <Grid2x2 />}{isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}</span>
-              {companion && companion.displayName !== pet.displayName && <span className="cc-badge"><Shirt />{pet.displayName}</span>}
+              {isPrimary && <span className="cc-badge cc-badge-accent"><IconCrown />{t("pets.badge.primary")}</span>}
+              <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <IconWaveform /> : <IconLayoutGrid />}{isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}</span>
+              {companion && companion.displayName !== pet.displayName && <span className="cc-badge"><IconPaw />{pet.displayName}</span>}
               {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
             </div>
           </div>
           <span className="cc-spacer" />
+          {usable && companion && !isPrimary && (
+            <Button variant="secondary" size="compact" icon={<IconCrown />} disabled={busy} onClick={onMakePrimary}>
+              {t("cc.pet.behavior.makePrimary")}
+            </Button>
+          )}
           {usable && companion && (
             <label className="cc-switch-label">
               <span>{t("cc.pet.onDesktop")}</span>
@@ -185,6 +306,37 @@ export function PetDetailPage({
                 onClick={onToggleVisible}
               />
             </label>
+          )}
+          {canRemove && (
+            confirmingRemove ? (
+              <div className="cc-inline">
+                <Button
+                  variant="danger"
+                  size="compact"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmingRemove(false);
+                    onRemove();
+                  }}
+                >
+                  {t("cc.pet.behavior.removeConfirm", { name })}
+                </Button>
+                <Button variant="secondary" size="compact" disabled={busy} onClick={() => setConfirmingRemove(false)}>
+                  {t("common.cancel")}
+                </Button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="cc-pet-remove-btn"
+                aria-label={t("cc.pet.behavior.removeName", { name })}
+                title={t("cc.pet.behavior.removeName", { name })}
+                disabled={busy}
+                onClick={() => setConfirmingRemove(true)}
+              >
+                <IconTrash />
+              </button>
+            )
           )}
           {!pet.installed && pet.sourceKind === "catalog" && (
             <Button variant="primary" disabled={busy || Boolean(pet.requiresOpenPetsVersion)} onClick={onInstall}>
@@ -225,7 +377,7 @@ export function PetDetailPage({
 
         {usable && (
           <>
-            <nav className="cc-tabs" role="tablist" aria-label={t("cc.pet.sectionsLabel", { name })}>
+            <nav className="cc-tabs cc-tabs-sticky" role="tablist" aria-label={t("cc.pet.sectionsLabel", { name })}>
               {petTabs.map((item) => (
                 <button
                   key={item.id}
@@ -241,37 +393,47 @@ export function PetDetailPage({
               ))}
             </nav>
 
-            {tab === "animations" && (
-              <AnimationLibrary
-                entries={entries}
-                loading={catalog.loading && !catalog.value}
-                error={catalog.error}
-                selectedId={selectedEntry?.id ?? null}
-                spritesheet={spritesheet}
-                spriteLayout={pet.spriteLayout}
-                onSelect={(entry) => {
-                  setSelectedEntryId(entry.id);
-                  logPetsEvent("animation-selected", { petId: pet.id, entryId: entry.id });
-                }}
-                t={t}
-              />
-            )}
-            {tab === "personality" && companion && (
-              <PersonalityForm companion={companion} updatePersonality={api.updatePersonality} />
-            )}
-            {tab === "behavior" && companion && (
-              <BehaviorTab
-                companion={companion}
-                isPrimary={isPrimary}
-                busy={busy}
-                canRemove={!pet.builtIn && !pet.protected}
-                onRename={onRename}
-                onRoaming={onRoaming}
-                onMakePrimary={onMakePrimary}
-                onRemove={onRemove}
-              />
-            )}
-            {tab === "schedule" && <OutfitSchedule petName={name} state={wardrobe} />}
+            <div className="cc-tab-panel" role="tabpanel">
+              {tab === "animations" && (
+                <AnimationLibrary
+                  entries={entries}
+                  loading={catalog.loading && !catalog.value}
+                  error={catalog.error}
+                  selectedId={selectedEntry?.id ?? null}
+                  spritesheet={spritesheet}
+                  spriteLayout={pet.spriteLayout}
+                  onSelect={(entry) => {
+                    setSelectedEntryId(entry.id);
+                    logPetsEvent("animation-selected", { petId: pet.id, entryId: entry.id });
+                  }}
+                  t={t}
+                />
+              )}
+              {tab === "personality" && companion && (
+                <PersonalityForm
+                  companion={companion}
+                  isPrimary={isPrimary}
+                  aiReady={aiReady}
+                  busy={busy}
+                  updatePersonality={api.updatePersonality}
+                  onOpenAssistantProviders={onOpenAssistantProviders}
+                  onMakePrimary={onMakePrimary}
+                />
+              )}
+              {tab === "behavior" && companion && (
+                <BehaviorTab
+                  companion={companion}
+                  isPrimary={isPrimary}
+                  busy={busy}
+                  canRemove={canRemove}
+                  onRename={onRename}
+                  onRoaming={onRoaming}
+                  onMakePrimary={onMakePrimary}
+                  onRemove={onRemove}
+                />
+              )}
+              {tab === "schedule" && <OutfitSchedule petName={name} state={wardrobe} />}
+            </div>
           </>
         )}
       </div>
@@ -280,10 +442,10 @@ export function PetDetailPage({
 }
 
 const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly labelKey: string; readonly icon: React.ReactNode }> = [
-  { id: "animations", labelKey: "cc.pet.tab.animations", icon: <Clapperboard /> },
-  { id: "personality", labelKey: "cc.pet.tab.personality", icon: <Smile /> },
-  { id: "behavior", labelKey: "cc.pet.tab.behavior", icon: <SlidersHorizontal /> },
-  { id: "schedule", labelKey: "cc.pet.tab.schedule", icon: <CalendarDays /> },
+  { id: "animations", labelKey: "cc.pet.tab.animations", icon: <IconMovie /> },
+  { id: "personality", labelKey: "cc.pet.tab.personality", icon: <IconMoodSmile /> },
+  { id: "behavior", labelKey: "cc.nav.settings", icon: <IconAdjustmentsHorizontal /> },
+  { id: "schedule", labelKey: "cc.pet.tab.schedule", icon: <IconCalendarEvent /> },
 ];
 
 interface MotionSpeedState {
@@ -304,35 +466,38 @@ function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed
   readonly activitiesApi: PetActivitiesApi;
   readonly t: Translate;
 }) {
+  const [playing, setPlaying] = useState(true);
   const label = entry ? petAnimationLabel(entry, t) : petName;
+  const heading = entry ? label : t("cc.pet.preview.title");
+  const whenHint = entry ? petAnimationWhen(entry.subject, t) : undefined;
   const trickId = entry?.subject.kind === "trick" ? entry.subject.activityId : null;
+  const hasSpeedControl = Boolean(speed && speed.options.length > 0);
+  const canTogglePlay = Boolean(usable && entry?.preview && entry.preview.format !== "classic-sprite");
+
+  useEffect(() => {
+    setPlaying(true);
+  }, [entry?.id]);
 
   return (
     <div className="cc-panel">
       <div className="cc-panel-head">
-        <span className="cc-panel-icon"><Play /></span>
-        <h2>{t("cc.pet.preview.title")}</h2>
-        <span className="cc-spacer" />
-        {speed && speed.options.length > 0 && (
-          <div className="cc-segmented cc-segmented-small" role="radiogroup" aria-label={t("cc.pet.preview.speed")}>
-            {speed.options.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={speed.speed === option.value}
-                className={speed.speed === option.value ? "active" : ""}
-                disabled={speed.saving}
-                title={t("cc.pet.preview.speedHint")}
-                onClick={() => {
-                  if (option.value !== speed.speed) speed.setSpeed(option.value);
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+        {canTogglePlay ? (
+          <button
+            type="button"
+            className="cc-panel-icon cc-panel-icon-btn"
+            aria-pressed={!playing}
+            aria-label={playing ? t("session.pause") : t("pets.anim.trick.play")}
+            title={playing ? t("session.pause") : t("pets.anim.trick.play")}
+            onClick={() => setPlaying((current) => !current)}
+          >
+            {playing ? <IconPlayerPause /> : <IconPlayerPlay />}
+          </button>
+        ) : (
+          <span className="cc-panel-icon"><IconEye /></span>
         )}
+        <h2 title={whenHint}>{heading}</h2>
+        <span className="cc-spacer" />
+        {usable && trickId && <TrickActions petId={pet.id} activityId={trickId} api={activitiesApi} />}
       </div>
 
       <div className="cc-stage">
@@ -344,7 +509,7 @@ function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed
             spritesheet={spritesheet}
             spriteLayout={pet.spriteLayout}
             size="stage"
-            playing
+            playing={playing}
           />
         ) : loading ? (
           <span className="cc-muted">{t("cc.pet.preview.loading")}</span>
@@ -362,16 +527,34 @@ function PreviewPanel({ petName, pet, usable, entry, spritesheet, loading, speed
       </div>
 
       <div className="cc-panel-foot">
-        {entry ? (
-          <span className="cc-foot-note" title={petAnimationWhen(entry.subject, t)}>
-            <Play />
-            <span>{t("cc.pet.preview.playing")} <strong>{label}</strong></span>
-          </span>
+        {hasSpeedControl && speed ? (
+          <>
+            <span className="cc-muted" title={t("cc.pet.preview.speedHint")}>
+              {t("cc.pet.preview.speed")}
+            </span>
+            <span className="cc-spacer" />
+            <div className="cc-segmented cc-segmented-small" role="radiogroup" aria-label={t("cc.pet.preview.speed")}>
+              {speed.options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={speed.speed === option.value}
+                  className={speed.speed === option.value ? "active" : ""}
+                  disabled={speed.saving}
+                  title={t("cc.pet.preview.speedHint")}
+                  onClick={() => {
+                    if (option.value !== speed.speed) speed.setSpeed(option.value);
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </>
         ) : (
-          <span className="cc-muted">{pet.description}</span>
+          <span className="cc-muted">{whenHint ?? pet.description}</span>
         )}
-        <span className="cc-spacer" />
-        {usable && trickId && <TrickActions petId={pet.id} activityId={trickId} api={activitiesApi} />}
       </div>
     </div>
   );
@@ -414,7 +597,7 @@ function TrickActions({ petId, activityId, api }: {
       <Button
         variant="primary"
         size="compact"
-        icon={<Play />}
+        icon={<IconPlayerPlay />}
         disabled={busy || blockedReason !== null}
         title={blockedReason ?? t("cc.pet.trick.playHint")}
         onClick={() => activities.play(activityId)}
@@ -449,12 +632,12 @@ function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }:
   return (
     <div className="cc-panel">
       <div className="cc-panel-head">
-        <span className="cc-panel-icon"><Shirt /></span>
+        <span className="cc-panel-icon"><IconShirt /></span>
         <h2>{t("cc.pet.outfit.title")}</h2>
         <span className="cc-count">{outfitIds.length}</span>
         <span className="cc-spacer" />
         {wardrobe && wardrobe.outfits.length > 0 && (
-          <Button variant="secondary" size="compact" icon={<CalendarDays />} onClick={onOpenSchedule}>
+          <Button variant="secondary" size="compact" icon={<IconCalendarEvent />} onClick={onOpenSchedule}>
             {t("cc.pet.outfit.schedule")}
           </Button>
         )}
@@ -495,7 +678,7 @@ function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }:
       </div>
 
       <div className="cc-panel-foot">
-        <span className="cc-foot-note"><Shirt /><span>{summary}</span></span>
+        <span className="cc-foot-note"><IconShirt /><span>{summary}</span></span>
         <span className="cc-spacer" />
         {hasFailedWindow && (
           <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.retry()}>
@@ -706,10 +889,10 @@ function BehaviorTab({ companion, isPrimary, busy, canRemove, onRename, onRoamin
         </div>
       </section>
 
-      {canRemove && (
-        <section className="cc-group">
-          <h3 className="cc-group-title">{t("cc.pet.behavior.remove")}</h3>
-          <div className="cc-list">
+      <section className="cc-group">
+        <h3 className="cc-group-title">{t("cc.pet.behavior.remove")}</h3>
+        <div className="cc-list">
+          {canRemove ? (
             <div className="cc-row">
               <span className="cc-row-text">
                 <strong>{t("cc.pet.behavior.removeName", { name: companion.displayName })}</strong>
@@ -719,9 +902,16 @@ function BehaviorTab({ companion, isPrimary, busy, canRemove, onRename, onRoamin
                 {t("cc.pet.behavior.remove")}
               </Button>
             </div>
-          </div>
-        </section>
-      )}
+          ) : (
+            <div className="cc-row">
+              <span className="cc-row-text">
+                <strong>{t("cc.pet.behavior.removeName", { name: companion.displayName })}</strong>
+                <small>{t("cc.pet.behavior.removeBuiltInHint", { name: companion.displayName })}</small>
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

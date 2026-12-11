@@ -45,50 +45,60 @@ export function PetAnimationPreview({
 }) {
   const motionPlayback = useContext(MotionPreviewPlaybackContext);
   const [failed, setFailed] = useState(false);
+  const [firstFrameReady, setFirstFrameReady] = useState(false);
   const previewKey = preview.format === "motion"
     ? `${preview.petId}/${preview.clipId}`
     : preview.format === "classic-activity" ? preview.url : preview.state;
 
   useEffect(() => {
     setFailed(false);
+    setFirstFrameReady(false);
   }, [previewKey]);
+
+  useEffect(() => {
+    if (!playing) {
+      setFirstFrameReady(false);
+    }
+  }, [playing]);
 
   if (failed) {
     return <div className={`pet-anim-preview pet-anim-${size} pet-anim-missing`} role="img" aria-label={label} />;
   }
 
   if (preview.format === "motion") {
-    if (playing && motionPlayback.loadClip) {
-      return (
-        <div className={`pet-anim-preview pet-anim-${size}`}>
+    const posterSrc = safePetImage(preview.posterUrl);
+    const shouldPlayCanvas = Boolean(playing && motionPlayback.loadClip);
+    if (!shouldPlayCanvas && !posterSrc) {
+      return <div className={`pet-anim-preview pet-anim-${size} pet-anim-missing`} role="img" aria-label={label} />;
+    }
+    return (
+      <div className={`pet-anim-preview pet-anim-${size}`}>
+        {posterSrc && (!shouldPlayCanvas || !firstFrameReady) && (
+          <img
+            src={posterSrc}
+            alt={label}
+            draggable={false}
+            onError={() => {
+              if (!shouldPlayCanvas) {
+                setFailed(true);
+                logPetsEvent("animation-preview-failed", { label, src: imageDebug(posterSrc) });
+              }
+            }}
+          />
+        )}
+        {shouldPlayCanvas && motionPlayback.loadClip && (
           <MotionClipCanvas
             preview={preview}
             label={label}
             speed={motionPlayback.speed}
             loadClip={motionPlayback.loadClip}
+            onFirstFrame={() => setFirstFrameReady(true)}
             onFailed={(message) => {
               setFailed(true);
               logPetsEvent("animation-preview-failed", { label, petId: preview.petId, clipId: preview.clipId, message });
             }}
           />
-        </div>
-      );
-    }
-    const src = safePetImage(preview.posterUrl);
-    if (!src) {
-      return <div className={`pet-anim-preview pet-anim-${size} pet-anim-missing`} role="img" aria-label={label} />;
-    }
-    return (
-      <div className={`pet-anim-preview pet-anim-${size}`}>
-        <img
-          src={src}
-          alt={label}
-          draggable={false}
-          onError={() => {
-            setFailed(true);
-            logPetsEvent("animation-preview-failed", { label, src: imageDebug(src) });
-          }}
-        />
+        )}
       </div>
     );
   }
@@ -153,17 +163,21 @@ function MotionClipCanvas({
   label,
   speed,
   loadClip,
+  onFirstFrame,
   onFailed,
 }: {
   readonly preview: MotionPreview;
   readonly label: string;
   readonly speed: number;
   readonly loadClip: LoadMotionClip;
+  readonly onFirstFrame: () => void;
   readonly onFailed: (message: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rateRef = useRef(1);
   rateRef.current = Math.max(0.1, preview.playbackRate * speed);
+  const onFirstFrameRef = useRef(onFirstFrame);
+  onFirstFrameRef.current = onFirstFrame;
   const onFailedRef = useRef(onFailed);
   onFailedRef.current = onFailed;
 
@@ -184,6 +198,7 @@ function MotionClipCanvas({
       await decoder.tracks.ready;
       const frameCount = Math.max(1, decoder.tracks.selectedTrack?.frameCount ?? 1);
       let index = 0;
+      let paintedFirstFrame = false;
       let due = performance.now();
       while (!cancelled && decoder) {
         const { image } = await decoder.decode({ frameIndex: index, completeFramesOnly: true });
@@ -197,6 +212,10 @@ function MotionClipCanvas({
           return;
         }
         drawFrame(canvasRef.current, image);
+        if (!paintedFirstFrame) {
+          paintedFirstFrame = true;
+          onFirstFrameRef.current();
+        }
         const frameMs = image.duration ? image.duration / 1000 : fallbackFrameDurationMs;
         image.close();
         due = Math.max(due, performance.now()) + frameMs / rateRef.current;

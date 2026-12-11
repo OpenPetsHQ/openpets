@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AudioLines, History, Keyboard, MessageCircle, Mic, MoveHorizontal, Scaling } from "lucide-react";
+import { IconArrowsHorizontal, IconHistory, IconKeyboard, IconMessageCircle, IconMicrophone, IconResize, IconWaveform } from "@tabler/icons-react";
 
 import type { CompanionSnapshot } from "../../../companion-state.js";
 import { useI18n } from "../i18n";
@@ -134,9 +134,9 @@ export function AssistantPage({ api, initialTab = "chat" }: {
   }
 
   const tabs: readonly PageTab<AssistantTab>[] = [
-    { id: "chat", label: t("cc.assistant.tab.chat"), icon: <MessageCircle /> },
-    { id: "providers", label: t("cc.assistant.tab.providers"), icon: <AudioLines /> },
-    { id: "history", label: t("cc.assistant.tab.history"), icon: <History /> },
+    { id: "chat", label: t("cc.assistant.tab.chat"), icon: <IconMessageCircle /> },
+    { id: "providers", label: t("cc.assistant.tab.providers"), icon: <IconWaveform /> },
+    { id: "history", label: t("cc.assistant.tab.history"), icon: <IconHistory /> },
   ];
 
   const description = primaryCompanion
@@ -226,7 +226,7 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
     <div className="cc-stack">
       <SettingsGroup title={t("cc.assistant.onPet.title")} description={t("cc.assistant.onPet.description")}>
         <SettingRow
-          icon={<MessageCircle />}
+          icon={<IconMessageCircle />}
           label={t("settings.assistant.chatButton.title")}
           description={t("settings.assistant.chatButton.description")}
           control={(
@@ -239,7 +239,7 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
           )}
         />
         <SettingRow
-          icon={<Mic />}
+          icon={<IconMicrophone />}
           label={t("settings.assistant.talkButton.title")}
           description={t("settings.assistant.talkButton.description")}
           control={(
@@ -252,7 +252,7 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
           )}
         />
         <SettingRow
-          icon={<MoveHorizontal />}
+          icon={<IconArrowsHorizontal />}
           label={t("settings.assistant.buttons.position.title")}
           description={t("settings.assistant.buttons.position.description")}
           control={(
@@ -269,7 +269,7 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
           )}
         />
         <SettingRow
-          icon={<Scaling />}
+          icon={<IconResize />}
           label={t("settings.assistant.buttons.size.title")}
           description={t("settings.assistant.buttons.size.description")}
           control={(
@@ -290,7 +290,7 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
 
       <SettingsGroup title={t("cc.assistant.shortcuts.title")} description={t("cc.assistant.shortcuts.description")}>
         <SettingRow
-          icon={<Keyboard />}
+          icon={<IconKeyboard />}
           label={t("settings.assistant.talkShortcut.title")}
           description={t("settings.assistant.talkShortcut.description")}
           note={talkNote}
@@ -306,7 +306,7 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
           )}
         />
         <SettingRow
-          icon={<Keyboard />}
+          icon={<IconKeyboard />}
           label={t("settings.assistant.chatShortcut.title")}
           description={t("settings.assistant.chatShortcut.description")}
           note={chatNote}

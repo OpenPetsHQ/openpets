@@ -1,4 +1,4 @@
-import { ChevronDown, Globe, Puzzle, ShieldCheck } from "lucide-react";
+import { IconChevronDown, IconPuzzle, IconShieldCheck, IconWorld } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -65,7 +65,7 @@ export function TeamPluginCard({
     <div className={`cc-team-plugin ${isBlocked ? "is-blocked" : ""}`}>
       <div className="cc-row">
         <span className="cc-team-plugin-icon" aria-hidden="true">
-          {iconDataUrl ? <img src={iconDataUrl} alt="" draggable="false" /> : <Puzzle />}
+          {iconDataUrl ? <img src={iconDataUrl} alt="" draggable="false" /> : <IconPuzzle />}
         </span>
         <div className="cc-row-text">
           <strong>
@@ -87,7 +87,7 @@ export function TeamPluginCard({
               onClick={() => onToggleDetails(plugin.id)}
             >
               {t("cc.teams.plugin.permissions", { count: requestedPermissions.length })}
-              <ChevronDown aria-hidden="true" />
+              <IconChevronDown aria-hidden="true" />
             </button>
           ) : (
             <span />
@@ -132,7 +132,7 @@ export function TeamPluginCard({
           {requestedNetworkHosts.length > 0 && (
             <div className="cc-team-hosts">
               <span className="cc-muted">
-                <Globe aria-hidden="true" />
+                <IconWorld aria-hidden="true" />
                 {t("cc.teams.plugin.networkHosts")}
               </span>
               {requestedNetworkHosts.map((host) => <code key={host}>{host}</code>)}
@@ -143,7 +143,7 @@ export function TeamPluginCard({
               <Button
                 variant="primary"
                 size="compact"
-                icon={<ShieldCheck />}
+                icon={<IconShieldCheck />}
                 disabled={isBusy}
                 onClick={() => onApprove(plugin.id, plugin.approvalToken)}
               >
@@ -157,7 +157,7 @@ export function TeamPluginCard({
             </div>
           ) : (
             <p className="cc-team-approved">
-              <ShieldCheck aria-hidden="true" />
+              <IconShieldCheck aria-hidden="true" />
               {t("cc.teams.plugin.approved")}
             </p>
           )}

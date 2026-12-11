@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { IconRefresh, IconSearch, IconShieldCheck, IconTrash, IconX } from "@tabler/icons-react";
 
 import { AccessibleDialog } from "../../components/ui/AccessibleDialog.js";
 import { Button } from "../../components/ui/Button.js";
@@ -128,7 +128,7 @@ export function ConversationArchiveSection({
           body={t("cc.assistant.history.emptyBody")}
         />
         <p className="cc-history-privacy">
-          <ShieldCheck aria-hidden="true" />
+          <IconShieldCheck aria-hidden="true" />
           {t("cc.assistant.history.privacy")}
         </p>
       </div>
@@ -139,7 +139,7 @@ export function ConversationArchiveSection({
     <div className="cc-stack">
       <div className="cc-history-toolbar">
         <label className="cc-search">
-          <Search aria-hidden="true" />
+          <IconSearch aria-hidden="true" />
           <input
             type="search"
             value={searchQuery}
@@ -159,12 +159,12 @@ export function ConversationArchiveSection({
           disabled={isBusy}
           onClick={() => void loadArchive()}
         >
-          <RefreshCw />
+          <IconRefresh />
         </button>
         <Button
           variant="secondary"
           size="compact"
-          icon={<Trash2 />}
+          icon={<IconTrash />}
           disabled={isBusy || messages.length === 0}
           onClick={() => setShowClearConfirm(true)}
         >
@@ -207,7 +207,7 @@ export function ConversationArchiveSection({
                       disabled={isBusy}
                       onClick={() => void handleDeleteMessage(message.id)}
                     >
-                      <Trash2 />
+                      <IconTrash />
                     </button>
                   </article>
                 );
@@ -218,7 +218,7 @@ export function ConversationArchiveSection({
       )}
 
       <p className="cc-history-privacy">
-        <ShieldCheck aria-hidden="true" />
+        <IconShieldCheck aria-hidden="true" />
         {t("cc.assistant.history.privacy")}
       </p>
 
@@ -240,7 +240,7 @@ export function ConversationArchiveSection({
             disabled={clearing}
             onClick={() => setShowClearConfirm(false)}
           >
-            <X />
+            <IconX />
           </button>
         </div>
         <p className="cc-body cc-history-dialog-body">{t("cc.assistant.history.clearBody", { name: assistantName })}</p>

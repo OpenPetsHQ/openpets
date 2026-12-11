@@ -488,6 +488,15 @@ body.theme-dark .cc-row-note.is-warning {
   color: #b45309;
 }
 
+.cc-notice.is-info {
+  background: var(--cc-accent-soft);
+  color: var(--cc-ink-2);
+}
+
+.cc-notice.is-info svg {
+  color: var(--cc-accent-ink);
+}
+
 body.theme-dark .cc-notice.is-warning {
   color: #fbbf24;
 }
@@ -1047,6 +1056,14 @@ body.theme-dark .cc-status-yellow {
   padding: 48px 24px;
 }
 
+.cc-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 /* Companions page */
 
 .cc-card-grid {
@@ -1135,6 +1152,30 @@ body.theme-dark .cc-status-yellow {
   margin-top: auto;
   padding: 10px 14px;
   border-top: 1px solid var(--cc-line);
+}
+
+.cc-card-remove-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.cc-card-remove-btn:hover {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.cc-card-remove-btn svg {
+  width: 15px;
+  height: 15px;
 }
 
 .cc-card-add {
@@ -1430,6 +1471,77 @@ body.theme-dark .cc-status-yellow {
   color: var(--cc-ink);
 }
 
+.cc-pet-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-pet-name-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-pet-name-input {
+  width: min(260px, 40vw);
+  height: 32px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.cc-pet-name-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+  transform: translateY(1px);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.cc-pet-name-btn:hover {
+  background: var(--cc-surface-2);
+  color: var(--cc-ink);
+}
+
+.cc-pet-name-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cc-pet-remove-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--cc-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.cc-pet-remove-btn:hover {
+  border-color: color-mix(in srgb, var(--cc-danger) 35%, transparent);
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.cc-pet-remove-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
 .cc-showcase {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1460,6 +1572,10 @@ body.theme-dark .cc-status-yellow {
 
 .cc-panel-head h2 {
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--cc-ink);
   font-size: 15px;
   font-weight: 650;
@@ -1570,6 +1686,19 @@ body.theme-dark .cc-status-yellow {
   backdrop-filter: var(--cc-glass-blur);
 }
 
+.cc-tabs-sticky {
+  position: sticky;
+  top: 12px;
+  z-index: 4;
+}
+
+.cc-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: calc(100vh - 112px);
+}
+
 .cc-tab {
   display: inline-flex;
   align-items: center;
@@ -1663,6 +1792,11 @@ body.theme-dark .cc-status-yellow {
   margin: 0;
   padding: 0;
   list-style: none;
+  transition: opacity 140ms ease;
+}
+
+.cc-rule-list.is-paused {
+  opacity: 0.65;
 }
 
 .cc-rule {
@@ -1828,10 +1962,16 @@ body.theme-dark .cc-modal-backdrop {
   display: block;
 }
 
+.cc-shell .cc-anim-art .pet-anim-preview {
+  position: relative;
+}
+
 .cc-shell .cc-stage .pet-anim-preview > canvas,
 .cc-shell .cc-stage .pet-anim-preview > img,
 .cc-shell .cc-anim-art .pet-anim-preview > canvas,
 .cc-shell .cc-anim-art .pet-anim-preview > img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -1846,7 +1986,7 @@ body.theme-dark .cc-modal-backdrop {
   filter: none;
 }
 
-/* Icons (lucide) */
+/* Icons (tabler) */
 
 .cc-panel-icon {
   display: grid;
@@ -1856,6 +1996,21 @@ body.theme-dark .cc-modal-backdrop {
   border-radius: 8px;
   background: var(--cc-accent-soft);
   color: var(--cc-accent-ink);
+}
+
+.cc-panel-icon-btn {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.cc-panel-icon-btn:hover {
+  background: color-mix(in srgb, var(--cc-accent) 18%, transparent);
+}
+
+.cc-panel-icon-btn:active {
+  transform: scale(0.94);
 }
 
 .cc-panel-icon svg {

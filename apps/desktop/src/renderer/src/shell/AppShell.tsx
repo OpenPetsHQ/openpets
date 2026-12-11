@@ -1,6 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n.js";
-import { PawPrint, Puzzle, Settings, ShoppingBag, Sparkles, SquareTerminal, Users } from "lucide-react";
+import { IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers } from "@tabler/icons-react";
 
 /** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
 export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "integrations" | "teams" | "settings";
@@ -12,16 +12,16 @@ type NavItem = {
 };
 
 const primaryNav: readonly NavItem[] = [
-  { id: "pets", labelKey: "cc.nav.companions", icon: <PawPrint /> },
-  { id: "get-pets", labelKey: "cc.nav.getPets", icon: <ShoppingBag /> },
-  { id: "plugins", labelKey: "cc.nav.plugins", icon: <Puzzle /> },
-  { id: "assistant", labelKey: "cc.nav.assistant", icon: <Sparkles /> },
+  { id: "pets", labelKey: "cc.nav.companions", icon: <IconPaw /> },
+  { id: "get-pets", labelKey: "cc.nav.getPets", icon: <IconShoppingBag /> },
+  { id: "plugins", labelKey: "cc.nav.plugins", icon: <IconPuzzle /> },
+  { id: "assistant", labelKey: "cc.nav.assistant", icon: <IconSparkles /> },
 ];
 
 const secondaryNav: readonly NavItem[] = [
-  { id: "integrations", labelKey: "cc.nav.agents", icon: <SquareTerminal /> },
-  { id: "teams", labelKey: "cc.nav.teams", icon: <Users /> },
-  { id: "settings", labelKey: "cc.nav.settings", icon: <Settings /> },
+  { id: "integrations", labelKey: "cc.nav.agents", icon: <IconTerminal2 /> },
+  { id: "teams", labelKey: "cc.nav.teams", icon: <IconUsers /> },
+  { id: "settings", labelKey: "cc.nav.settings", icon: <IconSettings /> },
 ];
 
 /**

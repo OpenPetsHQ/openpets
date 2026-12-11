@@ -1,6 +1,6 @@
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
-import { LogOut, RefreshCw } from "lucide-react";
+import { IconLogout, IconRefresh } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -198,10 +198,10 @@ export function TeamsView({ api }: TeamsViewProps) {
 
   const headerActions = snapshot.enrolled ? (
     <>
-      <Button variant="secondary" size="compact" icon={<RefreshCw />} disabled={isBusy} onClick={() => void handleSyncNow()}>
+      <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void handleSyncNow()}>
         {busy === "syncing" ? t("cc.teams.action.syncing") : t("cc.teams.action.sync")}
       </Button>
-      <Button variant="secondary" size="compact" icon={<LogOut />} disabled={isBusy} onClick={() => setShowLeaveModal(true)}>
+      <Button variant="secondary" size="compact" icon={<IconLogout />} disabled={isBusy} onClick={() => setShowLeaveModal(true)}>
         {t("cc.teams.action.leave")}
       </Button>
     </>
@@ -229,7 +229,7 @@ export function TeamsView({ api }: TeamsViewProps) {
             <p>{activeError.description}</p>
           </div>
           {activeError.canRetry && (
-            <Button variant="secondary" size="compact" icon={<RefreshCw />} disabled={isBusy} onClick={() => void handleSyncNow()}>
+            <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void handleSyncNow()}>
               {t("cc.teams.action.retrySync")}
             </Button>
           )}

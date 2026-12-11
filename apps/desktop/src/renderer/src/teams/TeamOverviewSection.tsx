@@ -1,4 +1,4 @@
-import { ShieldAlert } from "lucide-react";
+import { IconShieldExclamation } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -22,7 +22,7 @@ export function TeamOverviewSection({ snapshot, pendingApprovalsCount, onReviewP
     <div className="cc-stack">
       {pendingApprovalsCount > 0 && (
         <div className="cc-team-callout warning">
-          <ShieldAlert aria-hidden="true" />
+          <IconShieldExclamation aria-hidden="true" />
           <div>
             <strong>{t("cc.teams.approvals.title")}</strong>
             <p>{t("cc.teams.approvals.body")}</p>

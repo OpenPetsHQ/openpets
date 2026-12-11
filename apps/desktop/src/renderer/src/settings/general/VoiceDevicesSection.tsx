@@ -1,5 +1,5 @@
 import React from "react";
-import { Mic, RefreshCw, Speaker } from "lucide-react";
+import { IconDeviceSpeaker, IconMicrophone, IconRefresh } from "@tabler/icons-react";
 
 import { useI18n } from "../../i18n.js";
 import { Select, SettingRow, SettingsGroup, type ChoiceOption } from "../../shell/page-kit.js";
@@ -125,7 +125,7 @@ export function VoiceDevicesSection({
 
   const refreshButton = (
     <button type="button" className="cc-link-button" disabled={isBusy} onClick={onRefresh}>
-      <RefreshCw aria-hidden="true" />
+      <IconRefresh aria-hidden="true" />
       {isRefreshing ? t("settings.voiceDevices.refreshing") : t("settings.voiceDevices.refresh")}
     </button>
   );
@@ -137,14 +137,14 @@ export function VoiceDevicesSection({
       actions={refreshButton}
     >
       <SettingRow
-        icon={<Mic />}
+        icon={<IconMicrophone />}
         label={t("settings.voiceDevices.inputTitle")}
         description={t("settings.voiceDevices.inputNote")}
         note={inputNote()}
         control={renderInputControl()}
       />
       <SettingRow
-        icon={<Speaker />}
+        icon={<IconDeviceSpeaker />}
         label={t("settings.voiceDevices.outputTitle")}
         description={t("settings.voiceDevices.outputNote")}
         note={outputNote()}

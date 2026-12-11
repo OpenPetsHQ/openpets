@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { formatMarketplaceReleaseDate } from "../../../plugin-marketplace-format.js";
-import { BadgeCheck, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Heart, Puzzle, RefreshCw, Search, X } from "lucide-react";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconExternalLink, IconHeart, IconPuzzle, IconRefresh, IconRosetteDiscountCheck, IconSearch, IconX } from "@tabler/icons-react";
 import { useI18n } from "../i18n.js";
 import { Select } from "../shell/page-kit.js";
 import { AccessibleDialog } from "./ui/AccessibleDialog.js";
@@ -207,20 +207,20 @@ export function MarketplaceBrowser({
     if (state.kind === "installed") {
       return (
         <span className="cc-market-state installed">
-          <Check aria-hidden="true" />
+          <IconCheck aria-hidden="true" />
           {compact ? t("marketplace.installed") : t("marketplace.installedVersion", { version: state.version })}
         </span>
       );
     }
     if (state.kind === "update") {
       return (
-        <Button variant="secondary" size="compact" icon={<RefreshCw />} disabled={busy} onClick={() => void handleAction(plugin.id, true)}>
+        <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={busy} onClick={() => void handleAction(plugin.id, true)}>
           {t(busy ? "marketplace.checking" : "marketplace.checkUpdates")}
         </Button>
       );
     }
     return (
-      <Button variant={compact ? "secondary" : "primary"} size="compact" icon={<Download />} disabled={busy} onClick={() => void handleAction(plugin.id, false)}>
+      <Button variant={compact ? "secondary" : "primary"} size="compact" icon={<IconDownload />} disabled={busy} onClick={() => void handleAction(plugin.id, false)}>
         {t(busy ? "marketplace.installing" : compact ? "marketplace.install" : "marketplace.installCompatible")}
       </Button>
     );
@@ -230,7 +230,7 @@ export function MarketplaceBrowser({
     <div className="cc-market">
       <div className="cc-gallery-toolbar">
         <label className="cc-search">
-          <Search aria-hidden="true" />
+          <IconSearch aria-hidden="true" />
           <input
             type="search"
             value={query}
@@ -254,7 +254,7 @@ export function MarketplaceBrowser({
         <span className="cc-spacer" />
         <button type="button" className="cc-link-button" onClick={() => onOpenExternal("https://openpets.dev/plugins/publish")}>
           {t("cc.plugins.browse.publish")}
-          <ExternalLink aria-hidden="true" />
+          <IconExternalLink aria-hidden="true" />
         </button>
       </div>
 
@@ -296,7 +296,7 @@ export function MarketplaceBrowser({
                       <strong>{plugin.name}</strong>
                       <small>
                         {plugin.publisher.displayName}
-                        {plugin.publisher.publisherType === "official" && <BadgeCheck className="cc-market-official" aria-label={t("marketplace.official")} />}
+                        {plugin.publisher.publisherType === "official" && <IconRosetteDiscountCheck className="cc-market-official" aria-label={t("marketplace.official")} />}
                       </small>
                     </span>
                   </span>
@@ -304,8 +304,8 @@ export function MarketplaceBrowser({
                 </button>
                 <div className="cc-card-foot">
                   <span className="cc-market-stats">
-                    <span title={t("marketplace.downloads")}><Download aria-hidden="true" />{plugin.downloadCount.toLocaleString(locale)}</span>
-                    <span><Heart aria-hidden="true" />{plugin.heartCount.toLocaleString(locale)}</span>
+                    <span title={t("marketplace.downloads")}><IconDownload aria-hidden="true" />{plugin.downloadCount.toLocaleString(locale)}</span>
+                    <span><IconHeart aria-hidden="true" />{plugin.heartCount.toLocaleString(locale)}</span>
                   </span>
                   <span className="cc-spacer" />
                   {renderAction(plugin, "card")}
@@ -315,13 +315,13 @@ export function MarketplaceBrowser({
           </div>
           {pageData.total > limit && (
             <div className="cc-pager">
-              <Button variant="secondary" size="compact" icon={<ChevronLeft />} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>
+              <Button variant="secondary" size="compact" icon={<IconChevronLeft />} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>
                 {t("marketplace.previous")}
               </Button>
               <span className="cc-muted">
                 {t("marketplace.pagination", { start: offset + 1, end: Math.min(offset + limit, pageData.total), total: pageData.total })}
               </span>
-              <Button variant="secondary" size="compact" icon={<ChevronRight />} iconPosition="right" disabled={offset + limit >= pageData.total} onClick={() => setOffset(offset + limit)}>
+              <Button variant="secondary" size="compact" icon={<IconChevronRight />} iconPosition="right" disabled={offset + limit >= pageData.total} onClick={() => setOffset(offset + limit)}>
                 {t("marketplace.next")}
               </Button>
             </div>
@@ -352,12 +352,12 @@ export function MarketplaceBrowser({
                 <span className="cc-badges">
                   <span className="cc-badge">{t("marketplace.by", { name: detailData.publisher.displayName })}</span>
                   {detailData.publisher.publisherType === "official" && (
-                    <span className="cc-badge cc-badge-accent"><BadgeCheck />{t("marketplace.official")}</span>
+                    <span className="cc-badge cc-badge-accent"><IconRosetteDiscountCheck />{t("marketplace.official")}</span>
                   )}
                 </span>
               </div>
               <button type="button" className="cc-icon-button" aria-label={t("marketplace.closeDetails")} onClick={() => setSelectedId(null)}>
-                <X />
+                <IconX />
               </button>
             </div>
 
@@ -435,7 +435,7 @@ export function MarketplaceBrowser({
                 onClick={() => onOpenExternal(`https://openpets.dev/plugins/${encodeURIComponent(detailData.id)}`)}
               >
                 {t("marketplace.projectLinks")}
-                <ExternalLink aria-hidden="true" />
+                <IconExternalLink aria-hidden="true" />
               </button>
               <span className="cc-spacer" />
               {renderAction(detailData, "detail")}
@@ -458,7 +458,7 @@ type InstallState =
 function MarketplaceIcon({ url, large }: { readonly url: string | null; readonly large?: boolean }) {
   return (
     <span className={`cc-plugin-icon ${large ? "large" : ""}`} aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} /> : <Puzzle />}
+      {url ? <img src={url} alt="" draggable={false} /> : <IconPuzzle />}
     </span>
   );
 }

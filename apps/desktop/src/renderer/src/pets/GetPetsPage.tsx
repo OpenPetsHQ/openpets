@@ -1,5 +1,5 @@
 import React from "react";
-import { AudioWaveform, Check, ChevronLeft, ChevronRight, Download, ExternalLink, FileArchive, Paintbrush, Search, Sparkles, Star } from "lucide-react";
+import { IconBrush, IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconExternalLink, IconFileZip, IconSearch, IconSparkles, IconStar, IconWaveform } from "@tabler/icons-react";
 
 import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
@@ -81,8 +81,8 @@ export function GetPetsPage({
 
   const filters: ReadonlyArray<{ readonly id: GetPetsFilter; readonly label: string; readonly count: number | null; readonly icon?: React.ReactNode }> = [
     { id: "all", label: t("pets.filter.all"), count: counts.total },
-    { id: "featured", label: t("pets.filter.featured"), count: counts.featured, icon: <Star /> },
-    { id: "originals", label: t("pets.filter.originals"), count: counts.originals, icon: <Sparkles /> },
+    { id: "featured", label: t("pets.filter.featured"), count: counts.featured, icon: <IconStar /> },
+    { id: "originals", label: t("pets.filter.originals"), count: counts.originals, icon: <IconSparkles /> },
   ];
 
   const renderCard = (pet: GetPetsCardPet) => (
@@ -106,22 +106,22 @@ export function GetPetsPage({
       <div className="cc-way-grid">
         <WayCard
           art="studio/studio-hero.webp"
-          icon={<Paintbrush />}
+          icon={<IconBrush />}
           title={t("pets.studio.title")}
           body={t("pets.studio.body")}
           action={(
-            <Button variant="primary" size="compact" icon={<Sparkles />} onClick={onOpenStudio}>
+            <Button variant="primary" size="compact" icon={<IconSparkles />} onClick={onOpenStudio}>
               {t("pets.studio.action")}
             </Button>
           )}
         />
         <WayCard
           art="illustrations/import.webp"
-          icon={<FileArchive />}
+          icon={<IconFileZip />}
           title={t("cc.getPets.import.title")}
           body={t("cc.getPets.import.body")}
           action={(
-            <Button variant="secondary" size="compact" icon={<FileArchive />} disabled={busy} onClick={onImportFile}>
+            <Button variant="secondary" size="compact" icon={<IconFileZip />} disabled={busy} onClick={onImportFile}>
               {t("cc.getPets.import.action")}
             </Button>
           )}
@@ -132,7 +132,7 @@ export function GetPetsPage({
         <section className="cc-group">
           <div className="cc-group-head">
             <h2 className="cc-group-title">
-              <AudioWaveform className="cc-title-icon motion" aria-hidden="true" />
+              <IconWaveform className="cc-title-icon motion" aria-hidden="true" />
               {t("cc.getPets.motion.title")}
               <span className="cc-count">{motionPets.length}</span>
             </h2>
@@ -147,13 +147,13 @@ export function GetPetsPage({
           <span className="cc-spacer" />
           <button type="button" className="cc-link-button" onClick={onOpenWebsiteGallery}>
             {t("cc.getPets.gallery.website")}
-            <ExternalLink aria-hidden="true" />
+            <IconExternalLink aria-hidden="true" />
           </button>
         </div>
 
         <div className="cc-gallery-toolbar">
           <label className="cc-search">
-            <Search aria-hidden="true" />
+            <IconSearch aria-hidden="true" />
             <input
               type="search"
               value={query}
@@ -190,7 +190,7 @@ export function GetPetsPage({
             title={searching ? t("cc.getPets.empty.searchTitle", { query: query.trim() }) : t("cc.getPets.empty.title")}
             body={t("cc.getPets.empty.body")}
             actions={(
-              <Button variant="secondary" size="compact" icon={<Paintbrush />} onClick={onOpenStudio}>
+              <Button variant="secondary" size="compact" icon={<IconBrush />} onClick={onOpenStudio}>
                 {t("pets.studio.action")}
               </Button>
             )}
@@ -204,7 +204,7 @@ export function GetPetsPage({
             <Button
               variant="secondary"
               size="compact"
-              icon={<ChevronLeft />}
+              icon={<IconChevronLeft />}
               disabled={busy || page <= 0}
               onClick={() => onPageChange(page - 1)}
             >
@@ -214,7 +214,7 @@ export function GetPetsPage({
             <Button
               variant="secondary"
               size="compact"
-              icon={<ChevronRight />}
+              icon={<IconChevronRight />}
               iconPosition="right"
               disabled={busy || page >= pageCount - 1}
               onClick={() => onPageChange(page + 1)}
@@ -276,7 +276,7 @@ function GalleryCard({ pet, busy, onOpen, onInstall }: {
       </button>
       <div className="cc-card-foot">
         {pet.installed ? (
-          <span className="cc-foot-note"><Check />{t("cc.getPets.card.added")}</span>
+          <span className="cc-foot-note"><IconCheck />{t("cc.getPets.card.added")}</span>
         ) : pet.requiresOpenPetsVersion ? (
           <span className="cc-foot-note">{t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}</span>
         ) : null}
@@ -285,7 +285,7 @@ function GalleryCard({ pet, busy, onOpen, onInstall }: {
           <Button
             variant="secondary"
             size="compact"
-            icon={<Download />}
+            icon={<IconDownload />}
             disabled={busy}
             ariaLabel={t("pets.aria.install", { name: pet.displayName })}
             onClick={onInstall}

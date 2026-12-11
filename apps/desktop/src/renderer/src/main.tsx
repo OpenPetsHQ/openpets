@@ -567,6 +567,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     setSelectedId("");
   }
 
+  function openAssistantProviders(): void {
+    setCurrentRoute("assistant");
+    setAssistantTab("providers");
+    setSelectedId("");
+  }
+
   useEffect(() => api.onRouteChange((target) => {
     if (isControlCenterRouteTarget(target)) {
       setCurrentRoute(target.route);
@@ -856,6 +862,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       previewWidth: entry?.previewWidth,
       previewHeight: entry?.previewHeight,
       broken: installed.broken,
+      canRemove: !installed.builtIn && !installed.protected,
       companion: companionForPet(installed.id),
     };
   });
@@ -900,7 +907,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           busy={!!busy}
           api={petDetailApi}
           wardrobeApi={wardrobeApiFor(selected)}
-          backLabel={currentRoute === "get-pets" ? "Get pets" : "Companions"}
+          backLabel={currentRoute === "get-pets" ? t("cc.nav.getPets") : t("cc.nav.companions")}
           onBack={closePetDetail}
           onInstall={() => void act(t("pets.busy.installing"), () => api.installPet(selected.id))}
           onRemove={() => void act(t("pets.busy.removing"), async () => {
@@ -911,6 +918,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onToggleVisible={() => void handleDesktopVisibility(selected)}
           onRename={(displayName) => void handleRename(selected, displayName)}
           onRoaming={(enabled) => void handleRoaming(selected, enabled)}
+          onOpenAssistantProviders={openAssistantProviders}
         />
       );
     }
@@ -926,6 +934,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
             const entry = pets.find((pet) => pet.id === petId);
             if (entry) void handleDesktopVisibility(entry);
           }}
+          onRemove={(petId) => void act(t("pets.busy.removing"), () => api.removePet(petId))}
           onGetPets={() => navigateToRoute("get-pets")}
           onOpenStudio={openStudio}
           onImportFile={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}

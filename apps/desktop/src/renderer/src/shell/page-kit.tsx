@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { IconCheck, IconChevronDown } from "@tabler/icons-react";
 import { useI18n } from "../i18n";
 
 /**
@@ -287,7 +287,7 @@ export function Select<T extends string | number>({ label, options, value, disab
         onKeyDown={handleKeyDown}
       >
         <span className={current ? "" : "cc-select-placeholder"}>{current?.label ?? placeholder ?? ""}</span>
-        <ChevronDown aria-hidden="true" />
+        <IconChevronDown aria-hidden="true" />
       </button>
       {open && (
         <ul
@@ -311,7 +311,7 @@ export function Select<T extends string | number>({ label, options, value, disab
                 onClick={() => choose(index)}
               >
                 <span>{option.label}</span>
-                {selected && <Check aria-hidden="true" />}
+                {selected && <IconCheck aria-hidden="true" />}
               </li>
             );
           })}

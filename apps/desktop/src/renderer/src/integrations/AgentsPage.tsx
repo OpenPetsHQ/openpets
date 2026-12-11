@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ChevronDown, Download, RefreshCw, Trash2, Wrench } from "lucide-react";
+import { IconChevronDown, IconDownload, IconRefresh, IconTool, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -187,7 +187,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       <div className="cc-agents-loading">
         {error ? <PageNotice tone="error">{error}</PageNotice> : <p className="cc-muted">{t("integrations.loading")}</p>}
         {error && (
-          <Button variant="secondary" size="compact" icon={<RefreshCw />} onClick={() => void load()}>
+          <Button variant="secondary" size="compact" icon={<IconRefresh />} onClick={() => void load()}>
             {t("common.retry")}
           </Button>
         )}
@@ -323,7 +323,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
         title={t("cc.agents.list.title")}
         actions={(
           <button type="button" className="cc-link-button" disabled={isBusy} onClick={() => void load()}>
-            <RefreshCw aria-hidden="true" />
+            <IconRefresh aria-hidden="true" />
             {t("cc.agents.action.refresh")}
           </button>
         )}
@@ -393,7 +393,7 @@ function AgentRow({ agent, expanded, isBusy, t, onToggle, onRun }: {
             <Button
               variant="primary"
               size="compact"
-              icon={<Download />}
+              icon={<IconDownload />}
               disabled={isBusy}
               onClick={() => {
                 if (agent.primary) onRun(agent.primary);
@@ -410,7 +410,7 @@ function AgentRow({ agent, expanded, isBusy, t, onToggle, onRun }: {
             onClick={onToggle}
           >
             {t("cc.agents.details")}
-            <ChevronDown aria-hidden="true" />
+            <IconChevronDown aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -497,7 +497,7 @@ function CodePreview({ title, children }: { readonly title: string; readonly chi
   return (
     <details className="cc-agent-preview">
       <summary>
-        <ChevronDown aria-hidden="true" />
+        <IconChevronDown aria-hidden="true" />
         {title}
       </summary>
       <pre>{children}</pre>
@@ -507,7 +507,7 @@ function CodePreview({ title, children }: { readonly title: string; readonly chi
 
 function ReplaceButton({ isBusy, t, onClick }: { readonly isBusy: boolean; readonly t: Translate; readonly onClick: () => void }) {
   return (
-    <Button variant="secondary" size="compact" icon={<Wrench />} disabled={isBusy} onClick={onClick}>
+    <Button variant="secondary" size="compact" icon={<IconTool />} disabled={isBusy} onClick={onClick}>
       {t("integrations.replaceMcp")}
     </Button>
   );
@@ -515,7 +515,7 @@ function ReplaceButton({ isBusy, t, onClick }: { readonly isBusy: boolean; reado
 
 function RemoveButton({ label, isBusy, onClick }: { readonly label: string; readonly isBusy: boolean; readonly onClick: () => void }) {
   return (
-    <Button variant="danger" size="compact" icon={<Trash2 />} disabled={isBusy} onClick={onClick}>
+    <Button variant="danger" size="compact" icon={<IconTrash />} disabled={isBusy} onClick={onClick}>
       {label}
     </Button>
   );
@@ -667,7 +667,7 @@ function OpenClawDetails({ snapshot, isBusy, confirmingAction, t, run, updatePat
             <Button
               variant={confirmingAction === "update" ? "warning" : "secondary"}
               size="compact"
-              icon={<Wrench />}
+              icon={<IconTool />}
               disabled={isBusy}
               onClick={() => {
                 if (confirmingAction !== "update") {

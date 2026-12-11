@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, MessageCircle, Mic, Monitor, Settings2, X } from "lucide-react";
+import { IconAdjustmentsHorizontal, IconArrowDown, IconArrowUp, IconDeviceDesktop, IconMessageCircle, IconMicrophone, IconX } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
@@ -491,7 +491,7 @@ export function SettingsPage({ onAppearanceThemeChange }: {
               <Button
                 variant="secondary"
                 size="compact"
-                icon={<MessageCircle />}
+                icon={<IconMessageCircle />}
                 disabled={locked || !preferences.speechBubblesEnabled}
                 onClick={() => void run(t("settings.busy.showing"), async () => {
                   const result = await api.showTestSpeechBubble();
@@ -583,9 +583,9 @@ export function SettingsPage({ onAppearanceThemeChange }: {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "general", label: t("cc.settings.tabs.general"), icon: <Settings2 /> },
-          { id: "desktop", label: t("cc.settings.tabs.desktop"), icon: <Monitor /> },
-          { id: "voice", label: t("cc.settings.tabs.voice"), icon: <Mic /> },
+          { id: "general", label: t("cc.settings.tabs.general"), icon: <IconAdjustmentsHorizontal /> },
+          { id: "desktop", label: t("cc.settings.tabs.desktop"), icon: <IconDeviceDesktop /> },
+          { id: "voice", label: t("cc.settings.tabs.voice"), icon: <IconMicrophone /> },
         ]}
       />
       {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
@@ -777,7 +777,7 @@ function PetPoolOrderList({ order, candidates, disabled, onChangeOrder }: {
             disabled={disabled || index === 0}
             onClick={() => move(index, -1)}
           >
-            <ArrowUp />
+            <IconArrowUp />
           </button>
           <button
             type="button"
@@ -786,7 +786,7 @@ function PetPoolOrderList({ order, candidates, disabled, onChangeOrder }: {
             disabled={disabled || index === order.length - 1}
             onClick={() => move(index, 1)}
           >
-            <ArrowDown />
+            <IconArrowDown />
           </button>
           <button
             type="button"
@@ -795,7 +795,7 @@ function PetPoolOrderList({ order, candidates, disabled, onChangeOrder }: {
             disabled={disabled}
             onClick={() => remove(index)}
           >
-            <X />
+            <IconX />
           </button>
         </div>
       ))}

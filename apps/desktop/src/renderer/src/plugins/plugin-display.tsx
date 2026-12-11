@@ -1,5 +1,5 @@
 import React from "react";
-import { Bell, Coffee, Droplet, Focus, Heart, Puzzle, Sparkles, Timer } from "lucide-react";
+import { IconBell, IconCoffee, IconDroplet, IconFocus2, IconHeart, IconPuzzle, IconSparkles, IconStopwatch } from "@tabler/icons-react";
 
 import { isPluginIconDataUrl } from "../plugin-icon.js";
 import type { PluginIconName, PluginPermission, SafePluginRecord } from "./plugin-types.js";
@@ -19,23 +19,23 @@ function GithubMark() {
 function PluginGlyph({ icon }: { readonly icon: PluginIconName }) {
   switch (icon) {
     case "bell":
-      return <Bell aria-hidden="true" />;
+      return <IconBell aria-hidden="true" />;
     case "timer":
-      return <Timer aria-hidden="true" />;
+      return <IconStopwatch aria-hidden="true" />;
     case "github":
       return <GithubMark />;
     case "heart":
-      return <Heart aria-hidden="true" />;
+      return <IconHeart aria-hidden="true" />;
     case "sparkles":
-      return <Sparkles aria-hidden="true" />;
+      return <IconSparkles aria-hidden="true" />;
     case "coffee":
-      return <Coffee aria-hidden="true" />;
+      return <IconCoffee aria-hidden="true" />;
     case "focus":
-      return <Focus aria-hidden="true" />;
+      return <IconFocus2 aria-hidden="true" />;
     case "droplet":
-      return <Droplet aria-hidden="true" />;
+      return <IconDroplet aria-hidden="true" />;
     default:
-      return <Puzzle aria-hidden="true" />;
+      return <IconPuzzle aria-hidden="true" />;
   }
 }
 

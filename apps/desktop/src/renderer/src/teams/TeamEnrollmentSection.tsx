@@ -1,5 +1,5 @@
 import type React from "react";
-import { ArrowUpRight, Link2, MailOpen, RefreshCw, ShieldCheck } from "lucide-react";
+import { IconArrowUpRight, IconLink, IconMailOpened, IconRefresh, IconShieldCheck } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -48,7 +48,7 @@ function PendingInvitation({
   return (
     <section className="cc-team-invite">
       <div className="cc-team-invite-head">
-        <span className="cc-panel-icon" aria-hidden="true"><MailOpen /></span>
+        <span className="cc-panel-icon" aria-hidden="true"><IconMailOpened /></span>
         <div>
           <h2>{organization ? t("cc.teams.invite.titleWithOrg", { name: organization }) : t("cc.teams.invite.title")}</h2>
           <p className="cc-muted">{t("cc.teams.invite.body")}</p>
@@ -84,7 +84,7 @@ function PendingInvitation({
           </Button>
           <span className="cc-spacer" />
           <button type="button" className="cc-link-button" disabled={busy || loading} onClick={onRefreshStatus}>
-            <RefreshCw aria-hidden="true" />
+            <IconRefresh aria-hidden="true" />
             {t("cc.teams.invite.refresh")}
           </button>
         </div>
@@ -96,9 +96,9 @@ function PendingInvitation({
 function NoInvitation({ loading, onRefreshStatus, onOpenOrganizationsPage }: TeamEnrollmentSectionProps) {
   const { t } = useI18n();
   const steps = [
-    { icon: <MailOpen />, title: t("cc.teams.join.step1.title"), body: t("cc.teams.join.step1.body") },
-    { icon: <Link2 />, title: t("cc.teams.join.step2.title"), body: t("cc.teams.join.step2.body") },
-    { icon: <RefreshCw />, title: t("cc.teams.join.step3.title"), body: t("cc.teams.join.step3.body") },
+    { icon: <IconMailOpened />, title: t("cc.teams.join.step1.title"), body: t("cc.teams.join.step1.body") },
+    { icon: <IconLink />, title: t("cc.teams.join.step2.title"), body: t("cc.teams.join.step2.body") },
+    { icon: <IconRefresh />, title: t("cc.teams.join.step3.title"), body: t("cc.teams.join.step3.body") },
   ];
 
   return (
@@ -118,7 +118,7 @@ function NoInvitation({ loading, onRefreshStatus, onOpenOrganizationsPage }: Tea
           ))}
         </ol>
         <div className="cc-actions">
-          <Button variant="secondary" size="compact" icon={<RefreshCw />} disabled={loading} onClick={onRefreshStatus}>
+          <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={loading} onClick={onRefreshStatus}>
             {t("cc.teams.join.check")}
           </Button>
         </div>
@@ -126,13 +126,13 @@ function NoInvitation({ loading, onRefreshStatus, onOpenOrganizationsPage }: Tea
 
       <div className="cc-team-footnotes">
         <p className="cc-foot-note">
-          <ShieldCheck />
+          <IconShieldCheck />
           <span>{t("cc.teams.join.privacy")}</span>
         </p>
         {onOpenOrganizationsPage && (
           <button type="button" className="cc-link-button" onClick={onOpenOrganizationsPage}>
             {t("cc.teams.join.organizations")}
-            <ArrowUpRight aria-hidden="true" />
+            <IconArrowUpRight aria-hidden="true" />
           </button>
         )}
       </div>

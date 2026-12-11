@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 
 import { useI18n } from "../i18n.js";
-import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
+import { IconChevronDown, IconChevronUp, IconPencil, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { IllustratedEmpty, Segmented, Select } from "../shell/page-kit.js";
@@ -53,50 +53,62 @@ export function OutfitSchedule({ petName, state }: {
   const rowsLocked = saving || editing !== null;
   const following = wardrobe.choice === "auto";
 
-  function startNewRule(): void {
+  function startNewRule(overrides?: Partial<OutfitRuleDraft>): void {
     const firstOutfit = wardrobe?.outfits[0]?.id ?? defaultOutfitId;
-    setEditing({ index: schedule.length, draft: emptyRuleDraft(firstOutfit) });
+    setEditing({ index: schedule.length, draft: { ...emptyRuleDraft(firstOutfit), ...overrides } });
   }
 
-  function saveSchedule(next: readonly WardrobeRule[]): Promise<boolean> {
-    return state.apply({ schedule: next });
+  function saveSchedule(next: readonly WardrobeRule[], enableAuto = false): Promise<boolean> {
+    return state.apply(enableAuto ? { schedule: next, outfit: "auto" } : { schedule: next });
   }
+
+  const showSourceChip = wardrobe.scheduleCustomized || schedule.length > 0;
+  const showPausedChip = !following && schedule.length > 0;
 
   return (
     <div className="cc-stack">
       <section className="cc-group">
-        <h3 className="cc-group-title">{t("cc.schedule.modeTitle")}</h3>
-        <div>
-          <Segmented
-            label={t("cc.schedule.modeLabel")}
-            value={following ? "auto" : "fixed"}
-            disabled={saving}
-            options={[
-              { value: "fixed", label: t("cc.schedule.mode.fixed") },
-              { value: "auto", label: t("cc.schedule.mode.auto") },
-            ]}
-            onChange={(next) => {
-              if (next === "auto") {
-                void state.apply({ outfit: "auto" });
-              } else {
-                void state.apply({ outfit: wardrobe.scheduled });
-              }
-            }}
-          />
+        <div className="cc-list">
+          <div className="cc-row">
+            <span className="cc-row-text">
+              <strong>{t("cc.schedule.modeTitle")}</strong>
+              <small>
+                {following
+                  ? t("cc.schedule.following", { outfit: outfitName(wardrobe.scheduled) })
+                  : t("cc.schedule.fixed", { name: petName, outfit: outfitName(wardrobe.choice) })}
+              </small>
+            </span>
+            <Segmented
+              label={t("cc.schedule.modeLabel")}
+              value={following ? "auto" : "fixed"}
+              disabled={saving}
+              options={[
+                { value: "fixed", label: t("cc.schedule.mode.fixed") },
+                { value: "auto", label: t("cc.schedule.mode.auto") },
+              ]}
+              onChange={(next) => {
+                if (next === "auto") {
+                  void state.apply({ outfit: "auto" });
+                } else {
+                  void state.apply({ outfit: wardrobe.scheduled });
+                }
+              }}
+            />
+          </div>
         </div>
-        <p className="cc-muted">
-          {following
-            ? t("cc.schedule.following", { outfit: outfitName(wardrobe.scheduled) })
-            : t("cc.schedule.fixed", { name: petName, outfit: outfitName(wardrobe.choice) })}
-        </p>
       </section>
 
       <section className="cc-group">
         <div className="cc-group-head">
           <h3 className="cc-group-title">{t("cc.schedule.rules")}</h3>
-          <span className="cc-chip-static">
-            {wardrobe.scheduleCustomized ? t("cc.schedule.yours") : t("cc.schedule.creators")}
-          </span>
+          {showSourceChip && (
+            <span className="cc-chip-static">
+              {wardrobe.scheduleCustomized ? t("cc.schedule.yours") : t("cc.schedule.creators")}
+            </span>
+          )}
+          {showPausedChip && (
+            <span className="cc-chip-static">{t("cc.schedule.paused")}</span>
+          )}
           <span className="cc-spacer" />
           {wardrobe.scheduleCustomized && (
             <Button
@@ -116,13 +128,31 @@ export function OutfitSchedule({ petName, state }: {
         {schedule.length === 0 && !editing && (
           <div className="cc-empty">
             <span>{t("cc.schedule.noRules", { name: petName, outfit: outfitName(wardrobe.scheduled) })}</span>
-            <Button variant="secondary" size="compact" disabled={saving} onClick={startNewRule}>
-              {t("cc.schedule.addRule")}
-            </Button>
+            <div className="cc-empty-actions">
+              <Button
+                variant="secondary"
+                size="compact"
+                disabled={saving}
+                onClick={() => startNewRule({ useTime: true, timeFrom: "21:00", timeTo: "07:00", useDays: false, useDates: false })}
+              >
+                {t("cc.schedule.starter.night")}
+              </Button>
+              <Button
+                variant="secondary"
+                size="compact"
+                disabled={saving}
+                onClick={() => startNewRule({ useTime: false, useDays: true, days: ["sat", "sun"], useDates: false })}
+              >
+                {t("cc.schedule.starter.weekends")}
+              </Button>
+              <Button variant="primary" size="compact" disabled={saving} onClick={() => startNewRule()}>
+                {t("cc.schedule.addRule")}
+              </Button>
+            </div>
           </div>
         )}
 
-        <ol className="cc-rule-list">
+        <ol className={`cc-rule-list ${showPausedChip ? "is-paused" : ""}`}>
           {schedule.map((rule, index) => editing?.index === index ? (
             <li key={`edit-${index}`}>
               <RuleEditor
@@ -166,16 +196,16 @@ export function OutfitSchedule({ petName, state }: {
               {wardrobe.activeRuleIndex === index && <span className="cc-chip-static active">{t("cc.schedule.activeNow")}</span>}
               <div className="cc-rule-actions">
                 <IconButton label={t("cc.schedule.moveUp")} disabled={rowsLocked || index === 0} onClick={() => void saveSchedule(move(schedule, index, -1))}>
-                  <ChevronUp />
+                  <IconChevronUp />
                 </IconButton>
                 <IconButton label={t("cc.schedule.moveDown")} disabled={rowsLocked || index === schedule.length - 1} onClick={() => void saveSchedule(move(schedule, index, 1))}>
-                  <ChevronDown />
+                  <IconChevronDown />
                 </IconButton>
                 <IconButton label={t("cc.schedule.edit")} disabled={rowsLocked} onClick={() => setEditing({ index, draft: ruleDraftFromRule(rule) })}>
-                  <Pencil />
+                  <IconPencil />
                 </IconButton>
                 <IconButton label={t("cc.schedule.delete")} disabled={rowsLocked} onClick={() => void saveSchedule(schedule.filter((_, i) => i !== index))}>
-                  <Trash2 />
+                  <IconTrash />
                 </IconButton>
               </div>
             </li>
@@ -192,7 +222,8 @@ export function OutfitSchedule({ petName, state }: {
                 onChange={(draft) => setEditing({ index: schedule.length, draft })}
                 onCancel={() => setEditing(null)}
                 onSave={(nextRule) => {
-                  void saveSchedule([...schedule, nextRule]).then((ok) => {
+                  const autoEnable = schedule.length === 0 && !following;
+                  void saveSchedule([...schedule, nextRule], autoEnable).then((ok) => {
                     if (ok) setEditing(null);
                   });
                 }}
@@ -207,7 +238,7 @@ export function OutfitSchedule({ petName, state }: {
               variant="secondary"
               size="compact"
               disabled={saving || schedule.length >= maxRules}
-              onClick={startNewRule}
+              onClick={() => startNewRule()}
             >
               {t("cc.schedule.addRule")}
             </Button>

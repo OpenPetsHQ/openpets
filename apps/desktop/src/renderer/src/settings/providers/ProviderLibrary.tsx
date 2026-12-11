@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Cloud, KeyRound, Pencil, Plus, Server, ShieldCheck, TriangleAlert, Trash2, Volume2 } from "lucide-react";
+import { IconAlertTriangle, IconCloud, IconKey, IconPencil, IconPlus, IconServer, IconShieldCheck, IconTrash, IconVolume } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { useI18n } from "../../i18n.js";
@@ -36,7 +36,7 @@ function ProviderLogo({ profile }: { readonly profile: ProviderProfileSummary })
     );
   }
   const policy = getProfileCredentialPolicy(profile);
-  const icon = profile.adapter === "system-tts" ? <Volume2 /> : policy === "optional" ? <Server /> : <Cloud />;
+  const icon = profile.adapter === "system-tts" ? <IconVolume /> : policy === "optional" ? <IconServer /> : <IconCloud />;
   return <span className="cc-provider-logo is-generic" aria-hidden="true">{icon}</span>;
 }
 
@@ -116,13 +116,13 @@ export function ProviderLibrary({
 
   function renderKeyState(profile: ProviderProfileSummary, policy: CredentialPolicy) {
     if (policy === "none") {
-      return <span className="cc-provider-key ok"><ShieldCheck />{t("cc.assistant.providers.noKeyNeeded")}</span>;
+      return <span className="cc-provider-key ok"><IconShieldCheck />{t("cc.assistant.providers.noKeyNeeded")}</span>;
     }
     const drawerOpen = activeKeyDrawerId === profile.id;
     if (profile.hasCredential) {
       return (
         <>
-          <span className="cc-provider-key ok"><ShieldCheck />{t("cc.assistant.providers.keySaved")}</span>
+          <span className="cc-provider-key ok"><IconShieldCheck />{t("cc.assistant.providers.keySaved")}</span>
           <button type="button" className="cc-link-button" disabled={isBusy} onClick={() => toggleKeyDrawer(profile.id)}>
             {drawerOpen ? t("common.close") : t("cc.assistant.providers.changeKey")}
           </button>
@@ -141,8 +141,8 @@ export function ProviderLibrary({
     }
     return (
       <>
-        <span className="cc-provider-key warn"><TriangleAlert />{t("cc.assistant.providers.keyMissing")}</span>
-        <Button variant="secondary" size="compact" icon={<KeyRound />} disabled={isBusy} onClick={() => toggleKeyDrawer(profile.id)}>
+        <span className="cc-provider-key warn"><IconAlertTriangle />{t("cc.assistant.providers.keyMissing")}</span>
+        <Button variant="secondary" size="compact" icon={<IconKey />} disabled={isBusy} onClick={() => toggleKeyDrawer(profile.id)}>
           {drawerOpen ? t("common.close") : t("cc.assistant.providers.setKey")}
         </Button>
       </>
@@ -154,7 +154,7 @@ export function ProviderLibrary({
       title={<>{t("cc.assistant.providers.libraryTitle")} <span className="cc-count">{profiles.length}</span></>}
       description={t("cc.assistant.providers.libraryDescription")}
       actions={profiles.length > 0 && (
-        <Button variant="secondary" size="compact" icon={<Plus />} disabled={isBusy} onClick={() => onOpenCreate()}>
+        <Button variant="secondary" size="compact" icon={<IconPlus />} disabled={isBusy} onClick={() => onOpenCreate()}>
           {t("cc.assistant.providers.add")}
         </Button>
       )}
@@ -166,7 +166,7 @@ export function ProviderLibrary({
             <small>{t("cc.assistant.providers.emptyBody")}</small>
           </div>
           <div className="cc-row-control">
-            <Button variant="primary" size="compact" icon={<Plus />} disabled={isBusy} onClick={() => onOpenCreate()}>
+            <Button variant="primary" size="compact" icon={<IconPlus />} disabled={isBusy} onClick={() => onOpenCreate()}>
               {t("cc.assistant.providers.add")}
             </Button>
           </div>
@@ -197,7 +197,7 @@ export function ProviderLibrary({
                   disabled={isBusy}
                   onClick={() => onOpenEdit(profile)}
                 >
-                  <Pencil />
+                  <IconPencil />
                 </button>
                 <button
                   type="button"
@@ -207,7 +207,7 @@ export function ProviderLibrary({
                   disabled={isBusy || inUse}
                   onClick={() => onDeleteProfile(profile.id)}
                 >
-                  <Trash2 />
+                  <IconTrash />
                 </button>
               </div>
             </div>

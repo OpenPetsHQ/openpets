@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { IconCrown, IconSparkles } from "@tabler/icons-react";
 
 import type { CompanionRecord, CompanionSnapshot } from "../../../companion-state.js";
 import { logPetsEvent } from "../components/PetSprite.js";
@@ -32,11 +33,16 @@ function limitUtf8Bytes(value: string, maxBytes: number): string {
 
 /**
  * The pet page's "Personality" tab: how this companion talks to you. The
- * companion's name is its chat name and is edited on the Behavior tab.
+ * companion's name is edited in the header or on the Settings tab.
  */
-export function PersonalityForm({ companion, updatePersonality }: {
+export function PersonalityForm({ companion, isPrimary, aiReady, busy, updatePersonality, onOpenAssistantProviders, onMakePrimary }: {
   readonly companion: CompanionRecord;
+  readonly isPrimary: boolean;
+  readonly aiReady: boolean | null;
+  readonly busy: boolean;
   readonly updatePersonality: (companionId: string, personality: Omit<Personality, "petName">) => Promise<CompanionSnapshot>;
+  readonly onOpenAssistantProviders?: () => void;
+  readonly onMakePrimary?: () => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<Personality>(companion.personality);
@@ -82,6 +88,28 @@ export function PersonalityForm({ companion, updatePersonality }: {
 
   return (
     <div className="cc-stack">
+      {aiReady === false && (
+        <div className="cc-notice is-info" role="status">
+          <IconSparkles />
+          <span>{t("cc.personality.needsAi", { name: companion.displayName })}</span>
+          {onOpenAssistantProviders && (
+            <Button variant="primary" size="compact" onClick={onOpenAssistantProviders}>
+              {t("cc.personality.setupAi")}
+            </Button>
+          )}
+        </div>
+      )}
+      {aiReady === true && !isPrimary && (
+        <div className="cc-notice is-info" role="status">
+          <IconCrown />
+          <span>{t("cc.personality.notPrimary", { name: companion.displayName })}</span>
+          {onMakePrimary && (
+            <Button variant="secondary" size="compact" disabled={busy} onClick={onMakePrimary}>
+              {t("cc.pet.behavior.makePrimary")}
+            </Button>
+          )}
+        </div>
+      )}
       <section className="cc-group">
         <h3 className="cc-group-title">{t("cc.personality.title", { name: companion.displayName })}</h3>
         <div className="cc-list">

@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { IconPlus, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
@@ -334,7 +334,7 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
                 title={isReminders ? t("plugins.config.removeReminder") : t("plugins.config.remove")}
                 onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))}
               >
-                <Trash2 />
+                <IconTrash />
               </button>
             </div>
             {isReminders ? (
@@ -360,7 +360,7 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
           <Button
             variant="secondary"
             size="compact"
-            icon={<Plus />}
+            icon={<IconPlus />}
             disabled={maxed}
             onClick={() => onChange([...items, materializeListItemDefaults(field.itemSchema ?? {})])}
           >

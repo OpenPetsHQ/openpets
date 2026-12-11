@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AudioLines, Brain, Ear, Volume2 } from "lucide-react";
+import { IconBrain, IconEar, IconVolume, IconWaveform } from "@tabler/icons-react";
 
 import { useI18n } from "../../i18n.js";
 import { Select, SettingsGroup } from "../../shell/page-kit.js";
@@ -29,9 +29,9 @@ const ROLE_DEFAULT_PRESET: Record<ProviderRole, string> = {
 };
 
 const ROLE_ICON: Record<ProviderRole, ReactNode> = {
-  text: <Brain />,
-  stt: <Ear />,
-  tts: <Volume2 />,
+  text: <IconBrain />,
+  stt: <IconEar />,
+  tts: <IconVolume />,
 };
 
 const OFF_VALUE = "";
@@ -149,7 +149,7 @@ export function ProviderRoleOverview({
       })}
 
       <div className="cc-row cc-provider-role">
-        <span className="cc-row-icon cc-role-icon role-realtime" aria-hidden="true"><AudioLines /></span>
+        <span className="cc-row-icon cc-role-icon role-realtime" aria-hidden="true"><IconWaveform /></span>
         <div className="cc-row-text">
           <strong>{t("settings.providers.realtime.title")}</strong>
           <small>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, FolderOpen, Play, RefreshCw, RotateCw, Save, ShieldAlert, Trash2, TriangleAlert, X } from "lucide-react";
+import { IconAlertTriangle, IconChevronRight, IconDeviceFloppy, IconFolderOpen, IconPlayerPlay, IconRefresh, IconRotateClockwise, IconShieldExclamation, IconTrash, IconX } from "@tabler/icons-react";
 
 import type { CompanionSnapshot } from "../../../companion-state.js";
 import type { MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugin-marketplace-types.js";
@@ -244,7 +244,7 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
           <div className="cc-plugin-developer">
             <span className="cc-muted">{t("cc.plugins.developer.hint")}</span>
             <button type="button" className="cc-link-button" disabled={!!busy} onClick={loadLocalFolder}>
-              <FolderOpen aria-hidden="true" />
+              <IconFolderOpen aria-hidden="true" />
               {t("cc.plugins.developer.load")}
             </button>
           </div>
@@ -332,7 +332,7 @@ function PluginRow({ plugin, busy, onOpen, onToggle }: {
             <small>{pluginDescription(plugin, t)}</small>
           )}
         </span>
-        <ChevronRight className="cc-plugin-row-chevron" aria-hidden="true" />
+        <IconChevronRight className="cc-plugin-row-chevron" aria-hidden="true" />
       </button>
       <Switch
         checked={plugin.enabled}
@@ -424,14 +424,14 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
           </span>
         </div>
         <button type="button" className="cc-icon-button" aria-label={t("plugins.inspector.closeAria")} onClick={onClose}>
-          <X />
+          <IconX />
         </button>
       </div>
 
       <div className="cc-plugin-dialog-body">
         {health !== "on" && health !== "off" && statusReason && (
           <div className={`cc-notice ${health === "broken" ? "is-error" : "is-warning"}`}>
-            <TriangleAlert aria-hidden="true" />
+            <IconAlertTriangle aria-hidden="true" />
             <span>{statusReason}</span>
           </div>
         )}
@@ -471,7 +471,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
                 const sensitive = sensitivePermissions.has(permission);
                 return (
                   <span key={permission} className={`cc-chip-static ${sensitive ? "sensitive" : ""}`}>
-                    {sensitive && <ShieldAlert aria-hidden="true" />}
+                    {sensitive && <IconShieldExclamation aria-hidden="true" />}
                     {permissionLabel(permission, t)}
                   </span>
                 );
@@ -482,7 +482,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
 
         {!!plugin.configErrors?.length && (
           <div className="cc-notice is-error">
-            <TriangleAlert aria-hidden="true" />
+            <IconAlertTriangle aria-hidden="true" />
             <span>
               <strong>{t("plugins.inspector.needsAttention")}</strong>
               {plugin.configErrors.map((configError, index) => (
@@ -513,7 +513,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
               <Button
                 variant="primary"
                 size="compact"
-                icon={<Save />}
+                icon={<IconDeviceFloppy />}
                 disabled={isBusy}
                 onClick={() => void run(t("plugins.busy.saving"), async () => {
                   applyResult(await api.savePluginConfig(plugin.id, configDraft), t("plugins.toast.configSaved"));
@@ -538,7 +538,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
                   <Button
                     variant="secondary"
                     size="compact"
-                    icon={<Play />}
+                    icon={<IconPlayerPlay />}
                     disabled={isBusy}
                     onClick={() => {
                       if (command.form) {
@@ -589,7 +589,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
           <Button
             variant="secondary"
             size="compact"
-            icon={<FolderOpen />}
+            icon={<IconFolderOpen />}
             disabled={isBusy}
             onClick={() => void run(t("plugins.busy.refreshingSource"), async () => {
               applyResult(await api.refreshLocalPlugin(plugin.id), t("plugins.toast.localRefreshed"));
@@ -601,7 +601,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
         <Button
           variant="secondary"
           size="compact"
-          icon={<RotateCw />}
+          icon={<IconRotateClockwise />}
           disabled={isBusy}
           onClick={() => void run(t("plugins.busy.reloading"), async () => {
             applyResult(await api.reloadPlugin(plugin.id), t("plugins.toast.pluginReloaded"));
@@ -610,13 +610,13 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
           {t("plugins.inspector.reload")}
         </Button>
         {plugin.source === "catalog" && !plugin.bundled && (
-          <Button variant="secondary" size="compact" icon={<RefreshCw />} disabled={isBusy} onClick={() => void onUpdate()}>
+          <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void onUpdate()}>
             {t("cc.plugins.detail.checkUpdate")}
           </Button>
         )}
         <span className="cc-spacer" />
         {!plugin.bundled && (
-          <Button variant="danger" size="compact" icon={<Trash2 />} disabled={isBusy} onClick={confirmUninstall}>
+          <Button variant="danger" size="compact" icon={<IconTrash />} disabled={isBusy} onClick={confirmUninstall}>
             {t("plugins.inspector.uninstall")}
           </Button>
         )}

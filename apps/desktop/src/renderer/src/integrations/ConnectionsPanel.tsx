@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { IconAlertTriangle, IconRefresh, IconShieldCheck } from "@tabler/icons-react";
 
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
@@ -96,7 +96,7 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
 
   const refreshButton = (
     <button type="button" className="cc-link-button" disabled={loading} onClick={() => void refresh()}>
-      <RefreshCw aria-hidden="true" />
+      <IconRefresh aria-hidden="true" />
       {t("settings.lan.refresh")}
     </button>
   );
@@ -126,7 +126,7 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
           {topologyIssues.map((issue) => (
             <SettingRow
               key={`${issue.host}-${issue.edge}-${issue.neighbor}-${issue.code}`}
-              icon={<TriangleAlert />}
+              icon={<IconAlertTriangle />}
               label={`${issue.host} ${issue.edge} ${issue.neighbor}`}
               description={getLanTopologyIssueLabel(issue, t)}
             />
@@ -359,7 +359,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
           )}
         />
         <div className="cc-row cc-connections-notice">
-          <ShieldCheck aria-hidden="true" />
+          <IconShieldCheck aria-hidden="true" />
           <small>{t("settings.remote.notice.body")}</small>
         </div>
       </div>
@@ -410,7 +410,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
         className="cc-dialog w-full max-w-lg"
       >
         <div className="cc-dialog-head">
-          <TriangleAlert className="cc-dialog-warning-icon" aria-hidden="true" />
+          <IconAlertTriangle className="cc-dialog-warning-icon" aria-hidden="true" />
           <h2 id="remote-warning-title">{t("settings.remote.warning.title")}</h2>
         </div>
         <p id="remote-warning-body" className="cc-body">{t("settings.remote.warning.body")}</p>
