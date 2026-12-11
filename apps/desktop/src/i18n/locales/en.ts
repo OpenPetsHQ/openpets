@@ -1194,6 +1194,7 @@ export const en = {
   "cc.plugins.detail.run": "Run",
   "cc.plugins.detail.refreshFolder": "Refresh from folder",
   "cc.plugins.detail.checkUpdate": "Check for update",
+  "cc.plugins.detail.approveUpdate": "Approve & update",
   "cc.plugins.error.notInstalled": "This plugin is no longer installed.",
   "cc.plugins.browse.search": "Search plugins",
   "cc.plugins.browse.publish": "Publish a plugin",

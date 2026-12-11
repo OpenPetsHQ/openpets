@@ -967,6 +967,15 @@ export class PluginService {
       zip,
       maxManifestBytes: this.#maxManifestBytes,
     });
+    if (!manual && this.#isPluginBusy?.(id)) {
+      await fs.rm(loaded.stagePath, { recursive: true, force: true }).catch(() => undefined);
+      this.#recordAvailableVersion(id, entry.version, checkedAt);
+      this.#log("info", "Deferred staged background plugin swap because plugin became busy during download.", {
+        pluginId: id,
+        version: entry.version,
+      });
+      return "deferred";
+    }
     const enabled = existing.enabled;
     const migration = migratePluginConfig(existing, loaded.manifest);
     try {
@@ -1088,10 +1097,22 @@ export class PluginService {
     if (
       existingBeforeSeed?.source === "catalog"
       && existingBeforeSeed.bundled === true
+      && !existingBeforeSeed.brokenReason
       && comparePluginVersions(existingBeforeSeed.version, source.manifest.version) > 0
     ) {
       try {
         await this.#readManifest(existingBeforeSeed);
+        const overlayPackage = await readLocalPluginSourceManifest({
+          sourceFolder: existingBeforeSeed.installPath,
+          maxManifestBytes: this.#maxManifestBytes,
+        });
+        if (
+          overlayPackage.manifest.id !== expectedId
+          || overlayPackage.manifest.version !== existingBeforeSeed.version
+          || pluginCompatibilityReason(overlayPackage.manifest, this.currentAppVersion)
+        ) {
+          throw new Error("Overlay package metadata mismatch or incompatible.");
+        }
         overlayValidOnDisk = true;
       } catch (error) {
         this.#log("warn", "Bundled plugin overlay failed validation; restoring immutable bundled copy.", {

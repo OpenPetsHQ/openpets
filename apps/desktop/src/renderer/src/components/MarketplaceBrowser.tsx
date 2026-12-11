@@ -188,9 +188,9 @@ export function MarketplaceBrowser({
   function installState(plugin: MarketplacePlugin): InstallState {
     const record = installedMap.get(plugin.id);
     if (!record) return { kind: "available" };
-    if (record.bundled) return { kind: "bundled" };
     if (record.source === "local") return { kind: "local" };
-    if (record.version !== plugin.version) return { kind: "update" };
+    if (isMarketplaceVersionNewer(plugin.version, record.version)) return { kind: "update" };
+    if (record.bundled) return { kind: "bundled" };
     return { kind: "installed", version: record.version };
   }
 
@@ -453,6 +453,23 @@ type InstallState =
   | { readonly kind: "local" }
   | { readonly kind: "update" }
   | { readonly kind: "installed"; readonly version: string };
+
+function isMarketplaceVersionNewer(candidate: string, current: string): boolean {
+  const parse = (value: string): readonly [number, number, number] | null => {
+    const match = value.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
+    return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+  };
+  const left = parse(candidate);
+  const right = parse(current);
+  if (!left || !right) {
+    return candidate !== current;
+  }
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] > right[index]) return true;
+    if (left[index] < right[index]) return false;
+  }
+  return false;
+}
 
 /** The plugin's published icon, or a neutral plugin glyph when it has none. */
 function MarketplaceIcon({ url, large }: { readonly url: string | null; readonly large?: boolean }) {

@@ -244,12 +244,20 @@ try {
   };
 
   let busyPluginId: string | null = null;
+  let busyOnZipDownloadForId: string | null = null;
+  const fetchImplWithHook: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (busyOnZipDownloadForId && url.includes(`/plugins/${busyOnZipDownloadForId}/releases/`)) {
+      busyPluginId = busyOnZipDownloadForId;
+    }
+    return fetchImpl(input, init);
+  };
   const service = new PluginService({
     userDataPath,
     bundledPluginSourceDirs: [bundledRoot],
     seedBundledPlugins: true,
     jsHost,
-    fetchImpl,
+    fetchImpl: fetchImplWithHook,
     currentAppVersion: "5.0.0",
     petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
     isPluginBusy: (id) => id === busyPluginId,
@@ -385,7 +393,29 @@ try {
     await service.seedBundledPlugins();
     assert.equal(service.stateStore.getRecord("openpets.reminders")?.version, "1.1.0", "startup seed must keep newer valid overlay");
 
-    // When a newer bundled version 1.2.0 ships with OpenPets, startup seed supersedes the 1.1.0 overlay.
+    // If the plugin becomes busy mid-download, the staged swap must be deferred without interrupting the session.
+    busyPluginId = null;
+    busyOnZipDownloadForId = "openpets.reminders";
+    registerCatalog([{ id: "openpets.reminders", version: "1.1.5", permissions: ["pet:speak"] }]);
+    const midDownloadPass = await service.checkAndApplyPluginUpdates({
+      manual: false,
+      autoUpdatePlugins: true,
+      shouldSkipBackoff: () => false,
+      recordFailure: () => undefined,
+      clearFailure: () => undefined,
+      now: () => 25_000,
+    });
+    busyOnZipDownloadForId = null;
+    busyPluginId = null;
+    assert.deepEqual(midDownloadPass.deferredIds, ["openpets.reminders"]);
+    assert.equal(service.stateStore.getRecord("openpets.reminders")?.version, "1.1.0", "mid-download busy session must defer swap");
+
+    // If a newer overlay loses its entry file on disk, startup seed must restore the immutable bundled copy.
+    rmSync(join(overlayRecord!.installPath, "index.js"));
+    await service.seedBundledPlugins();
+    assert.equal(service.stateStore.getRecord("openpets.reminders")?.version, "1.0.0", "damaged overlay must restore bundled copy");
+
+    // When a newer bundled version 1.2.0 ships with OpenPets, startup seed supersedes any older overlay.
     writeBundledSource("openpets.reminders", "1.2.0", ["pet:speak"]);
     await service.seedBundledPlugins();
     assert.equal(service.stateStore.getRecord("openpets.reminders")?.version, "1.2.0", "newer bundled version must supersede older overlay");

@@ -609,9 +609,17 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
         >
           {t("plugins.inspector.reload")}
         </Button>
-        {plugin.source === "catalog" && !plugin.bundled && (
-          <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void onUpdate()}>
-            {t("cc.plugins.detail.checkUpdate")}
+        {plugin.source === "catalog" && (
+          <Button
+            variant={plugin.update?.pendingApproval ? "primary" : "secondary"}
+            size="compact"
+            icon={<IconRefresh />}
+            disabled={isBusy}
+            onClick={() => void onUpdate()}
+          >
+            {plugin.update?.pendingApproval
+              ? t("cc.plugins.detail.approveUpdate")
+              : t("cc.plugins.detail.checkUpdate")}
           </Button>
         )}
         <span className="cc-spacer" />
