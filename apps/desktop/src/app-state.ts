@@ -1124,9 +1124,11 @@ function validateAvailableCommandPath(value: unknown, requireSafeNodeCommand: bo
 }
 
 function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetState[] {
-  const installed = isRecord(value.pets) && Array.isArray(value.pets.installed)
-    ? value.pets.installed
-    : [];
+  const hasValidInstalledArray = isRecord(value.pets) && Array.isArray(value.pets.installed);
+  if (!hasValidInstalledArray && (Object.hasOwn(value, "pets") || value.version !== undefined)) {
+    droppedInvalidPetsDuringStartup = true;
+  }
+  const installed = hasValidInstalledArray ? (value.pets as { installed: unknown[] }).installed : [];
 
   const seen = new Set<string>([builtInPet.id]);
   const normalized: InstalledPetState[] = [];
@@ -1207,26 +1209,31 @@ function mergeDiscoveredPetsOnDisk(
 function readUnresolvedTransactionPetIds(petsRoot: string): {
   readonly blockedPetIds: ReadonlySet<string>;
   readonly hasUnresolved: boolean;
+  readonly unreadable: boolean;
 } {
   const txRoot = join(petsRoot, transactionRootName);
   let entries: string[];
   try {
     const stats = lstatSync(txRoot);
-    if (!stats.isDirectory() || stats.isSymbolicLink()) return { blockedPetIds: new Set(), hasUnresolved: true };
+    if (!stats.isDirectory() || stats.isSymbolicLink()) {
+      return { blockedPetIds: new Set(), hasUnresolved: true, unreadable: true };
+    }
     entries = readdirSync(txRoot);
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
-      return { blockedPetIds: new Set(), hasUnresolved: false };
+      return { blockedPetIds: new Set(), hasUnresolved: false, unreadable: false };
     }
-    return { blockedPetIds: new Set(), hasUnresolved: true };
+    return { blockedPetIds: new Set(), hasUnresolved: true, unreadable: true };
   }
 
   const blockedPetIds = new Set<string>();
+  let hasUnknownEntry = false;
   for (const name of entries) {
     const match = transactionPattern.exec(name);
     if (match?.[1]) blockedPetIds.add(match[1]);
+    else hasUnknownEntry = true;
   }
-  return { blockedPetIds, hasUnresolved: entries.length > 0 };
+  return { blockedPetIds, hasUnresolved: entries.length > 0, unreadable: hasUnknownEntry };
 }
 
 function discoverInstalledPetsOnDisk(userDataPath: string): {
@@ -1244,7 +1251,8 @@ function discoverInstalledPetsOnDisk(userDataPath: string): {
     return { pets: [], complete: missing };
   }
 
-  const { blockedPetIds, hasUnresolved } = readUnresolvedTransactionPetIds(petsRoot);
+  const { blockedPetIds, hasUnresolved, unreadable } = readUnresolvedTransactionPetIds(petsRoot);
+  if (unreadable) return { pets: [], complete: false };
   const found: InstalledPetState[] = [];
   for (const entry of entries) {
     if (entry === builtInPet.id || entry === legacyBuiltInPetId || entry.startsWith(".")) continue;

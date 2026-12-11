@@ -237,6 +237,22 @@ await withProfile(async (directory, sourcePath) => {
   assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "pendingpet" && pet.displayName === "Pending" && !pet.broken));
 });
 
+// Malformed legacy pets container (e.g. pets: {}) triggers disk rediscovery so intact pets are not lost.
+await withProfile(async (directory, sourcePath) => {
+  writeFileSync(sourcePath, JSON.stringify({ version: 1, preferences: { defaultPetId: "builtin" }, pets: {} }));
+  const petsRoot = join(directory, "pets");
+  mkdirSync(petsRoot, { mode: 0o700 });
+  const foxDir = join(petsRoot, "fox");
+  mkdirSync(foxDir, { mode: 0o700 });
+  writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+  writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+
+  state.initializeAppState();
+  await recoverPetInstallTransactions({ petsRoot });
+  state.refreshInstalledPetAvailability();
+  assert.ok(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+});
+
 // V4 profiles with user-selected reaction animations must still open in v5.
 await withProfile((_directory, sourcePath) => {
   const source = JSON.stringify({
