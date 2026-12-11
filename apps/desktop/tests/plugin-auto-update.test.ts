@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { commitPluginInstall, recoverPluginInstallTransactions } from "../src/plugin-install-transaction.js";
+
 import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugin-js-host.js";
 import type { PluginPermission } from "../src/plugin-manifest.js";
 import { PluginService } from "../src/plugin-service.js";
@@ -419,6 +421,50 @@ try {
     writeBundledSource("openpets.reminders", "1.2.0", ["pet:speak"]);
     await service.seedBundledPlugins();
     assert.equal(service.stateStore.getRecord("openpets.reminders")?.version, "1.2.0", "newer bundled version must supersede older overlay");
+
+    // An interrupted bundled overlay transaction (or deferred cleanup) must recover cleanly on next launch.
+    const bundledBeforeInterrupt = service.stateStore.getRecord("openpets.reminders")!;
+    const stagePath = join(userDataPath, "plugins", ".tmp-openpets.reminders-interrupt");
+    mkdirSync(stagePath, { recursive: true });
+    writeFileSync(
+      join(stagePath, "openpets.plugin.json"),
+      JSON.stringify({
+        manifestVersion: 3,
+        id: "openpets.reminders",
+        name: "openpets.reminders",
+        version: "1.3.0",
+        runtime: "javascript",
+        sdkVersion: "4.0.0",
+        minOpenPetsVersion: "5.0.0",
+        entry: "index.js",
+        permissions: ["pet:speak"],
+      }),
+    );
+    writeFileSync(join(stagePath, "index.js"), "OpenPetsPlugin.register({ start() {} });\n");
+    let deferredCleanupLogged = false;
+    await commitPluginInstall({
+      userDataPath,
+      id: "openpets.reminders",
+      stagePath,
+      previous: bundledBeforeInterrupt,
+      store: service.stateStore,
+      cleanupCommitted: async () => {
+        throw new Error("simulated deferred cleanup");
+      },
+      onCleanupWarning: () => {
+        deferredCleanupLogged = true;
+      },
+      activate: async () => {
+        service.stateStore.upsertRecord({
+          ...bundledBeforeInterrupt,
+          version: "1.3.0",
+        });
+      },
+    });
+    assert.equal(deferredCleanupLogged, true);
+    await recoverPluginInstallTransactions(userDataPath, service.stateStore, () => undefined);
+    assert.equal(service.stateStore.getRecord("openpets.reminders")?.version, "1.3.0");
+    assert.equal(service.stateStore.getRecord("openpets.reminders")?.bundled, true);
   } finally {
     await service.stop();
   }
