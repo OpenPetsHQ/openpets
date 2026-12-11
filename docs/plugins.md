@@ -541,7 +541,9 @@ newer bundled version ships or if an overlay is damaged/disabled); see
 with the new manifest's declared set so dropped capabilities are revoked, and
 background auto-updates hold any permission/host expansion in `pendingApproval`
 until explicitly confirmed. A catalog disable received during an update prevents
-activation of the replacement. Local development plugins are never silently
+activation of the replacement. The open plugin detail dialog defers background
+updates and preserves edited settings when a snapshot refreshes. Local
+development plugins are never silently
 replaced by a marketplace package.
 
 ### Local development

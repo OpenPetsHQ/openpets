@@ -191,6 +191,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   updatePetWardrobe(petId: string, patch: PetWardrobeUpdate): Promise<PetWardrobeSnapshot | null>;
   installPetWardrobe(petId: string): Promise<unknown>;
   getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
+  setInspectedPluginId(id: string | null): Promise<void>;
   getMarketplacePlugins(options?: { q?: string; sort?: string; category?: string; offset?: number; limit?: number }): Promise<import("../../../src/plugin-marketplace-types.js").MarketplacePage>;
   getMarketplacePlugin(id: string): Promise<import("../../../src/plugin-marketplace-types.js").MarketplaceDetail>;
   setPluginEnabled(id: string, enabled: boolean): Promise<PluginServiceResult>;

@@ -102,6 +102,7 @@ export class AppUpdaterService {
   #updaterBound = false;
   #releaseManifest: ReleaseManifest | null = null;
   #offerContext: LaneCheckContext | undefined;
+  #nativeCheck: Promise<AppUpdateLaneSnapshot> | undefined;
   #download: AppDownload | undefined;
   #snapshot: AppUpdateLaneSnapshot;
 
@@ -211,7 +212,10 @@ export class AppUpdaterService {
       return this.getSnapshot();
     }
     if (capability === "in-place") {
-      return this.#checkInPlace(context, capability);
+      this.#nativeCheck ??= this.#checkInPlace(context, capability).finally(() => {
+        this.#nativeCheck = undefined;
+      });
+      return this.#nativeCheck;
     }
 
     if (context.preferences.appUpdateChannel === "stable" && this.#releaseManifest) {
@@ -239,6 +243,9 @@ export class AppUpdaterService {
       throw new Error("In-place app update download is not available for this installation.");
     }
     const updater = await this.#ensureElectronUpdater();
+    while (this.#nativeCheck) {
+      await this.#nativeCheck;
+    }
     if (expectedVersion !== undefined && this.#snapshot.latestVersion !== expectedVersion) {
       throw new Error("The available update has changed.");
     }

@@ -93,6 +93,11 @@ import { installPet, installPetFromFolder, installPetFromZipFile, installPetWard
 type InternalUiWindowKind = "control-center";
 export type { ControlCenterRoute } from "./control-center-route.js";
 let controlCenterWindow: BrowserWindow | null = null;
+let inspectedPluginId: string | null = null;
+
+export function isPluginInspectedInControlCenter(id: string): boolean {
+  return inspectedPluginId === id;
+}
 
 function broadcastWardrobeChanged(petId: string): void {
   if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
@@ -146,7 +151,39 @@ function syncDockVisibilityForInternalUi(): void {
 }
 
 function getSettingsStateSnapshot(): {
-  preferences: Pick<ReturnType<typeof getAppStateSnapshot>["preferences"], "openDefaultPetOnLaunch" | "speechBubblesEnabled" | "appearanceTheme" | "petScale" | "hudScale" | "bubbleScale" | "bubbleDurationScale" | "motionPlaybackSpeed" | "bubbleTheme" | "waitingAnimationDurationMs" | "idleCursorGazeEnabled" | "petPoolOrder" | "petPoolEnabled" | "petConfinementEnabled" | "petCrossDisplayEnabled" | "petGravityEnabled" | "petBounciness" | "petFloorFriction" | "personality" | "voiceAssistantShortcut" | "chatShortcut" | "petToggleShortcut" | "showChatButton" | "showTalkButton" | "petButtonsPosition" | "petButtonsSize">;
+  preferences: Pick<
+    ReturnType<typeof getAppStateSnapshot>["preferences"],
+    | "openDefaultPetOnLaunch"
+    | "speechBubblesEnabled"
+    | "appearanceTheme"
+    | "petScale"
+    | "hudScale"
+    | "bubbleScale"
+    | "bubbleDurationScale"
+    | "motionPlaybackSpeed"
+    | "bubbleTheme"
+    | "waitingAnimationDurationMs"
+    | "idleCursorGazeEnabled"
+    | "petPoolOrder"
+    | "petPoolEnabled"
+    | "petConfinementEnabled"
+    | "petCrossDisplayEnabled"
+    | "petGravityEnabled"
+    | "petBounciness"
+    | "petFloorFriction"
+    | "personality"
+    | "voiceAssistantShortcut"
+    | "chatShortcut"
+    | "petToggleShortcut"
+    | "showChatButton"
+    | "showTalkButton"
+    | "petButtonsPosition"
+    | "petButtonsSize"
+    | "autoUpdateApp"
+    | "autoUpdatePlugins"
+    | "autoUpdatePets"
+    | "appUpdateChannel"
+  >;
   petScaleOptions: typeof petScaleOptions;
   hudScaleOptions: typeof hudScaleOptions;
   bubbleScaleOptions: typeof bubbleScaleOptions;
@@ -187,6 +224,10 @@ function getSettingsStateSnapshot(): {
       showTalkButton: state.preferences.showTalkButton,
       petButtonsPosition: state.preferences.petButtonsPosition,
       petButtonsSize: state.preferences.petButtonsSize,
+      autoUpdateApp: state.preferences.autoUpdateApp,
+      autoUpdatePlugins: state.preferences.autoUpdatePlugins,
+      autoUpdatePets: state.preferences.autoUpdatePets,
+      appUpdateChannel: state.preferences.appUpdateChannel,
     },
     petScaleOptions,
     hudScaleOptions,
@@ -450,6 +491,9 @@ export function installInternalUiHandlers(): void {
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
     getPluginService,
+    setInspectedPluginId: (id) => {
+      inspectedPluginId = id;
+    },
     logger: {
       debug: (message, fields) => debug("ui", message, fields),
       warn: (message, fields) => warn("ui", message, fields),
@@ -904,6 +948,11 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.on("will-redirect", (event) => event.preventDefault());
+  window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) {
+      inspectedPluginId = null;
+    }
+  });
   window.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => {
     console.error("Failed to load Control Center renderer.", { errorCode, errorDescription });
     logError("ui", "control center load failed", { errorCode, errorDescription });
@@ -915,6 +964,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     else debug("ui", "control center console", fields);
   });
   window.webContents.on("render-process-gone", (_event, details) => {
+    inspectedPluginId = null;
     console.error("Control Center renderer process gone.", details);
     logError("ui", "control center renderer gone", details);
     void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center renderer was lost.");
@@ -924,6 +974,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     unsubscribeRendered();
     void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center window was closed.");
     controlCenterWindow = null;
+    inspectedPluginId = null;
     setPetWindowOverlaySuppressed(false);
     syncDockVisibilityForInternalUi();
   });

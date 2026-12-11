@@ -79,6 +79,7 @@ const api = {
   openWhatsNewLink: (version, linkId) => ipcRenderer.invoke("openpets:whats-new-open-link", version, linkId),
   resetDefaultPetPosition: () =>ipcRenderer.invoke("openpets:reset-default-pet-position"),
   getPluginsSnapshot: () => ipcRenderer.invoke("openpets:plugins-snapshot"),
+  setInspectedPluginId: (id) => ipcRenderer.invoke("openpets:plugins-inspected-id", id),
   getPluginCatalogSnapshot: (refresh) => ipcRenderer.invoke("openpets:plugins-catalog-snapshot", refresh),
   getMarketplacePlugins: (query) => ipcRenderer.invoke("openpets:plugins-marketplace-list", query),
   getMarketplacePlugin: (id) => ipcRenderer.invoke("openpets:plugins-marketplace-detail", id),

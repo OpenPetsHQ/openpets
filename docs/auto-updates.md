@@ -133,7 +133,8 @@ Tracked per `(lane, itemId, targetVersionOrHash)`:
   Settings reports an app download failure and displays each pet that failed
   during a manual apply, with its error. Automatic app downloads check backoff
   against the native updater's selected version, and a verified download clears
-  that version’s saved failure.
+  that version’s saved failure. An explicit download waits for any active native
+  check and verifies that the version on the button is still offered.
 
 ---
 
@@ -304,7 +305,9 @@ marketplace release compatible with the current `appVersion` and `sdkVersion`:
      uninstall actions.
    - A catalog disable received during staging or activation cancels the
      background swap. Catalog status changes and package commits share the same
-     per-plugin mutation queue.
+     per-plugin mutation queue. An open Control Center plugin detail dialog
+     defers background activation while the user is editing settings or using
+     a command form.
    - Run the existing transactional update flow (`download → SHA-256 verify →
      stage → atomic swap → activate`).
    - Preserve `bundled: existing.bundled` (so bundled official plugins never

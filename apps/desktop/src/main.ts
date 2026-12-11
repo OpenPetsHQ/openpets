@@ -46,7 +46,7 @@ import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -576,7 +576,8 @@ if (!gotSingleInstanceLock) {
     pluginService.setPluginBusyPredicate((pluginId) => {
       return isPluginSessionOverlayActive(pluginId)
         || isPluginVoiceActive(pluginId)
-        || hasOpenPluginCommandForm(pluginId);
+        || hasOpenPluginCommandForm(pluginId)
+        || isPluginInspectedInControlCenter(pluginId);
     });
     const updateCoordinator = initializeUpdateCoordinator({
       currentAppVersion: app.getVersion(),

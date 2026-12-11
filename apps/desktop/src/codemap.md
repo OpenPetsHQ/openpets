@@ -351,6 +351,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `update-checker.ts`: Release-manifest retrieval, dev preview, and Control Center/tray projection of the coordinated app lane with version-scoped actions and atomic notification preferences.
 - `notification-feed.ts`: Shared bounded JSON transport for announcement and update feeds, including GitHub fallback, with redirect rejection, a wall-clock deadline, and response cancellation.
 - `control-center-updates-ipc.ts`: Authorized Control Center update status, manual check, release/notes opening, snooze, and skip IPC handlers.
+- `control-center-plugin-ipc.ts`: Validated plugin actions and inspected plugin ID; `windows.ts` clears the inspector on document replacement, renderer loss, or window close.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset
 - `control-center-app-launcher-ipc.ts`: Authorized launcher management IPC and native picker delegation without exposing target paths.
 - `app-launcher-service.ts` / `app-launcher-platform.ts`: Main-process-owned local launcher records, availability, platform target validation, and shell-free startup.
@@ -520,7 +521,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `update-state-store.ts`: Atomic bounded cache store at `domain-v5/openpets-update-state.json`
 - `update-coordinator.ts`: Single-flight update orchestrator owning startup/periodic timers, power-resume catch-up, and throttled UI snapshot broadcasts
 - `app-update-capability.ts`: Pure platform/install capability classifier (NSIS, AppImage, Developer-ID macOS vs manual fallback/Store/dev), macOS `codesign` parser, and HTTPS-only feed override validator
-- `app-updater.ts`: Native installer lifecycle, version-scoped download backoff, Stable manifest offers, conditional GitHub fallback, and restart handoff.
+- `app-updater.ts`: Native installer lifecycle with serialized release checks and version-scoped downloads, retry backoff, Stable manifest offers, conditional GitHub fallback, and restart handoff.
 - `plugin-update-policy.ts`: Pure canonical permission/host expansion diffing and bundled-vs-overlay startup seed decision policy
 - `pet-update-policy.ts` / `pet-auto-updater.ts`: Pure catalog pet compatibility/revision/SHA-256 update policy, deferred busy-carrier refresh queue, and `generatedAt`-cached pet updates with per-pet failures for manual applies
 - `update-version.ts`: SemVer 2.0.0 version parsing, prerelease precedence, and GitHub release selection

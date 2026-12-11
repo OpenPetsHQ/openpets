@@ -194,6 +194,62 @@ try {
     coordinator.stop();
   }
 
+  // Clicking an old offer during a native check cannot download the new release under the old label.
+  {
+    const events = new EventEmitter();
+    let version = "5.1.0";
+    let refreshStarted: (() => void) | undefined;
+    let finishRefresh: (() => void) | undefined;
+    const downloadedVersions: string[] = [];
+    const fakeUpdater: ElectronAutoUpdaterLike = {
+      autoDownload: false,
+      autoInstallOnAppQuit: false,
+      allowPrerelease: false,
+      allowDowngrade: false,
+      setFeedURL: () => undefined,
+      on: (event, listener) => events.on(event, listener),
+      checkForUpdates: async () => {
+        if (refreshStarted) {
+          await new Promise<void>((resolve) => {
+            finishRefresh = resolve;
+            refreshStarted?.();
+          });
+          version = "5.2.0";
+        }
+        events.emit("update-available", { version });
+      },
+      downloadUpdate: async () => {
+        downloadedVersions.push(version);
+        events.emit("update-downloaded", { version });
+      },
+      quitAndInstall: () => undefined,
+    };
+    const store = new UpdateStateStore({ domainRootPath: join(tempDir, "download-refresh") });
+    const updater = new AppUpdaterService({
+      currentVersion: "5.0.0",
+      isPackaged: true,
+      probeCapability: async () => "in-place",
+      loadElectronUpdater: async () => fakeUpdater,
+    });
+    const context = makeContext(store, { autoUpdateApp: false });
+    assert.equal((await updater.checkForUpdates(context)).latestVersion, "5.1.0");
+
+    const started = new Promise<void>((resolve) => { refreshStarted = resolve; });
+    const refresh = updater.checkForUpdates(context);
+    await started;
+    const oldAction = updater.downloadAvailableUpdate("5.1.0").then(() => true, () => false);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(downloadedVersions, []);
+    assert.ok(finishRefresh);
+    finishRefresh();
+    assert.equal((await refresh).latestVersion, "5.2.0");
+    assert.equal(await oldAction, false);
+
+    const latest = await updater.downloadAvailableUpdate("5.2.0");
+    assert.equal(latest.state, "downloaded");
+    assert.deepEqual(downloadedVersions, ["5.2.0"]);
+  }
+
   // 4. Manual fallback uses ETag / 304 and respects GitHub rate limits.
   {
     const store = new UpdateStateStore({ domainRootPath: join(tempDir, "fallback") });

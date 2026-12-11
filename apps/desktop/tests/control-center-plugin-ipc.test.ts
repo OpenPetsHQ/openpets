@@ -24,6 +24,7 @@ const channels = [
   "openpets:plugins-update-catalog",
   "openpets:plugins-uninstall",
   "openpets:plugins-inspector",
+  "openpets:plugins-inspected-id",
 ] as const;
 
 const event: ControlCenterPluginIpcEvent = { sender: { id: 7 } };
@@ -33,6 +34,7 @@ type Call = { readonly method: string; readonly args: readonly unknown[] };
 
 function createHarness(): {
   readonly handlers: Map<string, ControlCenterPluginIpcHandler>;
+  readonly getInspectedPluginId: () => string | null;
   readonly calls: Call[];
   readonly loggerCalls: Array<{ readonly level: string; readonly message: string; readonly fields?: Record<string, unknown> }>;
   readonly service: ControlCenterPluginService;
@@ -68,13 +70,19 @@ function createHarness(): {
     warn: (message, fields) => loggerCalls.push({ level: "warn", message, fields }),
     error: (message, fields) => loggerCalls.push({ level: "error", message, fields }),
   };
+  let inspectedPluginId: string | null = null;
   installControlCenterPluginIpcHandlers({
     registerHandle: (channel, handler) => handlers.set(channel, handler),
     authorizeSender: () => undefined,
     getPluginService: () => service,
+    setInspectedPluginId: (id) => { inspectedPluginId = id; },
     logger,
   });
-  return { handlers, calls, loggerCalls, service, setPickConfigSound: (implementation) => { pickConfigSound = implementation; } };
+  return {
+    handlers, calls, loggerCalls, service,
+    getInspectedPluginId: () => inspectedPluginId,
+    setPickConfigSound: (implementation) => { pickConfigSound = implementation; },
+  };
 }
 
 const validArgs: Record<(typeof channels)[number], readonly unknown[]> = {
@@ -93,6 +101,7 @@ const validArgs: Record<(typeof channels)[number], readonly unknown[]> = {
   "openpets:plugins-update-catalog": ["plugin"],
   "openpets:plugins-uninstall": ["plugin"],
   "openpets:plugins-inspector": ["plugin"],
+  "openpets:plugins-inspected-id": ["plugin"],
 };
 
 function getHandler(handlers: Map<string, ControlCenterPluginIpcHandler>, channel: (typeof channels)[number]): ControlCenterPluginIpcHandler {
@@ -111,6 +120,7 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
     registerHandle: (channel, handler) => harness.handlers.set(channel, handler),
     authorizeSender: () => { authorized = true; throw new Error("unauthorized"); },
     getPluginService: () => { serviceAccesses += 1; return harness.service; },
+    setInspectedPluginId: () => { assert.fail("unauthorized renderer claimed the inspector"); },
     logger: { debug() {}, warn() {}, error() {} },
   });
   for (const channel of channels) await assert.rejects(() => getHandler(harness.handlers, channel)(event, ...validArgs[channel]), /unauthorized/);
@@ -182,6 +192,17 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
   harness.setPickConfigSound(async () => { throw new Error("picker exploded"); });
   await assert.rejects(() => picker(event, "plugin"), /picker exploded/);
   assert.equal(harness.loggerCalls.some((entry) => entry.message === "Plugin sound pick errored." && entry.fields?.reason === "picker exploded"), true);
+}
+
+{
+  const harness = createHarness();
+  const inspect = getHandler(harness.handlers, "openpets:plugins-inspected-id");
+  await inspect(event, "plugin");
+  assert.equal(harness.getInspectedPluginId(), "plugin");
+  await assert.rejects(() => inspect(event, "bad ID"));
+  assert.equal(harness.getInspectedPluginId(), "plugin");
+  await inspect(event, null);
+  assert.equal(harness.getInspectedPluginId(), null);
 }
 
 console.log("control-center plugin IPC handlers passed.");

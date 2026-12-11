@@ -49,10 +49,10 @@ export type SettingsPreferences = {
   showTalkButton: boolean;
   petButtonsPosition: "left" | "right";
   petButtonsSize: "small" | "medium" | "large";
-  autoUpdateApp?: boolean;
-  autoUpdatePlugins?: boolean;
-  autoUpdatePets?: boolean;
-  appUpdateChannel?: AppUpdateChannel;
+  autoUpdateApp: boolean;
+  autoUpdatePlugins: boolean;
+  autoUpdatePets: boolean;
+  appUpdateChannel: AppUpdateChannel;
 };
 
 export type SettingsState = {

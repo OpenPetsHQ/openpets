@@ -32,6 +32,7 @@ import "./plugins-page.css";
 /** The slice of the Control Center bridge the Plugins page uses. */
 export type PluginsPageApi = {
   getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
+  setInspectedPluginId(id: string | null): Promise<void>;
   onPluginsRefresh(callback: () => void): () => void;
   setPluginEnabled(id: string, enabled: boolean): Promise<PluginServiceResult>;
   savePluginConfig(id: string, config: PluginConfig): Promise<PluginServiceResult>;
@@ -278,6 +279,7 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
 
       {selected && (
         <PluginDetailDialog
+          key={selected.id}
           plugin={selected}
           api={api}
           busy={busy}
@@ -363,7 +365,8 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
   const name = pluginName(plugin);
   const titleId = `plugin-detail-${plugin.id}`;
   const isBusy = !!busy;
-  const [configDraft, setConfigDraft] = useState<PluginConfig>({});
+  const [configEdits, setConfigEdits] = useState<PluginConfig>({});
+  const configDraft = materializeConfigDraft(plugin.configSchema, { ...plugin.effectiveConfig, ...configEdits });
   const [commandDrafts, setCommandDrafts] = useState<Record<string, Record<string, unknown>>>({});
   const [activeCommandId, setActiveCommandId] = useState("");
   const schemaEntries = Object.entries(plugin.configSchema ?? {});
@@ -372,13 +375,12 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
   const statusReason = plugin.brokenReason || plugin.catalogStatusReason;
 
   useEffect(() => {
-    setConfigDraft(materializeConfigDraft(plugin.configSchema, plugin.effectiveConfig));
-  }, [plugin.id, plugin.configSchema, plugin.effectiveConfig]);
-
-  useEffect(() => {
-    setCommandDrafts({});
-    setActiveCommandId("");
-  }, [plugin.id]);
+    const report = (error: unknown) => console.error(`[ControlCenterPlugins] inspector update failed: ${errorText(error)}`);
+    void api.setInspectedPluginId(plugin.id).catch(report);
+    return () => {
+      void api.setInspectedPluginId(null).catch(report);
+    };
+  }, [api, plugin.id]);
 
   async function pickSound(key: string) {
     try {
@@ -389,7 +391,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
         return;
       }
       if (!result.sound.id) return;
-      setConfigDraft((current) => ({ ...current, [key]: result.sound }));
+      setConfigEdits((current) => ({ ...current, [key]: result.sound }));
       onMessage(t("plugins.toast.soundImported"));
     } catch (err) {
       onError(errorText(err));
@@ -503,7 +505,7 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
                   fieldKey={key}
                   field={field}
                   value={configDraft[key] ?? initialConfigValue(field)}
-                  onChange={(value) => setConfigDraft((current) => ({ ...current, [key]: value }))}
+                  onChange={(value) => setConfigEdits((current) => ({ ...current, [key]: value }))}
                   onPickSound={() => pickSound(key)}
                   spritePreviews={plugin.spritePreviews}
                 />
@@ -516,7 +518,17 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
                 icon={<IconDeviceFloppy />}
                 disabled={isBusy}
                 onClick={() => void run(t("plugins.busy.saving"), async () => {
-                  applyResult(await api.savePluginConfig(plugin.id, configDraft), t("plugins.toast.configSaved"));
+                  if (applyResult(await api.savePluginConfig(plugin.id, configDraft), t("plugins.toast.configSaved"))) {
+                    setConfigEdits((current) => {
+                      const remaining = { ...current };
+                      for (const [key, savedValue] of Object.entries(configEdits)) {
+                        if (Object.is(current[key], savedValue)) {
+                          delete remaining[key];
+                        }
+                      }
+                      return remaining;
+                    });
+                  }
                 })}
               >
                 {t("cc.plugins.detail.save")}
