@@ -56,15 +56,15 @@ const segmentedOptionLimit = 5;
  * picks the microphone and speaker. Per-pet settings live on each pet's page;
  * plugin permissions live on Plugins, network connections on Agents.
  */
-export function SettingsPage({ onAppearanceThemeChange }: {
+export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
   readonly onAppearanceThemeChange: (theme: AppearanceTheme) => void;
+  readonly updateStatus: UpdateStatus | null;
 }) {
   const { t, localePreference, availableLocales, reload: reloadI18n } = useI18n();
   const api = controlCenterApi();
   const [tab, setTab] = useState<SettingsTab>("general");
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [launchAtLogin, setLaunchAtLogin] = useState<LaunchAtLoginState | null>(null);
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [moverActive, setMoverActive] = useState(false);
   const [voiceDevices, setVoiceDevices] = useState<VoiceDevicesSnapshot | null>(null);
   const [refreshingVoiceDevices, setRefreshingVoiceDevices] = useState(false);
@@ -87,21 +87,16 @@ export function SettingsPage({ onAppearanceThemeChange }: {
 
   async function loadSettings() {
     setError("");
-    const [nextSettings, nextLaunch, nextUpdate, nextVoiceDevices] = await Promise.all([
+    const [nextSettings, nextLaunch, nextVoiceDevices] = await Promise.all([
       api.getSettingsState(),
       api.getLaunchAtLogin(),
-      api.getUpdateStatus(),
       api.getVoiceDevices().catch(() => null),
       refreshMoverState(),
     ]);
     setSettings(nextSettings);
     onAppearanceThemeChange(nextSettings.preferences.appearanceTheme);
     setLaunchAtLogin(nextLaunch);
-    setUpdateStatus(nextUpdate);
     setVoiceDevices(nextVoiceDevices);
-    if (nextUpdate.state === "checking") {
-      void api.checkForUpdates().then(setUpdateStatus).catch(reportError);
-    }
   }
 
   useEffect(() => {
@@ -292,7 +287,7 @@ export function SettingsPage({ onAppearanceThemeChange }: {
                     variant="primary"
                     size="compact"
                     disabled={!!busy}
-                    onClick={() => void run(t("settings.busy.opening"), () => api.openUpdateReleasePage())}
+                    onClick={() => void run(t("settings.busy.opening"), () => api.openUpdateReleasePage(updateStatus.latestVersion))}
                   >
                     {t("cc.settings.updates.get")}
                   </Button>
@@ -302,7 +297,7 @@ export function SettingsPage({ onAppearanceThemeChange }: {
                   size="compact"
                   disabled={!!busy || updateStatus?.state === "checking"}
                   onClick={() => void run(t("settings.busy.checking"), async () => {
-                    setUpdateStatus(await api.checkForUpdates());
+                    await api.checkForUpdates();
                   })}
                 >
                   {busy === t("settings.busy.checking") ? t("settings.general.checking") : t("cc.settings.updates.check")}

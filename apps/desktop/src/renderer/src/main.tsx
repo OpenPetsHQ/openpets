@@ -57,6 +57,7 @@ import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../c
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
+import { UpdateHost, type UpdateNotificationsApi } from "./updates/UpdateHost.js";
 import { hasCatalogPetExtrasUpdate, type PetWardrobeSnapshot, type PetWardrobeUpdate } from "./pets/wardrobe-state.js";
 import type { PetWardrobeApi } from "./pets/use-pet-wardrobe.js";
 import type {
@@ -142,7 +143,7 @@ type ManagerCheckInSnapshot = {
   readonly lastError?: string;
 };
 type ManagerCheckInHistoryPage = { submissions: readonly ManagerCheckInSubmission[]; nextCursor: string | null };
-export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & {
+export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & UpdateNotificationsApi & {
   getPetsState(): Promise<StateSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
   getFullscreenStatus(): Promise<"clear" | "fullscreen" | "unknown" | "unsupported">;
@@ -170,9 +171,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   getLaunchAtLogin(): Promise<LaunchAtLoginState>;
   setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLoginState>;
   showTestSpeechBubble(): Promise<{ shown: boolean; reason?: string }>;
-  getUpdateStatus(): Promise<UpdateStatus>;
   checkForUpdates(): Promise<UpdateStatus>;
-  openUpdateReleasePage(): Promise<void>;
   resetDefaultPetPosition(): Promise<SettingsState>;
   setPetPoolOrder(ids: string[]): Promise<SettingsState>;
   getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;
@@ -541,7 +540,21 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     );
   }
   const [whatsNewSettled, setWhatsNewSettled] = useState(false);
+  const [updatePromptSettled, setUpdatePromptSettled] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [updateModalRequestCount, setUpdateModalRequestCount] = useState(0);
+  const autoModalClaimedRef = useRef(false);
+  const claimAutoModal = useCallback(() => {
+    if (autoModalClaimedRef.current) {
+      return false;
+    }
+    autoModalClaimedRef.current = true;
+    return true;
+  }, []);
   const handleWhatsNewSettled = useCallback(() => setWhatsNewSettled(true), []);
+  const handleUpdatePromptSettled = useCallback(() => setUpdatePromptSettled(true), []);
+  const handleUpdateStatusChange = useCallback((next: UpdateStatus | null) => setUpdateStatus(next), []);
+  const handleOpenUpdateModal = useCallback(() => setUpdateModalRequestCount((count) => count + 1), []);
   const catalogSearch = catalogSearchState.pets;
   const [catalogPage, setCatalogPage] = useState(0);
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
@@ -976,7 +989,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       return <AssistantPage api={api} initialTab={assistantTab ?? "chat"} />;
     }
     if (currentRoute === "settings") {
-      return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} />;
+      return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} updateStatus={updateStatus} />;
     }
     if (currentRoute === "plugins") {
       return <PluginsPage api={api} />;
@@ -1000,6 +1013,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       route={currentRoute}
       logoUrl={openPetsLogoUrl}
       companionCount={state ? myPets.length : null}
+      updateAvailableVersion={updateStatus?.state === "available" ? updateStatus.latestVersion ?? null : null}
+      onOpenUpdate={handleOpenUpdateModal}
       onNavigate={navigateToRoute}
     >
       {error && <div className="error cc-banner">{error}</div>}
@@ -1021,8 +1036,27 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
       {renderPage()}
 
-      <WhatsNewHost api={api} onSettled={handleWhatsNewSettled} />
-      <AnnouncementsHost api={api} whatsNewSettled={whatsNewSettled} />
+      <WhatsNewHost
+        api={api}
+        onShown={claimAutoModal}
+        onSettled={handleWhatsNewSettled}
+      />
+      <UpdateHost
+        api={api}
+        whatsNewSettled={whatsNewSettled}
+        openRequestCount={updateModalRequestCount}
+        claimAutoModal={claimAutoModal}
+        onStatusChange={handleUpdateStatusChange}
+        onSettled={handleUpdatePromptSettled}
+      />
+      <AnnouncementsHost
+        api={api}
+        whatsNewSettled={whatsNewSettled}
+        canAutoShow={whatsNewSettled && updatePromptSettled}
+        claimAutoModal={claimAutoModal}
+        suppressBanner={Boolean(updateStatus?.state === "available" && updateStatus.shouldShowBanner)}
+        onNavigate={navigateToRoute}
+      />
       <RemoteTokenHandoffModal
         handoff={remoteTokenHandoff}
         onDismiss={() => setRemoteTokenHandoff(null)}

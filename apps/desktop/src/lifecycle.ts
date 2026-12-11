@@ -15,6 +15,7 @@ import { parseTeamEnrollmentLink, type TeamEnrollmentLink } from "./team-protoco
 import { findPetInstallLink, parsePetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";
 import { focusOpenTaskWindows } from "./windows.js";
 import { shutdownVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
+import { stopPeriodicUpdateChecks } from "./update-checker.js";
 
 let intentionalQuit = false;
 let cleanupStarted = false;
@@ -82,6 +83,7 @@ export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
     scheduleHardExitFallback("before-quit");
     void (async () => {
       options.stopPetDisplayCoordinator?.();
+      stopPeriodicUpdateChecks();
       shutdownVoiceAssistantShortcut();
       await stopVoiceAssistantHost().catch(() => undefined);
       await stopPetAssistantHost().catch(() => undefined);
