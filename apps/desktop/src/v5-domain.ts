@@ -315,6 +315,10 @@ function tryOpenOrSalvageExistingDomain(
   return { rootPath, statePath, origin: salvagedResult.origin, created: false, recovered: true };
 }
 
+function hasQuarantinedV5Domain(userDataPath: string): boolean {
+  return readdirSync(userDataPath).some((name) => name.startsWith("domain-v5.corrupt-"));
+}
+
 /**
  * Call while holding the existing .install-pet.lock through startup recovery.
  * This function never mutates the legacy profile or reimports a committed domain.
@@ -335,12 +339,13 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
     recoveredFromQuarantine = true;
   }
 
+  const priorV5Quarantined = recoveredFromQuarantine || hasQuarantinedV5Domain(userDataPath);
   const sourcePath = join(userDataPath, stateName);
-  const hasState = !recoveredFromQuarantine && pathExists(sourcePath);
-  const hasProfileEvidence = !recoveredFromQuarantine && profileEvidence.some((name) => pathExists(join(userDataPath, name)));
+  const hasState = !priorV5Quarantined && pathExists(sourcePath);
+  const hasProfileEvidence = !priorV5Quarantined && profileEvidence.some((name) => pathExists(join(userDataPath, name)));
 
-  const origin: V5DomainOrigin = hasState || hasProfileEvidence || recoveredFromQuarantine ? "imported" : "fresh";
-  let recovered = recoveredFromQuarantine;
+  const origin: V5DomainOrigin = hasState || hasProfileEvidence || priorV5Quarantined ? "imported" : "fresh";
+  let recovered = priorV5Quarantined;
   let source: Record<string, unknown> | undefined;
 
   if (hasState) {
@@ -383,8 +388,8 @@ export function prepareV5Domain(options: PrepareV5DomainOptions): V5Domain {
   const serializedState = parseObject(Buffer.from(serialized), statePath);
   validateState(serializedState, options.validateState);
   // Never re-import legacy conversation history when recovering an already-upgraded v5 domain,
-  // so messages deleted after upgrading cannot resurrect into assistant context.
-  const history = recoveredFromQuarantine
+  // including across an interrupted quarantine recovery, so deleted messages cannot resurrect.
+  const history = priorV5Quarantined
     ? undefined
     : readLegacyArchive(join(userDataPath, historyName), options.onLegacyArchiveUnavailable);
   const importedConversation = history ? importConversation(history, serializedState) : undefined;

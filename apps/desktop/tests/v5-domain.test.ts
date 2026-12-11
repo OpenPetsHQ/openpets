@@ -210,8 +210,16 @@ test("quarantine recovery of an existing v5 domain does not resurrect legacy cha
   const first = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
   assert.equal(existsSync(companionConversationPath(first.rootPath, primaryId)), true);
 
-  // Corrupt the already-upgraded v5 state and recover.
+  // Corrupt the already-upgraded v5 state and simulate an interrupted recovery (promotion fails).
   writeFileSync(first.statePath, "{corrupt");
+  assert.throws(() => prepareV5Domain({
+    userDataPath: root, normalizeState, validateState,
+    renameStage: () => { throw new Error("simulated crash before promotion"); },
+  }), /simulated crash/);
+  assert.equal(existsSync(first.rootPath), false);
+  assert.ok(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")));
+
+  // Next launch after the interrupted quarantine still must NOT resurrect legacy chats or state.
   const rebuilt = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
   assert.equal(rebuilt.recovered, true);
   assert.equal(rebuilt.created, true);

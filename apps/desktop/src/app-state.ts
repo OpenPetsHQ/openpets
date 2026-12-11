@@ -1141,12 +1141,7 @@ function normalizeInstalledPets(value: Record<string, unknown>): InstalledPetSta
 }
 
 function normalizeInstalledPet(value: unknown): InstalledPetState | null {
-  if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") {
-    return null;
-  }
-
-  const displayName = value.displayName.trim();
-  if (!displayName) {
+  if (!isRecord(value) || typeof value.id !== "string") {
     return null;
   }
 
@@ -1155,6 +1150,11 @@ function normalizeInstalledPet(value: unknown): InstalledPetState | null {
   } catch {
     return null;
   }
+
+  // Keep any pet with a valid safe ID even if its displayName was damaged,
+  // so its companion UUID, personality, and chat archive stay intact.
+  const rawName = typeof value.displayName === "string" ? value.displayName.trim() : "";
+  const displayName = (rawName || value.id).slice(0, 80);
 
   const source = normalizeSource(value.source);
   return {

@@ -168,12 +168,12 @@ await withProfile(async (directory, sourcePath) => {
   assert.equal(readFileSync(sourcePath, "utf8"), "{not valid json");
 });
 
-// Parseable legacy state that drops a damaged pet entry still rediscovers intact pets on disk.
+// Parseable legacy state that drops an unidentifiable pet entry still rediscovers intact pets on disk.
 await withProfile(async (directory, sourcePath) => {
   const source = JSON.stringify({
     version: 1,
     preferences: { defaultPetId: "builtin" },
-    pets: { installed: [builtin, { id: "fox", builtIn: false, protected: false, installed: true }] },
+    pets: { installed: [builtin, null] },
   });
   writeFileSync(sourcePath, source);
   const petsRoot = join(directory, "pets");
