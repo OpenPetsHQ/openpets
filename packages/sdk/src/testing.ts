@@ -134,6 +134,7 @@ export interface MockCalls {
   panelMessages: unknown[];
   savedFiles: Array<{ suggestedName: string; data: string | Uint8Array }>;
   secrets: Map<string, string>;
+  logs: Array<{ level: "debug" | "info" | "warn" | "error"; args: unknown[] }>;
   errors: string[];
 }
 
@@ -355,6 +356,8 @@ export interface MockHarnessCore {
    */
   runCapability(id: string, input: Record<string, unknown>): Promise<Record<string, unknown>>;
   runCommand(commandId: string, values?: Record<string, unknown>): Promise<void>;
+  selectMenuItem(itemId: string): Promise<void>;
+  tick(dtMs: number): Promise<void>;
   setConfig(config: Record<string, unknown>): Promise<void>;
   setPets(pets: readonly OpenPetsPetInfo[]): void;
   net: { mock(urlPrefix: string, response: { status?: number; json?: unknown; text?: string; chunks?: string[] }): void };
@@ -396,13 +399,14 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     speak: [], status: [], petActions: [], storage: new Map(), schedules: new Map(), commands: new Map(), menuItems: [],
     bubbles: [], alerts: [], deliveries: [], dismissedBubbles: [], toasts: [], notifications: [], sounds: [], importedUserSounds: [], forgottenUserSounds: [], busPublishes: [], netCalls: [],
     aiCalls: [], voiceSpeaks: [], openedExternal: [], clipboardWrites: [], panelMessages: [], assistantCapabilities: new Map(),
-    savedFiles: [], secrets: new Map(), errors: [],
+    savedFiles: [], secrets: new Map(), logs: [], errors: [],
   };
   const clock = new FakeClock(options.nowMs ?? Date.now(), calls.schedules, (message) => calls.errors.push(message));
   const eventSubscribers = new Map<string, Set<EventHandler>>();
   const storageSubscribers = new Map<string, Set<(value: unknown) => void>>();
   const busSubscribers = new Map<string, Set<(payload: unknown) => void>>();
   const configListeners = new Set<(value: Record<string, unknown>) => void | Promise<void>>();
+  const menuSelectHandlers = new Set<(itemId: string) => void | Promise<void>>();
   const panelToPluginHandlers = new Set<(msg: unknown) => void>();
   const panelClosers = new Set<() => Promise<void>>();
   const netMocks: Array<{ urlPrefix: string; response: { status?: number; json?: unknown; text?: string; chunks?: string[] } }> = [];
@@ -636,7 +640,11 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
       },
       menu: {
         setItems: async (items) => { requirePermission("commands"); calls.menuItems = items.map((item) => ({ ...item })); },
-        onSelect: () => () => undefined,
+        onSelect: (handler) => {
+          requirePermission("commands");
+          menuSelectHandlers.add(handler);
+          return () => { menuSelectHandlers.delete(handler); };
+        },
       },
     },
     audio: {
@@ -803,10 +811,10 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
       },
     },
     log: {
-      debug: async () => undefined,
-      info: async () => undefined,
-      warn: async () => undefined,
-      error: async () => undefined,
+      debug: async (...args: unknown[]) => { calls.logs.push({ level: "debug", args }); },
+      info: async (...args: unknown[]) => { calls.logs.push({ level: "info", args }); },
+      warn: async (...args: unknown[]) => { calls.logs.push({ level: "warn", args }); },
+      error: async (...args: unknown[]) => { calls.logs.push({ level: "error", args }); },
     },
     t: (key, vars) => translate(key, vars),
     get locale() { return activeLocale(); },
@@ -825,6 +833,16 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
       return capability.handler(input);
     },
     runCommand: async (commandId, values) => { const command = calls.commands.get(commandId); if (!command) throw new Error(`Unknown command: ${commandId}`); await command.handler(values); },
+    selectMenuItem: async (itemId) => {
+      for (const handler of [...menuSelectHandlers]) {
+        await Promise.resolve(handler(itemId));
+      }
+    },
+    tick: async (dtMs) => {
+      for (const handler of [...tickHandlers]) {
+        await Promise.resolve(handler(dtMs));
+      }
+    },
     setConfig: async (next) => { config = { ...next }; for (const listener of configListeners) await Promise.resolve(listener({ ...config })); },
     companions: companionModel.controls,
     setPets: (pets) => { petInfos.splice(0, petInfos.length, ...pets.map((pet) => ({ ...pet }))); companionModel.reconcile(); notifyPetsChanged(); },
@@ -860,6 +878,7 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     storageSubscribers.clear();
     busSubscribers.clear();
     configListeners.clear();
+    menuSelectHandlers.clear();
     panelToPluginHandlers.clear();
     tickHandlers.clear();
     bubbleCallbacks.clear();
@@ -914,7 +933,7 @@ export function createTestHarness(
     calls,
     async start() {
       if (entry) {
-        const api: OpenPetsPluginApi = { register: (registered) => { definition = registered; } };
+        const api: OpenPetsPluginApi = { sdkVersion: "4.0.0", register: (registered) => { definition = registered; } };
         await entry(api);
         if (!definition) fail("Plugin entry never called OpenPetsPlugin.register().");
       }
@@ -928,8 +947,7 @@ export function createTestHarness(
       }
     },
     async tick(dtMs: number) {
-      // The mock pet handle records tick handlers internally; route through emit-like dispatch.
-      await harness.emit("pet:hover" as OpenPetsEventName, { petId: "default", __tickDtMs: dtMs });
+      await harness.tick(dtMs);
     },
     expectSpoke(matcher) {
       const found = calls.speak.some((message) => (typeof matcher === "string" ? message.includes(matcher) : matcher.test(message)));

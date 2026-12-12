@@ -20,7 +20,7 @@ const desktopMarkdownRedirects = [
 export default defineConfig({
   title: "OpenPets Docs",
   description:
-    "Documentation for OpenPets, the open-source desktop companion platform with pets, plugins, SDK v3, and local coding-agent integrations.",
+    "Documentation for OpenPets, the open-source desktop companion platform with pets, plugins, SDK4, and local coding-agent integrations.",
   logo: {
     image: {
       alt: "OpenPets paw badge",

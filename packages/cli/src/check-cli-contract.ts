@@ -82,6 +82,8 @@ assert.equal(parsePluginNewArgs(["My Plugin", "--author=Jane"]).author, "Jane");
 assert.equal(parsePluginNewArgs(["My Plugin", "--template", "tamagotchi"]).template, "tamagotchi");
 assert.throws(() => parsePluginNewArgs([]));
 assert.throws(() => parsePluginNewArgs(["x", "--id", ".bad"]));
+assert.throws(() => parsePluginNewArgs(["x", "--id", "My.Plugin"]));
+assert.throws(() => parsePluginNewArgs(["x", "--id", "ab"]));
 assert.throws(() => parsePluginNewArgs(["x", "--unknown"]));
 assert.throws(() => parsePluginNewArgs(["x", "--template", "nope"]));
 assert.throws(() => parsePluginNewArgs(["!!!"]));
@@ -89,7 +91,7 @@ assert.throws(() => parsePluginNewArgs(["!!!"]));
 const pluginScaffoldDir = mkdtempSync(join(tmpdir(), "openpets-plugin-"));
 try {
   const target = join(pluginScaffoldDir, "demo");
-  const result = scaffoldPlugin({ name: "Demo Plugin", id: "local.demo", dir: target, template: "blank" });
+  const result = scaffoldPlugin({ name: "Demo Plugin", id: "local.demo", dir: target, author: "Jane Doe", template: "blank" });
   assert.equal(result.manifestPath, join(target, "openpets.plugin.json"));
   const manifest = JSON.parse(readFileSync(result.manifestPath, "utf8")) as { readonly manifestVersion: number; readonly id: string; readonly entry: string; readonly sdkVersion: string; readonly minOpenPetsVersion: string; readonly permissions: readonly string[] };
   assert.equal(manifest.manifestVersion, 3);
@@ -101,19 +103,36 @@ try {
   const packageJson = JSON.parse(readFileSync(join(target, "package.json"), "utf8")) as { readonly devDependencies: Record<string, string> };
   assert.equal(packageJson.devDependencies["@open-pets/plugin-sdk"], "^5.0.0");
   assert.ok(existsSync(join(target, "README.md")));
+  assert.match(readFileSync(join(target, "README.md"), "utf8"), /Jane Doe/);
   assert.ok(existsSync(join(target, "test.js")));
   assert.equal(validatePluginFolder(target).ok, true, JSON.stringify(validatePluginFolder(target).issues));
-  const petConfigManifest = JSON.parse(readFileSync(result.manifestPath, "utf8")) as Record<string, unknown>;
-  petConfigManifest.configSchema = { companion: { type: "pet", label: "Companion" } };
-  writeFileSync(result.manifestPath, JSON.stringify(petConfigManifest, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target, { profile: "marketplace" }).ok, true, JSON.stringify(validatePluginFolder(target, { profile: "marketplace" }).issues));
+
+  // Validator rejects unknown manifest fields, invalid cardIcon, duplicate network hosts, missing $t: keys, and runtime imports.
+  const baseManifest = JSON.parse(readFileSync(result.manifestPath, "utf8")) as Record<string, unknown>;
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, bogusField: true }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target).ok, false, "unknown manifest fields must fail validation");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, cardIcon: "https://example.com/icon.png" }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target).ok, false, "external URL cardIcon must fail validation");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, permissions: ["network"], network: { hosts: ["api.example.com", "api.example.com"] } }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target).ok, false, "duplicate network hosts must fail validation");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, name: "$t:plugin.missing" }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target).ok, false, "missing $t: locale key must fail validation");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, configSchema: { companion: { type: "pet", label: "Companion" } } }, null, 2), "utf8");
   assert.equal(validatePluginFolder(target).ok, false, "legacy pet config fields are removed");
+  writeFileSync(result.manifestPath, JSON.stringify(baseManifest, null, 2), "utf8");
+  const originalEntry = readFileSync(join(target, "index.js"), "utf8");
+  writeFileSync(join(target, "index.js"), `import { helper } from "./helper.js";\n${originalEntry}`, "utf8");
+  assert.equal(validatePluginFolder(target, { profile: "marketplace" }).ok, false, "unbundled runtime import must fail marketplace validation");
+  writeFileSync(join(target, "index.js"), originalEntry, "utf8");
+
   assert.throws(() => scaffoldPlugin({ name: "Demo Plugin", id: "local.demo", dir: target, template: "blank" }));
 
-  // Every template scaffolds to a folder that passes author-time validation.
+  // Every template scaffolds to a folder that passes both local and marketplace validation.
   for (const template of pluginTemplateNames) {
     const templateTarget = join(pluginScaffoldDir, `tpl-${template}`);
     scaffoldPlugin({ name: `Demo ${template}`, id: `local.demo-${template}`, dir: templateTarget, template });
-    const validation = validatePluginFolder(templateTarget);
+    const validation = validatePluginFolder(templateTarget, { profile: "marketplace" });
     assert.equal(validation.ok, true, `${template}: ${JSON.stringify(validation.issues)}`);
   }
   // The validator catches missing referenced files.

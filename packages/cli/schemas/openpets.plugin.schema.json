@@ -2,8 +2,9 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://openpets.dev/schemas/openpets.plugin.schema.json",
   "title": "OpenPets plugin manifest",
-  "description": "Manifest for OpenPets desktop pet plugins (openpets.plugin.json). manifestVersion 1 is declarative, 2 is the JavaScript SDK v2 surface, 3 is SDK v3 (SuperPlugins).",
+  "description": "Manifest for OpenPets desktop pet plugins (openpets.plugin.json). Current OpenPets v5 plugins use manifestVersion 3, runtime \"javascript\", sdkVersion 4.x, and minOpenPetsVersion >= 5.0.0.",
   "type": "object",
+  "additionalProperties": false,
   "required": ["manifestVersion", "id", "name", "version", "runtime", "permissions"],
   "properties": {
     "$schema": { "type": "string" },
@@ -11,10 +12,13 @@
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$" },
     "name": { "type": "string", "minLength": 1, "maxLength": 120 },
     "description": { "type": "string", "maxLength": 1000 },
-    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$" },
+    "version": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$" },
     "runtime": { "enum": ["declarative", "javascript"] },
     "icon": { "enum": ["plugin", "bell", "timer", "github", "heart", "sparkles", "coffee", "focus", "droplet"] },
-    "sdkVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$" },
+    "cardIcon": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+    "sdkVersion": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$" },
+    "minOpenPetsVersion": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$" },
+    "maxOpenPetsVersion": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$" },
     "entry": { "type": "string", "pattern": "\\.(mjs|js)$" },
     "permissions": {
       "type": "array",
@@ -23,8 +27,8 @@
         "enum": [
           "pet:speak", "pet:reaction", "pet:move", "timer", "schedule", "storage", "status", "commands", "network",
           "pet:interact", "pet:pin", "pet:animate", "pet:speak:dynamic", "pet:drop", "pets:read", "pets:manage",
-          "audio", "events", "ui:toast", "ui:panel", "ui:delivery", "notify", "bus", "ai", "secrets", "voice:speak", "voice:listen",
-          "auth", "files", "system:openExternal", "system:metrics", "clipboard", "network:write"
+          "audio", "events", "ui:toast", "ui:panel", "ui:delivery", "ui:session", "notify", "bus", "ai", "secrets", "voice:speak", "voice:listen",
+          "auth", "files", "system:openExternal", "system:metrics", "clipboard", "network:write", "network:local"
         ]
       }
     },
@@ -100,11 +104,11 @@
     },
     {
       "if": { "properties": { "manifestVersion": { "const": 3 } } },
-      "then": { "properties": { "sdkVersion": { "pattern": "^3\\." } } }
+      "then": { "required": ["minOpenPetsVersion"], "properties": { "sdkVersion": { "pattern": "^4\\." } } }
     },
     {
       "if": { "properties": { "manifestVersion": { "const": 2 } } },
-      "then": { "properties": { "assets": false, "panels": false } }
+      "then": { "properties": { "assets": false, "panels": false, "cardIcon": false } }
     }
   ],
   "definitions": {

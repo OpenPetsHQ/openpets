@@ -368,10 +368,19 @@ export function buildPluginRegistrationHandshakeCode(entryUrl: string): string {
     let done = false;
     const sdk = globalThis.__openPetsSdk;
     const finish = (value) => { if (done) return; done = true; globalThis.__openPetsRegisteredPlugin = value; Promise.resolve(value && typeof value.start === "function" ? value.start(sdk) : undefined).then(() => resolve(true), reject); };
+    const completeOrReject = (returned) => {
+      if (done) return;
+      if (returned && typeof returned === "object" && typeof returned.start === "function") {
+        finish(returned);
+        return;
+      }
+      reject(new Error("JavaScript plugin did not register."));
+    };
     Object.defineProperty(globalThis, "OpenPetsPlugin", { configurable: false, enumerable: false, writable: false, value: Object.freeze({ sdkVersion: "4.0.0", register: finish }) });
     import(${JSON.stringify(entryUrl)}).then((mod) => {
-      if (mod && typeof mod.register === "function") Promise.resolve(mod.register(globalThis.OpenPetsPlugin)).then(finish, reject);
-      else if (mod && typeof mod.default === "function") Promise.resolve(mod.default(globalThis.OpenPetsPlugin)).then(finish, reject);
+      if (mod && typeof mod.register === "function") Promise.resolve().then(() => mod.register(globalThis.OpenPetsPlugin)).then(completeOrReject, reject);
+      else if (mod && typeof mod.default === "function") Promise.resolve().then(() => mod.default(globalThis.OpenPetsPlugin)).then(completeOrReject, reject);
+      else if (mod && mod.default && typeof mod.default === "object" && typeof mod.default.start === "function") finish(mod.default);
       else setTimeout(() => { if (!done) reject(new Error("JavaScript plugin did not register.")); }, 0);
     }, reject);
   }))();`;

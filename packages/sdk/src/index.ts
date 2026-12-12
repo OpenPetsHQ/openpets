@@ -1,27 +1,23 @@
 /**
- * Type definitions for OpenPets plugins — SDK v3 ("SuperPlugins").
+ * Type definitions for OpenPets plugins — SDK4 (OpenPets v5).
  *
- * This package ships **types only**. There is no runtime to import — the
- * OpenPets desktop app injects the `OpenPetsPlugin` global into the plugin
+ * This package ships **types only** plus a deterministic `./testing` harness.
+ * The OpenPets desktop app injects the `OpenPetsPlugin` global into the plugin
  * sandbox and passes your `start(ctx)` handler an {@link OpenPetsContext}.
  *
- * In a plain JavaScript plugin, reference these types for editor IntelliSense:
+ * Recommended testable style:
  *
  * ```js
- * /// <reference types="@open-pets/plugin-sdk" />
- *
- * OpenPetsPlugin.register({
- *   async start(ctx) {
- *     const bubble = await ctx.ui.bubble({ text: "Hello!", sticky: true })
- *     bubble.onAction(() => bubble.dismiss())
- *   },
- * })
+ * /** @param {import("@open-pets/plugin-sdk").OpenPetsPluginApi} OpenPetsPlugin *\/
+ * export function register(OpenPetsPlugin) {
+ *   OpenPetsPlugin.register({
+ *     async start(ctx) {
+ *       const bubble = await ctx.ui.bubble({ text: "Hello!", sticky: true })
+ *       bubble.onAction(() => bubble.dismiss())
+ *     },
+ *   })
+ * }
  * ```
- *
- * SDK v3 reframes a pet as a programmable surface: the API is organized into
- * subsystems (`ui`, `pets`, `events`, `audio`, `ai`, …) instead of one flat
- * `ctx.pet` namespace. The v2 surface (`ctx.pet.speak`, `ctx.http.fetch`, …)
- * keeps working unchanged.
  *
  * @packageDocumentation
  */
@@ -1480,6 +1476,7 @@ export interface OpenPetsPluginDefinition {
 
 /** The injected global used to register a plugin. */
 export interface OpenPetsPluginApi {
+  readonly sdkVersion?: string;
   register(definition: OpenPetsPluginDefinition): void;
 }
 
@@ -1505,7 +1502,7 @@ export type OpenPetsConfigFieldType =
   | "time"
   | "date"
   | "list"
-  | "multiselect"
+  | "multiSelect"
   | "sound"
   /** Masked input, encrypted at rest, never logged or echoed (v3). */
   | "secret";

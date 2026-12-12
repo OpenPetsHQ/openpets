@@ -195,8 +195,11 @@ async function main(): Promise<void> {
         printPluginUsage();
         return;
       }
+      const marketplace = rest.includes("--marketplace");
+      const unknown = rest.find((arg) => arg.startsWith("--") && arg !== "--marketplace");
+      if (unknown) throw new CliError(`Unknown plugin validate option: ${unknown}`);
       const target = rest.find((arg) => !arg.startsWith("--")) ?? ".";
-      const result = validatePluginFolder(target);
+      const result = validatePluginFolder(target, { profile: marketplace ? "marketplace" : "local" });
       if (result.ok) {
         process.stdout.write(`Plugin manifest and declared files look valid: ${resolve(target)}\n`);
         return;
@@ -816,7 +819,7 @@ export function parsePluginNewArgs(args: readonly string[]): PluginNewOptions {
   const slug = slugifyPluginName(cleanName);
   if (!slug) throw new CliError("Plugin name must contain at least one letter or number.");
   const finalId = (id ?? `local.${slug}`).trim();
-  if (!isValidPluginId(finalId)) throw new CliError("Plugin id must be 1-64 chars (letters, numbers, dot, dash, underscore) and cannot start with a dot.");
+  if (!isValidPluginId(finalId)) throw new CliError("Plugin id must be 3-64 lowercase chars (a-z, 0-9, dot, dash, underscore) starting and ending with a letter or digit.");
   const finalTemplate = (template ?? "blank").trim() as PluginTemplateName;
   if (!pluginTemplateNames.includes(finalTemplate)) throw new CliError(`Unknown plugin template: ${finalTemplate}. Templates: ${pluginTemplateNames.join(", ")}.`);
   return { name: cleanName, id: finalId, dir: dir ?? slug, author: author?.trim() || undefined, template: finalTemplate };
@@ -827,7 +830,7 @@ function slugifyPluginName(name: string): string {
 }
 
 function isValidPluginId(id: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id);
+  return /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id);
 }
 
 export function scaffoldPlugin(options: PluginNewOptions): { readonly dir: string; readonly manifestPath: string; readonly entryPath: string } {
@@ -876,11 +879,12 @@ export function scaffoldPlugin(options: PluginNewOptions): { readonly dir: strin
   process.stdout.write(
     `Created OpenPets plugin "${sanitizeTerminalText(options.name)}" (${options.id}) from the ${options.template} template\n  ${targetDir}\n\n` +
       "Next steps:\n" +
-      "  1. npm install              # pulls @open-pets/plugin-sdk for types + the test kit\n" +
+      "  1. npm install              # pulls @open-pets/plugin-sdk for types + the test harness\n" +
       "  2. npm test                 # deterministic harness, no app needed\n" +
-      "  3. From the OpenPets repo root, run it live with hot reload:\n" +
-      `     OPENPETS_DEV_PLUGIN_PATHS=${targetDir} pnpm dev:desktop\n` +
-      "  4. Open Tray → Plugins, enable it, then right-click your pet.\n\n" +
+      "  3. Load it in OpenPets with live hot reload:\n" +
+      "     Open Control Center → Plugins → Installed → Load a plugin folder\n" +
+      `     and select: ${targetDir}\n` +
+      "  4. Right-click your pet to run your plugin's commands.\n\n" +
       `Validate anytime: openpets plugin validate ${targetDir}\n` +
       "Docs: https://openpets.dev/sdk\n",
   );
@@ -888,27 +892,32 @@ export function scaffoldPlugin(options: PluginNewOptions): { readonly dir: strin
 }
 
 function pluginReadmeTemplate(options: PluginNewOptions, targetDir: string): string {
+  const authorLine = options.author ? `\nAuthor: ${options.author}\n` : "";
   return `# ${options.name}
 
-An OpenPets plugin (\`${options.id}\`).
+An OpenPets v5 SDK4 plugin (\`${options.id}\`).${authorLine}
 
 ## Develop
 
 \`\`\`bash
-# optional: editor autocomplete + type-checking
-npm i -D @open-pets/plugin-sdk
+# install types and the deterministic test harness
+npm install
+npm test
 
-# from the OpenPets repo root, load this folder and launch the app
-OPENPETS_DEV_PLUGIN_PATHS=${targetDir} pnpm dev:desktop
+# validate your manifest and declared assets
+openpets plugin validate .
 \`\`\`
 
-Then open **Tray → Plugins**, enable the plugin, and right-click your pet to
-run its commands.
+To run it live with hot reload in OpenPets:
+1. Open **Control Center → Plugins → Installed**.
+2. Click **Load a plugin folder** and select \`${targetDir}\`.
+3. Save changes in \`index.js\` or \`openpets.plugin.json\` to hot-reload automatically.
+4. Right-click your pet to run your plugin's commands.
 
 ## Learn more
 
-- SDK guide: https://openpets.dev/sdk
-- Reference: https://openpets.dev/docs/plugin-sdk
+- SDK4 guide: https://openpets.dev/sdk
+- Plugin platform: https://docs.openpets.dev/plugins
 `;
 }
 
@@ -1211,22 +1220,23 @@ function getWorkspacePackageVersion(packageName: string): string {
 }
 
 function printUsage(): void {
-  process.stdout.write("Usage:\n  openpets status\n  openpets doctor [--cwd <path>] [--json]\n  openpets pets\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n  openpets plugin new <name> [--id <id>] [--dir <path>] [--author <name>]\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
+  process.stdout.write("Usage:\n  openpets status\n  openpets doctor [--cwd <path>] [--json]\n  openpets pets\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n  openpets plugin new <name> [--template <template>] [--id <id>] [--dir <path>] [--author <name>]\n  openpets plugin validate [dir] [--marketplace]\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
 }
 
 function printPluginUsage(): void {
   process.stdout.write(
     "Usage:\n" +
       "  openpets plugin new <name> [--template <template>] [--id <id>] [--dir <path>] [--author <name>]\n" +
-      "  openpets plugin validate [dir]\n\n" +
-      "plugin new scaffolds a typed SDK v3 plugin with a manifest, a working entry, and a passing\n" +
-      "test built on @open-pets/plugin-sdk/testing. plugin validate checks the manifest, config\n" +
-      "schema, declared assets/panels, permissions, and network hosts at author time.\n\n" +
+      "  openpets plugin validate [dir] [--marketplace]\n\n" +
+      "plugin new scaffolds a typed SDK4 plugin for OpenPets v5 with a manifest, a working entry,\n" +
+      "and a passing test built on @open-pets/plugin-sdk/testing. plugin validate checks the manifest,\n" +
+      "config schema, declared assets/panels, locales, permissions, and network hosts at author time.\n\n" +
       "Options:\n" +
       `  --template <t>   Template: ${pluginTemplateNames.join(", ")}. Defaults to blank.\n` +
-      "  --id <id>        Plugin id (reverse-DNS style). Defaults to local.<name-slug>.\n" +
+      "  --id <id>        Plugin id (lowercase reverse-DNS). Defaults to local.<name-slug>.\n" +
       "  --dir <path>     Target directory. Defaults to ./<name-slug>.\n" +
-      "  --author <name>  Author name (informational).\n" +
+      "  --author <name>  Author name written into README.md.\n" +
+      "  --marketplace    Enforce marketplace-level checks (description, official locales).\n" +
       "  -h, --help       Show this help.\n\n" +
       "Learn more: https://openpets.dev/sdk\n",
   );

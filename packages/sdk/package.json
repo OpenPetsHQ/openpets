@@ -1,7 +1,7 @@
 {
   "name": "@open-pets/plugin-sdk",
   "version": "5.0.0",
-  "description": "Type definitions and testing harness for building OpenPets desktop pet plugins (SDK v3). The OpenPets runtime injects the SDK implementation at load time; the ./testing entry point runs plugins without the app.",
+  "description": "Type definitions and testing harness for building OpenPets desktop pet plugins (SDK4 for OpenPets v5). The OpenPets runtime injects the SDK implementation at load time; the ./testing entry point runs plugins without the app.",
   "license": "MIT",
   "repository": {
     "type": "git",

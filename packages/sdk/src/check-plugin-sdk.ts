@@ -9,6 +9,7 @@
 import type {
   OpenPetsBubble,
   OpenPetsBubbleHandle,
+  OpenPetsConfigFieldType,
   OpenPetsContext,
   OpenPetsPetInfo,
   OpenPetsPickedFile,
@@ -236,5 +237,36 @@ const bothLayer: OpenPetsSoundLayer = { files: ["https://example.com/x.mp3"], vo
 // @ts-expect-error a layer must loop or have an interval
 const neitherLayer: OpenPetsSoundLayer = { files: ["https://example.com/x.mp3"], volume: 1 };
 void [loopLayer, accentLayer, bothLayer, neitherLayer];
+
+// SDK4 harness helpers: tick, menu selection, logs, sdkVersion, and multiSelect field type.
+const multiSelectType: OpenPetsConfigFieldType = "multiSelect";
+assert.equal(multiSelectType, "multiSelect");
+let seenSdkVersion: string | undefined;
+const dxHarness = createTestHarness((api) => {
+  seenSdkVersion = api.sdkVersion;
+  api.register({
+    async start(dxCtx) {
+      dxCtx.log.info("booted", seenSdkVersion);
+      dxCtx.pet.onTick((dtMs) => {
+        dxCtx.log.debug("tick", dtMs);
+      });
+      await dxCtx.ui.menu.setItems([{ id: "ping", title: "Ping" }]);
+      dxCtx.ui.menu.onSelect(async (itemId) => {
+        await dxCtx.pet.speak(`selected:${itemId}`);
+      });
+    },
+  });
+});
+await dxHarness.start();
+assert.equal(seenSdkVersion, "4.0.0", "OpenPetsPluginApi exposes sdkVersion");
+await dxHarness.tick(250);
+await dxHarness.selectMenuItem("ping");
+assert.equal(dxHarness.calls.logs.length, 2, "ctx.log records debug and info calls");
+assert.equal(dxHarness.calls.logs[0]!.level, "info");
+assert.deepEqual(dxHarness.calls.logs[0]!.args, ["booted", "4.0.0"]);
+assert.equal(dxHarness.calls.logs[1]!.level, "debug");
+assert.deepEqual(dxHarness.calls.logs[1]!.args, ["tick", 250]);
+assert.deepEqual(dxHarness.calls.speak, ["selected:ping"], "selectMenuItem dispatches to ui.menu.onSelect");
+await dxHarness.stop();
 
 console.log("Plugin SDK contract tests passed.");

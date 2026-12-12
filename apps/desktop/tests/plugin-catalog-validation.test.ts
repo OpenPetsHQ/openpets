@@ -19,4 +19,9 @@ assert.throws(() => validatePluginCatalog({ version: 2, generatedAt: "now", plug
 assert.throws(() => validatePluginCatalog({ version: 2, generatedAt: "now", plugins: [{ ...entry, icon: "https://example.com/icon.svg" }] }), /icon/);
 assert.throws(() => validatePluginCatalog({ version: 2, generatedAt: "now", plugins: [{ ...entry, runtime: "javascript", sdkVersion: "1.0.0", permissions: ["pet:speak", "network"], network: { hosts: ["*.example.com"] } }] }), /network/);
 
+const networkWriteCatalog = validatePluginCatalog({ version: 2, generatedAt: "now", plugins: [{ ...entry, id: "net-write", runtime: "javascript", sdkVersion: "4.0.0", permissions: ["network:write"], network: { hosts: ["api.example.com"] } }] });
+assert.deepEqual(networkWriteCatalog.plugins[0].permissions, ["network:write"]);
+const networkLocalCatalog = validatePluginCatalog({ version: 2, generatedAt: "now", plugins: [{ ...entry, id: "net-local", runtime: "javascript", sdkVersion: "4.0.0", permissions: ["network:local"], network: { hosts: ["127.0.0.1:8080"] } }] });
+assert.deepEqual(networkLocalCatalog.plugins[0].permissions, ["network:local"]);
+
 console.error("Plugin catalog validation passed.");

@@ -251,14 +251,6 @@ async function showReminderList(ctx) {
         minutes: Math.max(1, Math.ceil((reminder.dueAt - now) / 60_000)),
         message: reminder.message,
       }),
-      icon: "bell",
-      onSelect: async () => {
-        await ctx.schedule.cancel(reminder.id);
-        const remaining = (await getReminders(ctx)).filter((r) => r.id !== reminder.id);
-        await saveReminders(ctx, remaining);
-        await ctx.pet.speak(ctx.t("speech.cancelled", { message: reminder.message }));
-        await showReminderList(ctx);
-      },
     })),
   );
 }
@@ -268,6 +260,18 @@ export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       await reconcile(ctx);
+
+      ctx.ui.menu.onSelect(async (itemId) => {
+        if (!itemId.startsWith("cancel:")) return;
+        const reminderId = itemId.slice("cancel:".length);
+        const reminders = await getReminders(ctx);
+        const target = reminders.find((r) => r.id === reminderId);
+        if (!target) return;
+        await ctx.schedule.cancel(target.id);
+        await saveReminders(ctx, reminders.filter((r) => r.id !== target.id));
+        await ctx.pet.speak(ctx.t("speech.cancelled", { message: target.message }));
+        await showReminderList(ctx);
+      });
 
       await ctx.commands.register(
         {

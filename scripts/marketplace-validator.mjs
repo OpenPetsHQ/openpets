@@ -27,13 +27,37 @@ async function readZip(path) {
   }
 }
 
+function flattenLocaleObject(value, path, prefix = "", output = {}) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`Plugin locale must be a JSON object of strings: ${path}`);
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    const nextKey = prefix ? `${prefix}.${key}` : key;
+    if (typeof entry === "string") {
+      output[nextKey] = entry;
+    } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      flattenLocaleObject(entry, path, nextKey, output);
+    } else {
+      throw new Error(`Plugin locale values must be strings: ${path} (${nextKey})`);
+    }
+  }
+  return output;
+}
+
 function parseLocale(bytes, path) {
   if (bytes.length > MAX_LOCALE_BYTES) throw new Error(`Plugin locale is too large: ${path}`);
   const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.values(value).some((item) => typeof item !== "string")) {
-    throw new Error(`Plugin locale must be a flat string catalog: ${path}`);
-  }
-  return value;
+  return flattenLocaleObject(value, path);
+}
+
+function manifestUsesTranslationKeys(manifest) {
+  const walk = (value) => {
+    if (typeof value === "string") return value.startsWith("$t:");
+    if (Array.isArray(value)) return value.some(walk);
+    if (value && typeof value === "object") return Object.values(value).some(walk);
+    return false;
+  };
+  return walk(manifest);
 }
 
 function resolveText(value, english, label) {
@@ -68,8 +92,11 @@ export async function validateMarketplacePackage(path, options = {}) {
   }
   const files = declaredFiles ?? new Map();
   const localeBytes = files.get("locales/en.json");
-  if (!localeBytes) throw new Error("Plugin locales/en.json is required.");
-  let english;
+  const requiresEnglishLocale = manifest.id.startsWith("openpets.") || manifestUsesTranslationKeys(manifest);
+  if (!localeBytes && requiresEnglishLocale) {
+    throw new Error("Plugin locales/en.json is required.");
+  }
+  let english = {};
   for (const [name, bytes] of files) {
     if (name.startsWith("locales/")) {
       const catalog = parseLocale(bytes, name);

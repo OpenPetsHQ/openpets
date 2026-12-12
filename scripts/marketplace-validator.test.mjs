@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -183,4 +183,69 @@ test("legacy import flag validates frozen SDK 3 package while default rejects SD
   const descResult = run(missingDesc);
   assert.notEqual(descResult.status, 0);
   assert.match(JSON.parse(descResult.stderr).error, /description/i);
+});
+
+test("external plugins do not require locales/en.json without $t: and nested locales flatten cleanly", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "openpets-marketplace-ext-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const plainDir = join(root, "plain");
+  await mkdir(plainDir, { recursive: true });
+  await writeFile(join(plainDir, "openpets.plugin.json"), JSON.stringify({
+    manifestVersion: 3,
+    id: "community.plain",
+    name: "Plain Plugin",
+    version: "1.0.0",
+    description: "No locale folder required.",
+    runtime: "javascript",
+    sdkVersion: "4.0.0",
+    minOpenPetsVersion: "5.0.0",
+    entry: "index.js",
+    permissions: ["network:write"],
+    network: { hosts: ["api.example.com"] },
+  }));
+  await writeFile(join(plainDir, "index.js"), "export function register(api) { api.register({ start() {} }); }\n");
+  const plainZip = join(root, "plain.zip");
+  execFileSync("zip", ["-qr", plainZip, "."], { cwd: plainDir });
+  const plainResult = run(plainZip);
+  assert.equal(plainResult.status, 0, plainResult.stderr);
+  assert.equal(JSON.parse(plainResult.stdout).resolvedName, "Plain Plugin");
+
+  const nestedDir = join(root, "nested");
+  await mkdir(join(nestedDir, "locales"), { recursive: true });
+  await writeFile(join(nestedDir, "openpets.plugin.json"), JSON.stringify({
+    manifestVersion: 3,
+    id: "community.nested",
+    name: "$t:plugin.name",
+    version: "1.0.0",
+    description: "$t:plugin.description",
+    runtime: "javascript",
+    sdkVersion: "4.0.0",
+    minOpenPetsVersion: "5.0.0",
+    entry: "index.js",
+    permissions: ["network:local"],
+    network: { hosts: ["127.0.0.1:8080"] },
+  }));
+  await writeFile(join(nestedDir, "locales", "en.json"), JSON.stringify({
+    plugin: { name: "Nested Name", description: "Nested Desc" },
+  }));
+  await writeFile(join(nestedDir, "index.js"), "export function register(api) { api.register({ start() {} }); }\n");
+  const nestedZip = join(root, "nested.zip");
+  execFileSync("zip", ["-qr", nestedZip, "."], { cwd: nestedDir });
+  const nestedResult = run(nestedZip);
+  assert.equal(nestedResult.status, 0, nestedResult.stderr);
+  const nestedReport = JSON.parse(nestedResult.stdout);
+  assert.equal(nestedReport.resolvedName, "Nested Name");
+  assert.equal(nestedReport.resolvedDescription, "Nested Desc");
+
+  const officialNoLocale = await fixture(t, async (dir) => {
+    const path = join(dir, "openpets.plugin.json");
+    const manifest = JSON.parse(await readFile(path, "utf8"));
+    manifest.name = "Plain Official";
+    manifest.description = "Official plugin without locale";
+    await writeFile(path, JSON.stringify(manifest));
+    await rm(join(dir, "locales"), { recursive: true, force: true });
+  });
+  const officialResult = run(officialNoLocale);
+  assert.notEqual(officialResult.status, 0, "official openpets.* plugins still require locales/en.json");
 });
