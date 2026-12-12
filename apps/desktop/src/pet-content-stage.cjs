@@ -13,6 +13,8 @@ function createPetContentStageController(document, options = {}) {
   let pendingPresentation = null;
   let visibleMotion = null;
   let pinnedResizeObserver = null;
+  let lastReportedPinnedLift = undefined;
+  let lastReportedHudHeight = undefined;
   let disposed = false;
 
   const pinnedHudBottomOffset = 6;
@@ -21,15 +23,30 @@ function createPetContentStageController(document, options = {}) {
   const motionBaseFootBottom = 8;
   const maxMeasuredPinnedLift = 164;
 
-  function computePinnedHudLift(stage, isMotion) {
+  function computePinnedHudMetrics(stage, isMotion) {
     if (!stage || !stage.classList?.contains('has-pinned')) return null;
     const pinned = stage.querySelector('.bubble.is-pinned');
     if (!pinned || typeof pinned.getBoundingClientRect !== 'function') return null;
     const rect = pinned.getBoundingClientRect();
     if (!rect || !Number.isFinite(rect.height) || rect.height <= 0) return null;
-    const hudTop = pinnedHudBottomOffset + Math.ceil(rect.height);
+    const hudHeight = Math.ceil(rect.height);
+    const hudTop = pinnedHudBottomOffset + hudHeight;
     const baseFootBottom = isMotion ? motionBaseFootBottom : classicBaseFootBottom;
-    return Math.min(maxMeasuredPinnedLift, Math.max(0, hudTop + pinnedHudGap - baseFootBottom));
+    return {
+      lift: Math.min(maxMeasuredPinnedLift, Math.max(0, hudTop + pinnedHudGap - baseFootBottom)),
+      hudHeight,
+    };
+  }
+
+  function reportPinnedHudLayout(metrics) {
+    const lift = metrics ? metrics.lift : null;
+    const hudHeight = metrics ? metrics.hudHeight : null;
+    if (lift === lastReportedPinnedLift && hudHeight === lastReportedHudHeight) return;
+    lastReportedPinnedLift = lift;
+    lastReportedHudHeight = hudHeight;
+    if (typeof options.onPinnedHudLayout === 'function') {
+      options.onPinnedHudLayout({ lift, hudHeight });
+    }
   }
 
   function disconnectPinnedObserver() {
@@ -61,10 +78,17 @@ function createPetContentStageController(document, options = {}) {
     if (!sprite) return;
     const stage = sprite.closest('.stage');
     const isMotion = sprite.hasAttribute('data-motion-body');
-    const measuredLift = stage ? computePinnedHudLift(stage, isMotion) : null;
-    if (stage && measuredLift !== null) {
-      stage.style.setProperty('--pinned-hud-lift', `${measuredLift}px`);
+    const measured = stage ? computePinnedHudMetrics(stage, isMotion) : null;
+    const measuredLift = measured ? measured.lift : null;
+    const rootStyle = document.documentElement?.style;
+    if (measuredLift !== null) {
+      stage?.style?.setProperty('--pinned-hud-lift', `${measuredLift}px`);
+      rootStyle?.setProperty('--pinned-hud-lift', `${measuredLift}px`);
+    } else {
+      stage?.style?.removeProperty?.('--pinned-hud-lift');
+      rootStyle?.removeProperty?.('--pinned-hud-lift');
     }
+    reportPinnedHudLayout(measured);
     if (isMotion) {
       const input = JSON.parse(sprite.getAttribute('data-motion-layout'));
       const layout = calculateMotionLayout({

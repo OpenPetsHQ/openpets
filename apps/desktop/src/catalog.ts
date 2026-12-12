@@ -103,13 +103,15 @@ export async function openFreshCatalogV3LookupSession(): Promise<FreshCatalogV3L
 }
 
 export async function getCatalogUiState(): Promise<CatalogUiState> {
-  const [remoteV3, motionPets] = await Promise.all([
-    tryLoadRemoteCatalogV3Index(),
-    tryLoadRemoteMotionCatalog(),
-  ]);
+  const remoteV3Promise = tryLoadRemoteCatalogV3Index();
+  const motionPromise = tryLoadRemoteMotionCatalog();
+  const remoteV3 = await remoteV3Promise;
 
   if (remoteV3.ok) {
-    const firstPage = await tryLoadSurfaceableCatalogV3Page(0, remoteV3.index);
+    const [firstPage, motionPets] = await Promise.all([
+      tryLoadSurfaceableCatalogV3Page(0, remoteV3.index),
+      awaitWithSoftBudget(motionPromise, 1_500, []),
+    ]);
     if (!firstPage.ok) {
       const fallback = await getV2OrFixtureCatalogUiState(`v3 page unavailable: ${firstPage.error}`);
       return { ...fallback, motionPets: withInstallRequirements(motionPets) };
@@ -130,7 +132,10 @@ export async function getCatalogUiState(): Promise<CatalogUiState> {
     };
   }
 
-  const fallback = await getV2OrFixtureCatalogUiState(remoteV3.error);
+  const [fallback, motionPets] = await Promise.all([
+    getV2OrFixtureCatalogUiState(remoteV3.error),
+    awaitWithSoftBudget(motionPromise, 1_500, []),
+  ]);
   return { ...fallback, motionPets: withInstallRequirements(motionPets) };
 }
 
@@ -178,10 +183,6 @@ export async function getCatalogPet(petId: string): Promise<CatalogPetV2> {
 }
 
 async function findCatalogPet(petId: string): Promise<CatalogPetV2> {
-  const motionPets = await tryLoadRemoteMotionCatalog();
-  const motionPet = motionPets.find((candidate) => candidate.id === petId);
-  if (motionPet) return motionPet;
-
   const remoteV3 = await tryLoadRemoteCatalogV3Index();
   if (remoteV3.ok) {
     try {
@@ -192,10 +193,14 @@ async function findCatalogPet(petId: string): Promise<CatalogPetV2> {
         const pet = page.find((candidate) => candidate.id === petId);
         if (pet) return pet;
       }
-    } catch (error) {
-      // Fall through to v2/fixture so visible v2-compatible pets remain installable during partial v3 outages.
+    } catch {
+      // Fall through to Motion and v2/fixture so visible pets remain installable during partial v3 outages.
     }
   }
+
+  const motionPets = await tryLoadRemoteMotionCatalog();
+  const motionPet = motionPets.find((candidate) => candidate.id === petId);
+  if (motionPet) return motionPet;
 
   const catalog = await getV2CatalogOrFixture();
   const pet = catalog.pets.find((candidate) => candidate.id === petId);
@@ -271,6 +276,21 @@ function surfaceableTotal(index: CatalogV3Index): number {
 
 function surfaceablePageCount(index: CatalogV3Index): number {
   return Math.ceil(surfaceableTotal(index) / index.pageSize);
+}
+
+async function awaitWithSoftBudget<T>(promise: Promise<T>, budgetMs: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), budgetMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function tryLoadRemoteMotionCatalog(): Promise<readonly CatalogPetV2[]> {

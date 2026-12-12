@@ -18,6 +18,7 @@ const { createPetBodyCoordinator } = require("./src/pet-body-coordinator.cjs");
 const { getMotionOutfitBindings } = require("@open-pets/pet-format/motion");
 const petContentStage = createPetContentStageController(document, {
   onCommit: (payload) => ipcRenderer.send("openpets:pet-content-committed", payload),
+  onPinnedHudLayout: (payload) => ipcRenderer.send("openpets:pet-pinned-hud-layout", payload),
   onError: (error) => console.warn("[openpets:pet-content] update failed", String(error)),
 });
 const motionPlayer = createPetMotionPlayer({

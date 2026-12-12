@@ -617,6 +617,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [error, setError] = useState("");
   const petsRequestOwnerRef = useRef({ mounted: false, generation: 0 });
   const petOperationPendingRef = useRef(false);
+  const favoriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const favoriteRequestSeqRef = useRef(0);
 
   useEffect(() => {
     const owner = { mounted: true, generation: 0 };
@@ -930,12 +932,13 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip)
       ? resolveCatalogSlug(entry)
       : undefined;
-    const previousFavorites = favoritePetIds;
-    const optimisticFavorites = favorited
-      ? (previousFavorites.includes(petId) ? previousFavorites : [petId, ...previousFavorites])
-      : previousFavorites.filter((id) => id !== petId);
+    const requestSeq = ++favoriteRequestSeqRef.current;
 
-    setFavoritePetIds(optimisticFavorites);
+    setFavoritePetIds((current) => (
+      favorited
+        ? (current.includes(petId) ? current : [petId, ...current])
+        : current.filter((id) => id !== petId)
+    ));
     setLocalHeartDeltas((current) => ({
       ...current,
       [petId]: (current[petId] ?? 0) + (favorited ? 1 : -1),
@@ -945,40 +948,53 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       return;
     }
 
-    try {
-      const result = await api.setPetFavorite(petId, favorited, insightsSlug);
-      setFavoritePetIds(result.favoritePetIds);
-      if (result.synced && typeof result.hearts === "number" && insightsSlug) {
-        const syncedHearts = result.hearts;
-        setCatalogInsights((current) => {
-          if (!current) return current;
-          const existing = current.items[insightsSlug];
-          return {
-            available: true,
-            items: {
-              ...current.items,
-              [insightsSlug]: existing
-                ? { ...existing, hearts: syncedHearts }
-                : { downloads: 0, views: 0, hearts: syncedHearts, creator: null },
-            },
-          };
-        });
+    const setPetFavorite = api.setPetFavorite;
+    const run = async () => {
+      try {
+        const result = await setPetFavorite(petId, favorited, insightsSlug);
+        if (favoriteRequestSeqRef.current === requestSeq) {
+          setFavoritePetIds(result.favoritePetIds);
+        }
+        if (result.synced && typeof result.hearts === "number" && insightsSlug) {
+          const syncedHearts = result.hearts;
+          setCatalogInsights((current) => {
+            if (!current) return current;
+            const existing = current.items[insightsSlug];
+            return {
+              available: true,
+              items: {
+                ...current.items,
+                [insightsSlug]: existing
+                  ? { ...existing, hearts: syncedHearts }
+                  : { downloads: 0, views: 0, hearts: syncedHearts, creator: null },
+              },
+            };
+          });
+          setLocalHeartDeltas((current) => {
+            if (!(petId in current)) return current;
+            const next = { ...current };
+            delete next[petId];
+            return next;
+          });
+        }
+      } catch (err) {
+        setFavoritePetIds((current) => (
+          favorited
+            ? current.filter((id) => id !== petId)
+            : (current.includes(petId) ? current : [petId, ...current])
+        ));
         setLocalHeartDeltas((current) => {
-          if (!(petId in current)) return current;
           const next = { ...current };
           delete next[petId];
           return next;
         });
+        setError(String((err as Error)?.message ?? err));
       }
-    } catch (err) {
-      setFavoritePetIds(previousFavorites);
-      setLocalHeartDeltas((current) => {
-        const next = { ...current };
-        delete next[petId];
-        return next;
-      });
-      setError(String((err as Error)?.message ?? err));
-    }
+    };
+
+    const queued = favoriteQueueRef.current.then(run, run);
+    favoriteQueueRef.current = queued;
+    await queued;
   }
 
   async function handleDesktopVisibility(pet: PetEntry): Promise<void> {
@@ -1034,7 +1050,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         if (filter === "favorites" && !favoriteSet.has(pet.id)) return false;
         if (filter === "originals" && !pet.original) return false;
         if (filter === "featured" && (!pet.featured || pet.original)) return false;
-        if (q && !`${pet.displayName} ${pet.searchText ?? ""} ${pet.id}`.toLowerCase().includes(q)) return false;
+        const creatorName = catalogInsights?.items[pet.id]?.creator?.name ?? "";
+        if (q && !`${pet.displayName} ${pet.searchText ?? ""} ${pet.id} ${creatorName}`.toLowerCase().includes(q)) return false;
         return typeof pet.catalogPage === "number";
       });
 
@@ -1078,7 +1095,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     try {
       setBusy(t("pets.busy.loadingPage")); setError("");
       const next = await api.getCatalogPage(page);
-      setCatalog(next); setCatalogPage(next.page ?? page); setCatalogPages((pages) => ({ ...pages, [next.page ?? page]: next.pets }));
+      setCatalog((current) => ({
+        ...next,
+        motionPets: next.motionPets ?? current?.motionPets,
+      }));
+      setCatalogPage(next.page ?? page);
+      setCatalogPages((pages) => ({ ...pages, [next.page ?? page]: next.pets }));
     } catch (err) { setError(String((err as Error)?.message ?? err)); }
     finally { setBusy(""); }
   }

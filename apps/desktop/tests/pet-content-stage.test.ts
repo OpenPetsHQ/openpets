@@ -172,8 +172,17 @@ test("pinned HUD height lifts pet feet above the card and tracks resize until di
     getAttribute: () => JSON.stringify(layoutInput),
     closest: () => stage,
   };
+  const rootVariables: Record<string, string> = {};
+  const reportedHudLayouts: Array<{ lift: number | null; hudHeight: number | null }> = [];
   const document = {
-    documentElement: { dataset: {}, lang: "en" },
+    documentElement: {
+      dataset: {},
+      lang: "en",
+      style: {
+        setProperty(name: string, value: string) { rootVariables[name] = value; },
+        removeProperty(name: string) { delete rootVariables[name]; },
+      },
+    },
     head: { querySelector: () => ({ textContent: "", setAttribute() {} }) },
     querySelector(selector: string) {
       if (selector === ".stage") return stage;
@@ -185,12 +194,17 @@ test("pinned HUD height lifts pet feet above the card and tracks resize until di
 
   const controller = createPetContentStageController(document, {
     ResizeObserver: FakeResizeObserver,
+    onPinnedHudLayout: (payload: { lift: number | null; hudHeight: number | null }) => {
+      reportedHudLayouts.push(payload);
+    },
   });
 
   controller.syncCurrentStage();
 
   // hudTop = 6 + 68 = 74, lift = 74 + 8 - 8 (motion base foot) = 74
   assert.equal(variables["--pinned-hud-lift"], "74px");
+  assert.equal(rootVariables["--pinned-hud-lift"], "74px");
+  assert.deepEqual(reportedHudLayouts, [{ lift: 74, hudHeight: 68 }]);
   assert.equal(observedTarget, pinnedBubble);
   const expectedInitial = motionLayoutCssVariables(
     calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 74 }),
@@ -201,6 +215,8 @@ test("pinned HUD height lifts pet feet above the card and tracks resize until di
   pinnedHeight = 104;
   observerCallbacks[0]!();
   assert.equal(variables["--pinned-hud-lift"], "110px");
+  assert.equal(rootVariables["--pinned-hud-lift"], "110px");
+  assert.deepEqual(reportedHudLayouts, [{ lift: 74, hudHeight: 68 }, { lift: 110, hudHeight: 104 }]);
   const expectedGrown = motionLayoutCssVariables(
     calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 110 }),
   );

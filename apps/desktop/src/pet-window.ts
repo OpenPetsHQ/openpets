@@ -443,11 +443,50 @@ function rememberPetRenderGeometry(window: BrowserWindow, render: PetContentRend
   else petWindowMotionLayout.delete(window);
 }
 
+const petWindowMeasuredPinnedHud = new WeakMap<BrowserWindow, { readonly lift: number; readonly hudHeight?: number }>();
+let pinnedHudLayoutListenerInstalled = false;
+
+function ensurePinnedHudLayoutListener(): void {
+  if (pinnedHudLayoutListenerInstalled) return;
+  pinnedHudLayoutListenerInstalled = true;
+  ipcMain.on("openpets:pet-pinned-hud-layout", (event, payload: unknown) => {
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!senderWindow || senderWindow.isDestroyed() || !trackedPetWindows.has(senderWindow)) return;
+    if (typeof payload !== "object" || payload === null) return;
+    const rawLift = (payload as { lift?: unknown }).lift;
+    const rawHudHeight = (payload as { hudHeight?: unknown }).hudHeight;
+    if (rawLift === null || rawLift === undefined) {
+      if (!petWindowMeasuredPinnedHud.has(senderWindow)) return;
+      petWindowMeasuredPinnedHud.delete(senderWindow);
+    } else if (typeof rawLift === "number" && Number.isFinite(rawLift) && rawLift >= 0 && rawLift <= 200) {
+      const lift = Math.round(rawLift);
+      const hudHeight = typeof rawHudHeight === "number" && Number.isFinite(rawHudHeight) && rawHudHeight > 0 && rawHudHeight <= 400
+        ? Math.ceil(rawHudHeight)
+        : undefined;
+      const previous = petWindowMeasuredPinnedHud.get(senderWindow);
+      if (previous && previous.lift === lift && previous.hudHeight === hudHeight) return;
+      petWindowMeasuredPinnedHud.set(senderWindow, { lift, hudHeight });
+    } else {
+      return;
+    }
+    const shapeState = petWindowShapeState.get(senderWindow);
+    if (shapeState && process.platform === "linux") {
+      applyLinuxPetWindowShape(senderWindow, shapeState.scale, shapeState.hasBubble, shapeState.hasPinned, shapeState.hasMediaBubble);
+    }
+  });
+}
+
 function currentMotionLayout(window: BrowserWindow): MotionLayout | undefined {
   const committed = petWindowMotionLayout.get(window);
   if (!committed) return undefined;
   const requestedScale = getPetWindowScaleOverride(window) ?? committed.input.requestedScale;
-  return calculateMotionLayout({ ...committed.input, requestedScale });
+  const shapeState = petWindowShapeState.get(window);
+  const measured = shapeState?.hasPinned ? petWindowMeasuredPinnedHud.get(window) : undefined;
+  return calculateMotionLayout({
+    ...committed.input,
+    requestedScale,
+    ...(measured ? { hitboxBottomInset: measured.lift } : {}),
+  });
 }
 
 /** All live pet windows participating in the shared always-on-top contract. */
@@ -730,6 +769,7 @@ function createBasePetWindowWithMode(title: string, position: Point, focusOption
   });
   petWindowLayerShellBackends.set(window, useLayerShell);
   trackedPetWindows.add(window);
+  ensurePinnedHudLayoutListener();
   ensurePetWindowAlwaysOnTopTimer();
   registerPetWindowForFullscreenHiding(window, () => {
     recoverPetMouseInterop(window, "fullscreen-app-closed");
@@ -1141,12 +1181,14 @@ export function readWindowPosition(window: BrowserWindow): Point {
 
 function applyLinuxPetWindowShape(window: BrowserWindow, scale: PetScaleValue, hasBubble: boolean, hasPinned = false, hasMediaBubble = false): void {
   petWindowShapeState.set(window, { scale, hasBubble, hasPinned, hasMediaBubble });
+  if (!hasPinned) petWindowMeasuredPinnedHud.delete(window);
   if (process.platform !== "linux" || window.isDestroyed()) return;
 
   const panelState = getCarrierPanelState(window);
   const isExpanded = isExpandedCarrierState(panelState);
   const bounds = window.getBounds();
   const hudScale = getAppStateSnapshot().preferences.hudScale as HudScaleValue;
+  const measuredPinned = hasPinned ? petWindowMeasuredPinnedHud.get(window) : undefined;
   const { shape } = calculatePetInteractiveShape({
     windowWidth: bounds.width,
     windowHeight: bounds.height,
@@ -1158,6 +1200,8 @@ function applyLinuxPetWindowShape(window: BrowserWindow, scale: PetScaleValue, h
     hasBubble,
     hasPinned,
     hudScale,
+    measuredPinnedLift: measuredPinned?.lift,
+    measuredPinnedHudHeight: measuredPinned?.hudHeight,
     bubbleScale: getAppStateSnapshot().preferences.bubbleScale,
     bubbleHasMedia: hasMediaBubble,
     isExpanded,
@@ -1200,6 +1244,8 @@ export function applyLinuxPetWindowShapeWithExpansion(
   const scale = state.preferences.petScale as PetScaleValue;
   const hudScale = state.preferences.hudScale as HudScaleValue;
   const bounds = window.getBounds();
+  const hasPinned = petWindowShapeState.get(window)?.hasPinned ?? false;
+  const measuredPinned = hasPinned ? petWindowMeasuredPinnedHud.get(window) : undefined;
   const { shape } = calculatePetInteractiveShape({
     windowWidth: bounds.width,
     windowHeight: bounds.height,
@@ -1208,9 +1254,11 @@ export function applyLinuxPetWindowShapeWithExpansion(
     scale,
     motionLayout: currentMotionLayout(window),
     motionDocumentScale: petWindowMotionLayout.get(window)?.input.requestedScale,
-    hasPinned: petWindowShapeState.get(window)?.hasPinned ?? false,
+    hasPinned,
     hasBubble: false,
     hudScale,
+    measuredPinnedLift: measuredPinned?.lift,
+    measuredPinnedHudHeight: measuredPinned?.hudHeight,
     isExpanded,
     isCompactOpen: !isExpanded && isCompactOpen,
     isSessionOpen: getCarrierPanelState(window) === "expanded-session",

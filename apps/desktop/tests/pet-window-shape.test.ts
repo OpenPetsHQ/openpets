@@ -233,4 +233,33 @@ assert.equal(getPetWindowSpriteBottomInset(true, 1.25), 98);
   assert.ok(mediaShape.height >= mediaBubbleHeight, "the whole media bubble stays clickable");
 }
 
+// Measured pinned HUD lift moves the Linux pet hitbox and expands the HUD click region.
+{
+  const basePinned = calculatePetInteractiveShape({
+    windowWidth: defaultPetWindowSize.width,
+    windowHeight: defaultPetWindowSize.height,
+    spriteWidth: 32,
+    spriteHeight: 32,
+    scale: 3,
+    hasBubble: false,
+    hasPinned: true,
+    hudScale: 1,
+  });
+  const tallPinned = calculatePetInteractiveShape({
+    windowWidth: defaultPetWindowSize.width,
+    windowHeight: defaultPetWindowSize.height,
+    spriteWidth: 32,
+    spriteHeight: 32,
+    scale: 3,
+    hasBubble: false,
+    hasPinned: true,
+    hudScale: 1,
+    measuredPinnedLift: 110,
+    measuredPinnedHudHeight: 104,
+  });
+  assert.ok(tallPinned.petHitbox.y < basePinned.petHitbox.y, "measured HUD lift raises the Linux pet hitbox");
+  const tallHudRect = tallPinned.shape[1]!;
+  assert.ok(tallHudRect.height >= 104, "measured HUD height keeps the taller pinned HUD clickable");
+}
+
 console.log("pet-window-shape tests passed.");

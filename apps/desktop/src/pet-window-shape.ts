@@ -25,6 +25,10 @@ export type PetInteractiveShapeOptions = {
   readonly hasBubble: boolean;
   readonly hasPinned?: boolean;
   readonly hudScale?: number;
+  /** Renderer-measured pinned HUD lift (DIP) overriding the fixed hudScale estimate when available. */
+  readonly measuredPinnedLift?: number;
+  /** Renderer-measured pinned HUD height (DIP) for the Linux click region. */
+  readonly measuredPinnedHudHeight?: number;
   /** Preferred speech bubble scale; the effective scale is capped by {@link getEffectiveBubbleScale}. */
   readonly bubbleScale?: number;
   /** The transient bubble shows a media preview, which can be larger than a text bubble. */
@@ -124,7 +128,12 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
   const overlayHeight = options.motionLayout
     ? Math.ceil(defaultPetSprite.frameHeight * (options.motionDocumentScale ?? options.scale))
     : scaledHeight;
-  const pinnedLift = getPetWindowPinnedLift(options.hasPinned ?? false, options.hudScale ?? 1);
+  const measuredLift = typeof options.measuredPinnedLift === "number" && Number.isFinite(options.measuredPinnedLift)
+    ? Math.max(0, Math.min(200, Math.round(options.measuredPinnedLift)))
+    : undefined;
+  const pinnedLift = options.hasPinned
+    ? (measuredLift ?? getPetWindowPinnedLift(true, options.hudScale ?? 1))
+    : 0;
 
   if (options.isSessionOpen) {
     const fullWindow: PetShapeRectangle = { x: 0, y: 0, width: options.windowWidth, height: options.windowHeight };
@@ -163,7 +172,10 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
     const effectiveHudScale = options.hudScale ?? 1;
     const maxHudWidth = Math.max(0, options.windowWidth - 16);
     const hudWidth = Math.min(maxHudWidth, Math.ceil(rawHudWidth * effectiveHudScale));
-    const hudHeight = Math.ceil(64 * effectiveHudScale);
+    const measuredHeight = typeof options.measuredPinnedHudHeight === "number" && Number.isFinite(options.measuredPinnedHudHeight) && options.measuredPinnedHudHeight > 0
+      ? Math.min(options.windowHeight, Math.ceil(options.measuredPinnedHudHeight))
+      : undefined;
+    const hudHeight = measuredHeight ?? Math.ceil(64 * effectiveHudScale);
     shape.push({
       x: Math.round((options.windowWidth - hudWidth) / 2),
       y: Math.max(0, options.windowHeight - hudHeight - 6),

@@ -104,11 +104,11 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
   const compactComposerBackdropFilter = process.platform === "win32" ? "none" : "blur(10px)";
   return `
     @font-face { font-family: "OpenPets Emoji"; src: url("${escapeCssUrl(emojiFontUrl)}") format("truetype"); font-display: block; }
-    :root { color-scheme: dark; --pet-opacity: ${opacity}; --play-state: ${playState}; }
+    :root { color-scheme: dark; --pet-opacity: ${opacity}; --play-state: ${playState}; --pinned-hud-lift: ${pinnedLift}px; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; user-select: none; -webkit-font-smoothing: antialiased; }
     html { color: #172033; }
     body { -webkit-app-region: no-drag; pointer-events: none; }
-    .stage { width: 100%; height: 100%; position: relative; box-sizing: border-box; overflow: visible; --bubble-scale: ${bubbleScale}; --pinned-hud-lift: ${pinnedLift}px; }
+    .stage { width: 100%; height: 100%; position: relative; box-sizing: border-box; overflow: visible; --bubble-scale: ${bubbleScale}; }
     .stage.has-pinned { --bubble-scale: ${pinnedBubbleScale}; }
     .stage .bubble.has-media { --bubble-scale: ${mediaBubbleScale}; }
     .stage.has-pinned .bubble.has-media { --bubble-scale: ${pinnedMediaBubbleScale}; }
