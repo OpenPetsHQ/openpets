@@ -21,6 +21,7 @@ import { runDevinHookFromStdin } from "./devin-hook.js";
 import { pluginTemplateNames, pluginTemplates, type PluginTemplateName } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
 import { runPluginDev, runPluginList, runPluginLogs, runPluginReload, runPluginTest, runPluginUnload } from "./plugin-dev.js";
+import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
 
 export const cliPackageName = "@open-pets/cli";
 
@@ -275,6 +276,92 @@ async function main(): Promise<void> {
       const pluginId = rest.find((arg) => !arg.startsWith("-"));
       if (!pluginId) throw new CliError("Usage: openpets plugin logs <plugin-id> [--follow]");
       await runPluginLogs(pluginId, { follow });
+      return;
+    }
+    if (subcommand === "pack") {
+      if (hasHelp(rest)) {
+        printPluginUsage();
+        return;
+      }
+      let outPath: string | undefined;
+      let target = ".";
+      for (let i = 0; i < rest.length; i += 1) {
+        const arg = rest[i]!;
+        if (arg === "--out") {
+          const next = rest[++i];
+          if (!next) throw new CliError("--out requires a file path.");
+          outPath = next;
+        } else if (arg.startsWith("--out=")) {
+          outPath = arg.slice("--out=".length);
+        } else if (arg.startsWith("-")) {
+          throw new CliError(`Unknown plugin pack option: ${arg}`);
+        } else {
+          target = arg;
+        }
+      }
+      const packed = await packPluginFolder(target, { outPath });
+      process.stdout.write(
+        `Packed ${packed.id} v${packed.version} (${packed.files.length} files, ${packed.bytes} bytes)\n` +
+          `  File:   ${packed.outputPath}\n` +
+          `  SHA256: ${packed.sha256}\n`,
+      );
+      return;
+    }
+    if (subcommand === "publish") {
+      if (hasHelp(rest)) {
+        printPluginUsage();
+        return;
+      }
+      let target = ".";
+      let apiUrl: string | undefined;
+      let token: string | undefined;
+      let category: string | undefined;
+      let changelog: string | undefined;
+      let sourceUrl: string | undefined;
+      let homepageUrl: string | undefined;
+      let license: string | undefined;
+      let icon: string | undefined;
+      const tags: string[] = [];
+      const screenshots: string[] = [];
+      for (let i = 0; i < rest.length; i += 1) {
+        const arg = rest[i]!;
+        const readVal = (flag: string): string => {
+          const val = rest[++i];
+          if (!val) throw new CliError(`${flag} requires a value.`);
+          return val;
+        };
+        if (arg === "--api-url") apiUrl = readVal(arg);
+        else if (arg === "--token") token = readVal(arg);
+        else if (arg === "--category") category = readVal(arg);
+        else if (arg === "--changelog") changelog = readVal(arg);
+        else if (arg === "--source-url") sourceUrl = readVal(arg);
+        else if (arg === "--homepage-url") homepageUrl = readVal(arg);
+        else if (arg === "--license") license = readVal(arg);
+        else if (arg === "--icon") icon = readVal(arg);
+        else if (arg === "--tag") tags.push(readVal(arg));
+        else if (arg === "--screenshot") screenshots.push(readVal(arg));
+        else if (arg.startsWith("-")) throw new CliError(`Unknown plugin publish option: ${arg}`);
+        else target = arg;
+      }
+      const published = await publishPluginFolder(target, {
+        apiUrl,
+        token,
+        category,
+        tags,
+        changelog,
+        sourceUrl,
+        homepageUrl,
+        license,
+        icon,
+        screenshots,
+      });
+      if (published.reserved) {
+        process.stdout.write(`Reserved plugin ID: ${published.pluginId}\n`);
+      }
+      process.stdout.write(
+        `Submitted ${published.pluginId} v${published.version} (status: ${published.status})\n` +
+          "Manage your listing at: https://openpets.dev/plugins/publish\n",
+      );
       return;
     }
     throw new CliError(`Unknown plugin subcommand: ${subcommand}`);
@@ -1287,7 +1374,7 @@ function getWorkspacePackageVersion(packageName: string): string {
 }
 
 function printUsage(): void {
-  process.stdout.write("Usage:\n  openpets status\n  openpets doctor [--cwd <path>] [--json]\n  openpets pets\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n  openpets plugin <new|validate|test|dev|list|reload|unload|logs> ...\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
+  process.stdout.write("Usage:\n  openpets status\n  openpets doctor [--cwd <path>] [--json]\n  openpets pets\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n  openpets plugin <new|validate|test|dev|list|reload|unload|logs|pack|publish> ...\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
 }
 
 function printPluginUsage(): void {
@@ -1300,11 +1387,14 @@ function printPluginUsage(): void {
       "  openpets plugin list [--json]\n" +
       "  openpets plugin reload <plugin-id>\n" +
       "  openpets plugin unload <plugin-id>\n" +
-      "  openpets plugin logs <plugin-id> [--follow]\n\n" +
+      "  openpets plugin logs <plugin-id> [--follow]\n" +
+      "  openpets plugin pack [dir] [--out <file.zip>]\n" +
+      "  openpets plugin publish [dir] [--category <cat>] [--changelog <text>] [--icon <img.png>] [--screenshot <img.png>]\n\n" +
       "plugin new scaffolds a typed SDK4 plugin for OpenPets v5 with a manifest, a working entry,\n" +
       "and a passing test built on @open-pets/plugin-sdk/testing. plugin dev loads the plugin into\n" +
       "the running OpenPets app, watches for edits (with automatic esbuild bundling if src/index.ts\n" +
-      "exists), and streams live plugin logs to your terminal.\n\n" +
+      "exists), and streams live plugin logs to your terminal. plugin pack builds a clean allowlist-only\n" +
+      "ZIP ready for marketplace upload, and plugin publish submits it to Studio (using OPENPETS_STUDIO_TOKEN).\n\n" +
       "Options:\n" +
       `  --template <t>     Template: ${pluginTemplateNames.join(", ")}. Defaults to blank.\n` +
       "  --id <id>          Plugin id (lowercase reverse-DNS). Defaults to local.<name-slug>.\n" +
@@ -1312,6 +1402,7 @@ function printPluginUsage(): void {
       "  --author <name>    Author name written into README.md.\n" +
       "  --marketplace      Enforce marketplace-level checks (description, official locales).\n" +
       "  --unload-on-exit   Unload local dev plugin when stopping openpets plugin dev.\n" +
+      "  --out <path>       Output path for plugin pack.\n" +
       "  -f, --follow       Stream live plugin logs continuously.\n" +
       "  --json             Output plugin list as JSON.\n" +
       "  -h, --help         Show this help.\n\n" +

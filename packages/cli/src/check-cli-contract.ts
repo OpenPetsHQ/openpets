@@ -11,6 +11,7 @@ import { runDevinHookFromStdin } from "./devin-hook.js";
 import { pluginTemplateNames } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
 import { formatPluginLogLine, runPluginList, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
+import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
 
 const packageVersion = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { readonly version: string }).version;
 
@@ -136,6 +137,46 @@ try {
     const validation = validatePluginFolder(templateTarget, { profile: "marketplace" });
     assert.equal(validation.ok, true, `${template}: ${JSON.stringify(validation.issues)}`);
   }
+
+  // plugin pack builds a deterministic allowlist-only ZIP excluding test.js, package.json, and README.md.
+  const packOut = join(pluginScaffoldDir, "demo.zip");
+  const packed = await packPluginFolder(join(pluginScaffoldDir, "tpl-reminder"), { outPath: packOut });
+  assert.equal(existsSync(packOut), true);
+  assert.ok(packed.files.includes("openpets.plugin.json"));
+  assert.ok(packed.files.includes("index.js"));
+  assert.ok(packed.files.includes("locales/en.json"));
+  assert.equal(packed.files.includes("test.js"), false, "pack must exclude test.js");
+  assert.equal(packed.files.includes("package.json"), false, "pack must exclude package.json");
+  assert.equal(packed.files.includes("README.md"), false, "pack must exclude README.md");
+  const packedAgain = await packPluginFolder(join(pluginScaffoldDir, "tpl-reminder"), { outPath: join(pluginScaffoldDir, "demo-2.zip") });
+  assert.equal(packedAgain.sha256, packed.sha256, "deterministic ZIP must produce identical sha256");
+
+  // plugin publish reserves unreserved IDs and uploads multipart package + carry-forward metadata.
+  const publishCalls: Array<{ readonly url: string; readonly method: string }> = [];
+  const published = await publishPluginFolder(join(pluginScaffoldDir, "tpl-reminder"), {
+    apiUrl: "https://studio-api.example.test",
+    token: "secret-token",
+    category: "utility",
+    changelog: "Initial release",
+    fetchImpl: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      publishCalls.push({ url, method });
+      if (method === "GET" && url.endsWith("/api/marketplace/publisher/plugins")) {
+        return new Response(JSON.stringify({ plugins: [] }), { status: 200 });
+      }
+      if (method === "POST" && url.endsWith("/api/marketplace/publisher/plugins")) {
+        return new Response(JSON.stringify({ id: "local.demo-reminder" }), { status: 200 });
+      }
+      if (method === "POST" && url.endsWith("/api/marketplace/publisher/plugins/local.demo-reminder/releases")) {
+        return new Response(JSON.stringify({ id: "rel-1", status: "pending" }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch,
+  });
+  assert.equal(published.reserved, true);
+  assert.equal(published.status, "pending");
+  assert.equal(publishCalls.length, 3);
   // The validator catches missing referenced files.
   rmSync(join(target, "index.js"));
   assert.equal(validatePluginFolder(target).ok, false);

@@ -17,7 +17,8 @@ const usage = `Usage:
   node scripts/marketplace-publish.mjs reserve <plugin-id>
   node scripts/marketplace-publish.mjs submit <package.zip> --metadata <metadata.json> [--icon <image>] [--screenshot <image> ...]
   node scripts/marketplace-publish.mjs import <package.zip> --metadata <metadata.json> [--icon <image>] [--screenshot <image> ...]
-Set OPENPETS_STUDIO_API_URL and OPENPETS_STUDIO_TOKEN for reserve/submit/import.
+  node scripts/marketplace-publish.mjs publish-official [--dry-run] [--auto-approve] [plugin-dir ...]
+Set OPENPETS_STUDIO_API_URL and OPENPETS_STUDIO_TOKEN for reserve/submit/import/publish-official.
 For catalog migration, run import once per original ZIP and matching metadata; do not repackage the ZIPs.`;
 
 async function validate(path) {
@@ -44,9 +45,31 @@ async function prepare(source, destination, immutable = false) {
   const temp = await mkdtemp(join(tmpdir(), "openpets-package-"));
   try {
     const archive = join(temp, "plugin.zip");
-    const zip = spawnSync("zip", ["-Xqry", archive, ".", "-x", ".git/*", "*/.git/*", "node_modules/*", "*/node_modules/*"], {
-      cwd: resolve(source), encoding: "utf8", timeout: 60_000,
-    });
+    const zip = spawnSync(
+      "zip",
+      [
+        "-Xqry",
+        archive,
+        ".",
+        "-x",
+        ".git/*",
+        "*/.git/*",
+        "node_modules/*",
+        "*/node_modules/*",
+        "test.js",
+        "*.test.js",
+        "*.test.mjs",
+        "*.spec.js",
+        "*.spec.mjs",
+        "README.md",
+        "marketplace.json",
+        ".DS_Store",
+        "*/.DS_Store",
+        "Thumbs.db",
+        "*/Thumbs.db",
+      ],
+      { cwd: resolve(source), encoding: "utf8", timeout: 60_000 },
+    );
     if (zip.error) throw zip.error;
     if (zip.status !== 0) throw new Error(zip.stderr || zip.stdout || "zip failed.");
     const result = await validate(archive);
@@ -150,14 +173,14 @@ function options(args) {
   return result;
 }
 
-async function api(path, body, isJson = false) {
+async function api(path, body, isJson = false, method = "POST") {
   const base = process.env.OPENPETS_STUDIO_API_URL;
   const token = process.env.OPENPETS_STUDIO_TOKEN;
   if (!base || !token) throw new Error("OPENPETS_STUDIO_API_URL and OPENPETS_STUDIO_TOKEN are required.");
   const url = new URL(path, base.endsWith("/") ? base : `${base}/`);
   const headers = { Authorization: `Bearer ${token}` };
   if (isJson) headers["Content-Type"] = "application/json";
-  const response = await fetch(url, { method: "POST", headers, body, redirect: "error", signal: AbortSignal.timeout(30_000) });
+  const response = await fetch(url, { method, headers, body: method === "GET" ? undefined : body, redirect: "error", signal: AbortSignal.timeout(30_000) });
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Studio API response body is unavailable.");
   const chunks = [];
@@ -242,7 +265,97 @@ async function main(args) {
       : `/api/marketplace/publisher/plugins/${id}/releases`;
     return api(path, form);
   }
+  if (command === "publish-official") {
+    const allArgs = [first, ...rest].filter(Boolean);
+    const dryRun = allArgs.includes("--dry-run");
+    const autoApprove = allArgs.includes("--auto-approve");
+    const explicitDirs = allArgs.filter((arg) => !arg.startsWith("--"));
+    const sources = explicitDirs.length > 0
+      ? explicitDirs.map((dir) => resolve(dir))
+      : await localSources([join(root, "plugins/official")]);
+    return publishOfficial(sources, { dryRun, autoApprove });
+  }
   throw new Error(usage);
+}
+
+async function readOptionalJson(path) {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    if (error && error.code === "ENOENT") return {};
+    throw error;
+  }
+}
+
+async function readOptionalText(path, maxChars) {
+  try {
+    return (await readFile(path, "utf8")).slice(0, maxChars);
+  } catch (error) {
+    if (error && error.code === "ENOENT") return "";
+    throw error;
+  }
+}
+
+async function publishOfficial(sources, { dryRun = false, autoApprove = false } = {}) {
+  const owned = await api("/api/marketplace/publisher/plugins", undefined, false, "GET");
+  const ownedById = new Map((owned.plugins ?? []).map((plugin) => [plugin.id, plugin]));
+  const summary = { submitted: [], skipped: [], planned: [] };
+  const tempRoot = await mkdtemp(join(tmpdir(), "openpets-publish-official-"));
+  try {
+    for (const source of sources) {
+      const archive = join(tempRoot, `${basename(source)}.zip`);
+      const report = await prepare(source, archive);
+      const { id, version } = report.manifest;
+      const existing = ownedById.get(id);
+      const alreadyExists = (existing?.releases ?? []).some(
+        (release) => release.version === version && (release.status === "approved" || release.status === "pending"),
+      );
+      if (alreadyExists) {
+        summary.skipped.push({ id, version, reason: "already-published" });
+        continue;
+      }
+      const extraMeta = await readOptionalJson(join(source, "marketplace.json"));
+      const readme = extraMeta.readme || await readOptionalText(join(source, "README.md"), 50_000);
+      const metadata = {
+        name: extraMeta.name || report.resolvedName || id,
+        description: extraMeta.description || report.resolvedDescription || "",
+        category: extraMeta.category || "extension",
+        tags: Array.isArray(extraMeta.tags) ? extraMeta.tags : [],
+        readme,
+        changelog: extraMeta.changelog || "",
+        license: extraMeta.license || "MIT",
+        keepIcon: true,
+        keepScreenshots: true,
+        ...(extraMeta.sourceUrl ? { sourceUrl: extraMeta.sourceUrl } : {}),
+        ...(extraMeta.homepageUrl ? { homepageUrl: extraMeta.homepageUrl } : {}),
+      };
+      if (dryRun) {
+        summary.planned.push({ id, version, needsReserve: !existing });
+        continue;
+      }
+      if (!existing) {
+        await api("/api/marketplace/publisher/plugins", JSON.stringify({ id }), true, "POST");
+      }
+      const form = new FormData();
+      await attach(form, "package", archive, "application/zip");
+      form.append("metadata", JSON.stringify(metadata));
+      const release = await api(`/api/marketplace/publisher/plugins/${encodeURIComponent(id)}/releases`, form, false, "POST");
+      let status = release.status ?? "pending";
+      if (autoApprove && release.id) {
+        const reviewed = await api(
+          `/api/marketplace/admin/releases/${encodeURIComponent(release.id)}/review`,
+          JSON.stringify({ decision: "approve", note: "Official plugin batch release" }),
+          true,
+          "POST",
+        );
+        status = reviewed.status ?? "approved";
+      }
+      summary.submitted.push({ id, version, releaseId: release.id, status });
+    }
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+  return summary;
 }
 
 main(process.argv.slice(2)).then((result) => console.log(JSON.stringify(result))).catch((error) => {

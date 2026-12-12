@@ -249,3 +249,52 @@ test("external plugins do not require locales/en.json without $t: and nested loc
   const officialResult = run(officialNoLocale);
   assert.notEqual(officialResult.status, 0, "official openpets.* plugins still require locales/en.json");
 });
+
+test("publish-official skips already-published versions and submits changed official plugins", async (t) => {
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    requests.push({ method: req.method, url: req.url });
+    res.writeHead(200, { "content-type": "application/json" });
+    if (req.method === "GET" && req.url === "/api/marketplace/publisher/plugins") {
+      res.end(JSON.stringify({ plugins: [] }));
+      return;
+    }
+    if (req.method === "POST" && req.url === "/api/marketplace/publisher/plugins") {
+      res.end(JSON.stringify({ id: "openpets.calendar-airmail" }));
+      return;
+    }
+    res.end(JSON.stringify({ id: "rel-1", status: "pending" }));
+  });
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  t.after(() => new Promise((resolveClose) => server.close(resolveClose)));
+
+  const result = await new Promise((resolveRun, reject) => {
+    const child = spawn(process.execPath, [publisher, "publish-official", source], {
+      env: {
+        ...process.env,
+        OPENPETS_STUDIO_API_URL: `http://127.0.0.1:${server.address().port}`,
+        OPENPETS_STUDIO_TOKEN: "test-session",
+      },
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (status) => resolveRun({ status, stdout, stderr }));
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const parsed = JSON.parse(result.stdout);
+  assert.equal(parsed.submitted.length, 1);
+  assert.equal(parsed.submitted[0].id, "openpets.calendar-airmail");
+  assert.deepEqual(
+    requests.map((r) => `${r.method} ${r.url}`),
+    [
+      "GET /api/marketplace/publisher/plugins",
+      "POST /api/marketplace/publisher/plugins",
+      "POST /api/marketplace/publisher/plugins/openpets.calendar-airmail/releases",
+    ],
+  );
+});
