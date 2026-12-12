@@ -1346,18 +1346,21 @@ export class PluginService {
           sourceFolder,
           maxManifestBytes: this.#maxManifestBytes,
         });
-        if (comparePluginVersions(record.version, bundledSource.manifest.version) <= 0) {
+        const isOverlay = comparePluginVersions(record.version, bundledSource.manifest.version) > 0;
+        if (!isOverlay && comparePluginVersions(record.version, bundledSource.manifest.version) !== 0) {
           continue;
         }
-        this.#log("warn", "Bundled plugin overlay failed to start; restoring and starting immutable bundled copy.", {
+        this.#log("warn", "Bundled plugin failed to start; restoring and starting immutable bundled copy.", {
           pluginId: id,
-          overlayVersion: record.version,
+          installedVersion: record.version,
           bundledVersion: bundledSource.manifest.version,
           brokenReason: record.brokenReason,
         });
         await this.#seedBundledPluginFromSource(sourceFolder, id, false, true);
         await this.runtime.reloadPlugin(id);
-        this.#onOverlayReverted?.(id, record.version, record.brokenReason ?? "Bundled plugin overlay failed to start.");
+        if (isOverlay) {
+          this.#onOverlayReverted?.(id, record.version, record.brokenReason ?? "Bundled plugin overlay failed to start.");
+        }
       } catch (error) {
         this.#log("warn", "Failed to recover broken bundled plugin overlay after startup.", {
           pluginId: id,
@@ -1414,10 +1417,27 @@ export class PluginService {
       } else if (versionDelta === 0 && existingBeforeSeed.bundled === true) {
         try {
           const existingManifest = await this.#readManifest(existingBeforeSeed);
-          const entryExists = existingManifest.manifestVersion === 1
-            || existsSync(join(existingBeforeSeed.installPath, existingManifest.entry));
-          if (entryExists && !pluginCompatibilityReason(existingManifest, this.currentAppVersion)) {
-            existingValidOnDisk = true;
+          if (!pluginCompatibilityReason(existingManifest, this.currentAppVersion)) {
+            const installedManifestBytes = await fs.readFile(existingBeforeSeed.manifestPath);
+            let filesMatch = installedManifestBytes.equals(Buffer.from(source.manifestText, "utf8"));
+            if (filesMatch && (source.manifest.manifestVersion === 2 || source.manifest.manifestVersion === 3)) {
+              if (source.entryText === undefined) {
+                filesMatch = false;
+              } else {
+                const installedEntryBytes = await fs.readFile(join(existingBeforeSeed.installPath, source.manifest.entry));
+                filesMatch = installedEntryBytes.equals(Buffer.from(source.entryText, "utf8"));
+              }
+              if (filesMatch) {
+                for (const [relPath, expectedBytes] of source.declaredFiles ?? new Map<string, Buffer>()) {
+                  const installedBytes = await fs.readFile(join(existingBeforeSeed.installPath, relPath));
+                  if (!installedBytes.equals(expectedBytes)) {
+                    filesMatch = false;
+                    break;
+                  }
+                }
+              }
+            }
+            existingValidOnDisk = filesMatch;
           }
         } catch {
           existingValidOnDisk = false;

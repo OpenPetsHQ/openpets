@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -633,6 +633,16 @@ try {
           crashService.stateStore.getRecord("openpets.reminders")?.update?.pendingApproval?.version,
           "2.0.0",
           "startup bundled seeding must preserve pendingApproval metadata on unchanged version",
+        );
+
+        // Corrupting the bundled plugin's entry file triggers automatic repair on next startup.
+        writeFileSync(join(overlayInstall, "index.js"), "");
+        await crashService.stop();
+        await crashService.start();
+        assert.equal(
+          readFileSync(join(overlayInstall, "index.js"), "utf8"),
+          "OpenPetsPlugin.register({ start() {} });\n",
+          "startup bundled check must detect and repair damaged entry bytes even at the same version",
         );
 
         // Removed bundled plugin IDs clear bundled flag on restart so they become uninstallable.
