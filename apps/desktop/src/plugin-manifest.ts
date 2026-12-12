@@ -220,12 +220,27 @@ function validateJavascriptPluginManifest(input: Record<string, unknown>, manife
 
 /** Current runtime policy, separate from schema validation so old packages remain inspectable. */
 export function pluginCompatibilityReason(
-  plugin: { readonly runtime: string; readonly manifestVersion?: number; readonly sdkVersion?: string; readonly minOpenPetsVersion?: string; readonly maxOpenPetsVersion?: string },
+  plugin: {
+    readonly runtime: string;
+    readonly manifestVersion?: number;
+    readonly sdkVersion?: string;
+    readonly minOpenPetsVersion?: string;
+    readonly maxOpenPetsVersion?: string;
+  },
   appVersion: string,
 ): string | undefined {
-  if (plugin.runtime !== "javascript" || (plugin.manifestVersion !== undefined && plugin.manifestVersion !== 3)
-      || !plugin.sdkVersion || !semanticVersionPattern.test(plugin.sdkVersion) || !plugin.sdkVersion.startsWith("4.")) {
-    return "Plugin requires the OpenPets SDK protocol 4 JavaScript runtime.";
+  if (plugin.runtime !== "javascript" || (plugin.manifestVersion !== undefined && plugin.manifestVersion !== 3)) {
+    return "This plugin was built for an older OpenPets format and needs an update for OpenPets 5 (SDK 4).";
+  }
+  if (!plugin.sdkVersion || !semanticVersionPattern.test(plugin.sdkVersion)) {
+    return "Plugin must declare a valid OpenPets SDK 4 version.";
+  }
+  const sdkMajor = Number.parseInt(plugin.sdkVersion.split(".")[0], 10);
+  if (sdkMajor < 4) {
+    return `This plugin was built for an older OpenPets SDK (${plugin.sdkVersion}) and needs an update for OpenPets 5 (SDK 4).`;
+  }
+  if (sdkMajor > 4) {
+    return `This plugin requires a newer OpenPets SDK (${plugin.sdkVersion}) than this app supports.`;
   }
   const min = plugin.minOpenPetsVersion;
   const max = plugin.maxOpenPetsVersion;

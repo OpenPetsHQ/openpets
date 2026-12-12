@@ -20,7 +20,10 @@ test("protocol and semantic version bounds govern discovery", () => {
   assert.equal(pluginCompatibilityReason({ ...manifest, minOpenPetsVersion: "5.1.0" }, "5.1.0-beta.1"), undefined);
   assert.ok(pluginCompatibilityReason({ ...manifest, minOpenPetsVersion: "5.0.1" }, "5.0.0-beta.1"));
   assert.ok(pluginCompatibilityReason({ ...manifest, maxOpenPetsVersion: "5.0.0" }, "5.0.1"));
-  assert.ok(pluginCompatibilityReason({ ...manifest, sdkVersion: "3.0.0" }, "5.0.0"));
+  const olderSdkReason = pluginCompatibilityReason({ ...manifest, sdkVersion: "3.0.0" }, "5.0.0");
+  assert.match(olderSdkReason ?? "", /older OpenPets SDK \(3\.0\.0\)/);
+  const newerSdkReason = pluginCompatibilityReason({ ...manifest, sdkVersion: "5.0.0" }, "5.0.0");
+  assert.match(newerSdkReason ?? "", /newer OpenPets SDK \(5\.0\.0\)/);
   assert.ok(pluginCompatibilityReason({ ...manifest, minOpenPetsVersion: undefined }, "5.0.0"));
   assert.ok(pluginCompatibilityReason(manifest, "4.1.0"));
 });
