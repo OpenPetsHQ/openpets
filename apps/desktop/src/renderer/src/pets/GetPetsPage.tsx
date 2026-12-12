@@ -1,7 +1,6 @@
 import React from "react";
 import {
   IconArrowsSort,
-  IconBallTennis,
   IconBrush,
   IconCheck,
   IconChevronLeft,
@@ -11,13 +10,13 @@ import {
   IconFileZip,
   IconHeart,
   IconHeartFilled,
+  IconKeyframes,
   IconLayoutGrid,
   IconPaw,
   IconSearch,
   IconShirt,
   IconSparkles,
   IconStar,
-  IconWaveform,
 } from "@tabler/icons-react";
 
 import type { CatalogMotionCapabilities } from "@open-pets/pet-format/catalog-validation";
@@ -152,7 +151,7 @@ export function GetPetsPage({
       id: "motion",
       label: t("cc.getPets.tab.motion"),
       count: counts.motion > 0 ? counts.motion : undefined,
-      icon: <IconWaveform />,
+      icon: <IconKeyframes />,
     },
     {
       id: "classic",
@@ -283,7 +282,7 @@ export function GetPetsPage({
         <section className="cc-group" aria-labelledby="motion-gallery-title">
           <div className="cc-group-head">
             <h2 className="cc-group-title" id="motion-gallery-title">
-              <IconWaveform className="cc-title-icon motion" aria-hidden="true" />
+              <IconKeyframes className="cc-title-icon motion" aria-hidden="true" />
               {t("cc.getPets.motion.title")}
               {motionPets.length > 0 && <span className="cc-count">{motionPets.length}</span>}
             </h2>
@@ -291,9 +290,9 @@ export function GetPetsPage({
           </div>
 
           {loading ? (
-            <div className="cc-motion-grid" aria-busy="true">
-              {Array.from({ length: 3 }, (_, index) => (
-                <div key={index} className="cc-card cc-motion-skeleton" />
+            <div className="cc-gallery-grid" aria-busy="true">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="cc-card cc-gallery-skeleton" />
               ))}
             </div>
           ) : motionPets.length === 0 ? (
@@ -325,9 +324,9 @@ export function GetPetsPage({
               )}
             />
           ) : (
-            <div className="cc-motion-grid">
+            <div className="cc-gallery-grid">
               {motionPets.map((pet) => (
-                <MotionGalleryCard
+                <GalleryCard
                   key={`motion-${pet.id}`}
                   pet={pet}
                   busy={busy}
@@ -385,7 +384,7 @@ export function GetPetsPage({
           ) : (
             <div className="cc-gallery-grid">
               {classicPets.map((pet) => (
-                <ClassicGalleryCard
+                <GalleryCard
                   key={`${pet.sourceKind ?? "catalog"}-${pet.id}`}
                   pet={pet}
                   busy={busy}
@@ -428,8 +427,8 @@ export function GetPetsPage({
   );
 }
 
-/** Richer showcase card for Motion pets: animated preview on hover, size badge, capabilities, and stats. */
-function MotionGalleryCard({
+/** Uniform gallery card for both Motion and Classic pets on the Get pets index. */
+function GalleryCard({
   pet,
   busy,
   installProgress,
@@ -445,123 +444,16 @@ function MotionGalleryCard({
   readonly onToggleFavorite: () => void;
 }) {
   const { t } = useI18n();
+  const isMotion = pet.format === "motion";
   const progress = getInstallProgressForPet(installProgress, pet.id);
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
   const canInstall = !pet.installed && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
-  const displaySrc = safePetImage(pet.preview) || safePetImage(pet.previewClip);
-  const caps = pet.motionCapabilities;
-
-  const capabilityPills: Array<{ readonly key: string; readonly icon: React.ReactNode; readonly label: string }> = [];
-  if (caps?.outfitsCount && caps.outfitsCount > 1) {
-    capabilityPills.push({
-      key: "outfits",
-      icon: <IconShirt />,
-      label: t("cc.getPets.cap.outfits", { count: caps.outfitsCount }),
-    });
-  }
-  if (caps?.fetch) {
-    capabilityPills.push({
-      key: "fetch",
-      icon: <IconBallTennis />,
-      label: t("cc.getPets.cap.fetch"),
-    });
-  }
-  if (caps?.tricksCount && caps.tricksCount > 0) {
-    capabilityPills.push({
-      key: "tricks",
-      icon: <IconSparkles />,
-      label: t("cc.getPets.cap.tricks", { count: caps.tricksCount }),
-    });
-  }
-  if (caps?.care) {
-    capabilityPills.push({
-      key: "care",
-      icon: <IconHeart />,
-      label: t("cc.getPets.cap.care"),
-    });
-  }
-
-  return (
-    <article className="cc-card cc-motion-card">
-      <button
-        type="button"
-        className="cc-card-open cc-motion-card-open"
-        aria-label={t("pets.aria.view", { name: pet.displayName })}
-        onClick={onOpen}
-      >
-        <span className="cc-motion-art">
-          <span className="cc-motion-card-badges">
-            <span className="cc-badge cc-badge-motion">
-              <IconWaveform />
-              {t("pets.badge.motion")}
-            </span>
-            {sizeLabel && <span className="cc-size-pill">{sizeLabel}</span>}
-          </span>
-          <PetPreviewCard
-            src={displaySrc}
-            label={pet.displayName}
-            previewFormat="image"
-            previewWidth={pet.previewWidth}
-            previewHeight={pet.previewHeight}
-            size="detail"
-          />
-        </span>
-
-        <span className="cc-motion-copy">
-          <span className="cc-card-name">{pet.displayName}</span>
-          {pet.stats?.creator && (
-            <span className="cc-card-creator">{t("cc.getPets.card.by", { creator: pet.stats.creator.name })}</span>
-          )}
-          {pet.description && <span className="cc-motion-desc">{pet.description}</span>}
-        </span>
-
-        {capabilityPills.length > 0 && (
-          <span className="cc-cap-row">
-            {capabilityPills.map((pill) => (
-              <span key={pill.key} className="cc-cap-pill">
-                {pill.icon}
-                {pill.label}
-              </span>
-            ))}
-          </span>
-        )}
-
-        <CardStatsRow stats={pet.stats} />
-      </button>
-
-      <CardInstallFooter
-        pet={pet}
-        canInstall={canInstall}
-        busy={busy}
-        sizeLabel={sizeLabel}
-        progress={progress}
-        onInstall={onInstall}
-        onToggleFavorite={onToggleFavorite}
-      />
-    </article>
-  );
-}
-
-/** Compact gallery card for Classic pixel pets with optional wardrobe indicator and public stats. */
-function ClassicGalleryCard({
-  pet,
-  busy,
-  installProgress,
-  onOpen,
-  onInstall,
-  onToggleFavorite,
-}: {
-  readonly pet: GetPetsCardPet;
-  readonly busy: boolean;
-  readonly installProgress: PetInstallProgress | null;
-  readonly onOpen: () => void;
-  readonly onInstall: () => void;
-  readonly onToggleFavorite: () => void;
-}) {
-  const { t } = useI18n();
-  const progress = getInstallProgressForPet(installProgress, pet.id);
-  const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
-  const canInstall = !pet.installed && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
+  const hasWardrobe = isMotion
+    ? Boolean(pet.motionCapabilities?.outfitsCount && pet.motionCapabilities.outfitsCount > 1)
+    : Boolean(pet.wardrobeZip);
+  const previewSrc = isMotion
+    ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
+    : pet.spritesheet || pet.preview;
 
   return (
     <article className="cc-card cc-gallery-card">
@@ -571,17 +463,17 @@ function ClassicGalleryCard({
         aria-label={t("pets.aria.view", { name: pet.displayName })}
         onClick={onOpen}
       >
-        <span className="cc-card-art">
-          {pet.wardrobeZip && (
+        <span className={`cc-card-art ${isMotion ? "is-motion" : ""}`}>
+          {hasWardrobe && (
             <span className="cc-card-corner-badge" title={t("cc.getPets.card.wardrobe")}>
               <IconShirt aria-hidden="true" />
             </span>
           )}
           <PetPreviewCard
-            src={pet.spritesheet || pet.preview}
+            src={previewSrc}
             label={pet.displayName}
-            spriteLayout={pet.spriteLayout}
-            previewFormat={pet.previewFormat}
+            spriteLayout={isMotion ? undefined : pet.spriteLayout}
+            previewFormat={isMotion ? "image" : pet.previewFormat}
             previewWidth={pet.previewWidth}
             previewHeight={pet.previewHeight}
             playing={false}
@@ -592,14 +484,13 @@ function ClassicGalleryCard({
         {pet.stats?.creator && (
           <span className="cc-card-creator">{pet.stats.creator.name}</span>
         )}
-        <CardStatsRow stats={pet.stats} />
+        <CardStatsRow stats={pet.stats} sizeLabel={sizeLabel} />
       </button>
 
       <CardInstallFooter
         pet={pet}
         canInstall={canInstall}
         busy={busy}
-        sizeLabel={sizeLabel}
         progress={progress}
         onInstall={onInstall}
         onToggleFavorite={onToggleFavorite}
@@ -608,19 +499,33 @@ function ClassicGalleryCard({
   );
 }
 
-/** Downloads strip shown on gallery cards when download counts exist; hearts live in the interactive footer button. */
-function CardStatsRow({ stats }: { readonly stats?: CatalogPetInsights | null }) {
+/** Downloads and package-size strip shown on gallery cards; hearts live in the interactive footer button. */
+function CardStatsRow({
+  stats,
+  sizeLabel,
+}: {
+  readonly stats?: CatalogPetInsights | null;
+  readonly sizeLabel: string | null;
+}) {
   const { t } = useI18n();
-  if (!stats || stats.downloads === 0) {
+  const hasDownloads = Boolean(stats && stats.downloads > 0);
+  if (!hasDownloads && !sizeLabel) {
     return null;
   }
 
   return (
     <span className="cc-card-stats">
-      <span className="cc-card-stat" title={t("cc.getPets.stats.downloads", { count: stats.downloads.toLocaleString() })}>
-        <IconDownload aria-hidden="true" />
-        {formatCompactCount(stats.downloads)}
-      </span>
+      {hasDownloads && stats && (
+        <span className="cc-card-stat" title={t("cc.getPets.stats.downloads", { count: stats.downloads.toLocaleString() })}>
+          <IconDownload aria-hidden="true" />
+          {formatCompactCount(stats.downloads)}
+        </span>
+      )}
+      {sizeLabel && (
+        <span className="cc-card-stat">
+          {sizeLabel}
+        </span>
+      )}
     </span>
   );
 }
@@ -629,7 +534,6 @@ function CardInstallFooter({
   pet,
   canInstall,
   busy,
-  sizeLabel,
   progress,
   onInstall,
   onToggleFavorite,
@@ -637,7 +541,6 @@ function CardInstallFooter({
   readonly pet: GetPetsCardPet;
   readonly canInstall: boolean;
   readonly busy: boolean;
-  readonly sizeLabel: string | null;
   readonly progress: ReturnType<typeof getInstallProgressForPet>;
   readonly onInstall: () => void;
   readonly onToggleFavorite: () => void;
@@ -703,7 +606,7 @@ function CardInstallFooter({
           ariaLabel={t("pets.aria.install", { name: pet.displayName })}
           onClick={onInstall}
         >
-          {sizeLabel ? t("cc.getPets.card.addSize", { size: sizeLabel }) : t("cc.getPets.card.add")}
+          {t("cc.getPets.card.add")}
         </Button>
       ) : null}
     </div>

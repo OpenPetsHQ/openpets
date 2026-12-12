@@ -28,7 +28,7 @@ import { usePetActivities, type PetActivitiesApi, type PetActivitiesState } from
 import { usePetWardrobe, type PetWardrobeApi, type PetWardrobeState } from "./use-pet-wardrobe.js";
 import { defaultOutfitId } from "./wardrobe-state.js";
 import type { ProviderControlCenterSnapshot } from "../settings/providers/types.js";
-import { IconAdjustmentsHorizontal, IconBallTennis, IconCalendarEvent, IconCheck, IconChevronLeft, IconCrown, IconDownload, IconExternalLink, IconEye, IconHeart, IconHeartFilled, IconLayoutGrid, IconMoodSmile, IconMovie, IconPaw, IconPencil, IconPlayerPause, IconPlayerPlay, IconShirt, IconSparkles, IconTrash, IconWaveform, IconX } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconBallTennis, IconCalendarEvent, IconCheck, IconChevronLeft, IconCrown, IconDownload, IconExternalLink, IconEye, IconHeart, IconHeartFilled, IconKeyframes, IconLayoutGrid, IconMoodSmile, IconMovie, IconPaw, IconPencil, IconPlayerPause, IconPlayerPlay, IconShirt, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 type PetTab = "animations" | "personality" | "behavior";
@@ -326,7 +326,7 @@ export function PetDetailPage({
               src={avatarSrc}
               label={name}
               spriteLayout={pet.spriteLayout}
-              previewFormat={usable ? (wardrobe.wardrobe?.previewFormat ?? pet.previewFormat) : pet.previewFormat}
+              previewFormat={usable ? (wardrobe.wardrobe?.previewFormat ?? (isMotion ? "image" : pet.previewFormat)) : (isMotion ? "image" : pet.previewFormat)}
               previewWidth={usable ? (wardrobe.wardrobe?.previewWidth ?? pet.previewWidth) : pet.previewWidth}
               previewHeight={usable ? (wardrobe.wardrobe?.previewHeight ?? pet.previewHeight) : pet.previewHeight}
               size="mini"
@@ -396,7 +396,7 @@ export function PetDetailPage({
             )}
             <div className="cc-badges">
               {isPrimary && <span className="cc-badge cc-badge-accent"><IconCrown />{t("pets.badge.primary")}</span>}
-              <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <IconWaveform /> : <IconLayoutGrid />}{isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}</span>
+              <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <IconKeyframes /> : <IconLayoutGrid />}{isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}</span>
               {companion && companion.displayName !== pet.displayName && <span className="cc-badge"><IconPaw />{pet.displayName}</span>}
               {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
             </div>
@@ -500,6 +500,9 @@ export function PetDetailPage({
                 petId={pet.id}
                 petName={name}
                 spriteLayout={pet.spriteLayout}
+                previewFormat={isMotion ? "image" : pet.previewFormat}
+                previewWidth={pet.previewWidth}
+                previewHeight={pet.previewHeight}
                 state={wardrobe}
                 onOpenSchedule={() => setScheduleOpen(true)}
                 t={t}
@@ -898,10 +901,13 @@ function TrickAutoToggle({ activityId, activities }: {
   );
 }
 
-function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }: {
+function OutfitPanel({ petId, petName, spriteLayout, previewFormat, previewWidth, previewHeight, state, onOpenSchedule, t }: {
   readonly petId: string;
   readonly petName: string;
   readonly spriteLayout?: PetSpriteLayout;
+  readonly previewFormat?: "image" | "atlas";
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
   readonly state: PetWardrobeState;
   readonly onOpenSchedule: () => void;
   readonly t: Translate;
@@ -962,9 +968,9 @@ function OutfitPanel({ petId, petName, spriteLayout, state, onOpenSchedule, t }:
                   src={installedPetSpritesheetUrl(petId, id)}
                   label={outfitName(id)}
                   spriteLayout={spriteLayout}
-                  previewFormat={wardrobe?.previewFormat}
-                  previewWidth={wardrobe?.previewWidth}
-                  previewHeight={wardrobe?.previewHeight}
+                  previewFormat={wardrobe?.previewFormat ?? previewFormat}
+                  previewWidth={wardrobe?.previewWidth ?? previewWidth}
+                  previewHeight={wardrobe?.previewHeight ?? previewHeight}
                   size="mini"
                 />
               </span>

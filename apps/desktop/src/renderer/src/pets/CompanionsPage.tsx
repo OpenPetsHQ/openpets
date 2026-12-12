@@ -7,7 +7,7 @@ import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { IllustratedEmpty, PageHeader } from "../shell/page-kit.js";
-import { IconBrush, IconCrown, IconDeviceDesktop, IconEyeOff, IconFileZip, IconHeart, IconHeartFilled, IconLayoutGrid, IconPlus, IconShoppingBag, IconTrash, IconWaveform, IconX } from "@tabler/icons-react";
+import { IconBrush, IconCrown, IconDeviceDesktop, IconEyeOff, IconFileZip, IconHeart, IconHeartFilled, IconKeyframes, IconLayoutGrid, IconPlus, IconShoppingBag, IconTrash, IconX } from "@tabler/icons-react";
 
 /** One installed pet and its companion identity, as the Companions page shows it. */
 export type CompanionCardPet = {
@@ -180,7 +180,7 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible, onToggleFa
             src={pet.spritesheet || pet.preview}
             label={name}
             spriteLayout={pet.spriteLayout}
-            previewFormat={pet.previewFormat}
+            previewFormat={pet.format === "motion" ? "image" : pet.previewFormat}
             previewWidth={pet.previewWidth}
             previewHeight={pet.previewHeight}
             playing={false}
@@ -191,7 +191,7 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible, onToggleFa
         <span className="cc-badges">
           {primary && <span className="cc-badge cc-badge-accent"><IconCrown />{t("pets.badge.primary")}</span>}
           <span className={`cc-badge ${pet.format === "motion" ? "cc-badge-motion" : ""}`}>
-            {pet.format === "motion" ? <IconWaveform /> : <IconLayoutGrid />}
+            {pet.format === "motion" ? <IconKeyframes /> : <IconLayoutGrid />}
             {pet.format === "motion" ? t("pets.badge.motion") : t("pets.badge.classic")}
           </span>
           {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
