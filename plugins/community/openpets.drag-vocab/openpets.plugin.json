@@ -3,7 +3,7 @@
   "id": "openpets.drag-vocab",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "runtime": "javascript",
   "icon": "sparkles",
   "assets": {

@@ -37,10 +37,10 @@ export function MarketplaceBrowser({
   const { t, locale } = useI18n();
   const categories = [
     { id: "", label: t("marketplace.category.all") },
-    { id: "extension", label: t("marketplace.category.extension") },
-    { id: "theme", label: t("marketplace.category.theme") },
-    { id: "utility", label: t("marketplace.category.utility") },
+    { id: "productivity", label: t("marketplace.category.productivity") },
+    { id: "wellness", label: t("marketplace.category.wellness") },
     { id: "companion", label: t("marketplace.category.companion") },
+    { id: "tools", label: t("marketplace.category.tools") },
   ];
   const sorts = [
     { id: "popular", label: t("marketplace.sort.popular") },
@@ -48,7 +48,15 @@ export function MarketplaceBrowser({
     { id: "rating", label: t("marketplace.sort.rating") },
     { id: "name", label: t("marketplace.sort.name") },
   ];
-  const categoryLabel = (id: string) => categories.find((category) => category.id === id)?.label ?? id;
+  const legacyCategoryLabels: Record<string, string> = {
+    extension: t("marketplace.category.extension"),
+    theme: t("marketplace.category.theme"),
+    utility: t("marketplace.category.utility"),
+  };
+  const categoryLabel = (id: string) => {
+    const normalized = id.trim().toLowerCase();
+    return categories.find((category) => category.id === normalized)?.label ?? legacyCategoryLabels[normalized] ?? id;
+  };
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedSort, setSelectedSort] = useState<"popular" | "newest" | "rating" | "name">("popular");

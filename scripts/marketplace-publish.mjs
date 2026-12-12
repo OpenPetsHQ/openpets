@@ -371,7 +371,7 @@ async function publishOfficial(sources, { dryRun = false, autoApprove = false, c
       const metadata = {
         name: extraMeta.name || report.resolvedName || id,
         description: extraMeta.description || report.resolvedDescription || "",
-        category: extraMeta.category || "extension",
+        category: extraMeta.category || "tools",
         tags: Array.isArray(extraMeta.tags) ? extraMeta.tags : [],
         readme,
         changelog: extraMeta.changelog || "",

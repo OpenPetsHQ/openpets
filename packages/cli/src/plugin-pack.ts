@@ -379,7 +379,7 @@ export async function publishPluginFolder(
     const metadata: Record<string, unknown> = {
       name: packed.resolvedName || packed.id,
       description: packed.resolvedDescription,
-      category: options.category || "extension",
+      category: options.category || "tools",
       tags: options.tags ?? [],
       readme,
       changelog: options.changelog ?? "",
