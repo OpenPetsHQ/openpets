@@ -33,19 +33,26 @@ async function readBoundedUtf8(path: string, maxBytes: number): Promise<string> 
   }
 }
 
-function asFlatStringRecord(value: unknown): Record<string, string> | undefined {
+function flattenLocaleObject(value: unknown, prefix = "", out: Record<string, string> = {}): Record<string, string> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const out: Record<string, string> = {};
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof val !== "string") return undefined;
-    out[key] = val;
+    const fullKey = prefix ? `${prefix}.${key}` : key;
+    if (typeof val === "string") {
+      out[fullKey] = val;
+      continue;
+    }
+    if (typeof val === "object" && val !== null && !Array.isArray(val)) {
+      if (!flattenLocaleObject(val, fullKey, out)) return undefined;
+      continue;
+    }
+    return undefined;
   }
   return out;
 }
 
 /**
  * Read `locales/<locale>.json` for each supported locale from the plugin's
- * install directory. Each file must be a flat `string -> string` object; missing
+ * install directory. Supports both flat and nested string objects; missing
  * or invalid files are skipped (only well-formed catalogs are returned).
  */
 export async function loadPluginLocales(installPath: string): Promise<PluginLocaleCatalogs> {
@@ -55,7 +62,7 @@ export async function loadPluginLocales(installPath: string): Promise<PluginLoca
       const path = join(installPath, "locales", `${locale}.json`);
       try {
         const text = await readBoundedUtf8(path, maxPluginLocaleBytes);
-        const parsed = asFlatStringRecord(JSON.parse(text) as unknown);
+        const parsed = flattenLocaleObject(JSON.parse(text) as unknown);
         if (parsed) catalogs[locale] = parsed;
       } catch {
         // Missing or malformed locale files are fine; fall back to other catalogs.

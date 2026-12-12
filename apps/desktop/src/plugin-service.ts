@@ -1178,7 +1178,7 @@ export class PluginService {
       throw new Error(incompatible);
     }
 
-    if (this.#backgroundPluginUpdateDisabled(id)) {
+    if (this.#backgroundPluginUpdateDisabled(id, allowReplacementForWithdrawn)) {
       return "skipped";
     }
 
@@ -1202,7 +1202,7 @@ export class PluginService {
       zip,
       maxManifestBytes: this.#maxManifestBytes,
     });
-    if (this.#backgroundPluginUpdateDisabled(id)) {
+    if (this.#backgroundPluginUpdateDisabled(id, allowReplacementForWithdrawn)) {
       await fs.rm(loaded.stagePath, { recursive: true, force: true });
       return "skipped";
     }

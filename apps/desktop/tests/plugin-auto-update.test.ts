@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { commitPluginInstall, recoverPluginInstallTransactions } from "../src/plugin-install-transaction.js";
+import { loadPluginLocales } from "../src/plugin-i18n.js";
 
 import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugin-js-host.js";
 import type { PluginPermission } from "../src/plugin-manifest.js";
@@ -91,6 +92,7 @@ interface MockReleaseSpec {
   readonly networkHosts?: readonly string[];
   readonly minOpenPetsVersion?: string;
   readonly disabled?: boolean;
+  readonly withdrawnVersions?: readonly string[];
 }
 
 function buildPluginZip(spec: MockReleaseSpec): { readonly zip: Buffer; readonly sha256: string; readonly downloadUrl: string } {
@@ -195,6 +197,7 @@ try {
             sha256: built.sha256,
             publisherType: "official",
             ...(spec.disabled ? { disabled: true } : {}),
+            ...(spec.withdrawnVersions ? { withdrawnVersions: spec.withdrawnVersions } : {}),
           };
         }),
       });
@@ -525,6 +528,42 @@ try {
     assert.equal(service.stateStore.getRecord("test.narrow")?.enabled, false);
     assert.equal(service.stateStore.getRecord("test.narrow")?.catalogDisabled, true);
     assert.equal(startedIds.includes("test.narrow@1.2.0"), false);
+
+    // A plugin whose installed version was withdrawn (marked catalogDisabled) still auto-updates to a newer approved release.
+    const installedNarrowVersion = service.stateStore.getRecord("test.narrow")!.version;
+    registerCatalog([
+      {
+        id: "test.narrow",
+        version: "1.3.0",
+        permissions: ["pet:speak"],
+        withdrawnVersions: [installedNarrowVersion],
+      },
+    ]);
+    const replacedWithdrawn = await service.checkAndApplyPluginUpdates({
+      manual: false,
+      autoUpdatePlugins: true,
+      shouldSkipBackoff: () => false,
+      recordFailure: () => undefined,
+      clearFailure: () => undefined,
+      now: () => 40_000,
+    });
+    assert.ok(
+      replacedWithdrawn.updatedIds.includes("test.narrow"),
+      "withdrawn installed version must auto-update to newer approved replacement",
+    );
+    assert.equal(service.stateStore.getRecord("test.narrow")?.version, "1.3.0");
+    assert.equal(service.stateStore.getRecord("test.narrow")?.catalogDisabled, undefined);
+
+    // Nested locale JSON objects flatten cleanly at desktop load time to match the marketplace validator.
+    const nestedLocaleDir = join(tempRoot, "nested-locale-plugin");
+    mkdirSync(join(nestedLocaleDir, "locales"), { recursive: true });
+    writeFileSync(
+      join(nestedLocaleDir, "locales", "en.json"),
+      JSON.stringify({ plugin: { name: "Nested Title", description: "Nested Body" } }),
+    );
+    const loadedLocales = await loadPluginLocales(nestedLocaleDir);
+    assert.equal(loadedLocales.en?.["plugin.name"], "Nested Title");
+    assert.equal(loadedLocales.en?.["plugin.description"], "Nested Body");
 
     // If a retained bundled overlay fails runtime startup on launch, service.start() restores and starts the immutable bundled copy immediately.
     const crashRoot = mkdtempSync(join(tmpdir(), "openpets-bundled-overlay-crash-"));
