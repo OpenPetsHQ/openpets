@@ -58,6 +58,47 @@ async function cancelLyricSchedules(ctx) {
   scheduleProgressBase = null;
 }
 
+async function showPlaybackBubble(ctx, { text, durationMs, compact = false }) {
+  const bubble = await ctx.ui.bubble({
+    text,
+    durationMs,
+    actions: compact
+      ? [
+          { id: "spotify-previous-track", label: "◁", dismissesBubble: false },
+          { id: "spotify-pause-play", label: "||", dismissesBubble: false },
+          { id: "spotify-next-track", label: "▷", dismissesBubble: false },
+        ]
+      : [
+          { id: "spotify-previous-track", label: "Prev", dismissesBubble: false },
+          { id: "spotify-pause-play", label: "Pause", dismissesBubble: false },
+          { id: "spotify-next-track", label: "Next", dismissesBubble: false },
+        ],
+  });
+  bubble?.onAction?.(async (actionId) => {
+    if (actionId === "spotify-pause-play") await togglePausePlay(ctx);
+    else if (actionId === "spotify-next-track") await controlPlayback(ctx, "/me/player/next", "POST", "Playing next track!");
+    else if (actionId === "spotify-previous-track") await controlPlayback(ctx, "/me/player/previous", "POST", "Playing previous track!");
+  });
+  return bubble;
+}
+
+function filterSyncedLyrics(rawSyncedLyrics, title, artist) {
+  const titleLower = (title || "").toLowerCase();
+  const artistLower = (artist || "").toLowerCase();
+  return rawSyncedLyrics.filter((line) => {
+    const text = sanitizeLyric(line.text).toLowerCase();
+    if (!text) return false;
+    if (titleLower && text === titleLower) return false;
+    if (artistLower && text === artistLower) return false;
+    if (titleLower && artistLower) {
+      if (text === `${titleLower} - ${artistLower}` || text === `${artistLower} - ${titleLower}`) return false;
+      if (text === `${titleLower} by ${artistLower}`) return false;
+    }
+    if (text.includes("lyrics by") || text.includes("lyricist")) return false;
+    return true;
+  });
+}
+
 async function scheduleNextLyric(ctx) {
   try { await ctx.schedule.cancel(LYRIC_SCHEDULE_ID); } catch (_) {}
 
@@ -88,42 +129,52 @@ async function scheduleNextLyric(ctx) {
       continue;
     }
 
-    await ctx.schedule.once(LYRIC_SCHEDULE_ID, Math.max(0, delay), async () => {
-      if (activeLyrics !== activeLyricsRef) return;
-      if ((await ctx.config.get()).automaticLyrics !== true) {
-        await cancelLyricSchedules(ctx);
-        return;
-      }
+    const safeDelay = Math.max(0, Math.round(delay || 0));
+    if (!Number.isFinite(safeDelay)) {
+      currentLyricIndex++;
+      continue;
+    }
 
-      const capturedIndex = currentLyricIndex;
-      const capturedLine = activeLyricsRef[capturedIndex];
-      if (!capturedLine) return;
-
-      const textToSpeak = sanitizeLyric(capturedLine.text);
-      if (!textToSpeak) return;
-
-      let durationMs = MIN_BUBBLE_MS;
-      for (let j = capturedIndex + 1; j < activeLyricsRef.length; j++) {
-        if (sanitizeLyric(activeLyricsRef[j].text)) {
-          durationMs = Math.max(MIN_BUBBLE_MS, activeLyricsRef[j].timestamp - capturedLine.timestamp - 50);
-          break;
+    try {
+      await ctx.schedule.once(LYRIC_SCHEDULE_ID, safeDelay, async () => {
+        if (activeLyrics !== activeLyricsRef) return;
+        if ((await ctx.config.get()).automaticLyrics !== true) {
+          await cancelLyricSchedules(ctx);
+          return;
         }
-      }
 
-      try {
-        await ctx.storage.set("spotify-lastLyricIndex", capturedIndex);
-        if (activeLyrics !== activeLyricsRef) return;
-        await ctx.pet.speak({ text: textToSpeak, durationMs });
-        if (activeLyrics !== activeLyricsRef) return;
-        await ctx.status.set({ text: `🎵 ${textToSpeak}`, tone: "info" });
-      } catch (e) {
-        ctx.log?.warn?.("Lyric speak error", e?.message);
-      }
+        const capturedIndex = currentLyricIndex;
+        const capturedLine = activeLyricsRef[capturedIndex];
+        if (!capturedLine) return;
 
-      if (activeLyrics !== activeLyricsRef) return;
-      currentLyricIndex = capturedIndex + 1;
-      await scheduleNextLyric(ctx);
-    });
+        const textToSpeak = sanitizeLyric(capturedLine.text);
+        if (!textToSpeak) return;
+
+        let durationMs = MIN_BUBBLE_MS;
+        for (let j = capturedIndex + 1; j < activeLyricsRef.length; j++) {
+          if (sanitizeLyric(activeLyricsRef[j].text)) {
+            durationMs = Math.max(MIN_BUBBLE_MS, activeLyricsRef[j].timestamp - capturedLine.timestamp - 50);
+            break;
+          }
+        }
+
+        try {
+          await ctx.storage.set("spotify-lastLyricIndex", capturedIndex);
+          if (activeLyrics !== activeLyricsRef) return;
+          await showPlaybackBubble(ctx, { text: textToSpeak, durationMs, compact: true });
+          if (activeLyrics !== activeLyricsRef) return;
+          await ctx.status.set({ text: `🎵 ${textToSpeak}`, tone: "info" });
+        } catch (e) {
+          ctx.log?.warn?.("Lyric speak error", e?.message);
+        }
+
+        if (activeLyrics !== activeLyricsRef) return;
+        currentLyricIndex = capturedIndex + 1;
+        await scheduleNextLyric(ctx);
+      });
+    } catch (e) {
+      ctx.log?.warn?.("Schedule once failed", e?.message);
+    }
 
     break;
   }
@@ -260,14 +311,36 @@ async function spotifyFetch(ctx, path, method = "GET", body = null) {
 }
 
 async function getLRCLIBLyrics(ctx, trackName, artistName, durationMs) {
-  try {
-    const url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(trackName)}&artist_name=${encodeURIComponent(artistName)}&duration=${Math.round(durationMs / 1000)}`;
-    const res = await ctx.net.fetch(url, { method: "GET" });
-    if (res.ok && res.json) {
-      return res.json;
+  const maxRetries = 2;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(trackName)}&artist_name=${encodeURIComponent(artistName)}&duration=${Math.round(durationMs / 1000)}`;
+      let res = await ctx.net.fetch(url, { method: "GET" });
+      let data = res?.json;
+      if (!data && res?.text) {
+        try { data = JSON.parse(res.text); } catch (_) {}
+      }
+      if (res?.ok && data) {
+        return data;
+      }
+
+      const searchUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(`${trackName} ${artistName}`)}`;
+      res = await ctx.net.fetch(searchUrl, { method: "GET" });
+      data = res?.json;
+      if (!data && res?.text) {
+        try { data = JSON.parse(res.text); } catch (_) {}
+      }
+      if (res?.ok && Array.isArray(data) && data.length > 0) {
+        return data.find((entry) => entry?.syncedLyrics) || data[0];
+      }
+
+      if (res?.status === 404) {
+        return null;
+      }
+    } catch (e) {
+      ctx.log?.warn?.(`LRCLIB error (attempt ${attempt + 1})`, e?.message);
+      if (attempt === maxRetries) return null;
     }
-  } catch (e) {
-    ctx.log?.warn?.("LRCLIB error", e?.message);
   }
   return null;
 }
@@ -363,7 +436,11 @@ async function scheduleNext(ctx) {
   const delayMs = interval * 1000;
   await ctx.schedule.cancel("spotify-poll");
   await ctx.schedule.once("spotify-poll", delayMs, async () => {
-    await checkNow(ctx, false);
+    try {
+      await checkNow(ctx, false);
+    } catch (e) {
+      ctx.log?.warn?.("Background poll failed (e.g. network lost)", e?.message);
+    }
     await scheduleNext(ctx);
   });
 }
@@ -435,10 +512,15 @@ async function checkNow(ctx, manual) {
       await ctx.storage.set("spotify-lyrics", null);
       await ctx.storage.set("spotify-lyrics-plain", null);
       if (manual || config.announceTrackChanges === true) {
-        await ctx.pet.speak(format(
+        const announcement = format(
           config.announceTemplate || "Now playing: {title} by {artist}",
-          nowPlaying
-        ));
+          nowPlaying,
+        );
+        try {
+          await showPlaybackBubble(ctx, { text: announcement, durationMs: 4000 });
+        } catch (e) {
+          ctx.log?.warn?.("Track announcement bubble error", e?.message);
+        }
       }
     }
 
@@ -447,7 +529,8 @@ async function checkNow(ctx, manual) {
       : null;
     if (config.automaticLyrics === true && !storedLyrics) {
       const lrclibData = await getLRCLIBLyrics(ctx, nowPlaying.title, nowPlaying.artist, nowPlaying.durationMs);
-      const syncedLyrics = parseSyncedLyrics(lrclibData?.syncedLyrics);
+      const rawSyncedLyrics = parseSyncedLyrics(lrclibData?.syncedLyrics);
+      const syncedLyrics = filterSyncedLyrics(rawSyncedLyrics, nowPlaying.title, nowPlaying.artist);
       ctx.log?.info?.("Lyrics loaded from LRCLIB", { count: syncedLyrics.length });
       
       // IPC messages have size limits. Only store the snippet we need for showLyrics.
@@ -530,10 +613,24 @@ async function togglePausePlay(ctx) {
       return;
     }
     if (res.status === 204 || !res.json) {
-      await ctx.pet.speak("No active playback session found to toggle.");
+      const devicesRes = await spotifyFetch(ctx, "/me/player/devices");
+      const devices = Array.isArray(devicesRes?.json?.devices) ? devicesRes.json.devices : [];
+      if (devices.length > 0) {
+        const device = devices.find((d) => d.is_active) || devices[0];
+        const actionRes = await spotifyFetch(ctx, `/me/player/play?device_id=${encodeURIComponent(device.id)}`, "PUT");
+        if (actionRes.ok || actionRes.status === 204) {
+          await ctx.ui.toast({ text: "Waking up Spotify & Resuming!", tone: "success" });
+          await ctx.schedule.once("spotify-resume-check-wakeup", 1200, async () => {
+            try { await checkNow(ctx, false); } catch (_) {}
+          });
+          return;
+        }
+      }
+
+      await ctx.pet.speak("Spotify is sleeping deeply! Please open the Spotify app manually first.");
       return;
     }
-    
+
     if (res.json.is_playing) {
       await cancelLyricSchedules(ctx);
       const actionRes = await spotifyFetch(ctx, "/me/player/pause", "PUT");
@@ -549,7 +646,7 @@ async function togglePausePlay(ctx) {
         await ctx.ui.toast({ text: "Resuming playback!", tone: "success" });
         await ctx.status.set({ text: "Spotify: resuming…", tone: "success" });
         await ctx.schedule.once("spotify-resume-check", 1200, async () => {
-          await checkNow(ctx, false);
+          try { await checkNow(ctx, false); } catch (_) {}
         });
       } else {
         await ctx.ui.toast({ text: "Couldn't resume Spotify.", tone: "error" });
@@ -571,7 +668,7 @@ async function controlPlayback(ctx, path, method, message) {
     if (res.ok || res.status === 204) {
       await ctx.ui.toast({ text: message, tone: "info" });
       await ctx.schedule.once("spotify-skip-check", 800, async () => {
-        await checkNow(ctx, false);
+        try { await checkNow(ctx, false); } catch (_) {}
       });
     } else {
       await ctx.ui.toast({ text: "Playback control failed.", tone: "error" });

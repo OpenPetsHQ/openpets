@@ -21,6 +21,7 @@ const permissions = [
   "status",
   "auth",
   "ui:toast",
+  "pet:interact",
 ];
 
 const locales = {
@@ -59,10 +60,17 @@ h.net.mock("https://api.spotify.com/v1/me/player", {
     item: { id: "track", name: "Song", artists: [{ name: "Artist" }], duration_ms: 100000 },
   },
 });
-h.net.mock("https://lrclib.net/api/get", { json: { plainLyrics: "A lyric", syncedLyrics: "[00:10.00]A lyric" } });
+h.net.mock("https://lrclib.net/api/get", {
+  json: {
+    plainLyrics: "A lyric",
+    syncedLyrics: "[00:02.00]Next Song - Artist\n[00:10.00]A lyric",
+  },
+});
 const beforePoll = h.calls.speak.length;
+const beforeBubbles = h.calls.bubbles.length;
 await h.clock.advance("2s");
 assert.equal(h.calls.speak.length, beforePoll, "automatic track announcements are quiet by default");
+assert.equal(h.calls.bubbles.length, beforeBubbles, "automatic track announcement bubbles are quiet by default");
 assert.ok(!h.calls.netCalls.some((call) => call.url.startsWith("https://lrclib.net/")), "automatic lyrics are opt-in");
 await h.calls.commands.get("spotify-show-lyrics").handler();
 assert.ok(h.calls.bubbles.some(({ spec }) => spec.text === "A lyric"), "user can still request lyrics");
@@ -75,8 +83,26 @@ h.net.mock("https://api.spotify.com/v1/me/player", {
   },
 });
 await h.clock.advance("2s");
-assert.ok(h.calls.speak.some((message) => message.includes("Next Song")), "saved announcement opt-in is honored");
+const announcementBubble = h.calls.bubbles.find(({ spec }) => spec.text.includes("Next Song"));
+assert.ok(announcementBubble, "saved announcement opt-in shows interactive track bubble");
+assert.deepEqual(
+  announcementBubble.spec.actions.map((action) => action.id),
+  ["spotify-previous-track", "spotify-pause-play", "spotify-next-track"],
+  "track announcement bubble exposes playback controls",
+);
 assert.ok(h.calls.schedules.has("spotify-lyric-next"), "explicit lyric opt-in schedules synced lyrics");
+
+// Verify sleeping Spotify device wakeup when /me/player returns 204.
+h.net.mock("https://api.spotify.com/v1/me/player", { status: 204, text: "" });
+h.net.mock("https://api.spotify.com/v1/me/player/devices", {
+  json: { devices: [{ id: "dev-1", is_active: true }] },
+});
+h.net.mock("https://api.spotify.com/v1/me/player/play", { status: 204, text: "" });
+await h.calls.commands.get("spotify-pause-play").handler();
+assert.ok(
+  h.calls.netCalls.some((call) => call.url.includes("/me/player/play?device_id=dev-1")),
+  "wakes up available Spotify device when playback session is idle",
+);
 
 h.auth.mock(null);
 await login.handler();
