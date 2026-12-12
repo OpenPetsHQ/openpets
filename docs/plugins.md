@@ -65,9 +65,13 @@ See [V5 implementation](/v5-implementation) for cutover status.
 An interactive practice session captures its carrier at admission and retains
 that window until closure or replacement. Its surface and renderer messages do
 not follow later primary changes, and opening it does not focus the carrier.
-Admission resolves the plugin's eligible assigned companion, then its eligible
-primary fallback. Hidden or unavailable companions are not revealed by ordinary
-output. Assignment changes affect new calls only, not existing session handles.
+Admission resolves the pet whose context menu invoked the plugin (when still
+visible and no newer presenter assignment was saved), then the plugin's
+eligible assigned companion, then the eligible primary companion, then any
+other visible companion. Hidden or unavailable companions are never revealed by
+ordinary output, and background callbacks that skip because all companions are
+hidden do not mark the plugin broken. Assignment changes affect new calls only,
+not existing session handles.
 
 Classic and Motion use the same semantic presentation operations; plugins do
 not select clip files or implement another renderer. `capabilities()` describes

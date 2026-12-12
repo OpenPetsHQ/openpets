@@ -66,8 +66,13 @@ async function speakOnceToday(ctx, storageKey, speechKey, { force = false } = {}
   const today = localDateKey();
   if (!force && (await ctx.storage.get(storageKey)) === today) return false;
   if (!force && (await isPausedToday(ctx))) return false;
+  try {
+    await ctx.pet.speak(routineSpeechSpec(ctx, ctx.t(speechKey)));
+  } catch (error) {
+    if (force) throw error;
+    return false;
+  }
   await ctx.storage.set(storageKey, today);
-  await ctx.pet.speak(routineSpeechSpec(ctx, ctx.t(speechKey)));
   return true;
 }
 

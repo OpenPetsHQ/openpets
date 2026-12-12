@@ -258,7 +258,7 @@ async function scheduleDisplayRefresh(ctx, session, token) {
   }
 }
 
-async function updatePinned(ctx, session, token, { create = true } = {}) {
+async function updatePinned(ctx, session, token, { create = true, recreate = false } = {}) {
   if (!isCurrent(ctx, token)) return;
   const pinnedBubble = getPinnedBubble(ctx);
   if (!active(session)) {
@@ -283,7 +283,13 @@ async function updatePinned(ctx, session, token, { create = true } = {}) {
         ...(session.mode === "focus" ? [{ id: "skip-break", label: ctx.t("action.skipToBreak") }] : []),
       ];
   const spec = { text, tone: "info", sticky: true, pin: true, priority: "normal", actions };
-  if (pinnedBubble) {
+  if (pinnedBubble && recreate) {
+    setPinnedBubble(ctx, null);
+    try {
+      await pinnedBubble.dismiss();
+    } catch {}
+    if (!isCurrent(ctx, token)) return;
+  } else if (pinnedBubble) {
     try {
       await pinnedBubble.update(spec);
       if (!isCurrent(ctx, token)) return;
@@ -294,7 +300,12 @@ async function updatePinned(ctx, session, token, { create = true } = {}) {
   }
   if (!isCurrent(ctx, token)) return;
   if (!create) return;
-  const nextBubble = await ctx.ui.bubble(spec);
+  let nextBubble;
+  try {
+    nextBubble = await ctx.ui.bubble(spec);
+  } catch {
+    return;
+  }
   if (!isCurrent(ctx, token)) {
     try { await nextBubble.dismiss(); } catch {}
     return;
@@ -311,12 +322,12 @@ async function updateExistingPinned(ctx, session, token) {
   await updatePinned(ctx, session, token, { create: false });
 }
 
-async function startMode(ctx, mode, durationMs, completedFocusCount, token, { showPinned = true, syncExistingPinned = false } = {}) {
+async function startMode(ctx, mode, durationMs, completedFocusCount, token, { showPinned = true, syncExistingPinned = false, recreatePinned = false } = {}) {
   const now = Date.now();
   const session = await saveSession(ctx, { mode, startedAt: now, endsAt: now + durationMs, pausedRemainingMs: null, completedFocusCount }, token);
   if (!session || !isCurrent(ctx, token)) return undefined;
   await scheduleEnd(ctx, session, token);
-  if (showPinned) await updatePinned(ctx, session, token);
+  if (showPinned) await updatePinned(ctx, session, token, { recreate: recreatePinned });
   else if (syncExistingPinned) await updateExistingPinned(ctx, session, token);
   await scheduleDisplayRefresh(ctx, session, token);
   return session;
@@ -331,7 +342,7 @@ async function startFocusImpl(ctx, token, options) {
 }
 
 export async function startFocus(ctx) {
-  return lifecycle(ctx, (token) => startFocusImpl(ctx, token));
+  return lifecycle(ctx, (token) => startFocusImpl(ctx, token, { recreatePinned: true }));
 }
 
 async function startBreakImpl(ctx, completedFocusCount, token, options) {
@@ -413,14 +424,19 @@ async function focusComplete(ctx, session, token) {
   await updatePinned(ctx, null, token);
   const cfg = await config(ctx);
   if (!isCurrent(ctx, token)) return;
-  const alert = await ctx.ui.alert({
-    text: ctx.t("alert.focusComplete.text"),
-    indicator: { icon: ctx.assets.icon("focus"), label: ctx.t("alert.focusComplete.title"), tone: "success", color: "#059669", background: "#D1FAE5", borderColor: "#6EE7B7" },
-    tone: "success",
-    sound: shouldSound(cfg) ? cfg.sound : undefined,
-    dismissOn: ["action", "petClick", "click"],
-    actions: [{ id: "start-break", label: ctx.t("action.startBreak"), style: "primary" }, { id: "skip-break", label: ctx.t("action.skipBreak") }],
-  });
+  let alert;
+  try {
+    alert = await ctx.ui.alert({
+      text: ctx.t("alert.focusComplete.text"),
+      indicator: { icon: ctx.assets.icon("focus"), label: ctx.t("alert.focusComplete.title"), tone: "success", color: "#059669", background: "#D1FAE5", borderColor: "#6EE7B7" },
+      tone: "success",
+      sound: shouldSound(cfg) ? cfg.sound : undefined,
+      dismissOn: ["action", "petClick", "click"],
+      actions: [{ id: "start-break", label: ctx.t("action.startBreak"), style: "primary" }, { id: "skip-break", label: ctx.t("action.skipBreak") }],
+    });
+  } catch {
+    return;
+  }
   if (!isCurrent(ctx, token)) {
     try { await alert.dismiss(); } catch {}
     return;
@@ -434,14 +450,19 @@ async function breakComplete(ctx, session, token) {
   await updatePinned(ctx, null, token);
   const cfg = await config(ctx);
   if (!isCurrent(ctx, token)) return;
-  const alert = await ctx.ui.alert({
-    text: ctx.t("alert.breakComplete.text"),
-    indicator: { icon: ctx.assets.icon("focus"), label: ctx.t("alert.breakComplete.title"), tone: "info", color: "#4F46E5", background: "#E0E7FF", borderColor: "#A5B4FC" },
-    tone: "info",
-    sound: shouldSound(cfg) ? cfg.sound : undefined,
-    dismissOn: ["action", "petClick", "click"],
-    actions: [{ id: "start-focus", label: ctx.t("action.startFocus"), style: "primary" }, { id: "done", label: ctx.t("action.done") }],
-  });
+  let alert;
+  try {
+    alert = await ctx.ui.alert({
+      text: ctx.t("alert.breakComplete.text"),
+      indicator: { icon: ctx.assets.icon("focus"), label: ctx.t("alert.breakComplete.title"), tone: "info", color: "#4F46E5", background: "#E0E7FF", borderColor: "#A5B4FC" },
+      tone: "info",
+      sound: shouldSound(cfg) ? cfg.sound : undefined,
+      dismissOn: ["action", "petClick", "click"],
+      actions: [{ id: "start-focus", label: ctx.t("action.startFocus"), style: "primary" }, { id: "done", label: ctx.t("action.done") }],
+    });
+  } catch {
+    return;
+  }
   if (!isCurrent(ctx, token)) {
     try { await alert.dismiss(); } catch {}
     return;
@@ -482,7 +503,9 @@ async function reconcileImpl(ctx, token) {
   else {
     await saveSession(ctx, null, token);
     await updatePinned(ctx, null, token);
-    await ctx.pet.speak(ctx.t("speech.breakOver"));
+    try {
+      await ctx.pet.speak(ctx.t("speech.breakOver"));
+    } catch {}
   }
 }
 
@@ -490,18 +513,18 @@ export async function reconcile(ctx) {
   return lifecycle(ctx, (token) => reconcileImpl(ctx, token));
 }
 
-async function readStatusImpl(ctx, token, { showPinned = true, speakWhenIdle = true } = {}) {
+async function readStatusImpl(ctx, token, { showPinned = true, speakWhenIdle = true, recreatePinned = false } = {}) {
   const session = await getSession(ctx);
   if (!isCurrent(ctx, token)) return;
   if (showPinned) {
     if (!active(session) && speakWhenIdle) return ctx.pet.speak(ctx.t("speech.idle"));
-    await updatePinned(ctx, session, token);
+    await updatePinned(ctx, session, token, { recreate: recreatePinned });
   }
   return session;
 }
 
 async function showStatus(ctx) {
-  return enqueue(ctx, async () => readStatusImpl(ctx, stateFor(ctx).token));
+  return enqueue(ctx, async () => readStatusImpl(ctx, stateFor(ctx).token, { recreatePinned: true }));
 }
 
 async function assistantStart(ctx, input) {

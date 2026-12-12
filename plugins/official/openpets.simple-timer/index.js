@@ -287,7 +287,7 @@ function hudSpec(ctx, timer) {
   };
 }
 
-async function updateHud(ctx, timer, token, { create = true } = {}) {
+async function updateHud(ctx, timer, token, { create = true, recreate = false } = {}) {
   if (!isCurrent(ctx, token)) return;
   if (!timer || timer.phase === "expired") {
     await dismissHud(ctx, token);
@@ -296,7 +296,13 @@ async function updateHud(ctx, timer, token, { create = true } = {}) {
   const state = stateFor(ctx);
   const hud = state.hud;
   const spec = hudSpec(ctx, timer);
-  if (hud) {
+  if (hud && recreate) {
+    state.hud = null;
+    try {
+      await hud.dismiss();
+    } catch {}
+    if (!isCurrent(ctx, token)) return;
+  } else if (hud) {
     try {
       await hud.update(spec);
       return;
@@ -305,7 +311,12 @@ async function updateHud(ctx, timer, token, { create = true } = {}) {
     }
   }
   if (!create || !isCurrent(ctx, token)) return;
-  const nextHud = await ctx.ui.bubble(spec);
+  let nextHud;
+  try {
+    nextHud = await ctx.ui.bubble(spec);
+  } catch {
+    return;
+  }
   if (!isCurrent(ctx, token)) {
     try {
       await nextHud.dismiss();
@@ -377,7 +388,14 @@ async function showExpiryAlert(ctx, timer, token) {
     try {
       await ctx.pet.speak(text);
       deliverySucceeded = true;
-    } catch {}
+    } catch {
+      if (osNotification && ctx.notify?.notify) {
+        try {
+          await ctx.notify.notify({ title: ctx.t("notify.title"), body: ctx.t("notify.body", { label }), sound: soundEnabled });
+          deliverySucceeded = true;
+        } catch {}
+      }
+    }
   }
   if (!isCurrent(ctx, token)) {
     if (alert) {
@@ -648,11 +666,11 @@ async function showTimerImpl(ctx, token) {
     return;
   }
   await updateStatus(ctx, timer, token);
-  await updateHud(ctx, timer, token);
+  await updateHud(ctx, timer, token, { recreate: true });
 }
 
 export function showTimer(ctx) {
-  return lifecycle(ctx, (token) => showTimerImpl(ctx, token));
+  return queuedRefresh(ctx, (token) => showTimerImpl(ctx, token));
 }
 
 async function handleHudAction(ctx, actionId) {

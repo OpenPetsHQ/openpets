@@ -39,6 +39,7 @@ import { getAppLauncherService } from "./app-launcher-runtime.js";
 import type { AppLauncherMenuEntry } from "./app-launcher-service.js";
 import { isCurrentLayerShellMenuSelection } from "./layer-shell-menu-selection.js";
 import { getMenuIconFromDataUrl, loadMenuIcons } from "./menu-icons.js";
+import { setPluginInvokedCompanion } from "./plugin-companion-target.js";
 
 export function installPetContextMenu(
   window: BrowserWindow,
@@ -334,7 +335,7 @@ export async function buildPetContextMenuTemplate(
 
   const companion = getCompanionSnapshot().companions.find((record) => record.petId === currentPetId) ?? null;
   const [pluginSections, appLauncher] = await Promise.all([
-    buildPluginMenuSections(icons.plugin),
+    buildPluginMenuSections(icons.plugin, companion?.id),
     buildAppLauncherMenuItem(icons.apps, icons.settings),
   ]);
 
@@ -558,6 +559,7 @@ function openControlCenterPet(petId: string): void {
  */
 async function buildPluginMenuSections(
   pluginIcon: Electron.NativeImage | undefined,
+  companionId?: string,
 ): Promise<{
   readonly liveGroups: Electron.MenuItemConstructorOptions[][];
   readonly submenus: Electron.MenuItemConstructorOptions[];
@@ -600,12 +602,15 @@ async function buildPluginMenuSections(
       label: command.commandTitle,
       click: () => {
         if (command.form) {
-          openPluginCommandForm(command).catch((error) => {
+          openPluginCommandForm(command, companionId).catch((error) => {
             logError("pet.window", "plugin command form failed", error);
           });
           return;
         }
 
+        if (companionId) {
+          setPluginInvokedCompanion(command.pluginId, companionId);
+        }
         executeDefaultPetPluginCommand(command.pluginId, command.commandId).catch((error) => {
           logError("pet.window", "plugin command failed", error);
         });
@@ -630,6 +635,9 @@ async function buildPluginMenuSections(
       type: item.checked === true ? "checkbox" : "normal",
       checked: item.checked === true ? true : undefined,
       click: () => {
+        if (companionId) {
+          setPluginInvokedCompanion(item.pluginId, companionId);
+        }
         executeDefaultPetPluginMenuSelect(item.pluginId, item.itemId).catch((error) => {
           logError("pet.window", "plugin menu select failed", error);
         });
@@ -710,6 +718,7 @@ async function openPluginCommandForm(
     readonly commandTitle: string;
     readonly form?: PluginCommandForm;
   },
+  companionId?: string,
 ): Promise<void> {
   if (!command.form) {
     return;
@@ -753,6 +762,9 @@ async function openPluginCommandForm(
   ipcMain.handle(token, async (event, values: unknown) => {
     if (event.sender !== window.webContents) {
       throw new Error("Invalid command form sender.");
+    }
+    if (companionId) {
+      setPluginInvokedCompanion(command.pluginId, companionId);
     }
     const result = await executeDefaultPetPluginCommand(
       command.pluginId,

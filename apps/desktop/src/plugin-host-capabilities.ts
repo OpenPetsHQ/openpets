@@ -5,7 +5,12 @@ import { basename, extname, join } from "node:path";
 import { app, clipboard, dialog, nativeTheme, net, Notification } from "electron";
 
 import { getCarrierSessionTarget } from "./default-pet-chat.js";
-import { requirePluginCompanionTarget, resolvePluginCompanionIdentity } from "./plugin-companion-target.js";
+import {
+  clearPluginInvokedCompanion,
+  requirePluginCompanionTarget,
+  resolvePluginCompanionIdentity,
+  resolvePluginCompanionTarget,
+} from "./plugin-companion-target.js";
 import { getActiveLocaleLang } from "./i18n/index.js";
 import { debug, warn } from "./logger.js";
 import { playPetWindowAudio, stopPetWindowAudio } from "./pet-window.js";
@@ -33,7 +38,6 @@ import { maxUserSoundBytes, UserSoundStore, userSoundMimeByExtension } from "./p
 import { classifyPluginError } from "./plugin-diagnostics.js";
 import { openExternalUrl } from "./external-url-opener.js";
 import { getAppStateSnapshot, subscribeCompanions } from "./app-state.js";
-import { resolvePluginCompanionTarget } from "./plugin-companion-target.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
 import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "./pet-window.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
@@ -365,6 +369,7 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       await cancelPluginVoiceListen(pluginId, "The plugin was stopped.").catch(() => undefined);
       if (!isCurrentGeneration()) return;
       try {
+        clearPluginInvokedCompanion(pluginId);
         closePluginSessionOverlaysForPlugin(pluginId);
         teardownPluginDeliveries(pluginId);
         clearPluginPetsForPlugin(pluginId);

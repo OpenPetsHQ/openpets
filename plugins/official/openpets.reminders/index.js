@@ -319,11 +319,19 @@ async function deliver(ctx, message, { missed = false, id } = {}) {
       ],
     });
   } catch {
-    // If interactive bubbles aren't permitted, still surface plain speech.
+    // If interactive bubbles aren't permitted or no pet is visible, fall back to speech or OS notification.
     try {
       await ctx.pet.speak(text);
     } catch {
-      // last resort already attempted; nothing more to do.
+      if (osNotification && ctx.notify?.notify) {
+        try {
+          await ctx.notify.notify({
+            title: ctx.t("notify.title"),
+            body: missed ? ctx.t("notify.bodyMissed", { message }) : message,
+            sound: soundEnabled,
+          });
+        } catch {}
+      }
     }
   }
 

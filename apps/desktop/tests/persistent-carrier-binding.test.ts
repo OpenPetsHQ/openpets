@@ -111,10 +111,13 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   assert.equal(chat.getCarrierPanelState(a), "collapsed");
   assert.equal(a.getBounds().width, 200);
   assert.ok(b.getBounds().width > 200);
+  assert.equal(handlers.get("openpets:default-pet-chat-is-bound")?.({ sender: { id: 1 } }), true);
+  assert.equal(handlers.get("openpets:default-pet-chat-is-bound")?.({ sender: { id: 2 } }), false);
   assert.throws(() => handlers.get("openpets:default-pet-chat-get-snapshot")?.({ sender: { id: 2 } }), /unexpected window/);
   assert.throws(() => handlers.get("openpets:default-pet-chat-get-voice-snapshot")?.({ sender: { id: 2 } }), /unexpected window/);
   assert.ok(handlers.get("openpets:default-pet-chat-get-snapshot")?.({ sender: { id: 1 } }));
   switching = true;
+  assert.equal(handlers.get("openpets:default-pet-chat-is-bound")?.({ sender: { id: 1 } }), false);
   assert.throws(() => handlers.get("openpets:default-pet-chat-get-snapshot")?.({ sender: { id: 1 } }), /unexpected window/);
   assert.equal(sent.some((entry) => entry.id === 2 && entry.channel === "openpets:default-pet-chat-event"), false);
   chat.getCarrierSessionTarget(b)?.close();

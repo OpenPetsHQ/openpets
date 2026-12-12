@@ -39,8 +39,13 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     getCommittedCompanionAppearance: (_window: unknown, id: string) =>
       committed ? { capabilities: { appearanceRevision: `revision-${id}` } } : null,
   });
-  const { resolvePluginCompanionTarget, resolvePluginCompanionIdentity, requirePluginCompanionTarget } =
-    await import("../src/plugin-companion-target.js");
+  const {
+    resolvePluginCompanionTarget,
+    resolvePluginCompanionIdentity,
+    requirePluginCompanionTarget,
+    setPluginInvokedCompanion,
+    clearPluginInvokedCompanion,
+  } = await import("../src/plugin-companion-target.js");
   const selected = requirePluginCompanionTarget("plugin", "default");
   assert.equal(selected.companionId, "secondary");
   assert.equal(selected.appearanceRevision, "revision-secondary");
@@ -63,6 +68,31 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
   assert.equal(resolvePluginCompanionIdentity("plugin", null), "primary");
   state.pets.installed[1]!.broken = false;
+
+  // When primary is hidden and no assignment is set, default presentation falls
+  // back to another visible companion rather than failing.
+  delete (state.companions.pluginPresenters as Record<string, string | undefined>).plugin;
+  records[0]!.visible = false;
+  records[1]!.visible = true;
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "secondary");
+  // When all companions are hidden, no presenter is available (never reveal hidden pets).
+  records[1]!.visible = false;
+  assert.throws(() => requirePluginCompanionTarget("plugin"), /No visible, available companion presenter/);
+
+  // Clicking a pet's context menu targets that pet even when primary is visible,
+  // and yields when explicit settings assignment changes or plugin stops.
+  records[0]!.visible = true;
+  records[1]!.visible = true;
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  setPluginInvokedCompanion("plugin", "secondary");
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "secondary");
+  state.companions.pluginPresenters.plugin = "primary";
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+  setPluginInvokedCompanion("plugin", "secondary");
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "secondary");
+  clearPluginInvokedCompanion("plugin");
+  assert.equal(requirePluginCompanionTarget("plugin").companionId, "primary");
+
   committed = false;
   assert.throws(() => requirePluginCompanionTarget("plugin"), /No visible, available companion presenter/);
   await bubble.dismiss();

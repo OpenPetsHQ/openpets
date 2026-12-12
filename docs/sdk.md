@@ -104,15 +104,22 @@ package consumes them; the public SDK does not depend on that private package.
   listening, processing, speaking, resting and focusing. Updates stay pinned to
   the original companion; release is idempotent and invalidated updates reject.
 
-Each default operation resolves its presenter once. Changing assignment or
-primary selection does not retarget an existing token or replay finite output.
-The root `getState()`, `hide()`, and `show()` methods use the assigned companion
-when it is installed and available, falling back to the primary. A companion
-remains manageable while hidden.
+Each default operation resolves its presenter once, preferring the companion
+whose context menu invoked the plugin (until settings assignment changes or the
+plugin stops), then an explicit presenter assignment, then the primary
+companion, then any other visible companion. Hidden pets are never implicitly
+revealed. Changing assignment or primary selection does not retarget an existing
+token or replay finite output.
+The root `getState()`, `hide()`, and `show()` methods use the invoked, assigned,
+or primary companion when it is installed and available. A companion remains
+manageable while hidden.
 Missing optional state artwork does not prohibit truthful state ownership.
-No presenter means unavailable capabilities, an unsupported action result, and
-rejected state acquisition. Deadlines are absolute Unix milliseconds covering
-queueing and execution; execution watchdog failure is distinct from expiry.
+No visible presenter means unavailable capabilities, an unsupported action
+result, and rejected state/bubble acquisition; background schedule and event
+callbacks that fail solely because no companion is visible are logged and
+skipped rather than marking the plugin broken. Deadlines are absolute Unix
+milliseconds covering queueing and execution; execution watchdog failure is
+distinct from expiry.
 
 Movement handles retain `cancelMove()` to stop an interpolation owned by that
 plugin generation while preserving continuous physics and work-area bounds.

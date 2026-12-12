@@ -77,10 +77,16 @@ export async function maybeCheckIn(ctx, { force = false } = {}) {
     await scheduleNext(ctx);
     return false;
   }
-  await save(ctx, { ...current, lastPromptDate: today });
-  await showCheckIn(ctx);
-  await scheduleNext(ctx);
-  return true;
+  try {
+    await showCheckIn(ctx);
+    await save(ctx, { ...current, lastPromptDate: today });
+    return true;
+  } catch (error) {
+    if (force) throw error;
+    return false;
+  } finally {
+    await scheduleNext(ctx);
+  }
 }
 
 async function showCheckIn(ctx) {

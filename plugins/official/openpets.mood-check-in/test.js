@@ -123,4 +123,19 @@ function timeInMinutes(minutes) {
   h.expectNoErrors();
 }
 
+// 8) Scheduled check-in keeps tomorrow's schedule armed when no pet presenter is visible.
+{
+  const h = createTestHarness(register, {
+    permissions: PERMISSIONS,
+    config: { checkInTime: timeInMinutes(1) },
+    locales: LOCALES,
+    nowMs: new Date(2026, 0, 6, 15, 59).getTime(),
+  });
+  h.ctx.ui.alert = async () => { throw new Error("No visible, available companion presenter for plugin openpets.mood-check-in."); };
+  await h.start();
+  await h.clock.advance("2m");
+  assert.equal(h.calls.schedules.size, 1, "check-in schedule must remain armed when all pets are hidden");
+  h.expectNoErrors();
+}
+
 console.log("openpets.mood-check-in: all checks passed.");

@@ -35,6 +35,16 @@ export function truncatePluginConsoleMessage(value: unknown): string {
   return redactPluginDiagnosticText(String(value ?? "").replace(/[\0-\x08\x0B\x0C\x0E-\x1F]/g, " ")).slice(0, 500);
 }
 
+const companionPresenterUnavailablePattern = /No (?:visible, )?available companion presenter/i;
+
+export function isCompanionPresenterUnavailableError(error: unknown): boolean {
+  if (error instanceof Error && error.name === "NoCompanionPresenterError") {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return companionPresenterUnavailablePattern.test(message);
+}
+
 export function classifyPluginError(error: unknown): "permission" | "quota" | "validation" | "network" | "host" | "callback" | "unknown" {
   const message = error instanceof Error ? error.message : String(error ?? "");
   if (/permission|not approved|denied/i.test(message)) return "permission";
@@ -42,7 +52,7 @@ export function classifyPluginError(error: unknown): "permission" | "quota" | "v
   if (/invalid|validation|must|unsupported/i.test(message)) return "validation";
   if (/http|network|fetch|host|url|redirect|timed out|dns|status/i.test(message)) return "network";
   if (/callback|handler/i.test(message)) return "callback";
-  if (/unavailable|renderer|window|panel|host/i.test(message)) return "host";
+  if (/unavailable|renderer|window|panel|host|companion presenter/i.test(message)) return "host";
   return "unknown";
 }
 

@@ -277,6 +277,10 @@ export function installDefaultPetChatIpcHandlers(): void {
     return window ? getCarrierPanelState(window) : "collapsed";
   });
 
+  ipcMain.handle("openpets:default-pet-chat-is-bound", (event) => {
+    return isAuthorizedDefaultPetSender(event.sender.id);
+  });
+
   handleChat("openpets:default-pet-chat-send-message", async (_event, text: unknown) => {
     if (isPetAssistantConversationSwitching()) throw new Error("Companion selection is in progress.");
     const controller = getPetAssistantConversationController();
@@ -366,6 +370,15 @@ function attachHostSubscriptions(window: BrowserWindow): void {
       logError("pet.chat", "voice event send failed", error instanceof Error ? error : { error });
     }
   });
+  try {
+    if (defaultPetWindowRef === window && !isPetAssistantConversationSwitching()) {
+      webContents.send("openpets:default-pet-chat-voice-event", {
+        type: "snapshot",
+        sequence: 0,
+        snapshot: getVoiceAssistantSnapshot(),
+      });
+    }
+  } catch {}
 
   // 2. Conversation events
   let unsubscribeProjection: (() => void) | null = null;

@@ -381,4 +381,25 @@ assert.equal(MAX_REMINDERS, 10);
   h.expectNoErrors();
 }
 
+// 11) When all pets are hidden, a due reminder still falls back to OS notification if enabled.
+{
+  const now = Date.now();
+  const h = createTestHarness(register, {
+    permissions: PERMISSIONS,
+    config: { soundEnabled: false, osNotification: true },
+    locales: LOCALES,
+    nowMs: now,
+  });
+  h.ctx.ui.alert = async () => { throw new Error("No visible, available companion presenter for plugin openpets.reminders."); };
+  h.ctx.pet.speak = async () => { throw new Error("No visible, available companion presenter for plugin openpets.reminders."); };
+  await h.start();
+  await h.runCapability("reminders.create", {
+    message: "Call dentist",
+    dueAt: new Date(now + 60_000).toISOString(),
+  });
+  await h.clock.advance("2m");
+  h.expectNotified("Call dentist");
+  h.expectNoErrors();
+}
+
 console.log("openpets.reminders: all checks passed.");

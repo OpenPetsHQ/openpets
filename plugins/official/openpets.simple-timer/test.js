@@ -322,6 +322,45 @@ assert.equal(parseStoredTimer({ version: 1, timerId: "timer-c", label: null, sta
   h.expectNoErrors();
 }
 
+// 10) Running and expiring a timer while no pet presenter is visible must not
+// crash startup, HUD refresh, or expiry; HUD recovers when a pet returns and
+// OS notification still fires on expiry when enabled.
+{
+  const now = Date.now();
+  const h = createTestHarness(register, options(now, { soundEnabled: false, osNotification: true }));
+  const originalBubble = h.ctx.ui.bubble;
+  const originalAlert = h.ctx.ui.alert;
+  const originalSpeak = h.ctx.pet.speak;
+  h.ctx.ui.bubble = async () => { throw new Error("No visible, available companion presenter for plugin openpets.simple-timer."); };
+  h.ctx.ui.alert = async () => { throw new Error("No visible, available companion presenter for plugin openpets.simple-timer."); };
+  h.ctx.pet.speak = async () => { throw new Error("No visible, available companion presenter for plugin openpets.simple-timer."); };
+
+  await h.start();
+  await h.runCommand("start-timer", { preset: "5", customMinutes: 2, label: "Hidden pet timer" });
+  h.expectStored("timer", (value) => value.phase === "running" && value.label === "Hidden pet timer");
+  assert.equal(h.calls.bubbles.length, 0);
+  await advanceTo(h, HUD_REFRESH_SCHEDULE_ID);
+  assert.equal(h.calls.bubbles.length, 0);
+  h.expectNoErrors();
+
+  // Once a pet becomes visible, show-timer mounts the HUD cleanly.
+  h.ctx.ui.bubble = originalBubble;
+  await h.runCommand("show-timer");
+  assert.equal(h.calls.bubbles.length, 1);
+
+  // If all pets are hidden again before expiry, OS notification still fires.
+  h.ctx.ui.bubble = async () => { throw new Error("No visible, available companion presenter for plugin openpets.simple-timer."); };
+  await advanceTo(h, EXPIRY_SCHEDULE_ID);
+  h.expectNotified("Hidden pet timer");
+  h.expectStored("timer", (value) => value.phase === "expired" && value.alertShownAt !== null);
+  h.expectNoErrors();
+
+  h.ctx.ui.bubble = originalBubble;
+  h.ctx.ui.alert = originalAlert;
+  h.ctx.pet.speak = originalSpeak;
+  await h.stop();
+}
+
 assert.equal(MAX_DURATION_MS, 24 * 60 * 60_000);
 assert.equal(SNOOZE_MS, 5 * 60_000);
 console.log("openpets.simple-timer: all checks passed.");

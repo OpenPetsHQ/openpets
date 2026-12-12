@@ -24,7 +24,7 @@ import type { MotionOwner } from "./pet-motion-engine.js";
 import type { PresentationOwnerToken } from "./companion-presentation.js";
 import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
-import { classifyPluginError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
+import { classifyPluginError, isCompanionPresenterUnavailableError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { normalizeNetHeaders, safeHttpFetch, safeHttpStream, validateNetOptions } from "./plugin-sdk-network.js";
 import type { PluginSessionDescriptor, PluginSessionEvent, PluginSessionUpdate, SessionStopReason as PluginSessionStopReason } from "./plugin-session-descriptor.js";
 
@@ -501,9 +501,41 @@ export class PluginSdkBridge {
         (error: unknown) => { throw error; },
       );
     };
-    const runScheduled = async (callback: () => unknown) => { try { requireActive(); await callback(); } catch (error) { if (isCurrentGeneration()) this.#onError(pluginId, safeError(error)); } };
+    const handleBackgroundCallbackError = (error: unknown, kind: "schedule" | "callback"): void => {
+      if (!isCurrentGeneration()) {
+        return;
+      }
+      if (isCompanionPresenterUnavailableError(error)) {
+        const reason = safeError(error);
+        this.recordLog(pluginId, "warn", "runtime", `Skipped ${kind}: ${reason}`, record.source === "local");
+        this.#logger("debug", "plugin background callback skipped without visible companion presenter", {
+          pluginId,
+          kind,
+          reason,
+        });
+        return;
+      }
+      this.#onError(pluginId, safeError(error));
+    };
+    const runScheduled = async (callback: () => unknown) => {
+      try {
+        requireActive();
+        await callback();
+      } catch (error) {
+        handleBackgroundCallbackError(error, "schedule");
+      }
+    };
     const getConfig = () => ({ ...(this.#stateStore.getRecord(pluginId)?.config ?? {}) }) as PluginConfig;
-    const guardCallback = <A extends unknown[]>(fn: (...args: A) => unknown): ((...args: A) => void) => (...args) => { void Promise.resolve().then(() => { requireActive(); return fn(...args); }).catch((error: unknown) => { if (isCurrentGeneration()) this.#onError(pluginId, safeError(error)); }); };
+    const guardCallback = <A extends unknown[]>(fn: (...args: A) => unknown): ((...args: A) => void) => (...args) => {
+      void Promise.resolve()
+        .then(() => {
+          requireActive();
+          return fn(...args);
+        })
+        .catch((error: unknown) => {
+          handleBackgroundCallbackError(error, "callback");
+        });
+    };
 
     const setSchedule = (id: string, spec: ScheduleSpec, callback: () => unknown) => {
       requirePermission("schedule");

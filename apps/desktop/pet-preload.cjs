@@ -1580,17 +1580,25 @@ const installDefaultPetChat = () => {
   });
 
   // --- Initial Snapshots Fetch ---
-  ipcRenderer.invoke("openpets:default-pet-chat-get-snapshot").then((snap) => {
-    if (snap) {
-      applyConversationSnapshot(snap);
-    }
-  }).catch(() => {});
+  // Only the bound primary companion window owns Pet Assistant chat/voice.
+  // Secondary companion windows stay quiet until promoted and bound by main.
+  ipcRenderer
+    .invoke("openpets:default-pet-chat-is-bound")
+    .then((bound) => {
+      if (!bound) return;
+      ipcRenderer.invoke("openpets:default-pet-chat-get-snapshot").then((snap) => {
+        if (snap) {
+          applyConversationSnapshot(snap);
+        }
+      }).catch(() => {});
 
-  ipcRenderer.invoke("openpets:default-pet-chat-get-voice-snapshot").then((snap) => {
-    if (snap) {
-      applyVoiceSnapshot(snap, 0);
-    }
-  }).catch(() => {});
+      ipcRenderer.invoke("openpets:default-pet-chat-get-voice-snapshot").then((snap) => {
+        if (snap) {
+          applyVoiceSnapshot(snap, 0);
+        }
+      }).catch(() => {});
+    })
+    .catch(() => {});
 
   ipcRenderer
     .invoke("openpets:default-pet-panel-get-state")
@@ -2189,11 +2197,16 @@ const installDefaultPetManagerCheckIn = () => {
     if (snapshot) applySnapshot(snapshot, sequence);
   });
 
-  // Initial Snapshot Fetch
+  // Initial Snapshot Fetch (only on the bound primary companion window)
   ipcRenderer
-    .invoke("openpets:default-pet-check-in-get-snapshot")
-    .then((snapshot) => {
-      if (snapshot) applySnapshot(snapshot);
+    .invoke("openpets:default-pet-chat-is-bound")
+    .then((bound) => {
+      if (!bound) return;
+      return ipcRenderer
+        .invoke("openpets:default-pet-check-in-get-snapshot")
+        .then((snapshot) => {
+          if (snapshot) applySnapshot(snapshot);
+        });
     })
     .catch(() => {});
 

@@ -900,6 +900,49 @@ await scenario("assistant handler is not started after generation clear", async 
   assert.equal(calls, 0);
 });
 
+await scenario("scheduled callbacks that fail only because no companion is visible do not mark the plugin broken", async ({ store }) => {
+  const scheduled: Array<() => void> = [];
+  const errors: string[] = [];
+  const capabilities = createTestCapabilities();
+  capabilities.bubbles.show = async () => {
+    throw new Error("No visible, available companion presenter for plugin plug.");
+  };
+  const bridge = new PluginSdkBridge({
+    stateStore: store,
+    petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
+    scheduler: {
+      setTimeout: (fn) => {
+        scheduled.push(fn);
+        return { cancel() {} };
+      },
+    },
+    capabilities,
+    onError: (_id, reason) => errors.push(reason),
+  });
+  const record: PluginStateRecord = {
+    ...store.getRecord("plug")!,
+    approvedPermissions: ["schedule", "pet:speak"],
+  };
+  store.upsertRecord(record);
+  const api = bridge.createApi(record, manifest({ permissions: ["schedule", "pet:speak"] }));
+
+  api.schedule.once("no-presenter-tick", 10, async () => {
+    await api.pet.speak("hello");
+  });
+  assert.equal(scheduled.length, 1);
+  scheduled[0]!();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(errors, [], "missing companion presenter must not mark plugin broken");
+
+  api.schedule.once("real-bug-tick", 10, async () => {
+    throw new Error("unexpected plugin failure");
+  });
+  assert.equal(scheduled.length, 2);
+  scheduled[1]!();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(errors, ["unexpected plugin failure"]);
+});
+
 type ScenarioContext = {
   api: ReturnType<PluginSdkBridge["createApi"]>;
   bridge: PluginSdkBridge;

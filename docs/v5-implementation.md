@@ -253,9 +253,12 @@ One shared carrier/presentation owner serves persistent companions. Primary is
 selection, not a carrier identity. Internal temporary integrations borrow that
 owner without duplicating catalog pets or destroying persistent companions.
 
-Each default invocation resolves a usable assignment, then usable primary,
-then no presenter. Hidden pets are not implicitly revealed by ordinary plugin
-output. Resolution and carrier/document/appearance generations are captured
+Each default invocation resolves the invoked companion (from a pet's context
+menu), then usable explicit assignment, then usable primary, then any other
+visible companion, then no presenter. Hidden pets are not implicitly revealed
+by ordinary plugin output, and background schedule/event callbacks that fail
+solely because all companions are hidden are skipped without marking the plugin
+broken. Resolution and carrier/document/appearance generations are captured
 once. Assignment changes affect new invocations; existing interactive sessions
 remain pinned or are explicitly cancelled, never silently rebound.
 

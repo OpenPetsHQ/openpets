@@ -420,4 +420,26 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.stop();
 }
 
+// 7) Startup reconcile, periodic refresh, and completion survive when all pets are hidden.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 8_000_000 });
+  const now = Date.now();
+  await h.ctx.storage.set("session", { mode: "focus", startedAt: now, endsAt: now + 2 * 60_000, pausedRemainingMs: null, completedFocusCount: 0 });
+  const originalBubble = h.ctx.ui.bubble;
+  const originalAlert = h.ctx.ui.alert;
+  h.ctx.ui.bubble = async () => { throw new Error("No visible, available companion presenter for plugin openpets.focus-buddy."); };
+  h.ctx.ui.alert = async () => { throw new Error("No visible, available companion presenter for plugin openpets.focus-buddy."); };
+
+  await h.start();
+  assert.equal(h.calls.schedules.size, 2, "session must still be scheduled even when all pets are hidden");
+  await h.clock.advance("1m");
+  await h.clock.advance("2m");
+  h.expectStored("session", (v) => v.mode === "complete" && v.completedFocusCount === 1);
+  h.expectNoErrors();
+
+  h.ctx.ui.bubble = originalBubble;
+  h.ctx.ui.alert = originalAlert;
+  await h.stop();
+}
+
 console.log("openpets.focus-buddy: all checks passed.");

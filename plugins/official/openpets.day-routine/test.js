@@ -156,4 +156,20 @@ function assertNoMixedBodyMedia(h) {
   h.expectNoErrors();
 }
 
+// 7) Scheduled routine skips quietly without losing tomorrow's schedule when all pets are hidden.
+{
+  const h = createTestHarness(register, {
+    permissions: PERMISSIONS,
+    locales: LOCALES,
+    config: { morningTime: "09:00", eveningTime: "21:00" },
+    nowMs: new Date(2026, 0, 4, 8, 55).getTime(),
+  });
+  h.ctx.pet.speak = async () => { throw new Error("No visible, available companion presenter for plugin openpets.day-routine."); };
+  await h.start();
+  await h.clock.advance("6m");
+  assert.equal(h.calls.schedules.has(MORNING_SCHEDULE_ID), true, "morning schedule must stay armed after hidden-pet skip");
+  assert.equal(h.calls.storage.has(LAST_MORNING_KEY), false, "skipped speech must not mark morning delivered");
+  h.expectNoErrors();
+}
+
 console.log("openpets.day-routine: all checks passed.");
