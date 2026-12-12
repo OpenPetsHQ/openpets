@@ -535,7 +535,14 @@ export class PluginService {
       .filter((record) => record.source === "catalog");
 
     for (const record of installedCatalogRecords) {
-      if (record.catalogDisabled && !record.bundled) {
+      const catalogEntry = catalogById.get(record.id);
+      const replacingWithdrawnVersion = Boolean(
+        catalogEntry
+        && !isEntryDisabled(catalogEntry)
+        && Array.isArray(catalogEntry.withdrawnVersions)
+        && catalogEntry.withdrawnVersions.includes(record.version),
+      );
+      if (record.catalogDisabled && !record.bundled && !replacingWithdrawnVersion) {
         continue;
       }
 
@@ -566,7 +573,14 @@ export class PluginService {
       } = { status: "skipped", failureMessage: "Plugin update failed." };
       await this.#queueCatalogMutation(record.id, async () => {
         const current = this.stateStore.getRecord(record.id);
-        if (!current || current.source !== "catalog" || (current.catalogDisabled && !current.bundled)) {
+        const allowWithdrawnReplacement = Boolean(
+          current
+          && catalogEntry
+          && !isEntryDisabled(catalogEntry)
+          && Array.isArray(catalogEntry.withdrawnVersions)
+          && catalogEntry.withdrawnVersions.includes(current.version),
+        );
+        if (!current || current.source !== "catalog" || (current.catalogDisabled && !current.bundled && !allowWithdrawnReplacement)) {
           outcomeState.status = "skipped";
           return;
         }
@@ -610,7 +624,7 @@ export class PluginService {
         }
 
         try {
-          outcomeState.status = await this.#applyBackgroundPluginUpdate(current.id, candidate, checkedAt);
+          outcomeState.status = await this.#applyBackgroundPluginUpdate(current.id, candidate, checkedAt, allowWithdrawnReplacement);
           return { ok: true, snapshot: await this.getSnapshot() };
         } catch (error) {
           outcomeState.status = "failed";
@@ -1025,8 +1039,11 @@ export class PluginService {
     }
   }
 
-  #backgroundPluginUpdateDisabled(id: string): boolean {
-    return this.#pendingCatalogDisables.has(id) || this.stateStore.getRecord(id)?.catalogDisabled === true;
+  #backgroundPluginUpdateDisabled(id: string, allowReplacementForWithdrawn = false): boolean {
+    if (this.#pendingCatalogDisables.has(id)) {
+      return true;
+    }
+    return !allowReplacementForWithdrawn && this.stateStore.getRecord(id)?.catalogDisabled === true;
   }
 
   async #revertDisabledBundledOverlay(existing: PluginStateRecord): Promise<void> {
@@ -1129,13 +1146,14 @@ export class PluginService {
     id: string,
     entry: PluginCatalogEntryV2,
     checkedAt: number,
+    allowReplacementForWithdrawn = false,
   ): Promise<"updated" | "pending-approval" | "deferred" | "skipped"> {
     if (!this.#userDataPath) {
       return "skipped";
     }
     await this.#settlePluginInstall(id);
     const existing = this.stateStore.getRecord(id);
-    if (!existing || existing.source !== "catalog" || this.#backgroundPluginUpdateDisabled(id)) {
+    if (!existing || existing.source !== "catalog" || this.#backgroundPluginUpdateDisabled(id, allowReplacementForWithdrawn)) {
       return "skipped";
     }
     if (comparePluginVersions(entry.version, existing.version) <= 0) {
@@ -1210,7 +1228,7 @@ export class PluginService {
           this.#log("warn", "Committed plugin cleanup deferred.", { pluginId: id, reason: safeDetailedError(error) });
         },
         activate: async () => {
-          if (this.#backgroundPluginUpdateDisabled(id)) {
+          if (this.#backgroundPluginUpdateDisabled(id, allowReplacementForWithdrawn)) {
             throw new PluginCatalogDisabledDuringUpdateError();
           }
           if (enabled && this.#isPluginBusy?.(id)) {
@@ -1235,7 +1253,7 @@ export class PluginService {
           });
           if (enabled) {
             await this.runtime.reloadPlugin(id);
-            if (this.#backgroundPluginUpdateDisabled(id)) {
+            if (this.#backgroundPluginUpdateDisabled(id, allowReplacementForWithdrawn)) {
               await this.runtime.suspendPlugin(id);
               throw new PluginCatalogDisabledDuringUpdateError();
             }
