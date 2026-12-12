@@ -57,6 +57,7 @@ export type SafePluginRecord = {
   readonly spritePreviews?: Readonly<Record<string, { readonly url: string; readonly frameWidth: number; readonly frameHeight: number; readonly frames: number; readonly durationMs: number }>>;
   readonly commands?: readonly PluginCommand[];
   readonly status?: PluginStatus;
+  readonly readme?: string;
 };
 
 export type PluginServiceSnapshot = { readonly plugins: readonly SafePluginRecord[] };
@@ -1118,7 +1119,8 @@ export class PluginService {
       const runtimeState = typeof (this.runtime as unknown as { getPluginState?: unknown }).getPluginState === "function" ? this.runtime.getPluginState(record.id) : { commands: [] };
       await ensurePluginLocales(record.id, record.installPath).catch(() => undefined);
       const localRev = record.source === "local" ? await readManifestMtimeRev(record.manifestPath) : undefined;
-      return { ...base, brokenReason: incompatible ?? sanitizePluginUiMessage(record.brokenReason), name: resolvePluginText(record.id, manifest.name) ?? manifest.name, description: resolvePluginText(record.id, manifest.description), icon: manifest.icon, iconDataUrl: await readPluginIconDataUrl(manifest, record.installPath), configSchema: resolveConfigSchemaText(record.id, manifest.configSchema), effectiveConfig: config.ok ? resolveConfigValueText(record.id, config.config) : undefined, configErrors: config.ok ? undefined : config.errors, spritePreviews: getSafeSpritePreviews(manifest, localRev), commands: runtimeState.commands.map((command) => resolveCommandText(record.id, command)), status: runtimeState.status };
+      const readme = await readPluginReadme(record.installPath);
+      return { ...base, brokenReason: incompatible ?? sanitizePluginUiMessage(record.brokenReason), name: resolvePluginText(record.id, manifest.name) ?? manifest.name, description: resolvePluginText(record.id, manifest.description), icon: manifest.icon, iconDataUrl: await readPluginIconDataUrl(manifest, record.installPath), configSchema: resolveConfigSchemaText(record.id, manifest.configSchema), effectiveConfig: config.ok ? resolveConfigValueText(record.id, config.config) : undefined, configErrors: config.ok ? undefined : config.errors, spritePreviews: getSafeSpritePreviews(manifest, localRev), commands: runtimeState.commands.map((command) => resolveCommandText(record.id, command)), status: runtimeState.status, ...(readme ? { readme } : {}) };
     } catch (error) {
       return { ...base, brokenReason: sanitizePluginUiMessage(record.brokenReason) ?? safeError(error) };
     }
@@ -2080,6 +2082,22 @@ export function formatPermissionDialogDetail(manifest: OpenPetsPluginManifest): 
   }
 
   return detailLines.join("\n");
+}
+
+const maxPluginReadmeBytes = 32 * 1024;
+
+async function readPluginReadme(installPath: string): Promise<string | undefined> {
+  const readmePath = join(installPath, "README.md");
+  try {
+    const stat = await fs.lstat(readmePath);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size === 0 || stat.size > maxPluginReadmeBytes) {
+      return undefined;
+    }
+    const content = (await fs.readFile(readmePath, "utf8")).trim();
+    return content || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function defaultConfirmPermissions(manifest: OpenPetsPluginManifest): Promise<boolean> {

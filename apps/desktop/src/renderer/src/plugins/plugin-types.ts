@@ -122,6 +122,7 @@ export type SafePluginRecord = {
   spritePreviews?: Record<string, PluginSpritePreview>;
   commands?: PluginCommand[];
   status?: PluginStatus;
+  readme?: string;
 };
 
 export type PluginServiceSnapshot = { plugins: SafePluginRecord[] };

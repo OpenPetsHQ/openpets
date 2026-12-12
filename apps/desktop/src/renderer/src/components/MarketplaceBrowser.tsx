@@ -5,6 +5,7 @@ import { useI18n } from "../i18n.js";
 import { Select } from "../shell/page-kit.js";
 import { AccessibleDialog } from "./ui/AccessibleDialog.js";
 import { Button } from "./ui/Button.js";
+import { SafeMarkdown } from "./SafeMarkdown.js";
 import type { MarketplacePlugin, MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugin-marketplace-types.js";
 
 export type MarketplaceBrowserApi = {
@@ -409,14 +410,14 @@ export function MarketplaceBrowser({
               {detailData.readme && (
                 <section className="cc-plugin-section">
                   <h3>{t("marketplace.about")}</h3>
-                  <div className="cc-market-text">{detailData.readme}</div>
+                  <SafeMarkdown source={detailData.readme} className="cc-market-text" />
                 </section>
               )}
 
               {detailData.changelog && (
                 <section className="cc-plugin-section">
                   <h3>{t("marketplace.changelog")}</h3>
-                  <div className="cc-market-text">{detailData.changelog}</div>
+                  <SafeMarkdown source={detailData.changelog} className="cc-market-text" />
                 </section>
               )}
 

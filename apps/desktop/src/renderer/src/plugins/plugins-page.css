@@ -741,6 +741,86 @@ body.theme-dark .cc-plugin-pending-update {
   white-space: pre-wrap;
 }
 
+.cc-markdown {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.cc-markdown p {
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.cc-markdown .cc-md-h1,
+.cc-markdown .cc-md-h2,
+.cc-markdown .cc-md-h3 {
+  margin: 4px 0 0;
+  color: var(--cc-ink);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.cc-markdown .cc-md-h1 {
+  font-size: 14px;
+}
+
+.cc-markdown .cc-md-h2 {
+  font-size: 13px;
+}
+
+.cc-markdown .cc-md-h3 {
+  font-size: 12.5px;
+}
+
+.cc-markdown .cc-md-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.cc-markdown code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-line);
+  color: var(--cc-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.cc-markdown .cc-md-pre {
+  margin: 2px 0;
+  padding: 10px 12px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-line);
+  overflow-x: auto;
+}
+
+.cc-markdown .cc-md-pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11.5px;
+  white-space: pre;
+}
+
+.cc-markdown a {
+  color: var(--cc-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .cc-market .cc-select-trigger {
   min-width: 150px;
 }

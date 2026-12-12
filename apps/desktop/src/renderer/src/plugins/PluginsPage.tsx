@@ -28,6 +28,7 @@ import type {
 } from "./plugin-types.js";
 import { PluginPermissionsPanel } from "./PluginPermissionsPanel.js";
 import { PluginPresenterSetting } from "./PluginPresenterSetting.js";
+import { SafeMarkdown } from "../components/SafeMarkdown.js";
 import "./plugins-page.css";
 
 /** The slice of the Control Center bridge the Plugins page uses. */
@@ -454,6 +455,9 @@ function PluginDetailDialog({
   const [activeCommandId, setActiveCommandId] = useState("");
   const [inspectorOpen, setInspectorOpen] = useState(plugin.source === "local" || pluginHealth(plugin) === "broken");
   const [inspectorState, setInspectorState] = useState<PluginInspectorState | null>(null);
+  const [guideOpen, setGuideOpen] = useState(true);
+  const [remoteReadme, setRemoteReadme] = useState("");
+  const effectiveReadme = plugin.readme || remoteReadme;
   const schemaEntries = Object.entries(plugin.configSchema ?? {});
   const activeCommand = plugin.commands?.find((command) => command.id === activeCommandId);
   const health = pluginHealth(plugin);
@@ -467,6 +471,22 @@ function PluginDetailDialog({
       void api.setInspectedPluginId(null).catch(report);
     };
   }, [api, plugin.id]);
+
+  useEffect(() => {
+    setRemoteReadme("");
+    if (plugin.readme || plugin.source !== "catalog") return;
+    let active = true;
+    void api.getMarketplacePlugin(plugin.id)
+      .then((detail) => {
+        if (active && detail.readme) {
+          setRemoteReadme(detail.readme);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [api, plugin.id, plugin.readme, plugin.source]);
 
   async function refreshInspector() {
     if (!api.getPluginInspector) return;
@@ -644,6 +664,21 @@ function PluginDetailDialog({
             </div>
           )}
         </div>
+
+        {effectiveReadme && (
+          <section className="cc-plugin-section">
+            <button
+              type="button"
+              className="cc-plugin-inspector-toggle"
+              aria-expanded={guideOpen}
+              onClick={() => setGuideOpen((open) => !open)}
+            >
+              <IconChevronRight className={`cc-plugin-inspector-chevron ${guideOpen ? "is-open" : ""}`} aria-hidden="true" />
+              <h3>{t("marketplace.about")}</h3>
+            </button>
+            {guideOpen && <SafeMarkdown source={effectiveReadme} className="cc-market-text" />}
+          </section>
+        )}
 
         <section className="cc-plugin-section">
           <h3>{t("cc.plugins.detail.permissions")}</h3>
