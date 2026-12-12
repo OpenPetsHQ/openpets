@@ -181,10 +181,12 @@ export async function getCatalogPet(petId: string): Promise<CatalogPetV2> {
 }
 
 async function findCatalogPet(petId: string): Promise<CatalogPetV2> {
+  let v3LookupSucceeded = false;
   const remoteV3 = await tryLoadRemoteCatalogV3Index();
   if (remoteV3.ok) {
     try {
       const searchPets = await catalogRemote.getV3Search(remoteV3.index);
+      v3LookupSucceeded = true;
       const searchPet = searchPets.find((pet) => pet.id === petId);
       if (searchPet) {
         const page = await catalogRemote.getV3Page(searchPet.catalogPage, remoteV3.index);
@@ -192,8 +194,28 @@ async function findCatalogPet(petId: string): Promise<CatalogPetV2> {
         if (pet) return pet;
       }
     } catch {
-      // Fall through to Motion and v2/fixture so visible pets remain installable during partial v3 outages.
+      // Fall through so visible pets remain installable during partial v3 outages.
     }
+  }
+
+  // When v3 is unavailable, check Classic v2/fixture before the optional Motion
+  // catalog so Classic fallback installs never wait on Motion latency.
+  if (!v3LookupSucceeded) {
+    let fallbackError: unknown = null;
+    try {
+      const catalog = await getV2CatalogOrFixture();
+      const pet = catalog.pets.find((candidate) => candidate.id === petId);
+      if (pet) return pet;
+    } catch (error) {
+      fallbackError = error;
+    }
+
+    const motionPets = await tryLoadRemoteMotionCatalog();
+    const motionPet = motionPets.find((candidate) => candidate.id === petId);
+    if (motionPet) return motionPet;
+
+    if (fallbackError) throw fallbackError;
+    throw new Error(`Pet is not available in the validated catalog: ${petId}`);
   }
 
   const motionPets = await tryLoadRemoteMotionCatalog();
