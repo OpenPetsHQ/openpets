@@ -298,3 +298,85 @@ test("publish-official skips already-published versions and submits changed offi
     ],
   );
 });
+
+test("publish-official claims team-custody plugins, skips externally owned ones, and auto-approves", async (t) => {
+  const usageBuddySource = resolve("plugins/community/regis.usage-buddy");
+  const walkaboutSource = resolve("plugins/community/openpets.walkabout");
+  const requests = [];
+  let claimedUsageBuddy = false;
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const bodyText = Buffer.concat(chunks).toString("utf8");
+    requests.push({ method: req.method, url: req.url, bodyText });
+    res.writeHead(200, { "content-type": "application/json" });
+    if (req.method === "GET" && req.url === "/api/marketplace/publisher/plugins") {
+      res.end(JSON.stringify({
+        plugins: claimedUsageBuddy ? [{ id: "regis.usage-buddy", releases: [] }] : [],
+      }));
+      return;
+    }
+    if (req.method === "GET" && req.url === "/api/auth/me") {
+      res.end(JSON.stringify({ user: { id: "admin-1", admin: true } }));
+      return;
+    }
+    if (req.method === "GET" && req.url === "/api/marketplace/admin/ownership/plugins") {
+      res.end(JSON.stringify({
+        plugins: [
+          { id: "regis.usage-buddy", ownerId: null },
+          { id: "openpets.walkabout", ownerId: "other-user" },
+        ],
+      }));
+      return;
+    }
+    if (req.method === "POST" && req.url === "/api/marketplace/admin/plugins/regis.usage-buddy/owner") {
+      claimedUsageBuddy = true;
+      res.end(JSON.stringify({ pluginId: "regis.usage-buddy", ownerId: "admin-1" }));
+      return;
+    }
+    if (req.method === "POST" && req.url === "/api/marketplace/publisher/plugins/regis.usage-buddy/releases") {
+      res.end(JSON.stringify({ id: "rel-usage-1", status: "pending" }));
+      return;
+    }
+    if (req.method === "POST" && req.url === "/api/marketplace/admin/releases/rel-usage-1/review") {
+      res.end(JSON.stringify({ id: "rel-usage-1", status: "approved" }));
+      return;
+    }
+    res.end(JSON.stringify({}));
+  });
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  t.after(() => new Promise((resolveClose) => server.close(resolveClose)));
+
+  const result = await new Promise((resolveRun, reject) => {
+    const child = spawn(
+      process.execPath,
+      [publisher, "publish-official", "--claim-team-custody", "--auto-approve", usageBuddySource, walkaboutSource],
+      {
+        env: {
+          ...process.env,
+          OPENPETS_STUDIO_API_URL: `http://127.0.0.1:${server.address().port}`,
+          OPENPETS_STUDIO_TOKEN: "admin-session",
+        },
+      },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (status) => resolveRun({ status, stdout, stderr }));
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const parsed = JSON.parse(result.stdout);
+  assert.deepEqual(parsed.claimed, ["regis.usage-buddy"]);
+  assert.equal(parsed.submitted.length, 1);
+  assert.equal(parsed.submitted[0].id, "regis.usage-buddy");
+  assert.equal(parsed.submitted[0].status, "approved");
+  assert.deepEqual(parsed.skipped, [
+    { id: "openpets.walkabout", version: "2.0.2", reason: "owned-by-another-account", ownerId: "other-user" },
+  ]);
+  const ownerReq = requests.find((r) => r.url === "/api/marketplace/admin/plugins/regis.usage-buddy/owner");
+  assert.ok(ownerReq, "claims team-custody plugin via admin ownership endpoint");
+  assert.equal(JSON.parse(ownerReq.bodyText).userId, "admin-1");
+  assert.equal(JSON.parse(ownerReq.bodyText).expectedOwnerId, null);
+});

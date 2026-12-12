@@ -123,7 +123,10 @@ ratings are one editable integer from 1 through 5 per account and plugin.
   carrying forward existing listing media on patch/minor releases when omitted).
   External authors can also pack and submit from the terminal via
   `openpets plugin pack` and `openpets plugin publish`; official maintainers can
-  batch-submit changed official plugins via `pnpm plugins:publish-official`.
+  preview and batch-publish all monorepo plugins (`plugins/official/` and
+  `plugins/community/`) via `pnpm plugins:publish-all:dry-run` and
+  `pnpm plugins:publish-all` (or `pnpm plugins:publish-official` for manual
+  review / explicit directories).
   Runtime/version/permissions/compatibility come from the validated manifest,
   never browser-supplied install metadata. A rejected version requires a new
   submission identity; no approved version's bytes may be replaced.

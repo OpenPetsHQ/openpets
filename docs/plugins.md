@@ -138,7 +138,10 @@ installed or bundled plugin creates a restorable local override that preserves
 config and storage. Control Center's plugin detail dialog exposes a live
 **Inspector & Logs** panel, inline reload errors, **Reveal folder**, and
 **Reset storage & config** for local and broken plugins. Official maintainers
-publish changed official plugins with `pnpm plugins:publish-official`.
+publish changed monorepo plugins (`plugins/official/` and `plugins/community/`)
+with `pnpm plugins:publish-all:dry-run` (preview) and `pnpm plugins:publish-all`
+(claim team-custody plugins, submit, and approve), or
+`pnpm plugins:publish-official` for manual review/subset publishing.
 
 ### Sprite-grid configuration
 

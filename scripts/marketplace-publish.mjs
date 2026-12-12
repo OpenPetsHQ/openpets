@@ -17,7 +17,7 @@ const usage = `Usage:
   node scripts/marketplace-publish.mjs reserve <plugin-id>
   node scripts/marketplace-publish.mjs submit <package.zip> --metadata <metadata.json> [--icon <image>] [--screenshot <image> ...]
   node scripts/marketplace-publish.mjs import <package.zip> --metadata <metadata.json> [--icon <image>] [--screenshot <image> ...]
-  node scripts/marketplace-publish.mjs publish-official [--dry-run] [--auto-approve] [plugin-dir ...]
+  node scripts/marketplace-publish.mjs publish-official [--dry-run] [--auto-approve] [--claim-team-custody] [plugin-dir ...]
 Set OPENPETS_STUDIO_API_URL and OPENPETS_STUDIO_TOKEN for reserve/submit/import/publish-official.
 For catalog migration, run import once per original ZIP and matching metadata; do not repackage the ZIPs.`;
 
@@ -269,11 +269,12 @@ async function main(args) {
     const allArgs = [first, ...rest].filter(Boolean);
     const dryRun = allArgs.includes("--dry-run");
     const autoApprove = allArgs.includes("--auto-approve");
+    const claimTeamCustody = allArgs.includes("--claim-team-custody") || autoApprove;
     const explicitDirs = allArgs.filter((arg) => !arg.startsWith("--"));
     const sources = explicitDirs.length > 0
       ? explicitDirs.map((dir) => resolve(dir))
-      : await localSources([join(root, "plugins/official")]);
-    return publishOfficial(sources, { dryRun, autoApprove });
+      : await localSources(sourceRoots([]));
+    return publishOfficial(sources, { dryRun, autoApprove, claimTeamCustody });
   }
   throw new Error(usage);
 }
@@ -296,23 +297,56 @@ async function readOptionalText(path, maxChars) {
   }
 }
 
-async function publishOfficial(sources, { dryRun = false, autoApprove = false } = {}) {
+function hasPublishedVersion(plugin, version) {
+  return (plugin?.releases ?? []).some(
+    (release) => release.version === version && (release.status === "approved" || release.status === "pending"),
+  );
+}
+
+async function publishOfficial(sources, { dryRun = false, autoApprove = false, claimTeamCustody = false } = {}) {
   const owned = await api("/api/marketplace/publisher/plugins", undefined, false, "GET");
   const ownedById = new Map((owned.plugins ?? []).map((plugin) => [plugin.id, plugin]));
-  const summary = { submitted: [], skipped: [], planned: [] };
+  let currentUserId = null;
+  let ownershipById = null;
+  if (claimTeamCustody) {
+    const me = await api("/api/auth/me", undefined, false, "GET");
+    currentUserId = me?.user?.id ?? null;
+    if (!currentUserId) {
+      throw new Error("Unable to resolve signed-in Studio account id for --claim-team-custody.");
+    }
+    const ownership = await api("/api/marketplace/admin/ownership/plugins", undefined, false, "GET");
+    ownershipById = new Map((ownership.plugins ?? []).map((plugin) => [plugin.id, plugin]));
+  }
+  const summary = { submitted: [], skipped: [], planned: [], claimed: [] };
   const tempRoot = await mkdtemp(join(tmpdir(), "openpets-publish-official-"));
   try {
     for (const source of sources) {
       const archive = join(tempRoot, `${basename(source)}.zip`);
       const report = await prepare(source, archive);
       const { id, version } = report.manifest;
-      const existing = ownedById.get(id);
-      const alreadyExists = (existing?.releases ?? []).some(
-        (release) => release.version === version && (release.status === "approved" || release.status === "pending"),
-      );
-      if (alreadyExists) {
+      let existing = ownedById.get(id);
+      if (hasPublishedVersion(existing, version)) {
         summary.skipped.push({ id, version, reason: "already-published" });
         continue;
+      }
+      const custody = !existing && ownershipById ? ownershipById.get(id) : undefined;
+      if (custody && custody.ownerId !== null && custody.ownerId !== currentUserId) {
+        summary.skipped.push({ id, version, reason: "owned-by-another-account", ownerId: custody.ownerId });
+        continue;
+      }
+      const needsClaim = Boolean(custody && custody.ownerId === null);
+      if (needsClaim && dryRun) {
+        let alreadyApproved = false;
+        try {
+          const publicListing = await api(`/api/marketplace/plugins/${encodeURIComponent(id)}`, undefined, false, "GET");
+          alreadyApproved = hasPublishedVersion(publicListing, version);
+        } catch {
+          alreadyApproved = false;
+        }
+        if (alreadyApproved) {
+          summary.skipped.push({ id, version, reason: "already-published" });
+          continue;
+        }
       }
       const extraMeta = await readOptionalJson(join(source, "marketplace.json"));
       const readme = extraMeta.readme || await readOptionalText(join(source, "README.md"), 50_000);
@@ -330,10 +364,32 @@ async function publishOfficial(sources, { dryRun = false, autoApprove = false } 
         ...(extraMeta.homepageUrl ? { homepageUrl: extraMeta.homepageUrl } : {}),
       };
       if (dryRun) {
-        summary.planned.push({ id, version, needsReserve: !existing });
+        summary.planned.push({ id, version, needsReserve: !existing && !needsClaim, needsClaim });
         continue;
       }
-      if (!existing) {
+      if (needsClaim) {
+        await api(
+          `/api/marketplace/admin/plugins/${encodeURIComponent(id)}/owner`,
+          JSON.stringify({
+            userId: currentUserId,
+            expectedOwnerId: null,
+            reason: "Claim team-custody monorepo plugin for marketplace release",
+          }),
+          true,
+          "POST",
+        );
+        summary.claimed.push(id);
+        const refreshed = await api("/api/marketplace/publisher/plugins", undefined, false, "GET");
+        ownedById.clear();
+        for (const plugin of refreshed.plugins ?? []) {
+          ownedById.set(plugin.id, plugin);
+        }
+        existing = ownedById.get(id);
+        if (hasPublishedVersion(existing, version)) {
+          summary.skipped.push({ id, version, reason: "already-published" });
+          continue;
+        }
+      } else if (!existing) {
         await api("/api/marketplace/publisher/plugins", JSON.stringify({ id }), true, "POST");
       }
       const form = new FormData();
