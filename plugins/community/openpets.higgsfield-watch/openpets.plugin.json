@@ -3,9 +3,14 @@
   "id": "openpets.higgsfield-watch",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "runtime": "javascript",
   "icon": "sparkles",
+  "assets": {
+    "icons": {
+      "higgsfield": "assets/higgsfield.svg"
+    }
+  },
   "sdkVersion": "4.0.0",
   "minOpenPetsVersion": "5.0.0",
   "entry": "index.js",

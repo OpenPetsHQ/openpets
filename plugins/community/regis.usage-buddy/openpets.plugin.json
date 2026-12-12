@@ -3,7 +3,7 @@
   "id": "regis.usage-buddy",
   "name": "$t:plugin.name",
   "description": "$t:plugin.description",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "runtime": "javascript",
   "icon": "sparkles",
   "sdkVersion": "4.0.0",
