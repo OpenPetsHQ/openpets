@@ -12,7 +12,7 @@ import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOpti
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
-import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState } from "./catalog.js";
+import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "./catalog.js";
 import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart } from "./pet-catalog-insights.js";
 import { getCodexPetsUiState, importCodexPet, readCodexPetSpritesheet } from "./codex-pets.js";
 import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
@@ -289,6 +289,7 @@ export function installInternalUiHandlers(): void {
     getSettingsStateSnapshot,
     readInstalledPetPresentation,
     getCatalogUiState,
+    getMotionCatalogUiState,
     getCatalogPageUiState,
     getCatalogSearchUiState,
     getCatalogInsightsSummary,

@@ -188,6 +188,11 @@ try {
   mkdirSync(symlinkEscapeTarget, { recursive: true });
   symlinkSync(symlinkEscapeTarget, join(target, "dist-link"));
   assert.throws(() => resolveSafeBundleOutputPath(target, "dist-link/index.js"), /symlink/);
+  // Dangling symlinks must also be rejected (existsSync returns false on dangling links).
+  symlinkSync(join(pluginScaffoldDir, "nonexistent-escape.js"), join(target, "dangling.js"));
+  assert.throws(() => resolveSafeBundleOutputPath(target, "dangling.js"), /symlink/);
+  symlinkSync(join(pluginScaffoldDir, "nonexistent-dir"), join(target, "dangling-dir"));
+  assert.throws(() => resolveSafeBundleOutputPath(target, "dangling-dir/index.js"), /symlink/);
   assert.ok(resolveSafeBundleOutputPath(target, "dist/index.js").endsWith(join("dist", "index.js")));
   assert.equal(shouldIgnoreCliWatchPath("node_modules/esbuild/index.js"), true);
   assert.equal(shouldIgnoreCliWatchPath(".git/HEAD"), true);

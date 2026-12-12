@@ -114,6 +114,7 @@ const api = {
   getProviderProfileCredentialStatus: (id) => ipcRenderer.invoke("openpets:provider-profile-credential-status", id),
   deleteProviderProfileCredential: (id) => ipcRenderer.invoke("openpets:provider-profile-credential-delete", id),
   getCatalog: () => ipcRenderer.invoke("openpets:get-catalog"),
+  getMotionCatalog: () => ipcRenderer.invoke("openpets:get-motion-catalog"),
   getCatalogPage: (page) => ipcRenderer.invoke("openpets:get-catalog-page", page),
   getCatalogSearch: () => ipcRenderer.invoke("openpets:get-catalog-search"),
   getCatalogInsights: () => ipcRenderer.invoke("openpets:get-catalog-insights"),

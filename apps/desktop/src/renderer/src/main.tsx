@@ -235,6 +235,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   getProviderProfileCredentialStatus(id: string): Promise<{ hasCredential: boolean }>;
   deleteProviderProfileCredential(id: string): Promise<ProviderControlCenterSnapshot>;
   getCatalog(): Promise<CatalogState>;
+  getMotionCatalog?(): Promise<PetEntry[]>;
   getCatalogPage(page: number): Promise<CatalogState>;
   getCatalogSearch(): Promise<{ pets: SearchPetEntry[]; error?: string }>;
   getCatalogInsights?(): Promise<CatalogInsightsSnapshot>;
@@ -665,7 +666,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     ]);
     if (!owner.mounted || owner.generation !== generation) return;
     logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, companions: nextCompanions.companions.length, catalogError: nextCatalog.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
-    setState(nextState); setCatalog(nextCatalog);
+    setState(nextState);
+    setCatalog((current) => ({
+      ...nextCatalog,
+      motionPets: nextCatalog.motionPets ?? current?.motionPets,
+    }));
     setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
     setCompanions(nextCompanions);
     setCatalogPage(nextCatalog.page ?? 0);
@@ -676,6 +681,17 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       ...(nextCatalog.motionPets ?? []).map((pet) => pet.id),
     ]);
     setSelectedId((current) => current && visiblePetIds.has(current) ? current : "");
+    if (api.getMotionCatalog) {
+      void api.getMotionCatalog()
+        .then((nextMotionPets) => {
+          if (!owner.mounted || owner.generation !== generation) return;
+          if (!Array.isArray(nextMotionPets)) return;
+          setCatalog((current) => (current ? { ...current, motionPets: nextMotionPets } : current));
+        })
+        .catch(() => {
+          // Motion catalog is optional; Classic browsing remains usable offline.
+        });
+    }
     if (api.getCatalogInsights) {
       void api.getCatalogInsights()
         .then((nextInsights) => {
@@ -1046,12 +1062,32 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
 
     if (needsRemotePages) {
+      const creatorMatchingSlugs = q && catalogInsights?.available
+        ? Object.entries(catalogInsights.items)
+            .filter(([, stats]) => Boolean(stats.creator?.name.toLowerCase().includes(q)))
+            .map(([slug]) => slug.toLowerCase())
+        : [];
+      const searchIds = new Set(catalogSearch.map((pet) => pet.id.toLowerCase()));
+      const hasUnmatchedCreatorSlug = creatorMatchingSlugs.some((slug) => !searchIds.has(slug));
+      const slugMatchesPetId = (petId: string): boolean => {
+        const lowerId = petId.toLowerCase();
+        return creatorMatchingSlugs.some((slug) => (
+          slug === lowerId
+          || slug.startsWith(`${lowerId}-`)
+          || slug.endsWith(`-${lowerId}`)
+          || slug.includes(`-${lowerId}-`)
+        ));
+      };
+
       const candidates = catalogSearch.filter((pet) => {
         if (filter === "favorites" && !favoriteSet.has(pet.id)) return false;
         if (filter === "originals" && !pet.original) return false;
         if (filter === "featured" && (!pet.featured || pet.original)) return false;
-        const creatorName = catalogInsights?.items[pet.id]?.creator?.name ?? "";
-        if (q && !`${pet.displayName} ${pet.searchText ?? ""} ${pet.id} ${creatorName}`.toLowerCase().includes(q)) return false;
+        if (q) {
+          const creatorName = catalogInsights?.items[pet.id]?.creator?.name ?? "";
+          const directMatch = `${pet.displayName} ${pet.searchText ?? ""} ${pet.id} ${creatorName}`.toLowerCase().includes(q);
+          if (!directMatch && !slugMatchesPetId(pet.id)) return false;
+        }
         return typeof pet.catalogPage === "number";
       });
 
@@ -1071,6 +1107,17 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         if (pages.size >= maxPagesToHydrate) break;
         if (typeof pet.catalogPage === "number" && !catalogPages[pet.catalogPage]) {
           pages.add(pet.catalogPage);
+        }
+      }
+      // If a creator name matches an insights slug that differs from catalogSearch
+      // pet IDs (e.g. `/pets/{slug}/...`), hydrate remaining unloaded pages so
+      // `matchesSearch` can evaluate full pet URLs against `lookupCatalogPetInsights`.
+      if (hasUnmatchedCreatorSlug && pages.size < maxPagesToHydrate) {
+        for (const pet of catalogSearch) {
+          if (pages.size >= maxPagesToHydrate) break;
+          if (typeof pet.catalogPage === "number" && !catalogPages[pet.catalogPage]) {
+            pages.add(pet.catalogPage);
+          }
         }
       }
     }

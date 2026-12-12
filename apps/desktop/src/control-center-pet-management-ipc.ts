@@ -5,6 +5,7 @@ import { buildCreatorProfileUrl, type CatalogInsightsSnapshot } from "./pet-cata
 export type ControlCenterPetManagementIpcChannel =
   | "openpets:get-pets-state"
   | "openpets:get-catalog"
+  | "openpets:get-motion-catalog"
   | "openpets:get-catalog-page"
   | "openpets:get-catalog-search"
   | "openpets:get-catalog-insights"
@@ -88,6 +89,7 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly getSettingsStateSnapshot: () => unknown;
   readonly readInstalledPetPresentation: (petId: string, source: "personal" | "team") => Promise<InstalledPetPresentation>;
   readonly getCatalogUiState: () => unknown | Promise<unknown>;
+  readonly getMotionCatalogUiState?: () => unknown | Promise<unknown>;
   readonly getCatalogPageUiState: (page: number) => unknown | Promise<unknown>;
   readonly getCatalogSearchUiState: () => unknown | Promise<unknown>;
   readonly getCatalogInsightsSummary?: () => Promise<CatalogInsightsSnapshot>;
@@ -154,6 +156,7 @@ export function installControlCenterPetManagementIpcHandlers({
   getSettingsStateSnapshot,
   readInstalledPetPresentation,
   getCatalogUiState,
+  getMotionCatalogUiState,
   getCatalogPageUiState,
   getCatalogSearchUiState,
   getCatalogInsightsSummary,
@@ -191,6 +194,14 @@ export function installControlCenterPetManagementIpcHandlers({
   registerHandle("openpets:get-catalog", async (event) => {
     authorizeSender(event);
     return getCatalogUiState();
+  });
+
+  registerHandle("openpets:get-motion-catalog", async (event) => {
+    authorizeSender(event);
+    if (!getMotionCatalogUiState) {
+      return [];
+    }
+    return getMotionCatalogUiState();
   });
 
   registerHandle("openpets:get-catalog-page", async (event, page: unknown) => {

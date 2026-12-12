@@ -104,15 +104,14 @@ export function prepareInstalledMotionSnapshot(
     const petPackage = await readInstalledPetPackage(petId, source);
     if (petPackage.format !== "motion") throw new Error("Installed pet is not a Motion package.");
 
-    // The install transaction promotes a new directory. Exclude ctimeNs because
-    // hard-linking snapshots into snapshotRoot updates st_nlink/ctimeNs without
-    // modifying file contents; dev + ino + size + mtimeNs catches replacements
-    // and in-place edits while preserving snapshot cache hits.
+    // The install transaction promotes a new directory; include dev, ino,
+    // size, mtimeNs, and ctimeNs so replacements and in-place edits produce a
+    // distinct validated snapshot while identical packages reuse the cache.
     const balls = enumerateMotionBallAssets(petPackage.metadata);
     const paths = [directory, join(directory, "pet.json"), ...Object.values(petPackage.metadata.clips).map((clip) => join(directory, clip.file)), ...balls.map((ball) => join(directory, ball.file))];
     const identities = await Promise.all(paths.map(async (path) => {
       const value = await stat(path, { bigint: true });
-      return `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}`;
+      return `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
     }));
     const revision = JSON.stringify([source, petId, identities]);
     const cached = revisions.get(revision);
@@ -130,7 +129,7 @@ export function prepareInstalledMotionSnapshot(
       const validated = await validateDesktopPetPackageAssets(directory, petPackage, {
         copyTo: target,
         verifyPixelDecode: false,
-        snapshotStrategy: "hardlink",
+        snapshotStrategy: "copy",
       });
       if (validated.package.format !== "motion" || !("verifiedClips" in validated)) {
         throw new Error("Motion package validation returned a Classic package.");

@@ -10,6 +10,7 @@ import {
 const channels = [
   "openpets:get-pets-state",
   "openpets:get-catalog",
+  "openpets:get-motion-catalog",
   "openpets:get-catalog-page",
   "openpets:get-catalog-search",
   "openpets:get-catalog-insights",

@@ -102,13 +102,22 @@ export function resolveSafeBundleOutputPath(pluginDir: string, rawEntry: string)
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
     throw new Error(`Plugin entry path escapes plugin folder: ${rawEntry}`);
   }
-  // Reject any symlink along existing ancestors or target itself so esbuild cannot write outside pluginDir.
+  // Reject any symlink along existing ancestors or target itself — including
+  // dangling symlinks — so esbuild cannot write outside pluginDir.
   const parts = rel.split(/[\\/]/).filter(Boolean);
   let cursor = realDir;
   for (const part of parts) {
     cursor = join(cursor, part);
-    if (!existsSync(cursor)) break;
-    if (lstatSync(cursor).isSymbolicLink()) {
+    let entryStat;
+    try {
+      entryStat = lstatSync(cursor);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+        break;
+      }
+      throw error;
+    }
+    if (entryStat.isSymbolicLink()) {
       throw new Error(`Plugin entry path traverses a symlink: ${rawEntry}`);
     }
   }

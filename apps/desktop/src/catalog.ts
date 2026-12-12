@@ -103,23 +103,16 @@ export async function openFreshCatalogV3LookupSession(): Promise<FreshCatalogV3L
 }
 
 export async function getCatalogUiState(): Promise<CatalogUiState> {
-  const remoteV3Promise = tryLoadRemoteCatalogV3Index();
-  const motionPromise = tryLoadRemoteMotionCatalog();
-  const remoteV3 = await remoteV3Promise;
+  const remoteV3 = await tryLoadRemoteCatalogV3Index();
 
   if (remoteV3.ok) {
-    const [firstPage, motionPets] = await Promise.all([
-      tryLoadSurfaceableCatalogV3Page(0, remoteV3.index),
-      awaitWithSoftBudget(motionPromise, 1_500, []),
-    ]);
+    const firstPage = await tryLoadSurfaceableCatalogV3Page(0, remoteV3.index);
     if (!firstPage.ok) {
-      const fallback = await getV2OrFixtureCatalogUiState(`v3 page unavailable: ${firstPage.error}`);
-      return { ...fallback, motionPets: withInstallRequirements(motionPets) };
+      return getV2OrFixtureCatalogUiState(`v3 page unavailable: ${firstPage.error}`);
     }
     return {
       source: "remote",
       pets: withInstallRequirements(filterSurfaceablePets(firstPage.pets)),
-      motionPets: withInstallRequirements(motionPets),
       generatedAt: remoteV3.index.generatedAt,
       version: 3,
       total: surfaceableTotal(remoteV3.index),
@@ -132,11 +125,16 @@ export async function getCatalogUiState(): Promise<CatalogUiState> {
     };
   }
 
-  const [fallback, motionPets] = await Promise.all([
-    getV2OrFixtureCatalogUiState(remoteV3.error),
-    awaitWithSoftBudget(motionPromise, 1_500, []),
-  ]);
-  return { ...fallback, motionPets: withInstallRequirements(motionPets) };
+  return getV2OrFixtureCatalogUiState(remoteV3.error);
+}
+
+/**
+ * Load the optional remote Motion catalog independently so Classic catalog
+ * browsing never waits on Motion latency, while late Motion responses still
+ * populate the renderer when they arrive.
+ */
+export async function getMotionCatalogUiState(): Promise<readonly CatalogUiPet[]> {
+  return withInstallRequirements(await tryLoadRemoteMotionCatalog());
 }
 
 export async function getCatalogPageUiState(page: number): Promise<CatalogUiState> {
@@ -276,21 +274,6 @@ function surfaceableTotal(index: CatalogV3Index): number {
 
 function surfaceablePageCount(index: CatalogV3Index): number {
   return Math.ceil(surfaceableTotal(index) / index.pageSize);
-}
-
-async function awaitWithSoftBudget<T>(promise: Promise<T>, budgetMs: number, fallback: T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((resolve) => {
-        timer = setTimeout(() => resolve(fallback), budgetMs);
-        timer.unref?.();
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 async function tryLoadRemoteMotionCatalog(): Promise<readonly CatalogPetV2[]> {
