@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 import { getAppStateSnapshot, getPetThrowPhysics, type HudScaleValue, type PetScaleValue } from "./app-state.js";
-import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition, isCrossDisplayRoamingEnabled, type Point } from "./display.js";
+import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition, isCrossDisplayRoamingEnabled, type Point, type WindowSize } from "./display.js";
 import { t } from "./i18n/index.js";
 import { debug, error as logError, info, warn } from "./logger.js";
 import { defaultPetSprite, type PetMotionState, type UniversalSpriteState } from "@open-pets/pet-format/animation";
@@ -1122,10 +1122,10 @@ function tryUpdateLoadedPetContent(window: BrowserWindow, render: PetContentRend
   return updated;
 }
 
-export function getSafeDefaultPetPosition(position: Point | undefined): Point {
-  const pos = position ?? getDefaultPetInitialPosition();
-  if (isCrossDisplayRoamingEnabled()) return clampToNearestDisplayIfOffscreen(pos, defaultPetWindowSize);
-  return clampToVisibleWorkArea(pos, defaultPetWindowSize);
+export function getSafeDefaultPetPosition(position: Point | undefined, size: WindowSize = defaultPetWindowSize): Point {
+  const pos = position ?? getDefaultPetInitialPosition(size);
+  if (isCrossDisplayRoamingEnabled()) return clampToNearestDisplayIfOffscreen(pos, size);
+  return clampToVisibleWorkArea(pos, size);
 }
 
 export function readWindowPosition(window: BrowserWindow): Point {

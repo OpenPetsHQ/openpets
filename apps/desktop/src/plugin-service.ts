@@ -1356,8 +1356,8 @@ export function initializePluginService(userDataPath: string, petApi: PluginPetA
   return appPluginService;
 }
 
-export type PluginCommandMenuItem = { readonly pluginId: string; readonly pluginName: string; readonly commandId: string; readonly commandTitle: string; readonly form?: PluginCommand["form"]; readonly placement?: "top" | "submenu"; readonly priority?: number; readonly featured?: boolean };
-export type PluginDynamicMenuItem = { readonly pluginId: string; readonly pluginName: string; readonly itemId: string; readonly title: string; readonly enabled?: boolean; readonly checked?: boolean };
+export type PluginCommandMenuItem = { readonly pluginId: string; readonly pluginName: string; readonly pluginIconDataUrl?: string; readonly commandId: string; readonly commandTitle: string; readonly form?: PluginCommand["form"]; readonly placement?: "top" | "submenu"; readonly priority?: number; readonly featured?: boolean };
+export type PluginDynamicMenuItem = { readonly pluginId: string; readonly pluginName: string; readonly pluginIconDataUrl?: string; readonly itemId: string; readonly title: string; readonly enabled?: boolean; readonly checked?: boolean };
 
 /** Resolve `$t:` references in a command form's field labels and submit label against the owning plugin's catalogs. */
 function resolveCommandFormText(pluginId: string, form: PluginCommand["form"]): PluginCommand["form"] {
@@ -1389,7 +1389,7 @@ export async function getDefaultPetPluginCommands(maxPlugins = Number.POSITIVE_I
   const snapshot = await appPluginService.getSnapshot();
   return snapshot.plugins.filter((plugin) => plugin.enabled && !plugin.brokenReason && plugin.commands && plugin.commands.length > 0)
     .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id) || a.id.localeCompare(b.id)).slice(0, maxPlugins)
-    .flatMap((plugin) => [...(plugin.commands ?? [])].slice(0, maxCommandsPerPlugin).map((command) => ({ pluginId: plugin.id, pluginName: resolvePluginText(plugin.id, plugin.name) ?? plugin.id, commandId: command.id, commandTitle: command.title, form: command.form, placement: command.placement, priority: command.priority, featured: command.featured })));
+    .flatMap((plugin) => [...(plugin.commands ?? [])].slice(0, maxCommandsPerPlugin).map((command) => ({ pluginId: plugin.id, pluginName: resolvePluginText(plugin.id, plugin.name) ?? plugin.id, pluginIconDataUrl: plugin.iconDataUrl, commandId: command.id, commandTitle: command.title, form: command.form, placement: command.placement, priority: command.priority, featured: command.featured })));
 }
 
 export async function getDefaultPetPluginMenuItems(maxPlugins = Number.POSITIVE_INFINITY, maxItemsPerPlugin = 8): Promise<PluginDynamicMenuItem[]> {
@@ -1399,7 +1399,7 @@ export async function getDefaultPetPluginMenuItems(maxPlugins = Number.POSITIVE_
     .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id) || a.id.localeCompare(b.id)).slice(0, maxPlugins)
     .flatMap((plugin) => {
       const items = appPluginService!.runtime.getPluginState(plugin.id).menuItems ?? [];
-      return [...items].slice(0, maxItemsPerPlugin).map((item) => ({ pluginId: plugin.id, pluginName: resolvePluginText(plugin.id, plugin.name) ?? plugin.id, itemId: item.id, title: resolvePluginText(plugin.id, item.title) ?? item.title, enabled: item.enabled, checked: item.checked }));
+      return [...items].slice(0, maxItemsPerPlugin).map((item) => ({ pluginId: plugin.id, pluginName: resolvePluginText(plugin.id, plugin.name) ?? plugin.id, pluginIconDataUrl: plugin.iconDataUrl, itemId: item.id, title: resolvePluginText(plugin.id, item.title) ?? item.title, enabled: item.enabled, checked: item.checked }));
     });
 }
 

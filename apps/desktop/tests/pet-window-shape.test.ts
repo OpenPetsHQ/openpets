@@ -5,8 +5,8 @@ import { defaultPetWindowSize } from "../src/display.js";
 import { calculateChatPanelBottom, defaultPetChatPanelLayout, expandedPetWindowSize } from "../src/default-pet-chat-geometry.js";
 
 assert.equal(getPetWindowPinnedLift(false, 1.25), 0);
-assert.equal(getPetWindowPinnedLift(true, 1.25), 35);
-assert.equal(getPetWindowSpriteBottomInset(true, 1.25), 63);
+assert.equal(getPetWindowPinnedLift(true, 1.25), 70);
+assert.equal(getPetWindowSpriteBottomInset(true, 1.25), 98);
 
 // --- Collapsed Pet Interactive Shape ---
 

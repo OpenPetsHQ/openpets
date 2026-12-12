@@ -5,21 +5,73 @@ function createPetContentStageController(document, options = {}) {
   const parseDocument = options.parseDocument ?? ((html) => new DOMParser().parseFromString(html, 'text/html'));
   const createImage = options.createImage ?? (() => new Image());
   const createStyleSheet = options.createStyleSheet ?? (() => new CSSStyleSheet());
+  const ResizeObserverCtor = options.ResizeObserver ?? (typeof ResizeObserver === 'function' ? ResizeObserver : null);
   let receivedScaleOverride = null;
   let generation = 0;
   let loadingImage = null;
   let pendingMotion = null;
   let pendingPresentation = null;
   let visibleMotion = null;
+  let pinnedResizeObserver = null;
   let disposed = false;
+
+  const pinnedHudBottomOffset = 6;
+  const pinnedHudGap = 8;
+  const classicBaseFootBottom = 28;
+  const motionBaseFootBottom = 8;
+  const maxMeasuredPinnedLift = 164;
+
+  function computePinnedHudLift(stage, isMotion) {
+    if (!stage || !stage.classList?.contains('has-pinned')) return null;
+    const pinned = stage.querySelector('.bubble.is-pinned');
+    if (!pinned || typeof pinned.getBoundingClientRect !== 'function') return null;
+    const rect = pinned.getBoundingClientRect();
+    if (!rect || !Number.isFinite(rect.height) || rect.height <= 0) return null;
+    const hudTop = pinnedHudBottomOffset + Math.ceil(rect.height);
+    const baseFootBottom = isMotion ? motionBaseFootBottom : classicBaseFootBottom;
+    return Math.min(maxMeasuredPinnedLift, Math.max(0, hudTop + pinnedHudGap - baseFootBottom));
+  }
+
+  function disconnectPinnedObserver() {
+    if (pinnedResizeObserver) {
+      pinnedResizeObserver.disconnect();
+      pinnedResizeObserver = null;
+    }
+  }
+
+  function observePinnedHud(stage) {
+    disconnectPinnedObserver();
+    if (disposed || !stage || typeof ResizeObserverCtor !== 'function') return;
+    const pinned = stage.querySelector('.bubble.is-pinned');
+    if (!pinned) return;
+    pinnedResizeObserver = new ResizeObserverCtor(() => {
+      if (!disposed) applyCurrentLayout();
+    });
+    pinnedResizeObserver.observe(pinned);
+  }
+
+  function syncCurrentStage() {
+    if (disposed) return;
+    applyCurrentLayout();
+    observePinnedHud(document.querySelector('.stage'));
+  }
 
   function applyCurrentLayout() {
     const sprite = document.querySelector('.sprite, .installed-sprite');
     if (!sprite) return;
-    if (sprite.hasAttribute('data-motion-body')) {
+    const stage = sprite.closest('.stage');
+    const isMotion = sprite.hasAttribute('data-motion-body');
+    const measuredLift = stage ? computePinnedHudLift(stage, isMotion) : null;
+    if (stage && measuredLift !== null) {
+      stage.style.setProperty('--pinned-hud-lift', `${measuredLift}px`);
+    }
+    if (isMotion) {
       const input = JSON.parse(sprite.getAttribute('data-motion-layout'));
-      const layout = calculateMotionLayout({ ...input, requestedScale: receivedScaleOverride ?? input.requestedScale });
-      const stage = sprite.closest('.stage');
+      const layout = calculateMotionLayout({
+        ...input,
+        requestedScale: receivedScaleOverride ?? input.requestedScale,
+        ...(measuredLift !== null ? { hitboxBottomInset: measuredLift } : {}),
+      });
       if (!stage) throw new Error('Motion stage is unavailable.');
       for (const [name, value] of Object.entries(motionLayoutCssVariables(layout))) stage.style.setProperty(name, value);
     } else if (receivedScaleOverride !== null) {
@@ -73,6 +125,7 @@ function createPetContentStageController(document, options = {}) {
       else root.dataset[name] = value;
     }
     applyCurrentLayout();
+    observePinnedHud(stage);
     onApplied?.(state);
   }
 
@@ -166,7 +219,10 @@ function createPetContentStageController(document, options = {}) {
     }
     // The initial document is already loaded before the first body snapshot.
     const initial = !visibleMotion && !pendingMotion && Boolean(document.querySelector('.pet-shell .sprite[data-motion-body]'));
-    if (initial) applyCurrentLayout();
+    if (initial) {
+      applyCurrentLayout();
+      observePinnedHud(document.querySelector('.stage'));
+    }
     return initial;
   }
 
@@ -184,10 +240,11 @@ function createPetContentStageController(document, options = {}) {
     disposed = true;
     generation += 1;
     cancelLoad();
+    disconnectPinnedObserver();
     pendingMotion = null;
     pendingPresentation = null;
   }
 
-  return { replaceStage, setScaleOverride, prepareMotionPresentation, motionPresented, dispose };
+  return { replaceStage, setScaleOverride, syncCurrentStage, prepareMotionPresentation, motionPresented, dispose };
 }
 module.exports = { createPetContentStageController };

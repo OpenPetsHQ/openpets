@@ -31,7 +31,7 @@ export interface PetActivitiesState {
  * finishes on the desktop clears its "playing" state; stale responses from a
  * previous pet or an older request are dropped.
  */
-export function usePetActivities(petId: string, api: PetActivitiesApi): PetActivitiesState {
+export function usePetActivities(petId: string | null, api: PetActivitiesApi): PetActivitiesState {
   const [snapshot, setSnapshot] = useState<PetActivitiesSnapshot | null | undefined>(undefined);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -44,6 +44,13 @@ export function usePetActivities(petId: string, api: PetActivitiesApi): PetActiv
   }
 
   useEffect(() => {
+    if (!petId) {
+      ownerRef.current = null;
+      setSnapshot(null);
+      setPendingId(null);
+      setError("");
+      return;
+    }
     const owner: RequestOwner = {
       petId,
       mounted: true,

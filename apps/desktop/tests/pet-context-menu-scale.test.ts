@@ -87,8 +87,8 @@ try {
 
   const defaultSizeItem = defaultMenu.find((item) => Array.isArray(item.submenu) && item.label === "Size");
   const launcherMenu = defaultMenu.find((item) => item.label === "App launcher");
-  assert.ok(Array.isArray(launcherMenu?.submenu), "persistent companions expose app launchers");
-  assert.ok(launcherMenu.submenu.some((item) => item.label === "Manage applications…" && item.click));
+  assert.equal(launcherMenu, undefined, "empty app launcher is hidden from the right-click menu");
+  assert.ok(defaultMenu.some((item) => typeof item.label === "string" && item.label.startsWith("Customize ")), "companion menu links directly to customizing this pet");
   assert.ok(defaultSizeItem, "default pet menu includes a submenu for Size");
   const defaultSubmenu = defaultSizeItem.submenu as Electron.MenuItemConstructorOptions[];
   assert.equal(defaultSubmenu.length, petScaleOptions.length, "size submenu contains all scale options");
@@ -114,7 +114,7 @@ try {
   fetchMenuState.supported = true;
   fetchMenuState.blockedReason = undefined;
   const readyMenu = await buildPetContextMenuTemplate({ label: "Hide pet", click: () => {}, companion: true });
-  assert.equal(readyMenu.find((item) => item.label === "Play fetch...")?.enabled, true);
+  assert.equal(readyMenu.find((item) => item.label === "Play fetch")?.enabled, true);
 
   const hugeOption = defaultSubmenu.find((opt) => opt.label === "Huge");
   assert.ok(hugeOption, "Huge scale option is present");
@@ -239,11 +239,10 @@ try {
     click: () => {},
     companion: true,
   });
-  assert.equal(liveMenu[0]?.label, "App launcher", "the configurable launcher leads the default-pet menu");
   assert.deepEqual(
-    liveMenu.slice(1, 6).map((item) => item.type === "separator" ? "---" : item.label),
+    liveMenu.slice(0, 5).map((item) => item.type === "separator" ? "---" : item.label),
     ["Pause timer", "Cancel timer", "---", "End focus session", "---"],
-    "root actions are grouped per plugin and separated from the rest of the menu",
+    "live root actions lead the companion menu, grouped per plugin and separated from pet actions",
   );
 } finally {
   setPluginServiceForTests(null);

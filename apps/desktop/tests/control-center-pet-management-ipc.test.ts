@@ -12,6 +12,9 @@ const channels = [
   "openpets:get-catalog",
   "openpets:get-catalog-page",
   "openpets:get-catalog-search",
+  "openpets:get-catalog-insights",
+  "openpets:record-catalog-pet-view",
+  "openpets:set-pet-favorite",
   "openpets:get-codex-pets",
   "openpets:set-default-pet",
   "openpets:set-pet-pool-order",
@@ -25,6 +28,7 @@ const channels = [
   "openpets:install-local-pet",
   "openpets:open-gallery",
   "openpets:open-studio",
+  "openpets:open-creator-page",
   "openpets:open-marketplace-page",
   "openpets:import-codex-pet",
   "openpets:remove-pet",
@@ -317,6 +321,13 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   assert.deepEqual(await getHandler(harness, "openpets:reset-default-pet-position")(event), harness.state);
   await getHandler(harness, "openpets:open-gallery")(event);
   assert.deepEqual(harness.calls.at(-1), { method: "openExternal", args: ["https://openpets.dev/gallery"] });
+  await getHandler(harness, "openpets:open-creator-page")(event, "x:openpets_dev");
+  assert.deepEqual(harness.calls.at(-1), { method: "openExternal", args: ["https://openpets.dev/creators/x%3Aopenpets_dev"] });
+  await assert.rejects(async () => getHandler(harness, "openpets:open-creator-page")(event, "../admin"), /Invalid creator id/);
+  assert.deepEqual(await getHandler(harness, "openpets:get-catalog-insights")(event), { available: false, items: {} });
+  assert.deepEqual(await getHandler(harness, "openpets:record-catalog-pet-view")(event, "winter-workshop-wick-openpets"), { counted: false });
+  assert.deepEqual(await getHandler(harness, "openpets:set-pet-favorite")(event, { petId: "personal", favorited: true }), { favoritePetIds: [] });
+  await assert.rejects(async () => getHandler(harness, "openpets:set-pet-favorite")(event, { petId: "personal" }), /Invalid favorite pet request/);
 }
 
 console.log("control-center pet management IPC handlers passed.");

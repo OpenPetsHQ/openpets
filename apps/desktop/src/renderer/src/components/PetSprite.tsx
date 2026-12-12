@@ -79,16 +79,33 @@ const spriteFrameSizes = {
 
 const spriteStates = {
   idle: { row: 0, frames: 6, duration: "1.65s" },
-  thinking: { row: 8, frames: 6, duration: "1.55s" },
-  wave: { row: 3, frames: 4, duration: "1.25s" },
-  happy: { row: 4, frames: 5, duration: "1.35s" },
   "walk-right": { row: 1, frames: 8, duration: "1.06s" },
   "walk-left": { row: 2, frames: 8, duration: "1.06s" },
+  wave: { row: 3, frames: 4, duration: "1.25s" },
+  happy: { row: 4, frames: 5, duration: "1.35s" },
+  failed: { row: 5, frames: 8, duration: "1.22s" },
+  waiting: { row: 6, frames: 6, duration: "1.10s" },
+  running: { row: 7, frames: 6, duration: "0.90s" },
+  thinking: { row: 8, frames: 6, duration: "1.55s" },
 } as const;
 
 export type SpriteFrameState = keyof typeof spriteStates;
 
-export function SpriteFrame({ src, label, spriteLayout, state = "idle", size = "detail" }: { src?: string; label: string; spriteLayout?: PetSpriteLayout; state?: SpriteFrameState; size?: "thumb" | "detail" | "mini" }) {
+export function SpriteFrame({
+  src,
+  label,
+  spriteLayout,
+  state = "idle",
+  size = "detail",
+  playing = true,
+}: {
+  src?: string;
+  label: string;
+  spriteLayout?: PetSpriteLayout;
+  state?: SpriteFrameState;
+  size?: "thumb" | "detail" | "mini";
+  playing?: boolean;
+}) {
   const safeSrc = safePetImage(src);
   if (!safeSrc) return <img src={defaultThumbUrl} alt="" />;
   const frame = spriteFrameSizes[size];
@@ -97,11 +114,13 @@ export function SpriteFrame({ src, label, spriteLayout, state = "idle", size = "
   const xValues = preview.frameColumns.map((column) => String(-column * frame.width)).join(";");
   const x = -(preview.frameColumns[0] ?? 0) * frame.width;
   const y = -preview.row * frame.height;
-  return <svg className={`sprite-frame sprite-${state} sprite-${size}`} width={frame.width} height={frame.height} viewBox={`0 0 ${frame.width} ${frame.height}`} role="img" aria-label={label}>
-    <image href={safeSrc} x={x} y={y} width={frame.width * preview.atlasColumns} height={frame.height * preview.atlasRows} preserveAspectRatio="none" onError={() => logPetsError("sprite-failed", { label, state, size, src: imageDebug(safeSrc) })}>
-      {preview.animated && <animate attributeName="x" values={xValues} dur={sprite.duration} repeatCount="indefinite" calcMode="discrete" />}
-    </image>
-  </svg>;
+  return (
+    <svg className={`sprite-frame sprite-${state} sprite-${size}`} width={frame.width} height={frame.height} viewBox={`0 0 ${frame.width} ${frame.height}`} role="img" aria-label={label}>
+      <image href={safeSrc} x={x} y={y} width={frame.width * preview.atlasColumns} height={frame.height * preview.atlasRows} preserveAspectRatio="none" onError={() => logPetsError("sprite-failed", { label, state, size, src: imageDebug(safeSrc) })}>
+        {playing && preview.animated && <animate attributeName="x" values={xValues} dur={sprite.duration} repeatCount="indefinite" calcMode="discrete" />}
+      </image>
+    </svg>
+  );
 }
 
 export function PetPreviewCard({
@@ -113,6 +132,7 @@ export function PetPreviewCard({
   previewHeight,
   state = "idle",
   size = "detail",
+  playing = true,
 }: {
   src?: string;
   label: string;
@@ -120,8 +140,9 @@ export function PetPreviewCard({
   previewFormat?: "image" | "atlas";
   previewWidth?: number;
   previewHeight?: number;
-  state?: "idle" | "thinking" | "happy" | "wave";
+  state?: SpriteFrameState;
   size?: "thumb" | "detail" | "mini";
+  playing?: boolean;
 }) {
   const safeSrc = safePetImage(src);
   if (!safeSrc) return <img src={defaultThumbUrl} alt="" />;
@@ -139,7 +160,7 @@ export function PetPreviewCard({
       </div>
     );
   }
-  return <SpriteFrame src={src} label={label} spriteLayout={spriteLayout} state={state} size={size} />;
+  return <SpriteFrame src={src} label={label} spriteLayout={spriteLayout} state={state} size={size} playing={playing} />;
 }
 
 export function PetImage({ src, alt = "", debugLabel }: { src?: string; alt?: string; debugLabel: string }) {

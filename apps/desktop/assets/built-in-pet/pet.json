@@ -16,8 +16,7 @@
   "clips": {
     "idle": {
       "file": "clips/idle.webp",
-      "frames": 71,
-      "playbackRate": 1.5
+      "frames": 71
     },
     "running-right": {
       "file": "clips/running-right.webp",

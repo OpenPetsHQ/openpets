@@ -5,7 +5,7 @@ import type { PetActivity } from "@open-pets/pet-format/activities";
 import type { MotionPetMetadata } from "@open-pets/pet-format/motion";
 import { motionMaxDecodedPixels } from "@open-pets/pet-format/package";
 import type { PetPackage, ValidatedPetPackage } from "@open-pets/pet-format/package-types";
-import { validatePetPackageAssets } from "@open-pets/pet-format/node/package-validation";
+import { validatePetPackageAssets, type ValidatePetPackageAssetsOptions } from "@open-pets/pet-format/node/package-validation";
 import {
   readPetActivitySpritesheet as readActivity,
   validateCodexPetOutfitSpritesheet as validateOutfit,
@@ -60,7 +60,7 @@ export function validatePetAtlases(
 export function validateDesktopPetPackageAssets(
   directory: string,
   petPackage: PetPackage,
-  options: { readonly exactPackage?: boolean; readonly copyTo?: string } = {},
+  options: ValidatePetPackageAssetsOptions = {},
 ): Promise<ValidatedPetPackage> {
   return validatePetPackageAssets(directory, petPackage, sharpDecoder, options);
 }

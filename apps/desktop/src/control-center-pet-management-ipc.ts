@@ -1,11 +1,15 @@
 import type { getAppStateSnapshot } from "./app-state.js";
 import type { InstalledPetPresentation } from "./installed-pet-layout.js";
+import { buildCreatorProfileUrl, type CatalogInsightsSnapshot } from "./pet-catalog-insights.js";
 
 export type ControlCenterPetManagementIpcChannel =
   | "openpets:get-pets-state"
   | "openpets:get-catalog"
   | "openpets:get-catalog-page"
   | "openpets:get-catalog-search"
+  | "openpets:get-catalog-insights"
+  | "openpets:record-catalog-pet-view"
+  | "openpets:set-pet-favorite"
   | "openpets:get-codex-pets"
   | "openpets:set-default-pet"
   | "openpets:set-pet-pool-order"
@@ -19,6 +23,7 @@ export type ControlCenterPetManagementIpcChannel =
   | "openpets:install-local-pet"
   | "openpets:open-gallery"
   | "openpets:open-studio"
+  | "openpets:open-creator-page"
   | "openpets:open-marketplace-page"
   | "openpets:import-codex-pet"
   | "openpets:remove-pet"
@@ -85,6 +90,13 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly getCatalogUiState: () => unknown | Promise<unknown>;
   readonly getCatalogPageUiState: (page: number) => unknown | Promise<unknown>;
   readonly getCatalogSearchUiState: () => unknown | Promise<unknown>;
+  readonly getCatalogInsightsSummary?: () => Promise<CatalogInsightsSnapshot>;
+  readonly recordCatalogPetView?: (slug: string) => Promise<boolean>;
+  readonly setPetFavorite?: (
+    petId: string,
+    favorited: boolean,
+    insightsSlug?: string,
+  ) => Promise<{ readonly favoritePetIds: readonly string[]; readonly synced?: boolean; readonly hearts?: number }>;
   readonly getCodexPetsUiState: () => unknown | Promise<unknown>;
   readonly setDefaultInstalledPet: (petId: string) => unknown | Promise<unknown>;
   readonly refreshDefaultPetContent: () => void;
@@ -144,6 +156,9 @@ export function installControlCenterPetManagementIpcHandlers({
   getCatalogUiState,
   getCatalogPageUiState,
   getCatalogSearchUiState,
+  getCatalogInsightsSummary,
+  recordCatalogPetView,
+  setPetFavorite,
   getCodexPetsUiState,
   setDefaultInstalledPet,
   refreshDefaultPetContent,
@@ -187,6 +202,47 @@ export function installControlCenterPetManagementIpcHandlers({
   registerHandle("openpets:get-catalog-search", async (event) => {
     authorizeSender(event);
     return getCatalogSearchUiState();
+  });
+
+  registerHandle("openpets:get-catalog-insights", async (event) => {
+    authorizeSender(event);
+    if (!getCatalogInsightsSummary) {
+      return { available: false, items: {} };
+    }
+    return getCatalogInsightsSummary();
+  });
+
+  registerHandle("openpets:record-catalog-pet-view", async (event, slug: unknown) => {
+    authorizeSender(event);
+    if (typeof slug !== "string" || !slug.trim()) {
+      return { counted: false };
+    }
+    if (!recordCatalogPetView) {
+      return { counted: false };
+    }
+    const counted = await recordCatalogPetView(slug);
+    return { counted };
+  });
+
+  registerHandle("openpets:set-pet-favorite", async (event, payload: unknown) => {
+    authorizeSender(event);
+    if (
+      typeof payload !== "object"
+      || payload === null
+      || !("petId" in payload)
+      || !("favorited" in payload)
+      || typeof payload.petId !== "string"
+      || typeof payload.favorited !== "boolean"
+    ) {
+      throw new Error("Invalid favorite pet request.");
+    }
+    const insightsSlug = "insightsSlug" in payload && typeof payload.insightsSlug === "string"
+      ? payload.insightsSlug
+      : undefined;
+    if (!setPetFavorite) {
+      return { favoritePetIds: [] };
+    }
+    return await setPetFavorite(payload.petId, payload.favorited, insightsSlug);
   });
 
   registerHandle("openpets:get-codex-pets", async (event) => {
@@ -330,6 +386,16 @@ export function installControlCenterPetManagementIpcHandlers({
     await openExternal("https://openpets.dev/studio?utm_source=openpets-desktop&utm_medium=app&utm_campaign=pets-page");
   });
 
+  registerHandle("openpets:open-creator-page", async (event, creatorId: unknown) => {
+    authorizeSender(event);
+    if (typeof creatorId !== "string") {
+      throw new Error("Invalid creator id.");
+    }
+    const url = buildCreatorProfileUrl(creatorId);
+    logger.debug("creator page opened from pets page", { creatorId });
+    await openExternal(url);
+  });
+
   installMarketplacePageIpcHandler({ registerHandle, authorizeSender, openExternal, logger });
 
   registerHandle("openpets:import-codex-pet", async (event, petId: unknown) => {
@@ -366,7 +432,7 @@ async function getPetsStateSnapshot(
   getAppStateSnapshot: () => AppStateSnapshot,
   readInstalledPetPresentation: (petId: string, source: "personal" | "team") => Promise<InstalledPetPresentation>,
 ): Promise<{
-  readonly preferences: { readonly defaultPetId: string };
+  readonly preferences: { readonly defaultPetId: string; readonly favoritePetIds: readonly string[] };
   readonly pets: { readonly installed: ReadonlyArray<InstalledPet & Partial<InstalledPetPresentation>> };
 }> {
   const state = getAppStateSnapshot();
@@ -380,7 +446,13 @@ async function getPetsStateSnapshot(
       return pet;
     }
   }));
-  return { preferences: { defaultPetId: state.preferences.defaultPetId }, pets: { installed } };
+  return {
+    preferences: {
+      defaultPetId: state.preferences.defaultPetId,
+      favoritePetIds: state.preferences.favoritePetIds ?? [],
+    },
+    pets: { installed },
+  };
 }
 
 async function chooseLocalPetImportKind(

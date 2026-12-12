@@ -41,6 +41,26 @@ export function ensureBuiltInPetInstalled(): Promise<void> {
   return installation;
 }
 
+const verifyConcurrency = 8;
+
+async function assetBytesMatch(installedPath: string, sourcePath: string): Promise<boolean> {
+  const [sourceInfo, installedInfo] = await Promise.all([lstat(sourcePath), lstat(installedPath)]);
+  if (
+    sourceInfo.isSymbolicLink()
+    || !sourceInfo.isFile()
+    || installedInfo.isSymbolicLink()
+    || !installedInfo.isFile()
+    || sourceInfo.size !== installedInfo.size
+  ) {
+    return false;
+  }
+  const [bundledBytes, installedBytes] = await Promise.all([
+    readBoundedRegularFile(sourcePath, motionMaxClipBytes, "Bundled built-in artwork"),
+    readBoundedRegularFile(installedPath, sourceInfo.size, "Installed built-in artwork"),
+  ]);
+  return installedBytes.equals(bundledBytes);
+}
+
 async function matchesBuiltInPackage(
   installed: string,
   source: string,
@@ -51,10 +71,12 @@ async function matchesBuiltInPackage(
     if (!(await lstat(installed)).isDirectory() || !(await lstat(join(installed, "clips"))).isDirectory()) return false;
     const manifest = await readBoundedRegularFile(join(installed, "pet.json"), expectedManifest.length, "Installed built-in manifest");
     if (!manifest.equals(expectedManifest)) return false;
-    for (const name of assets) {
-      const bundledBytes = await readBoundedRegularFile(join(source, name), motionMaxClipBytes, "Bundled built-in artwork");
-      const installedBytes = await readBoundedRegularFile(join(installed, name), bundledBytes.length, "Installed built-in artwork");
-      if (!installedBytes.equals(bundledBytes)) return false;
+    for (let index = 0; index < assets.length; index += verifyConcurrency) {
+      const batch = assets.slice(index, index + verifyConcurrency);
+      const results = await Promise.all(
+        batch.map((name) => assetBytesMatch(join(installed, name), join(source, name))),
+      );
+      if (results.some((matched) => !matched)) return false;
     }
     return true;
   } catch (reason: unknown) {

@@ -113,6 +113,10 @@ const api = {
   getCatalog: () => ipcRenderer.invoke("openpets:get-catalog"),
   getCatalogPage: (page) => ipcRenderer.invoke("openpets:get-catalog-page", page),
   getCatalogSearch: () => ipcRenderer.invoke("openpets:get-catalog-search"),
+  getCatalogInsights: () => ipcRenderer.invoke("openpets:get-catalog-insights"),
+  recordCatalogPetView: (slug) => ipcRenderer.invoke("openpets:record-catalog-pet-view", slug),
+  setPetFavorite: (petId, favorited, insightsSlug) =>
+    ipcRenderer.invoke("openpets:set-pet-favorite", { petId, favorited, insightsSlug }),
   getCodexPets: () => ipcRenderer.invoke("openpets:get-codex-pets"),
   setDefaultPet: (petId) => ipcRenderer.invoke("openpets:set-default-pet", petId),
   setPetPoolOrder: (ids) => ipcRenderer.invoke("openpets:set-pet-pool-order", ids),
@@ -131,10 +135,16 @@ const api = {
   },
   installPetWardrobe: (petId) => ipcRenderer.invoke("openpets:install-pet-wardrobe", petId),
   installPet: (petId) => ipcRenderer.invoke("openpets:install-pet", petId),
+  onPetInstallProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on("openpets:pet-install-progress", listener);
+    return () => ipcRenderer.removeListener("openpets:pet-install-progress", listener);
+  },
   installLocalPet: () => ipcRenderer.invoke("openpets:install-local-pet"),
   importCodexPet: (petId) => ipcRenderer.invoke("openpets:import-codex-pet", petId),
   openGallery: () => ipcRenderer.invoke("openpets:open-gallery"),
   openStudio: () => ipcRenderer.invoke("openpets:open-studio"),
+  openCreatorPage: (creatorId) => ipcRenderer.invoke("openpets:open-creator-page", creatorId),
   openMarketplacePage: (pluginId) => ipcRenderer.invoke("openpets:open-marketplace-page", pluginId),
   openOrganizationsPage: () => ipcRenderer.invoke("openpets:open-organizations-page"),
   removePet: (petId) => ipcRenderer.invoke("openpets:remove-pet", petId),

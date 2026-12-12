@@ -2,6 +2,7 @@ import { BrowserWindow, type Display } from "electron";
 
 import { getAppStateSnapshot, type PetScaleValue } from "./app-state.js";
 import { defaultPetWindowSize, getAllDisplayKeys, getDefaultPetInitialPosition, getDisplayKey, getDisplayKeyForPosition, type Point } from "./display.js";
+import { toWindowPositionForBounds } from "./default-pet-chat-geometry.js";
 import { motionCancelExplicitMove, motionHasPlay, motionMoveTo, motionSetRoaming, motionStop } from "./pet-motion-engine.js";
 import { beginDefaultPetMove, cancelDefaultPetMove, finishDefaultPetMove, isDefaultPetMoveCurrent, type DefaultPetMoveCancellationState } from "./default-pet-move-cancellation.js";
 import { registerRoamingPet, unregisterRoamingPet } from "./pet-roaming-controller.js";
@@ -155,15 +156,37 @@ export function createPetController(port: PetControllerPort) {
     hideDefaultPetWindow();
   }
 
+  function applyCollapsedPositionToWindow(window: BrowserWindow, collapsedPosition: Point): void {
+    const bounds = typeof window.getBounds === "function"
+      ? window.getBounds()
+      : { x: collapsedPosition.x, y: collapsedPosition.y, width: defaultPetWindowSize.width, height: defaultPetWindowSize.height };
+    const isExpanded = bounds.width > defaultPetWindowSize.width || bounds.height > defaultPetWindowSize.height;
+    const target = isExpanded
+      ? getSafeDefaultPetPosition(
+          toWindowPositionForBounds(
+            collapsedPosition,
+            { width: bounds.width, height: bounds.height },
+            defaultPetWindowSize,
+          ),
+          { width: bounds.width, height: bounds.height },
+        )
+      : collapsedPosition;
+    if (target.x === bounds.x && target.y === bounds.y) return;
+    setWindowPosition(window, target.x, target.y, false);
+  }
+
   /** Apply canonical companion changes without persisting visibility or the outgoing position. */
   function syncDefaultCompanion(primary: CompanionRecord, previous: CompanionRecord | null, away: boolean): void {
     const changedPrimary = previous?.id !== primary.id;
     const changedPosition = changedPrimary
       || previous?.position?.x !== primary.position?.x
       || previous?.position?.y !== primary.position?.y;
-    if (defaultPetWindow && !defaultPetWindow.isDestroyed() && changedPosition) {
+    if (defaultPetWindow && !defaultPetWindow.isDestroyed() && changedPosition && !isPetWindowDragging(defaultPetWindow)) {
       const position = getSafeDefaultPetPosition(primary.position ?? undefined);
-      setWindowPosition(defaultPetWindow, position.x, position.y, false);
+      const currentCollapsed = readWindowPosition(defaultPetWindow);
+      if (currentCollapsed.x !== position.x || currentCollapsed.y !== position.y) {
+        applyCollapsedPositionToWindow(defaultPetWindow, position);
+      }
     }
     if (!primary.visible || away) {
       if (defaultPetWindow && !defaultPetWindow.isDestroyed()) {
@@ -748,7 +771,7 @@ export function createPetController(port: PetControllerPort) {
       : getSafeDefaultPetPosition(currentPosition);
 
     info("pet.default", "reclamp position", { windowId: defaultPetWindow.id, position: safePosition, restored: Boolean(restoredPosition), reason, changedDisplayKey });
-    setWindowPosition(defaultPetWindow, safePosition.x, safePosition.y, false);
+    applyCollapsedPositionToWindow(defaultPetWindow, safePosition);
     handlePositionChanged(safePosition);
     recoverDefaultPetMouseInterop("display-change");
     // A live display-scale change invalidates the Linux setShape() click-through mask
@@ -770,7 +793,7 @@ export function createPetController(port: PetControllerPort) {
     port.resetPosition(safePosition);
 
     if (defaultPetWindow && !defaultPetWindow.isDestroyed()) {
-      setWindowPosition(defaultPetWindow, safePosition.x, safePosition.y, false);
+      applyCollapsedPositionToWindow(defaultPetWindow, safePosition);
     }
   }
 

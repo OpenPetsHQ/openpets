@@ -20,10 +20,12 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   class FakeWindow extends EventEmitter {
     destroyed = false;
     visible = false;
+    size = { width: 340, height: 420 };
     constructor(readonly id: number, public position: { x: number; y: number }) { super(); }
     isDestroyed() { return this.destroyed; }
     isVisible() { return this.visible; }
     isMinimized() { return false; }
+    getBounds() { return { ...this.position, ...this.size }; }
     setIgnoreMouseEvents() {}
     destroy() { this.destroyed = true; this.emit("closed"); }
   }
@@ -32,6 +34,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const renders: Array<{ window: FakeWindow; petId: string; display?: { readonly reaction?: string; readonly suppressReactionMessage?: boolean } | null }> = [];
   const motions: string[] = [];
   const appliedReactions: string[] = [];
+  const movedPositions: Array<{ window: FakeWindow; x: number; y: number }> = [];
   let primary = "a";
   let speechBubblesEnabled = true;
   let selectedChat: BrowserWindow | null = null;
@@ -44,7 +47,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     }),
   });
   stub("display", {
-    defaultPetWindowSize: {}, getAllDisplayKeys: () => [],
+    defaultPetWindowSize: { width: 340, height: 420 }, getAllDisplayKeys: () => [],
     getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }),
     getDisplayKey: () => "display", getDisplayKeyForPosition: () => "display",
   });
@@ -77,12 +80,25 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
       return Promise.resolve();
     },
     mergePetTransientDisplay: (_current: PetTransientDisplay | null, next: PetTransientDisplay) => ({ ...next }),
-    readWindowPosition: (window: FakeWindow) => window.position,
+    readWindowPosition: (window: FakeWindow) => {
+      if (window.size.width > 340 || window.size.height > 420) {
+        return {
+          x: Math.round(window.position.x + (window.size.width - 340) / 2),
+          y: Math.round(window.position.y + (window.size.height - 420)),
+        };
+      }
+      return window.position;
+    },
     recoverPetMouseInterop: noop, setPetReactionState: noop,
     showPetWindowInactive: (window: FakeWindow) => { window.visible = true; },
   });
   stub("plugin-events-source", { publishPluginPetEvent: noop });
-  stub("window-position", { setWindowPosition: noop });
+  stub("window-position", {
+    setWindowPosition: (window: FakeWindow, x: number, y: number) => {
+      movedPositions.push({ window, x, y });
+      window.position = { x, y };
+    },
+  });
   stub("external-url-opener", { openExternalUrl: noop });
 
   const { createPetController } = await import("../src/companion-carrier.js");
@@ -173,4 +189,46 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   assert.equal(windows.length, windowCount);
   assert.equal(windows.at(-1)?.destroyed, true);
   assert.throws(() => third.defaultPetBubbleArbiter.show("late", { text: "late", priority: "normal" }, makeCallbacks("late")), /disposed/);
+
+  // Regression: syncing a persisted collapsed position while the carrier is expanded
+  // (e.g. breathing session 460x599) must not write collapsed coordinates back into
+  // the expanded window and trigger a self-amplifying drift to the bottom-right corner.
+  const fourth = createPetController(makePort("a", 800));
+  fourth.showDefaultPet();
+  const sessionWin = windows.at(-1)!;
+  sessionWin.size = { width: 460, height: 599 };
+  sessionWin.position = { x: 862, y: 234 };
+  movedPositions.length = 0;
+  saved.a.length = 0;
+
+  sessionWin.emit("move");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const persistedCollapsed = saved.a.at(-1)!;
+  assert.deepEqual(persistedCollapsed, { x: 922, y: 413 });
+
+  const baseRecord = {
+    id: "comp-1",
+    petId: "a",
+    displayName: "Tony",
+    visible: true,
+    roamingEnabled: false,
+    position: { x: 800, y: 324 },
+    personality: {
+      petName: "Tony",
+      tone: "Warm and clear",
+      style: "Friendly, grounded, and helpful.",
+      ownerAddress: "there",
+      responseLength: "balanced" as const,
+    },
+  };
+  fourth.syncDefaultCompanion({ ...baseRecord, position: persistedCollapsed }, baseRecord, false);
+  assert.equal(movedPositions.length, 0, "echoed persisted collapsed position must not move the expanded window");
+  assert.deepEqual(sessionWin.position, { x: 862, y: 234 });
+
+  // External position updates (e.g. reset position) while expanded must convert
+  // collapsed coordinates into expanded window coordinates.
+  fourth.syncDefaultCompanion({ ...baseRecord, position: { x: 500, y: 400 } }, { ...baseRecord, position: persistedCollapsed }, false);
+  assert.equal(movedPositions.length, 1);
+  assert.deepEqual(sessionWin.position, { x: 440, y: 221 });
+  fourth.destroyDefaultPet();
 }

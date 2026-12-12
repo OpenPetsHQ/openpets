@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -247,5 +247,43 @@ test("Motion ZIP allowlist is opt-in and enforces safe paths", () => {
   assert.equal(validateZipEntryName("wrapper/clips/idle.webp", "motion").relativeOutputPath, "clips/idle.webp");
   for (const name of ["clips/../idle.webp", "clips/UPPER.webp", "outfits/idle.webp", "clips/nested/idle.webp"]) {
     assert.throws(() => validateZipEntryName(name, "motion"));
+  }
+});
+
+test("Motion runtime snapshots can hard-link assets and verify headers without full pixel decode", async () => {
+  const root = await mkdtemp(join(tmpdir(), "motion-snapshot-fast-"));
+  try {
+    const source = join(root, "source");
+    const snapshot = join(root, "snapshot");
+    await mkdir(join(source, "clips"), { recursive: true });
+    await mkdir(snapshot, { recursive: true });
+    await writeFile(join(source, "pet.json"), JSON.stringify(fixture()));
+    await writeFile(join(source, "clips/idle.webp"), "fixture");
+    const pet = validatePetPackageMetadata(fixture(), "cat");
+
+    let decodeCalls = 0;
+    const trackingDecoder = {
+      open: () => ({
+        metadata: async () => ({ format: "webp", width: 10, height: 24, pageHeight: 12, pages: 2, hasAlpha: true, delay: [40, 60] }),
+        decode: async () => { decodeCalls += 1; },
+      }),
+    };
+    const result = await validatePetPackageAssets(source, pet, trackingDecoder, {
+      copyTo: snapshot,
+      verifyPixelDecode: false,
+      snapshotStrategy: "hardlink",
+    });
+    assert.equal(decodeCalls, 0);
+    assert.deepEqual(result.verifiedClips.idle, { frameDurationsMs: [40, 60], durationMs: 100 });
+    const [sourceStat, snapshotStat] = await Promise.all([
+      stat(join(source, "clips/idle.webp")),
+      stat(join(snapshot, "clips/idle.webp")),
+    ]);
+    assert.equal(snapshotStat.ino, sourceStat.ino);
+    assert.equal(await readFile(join(snapshot, "clips/idle.webp"), "utf8"), "fixture");
+    // Metadata checks still reject malformed headers when pixel decode is skipped.
+    await assert.rejects(validatePetPackageAssets(source, pet, decoder({ pages: 3 }), { verifyPixelDecode: false }));
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

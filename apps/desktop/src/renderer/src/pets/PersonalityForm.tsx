@@ -16,6 +16,13 @@ const responseLengths: ReadonlyArray<{ readonly value: ResponseLength; readonly 
   { value: "detailed", labelKey: "cc.personality.length.detailed" },
 ];
 
+const tonePresetKeys: readonly string[] = [
+  "cc.personality.tonePreset.playful",
+  "cc.personality.tonePreset.calm",
+  "cc.personality.tonePreset.concise",
+  "cc.personality.tonePreset.witty",
+];
+
 const utf8Encoder = new TextEncoder();
 
 /** Trims to the host's byte budget for a personality field, never splitting a character. */
@@ -33,28 +40,51 @@ function limitUtf8Bytes(value: string, maxBytes: number): string {
 
 /**
  * The pet page's "Personality" tab: how this companion talks to you. The
- * companion's name is edited in the header or on the Settings tab.
+ * companion's name is edited inline in the header.
  */
-export function PersonalityForm({ companion, isPrimary, aiReady, busy, updatePersonality, onOpenAssistantProviders, onMakePrimary }: {
+export function PersonalityForm({
+  companion,
+  isPrimary,
+  aiReady,
+  busy,
+  draft: controlledDraft,
+  onDraftChange,
+  updatePersonality,
+  onOpenAssistantProviders,
+  onMakePrimary,
+}: {
   readonly companion: CompanionRecord;
   readonly isPrimary: boolean;
   readonly aiReady: boolean | null;
   readonly busy: boolean;
+  readonly draft?: Personality;
+  readonly onDraftChange?: (next: Personality) => void;
   readonly updatePersonality: (companionId: string, personality: Omit<Personality, "petName">) => Promise<CompanionSnapshot>;
   readonly onOpenAssistantProviders?: () => void;
   readonly onMakePrimary?: () => void;
 }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState<Personality>(companion.personality);
+  const [localDraft, setLocalDraft] = useState<Personality>(companion.personality);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
+  const draft = controlledDraft ?? localDraft;
+  const setDraft = (next: Personality): void => {
+    if (onDraftChange) {
+      onDraftChange(next);
+    } else {
+      setLocalDraft(next);
+    }
+  };
+
   useEffect(() => {
-    setDraft(companion.personality);
+    if (!onDraftChange) {
+      setLocalDraft(companion.personality);
+    }
     setError("");
     setSaved(false);
-  }, [companion.id, companion.personality]);
+  }, [companion.id, companion.personality, onDraftChange]);
 
   const dirty = draft.tone !== companion.personality.tone
     || draft.style !== companion.personality.style
@@ -62,7 +92,7 @@ export function PersonalityForm({ companion, isPrimary, aiReady, busy, updatePer
     || draft.responseLength !== companion.personality.responseLength;
 
   function update(patch: Partial<Personality>): void {
-    setDraft((current) => ({ ...current, ...patch }));
+    setDraft({ ...draft, ...patch });
     setSaved(false);
   }
 
@@ -113,19 +143,40 @@ export function PersonalityForm({ companion, isPrimary, aiReady, busy, updatePer
       <section className="cc-group">
         <h3 className="cc-group-title">{t("cc.personality.title", { name: companion.displayName })}</h3>
         <div className="cc-list">
-          <label className="cc-row">
-            <span className="cc-row-text">
-              <strong>{t("cc.personality.tone")}</strong>
-              <small>{t("cc.personality.toneHint")}</small>
-            </span>
-            <input
-              className="cc-input cc-row-input"
-              type="text"
-              value={draft.tone}
-              disabled={saving}
-              onChange={(event) => update({ tone: limitUtf8Bytes(event.target.value, 96) })}
-            />
-          </label>
+          <div className="cc-row cc-row-block">
+            <div className="cc-row-split">
+              <label className="cc-row-text" htmlFor={`pet-tone-${companion.id}`}>
+                <strong>{t("cc.personality.tone")}</strong>
+                <small>{t("cc.personality.toneHint")}</small>
+              </label>
+              <input
+                id={`pet-tone-${companion.id}`}
+                className="cc-input cc-row-input"
+                type="text"
+                value={draft.tone}
+                disabled={saving}
+                onChange={(event) => update({ tone: limitUtf8Bytes(event.target.value, 96) })}
+              />
+            </div>
+            <div className="cc-preset-row" role="group" aria-label={t("cc.personality.tonePresets")}>
+              {tonePresetKeys.map((key) => {
+                const label = t(key);
+                const selected = draft.tone.trim().toLowerCase() === label.toLowerCase();
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`cc-preset-chip ${selected ? "active" : ""}`}
+                    aria-pressed={selected}
+                    disabled={saving}
+                    onClick={() => update({ tone: limitUtf8Bytes(label, 96) })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <label className="cc-row">
             <span className="cc-row-text">
               <strong>{t("cc.personality.callMe")}</strong>

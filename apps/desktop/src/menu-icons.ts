@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { nativeImage, nativeTheme, type NativeImage } from "electron";
 import sharp from "sharp";
 
@@ -25,6 +26,7 @@ export type MenuIconName =
   | "settings"
   | "show"
   | "size"
+  | "sparkles"
   | "terminal"
   | "wander";
 
@@ -112,6 +114,9 @@ const menuIconPaths: Readonly<Record<MenuIconName, readonly string[]>> = {
     "M4 11v8a1 1 0 0 0 1 1h8m-9 -14v-1a1 1 0 0 1 1 -1h1m5 0h2m5 0h1a1 1 0 0 1 1 1v1m0 5v2m0 5v1a1 1 0 0 1 -1 1h-1",
     "M4 12h7a1 1 0 0 1 1 1v7",
   ],
+  sparkles: [
+    "M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6",
+  ],
   terminal: [
     "M8 9l3 3l-3 3",
     "M13 15l3 0",
@@ -126,6 +131,10 @@ const menuIconPaths: Readonly<Record<MenuIconName, readonly string[]>> = {
 };
 
 const iconCache = new Map<string, Promise<NativeImage | undefined>>();
+const dataUrlIconCache = new Map<string, Promise<NativeImage | undefined>>();
+const maxCachedDataUrlIcons = 64;
+const maxPluginIconSvgBytes = 128 * 1024;
+const svgDataUrlPrefix = "data:image/svg+xml;base64,";
 
 function strokeColorForPlatform(): { readonly color: string; readonly key: string; readonly template: boolean } {
   if (process.platform === "darwin") {
@@ -191,4 +200,55 @@ export async function loadMenuIcons<const T extends readonly MenuIconName[]>(
     names.map(async (name) => [name, await getMenuIcon(name)] as const),
   );
   return Object.fromEntries(entries) as Record<T[number], NativeImage | undefined>;
+}
+
+/**
+ * Rasterize a plugin's color SVG `iconDataUrl` (e.g. Noto Emoji or brand mark)
+ * into a cached 16×16 @2x NativeImage for native context menus. Returns
+ * undefined when unavailable or invalid so callers can fall back cleanly.
+ */
+export function getMenuIconFromDataUrl(dataUrl: string | undefined): Promise<NativeImage | undefined> {
+  if (!dataUrl || !dataUrl.startsWith(svgDataUrlPrefix)) {
+    return Promise.resolve(undefined);
+  }
+  if (!nativeImage || typeof nativeImage.createFromBuffer !== "function") {
+    return Promise.resolve(undefined);
+  }
+  const encoded = dataUrl.slice(svgDataUrlPrefix.length);
+  if (!encoded || encoded.length > maxPluginIconSvgBytes * 2 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+    return Promise.resolve(undefined);
+  }
+  const cacheKey = createHash("sha256").update(encoded).digest("hex");
+  const existing = dataUrlIconCache.get(cacheKey);
+  if (existing) {
+    return existing;
+  }
+
+  const svgBytes = Buffer.from(encoded, "base64");
+  if (svgBytes.byteLength === 0 || svgBytes.byteLength > maxPluginIconSvgBytes) {
+    return Promise.resolve(undefined);
+  }
+
+  const pending = sharp(svgBytes)
+    .resize(32, 32, {
+      fit: "contain",
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
+    .png()
+    .toBuffer()
+    .then((buffer) => {
+      const image = nativeImage.createFromBuffer(buffer, { scaleFactor: 2 });
+      return image.isEmpty() ? undefined : image;
+    })
+    .catch(() => {
+      dataUrlIconCache.delete(cacheKey);
+      return undefined;
+    });
+
+  if (dataUrlIconCache.size >= maxCachedDataUrlIcons) {
+    const oldest = dataUrlIconCache.keys().next().value;
+    if (oldest) dataUrlIconCache.delete(oldest);
+  }
+  dataUrlIconCache.set(cacheKey, pending);
+  return pending;
 }

@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { maxCodexSpritesheetBytes } from "../metadata.js";
 import { maxPetActivityDurationMs, minPetActivityDurationMs } from "../activities.js";
@@ -11,17 +11,69 @@ import { readBoundedRegularFile } from "./files.js";
 // Safety ceilings, not a distribution or runtime performance budget.
 export const motionMaxTotalBytes = motionMaxClipBytes;
 
+export interface ValidatePetPackageAssetsOptions {
+  readonly exactPackage?: boolean;
+  readonly copyTo?: string;
+  /**
+   * Full pixel decoding is enabled by default for installs and imports.
+   * Runtime snapshots of already-installed packages may set this to false to
+   * validate container headers, dimensions, alpha, frame count, and timings
+   * without decoding every frame into raw RGBA on cold start.
+   */
+  readonly verifyPixelDecode?: boolean;
+  /**
+   * How Motion assets are materialized into `copyTo`. `"hardlink"` pins the
+   * same inode without duplicating bytes on disk and falls back to `"copy"`
+   * when hard-linking is unsupported on the target filesystem.
+   */
+  readonly snapshotStrategy?: "copy" | "hardlink";
+}
+
+const hardlinkFallbackCodes = new Set(["EXDEV", "EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "EMLINK", "EROFS"]);
+
+async function readAndStageMotionAsset(
+  sourcePath: string,
+  targetPath: string | undefined,
+  maxBytes: number,
+  label: string,
+  strategy: "copy" | "hardlink",
+): Promise<{ readonly bytes: Buffer; readonly staged: boolean }> {
+  if (targetPath && strategy === "hardlink") {
+    const info = await lstat(sourcePath);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error(`${label} must be a regular file.`);
+    }
+    if (info.size > maxBytes) {
+      throw new Error(`${label} exceeds the size limit.`);
+    }
+    try {
+      await link(sourcePath, targetPath);
+      const bytes = await readBoundedRegularFile(targetPath, maxBytes, label);
+      return { bytes, staged: true };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!code || !hardlinkFallbackCodes.has(code)) {
+        throw error;
+      }
+    }
+  }
+  const bytes = await readBoundedRegularFile(sourcePath, maxBytes, label);
+  return { bytes, staged: false };
+}
+
 export async function validatePetPackageAssets(
   directory: string,
   petPackage: PetPackage,
   decoder: ImageDecoder,
-  options: { readonly exactPackage?: boolean; readonly copyTo?: string } = {},
+  options: ValidatePetPackageAssetsOptions = {},
 ): Promise<ValidatedPetPackage> {
   if (petPackage.format === "classic") {
     await validatePetAtlases(directory, petPackage.metadata, maxCodexSpritesheetBytes, decoder, options);
     return { package: petPackage };
   }
 
+  const verifyPixelDecode = options.verifyPixelDecode !== false;
+  const snapshotStrategy = options.snapshotStrategy ?? "copy";
   const { metadata } = petPackage;
   const names = await readdir(directory);
   const balls = enumerateMotionBallAssets(metadata);
@@ -41,7 +93,14 @@ export async function validatePetPackageAssets(
   if (options.copyTo) await mkdir(join(options.copyTo, "clips"), { mode: 0o700 });
   let totalBytes = 0;
   for (const ball of balls) {
-    const bytes = await readBoundedRegularFile(join(directory, ball.file), motionMaxClipBytes, `Motion ball ${ball.file}`);
+    const targetPath = options.copyTo ? join(options.copyTo, ball.file) : undefined;
+    const { bytes, staged } = await readAndStageMotionAsset(
+      join(directory, ball.file),
+      targetPath,
+      motionMaxClipBytes,
+      `Motion ball ${ball.file}`,
+      snapshotStrategy,
+    );
     totalBytes += bytes.byteLength;
     if (totalBytes > motionMaxTotalBytes) throw new Error("Motion assets exceed the aggregate size limit.");
     const image = decoder.open(bytes, motionMaxDecodedPixels);
@@ -49,22 +108,36 @@ export async function validatePetPackageAssets(
     if (facts.format !== "webp" || (facts.pages ?? 1) !== 1 || !facts.hasAlpha || facts.width !== ball.width || facts.height !== ball.height) {
       throw new Error(`Motion ball ${ball.file} has invalid format, alpha, dimensions or frame count.`);
     }
-    await image.decode();
-    if (options.copyTo) await writeFile(join(options.copyTo, ball.file), bytes, { mode: 0o600, flag: "wx" });
+    if (verifyPixelDecode) await image.decode();
+    if (targetPath && !staged) await writeFile(targetPath, bytes, { mode: 0o600, flag: "wx" });
   }
   if (hasThumbnail) {
-    const bytes = await readBoundedRegularFile(join(directory, "thumbnail.webp"), motionMaxClipBytes, "Motion thumbnail");
+    const targetPath = options.copyTo ? join(options.copyTo, "thumbnail.webp") : undefined;
+    const { bytes, staged } = await readAndStageMotionAsset(
+      join(directory, "thumbnail.webp"),
+      targetPath,
+      motionMaxClipBytes,
+      "Motion thumbnail",
+      snapshotStrategy,
+    );
     totalBytes += bytes.byteLength;
     if (totalBytes > motionMaxTotalBytes) throw new Error("Motion assets exceed the aggregate size limit.");
     const image = decoder.open(bytes, motionMaxDecodedPixels);
     const facts = await image.metadata();
     if (facts.format !== "webp" || (facts.pages ?? 1) !== 1) throw new Error("Motion thumbnail must be static WebP.");
-    await image.decode();
-    if (options.copyTo) await writeFile(join(options.copyTo, "thumbnail.webp"), bytes, { mode: 0o600, flag: "wx" });
+    if (verifyPixelDecode) await image.decode();
+    if (targetPath && !staged) await writeFile(targetPath, bytes, { mode: 0o600, flag: "wx" });
   }
   const verifiedClips: Record<string, VerifiedMotionClip> = Object.create(null);
   for (const [name, clip] of Object.entries(metadata.clips)) {
-    const bytes = await readBoundedRegularFile(join(clipsDirectory, clip.file.slice("clips/".length)), motionMaxClipBytes, `Motion clip ${name}`);
+    const targetPath = options.copyTo ? join(options.copyTo, clip.file) : undefined;
+    const { bytes, staged } = await readAndStageMotionAsset(
+      join(clipsDirectory, clip.file.slice("clips/".length)),
+      targetPath,
+      motionMaxClipBytes,
+      `Motion clip ${name}`,
+      snapshotStrategy,
+    );
     totalBytes += bytes.byteLength;
     if (totalBytes > motionMaxTotalBytes) throw new Error("Motion clips exceed the aggregate size limit.");
     const image = decoder.open(bytes, motionMaxDecodedPixels);
@@ -81,9 +154,9 @@ export async function validatePetPackageAssets(
     const frameDurationsMs = [...facts.delay];
     const durationMs = frameDurationsMs.reduce((total, delay) => total + delay, 0);
     if (durationMs > 300_000) throw new Error(`Motion clip ${name} exceeds the duration limit.`);
-    await image.decode();
+    if (verifyPixelDecode) await image.decode();
     verifiedClips[name] = { frameDurationsMs, durationMs };
-    if (options.copyTo) await writeFile(join(options.copyTo, clip.file), bytes, { mode: 0o600, flag: "wx" });
+    if (targetPath && !staged) await writeFile(targetPath, bytes, { mode: 0o600, flag: "wx" });
   }
   for (const activity of metadata.activities ?? []) {
     for (const representation of enumerateMotionActivityAnimations(activity)) {

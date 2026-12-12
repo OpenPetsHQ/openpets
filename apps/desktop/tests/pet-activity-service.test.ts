@@ -36,11 +36,23 @@ function fixture(enabled: readonly string[] = ["read", "stretch"]) {
   };
 }
 
-// Quiet opportunities are opt-in, bounded, and can trigger neutral variation.
+// Quiet opportunities are opt-in, while idle variations run on their own calmer cadence.
 {
   const f = fixture([]);
-  f.at(0); f.at(119_999); assert.equal(f.played.length, 0);
-  f.at(120_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
+  f.at(0); f.at(29_999); assert.equal(f.played.length, 0); assert.equal(f.variations, 0);
+  f.at(30_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
+  f.at(59_999); assert.equal(f.variations, 1);
+  f.at(60_000); assert.equal(f.variations, 2);
+  f.at(120_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 3);
+}
+
+// Idle variations also fire between activities and reset when busy or an activity starts.
+{
+  const f = fixture();
+  f.at(0); f.at(30_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
+  f.busy("working"); f.at(30_001);
+  f.busy(null); f.at(30_002); f.at(60_001); assert.equal(f.variations, 1);
+  f.at(60_002); assert.equal(f.variations, 2);
 }
 
 // Busy interruption resets the opportunity and does not quarantine an asset.

@@ -9,6 +9,7 @@ import {
   expandedPetWindowSize,
   toCollapsedPosition,
   toExpandedPosition,
+  toWindowPositionForBounds,
 } from "../src/default-pet-chat-geometry.js";
 import { defaultPetWindowSize } from "../src/display.js";
 
@@ -29,6 +30,17 @@ import { defaultPetWindowSize } from "../src/display.js";
   const restoredCollapsed = toCollapsedPosition(expandedPos, expandedPetWindowSize, defaultPetWindowSize);
   assert.equal(restoredCollapsed.x, collapsedPos.x);
   assert.equal(restoredCollapsed.y, collapsedPos.y);
+
+  // Applying a persisted collapsed position to an expanded window returns expanded coordinates,
+  // while a collapsed window keeps its collapsed coordinates unchanged.
+  assert.deepEqual(
+    toWindowPositionForBounds(collapsedPos, { width: 460, height: 599 }, defaultPetWindowSize),
+    toExpandedPosition(collapsedPos, defaultPetWindowSize, { width: 460, height: 599 }),
+  );
+  assert.deepEqual(
+    toWindowPositionForBounds(collapsedPos, defaultPetWindowSize, defaultPetWindowSize),
+    collapsedPos,
+  );
 
   // Invariant: The pet bottom-center anchor on screen remains identical
   const collapsedAnchorX = collapsedPos.x + defaultPetWindowSize.width / 2;

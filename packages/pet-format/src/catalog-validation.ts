@@ -4,6 +4,20 @@ export interface CatalogV2 {
   readonly pets: readonly CatalogPetV2[];
 }
 
+export interface CatalogMotionCapabilities {
+  readonly outfitsCount?: number;
+  readonly fetch?: boolean;
+  readonly tricksCount?: number;
+  readonly care?: boolean;
+}
+
+export interface CatalogMotionPreviewClip {
+  readonly id: string;
+  readonly label: string;
+  readonly group?: "idle" | "movement" | "actions" | "tricks";
+  readonly url: string;
+}
+
 export interface CatalogPetV2 {
   readonly id: string;
   readonly displayName: string;
@@ -11,6 +25,13 @@ export interface CatalogPetV2 {
   readonly preview: string;
   readonly zip: string;
   readonly spritesheet?: string;
+  readonly previewClip?: string;
+  readonly previewClips?: readonly CatalogMotionPreviewClip[];
+  readonly format?: "classic" | "motion";
+  readonly previewFormat?: "image" | "atlas";
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
+  readonly motionCapabilities?: CatalogMotionCapabilities;
   readonly category?: "western" | "asian";
   readonly subcategory?: string;
   readonly original?: boolean;
@@ -21,16 +42,21 @@ export interface CatalogPetV2 {
   readonly revision?: number;
   readonly zipSha256?: string;
   readonly wardrobeZipSha256?: string;
+  readonly zipBytes?: number;
+  readonly wardrobeZipBytes?: number;
+  readonly createdAt?: string;
 }
 
 /**
- * Optional package fields shared by v2/v3 pet entries. Old apps drop unknown
- * fields, so all are safe to add to any entry.
+ * Optional package fields shared by v2/v3/motion pet entries. Old apps drop
+ * unknown fields, so all are safe to add to any entry.
  * - `wardrobeZip`: the full package including `outfits/`; `zip` stays the
  *   outfit-free base package that every app version can install.
  * - `minOpenPetsVersion`: the oldest app that can install this pet at all.
  * - `revision`: optional monotonic positive integer incremented on package updates.
  * - `zipSha256` / `wardrobeZipSha256`: optional lowercase 64-hex SHA-256 digests.
+ * - `zipBytes` / `wardrobeZipBytes`: optional compressed archive sizes in bytes.
+ * - `createdAt`: optional ISO-8601 publication timestamp.
  */
 export interface CatalogPetPackageMeta {
   readonly wardrobeZip?: string;
@@ -38,6 +64,39 @@ export interface CatalogPetPackageMeta {
   readonly revision?: number;
   readonly zipSha256?: string;
   readonly wardrobeZipSha256?: string;
+  readonly zipBytes?: number;
+  readonly wardrobeZipBytes?: number;
+  readonly createdAt?: string;
+}
+
+/**
+ * Versioned Motion pet catalog served separately from `catalog.v3.json` so
+ * pre-v5 desktop releases never attempt to download or install Motion packages.
+ */
+export interface CatalogMotionV1 {
+  readonly version: 1;
+  readonly generatedAt: string;
+  readonly pets: readonly CatalogMotionPetV1[];
+}
+
+export interface CatalogMotionPetV1 {
+  readonly id: string;
+  readonly displayName: string;
+  readonly description: string;
+  readonly thumbnail: string;
+  readonly previewClip?: string;
+  readonly previewClips?: readonly CatalogMotionPreviewClip[];
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
+  readonly zip: string;
+  readonly zipBytes: number;
+  readonly minOpenPetsVersion?: string;
+  readonly revision?: number;
+  readonly zipSha256?: string;
+  readonly original?: boolean;
+  readonly featured?: boolean;
+  readonly createdAt?: string;
+  readonly capabilities?: CatalogMotionCapabilities;
 }
 
 export interface CatalogV3Index {
@@ -283,6 +342,122 @@ function validateCatalogV3SearchPet(value: unknown, catalogPageCount: number): C
   }, value);
 }
 
+export function validateCatalogMotionV1(value: unknown): CatalogMotionV1 {
+  if (!isRecord(value)) throw new Error("Motion catalog must be an object.");
+  if (value.version !== 1) throw new Error("Motion catalog version must be 1.");
+  if (typeof value.generatedAt !== "string" || Number.isNaN(Date.parse(value.generatedAt))) {
+    throw new Error("Motion catalog generatedAt must be a valid date string.");
+  }
+  if (!Array.isArray(value.pets)) throw new Error("Motion catalog pets must be an array.");
+  if (value.pets.length > 500) throw new Error("Motion catalog has too many pets.");
+
+  const ids = new Set<string>();
+  const pets = value.pets.map((pet) => validateCatalogMotionPet(pet, ids));
+  return {
+    version: 1,
+    generatedAt: value.generatedAt,
+    pets,
+  };
+}
+
+function validateCatalogMotionPet(value: unknown, ids: Set<string>): CatalogMotionPetV1 {
+  if (!isRecord(value)) throw new Error("Motion catalog pet must be an object.");
+  const id = validateId(value.id);
+  if (ids.has(id)) throw new Error(`Duplicate motion catalog pet id: ${id}`);
+  ids.add(id);
+
+  const previewWidth = value.previewWidth === undefined
+    ? undefined
+    : validateInteger(value.previewWidth, "Motion catalog previewWidth", 16, 4096);
+  const previewHeight = value.previewHeight === undefined
+    ? undefined
+    : validateInteger(value.previewHeight, "Motion catalog previewHeight", 16, 4096);
+
+  return withCatalogMeta(
+    {
+      id,
+      displayName: validateString(value.displayName, "displayName", 120),
+      description: validateString(value.description, "description", 500),
+      thumbnail: validateCatalogUrl(value.thumbnail, "preview"),
+      ...(value.previewClip === undefined ? {} : { previewClip: validateCatalogUrl(value.previewClip, "preview") }),
+      ...(value.previewClips === undefined ? {} : { previewClips: validateMotionPreviewClips(value.previewClips) }),
+      ...(previewWidth === undefined ? {} : { previewWidth }),
+      ...(previewHeight === undefined ? {} : { previewHeight }),
+      zip: validateCatalogUrl(value.zip, "zip"),
+      zipBytes: validateZipBytes(value.zipBytes, "zipBytes"),
+      ...(value.minOpenPetsVersion === undefined ? {} : { minOpenPetsVersion: validateMinOpenPetsVersion(value.minOpenPetsVersion) }),
+      ...(value.revision === undefined ? {} : { revision: validateRevision(value.revision) }),
+      ...(value.zipSha256 === undefined ? {} : { zipSha256: validateSha256(value.zipSha256, "zipSha256") }),
+      ...(value.createdAt === undefined ? {} : { createdAt: validateIsoDate(value.createdAt, "createdAt") }),
+      ...(value.capabilities === undefined ? {} : { capabilities: validateMotionCapabilities(value.capabilities) }),
+    },
+    value,
+  );
+}
+
+function validateMotionCapabilities(value: unknown): CatalogMotionCapabilities {
+  if (!isRecord(value)) throw new Error("Motion catalog capabilities must be an object.");
+  return {
+    ...(value.outfitsCount === undefined ? {} : { outfitsCount: validateInteger(value.outfitsCount, "outfitsCount", 0, 100) }),
+    ...(value.fetch === undefined ? {} : { fetch: validateBoolean(value.fetch, "capabilities.fetch") }),
+    ...(value.tricksCount === undefined ? {} : { tricksCount: validateInteger(value.tricksCount, "tricksCount", 0, 100) }),
+    ...(value.care === undefined ? {} : { care: validateBoolean(value.care, "capabilities.care") }),
+  };
+}
+
+function validateMotionPreviewClips(value: unknown): readonly CatalogMotionPreviewClip[] {
+  if (!Array.isArray(value) || value.length > 24) {
+    throw new Error("Motion catalog previewClips must be an array of at most 24 items.");
+  }
+  const seen = new Set<string>();
+  return value.map((item) => {
+    if (!isRecord(item)) throw new Error("Motion catalog previewClip entry must be an object.");
+    const id = validateId(item.id);
+    if (seen.has(id)) throw new Error(`Duplicate motion catalog previewClip id: ${id}`);
+    seen.add(id);
+    const label = validateString(item.label, "previewClip label", 80);
+    const url = validateCatalogUrl(item.url, "preview");
+    const group = item.group === undefined ? undefined : validateMotionPreviewGroup(item.group);
+    return {
+      id,
+      label,
+      url,
+      ...(group === undefined ? {} : { group }),
+    };
+  });
+}
+
+function validateMotionPreviewGroup(value: unknown): "idle" | "movement" | "actions" | "tricks" {
+  if (value === "idle" || value === "movement" || value === "actions" || value === "tricks") {
+    return value;
+  }
+  throw new Error(`Invalid motion preview clip group: ${String(value)}`);
+}
+
+export function toMotionCatalogPetCompat(pet: CatalogMotionPetV1): CatalogPetV2 {
+  return {
+    id: pet.id,
+    displayName: pet.displayName,
+    description: pet.description,
+    preview: pet.thumbnail,
+    ...(pet.previewClip === undefined ? {} : { previewClip: pet.previewClip }),
+    ...(pet.previewClips === undefined ? {} : { previewClips: pet.previewClips }),
+    format: "motion",
+    previewFormat: "image",
+    ...(pet.previewWidth === undefined ? {} : { previewWidth: pet.previewWidth }),
+    ...(pet.previewHeight === undefined ? {} : { previewHeight: pet.previewHeight }),
+    ...(pet.capabilities === undefined ? {} : { motionCapabilities: pet.capabilities }),
+    zip: pet.zip,
+    zipBytes: pet.zipBytes,
+    ...(pet.original === undefined ? {} : { original: pet.original }),
+    ...(pet.featured === undefined ? {} : { featured: pet.featured }),
+    ...(pet.minOpenPetsVersion === undefined ? {} : { minOpenPetsVersion: pet.minOpenPetsVersion }),
+    ...(pet.revision === undefined ? {} : { revision: pet.revision }),
+    ...(pet.zipSha256 === undefined ? {} : { zipSha256: pet.zipSha256 }),
+    ...(pet.createdAt === undefined ? {} : { createdAt: pet.createdAt }),
+  };
+}
+
 export function toCatalogPetV2Compat(pet: CatalogPetV3): CatalogPetV2 {
   const entry: CatalogPetV2 = {
     id: pet.id,
@@ -304,6 +479,9 @@ export function toCatalogPetV2Compat(pet: CatalogPetV3): CatalogPetV2 {
     ...(pet.revision === undefined ? {} : { revision: pet.revision }),
     ...(pet.zipSha256 === undefined ? {} : { zipSha256: pet.zipSha256 }),
     ...(pet.wardrobeZipSha256 === undefined ? {} : { wardrobeZipSha256: pet.wardrobeZipSha256 }),
+    ...(pet.zipBytes === undefined ? {} : { zipBytes: pet.zipBytes }),
+    ...(pet.wardrobeZipBytes === undefined ? {} : { wardrobeZipBytes: pet.wardrobeZipBytes }),
+    ...(pet.createdAt === undefined ? {} : { createdAt: pet.createdAt }),
   };
 }
 
@@ -314,7 +492,23 @@ function validatePetPackageMeta(value: Record<string, unknown>): CatalogPetPacka
     ...(value.revision === undefined ? {} : { revision: validateRevision(value.revision) }),
     ...(value.zipSha256 === undefined ? {} : { zipSha256: validateSha256(value.zipSha256, "zipSha256") }),
     ...(value.wardrobeZipSha256 === undefined ? {} : { wardrobeZipSha256: validateSha256(value.wardrobeZipSha256, "wardrobeZipSha256") }),
+    ...(value.zipBytes === undefined ? {} : { zipBytes: validateZipBytes(value.zipBytes, "zipBytes") }),
+    ...(value.wardrobeZipBytes === undefined ? {} : { wardrobeZipBytes: validateZipBytes(value.wardrobeZipBytes, "wardrobeZipBytes") }),
+    ...(value.createdAt === undefined ? {} : { createdAt: validateIsoDate(value.createdAt, "createdAt") }),
   };
+}
+
+const maxCatalogZipBytes = 1024 * 1024 * 1024;
+
+function validateZipBytes(value: unknown, field: "zipBytes" | "wardrobeZipBytes"): number {
+  return validateInteger(value, `Catalog pet ${field}`, 1, maxCatalogZipBytes);
+}
+
+function validateIsoDate(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.length > 64 || Number.isNaN(Date.parse(value))) {
+    throw new Error(`Catalog pet ${field} must be a valid date string.`);
+  }
+  return value;
 }
 
 function validateMinOpenPetsVersion(value: unknown): string {

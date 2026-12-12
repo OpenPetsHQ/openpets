@@ -18,13 +18,36 @@ import { assertInsideRoot, assertSafePetId, getPetsRoot } from "./pet-paths.js";
 import { assertNoUnresolvedPetInstallTransaction, createPetInstallCandidate, createPetInstallStagingCandidate, getCanonicalInstalledPetDir, runPetInstallTransaction, withPetInstallLock } from "./pet-install-transaction.js";
 
 const { maxZipDownloadBytes } = defaultPetZipLimits;
-const downloadTimeoutMs = 30_000;
+const downloadStallTimeoutMs = 30_000;
+const downloadMaxDurationMs = 10 * 60_000;
+const progressThrottleMs = 120;
+
+export interface PetInstallProgress {
+  readonly petId: string;
+  readonly phase: "downloading" | "verifying" | "extracting";
+  readonly receivedBytes?: number;
+  readonly totalBytes?: number;
+}
 
 let installationChangeHandler: ((petId: string, removed: boolean, reason: PetRefreshReason) => void) | null = null;
+let installProgressHandler: ((progress: PetInstallProgress | null) => void) | null = null;
 
 /** Main supplies window effects only after the install transaction has committed. */
 export function setPetInstallationChangeHandler(handler: typeof installationChangeHandler): void {
   installationChangeHandler = handler;
+}
+
+/** Main supplies Control Center progress notifications during catalog pet downloads. */
+export function setPetInstallProgressHandler(handler: typeof installProgressHandler): void {
+  installProgressHandler = handler;
+}
+
+function notifyInstallProgress(progress: PetInstallProgress | null): void {
+  try {
+    installProgressHandler?.(progress);
+  } catch {
+    // Progress broadcasting is best-effort UI feedback and must not interrupt installs.
+  }
 }
 
 function notifyPetInstallationChanged(petId: string, removed = false, reason?: PetRefreshReason): void {
@@ -58,43 +81,67 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
     // The historical wardrobeZip field carries the full package, including activity-only extras.
     const effectivePackage = resolveEffectiveCatalogPetPackage(catalogPet);
     const zipUrl = effectivePackage.zipUrl;
-    const zip = await downloadPetZip(zipUrl);
-    verifyBufferSha256(zip, effectivePackage.sha256);
-    const candidate = await createPetInstallCandidate(petsRoot, petId);
+    const expectedTotalBytes = catalogPet.wardrobeZip
+      ? catalogPet.wardrobeZipBytes ?? catalogPet.zipBytes
+      : catalogPet.zipBytes;
+
     try {
-      await extractPetZip(zip, candidate);
-      const { metadata } = await validateExtractedPet(candidate);
-      if (metadata.id !== petId || metadata.id !== catalogPet.id) {
-        throw new Error("Catalog pet package id does not match the requested pet.");
-      }
-      const state = await runPetInstallTransaction({
-        petsRoot,
-        petId: metadata.id,
-        candidateDir: candidate,
-        lockAlreadyHeld: true,
-        validateCandidate: async (directory) => {
-          const { metadata: validated } = await validateExtractedPet(directory);
-          if (validated.id !== catalogPet.id) throw new Error("Catalog pet package id does not match the requested pet.");
-        },
-        mutateState: () => installPetState({
-          id: catalogPet.id,
-          displayName: catalogPet.displayName,
-          description: catalogPet.description,
-          source: {
-            kind: "catalog",
-            catalogVersion: 2,
-            zip: zipUrl,
-            preview: catalogPet.preview,
-            ...(effectivePackage.revision === undefined ? {} : { revision: effectivePackage.revision }),
-            ...(effectivePackage.sha256 === undefined ? {} : { zipSha256: effectivePackage.sha256 }),
-          },
-        }),
+      notifyInstallProgress({
+        petId,
+        phase: "downloading",
+        receivedBytes: 0,
+        ...(expectedTotalBytes ? { totalBytes: expectedTotalBytes } : {}),
       });
-      notifyPetInstallationChanged(petId, false, "install");
-      return state;
-    } catch (error) {
-      await rm(candidate, { recursive: true, force: true });
-      throw error;
+      const zip = await downloadPetZip(zipUrl, (receivedBytes, headerTotalBytes) => {
+        const totalBytes = headerTotalBytes ?? expectedTotalBytes;
+        notifyInstallProgress({
+          petId,
+          phase: "downloading",
+          receivedBytes,
+          ...(totalBytes ? { totalBytes } : {}),
+        });
+      });
+      notifyInstallProgress({ petId, phase: "verifying" });
+      verifyBufferSha256(zip, effectivePackage.sha256);
+      const candidate = await createPetInstallCandidate(petsRoot, petId);
+      try {
+        notifyInstallProgress({ petId, phase: "extracting" });
+        await extractPetZip(zip, candidate);
+        const { metadata } = await validateExtractedPet(candidate);
+        if (metadata.id !== petId || metadata.id !== catalogPet.id) {
+          throw new Error("Catalog pet package id does not match the requested pet.");
+        }
+        const state = await runPetInstallTransaction({
+          petsRoot,
+          petId: metadata.id,
+          candidateDir: candidate,
+          lockAlreadyHeld: true,
+          validateCandidate: async (directory) => {
+            const { metadata: validated } = await validateExtractedPet(directory);
+            if (validated.id !== catalogPet.id) throw new Error("Catalog pet package id does not match the requested pet.");
+          },
+          mutateState: () => installPetState({
+            id: catalogPet.id,
+            displayName: catalogPet.displayName,
+            description: catalogPet.description,
+            source: {
+              kind: "catalog",
+              catalogVersion: 2,
+              zip: zipUrl,
+              preview: catalogPet.preview,
+              ...(effectivePackage.revision === undefined ? {} : { revision: effectivePackage.revision }),
+              ...(effectivePackage.sha256 === undefined ? {} : { zipSha256: effectivePackage.sha256 }),
+            },
+          }),
+        });
+        notifyPetInstallationChanged(petId, false, "install");
+        return state;
+      } catch (error) {
+        await rm(candidate, { recursive: true, force: true });
+        throw error;
+      }
+    } finally {
+      notifyInstallProgress(null);
     }
   });
 }
@@ -355,22 +402,39 @@ export async function withPetOperation<T>(key: string, callback: () => Promise<T
   return withPetInstallLock(key, callback);
 }
 
-async function downloadPetZip(zipUrl: string): Promise<Buffer> {
-  return downloadZip(zipUrl, maxZipDownloadBytes, validateZipUrl);
+async function downloadPetZip(
+  zipUrl: string,
+  onProgress?: (receivedBytes: number, totalBytes?: number) => void,
+): Promise<Buffer> {
+  return downloadZip(zipUrl, maxZipDownloadBytes, validateZipUrl, onProgress);
 }
 
 async function downloadZip(
   zipUrl: string,
   maxBytes: number,
   validateUrl: (value: string) => void,
+  onProgress?: (receivedBytes: number, totalBytes?: number) => void,
 ): Promise<Buffer> {
   validateUrl(zipUrl);
   const controller = new AbortController();
   let timedOut = false;
-  const timeout = setTimeout(() => {
+  let stallTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  const armStallTimeout = (): void => {
+    if (stallTimeout !== null) clearTimeout(stallTimeout);
+    stallTimeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, downloadStallTimeoutMs);
+    stallTimeout.unref?.();
+  };
+
+  const overallTimeout = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, downloadTimeoutMs);
+  }, downloadMaxDurationMs);
+  overallTimeout.unref?.();
+  armStallTimeout();
 
   try {
     const response = await fetch(zipUrl, {
@@ -383,7 +447,16 @@ async function downloadZip(
     if (response.url !== zipUrl) throw new Error("Zip download final URL changed.");
     if (!response.ok) throw new Error(`Zip download failed with HTTP ${response.status}.`);
 
-    const buffer = await readLimitedResponse(response, maxBytes);
+    const contentLengthHeader = response.headers.get("content-length");
+    const parsedLength = contentLengthHeader ? Number.parseInt(contentLengthHeader, 10) : NaN;
+    const headerTotalBytes = Number.isFinite(parsedLength) && parsedLength > 0 && parsedLength <= maxBytes
+      ? parsedLength
+      : undefined;
+
+    const buffer = await readLimitedResponse(response, maxBytes, (receivedBytes) => {
+      armStallTimeout();
+      onProgress?.(receivedBytes, headerTotalBytes);
+    });
     validateZipMagic(buffer);
     return buffer;
   } catch (error) {
@@ -392,7 +465,8 @@ async function downloadZip(
     if (timedOut) throw new Error("Zip download timed out.");
     throw error;
   } finally {
-    clearTimeout(timeout);
+    if (stallTimeout !== null) clearTimeout(stallTimeout);
+    clearTimeout(overallTimeout);
   }
 }
 
@@ -405,12 +479,17 @@ function validateZipUrl(value: string): void {
   if (url.port) throw new Error("Zip URL cannot include a custom port.");
 }
 
-async function readLimitedResponse(response: Response, maxBytes: number): Promise<Buffer> {
+async function readLimitedResponse(
+  response: Response,
+  maxBytes: number,
+  onChunk?: (receivedBytes: number) => void,
+): Promise<Buffer> {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Zip response body is unavailable for bounded reading.");
 
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let lastProgressAt = 0;
 
   while (true) {
     const { done, value } = await reader.read();
@@ -418,7 +497,13 @@ async function readLimitedResponse(response: Response, maxBytes: number): Promis
     total += value.byteLength;
     if (total > maxBytes) throw new Error("Zip download is too large.");
     chunks.push(value);
+    const now = Date.now();
+    if (now - lastProgressAt >= progressThrottleMs) {
+      lastProgressAt = now;
+      onChunk?.(total);
+    }
   }
+  onChunk?.(total);
 
   return Buffer.concat(chunks, total);
 }

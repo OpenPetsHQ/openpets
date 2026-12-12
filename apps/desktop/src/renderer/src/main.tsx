@@ -51,7 +51,18 @@ import { StatusPill } from "./components/ui/StatusPill.js";
 import { PetDetailPage } from "./pets/PetDetailPage.js";
 import type { PetAnimationCatalog } from "../../pet-animation-catalog-types.js";
 import { CompanionsPage, type CompanionCardPet } from "./pets/CompanionsPage.js";
-import { GetPetsPage } from "./pets/GetPetsPage.js";
+import { GetPetsPage, type GetPetsFilter, type GetPetsFormatTab, type GetPetsSort } from "./pets/GetPetsPage.js";
+import {
+  downloadsScore,
+  lookupCatalogPetInsights,
+  lovedScore,
+  popularityScore,
+  resolveCatalogSlug,
+  sortCatalogPets,
+} from "./pets/pet-browser-helpers.js";
+import type { CatalogMotionCapabilities, CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
+import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../pet-installation.js";
 import { AppShell, type ShellRoute } from "./shell/AppShell.js";
 import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
@@ -83,11 +94,10 @@ import type {
 } from "./plugins/plugin-types.js";
 import { PluginsPage } from "./plugins/PluginsPage.js";
 
-type Filter = "all" | "featured" | "originals";
 type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } };
-type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; thumbnail?: string; spritesheet?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
-type StateSnapshot = { preferences: { defaultPetId: string }; pets: { installed: InstalledPet[] } };
-type CatalogState = { pets: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
+type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; previewClip?: string; previewClips?: readonly CatalogMotionPreviewClip[]; thumbnail?: string; spritesheet?: string; zip?: string; zipBytes?: number; wardrobeZipBytes?: number; createdAt?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; motionCapabilities?: CatalogMotionCapabilities; stats?: CatalogPetInsights | null; favorited?: boolean; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
+type StateSnapshot = { preferences: { defaultPetId: string; favoritePetIds?: readonly string[] }; pets: { installed: InstalledPet[] } };
+type CatalogState = { pets: PetEntry[]; motionPets?: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
 type ManagerCheckInFeelingCode = "good" | "steady" | "stretched" | "struggling" | "need_support";
 type ManagerCheckInRecurrence =
   | { readonly kind: "daily"; readonly intervalDays: number; readonly startsOn: string }
@@ -224,11 +234,16 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   getCatalog(): Promise<CatalogState>;
   getCatalogPage(page: number): Promise<CatalogState>;
   getCatalogSearch(): Promise<{ pets: SearchPetEntry[]; error?: string }>;
+  getCatalogInsights?(): Promise<CatalogInsightsSnapshot>;
+  recordCatalogPetView?(slug: string): Promise<{ counted: boolean }>;
+  setPetFavorite?(petId: string, favorited: boolean, insightsSlug?: string): Promise<{ favoritePetIds: readonly string[]; synced?: boolean; hearts?: number }>;
   setDefaultPet(petId: string): Promise<StateSnapshot>;
   installPet(petId: string): Promise<unknown>;
+  onPetInstallProgress?(callback: (progress: PetInstallProgress | null) => void): () => void;
   installLocalPet(): Promise<unknown>;
   openGallery(): Promise<void>;
   openStudio(): Promise<void>;
+  openCreatorPage?(creatorId: string): Promise<void>;
   openMarketplacePage(pluginId?: string): Promise<void>;
   openOrganizationsPage?(): Promise<void>;
   removePet(petId: string): Promise<StateSnapshot>;
@@ -585,9 +600,15 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const handleUpdateStatusChange = useCallback((next: UpdateStatus | null) => setUpdateStatus(next), []);
   const handleOpenUpdateModal = useCallback(() => setUpdateModalRequestCount((count) => count + 1), []);
   const catalogSearch = catalogSearchState.pets;
+  const [catalogInsights, setCatalogInsights] = useState<CatalogInsightsSnapshot | null>(null);
+  const [favoritePetIds, setFavoritePetIds] = useState<readonly string[]>([]);
+  const [localHeartDeltas, setLocalHeartDeltas] = useState<Readonly<Record<string, number>>>({});
+  const [installProgress, setInstallProgress] = useState<PetInstallProgress | null>(null);
   const [catalogPage, setCatalogPage] = useState(0);
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [formatTab, setFormatTab] = useState<GetPetsFormatTab>("all");
+  const [filter, setFilter] = useState<GetPetsFilter>("all");
+  const [sort, setSort] = useState<GetPetsSort>("recommended");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -640,13 +661,40 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     if (!owner.mounted || owner.generation !== generation) return;
     logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, companions: nextCompanions.companions.length, catalogError: nextCatalog.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
     setState(nextState); setCatalog(nextCatalog);
+    setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
     setCompanions(nextCompanions);
     setCatalogPage(nextCatalog.page ?? 0);
     setCatalogPages({ [nextCatalog.page ?? 0]: nextCatalog.pets });
-    const visiblePetIds = new Set<string>([...nextState.pets.installed.map((pet) => pet.id), ...nextCatalog.pets.map((pet) => pet.id)]);
+    const visiblePetIds = new Set<string>([
+      ...nextState.pets.installed.map((pet) => pet.id),
+      ...nextCatalog.pets.map((pet) => pet.id),
+      ...(nextCatalog.motionPets ?? []).map((pet) => pet.id),
+    ]);
     setSelectedId((current) => current && visiblePetIds.has(current) ? current : "");
+    if (api.getCatalogInsights) {
+      void api.getCatalogInsights()
+        .then((nextInsights) => {
+          if (owner.mounted && nextInsights.available) {
+            setCatalogInsights(nextInsights);
+          }
+        })
+        .catch(() => {
+          // Public insights are optional; catalog browsing remains usable offline.
+        });
+    }
   }
   const petsRouteActive = isPetsRoute(currentRoute);
+
+  useEffect(() => {
+    if (!petsRouteActive) return;
+    const unsubscribe = api.onPetInstallProgress?.((progress) => {
+      setInstallProgress(progress);
+    });
+    return () => {
+      unsubscribe?.();
+      setInstallProgress(null);
+    };
+  }, [petsRouteActive]);
 
   useEffect(() => {
     if (!petsRouteActive) return;
@@ -674,20 +722,35 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     });
   }, [petsRouteActive]);
 
-  const pets = useMemo(() => {
+  const favoriteSet = useMemo(() => new Set(favoritePetIds), [favoritePetIds]);
+
+  const allPets = useMemo(() => {
     const installed = new Map((state?.pets.installed ?? []).map((p) => [p.id, p]));
     const catalogMap = new Map<string, PetEntry>();
+    for (const p of catalog?.motionPets ?? []) {
+      catalogMap.set(p.id, p);
+    }
     for (const pagePets of Object.values(catalogPages)) {
       for (const p of pagePets) {
         catalogMap.set(p.id, p);
       }
     }
 
+    const withLocalHeartDelta = (petId: string, baseStats: CatalogPetInsights | null): CatalogPetInsights | null => {
+      const delta = localHeartDeltas[petId] ?? 0;
+      if (!baseStats) {
+        return delta > 0 ? { downloads: 0, views: 0, hearts: delta, creator: null } : null;
+      }
+      if (delta === 0) return baseStats;
+      return { ...baseStats, hearts: Math.max(0, baseStats.hearts + delta) };
+    };
+
     const rows: PetEntry[] = (state?.pets.installed ?? []).map((p) => {
       const catalogPet = catalogMap.get(p.id);
       const localSpritesheet = p.id && !catalogPet ? installedPetSpritesheetUrl(p.id) : undefined;
       const spritesheet = safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
       const preview = safePetImage(catalogPet?.preview) || safePetImage(catalogPet?.thumbnail) || safePetImage(p.source && "preview" in p.source ? (p.source as { preview?: string }).preview : undefined) || safePetImage(localSpritesheet) || defaultThumbUrl;
+      const previewClip = safePetImage(catalogPet?.previewClip);
       const spriteLayout = catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout;
       const category = catalogPet?.category;
       const original = catalogPet?.original;
@@ -699,10 +762,19 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       const capabilities = p.capabilities ?? catalogPet?.capabilities;
       const spriteVersionNumber = catalogPet?.spriteVersionNumber
         ?? (p.spriteLayout?.version === 2 ? 2 : undefined);
+      const zip = catalogPet?.zip ?? (p.source && "zip" in p.source ? p.source.zip : undefined);
+      const baseStats = catalogPet ? lookupCatalogPetInsights({ id: p.id, zip, preview, spritesheet }, catalogInsights) : null;
+      const stats = withLocalHeartDelta(p.id, baseStats);
       return {
         ...p,
         spritesheet,
         preview,
+        previewClip,
+        previewClips: catalogPet?.previewClips,
+        zip,
+        zipBytes: catalogPet?.zipBytes,
+        wardrobeZipBytes: catalogPet?.wardrobeZipBytes,
+        createdAt: catalogPet?.createdAt,
         spriteLayout,
         category,
         original,
@@ -712,6 +784,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         previewWidth,
         previewHeight,
         capabilities,
+        motionCapabilities: catalogPet?.motionCapabilities,
+        stats,
+        favorited: favoriteSet.has(p.id),
         spriteVersionNumber,
         wardrobeZip: catalogPet?.wardrobeZip,
         installedZip: p.source && "zip" in p.source ? p.source.zip : undefined,
@@ -722,31 +797,67 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
     for (const p of catalogMap.values()) {
       if (!installed.has(p.id)) {
+        const preview = safePetImage(p.preview) || safePetImage(p.thumbnail) || defaultThumbUrl;
+        const spritesheet = safePetImage(p.spritesheet);
+        const previewClip = safePetImage(p.previewClip);
+        const baseStats = lookupCatalogPetInsights({ id: p.id, zip: p.zip, preview, spritesheet }, catalogInsights);
+        const stats = withLocalHeartDelta(p.id, baseStats);
         rows.push({
           ...p,
-          preview: safePetImage(p.preview) || safePetImage(p.thumbnail) || defaultThumbUrl,
-          spritesheet: safePetImage(p.spritesheet),
+          preview,
+          previewClip,
+          previewClips: p.previewClips,
+          spritesheet,
           spriteLayout: getCatalogPetSpriteLayout(p.spriteVersionNumber),
           format: p.format,
           previewFormat: p.previewFormat,
           previewWidth: p.previewWidth,
           previewHeight: p.previewHeight,
           capabilities: p.capabilities,
+          motionCapabilities: p.motionCapabilities,
+          stats,
+          favorited: favoriteSet.has(p.id),
           sourceKind: "catalog",
           installed: false,
         });
       }
     }
 
-    return rows.filter((p) => {
-      if (filter === "originals" && !p.original && !p.builtIn) return false;
-      if (filter === "featured" && (!p.featured || p.original)) return false;
-      const q = query.trim().toLowerCase();
-      return !q || `${p.displayName} ${p.description ?? ""} ${p.searchText ?? ""} ${p.id}`.toLowerCase().includes(q);
-    });
-  }, [state, catalogPages, catalogSearch, filter, query]);
+    return rows;
+  }, [state, catalog, catalogPages, catalogInsights, favoriteSet, localHeartDeltas]);
 
-  const selected = selectedId ? pets.find((p) => p.id === selectedId) ?? null : null;
+  const galleryPets = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matchesSearch = (pet: PetEntry): boolean => {
+      if (!q) return true;
+      const creatorName = pet.stats?.creator?.name ?? "";
+      return `${pet.displayName} ${pet.description ?? ""} ${pet.searchText ?? ""} ${pet.id} ${creatorName}`
+        .toLowerCase()
+        .includes(q);
+    };
+
+    const motionCandidates = allPets.filter((pet) => {
+      if (pet.format !== "motion" || pet.builtIn) return false;
+      if (filter === "favorites" && !pet.favorited) return false;
+      return matchesSearch(pet);
+    });
+    const classicCandidates = allPets.filter((pet) => {
+      if (pet.format === "motion") return false;
+      if (filter === "favorites" && !pet.favorited) return false;
+      if (filter === "originals" && !pet.original && !pet.builtIn) return false;
+      if (filter === "featured" && (!pet.featured || pet.original)) return false;
+      return matchesSearch(pet);
+    });
+
+    return {
+      motion: sortCatalogPets(motionCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt),
+      classic: sortCatalogPets(classicCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt),
+      totalMotionCount: allPets.filter((pet) => pet.format === "motion" && !pet.builtIn).length,
+      favoritesCount: favoritePetIds.length,
+    };
+  }, [allPets, filter, query, sort, favoritePetIds]);
+
+  const selected = selectedId ? allPets.find((p) => p.id === selectedId) ?? null : null;
   const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
   const defaultId = primaryCompanion?.petId ?? state?.preferences.defaultPetId;
 
@@ -760,7 +871,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   useEffect(() => {
     if (!selected) return;
     logPetsEvent("selected-pet", { id: selected.id, sourceKind: selected.sourceKind, installed: selected.installed, builtIn: selected.builtIn, spriteVersion: selected.spriteLayout?.version, spriteRows: selected.spriteLayout?.rows, preview: imageDebug(selected.preview), spritesheet: imageDebug(selected.spritesheet), hasSafePreview: Boolean(safePetImage(selected.preview)), hasSafeSpritesheet: Boolean(safePetImage(selected.spritesheet)), catalogPages: Object.keys(catalogPages).join(",") });
-  }, [selected]);
+    if (!selected.installed && selected.sourceKind === "catalog" && api.recordCatalogPetView) {
+      const slug = resolveCatalogSlug(selected);
+      void api.recordCatalogPetView(slug).catch(() => {});
+    }
+  }, [selected?.id]);
 
   async function act(label: string, fn: () => Promise<unknown>) {
     const owner = petsRequestOwnerRef.current;
@@ -807,6 +922,62 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     });
   }
 
+  async function handleToggleFavorite(petId: string, favorited: boolean): Promise<void> {
+    const entry = allPets.find((candidate) => candidate.id === petId);
+    const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip)
+      ? resolveCatalogSlug(entry)
+      : undefined;
+    const previousFavorites = favoritePetIds;
+    const optimisticFavorites = favorited
+      ? (previousFavorites.includes(petId) ? previousFavorites : [petId, ...previousFavorites])
+      : previousFavorites.filter((id) => id !== petId);
+
+    setFavoritePetIds(optimisticFavorites);
+    setLocalHeartDeltas((current) => ({
+      ...current,
+      [petId]: (current[petId] ?? 0) + (favorited ? 1 : -1),
+    }));
+
+    if (!api.setPetFavorite) {
+      return;
+    }
+
+    try {
+      const result = await api.setPetFavorite(petId, favorited, insightsSlug);
+      setFavoritePetIds(result.favoritePetIds);
+      if (result.synced && typeof result.hearts === "number" && insightsSlug) {
+        const syncedHearts = result.hearts;
+        setCatalogInsights((current) => {
+          if (!current) return current;
+          const existing = current.items[insightsSlug];
+          return {
+            available: true,
+            items: {
+              ...current.items,
+              [insightsSlug]: existing
+                ? { ...existing, hearts: syncedHearts }
+                : { downloads: 0, views: 0, hearts: syncedHearts, creator: null },
+            },
+          };
+        });
+        setLocalHeartDeltas((current) => {
+          if (!(petId in current)) return current;
+          const next = { ...current };
+          delete next[petId];
+          return next;
+        });
+      }
+    } catch (err) {
+      setFavoritePetIds(previousFavorites);
+      setLocalHeartDeltas((current) => {
+        const next = { ...current };
+        delete next[petId];
+        return next;
+      });
+      setError(String((err as Error)?.message ?? err));
+    }
+  }
+
   async function handleDesktopVisibility(pet: PetEntry): Promise<void> {
     const companion = companionForPet(pet.id);
     if (!companion || pet.broken) return;
@@ -841,7 +1012,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     if (!petsRouteActive) return;
     if (!catalogSearch) return;
     const q = query.trim().toLowerCase();
-    const needsRemotePages = !!q || filter === "featured" || filter === "originals";
+    const needsRankingPages = sort === "downloads" || sort === "popular" || sort === "loved" || sort === "newest";
+    const needsRemotePages = !!q || filter === "favorites" || filter === "featured" || filter === "originals" || needsRankingPages;
 
     const pages = new Set<number>();
 
@@ -855,12 +1027,31 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
 
     if (needsRemotePages) {
-      for (const pet of catalogSearch) {
-        if (pages.size >= 12) break;
-        if (filter === "originals" && !pet.original) continue;
-        if (filter === "featured" && (!pet.featured || pet.original)) continue;
-        if (q && !`${pet.displayName} ${pet.searchText ?? ""} ${pet.id}`.toLowerCase().includes(q)) continue;
-        if (typeof pet.catalogPage === "number" && !catalogPages[pet.catalogPage]) pages.add(pet.catalogPage);
+      const candidates = catalogSearch.filter((pet) => {
+        if (filter === "favorites" && !favoriteSet.has(pet.id)) return false;
+        if (filter === "originals" && !pet.original) return false;
+        if (filter === "featured" && (!pet.featured || pet.original)) return false;
+        if (q && !`${pet.displayName} ${pet.searchText ?? ""} ${pet.id}`.toLowerCase().includes(q)) return false;
+        return typeof pet.catalogPage === "number";
+      });
+
+      if ((sort === "downloads" || sort === "popular" || sort === "loved") && catalogInsights?.available) {
+        candidates.sort((left, right) => {
+          const scoreFor = (id: string): number => {
+            const stats = catalogInsights.items[id] ?? null;
+            if (sort === "downloads") return downloadsScore(stats);
+            return sort === "popular" ? popularityScore(stats) : lovedScore(stats);
+          };
+          return scoreFor(right.id) - scoreFor(left.id);
+        });
+      }
+
+      const maxPagesToHydrate = needsRankingPages && !q ? 6 : 12;
+      for (const pet of candidates) {
+        if (pages.size >= maxPagesToHydrate) break;
+        if (typeof pet.catalogPage === "number" && !catalogPages[pet.catalogPage]) {
+          pages.add(pet.catalogPage);
+        }
       }
     }
 
@@ -877,7 +1068,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       if (firstError) setError(firstError);
     });
     return () => { cancelled = true; };
-  }, [catalogPages, catalogSearch, filter, query, state, petsRouteActive]);
+  }, [catalogPages, catalogSearch, catalogInsights, favoriteSet, filter, query, sort, state, petsRouteActive]);
 
   async function loadCatalogPage(page: number) {
     if (catalogPages[page]) { setCatalogPage(page); return; }
@@ -892,7 +1083,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   // Pet Studio is how people get a pet that is not in the catalog: offer it on
   // the browsing views, and in place of an empty search result.
   const myPets: CompanionCardPet[] = (state?.pets.installed ?? []).map((installed) => {
-    const entry = pets.find((pet) => pet.id === installed.id && pet.installed);
+    const entry = allPets.find((pet) => pet.id === installed.id && pet.installed);
     return {
       id: installed.id,
       artworkName: installed.displayName,
@@ -905,6 +1096,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       previewHeight: entry?.previewHeight,
       broken: installed.broken,
       canRemove: !installed.builtIn && !installed.protected,
+      favorited: favoriteSet.has(installed.id),
       companion: companionForPet(installed.id),
     };
   });
@@ -961,6 +1153,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onRename={(displayName) => void handleRename(selected, displayName)}
           onRoaming={(enabled) => void handleRoaming(selected, enabled)}
           onOpenAssistantProviders={openAssistantProviders}
+          onOpenCreator={api.openCreatorPage ? (creatorId) => void api.openCreatorPage?.(creatorId).catch((err) => setError(String((err as Error)?.message ?? err))) : undefined}
+          onToggleFavorite={(favorited) => void handleToggleFavorite(selected.id, favorited)}
+          installProgress={installProgress}
         />
       );
     }
@@ -973,9 +1168,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           busy={!!busy}
           onOpen={(petId) => setSelectedId(petId)}
           onToggleVisible={(petId) => {
-            const entry = pets.find((pet) => pet.id === petId);
+            const entry = allPets.find((pet) => pet.id === petId);
             if (entry) void handleDesktopVisibility(entry);
           }}
+          onToggleFavorite={(petId, favorited) => void handleToggleFavorite(petId, favorited)}
           onRemove={(petId) => void act(t("pets.busy.removing"), () => api.removePet(petId))}
           onGetPets={() => navigateToRoute("get-pets")}
           onOpenStudio={openStudio}
@@ -986,23 +1182,34 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
     return (
       <GetPetsPage
-        pets={pets}
+        motionPets={galleryPets.motion}
+        classicPets={galleryPets.classic}
         loading={!state || !catalog}
         counts={{
           total: catalog?.total ?? null,
+          motion: galleryPets.totalMotionCount,
+          favorites: galleryPets.favoritesCount,
           featured: catalog?.featuredCount ?? null,
           originals: catalog?.originalsCount ?? null,
         }}
+        formatTab={formatTab}
         filter={filter}
+        sort={sort}
+        insightsAvailable={Boolean(catalogInsights?.available)}
         query={query}
         page={catalogPage}
         pageCount={catalog?.pageCount ?? 0}
         busy={!!busy}
+        installProgress={installProgress}
+        onFormatTabChange={setFormatTab}
         onFilterChange={setFilter}
+        onSortChange={setSort}
         onQueryChange={setQuery}
         onPageChange={(page) => void loadCatalogPage(page)}
         onOpen={(petId) => setSelectedId(petId)}
         onInstall={(petId) => void act(t("pets.busy.installing"), () => api.installPet(petId))}
+        onToggleFavorite={(petId, favorited) => void handleToggleFavorite(petId, favorited)}
+        onOpenMyPets={() => navigateToRoute("pets")}
         onOpenStudio={openStudio}
         onImportFile={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}
         onOpenWebsiteGallery={() => void api.openGallery().catch((err) => setError(String(err?.message ?? err)))}

@@ -111,6 +111,7 @@ function applyMotionSpeed() {
 }
 const installMotionPlayer = () => {
   applyMotionSpeed();
+  petContentStage.syncCurrentStage();
   bodyCoordinator.setFlipped(document.documentElement.dataset.flipX === "true");
   bodyCoordinator.setMotionState(document.documentElement.dataset.motionState);
   bodyCoordinator.refresh();

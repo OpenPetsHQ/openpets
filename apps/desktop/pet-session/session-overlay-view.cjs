@@ -370,6 +370,39 @@ function installDefaultPetSession({ ipcRenderer, escapeHtml }) {
   // The orb and its whole glow must fit the window's width as well.
   const maxOrbRadius = () => Math.min(240, Math.floor(window.innerWidth / 2) - ORB_GLOW_REACH);
 
+  /**
+   * Motion pet canvases reserve headroom above the character for jump/stretch
+   * frames, so the geometric box midpoint sits above the visible body. Sample
+   * the live canvas alpha bounds to find the true vertical visual center.
+   */
+  const measureVisibleVerticalCenterRatio = (sprite) => {
+    const canvas = sprite.querySelector("canvas.motion-pet-canvas");
+    if (!canvas || !(canvas.width > 0) || !(canvas.height > 0)) return 0.5;
+    try {
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return 0.5;
+      const { width, height } = canvas;
+      const data = ctx.getImageData(0, 0, width, height).data;
+      const step = Math.max(1, Math.min(4, Math.floor(Math.min(width, height) / 32)));
+      let minY = height;
+      let maxY = -1;
+      for (let y = 0; y < height; y += step) {
+        const rowOffset = y * width * 4;
+        for (let x = 0; x < width; x += step) {
+          if (data[rowOffset + x * 4 + 3] > 16) {
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            break;
+          }
+        }
+      }
+      if (maxY < minY) return 0.5;
+      return ((minY + maxY + 1) / 2) / height;
+    } catch {
+      return 0.5;
+    }
+  };
+
   const applySessionGeometry = () => {
     if (!descriptor) return;
     const sprite = document.querySelector(".installed-sprite, .sprite");
@@ -380,9 +413,10 @@ function installDefaultPetSession({ ipcRenderer, escapeHtml }) {
     if (spriteRect.height <= 0 || window.innerHeight <= 0) return;
 
     // The lift transform may already (or still) be applied; subtracting the
-    // live translation recovers the sprite's resting centre.
+    // live translation recovers the sprite's resting visible centre.
     const currentLift = parseCurrentPetLift(hitbox);
-    const restCenterY = spriteRect.top + spriteRect.height / 2 + currentLift;
+    const centerRatio = measureVisibleVerticalCenterRatio(sprite);
+    const restCenterY = spriteRect.top + spriteRect.height * centerRatio + currentLift;
 
     // Keep the orb (rim glow included) inside the band under the card.
     const cardBottom = CARD_TOP_INSET + cardHeight + ORB_CARD_GAP;

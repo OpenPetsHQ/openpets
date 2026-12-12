@@ -10,6 +10,7 @@ import { isVersionNewer } from "./update-version.js";
 
 export const catalogUrl = "https://openpets.dev/pets/catalog.v2.json";
 export const catalogV3Url = "https://openpets.dev/pets/catalog.v3.json";
+export const catalogMotionUrl = "https://openpets.dev/pets/motion/catalog.v1.json";
 const fixtureRelativePath = "catalog.v2.fixture.json";
 
 /** A catalog pet as shown in Control Center; `requiresOpenPetsVersion` is set when this app is too old to install it. */
@@ -18,6 +19,7 @@ export type CatalogUiPet = CatalogPetV2 & { readonly requiresOpenPetsVersion?: s
 export interface CatalogUiState {
   readonly source: "remote" | "fixture" | "error";
   readonly pets: readonly CatalogUiPet[];
+  readonly motionPets?: readonly CatalogUiPet[];
   readonly generatedAt?: string;
   readonly error?: string;
   readonly fallbackReason?: string;
@@ -38,10 +40,10 @@ export interface CatalogSearchUiState {
   readonly error?: string;
 }
 
-let catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url });
+let catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
 
 export function resetCatalogRemoteCache(): void {
-  catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url });
+  catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
 }
 
 export interface FreshCatalogV3LookupSession {
@@ -50,12 +52,17 @@ export interface FreshCatalogV3LookupSession {
 }
 
 /**
- * Fetch a fresh uncached `catalog.v3.json` index so background update checks
- * observe newly published pet revisions during long-running sessions.
+ * Fetch fresh uncached catalog indexes (Classic v3 + Motion v1) so background
+ * update checks observe newly published pet revisions during long-running sessions.
  */
 export async function openFreshCatalogV3LookupSession(): Promise<FreshCatalogV3LookupSession> {
-  const freshRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url });
-  const index = await freshRemote.getV3Index();
+  const freshRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
+  const [index, motionPets] = await Promise.all([
+    freshRemote.getV3Index(),
+    freshRemote.getMotionCatalog().catch(() => [] as readonly CatalogPetV2[]),
+  ]);
+  const motionById = new Map(motionPets.map((pet) => [pet.id, pet]));
+
   return {
     index,
     async lookupPets(petIds: readonly string[]): Promise<ReadonlyMap<string, CatalogPetV2>> {
@@ -64,17 +71,28 @@ export async function openFreshCatalogV3LookupSession(): Promise<FreshCatalogV3L
       if (requested.size === 0) {
         return found;
       }
+      for (const id of requested) {
+        const motionPet = motionById.get(id);
+        if (motionPet) {
+          found.set(id, motionPet);
+        }
+      }
+      const remainingIds = [...requested].filter((id) => !found.has(id));
+      if (remainingIds.length === 0) {
+        return found;
+      }
       const searchPets = await freshRemote.getV3Search(index);
+      const remainingSet = new Set(remainingIds);
       const pagesToFetch = new Set<number>();
       for (const item of searchPets) {
-        if (requested.has(item.id)) {
+        if (remainingSet.has(item.id)) {
           pagesToFetch.add(item.catalogPage);
         }
       }
       for (const pageNumber of pagesToFetch) {
         const pagePets = await freshRemote.getV3Page(pageNumber, index);
         for (const pet of pagePets) {
-          if (requested.has(pet.id)) {
+          if (remainingSet.has(pet.id)) {
             found.set(pet.id, pet);
           }
         }
@@ -85,14 +103,21 @@ export async function openFreshCatalogV3LookupSession(): Promise<FreshCatalogV3L
 }
 
 export async function getCatalogUiState(): Promise<CatalogUiState> {
-  const remoteV3 = await tryLoadRemoteCatalogV3Index();
+  const [remoteV3, motionPets] = await Promise.all([
+    tryLoadRemoteCatalogV3Index(),
+    tryLoadRemoteMotionCatalog(),
+  ]);
 
   if (remoteV3.ok) {
     const firstPage = await tryLoadSurfaceableCatalogV3Page(0, remoteV3.index);
-    if (!firstPage.ok) return await getV2OrFixtureCatalogUiState(`v3 page unavailable: ${firstPage.error}`);
+    if (!firstPage.ok) {
+      const fallback = await getV2OrFixtureCatalogUiState(`v3 page unavailable: ${firstPage.error}`);
+      return { ...fallback, motionPets: withInstallRequirements(motionPets) };
+    }
     return {
       source: "remote",
       pets: withInstallRequirements(filterSurfaceablePets(firstPage.pets)),
+      motionPets: withInstallRequirements(motionPets),
       generatedAt: remoteV3.index.generatedAt,
       version: 3,
       total: surfaceableTotal(remoteV3.index),
@@ -105,7 +130,8 @@ export async function getCatalogUiState(): Promise<CatalogUiState> {
     };
   }
 
-  return await getV2OrFixtureCatalogUiState(remoteV3.error);
+  const fallback = await getV2OrFixtureCatalogUiState(remoteV3.error);
+  return { ...fallback, motionPets: withInstallRequirements(motionPets) };
 }
 
 export async function getCatalogPageUiState(page: number): Promise<CatalogUiState> {
@@ -152,6 +178,10 @@ export async function getCatalogPet(petId: string): Promise<CatalogPetV2> {
 }
 
 async function findCatalogPet(petId: string): Promise<CatalogPetV2> {
+  const motionPets = await tryLoadRemoteMotionCatalog();
+  const motionPet = motionPets.find((candidate) => candidate.id === petId);
+  if (motionPet) return motionPet;
+
   const remoteV3 = await tryLoadRemoteCatalogV3Index();
   if (remoteV3.ok) {
     try {
@@ -241,6 +271,15 @@ function surfaceableTotal(index: CatalogV3Index): number {
 
 function surfaceablePageCount(index: CatalogV3Index): number {
   return Math.ceil(surfaceableTotal(index) / index.pageSize);
+}
+
+async function tryLoadRemoteMotionCatalog(): Promise<readonly CatalogPetV2[]> {
+  try {
+    return await catalogRemote.getMotionCatalog();
+  } catch {
+    // Motion catalog is optional until live entries are published; never block Classic browsing.
+    return [];
+  }
 }
 
 async function tryLoadRemoteCatalogV3Index(): Promise<{ readonly ok: true; readonly index: CatalogV3Index } | { readonly ok: false; readonly error: string }> {

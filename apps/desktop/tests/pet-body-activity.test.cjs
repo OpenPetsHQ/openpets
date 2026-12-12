@@ -579,13 +579,15 @@ test('context preemption cancels activity and restores newest context', () => {
   f.coordinator.dispose();
 });
 
-test('variation waits for one loop boundary and is discarded by movement', () => {
+test('variation waits for one loop boundary, returns to neutral idle, and is discarded by movement', () => {
   const f = fixture(); const idle = f.calls.at(-1).callbacks;
   assert.equal(f.coordinator.offerVariation(), true); assert.equal(f.coordinator.offerVariation(), false);
   idle.onEnd(); assert.equal(f.calls.at(-1).clip, 'alternate');
+  assert.equal(f.coordinator.offerVariation(), false);
+  f.calls.at(-1).callbacks.onEnd(); assert.equal(f.calls.at(-1).clip, 'idle');
   assert.equal(f.coordinator.offerVariation(), true); f.coordinator.setMotionState('run-left');
   f.coordinator.setMotionState('idle'); const restored = f.calls.at(-1); restored.callbacks.onEnd();
-  assert.equal(f.calls.at(-1).clip, 'alternate'); f.coordinator.dispose();
+  assert.equal(f.calls.at(-1).clip, 'idle'); f.coordinator.dispose();
 });
 
 test('drag, plugin, pause and suspension cancel without reporting asset failure', () => {

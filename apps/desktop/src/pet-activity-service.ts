@@ -1,5 +1,5 @@
 import type { AvailablePetActivity, PetActivityOrigin } from "./pet-activity-contract.js";
-import { nextActivityOpportunityMs, selectIdlePetActivity } from "./pet-activity-policy.js";
+import { nextActivityOpportunityMs, nextIdleVariationMs, selectIdlePetActivity } from "./pet-activity-policy.js";
 
 export interface PetActivityCarrier {
   readonly id: number;
@@ -27,6 +27,7 @@ interface ActiveActivity {
 interface CarrierEntry {
   carrier: PetActivityCarrier;
   opportunityAt: number | null;
+  variationAt: number | null;
   active: ActiveActivity | null;
 }
 
@@ -62,7 +63,7 @@ export class PetActivityService {
     if (previous) {
       this.cancel(carrier.id);
     }
-    this.carriers.set(carrier.id, { carrier, active: null, opportunityAt: null });
+    this.carriers.set(carrier.id, { carrier, active: null, opportunityAt: null, variationAt: null });
   }
 
   remove(id: number): void {
@@ -87,6 +88,7 @@ export class PetActivityService {
     const active = entry.active;
     entry.active = null;
     entry.opportunityAt = null;
+    entry.variationAt = null;
     if (active) {
       active.carrier.stop(active.activity, active.generation, active.origin);
     }
@@ -172,6 +174,7 @@ export class PetActivityService {
     }
     entry.active = null;
     entry.opportunityAt = null;
+    entry.variationAt = null;
     if (outcome === "failed") {
       this.fail(active);
     }
@@ -194,28 +197,36 @@ export class PetActivityService {
       }
       if (this.getPlayingActivityId(entry.carrier.petId)) {
         entry.opportunityAt = null;
+        entry.variationAt = null;
         continue;
       }
       if (entry.opportunityAt === null) {
         entry.opportunityAt = now + nextActivityOpportunityMs(this.options.random);
       }
-      if (now < entry.opportunityAt) {
-        continue;
+      if (entry.carrier.variation && entry.variationAt === null) {
+        entry.variationAt = now + nextIdleVariationMs(this.options.random);
       }
-      const history = this.getHistory(entry.carrier.petId);
-      const activity = selectIdlePetActivity(
-        entry.carrier.activities,
-        this.options.enabledIds(entry.carrier.petId),
-        history.playedAt,
-        history.lastId,
-        now,
-        this.options.random,
-      );
-      if (activity) {
-        this.start(entry, activity, "automatic");
-      } else {
-        entry.opportunityAt = now + nextActivityOpportunityMs(this.options.random);
-        entry.carrier.variation?.();
+      let startedActivity = false;
+      if (now >= entry.opportunityAt) {
+        const history = this.getHistory(entry.carrier.petId);
+        const activity = selectIdlePetActivity(
+          entry.carrier.activities,
+          this.options.enabledIds(entry.carrier.petId),
+          history.playedAt,
+          history.lastId,
+          now,
+          this.options.random,
+        );
+        if (activity) {
+          this.start(entry, activity, "automatic");
+          startedActivity = true;
+        } else {
+          entry.opportunityAt = now + nextActivityOpportunityMs(this.options.random);
+        }
+      }
+      if (!startedActivity && entry.carrier.variation && entry.variationAt !== null && now >= entry.variationAt) {
+        entry.variationAt = now + nextIdleVariationMs(this.options.random);
+        entry.carrier.variation();
       }
     }
   }
@@ -256,6 +267,7 @@ export class PetActivityService {
       started: false,
     };
     entry.opportunityAt = null;
+    entry.variationAt = null;
     entry.carrier.play(activity, generation, origin);
   }
 }

@@ -339,7 +339,9 @@ function getWindowBusyReason(entry: WindowEntry, origin: PetActivityOrigin): str
     || entry.dragging || entry.pluginOverride || (origin === "automatic" && entry.speechRequestId)) {
     return "This pet is busy.";
   }
-  if (Date.now() - Math.max(entry.movedAt, entry.interactionAt) < 500) return "This pet is being interacted with.";
+  if (origin === "automatic" && Date.now() - Math.max(entry.movedAt, entry.interactionAt) < 500) {
+    return "This pet is being interacted with.";
+  }
   return origin === "automatic" ? entry.extraBusyReason() : null;
 }
 

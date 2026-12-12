@@ -104,9 +104,13 @@ There are three sources a pet can come from at runtime:
    from the bundle, including missing or damaged clips, balls, and the thumbnail.
    It renders through the normal installed Motion path. It is
    protected (never removed) and is the fallback when any other pet is
-   unavailable, even offline. It includes fetch artwork, the Amber Raincoat
-   outfit and three activities. The Classic Hoodie Cat is no longer bundled; it
-   stays installable from the catalog as `hoodie-cat`.
+   unavailable, even offline. It includes the Blue Hoodie and Amber Raincoat
+   outfits, both with full companion states (`listening`, `processing`,
+   `focusing`, `speaking`, `resting`), core and care actions (`greet`,
+   `acknowledge`, `celebrate`, `eat`, `petted`), a `held` drag loop, fetch
+   artwork, and three activities (`stretch`, `groom`, `lookaround`). The Classic
+   Hoodie Cat is no longer bundled; it stays installable from the catalog as
+   `hoodie-cat`.
 2. **Catalog pets** - downloaded from the public catalog and extracted into
    `userData/pets/{id}/`.
 3. **Codex pets** - locally-developed pets imported from `~/.codex/pets/`
@@ -131,10 +135,11 @@ toolbar below it holds the **Outfit to preview** switch and, for Motion pets, th
 **Speed** buttons. The outfit switch previews another outfit's animations
 without changing what the pet wears; the Wardrobe section below still owns that
 choice. **What {name} can do** lists everything the pet can show in plain
-groups: just hanging out (idle variants), walking, when you click (`greet`),
-games (fetch), reactions (`acknowledge`, `celebrate`), while busy (companion
-states such as listening, thinking and focusing) and tricks (the pet's own
-activities). Every tile plays its animation while it is on screen (an
+groups: just hanging out (idle variants), walking (including `held` while
+dragged, when declared), when you click (`greet`), games (fetch), reactions
+(`acknowledge`, `celebrate`, plus optional `eat` and `petted`), while busy
+(companion states: listening, thinking/`processing`, speaking, focusing and
+resting) and tricks (the pet's own activities). Every tile plays its animation while it is on screen (an
 IntersectionObserver stops off-screen tiles decoding) and falls back to the
 first-frame poster under reduced motion. Several animations for one moment
 (variants the runtime picks between at random) each get their own numbered tile.
@@ -348,8 +353,9 @@ upside-down flip.
 ## Reactions → animations → speech
 
 V5 companions are driven by **states** (`idle`, `listening`, `processing`,
-`speaking`, `resting`, `focusing`) and finite **actions** (`greet`,
-`acknowledge`, `celebrate`, plus package tricks), resolved against the bindings
+`speaking`, `resting`, `focusing`), finite **actions** (`greet`,
+`acknowledge`, `celebrate`, `eat`, `petted`, plus package tricks), and
+host-owned interaction bindings (`held` while dragged, `fetch`), resolved against the bindings
 each pet package declares (`packages/pet-format/src/companion.ts`). Bindings are
 creator-owned: there is no user-facing reaction-mapping screen, and v5 ignores
 any reaction overrides saved by older versions.

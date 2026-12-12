@@ -19,7 +19,7 @@ import {
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
 import { mirrorDirectionalSpriteState, motionToSpriteState, type PetMotionState, type SpriteStateDefinition, type UniversalSpriteState } from "@open-pets/pet-format/animation";
 
-// Dark colors for transient speech bubbles. The pinned plugin HUD keeps its own look.
+// Dark colors for transient speech bubbles and pinned plugin HUDs.
 const darkBubbleCss = `
     .bubble:not(.is-pinned) {
       background: linear-gradient(135deg, rgba(30, 41, 59, 0.96), rgba(46, 38, 78, 0.95));
@@ -45,6 +45,25 @@ const darkBubbleCss = `
     .bubble.is-plugin:not(.is-pinned).accent-red { background: linear-gradient(135deg, rgba(127, 29, 29, 0.96), rgba(41, 37, 36, 0.95)); }
     .bubble.is-plugin:not(.is-pinned).accent-pink { background: linear-gradient(135deg, rgba(131, 24, 67, 0.96), rgba(46, 38, 78, 0.95)); }
     .bubble.is-plugin:not(.is-pinned).accent-slate { background: linear-gradient(135deg, rgba(51, 65, 85, 0.96), rgba(30, 41, 59, 0.95)); }
+    .bubble.is-pinned {
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.88));
+      color: #f1f5f9;
+      border-color: rgba(148, 163, 184, 0.24);
+      box-shadow: 0 8px 20px rgba(2, 6, 23, 0.42), 0 1px 3px rgba(2, 6, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .bubble.is-pinned .bubble-body,
+    .bubble.is-pinned .bubble-text { color: #f1f5f9; }
+    .bubble.is-pinned .bubble-hud-item-meta { color: #e2e8f0; }
+    .bubble.is-pinned .bubble-hud-item-bar { background: rgba(148, 163, 184, 0.24); }
+    .bubble.is-pinned .bubble-action:not(.is-primary):not(.is-danger) { background: rgba(148, 163, 184, 0.18); color: #f1f5f9; }
+    .bubble.is-pinned .bubble-action:not(.is-primary):not(.is-danger):hover { background: rgba(148, 163, 184, 0.28); }
+    .bubble.is-pinned.accent-blue { background: linear-gradient(135deg, rgba(30, 58, 138, 0.9), rgba(15, 23, 42, 0.88)); }
+    .bubble.is-pinned.accent-purple { background: linear-gradient(135deg, rgba(76, 29, 149, 0.9), rgba(30, 27, 75, 0.88)); }
+    .bubble.is-pinned.accent-green { background: linear-gradient(135deg, rgba(20, 83, 45, 0.9), rgba(15, 23, 42, 0.88)); }
+    .bubble.is-pinned.accent-amber { background: linear-gradient(135deg, rgba(120, 53, 15, 0.9), rgba(28, 25, 23, 0.88)); }
+    .bubble.is-pinned.accent-red { background: linear-gradient(135deg, rgba(127, 29, 29, 0.9), rgba(28, 25, 23, 0.88)); }
+    .bubble.is-pinned.accent-pink { background: linear-gradient(135deg, rgba(131, 24, 67, 0.9), rgba(30, 27, 75, 0.88)); }
+    .bubble.is-pinned.accent-slate { background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.88)); }
 `;
 
 /** Bubble color overrides for the theme preference; light keeps the base styles. */
@@ -89,7 +108,7 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; user-select: none; -webkit-font-smoothing: antialiased; }
     html { color: #172033; }
     body { -webkit-app-region: no-drag; pointer-events: none; }
-    .stage { width: 100%; height: 100%; position: relative; box-sizing: border-box; overflow: visible; --bubble-scale: ${bubbleScale}; }
+    .stage { width: 100%; height: 100%; position: relative; box-sizing: border-box; overflow: visible; --bubble-scale: ${bubbleScale}; --pinned-hud-lift: ${pinnedLift}px; }
     .stage.has-pinned { --bubble-scale: ${pinnedBubbleScale}; }
     .stage .bubble.has-media { --bubble-scale: ${mediaBubbleScale}; }
     .stage.has-pinned .bubble.has-media { --bubble-scale: ${pinnedMediaBubbleScale}; }
@@ -181,7 +200,7 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
     html[data-check-in-expanded="true"] .openpets-pet-buttons {
       display: none !important;
     }
-    .pet-hitbox { position: absolute; left: 50%; bottom: ${Math.max(0, petBottom - petWindowHitPadding)}px; z-index: 1; width: ${scaledWidth + petWindowHitPadding * 2}px; height: ${scaledHeight + petWindowHitPadding * 2}px; display: grid; place-items: center; transform: translateX(-50%); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
+    .pet-hitbox { position: absolute; left: 50%; bottom: ${Math.max(0, petBottom - petWindowHitPadding)}px; z-index: 1; width: ${scaledWidth + petWindowHitPadding * 2}px; height: ${scaledHeight + petWindowHitPadding * 2}px; display: grid; place-items: center; transform: translateX(-50%); transition: bottom 160ms cubic-bezier(0.2, 0, 0, 1); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
     .pet-shell { position: relative; width: ${scaledWidth}px; height: ${scaledHeight}px; display: block; opacity: var(--pet-opacity); transition-property: opacity; transition-duration: 180ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1); pointer-events: auto; -webkit-app-region: ${petDragRegion}; cursor: grab; }
     html[data-flip-x="true"] .pet-shell { transform: scaleX(-1); }
     /* Wayland native drag starts on the CSS drag region without consulting the
@@ -239,7 +258,6 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
     .bubble-action.is-danger:hover { background: #dc2626; }
     .bubble-input { display: flex; gap: 5px; margin-top: 6px; align-items: center; }
     .bubble-input-control { box-sizing: border-box; flex: 1 1 auto; min-width: 0; border: 1px solid rgba(30, 58, 138, 0.25); border-radius: 8px; padding: 4px 7px; font: 700 10px/12px Inter, ui-sans-serif, system-ui, sans-serif; background: rgba(255, 255, 255, 0.9); color: #172033; pointer-events: auto; -webkit-app-region: no-drag; }
-    ${createBubbleThemeCss(buttonPreferences.bubbleTheme)}
     .bubble.is-pinned {
       position: absolute;
       left: 50%;
@@ -251,13 +269,13 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 6px 8px;
-      background: linear-gradient(135deg, rgba(241, 245, 249, 0.94), rgba(226, 232, 240, 0.92));
+      padding: 7px 9px;
+      background: linear-gradient(135deg, rgba(248, 250, 252, 0.94), rgba(226, 232, 240, 0.92));
       color: #334155;
-      border: 1px solid rgba(255, 255, 255, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.72);
       border-radius: 12px;
-      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      backdrop-filter: blur(10px);
       text-align: center;
       max-height: none;
       animation: pinned-bubble-in 200ms cubic-bezier(0.2, 0, 0, 1);
@@ -282,11 +300,11 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
     .bubble.is-pinned.accent-red { background: linear-gradient(135deg, rgba(254, 226, 226, 0.94), rgba(254, 202, 202, 0.92)); }
     .bubble.is-pinned.accent-pink { background: linear-gradient(135deg, rgba(252, 231, 243, 0.94), rgba(251, 207, 232, 0.92)); }
     .bubble.is-pinned.accent-slate { background: linear-gradient(135deg, rgba(241, 245, 249, 0.94), rgba(226, 232, 240, 0.92)); }
-    .stage.has-pinned .pet-hitbox { bottom: ${Math.max(0, petBottom - petWindowHitPadding) + pinnedLift}px; }
-    .stage.has-pinned .bubble:not(.is-pinned) { bottom: ${bubbleBottom + pinnedLift}px; }
-    .stage.has-pinned ~ .openpets-compact-composer { bottom: ${compactComposerBottom + pinnedLift}px; }
+    .stage.has-pinned .pet-hitbox { bottom: calc(${Math.max(0, petBottom - petWindowHitPadding)}px + var(--pinned-hud-lift)); }
+    .stage.has-pinned .bubble:not(.is-pinned) { bottom: calc(${bubbleBottom}px + var(--pinned-hud-lift)); }
+    .stage.has-pinned ~ .openpets-compact-composer { bottom: calc(${compactComposerBottom}px + var(--pinned-hud-lift)); }
     .stage.has-pinned ~ .openpets-chat-panel,
-    .stage.has-pinned ~ .openpets-check-in-panel { bottom: ${chatPanelBottom + pinnedLift}px; }
+    .stage.has-pinned ~ .openpets-check-in-panel { bottom: calc(${chatPanelBottom}px + var(--pinned-hud-lift)); }
     .bubble.is-plugin.accent-blue { background: linear-gradient(135deg, rgba(219, 234, 254, 0.97), rgba(191, 219, 254, 0.94)); }
     .bubble.is-plugin.accent-purple { background: linear-gradient(135deg, rgba(237, 233, 254, 0.97), rgba(221, 214, 254, 0.94)); }
     .bubble.is-plugin.accent-green { background: linear-gradient(135deg, rgba(220, 252, 231, 0.97), rgba(187, 247, 208, 0.94)); }
@@ -374,6 +392,7 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
     .bubble-hud-item-fill.tone-pink { background: #db2777; }
     .bubble-hud-item-fill.tone-slate { background: #475569; }
     .bubble-hud-item-fill.tone-red { background: #dc2626; }
+    ${createBubbleThemeCss(buttonPreferences.bubbleTheme)}
     /* --- In-Pet Compact Composer --- */
     .openpets-compact-composer {
       position: absolute;
@@ -1628,7 +1647,7 @@ function createSessionOverlayCss(scaledSpriteHeight: number): string {
       display: none !important;
     }
     .pet-hitbox {
-      transition: transform 1100ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 1100ms cubic-bezier(0.22, 1, 0.36, 1), bottom 160ms cubic-bezier(0.2, 0, 0, 1);
     }
     html[data-session-open="true"] .pet-hitbox {
       transform: translateX(-50%) translateY(calc(-1 * var(--session-pet-lift)));

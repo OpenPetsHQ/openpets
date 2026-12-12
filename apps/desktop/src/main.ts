@@ -46,7 +46,7 @@ import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPetInstallProgress, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -58,7 +58,7 @@ import { initializeManagerCheckInService, type ManagerCheckInService } from "./m
 import { findTeamEnrollmentLink } from "./team-protocol.js";
 import { assertPetInstallZipUrl, findPetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "./pet-install-link-handler.js";
-import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, updateCatalogPet } from "./pet-installation.js";
+import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler, updateCatalogPet } from "./pet-installation.js";
 import { resolveDevControlCenterRoute } from "./control-center-route.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "./voice-device-electron.js";
@@ -203,6 +203,7 @@ if (!gotSingleInstanceLock) {
       stopDeferredPetRefreshListeners?.();
       stopDeferredPetRefreshListeners = null;
       setPetInstallationChangeHandler(null);
+      setPetInstallProgressHandler(null);
       setPetWardrobeChangeHandler(null);
     },
   });
@@ -290,6 +291,9 @@ if (!gotSingleInstanceLock) {
       unsubSessionClosed();
       deferredPetRefreshQueue.clear();
     };
+    setPetInstallProgressHandler((progress) => {
+      broadcastPetInstallProgress(progress);
+    });
     setPetInstallationChangeHandler((petId, removed, reason) => {
       if (removed) {
         deferredPetRefreshQueue.clear(petId);

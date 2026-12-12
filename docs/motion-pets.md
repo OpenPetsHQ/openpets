@@ -34,7 +34,7 @@ Version 2 retains required `idle` and directional `movement` bindings. Optional
 and reference loop animations. Optional `actions` use `greet`, `acknowledge`,
 `celebrate`, `eat`, `petted` or a validated `pet:<packageId>:<localId>` identity
 and reference one-shot animations. `eat` and `petted` are the shared care
-actions (see [Care](/care)); shared behaviours use these standard names rather
+actions (used by the Virtual Pet plugin — see [Official plugins](/official-plugins)); shared behaviours use these standard names rather
 than per-pet tricks so plugins can find them on any pet.
 
 Version 2 also accepts an optional `held` binding: one loop animation shown
@@ -234,9 +234,12 @@ author to supply the same nine animations:
 - Named clips and semantic bindings allow several authored representations of
   the same reaction. Missing optional artwork uses an explicit fallback, not
   invented capability claims.
-- Neutral behavior can have several variants. Repeating a quiet base animation
-  and occasionally selecting another eligible animation is different from
-  running a continuous sequence of attention-seeking tricks.
+- Neutral behavior can have several variants. The first `bindings.idle`
+  entry is the repeating quiet base animation; additional entries are quiet
+  variations selected on a calm 30–75 second host cadence (without repeating
+  the same alternate back-to-back), played once and then returned to the base
+  animation rather than looping indefinitely or competing with attention-seeking
+  tricks.
 - An action can have an introduction, a repeating middle and an ending, so
   entering sleep does not repeat every time the sleeping loop repeats.
 - Source frame durations and an authored pace belong to each clip. The preview's
@@ -321,11 +324,59 @@ playback, interruption, replacement, restart and cleanup evidence. Measure
 resource use and interaction timing separately from visual quality. macOS
 evidence does not establish Windows or Linux behavior.
 
-Motion packages must not enter existing public catalogs until a versioned
-distribution boundary protects older released clients. No publication or release
-is part of this work.
+Motion packages must not enter `catalog.v3.json` because pre-v5 clients reject
+them; instead, v5+ desktop clients read the versioned Motion catalog boundary at
+`https://openpets.dev/pets/motion/catalog.v1.json` (see [Catalogs](/catalog#motion-pet-catalog-v1-contract)).
 
-### Authoring Hoodie Cat care clips
+## Authoring Motion v2 pets
+
+The bundled reference package is `apps/desktop/assets/built-in-pet/pet.json`
+(`hoodie-cat-motion`, 78 clips across **Blue Hoodie** and **Amber Raincoat**).
+Both outfits populate the full Motion v2 surface below.
+
+### Motion v2 binding names
+
+Each outfit (the default `bindings` and every entry in `wardrobe.outfits[].bindings`)
+declares its own complete bindings. Clip and animation IDs are author-chosen
+(`^[a-z0-9][a-z0-9_-]{0,63}$`, files under `clips/<name>.webp`); only the
+binding keys below are semantic contracts (`packages/pet-format/src/motion.ts`
+and `packages/sdk/src/companion.ts`):
+
+| Binding | Playback | Required | Purpose & UI label |
+| --- | --- | --- | --- |
+| `bindings.idle[]` | `loop` | Yes | First entry is the quiet base loop; extra entries are quiet variants played occasionally. |
+| `bindings.movement.left`, `.right` | `loop` | Yes | Directional walking/running (`intro`/`outro` optional). |
+| `bindings.states.listening` | `loop` | No | Voice/input listening ("Listening"). |
+| `bindings.states.processing` | `loop` | No | Thinking or working ("Thinking"). |
+| `bindings.states.focusing` | `loop` | No | Focus session ("Focusing"). |
+| `bindings.states.speaking` | `loop` | No | Speaking out loud ("Speaking"). |
+| `bindings.states.resting` | `loop` | No | Sleeping/resting; typically `intro` + `loop` + `outro` ("Resting"). |
+| `bindings.actions.greet[]` | `once` | No | Clicking the pet or greeting ("Greet"). |
+| `bindings.actions.acknowledge[]` | `once` | No | Task completed / positive acknowledgement ("Got it"). |
+| `bindings.actions.celebrate[]` | `once` | No | Celebration ("Celebrate"). |
+| `bindings.actions.eat[]` | `once` | No | Care feeding reaction ("Eat"). |
+| `bindings.actions.petted[]` | `once` | No | Care petting reaction ("Petted"). |
+| `bindings.actions["pet:<id>:<localId>"][]` | `once` | No | Package-specific action identity (takes precedence over a matching activity). |
+| `bindings.held` | `loop` | No | Host-owned dangling loop while the user drags the pet ("Held"). |
+| `bindings.fetch` | mixed | No | Host-owned fetch set: `pickup` (`once`), `carryLeft`/`carryRight` (`loop`), `release` (`once`), plus static `ball` (`file`, `width`, `height`, `pickup`/`release` coordinates). |
+| `activities[]` | `once` | No | Up to 16 idle tricks (1–12 s total across `intro`/`clip`/`outro`), each mapped per outfit via `outfitId` + `outfitVariants[]` (e.g. `stretch`, `groom`, `lookaround`). |
+
+Motion v2 has no error/failure binding (unlike v1 `events.error`), so any
+legacy failure clips retained in a converted package stay unbound.
+
+Key package limits enforced by `packages/pet-format/src/package.ts` and
+`node/package-validation.ts`:
+
+- Up to **128 clips** and **128 animations** across all outfits (packages with
+  more than 64 clips require a desktop build that supports the 128-clip limit).
+- Canvas `geometry.width` and `geometry.height` in `1..1280`, with
+  `pixelsPerUnit` in `0.01..8` and `footAnchor` inside the canvas.
+- Each clip has `2..240` frames, `width × height × frames ≤ 40,000,000` decoded
+  pixels, verified duration `≤ 300 s`, and optional `playbackRate` in `0.1..4`.
+- Files on disk must match the declared inventory exactly (`pet.json`,
+  `clips/*.webp`, optional `thumbnail.webp`, and any declared `fetch.ball.file`).
+
+### Generating clips from video (Hoodie Cat workflow)
 
 1. Use the outfit's registered character reference on a 16:9 green canvas.
    To recreate the framing, place the 600×641 idle frame at `[320, 9]` on a
@@ -343,13 +394,21 @@ is part of this work.
    anchor `[320, 617]`. Review transitions against idle and across the loop seam.
    Four lie-down frames needed a vertical correction of 2–6 pixels to keep
    the paw inside the canvas.
-3. Encode with `img2webp -loop 0 -lossless -exact`. Round the cumulative
+3. Encode with `img2webp -loop 0 -lossy -q 85 -m 4` (WebP retains lossless
+   alpha while keeping 24 fps clips around 1–2.5 MiB instead of 5–14 MiB).
+   Round the cumulative
    frame timestamps to milliseconds to preserve the 24 fps source rate.
    Split resting at matching poses and bind it as an intro, loop, and outro.
    The sleeping loop's normal return to idle plays the outro; incoming actions
    and direct gestures can preempt it. Bind eating and petting as one-shots,
    and the dangling pose as the host-owned `bindings.held` loop. Validate the
    exact package inventory and decode every clip before installing.
+
+Runtime snapshots of already-installed Motion packages hard-link clip and ball
+assets into the per-session snapshot directory (falling back to copy when
+hard-linking is unavailable) and validate container headers, dimensions, alpha,
+frame count, and frame timings without re-decoding every pixel on cold startup;
+full pixel decoding remains enforced at install and import time.
 
 Both outfits use this workflow for eating, petting, held, resting, and speaking.
 The held loops and the Raincoat breathing loop play a short sequence forward
@@ -362,6 +421,3 @@ clips the pickup begins and the release ends with the same 62×62 ball used by
 the host. Each outfit declares its measured pickup and release points. The
 Raincoat's rightward carry mirrors its leftward gait, with a matching turn-in
 clip for each direction.
-
-The bundled two-outfit package contains 78 clips. A Motion package with more
-than 64 clips requires a desktop build that supports the higher limit.

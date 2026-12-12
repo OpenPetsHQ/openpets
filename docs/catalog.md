@@ -35,6 +35,9 @@ when they disagree with the generated catalog.
 | Pet catalog v3 (index)           | `https://openpets.dev/pets/catalog.v3.json`            | shared pet-format V3 client; `catalog.ts` façade |
 | Pet catalog v3 pages             | `…/pets/catalog.v3/page-NNN.json`                      | shared V3 client; desktop policy |
 | Pet catalog v3 search            | `…/pets/catalog.v3/search.json` (+ search pages)       | shared V3 client; desktop policy |
+| Motion pet catalog v1            | `https://openpets.dev/pets/motion/catalog.v1.json`     | `catalog-remote.ts`; `catalog.ts` (v5+) |
+| Pet public insights summary      | `https://studio-api.openpets.dev/api/insights/summary?period=all` | `pet-catalog-insights.ts` |
+| Pet catalog detail view ping     | `https://studio-api.openpets.dev/api/insights/views`   | `pet-catalog-insights.ts` |
 | Pet catalog v2 (legacy/fallback) | `https://openpets.dev/pets/catalog.v2.json`            | `catalog-remote.ts` transport/cache; `catalog.ts` fallback |
 | Pet ZIPs                         | `https://zip.openpets.dev/pets/{slug}/{installId}.zip` | `pet-installation.ts`         |
 | Plugin marketplace browse/details | `https://studio-api.openpets.dev/api/marketplace/plugins` | `plugin-marketplace.ts` |
@@ -112,6 +115,45 @@ The legacy V2 catalog may carry numeric `spriteVersionNumber: 1` or `2` in
 published JSON. The remote boundary strips `1`, retains `2`, and V3-to-compat
 conversion preserves the normalized optional-`2` representation. Local
 fixture/catalog validation remains strict and requires omission for V1.
+
+## Motion pet catalog v1 contract
+
+Motion packages cannot be placed into `catalog.v3.json` because pre-v5 desktop
+releases only validate two-file Classic archives (`pet.json` + spritesheet).
+Instead, v5+ clients fetch a dedicated Motion catalog at
+`https://openpets.dev/pets/motion/catalog.v1.json`, validated by
+`validateCatalogMotionV1` in `packages/pet-format/src/catalog-validation.ts`:
+
+- `version: 1`, `generatedAt` ISO timestamp, and `pets[]` (up to 500 entries).
+- Each entry requires `id`, `displayName`, `description`, `thumbnail`
+  (`https://openpets.dev/pets/...`), `zip` (`https://zip.openpets.dev/pets/...`),
+  and `zipBytes` (positive archive size in bytes so the UI can warn users before
+  downloading large Motion packages).
+- Optional fields: `previewClip` (lightweight animated idle WebP served from
+  `openpets.dev/pets/...` for hover/detail previews before install),
+  `previewClips` (up to 24 labeled preview clips for interactive animation
+  switching on the uninstalled detail page), `previewWidth`, `previewHeight`,
+  `minOpenPetsVersion`, `revision`, `zipSha256`, `original`, `featured`,
+  `createdAt`, and `capabilities` (`outfitsCount`, `fetch`, `tricksCount`,
+  `care`).
+- When `motion/catalog.v1.json` is unavailable or returns 404, desktop degrades
+  cleanly to an empty Motion list without blocking Classic catalog browsing.
+- `openFreshCatalogV3LookupSession()` also loads the Motion catalog so installed
+  catalog Motion pets participate in SHA-256-verified background auto-updates.
+
+## Public pet insights integration
+
+Desktop fetches `GET /api/insights/summary?period=all` via
+`apps/desktop/src/pet-catalog-insights.ts` (cached for 5 minutes) to display
+downloads, hearts, views, and creator attribution on **Get pets** cards and
+uninstalled pet detail panels, and to power **Popular** and **Most loved**
+sorting. Opening an uninstalled catalog pet detail view sends a deduplicated
+best-effort `POST /api/insights/views` ping keyed by the pet's catalog slug.
+Hearting a pet in Control Center saves it to local persisted `favoritePetIds`
+(`app-state.ts`) and syncs an anonymous per-install hashed heart via
+`PUT /api/insights/pets/catalog/{slug}/device-heart`, combining with account
+hearts in the global total (degrading cleanly to local-only offline). If the
+insights API is unreachable, browsing still loads immediately without stats.
 
 ## Pet generated artifacts
 

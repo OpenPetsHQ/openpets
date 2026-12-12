@@ -162,6 +162,26 @@ export function calculateExpandedCarrierBounds(
 }
 
 /**
+ * Converts a persisted collapsed-space pet position into the top-left window
+ * position for the window's current dimensions (collapsed or expanded).
+ */
+export function toWindowPositionForBounds(
+  collapsedPosition: Point,
+  currentSize: WindowSize,
+  collapsedSize: WindowSize = defaultPetWindowSize,
+  workArea?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+): Point {
+  if (currentSize.width > collapsedSize.width || currentSize.height > collapsedSize.height) {
+    const expanded = calculateExpandedCarrierBounds(collapsedPosition, collapsedSize, currentSize, workArea);
+    return { x: expanded.x, y: expanded.y };
+  }
+  return {
+    x: Math.round(collapsedPosition.x),
+    y: Math.round(collapsedPosition.y),
+  };
+}
+
+/**
  * Computes the target bounds when collapsing the carrier window back to normal size.
  */
 export function calculateCollapsedCarrierBounds(

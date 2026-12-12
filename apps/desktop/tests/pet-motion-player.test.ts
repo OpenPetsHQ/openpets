@@ -395,22 +395,42 @@ test("context variant remains selected through refreshes and preemption, then ch
   coordinator.dispose();
 });
 
-test("intentional idle variation remains selected on HUD refresh and after movement", () => {
+test("idle variation plays once, survives HUD refresh, returns to base idle, and avoids immediate repeats", () => {
   const calls: string[] = [];
   let clock = 0;
   let end: (() => void) | undefined;
   const player = { play(_d: unknown, clip: string, callbacks: { onStarted(): void; onEnd(): void }) { calls.push(clip); end = callbacks.onEnd; callbacks.onStarted(); }, stop() {}, clear() {}, setPaused() {}, remaining: () => 200, mount() {}, hitTest: () => null, dispose() {} };
   const coordinator = createPetBodyCoordinator({ player, now: () => clock, random: () => 0, onResult() {} });
   const d = descriptor();
-  Object.assign(d.metadata.animations, { alternative: { play: "loop", loop: "alternative" } });
-  d.metadata.bindings.idle.push({ animation: "alternative" });
+  Object.assign(d.metadata.clips, {
+    alternative: { file: "clips/alternative.webp", frames: 1 },
+    alternative2: { file: "clips/alternative2.webp", frames: 1 },
+  });
+  Object.assign(d.urls, { alternative: "file:///alternative.webp", alternative2: "file:///alternative2.webp" });
+  Object.assign(d.verifiedClips, {
+    alternative: { frameDurationsMs: [50], durationMs: 50 },
+    alternative2: { frameDurationsMs: [50], durationMs: 50 },
+  });
+  Object.assign(d.metadata.animations, {
+    alternative: { play: "loop", loop: "alternative" },
+    alternative2: { play: "loop", loop: "alternative2" },
+  });
+  d.metadata.bindings.idle.push({ animation: "alternative" }, { animation: "alternative2" });
   coordinator.update({ ...state(1), motion: appearance(d) });
   clock = 30000; end!(); assert.deepEqual(calls, ["idle", "idle"]);
   assert.equal(coordinator.offerVariation(), true); end!(); assert.deepEqual(calls, ["idle", "idle", "alternative"]);
+  // While the variation plays, HUD refreshes do not cut it off and stacked offers are ignored.
+  assert.equal(coordinator.offerVariation(), false);
   coordinator.refresh(); coordinator.update({ ...state(2), motion: appearance(d) });
   assert.deepEqual(calls, ["idle", "idle", "alternative"]);
+  // After one pass, the variation returns to calm neutral idle.
+  end!(); assert.deepEqual(calls, ["idle", "idle", "alternative", "idle"]);
+  // The next variation avoids repeating the previous alternate.
+  assert.equal(coordinator.offerVariation(), true); end!();
+  assert.deepEqual(calls, ["idle", "idle", "alternative", "idle", "alternative2"]);
+  // Movement preempts an active variation and settles back to calm neutral idle.
   coordinator.setMotionState("run-left"); coordinator.setMotionState("idle");
-  assert.deepEqual(calls, ["idle", "idle", "alternative", "run", "alternative"]);
+  assert.deepEqual(calls, ["idle", "idle", "alternative", "idle", "alternative2", "run", "idle"]);
   coordinator.dispose();
 });
 

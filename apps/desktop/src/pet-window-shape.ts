@@ -69,7 +69,7 @@ export const compactComposerGeometry = Object.freeze({
 
 export const petBottom = 22;
 export const petWindowHitPadding = 28;
-const petWindowPinnedLiftUnit = 28;
+const petWindowPinnedLiftUnit = 56;
 const bubbleHeight = 156;
 const companionLauncherSize = 22;
 const companionLauncherInset = 8;

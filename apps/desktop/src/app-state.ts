@@ -151,6 +151,10 @@ export interface OpenPetsStateV1 {
     readonly petWardrobePreferences?: PetWardrobePreferences;
     /** Explicitly enabled native idle activities per pet. Absent means none. */
     readonly enabledPetActivityIds?: Readonly<Record<string, readonly string[]>>;
+    /** Pet IDs the user hearted / saved as favorites in Control Center. */
+    readonly favoritePetIds?: readonly string[];
+    /** Stable random device token hashed server-side when syncing anonymous desktop hearts. */
+    readonly insightsDeviceId?: string;
     /** Newest app version whose Control Center "What's new" entries were dismissed.
      * Absent = an upgrade from a version that predates the dialog; fresh installs
      * record the running version on first launch so they never see it. */
@@ -433,6 +437,32 @@ export function setEnabledPetActivityIds(petId: string, ids: readonly string[]):
       [petId]: ids,
     },
   });
+}
+
+export function getFavoritePetIds(): readonly string[] {
+  return getInitializedState().preferences.favoritePetIds ?? [];
+}
+
+/** Toggle a pet in the user's persisted favorites list and return the updated list. */
+export function setPetFavorite(petId: string, favorited: boolean): readonly string[] {
+  assertSafePetId(petId);
+  const current = getFavoritePetIds();
+  const next = favorited
+    ? (current.includes(petId) ? current : [petId, ...current].slice(0, 500))
+    : current.filter((candidate) => candidate !== petId);
+  updatePreferences({ favoritePetIds: next });
+  return getFavoritePetIds();
+}
+
+/** Return the stable anonymous per-install device token used for desktop heart sync. */
+export function getOrCreateInsightsDeviceId(): string {
+  const existing = getInitializedState().preferences.insightsDeviceId;
+  if (existing) {
+    return existing;
+  }
+  const generated = randomUUID();
+  updatePreferences({ insightsDeviceId: generated });
+  return getInitializedState().preferences.insightsDeviceId ?? generated;
 }
 
 /** Replace one pet's wardrobe preference; `undefined` restores the pet's own behavior. */
@@ -1095,6 +1125,8 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
     pinnedPetPositions: prunePinnedPetPositions(normalizePinnedPetPositions(value.pinnedPetPositions), pinnedPets),
     petWardrobePreferences: normalizePetWardrobePreferences(value.petWardrobePreferences),
     enabledPetActivityIds: normalizePetActivityPreferences(value.enabledPetActivityIds),
+    favoritePetIds: normalizeFavoritePetIds(value.favoritePetIds),
+    insightsDeviceId: normalizeInsightsDeviceId(value.insightsDeviceId),
     lastSeenWhatsNewVersion: normalizeLastSeenWhatsNewVersion(value.lastSeenWhatsNewVersion),
     autoUpdateApp: typeof value.autoUpdateApp === "boolean"
       ? value.autoUpdateApp
@@ -1109,6 +1141,29 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
   };
 
   return preferences;
+}
+
+function normalizeFavoritePetIds(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(item)) continue;
+    if (seen.has(item)) continue;
+    seen.add(item);
+    normalized.push(item);
+    if (normalized.length >= 500) break;
+  }
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function normalizeInsightsDeviceId(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length < 16 || trimmed.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(trimmed)) {
+    return undefined;
+  }
+  return trimmed;
 }
 
 function normalizeLocalePreference(value: unknown): LocalePreference {
@@ -1484,6 +1539,8 @@ function createDefaultState(): OpenPetsStateV1 {
       pinnedPets: undefined,
       pinnedPetPositions: undefined,
       petWardrobePreferences: undefined,
+      favoritePetIds: undefined,
+      insightsDeviceId: undefined,
       lastSeenWhatsNewVersion: undefined,
       autoUpdateApp: defaultAutoUpdateApp,
       autoUpdatePlugins: defaultAutoUpdatePlugins,

@@ -127,3 +127,85 @@ test("a remembered scale is fitted to candidate geometry before presentation", (
   assert.equal(sprite.style.transform, "");
   controller.dispose();
 });
+
+test("pinned HUD height lifts pet feet above the card and tracks resize until dispose", () => {
+  const layoutInput = {
+    geometry: { width: 1024, height: 1024, pixelsPerUnit: 1, footAnchor: { x: 512, y: 980 } },
+    requestedScale: 1,
+    windowWidth: 340,
+    windowHeight: 420,
+    hitboxBottomInset: 0,
+    hitPadding: 8,
+    flipped: false,
+  };
+  let pinnedHeight = 68;
+  const pinnedBubble = { getBoundingClientRect: () => ({ height: pinnedHeight }) };
+  const variables: Record<string, string> = {};
+  const observerCallbacks: Array<() => void> = [];
+  let observedTarget: unknown = null;
+  let disconnectCount = 0;
+
+  class FakeResizeObserver {
+    constructor(cb: () => void) {
+      observerCallbacks.push(cb);
+    }
+    observe(target: unknown) {
+      observedTarget = target;
+    }
+    disconnect() {
+      disconnectCount += 1;
+    }
+  }
+
+  const stage = {
+    classList: { contains: (name: string) => name === "has-pinned" },
+    style: { setProperty(name: string, value: string) { variables[name] = value; } },
+    querySelector(selector: string) {
+      if (selector === ".bubble.is-pinned") return pinnedBubble;
+      return sprite;
+    },
+    replaceWith() {},
+  };
+  const sprite = {
+    style: { transform: "" },
+    hasAttribute: (name: string) => name === "data-motion-body",
+    getAttribute: () => JSON.stringify(layoutInput),
+    closest: () => stage,
+  };
+  const document = {
+    documentElement: { dataset: {}, lang: "en" },
+    head: { querySelector: () => ({ textContent: "", setAttribute() {} }) },
+    querySelector(selector: string) {
+      if (selector === ".stage") return stage;
+      if (selector === ".sprite, .installed-sprite") return sprite;
+      return null;
+    },
+    importNode: () => stage,
+  };
+
+  const controller = createPetContentStageController(document, {
+    ResizeObserver: FakeResizeObserver,
+  });
+
+  controller.syncCurrentStage();
+
+  // hudTop = 6 + 68 = 74, lift = 74 + 8 - 8 (motion base foot) = 74
+  assert.equal(variables["--pinned-hud-lift"], "74px");
+  assert.equal(observedTarget, pinnedBubble);
+  const expectedInitial = motionLayoutCssVariables(
+    calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 74 }),
+  );
+  assert.equal(variables["--motion-hitbox-bottom"], expectedInitial["--motion-hitbox-bottom"]);
+
+  // Grow the pinned HUD (e.g. a 4-stat card) and fire ResizeObserver
+  pinnedHeight = 104;
+  observerCallbacks[0]!();
+  assert.equal(variables["--pinned-hud-lift"], "110px");
+  const expectedGrown = motionLayoutCssVariables(
+    calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 110 }),
+  );
+  assert.equal(variables["--motion-hitbox-bottom"], expectedGrown["--motion-hitbox-bottom"]);
+
+  controller.dispose();
+  assert.equal(disconnectCount, 1);
+});

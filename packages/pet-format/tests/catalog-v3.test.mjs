@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
 import { createCatalogV3Client, getCuratedCatalogPage } from "../dist/catalog-v3.js";
-import { toCatalogPetV2Compat, validateCatalogV3Page } from "../dist/catalog-validation.js";
+import {
+  toCatalogPetV2Compat,
+  toMotionCatalogPetCompat,
+  validateCatalogMotionV1,
+  validateCatalogV3Page,
+} from "../dist/catalog-validation.js";
 
 test("curated virtual pages hydrate source pages in search order and coalesce requests", async () => {
   const base = "https://openpets.dev/pets/catalog.v3/";
@@ -118,5 +123,62 @@ test("catalog v3 accepts optional revision and SHA-256 package metadata and prop
   assert.throws(
     () => validateCatalogV3Page({ version: 3, page: 0, pageSize: 10, pets: [{ ...basePet, wardrobeZipSha256: "not-hex" }] }, 0),
     /wardrobeZipSha256/,
+  );
+});
+
+test("motion catalog v1 validates required size/URLs and converts into compat catalog entries", () => {
+  const sha = "c".repeat(64);
+  const validPet = {
+    id: "cloud-fox-motion",
+    displayName: "Cloud Fox",
+    description: "Animated Motion companion.",
+    thumbnail: "https://openpets.dev/pets/cloud-fox-motion/thumb.webp",
+    previewClip: "https://openpets.dev/pets/cloud-fox-motion/idle-preview.webp",
+    previewClips: [
+      { id: "idle", label: "Idle", group: "idle", url: "https://openpets.dev/pets/cloud-fox-motion/idle-preview.webp" },
+      { id: "stretch", label: "Stretch", group: "tricks", url: "https://openpets.dev/pets/cloud-fox-motion/stretch-preview.webp" },
+    ],
+    previewWidth: 600,
+    previewHeight: 641,
+    zip: "https://zip.openpets.dev/pets/cloud-fox-motion/cloud-fox-motion.zip",
+    zipBytes: 84_500_000,
+    zipSha256: sha,
+    revision: 2,
+    minOpenPetsVersion: "5.0.0",
+    original: true,
+    featured: true,
+    createdAt: "2026-12-01T00:00:00Z",
+    capabilities: { outfitsCount: 2, fetch: true, tricksCount: 3, care: true },
+  };
+
+  const catalog = validateCatalogMotionV1({
+    version: 1,
+    generatedAt: "2026-12-01T00:00:00Z",
+    pets: [validPet],
+  });
+  assert.equal(catalog.pets.length, 1);
+
+  const compat = toMotionCatalogPetCompat(catalog.pets[0]);
+  assert.equal(compat.format, "motion");
+  assert.equal(compat.previewFormat, "image");
+  assert.equal(compat.preview, validPet.thumbnail);
+  assert.equal(compat.previewClip, validPet.previewClip);
+  assert.equal(compat.previewClips?.length, 2);
+  assert.equal(compat.zipBytes, 84_500_000);
+  assert.equal(compat.revision, 2);
+  assert.equal(compat.zipSha256, sha);
+  assert.deepEqual(compat.motionCapabilities, validPet.capabilities);
+
+  assert.throws(
+    () => validateCatalogMotionV1({ version: 1, generatedAt: "2026-12-01T00:00:00Z", pets: [{ ...validPet, zipBytes: 0 }] }),
+    /zipBytes/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({ version: 1, generatedAt: "2026-12-01T00:00:00Z", pets: [{ ...validPet, previewClip: "https://evil.example/pets/x.webp" }] }),
+    /Preview URL host/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({ version: 1, generatedAt: "2026-12-01T00:00:00Z", pets: [validPet, validPet] }),
+    /Duplicate motion catalog pet id/,
   );
 });

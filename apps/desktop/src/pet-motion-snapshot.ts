@@ -125,7 +125,11 @@ export function prepareInstalledMotionSnapshot(
 
     const target = await mkdtemp(join(root, "snapshot-"));
     try {
-      const validated = await validateDesktopPetPackageAssets(directory, petPackage, { copyTo: target });
+      const validated = await validateDesktopPetPackageAssets(directory, petPackage, {
+        copyTo: target,
+        verifyPixelDecode: false,
+        snapshotStrategy: "hardlink",
+      });
       if (validated.package.format !== "motion" || !("verifiedClips" in validated)) {
         throw new Error("Motion package validation returned a Classic package.");
       }

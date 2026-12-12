@@ -210,12 +210,13 @@ export function Segmented<T extends string | number>({ label, options, value, di
  * listbox popover. Arrow keys move, Enter or Space picks, Escape and an outside
  * click close. Use it where a segmented control would have too many options.
  */
-export function Select<T extends string | number>({ label, options, value, disabled, placeholder, onChange }: {
+export function Select<T extends string | number>({ label, options, value, disabled, placeholder, icon, onChange }: {
   readonly label: string;
   readonly options: readonly ChoiceOption<T>[];
   readonly value: T | null;
   readonly disabled?: boolean;
   readonly placeholder?: string;
+  readonly icon?: React.ReactNode;
   readonly onChange: (next: T) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -286,7 +287,8 @@ export function Select<T extends string | number>({ label, options, value, disab
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={handleKeyDown}
       >
-        <span className={current ? "" : "cc-select-placeholder"}>{current?.label ?? placeholder ?? ""}</span>
+        {icon && <span className="cc-select-icon" aria-hidden="true">{icon}</span>}
+        <span className={current ? "cc-select-value" : "cc-select-value cc-select-placeholder"}>{current?.label ?? placeholder ?? ""}</span>
         <IconChevronDown aria-hidden="true" />
       </button>
       {open && (

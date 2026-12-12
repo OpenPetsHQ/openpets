@@ -8,11 +8,12 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, screen, type IpcMainInvo
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
 import { refreshAgentPetContent } from "./agent-pet-controller.js";
-import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetPoolOrder, updatePreferences } from "./app-state.js";
+import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetFavorite as persistPetFavorite, setPetPoolOrder, updatePreferences } from "./app-state.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState } from "./catalog.js";
+import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart } from "./pet-catalog-insights.js";
 import { getCodexPetsUiState, importCodexPet, readCodexPetSpritesheet } from "./codex-pets.js";
 import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { setConfinementEnabled } from "./confinement-manager.js";
@@ -88,7 +89,7 @@ import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { installControlCenterProviderIpcHandlers, type ControlCenterProviderIpcLifecycle } from "./control-center-provider-ipc.js";
 import { installControlCenterPetManagementIpcHandlers } from "./control-center-pet-management-ipc.js";
-import { installPet, installPetFromFolder, installPetFromZipFile, installPetWardrobe, removePet, setDefaultInstalledPet } from "./pet-installation.js";
+import { installPet, installPetFromFolder, installPetFromZipFile, installPetWardrobe, removePet, setDefaultInstalledPet, type PetInstallProgress } from "./pet-installation.js";
 
 type InternalUiWindowKind = "control-center";
 export type { ControlCenterRoute } from "./control-center-route.js";
@@ -290,6 +291,21 @@ export function installInternalUiHandlers(): void {
     getCatalogUiState,
     getCatalogPageUiState,
     getCatalogSearchUiState,
+    getCatalogInsightsSummary,
+    recordCatalogPetView,
+    setPetFavorite: async (petId, favorited, insightsSlug) => {
+      const favoritePetIds = persistPetFavorite(petId, favorited);
+      if (!insightsSlug) {
+        return { favoritePetIds };
+      }
+      const deviceId = getOrCreateInsightsDeviceId();
+      const result = await setCatalogPetDeviceHeart(insightsSlug, deviceId, favorited);
+      return {
+        favoritePetIds,
+        synced: result.synced,
+        ...(result.hearts === undefined ? {} : { hearts: result.hearts }),
+      };
+    },
     getCodexPetsUiState,
     setDefaultInstalledPet: (petId) => primaryCompanionSelection.setDefaultPet(petId),
     refreshDefaultPetContent,
@@ -1050,6 +1066,13 @@ export function broadcastDashboardRefresh(): void {
 export function broadcastUpdateSnapshot(snapshot: UnifiedUpdateSnapshot): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:update-snapshot-changed", snapshot);
+  }
+}
+
+/** Push catalog pet download/extraction progress to Control Center while open. */
+export function broadcastPetInstallProgress(progress: PetInstallProgress | null): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:pet-install-progress", progress);
   }
 }
 

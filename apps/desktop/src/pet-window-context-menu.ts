@@ -32,12 +32,13 @@ import { escapeHtml } from "./pet-window-render.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
+import { getPetActivities, playPetActivity } from "./pet-activities.js";
 import { getPetFetchMenuState, startPetFetch, endPetFetch } from "./pet-fetch.js";
 import { setWindowPosition } from "./window-position.js";
 import { getAppLauncherService } from "./app-launcher-runtime.js";
 import type { AppLauncherMenuEntry } from "./app-launcher-service.js";
 import { isCurrentLayerShellMenuSelection } from "./layer-shell-menu-selection.js";
-import { loadMenuIcons } from "./menu-icons.js";
+import { getMenuIconFromDataUrl, loadMenuIcons } from "./menu-icons.js";
 
 export function installPetContextMenu(
   window: BrowserWindow,
@@ -261,6 +262,7 @@ export async function buildPetContextMenuTemplate(
     "plugin",
     "settings",
     "size",
+    "sparkles",
     "wander",
   ] as const);
   type PetMenuIcon = keyof typeof icons;
@@ -295,18 +297,33 @@ export async function buildPetContextMenuTemplate(
       handlePetHorizontalFlipToggle(currentPetId);
     },
   };
-  const outfitMenuItem = await buildOutfitMenuItem(currentPetId, icons.outfit);
-  const appearanceItems = outfitMenuItem ? [outfitMenuItem, sizeMenuItem, flipMenuItem] : [sizeMenuItem, flipMenuItem];
+  const [outfitMenuItem, tricksMenuItem] = await Promise.all([
+    buildOutfitMenuItem(currentPetId, icons.outfit),
+    buildTricksMenuItem(currentPetId, icons.sparkles),
+  ]);
 
-  const fetchMenuItems = buildFetchMenuItems(currentPetId, icons.fetch);
-
+  const fetchMenu = buildFetchMenuSection(currentPetId, icons.fetch);
   const sessionItems = buildFocusSessionMenuItems(action.focusSessionWindow, icons.focusWindow);
 
   if (!action.companion) {
-    const template: Electron.MenuItemConstructorOptions[] = [...sessionItems];
-    if (fetchMenuItems.length > 0) {
-      template.push(...fetchMenuItems, { type: "separator" });
+    const template: Electron.MenuItemConstructorOptions[] = [];
+    const liveItems: Electron.MenuItemConstructorOptions[] = [
+      ...sessionItems,
+      ...(fetchMenu.activeItem ? [fetchMenu.activeItem] : []),
+    ];
+    if (liveItems.length > 0) {
+      template.push(...liveItems, { type: "separator" });
     }
+    const playItems: Electron.MenuItemConstructorOptions[] = [
+      ...(fetchMenu.startItem ? [fetchMenu.startItem] : []),
+      ...(tricksMenuItem ? [tricksMenuItem] : []),
+    ];
+    if (playItems.length > 0) {
+      template.push(...playItems, { type: "separator" });
+    }
+    const appearanceItems = outfitMenuItem
+      ? [outfitMenuItem, sizeMenuItem, flipMenuItem]
+      : [sizeMenuItem, flipMenuItem];
     template.push(
       ...appearanceItems,
       { type: "separator" },
@@ -316,26 +333,64 @@ export async function buildPetContextMenuTemplate(
   }
 
   const companion = getCompanionSnapshot().companions.find((record) => record.petId === currentPetId) ?? null;
-  const pluginItems = await buildPluginMenuItems(icons.plugin);
-  const appLauncher = await buildAppLauncherMenuItem(icons.apps, icons.settings);
-  const template: Electron.MenuItemConstructorOptions[] = [...sessionItems, appLauncher, ...pluginItems];
-  const playItems: Electron.MenuItemConstructorOptions[] = [...fetchMenuItems];
-  if (companion) {
-    playItems.push(buildWanderMenuItem(companion.id, companion.roamingEnabled, checkboxIcon("wander").icon));
+  const [pluginSections, appLauncher] = await Promise.all([
+    buildPluginMenuSections(icons.plugin),
+    buildAppLauncherMenuItem(icons.apps, icons.settings),
+  ]);
+
+  const template: Electron.MenuItemConstructorOptions[] = [];
+
+  // 1. Live / in-the-moment controls (borrowed session, active fetch, active plugin controls).
+  const activePetControls: Electron.MenuItemConstructorOptions[] = [
+    ...sessionItems,
+    ...(fetchMenu.activeItem ? [fetchMenu.activeItem] : []),
+  ];
+  if (activePetControls.length > 0) {
+    template.push(...activePetControls, { type: "separator" });
   }
+  for (const livePluginGroup of pluginSections.liveGroups) {
+    template.push(...livePluginGroup, { type: "separator" });
+  }
+
+  // 2. Play & tricks for this pet.
+  const playItems: Electron.MenuItemConstructorOptions[] = [
+    ...(fetchMenu.startItem ? [fetchMenu.startItem] : []),
+    ...(tricksMenuItem ? [tricksMenuItem] : []),
+  ];
   if (playItems.length > 0) {
     template.push(...playItems, { type: "separator" });
   }
-  template.push(
-    ...appearanceItems,
-    { type: "separator" },
-    {
-      label: t("tray.plugins"),
-      ...itemIcon("plugin"),
+
+  // 3. This pet's look & behavior.
+  const petBehaviorItems: Electron.MenuItemConstructorOptions[] = [];
+  if (outfitMenuItem) petBehaviorItems.push(outfitMenuItem);
+  petBehaviorItems.push(sizeMenuItem);
+  if (companion) {
+    petBehaviorItems.push(buildWanderMenuItem(companion.id, companion.roamingEnabled, checkboxIcon("wander").icon));
+  }
+  petBehaviorItems.push(flipMenuItem);
+  template.push(...petBehaviorItems, { type: "separator" });
+
+  // 4. Enabled plugins & configured app launcher.
+  const utilityItems: Electron.MenuItemConstructorOptions[] = [
+    ...pluginSections.submenus,
+    ...(appLauncher ? [appLauncher] : []),
+  ];
+  if (utilityItems.length > 0) {
+    template.push(...utilityItems, { type: "separator" });
+  }
+
+  // 5. Manage this pet & Control Center.
+  if (companion) {
+    template.push({
+      label: t("pet.menu.customizeNamed", { name: companion.displayName }),
+      ...itemIcon("settings"),
       click: () => {
-        openControlCenterRoute("plugins");
+        openControlCenterPet(currentPetId);
       },
-    },
+    });
+  }
+  template.push(
     {
       label: t("pet.menu.openControlCenter"),
       ...itemIcon("controlCenter"),
@@ -362,36 +417,96 @@ function buildFocusSessionMenuItems(
   const label = isFocusActionAvailable()
     ? t("pet.menu.focusSessionWindow")
     : t("pet.menu.focusSessionWindowNoA11y");
-  return [{ label, ...(icon ? { icon } : {}), click: focusSessionWindow }, { type: "separator" }];
+  return [{ label, ...(icon ? { icon } : {}), click: focusSessionWindow }];
 }
 
-/** Fetch is only offered when the committed appearance supports it (or a game is running). */
-function buildFetchMenuItems(
+/**
+ * Fetch is split into an active live control (top of menu while running) and a
+ * start action (in the Play & Tricks section when supported).
+ */
+function buildFetchMenuSection(
   petId: string,
   icon: Electron.NativeImage | undefined,
-): Electron.MenuItemConstructorOptions[] {
+): {
+  readonly activeItem: Electron.MenuItemConstructorOptions | null;
+  readonly startItem: Electron.MenuItemConstructorOptions | null;
+} {
   const fetchState = getPetFetchMenuState(petId);
-  if (!fetchState.supported && !fetchState.active) return [];
+  if (!fetchState.supported && !fetchState.active) {
+    return { activeItem: null, startItem: null };
+  }
   if (fetchState.active) {
-    return [{
-      label: t("pet.menu.endFetchBall"),
-      ...(icon ? { icon } : {}),
-      click: () => {
-        endPetFetch(petId);
+    return {
+      activeItem: {
+        label: t("pet.menu.endFetchBall"),
+        ...(icon ? { icon } : {}),
+        click: () => {
+          endPetFetch(petId);
+        },
       },
-    }];
+      startItem: null,
+    };
   }
   const blocked = fetchState.blockedReason === "fullscreen";
-  return [{
-    label: blocked ? t("pet.menu.fetchPausedFullscreen") : t("pet.menu.fetchBall"),
-    ...(icon ? { icon } : {}),
-    enabled: !blocked,
-    click: () => {
-      void startPetFetch(petId).catch((error) => {
-        logError("pet.window", "start fetch ball failed", error instanceof Error ? error : { error });
-      });
+  return {
+    activeItem: null,
+    startItem: {
+      label: blocked ? t("pet.menu.fetchPausedFullscreen") : t("pet.menu.fetchBall"),
+      ...(icon ? { icon } : {}),
+      enabled: !blocked,
+      click: () => {
+        void startPetFetch(petId).catch((error) => {
+          logError("pet.window", "start fetch ball failed", error instanceof Error ? error : { error });
+        });
+      },
     },
-  }];
+  };
+}
+
+/** Tricks submenu for pets that declare native activities; null when the pet has none. */
+async function buildTricksMenuItem(
+  petId: string,
+  icon: Electron.NativeImage | undefined,
+): Promise<Electron.MenuItemConstructorOptions | null> {
+  let snapshot: Awaited<ReturnType<typeof getPetActivities>>;
+  try {
+    snapshot = await getPetActivities(petId);
+  } catch (error) {
+    logError("pet.activities", "tricks menu unavailable", error instanceof Error ? error : { error });
+    return null;
+  }
+  if (!snapshot || snapshot.activities.length === 0) {
+    return null;
+  }
+
+  const items: Electron.MenuItemConstructorOptions[] = snapshot.activities.map((activity) => {
+    const blocked = Boolean(snapshot.availabilityReason || activity.availabilityReason);
+    return {
+      label: activity.displayName,
+      enabled: !blocked,
+      click: () => {
+        void playPetActivity(petId, activity.id).catch((error: unknown) => {
+          logError("pet.activities", "trick menu play failed", error instanceof Error ? error : { error });
+        });
+      },
+    };
+  });
+
+  items.push(
+    { type: "separator" },
+    {
+      label: t("pet.menu.manageTricks"),
+      click: () => {
+        openControlCenterPet(petId);
+      },
+    },
+  );
+
+  return {
+    label: t("pet.menu.tricks"),
+    ...(icon ? { icon } : {}),
+    submenu: items,
+  };
 }
 
 function buildWanderMenuItem(
@@ -429,20 +544,58 @@ function openControlCenterRoute(route: "pets" | "plugins" | "settings"): void {
     });
 }
 
+function openControlCenterPet(petId: string): void {
+  import("./windows.js")
+    .then(({ openControlCenterWindowTarget }) => openControlCenterWindowTarget({ route: "pets", petId }))
+    .catch((error: unknown) => {
+      logError("pet.window", "open pet in control center failed", error instanceof Error ? error : { error });
+    });
+}
+
 /**
- * Global plugin actions. Plugins are installed once and present through their
- * assigned (or primary) pet, so every companion's menu offers the same set.
+ * Global plugin actions split into live root controls (top of menu while active)
+ * and per-plugin submenus (grouped with utilities below pet actions).
  */
-async function buildPluginMenuItems(
+async function buildPluginMenuSections(
   pluginIcon: Electron.NativeImage | undefined,
-): Promise<Electron.MenuItemConstructorOptions[]> {
-  const commands = await getDefaultPetPluginCommands();
+): Promise<{
+  readonly liveGroups: Electron.MenuItemConstructorOptions[][];
+  readonly submenus: Electron.MenuItemConstructorOptions[];
+}> {
+  const [commands, menuItems] = await Promise.all([
+    getDefaultPetPluginCommands(),
+    getDefaultPetPluginMenuItems(),
+  ]);
+  const iconDataUrls = new Map<string, string>();
+  for (const command of commands) {
+    if (command.pluginIconDataUrl && !iconDataUrls.has(command.pluginId)) {
+      iconDataUrls.set(command.pluginId, command.pluginIconDataUrl);
+    }
+  }
+  for (const item of menuItems) {
+    if (item.pluginIconDataUrl && !iconDataUrls.has(item.pluginId)) {
+      iconDataUrls.set(item.pluginId, item.pluginIconDataUrl);
+    }
+  }
+  const resolvedPluginIcons = new Map<string, Electron.NativeImage | undefined>(
+    await Promise.all(
+      [...iconDataUrls.entries()].map(async ([pluginId, dataUrl]) => [
+        pluginId,
+        await getMenuIconFromDataUrl(dataUrl),
+      ] as const),
+    ),
+  );
+  const iconForPlugin = (pluginId: string): Electron.NativeImage | undefined => (
+    resolvedPluginIcons.get(pluginId) ?? pluginIcon
+  );
+
   // Root-level plugin actions stay grouped per plugin, so live controls from
   // two plugins (e.g. a timer and a focus session) never interleave.
   const topLevel = new Map<string, Electron.MenuItemConstructorOptions[]>();
   const plugins = new Map<string, { name: string; commands: Electron.MenuItemConstructorOptions[] }>();
   const sorted = [...commands].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
   for (const command of sorted) {
+    const resolvedIcon = iconForPlugin(command.pluginId);
     const item: Electron.MenuItemConstructorOptions = {
       label: command.commandTitle,
       click: () => {
@@ -460,7 +613,7 @@ async function buildPluginMenuItems(
     };
     if (command.placement === "top" || command.featured) {
       const pluginTopLevel = topLevel.get(command.pluginId) ?? [];
-      pluginTopLevel.push(item);
+      pluginTopLevel.push(resolvedIcon ? { ...item, icon: resolvedIcon } : item);
       topLevel.set(command.pluginId, pluginTopLevel);
       continue;
     }
@@ -469,7 +622,6 @@ async function buildPluginMenuItems(
     plugins.set(command.pluginId, group);
   }
   // Fully dynamic per-plugin menu sections (ui.menu.setItems).
-  const menuItems = await getDefaultPetPluginMenuItems();
   for (const item of menuItems) {
     const group = plugins.get(item.pluginId) ?? { name: item.pluginName, commands: [] };
     group.commands.push({
@@ -485,24 +637,23 @@ async function buildPluginMenuItems(
     });
     plugins.set(item.pluginId, group);
   }
-  // Each item group ends with its own separator.
-  const items: Electron.MenuItemConstructorOptions[] = [];
-  for (const pluginTopLevel of topLevel.values()) {
-    items.push(...pluginTopLevel, { type: "separator" });
+
+  const submenus: Electron.MenuItemConstructorOptions[] = [];
+  for (const [pluginId, plugin] of plugins.entries()) {
+    const resolvedIcon = iconForPlugin(pluginId);
+    submenus.push({ label: plugin.name, ...(resolvedIcon ? { icon: resolvedIcon } : {}), submenu: plugin.commands });
   }
-  if (plugins.size > 0) {
-    for (const plugin of plugins.values()) {
-      items.push({ label: plugin.name, ...(pluginIcon ? { icon: pluginIcon } : {}), submenu: plugin.commands });
-    }
-    items.push({ type: "separator" });
-  }
-  return items;
+  return {
+    liveGroups: [...topLevel.values()],
+    submenus,
+  };
 }
 
+/** App launcher submenu; hidden until the user adds at least one application in Settings. */
 async function buildAppLauncherMenuItem(
   appsIcon: Electron.NativeImage | undefined,
   settingsIcon: Electron.NativeImage | undefined,
-): Promise<Electron.MenuItemConstructorOptions> {
+): Promise<Electron.MenuItemConstructorOptions | null> {
   let launchers: readonly AppLauncherMenuEntry[] = [];
   try {
     launchers = await getAppLauncherService().listForMenu();
@@ -510,19 +661,21 @@ async function buildAppLauncherMenuItem(
     logError("pet.window", "app launcher settings could not be loaded");
   }
 
-  const entries: Electron.MenuItemConstructorOptions[] = launchers.length > 0
-    ? launchers.map((launcher) => ({
-      label: launcher.available
-        ? escapeAppLauncherMenuLabel(launcher.name)
-        : `${escapeAppLauncherMenuLabel(launcher.name)} — ${t("pet.menu.appLauncherUnavailable")}`,
-      enabled: launcher.available,
-      click: () => {
-        void getAppLauncherService().launch(launcher.id, launcher.targetRevision).catch(() => {
-          logError("pet.window", "selected app launcher could not start", { launcherId: launcher.id });
-        });
-      },
-    }))
-    : [{ label: t("pet.menu.appLauncherEmpty"), enabled: false }];
+  if (launchers.length === 0) {
+    return null;
+  }
+
+  const entries: Electron.MenuItemConstructorOptions[] = launchers.map((launcher) => ({
+    label: launcher.available
+      ? escapeAppLauncherMenuLabel(launcher.name)
+      : `${escapeAppLauncherMenuLabel(launcher.name)} — ${t("pet.menu.appLauncherUnavailable")}`,
+    enabled: launcher.available,
+    click: () => {
+      void getAppLauncherService().launch(launcher.id, launcher.targetRevision).catch(() => {
+        logError("pet.window", "selected app launcher could not start", { launcherId: launcher.id });
+      });
+    },
+  }));
 
   entries.push(
     { type: "separator" },

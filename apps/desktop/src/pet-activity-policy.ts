@@ -2,6 +2,8 @@ import type { PetActivityIdentity } from "@open-pets/pet-format/activities";
 
 export const activityIdleDelayMs = 60_000;
 export const activityCooldownMs = 300_000;
+export const idleVariationMinDelayMs = 30_000;
+export const idleVariationMaxDelayMs = 75_000;
 
 /** A full package replacement may remove ids that still exist in saved preferences. */
 export function updateEnabledPetActivityIds(
@@ -20,6 +22,11 @@ export function updateEnabledPetActivityIds(
 
 export function nextActivityOpportunityMs(random: () => number): number {
   return activityIdleDelayMs + 60_000 + Math.floor(Math.max(0, Math.min(1, random())) * 120_000);
+}
+
+export function nextIdleVariationMs(random: () => number): number {
+  const clamped = Math.max(0, Math.min(1, random()));
+  return idleVariationMinDelayMs + Math.floor(clamped * (idleVariationMaxDelayMs - idleVariationMinDelayMs));
 }
 
 export function selectIdlePetActivity<T extends PetActivityIdentity>(

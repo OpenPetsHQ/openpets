@@ -27,6 +27,7 @@ function createPetBodyCoordinator(options) {
   let playbackId = 0;
   let semanticContext = null;
   const contextAnimations = new Map();
+  const lastIdleVariation = new Map();
   const seenEvents = new Set();
   const seenSemanticActions = new Set();
   const failedPresentations = new Set();
@@ -141,6 +142,9 @@ function createPetBodyCoordinator(options) {
       const direction = flipped ? (movement === 'left' ? 'right' : 'left') : movement;
       return { kind: 'movement', key: movement, animation: bindings(appearance).movement[direction], appearance, epoch: snapshot.input.epoch };
     }
+    if (active?.isIdleVariation && snapshot.input.context === 'idle' && snapshot.input.semanticState == null && active.appearance.presentationId === appearance.presentationId) {
+      return active;
+    }
     return contextTarget(appearance);
   }
 
@@ -176,6 +180,7 @@ function createPetBodyCoordinator(options) {
         if (candidate?.appearance.presentationId === item.appearance.presentationId) {
           if (committed && committed.presentationId !== item.appearance.presentationId) {
             contextAnimations.delete(committed.presentationId);
+            lastIdleVariation.delete(committed.presentationId);
           }
           committed = candidate.appearance;
           clearCandidateTimer();
@@ -202,6 +207,7 @@ function createPetBodyCoordinator(options) {
         if (candidate?.appearance.presentationId === item.appearance.presentationId) {
           failedPresentations.add(item.appearance.presentationId);
           contextAnimations.delete(item.appearance.presentationId);
+          lastIdleVariation.delete(item.appearance.presentationId);
           if (failedPresentations.size > 1024) failedPresentations.delete(failedPresentations.values().next().value);
           clearCandidateTimer();
           candidate = null;
@@ -290,14 +296,14 @@ function createPetBodyCoordinator(options) {
       playPhase(item, 'body');
       return;
     }
-    if (phase === 'outro' || (phase === 'body' && animation.play === 'once' && !animation.outro)) {
+    if (phase === 'outro' || (phase === 'body' && (animation.play === 'once' || item.isIdleVariation) && !animation.outro)) {
       if (item.kind === 'activity') {
         finishActivity(item, 'completed');
         return;
       }
       if (item.kind === 'fetch' && item.key === 'release') releaseAwaiting = item;
       else if (item.kind === 'event' || item.kind === 'semantic' || item.kind === 'fetch') send(item.appearance, item.id, 'completed', item.intentId, item.epoch);
-      if (animation.play === 'once' && item.kind === 'context' && item.key === 'idle') contextAnimations.delete(item.appearance.presentationId);
+      if ((animation.play === 'once' || item.isIdleVariation) && item.kind === 'context' && item.key === 'idle') contextAnimations.delete(item.appearance.presentationId);
       active = null;
       if (candidate && !candidateBlocked()) {
         beginCandidate();
@@ -308,7 +314,7 @@ function createPetBodyCoordinator(options) {
       }
       return;
     }
-    if (phase === 'body' && animation.play === 'once') {
+    if (phase === 'body' && (animation.play === 'once' || item.isIdleVariation)) {
       playPhase(item, 'outro');
       return;
     }
@@ -323,11 +329,11 @@ function createPetBodyCoordinator(options) {
       else start(transition);
       return;
     }
-    if (item.kind === 'context' && item.key === 'idle' && pendingVariation && pendingVariation.presentationId === item.appearance.presentationId) {
+    if (item.kind === 'context' && item.key === 'idle' && !item.isIdleVariation && pendingVariation && pendingVariation.presentationId === item.appearance.presentationId) {
       const choice = pendingVariation.animation;
       pendingVariation = null;
-      contextAnimations.set(item.appearance.presentationId, choice);
-      start({ ...item, animation: choice });
+      lastIdleVariation.set(item.appearance.presentationId, choice);
+      start({ ...item, animation: choice, isIdleVariation: true });
       return;
     }
     playPhase(item, 'body', true);
@@ -405,6 +411,7 @@ function createPetBodyCoordinator(options) {
       seenSemanticActions.clear();
       semanticContext = null;
       contextAnimations.clear();
+      lastIdleVariation.clear();
       pendingVariation = null;
       if (activity) finishActivity(activity, 'cancelled', false);
       if (classicSemantic) finishClassicSemantic(classicSemantic, 'cancelled', false);
@@ -661,10 +668,14 @@ function createPetBodyCoordinator(options) {
     if (activity?.request.generation === generation) finishActivity(activity, 'cancelled');
   }
   function offerVariation() {
-    if (reducedMotion || pendingVariation || activity || candidate || !committed || !snapshot || snapshot.input.semanticState != null || snapshot.input.context !== 'idle' || snapshot.input.paused || snapshot.input.suspended || drag || movement || plugin || active?.kind !== 'context' || active.key !== 'idle') return false;
+    if (reducedMotion || pendingVariation || activity || candidate || !committed || !snapshot || snapshot.input.semanticState != null || snapshot.input.context !== 'idle' || snapshot.input.paused || snapshot.input.suspended || drag || movement || plugin || active?.kind !== 'context' || active.key !== 'idle' || active.isIdleVariation) return false;
     const variants = bindings(committed).idle;
     if (variants.length < 2) return false;
-    pendingVariation = { presentationId: committed.presentationId, animation: choose(variants, active.animation) };
+    const alternateVariants = variants.slice(1);
+    const lastChoice = lastIdleVariation.get(committed.presentationId);
+    const choice = choose(alternateVariants, alternateVariants.length > 1 ? lastChoice : undefined);
+    if (!choice) return false;
+    pendingVariation = { presentationId: committed.presentationId, animation: choice };
     return true;
   }
   function refresh() {
