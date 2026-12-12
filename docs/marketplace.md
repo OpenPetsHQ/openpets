@@ -121,9 +121,12 @@ ratings are one editable integer from 1 through 5 per account and plugin.
   `category`, `tags`, `readme`, `changelog`, `sourceUrl`, `homepageUrl`,
   `license`, plus optional `keepIcon` / `keepScreenshots` (default `true`,
   carrying forward existing listing media on patch/minor releases when omitted).
-  External authors can also pack and submit from the terminal via
-  `openpets plugin pack` and `openpets plugin publish`; official maintainers can
-  preview and batch-publish all monorepo plugins (`plugins/official/` and
+  External authors can sign in once with `openpets plugin login` (or mint a
+  scoped `marketplace:publish` token at `/plugins/publish#tokens`), then pack
+  and submit from the terminal via `openpets plugin pack` and
+  `openpets plugin publish`; official maintainers can authenticate with a
+  `marketplace:admin` token (`openpets plugin login --admin`), then preview and
+  batch-publish all monorepo plugins (`plugins/official/` and
   `plugins/community/`) via `pnpm plugins:publish-all:dry-run` and
   `pnpm plugins:publish-all` (or `pnpm plugins:publish-official` for manual
   review / explicit directories).

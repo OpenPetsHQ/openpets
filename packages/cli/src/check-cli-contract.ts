@@ -12,6 +12,7 @@ import { pluginTemplateNames } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
 import { formatPluginLogLine, resolveSafeBundleOutputPath, runPluginList, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
 import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
+import { clearStoredStudioCredential, loginStudio, resolveStudioToken } from "./studio-auth.js";
 
 const packageVersion = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { readonly version: string }).version;
 
@@ -214,6 +215,68 @@ try {
   await runPluginLogs("local.demo", { client: mockDevClient as never });
   await runPluginUnload("local.demo", { client: mockDevClient as never });
   assert.deepEqual(devClientCalls, ["list", "reload:local.demo", "logs:local.demo", "unload:local.demo"]);
+
+  // Studio CLI login (direct --token and browser callback), credential persistence, and logout.
+  const credsPath = join(pluginScaffoldDir, "credentials.json");
+  const mockAuthFetch: typeof fetch = (async (input, init) => {
+    const url = String(input);
+    const authHeader = new Headers(init?.headers).get("authorization");
+    if (url.endsWith("/api/auth/me") && authHeader === "Bearer op_pat_testtoken") {
+      return new Response(
+        JSON.stringify({ user: { id: "u1", username: "alvin", email: "alvin@example.com", admin: true } }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ detail: "invalid token" }), { status: 401 });
+  }) as typeof fetch;
+
+  const directLogin = await loginStudio({
+    apiUrl: "https://studio-api.example.test",
+    token: "op_pat_testtoken",
+    credentialsPath: credsPath,
+    fetchImpl: mockAuthFetch,
+  });
+  assert.equal(directLogin.account.username, "alvin");
+  assert.equal(directLogin.account.admin, true);
+  assert.equal(resolveStudioToken({ apiUrl: "https://studio-api.example.test", credentialsPath: credsPath })?.token, "op_pat_testtoken");
+  assert.equal(clearStoredStudioCredential("https://studio-api.example.test", credsPath), true);
+  assert.equal(resolveStudioToken({ apiUrl: "https://studio-api.example.test", credentialsPath: credsPath }), null);
+
+  // Browser callback login validates state & CORS and saves the returned token.
+  let capturedAuthUrl = "";
+  const browserLoginPromise = loginStudio({
+    apiUrl: "https://studio-api.example.test",
+    siteUrl: "https://openpets.dev",
+    credentialsPath: credsPath,
+    fetchImpl: mockAuthFetch,
+    noBrowser: true,
+    timeoutMs: 10_000,
+    onAuthUrl: (url) => {
+      capturedAuthUrl = url;
+      const parsedUrl = new URL(url);
+      const port = parsedUrl.searchParams.get("port");
+      const state = parsedUrl.searchParams.get("state");
+      void (async () => {
+        const badState = await fetch(`http://127.0.0.1:${port}/callback`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://openpets.dev" },
+          body: JSON.stringify({ state: "wrong-state", token: "op_pat_testtoken" }),
+        });
+        assert.equal(badState.status, 400);
+        const good = await fetch(`http://127.0.0.1:${port}/callback`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://openpets.dev" },
+          body: JSON.stringify({ state, token: "op_pat_testtoken", scopes: ["marketplace:publish"] }),
+        });
+        assert.equal(good.status, 200);
+        assert.equal(good.headers.get("access-control-allow-origin"), "https://openpets.dev");
+      })();
+    },
+  });
+  const browserLogin = await browserLoginPromise;
+  assert.match(capturedAuthUrl, /^https:\/\/openpets\.dev\/studio\/cli-auth\?/);
+  assert.equal(browserLogin.account.username, "alvin");
+  assert.equal(resolveStudioToken({ apiUrl: "https://studio-api.example.test", credentialsPath: credsPath })?.source, "credentials");
 } finally {
   rmSync(pluginScaffoldDir, { recursive: true, force: true });
 }

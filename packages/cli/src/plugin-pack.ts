@@ -6,6 +6,7 @@ import { deflateRawSync } from "node:zlib";
 
 import { bundlePluginEntryIfNeeded } from "./plugin-dev.js";
 import { validatePluginFolder } from "./plugin-validate.js";
+import { resolveStudioToken } from "./studio-auth.js";
 
 const DEFAULT_STUDIO_API_URL = "https://studio-api.openpets.dev";
 const MAX_API_RESPONSE_BYTES = 1024 * 1024;
@@ -327,10 +328,14 @@ export async function publishPluginFolder(
 ): Promise<PublishPluginResult> {
   const dir = resolve(targetDir);
   const apiUrl = (options.apiUrl ?? process.env.OPENPETS_STUDIO_API_URL ?? DEFAULT_STUDIO_API_URL).replace(/\/+$/, "");
-  const token = options.token ?? process.env.OPENPETS_STUDIO_TOKEN;
+  const resolvedAuth = resolveStudioToken({ token: options.token, apiUrl });
+  const token = resolvedAuth?.token;
   if (!token) {
     throw new Error(
-      "Studio API token is required. Set OPENPETS_STUDIO_TOKEN or pass --token <token> (sign in at https://openpets.dev/plugins/publish).",
+      "Not signed in to OpenPets Studio.\n" +
+        "  1) Recommended (browser 1-click): npx @open-pets/cli plugin login\n" +
+        "  2) Headless / CI / agents: create a publish token at https://openpets.dev/plugins/publish#tokens\n" +
+        "     then run: npx @open-pets/cli plugin login --token <token> (or set OPENPETS_STUDIO_TOKEN)",
     );
   }
   const fetchImpl = options.fetchImpl ?? fetch;

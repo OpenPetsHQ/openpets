@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, link, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -173,10 +173,28 @@ function options(args) {
   return result;
 }
 
+async function resolveSavedStudioToken(baseUrl) {
+  const override = process.env.OPENPETS_CREDENTIALS_PATH?.trim();
+  const xdg = process.env.XDG_CONFIG_HOME?.trim();
+  const filePath = override || join(xdg || join(homedir(), ".config"), "openpets", "credentials.json");
+  try {
+    const parsed = JSON.parse(await readFile(filePath, "utf8"));
+    const key = baseUrl.trim().replace(/\/+$/, "");
+    const token = parsed?.studio?.[key]?.token;
+    return typeof token === "string" && token.trim() ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function api(path, body, isJson = false, method = "POST") {
-  const base = process.env.OPENPETS_STUDIO_API_URL;
-  const token = process.env.OPENPETS_STUDIO_TOKEN;
-  if (!base || !token) throw new Error("OPENPETS_STUDIO_API_URL and OPENPETS_STUDIO_TOKEN are required.");
+  const base = (process.env.OPENPETS_STUDIO_API_URL || "https://studio-api.openpets.dev").trim();
+  const token = process.env.OPENPETS_STUDIO_TOKEN?.trim() || await resolveSavedStudioToken(base);
+  if (!token) {
+    throw new Error(
+      "Studio API token is required. Run `npx @open-pets/cli plugin login --admin`, set OPENPETS_STUDIO_TOKEN, or create a token at https://openpets.dev/plugins/publish#tokens.",
+    );
+  }
   const url = new URL(path, base.endsWith("/") ? base : `${base}/`);
   const headers = { Authorization: `Bearer ${token}` };
   if (isJson) headers["Content-Type"] = "application/json";

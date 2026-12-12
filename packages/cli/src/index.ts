@@ -22,6 +22,13 @@ import { pluginTemplateNames, pluginTemplates, type PluginTemplateName } from ".
 import { validatePluginFolder } from "./plugin-validate.js";
 import { runPluginDev, runPluginList, runPluginLogs, runPluginReload, runPluginTest, runPluginUnload } from "./plugin-dev.js";
 import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
+import {
+  clearStoredStudioCredential,
+  DEFAULT_STUDIO_API_URL,
+  loginStudio,
+  resolveStudioToken,
+  verifyStudioToken,
+} from "./studio-auth.js";
 
 export const cliPackageName = "@open-pets/cli";
 
@@ -362,6 +369,89 @@ async function main(): Promise<void> {
         `Submitted ${published.pluginId} v${published.version} (status: ${published.status})\n` +
           "Manage your listing at: https://openpets.dev/plugins/publish\n",
       );
+      return;
+    }
+    if (subcommand === "login") {
+      let token: string | undefined;
+      let apiUrl: string | undefined;
+      let siteUrl: string | undefined;
+      let label: string | undefined;
+      let admin = false;
+      let noBrowser = false;
+      for (let i = 0; i < rest.length; i += 1) {
+        const arg = rest[i]!;
+        const readVal = (flag: string): string => {
+          const val = rest[++i];
+          if (!val) throw new CliError(`${flag} requires a value.`);
+          return val;
+        };
+        if (arg === "--token") token = readVal(arg);
+        else if (arg === "--api-url") apiUrl = readVal(arg);
+        else if (arg === "--site-url") siteUrl = readVal(arg);
+        else if (arg === "--label") label = readVal(arg);
+        else if (arg === "--admin") admin = true;
+        else if (arg === "--no-browser") noBrowser = true;
+        else throw new CliError(`Unknown plugin login option: ${arg}`);
+      }
+      const result = await loginStudio({
+        token,
+        apiUrl,
+        siteUrl,
+        label,
+        admin,
+        noBrowser,
+        onAuthUrl: (url) => {
+          process.stdout.write(
+            `Opening OpenPets Studio to authorize this CLI:\n  ${url}\n` +
+              "Click 'Approve & Connect CLI' in your browser (or create a token at https://openpets.dev/plugins/publish#tokens).\n",
+          );
+        },
+      });
+      const who = result.account.username ? `@${result.account.username}` : result.account.email;
+      process.stdout.write(`Signed in as ${who} (${result.apiUrl}).\nCredentials saved to ${result.credentialsPath}\n`);
+      return;
+    }
+    if (subcommand === "whoami") {
+      let apiUrl: string | undefined;
+      for (let i = 0; i < rest.length; i += 1) {
+        const arg = rest[i]!;
+        if (arg === "--api-url") {
+          const val = rest[++i];
+          if (!val) throw new CliError("--api-url requires a value.");
+          apiUrl = val;
+        } else {
+          throw new CliError(`Unknown plugin whoami option: ${arg}`);
+        }
+      }
+      const targetApi = (apiUrl ?? process.env.OPENPETS_STUDIO_API_URL ?? DEFAULT_STUDIO_API_URL).replace(/\/+$/, "");
+      const resolved = resolveStudioToken({ apiUrl: targetApi });
+      if (!resolved) {
+        throw new CliError(
+          "Not signed in to OpenPets Studio.\n" +
+            "Run: npx @open-pets/cli plugin login\n" +
+            "Or create a publish token at: https://openpets.dev/plugins/publish#tokens",
+        );
+      }
+      const account = await verifyStudioToken(targetApi, resolved.token);
+      const who = account.username ? `@${account.username}` : account.email;
+      process.stdout.write(`Signed in as ${who}${account.admin ? " [admin]" : ""} (source: ${resolved.source}, api: ${targetApi})\n`);
+      return;
+    }
+    if (subcommand === "logout") {
+      let apiUrl: string | undefined;
+      for (let i = 0; i < rest.length; i += 1) {
+        const arg = rest[i]!;
+        if (arg === "--api-url") {
+          const val = rest[++i];
+          if (!val) throw new CliError("--api-url requires a value.");
+          apiUrl = val;
+        } else {
+          throw new CliError(`Unknown plugin logout option: ${arg}`);
+        }
+      }
+      const targetApi = (apiUrl ?? process.env.OPENPETS_STUDIO_API_URL ?? DEFAULT_STUDIO_API_URL).replace(/\/+$/, "");
+      const removed = clearStoredStudioCredential(targetApi);
+      process.stdout.write(removed ? `Removed saved Studio credentials for ${targetApi}.\n` : "No saved Studio credentials found.\n");
       return;
     }
     throw new CliError(`Unknown plugin subcommand: ${subcommand}`);
@@ -1388,13 +1478,17 @@ function printPluginUsage(): void {
       "  openpets plugin reload <plugin-id>\n" +
       "  openpets plugin unload <plugin-id>\n" +
       "  openpets plugin logs <plugin-id> [--follow]\n" +
+      "  openpets plugin login [--token <token>] [--admin] [--no-browser]\n" +
+      "  openpets plugin whoami\n" +
+      "  openpets plugin logout\n" +
       "  openpets plugin pack [dir] [--out <file.zip>]\n" +
       "  openpets plugin publish [dir] [--category <cat>] [--changelog <text>] [--icon <img.png>] [--screenshot <img.png>]\n\n" +
       "plugin new scaffolds a typed SDK4 plugin for OpenPets v5 with a manifest, a working entry,\n" +
       "and a passing test built on @open-pets/plugin-sdk/testing. plugin dev loads the plugin into\n" +
       "the running OpenPets app, watches for edits (with automatic esbuild bundling if src/index.ts\n" +
-      "exists), and streams live plugin logs to your terminal. plugin pack builds a clean allowlist-only\n" +
-      "ZIP ready for marketplace upload, and plugin publish submits it to Studio (using OPENPETS_STUDIO_TOKEN).\n\n" +
+      "exists), and streams live plugin logs to your terminal. plugin login saves a scoped Studio\n" +
+      "publish token (~/.config/openpets/credentials.json), plugin pack builds a clean allowlist-only\n" +
+      "ZIP ready for marketplace upload, and plugin publish submits it to Studio.\n\n" +
       "Options:\n" +
       `  --template <t>     Template: ${pluginTemplateNames.join(", ")}. Defaults to blank.\n` +
       "  --id <id>          Plugin id (lowercase reverse-DNS). Defaults to local.<name-slug>.\n" +

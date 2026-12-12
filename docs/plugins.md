@@ -130,8 +130,11 @@ Local plugin authoring works without cloning the OpenPets monorepo using
 `openpets plugin test`, `openpets plugin dev` (loads into the running app via
 local IPC, watches recursively with optional `esbuild` single-file bundling for
 `src/index.ts`, and streams live logs), `openpets plugin reload|unload|logs`,
-`openpets plugin pack` (allowlist-only deterministic ZIP), and
-`openpets plugin publish`. Loading a local folder with the same ID as an
+`openpets plugin login|whoami|logout` (1-click browser approval at
+`https://openpets.dev/studio/cli-auth` or scoped `op_pat_...` tokens from
+`https://openpets.dev/plugins/publish#tokens`, saved to
+`~/.config/openpets/credentials.json`), `openpets plugin pack` (allowlist-only
+deterministic ZIP), and `openpets plugin publish`. Loading a local folder with the same ID as an
 installed or bundled plugin creates a restorable local override that preserves
 config and storage. Control Center's plugin detail dialog exposes a live
 **Inspector & Logs** panel, inline reload errors, **Reveal folder**, and
