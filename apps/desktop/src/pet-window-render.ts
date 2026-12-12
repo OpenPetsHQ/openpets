@@ -333,6 +333,9 @@ function createHudIconMarkup(item: PluginBubbleHudItem): string {
     const svg = readSafePluginSvg(item.svgPath);
     if (svg) return svg;
   }
+  if (item.imagePath) {
+    return `<img src="${escapeHtml(pathToFileURL(item.imagePath).toString())}" alt="" draggable="false">`;
+  }
   if (item.iconName) {
     return escapeHtml(namedHostIconGlyphs[item.iconName] ?? "•");
   }

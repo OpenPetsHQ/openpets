@@ -189,6 +189,7 @@ export function MarketplaceBrowser({
     const record = installedMap.get(plugin.id);
     if (!record) return { kind: "available" };
     if (record.source === "local") return { kind: "local" };
+    if (record.source === "team") return { kind: "team" };
     if (isMarketplaceVersionNewer(plugin.version, record.version)) return { kind: "update" };
     if (record.bundled) return { kind: "bundled" };
     return { kind: "installed", version: record.version };
@@ -204,6 +205,9 @@ export function MarketplaceBrowser({
     if (state.kind === "local") {
       return <span className="cc-market-state">{t(compact ? "marketplace.localDev" : "marketplace.localDetail")}</span>;
     }
+    if (state.kind === "team") {
+      return <span className="cc-market-state">{t("marketplace.teamManaged")}</span>;
+    }
     if (state.kind === "installed") {
       return (
         <span className="cc-market-state installed">
@@ -215,7 +219,7 @@ export function MarketplaceBrowser({
     if (state.kind === "update") {
       return (
         <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={busy} onClick={() => void handleAction(plugin.id, true)}>
-          {t(busy ? "marketplace.checking" : "marketplace.checkUpdates")}
+          {t(busy ? "marketplace.updating" : "marketplace.update")}
         </Button>
       );
     }
@@ -258,7 +262,7 @@ export function MarketplaceBrowser({
         </button>
       </div>
 
-      {actionError && (
+      {!selectedId && actionError && (
         <div className="cc-notice is-error" role="alert">
           <span>{actionError}</span>
           <button type="button" className="cc-notice-dismiss" aria-label={t("marketplace.dismissError")} onClick={() => setActionError(null)}>×</button>
@@ -360,6 +364,12 @@ export function MarketplaceBrowser({
                 <IconX />
               </button>
             </div>
+            {actionError && (
+              <div className="cc-notice is-error" role="alert">
+                <span>{actionError}</span>
+                <button type="button" className="cc-notice-dismiss" aria-label={t("marketplace.dismissError")} onClick={() => setActionError(null)}>×</button>
+              </div>
+            )}
 
             <div className="cc-plugin-dialog-body">
               <div className="cc-market-facts">
@@ -452,6 +462,7 @@ type InstallState =
   | { readonly kind: "bundled" }
   | { readonly kind: "local" }
   | { readonly kind: "update" }
+  | { readonly kind: "team" }
   | { readonly kind: "installed"; readonly version: string };
 
 function isMarketplaceVersionNewer(candidate: string, current: string): boolean {
@@ -494,9 +505,15 @@ function isMarketplaceVersionNewer(candidate: string, current: string): boolean 
 
 /** The plugin's published icon, or a neutral plugin glyph when it has none. */
 function MarketplaceIcon({ url, large }: { readonly url: string | null; readonly large?: boolean }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImage = Boolean(url) && failedUrl !== url;
   return (
     <span className={`cc-plugin-icon ${large ? "large" : ""}`} aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} /> : <IconPuzzle />}
+      {showImage && url ? (
+        <img src={url} alt="" draggable={false} onError={() => setFailedUrl(url)} />
+      ) : (
+        <IconPuzzle />
+      )}
     </span>
   );
 }

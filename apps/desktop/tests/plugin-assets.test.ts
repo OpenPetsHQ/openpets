@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { win32 } from "node:path";
+import sharp from "sharp";
 
 import { isPathContained, parsePluginSpriteRequest, resolveDeclaredAssetPath } from "../src/plugin-assets.js";
-import type { OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
+import { validatePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
 import { getSafeSpritePreviews } from "../src/plugin-service.js";
 import { registerPluginAssetProtocol } from "../src/plugin-asset-protocol.js";
+import { isPluginIconDataUrl } from "../src/renderer/src/plugin-icon.js";
 
 const manifest: OpenPetsJavascriptPluginManifest = {
   manifestVersion: 3, id: "local.alpha", name: "Alpha", version: "1.2.3", runtime: "javascript", sdkVersion: "3.0.0", entry: "index.js", permissions: [],
@@ -43,5 +45,72 @@ assert.equal((await registered!({ url: "openpets-plugin-asset://local.alpha/spri
 assert.equal((await registered!({ url: "openpets-plugin-asset://local.alpha/sprites/courier?v=1.2.3", method: "POST" })).status, 405, "registered handler denies methods");
 assert.equal((await registered!({ url: "openpets-plugin-asset://local.alpha/sprites/courier?v=1.2.3", method: "GET" })).status, 404, "registered handler denies cross-volume assets");
 rmSync(install, { recursive: true, force: true });
+
+// Phase 2 unified icons & protocol checks:
+// 1. cardIcon manifest validation
+const validCardIcon = validatePluginManifest({
+  ...manifest,
+  sdkVersion: "4.0.0",
+  minOpenPetsVersion: "5.0.0",
+  cardIcon: "badge",
+  assets: { icons: { badge: "assets/badge.png", alt: "assets/alt.svg" } },
+});
+assert.equal(validCardIcon.ok, true);
+const undeclaredCardIcon = validatePluginManifest({
+  ...manifest,
+  sdkVersion: "4.0.0",
+  minOpenPetsVersion: "5.0.0",
+  cardIcon: "missing",
+  assets: { icons: { badge: "assets/badge.png" } },
+});
+assert.equal(undeclaredCardIcon.ok, false);
+
+// 2. Renderer icon data URL allowlist (SVG, PNG, WebP only)
+assert.equal(isPluginIconDataUrl("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="), true);
+assert.equal(isPluginIconDataUrl("data:image/png;base64,iVBORw0KGgo="), true);
+assert.equal(isPluginIconDataUrl("data:image/webp;base64,UklGRh4AAABXRUJQ"), true);
+assert.equal(isPluginIconDataUrl("data:text/html;base64,PHNjcmlwdD4="), false);
+
+// 3. Disabled plugin sprite previews load in Control Center & local dev bypasses immutable cache
+assert.equal(parsePluginSpriteRequest("openpets-plugin-asset://local.alpha/sprites/courier?v=1.2.3&rev=42", "GET")?.assetName, "courier");
+assert.deepEqual(getSafeSpritePreviews(manifest, "42"), {
+  courier: { url: "openpets-plugin-asset://local.alpha/sprites/courier?v=1.2.3&rev=42", frameWidth: 256, frameHeight: 256, frames: 6, durationMs: 720 },
+});
+const disabledInstall = mkdtempSync(`${tmpdir()}/openpets-disabled-sprite-`);
+try {
+  mkdirSync(`${disabledInstall}/assets`);
+  const spriteManifest: OpenPetsJavascriptPluginManifest = {
+    manifestVersion: 3,
+    id: "local.alpha",
+    name: "Alpha",
+    version: "1.2.3",
+    runtime: "javascript",
+    sdkVersion: "4.0.0",
+    minOpenPetsVersion: "5.0.0",
+    entry: "index.js",
+    permissions: [],
+    assets: { sprites: { courier: { path: "assets/courier.webp", frameWidth: 32, frameHeight: 32, frames: 2, durationMs: 400 } } },
+  };
+  writeFileSync(`${disabledInstall}/openpets.plugin.json`, JSON.stringify(spriteManifest));
+  const webpBytes = await sharp({ create: { width: 64, height: 32, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } } }).webp().toBuffer();
+  writeFileSync(`${disabledInstall}/assets/courier.webp`, webpBytes);
+  const disabledHandlers = new Map<string, (request: { url: string; method: string }) => Promise<Response>>();
+  registerPluginAssetProtocol({ handle: (scheme, handler) => disabledHandlers.set(scheme, handler) }, () => ({
+    allowedPluginRoots: [disabledInstall],
+    stateStore: {
+      getRecord: (id: string) => id === "local.alpha"
+        ? { id, version: "1.2.3", enabled: false, source: "local", installPath: disabledInstall, manifestPath: `${disabledInstall}/openpets.plugin.json` }
+        : undefined,
+    },
+  }) as never);
+  const res = await disabledHandlers.get("openpets-plugin-asset")!({
+    url: "openpets-plugin-asset://local.alpha/sprites/courier?v=1.2.3&rev=42",
+    method: "GET",
+  });
+  assert.equal(res.status, 200, "disabled plugin sprite preview must load in Control Center");
+  assert.equal(res.headers.get("cache-control"), "no-store", "local dev plugin sprites must bypass immutable cache");
+} finally {
+  rmSync(disabledInstall, { recursive: true, force: true });
+}
 
 console.log("Plugin asset protocol boundary tests passed.");

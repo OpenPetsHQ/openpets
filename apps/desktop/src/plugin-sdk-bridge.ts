@@ -74,6 +74,7 @@ export type PluginBubbleIndicator = {
 export type PluginBubbleHudItem = {
   iconName?: string;
   svgPath?: string;
+  imagePath?: string;
   value: number;
   label?: string;
   tone?: "amber" | "blue" | "green" | "pink" | "slate" | "red";
@@ -631,7 +632,12 @@ export class PluginSdkBridge {
             check(namedHostIcons.has(item.icon), "Unknown host icon name in HUD item.");
             hudItem.iconName = item.icon;
           } else {
-            hudItem.svgPath = resolveAssetRef(item.icon, ["icons"]).path;
+            const resolvedPath = resolveAssetRef(item.icon, ["icons"]).path;
+            if (resolvedPath.toLowerCase().endsWith(".svg")) {
+              hudItem.svgPath = resolvedPath;
+            } else {
+              hudItem.imagePath = resolvedPath;
+            }
           }
         } else {
           throw new Error("Bubble HUD item must have an icon.");

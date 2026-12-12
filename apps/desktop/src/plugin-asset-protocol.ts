@@ -4,7 +4,19 @@ import sharp from "sharp";
 import { isPathContained, parsePluginSpriteRequest, resolveDeclaredAssetPath } from "./plugin-assets.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 
-type PluginServiceLookup = { allowedPluginRoots: readonly string[]; stateStore: { getRecord(id: string): { id: string; version: string; enabled: boolean; installPath: string; manifestPath: string } | undefined } };
+type PluginServiceLookup = {
+  allowedPluginRoots: readonly string[];
+  stateStore: {
+    getRecord(id: string): {
+      id: string;
+      version: string;
+      enabled: boolean;
+      source?: string;
+      installPath: string;
+      manifestPath: string;
+    } | undefined;
+  };
+};
 type ProtocolRegistry = { handle(scheme: string, handler: (request: { url: string; method: string }) => Promise<Response>): void };
 
 /** Register the sole renderer-visible plugin asset route. */
@@ -33,15 +45,16 @@ export function registerPluginAssetProtocol(registry: ProtocolRegistry, getServi
       const { pluginId, assetName, version } = parsed;
       const service = getService();
       const record = service.stateStore.getRecord(pluginId);
-      if (!record || !record.enabled || record.id !== pluginId || record.version !== version) return new Response(null, { status: 404 });
+      if (!record || record.id !== pluginId || record.version !== version) return new Response(null, { status: 404 });
       const manifest = await readSafePluginManifest({ installPath: record.installPath, manifestPath: record.manifestPath, allowedPluginRoots: service.allowedPluginRoots, expectedId: pluginId, expectedVersion: version });
       if (manifest.runtime !== "javascript" || manifest.manifestVersion !== 3 || !manifest.assets?.sprites?.[assetName]) return new Response(null, { status: 404 });
       const assetPath = resolveDeclaredAssetPath(manifest, record.installPath, "sprites", assetName);
       const realRoot = await realpathFn(record.installPath);
       const realAsset = await realpathFn(assetPath);
       if (!isPathContained(realRoot, realAsset)) return new Response(null, { status: 404 });
+      const isLocalDev = record.source === "local";
       const key = `${pluginId}:${assetName}:${version}`;
-      let bytes = cache.get(key);
+      let bytes = isLocalDev ? undefined : cache.get(key);
       if (bytes) {
         cache.delete(key);
         cache.set(key, bytes);
@@ -53,9 +66,16 @@ export function registerPluginAssetProtocol(registry: ProtocolRegistry, getServi
         const sprite = manifest.assets.sprites[assetName]!;
         const metadata = await sharp(bytes, { limitInputPixels: 4_194_304, animated: false }).metadata();
         if (metadata.format !== "webp" || metadata.width !== sprite.frameWidth * sprite.frames || metadata.height !== sprite.frameHeight) return new Response(null, { status: 404 });
-        cacheSprite(key, bytes);
+        if (!isLocalDev) {
+          cacheSprite(key, bytes);
+        }
       }
-      return new Response(request.method === "HEAD" ? null : bytes as unknown as never, { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=31536000, immutable" } });
+      return new Response(request.method === "HEAD" ? null : bytes as unknown as never, {
+        headers: {
+          "Content-Type": "image/webp",
+          "Cache-Control": isLocalDev ? "no-store" : "private, max-age=31536000, immutable",
+        },
+      });
     } catch { return new Response(null, { status: 404 }); }
   });
 }

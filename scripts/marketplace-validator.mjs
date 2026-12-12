@@ -82,17 +82,27 @@ export async function validateMarketplacePackage(path, options = {}) {
     await validatePluginSpriteBytes(file, files.get(file.relPath), manifest);
   }
   const icons = manifest.assets?.icons ?? {};
-  const names = Object.keys(icons).sort();
+  const iconMime = (relPath) => {
+    const lower = typeof relPath === "string" ? relPath.toLowerCase() : "";
+    if (lower.endsWith(".svg")) return "image/svg+xml";
+    if (lower.endsWith(".png")) return "image/png";
+    if (lower.endsWith(".webp")) return "image/webp";
+    return undefined;
+  };
+  const supportedNames = Object.keys(icons).filter((name) => iconMime(icons[name]) !== undefined).sort();
   const tail = manifest.id.split(".").at(-1).toLowerCase();
   const preferred = typeof manifest.icon === "string" ? manifest.icon.toLowerCase() : "";
-  const iconName = names.find((name) => name.toLowerCase() === tail)
-    ?? names.find((name) => name.toLowerCase() === preferred)
-    ?? names.find((name) => name.toLowerCase().includes(tail))
-    ?? names.find((name) => preferred && name.toLowerCase().includes(preferred))
-    ?? names[0];
+  const iconName = (manifest.cardIcon && iconMime(icons[manifest.cardIcon]) ? manifest.cardIcon : undefined)
+    ?? supportedNames.find((name) => name.toLowerCase() === tail)
+    ?? supportedNames.find((name) => name.toLowerCase() === preferred)
+    ?? supportedNames.find((name) => name.toLowerCase().includes(tail))
+    ?? supportedNames.find((name) => preferred && name.toLowerCase().includes(preferred))
+    ?? supportedNames[0];
   const iconPath = iconName && icons[iconName];
-  const iconDataUrl = iconPath?.toLowerCase().endsWith(".svg")
-    ? `data:image/svg+xml;base64,${files.get(iconPath).toString("base64")}`
+  const mime = iconPath ? iconMime(iconPath) : undefined;
+  const iconBytes = iconPath ? files.get(iconPath) : undefined;
+  const iconDataUrl = mime && iconBytes
+    ? `data:${mime};base64,${iconBytes.toString("base64")}`
     : undefined;
   validatePluginCatalog({
     version: 2,

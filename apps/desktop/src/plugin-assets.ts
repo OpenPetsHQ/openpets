@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import sharp from "sharp";
 
-import { pluginAssetMaxBytes, pluginPanelMaxBytes, type OpenPetsJavascriptPluginManifest, type PluginAssetKind } from "./plugin-manifest.js";
+import { pluginAssetMaxBytes, pluginPanelMaxBytes, pluginSvgIconMaxBytes, type OpenPetsJavascriptPluginManifest, type PluginAssetKind } from "./plugin-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n/catalog.js";
 
 /** Per-locale size cap for bundled `locales/<locale>.json` catalogs. */
@@ -25,7 +25,7 @@ export function parsePluginSpriteRequest(requestUrl: string, method: string): Pl
   let url: URL;
   try { url = new URL(requestUrl); } catch { return undefined; }
   const parts = url.pathname.split("/").filter(Boolean);
-  if (url.protocol !== "openpets-plugin-asset:" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(url.hostname) || parts.length !== 2 || parts[0] !== "sprites" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(parts[1]) || url.hash || [...url.searchParams.keys()].some((key) => key !== "v")) return undefined;
+  if (url.protocol !== "openpets-plugin-asset:" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(url.hostname) || parts.length !== 2 || parts[0] !== "sprites" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(parts[1]) || url.hash || [...url.searchParams.keys()].some((key) => key !== "v" && key !== "rev")) return undefined;
   const version = url.searchParams.get("v");
   return version ? { pluginId: url.hostname, assetName: parts[1], version } : undefined;
 }
@@ -44,7 +44,10 @@ export function collectDeclaredPluginFiles(manifest: OpenPetsJavascriptPluginMan
   for (const kind of kinds) {
     for (const [name, declaration] of Object.entries(manifest.assets?.[kind] ?? {})) {
       const relPath = kind === "sprites" ? declaration.path : declaration;
-      files.push({ kind, name, relPath, maxBytes: pluginAssetMaxBytes[kind] });
+      const maxBytes = kind === "icons" && relPath.toLowerCase().endsWith(".svg")
+        ? pluginSvgIconMaxBytes
+        : pluginAssetMaxBytes[kind];
+      files.push({ kind, name, relPath, maxBytes });
     }
   }
   for (const [name, relPath] of Object.entries(manifest.panels ?? {})) {

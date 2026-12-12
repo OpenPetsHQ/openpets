@@ -62,6 +62,8 @@ export type OpenPetsJavascriptPluginManifest = {
   maxOpenPetsVersion?: string;
   entry: string;
   icon?: PluginIcon;
+  /** v3 only: declared key in assets.icons used as the plugin's card/menu icon. */
+  cardIcon?: string;
   permissions: PluginJavascriptPermission[];
   network?: { hosts: string[] };
   configSchema?: Record<string, PluginConfigField>;
@@ -86,7 +88,7 @@ export type PluginManifestValidationResult =
 // "$schema" is tolerated everywhere so manifests can opt into editor validation.
 const topLevelFields = new Set(["$schema", "manifestVersion", "id", "name", "description", "version", "runtime", "icon", "permissions", "configSchema", "triggers"]);
 const jsTopLevelFields = new Set(["$schema", "manifestVersion", "id", "name", "description", "version", "runtime", "sdkVersion", "entry", "icon", "permissions", "network", "configSchema"]);
-const jsV3TopLevelFields = new Set([...jsTopLevelFields, "assets", "panels", "minOpenPetsVersion", "maxOpenPetsVersion"]);
+const jsV3TopLevelFields = new Set([...jsTopLevelFields, "cardIcon", "assets", "panels", "minOpenPetsVersion", "maxOpenPetsVersion"]);
 const configFieldFields = new Set(["type", "label", "description", "default", "options", "presentation", "min", "max", "step", "maxLength", "maxItems", "itemSchema"]);
 const configOptionFields = new Set(["label", "value", "previewSprite"]);
 const triggerFields = new Set(["on", "everyMinutes", "actions"]);
@@ -138,6 +140,7 @@ const pluginAssetExtensions: Record<PluginAssetKind, readonly string[]> = {
   sounds: [".ogg", ".mp3", ".wav"],
 };
 /** Per-file size caps enforced when asset files are published/installed. */
+export const pluginSvgIconMaxBytes = 64 * 1024;
 export const pluginAssetMaxBytes: Record<PluginAssetKind, number> = {
   icons: 256 * 1024,
   images: 1024 * 1024,
@@ -207,6 +210,7 @@ function validateJavascriptPluginManifest(input: Record<string, unknown>, manife
   if (manifestVersion === 3) {
     validateAppVersionBounds(input, errors);
     validateAssets(input.assets, errors);
+    validateCardIcon(input.cardIcon, input.assets, errors);
     validateSpriteGridPreviews(input.configSchema, input.assets, errors);
     validatePanels(input.panels, errors);
   }
@@ -370,6 +374,18 @@ function validatePanels(value: unknown, errors: PluginManifestValidationError[])
 function validatePluginIcon(value: unknown, errors: PluginManifestValidationError[]): void {
   if (value === undefined) return;
   if (typeof value !== "string" || !supportedPluginIcons.has(value)) addError(errors, "$.icon", "invalid_icon", "icon must be one of plugin, bell, timer, github, heart, sparkles, coffee, focus, or droplet.");
+}
+
+function validateCardIcon(value: unknown, assetsValue: unknown, errors: PluginManifestValidationError[]): void {
+  if (value === undefined) return;
+  if (typeof value !== "string" || !assetNamePattern.test(value)) {
+    addError(errors, "$.cardIcon", "invalid_card_icon", "cardIcon must name a declared assets.icons entry.");
+    return;
+  }
+  const icons = isRecord(assetsValue) && isRecord(assetsValue.icons) ? assetsValue.icons : undefined;
+  if (!icons || typeof icons[value] !== "string") {
+    addError(errors, "$.cardIcon", "undeclared_card_icon", `cardIcon "${value}" must reference a declared assets.icons entry.`);
+  }
 }
 
 function validateEntryPath(value: unknown, errors: PluginManifestValidationError[]): void {

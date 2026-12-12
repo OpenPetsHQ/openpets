@@ -109,7 +109,7 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
   }, [message]);
 
   const plugins = useMemo(() => {
-    const list = snapshot?.plugins ?? [];
+    const list = (snapshot?.plugins ?? []).filter((plugin) => plugin.source !== "team");
     return [...list].sort((left, right) => pluginName(left).localeCompare(pluginName(right)));
   }, [snapshot]);
   const activePlugins = plugins.filter((plugin) => pluginHealth(plugin) === "on");
@@ -157,7 +157,16 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
   async function updateFromCatalog(plugin: SafePluginRecord) {
     const previousVersion = plugin.version;
     const result = await api.updateCatalogPlugin(plugin.id);
-    if (!applyResult(result)) return;
+    if (!result.ok) {
+      setSnapshot(result.snapshot);
+      if (/already up to date/i.test(result.error)) {
+        setMessage(t("cc.plugins.toast.upToDate"));
+        return;
+      }
+      setError(result.error);
+      return;
+    }
+    setSnapshot(result.snapshot);
     const updated = result.snapshot.plugins.find((next) => next.id === plugin.id);
     await load(false);
     const changed = updated !== undefined && updated.version !== previousVersion;
@@ -197,8 +206,8 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
     <div className="cc-page cc-plugins-page">
       <PageHeader title={t("cc.plugins.title")} description={t("cc.plugins.description")} art="plugins" />
 
-      {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
-      {message && <PageNotice tone="success">{message}</PageNotice>}
+      {!selected && error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
+      {!selected && message && <PageNotice tone="success">{message}</PageNotice>}
 
       <PageTabs
         label={t("cc.plugins.title")}
@@ -283,6 +292,9 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
           plugin={selected}
           api={api}
           busy={busy}
+          error={error}
+          message={message}
+          onDismissError={() => setError("")}
           run={run}
           applyResult={applyResult}
           onUpdate={() => run(t("plugins.busy.updating"), () => updateFromCatalog(selected))}
@@ -325,6 +337,13 @@ function PluginRow({ plugin, busy, onOpen, onToggle }: {
           <span className="cc-plugin-row-title">
             <strong>{name}</strong>
             {plugin.source === "local" && <span className="cc-badge">{t("plugins.badge.local")}</span>}
+            {plugin.update?.pendingApproval ? (
+              <span className="cc-badge cc-badge-warning">{t("cc.plugins.badge.approvalNeeded")}</span>
+            ) : plugin.update?.availableVersion ? (
+              <span className="cc-badge cc-badge-accent">
+                {t("cc.plugins.badge.updateAvailable", { version: plugin.update.availableVersion })}
+              </span>
+            ) : null}
           </span>
           {health === "broken" ? (
             <small className="cc-plugin-note danger">{plugin.brokenReason}</small>
@@ -350,6 +369,9 @@ type DetailProps = {
   readonly plugin: SafePluginRecord;
   readonly api: PluginsPageApi;
   readonly busy: string;
+  readonly error: string;
+  readonly message: string;
+  readonly onDismissError: () => void;
   readonly run: (label: string, task: () => Promise<void>) => Promise<void>;
   readonly applyResult: (result: PluginServiceResult, success?: string) => boolean;
   readonly onUpdate: () => Promise<void>;
@@ -360,7 +382,21 @@ type DetailProps = {
 };
 
 /** One plugin: status, switch, permissions, settings, commands, presenter and maintenance. */
-function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onMessage, onError, onClose, onUninstalled }: DetailProps) {
+function PluginDetailDialog({
+  plugin,
+  api,
+  busy,
+  error,
+  message,
+  onDismissError,
+  run,
+  applyResult,
+  onUpdate,
+  onMessage,
+  onError,
+  onClose,
+  onUninstalled,
+}: DetailProps) {
   const { t } = useI18n();
   const name = pluginName(plugin);
   const titleId = `plugin-detail-${plugin.id}`;
@@ -431,10 +467,49 @@ function PluginDetailDialog({ plugin, api, busy, run, applyResult, onUpdate, onM
       </div>
 
       <div className="cc-plugin-dialog-body">
+        {error && <PageNotice tone="error" onDismiss={onDismissError}>{error}</PageNotice>}
+        {message && <PageNotice tone="success">{message}</PageNotice>}
         {health !== "on" && health !== "off" && statusReason && (
           <div className={`cc-notice ${health === "broken" ? "is-error" : "is-warning"}`}>
             <IconAlertTriangle aria-hidden="true" />
             <span>{statusReason}</span>
+          </div>
+        )}
+        {plugin.update?.pendingApproval && (
+          <div className="cc-plugin-pending-update">
+            <div className="cc-plugin-pending-update-head">
+              <IconShieldExclamation aria-hidden="true" />
+              <strong>
+                {t("cc.plugins.detail.pendingUpdateTitle", { version: plugin.update.pendingApproval.version })}
+              </strong>
+            </div>
+            <p>{t("cc.plugins.detail.pendingUpdateBody")}</p>
+            {plugin.update.pendingApproval.addedPermissions.length > 0 && (
+              <div className="cc-plugin-pending-update-group">
+                <strong>{t("cc.plugins.detail.addedPermissions")}</strong>
+                <div className="cc-chip-row">
+                  {plugin.update.pendingApproval.addedPermissions.map((permission) => {
+                    const sensitive = sensitivePermissions.has(permission);
+                    return (
+                      <span key={permission} className={`cc-chip-static ${sensitive ? "sensitive" : ""}`}>
+                        {sensitive && <IconShieldExclamation aria-hidden="true" />}
+                        {permissionLabel(permission, t)}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {plugin.update.pendingApproval.addedNetworkHosts.length > 0 && (
+              <div className="cc-plugin-pending-update-group">
+                <strong>{t("cc.plugins.detail.addedHosts")}</strong>
+                <div className="cc-chip-row">
+                  {plugin.update.pendingApproval.addedNetworkHosts.map((host) => (
+                    <span key={host} className="cc-chip-static sensitive">{host}</span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -208,28 +208,34 @@ export async function loadMenuIcons<const T extends readonly MenuIconName[]>(
  * undefined when unavailable or invalid so callers can fall back cleanly.
  */
 export function getMenuIconFromDataUrl(dataUrl: string | undefined): Promise<NativeImage | undefined> {
-  if (!dataUrl || !dataUrl.startsWith(svgDataUrlPrefix)) {
+  if (!dataUrl) {
+    return Promise.resolve(undefined);
+  }
+  const match = /^data:image\/(svg\+xml|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/u.exec(dataUrl);
+  if (!match) {
     return Promise.resolve(undefined);
   }
   if (!nativeImage || typeof nativeImage.createFromBuffer !== "function") {
     return Promise.resolve(undefined);
   }
-  const encoded = dataUrl.slice(svgDataUrlPrefix.length);
-  if (!encoded || encoded.length > maxPluginIconSvgBytes * 2 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+  const mimeSubtype = match[1];
+  const encoded = match[2];
+  const maxBytes = mimeSubtype === "svg+xml" ? maxPluginIconSvgBytes : 256 * 1024;
+  if (!encoded || encoded.length > maxBytes * 2) {
     return Promise.resolve(undefined);
   }
-  const cacheKey = createHash("sha256").update(encoded).digest("hex");
+  const cacheKey = createHash("sha256").update(dataUrl).digest("hex");
   const existing = dataUrlIconCache.get(cacheKey);
   if (existing) {
     return existing;
   }
 
-  const svgBytes = Buffer.from(encoded, "base64");
-  if (svgBytes.byteLength === 0 || svgBytes.byteLength > maxPluginIconSvgBytes) {
+  const iconBytes = Buffer.from(encoded, "base64");
+  if (iconBytes.byteLength === 0 || iconBytes.byteLength > maxBytes) {
     return Promise.resolve(undefined);
   }
 
-  const pending = sharp(svgBytes)
+  const pending = sharp(iconBytes)
     .resize(32, 32, {
       fit: "contain",
       background: { r: 0, g: 0, b: 0, alpha: 0 },

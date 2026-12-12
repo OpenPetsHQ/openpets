@@ -82,6 +82,7 @@ export const sensitivePermissions: ReadonlySet<PluginPermission> = new Set<Plugi
   "clipboard",
   "pet:speak:dynamic",
   "network:local",
+  "network:write",
 ]);
 
 export function permissionLabel(permission: PluginPermission, t: Translate): string {

@@ -7,7 +7,7 @@
 export type PluginPermission =
   | "pet:speak" | "pet:reaction" | "pet:move" | "timer" | "schedule" | "storage" | "status" | "commands" | "network"
   | "pet:interact" | "pet:pin" | "pet:animate" | "pet:speak:dynamic" | "pet:drop" | "pets:read" | "pets:manage"
-  | "audio" | "events" | "ui:toast" | "ui:panel" | "ui:delivery" | "notify" | "bus" | "ai" | "secrets" | "voice:speak" | "voice:listen"
+  | "audio" | "events" | "ui:toast" | "ui:panel" | "ui:delivery" | "ui:session" | "notify" | "bus" | "ai" | "secrets" | "voice:speak" | "voice:listen"
   | "auth" | "files" | "system:openExternal" | "system:metrics" | "clipboard" | "network:write" | "network:local";
 
 export type PluginIconName = "plugin" | "bell" | "timer" | "github" | "heart" | "sparkles" | "coffee" | "focus" | "droplet";
@@ -91,7 +91,7 @@ export type SafePluginRecord = {
   version: string;
   icon?: PluginIconName;
   iconDataUrl?: string;
-  source: "catalog" | "local";
+  source: "catalog" | "local" | "team";
   sourcePath?: string;
   bundled?: boolean;
   category?: PluginCategory;

@@ -953,7 +953,8 @@ export class PluginService {
       const config = getEffectivePluginConfig(manifest, record.config);
       const runtimeState = typeof (this.runtime as unknown as { getPluginState?: unknown }).getPluginState === "function" ? this.runtime.getPluginState(record.id) : { commands: [] };
       await ensurePluginLocales(record.id, record.installPath).catch(() => undefined);
-      return { ...base, brokenReason: incompatible ?? sanitizePluginUiMessage(record.brokenReason), name: resolvePluginText(record.id, manifest.name) ?? manifest.name, description: resolvePluginText(record.id, manifest.description), icon: manifest.icon, iconDataUrl: await readPluginIconDataUrl(manifest, record.installPath), configSchema: resolveConfigSchemaText(record.id, manifest.configSchema), effectiveConfig: config.ok ? resolveConfigValueText(record.id, config.config) : undefined, configErrors: config.ok ? undefined : config.errors, spritePreviews: getSafeSpritePreviews(manifest), commands: runtimeState.commands.map((command) => resolveCommandText(record.id, command)), status: runtimeState.status };
+      const localRev = record.source === "local" ? await readManifestMtimeRev(record.manifestPath) : undefined;
+      return { ...base, brokenReason: incompatible ?? sanitizePluginUiMessage(record.brokenReason), name: resolvePluginText(record.id, manifest.name) ?? manifest.name, description: resolvePluginText(record.id, manifest.description), icon: manifest.icon, iconDataUrl: await readPluginIconDataUrl(manifest, record.installPath), configSchema: resolveConfigSchemaText(record.id, manifest.configSchema), effectiveConfig: config.ok ? resolveConfigValueText(record.id, config.config) : undefined, configErrors: config.ok ? undefined : config.errors, spritePreviews: getSafeSpritePreviews(manifest, localRev), commands: runtimeState.commands.map((command) => resolveCommandText(record.id, command)), status: runtimeState.status };
     } catch (error) {
       return { ...base, brokenReason: sanitizePluginUiMessage(record.brokenReason) ?? safeError(error) };
     }
@@ -1664,29 +1665,74 @@ function safeUrlHost(value: string): string | undefined {
   catch { return undefined; }
 }
 
-const pluginIconDataUrlMaxBytes = 64 * 1024;
+const pluginSvgIconDataUrlMaxBytes = 64 * 1024;
+const pluginRasterIconDataUrlMaxBytes = 256 * 1024;
+const pluginIconDataUrlCache = new Map<string, string>();
+const maxPluginIconDataUrlCacheEntries = 128;
 
-async function readPluginIconDataUrl(manifest: OpenPetsPluginManifest, installPath: string): Promise<string | undefined> {
-  if (manifest.manifestVersion !== 3 || manifest.runtime !== "javascript") return undefined;
-  const icons = manifest.assets?.icons ?? {};
-  const iconName = choosePluginIconAssetName(manifest.id, manifest.icon, icons);
-  if (!iconName) return undefined;
-  const relPath = icons[iconName];
-  if (!relPath?.toLowerCase().endsWith(".svg")) return undefined;
+function iconMimeForRelPath(relPath: string): { readonly mime: string; readonly maxBytes: number } | undefined {
+  const lower = relPath.toLowerCase();
+  if (lower.endsWith(".svg")) return { mime: "image/svg+xml", maxBytes: pluginSvgIconDataUrlMaxBytes };
+  if (lower.endsWith(".png")) return { mime: "image/png", maxBytes: pluginRasterIconDataUrlMaxBytes };
+  if (lower.endsWith(".webp")) return { mime: "image/webp", maxBytes: pluginRasterIconDataUrlMaxBytes };
+  return undefined;
+}
+
+async function readManifestMtimeRev(manifestPath: string): Promise<string | undefined> {
   try {
-    const iconPath = resolveDeclaredAssetPath(manifest, installPath, "icons", iconName);
-    const stat = await fs.stat(iconPath);
-    if (!stat.isFile() || stat.size > pluginIconDataUrlMaxBytes) return undefined;
-    const bytes = await fs.readFile(iconPath);
-    if (bytes.byteLength > pluginIconDataUrlMaxBytes) return undefined;
-    return `data:image/svg+xml;base64,${bytes.toString("base64")}`;
+    const stat = await fs.stat(manifestPath);
+    return String(Math.trunc(stat.mtimeMs));
   } catch {
     return undefined;
   }
 }
 
-function choosePluginIconAssetName(pluginId: string, manifestIcon: PluginIcon | undefined, icons: Record<string, string>): string | undefined {
-  const names = Object.keys(icons).sort((a, b) => a.localeCompare(b));
+async function readPluginIconDataUrl(manifest: OpenPetsPluginManifest, installPath: string): Promise<string | undefined> {
+  if (manifest.manifestVersion !== 3 || manifest.runtime !== "javascript") return undefined;
+  const icons = manifest.assets?.icons ?? {};
+  const iconName = choosePluginIconAssetName(manifest.id, manifest.icon, icons, manifest.cardIcon);
+  if (!iconName) return undefined;
+  const relPath = icons[iconName];
+  if (!relPath) return undefined;
+  const format = iconMimeForRelPath(relPath);
+  if (!format) return undefined;
+  try {
+    const iconPath = resolveDeclaredAssetPath(manifest, installPath, "icons", iconName);
+    const stat = await fs.stat(iconPath);
+    if (!stat.isFile() || stat.size <= 0 || stat.size > format.maxBytes) return undefined;
+    const cacheKey = `${iconPath}:${stat.size}:${Math.trunc(stat.mtimeMs)}`;
+    const cached = pluginIconDataUrlCache.get(cacheKey);
+    if (cached) {
+      pluginIconDataUrlCache.delete(cacheKey);
+      pluginIconDataUrlCache.set(cacheKey, cached);
+      return cached;
+    }
+    const bytes = await fs.readFile(iconPath);
+    if (bytes.byteLength <= 0 || bytes.byteLength > format.maxBytes) return undefined;
+    const dataUrl = `data:${format.mime};base64,${bytes.toString("base64")}`;
+    if (pluginIconDataUrlCache.size >= maxPluginIconDataUrlCacheEntries) {
+      const oldest = pluginIconDataUrlCache.keys().next().value;
+      if (oldest) pluginIconDataUrlCache.delete(oldest);
+    }
+    pluginIconDataUrlCache.set(cacheKey, dataUrl);
+    return dataUrl;
+  } catch {
+    return undefined;
+  }
+}
+
+function choosePluginIconAssetName(
+  pluginId: string,
+  manifestIcon: PluginIcon | undefined,
+  icons: Record<string, string>,
+  cardIcon?: string,
+): string | undefined {
+  if (cardIcon && typeof icons[cardIcon] === "string" && iconMimeForRelPath(icons[cardIcon])) {
+    return cardIcon;
+  }
+  const names = Object.keys(icons)
+    .filter((name) => typeof icons[name] === "string" && iconMimeForRelPath(icons[name]) !== undefined)
+    .sort((a, b) => a.localeCompare(b));
   if (names.length === 0) return undefined;
   if (names.length === 1) return names[0];
   const tail = pluginId.split(".").at(-1)?.toLowerCase();
@@ -1745,10 +1791,11 @@ function resolveConfigSchemaText(pluginId: string, schema: OpenPetsPluginManifes
   return Object.fromEntries(Object.entries(schema).map(([key, field]) => [key, resolveConfigFieldText(pluginId, field)]));
 }
 
-export function getSafeSpritePreviews(manifest: OpenPetsPluginManifest): SafePluginRecord["spritePreviews"] {
+export function getSafeSpritePreviews(manifest: OpenPetsPluginManifest, cacheBustRev?: string): SafePluginRecord["spritePreviews"] {
   if (manifest.runtime !== "javascript" || manifest.manifestVersion !== 3) return undefined;
+  const revQuery = cacheBustRev ? `&rev=${encodeURIComponent(cacheBustRev)}` : "";
   return Object.fromEntries(Object.entries(manifest.assets?.sprites ?? {}).map(([name, sprite]) => [name, {
-    url: `openpets-plugin-asset://${encodeURIComponent(manifest.id)}/sprites/${encodeURIComponent(name)}?v=${encodeURIComponent(manifest.version)}`,
+    url: `openpets-plugin-asset://${encodeURIComponent(manifest.id)}/sprites/${encodeURIComponent(name)}?v=${encodeURIComponent(manifest.version)}${revQuery}`,
     frameWidth: sprite.frameWidth,
     frameHeight: sprite.frameHeight,
     frames: sprite.frames,

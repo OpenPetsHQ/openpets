@@ -20,7 +20,7 @@ const entryFieldsV2 = new Set([
 const idPattern = /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 const shaPattern = /^[0-9a-f]{64}$/;
-const iconDataUrlPattern = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/;
+const iconDataUrlPattern = /^data:image\/(?:svg\+xml|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const supportedPluginIcons = new Set(["plugin", "bell", "timer", "github", "heart", "sparkles", "coffee", "focus", "droplet"]);
 
 export function validatePluginCatalog(input: unknown): PluginCatalog {
@@ -47,7 +47,7 @@ export function validatePluginCatalog(input: unknown): PluginCatalog {
     if (!hasNetworkPermission && entry.network !== undefined) throw new Error("Invalid plugin catalog network.hosts.");
     return {
       ...base,
-      iconDataUrl: entry.iconDataUrl === undefined ? undefined : requireString(entry.iconDataUrl, "iconDataUrl", 1, 100_000, iconDataUrlPattern),
+      iconDataUrl: entry.iconDataUrl === undefined ? undefined : requireString(entry.iconDataUrl, "iconDataUrl", 1, 360_000, iconDataUrlPattern),
       sdkVersion: entry.sdkVersion === undefined ? undefined : requireString(entry.sdkVersion, "sdkVersion", 1, 80, versionPattern),
       maxOpenPetsVersion: entry.maxOpenPetsVersion === undefined ? undefined : requireString(entry.maxOpenPetsVersion, "maxOpenPetsVersion", 1, 80, versionPattern),
       disabled: entry.disabled === undefined ? undefined : requireBoolean(entry.disabled, "disabled"),
