@@ -9,6 +9,9 @@ import { validatePluginFolder } from "./plugin-validate.js";
 
 const DEFAULT_STUDIO_API_URL = "https://studio-api.openpets.dev";
 const MAX_API_RESPONSE_BYTES = 1024 * 1024;
+const MAX_PLUGIN_ARCHIVE_FILES = 170;
+const MAX_PLUGIN_UNPACKED_BYTES = 32 * 1024 * 1024;
+const MAX_PLUGIN_ZIP_BYTES = 16 * 1024 * 1024;
 const LICENSE_CANDIDATES = ["LICENSE", "LICENSE.md", "LICENSE.txt"] as const;
 
 export interface ZipEntry {
@@ -247,13 +250,24 @@ export async function packPluginFolder(
   }
 
   const { manifest, files, resolvedName, resolvedDescription } = collectAllowedPluginFiles(dir);
+  if (files.length > MAX_PLUGIN_ARCHIVE_FILES) {
+    throw new Error(`Plugin package contains too many files (${files.length}; maximum is ${MAX_PLUGIN_ARCHIVE_FILES}).`);
+  }
   const id = String(manifest.id ?? "");
   const version = String(manifest.version ?? "");
-  const zipEntries: ZipEntry[] = files.map((name) => ({
-    name,
-    data: readFileSync(join(dir, name)),
-  }));
+  let unpackedBytes = 0;
+  const zipEntries: ZipEntry[] = files.map((name) => {
+    const data = readFileSync(join(dir, name));
+    unpackedBytes += data.length;
+    if (unpackedBytes > MAX_PLUGIN_UNPACKED_BYTES) {
+      throw new Error(`Plugin package unpacked size exceeds ${MAX_PLUGIN_UNPACKED_BYTES} bytes.`);
+    }
+    return { name, data };
+  });
   const archiveBytes = buildDeterministicZip(zipEntries);
+  if (archiveBytes.length > MAX_PLUGIN_ZIP_BYTES) {
+    throw new Error(`Plugin package ZIP size (${archiveBytes.length} bytes) exceeds ${MAX_PLUGIN_ZIP_BYTES} bytes.`);
+  }
   const sha256 = createHash("sha256").update(archiveBytes).digest("hex");
   const outputPath = resolve(options.outPath ?? join(dir, `${id}-${version}.zip`));
   mkdirSync(dirname(outputPath), { recursive: true });

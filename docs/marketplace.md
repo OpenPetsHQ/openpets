@@ -92,16 +92,21 @@ ratings are one editable integer from 1 through 5 per account and plugin.
 
 ### Public endpoints
 
-- `GET /api/marketplace/plugins?q=&sort=&category=&offset=0&limit=24`
-  returns `{plugins, total, offset, limit}`; sorts: `popular`, `newest`, `rating`, `name`.
-- `GET /api/marketplace/plugins/{id}` returns `PluginDetail`.
+- `GET /api/marketplace/plugins?q=&sort=&category=&offset=0&limit=24&sdkMajor=&appVersion=`
+  returns `{plugins, total, offset, limit}` filtered server-side to compatible
+  approved releases; sorts: `popular`, `newest`, `rating`, `name`.
+- `GET /api/marketplace/plugins/{id}?sdkMajor=&appVersion=` returns `PluginDetail`
+  pinned to the highest compatible approved release when filters are provided.
 - `GET /api/marketplace/plugins/{id}/releases/{version}/download` serves the
   immutable approved ZIP anonymously, with a bounded filename and checksum ETag.
-- `GET /api/marketplace/media/{digest}` serves approved referenced media only.
+- `GET /api/marketplace/media/{digest}` serves approved referenced media via the
+  indexed `marketplace_release_media` table with immutable long-lived caching.
 - `GET /api/marketplace/plugins/{id}/comments?offset=0&limit=20` returns
   `{comments, total, offset, limit}`.
-- `GET /api/marketplace/catalog.v2.json` projects current approved install
-  records into the existing strict desktop catalog v2 contract.
+- `GET /api/marketplace/catalog.v2.json?sdkMajor=&appVersion=` projects current
+  approved install records into the desktop catalog v2 contract (unparameterized
+  requests prefer SDK 3 releases for v4 clients; `sdkMajor=4` projects v5 SDK 4
+  releases plus `withdrawnVersions` and `disabled` flags for withdrawn plugins).
 
 ### Publisher and engagement endpoints
 
@@ -113,7 +118,12 @@ ratings are one editable integer from 1 through 5 per account and plugin.
   `package` (ZIP), `metadata` (JSON string), optional `icon` (image), and
   repeated `screenshots` (images). It validates and creates an immutable pending
   submission; returns `Release`. Metadata fields: `name`, `description`,
-  `category`, `tags`, `readme`, `changelog`, `sourceUrl`, `homepageUrl`, `license`.
+  `category`, `tags`, `readme`, `changelog`, `sourceUrl`, `homepageUrl`,
+  `license`, plus optional `keepIcon` / `keepScreenshots` (default `true`,
+  carrying forward existing listing media on patch/minor releases when omitted).
+  External authors can also pack and submit from the terminal via
+  `openpets plugin pack` and `openpets plugin publish`; official maintainers can
+  batch-submit changed official plugins via `pnpm plugins:publish-official`.
   Runtime/version/permissions/compatibility come from the validated manifest,
   never browser-supplied install metadata. A rejected version requires a new
   submission identity; no approved version's bytes may be replaced.
@@ -137,7 +147,8 @@ ratings are one editable integer from 1 through 5 per account and plugin.
 - `POST /api/marketplace/admin/releases/{releaseId}/withdraw` accepts `{note}`;
   removes that version from future discovery/download and selects the highest
   compatible remaining approved version, or hides the listing if none remains.
-- `GET /api/marketplace/admin/reports` returns `{reports}`; admins can resolve
+- `GET /api/marketplace/admin/reports` returns `{reports}` with reporter
+  `author` profiles; admins can resolve
   reports and remove offending comments through the same domain API.
 - `POST /api/marketplace/admin/reports/{reportId}/resolve` accepts `{note}`.
 - `POST /api/marketplace/admin/import/{pluginId}` accepts the same multipart

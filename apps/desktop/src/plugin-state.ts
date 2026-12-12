@@ -45,6 +45,9 @@ export type LocalPluginOverrideTarget = {
   readonly sdkVersion?: string;
   readonly approvedPermissions: readonly PluginPermission[];
   readonly approvedNetworkHosts?: readonly string[];
+  readonly catalogDisabled?: boolean;
+  readonly catalogDeprecated?: boolean;
+  readonly catalogStatusReason?: string;
 };
 
 export type PluginStateRecord = {
@@ -482,6 +485,9 @@ function normalizeLocalOverrideTarget(value: unknown): LocalPluginOverrideTarget
     sdkVersion: isNonEmptyString(value.sdkVersion) ? value.sdkVersion : undefined,
     approvedPermissions,
     approvedNetworkHosts: normalizeStringArray(value.approvedNetworkHosts),
+    catalogDisabled: typeof value.catalogDisabled === "boolean" ? value.catalogDisabled : undefined,
+    catalogDeprecated: typeof value.catalogDeprecated === "boolean" ? value.catalogDeprecated : undefined,
+    catalogStatusReason: isNonEmptyString(value.catalogStatusReason) ? value.catalogStatusReason : undefined,
   }) as LocalPluginOverrideTarget;
 }
 

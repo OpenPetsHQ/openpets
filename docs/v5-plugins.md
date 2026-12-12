@@ -4,10 +4,10 @@ description: "v5.0.0 plan and contracts for the OpenPets plugin platform: versio
 
 # OpenPets v5 Plugin Platform Plan
 
-> **Status:** Preparation plan for `v5.0.0`. This document defines how plugin
-> versioning, marketplace compatibility, updates, icons, local self-development,
-> reloading, and publishing should work cleanly in `v5.0.0`, and orders the work
-> into shippable phases.
+> **Status:** Implemented for `v5.0.0` (Phases 0–5 complete and verified).
+> This document defines the v5.0.0 contracts for plugin versioning, marketplace
+> v4/v5 coexistence, update safety, unified icons, local self-development,
+> reloading, live inspection, and publishing.
 
 OpenPets already has strong plugin building blocks: a sandboxed JavaScript host
 (`plugin-js-host.ts`), permission- and quota-checked SDK4 bridge

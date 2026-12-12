@@ -868,7 +868,33 @@ await localScenario("Phase 4 local override, lastReloadError, resetPluginData, a
   assert.deepEqual(store.getRecord("demo.override")?.config, {});
   assert.equal(existsSync(storageFile), false);
 
-  // 6. Cancelling picker returns cancelled: true so UI does not show a false toast.
+  // 6. Overriding a catalogDisabled plugin and stopping the override must preserve catalogDisabled and keep it disabled.
+  const blockedInstall = join(userData, "plugins", "demo.blocked");
+  const blockedManifest = writeManifest(blockedInstall, {
+    manifestVersion: 3, id: "demo.blocked", name: "Blocked", version: "1.0.0",
+    runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0",
+    entry: "index.js", permissions: [],
+  });
+  store.upsertRecord({
+    id: "demo.blocked", version: "1.0.0", source: "catalog",
+    installPath: blockedInstall, manifestPath: blockedManifest, manifestVersion: 3,
+    runtime: "javascript", sdkVersion: "4.0.0", enabled: false,
+    catalogDisabled: true, catalogStatusReason: "Withdrawn",
+    approvedPermissions: [], config: {},
+  });
+  const blockedSource = join(root, "blocked-local");
+  writeManifest(blockedSource, {
+    manifestVersion: 3, id: "demo.blocked", name: "Blocked Local", version: "1.1.0",
+    runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0",
+    entry: "index.js", permissions: [],
+  });
+  assert.equal((await service.loadLocalPath(blockedSource, { autoApprove: true })).ok, true);
+  store.setEnabled("demo.blocked", true);
+  assert.equal((await service.stopLocalOverride("demo.blocked")).ok, true);
+  assert.equal(store.getRecord("demo.blocked")?.catalogDisabled, true, "catalogDisabled must be preserved on override restore");
+  assert.equal(store.getRecord("demo.blocked")?.enabled, false, "blocked catalog plugin must remain disabled on restore");
+
+  // 7. Cancelling picker returns cancelled: true so UI does not show a false toast.
   service["__cancelPicker"] = true;
   const cancelled = await service.loadLocal();
   assert.equal(cancelled.ok, true);

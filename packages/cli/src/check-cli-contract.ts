@@ -10,7 +10,7 @@ import { assertSafeProjectHookPath, cliPackageName, configureProject, createClau
 import { runDevinHookFromStdin } from "./devin-hook.js";
 import { pluginTemplateNames } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
-import { formatPluginLogLine, runPluginList, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
+import { formatPluginLogLine, resolveSafeBundleOutputPath, runPluginList, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
 import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
 
 const packageVersion = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { readonly version: string }).version;
@@ -181,7 +181,14 @@ try {
   rmSync(join(target, "index.js"));
   assert.equal(validatePluginFolder(target).ok, false);
 
-  // Dev watch ignore rules & log formatting + CLI IPC commands.
+  // Dev watch ignore rules & log formatting + safe bundle output path + CLI IPC commands.
+  assert.throws(() => resolveSafeBundleOutputPath(target, "../escape.js"), /Unsafe plugin entry path/);
+  assert.throws(() => resolveSafeBundleOutputPath(target, "/tmp/escape.js"), /Unsafe plugin entry path/);
+  const symlinkEscapeTarget = join(pluginScaffoldDir, "outside-dist");
+  mkdirSync(symlinkEscapeTarget, { recursive: true });
+  symlinkSync(symlinkEscapeTarget, join(target, "dist-link"));
+  assert.throws(() => resolveSafeBundleOutputPath(target, "dist-link/index.js"), /symlink/);
+  assert.ok(resolveSafeBundleOutputPath(target, "dist/index.js").endsWith(join("dist", "index.js")));
   assert.equal(shouldIgnoreCliWatchPath("node_modules/esbuild/index.js"), true);
   assert.equal(shouldIgnoreCliWatchPath(".git/HEAD"), true);
   assert.equal(shouldIgnoreCliWatchPath("test.js"), true);

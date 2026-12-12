@@ -753,10 +753,13 @@ export class PluginService {
       manifestVersion: target.manifestVersion,
       runtime: target.runtime,
       sdkVersion: target.sdkVersion,
-      enabled: record.enabled,
+      enabled: target.catalogDisabled ? false : record.enabled,
       approvedPermissions: target.approvedPermissions,
       approvedNetworkHosts: target.approvedNetworkHosts,
       config: record.config,
+      catalogDisabled: target.catalogDisabled,
+      catalogDeprecated: target.catalogDeprecated,
+      catalogStatusReason: target.catalogStatusReason,
     });
     unregisterPluginLocales(record.id);
     await this.runtime.reloadPlugin(record.id);
@@ -775,6 +778,7 @@ export class PluginService {
       if (record.source === "team") {
         return this.#error("Team plugin data is managed by your organization.");
       }
+      await this.runtime.suspendPlugin?.(id);
       this.stateStore.replaceConfig(id, {});
       this.runtime.clearPluginLogs?.(id);
       await fs.rm(join(this.#userDataPath, "plugin-storage", `${id}.json`), { force: true }).catch(() => undefined);
@@ -856,6 +860,9 @@ export class PluginService {
           sdkVersion: existing.sdkVersion,
           approvedPermissions: existing.approvedPermissions,
           approvedNetworkHosts: existing.approvedNetworkHosts,
+          catalogDisabled: existing.catalogDisabled,
+          catalogDeprecated: existing.catalogDeprecated,
+          catalogStatusReason: existing.catalogStatusReason,
         }
       : existing?.localOverrideOf;
     const networkHosts = "network" in source.manifest ? source.manifest.network?.hosts : undefined;

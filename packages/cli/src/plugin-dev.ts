@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, watch, type FSWatcher } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { createOpenPetsClient, type OpenPetsPluginDevClient, type OpenPetsPluginLogEntry } from "@open-pets/client";
@@ -58,8 +58,11 @@ export async function bundlePluginEntryIfNeeded(targetDir: string): Promise<Bund
 
   const sourceCandidates = [join(dir, "src", "index.ts"), join(dir, "src", "index.js")];
   const sourceEntry = sourceCandidates.find((candidate) => existsSync(candidate));
-  const outputEntry = resolve(dir, entry);
-  if (!sourceEntry || sourceEntry === outputEntry) {
+  if (!sourceEntry) {
+    return { bundled: false };
+  }
+  const outputEntry = resolveSafeBundleOutputPath(dir, entry);
+  if (sourceEntry === outputEntry) {
     return { bundled: false };
   }
 
@@ -80,6 +83,36 @@ export async function bundlePluginEntryIfNeeded(targetDir: string): Promise<Bund
     sourcemap: "inline",
   });
   return { bundled: true, sourceEntry, outputEntry };
+}
+
+export function resolveSafeBundleOutputPath(pluginDir: string, rawEntry: string): string {
+  const normalized = rawEntry.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (
+    !normalized
+    || normalized.startsWith("/")
+    || isAbsolute(rawEntry)
+    || /[\0-\x1f\x7f]/.test(rawEntry)
+    || normalized.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+  ) {
+    throw new Error(`Unsafe plugin entry path for bundling: ${rawEntry}`);
+  }
+  const realDir = realpathSync(pluginDir);
+  const candidate = resolve(realDir, normalized);
+  const rel = relative(realDir, candidate);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`Plugin entry path escapes plugin folder: ${rawEntry}`);
+  }
+  // Reject any symlink along existing ancestors or target itself so esbuild cannot write outside pluginDir.
+  const parts = rel.split(/[\\/]/).filter(Boolean);
+  let cursor = realDir;
+  for (const part of parts) {
+    cursor = join(cursor, part);
+    if (!existsSync(cursor)) break;
+    if (lstatSync(cursor).isSymbolicLink()) {
+      throw new Error(`Plugin entry path traverses a symlink: ${rawEntry}`);
+    }
+  }
+  return candidate;
 }
 
 type EsbuildLike = { build: (options: Record<string, unknown>) => Promise<unknown> };
@@ -255,7 +288,9 @@ export async function runPluginDev(
   let reloadTimer: NodeJS.Timeout | undefined;
   let reloading = false;
   let queuedReload = false;
-  const outputRel = initialBundle.outputEntry ? basename(initialBundle.outputEntry) : undefined;
+  const outputRel = initialBundle.outputEntry
+    ? relative(dir, initialBundle.outputEntry).replace(/\\/g, "/")
+    : undefined;
 
   const triggerReload = async (): Promise<void> => {
     if (reloading) {
@@ -296,9 +331,9 @@ export async function runPluginDev(
   let watcher: FSWatcher | undefined;
   try {
     watcher = watch(dir, { recursive: true }, (_event, fileName) => {
-      const name = fileName ? String(fileName) : "";
+      const name = fileName ? String(fileName).replace(/\\/g, "/").replace(/^\.\//, "") : "";
       if (shouldIgnoreCliWatchPath(name)) return;
-      if (outputRel && basename(name) === outputRel && initialBundle.bundled) return;
+      if (outputRel && name === outputRel && initialBundle.bundled) return;
       if (reloadTimer) clearTimeout(reloadTimer);
       reloadTimer = setTimeout(() => {
         reloadTimer = undefined;

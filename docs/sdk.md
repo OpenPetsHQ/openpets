@@ -17,10 +17,11 @@ The v5 implementation targets protocol SDK `4.x`, retaining plugin
 `manifestVersion: 3` and requiring an explicit minimum app version of at least
 `5.0.0`. The breaking npm package line is `5.x`; package and protocol versions
 are different dimensions. `packages/sdk/package.json` owns the package version.
-This branch implements the types, deterministic harness, desktop transport and
-six CLI scaffolds. Runtime acceptance and remaining migrations are still being
-reconciled. This is not a
-publication or end-to-end readiness claim. See [V5 implementation](/v5-implementation).
+This branch implements the SDK4 types (`OpenPetsPluginApi.sdkVersion`,
+`multiSelect` config fields), deterministic harness (`tick(dtMs)`,
+`selectMenuItem(id)`, `calls.logs`), desktop transport, six CLI scaffolds, and
+the full local developer CLI (`openpets plugin dev|test|reload|logs|pack|publish`).
+See [V5 plugins](/v5-plugins) and [V5 implementation](/v5-implementation).
 
 ## How the contract is enforced
 

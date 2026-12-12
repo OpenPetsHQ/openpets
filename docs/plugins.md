@@ -111,16 +111,30 @@ Key fields:
 - `commands`, `status`, `panels`, `network` hosts, and timer triggers as
   applicable.
 - Localization: `name`/`description`/labels can be `$t:` keys resolved from
-  `locales/en.json` (see [Internationalization](/i18n)).
+  `locales/en.json` (both flat and nested JSON objects are supported; see
+  [Internationalization](/i18n)). External community plugins that use plain
+  English strings and no `$t:` references do not need a `locales/en.json` file;
+  official `openpets.*` plugins always ship `locales/en.json`.
 
-`name`/`description`/labels in the manifest use `$t:` references; the catalog
-generator and release validator fail if those don't resolve.
+Catalog and installed card icons support bundled `.svg` (up to 64 KB) as well
+as `.png` and `.webp` (up to 256 KB) assets declared under `assets.icons`.
+Plugins with multiple icons can set top-level `"cardIcon": "<key>"` to select
+the exact card icon key (instead of relying on fallback ordering). Do **not**
+use external URLs for plugin icons — the icon must be part of the reviewed,
+hash-pinned package.
 
-Catalog card icons can use bundled SVG assets. A plugin declares the SVG under
-`assets.icons` (for example `"assets": { "icons": { "spotify":
-"assets/spotify.svg" } }`); the packaging flow sanitizes the SVG and embeds it
-as catalog `iconDataUrl`. Do **not** use external SVG URLs for plugin icons - the
-icon must be part of the reviewed, hash-pinned package.
+Local plugin authoring works without cloning the OpenPets monorepo using
+`@open-pets/cli`: `openpets plugin new`, `openpets plugin validate`,
+`openpets plugin test`, `openpets plugin dev` (loads into the running app via
+local IPC, watches recursively with optional `esbuild` single-file bundling for
+`src/index.ts`, and streams live logs), `openpets plugin reload|unload|logs`,
+`openpets plugin pack` (allowlist-only deterministic ZIP), and
+`openpets plugin publish`. Loading a local folder with the same ID as an
+installed or bundled plugin creates a restorable local override that preserves
+config and storage. Control Center's plugin detail dialog exposes a live
+**Inspector & Logs** panel, inline reload errors, **Reveal folder**, and
+**Reset storage & config** for local and broken plugins. Official maintainers
+publish changed official plugins with `pnpm plugins:publish-official`.
 
 ### Sprite-grid configuration
 
