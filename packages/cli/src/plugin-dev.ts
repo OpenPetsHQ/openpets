@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { createOpenPetsClient, type OpenPetsPluginDevClient, type OpenPetsPluginLogEntry } from "@open-pets/client";
 
@@ -61,12 +63,10 @@ export async function bundlePluginEntryIfNeeded(targetDir: string): Promise<Bund
     return { bundled: false };
   }
 
-  let esbuild: { build: (options: Record<string, unknown>) => Promise<unknown> };
-  try {
-    esbuild = (await import("esbuild")) as unknown as typeof esbuild;
-  } catch {
+  const esbuild = await loadEsbuildFromPluginOrCli(dir);
+  if (!esbuild) {
     throw new Error(
-      `Found ${sourceEntry}, but esbuild is not installed. Install esbuild (npm i -D esbuild) or bundle to ${entry} manually.`,
+      `Found ${sourceEntry}, but esbuild is not installed. Run \`npm i -D esbuild\` in ${dir} or bundle to ${entry} manually.`,
     );
   }
   mkdirSync(dirname(outputEntry), { recursive: true });
@@ -80,6 +80,25 @@ export async function bundlePluginEntryIfNeeded(targetDir: string): Promise<Bund
     sourcemap: "inline",
   });
   return { bundled: true, sourceEntry, outputEntry };
+}
+
+type EsbuildLike = { build: (options: Record<string, unknown>) => Promise<unknown> };
+
+async function loadEsbuildFromPluginOrCli(pluginDir: string): Promise<EsbuildLike | null> {
+  try {
+    const pluginRequire = createRequire(join(pluginDir, "package.json"));
+    const resolved = pluginRequire.resolve("esbuild");
+    const mod = (await import(pathToFileURL(resolved).href)) as unknown as EsbuildLike & { default?: EsbuildLike };
+    return typeof mod.build === "function" ? mod : (mod.default && typeof mod.default.build === "function" ? mod.default : null);
+  } catch {
+    // Fall through to CLI-adjacent esbuild lookup.
+  }
+  try {
+    const mod = (await import("esbuild")) as unknown as EsbuildLike & { default?: EsbuildLike };
+    return typeof mod.build === "function" ? mod : (mod.default && typeof mod.default.build === "function" ? mod.default : null);
+  } catch {
+    return null;
+  }
 }
 
 export async function runPluginTest(targetDir: string): Promise<number> {
