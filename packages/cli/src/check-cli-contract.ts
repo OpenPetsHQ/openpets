@@ -10,6 +10,7 @@ import { assertSafeProjectHookPath, cliPackageName, configureProject, createClau
 import { runDevinHookFromStdin } from "./devin-hook.js";
 import { pluginTemplateNames } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
+import { formatPluginLogLine, runPluginList, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
 
 const packageVersion = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { readonly version: string }).version;
 
@@ -138,6 +139,28 @@ try {
   // The validator catches missing referenced files.
   rmSync(join(target, "index.js"));
   assert.equal(validatePluginFolder(target).ok, false);
+
+  // Dev watch ignore rules & log formatting + CLI IPC commands.
+  assert.equal(shouldIgnoreCliWatchPath("node_modules/esbuild/index.js"), true);
+  assert.equal(shouldIgnoreCliWatchPath(".git/HEAD"), true);
+  assert.equal(shouldIgnoreCliWatchPath("test.js"), true);
+  assert.equal(shouldIgnoreCliWatchPath("README.md"), true);
+  assert.equal(shouldIgnoreCliWatchPath("locales/en.json"), false);
+  assert.equal(shouldIgnoreCliWatchPath("index.js"), false);
+  assert.match(formatPluginLogLine({ seq: 1, timestamp: 0, level: "info", source: "sdk", message: "hello" }), /\[INFO\] \[sdk\] hello/);
+
+  const devClientCalls: string[] = [];
+  const mockDevClient = {
+    listPlugins: async () => { devClientCalls.push("list"); return { ok: true as const, plugins: [{ id: "local.demo", version: "1.0.0", source: "local" as const, enabled: true }] }; },
+    reloadPlugin: async (id: string) => { devClientCalls.push(`reload:${id}`); return { ok: true as const, pluginId: id, version: "1.0.0", enabled: true }; },
+    unloadLocalPlugin: async (id: string) => { devClientCalls.push(`unload:${id}`); return { ok: true as const, pluginId: id, restored: false }; },
+    getPluginLogs: async (id: string) => { devClientCalls.push(`logs:${id}`); return { ok: true as const, pluginId: id, logs: [{ seq: 1, timestamp: 0, level: "info" as const, source: "sdk" as const, message: "ready" }] }; },
+  };
+  await runPluginList({ client: mockDevClient as never });
+  await runPluginReload("local.demo", { client: mockDevClient as never });
+  await runPluginLogs("local.demo", { client: mockDevClient as never });
+  await runPluginUnload("local.demo", { client: mockDevClient as never });
+  assert.deepEqual(devClientCalls, ["list", "reload:local.demo", "logs:local.demo", "unload:local.demo"]);
 } finally {
   rmSync(pluginScaffoldDir, { recursive: true, force: true });
 }

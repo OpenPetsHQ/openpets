@@ -1,5 +1,5 @@
 import { createStaleLeaseStatus, type LeaseSnapshot } from "./lease-manager.js";
-import { errorResponse, IpcProtocolError, isRecord, maxMediaFileBytes, okResponse, parseIpcRequest, validateInstallLocalKind, validateInstallLocalPath, validateInstallPetId, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath, validateOptionalLeaseId, validateReaction, validateRequestedPetId, validateSayMessage, validateSessionNonce, type OpenPetsIpcRequest, type OpenPetsReaction, type OpenPetsIpcResponse } from "./local-ipc-protocol.js";
+import { errorResponse, IpcProtocolError, isRecord, maxMediaFileBytes, okResponse, parseIpcRequest, validateInstallLocalKind, validateInstallLocalPath, validateInstallPetId, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath, validateOptionalLeaseId, validateOptionalNonNegativeInt, validatePluginId, validateReaction, validateRequestedPetId, validateSayMessage, validateSessionNonce, type OpenPetsIpcRequest, type OpenPetsReaction, type OpenPetsIpcResponse } from "./local-ipc-protocol.js";
 
 export interface LocalIpcPet {
   readonly id: string;
@@ -41,6 +41,34 @@ export type LocalIpcActivity =
   | { readonly kind: "say"; readonly reaction?: OpenPetsReaction; readonly petId?: string; readonly surface?: "default" | "agent" }
   | { readonly kind: "react"; readonly reaction: OpenPetsReaction; readonly petId?: string; readonly surface?: "default" | "agent" };
 
+export interface LocalIpcPluginSummary {
+  readonly id: string;
+  readonly name?: string;
+  readonly version: string;
+  readonly source: "catalog" | "local" | "team";
+  readonly sourcePath?: string;
+  readonly localOverride?: boolean;
+  readonly enabled: boolean;
+  readonly brokenReason?: string;
+  readonly lastReloadError?: string;
+}
+
+export interface LocalIpcPluginLogEntry {
+  readonly seq: number;
+  readonly timestamp: number;
+  readonly level: "debug" | "info" | "warn" | "error";
+  readonly source: "sdk" | "console" | "runtime";
+  readonly message: string;
+}
+
+export interface LocalIpcPluginDevHandlers {
+  readonly listPlugins: () => Promise<readonly LocalIpcPluginSummary[]>;
+  readonly loadLocalPlugin: (path: string) => Promise<{ readonly ok: true; readonly pluginId: string; readonly version: string; readonly enabled: boolean; readonly brokenReason?: string }>;
+  readonly reloadPlugin: (pluginId: string) => Promise<{ readonly ok: true; readonly pluginId: string; readonly version: string; readonly enabled: boolean; readonly brokenReason?: string; readonly lastReloadError?: string }>;
+  readonly unloadLocalPlugin: (pluginId: string) => Promise<{ readonly ok: true; readonly pluginId: string; readonly restored: boolean }>;
+  readonly getPluginLogs: (pluginId: string, options: { readonly sinceSeq?: number; readonly limit?: number }) => Promise<{ readonly ok: true; readonly pluginId: string; readonly logs: readonly LocalIpcPluginLogEntry[]; readonly lastError?: string; readonly brokenReason?: string; readonly lastReloadError?: string }>;
+}
+
 export interface LocalIpcRequestHandlerDeps {
   readonly getAppVersion: () => string;
   readonly getAppStateSnapshot: () => LocalIpcStateSnapshot;
@@ -64,6 +92,7 @@ export interface LocalIpcRequestHandlerDeps {
   readonly applyExternalPetShowMedia: (options: LocalIpcMediaOptions) => LocalIpcAppliedEffect;
   readonly broadcastLanPetActivity: (reaction: OpenPetsReaction) => void;
   readonly recordOpenPetsActivity: (activity: LocalIpcActivity) => void;
+  readonly pluginDev?: LocalIpcPluginDevHandlers;
   readonly debug: (message: string, fields?: Record<string, unknown>) => void;
   readonly logError: (error: unknown, requestId: string | null) => void;
 }
@@ -172,6 +201,49 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
     const installedPet = installResult.state.pets.installed.find((pet) => pet.id === installResult.petId);
     if (!installedPet) throw new IpcProtocolError("install_failed", "Local pet install did not complete.");
     return { ok: true, petId: installedPet.id, displayName: installedPet.displayName, installed: true };
+  }
+
+  if (request.method === "plugins.list") {
+    if (!deps.pluginDev) throw new IpcProtocolError("unavailable", "Plugin service is unavailable.");
+    const plugins = await deps.pluginDev.listPlugins();
+    return { ok: true, plugins };
+  }
+
+  if (request.method === "plugins.load-local") {
+    if (!deps.pluginDev) throw new IpcProtocolError("unavailable", "Plugin service is unavailable.");
+    const params = isRecord(request.params) ? request.params : {};
+    const localPath = validateInstallLocalPath(params.path);
+    let stats: LocalIpcFileStat;
+    try {
+      stats = await deps.stat(localPath);
+    } catch {
+      throw new IpcProtocolError("invalid_params", "Local plugin path does not exist or is not readable.");
+    }
+    if (!stats.isDirectory()) throw new IpcProtocolError("invalid_params", "Local plugin path must be a folder.");
+    return deps.pluginDev.loadLocalPlugin(localPath);
+  }
+
+  if (request.method === "plugins.reload") {
+    if (!deps.pluginDev) throw new IpcProtocolError("unavailable", "Plugin service is unavailable.");
+    const params = isRecord(request.params) ? request.params : {};
+    const pluginId = validatePluginId(params.pluginId);
+    return deps.pluginDev.reloadPlugin(pluginId);
+  }
+
+  if (request.method === "plugins.unload") {
+    if (!deps.pluginDev) throw new IpcProtocolError("unavailable", "Plugin service is unavailable.");
+    const params = isRecord(request.params) ? request.params : {};
+    const pluginId = validatePluginId(params.pluginId);
+    return deps.pluginDev.unloadLocalPlugin(pluginId);
+  }
+
+  if (request.method === "plugins.logs") {
+    if (!deps.pluginDev) throw new IpcProtocolError("unavailable", "Plugin service is unavailable.");
+    const params = isRecord(request.params) ? request.params : {};
+    const pluginId = validatePluginId(params.pluginId);
+    const sinceSeq = validateOptionalNonNegativeInt(params.sinceSeq, Number.MAX_SAFE_INTEGER, "sinceSeq");
+    const limit = validateOptionalNonNegativeInt(params.limit, 100, "limit");
+    return deps.pluginDev.getPluginLogs(pluginId, { sinceSeq, limit });
   }
 
   if (request.method === "lease.acquire") {

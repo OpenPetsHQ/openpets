@@ -20,8 +20,11 @@ import { getEligiblePoolPetIds, resolvePoolAssignment } from "./pet-pool.js";
 import { t } from "./i18n/index.js";
 import { broadcastLanPetActivity } from "./lan-controller.js";
 import { createLocalIpcRequestHandler } from "./local-ipc-request-handler.js";
+import { IpcProtocolError } from "./local-ipc-protocol.js";
 import { handleLocalIpcSocket } from "./local-ipc-transport.js";
 import { createLocalIpcConfinementCoordinator, type LocalIpcConfinementCoordinator } from "./local-ipc-confinement.js";
+import { getPluginService } from "./plugin-service.js";
+import { broadcastPluginRecordsRefresh } from "./windows.js";
 
 let ipcServer: net.Server | null = null;
 let ipcDiscovery: OpenPetsDiscoveryFile | null = null;
@@ -114,6 +117,85 @@ const handleRawRequest = createLocalIpcRequestHandler({
   applyExternalPetShowMedia,
   broadcastLanPetActivity,
   recordOpenPetsActivity,
+  pluginDev: {
+    listPlugins: async () => {
+      const snapshot = await getPluginService().getSnapshot();
+      return snapshot.plugins.map((plugin) => ({
+        id: plugin.id,
+        name: plugin.name,
+        version: plugin.version,
+        source: plugin.source,
+        sourcePath: plugin.sourcePath,
+        localOverride: plugin.localOverride,
+        enabled: plugin.enabled,
+        brokenReason: plugin.brokenReason,
+        lastReloadError: plugin.lastReloadError,
+      }));
+    },
+    loadLocalPlugin: async (localPath) => {
+      const service = getPluginService();
+      const result = await service.loadLocalPath(localPath, { autoApprove: true });
+      broadcastPluginRecordsRefresh();
+      if (!result.ok) throw new IpcProtocolError("plugin_load_failed", result.error);
+      const pluginId = result.pluginId;
+      const loaded = pluginId ? result.snapshot.plugins.find((plugin) => plugin.id === pluginId) : undefined;
+      if (!loaded) throw new IpcProtocolError("plugin_load_failed", "Local plugin did not appear after load.");
+      return {
+        ok: true,
+        pluginId: loaded.id,
+        version: loaded.version,
+        enabled: loaded.enabled,
+        brokenReason: loaded.brokenReason,
+      };
+    },
+    reloadPlugin: async (pluginId) => {
+      const service = getPluginService();
+      const record = service.stateStore.getRecord(pluginId);
+      if (!record) throw new IpcProtocolError("not_found", `Plugin is not installed: ${pluginId}`);
+      const result = record.source === "local" && record.sourcePath
+        ? await service.loadLocalPath(record.sourcePath, { autoApprove: true })
+        : await service.reload(pluginId);
+      broadcastPluginRecordsRefresh();
+      if (!result.ok) throw new IpcProtocolError("plugin_reload_failed", result.error);
+      const updated = result.snapshot.plugins.find((plugin) => plugin.id === pluginId);
+      return {
+        ok: true,
+        pluginId,
+        version: updated?.version ?? record.version,
+        enabled: updated?.enabled ?? record.enabled,
+        brokenReason: updated?.brokenReason,
+        lastReloadError: updated?.lastReloadError,
+      };
+    },
+    unloadLocalPlugin: async (pluginId) => {
+      const service = getPluginService();
+      const record = service.stateStore.getRecord(pluginId);
+      if (!record || record.source !== "local") {
+        throw new IpcProtocolError("invalid_params", `No local dev plugin loaded with id: ${pluginId}`);
+      }
+      const restored = Boolean(record.localOverrideOf);
+      const result = restored ? await service.stopLocalOverride(pluginId) : await service.uninstall(pluginId);
+      broadcastPluginRecordsRefresh();
+      if (!result.ok) throw new IpcProtocolError("plugin_unload_failed", result.error);
+      return { ok: true, pluginId, restored };
+    },
+    getPluginLogs: async (pluginId, options) => {
+      const service = getPluginService();
+      const record = service.stateStore.getRecord(pluginId);
+      if (!record) throw new IpcProtocolError("not_found", `Plugin is not installed: ${pluginId}`);
+      const logs = service.runtime.getPluginLogs(pluginId, { sinceSeq: options.sinceSeq, limit: options.limit ?? 50 })
+        .map((entry) => ({ ...entry, message: entry.message.slice(0, 500) }));
+      const inspector = service.runtime.getInspectorState(pluginId);
+      return {
+        ok: true,
+        pluginId,
+        logs,
+        lastError: inspector.lastError,
+        brokenReason: record.brokenReason,
+        lastReloadError: record.lastReloadError,
+      };
+    },
+  },
   debug: (message, fields) => debug("ipc", message, fields),
   logError: (error, requestId) => logError("ipc", "request failed", error instanceof Error ? error : { error }, { requestId }),
 });

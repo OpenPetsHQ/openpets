@@ -66,6 +66,14 @@ export type PluginRuntimeState = {
   voiceWindow: WindowCounter;
 };
 
+export type PluginLogEntry = {
+  readonly seq: number;
+  readonly timestamp: number;
+  readonly level: "debug" | "info" | "warn" | "error";
+  readonly source: "sdk" | "console" | "runtime";
+  readonly message: string;
+};
+
 export type PluginInspectorState = {
   schedules: Array<{ id: string; type: ScheduleSpec["type"]; nextRunMs: number }>;
   commands: readonly PluginCommand[];
@@ -76,4 +84,5 @@ export type PluginInspectorState = {
   eventSubscriptions: number;
   lastError?: string;
   quotaCounters: Record<string, number>;
+  logs: readonly PluginLogEntry[];
 };

@@ -214,6 +214,9 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   installCatalogPlugin(id: string): Promise<PluginServiceResult>;
   updateCatalogPlugin(id: string): Promise<PluginServiceResult>;
   uninstallPlugin(id: string): Promise<PluginServiceResult>;
+  stopLocalOverride(id: string): Promise<PluginServiceResult>;
+  resetPluginData(id: string): Promise<PluginServiceResult>;
+  revealPluginFolder(id: string): Promise<void>;
   getPluginInspector(id: string): Promise<PluginInspectorState>;
   getProviderProfiles(): Promise<ProviderControlCenterSnapshot>;
   createProviderProfile(profile: ProviderProfileInput): Promise<ProviderControlCenterSnapshot>;

@@ -19,6 +19,9 @@ export type ControlCenterPluginIpcChannel =
   | "openpets:plugins-install-catalog"
   | "openpets:plugins-update-catalog"
   | "openpets:plugins-uninstall"
+  | "openpets:plugins-stop-local-override"
+  | "openpets:plugins-reset-data"
+  | "openpets:plugins-reveal-folder"
   | "openpets:plugins-inspector"
   | "openpets:plugins-inspected-id";
 
@@ -45,7 +48,10 @@ export type ControlCenterPluginService = Pick<
   | "installCatalog"
   | "updateCatalog"
   | "uninstall"
+  | "stopLocalOverride"
+  | "resetPluginData"
 > & {
+  readonly stateStore?: Pick<PluginService["stateStore"], "getRecord">;
   readonly runtime: Pick<PluginService["runtime"], "getInspectorState">;
 };
 
@@ -60,6 +66,7 @@ export type ControlCenterPluginIpcDependencies = {
   readonly authorizeSender: (event: ControlCenterPluginIpcEvent) => void;
   readonly getPluginService: () => ControlCenterPluginService;
   readonly setInspectedPluginId: (id: string | null) => void;
+  readonly revealPathInFolder?: (folderPath: string) => Promise<void> | void;
   readonly logger: ControlCenterPluginIpcLogger;
 };
 
@@ -68,6 +75,7 @@ export function installControlCenterPluginIpcHandlers({
   authorizeSender,
   getPluginService,
   setInspectedPluginId,
+  revealPathInFolder,
   logger,
 }: ControlCenterPluginIpcDependencies): void {
   registerHandle("openpets:plugins-snapshot", async (event) => {
@@ -162,6 +170,31 @@ export function installControlCenterPluginIpcHandlers({
     authorizeSender(event);
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin uninstall request.");
     return getPluginService().uninstall(id);
+  });
+
+  registerHandle("openpets:plugins-stop-local-override", async (event, id: unknown): Promise<PluginServiceResult> => {
+    authorizeSender(event);
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin override request.");
+    return getPluginService().stopLocalOverride(id);
+  });
+
+  registerHandle("openpets:plugins-reset-data", async (event, id: unknown): Promise<PluginServiceResult> => {
+    authorizeSender(event);
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin reset request.");
+    return getPluginService().resetPluginData(id);
+  });
+
+  registerHandle("openpets:plugins-reveal-folder", async (event, id: unknown): Promise<void> => {
+    authorizeSender(event);
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) throw new Error("Invalid plugin folder request.");
+    const record = getPluginService().stateStore?.getRecord(id);
+    if (!record || record.source !== "local" || !record.sourcePath) {
+      throw new Error("Plugin does not have a local source folder.");
+    }
+    if (!revealPathInFolder) {
+      throw new Error("Revealing plugin folders is unavailable.");
+    }
+    await revealPathInFolder(record.sourcePath);
   });
 
   registerHandle("openpets:plugins-inspector", async (event, id: unknown) => {

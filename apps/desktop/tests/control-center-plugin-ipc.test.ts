@@ -23,6 +23,9 @@ const channels = [
   "openpets:plugins-install-catalog",
   "openpets:plugins-update-catalog",
   "openpets:plugins-uninstall",
+  "openpets:plugins-stop-local-override",
+  "openpets:plugins-reset-data",
+  "openpets:plugins-reveal-folder",
   "openpets:plugins-inspector",
   "openpets:plugins-inspected-id",
 ] as const;
@@ -63,6 +66,11 @@ function createHarness(): {
     installCatalog: async (...args) => { record("installCatalog", ...args); return { ok: true, snapshot }; },
     updateCatalog: async (...args) => { record("updateCatalog", ...args); return { ok: true, snapshot }; },
     uninstall: async (...args) => { record("uninstall", ...args); return { ok: true, snapshot }; },
+    stopLocalOverride: async (...args) => { record("stopLocalOverride", ...args); return { ok: true, snapshot }; },
+    resetPluginData: async (...args) => { record("resetPluginData", ...args); return { ok: true, snapshot }; },
+    stateStore: {
+      getRecord: (id) => ({ id, source: "local", sourcePath: "/tmp/local-plugin" } as unknown as ReturnType<NonNullable<ControlCenterPluginService["stateStore"]>["getRecord"]>),
+    },
     runtime: { getInspectorState: (...args) => { record("getInspectorState", ...args); return { id: args[0] } as unknown as ReturnType<ControlCenterPluginService["runtime"]["getInspectorState"]>; } },
   };
   const logger: ControlCenterPluginIpcLogger = {
@@ -76,6 +84,7 @@ function createHarness(): {
     authorizeSender: () => undefined,
     getPluginService: () => service,
     setInspectedPluginId: (id) => { inspectedPluginId = id; },
+    revealPathInFolder: (folderPath) => { record("revealPathInFolder", folderPath); },
     logger,
   });
   return {
@@ -100,6 +109,9 @@ const validArgs: Record<(typeof channels)[number], readonly unknown[]> = {
   "openpets:plugins-install-catalog": ["plugin"],
   "openpets:plugins-update-catalog": ["plugin"],
   "openpets:plugins-uninstall": ["plugin"],
+  "openpets:plugins-stop-local-override": ["plugin"],
+  "openpets:plugins-reset-data": ["plugin"],
+  "openpets:plugins-reveal-folder": ["plugin"],
   "openpets:plugins-inspector": ["plugin"],
   "openpets:plugins-inspected-id": ["plugin"],
 };
@@ -141,6 +153,8 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
     { channel: "openpets:plugins-install-catalog", args: ["Bad"], error: "Invalid plugin install request." },
     { channel: "openpets:plugins-update-catalog", args: ["Bad"], error: "Invalid plugin update request." },
     { channel: "openpets:plugins-uninstall", args: ["Bad"], error: "Invalid plugin uninstall request." },
+    { channel: "openpets:plugins-stop-local-override", args: ["Bad"], error: "Invalid plugin override request." },
+    { channel: "openpets:plugins-reset-data", args: ["Bad"], error: "Invalid plugin reset request." },
   ];
   for (const request of invalidRequests) {
     const result = await getHandler(harness.handlers, request.channel)(event, ...request.args) as { readonly ok: false; readonly error: string };
@@ -161,12 +175,12 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
     if (channel === "openpets:plugins-inspector") assert.deepEqual(result, { id: "plugin" }, "inspector returns the current runtime inspector result unchanged");
   }
   assert.deepEqual(harness.calls.map(({ method }) => method), [
-    "getSnapshot", "setEnabled", "saveConfig", "pickConfigSound", "reload", "refreshLocal", "executeCommand", "loadLocal", "getCatalogSnapshot", "getMarketplacePlugins", "getMarketplacePlugin", "installCatalog", "updateCatalog", "uninstall", "getInspectorState",
+    "getSnapshot", "setEnabled", "saveConfig", "pickConfigSound", "reload", "refreshLocal", "executeCommand", "loadLocal", "getCatalogSnapshot", "getMarketplacePlugins", "getMarketplacePlugin", "installCatalog", "updateCatalog", "uninstall", "stopLocalOverride", "resetPluginData", "revealPathInFolder", "getInspectorState",
   ]);
   assert.deepEqual(harness.calls[1]?.args, ["plugin", true]);
   assert.equal(harness.calls[2]?.args[1], config);
   assert.equal(harness.calls[6]?.args[2], commandArgs);
-  assert.deepEqual(harness.calls[14]?.args, ["plugin"]);
+  assert.deepEqual(harness.calls[17]?.args, ["plugin"]);
 }
 
 {

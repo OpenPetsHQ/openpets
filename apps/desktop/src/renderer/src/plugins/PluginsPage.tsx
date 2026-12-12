@@ -21,6 +21,7 @@ import {
 import type {
   PluginConfig,
   PluginConfigSoundPickResult,
+  PluginInspectorState,
   PluginServiceResult,
   PluginServiceSnapshot,
   SafePluginRecord,
@@ -44,6 +45,10 @@ export type PluginsPageApi = {
   installCatalogPlugin(id: string): Promise<PluginServiceResult>;
   updateCatalogPlugin(id: string): Promise<PluginServiceResult>;
   uninstallPlugin(id: string): Promise<PluginServiceResult>;
+  stopLocalOverride?(id: string): Promise<PluginServiceResult>;
+  resetPluginData?(id: string): Promise<PluginServiceResult>;
+  revealPluginFolder?(id: string): Promise<void>;
+  getPluginInspector?(id: string): Promise<PluginInspectorState>;
   getMarketplacePlugins(query?: MarketplaceQuery): Promise<MarketplacePage>;
   getMarketplacePlugin(id: string): Promise<MarketplaceDetail>;
   openMarketplacePage(pluginId?: string): Promise<void>;
@@ -135,6 +140,9 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
       setError(result.error);
       return false;
     }
+    if (result.cancelled) {
+      return false;
+    }
     if (success) setMessage(success);
     return true;
   }
@@ -177,9 +185,20 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
     void run(t("plugins.busy.loading"), async () => {
       const beforeIds = new Set(plugins.map((plugin) => plugin.id));
       const result = await api.loadLocalPlugin();
-      if (!applyResult(result)) return;
+      if (!applyResult(result) || !result.ok) return;
+      if (result.pluginId) {
+        const wasExisting = beforeIds.has(result.pluginId);
+        setMessage(wasExisting ? t("cc.plugins.toast.localReloaded") : t("plugins.toast.localLoaded"));
+        return;
+      }
       const loaded = result.snapshot.plugins.find((plugin) => plugin.source === "local" && !beforeIds.has(plugin.id));
       setMessage(loaded ? t("plugins.toast.localLoaded") : t("plugins.toast.noLocalLoaded"));
+    });
+  }
+
+  function reloadLocalRow(plugin: SafePluginRecord) {
+    void run(t("plugins.busy.refreshingSource"), async () => {
+      applyResult(await api.refreshLocalPlugin(plugin.id), t("cc.plugins.toast.localReloaded"));
     });
   }
 
@@ -197,6 +216,7 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
           busy={!!busy}
           onOpen={() => setSelectedId(plugin.id)}
           onToggle={(enabled) => setEnabled(plugin, enabled)}
+          onReloadLocal={plugin.source === "local" && plugin.sourcePath ? () => reloadLocalRow(plugin) : undefined}
         />
       ))}
     </div>
@@ -318,12 +338,21 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function formatInspectorTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const ss = String(date.getSeconds()).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
 /** A plugin row: the row opens the plugin; the switch turns it on or off. */
-function PluginRow({ plugin, busy, onOpen, onToggle }: {
+function PluginRow({ plugin, busy, onOpen, onToggle, onReloadLocal }: {
   readonly plugin: SafePluginRecord;
   readonly busy: boolean;
   readonly onOpen: () => void;
   readonly onToggle: (enabled: boolean) => void;
+  readonly onReloadLocal?: () => void;
 }) {
   const { t } = useI18n();
   const name = pluginName(plugin);
@@ -336,7 +365,11 @@ function PluginRow({ plugin, busy, onOpen, onToggle }: {
         <span className="cc-row-text">
           <span className="cc-plugin-row-title">
             <strong>{name}</strong>
-            {plugin.source === "local" && <span className="cc-badge">{t("plugins.badge.local")}</span>}
+            {plugin.source === "local" && (
+              <span className="cc-badge">
+                {plugin.localOverride ? t("cc.plugins.badge.localOverride") : t("plugins.badge.local")}
+              </span>
+            )}
             {plugin.update?.pendingApproval ? (
               <span className="cc-badge cc-badge-warning">{t("cc.plugins.badge.approvalNeeded")}</span>
             ) : plugin.update?.availableVersion ? (
@@ -345,7 +378,9 @@ function PluginRow({ plugin, busy, onOpen, onToggle }: {
               </span>
             ) : null}
           </span>
-          {health === "broken" ? (
+          {plugin.lastReloadError ? (
+            <small className="cc-plugin-note danger">{plugin.lastReloadError}</small>
+          ) : health === "broken" ? (
             <small className="cc-plugin-note danger">{plugin.brokenReason}</small>
           ) : health === "catalogDisabled" ? (
             <small className="cc-plugin-note warning">{plugin.catalogStatusReason || t("plugins.inspector.catalogDisabledNote")}</small>
@@ -355,6 +390,18 @@ function PluginRow({ plugin, busy, onOpen, onToggle }: {
         </span>
         <IconChevronRight className="cc-plugin-row-chevron" aria-hidden="true" />
       </button>
+      {onReloadLocal && (
+        <button
+          type="button"
+          className="cc-icon-button cc-plugin-row-reload"
+          disabled={busy}
+          aria-label={t("cc.plugins.row.reloadLocal", { name })}
+          title={t("cc.plugins.detail.refreshFolder")}
+          onClick={onReloadLocal}
+        >
+          <IconRotateClockwise aria-hidden="true" />
+        </button>
+      )}
       <Switch
         checked={plugin.enabled}
         label={t(plugin.enabled ? "cc.plugins.row.turnOff" : "cc.plugins.row.turnOn", { name })}
@@ -405,10 +452,13 @@ function PluginDetailDialog({
   const configDraft = materializeConfigDraft(plugin.configSchema, { ...plugin.effectiveConfig, ...configEdits });
   const [commandDrafts, setCommandDrafts] = useState<Record<string, Record<string, unknown>>>({});
   const [activeCommandId, setActiveCommandId] = useState("");
+  const [inspectorOpen, setInspectorOpen] = useState(plugin.source === "local" || pluginHealth(plugin) === "broken");
+  const [inspectorState, setInspectorState] = useState<PluginInspectorState | null>(null);
   const schemaEntries = Object.entries(plugin.configSchema ?? {});
   const activeCommand = plugin.commands?.find((command) => command.id === activeCommandId);
   const health = pluginHealth(plugin);
   const statusReason = plugin.brokenReason || plugin.catalogStatusReason;
+  const showInspector = Boolean(api.getPluginInspector) && (plugin.source === "local" || health === "broken");
 
   useEffect(() => {
     const report = (error: unknown) => console.error(`[ControlCenterPlugins] inspector update failed: ${errorText(error)}`);
@@ -417,6 +467,25 @@ function PluginDetailDialog({
       void api.setInspectedPluginId(null).catch(report);
     };
   }, [api, plugin.id]);
+
+  async function refreshInspector() {
+    if (!api.getPluginInspector) return;
+    try {
+      const next = await api.getPluginInspector(plugin.id);
+      setInspectorState(next);
+    } catch {
+      // Inspector fetch is best effort while dialog is open.
+    }
+  }
+
+  useEffect(() => {
+    if (!showInspector || !inspectorOpen) return;
+    void refreshInspector();
+    const timer = window.setInterval(() => {
+      void refreshInspector();
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [api, plugin.id, showInspector, inspectorOpen, plugin.version, plugin.brokenReason, plugin.lastReloadError]);
 
   async function pickSound(key: string) {
     try {
@@ -448,6 +517,25 @@ function PluginDetailDialog({
     });
   }
 
+  function confirmStopLocalOverride() {
+    if (!api.stopLocalOverride) return;
+    if (!window.confirm(t("cc.plugins.detail.stopLocalOverrideConfirm", { name }))) return;
+    void run(t("plugins.busy.reloading"), async () => {
+      applyResult(await api.stopLocalOverride!(plugin.id), t("cc.plugins.toast.overrideStopped"));
+    });
+  }
+
+  function confirmResetData() {
+    if (!api.resetPluginData) return;
+    if (!window.confirm(t("cc.plugins.detail.resetDataConfirm", { name }))) return;
+    void run(t("plugins.busy.saving"), async () => {
+      if (applyResult(await api.resetPluginData!(plugin.id), t("cc.plugins.toast.dataReset"))) {
+        setConfigEdits({});
+        void refreshInspector();
+      }
+    });
+  }
+
   return (
     <AccessibleDialog isOpen onClose={onClose} titleId={titleId} isBusy={isBusy} className="cc-dialog cc-plugin-dialog">
       <div className="cc-plugin-dialog-head">
@@ -469,6 +557,12 @@ function PluginDetailDialog({
       <div className="cc-plugin-dialog-body">
         {error && <PageNotice tone="error" onDismiss={onDismissError}>{error}</PageNotice>}
         {message && <PageNotice tone="success">{message}</PageNotice>}
+        {plugin.lastReloadError && (
+          <div className="cc-notice is-error">
+            <IconAlertTriangle aria-hidden="true" />
+            <span>{plugin.lastReloadError}</span>
+          </div>
+        )}
         {health !== "on" && health !== "off" && statusReason && (
           <div className={`cc-notice ${health === "broken" ? "is-error" : "is-warning"}`}>
             <IconAlertTriangle aria-hidden="true" />
@@ -534,6 +628,19 @@ function PluginDetailDialog({
                 <strong>{t("plugins.inspector.sourceFolder")}</strong>
                 <code className="cc-plugin-path">{plugin.sourcePath}</code>
               </div>
+              {api.revealPluginFolder && (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  icon={<IconFolderOpen />}
+                  disabled={isBusy}
+                  onClick={() => {
+                    void api.revealPluginFolder!(plugin.id).catch((err: unknown) => onError(errorText(err)));
+                  }}
+                >
+                  {t("cc.plugins.detail.revealFolder")}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -669,33 +776,98 @@ function PluginDetailDialog({
             onErrorMessage={onError}
           />
         </section>
+
+        {showInspector && (
+          <section className="cc-plugin-section cc-plugin-inspector">
+            <div className="cc-plugin-inspector-head">
+              <button
+                type="button"
+                className="cc-plugin-inspector-toggle"
+                aria-expanded={inspectorOpen}
+                onClick={() => setInspectorOpen((open) => !open)}
+              >
+                <IconChevronRight className={`cc-plugin-inspector-chevron ${inspectorOpen ? "is-open" : ""}`} aria-hidden="true" />
+                <h3>{t("cc.plugins.detail.inspector")}</h3>
+              </button>
+              <div className="cc-actions">
+                <Button variant="secondary" size="compact" disabled={isBusy} onClick={() => void refreshInspector()}>
+                  {t("cc.plugins.detail.inspectorRefresh")}
+                </Button>
+                {api.resetPluginData && (
+                  <Button variant="secondary" size="compact" disabled={isBusy} onClick={confirmResetData}>
+                    {t("cc.plugins.detail.resetData")}
+                  </Button>
+                )}
+              </div>
+            </div>
+            {inspectorOpen && (
+              <div className="cc-plugin-inspector-body">
+                {inspectorState && (
+                  <p className="cc-plugin-inspector-summary">
+                    {t("cc.plugins.detail.inspectorSummary", {
+                      schedules: inspectorState.schedules.length,
+                      commands: inspectorState.commands.length,
+                      bubbles: inspectorState.activeBubbles,
+                      panels: inspectorState.activePanels,
+                      listeners: inspectorState.eventSubscriptions,
+                    })}
+                  </p>
+                )}
+                {inspectorState?.lastError && (
+                  <div className="cc-notice is-error">
+                    <IconAlertTriangle aria-hidden="true" />
+                    <span>
+                      <strong>{t("cc.plugins.detail.inspectorLastError")}: </strong>
+                      {inspectorState.lastError}
+                    </span>
+                  </div>
+                )}
+                <div className="cc-plugin-logs" role="log" aria-live="polite">
+                  {inspectorState && inspectorState.logs.length > 0 ? (
+                    inspectorState.logs.slice(-80).map((entry) => (
+                      <div key={entry.seq} className={`cc-plugin-log-line is-${entry.level}`}>
+                        <span className="cc-plugin-log-time">{formatInspectorTime(entry.timestamp)}</span>
+                        <span className="cc-plugin-log-level">{entry.level}</span>
+                        <span className="cc-plugin-log-msg">{entry.message}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="cc-muted">{t("cc.plugins.detail.inspectorEmpty")}</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       <div className="cc-plugin-dialog-foot">
-        {plugin.source === "local" && plugin.sourcePath && (
+        {plugin.source === "local" && plugin.sourcePath ? (
           <Button
             variant="secondary"
             size="compact"
-            icon={<IconFolderOpen />}
+            icon={<IconRotateClockwise />}
             disabled={isBusy}
             onClick={() => void run(t("plugins.busy.refreshingSource"), async () => {
-              applyResult(await api.refreshLocalPlugin(plugin.id), t("plugins.toast.localRefreshed"));
+              applyResult(await api.refreshLocalPlugin(plugin.id), t("cc.plugins.toast.localReloaded"));
+              void refreshInspector();
             })}
           >
             {t("cc.plugins.detail.refreshFolder")}
           </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconRotateClockwise />}
+            disabled={isBusy}
+            onClick={() => void run(t("plugins.busy.reloading"), async () => {
+              applyResult(await api.reloadPlugin(plugin.id), t("plugins.toast.pluginReloaded"));
+            })}
+          >
+            {t("plugins.inspector.reload")}
+          </Button>
         )}
-        <Button
-          variant="secondary"
-          size="compact"
-          icon={<IconRotateClockwise />}
-          disabled={isBusy}
-          onClick={() => void run(t("plugins.busy.reloading"), async () => {
-            applyResult(await api.reloadPlugin(plugin.id), t("plugins.toast.pluginReloaded"));
-          })}
-        >
-          {t("plugins.inspector.reload")}
-        </Button>
         {plugin.source === "catalog" && (
           <Button
             variant={plugin.update?.pendingApproval ? "primary" : "secondary"}
@@ -710,11 +882,15 @@ function PluginDetailDialog({
           </Button>
         )}
         <span className="cc-spacer" />
-        {!plugin.bundled && (
+        {plugin.source === "local" && plugin.localOverride && api.stopLocalOverride ? (
+          <Button variant="secondary" size="compact" disabled={isBusy} onClick={confirmStopLocalOverride}>
+            {t("cc.plugins.detail.stopLocalOverride")}
+          </Button>
+        ) : !plugin.bundled ? (
           <Button variant="danger" size="compact" icon={<IconTrash />} disabled={isBusy} onClick={confirmUninstall}>
             {t("plugins.inspector.uninstall")}
           </Button>
-        )}
+        ) : null}
       </div>
     </AccessibleDialog>
   );

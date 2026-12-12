@@ -14,7 +14,42 @@ export const maxMediaDurationMs = 30_000;
 export const defaultMediaDurationMs = 8_000;
 export const allowedMediaExtensions = [".png", ".jpg", ".jpeg", ".webp", ".gif"] as const;
 
-export type OpenPetsIpcMethod = "hello" | "status" | "pets.list" | "pets.install" | "lease.acquire" | "lease.heartbeat" | "lease.release" | "pet.react" | "pet.say" | "pet.showMedia" | "pets.install-local";
+export type OpenPetsIpcMethod =
+  | "hello"
+  | "status"
+  | "pets.list"
+  | "pets.install"
+  | "lease.acquire"
+  | "lease.heartbeat"
+  | "lease.release"
+  | "pet.react"
+  | "pet.say"
+  | "pet.showMedia"
+  | "pets.install-local"
+  | "plugins.list"
+  | "plugins.load-local"
+  | "plugins.reload"
+  | "plugins.unload"
+  | "plugins.logs";
+
+const allowedIpcMethods = new Set<string>([
+  "hello",
+  "status",
+  "pets.list",
+  "pets.install",
+  "lease.acquire",
+  "lease.heartbeat",
+  "lease.release",
+  "pet.react",
+  "pet.say",
+  "pet.showMedia",
+  "pets.install-local",
+  "plugins.list",
+  "plugins.load-local",
+  "plugins.reload",
+  "plugins.unload",
+  "plugins.logs",
+]);
 
 export interface OpenPetsIpcRequest {
   readonly id: string;
@@ -49,7 +84,7 @@ export function parseIpcRequest(raw: string, expectedToken: string): OpenPetsIpc
   if (typeof parsed.id !== "string" || parsed.id.length < 1 || parsed.id.length > 120) throw new IpcProtocolError("invalid_request", "IPC request id is invalid.");
   if (parsed.version !== openPetsIpcVersion) throw new IpcProtocolError("invalid_version", "Unsupported IPC protocol version.");
   if (parsed.token !== expectedToken) throw new IpcProtocolError("invalid_token", "Invalid IPC token.");
-  if (parsed.method !== "hello" && parsed.method !== "status" && parsed.method !== "pets.list" && parsed.method !== "pets.install" && parsed.method !== "lease.acquire" && parsed.method !== "lease.heartbeat" && parsed.method !== "lease.release" && parsed.method !== "pet.react" && parsed.method !== "pet.say" && parsed.method !== "pet.showMedia" && parsed.method !== "pets.install-local") {
+  if (typeof parsed.method !== "string" || !allowedIpcMethods.has(parsed.method)) {
     throw new IpcProtocolError("unknown_method", "Unknown IPC method.");
   }
 
@@ -57,7 +92,7 @@ export function parseIpcRequest(raw: string, expectedToken: string): OpenPetsIpc
     id: parsed.id,
     version: parsed.version,
     token: parsed.token,
-    method: parsed.method,
+    method: parsed.method as OpenPetsIpcMethod,
     params: parsed.params,
   };
 }
@@ -219,6 +254,21 @@ export function validateMediaDurationMs(value: unknown): number | undefined {
 export function validateInstallLocalKind(value: unknown): "zip" | "folder" {
   if (value !== "zip" && value !== "folder") {
     throw new IpcProtocolError("invalid_params", "Local install kind must be zip or folder.");
+  }
+  return value;
+}
+
+export function validatePluginId(value: unknown): string {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(value)) {
+    throw new IpcProtocolError("invalid_params", "Invalid plugin id.");
+  }
+  return value;
+}
+
+export function validateOptionalNonNegativeInt(value: unknown, max: number, label: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) {
+    throw new IpcProtocolError("invalid_params", `Invalid ${label}.`);
   }
   return value;
 }

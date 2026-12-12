@@ -15,7 +15,7 @@ import { createPluginBusApi, type PluginBusTopicEntry } from "./plugin-sdk-bus.j
 import { createPluginConfigApi } from "./plugin-sdk-config.js";
 import { createPluginEventsApi } from "./plugin-sdk-events.js";
 import { pluginSdkQuotas } from "./plugin-sdk-quotas.js";
-import type { ScheduleSpec, PluginInspectorState } from "./plugin-sdk-state.js";
+import type { ScheduleSpec, PluginInspectorState, PluginLogEntry } from "./plugin-sdk-state.js";
 import { WindowCounter, type PluginRuntimeState } from "./plugin-sdk-state.js";
 import { createPluginStorageApi } from "./plugin-sdk-storage.js";
 import { createPluginUiApi } from "./plugin-sdk-ui.js";
@@ -24,7 +24,7 @@ import type { MotionOwner } from "./pet-motion-engine.js";
 import type { PresentationOwnerToken } from "./companion-presentation.js";
 import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
-import { classifyPluginError } from "./plugin-diagnostics.js";
+import { classifyPluginError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { normalizeNetHeaders, safeHttpFetch, safeHttpStream, validateNetOptions } from "./plugin-sdk-network.js";
 import type { PluginSessionDescriptor, PluginSessionEvent, PluginSessionUpdate, SessionStopReason as PluginSessionStopReason } from "./plugin-session-descriptor.js";
 
@@ -52,7 +52,7 @@ export type PluginStatus = { text: string; tone?: "info" | "success" | "warning"
 export type PluginRuntimePublicState = { commands: readonly PluginCommand[]; status?: PluginStatus; menuItems?: readonly PluginMenuItem[] };
 export type PluginLogLevel = "debug" | "info" | "warn" | "error";
 export type PluginRuntimeLogger = (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
-export type PluginSdkApi = Omit<ReturnType<PluginSdkBridge["createApi"]>, "__logger">;
+export type PluginSdkApi = Omit<ReturnType<PluginSdkBridge["createApi"]>, "__logger" | "__recordLog">;
 export interface PluginStorageStore { get(pluginId: string, key: string): unknown; set(pluginId: string, key: string, value: unknown): void; delete(pluginId: string, key: string): void; keys?(pluginId: string): string[] }
 
 // ---------------------------------------------------------------------------
@@ -425,6 +425,9 @@ function opaqueId(prefix: string): string { return `${prefix}-${++nextOpaqueId}-
 type PendingNetworkRequest = { readonly controller: AbortController; readonly promise: Promise<unknown> };
 const PLUGIN_INACTIVE_ERROR = "Plugin is no longer active.";
 
+const maxPluginLogEntries = 200;
+const maxLocalPluginLogChars = 2_000;
+
 export class PluginSdkBridge {
   readonly #stateStore: PluginStateStore;
   readonly #scheduler: PluginRuntimeScheduler;
@@ -433,6 +436,8 @@ export class PluginSdkBridge {
   readonly #logger: PluginRuntimeLogger;
   readonly #capabilities: PluginHostCapabilities & { presentations: PluginPresentationProvider };
   readonly #states = new Map<string, PluginRuntimeState>();
+  readonly #logs = new Map<string, PluginLogEntry[]>();
+  #nextLogSeq = 1;
   readonly #apiGenerations = new Map<string, number>();
   readonly #assistantHandles = new WeakMap<object, { readonly pluginId: string; readonly registration: PluginAssistantCapabilityRegistration; readonly generation: number }>();
   readonly #assistantHandleByRegistration = new WeakMap<object, PluginAssistantCapabilityHandle>();
@@ -936,10 +941,55 @@ export class PluginSdkBridge {
         },
       },
       http: { fetch: async (url: string, options?: unknown) => { requirePermission("network"); state.httpWindow.tick(quotas.httpPerMinute, "HTTP"); const opts = isRecord(options) ? options : {}; check(opts.method === undefined || String(opts.method).toUpperCase() === "GET", "Plugin HTTP fetch only supports GET."); return trackNetworkRequest((lifecycleSignal) => safeHttpFetch(String(url), { method: "GET", headers: normalizeNetHeaders(opts.headers), timeoutMs: opts.timeoutMs === undefined ? undefined : Number(opts.timeoutMs) }, allowedNetworkHosts(record, manifest), false, { logger: this.#logger, pluginId, route: "http.fetch" }, { responseBytes: quotas.httpResponseBytes, streamResponseBytes: quotas.streamResponseBytes }, lifecycleSignal)); } },
-      log: Object.fromEntries((["debug", "info", "warn", "error"] as PluginLogLevel[]).map((level) => [level, (...args: unknown[]) => { requireActive(); state.logWindow.tick(quotas.logsPerMinute, "log"); this.#logger(level, "plugin log", { id: manifest.id, args }); }])) as Record<PluginLogLevel, (...args: unknown[]) => void>,
+      log: Object.fromEntries((["debug", "info", "warn", "error"] as PluginLogLevel[]).map((level) => [level, (...args: unknown[]) => {
+        requireActive();
+        state.logWindow.tick(quotas.logsPerMinute, "log");
+        const formatted = formatPluginLogArgs(args, record.source === "local");
+        this.recordLog(manifest.id, level, "sdk", formatted, record.source === "local");
+        this.#logger(level, "plugin log", { pluginId: manifest.id, reason: formatted });
+      }])) as Record<PluginLogLevel, (...args: unknown[]) => void>,
+      __recordLog: (level: PluginLogLevel, source: "console" | "runtime", message: string) => {
+        this.recordLog(manifest.id, level, source, message, record.source === "local");
+      },
       t: makePluginT(manifest.id),
       get locale(): string { return getActiveLocaleLang(); },
     };
+  }
+
+  recordLog(id: string, level: PluginLogLevel, source: "sdk" | "console" | "runtime", rawMessage: string, isLocal = false): void {
+    const message = isLocal
+      ? String(rawMessage ?? "").replace(/[\0-\x08\x0B\x0C\x0E-\x1F]/g, " ").slice(0, maxLocalPluginLogChars)
+      : truncatePluginConsoleMessage(rawMessage);
+    if (!message) return;
+    let bucket = this.#logs.get(id);
+    if (!bucket) {
+      bucket = [];
+      this.#logs.set(id, bucket);
+    }
+    bucket.push({
+      seq: this.#nextLogSeq++,
+      timestamp: Date.now(),
+      level,
+      source,
+      message,
+    });
+    if (bucket.length > maxPluginLogEntries) {
+      bucket.splice(0, bucket.length - maxPluginLogEntries);
+    }
+  }
+
+  getLogs(id: string, options: { readonly sinceSeq?: number; readonly limit?: number } = {}): readonly PluginLogEntry[] {
+    const bucket = this.#logs.get(id) ?? [];
+    const sinceSeq = typeof options.sinceSeq === "number" && Number.isFinite(options.sinceSeq) ? options.sinceSeq : 0;
+    const filtered = sinceSeq > 0 ? bucket.filter((entry) => entry.seq > sinceSeq) : bucket;
+    const limit = typeof options.limit === "number" && Number.isFinite(options.limit) && options.limit > 0
+      ? Math.min(Math.floor(options.limit), maxPluginLogEntries)
+      : maxPluginLogEntries;
+    return filtered.slice(-limit);
+  }
+
+  clearLogs(id: string): void {
+    this.#logs.delete(id);
   }
 
   getPublicState(id: string): PluginRuntimePublicState {
@@ -959,6 +1009,7 @@ export class PluginSdkBridge {
       eventSubscriptions: state.eventSubscriptions.size + state.busSubscriptions.size + state.tickSubscriptions.size,
       lastError: state.lastError,
       quotaCounters: { petActions: state.petWindow.count, logs: state.logWindow.count, http: state.httpWindow.count, bus: state.busWindow.count, audio: state.audioWindow.count, notify: state.notifyWindow.count, toast: state.toastWindow.count, ai: state.aiWindow.count, voice: state.voiceWindow.count },
+      logs: this.getLogs(id),
     };
   }
 
@@ -1656,4 +1707,19 @@ export function nextCronRunMs(expr: string, fromMs: number): number | null {
 class AssistantCapabilityTimeoutError extends Error {}
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutMessage = "Plugin command timed out.", timeoutError: () => Error = () => new Error(timeoutMessage)): Promise<T> { return new Promise((resolve, reject) => { const timeout = setTimeout(() => reject(timeoutError()), timeoutMs); promise.then((v) => { clearTimeout(timeout); resolve(v); }, (e) => { clearTimeout(timeout); reject(e); }); }); }
 function safeError(error: unknown): string { return error instanceof Error ? error.message : "Plugin SDK callback failed."; }
+function formatPluginLogArgs(args: readonly unknown[], isLocal: boolean): string {
+  const parts = args.map((arg) => {
+    if (typeof arg === "string") return arg;
+    if (arg instanceof Error) return arg.stack || arg.message;
+    try {
+      const serialized = JSON.stringify(arg);
+      return serialized === undefined ? String(arg) : serialized;
+    } catch {
+      return String(arg);
+    }
+  });
+  const joined = parts.join(" ").replace(/[\0-\x08\x0B\x0C\x0E-\x1F]/g, " ");
+  return isLocal ? joined.slice(0, maxLocalPluginLogChars) : truncatePluginConsoleMessage(joined);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }

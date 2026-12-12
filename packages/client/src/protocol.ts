@@ -1,6 +1,7 @@
 export const openPetsIpcProtocol = "openpets-ipc";
 export const openPetsIpcVersion = 1;
 export const maxIpcMessageBytes = 16 * 1024;
+export const maxIpcResponseBytes = 128 * 1024;
 export const connectTimeoutMs = 2_000;
 export const responseTimeoutMs = 3_000;
 
@@ -19,7 +20,23 @@ export const allowedReactions = [
 ] as const;
 
 export type OpenPetsReaction = typeof allowedReactions[number];
-export type OpenPetsIpcMethod = "hello" | "status" | "pets.list" | "pets.install" | "lease.acquire" | "lease.heartbeat" | "lease.release" | "pet.react" | "pet.say" | "pet.showMedia" | "pets.install-local";
+export type OpenPetsIpcMethod =
+  | "hello"
+  | "status"
+  | "pets.list"
+  | "pets.install"
+  | "lease.acquire"
+  | "lease.heartbeat"
+  | "lease.release"
+  | "pet.react"
+  | "pet.say"
+  | "pet.showMedia"
+  | "pets.install-local"
+  | "plugins.list"
+  | "plugins.load-local"
+  | "plugins.reload"
+  | "plugins.unload"
+  | "plugins.logs";
 
 export interface OpenPetsIpcRequest {
   readonly id: string;

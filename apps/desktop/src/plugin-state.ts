@@ -34,6 +34,19 @@ export type PluginUpdateMetadata = {
   readonly pendingApproval?: PluginPendingApprovalUpdate;
 };
 
+export type LocalPluginOverrideTarget = {
+  readonly source: "catalog";
+  readonly version: string;
+  readonly installPath: string;
+  readonly manifestPath: string;
+  readonly bundled?: boolean;
+  readonly manifestVersion?: 1 | 2 | 3;
+  readonly runtime?: KnownPluginRuntime;
+  readonly sdkVersion?: string;
+  readonly approvedPermissions: readonly PluginPermission[];
+  readonly approvedNetworkHosts?: readonly string[];
+};
+
 export type PluginStateRecord = {
   readonly id: string;
   readonly version: string;
@@ -45,6 +58,9 @@ export type PluginStateRecord = {
   readonly teamPendingApproval?: TeamPluginPendingApproval;
   readonly teamApprovalToken?: string;
   readonly sourcePath?: string;
+  readonly loadedFromDevRoot?: boolean;
+  readonly localOverrideOf?: LocalPluginOverrideTarget;
+  readonly lastReloadError?: string;
   readonly bundled?: boolean;
   readonly manifestVersion?: 1 | 2 | 3;
   readonly runtime?: KnownPluginRuntime;
@@ -245,6 +261,9 @@ function normalizePluginRecordFromDisk(key: string, value: unknown): PluginState
       installPath: value.installPath,
       source: value.source,
       sourcePath: value.source === "local" && isNonEmptyString(value.sourcePath) ? value.sourcePath : undefined,
+      loadedFromDevRoot: value.source === "local" && value.loadedFromDevRoot === true ? true : undefined,
+      localOverrideOf: value.source === "local" ? normalizeLocalOverrideTarget(value.localOverrideOf) : undefined,
+      lastReloadError: value.source === "local" && isNonEmptyString(value.lastReloadError) ? value.lastReloadError : undefined,
       teamOwnership,
       teamPolicy: value.source === "team"
         && (value.teamPolicy === "required" || value.teamPolicy === "optional")
@@ -301,6 +320,9 @@ function normalizePluginRecordForApi(record: PluginStateRecord): PluginStateReco
     installPath: record.installPath,
     source: record.source,
     sourcePath: record.source === "local" && isNonEmptyString(record.sourcePath) ? record.sourcePath : undefined,
+    loadedFromDevRoot: record.source === "local" && record.loadedFromDevRoot === true ? true : undefined,
+    localOverrideOf: record.source === "local" ? normalizeLocalOverrideTarget(record.localOverrideOf) : undefined,
+    lastReloadError: record.source === "local" && isNonEmptyString(record.lastReloadError) ? record.lastReloadError : undefined,
     teamOwnership,
     teamPolicy: record.source === "team" ? record.teamPolicy : undefined,
     teamPendingApproval,
@@ -436,6 +458,31 @@ function normalizeTeamOwnership(value: unknown): TeamPluginOwnership | undefined
     artifactVersionId: artifactVersionId as string,
     releaseId: releaseId as string,
   };
+}
+
+function normalizeLocalOverrideTarget(value: unknown): LocalPluginOverrideTarget | undefined {
+  if (!isPlainRecord(value) || value.source !== "catalog") return undefined;
+  if (!isNonEmptyString(value.version) || !isNonEmptyString(value.installPath) || !isNonEmptyString(value.manifestPath)) {
+    return undefined;
+  }
+  let approvedPermissions: PluginPermission[];
+  try {
+    approvedPermissions = canonicalizePermissions(value.approvedPermissions);
+  } catch {
+    return undefined;
+  }
+  return omitUndefined({
+    source: "catalog" as const,
+    version: value.version,
+    installPath: value.installPath,
+    manifestPath: value.manifestPath,
+    bundled: value.bundled === true ? true : undefined,
+    manifestVersion: value.manifestVersion === 1 || value.manifestVersion === 2 || value.manifestVersion === 3 ? value.manifestVersion : undefined,
+    runtime: value.runtime === "declarative" || value.runtime === "javascript" ? value.runtime : undefined,
+    sdkVersion: isNonEmptyString(value.sdkVersion) ? value.sdkVersion : undefined,
+    approvedPermissions,
+    approvedNetworkHosts: normalizeStringArray(value.approvedNetworkHosts),
+  }) as LocalPluginOverrideTarget;
 }
 
 function normalizeTeamPendingApproval(value: unknown): TeamPluginPendingApproval | undefined {

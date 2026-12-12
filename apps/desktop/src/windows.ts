@@ -4,7 +4,7 @@ import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 import { join, resolve, relative } from "node:path";
 import sharp from "sharp";
 
-import { app, BrowserWindow, dialog, ipcMain, protocol, screen, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
 import { refreshAgentPetContent } from "./agent-pet-controller.js";
@@ -509,6 +509,12 @@ export function installInternalUiHandlers(): void {
     getPluginService,
     setInspectedPluginId: (id) => {
       inspectedPluginId = id;
+    },
+    revealPathInFolder: async (folderPath) => {
+      const error = await shell.openPath(folderPath);
+      if (error) {
+        shell.showItemInFolder(folderPath);
+      }
     },
     logger: {
       debug: (message, fields) => debug("ui", message, fields),

@@ -93,6 +93,8 @@ export type SafePluginRecord = {
   iconDataUrl?: string;
   source: "catalog" | "local" | "team";
   sourcePath?: string;
+  localOverride?: true;
+  lastReloadError?: string;
   bundled?: boolean;
   category?: PluginCategory;
   enabled: boolean;
@@ -125,12 +127,20 @@ export type SafePluginRecord = {
 export type PluginServiceSnapshot = { plugins: SafePluginRecord[] };
 
 export type PluginServiceResult =
-  | { ok: true; snapshot: PluginServiceSnapshot }
+  | { ok: true; cancelled?: true; pluginId?: string; snapshot: PluginServiceSnapshot }
   | { ok: false; error: string; snapshot: PluginServiceSnapshot };
 
 export type PluginConfigSoundPickResult =
   | { ok: true; sound: { kind: "user-sound"; id: string; name?: string }; snapshot: PluginServiceSnapshot }
   | { ok: false; error: string; snapshot: PluginServiceSnapshot };
+
+export type PluginLogEntry = {
+  seq: number;
+  timestamp: number;
+  level: "debug" | "info" | "warn" | "error";
+  source: "sdk" | "console" | "runtime";
+  message: string;
+};
 
 export type PluginInspectorState = {
   schedules: Array<{ id: string; type: string; nextRunMs: number }>;
@@ -142,4 +152,5 @@ export type PluginInspectorState = {
   eventSubscriptions: number;
   lastError?: string;
   quotaCounters: Record<string, number>;
+  logs: PluginLogEntry[];
 };

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { posix, win32 } from "node:path";
 
 import { parseIpcEndpoint, readDiscoveryFile, type OpenPetsDiscoveryFile } from "./discovery.js";
-import { connectTimeoutMs, maxIpcMessageBytes, openPetsIpcVersion, parseIpcResponse, responseTimeoutMs, validateReaction, OpenPetsClientError, type OpenPetsIpcMethod, type OpenPetsIpcRequest, type OpenPetsReaction } from "./protocol.js";
+import { connectTimeoutMs, maxIpcMessageBytes, maxIpcResponseBytes, openPetsIpcVersion, parseIpcResponse, responseTimeoutMs, validateReaction, OpenPetsClientError, type OpenPetsIpcMethod, type OpenPetsIpcRequest, type OpenPetsReaction } from "./protocol.js";
 import { maxRemoteMessageBytes, openPetsRemoteProtocol, openPetsRemoteVersion, parseRemoteEndpoint, parseRemoteResponse, remoteConnectTimeoutMs, remoteResponseTimeoutMs, validateRemoteClientId, validateRemoteMessage, validateRemoteReaction, validateRemoteToken, type OpenPetsRemoteEndpoint, type OpenPetsRemoteMethod, type OpenPetsRemoteRequest } from "./remote-protocol.js";
 
 export { getDiscoveryFilePath, parseIpcEndpoint, readDiscoveryFile, validateDiscovery, validateEndpoint, type OpenPetsDiscoveryFile, type ParsedIpcEndpoint } from "./discovery.js";
@@ -74,6 +74,55 @@ export interface OpenPetsPetListItem {
   readonly broken: boolean;
 }
 
+export interface OpenPetsPluginSummary {
+  readonly id: string;
+  readonly name?: string;
+  readonly version: string;
+  readonly source: "catalog" | "local" | "team";
+  readonly sourcePath?: string;
+  readonly localOverride?: boolean;
+  readonly enabled: boolean;
+  readonly brokenReason?: string;
+  readonly lastReloadError?: string;
+}
+
+export interface OpenPetsPluginListResult {
+  readonly ok: true;
+  readonly plugins: readonly OpenPetsPluginSummary[];
+}
+
+export interface OpenPetsPluginLoadResult {
+  readonly ok: true;
+  readonly pluginId: string;
+  readonly version: string;
+  readonly enabled: boolean;
+  readonly brokenReason?: string;
+  readonly lastReloadError?: string;
+}
+
+export interface OpenPetsPluginUnloadResult {
+  readonly ok: true;
+  readonly pluginId: string;
+  readonly restored: boolean;
+}
+
+export interface OpenPetsPluginLogEntry {
+  readonly seq: number;
+  readonly timestamp: number;
+  readonly level: "debug" | "info" | "warn" | "error";
+  readonly source: "sdk" | "console" | "runtime";
+  readonly message: string;
+}
+
+export interface OpenPetsPluginLogsResult {
+  readonly ok: true;
+  readonly pluginId: string;
+  readonly logs: readonly OpenPetsPluginLogEntry[];
+  readonly lastError?: string;
+  readonly brokenReason?: string;
+  readonly lastReloadError?: string;
+}
+
 export interface OpenPetsClient {
   readonly transport?: "local" | "remote";
   hello(): Promise<unknown>;
@@ -81,6 +130,11 @@ export interface OpenPetsClient {
   listPets(): Promise<OpenPetsPetListResult>;
   installPet(petId: string): Promise<OpenPetsPetInstallResult>;
   installLocalPet(path: string, options: { readonly kind: "zip" | "folder" }): Promise<OpenPetsPetInstallResult>;
+  listPlugins?(): Promise<OpenPetsPluginListResult>;
+  loadLocalPlugin?(path: string): Promise<OpenPetsPluginLoadResult>;
+  reloadPlugin?(pluginId: string): Promise<OpenPetsPluginLoadResult>;
+  unloadLocalPlugin?(pluginId: string): Promise<OpenPetsPluginUnloadResult>;
+  getPluginLogs?(pluginId: string, options?: { readonly sinceSeq?: number; readonly limit?: number }): Promise<OpenPetsPluginLogsResult>;
   acquireLease(options?: { readonly requestedPetId?: string }): Promise<OpenPetsLeaseResult>;
   heartbeatLease(leaseId: string): Promise<{ readonly leaseId: string; readonly expiresAt: number }>;
   releaseLease(leaseId: string): Promise<{ readonly released: boolean }>;
@@ -89,7 +143,15 @@ export interface OpenPetsClient {
   showMedia(path: string, options?: { readonly message?: string; readonly reaction?: OpenPetsReaction; readonly durationMs?: number; readonly clickUrl?: string; readonly leaseId?: string }): Promise<unknown>;
 }
 
-export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenPetsClient {
+export interface OpenPetsPluginDevClient extends OpenPetsClient {
+  listPlugins(): Promise<OpenPetsPluginListResult>;
+  loadLocalPlugin(path: string): Promise<OpenPetsPluginLoadResult>;
+  reloadPlugin(pluginId: string): Promise<OpenPetsPluginLoadResult>;
+  unloadLocalPlugin(pluginId: string): Promise<OpenPetsPluginUnloadResult>;
+  getPluginLogs(pluginId: string, options?: { readonly sinceSeq?: number; readonly limit?: number }): Promise<OpenPetsPluginLogsResult>;
+}
+
+export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenPetsPluginDevClient {
   const remote = resolveRemoteOptions(options);
   const unsupportedRemote = <T>(): Promise<T> => Promise.reject(new OpenPetsClientError("remote_method_not_supported", "This operation is not available in remote mode."));
 
@@ -124,6 +186,27 @@ export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenP
       }
       return parsePetInstallResult(await sendDiscoveredRequest("pets.install-local", { path: trimmedPath, kind: installOptions.kind }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 60_000 }));
     },
+    listPlugins: async () => remote ? unsupportedRemote() : sendDiscoveredRequest<OpenPetsPluginListResult>("plugins.list", {}, options),
+    loadLocalPlugin: async (path) => {
+      if (remote) return unsupportedRemote();
+      if (typeof path !== "string" || path.trim().length === 0) {
+        throw new OpenPetsClientError("invalid_params", "Path must be a non-empty string.");
+      }
+      const trimmedPath = path.trim();
+      if (!isLocalInstallAbsolutePath(trimmedPath)) {
+        throw new OpenPetsClientError("invalid_params", "Path must be absolute.");
+      }
+      return sendDiscoveredRequest<OpenPetsPluginLoadResult>("plugins.load-local", { path: trimmedPath }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 });
+    },
+    reloadPlugin: async (pluginId) => remote
+      ? unsupportedRemote()
+      : sendDiscoveredRequest<OpenPetsPluginLoadResult>("plugins.reload", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    unloadLocalPlugin: async (pluginId) => remote
+      ? unsupportedRemote()
+      : sendDiscoveredRequest<OpenPetsPluginUnloadResult>("plugins.unload", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    getPluginLogs: async (pluginId, logOptions) => remote
+      ? unsupportedRemote()
+      : sendDiscoveredRequest<OpenPetsPluginLogsResult>("plugins.logs", { pluginId: validatePluginId(pluginId), sinceSeq: logOptions?.sinceSeq, limit: logOptions?.limit }, options),
     acquireLease: (leaseOptions) => remote ? unsupportedRemote() : sendDiscoveredRequest("lease.acquire", { requestedPetId: leaseOptions?.requestedPetId, clientPid: process.pid, sessionNonce: SESSION_NONCE }, options),
     heartbeatLease: (leaseId) => remote ? unsupportedRemote() : sendDiscoveredRequest("lease.heartbeat", { leaseId }, options),
     releaseLease: (leaseId) => remote ? unsupportedRemote() : sendDiscoveredRequest("lease.release", { leaseId }, options),
@@ -157,6 +240,13 @@ export function parsePetInstallResult(value: unknown): OpenPetsPetInstallResult 
 function validatePetId(value: string): string {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value) || value === "builtin") {
     throw new OpenPetsClientError("invalid_pet_id", "Invalid OpenPets pet id.");
+  }
+  return value;
+}
+
+function validatePluginId(value: string): string {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(value)) {
+    throw new OpenPetsClientError("invalid_plugin_id", "Invalid OpenPets plugin id.");
   }
   return value;
 }
@@ -333,7 +423,7 @@ export function sendRequest<T>(discovery: OpenPetsDiscoveryFile, method: OpenPet
     });
     socket.on("data", (chunk) => {
       buffer += chunk;
-      if (Buffer.byteLength(buffer, "utf8") > maxIpcMessageBytes) {
+      if (Buffer.byteLength(buffer, "utf8") > maxIpcResponseBytes) {
         finish(new OpenPetsClientError("response_too_large", "OpenPets IPC response is too large."));
         return;
       }

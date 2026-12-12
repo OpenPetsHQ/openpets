@@ -692,6 +692,33 @@ await scenario("root-level evil manifest filename rejected", async ({ root, stor
 
 
 
+await scenario("plugin log ring buffer captures ctx.log and runtime break events", async ({ store, scheduler, petApi }) => {
+  const jsHost = new FakeJsHost();
+  const stateChanges: string[] = [];
+  addPlugin(store, { manifestVersion: 3, runtime: "javascript", source: "local", approvedPermissions: ["commands"] }, jsManifest({ permissions: ["commands"] }));
+  const rt = new PluginRuntime({
+    stateStore: store,
+    petApi,
+    scheduler,
+    allowedPluginRoots: [currentRoot],
+    currentAppVersion: "5.0.0",
+    jsHost,
+    onPluginStateChanged: (pluginId) => stateChanges.push(pluginId),
+  });
+  await rt.start();
+  jsHost.starts[0].sdk?.log.info("hello", { step: 1 });
+  jsHost.starts[0].sdk?.log.warn("watch out");
+  const inspector = rt.getInspectorState("plug");
+  assert.ok(inspector.logs.some((entry) => entry.source === "sdk" && entry.level === "info" && entry.message.includes("hello")), "inspector includes ctx.log entries");
+  const firstSeq = inspector.logs[0]!.seq;
+  const incremental = rt.getPluginLogs("plug", { sinceSeq: firstSeq });
+  assert.ok(incremental.every((entry) => entry.seq > firstSeq), "sinceSeq returns only newer logs");
+  jsHost.starts[0].onBroken("boom");
+  assert.deepEqual(stateChanges, ["plug"], "runtime break notifies onPluginStateChanged");
+  assert.ok(rt.getInspectorState("plug").logs.some((entry) => entry.source === "runtime" && entry.level === "error" && entry.message.includes("boom")));
+  await rt.stop();
+});
+
 console.error("Plugin runtime validation passed.");
 
 async function scenario(name: string, fn: (ctx: { root: string; store: PluginStateStore; scheduler: FakeScheduler; petApi: FakePetApi }) => Promise<void>): Promise<void> {

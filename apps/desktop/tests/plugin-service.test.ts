@@ -276,15 +276,21 @@ await localScenario("loadLocal reload preserves enabled for subset permissions",
   assert.deepEqual(runtime.reloads, ["reload-plug"]);
 });
 
-await localScenario("loadLocal rejects catalog collision", async ({ service, store, source, userData }) => {
-  writeManifest(source, manifest({ id: "catalog-plug" }));
+await localScenario("loadLocal creates a restorable local override over a catalog plugin", async ({ service, store, source, userData }) => {
+  writeManifest(source, manifest({ id: "catalog-plug", version: "2.0.0" }));
   const install = join(userData, "plugins", "catalog-plug");
-  const manifestPath = writeManifest(install, manifest({ id: "catalog-plug" }));
-  store.upsertRecord({ id: "catalog-plug", version: "1.0.0", installPath: install, manifestPath, source: "catalog", enabled: false, approvedPermissions: ["timer", "pet:speak"], config: {} });
+  const manifestPath = writeManifest(install, manifest({ id: "catalog-plug", version: "1.0.0" }));
+  store.upsertRecord({ id: "catalog-plug", version: "1.0.0", installPath: install, manifestPath, source: "catalog", enabled: false, approvedPermissions: ["timer", "pet:speak"], config: { saved: true } });
   const result = await service.loadLocal();
-  assert.equal(result.ok, false);
-  assert.match(result.error, /catalog plugin/);
-  assert.equal(existsSync(join(userData, "plugins-dev", "catalog-plug", OPENPETS_PLUGIN_MANIFEST_FILENAME)), false);
+  assert.equal(result.ok, true);
+  assert.equal(store.getRecord("catalog-plug")?.source, "local");
+  assert.equal(store.getRecord("catalog-plug")?.localOverrideOf?.version, "1.0.0");
+  assert.equal(existsSync(join(userData, "plugins-dev", "catalog-plug", OPENPETS_PLUGIN_MANIFEST_FILENAME)), true);
+  const restored = await service.stopLocalOverride("catalog-plug");
+  assert.equal(restored.ok, true);
+  assert.equal(store.getRecord("catalog-plug")?.source, "catalog");
+  assert.equal(store.getRecord("catalog-plug")?.version, "1.0.0");
+  assert.deepEqual(store.getRecord("catalog-plug")?.config, { saved: true });
 });
 
 await localScenario("loadLocal rejects destination symlink before write", async ({ service, source, userData, root }) => {
@@ -788,6 +794,85 @@ await scenario("executeCommand returns plugin command validation errors", async 
   const result = await service.executeCommand("plug", "set-reminder");
   assert.equal(result.ok, false);
   assert.equal(result.error, "Message is required.");
+});
+
+await localScenario("Phase 4 local override, lastReloadError, resetPluginData, and pruneStale isolation", async ({ service, source, store, userData, root }) => {
+  // 1. Seed a catalog plugin and override it locally; config and storage survive and stopLocalOverride restores it.
+  const catalogInstall = join(userData, "plugins", "demo.override");
+  const catalogManifest = writeManifest(catalogInstall, {
+    manifestVersion: 3, id: "demo.override", name: "Catalog Demo", version: "1.0.0",
+    runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0",
+    entry: "index.js", permissions: ["pet:speak"],
+  });
+  store.upsertRecord({
+    id: "demo.override", version: "1.0.0", source: "catalog", bundled: true,
+    installPath: catalogInstall, manifestPath: catalogManifest, manifestVersion: 3,
+    runtime: "javascript", sdkVersion: "4.0.0", enabled: true,
+    approvedPermissions: ["pet:speak"], config: { tone: "warm" },
+  });
+  writeManifest(source, {
+    manifestVersion: 3, id: "demo.override", name: "Local Demo", version: "1.1.0",
+    runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0",
+    entry: "index.js", permissions: ["pet:speak"],
+  });
+  const overrideResult = await service.loadLocal();
+  assert.equal(overrideResult.ok, true);
+  assert.equal(overrideResult.pluginId, "demo.override");
+  assert.equal(store.getRecord("demo.override")?.source, "local");
+  assert.equal(store.getRecord("demo.override")?.localOverrideOf?.version, "1.0.0");
+  assert.deepEqual(store.getRecord("demo.override")?.config, { tone: "warm" });
+  const snapOverride = overrideResult.snapshot.plugins.find((p) => p.id === "demo.override");
+  assert.equal(snapOverride?.localOverride, true);
+
+  // 2. Corrupting manifest on save records lastReloadError inline, and fixing it clears lastReloadError.
+  writeFileSync(join(source, OPENPETS_PLUGIN_MANIFEST_FILENAME), "{ broken json", "utf8");
+  const badReload = await service.loadLocalPath(source, { autoApprove: true });
+  assert.equal(badReload.ok, false);
+  assert.ok(store.getRecord("demo.override")?.lastReloadError);
+  writeManifest(source, {
+    manifestVersion: 3, id: "demo.override", name: "Local Demo", version: "1.1.1",
+    runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0",
+    entry: "index.js", permissions: ["pet:speak"],
+  });
+  const fixedReload = await service.loadLocalPath(source, { autoApprove: true });
+  assert.equal(fixedReload.ok, true);
+  assert.equal(store.getRecord("demo.override")?.lastReloadError, undefined);
+  assert.equal(store.getRecord("demo.override")?.version, "1.1.1");
+
+  // 3. loadLocalRoots with pruneStale ONLY prunes dev-root plugins, never UI-loaded local plugins.
+  const devRoot = join(root, "dev-root");
+  const rootPlugin = join(devRoot, "root.plug");
+  writeManifest(rootPlugin, {
+    manifestVersion: 3, id: "root.plug", name: "Root Plug", version: "1.0.0",
+    runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0",
+    entry: "index.js", permissions: [],
+  });
+  await service.loadLocalRoots([devRoot], { autoApprove: true, pruneStale: true });
+  assert.equal(store.getRecord("root.plug")?.loadedFromDevRoot, true);
+  assert.ok(store.getRecord("demo.override"), "UI-loaded local plugin must survive dev-root pruning");
+
+  // 4. stopLocalOverride restores the original bundled catalog record with config intact.
+  const restored = await service.stopLocalOverride("demo.override");
+  assert.equal(restored.ok, true);
+  assert.equal(store.getRecord("demo.override")?.source, "catalog");
+  assert.equal(store.getRecord("demo.override")?.version, "1.0.0");
+  assert.equal(store.getRecord("demo.override")?.bundled, true);
+  assert.deepEqual(store.getRecord("demo.override")?.config, { tone: "warm" });
+
+  // 5. resetPluginData clears config and storage JSON.
+  mkdirSync(join(userData, "plugin-storage"), { recursive: true });
+  const storageFile = join(userData, "plugin-storage", "demo.override.json");
+  writeFileSync(storageFile, JSON.stringify({ count: 3 }), "utf8");
+  const reset = await service.resetPluginData("demo.override");
+  assert.equal(reset.ok, true);
+  assert.deepEqual(store.getRecord("demo.override")?.config, {});
+  assert.equal(existsSync(storageFile), false);
+
+  // 6. Cancelling picker returns cancelled: true so UI does not show a false toast.
+  service["__cancelPicker"] = true;
+  const cancelled = await service.loadLocal();
+  assert.equal(cancelled.ok, true);
+  assert.equal("cancelled" in cancelled && cancelled.cancelled, true);
 });
 
 console.error("Plugin service validation passed.");

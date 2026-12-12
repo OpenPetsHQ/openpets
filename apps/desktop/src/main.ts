@@ -409,6 +409,17 @@ if (!gotSingleInstanceLock) {
     initializePluginPlatformSettings(app.getPath("userData"));
     const pluginCapabilities = createElectronPluginHostCapabilities(app.getPath("userData"));
     let devPluginWatcher: ReturnType<typeof startDevPluginWatcher> | undefined;
+    let pluginServiceRef: ReturnType<typeof initializePluginService> | undefined;
+    const ensureDevPluginWatcher = (extraPaths: readonly string[] = []): ReturnType<typeof startDevPluginWatcher> | undefined => {
+      if (!devPluginWatcher && pluginServiceRef) {
+        devPluginWatcher = startDevPluginWatcher(pluginServiceRef, roots, extraPaths, {
+          onReloaded: () => broadcastPluginRecordsRefresh(),
+        });
+      } else if (devPluginWatcher && extraPaths.length > 0) {
+        devPluginWatcher.addPaths(extraPaths);
+      }
+      return devPluginWatcher;
+    };
     const pluginService = initializePluginService(
       app.getPath("userData"),
       defaultPluginPetApi,
@@ -420,10 +431,14 @@ if (!gotSingleInstanceLock) {
       !devPluginMode,
       pluginCapabilities,
       undefined,
-      (sourcePath) => devPluginWatcher?.addPaths([sourcePath]),
+      (sourcePath) => {
+        ensureDevPluginWatcher([sourcePath]);
+      },
       (sourcePath) => devPluginWatcher?.removePath(sourcePath),
       getV5DomainOrigin() === "fresh",
+      () => broadcastPluginRecordsRefresh(),
     );
+    pluginServiceRef = pluginService;
     const teamsApiClient = new TeamApiClient({ production: app.isPackaged });
     teamService = initializeTeamService({
       userDataPath: app.getPath("userData"),
@@ -539,7 +554,7 @@ if (!gotSingleInstanceLock) {
         for (const result of results) if (!result.ok) logError("app", "dev plugin root load failed", new Error(`${result.path}: ${result.error}`));
       }
       const watchPaths = Array.from(new Set([...paths, ...service.getLocalSourcePaths()]));
-      if (devPluginMode || watchPaths.length > 0) devPluginWatcher = startDevPluginWatcher(service, roots, watchPaths);
+      if (devPluginMode || watchPaths.length > 0) ensureDevPluginWatcher(watchPaths);
       broadcastPluginRecordsRefresh();
     })();
     pluginStartup.catch((error) => logError("app", "plugin service startup failed", error));

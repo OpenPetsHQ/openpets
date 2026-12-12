@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, promises as fs } from "node:fs";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { getPluginCatalog, type PluginCatalogOptions } from "./plugin-catalog.js";
 import { getMarketplacePlugin, getMarketplacePlugins, type MarketplaceQuery } from "./plugin-marketplace.js";
@@ -12,7 +12,7 @@ import type { OpenDialogOptions } from "electron";
 import type { PluginJsHost } from "./plugin-js-host.js";
 import { resolveDeclaredAssetPath } from "./plugin-assets.js";
 import { OPENPETS_PLUGIN_MANIFEST_FILENAME, pluginCompatibilityReason, comparePluginVersions, type OpenPetsPluginManifest, type PluginConfigField, type PluginIcon, type PluginPermission } from "./plugin-manifest.js";
-import { ensureLoaded as ensurePluginLocales, resolvePluginText } from "./plugin-i18n.js";
+import { ensureLoaded as ensurePluginLocales, loadPluginLocales, registerPluginLocales, resolvePluginText, unregisterPluginLocales } from "./plugin-i18n.js";
 import { downloadCatalogPluginZip, stageCatalogPluginPackage, readCatalogPluginManifestFromZip, resolveSafePluginInstallDir } from "./plugin-package.js";
 import { commitPluginInstall, recoverPluginInstallTransactions, settlePluginInstallTransactionsForId } from "./plugin-install-transaction.js";
 import type { PluginPetApi } from "./plugin-pet-api.js";
@@ -38,6 +38,8 @@ export type SafePluginRecord = {
   readonly teamOwnership?: import("./plugin-state.js").TeamPluginOwnership;
   readonly teamPolicy?: "required" | "optional";
   readonly sourcePath?: string;
+  readonly localOverride?: true;
+  readonly lastReloadError?: string;
   readonly bundled?: boolean;
   readonly enabled: boolean;
   readonly brokenReason?: string;
@@ -60,7 +62,9 @@ export type SafePluginRecord = {
 export type PluginServiceSnapshot = { readonly plugins: readonly SafePluginRecord[] };
 export type SafeCatalogPluginRecord = { readonly id: string; readonly name: string; readonly version: string; readonly description: string; readonly runtime: "declarative" | "javascript"; readonly icon?: PluginIcon; readonly iconDataUrl?: string; readonly sdkVersion?: string; readonly permissions: readonly PluginPermission[]; readonly installed: boolean; readonly bundled?: boolean; readonly deprecated?: boolean; readonly statusReason?: string; readonly publisherType?: "official" | "community" };
 export type PluginCatalogSnapshot = { readonly plugins: readonly SafeCatalogPluginRecord[]; readonly error?: string };
-export type PluginServiceResult = { readonly ok: true; readonly snapshot: PluginServiceSnapshot } | { readonly ok: false; readonly error: string; readonly snapshot: PluginServiceSnapshot };
+export type PluginServiceResult =
+  | { readonly ok: true; readonly cancelled?: true; readonly pluginId?: string; readonly snapshot: PluginServiceSnapshot }
+  | { readonly ok: false; readonly error: string; readonly snapshot: PluginServiceSnapshot };
 export type PluginConfigSoundPickResult = { readonly ok: true; readonly sound: { readonly kind: "user-sound"; readonly id: string; readonly name?: string }; readonly snapshot: PluginServiceSnapshot } | { readonly ok: true; readonly canceled: true; readonly snapshot: PluginServiceSnapshot } | { readonly ok: false; readonly error: string; readonly snapshot: PluginServiceSnapshot };
 export type DevPluginLoadResult = { readonly path: string; readonly id?: string; readonly ok: true } | { readonly path: string; readonly ok: false; readonly error: string };
 export type PluginFolderDialog = (options?: unknown) => Promise<{ readonly canceled: boolean; readonly filePaths: readonly string[] }>;
@@ -83,6 +87,7 @@ export type PluginServiceOptions = {
   readonly currentAppVersion?: string;
   readonly runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
   readonly onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"];
+  readonly onPluginStateChanged?: (pluginId: string) => void;
   readonly disableCatalog?: boolean;
   readonly seedBundledPlugins?: boolean;
   /** Fresh-origin profiles receive starter defaults until initial seeding completes. */
@@ -175,7 +180,7 @@ export class PluginService {
       this.runtime = options.runtime;
     } else {
       if (!options.petApi) throw new Error("Plugin service requires petApi when runtime is not provided.");
-      this.runtime = new PluginRuntime({ stateStore: this.stateStore, petApi: options.petApi, scheduler: options.scheduler, allowedPluginRoots: this.allowedPluginRoots, maxManifestBytes: options.maxManifestBytes, currentAppVersion: this.currentAppVersion, jsHost: options.jsHost, storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined, logger: options.runtimeLogger && throttleRepeatedPluginFailures(options.runtimeLogger), capabilities: options.capabilities, onPluginRuntimeError: options.onPluginRuntimeError });
+      this.runtime = new PluginRuntime({ stateStore: this.stateStore, petApi: options.petApi, scheduler: options.scheduler, allowedPluginRoots: this.allowedPluginRoots, maxManifestBytes: options.maxManifestBytes, currentAppVersion: this.currentAppVersion, jsHost: options.jsHost, storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined, logger: options.runtimeLogger && throttleRepeatedPluginFailures(options.runtimeLogger), capabilities: options.capabilities, onPluginRuntimeError: options.onPluginRuntimeError, onPluginStateChanged: options.onPluginStateChanged });
     }
     this.#maxManifestBytes = options.maxManifestBytes;
   }
@@ -692,6 +697,9 @@ export class PluginService {
     if (record.source === "team") {
       return this.#error("Team plugins can only be removed by leaving the organization or by organization policy.");
     }
+    if (record.source === "local" && record.localOverrideOf) {
+      return this.#stopLocalOverrideRecord(record);
+    }
     if (record.bundled) return this.#error("Bundled plugins cannot be uninstalled. Disable the plugin instead.");
     let realInstall: string | undefined;
     try { realInstall = await resolveSafePluginInstallDir(this.#userDataPath, id, record.installPath, record.source); }
@@ -703,6 +711,7 @@ export class PluginService {
       }
     }
     this.stateStore.removeRecord(id);
+    this.runtime.clearPluginLogs?.(id);
     if (record.source === "local" && record.sourcePath) this.#onLocalPluginSourceRemoved?.(record.sourcePath);
     await this.runtime.reloadPlugin(id);
     try { await this.#capabilities?.clearPlugin?.(id); await fs.rm(join(this.#userDataPath, "plugin-user-sounds", id), { recursive: true, force: true }); if (realInstall) await fs.rm(realInstall, { recursive: true, force: true }); await fs.rm(join(this.#userDataPath, "plugin-storage", `${id}.json`), { force: true }); }
@@ -711,53 +720,170 @@ export class PluginService {
     return { ok: true, snapshot: await this.getSnapshot() };
   }
 
+  async stopLocalOverride(id: string): Promise<PluginServiceResult> {
+    return this.#queueCatalogMutation(id, async () => {
+      if (!this.#userDataPath) return this.#error("Local plugin override is unavailable.");
+      const record = this.stateStore.getRecord(id);
+      if (!record || record.source !== "local" || !record.localOverrideOf) {
+        return this.#error("Plugin does not have an active local override.");
+      }
+      return this.#stopLocalOverrideRecord(record);
+    });
+  }
+
+  async #stopLocalOverrideRecord(record: PluginStateRecord): Promise<PluginServiceResult> {
+    if (!this.#userDataPath || !record.localOverrideOf) {
+      return this.#error("Plugin does not have an active local override.");
+    }
+    const target = record.localOverrideOf;
+    let realLocalInstall: string | undefined;
+    try {
+      realLocalInstall = await resolveSafePluginInstallDir(this.#userDataPath, record.id, record.installPath, "local");
+    } catch {
+      realLocalInstall = undefined;
+    }
+    if (record.sourcePath) this.#onLocalPluginSourceRemoved?.(record.sourcePath);
+    this.stateStore.upsertRecord({
+      id: record.id,
+      version: target.version,
+      source: "catalog",
+      installPath: target.installPath,
+      manifestPath: target.manifestPath,
+      bundled: target.bundled,
+      manifestVersion: target.manifestVersion,
+      runtime: target.runtime,
+      sdkVersion: target.sdkVersion,
+      enabled: record.enabled,
+      approvedPermissions: target.approvedPermissions,
+      approvedNetworkHosts: target.approvedNetworkHosts,
+      config: record.config,
+    });
+    unregisterPluginLocales(record.id);
+    await this.runtime.reloadPlugin(record.id);
+    if (realLocalInstall) {
+      await fs.rm(realLocalInstall, { recursive: true, force: true }).catch(() => undefined);
+    }
+    this.#onCatalogStateChanged?.(record.id);
+    return { ok: true, pluginId: record.id, snapshot: await this.getSnapshot() };
+  }
+
+  async resetPluginData(id: string): Promise<PluginServiceResult> {
+    return this.#queueCatalogMutation(id, async () => {
+      if (!this.#userDataPath) return this.#error("Plugin reset is unavailable.");
+      const record = this.stateStore.getRecord(id);
+      if (!record) return this.#error("Plugin is not installed.");
+      if (record.source === "team") {
+        return this.#error("Team plugin data is managed by your organization.");
+      }
+      this.stateStore.replaceConfig(id, {});
+      this.runtime.clearPluginLogs?.(id);
+      await fs.rm(join(this.#userDataPath, "plugin-storage", `${id}.json`), { force: true }).catch(() => undefined);
+      await fs.rm(join(this.#userDataPath, "plugin-user-sounds", id), { recursive: true, force: true }).catch(() => undefined);
+      await this.runtime.reloadPlugin(id);
+      return { ok: true, pluginId: id, snapshot: await this.getSnapshot() };
+    });
+  }
+
   async loadLocal(): Promise<PluginServiceResult> {
     if (!this.#userDataPath) return this.#error("Local plugin loading is unavailable.");
     const picker = this.#showOpenDialog ?? defaultOpenDialog;
     const selection = await picker();
-    if (selection.canceled || selection.filePaths.length === 0) return { ok: true, snapshot: await this.getSnapshot() };
+    if (selection.canceled || selection.filePaths.length === 0) return { ok: true, cancelled: true, snapshot: await this.getSnapshot() };
     return this.loadLocalPath(selection.filePaths[0] ?? "", { autoApprove: false });
   }
 
-  async loadLocalPath(sourceFolder: string, options: { readonly autoApprove?: boolean } = {}): Promise<PluginServiceResult> {
+  async loadLocalPath(sourceFolder: string, options: { readonly autoApprove?: boolean; readonly fromDevRoot?: boolean } = {}): Promise<PluginServiceResult> {
     if (!this.#userDataPath) return this.#error("Local plugin loading is unavailable.");
     let source: Awaited<ReturnType<typeof readLocalPluginSourceManifest>>;
     let realSourceFolder = sourceFolder;
     try {
+      realSourceFolder = await fs.realpath(sourceFolder);
+    } catch {
+      realSourceFolder = resolve(sourceFolder);
+    }
+    try {
       source = await readLocalPluginSourceManifest({ sourceFolder, maxManifestBytes: this.#maxManifestBytes });
       realSourceFolder = await fs.realpath(sourceFolder);
     } catch (error) {
-      return this.#error(safeError(error));
+      const message = safeError(error);
+      this.#recordLocalReloadError(realSourceFolder, message);
+      return this.#error(message);
     }
     return this.#queueCatalogMutation(source.manifest.id, () => this.#loadLocalSource(source, realSourceFolder, options));
   }
 
-  async #loadLocalSource(source: Awaited<ReturnType<typeof readLocalPluginSourceManifest>>, realSourceFolder: string, options: { readonly autoApprove?: boolean }): Promise<PluginServiceResult> {
+  #recordLocalReloadError(sourceFolder: string, reason: string): void {
+    const matching = this.stateStore.listRecords().find((record) => {
+      if (record.source !== "local" || !record.sourcePath) return false;
+      return resolve(record.sourcePath) === resolve(sourceFolder);
+    });
+    if (!matching) return;
+    this.stateStore.upsertRecord({
+      ...matching,
+      lastReloadError: reason,
+    });
+    this.runtime.recordPluginLog?.(matching.id, "error", "runtime", `Reload failed: ${reason}`, true);
+  }
+
+  async #loadLocalSource(source: Awaited<ReturnType<typeof readLocalPluginSourceManifest>>, realSourceFolder: string, options: { readonly autoApprove?: boolean; readonly fromDevRoot?: boolean }): Promise<PluginServiceResult> {
     if (!this.#userDataPath) return this.#error("Local plugin loading is unavailable.");
     const incompatible = pluginCompatibilityReason(source.manifest, this.currentAppVersion);
-    if (incompatible) return this.#error(incompatible);
+    if (incompatible) {
+      this.#recordLocalReloadError(realSourceFolder, incompatible);
+      return this.#error(incompatible);
+    }
     try {
       await this.#settlePluginInstall(source.manifest.id);
     } catch (error) {
-      return this.#error(safeError(error));
+      const message = safeError(error);
+      this.#recordLocalReloadError(realSourceFolder, message);
+      return this.#error(message);
     }
     const confirm = this.#confirmPermissions ?? defaultConfirmPermissions;
     const existing = this.stateStore.getRecord(source.manifest.id);
     if (existing?.source === "team") {
       return this.#error("A Team plugin with this id is managed by your organization.");
     }
-    if (existing?.source === "catalog") return this.#error("A catalog plugin with this id is already installed.");
+    const localOverrideOf = existing?.source === "catalog"
+      ? {
+          source: "catalog" as const,
+          version: existing.version,
+          installPath: existing.installPath,
+          manifestPath: existing.manifestPath,
+          bundled: existing.bundled,
+          manifestVersion: existing.manifestVersion,
+          runtime: existing.runtime,
+          sdkVersion: existing.sdkVersion,
+          approvedPermissions: existing.approvedPermissions,
+          approvedNetworkHosts: existing.approvedNetworkHosts,
+        }
+      : existing?.localOverrideOf;
     const networkHosts = "network" in source.manifest ? source.manifest.network?.hosts : undefined;
-    const approvalsChanged = existing ? !isPermissionSubset(source.manifest.permissions, existing.approvedPermissions) || !isStringSubset(networkHosts ?? [], existing.approvedNetworkHosts ?? []) : true;
-    if (approvalsChanged) {
-      const approved = options.autoApprove === true || await confirm(source.manifest);
-      if (!approved) return { ok: true, snapshot: await this.getSnapshot() };
+    const approvalsChanged = existing
+      ? existing.source !== "local"
+        || !isPermissionSubset(source.manifest.permissions, existing.approvedPermissions)
+        || !isStringSubset(networkHosts ?? [], existing.approvedNetworkHosts ?? [])
+      : true;
+    if (approvalsChanged && options.autoApprove !== true) {
+      const previewLocales = await loadPluginLocales(realSourceFolder).catch(() => ({}));
+      if (Object.keys(previewLocales).length > 0) {
+        registerPluginLocales(source.manifest.id, previewLocales);
+      }
+      let approved = false;
+      try {
+        approved = await confirm(source.manifest);
+      } finally {
+        unregisterPluginLocales(source.manifest.id);
+      }
+      if (!approved) return { ok: true, cancelled: true, snapshot: await this.getSnapshot() };
     }
     let loaded: Awaited<ReturnType<typeof publishLocalPluginSnapshot>>;
     try {
       loaded = await publishLocalPluginSnapshot({ manifest: source.manifest, manifestText: source.manifestText, entryText: source.entryText, declaredFiles: source.declaredFiles, userDataPath: this.#userDataPath, maxManifestBytes: this.#maxManifestBytes });
     } catch (error) {
-      return this.#error(safeError(error));
+      const message = safeError(error);
+      this.#recordLocalReloadError(realSourceFolder, message);
+      return this.#error(message);
     }
     const wasEnabled = existing?.enabled === true;
     const enabled = existing ? existing.enabled : true;
@@ -768,6 +894,8 @@ export class PluginService {
       version: loaded.manifest.version,
       source: "local",
       sourcePath: realSourceFolder,
+      loadedFromDevRoot: options.fromDevRoot === true ? true : (existing?.source === "local" ? existing.loadedFromDevRoot : undefined),
+      localOverrideOf,
       installPath: loaded.installPath,
       manifestPath: loaded.manifestPath,
       manifestVersion: loaded.manifest.manifestVersion,
@@ -778,19 +906,22 @@ export class PluginService {
       approvedNetworkHosts: networkHosts,
       config: migration.config,
     });
+    unregisterPluginLocales(loaded.manifest.id);
     this.#onLocalPluginSourceLoaded?.(realSourceFolder);
     if (enabled || wasEnabled) await this.runtime.reloadPlugin(loaded.manifest.id);
-    return { ok: true, snapshot: await this.getSnapshot() };
+    return { ok: true, pluginId: loaded.manifest.id, snapshot: await this.getSnapshot() };
   }
 
   async loadLocalRoots(rootPaths: readonly string[], options: { readonly autoApprove?: boolean; readonly pruneStale?: boolean } = {}): Promise<readonly DevPluginLoadResult[]> {
     const results: DevPluginLoadResult[] = [];
     const activeIds = new Set<string>();
+    const realRoots: string[] = [];
     let scannedRoot = false;
     for (const rootPath of rootPaths) {
       let entries: string[] = [];
       try {
         const root = await fs.realpath(rootPath);
+        realRoots.push(root);
         const dirents = await fs.readdir(root, { withFileTypes: true });
         scannedRoot = true;
         entries = dirents.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => join(root, entry.name)).sort((a, b) => a.localeCompare(b));
@@ -804,17 +935,17 @@ export class PluginService {
         let id: string | undefined;
         try { id = (await readLocalPluginSourceManifest({ sourceFolder: path, maxManifestBytes: this.#maxManifestBytes })).manifest.id; }
         catch { /* loadLocalPath will report the validation error below. */ }
-        const result = await this.loadLocalPath(path, options);
+        const result = await this.loadLocalPath(path, { ...options, fromDevRoot: true });
         if (id) activeIds.add(id);
         if (result.ok) { results.push({ path, id, ok: true }); }
         else results.push({ path, ok: false, error: result.error });
       }
     }
-    if (options.pruneStale === true && scannedRoot) await this.#pruneStaleDevLocalPlugins(activeIds);
+    if (options.pruneStale === true && scannedRoot) await this.#pruneStaleDevLocalPlugins(activeIds, realRoots);
     return results;
   }
 
-  async #pruneStaleDevLocalPlugins(activeIds: ReadonlySet<string>): Promise<void> {
+  async #pruneStaleDevLocalPlugins(activeIds: ReadonlySet<string>, watchedRoots: readonly string[]): Promise<void> {
     if (!this.#userDataPath) return;
     const devRoot = join(this.#userDataPath, "plugins-dev");
     let realDevRoot: string;
@@ -822,11 +953,21 @@ export class PluginService {
     catch { return; }
     for (const record of this.stateStore.listRecords()) {
       if (record.source !== "local" || activeIds.has(record.id)) continue;
+      const fromRoot = record.loadedFromDevRoot === true
+        || record.sourcePath === undefined
+        || watchedRoots.some((root) => isUnderPath(resolve(record.sourcePath!), root));
+      if (!fromRoot) continue;
       let isDevRecord = false;
       try { isDevRecord = isUnderPath(await fs.realpath(record.installPath), realDevRoot); }
-      catch { isDevRecord = record.installPath.startsWith(`${devRoot}/`); }
+      catch { isDevRecord = isUnderPath(resolve(record.installPath), resolve(devRoot)); }
       if (!isDevRecord) continue;
+      if (record.localOverrideOf) {
+        await this.#stopLocalOverrideRecord(record);
+        continue;
+      }
       this.stateStore.removeRecord(record.id);
+      this.runtime.clearPluginLogs?.(record.id);
+      if (record.sourcePath) this.#onLocalPluginSourceRemoved?.(record.sourcePath);
       await this.runtime.reloadPlugin(record.id);
       await this.#capabilities?.clearPlugin?.(record.id);
       await fs.rm(join(this.#userDataPath, "plugin-user-sounds", record.id), { recursive: true, force: true }).catch(() => undefined);
@@ -948,6 +1089,8 @@ export class PluginService {
       version: record.version,
       source: record.source,
       sourcePath: record.sourcePath,
+      localOverride: record.localOverrideOf ? true as const : undefined,
+      lastReloadError: record.lastReloadError,
       teamOwnership: record.teamOwnership,
       teamPolicy: record.teamPolicy,
       bundled: record.bundled,
@@ -1548,8 +1691,8 @@ export class PluginService {
 
 let appPluginService: PluginService | null = null;
 
-export function initializePluginService(userDataPath: string, petApi: PluginPetApi, currentAppVersion = "0.0.0", jsHost?: PluginJsHost, runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void, disableCatalog?: boolean, bundledPluginSourceDirs: readonly string[] = [], seedBundledPlugins = true, capabilities?: PluginHostCapabilities, onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"], onLocalPluginSourceLoaded?: (sourcePath: string) => void, onLocalPluginSourceRemoved?: (sourcePath: string) => void, applyFreshInstallDefaults = true): PluginService {
-  appPluginService = new PluginService({ userDataPath, petApi, currentAppVersion, jsHost, runtimeLogger, disableCatalog, bundledPluginSourceDirs, seedBundledPlugins, capabilities, onPluginRuntimeError, onLocalPluginSourceLoaded, onLocalPluginSourceRemoved, applyFreshInstallDefaults });
+export function initializePluginService(userDataPath: string, petApi: PluginPetApi, currentAppVersion = "0.0.0", jsHost?: PluginJsHost, runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void, disableCatalog?: boolean, bundledPluginSourceDirs: readonly string[] = [], seedBundledPlugins = true, capabilities?: PluginHostCapabilities, onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"], onLocalPluginSourceLoaded?: (sourcePath: string) => void, onLocalPluginSourceRemoved?: (sourcePath: string) => void, applyFreshInstallDefaults = true, onPluginStateChanged?: (pluginId: string) => void): PluginService {
+  appPluginService = new PluginService({ userDataPath, petApi, currentAppVersion, jsHost, runtimeLogger, disableCatalog, bundledPluginSourceDirs, seedBundledPlugins, capabilities, onPluginRuntimeError, onLocalPluginSourceLoaded, onLocalPluginSourceRemoved, applyFreshInstallDefaults, onPluginStateChanged });
   return appPluginService;
 }
 
@@ -1832,7 +1975,8 @@ function isStringSubset(next: readonly string[], approved: readonly string[]): b
 }
 
 function isUnderPath(child: string, parent: string): boolean {
-  return child === parent || child.startsWith(`${parent}/`);
+  const rel = relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
 function isMissingPluginInstall(error: unknown): boolean {

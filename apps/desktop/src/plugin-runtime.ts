@@ -8,7 +8,7 @@ import { pluginCompatibilityReason, type OpenPetsJavascriptPluginManifest } from
 import type { PluginPetApi } from "./plugin-pet-api.js";
 import { PluginSdkBridge, type PluginHostCapabilities, type PluginLogLevel, type PluginRuntimePublicState, type PluginStorageStore } from "./plugin-sdk-bridge.js";
 import { assistantCapabilityFailure, PluginAssistantCapabilityError, type PluginAssistantCapability, type PluginAssistantCapabilityExecutionOutcome, type PluginAssistantCapabilityHandle } from "./plugin-sdk-assistant.js";
-import type { PluginInspectorState } from "./plugin-sdk-state.js";
+import type { PluginInspectorState, PluginLogEntry } from "./plugin-sdk-state.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
 import { classifyPluginError, logPluginDiagnostic } from "./plugin-diagnostics.js";
 
@@ -35,6 +35,7 @@ export type PluginRuntimeOptions = {
   readonly logger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
   readonly capabilities?: PluginHostCapabilities;
   readonly onPluginRuntimeError?: (properties: { readonly plugin_source?: string; readonly plugin_runtime?: string; readonly permission_count?: number; readonly error_code: string }) => void;
+  readonly onPluginStateChanged?: (pluginId: string) => void;
 };
 
 type PluginRuntimeSlot = { generation: number; active: boolean; jsHost?: PluginJsHostInstance };
@@ -51,6 +52,7 @@ export class PluginRuntime {
   readonly #sdkBridge: PluginSdkBridge;
   readonly #logger: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
   readonly #onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"];
+  readonly #onPluginStateChanged?: (pluginId: string) => void;
   readonly #slots = new Map<string, PluginRuntimeSlot>();
   readonly #reloads = new Map<string, Promise<void>>();
   #active = false;
@@ -66,6 +68,7 @@ export class PluginRuntime {
     this.#capabilities = options.capabilities;
     this.#logger = options.logger ?? (() => undefined);
     this.#onPluginRuntimeError = options.onPluginRuntimeError;
+    this.#onPluginStateChanged = options.onPluginStateChanged;
     this.#sdkBridge = new PluginSdkBridge({ stateStore: this.#stateStore, petApi: this.#petApi, scheduler: this.#scheduler, storage: options.storageStore, onError: (id, reason) => this.#markBroken(id, reason), logger: this.#logger, capabilities: options.capabilities });
   }
 
@@ -87,6 +90,11 @@ export class PluginRuntime {
 
   getPluginState(id: string): PluginRuntimePublicState { return this.#sdkBridge.getPublicState(id); }
   getInspectorState(id: string): PluginInspectorState { return this.#sdkBridge.getInspectorState(id); }
+  getPluginLogs(id: string, options?: { readonly sinceSeq?: number; readonly limit?: number }): readonly PluginLogEntry[] { return this.#sdkBridge.getLogs(id, options); }
+  clearPluginLogs(id: string): void { this.#sdkBridge.clearLogs(id); }
+  recordPluginLog(id: string, level: PluginLogLevel, source: "sdk" | "console" | "runtime", message: string, isLocal = false): void {
+    this.#sdkBridge.recordLog(id, level, source, message, isLocal);
+  }
   executeCommand(id: string, commandId: string, args?: Record<string, unknown>): Promise<void> { return this.#sdkBridge.executeCommand(id, commandId, args); }
   getAssistantCapabilities(): readonly PluginAssistantCapability[] {
     if (!this.#active) return [];
@@ -186,15 +194,18 @@ export class PluginRuntime {
     }
     slot.jsHost = host;
     slot.active = true;
+    this.#sdkBridge.recordLog(record.id, "info", "runtime", `Started v${manifest.version}`, record.source === "local");
     logPluginDiagnostic(this.#logger, "info", "plugin started", { pluginId: record.id, runtime: manifest.runtime, source: record.source, phase: "success" });
   }
 
   #markBroken(id: string, reason: string): void {
     logPluginDiagnostic(this.#logger, "error", "plugin marked broken", { pluginId: id, reason });
     const record = this.#stateStore.getRecord(id);
+    this.#sdkBridge.recordLog(id, "error", "runtime", reason, record?.source === "local");
     this.#onPluginRuntimeError?.({ plugin_source: record?.bundled ? "bundled" : record?.source, plugin_runtime: record?.runtime, permission_count: record?.approvedPermissions.length, error_code: classifyPluginError(reason) });
     void this.#cancelPlugin(id);
     this.#stateStore.setBrokenReason(id, reason);
+    this.#onPluginStateChanged?.(id);
   }
 
   async #cancelPlugin(id: string): Promise<void> {

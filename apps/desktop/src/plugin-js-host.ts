@@ -22,7 +22,10 @@ export interface PluginJsHostInstance { stop(): void }
 
 export interface PluginJsHost { startPlugin(options: PluginJsHostStartOptions): Promise<PluginJsHostInstance> }
 const configDisposers = new WeakMap<WebContents, Map<string, () => void>>();
-type SdkWithLogger = PluginSdkApi & { __logger?: PluginRuntimeLogger };
+type SdkWithLogger = PluginSdkApi & {
+  __logger?: PluginRuntimeLogger;
+  __recordLog?: (level: "debug" | "info" | "warn" | "error", source: "console" | "runtime", message: string) => void;
+};
 
 export type PluginSdkErrorEnvelope = {
   readonly __openPetsError: {
@@ -81,8 +84,13 @@ export class ElectronPluginJsHost implements PluginJsHost {
       },
     });
 
+    const recordLog = (options.sdk as SdkWithLogger | undefined)?.__recordLog;
     hardenWebContents(window.webContents, options.onBroken);
-    window.webContents.on("console-message", (_event, level, message, line, sourceId) => logPluginDiagnostic(logger, level >= 2 ? "warn" : "debug", "plugin renderer console", { pluginId: options.record.id, runtime: "javascript", level, reason: truncatePluginConsoleMessage(message), line, source: sourceId }));
+    window.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+      const logLevel = level >= 3 ? "error" : level === 2 ? "warn" : level === 1 ? "info" : "debug";
+      recordLog?.(logLevel, "console", line > 0 ? `${message} (line ${line})` : message);
+      logPluginDiagnostic(logger, level >= 2 ? "warn" : "debug", "plugin renderer console", { pluginId: options.record.id, runtime: "javascript", level, reason: truncatePluginConsoleMessage(message), line, source: sourceId });
+    });
     window.webContents.on("render-process-gone", (_event, details) => logPluginDiagnostic(logger, "warn", "plugin renderer gone", { pluginId: options.record.id, runtime: "javascript", reason: details.reason }));
     window.webContents.on("unresponsive", () => logPluginDiagnostic(logger, "warn", "plugin renderer unresponsive", { pluginId: options.record.id, runtime: "javascript" }));
     const removeSdkHandler = installSdkHandler(sdkChannel, window.webContents, options.sdk, options.record.id);
@@ -360,7 +368,7 @@ export function buildPluginHtmlUrl(entryUrl: string): string {
 
 export function buildPluginModuleUrl(source: string, sourceUrl: string): string {
   const withSourceUrl = `${source}\n//# sourceURL=${sourceUrl.replace(/\s/g, "%20")}`;
-  return `data:text/javascript;charset=utf-8,${encodeURIComponent(withSourceUrl)}`;
+  return `data:text/javascript;base64,${Buffer.from(withSourceUrl, "utf8").toString("base64")}`;
 }
 
 export function buildPluginRegistrationHandshakeCode(entryUrl: string): string {
