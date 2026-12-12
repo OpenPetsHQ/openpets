@@ -1,0 +1,15 @@
+{
+  "name": "openpets-system-resources",
+  "version": "3.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "OpenPets plugin: live CPU, RAM, optional GPU and system-volume metrics, battery state, and network rates on the existing pet.",
+  "scripts": {
+    "test": "node test.js && node scripts/package-catalog.test.js",
+    "package:catalog": "node scripts/package-catalog.mjs"
+  },
+  "devDependencies": {
+    "@open-pets/plugin-sdk": "^5.0.0"
+  }
+}

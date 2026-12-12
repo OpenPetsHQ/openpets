@@ -38,12 +38,10 @@ Repository plugin source is split by publishing intent:
 - `plugins/dev/` - local experiments only. The catalog generator ignores this
   lane; move a plugin to `community/` or `official/` before publishing.
 
-Plugin source folders under `plugins/official/` or `plugins/community/` may be
-pinned Git submodules. Clone this repository with `--recurse-submodules`, or run
-`git submodule update --init --recursive` before development, testing, or a
-release. An upstream change does not enter OpenPets automatically: review it,
-intentionally advance the pinned submodule commit, update community provenance
-when applicable, then run the normal release validation.
+All first-party and monorepo-maintained community plugin sources live directly
+under `plugins/official/` and `plugins/community/` (no Git submodules required).
+External updates are reviewed and committed directly here, then verified with
+`pnpm plugins:test` and `pnpm plugins:check`.
 
 ## Mental model
 

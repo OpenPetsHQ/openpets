@@ -1,0 +1,14 @@
+{
+  "name": "openpets-plugin-usage-buddy",
+  "version": "2.0.1",
+  "description": "OpenPets plugin whose pet reflects live Claude and Codex usage from a local usage-monitor endpoint.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Regis Benedito dos Santos Bittencourt",
+  "scripts": {
+    "test": "node --experimental-vm-modules test.js"
+  },
+  "devDependencies": {
+    "@open-pets/plugin-sdk": "^5.0.0"
+  }
+}
