@@ -205,6 +205,26 @@ export class UpdateCoordinator {
     this.#setSnapshot({ ...this.#snapshot, plugins: nextPlugins }, false);
   }
 
+  recordLaneFailure(lane: UpdateLane, itemId: string, target: string, error: string): void {
+    if (this.#stopped) {
+      return;
+    }
+    this.#stateStore.update((current) => ({
+      ...current,
+      backoff: recordBackoffFailure(current.backoff, lane, itemId, target, error, this.#now()),
+    }));
+  }
+
+  clearLaneFailure(lane: UpdateLane, itemId: string): void {
+    if (this.#stopped) {
+      return;
+    }
+    this.#stateStore.update((current) => ({
+      ...current,
+      backoff: clearBackoffFailure(current.backoff, lane, itemId),
+    }));
+  }
+
   updatePetLane(patch: Partial<PetUpdateLaneSnapshot>): void {
     if (this.#stopped) {
       return;

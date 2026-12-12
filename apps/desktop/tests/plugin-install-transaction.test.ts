@@ -370,3 +370,58 @@ for (const committed of [true, false]) {
   assert.equal(f.store.getRecord(id)?.source, "local");
   assert.equal(existsSync(markerPath), false);
 }
+
+// Corrupt transaction marker must not brick PluginService.start() for healthy plugins,
+// and commitPluginInstall must repair a missing target directory and clean stage on error.
+{
+  const f = fixture();
+  const corruptMarker = join(f.root, `.openpets-transaction-${token}.json`);
+  writeFileSync(corruptMarker, "{corrupt json");
+  const healthyId = "healthy-after-corrupt";
+  const healthyPath = join(f.root, healthyId);
+  mkdirSync(healthyPath);
+  writeFileSync(
+    join(healthyPath, "openpets.plugin.json"),
+    JSON.stringify({
+      manifestVersion: 3, id: healthyId, name: "Healthy", version: "1.0.0",
+      runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0",
+      entry: "index.js", permissions: [],
+    }),
+  );
+  writeFileSync(join(healthyPath, "index.js"), "export default {};");
+  f.store.upsertRecord({
+    ...f.old,
+    id: healthyId,
+    installPath: healthyPath,
+    manifestPath: join(healthyPath, "openpets.plugin.json"),
+    config: {},
+  });
+  const service = new PluginService({
+    userDataPath: f.userDataPath,
+    petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
+    currentAppVersion: "5.0.0",
+    jsHost: { async startPlugin() { return { stop() {} }; } },
+    seedBundledPlugins: false,
+  });
+  try {
+    await service.start();
+    assert.equal(service.runtime.isPluginActive(healthyId, "1.0.0"), true);
+    rmSync(corruptMarker);
+
+    // Repair missing target directory for an existing catalog record.
+    rmSync(f.target, { recursive: true });
+    await commitPluginInstall({
+      userDataPath: f.userDataPath,
+      id,
+      stagePath: f.stage,
+      previous: f.old,
+      store: f.store,
+      activate: async () => { f.store.upsertRecord(f.next); },
+    });
+    assert.equal(f.store.getRecord(id)?.version, "2.0.0");
+    assert.equal(existsSync(f.target), true);
+  } finally {
+    await service.stop();
+    rmSync(f.userDataPath, { recursive: true, force: true });
+  }
+}

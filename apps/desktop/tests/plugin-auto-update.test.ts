@@ -601,10 +601,58 @@ try {
         approvedPermissions: ["pet:speak"],
         config: {},
       });
+      const revertedOverlays: Array<{ id: string; version: string; reason: string }> = [];
+      crashService.setOnOverlayReverted((id, version, reason) => {
+        revertedOverlays.push({ id, version, reason });
+      });
       try {
         await crashService.start();
         assert.equal(crashService.stateStore.getRecord("openpets.reminders")?.version, "1.0.0", "failed overlay startup must immediately restore bundled base");
         assert.equal(crashService.runtime.isPluginActive("openpets.reminders", "1.0.0"), true, "restored bundled base must be active on the same launch");
+        assert.equal(revertedOverlays.length, 1, "overlay revert must notify backoff hook");
+        assert.equal(revertedOverlays[0]?.id, "openpets.reminders");
+        assert.equal(revertedOverlays[0]?.version, "1.5.0");
+
+        // Second restart at identical bundled version preserves pendingApproval metadata and skips rewrite.
+        crashService.stateStore.upsertRecord({
+          ...crashService.stateStore.getRecord("openpets.reminders")!,
+          update: {
+            availableVersion: "2.0.0",
+            checkedAt: "2026-12-12T12:00:00Z",
+            pendingApproval: {
+              version: "2.0.0",
+              addedPermissions: ["notify"],
+              addedNetworkHosts: [],
+              detectedAt: "2026-12-12T12:00:00Z",
+            },
+          },
+        });
+        await crashService.stop();
+        await crashService.start();
+        assert.equal(
+          crashService.stateStore.getRecord("openpets.reminders")?.update?.pendingApproval?.version,
+          "2.0.0",
+          "startup bundled seeding must preserve pendingApproval metadata on unchanged version",
+        );
+
+        // Removed bundled plugin IDs clear bundled flag on restart so they become uninstallable.
+        crashService.stateStore.upsertRecord({
+          id: "openpets.former-bundled",
+          version: "1.0.0",
+          source: "catalog",
+          bundled: true,
+          installPath: overlayInstall,
+          manifestPath: overlayManifestPath,
+          manifestVersion: 3,
+          runtime: "javascript",
+          sdkVersion: "4.0.0",
+          enabled: false,
+          approvedPermissions: [],
+          config: {},
+        });
+        await crashService.stop();
+        await crashService.start();
+        assert.equal(crashService.stateStore.getRecord("openpets.former-bundled")?.bundled, undefined);
       } finally {
         await crashService.stop();
       }

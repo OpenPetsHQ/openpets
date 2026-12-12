@@ -583,6 +583,15 @@ if (!gotSingleInstanceLock) {
         || hasOpenPluginCommandForm(pluginId)
         || isPluginInspectedInControlCenter(pluginId);
     });
+    pluginService.setOnOverlayReverted((pluginId, failedVersion, reason) => {
+      getUpdateCoordinator()?.recordLaneFailure("plugins", pluginId, failedVersion, reason);
+    });
+    pluginService.setOnCatalogStateChanged((pluginId) => {
+      const coordinator = getUpdateCoordinator();
+      if (!coordinator) return;
+      coordinator.clearLaneFailure("plugins", pluginId);
+      coordinator.updatePluginLane(pluginService.getPluginUpdateLaneSummary());
+    });
     const updateCoordinator = initializeUpdateCoordinator({
       currentAppVersion: app.getVersion(),
       initialAppCapability: app.isPackaged ? "manual-fallback" : "dev-disabled",

@@ -27,6 +27,17 @@ files:
 extraResources:
   - from: ../../plugins/official
     to: plugins/official
+    filter:
+      - openpets.reminders/**
+      - openpets.simple-timer/**
+      - openpets.anxiety-aid-tools/**
+      - openpets.focus-buddy/**
+      - openpets.launch-buddy/**
+      - openpets.fortune-cookie/**
+      - openpets.virtual-pet/**
+      - openpets.system-resources/**
+      - "!**/test.js"
+      - "!**/*.test.js"
 
 asar: true
 asarUnpack:

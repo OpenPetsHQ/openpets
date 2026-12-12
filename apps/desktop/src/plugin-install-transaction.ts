@@ -110,7 +110,8 @@ async function validateInstalled(root: string, record: PluginStateRecord): Promi
     throw new Error("Recovered plugin permissions are not approved.");
   }
   const hosts = "network" in manifest ? manifest.network?.hosts ?? [] : [];
-  if (hosts.some((host) => !record.approvedNetworkHosts?.includes(host))) {
+  const approvedHosts = new Set((record.approvedNetworkHosts ?? []).map((host) => host.trim().toLowerCase()));
+  if (hosts.some((host) => !approvedHosts.has(host.trim().toLowerCase()))) {
     throw new Error("Recovered plugin network hosts are not approved.");
   }
 }
@@ -247,13 +248,32 @@ export async function recoverPluginInstallTransactions(
 ): Promise<void> {
   const root = join(userDataPath, "plugins");
   for (const name of await fs.readdir(root)) {
+    if (name.startsWith(".bak-bundled-")) {
+      await fs.rm(join(root, name), { recursive: true, force: true }).catch(() => undefined);
+      continue;
+    }
     if (!name.startsWith(".openpets-transaction-") || !name.endsWith(".json")) continue;
     const journal = join(root, name);
-    const stat = await fs.lstat(journal);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) throw new Error("Invalid plugin transaction marker file.");
-    const marker = parseMarker(JSON.parse(await fs.readFile(journal, "utf8")) as unknown, root, name);
-    log(marker.id);
-    await recover(root, marker, store, (error) => log(marker.id, error), cleanupAttempt);
+    let parsedId = name;
+    try {
+      const stat = await fs.lstat(journal);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) {
+        throw new Error("Invalid plugin transaction marker file.");
+      }
+      const marker = parseMarker(JSON.parse(await fs.readFile(journal, "utf8")) as unknown, root, name);
+      parsedId = marker.id;
+      log(marker.id);
+      await recover(root, marker, store, (error) => log(marker.id, error), cleanupAttempt);
+    } catch (error) {
+      log(parsedId, error);
+      const existing = store.getRecord(parsedId);
+      if (existing) {
+        store.upsertRecord({
+          ...existing,
+          brokenReason: "Plugin recovery failed. Try reinstalling or restarting.",
+        });
+      }
+    }
   }
 }
 
@@ -325,23 +345,29 @@ export async function commitPluginInstall(options: {
     committed: false,
   };
   const { target, stage, backup, journal } = paths(root, marker);
-  if (stage !== options.stagePath || !(await exists(stage))) throw new Error("Invalid plugin staging directory.");
-  if (Boolean(options.previous) !== await exists(target)) throw new Error("Plugin package state changed during installation.");
+  let targetExists = false;
   try {
+    if (stage !== options.stagePath || !(await exists(stage))) {
+      throw new Error("Invalid plugin staging directory.");
+    }
+    targetExists = await exists(target);
+    if (!options.previous && targetExists) {
+      throw new Error("Plugin package state changed during installation.");
+    }
     await syncStagedTree(stage, options.syncStagedFile ?? syncFile);
     await syncDirectory(root);
+    await writeMarker(journal, marker);
   } catch (error) {
     try {
-      await fs.rm(stage, { recursive: true });
+      await fs.rm(stage, { recursive: true, force: true });
       await syncDirectory(root);
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], "Plugin staging synchronization and cleanup failed.");
     }
     throw error;
   }
-  await writeMarker(journal, marker);
   try {
-    if (options.previous) await fs.rename(target, backup);
+    if (options.previous && targetExists) await fs.rename(target, backup);
     await (options.promote ?? fs.rename)(stage, target);
     await syncDirectory(root);
     await options.activate();

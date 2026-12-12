@@ -5,9 +5,20 @@ export type { PluginCatalog, PluginCatalogEntry, PluginCatalogEntryV2 } from "./
 
 const catalogFields = new Set(["version", "generatedAt", "plugins"]);
 const entryFields = new Set(["id", "name", "version", "description", "runtime", "icon", "permissions", "downloadUrl", "sha256", "minOpenPetsVersion"]);
-const entryFieldsV2 = new Set([...entryFields, "iconDataUrl", "sdkVersion", "maxOpenPetsVersion", "disabled", "deprecated", "statusReason", "network", "publisherType"]);
+const entryFieldsV2 = new Set([
+  ...entryFields,
+  "iconDataUrl",
+  "sdkVersion",
+  "maxOpenPetsVersion",
+  "disabled",
+  "deprecated",
+  "statusReason",
+  "withdrawnVersions",
+  "network",
+  "publisherType",
+]);
 const idPattern = /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/;
-const versionPattern = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 const shaPattern = /^[0-9a-f]{64}$/;
 const iconDataUrlPattern = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/;
 const supportedPluginIcons = new Set(["plugin", "bell", "timer", "github", "heart", "sparkles", "coffee", "focus", "droplet"]);
@@ -34,7 +45,18 @@ export function validatePluginCatalog(input: unknown): PluginCatalog {
     if (base.runtime === "javascript" && permissions.includes("timer")) throw new Error("Invalid plugin catalog permissions.");
     if (hasNetworkPermission && entry.network === undefined) throw new Error("Invalid plugin catalog network.hosts.");
     if (!hasNetworkPermission && entry.network !== undefined) throw new Error("Invalid plugin catalog network.hosts.");
-    return { ...base, iconDataUrl: entry.iconDataUrl === undefined ? undefined : requireString(entry.iconDataUrl, "iconDataUrl", 1, 100_000, iconDataUrlPattern), sdkVersion: entry.sdkVersion === undefined ? undefined : requireString(entry.sdkVersion, "sdkVersion", 1, 80, versionPattern), maxOpenPetsVersion: entry.maxOpenPetsVersion === undefined ? undefined : requireString(entry.maxOpenPetsVersion, "maxOpenPetsVersion", 1, 80, versionPattern), disabled: entry.disabled === undefined ? undefined : requireBoolean(entry.disabled, "disabled"), deprecated: entry.deprecated === undefined ? undefined : requireBoolean(entry.deprecated, "deprecated"), statusReason: entry.statusReason === undefined ? undefined : requireString(entry.statusReason, "statusReason", 1, 500), network: normalizeNetwork(entry.network), publisherType: normalizePublisherType(entry.publisherType) };
+    return {
+      ...base,
+      iconDataUrl: entry.iconDataUrl === undefined ? undefined : requireString(entry.iconDataUrl, "iconDataUrl", 1, 100_000, iconDataUrlPattern),
+      sdkVersion: entry.sdkVersion === undefined ? undefined : requireString(entry.sdkVersion, "sdkVersion", 1, 80, versionPattern),
+      maxOpenPetsVersion: entry.maxOpenPetsVersion === undefined ? undefined : requireString(entry.maxOpenPetsVersion, "maxOpenPetsVersion", 1, 80, versionPattern),
+      disabled: entry.disabled === undefined ? undefined : requireBoolean(entry.disabled, "disabled"),
+      deprecated: entry.deprecated === undefined ? undefined : requireBoolean(entry.deprecated, "deprecated"),
+      statusReason: entry.statusReason === undefined ? undefined : requireString(entry.statusReason, "statusReason", 1, 500),
+      withdrawnVersions: normalizeWithdrawnVersions(entry.withdrawnVersions),
+      network: normalizeNetwork(entry.network),
+      publisherType: normalizePublisherType(entry.publisherType),
+    };
   });
   return { version: input.version, generatedAt: String(input.generatedAt), plugins } as PluginCatalog;
 }
@@ -44,6 +66,11 @@ function normalizeIcon(value: unknown): PluginIcon | undefined { if (value === u
 function requireBoolean(value: unknown, name: string): boolean { if (typeof value !== "boolean") throw new Error(`Invalid plugin catalog ${name}.`); return value; }
 function normalizeNetwork(value: unknown): { readonly hosts: readonly string[] } | undefined { if (value === undefined) return undefined; if (!isRecord(value) || !Array.isArray(value.hosts)) throw new Error("Invalid plugin catalog network.hosts."); rejectUnknown(value, new Set(["hosts"]), "network"); return { hosts: value.hosts.map((host) => requireString(host, "network.hosts", 1, 253, /^[a-z0-9.-]+(?::\d{1,5})?$/i)) }; }
 function normalizePublisherType(value: unknown): "official" | "community" { if (value === undefined) return "official"; if (value !== "official" && value !== "community") throw new Error("Invalid plugin catalog publisherType."); return value; }
+function normalizeWithdrawnVersions(value: unknown): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 256) throw new Error("Invalid plugin catalog withdrawnVersions.");
+  return value.map((item) => requireString(item, "withdrawnVersions", 1, 80, versionPattern));
+}
 function requireString(value: unknown, name: string, min: number, max: number, pattern?: RegExp): string { if (typeof value !== "string" || value.length < min || value.length > max || (min > 0 && value.trim() === "")) throw new Error(`Invalid plugin catalog ${name}.`); if (pattern && !pattern.test(value)) throw new Error(`Invalid plugin catalog ${name}.`); return value; }
 function rejectUnknown(record: Record<string, unknown>, allowed: Set<string>, path: string): void { for (const key of Object.keys(record)) if (!allowed.has(key)) throw new Error(`Unknown field ${path}.${key}.`); }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }

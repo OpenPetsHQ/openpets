@@ -29,9 +29,10 @@ export interface BundledSeedDecisionInput {
   readonly existingIsBundled?: boolean;
   readonly existingSource?: PluginSource;
   readonly overlayValidOnDisk: boolean;
+  readonly existingValidOnDisk?: boolean;
 }
 
-export type BundledSeedAction = "seed-bundled" | "keep-overlay" | "skip-local";
+export type BundledSeedAction = "seed-bundled" | "keep-overlay" | "keep-bundled" | "skip-local" | "skip-team";
 
 /**
  * Compare candidate permissions and exact `host` / `host:port` allowlists
@@ -57,21 +58,26 @@ export function diffPluginApprovals(input: PluginApprovalDiffInput): PluginAppro
 
 /**
  * Decide whether startup seeding should copy the bundled official plugin into
- * `userData/plugins/{id}`, preserve a newer valid marketplace overlay, or skip
- * a locally loaded developer copy.
+ * `userData/plugins/{id}`, keep an identical valid bundled install without
+ * rewriting disk state, preserve a newer valid marketplace overlay, or skip
+ * local/team-managed copies.
  */
 export function resolveBundledSeedAction(input: BundledSeedDecisionInput): BundledSeedAction {
   if (input.existingSource === "local") {
     return "skip-local";
   }
-  if (
-    input.existingSource === "catalog"
-    && input.existingIsBundled === true
-    && typeof input.existingVersion === "string"
-    && input.overlayValidOnDisk
-    && comparePluginVersions(input.existingVersion, input.bundledVersion) > 0
-  ) {
-    return "keep-overlay";
+  if (input.existingSource === "team") {
+    return "skip-team";
+  }
+  if (input.existingSource === "catalog" && typeof input.existingVersion === "string") {
+    const versionDelta = comparePluginVersions(input.existingVersion, input.bundledVersion);
+    if (versionDelta > 0 && input.overlayValidOnDisk) {
+      return "keep-overlay";
+    }
+    const existingValid = input.existingValidOnDisk ?? false;
+    if (versionDelta === 0 && input.existingIsBundled === true && existingValid) {
+      return "keep-bundled";
+    }
   }
   return "seed-bundled";
 }
