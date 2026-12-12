@@ -290,9 +290,12 @@ how these run in CI.
 ## Starting a plugin
 
 `openpets plugin new <name> --template <blank|reminder|ambient|ai-chat|tamagotchi|calendar>`
-now generates SDK4 templates on this branch. Generated manifests and all six
-template tests passed against the local SDK package; the new npm line is not
-published by this implementation. The templates exercise alerts, dynamic speech,
-events, schedules, storage, commands, AI, assets and a Tamagotchi-style state loop,
-so authors have a real starting point rather than an
+scaffolds SDK4 standalone plugins with a manifest, working entry, and a passing
+test built on `@open-pets/plugin-sdk/testing`. The templates exercise alerts,
+dynamic speech, events, schedules, storage, commands, AI, assets and a
+Tamagotchi-style state loop, so authors have a real starting point rather than an
 empty file. See [Plugin platform](/plugins) for the full authoring workflow.
+
+Building with an AI coding agent? Point your agent at the machine-readable SDK4
+reference at `https://openpets.dev/sdk/llms.txt` or copy a ready-to-run prompt
+from the [Weekly Plugin Hackathon](https://openpets.dev/plugins/hackathon).
