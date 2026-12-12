@@ -43,7 +43,11 @@ for (const outage of ["offline", 404, 500] as const) {
     ]);
     const downloadUrl = `https://studio-api.openpets.dev/api/marketplace/plugins/${catalogId}/releases/${releaseVersion}/download`;
     if (url === downloadUrl) return new Response(new Uint8Array(zip));
-    assert.equal(url, `https://studio-api.openpets.dev/api/marketplace/plugins/${catalogId}`);
+    const parsedUrl = new URL(url);
+    assert.equal(parsedUrl.origin, "https://studio-api.openpets.dev");
+    assert.equal(parsedUrl.pathname, `/api/marketplace/plugins/${catalogId}`);
+    assert.equal(parsedUrl.searchParams.get("sdkMajor"), "4");
+    assert.equal(parsedUrl.searchParams.get("appVersion"), "5.0.0");
     const release = {
       id: `release-${releaseVersion}`, pluginId: catalogId, version: releaseVersion,
       status: "approved", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", permissions,

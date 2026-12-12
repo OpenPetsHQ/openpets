@@ -164,3 +164,23 @@ test("publisher rejects an oversized API response", async (t) => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /response is too large/);
 });
+
+test("legacy import flag validates frozen SDK 3 package while default rejects SDK 3", async (t) => {
+  const legacyZip = resolve("web/studio/studio/marketplace/bootstrap/openpets.focus-buddy-1.2.1.zip");
+  assert.notEqual(run(legacyZip).status, 0);
+  const legacyResult = spawnSync(process.execPath, [validator, "--legacy-import", legacyZip], { encoding: "utf8" });
+  assert.equal(legacyResult.status, 0, legacyResult.stderr);
+  const parsed = JSON.parse(legacyResult.stdout);
+  assert.equal(parsed.manifest.id, "openpets.focus-buddy");
+  assert.match(parsed.manifest.sdkVersion, /^3\./);
+
+  const missingDesc = await fixture(t, async (dir) => {
+    const path = join(dir, "openpets.plugin.json");
+    const manifest = JSON.parse(await readFile(path, "utf8"));
+    delete manifest.description;
+    await writeFile(path, JSON.stringify(manifest));
+  });
+  const descResult = run(missingDesc);
+  assert.notEqual(descResult.status, 0);
+  assert.match(JSON.parse(descResult.stderr).error, /description/i);
+});

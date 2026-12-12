@@ -60,6 +60,9 @@ Docs here are the *narrative* layer on top of those maps.
 
 ## Plugins & SDK
 
+- **[v5-plugins.md](v5-plugins.md)** - v5.0.0 plan for the plugin platform:
+  versioning, v4/v5 marketplace coexistence, reliable updates, unified icons,
+  user self-development DX, reloading, and publishing.
 - **[marketplace.md](marketplace.md)** - API-owned publishing, shared Studio
   accounts, immutable reviewed releases, publisher/admin workflows and rollout.
 - **[plugins.md](plugins.md)** - the plugin platform: manifest schema,

@@ -1,7 +1,21 @@
 import { validatePluginCatalog } from "./plugin-catalog-validation.js";
 
-import type { MarketplaceRelease, MarketplacePlugin, MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "./plugin-marketplace-types.js";
-export type { MarketplaceRelease, MarketplacePlugin, MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "./plugin-marketplace-types.js";
+import type {
+  MarketplaceCompatibilityFilter,
+  MarketplaceDetail,
+  MarketplacePage,
+  MarketplacePlugin,
+  MarketplaceQuery,
+  MarketplaceRelease,
+} from "./plugin-marketplace-types.js";
+export type {
+  MarketplaceCompatibilityFilter,
+  MarketplaceDetail,
+  MarketplacePage,
+  MarketplacePlugin,
+  MarketplaceQuery,
+  MarketplaceRelease,
+} from "./plugin-marketplace-types.js";
 
 export function marketplaceOrigin(): string {
   const override = process.env.OPENPETS_MARKETPLACE_API_URL;
@@ -66,7 +80,7 @@ function release(
   const downloadUrl = url(item.downloadUrl, origin);
   const version = text(item.version, 80);
   const expectedPath = `/api/marketplace/plugins/${encodeURIComponent(pluginId)}/releases/${version}/download`;
-  if (!/^\d+\.\d+\.\d+$/.test(version) || new URL(downloadUrl).pathname !== expectedPath) {
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || new URL(downloadUrl).pathname !== expectedPath) {
     throw new Error("Invalid marketplace release download URL.");
   }
 
@@ -190,6 +204,7 @@ export async function getMarketplacePlugins(query: MarketplaceQuery = {}, fetchI
     }
     params.set(key, String(value));
   }
+  appendCompatibilityParams(params, query);
   const data = object(await request(`/api/marketplace/plugins?${params}`, fetchImpl));
   if (!Array.isArray(data.plugins) || data.plugins.length > 100) throw new Error("Invalid marketplace page.");
   return {
@@ -200,9 +215,29 @@ export async function getMarketplacePlugins(query: MarketplaceQuery = {}, fetchI
   };
 }
 
-export async function getMarketplacePlugin(id: string, fetchImpl: typeof fetch = fetch): Promise<MarketplaceDetail> {
+function appendCompatibilityParams(params: URLSearchParams, filter?: MarketplaceCompatibilityFilter): void {
+  if (!filter) return;
+  if (filter.sdkMajor !== undefined) {
+    if (!Number.isSafeInteger(filter.sdkMajor) || filter.sdkMajor < 1 || filter.sdkMajor > 99) {
+      throw new Error("Invalid marketplace SDK major filter.");
+    }
+    params.set("sdkMajor", String(filter.sdkMajor));
+  }
+  if (filter.appVersion !== undefined) {
+    params.set("appVersion", text(filter.appVersion, 80));
+  }
+}
+
+export async function getMarketplacePlugin(
+  id: string,
+  fetchImpl: typeof fetch = fetch,
+  compatibility?: MarketplaceCompatibilityFilter,
+): Promise<MarketplaceDetail> {
   if (!/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) throw new Error("Invalid marketplace plugin id.");
-  const data = object(await request(`/api/marketplace/plugins/${encodeURIComponent(id)}`, fetchImpl));
+  const params = new URLSearchParams();
+  appendCompatibilityParams(params, compatibility);
+  const suffix = params.size > 0 ? `?${params}` : "";
+  const data = object(await request(`/api/marketplace/plugins/${encodeURIComponent(id)}${suffix}`, fetchImpl));
   const summary = plugin(data, marketplaceOrigin());
   if (summary.id !== id || !Array.isArray(data.releases) || data.releases.length > 1000 || !Array.isArray(data.screenshots) || data.screenshots.length > 32) {
     throw new Error("Invalid marketplace detail.");

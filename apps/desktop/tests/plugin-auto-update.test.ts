@@ -170,11 +170,12 @@ try {
 
   const fetchImpl: typeof fetch = async (input) => {
     const url = String(input);
+    const parsed = new URL(url);
     const zip = zipByUrl.get(url);
     if (zip) {
       return new Response(new Uint8Array(zip));
     }
-    if (url.endsWith("/api/marketplace/catalog.v2.json")) {
+    if (parsed.pathname === "/api/marketplace/catalog.v2.json") {
       return Response.json({
         version: 2,
         generatedAt: "2026-12-11T12:00:00Z",
@@ -198,7 +199,7 @@ try {
         }),
       });
     }
-    const detailMatch = url.match(/\/api\/marketplace\/plugins\/([^/]+)$/);
+    const detailMatch = parsed.pathname.match(/\/api\/marketplace\/plugins\/([^/]+)$/);
     if (detailMatch) {
       const pluginId = decodeURIComponent(detailMatch[1]);
       const specs = detailReleasesById.get(pluginId) ?? catalogSpecs.filter((s) => s.id === pluginId);

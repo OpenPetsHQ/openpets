@@ -17,6 +17,7 @@ const manifest = {
 
 test("protocol and semantic version bounds govern discovery", () => {
   assert.equal(pluginCompatibilityReason(manifest, "5.0.0-beta.1"), undefined);
+  assert.equal(pluginCompatibilityReason({ ...manifest, minOpenPetsVersion: "5.1.0" }, "5.1.0-beta.1"), undefined);
   assert.ok(pluginCompatibilityReason({ ...manifest, minOpenPetsVersion: "5.0.1" }, "5.0.0-beta.1"));
   assert.ok(pluginCompatibilityReason({ ...manifest, maxOpenPetsVersion: "5.0.0" }, "5.0.1"));
   assert.ok(pluginCompatibilityReason({ ...manifest, sdkVersion: "3.0.0" }, "5.0.0"));
@@ -139,12 +140,17 @@ test("marketplace discovery selects a compatible older release without deleting 
       iconUrl: null, heartCount: 0, ratingAverage: null, ratingCount: 0, downloadCount: 0,
       hearted: false, myRating: null,
     };
-    const fetchImpl: typeof fetch = async (input) => String(input).includes("?")
-      ? Response.json({ plugins: [summary], total: 1, offset: 0, limit: 20 })
-      : Response.json({
-        ...summary, readme: "", screenshots: [], sourceUrl: null,
-        homepageUrl: null, license: null, changelog: "", releases: [incompatible, compatible],
-      });
+    const requestedUrls: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const target = new URL(String(input));
+      requestedUrls.push(target.href);
+      return target.pathname === "/api/marketplace/plugins"
+        ? Response.json({ plugins: [summary], total: 1, offset: 0, limit: 20 })
+        : Response.json({
+          ...summary, readme: "", screenshots: [], sourceUrl: null,
+          homepageUrl: null, license: null, changelog: "", releases: [incompatible, compatible],
+        });
+    };
     const service = new PluginService({
       userDataPath: root, currentAppVersion: "5.0.0", seedBundledPlugins: false, fetchImpl,
       petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
@@ -152,6 +158,8 @@ test("marketplace discovery selects a compatible older release without deleting 
     await service.start();
     const page = await service.getMarketplacePlugins();
     assert.equal(page.plugins[0]?.version, "1.0.0");
+    assert.ok(requestedUrls[0]?.includes("sdkMajor=4"));
+    assert.ok(requestedUrls[0]?.includes("appVersion=5.0.0"));
     const detail = await service.getMarketplacePlugin(manifest.id);
     assert.equal(detail.version, "1.0.0");
     assert.equal(detail.releases.length, 2);

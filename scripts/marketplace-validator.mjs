@@ -37,6 +37,9 @@ function parseLocale(bytes, path) {
 }
 
 function resolveText(value, english, label) {
+  if (typeof value !== "string") {
+    throw new Error(`Plugin ${label} is required.`);
+  }
   const result = value.startsWith("$t:") ? english[value.slice(3)] : value;
   if (typeof result !== "string" || !result.trim() || result.includes("$t:")) {
     throw new Error(`Plugin ${label} does not resolve to text.`);
@@ -44,14 +47,25 @@ function resolveText(value, english, label) {
   return result;
 }
 
-export async function validateMarketplacePackage(path) {
+function validateLegacyCompatibility(manifest) {
+  if (!manifest.sdkVersion || !/^3\./.test(manifest.sdkVersion)) {
+    throw new Error("Legacy import packages must target SDK 3.x.");
+  }
+}
+
+export async function validateMarketplacePackage(path, options = {}) {
+  const legacyImport = Boolean(options.legacyImport);
   const zip = await readZip(path);
   const { manifest, declaredFiles } = await readPluginManifestFromZip({ zip });
   if (manifest.manifestVersion !== 3 || manifest.runtime !== "javascript") {
     throw new Error("Marketplace packages must use manifest version 3 and JavaScript.");
   }
-  const incompatible = pluginCompatibilityReason(manifest, manifest.minOpenPetsVersion ?? "0.0.0");
-  if (incompatible) throw new Error(incompatible);
+  if (legacyImport) {
+    validateLegacyCompatibility(manifest);
+  } else {
+    const incompatible = pluginCompatibilityReason(manifest, manifest.minOpenPetsVersion ?? "0.0.0");
+    if (incompatible) throw new Error(incompatible);
+  }
   const files = declaredFiles ?? new Map();
   const localeBytes = files.get("locales/en.json");
   if (!localeBytes) throw new Error("Plugin locales/en.json is required.");
@@ -111,8 +125,20 @@ export async function validateMarketplacePackage(path) {
 }
 
 async function main() {
-  if (process.argv.length !== 3) throw new Error("Usage: node plugin-validator.cjs <package.zip>");
-  console.log(JSON.stringify(await validateMarketplacePackage(process.argv[2])));
+  const args = process.argv.slice(2);
+  let legacyImport = false;
+  let zipPath;
+  for (const arg of args) {
+    if (arg === "--legacy-import" && !legacyImport) {
+      legacyImport = true;
+    } else if (!arg.startsWith("-") && !zipPath) {
+      zipPath = arg;
+    } else {
+      throw new Error("Usage: node plugin-validator.cjs [--legacy-import] <package.zip>");
+    }
+  }
+  if (!zipPath) throw new Error("Usage: node plugin-validator.cjs [--legacy-import] <package.zip>");
+  console.log(JSON.stringify(await validateMarketplacePackage(zipPath, { legacyImport })));
 }
 
 main().catch((error) => {

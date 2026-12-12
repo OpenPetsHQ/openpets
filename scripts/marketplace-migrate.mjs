@@ -55,7 +55,7 @@ async function request(url, options = {}, limit = 1024 * 1024) {
 }
 
 function validatePackage(path, entry) {
-  const child = spawnSync(process.execPath, [validator, path], { encoding: 'utf8', timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+  const child = spawnSync(process.execPath, [validator, '--legacy-import', path], { encoding: 'utf8', timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
   if (child.error || child.status !== 0) throw new Error(`Package validation failed: ${child.error?.message || child.stderr}`);
   const manifest = JSON.parse(child.stdout).manifest;
   for (const key of ['id', 'version', 'runtime', 'sdkVersion']) {

@@ -50,5 +50,12 @@ export type MarketplaceQuery = {
   readonly category?: string;
   readonly offset?: number;
   readonly limit?: number;
+  readonly sdkMajor?: number;
+  readonly appVersion?: string;
+};
+
+export type MarketplaceCompatibilityFilter = {
+  readonly sdkMajor?: number;
+  readonly appVersion?: string;
 };
 

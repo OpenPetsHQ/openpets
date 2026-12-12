@@ -350,7 +350,13 @@ export class PluginService {
   async getCatalogSnapshot(refresh = false): Promise<PluginCatalogSnapshot> {
     if (this.#disableCatalog) return { plugins: [] };
     try {
-      const catalog = await getPluginCatalog({ ...this.#catalogOptions, fetchImpl: this.#fetchImpl ?? this.#catalogOptions?.fetchImpl, refresh });
+      const catalog = await getPluginCatalog({
+        ...this.#catalogOptions,
+        sdkMajor: 4,
+        appVersion: this.currentAppVersion,
+        fetchImpl: this.#fetchImpl ?? this.#catalogOptions?.fetchImpl,
+        refresh,
+      });
       for (const entry of catalog.plugins) await this.#updateCatalogMetadata(entry);
       return { plugins: catalog.plugins.filter((entry) => !isEntryDisabled(entry) && !pluginCompatibilityReason(entry, this.currentAppVersion)).map((entry) => { const installed = this.stateStore.getRecord(entry.id); return { id: entry.id, name: entry.name, version: entry.version, description: entry.description, runtime: entry.runtime, icon: entry.icon, iconDataUrl: "iconDataUrl" in entry ? entry.iconDataUrl : undefined, sdkVersion: getSdkVersion(entry), permissions: entry.permissions, installed: installed?.source === "catalog", bundled: installed?.bundled || undefined, deprecated: isEntryDeprecated(entry) || undefined, statusReason: getStatusReason(entry), publisherType: "publisherType" in entry ? entry.publisherType : undefined }; }) };
     } catch (error) {
@@ -361,7 +367,14 @@ export class PluginService {
 
   async getMarketplacePlugins(query: MarketplaceQuery = {}) {
     try {
-      const page = await getMarketplacePlugins(query, this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch);
+      const page = await getMarketplacePlugins(
+        {
+          ...query,
+          sdkMajor: query.sdkMajor ?? 4,
+          appVersion: query.appVersion ?? this.currentAppVersion,
+        },
+        this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch,
+      );
       const candidates = await Promise.all(page.plugins.map(async (plugin) => {
         if (!pluginCompatibilityReason(plugin, this.currentAppVersion)) return plugin;
         try {
@@ -373,8 +386,17 @@ export class PluginService {
         }
       }));
       const plugins = candidates.filter((plugin) => plugin !== undefined);
-      this.#log("debug", "Plugin marketplace page loaded.", { count: plugins.length, incompatibleCount: page.plugins.length - plugins.length, offset: page.offset, total: page.total });
-      return { ...page, plugins };
+      const filteredOut = page.plugins.length - plugins.length;
+      const adjustedTotal = filteredOut > 0 && page.offset === 0 && page.plugins.length >= page.total
+        ? plugins.length
+        : Math.max(plugins.length, page.total - filteredOut);
+      this.#log("debug", "Plugin marketplace page loaded.", {
+        count: plugins.length,
+        incompatibleCount: filteredOut,
+        offset: page.offset,
+        total: adjustedTotal,
+      });
+      return { ...page, plugins, total: adjustedTotal };
     } catch (error) {
       this.#log("warn", "Plugin marketplace page failed.", { reason: safeDetailedError(error) });
       throw error;
@@ -383,7 +405,11 @@ export class PluginService {
 
   async getMarketplacePlugin(id: string) {
     try {
-      const detail = await getMarketplacePlugin(id, this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch);
+      const detail = await getMarketplacePlugin(
+        id,
+        this.#fetchImpl ?? this.#catalogOptions?.fetchImpl ?? fetch,
+        { sdkMajor: 4, appVersion: this.currentAppVersion },
+      );
       const selected = [...detail.releases]
         .filter((release) => !pluginCompatibilityReason(release, this.currentAppVersion))
         .sort((a, b) => comparePluginVersions(b.version, a.version))[0];
@@ -445,6 +471,8 @@ export class PluginService {
 
     const catalog = await getPluginCatalog({
       ...this.#catalogOptions,
+      sdkMajor: 4,
+      appVersion: this.currentAppVersion,
       fetchImpl: this.#fetchImpl ?? this.#catalogOptions?.fetchImpl,
       refresh: true,
     });

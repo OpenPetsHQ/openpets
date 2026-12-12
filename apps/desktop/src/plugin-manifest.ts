@@ -233,7 +233,8 @@ export function pluginCompatibilityReason(
   if (!semanticVersionPattern.test(appVersion)) {
     return "The OpenPets application version is invalid.";
   }
-  const prereleaseFloor = min === "5.0.0" && /^5\.0\.0-/.test(appVersion);
+  const appCore = appVersion.split("+")[0].split("-")[0];
+  const prereleaseFloor = appVersion.includes("-") && appCore === min;
   if ((!prereleaseFloor && comparePluginVersions(appVersion, min) < 0)
       || (max !== undefined && comparePluginVersions(appVersion, max) > 0)) {
     return "Plugin is incompatible with this OpenPets version.";
@@ -255,7 +256,7 @@ export function comparePluginVersions(a: string, b: string): number {
   const leftParts = leftCore.split(".");
   const rightParts = rightCore.split(".");
   for (let i = 0; i < 3; i += 1) {
-    const result = compareNumeric(leftParts[i], rightParts[i]);
+    const result = compareNumeric(leftParts[i] ?? "0", rightParts[i] ?? "0");
     if (result) return result;
   }
   if (leftPre === undefined || rightPre === undefined) return leftPre === rightPre ? 0 : leftPre === undefined ? 1 : -1;
