@@ -406,10 +406,26 @@ for (const committed of [true, false]) {
   try {
     await service.start();
     assert.equal(service.runtime.isPluginActive(healthyId, "1.0.0"), true);
-    rmSync(corruptMarker);
+    assert.equal(existsSync(corruptMarker), false, "corrupt transaction marker must be quarantined so it does not block later installs");
 
-    // Repair missing target directory for an existing catalog record.
+    // Failed repair of missing target directory must remove promoted new files and restore prior state.
     rmSync(f.target, { recursive: true });
+    await assert.rejects(() => commitPluginInstall({
+      userDataPath: f.userDataPath,
+      id,
+      stagePath: f.stage,
+      previous: f.old,
+      store: f.store,
+      activate: async () => {
+        f.store.upsertRecord(f.next);
+        throw new Error("repair activation failed");
+      },
+    }), /repair activation failed/);
+    assert.equal(f.store.getRecord(id)?.version, "1.0.0");
+    assert.equal(existsSync(f.target), false, "failed missing-folder repair must not leave new files under old version record");
+
+    // Successful repair of missing target directory works cleanly.
+    f.writePackage(f.stage, f.next);
     await commitPluginInstall({
       userDataPath: f.userDataPath,
       id,

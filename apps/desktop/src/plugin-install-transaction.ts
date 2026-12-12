@@ -11,6 +11,7 @@ type Marker = {
   token: string;
   stage: string;
   previous: PluginStateRecord | null;
+  previousExisted?: boolean;
   committed: boolean;
   rolledBack?: boolean;
 };
@@ -170,14 +171,27 @@ async function recover(
   } else if (marker.rolledBack) {
     const current = store.getRecord(marker.id);
     if (marker.previous) {
-      if (!current || current.source !== "catalog" || current.installPath !== target || current.version !== marker.previous.version || !(await exists(target))) {
+      const expectTarget = marker.previousExisted !== false;
+      const targetExists = await exists(target);
+      if (
+        !current
+        || current.source !== "catalog"
+        || current.installPath !== target
+        || current.version !== marker.previous.version
+        || targetExists !== expectTarget
+      ) {
         throw new Error("Rolled-back plugin transaction state is invalid.");
       }
     } else if (current || await exists(target)) {
       throw new Error("Rolled-back plugin transaction still has an installed package.");
     }
   } else if (marker.previous) {
-    if (await exists(backup)) {
+    if (marker.previousExisted === false) {
+      if (!(await exists(stage)) && await exists(target)) {
+        await fs.rm(target, { recursive: true });
+        await syncDirectory(root);
+      }
+    } else if (await exists(backup)) {
       if (await exists(target)) await fs.rm(target, { recursive: true });
       await fs.rename(backup, target);
       await syncDirectory(root);
@@ -217,6 +231,7 @@ function parseMarker(value: unknown, root: string, filename: string): Marker {
     || basename(marker.stage) !== marker.stage
     || typeof marker.committed !== "boolean"
     || (marker.rolledBack !== undefined && typeof marker.rolledBack !== "boolean")
+    || (marker.previousExisted !== undefined && typeof marker.previousExisted !== "boolean")
     || (marker.committed && marker.rolledBack)
     || marker.previous === undefined
   ) {
@@ -240,6 +255,17 @@ function parseMarker(value: unknown, root: string, filename: string): Marker {
   return marker as Marker;
 }
 
+async function quarantineCorruptMarker(root: string, name: string): Promise<void> {
+  const source = join(root, name);
+  const target = join(root, `.openpets-corrupt-${Date.now()}-${name.replace(/^\.+/, "")}`);
+  try {
+    await fs.rename(source, target);
+    await syncDirectory(root);
+  } catch {
+    await fs.rm(source, { force: true }).catch(() => undefined);
+  }
+}
+
 export async function recoverPluginInstallTransactions(
   userDataPath: string,
   store: PluginStateStore,
@@ -254,19 +280,24 @@ export async function recoverPluginInstallTransactions(
     }
     if (!name.startsWith(".openpets-transaction-") || !name.endsWith(".json")) continue;
     const journal = join(root, name);
-    let parsedId = name;
+    let marker: Marker;
     try {
       const stat = await fs.lstat(journal);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) {
         throw new Error("Invalid plugin transaction marker file.");
       }
-      const marker = parseMarker(JSON.parse(await fs.readFile(journal, "utf8")) as unknown, root, name);
-      parsedId = marker.id;
+      marker = parseMarker(JSON.parse(await fs.readFile(journal, "utf8")) as unknown, root, name);
+    } catch (error) {
+      log(name, error);
+      await quarantineCorruptMarker(root, name);
+      continue;
+    }
+    try {
       log(marker.id);
       await recover(root, marker, store, (error) => log(marker.id, error), cleanupAttempt);
     } catch (error) {
-      log(parsedId, error);
-      const existing = store.getRecord(parsedId);
+      log(marker.id, error);
+      const existing = store.getRecord(marker.id);
       if (existing) {
         store.upsertRecord({
           ...existing,
@@ -295,11 +326,18 @@ export async function settlePluginInstallTransactionsForId(options: {
   for (const name of names) {
     if (!name.startsWith(".openpets-transaction-") || !name.endsWith(".json")) continue;
     const journal = join(root, name);
-    const stat = await fs.lstat(journal);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) {
-      throw new Error("Invalid plugin transaction marker file.");
+    let pending: Marker;
+    try {
+      const stat = await fs.lstat(journal);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) {
+        throw new Error("Invalid plugin transaction marker file.");
+      }
+      pending = parseMarker(JSON.parse(await fs.readFile(journal, "utf8")) as unknown, root, name);
+    } catch (error) {
+      options.onCleanupWarning?.(error);
+      await quarantineCorruptMarker(root, name);
+      continue;
     }
-    const pending = parseMarker(JSON.parse(await fs.readFile(journal, "utf8")) as unknown, root, name);
     if (pending.id !== options.id) continue;
     const cleaned = await recover(root, pending, options.store, (error) => options.onCleanupWarning?.(error), options.cleanupAttempt);
     if (!cleaned) throw new Error("Plugin installation recovery is pending; try the operation again later.");
@@ -336,36 +374,41 @@ export async function commitPluginInstall(options: {
     await syncDirectory(root);
     throw error;
   }
-  const marker: Marker = {
-    version: 1,
-    id: options.id,
-    token: randomUUID(),
-    stage: basename(options.stagePath),
-    previous: options.previous ?? null,
-    committed: false,
-  };
-  const { target, stage, backup, journal } = paths(root, marker);
   let targetExists = false;
+  let marker: Marker;
+  let pathsForMarker: ReturnType<typeof paths>;
   try {
-    if (stage !== options.stagePath || !(await exists(stage))) {
-      throw new Error("Invalid plugin staging directory.");
-    }
-    targetExists = await exists(target);
+    const tentativeTarget = join(root, options.id);
+    targetExists = await exists(tentativeTarget);
     if (!options.previous && targetExists) {
       throw new Error("Plugin package state changed during installation.");
     }
-    await syncStagedTree(stage, options.syncStagedFile ?? syncFile);
+    marker = {
+      version: 1,
+      id: options.id,
+      token: randomUUID(),
+      stage: basename(options.stagePath),
+      previous: options.previous ?? null,
+      previousExisted: options.previous ? targetExists : false,
+      committed: false,
+    };
+    pathsForMarker = paths(root, marker);
+    if (pathsForMarker.stage !== options.stagePath || !(await exists(pathsForMarker.stage))) {
+      throw new Error("Invalid plugin staging directory.");
+    }
+    await syncStagedTree(pathsForMarker.stage, options.syncStagedFile ?? syncFile);
     await syncDirectory(root);
-    await writeMarker(journal, marker);
+    await writeMarker(pathsForMarker.journal, marker);
   } catch (error) {
     try {
-      await fs.rm(stage, { recursive: true, force: true });
+      await fs.rm(options.stagePath, { recursive: true, force: true });
       await syncDirectory(root);
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], "Plugin staging synchronization and cleanup failed.");
     }
     throw error;
   }
+  const { target, stage, backup, journal } = pathsForMarker;
   try {
     if (options.previous && targetExists) await fs.rename(target, backup);
     await (options.promote ?? fs.rename)(stage, target);
