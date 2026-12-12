@@ -165,14 +165,25 @@ test("publisher rejects an oversized API response", async (t) => {
   assert.match(result.stderr, /response is too large/);
 });
 
-test("legacy import flag validates frozen SDK 3 package while default rejects SDK 3", async (t) => {
+test("validator accepts SDK 3 (v4.1) and SDK 4 (v5) packages while rejecting SDK 2 and missing description", async (t) => {
   const legacyZip = resolve("web/studio/studio/marketplace/bootstrap/openpets.focus-buddy-1.2.1.zip");
-  assert.notEqual(run(legacyZip).status, 0);
+  const defaultSdk3 = run(legacyZip);
+  assert.equal(defaultSdk3.status, 0, defaultSdk3.stderr);
+  assert.match(JSON.parse(defaultSdk3.stdout).manifest.sdkVersion, /^3\./);
+
   const legacyResult = spawnSync(process.execPath, [validator, "--legacy-import", legacyZip], { encoding: "utf8" });
   assert.equal(legacyResult.status, 0, legacyResult.stderr);
   const parsed = JSON.parse(legacyResult.stdout);
   assert.equal(parsed.manifest.id, "openpets.focus-buddy");
   assert.match(parsed.manifest.sdkVersion, /^3\./);
+
+  const sdk2Zip = await fixture(t, async (dir) => {
+    const path = join(dir, "openpets.plugin.json");
+    const manifest = JSON.parse(await readFile(path, "utf8"));
+    manifest.sdkVersion = "2.0.0";
+    await writeFile(path, JSON.stringify(manifest));
+  });
+  assert.notEqual(run(sdk2Zip).status, 0);
 
   const missingDesc = await fixture(t, async (dir) => {
     const path = join(dir, "openpets.plugin.json");

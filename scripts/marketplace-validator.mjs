@@ -71,10 +71,22 @@ function resolveText(value, english, label) {
   return result;
 }
 
+const sdk3VersionPattern = /^3\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
+
 function validateLegacyCompatibility(manifest) {
-  if (!manifest.sdkVersion || !/^3\./.test(manifest.sdkVersion)) {
+  if (!manifest.sdkVersion || !sdk3VersionPattern.test(manifest.sdkVersion)) {
     throw new Error("Legacy import packages must target SDK 3.x.");
   }
+}
+
+function validateSubmissionCompatibility(manifest) {
+  // While OpenPets v4.1 is the current public desktop release and v5 is in development,
+  // accept both SDK 3.x (OpenPets v4.1) and SDK 4.x (OpenPets v5+) submissions.
+  if (typeof manifest.sdkVersion === "string" && sdk3VersionPattern.test(manifest.sdkVersion)) {
+    return;
+  }
+  const incompatible = pluginCompatibilityReason(manifest, manifest.minOpenPetsVersion ?? "0.0.0");
+  if (incompatible) throw new Error(incompatible);
 }
 
 export async function validateMarketplacePackage(path, options = {}) {
@@ -87,8 +99,7 @@ export async function validateMarketplacePackage(path, options = {}) {
   if (legacyImport) {
     validateLegacyCompatibility(manifest);
   } else {
-    const incompatible = pluginCompatibilityReason(manifest, manifest.minOpenPetsVersion ?? "0.0.0");
-    if (incompatible) throw new Error(incompatible);
+    validateSubmissionCompatibility(manifest);
   }
   const files = declaredFiles ?? new Map();
   const localeBytes = files.get("locales/en.json");
