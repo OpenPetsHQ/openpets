@@ -37,7 +37,7 @@ import {
 } from "./plugin-platform-settings.js";
 import { getPluginService } from "./plugin-service.js";
 import { applyUnifiedSettingsPatch, getUnifiedSettingsSnapshot } from "./preferences-coordinator.js";
-import { testProviderConfiguration } from "./provider-configuration-test.js";
+import { testProviderConfiguration, transcribeProviderConfigurationAudio } from "./provider-configuration-test.js";
 import { hostSecretsOwner, providerSecretKey } from "./provider-service.js";
 import { getUpdateCoordinator } from "./update-coordinator.js";
 import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
@@ -219,6 +219,33 @@ function parseProviderSaveInput(value: unknown): ProviderConfigurationSaveInput 
   };
 }
 
+function createSilentTestWavBytes(): Uint8Array {
+  const sampleRate = 8_000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const numSamples = 2_000; // 0.25s of silence
+  const dataSize = numSamples * numChannels * (bitsPerSample / 8);
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const writeAscii = (offset: number, text: string): void => {
+    for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numChannels * (bitsPerSample / 8), true);
+  view.setUint16(32, numChannels * (bitsPerSample / 8), true);
+  view.setUint16(34, bitsPerSample, true);
+  writeAscii(36, "data");
+  view.setUint32(40, dataSize, true);
+  return new Uint8Array(buffer);
+}
+
 function summarizePatchKeys(value: unknown): string {
   if (!isRecord(value) || Array.isArray(value)) return "";
   const keys = Object.keys(value);
@@ -276,6 +303,15 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
         } catch {
           // Pets without wardrobes or broken pets simply have no wardrobe summary.
         }
+        let enabledActivities: readonly string[] = [];
+        try {
+          const activitySnapshot = await getPetActivities(pet.id);
+          enabledActivities = activitySnapshot.activities
+            .filter((activity) => activity.enabled)
+            .map((activity) => activity.id);
+        } catch {
+          enabledActivities = state.preferences.enabledPetActivityIds?.[pet.id] ?? [];
+        }
         return {
           petId: pet.id,
           companionId: companion?.id,
@@ -291,7 +327,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           ...(companion ? { personality: companion.personality } : {}),
           outfitsCount,
           ...(activeOutfit ? { activeOutfit } : {}),
-          enabledActivities: state.preferences.enabledPetActivityIds?.[pet.id] ?? [],
+          enabledActivities,
         };
       }));
 
@@ -941,7 +977,14 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       const credential = profile.secretRef
         ? await createCredentialStore().get(profile.secretRef)
         : undefined;
-      const result = await testProviderConfiguration(profile, credential);
+      const isTranscription = profile.adapter === "openai-compatible-transcription"
+        || profile.adapter === "elevenlabs-transcription";
+      const result = isTranscription
+        ? await transcribeProviderConfigurationAudio(profile, credential, {
+          bytes: createSilentTestWavBytes(),
+          mimeType: "audio/wav",
+        })
+        : await testProviderConfiguration(profile, credential);
       return {
         ok: true,
         profileId,
