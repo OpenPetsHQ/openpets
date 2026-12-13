@@ -8,6 +8,18 @@ import { Readable } from "node:stream";
 
 import { assertSafeProjectHookPath, cliPackageName, configureProject, createClaudeMcpAddJsonArgs, createLocalDevCliCommand, createVersionPinnedCliCommand, installProjectLocalHooks, parseConfigureArgs, parseDoctorArgs, parseInstallArgs, parsePluginNewArgs, parseReactArgs, parseSayArgs, resolveConfiguredPet, runClaudeMcpAddJson, runDoctor, scaffoldPlugin } from "./index.js";
 import { runDevinHookFromStdin } from "./devin-hook.js";
+import {
+  formatCliErrorForJson,
+  parseScalarValue,
+  runContextCommand,
+  runDiagnosticsCommand,
+  runGuideCommand,
+  runPetCommand,
+  runPluginManageSubcommand,
+  runProviderCommand,
+  runSettingsCommand,
+  type ManageIo,
+} from "./manage-commands.js";
 import { pluginTemplateNames } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
 import { formatPluginLogLine, resolveSafeBundleOutputPath, runPluginList, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
@@ -820,10 +832,102 @@ assert.equal(invalidHook.status, 1);
 const missingPetHook = spawnSync(process.execPath, [new URL("./index.js", import.meta.url).pathname, "hook", "--openpets-managed", "--pet"], { input: JSON.stringify({ hook_event_name: "Notification" }), encoding: "utf8" });
 assert.equal(missingPetHook.status, 1);
 
-for (const args of [["--help"], ["-h"], ["status", "--help"], ["doctor", "--help"], ["pets", "--help"], ["react", "--help"], ["say", "--help"], ["install", "--help"], ["configure", "--help"], ["configure", "-h"], ["plugin", "--help"], ["plugin", "new", "--help"], ["mcp", "--help"], ["hook", "--help"]]) {
+for (const args of [["--help"], ["-h"], ["guide", "--help"], ["context", "--help"], ["diagnostics", "--help"], ["status", "--help"], ["doctor", "--help"], ["pets", "--help"], ["pet", "--help"], ["settings", "--help"], ["provider", "--help"], ["react", "--help"], ["say", "--help"], ["install", "--help"], ["configure", "--help"], ["configure", "-h"], ["plugin", "--help"], ["plugin", "new", "--help"], ["mcp", "--help"], ["hook", "--help"]]) {
   const help = spawnSync(process.execPath, [new URL("./index.js", import.meta.url).pathname, ...args], { encoding: "utf8" });
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage:/);
+}
+
+// Verify unified agent-provisioning management commands (including offline guide fallback,
+// unified settings + quietHours, partial plugin config merge, stdin JSON, and --api-key-env).
+assert.equal(parseScalarValue("true"), true);
+assert.equal(parseScalarValue("false"), false);
+assert.equal(parseScalarValue("1.25"), 1.25);
+assert.deepEqual(parseScalarValue('["a","b"]'), ["a", "b"]);
+assert.equal(parseScalarValue("hello"), "hello");
+
+{
+  const recorded: string[] = [];
+  const createCaptureIo = (stdinText = "", env: NodeJS.ProcessEnv = {}): { readonly io: ManageIo; readonly readOut: () => string } => {
+    let out = "";
+    return {
+      io: {
+        stdout: (text) => { out += text; },
+        readStdin: () => stdinText,
+        env,
+      },
+      readOut: () => out,
+    };
+  };
+
+  const fakeClient = {
+    guide: async () => { throw new Error("not running"); },
+    context: async () => ({ ok: true, pets: [], plugins: [] }),
+    diagnostics: async () => ({ ok: true, brokenPets: [], pluginIssues: [] }),
+    listPets: async () => ({ ok: true as const, defaultPetId: "builtin", pets: [{ id: "builtin", displayName: "Built-in", builtIn: true, broken: false }] }),
+    searchPetCatalog: async (q: Record<string, unknown>) => { recorded.push(`pet.search:${JSON.stringify(q)}`); return { ok: true, total: 1, pets: [{ id: "hoodie-cat-motion", displayName: "Hoodie Cat", format: "motion", installed: false }] }; },
+    installPet: async (id: string, opts?: Record<string, unknown>) => { recorded.push(`pet.install:${id}:${JSON.stringify(opts)}`); return { ok: true as const, petId: id, displayName: "Hoodie Cat", installed: true as const, visible: true, primary: true }; },
+    removePet: async (id: string) => { recorded.push(`pet.remove:${id}`); return { ok: true }; },
+    updateCompanion: async (id: string, patch: Record<string, unknown>) => { recorded.push(`pet.update:${id}:${JSON.stringify(patch)}`); return { ok: true }; },
+    setPrimaryCompanion: async (id: string) => { recorded.push(`pet.primary:${id}`); return { ok: true }; },
+    getPetWardrobe: async (id: string) => { recorded.push(`pet.wardrobe.get:${id}`); return { ok: true }; },
+    updatePetWardrobe: async (id: string, patch: Record<string, unknown>) => { recorded.push(`pet.wardrobe.set:${id}:${JSON.stringify(patch)}`); return { ok: true }; },
+    getPetActivities: async (id: string) => { recorded.push(`pet.activities.get:${id}`); return { ok: true }; },
+    setPetActivities: async (id: string, opts: Record<string, unknown>) => { recorded.push(`pet.activities.set:${id}:${JSON.stringify(opts)}`); return { ok: true }; },
+    playPetActivity: async (id: string, act: string) => { recorded.push(`pet.play:${id}:${act}`); return { ok: true }; },
+    resetPetPosition: async () => { recorded.push("pet.reset-position"); return { ok: true }; },
+    searchPlugins: async (q: Record<string, unknown>) => { recorded.push(`plugin.search:${JSON.stringify(q)}`); return { ok: true, total: 0, plugins: [] }; },
+    inspectPlugin: async (id: string) => { recorded.push(`plugin.inspect:${id}`); return { ok: true, plugin: { id } }; },
+    installPlugin: async (id: string) => { recorded.push(`plugin.install:${id}`); return { ok: true }; },
+    updatePlugin: async (id: string) => { recorded.push(`plugin.update:${id}`); return { ok: true }; },
+    uninstallPlugin: async (id: string) => { recorded.push(`plugin.uninstall:${id}`); return { ok: true }; },
+    setPluginEnabled: async (id: string, en: boolean) => { recorded.push(`plugin.enabled:${id}:${en}`); return { ok: true }; },
+    setPluginConfig: async (id: string, cfg: Record<string, unknown>, opts?: Record<string, unknown>) => { recorded.push(`plugin.config:${id}:${opts?.mode}:${JSON.stringify(cfg)}`); return { ok: true }; },
+    setPluginPresenter: async (id: string, target: string | null) => { recorded.push(`plugin.presenter:${id}:${target}`); return { ok: true }; },
+    runPluginCommand: async (id: string, cmd: string, args?: Record<string, unknown>) => { recorded.push(`plugin.run:${id}:${cmd}:${JSON.stringify(args ?? {})}`); return { ok: true }; },
+    resetPluginData: async (id: string) => { recorded.push(`plugin.reset:${id}`); return { ok: true }; },
+    getSettings: async () => ({ ok: true, settings: {} }),
+    setSettings: async (patch: Record<string, unknown>) => { recorded.push(`settings.set:${JSON.stringify(patch)}`); return { ok: true, settings: patch }; },
+    listProviders: async () => ({ ok: true, profiles: [] }),
+    saveProvider: async (input: Record<string, unknown>) => { recorded.push(`provider.save:${JSON.stringify(input)}`); return { ok: true }; },
+    selectProvider: async (role: string, id: string | null) => { recorded.push(`provider.select:${role}:${id}`); return { ok: true }; },
+    testProvider: async (id: string) => { recorded.push(`provider.test:${id}`); return { ok: true, kind: "text", detail: "connected" }; },
+    deleteProvider: async (id: string) => { recorded.push(`provider.delete:${id}`); return { ok: true }; },
+  } as unknown as Parameters<typeof runGuideCommand>[1];
+
+  // Offline guide fallback returns valid JSON with appRunning: false.
+  const guideOut = createCaptureIo();
+  await runGuideCommand(["--json"], fakeClient, guideOut.io);
+  const parsedGuide = JSON.parse(guideOut.readOut()) as { ok: boolean; appRunning: boolean; commands: unknown[] };
+  assert.equal(parsedGuide.ok, true);
+  assert.equal(parsedGuide.appRunning, false);
+  assert.ok(parsedGuide.commands.length > 10);
+
+  await runContextCommand(["--json"], fakeClient, createCaptureIo().io);
+  await runDiagnosticsCommand(["--json"], fakeClient, createCaptureIo().io);
+  await runPetCommand(["search", "cat", "--format", "motion", "--limit", "5", "--json"], fakeClient, createCaptureIo().io);
+  await runPetCommand(["install", "hoodie-cat-motion", "--primary", "--json"], fakeClient, createCaptureIo().io);
+  await runPetCommand(["set", "hoodie-cat-motion", "--name", "Mochi", "--roaming", "true", "--json"], fakeClient, createCaptureIo().io);
+  await runPetCommand(["personality", "hoodie-cat-motion", "--tone", "playful", "--length", "concise", "--json"], fakeClient, createCaptureIo().io);
+  await runPetCommand(["play", "hoodie-cat-motion", "dance", "--json"], fakeClient, createCaptureIo().io);
+  await runPluginManageSubcommand("config", ["openpets.focus-buddy", "--set", "workMinutes=50", "--set", "strict=false", "--json"], fakeClient, createCaptureIo().io);
+  await runPluginManageSubcommand("config", ["openpets.focus-buddy", "--replace-json", "-", "--json"], fakeClient, createCaptureIo('{"workMinutes":25}').io);
+  await runPluginManageSubcommand("presenter", ["openpets.focus-buddy", "primary", "--json"], fakeClient, createCaptureIo().io);
+  await runSettingsCommand(["set", "--pet-scale", "1", "--quiet-hours", "true", "--quiet-start", "22:00", "--quiet-end", "08:00", "--allow-audio", "false", "--json"], fakeClient, createCaptureIo().io);
+  await runProviderCommand(["save", "--id", "my-openai", "--adapter", "openai-compatible-text", "--model", "gpt-4o-mini", "--api-key-env", "TEST_API_KEY", "--roles", "text", "--json"], fakeClient, createCaptureIo("", { TEST_API_KEY: "sk-test" }).io);
+  await runProviderCommand(["test", "my-openai", "--json"], fakeClient, createCaptureIo().io);
+
+  assert.ok(recorded.includes('pet.install:hoodie-cat-motion:{"show":true,"primary":true}'));
+  assert.ok(recorded.includes('pet.update:hoodie-cat-motion:{"displayName":"Mochi","roamingEnabled":true}'));
+  assert.ok(recorded.includes('plugin.config:openpets.focus-buddy:merge:{"workMinutes":50,"strict":false}'));
+  assert.ok(recorded.includes('plugin.config:openpets.focus-buddy:replace:{"workMinutes":25}'));
+  assert.ok(recorded.includes("plugin.presenter:openpets.focus-buddy:null"));
+  assert.ok(recorded.includes('settings.set:{"petScale":1,"quietHours":{"enabled":true,"start":"22:00","end":"08:00"},"allowPluginAudio":false}'));
+  assert.ok(recorded.includes('provider.save:{"profileId":"my-openai","adapter":"openai-compatible-text","model":"gpt-4o-mini","credentialValue":"sk-test","activatedRoles":["text"]}'));
+  assert.ok(recorded.includes("provider.test:my-openai"));
+
+  const formattedErr = JSON.parse(formatCliErrorForJson(new Error("boom"))) as { ok: boolean; code: string; message: string };
+  assert.deepEqual(formattedErr, { ok: false, code: "cli_error", message: "boom" });
 }
 
 const doctorHelp = spawnSync(process.execPath, [new URL("./index.js", import.meta.url).pathname, "doctor", "--help"], { encoding: "utf8" });

@@ -18,6 +18,16 @@ import { buildOpenClawCommand, classifyOpenClawStatus, openClawMaxStructuredOutp
 import { buildZedMcpEntry, classifyZedMcpStatus, executeZedMcpWrite, getZedGlobalSettingsPath, planZedMcpInstall, planZedMcpReplace, readZedSettings } from "@open-pets/zed";
 
 import { runDevinHookFromStdin } from "./devin-hook.js";
+import {
+  formatCliErrorForJson,
+  runContextCommand,
+  runDiagnosticsCommand,
+  runGuideCommand,
+  runPetCommand,
+  runPluginManageSubcommand,
+  runProviderCommand,
+  runSettingsCommand,
+} from "./manage-commands.js";
 import { pluginTemplateNames, pluginTemplates, type PluginTemplateName } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
 import { runPluginDev, runPluginList, runPluginLogs, runPluginReload, runPluginTest, runPluginUnload } from "./plugin-dev.js";
@@ -132,12 +142,28 @@ async function main(): Promise<void> {
     await showStatus(args);
     return;
   }
-  if (command === "pets") {
-    if (hasHelp(args)) {
-      printPetsUsage();
-      return;
-    }
-    await showPets(args);
+  if (command === "guide") {
+    await runGuideCommand(args);
+    return;
+  }
+  if (command === "context") {
+    await runContextCommand(args);
+    return;
+  }
+  if (command === "diagnostics") {
+    await runDiagnosticsCommand(args);
+    return;
+  }
+  if (command === "pet" || command === "pets") {
+    await runPetCommand(args);
+    return;
+  }
+  if (command === "settings") {
+    await runSettingsCommand(args);
+    return;
+  }
+  if (command === "provider" || command === "providers") {
+    await runProviderCommand(args);
     return;
   }
   if (command === "doctor") {
@@ -454,6 +480,13 @@ async function main(): Promise<void> {
       process.stdout.write(removed ? `Removed saved Studio credentials for ${targetApi}.\n` : "No saved Studio credentials found.\n");
       return;
     }
+    if (hasHelp(rest)) {
+      printPluginUsage();
+      return;
+    }
+    if (await runPluginManageSubcommand(subcommand, rest)) {
+      return;
+    }
     throw new CliError(`Unknown plugin subcommand: ${subcommand}`);
   }
   throw new CliError(`Unknown command: ${command}`);
@@ -527,15 +560,6 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
   }
 
   if (claude.status === "error" || cursor.status === "error" || cursor.status === "invalid" || openCode.status === "error") process.exitCode = 1;
-}
-
-async function showPets(args: readonly string[]): Promise<void> {
-  if (args.length !== 0) throw new CliError(`Unknown pets option: ${args[0]}`);
-  const result = await createOpenPetsClient().listPets();
-  for (const pet of result.pets) {
-    const flags = [pet.id === result.defaultPetId ? "default" : undefined, pet.broken ? "broken" : undefined].filter(Boolean).join(", ");
-    process.stdout.write(`${sanitizeTerminalText(pet.displayName)} (${pet.id})${flags ? ` [${flags}]` : ""}\n`);
-  }
 }
 
 async function sendReaction(options: ReactOptions): Promise<void> {
@@ -1464,17 +1488,27 @@ function getWorkspacePackageVersion(packageName: string): string {
 }
 
 function printUsage(): void {
-  process.stdout.write("Usage:\n  openpets status\n  openpets doctor [--cwd <path>] [--json]\n  openpets pets\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n  openpets plugin <new|validate|test|dev|list|reload|unload|logs|pack|publish> ...\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
+  process.stdout.write("Usage:\n  openpets guide [--json]\n  openpets context [--json]\n  openpets diagnostics [--json]\n  openpets status\n  openpets doctor [--cwd <path>] [--json]\n  openpets pet <list|search|install|remove|set|personality|wardrobe|activities|play|reset-position> ...\n  openpets plugin <list|search|inspect|install|update|uninstall|enable|disable|config|presenter|run|reset-data|new|validate|test|dev|reload|unload|logs|pack|publish> ...\n  openpets settings <get|set> ...\n  openpets provider <list|save|select|test|delete> ...\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
 }
 
 function printPluginUsage(): void {
   process.stdout.write(
     "Usage:\n" +
+      "  openpets plugin list [--json]\n" +
+      "  openpets plugin search [query] [--category <cat>] [--limit N] [--json]\n" +
+      "  openpets plugin inspect <plugin-id> [--json]\n" +
+      "  openpets plugin install <plugin-id> [--json]\n" +
+      "  openpets plugin update <plugin-id> [--json]\n" +
+      "  openpets plugin uninstall <plugin-id> [--json]\n" +
+      "  openpets plugin enable|disable <plugin-id> [--json]\n" +
+      "  openpets plugin config <plugin-id> (--set key=val ... | --patch <json|-> | --replace-json <json|->) [--json]\n" +
+      "  openpets plugin presenter <plugin-id> <petId|companionId|primary> [--json]\n" +
+      "  openpets plugin run <plugin-id> <command-id> [--args-json <json|->] [--json]\n" +
+      "  openpets plugin reset-data <plugin-id> [--json]\n" +
       "  openpets plugin new <name> [--template <template>] [--id <id>] [--dir <path>] [--author <name>]\n" +
       "  openpets plugin validate [dir] [--marketplace]\n" +
       "  openpets plugin test [dir]\n" +
       "  openpets plugin dev [dir] [--unload-on-exit]\n" +
-      "  openpets plugin list [--json]\n" +
       "  openpets plugin reload <plugin-id>\n" +
       "  openpets plugin unload <plugin-id>\n" +
       "  openpets plugin logs <plugin-id> [--follow]\n" +
@@ -1498,7 +1532,7 @@ function printPluginUsage(): void {
       "  --unload-on-exit   Unload local dev plugin when stopping openpets plugin dev.\n" +
       "  --out <path>       Output path for plugin pack.\n" +
       "  -f, --follow       Stream live plugin logs continuously.\n" +
-      "  --json             Output plugin list as JSON.\n" +
+      "  --json             Output structured JSON (and JSON errors on failure).\n" +
       "  -h, --help         Show this help.\n\n" +
       "Learn more: https://openpets.dev/sdk\n",
   );
@@ -1514,10 +1548,6 @@ function printStatusUsage(): void {
 
 function printDoctorUsage(): void {
   process.stdout.write("Usage:\n  openpets doctor [--cwd <path>] [--json]\n\nReports whether the Claude hook, project Cursor MCP, and global OpenCode integrations are installed, need an update, or are broken, and whether the OpenPets desktop app is reachable. Doctor is read-only and never writes config files.\n\nOptions:\n  --cwd <path>   Project directory to inspect for .cursor/mcp.json. Defaults to current directory. OpenCode diagnostics always inspect the shared global OpenCode config directory.\n  --json         Print the report as JSON instead of labeled lines. Includes an \"opencode\" object with status, message, and configDir.\n  -h, --help     Show this help.\n");
-}
-
-function printPetsUsage(): void {
-  process.stdout.write("Usage:\n  openpets pets\n\nLists pets installed in the running OpenPets desktop app.\n");
 }
 
 function printReactUsage(): void {
@@ -1552,7 +1582,12 @@ class CliError extends Error {}
 
 if (isMainModule()) {
   main().catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    const wantsJson = process.argv.some((arg) => arg === "--json" || arg.startsWith("--json="));
+    if (wantsJson) {
+      process.stdout.write(formatCliErrorForJson(error));
+    } else {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    }
     process.exitCode = 1;
   });
 }
