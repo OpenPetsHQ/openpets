@@ -595,6 +595,7 @@ export function installInternalUiHandlers(): void {
     setDisplayName: (displayName) => {
       setFeedbackDisplayName(displayName);
     },
+    getLocale: getActiveLocale,
     collectDiagnostics: async (): Promise<FeedbackDiagnostics> => {
       const state = getAppStateSnapshot();
       const installedPets = state.pets.installed;

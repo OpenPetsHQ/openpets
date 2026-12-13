@@ -1091,4 +1091,10 @@ export const ko: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "펫 집사",
   "cc.feedback.cta.requestPet": "펫 요청하기",
   "cc.feedback.cta.requestPlugin": "플러그인 요청하기",
+  "cc.feedback.languageLabel": "언어",
+  "cc.feedback.language.auto": "자동 ({language})",
+  "cc.feedback.language.original": "원문 언어",
+  "cc.feedback.translatedFrom": "{language}에서 번역됨",
+  "cc.feedback.showOriginal": "원문 보기",
+  "cc.feedback.showTranslation": "번역 보기",
 };

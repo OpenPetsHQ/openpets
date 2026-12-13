@@ -1091,4 +1091,10 @@ export const zhHans: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "宠物主人",
   "cc.feedback.cta.requestPet": "申请新宠物",
   "cc.feedback.cta.requestPlugin": "申请新插件",
+  "cc.feedback.languageLabel": "语言",
+  "cc.feedback.language.auto": "自动 ({language})",
+  "cc.feedback.language.original": "原文语言",
+  "cc.feedback.translatedFrom": "译自 {language}",
+  "cc.feedback.showOriginal": "查看原文",
+  "cc.feedback.showTranslation": "查看译文",
 };

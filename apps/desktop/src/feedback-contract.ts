@@ -12,6 +12,32 @@ export type FeedbackVisibility = "public" | "private";
 export type FeedbackReportTargetKind = "post" | "comment";
 export type FeedbackReportReason = "spam" | "abusive" | "off_topic" | "duplicate";
 
+export const FEEDBACK_LOCALES = [
+  "en",
+  "ja",
+  "ko",
+  "zh-Hans",
+  "zh-Hant",
+  "es-419",
+  "pt-BR",
+  "fr",
+  "ru",
+] as const;
+export type FeedbackLocale = (typeof FEEDBACK_LOCALES)[number];
+export type FeedbackLanguageMode = "original" | FeedbackLocale;
+
+export const FEEDBACK_LOCALE_LABELS: Readonly<Record<FeedbackLocale, string>> = {
+  en: "English",
+  "zh-Hans": "简体中文",
+  "zh-Hant": "繁體中文",
+  ja: "日本語",
+  ko: "한국어",
+  "es-419": "Español",
+  "pt-BR": "Português",
+  fr: "Français",
+  ru: "Русский",
+};
+
 export const FEEDBACK_CATEGORIES: readonly FeedbackCategory[] = ["pet", "plugin", "feature", "bug"];
 export const FEEDBACK_STATUSES: readonly FeedbackStatus[] = ["open", "building", "shipped", "closed"];
 export const FEEDBACK_REPORT_REASONS: readonly FeedbackReportReason[] = ["spam", "abusive", "off_topic", "duplicate"];
@@ -40,6 +66,11 @@ export interface FeedbackPost {
   readonly category: FeedbackCategory;
   readonly title: string;
   readonly body: string;
+  readonly sourceLocale: string;
+  readonly translated: boolean;
+  readonly translatedLocale: string | null;
+  readonly originalTitle?: string | null;
+  readonly originalBody?: string | null;
   readonly status: FeedbackStatus;
   readonly shippedVersion: string | null;
   readonly visibility: FeedbackVisibility;
@@ -80,6 +111,10 @@ export interface FeedbackComment {
   readonly id: string;
   readonly postId: string;
   readonly body: string;
+  readonly sourceLocale: string;
+  readonly translated: boolean;
+  readonly translatedLocale: string | null;
+  readonly originalBody?: string | null;
   readonly authorName: string | null;
   readonly isTeam: boolean;
   readonly authoredByMe: boolean;
@@ -93,6 +128,7 @@ export interface FeedbackListQuery {
   readonly status?: FeedbackStatusFilter;
   readonly query?: string;
   readonly mine?: boolean;
+  readonly locale?: FeedbackLanguageMode;
   readonly offset?: number;
   readonly limit?: number;
 }
@@ -123,6 +159,7 @@ export interface FeedbackCreateInput {
   readonly visibility?: FeedbackVisibility;
   readonly authorName?: string;
   readonly includeDiagnostics?: boolean;
+  readonly locale?: string;
 }
 
 export interface FeedbackEditInput {
@@ -133,6 +170,7 @@ export interface FeedbackEditInput {
 export interface FeedbackCommentInput {
   readonly body: string;
   readonly authorName?: string;
+  readonly locale?: string;
 }
 
 export interface FeedbackReportInput {
@@ -177,6 +215,18 @@ export function isFeedbackStatusFilter(value: unknown): value is FeedbackStatusF
 
 export function isFeedbackReportReason(value: unknown): value is FeedbackReportReason {
   return value === "spam" || value === "abusive" || value === "off_topic" || value === "duplicate";
+}
+
+export function isFeedbackLocale(value: unknown): value is FeedbackLocale {
+  return typeof value === "string" && (FEEDBACK_LOCALES as readonly string[]).includes(value);
+}
+
+export function isFeedbackLanguageMode(value: unknown): value is FeedbackLanguageMode {
+  return value === "original" || isFeedbackLocale(value);
+}
+
+export function feedbackLocaleLabel(locale: string): string {
+  return isFeedbackLocale(locale) ? FEEDBACK_LOCALE_LABELS[locale] : locale;
 }
 
 export function normalizeFeedbackDisplayName(value: unknown): string | undefined {
@@ -266,8 +316,13 @@ export function parseFeedbackPost(value: unknown): FeedbackPost {
   return {
     id: asString(rec.id, "post.id", 64),
     category,
-    title: asString(rec.title, "post.title", 256),
-    body: asString(rec.body, "post.body", 4096),
+    title: asString(rec.title, "post.title", 400),
+    body: asString(rec.body, "post.body", 6000),
+    sourceLocale: typeof rec.sourceLocale === "string" && rec.sourceLocale.length <= 24 ? rec.sourceLocale : "en",
+    translated: typeof rec.translated === "boolean" ? rec.translated : false,
+    translatedLocale: asNullableString(rec.translatedLocale, "post.translatedLocale", 24),
+    ...(rec.originalTitle !== undefined ? { originalTitle: asNullableString(rec.originalTitle, "post.originalTitle", 400) } : {}),
+    ...(rec.originalBody !== undefined ? { originalBody: asNullableString(rec.originalBody, "post.originalBody", 6000) } : {}),
     status,
     shippedVersion: asNullableString(rec.shippedVersion, "post.shippedVersion", 64),
     visibility,
@@ -293,7 +348,11 @@ export function parseFeedbackComment(value: unknown): FeedbackComment {
   return {
     id: asString(rec.id, "comment.id", 64),
     postId: asString(rec.postId, "comment.postId", 64),
-    body: asString(rec.body, "comment.body", 2048),
+    body: asString(rec.body, "comment.body", 4096),
+    sourceLocale: typeof rec.sourceLocale === "string" && rec.sourceLocale.length <= 24 ? rec.sourceLocale : "en",
+    translated: typeof rec.translated === "boolean" ? rec.translated : false,
+    translatedLocale: asNullableString(rec.translatedLocale, "comment.translatedLocale", 24),
+    ...(rec.originalBody !== undefined ? { originalBody: asNullableString(rec.originalBody, "comment.originalBody", 4096) } : {}),
     authorName: asNullableString(rec.authorName, "comment.authorName", 80),
     isTeam: asBoolean(rec.isTeam, "comment.isTeam"),
     authoredByMe: asBoolean(rec.authoredByMe, "comment.authoredByMe"),
@@ -327,7 +386,7 @@ export function parseFeedbackSimilarList(value: unknown): readonly FeedbackSimil
     return {
       id: asString(item.id, "similar.id", 64),
       category: item.category,
-      title: asString(item.title, "similar.title", 256),
+      title: asString(item.title, "similar.title", 400),
       status: item.status,
       voteCount: asNumber(item.voteCount, "similar.voteCount"),
       votedByMe: asBoolean(item.votedByMe, "similar.votedByMe"),
@@ -344,7 +403,7 @@ export function parseFeedbackDetailResult(value: unknown): FeedbackDetailResult 
     if (isFeedbackCategory(target.category) && isFeedbackStatus(target.status)) {
       mergedInto = {
         id: asString(target.id, "mergedInto.id", 64),
-        title: asString(target.title, "mergedInto.title", 256),
+        title: asString(target.title, "mergedInto.title", 400),
         category: target.category,
         status: target.status,
         voteCount: asNumber(target.voteCount, "mergedInto.voteCount"),

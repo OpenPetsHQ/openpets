@@ -1281,4 +1281,10 @@ export const ru: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "Владелец питомца",
   "cc.feedback.cta.requestPet": "Запросить питомца",
   "cc.feedback.cta.requestPlugin": "Запросить плагин",
+  "cc.feedback.languageLabel": "Язык",
+  "cc.feedback.language.auto": "Авто ({language})",
+  "cc.feedback.language.original": "Оригинальные языки",
+  "cc.feedback.translatedFrom": "Переведено с {language}",
+  "cc.feedback.showOriginal": "Показать оригинал",
+  "cc.feedback.showTranslation": "Показать перевод",
 };

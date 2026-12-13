@@ -25,6 +25,9 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
     category: "pet",
     title: "Capybara motion pet",
     body: "A chill capybara with a tiny orange on its head.",
+    sourceLocale: "en",
+    translated: false,
+    translatedLocale: null,
     status: "open",
     shippedVersion: null,
     visibility: "public",
@@ -100,13 +103,35 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
 {
   const handlers = new Map<string, ControlCenterFeedbackIpcHandler>();
   const createPayloads: unknown[] = [];
+  const seenUrls: string[] = [];
   let savedName: string | undefined;
 
   const client = createFeedbackClient({
     origin: () => "https://studio-api.openpets.dev",
-    fetchImpl: async (_input, init) => {
+    fetchImpl: async (input, init) => {
+      seenUrls.push(input instanceof URL ? input.toString() : String(input));
       if (typeof init?.body === "string") {
         createPayloads.push(JSON.parse(init.body));
+      }
+      if (!init?.method || init.method === "GET") {
+        return new Response(
+          JSON.stringify({
+            items: [
+              samplePost({
+                title: "水豚动态宠物",
+                body: "一只头顶小橘子的水豚。",
+                sourceLocale: "en",
+                translated: true,
+                translatedLocale: "zh-Hans",
+                originalTitle: "Capybara motion pet",
+                originalBody: "A chill capybara with a tiny orange on its head.",
+              }),
+            ],
+            total: 1,
+            hasMore: false,
+          }),
+          { status: 200 },
+        );
       }
       return new Response(JSON.stringify({ post: samplePost({ category: "bug", visibility: "private" }) }), { status: 201 });
     },
@@ -123,6 +148,7 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
     setDisplayName: (name) => {
       savedName = name;
     },
+    getLocale: () => "zh-Hans",
     collectDiagnostics: () => sampleDiagnostics,
     logger: { debug: () => undefined, warn: () => undefined },
   });
@@ -152,6 +178,18 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
   const firstSent = createPayloads[0] as Record<string, unknown>;
   assert.equal(firstSent.visibility, "public");
   assert.equal(firstSent.diagnostics, undefined);
+  assert.equal(firstSent.locale, "zh-Hans");
+
+  // List defaults to active app locale and preserves translated + original fields; explicit "original" overrides.
+  const zhList = await invoke("openpets:feedback-list", {}) as FeedbackResult<{ items: readonly FeedbackPost[] }>;
+  assert.equal(zhList.ok, true);
+  if (zhList.ok) {
+    assert.equal(zhList.data.items[0]?.translated, true);
+    assert.equal(zhList.data.items[0]?.originalTitle, "Capybara motion pet");
+  }
+  assert.match(seenUrls.at(-1) ?? "", /locale=zh-Hans/);
+  await invoke("openpets:feedback-list", { locale: "original" });
+  assert.match(seenUrls.at(-1) ?? "", /locale=original/);
 
   // Bug with includeDiagnostics=true attaches main-process diagnostics and honors private visibility.
   await invoke("openpets:feedback-create", {

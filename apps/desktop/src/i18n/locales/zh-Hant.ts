@@ -1091,4 +1091,10 @@ export const zhHant: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "寵物主人",
   "cc.feedback.cta.requestPet": "許願新寵物",
   "cc.feedback.cta.requestPlugin": "許願新外掛",
+  "cc.feedback.languageLabel": "語言",
+  "cc.feedback.language.auto": "自動 ({language})",
+  "cc.feedback.language.original": "原文語言",
+  "cc.feedback.translatedFrom": "譯自 {language}",
+  "cc.feedback.showOriginal": "檢視原文",
+  "cc.feedback.showTranslation": "檢視譯文",
 };

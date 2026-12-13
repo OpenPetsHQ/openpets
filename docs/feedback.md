@@ -77,9 +77,16 @@ desktop companion features, and platform bug fixes).
   text rendered through React escaping (never raw HTML), preserving Control
   Center's strict CSP (`default-src 'none'`, `script-src 'self'`,
   `frame-src 'none'`).
-- **Localization hygiene.** Blank author display names are stored as `NULL` in
-  SQLite (never English `"Pet owner"`) so every desktop locale renders its own
-  localized anonymous fallback string (`apps/desktop/src/i18n/locales/*.ts`).
+- **Localization hygiene & unified auto-translation.** Blank author display
+  names are stored as `NULL` in SQLite (never English `"Pet owner"`) so every
+  desktop locale renders its own localized anonymous fallback string
+  (`apps/desktop/src/i18n/locales/*.ts`). Users write posts and comments in any
+  language on a single unified board (no per-country silos or split votes);
+  Studio detects the post's `source_locale` from script/hint and serves
+  SQLite-cached LLM translations into the viewer's chosen locale with instant
+  *Show original* toggles and cross-language search. When no translation API key
+  is configured or the provider fails, endpoints degrade gracefully to original
+  text.
 - **Non-blocking & offline-safe.** Network timeouts or offline states render an
   inline retryable offline view inside the Feedback page without affecting app
   startup or other Control Center routes.
@@ -107,7 +114,9 @@ Built with the shared `shell/page-kit.tsx` primitives:
   titled **Feedback & Requests** with a primary **`+ Share feedback`** button.
 - **Category tabs:** `All`, `Pets`, `Plugins`, `Features`, `Bugs`.
 - **Controls row:** Search input, Sort selector (`Top`, `Trending`, `New`,
-  `Mine`), and a quiet **Shipped** filter pill (by default the board shows
+  `Mine`), Language selector (`Auto (<app locale>)`, `Original languages`, or
+  any of the 9 supported desktop locales — independent of the app UI language
+  setting), and a quiet **Shipped** filter pill (by default the board shows
   active `open` + `building` items so users vote on live requests; toggling
   `Shipped` surfaces delivered requests and `closed` items).
 - **Card anatomy:**
@@ -117,16 +126,18 @@ Built with the shared `shell/page-kit.tsx` primitives:
   - Body: Bold title, 2-line preview, color-tinted category chip, optional
     `Building` / `Shipped` (with optional version) / `Private · Team only`
     badge, optional `Team replied` chip, comment count, display name (or
-    localized fallback), and relative timestamp.
+    localized fallback), relative timestamp, and a quiet `Translated from <lang>`
+    indicator when displaying a cached translation.
 
 ### Detail view
 
 Clicking any card opens an inline detail view (`← Back to Feedback`, matching
 `PetDetailPage.tsx`):
 
-- Full plain-text description, upvote pill, category/status badges, and (for
-  private bugs owned by the viewer) an expandable summary of any attached
-  diagnostics.
+- Full plain-text description, upvote pill, category/status badges, instant
+  `Show original` / `Show translation` toggle when translated (editing always
+  loads the original text), and (for private bugs owned by the viewer) an
+  expandable summary of any attached diagnostics.
 - Merged posts show a clear redirect banner linking straight to the canonical
   target post.
 - **Pinned OpenPets Team reply** highlighted at the top of the discussion when
@@ -174,7 +185,8 @@ Opened from **`+ Share feedback`** (or contextual links) via `AccessibleDialog`:
 | Layer | Files | Responsibility |
 | --- | --- | --- |
 | Studio DB schema | `web/studio/studio/accounts/feedback_schema.py`, `database.py` | SQLite tables, indexes, idempotent migrations on `studio.db`. |
-| Studio domain store | `web/studio/studio/accounts/feedback.py`, `accounts/__init__.py` | HMAC hashing, validation, rate limits, CRUD, atomic auto-upvote, safe merge vote transfer, triage queries. |
+| Studio domain store | `web/studio/studio/accounts/feedback.py`, `accounts/__init__.py` | HMAC hashing, validation, rate limits, CRUD, atomic auto-upvote, safe merge vote transfer, cross-language search, triage queries. |
+| Studio translator | `web/studio/studio/feedback_translate.py`, `config.py` | Script-based `source_locale` detection, SQLite-cached batched LLM translation (`gemini` or `openai`-compatible), in-flight coalescing, graceful fallback. |
 | Studio HTTP API | `web/studio/studio/api/feedback.py`, `api/__init__.py` | Public/device endpoints (`Cache-Control: private, no-store`), `admin_user` endpoints, background team email notices for private bugs & abuse reports. |
 | Studio Admin UI | `web/app/pages/studio/admin.vue`, `web/app/components/studio/AdminFeedback.vue`, `web/app/composables/useStudio.js` | Triage filters, status/version updates, team reply + pin, merge picker, hide/lock/ban controls. |
 | Desktop pure contract | `apps/desktop/src/feedback-contract.ts` | Shared types, bounds, diagnostics allowlist, response parser/normalizer. |
@@ -195,6 +207,7 @@ All tables live in `studio.db` via `web/studio/studio/accounts/feedback_schema.p
    - `category TEXT NOT NULL` (`pet | plugin | feature | bug`)
    - `title TEXT NOT NULL`
    - `body TEXT NOT NULL`
+   - `source_locale TEXT NOT NULL DEFAULT 'en'`
    - `status TEXT NOT NULL DEFAULT 'open'` (`open | building | shipped | closed`)
    - `shipped_version TEXT` (nullable, e.g. `"5.0.2"`)
    - `visibility TEXT NOT NULL DEFAULT 'public'` (`public | private`)
@@ -224,6 +237,7 @@ All tables live in `studio.db` via `web/studio/studio/accounts/feedback_schema.p
    - `id TEXT PRIMARY KEY`
    - `post_id TEXT NOT NULL REFERENCES feedback_posts(id)`
    - `body TEXT NOT NULL`
+   - `source_locale TEXT NOT NULL DEFAULT 'en'`
    - `author_device_hash TEXT` (nullable for admin-authored replies)
    - `author_user_id TEXT REFERENCES users(id)` (nullable)
    - `author_name TEXT` (nullable)
@@ -251,6 +265,34 @@ All tables live in `studio.db` via `web/studio/studio/accounts/feedback_schema.p
    - `created_at REAL NOT NULL`
    - Index on `(actor_key, action, created_at)` (pruned automatically for rows older than 24h).
 
+7. **`feedback_translations`**
+   - `target_kind TEXT NOT NULL` (`post | comment`)
+   - `target_id TEXT NOT NULL`
+   - `locale TEXT NOT NULL` (one of OpenPets' 9 supported locales)
+   - `source_hash TEXT NOT NULL` (truncated SHA-256 of source text; invalidates automatically on post edit)
+   - `title TEXT` (non-null for `post`, `NULL` for `comment`)
+   - `body TEXT NOT NULL`
+   - `created_at REAL NOT NULL`
+   - `PRIMARY KEY (target_kind, target_id, locale)`
+
+### Auto-translation configuration (`STUDIO_FEEDBACK_TRANSLATE_*`)
+
+Translation is opt-in via environment variables in `web/studio/studio/config.py`;
+when `STUDIO_FEEDBACK_TRANSLATE_API_KEY` is unset, endpoints return original
+text with `translated: false`:
+
+- `STUDIO_FEEDBACK_TRANSLATE_PROVIDER` — `gemini` (default) or `openai` (works with OpenAI, OpenRouter, DeepSeek, or any OpenAI-compatible `/chat/completions` endpoint).
+- `STUDIO_FEEDBACK_TRANSLATE_API_KEY` — provider API key.
+- `STUDIO_FEEDBACK_TRANSLATE_MODEL` — defaults to `gemini-2.5-flash-lite` for `gemini` and `gpt-4.1-nano` for `openai`.
+- `STUDIO_FEEDBACK_TRANSLATE_BASE_URL` — optional endpoint base URL override (e.g. `https://openrouter.ai/api/v1`).
+- `STUDIO_FEEDBACK_TRANSLATE_TIMEOUT_SECONDS` — per-request timeout (default `8`).
+
+Creating or editing a non-English post/comment pre-warms its English translation
+in the background; posting a team reply on a non-English thread pre-warms its
+translation into the post's `source_locale`. Other locales translate lazily in
+batched calls (up to 10 items per call, coalesced per `(kind, id, hash, locale)`)
+and stay cached in SQLite.
+
 ### Portable SQLite trending formula
 
 To avoid depending on SQLite compile-time math extensions (`POW()`), trending
@@ -277,10 +319,10 @@ score = (vote_count + 1.0) / (1.0 + MAX(0.0, (now - created_at) / 86400.0) / 7.0
 
 | Method & Path | Purpose | Key behavior & invariants |
 | --- | --- | --- |
-| `GET /api/feedback` | List feedback posts | Query params: `category` (`all\|pet\|plugin\|feature\|bug`), `sort` (`top\|trending\|new`), `status` (`active\|building\|shipped\|closed\|all`), `q`, `mine` (`bool`), `offset`, `limit` (`<= 50`). Public view excludes `private`, `hidden`, `merged`, and unapproved posts. `mine=true` returns the caller device's own posts including `private` and pending-approval items. |
-| `GET /api/feedback/similar` | Duplicate deflection while typing | Query params: `q`, optional `category`. Returns top 3 open, approved, public, non-merged matches (never returns private bugs). |
-| `GET /api/feedback/{post_id}` | Post detail + flat comments | Returns post, `votedByMe`, `authoredByMe`, `canEdit`, `mergedInto` summary (if merged), `pinnedComment`, and visible flat comments. Private posts return `404` unless caller is the authoring device or an admin. |
-| `POST /api/feedback` | Create post | Validates category, title (`4..120`), body (`10..3000`), optional `authorName` (`<= 40`), optional `visibility` (`private` allowed only for `bug`), optional sanitized `diagnostics`. Enforces device + IP rate limits and ban check. Public posts insert the author's initial vote in the same transaction (`voteCount: 1`, `votedByMe: true`). Private bugs trigger a background team email notice. |
+| `GET /api/feedback` | List feedback posts | Query params: `category` (`all\|pet\|plugin\|feature\|bug`), `sort` (`top\|trending\|new`), `status` (`active\|building\|shipped\|closed\|all`), `q` (matches originals and cached translations), `mine` (`bool`), `locale` (target locale or `original`), `offset`, `limit` (`<= 50`). Public view excludes `private`, `hidden`, `merged`, and unapproved posts. `mine=true` returns the caller device's own posts including `private` and pending-approval items. |
+| `GET /api/feedback/similar` | Duplicate deflection while typing | Query params: `q` (supports CJK tokens and translated matches), optional `category`, optional `locale`. Returns top 3 open, approved, public, non-merged matches (never returns private bugs). |
+| `GET /api/feedback/{post_id}` | Post detail + flat comments | Query param: optional `locale`. Returns post, `votedByMe`, `authoredByMe`, `canEdit`, `sourceLocale`, `translated`, `translatedLocale`, `originalTitle`/`originalBody` (when translated), `mergedInto` summary (if merged), `pinnedComment`, and visible flat comments. Private posts return `404` unless caller is the authoring device or an admin. |
+| `POST /api/feedback` | Create post | Validates category, title (`4..120`), body (`10..3000`), optional `authorName` (`<= 40`), optional `visibility` (`private` allowed only for `bug`), optional sanitized `diagnostics`, optional UI `locale` hint. Enforces device + IP rate limits and ban check. Public posts insert the author's initial vote in the same transaction (`voteCount: 1`, `votedByMe: true`). Private bugs trigger a background team email notice; non-English posts pre-warm an English translation. |
 | `PATCH /api/feedback/{post_id}` | Author edit | Author device may edit `title`/`body` within 15 minutes of creation while unlocked, unmerged, and unhidden (`403`/`409` otherwise). |
 | `DELETE /api/feedback/{post_id}` | Author self-delete | Author device soft-hides/removes their own post (`403` for non-authors). |
 | `PUT /api/feedback/{post_id}/vote` | Toggle upvote | Body `{ on: boolean }`. Idempotent. Rejects `409` on `private`, `hidden`, `locked`, `closed`, or `merged` posts. Returns updated `{ postId, votedByMe, voteCount }`. |
@@ -292,7 +334,7 @@ score = (vote_count + 1.0) / (1.0 + MAX(0.0, (now - created_at) / 86400.0) / 7.0
 
 | Method & Path | Purpose |
 | --- | --- |
-| `GET /api/admin/feedback` | Triage list with filters (`view`: `active\|private\|reported\|pending\|building\|shipped\|closed\|hidden\|all`, `category`, `q`, `offset`, `limit`), including report counts, diagnostics, and truncated device hash for moderation. |
+| `GET /api/admin/feedback` | Triage list with filters (`view`: `active\|private\|reported\|pending\|building\|shipped\|closed\|hidden\|all`, `category`, `q`, `locale` defaulting to `en`, `offset`, `limit`), including report counts, diagnostics, `sourceLocale`, translations, and truncated device hash for moderation. |
 | `PATCH /api/admin/feedback/{post_id}` | Update `status`, `shippedVersion`, `category`, `approved`, `hidden`, `locked`, or `pinnedCommentId`. |
 | `POST /api/admin/feedback/{post_id}/reply` | Post an official `OpenPets Team` comment (`is_team = 1`, sets `team_replied = 1`, optional `pin: true`). Works on both public posts and private bugs. |
 | `POST /api/admin/feedback/{post_id}/merge` | Body `{ targetPostId }`. Rejects if source is `private`, source == target, or target is `private`/`hidden`/`merged`. Atomically sets `merged_into_id = targetPostId`, `status = 'closed'`, transfers unique `feedback_votes` via `INSERT OR IGNORE`, and recomputes target `vote_count`. |

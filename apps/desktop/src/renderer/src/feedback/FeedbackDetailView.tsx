@@ -5,6 +5,7 @@ import {
   IconChevronUp,
   IconEdit,
   IconFlag,
+  IconLanguage,
   IconLock,
   IconPin,
   IconTrash,
@@ -13,6 +14,7 @@ import {
 import {
   FEEDBACK_LIMITS,
   FEEDBACK_REPORT_REASONS,
+  feedbackLocaleLabel,
   type FeedbackComment,
   type FeedbackDetailResult,
   type FeedbackEditInput,
@@ -72,9 +74,11 @@ export function FeedbackDetailView({
   const { post, mergedInto, pinnedComment, comments } = detail;
 
   const [editing, setEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState(post.title);
-  const [editBody, setEditBody] = useState(post.body);
+  const [editTitle, setEditTitle] = useState(post.originalTitle ?? post.title);
+  const [editBody, setEditBody] = useState(post.originalBody ?? post.body);
   const [editBusy, setEditBusy] = useState(false);
+  const [showOriginalPost, setShowOriginalPost] = useState(false);
+  const [originalCommentIds, setOriginalCommentIds] = useState<ReadonlySet<string>>(() => new Set());
   const [commentBody, setCommentBody] = useState("");
   const [commentAuthor, setCommentAuthor] = useState(savedDisplayName);
   const [commentAuthorDirty, setCommentAuthorDirty] = useState(false);
@@ -92,6 +96,21 @@ export function FeedbackDetailView({
     voting || post.visibility === "private" || post.locked || post.mergedIntoId !== null || post.status === "closed" || !post.approved;
   const commentingDisabled = post.locked || post.mergedIntoId !== null;
   const displayAuthor = post.authorName || t("cc.feedback.anonymousAuthor");
+  const canTogglePostOriginal = Boolean(post.translated && (post.originalTitle || post.originalBody));
+  const displayedPostTitle = showOriginalPost && post.originalTitle ? post.originalTitle : post.title;
+  const displayedPostBody = showOriginalPost && post.originalBody ? post.originalBody : post.body;
+
+  function toggleCommentOriginal(commentId: string) {
+    setOriginalCommentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(commentId)) {
+        next.delete(commentId);
+      } else {
+        next.add(commentId);
+      }
+      return next;
+    });
+  }
 
   async function handleSaveEdit(event: React.FormEvent) {
     event.preventDefault();
@@ -220,13 +239,29 @@ export function FeedbackDetailView({
               </form>
             ) : (
               <>
-                <h2 className="fb-detail-title">{post.title}</h2>
+                <h2 className="fb-detail-title">{displayedPostTitle}</h2>
                 <div className="fb-card-meta">
                   <span>{displayAuthor}</span>
                   <span className="fb-meta-sep">·</span>
                   <span>{formatRelativeDate(post.createdAt, locale)}</span>
+                  {canTogglePostOriginal && (
+                    <>
+                      <span className="fb-meta-sep">·</span>
+                      <span className="fb-meta-stat fb-translated-tag">
+                        <IconLanguage size={13} />
+                        {t("cc.feedback.translatedFrom", { language: feedbackLocaleLabel(post.sourceLocale) })}
+                      </span>
+                      <button
+                        type="button"
+                        className="fb-translate-toggle"
+                        onClick={() => setShowOriginalPost((prev) => !prev)}
+                      >
+                        {showOriginalPost ? t("cc.feedback.showTranslation") : t("cc.feedback.showOriginal")}
+                      </button>
+                    </>
+                  )}
                 </div>
-                <p className="fb-detail-body">{post.body}</p>
+                <p className="fb-detail-body">{displayedPostBody}</p>
               </>
             )}
           </div>
@@ -258,8 +293,8 @@ export function FeedbackDetailView({
               size="compact"
               icon={<IconEdit size={14} />}
               onClick={() => {
-                setEditTitle(post.title);
-                setEditBody(post.body);
+                setEditTitle(post.originalTitle ?? post.title);
+                setEditBody(post.originalBody ?? post.body);
                 setEditing(true);
               }}
             >
@@ -312,9 +347,24 @@ export function FeedbackDetailView({
               <IconPin size={12} />
               {pinnedComment.authorName || t("cc.feedback.teamBadge")}
             </span>
-            <span>{formatRelativeDate(pinnedComment.createdAt, locale)}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {pinnedComment.translated && pinnedComment.originalBody && (
+                <button
+                  type="button"
+                  className="fb-translate-toggle"
+                  onClick={() => toggleCommentOriginal(pinnedComment.id)}
+                >
+                  {originalCommentIds.has(pinnedComment.id) ? t("cc.feedback.showTranslation") : t("cc.feedback.showOriginal")}
+                </button>
+              )}
+              <span>{formatRelativeDate(pinnedComment.createdAt, locale)}</span>
+            </div>
           </div>
-          <p className="fb-comment-body">{pinnedComment.body}</p>
+          <p className="fb-comment-body">
+            {originalCommentIds.has(pinnedComment.id) && pinnedComment.originalBody
+              ? pinnedComment.originalBody
+              : pinnedComment.body}
+          </p>
         </section>
       )}
 
@@ -334,6 +384,18 @@ export function FeedbackDetailView({
                   {comment.isTeam && <span className="fb-chip fb-chip-team">{t("cc.feedback.teamBadge")}</span>}
                   <span>·</span>
                   <span>{formatRelativeDate(comment.createdAt, locale)}</span>
+                  {comment.translated && comment.originalBody && (
+                    <>
+                      <span>·</span>
+                      <button
+                        type="button"
+                        className="fb-translate-toggle"
+                        onClick={() => toggleCommentOriginal(comment.id)}
+                      >
+                        {originalCommentIds.has(comment.id) ? t("cc.feedback.showTranslation") : t("cc.feedback.showOriginal")}
+                      </button>
+                    </>
+                  )}
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   {comment.authoredByMe && (
@@ -353,7 +415,9 @@ export function FeedbackDetailView({
                   )}
                 </div>
               </div>
-              <p className="fb-comment-body">{comment.body}</p>
+              <p className="fb-comment-body">
+                {originalCommentIds.has(comment.id) && comment.originalBody ? comment.originalBody : comment.body}
+              </p>
               {reportingTarget?.kind === "comment" && reportingTarget.id === comment.id && (
                 <div className="fb-report-bar">
                   <span>{t("cc.feedback.report.prompt")}</span>

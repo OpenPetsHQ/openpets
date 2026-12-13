@@ -1091,4 +1091,10 @@ export const ja: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "ペットオーナー",
   "cc.feedback.cta.requestPet": "ペットをリクエスト",
   "cc.feedback.cta.requestPlugin": "プラグインをリクエスト",
+  "cc.feedback.languageLabel": "言語",
+  "cc.feedback.language.auto": "自動 ({language})",
+  "cc.feedback.language.original": "原文のまま",
+  "cc.feedback.translatedFrom": "{language} から翻訳",
+  "cc.feedback.showOriginal": "原文を表示",
+  "cc.feedback.showTranslation": "翻訳を表示",
 };

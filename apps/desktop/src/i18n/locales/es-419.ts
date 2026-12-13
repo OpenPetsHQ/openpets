@@ -1091,4 +1091,10 @@ export const es419: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "Dueño de mascota",
   "cc.feedback.cta.requestPet": "Solicitar una mascota",
   "cc.feedback.cta.requestPlugin": "Solicitar un plugin",
+  "cc.feedback.languageLabel": "Idioma",
+  "cc.feedback.language.auto": "Automático ({language})",
+  "cc.feedback.language.original": "Idiomas originales",
+  "cc.feedback.translatedFrom": "Traducido de {language}",
+  "cc.feedback.showOriginal": "Ver original",
+  "cc.feedback.showTranslation": "Ver traducción",
 };

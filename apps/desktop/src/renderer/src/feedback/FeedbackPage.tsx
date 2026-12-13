@@ -3,6 +3,7 @@ import {
   IconBug,
   IconCheck,
   IconChevronUp,
+  IconLanguage,
   IconLock,
   IconMessageCircle,
   IconPaw,
@@ -13,18 +14,23 @@ import {
   IconSparkles,
 } from "@tabler/icons-react";
 
-import type {
-  FeedbackCategory,
-  FeedbackCategoryFilter,
-  FeedbackCreateInput,
-  FeedbackDetailResult,
-  FeedbackDiagnostics,
-  FeedbackEditInput,
-  FeedbackPost,
-  FeedbackReportReason,
-  FeedbackResult,
-  FeedbackSort,
-  FeedbackVoteResult,
+import {
+  FEEDBACK_LOCALES,
+  feedbackLocaleLabel,
+  isFeedbackLocale,
+  type FeedbackCategory,
+  type FeedbackCategoryFilter,
+  type FeedbackCreateInput,
+  type FeedbackDetailResult,
+  type FeedbackDiagnostics,
+  type FeedbackEditInput,
+  type FeedbackLanguageMode,
+  type FeedbackLocale,
+  type FeedbackPost,
+  type FeedbackReportReason,
+  type FeedbackResult,
+  type FeedbackSort,
+  type FeedbackVoteResult,
 } from "../../../feedback-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
@@ -35,6 +41,7 @@ import { FeedbackSubmitDialog } from "./FeedbackSubmitDialog.js";
 import "./feedback-page.css";
 
 type FeedbackSortOption = FeedbackSort | "mine";
+type FeedbackLanguagePref = "auto" | FeedbackLanguageMode;
 
 export interface FeedbackDeepLink {
   readonly category?: FeedbackCategoryFilter;
@@ -73,6 +80,7 @@ export function FeedbackPage({
 
   const [category, setCategory] = useState<FeedbackCategoryFilter>("all");
   const [sortOption, setSortOption] = useState<FeedbackSortOption>("top");
+  const [languagePref, setLanguagePref] = useState<FeedbackLanguagePref>("auto");
   const [showShipped, setShowShipped] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -115,6 +123,21 @@ export function FeedbackPage({
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  const activeAppLocale: FeedbackLocale = isFeedbackLocale(locale) ? locale : "en";
+  const resolvedLocale: FeedbackLanguageMode = languagePref === "auto" ? activeAppLocale : languagePref;
+
+  const languageOptions = useMemo(() => {
+    const others = FEEDBACK_LOCALES.filter((code) => code !== activeAppLocale).map((code) => ({
+      value: code,
+      label: feedbackLocaleLabel(code),
+    }));
+    return [
+      { value: "auto", label: t("cc.feedback.language.auto", { language: feedbackLocaleLabel(activeAppLocale) }) },
+      { value: "original", label: t("cc.feedback.language.original") },
+      ...others,
+    ];
+  }, [t, activeAppLocale]);
+
   const closeDetail = useCallback(() => {
     detailGenRef.current += 1;
     activePostIdRef.current = null;
@@ -128,7 +151,7 @@ export function FeedbackPage({
     activePostIdRef.current = postId;
     setDetailLoading(true);
     setError(null);
-    const result = await api.getFeedbackDetail(postId);
+    const result = await api.getFeedbackDetail(postId, resolvedLocale);
     if (reqGen !== detailGenRef.current) return;
     setDetailLoading(false);
     if (!result.ok) {
@@ -136,17 +159,17 @@ export function FeedbackPage({
       return;
     }
     setSelectedDetail(result.data);
-  }, [api]);
+  }, [api, resolvedLocale]);
 
   const refreshDetailIfOpen = useCallback(async (postId: string) => {
     if (activePostIdRef.current !== postId) return;
     const reqGen = ++detailGenRef.current;
-    const result = await api.getFeedbackDetail(postId);
+    const result = await api.getFeedbackDetail(postId, resolvedLocale);
     if (reqGen !== detailGenRef.current || activePostIdRef.current !== postId) return;
     if (result.ok) {
       setSelectedDetail(result.data);
     }
-  }, [api]);
+  }, [api, resolvedLocale]);
 
   useEffect(() => {
     if (!deepLink) return;
@@ -183,6 +206,7 @@ export function FeedbackPage({
       status,
       query: debouncedQuery,
       mine,
+      locale: resolvedLocale,
       offset,
       limit: 30,
     });
@@ -196,7 +220,7 @@ export function FeedbackPage({
     }
     setItems((prev) => (append ? [...prev, ...result.data.items] : result.data.items));
     setHasMore(result.data.hasMore);
-  }, [api, category, sortOption, showShipped, debouncedQuery]);
+  }, [api, category, sortOption, showShipped, debouncedQuery, resolvedLocale]);
 
   useEffect(() => {
     void fetchList(0, false);
@@ -416,6 +440,15 @@ export function FeedbackPage({
               }}
             />
 
+            <Select
+              label={t("cc.feedback.languageLabel")}
+              options={languageOptions}
+              value={languagePref}
+              onChange={(value) => {
+                setLanguagePref(value as FeedbackLanguagePref);
+              }}
+            />
+
             {sortOption !== "mine" && (
               <button
                 type="button"
@@ -519,6 +552,15 @@ export function FeedbackPage({
                             <IconMessageCircle size={13} />
                             {post.commentCount}
                           </span>
+                          {post.translated && (
+                            <>
+                              <span className="fb-meta-sep">·</span>
+                              <span className="fb-meta-stat fb-translated-tag">
+                                <IconLanguage size={13} />
+                                {t("cc.feedback.translatedFrom", { language: feedbackLocaleLabel(post.sourceLocale) })}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </button>
                     </article>
@@ -549,7 +591,7 @@ export function FeedbackPage({
         savedDisplayName={savedDisplayName}
         diagnosticsPreview={diagnosticsPreview}
         onClose={() => setComposeOpen(false)}
-        onFindSimilar={(query, cat) => api.findSimilarFeedback(query, cat)}
+        onFindSimilar={(query, cat) => api.findSimilarFeedback(query, cat, resolvedLocale)}
         onUpvoteSimilar={handleVote}
         onOpenExisting={(id) => void openDetail(id)}
         onSubmit={handleCreate}

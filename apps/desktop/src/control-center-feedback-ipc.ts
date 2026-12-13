@@ -6,12 +6,15 @@
 
 import {
   isFeedbackCategory,
+  isFeedbackLanguageMode,
+  isFeedbackLocale,
   isFeedbackReportReason,
   isFeedbackSort,
   isFeedbackStatusFilter,
   normalizeFeedbackDisplayName,
   type FeedbackCategoryFilter,
   type FeedbackDiagnostics,
+  type FeedbackLanguageMode,
   type FeedbackListQuery,
   type FeedbackProfileSnapshot,
   type FeedbackResult,
@@ -47,6 +50,7 @@ export interface ControlCenterFeedbackIpcDependencies {
   readonly getDeviceId: () => string;
   readonly getDisplayName: () => string | undefined;
   readonly setDisplayName: (displayName: string | undefined) => void;
+  readonly getLocale?: () => string;
   readonly collectDiagnostics: () => FeedbackDiagnostics | Promise<FeedbackDiagnostics>;
   readonly logger: {
     readonly debug: (message: string, fields?: Record<string, unknown>) => void;
@@ -74,9 +78,18 @@ function normalizeListQuery(raw: unknown): FeedbackListQuery {
   const status = isFeedbackStatusFilter(input.status) ? input.status : undefined;
   const query = typeof input.query === "string" ? input.query.slice(0, 120) : undefined;
   const mine = typeof input.mine === "boolean" ? input.mine : undefined;
+  const locale = isFeedbackLanguageMode(input.locale) ? input.locale : undefined;
   const offset = typeof input.offset === "number" && Number.isFinite(input.offset) && input.offset >= 0 ? Math.floor(input.offset) : undefined;
   const limit = typeof input.limit === "number" && Number.isFinite(input.limit) && input.limit > 0 ? Math.min(50, Math.floor(input.limit)) : undefined;
-  return { category, sort, status, query, mine, offset, limit };
+  return { category, sort, status, query, mine, locale, offset, limit };
+}
+
+function resolveRequestedLocale(raw: unknown, getLocale?: () => string): FeedbackLanguageMode | undefined {
+  if (isFeedbackLanguageMode(raw)) {
+    return raw;
+  }
+  const active = getLocale?.();
+  return isFeedbackLocale(active) ? active : undefined;
 }
 
 function logFailure<T>(
@@ -97,6 +110,7 @@ export function installControlCenterFeedbackIpcHandlers({
   getDeviceId,
   getDisplayName,
   setDisplayName,
+  getLocale,
   collectDiagnostics,
   logger,
 }: ControlCenterFeedbackIpcDependencies): void {
@@ -110,27 +124,30 @@ export function installControlCenterFeedbackIpcHandlers({
 
   registerHandle("openpets:feedback-list", async (event, rawQuery: unknown) => {
     authorizeSender(event);
-    const query = normalizeListQuery(rawQuery);
-    const result = await client.list(getDeviceId(), query);
+    const parsed = normalizeListQuery(rawQuery);
+    const locale = parsed.locale ?? resolveRequestedLocale(undefined, getLocale);
+    const result = await client.list(getDeviceId(), { ...parsed, ...(locale ? { locale } : {}) });
     return logFailure(logger, "list", result);
   });
 
-  registerHandle("openpets:feedback-similar", async (event, rawQuery: unknown, rawCategory: unknown) => {
+  registerHandle("openpets:feedback-similar", async (event, rawQuery: unknown, rawCategory: unknown, rawLocale: unknown) => {
     authorizeSender(event);
     const query = typeof rawQuery === "string" ? rawQuery.slice(0, 120) : "";
     const category: FeedbackCategoryFilter | undefined =
       rawCategory === "all" || isFeedbackCategory(rawCategory) ? rawCategory : undefined;
-    if (query.trim().length < 3) {
+    if (query.trim().length < 2) {
       return { ok: true, data: [] } as const;
     }
-    const result = await client.findSimilar(getDeviceId(), query, category);
+    const locale = resolveRequestedLocale(rawLocale, getLocale);
+    const result = await client.findSimilar(getDeviceId(), query, category, locale);
     return logFailure(logger, "similar", result);
   });
 
-  registerHandle("openpets:feedback-detail", async (event, rawPostId: unknown) => {
+  registerHandle("openpets:feedback-detail", async (event, rawPostId: unknown, rawLocale: unknown) => {
     authorizeSender(event);
     const postId = assertSafeId(rawPostId, "postId");
-    const result = await client.detail(getDeviceId(), postId);
+    const locale = resolveRequestedLocale(rawLocale, getLocale);
+    const result = await client.detail(getDeviceId(), postId, locale);
     return logFailure(logger, "detail", result);
   });
 
@@ -150,6 +167,7 @@ export function installControlCenterFeedbackIpcHandlers({
     const includeDiagnostics = input.category === "bug" && input.includeDiagnostics === true;
 
     const diagnostics = includeDiagnostics ? await collectDiagnostics() : undefined;
+    const authorLocale = getLocale?.();
     const result = await client.create(getDeviceId(), {
       category: input.category,
       title,
@@ -157,6 +175,7 @@ export function installControlCenterFeedbackIpcHandlers({
       visibility,
       ...(authorName ? { authorName } : {}),
       ...(diagnostics ? { diagnostics } : {}),
+      ...(authorLocale ? { locale: authorLocale } : {}),
     });
     if (result.ok) {
       if (typeof input.authorName === "string") {
@@ -210,7 +229,8 @@ export function installControlCenterFeedbackIpcHandlers({
     const input = rawInput as Record<string, unknown>;
     const body = typeof input.body === "string" ? input.body : "";
     const authorName = normalizeFeedbackDisplayName(input.authorName);
-    const result = await client.addComment(getDeviceId(), postId, body, authorName);
+    const authorLocale = getLocale?.();
+    const result = await client.addComment(getDeviceId(), postId, body, authorName, authorLocale);
     if (result.ok && typeof input.authorName === "string") {
       setDisplayName(authorName);
     }

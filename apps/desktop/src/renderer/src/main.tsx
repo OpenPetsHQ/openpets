@@ -76,6 +76,7 @@ import type {
   FeedbackCreateInput,
   FeedbackDetailResult,
   FeedbackEditInput,
+  FeedbackLanguageMode,
   FeedbackListQuery,
   FeedbackListResult,
   FeedbackPost,
@@ -234,8 +235,8 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   installPetWardrobe(petId: string): Promise<unknown>;
   getFeedbackProfile(): Promise<FeedbackProfileSnapshot>;
   listFeedback(query?: FeedbackListQuery): Promise<FeedbackResult<FeedbackListResult>>;
-  findSimilarFeedback(query: string, category?: FeedbackCategoryFilter): Promise<FeedbackResult<readonly FeedbackSimilarItem[]>>;
-  getFeedbackDetail(postId: string): Promise<FeedbackResult<FeedbackDetailResult>>;
+  findSimilarFeedback(query: string, category?: FeedbackCategoryFilter, locale?: FeedbackLanguageMode): Promise<FeedbackResult<readonly FeedbackSimilarItem[]>>;
+  getFeedbackDetail(postId: string, locale?: FeedbackLanguageMode): Promise<FeedbackResult<FeedbackDetailResult>>;
   createFeedbackPost(input: FeedbackCreateInput): Promise<FeedbackResult<FeedbackPost>>;
   editFeedbackPost(postId: string, patch: FeedbackEditInput): Promise<FeedbackResult<FeedbackPost>>;
   deleteFeedbackPost(postId: string): Promise<FeedbackResult<{ readonly ok: true }>>;

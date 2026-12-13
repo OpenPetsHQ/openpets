@@ -1091,4 +1091,10 @@ export const ptBR: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "Tutor de pet",
   "cc.feedback.cta.requestPet": "Pedir um pet",
   "cc.feedback.cta.requestPlugin": "Pedir um plugin",
+  "cc.feedback.languageLabel": "Idioma",
+  "cc.feedback.language.auto": "Automático ({language})",
+  "cc.feedback.language.original": "Idiomas originais",
+  "cc.feedback.translatedFrom": "Traduzido de {language}",
+  "cc.feedback.showOriginal": "Ver original",
+  "cc.feedback.showTranslation": "Ver tradução",
 };

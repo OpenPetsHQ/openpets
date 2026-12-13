@@ -237,6 +237,25 @@
   gap: 4px;
 }
 
+.fb-translated-tag {
+  color: var(--cc-ink-2);
+}
+
+.fb-translate-toggle {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fb-translate-toggle:hover {
+  text-decoration: underline;
+}
+
 .fb-load-more {
   display: flex;
   justify-content: center;

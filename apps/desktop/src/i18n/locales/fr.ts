@@ -1278,4 +1278,10 @@ export const fr: Partial<Messages> = {
   "cc.feedback.anonymousAuthor": "Propriétaire d'animal",
   "cc.feedback.cta.requestPet": "Demander un animal",
   "cc.feedback.cta.requestPlugin": "Demander un plugin",
+  "cc.feedback.languageLabel": "Langue",
+  "cc.feedback.language.auto": "Auto ({language})",
+  "cc.feedback.language.original": "Langues d'origine",
+  "cc.feedback.translatedFrom": "Traduit de {language}",
+  "cc.feedback.showOriginal": "Voir l'original",
+  "cc.feedback.showTranslation": "Voir la traduction",
 };

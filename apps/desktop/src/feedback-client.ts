@@ -17,6 +17,7 @@ import {
   type FeedbackDetailResult,
   type FeedbackDiagnostics,
   type FeedbackErrorKind,
+  type FeedbackLanguageMode,
   type FeedbackListQuery,
   type FeedbackListResult,
   type FeedbackPost,
@@ -33,8 +34,13 @@ const maxResponseBytes = 2 * 1024 * 1024;
 
 export interface FeedbackClient {
   list(deviceId: string, query?: FeedbackListQuery): Promise<FeedbackResult<FeedbackListResult>>;
-  findSimilar(deviceId: string, query: string, category?: FeedbackCategoryFilter): Promise<FeedbackResult<readonly FeedbackSimilarItem[]>>;
-  detail(deviceId: string, postId: string): Promise<FeedbackResult<FeedbackDetailResult>>;
+  findSimilar(
+    deviceId: string,
+    query: string,
+    category?: FeedbackCategoryFilter,
+    locale?: FeedbackLanguageMode,
+  ): Promise<FeedbackResult<readonly FeedbackSimilarItem[]>>;
+  detail(deviceId: string, postId: string, locale?: FeedbackLanguageMode): Promise<FeedbackResult<FeedbackDetailResult>>;
   create(
     deviceId: string,
     payload: {
@@ -44,12 +50,19 @@ export interface FeedbackClient {
       readonly visibility: FeedbackVisibility;
       readonly authorName?: string;
       readonly diagnostics?: FeedbackDiagnostics;
+      readonly locale?: string;
     },
   ): Promise<FeedbackResult<FeedbackPost>>;
   edit(deviceId: string, postId: string, patch: { readonly title?: string; readonly body?: string }): Promise<FeedbackResult<FeedbackPost>>;
   remove(deviceId: string, postId: string): Promise<FeedbackResult<{ readonly ok: true }>>;
   vote(deviceId: string, postId: string, on: boolean): Promise<FeedbackResult<FeedbackVoteResult>>;
-  addComment(deviceId: string, postId: string, body: string, authorName?: string): Promise<FeedbackResult<FeedbackComment>>;
+  addComment(
+    deviceId: string,
+    postId: string,
+    body: string,
+    authorName?: string,
+    locale?: string,
+  ): Promise<FeedbackResult<FeedbackComment>>;
   deleteComment(deviceId: string, commentId: string): Promise<FeedbackResult<{ readonly ok: true }>>;
   report(deviceId: string, input: FeedbackReportInput): Promise<FeedbackResult<{ readonly reported: true }>>;
 }
@@ -172,20 +185,23 @@ export function createFeedbackClient(options: {
       if (query.status) params.set("status", query.status);
       if (query.query?.trim()) params.set("q", query.query.trim());
       if (query.mine) params.set("mine", "true");
+      if (query.locale) params.set("locale", query.locale);
       if (typeof query.offset === "number" && query.offset > 0) params.set("offset", String(Math.floor(query.offset)));
       if (typeof query.limit === "number" && query.limit > 0) params.set("limit", String(Math.floor(query.limit)));
       const qs = params.toString();
       return requestJson(deviceId, "GET", qs ? `/api/feedback?${qs}` : "/api/feedback", parseFeedbackListResult);
     },
 
-    findSimilar(deviceId, query, category) {
+    findSimilar(deviceId, query, category, locale) {
       const params = new URLSearchParams({ q: query.trim() });
       if (category && category !== "all") params.set("category", category);
+      if (locale) params.set("locale", locale);
       return requestJson(deviceId, "GET", `/api/feedback/similar?${params.toString()}`, parseFeedbackSimilarList);
     },
 
-    detail(deviceId, postId) {
-      return requestJson(deviceId, "GET", `/api/feedback/${encodeURIComponent(postId)}`, parseFeedbackDetailResult);
+    detail(deviceId, postId, locale) {
+      const qs = locale ? `?${new URLSearchParams({ locale }).toString()}` : "";
+      return requestJson(deviceId, "GET", `/api/feedback/${encodeURIComponent(postId)}${qs}`, parseFeedbackDetailResult);
     },
 
     create(deviceId, payload) {
@@ -228,7 +244,7 @@ export function createFeedbackClient(options: {
       );
     },
 
-    addComment(deviceId, postId, body, authorName) {
+    addComment(deviceId, postId, body, authorName, locale) {
       return requestJson(
         deviceId,
         "POST",
@@ -237,7 +253,7 @@ export function createFeedbackClient(options: {
           const obj = raw as { readonly comment?: unknown };
           return parseFeedbackComment(obj?.comment);
         },
-        { body, ...(authorName ? { authorName } : {}) },
+        { body, ...(authorName ? { authorName } : {}), ...(locale ? { locale } : {}) },
       );
     },
 
