@@ -601,9 +601,15 @@ async function changePauseStateImpl(ctx, action, token, { showPinned = true, syn
   await ctx.schedule.cancel(DISPLAY_REFRESH_SCHEDULE_ID);
   if (!isCurrent(ctx, token)) return;
   if (session.pausedRemainingMs) {
+    if (!Number.isFinite(session.durationMs) || session.durationMs <= 0) {
+      session.durationMs = Math.max(60_000, session.pausedRemainingMs);
+    }
     session.endsAt = Date.now() + session.pausedRemainingMs;
     session.pausedRemainingMs = null;
   } else {
+    if (!Number.isFinite(session.durationMs) || session.durationMs <= 0) {
+      session.durationMs = sessionDurationMs(session);
+    }
     session.pausedRemainingMs = Math.max(1, session.endsAt - Date.now());
     await ctx.schedule.cancel(SCHEDULE_ID);
   }

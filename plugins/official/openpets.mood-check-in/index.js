@@ -85,7 +85,9 @@ async function syncOverview(ctx, stateArg, now = Date.now()) {
   const topMood7 = recent7.length
     ? MOODS.reduce((best, mood) => (counts7[mood] > counts7[best] ? mood : best), MOODS[0])
     : null;
-  const counts14 = Object.fromEntries(MOODS.map((mood) => [mood, current.history.filter((entry) => entry.mood === mood).length]));
+  const cutoff14 = todayKey(now - 13 * DAY_MS);
+  const recent14 = current.history.filter((entry) => entry.date >= cutoff14 && entry.date <= today);
+  const counts14 = Object.fromEntries(MOODS.map((mood) => [mood, recent14.filter((entry) => entry.mood === mood).length]));
 
   const blocks = [];
   if (pausedToday) {
@@ -123,7 +125,7 @@ async function syncOverview(ctx, stateArg, now = Date.now()) {
       },
       {
         label: ctx.t("overview.metric.logged"),
-        value: String(current.history.length),
+        value: String(recent14.length),
       },
     ],
   });

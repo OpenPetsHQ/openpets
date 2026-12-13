@@ -163,16 +163,27 @@ function timeInMinutes(minutes) {
   h.expectNoErrors();
 }
 
-// 10) Declarative overview logs mood and resumes paused state via interactive actions.
+// 10) Declarative overview logs mood, excludes >14d entries from 14-day totals, and resumes paused state.
 {
-  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 1_710_000_000_000 });
+  const nowMs = 1_710_000_000_000;
+  const oldDate = todayKey(nowMs - 20 * 24 * 60 * 60_000);
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs });
+  await h.ctx.storage.set("mood-check-in-state", {
+    history: [{ date: oldDate, mood: "stressed", at: nowMs - 20 * 24 * 60 * 60_000 }],
+  });
   await h.start();
   assert.ok(h.calls.overview, "expected initial mood overview");
+  const initialMetrics = h.calls.overview.blocks.find((b) => b.type === "metrics");
+  assert.equal(initialMetrics?.items[2]?.value, "0", "entries older than 14 days must not count in 14d metric");
+  const initialBars = h.calls.overview.blocks.find((b) => b.type === "bars");
+  assert.equal(initialBars?.items[3]?.value, 0, "entries older than 14 days must not count in 14d chart");
+
   await h.fireOverviewAction("mood:great");
   const metrics = h.calls.overview.blocks.find((b) => b.type === "metrics");
   assert.equal(metrics?.items[0]?.value, "Great");
+  assert.equal(metrics?.items[2]?.value, "1");
   const list = h.calls.overview.blocks.find((b) => b.type === "list");
-  assert.equal(list?.items.length, 1);
+  assert.equal(list?.items.length, 2);
   await h.fireOverviewAction("pause");
   assert.ok(h.calls.overview.blocks.some((b) => b.type === "notice"));
   await h.fireOverviewAction("resume");

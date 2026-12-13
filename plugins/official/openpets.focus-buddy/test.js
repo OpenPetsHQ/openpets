@@ -601,6 +601,22 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
     assert.equal(bars?.items[6]?.value, 25, "completed focus minutes must exclude paused time");
     const metrics = h.calls.overview.blocks.find((b) => b.type === "metrics");
     assert.equal(metrics?.items[1]?.value, "1", "completed session counted today");
+
+    // Pre-upgrade sessions without durationMs must also freeze their intended duration on pause.
+    const legacyNow = h.clock.now();
+    await h.ctx.storage.set("session", {
+      mode: "focus",
+      startedAt: legacyNow,
+      endsAt: legacyNow + 25 * 60_000,
+      pausedRemainingMs: null,
+      completedFocusCount: 1,
+    });
+    await h.clock.advance("5m");
+    await h.fireOverviewAction("pause");
+    await h.clock.advance("10m");
+    await h.fireOverviewAction("resume");
+    const legacyResumed = h.calls.overview.blocks.find((b) => b.type === "progress");
+    assert.equal(legacyResumed?.items[0]?.max, 25 * 60, "legacy session must not inflate duration across pause/resume");
     await h.stop();
   } finally {
     Date.now = realDateNow;
