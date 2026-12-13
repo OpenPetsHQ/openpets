@@ -797,7 +797,12 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
       clear: async () => { requirePermission("status"); },
     },
     assistant: {
-      registerCapability: async (capability, handler) => { calls.assistantCapabilities.set(capability.id, { capability: { ...capability, inputSchema: { ...capability.inputSchema } }, handler }); },
+      registerCapability: async (capability, handler) => {
+        calls.assistantCapabilities.set(capability.id, {
+          capability: { ...capability, inputSchema: JSON.parse(JSON.stringify(capability.inputSchema)) as OpenPetsAssistantCapability["inputSchema"] },
+          handler,
+        });
+      },
       unregisterCapability: async (id) => { calls.assistantCapabilities.delete(id); },
     },
     http: {

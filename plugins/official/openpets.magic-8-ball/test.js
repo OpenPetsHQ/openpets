@@ -133,4 +133,22 @@ function assertNoMixedBodyMedia(h) {
   h.expectNoErrors();
 }
 
+// 7) Assistant capabilities ask and recall answers without command speech.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 7_000_000 });
+  await h.start();
+  assert.deepEqual([...h.calls.assistantCapabilities.keys()], ["magic8.ask", "magic8.last"]);
+  assert.deepEqual(await h.runCapability("magic8.last", {}), { ok: true, entry: null });
+  const asked = await withRandom(0, () => h.runCapability("magic8.ask", { question: "Ship today?" }));
+  assert.equal(asked.ok, true);
+  assert.equal(asked.question, "Ship today?");
+  assert.match(asked.answer, /cheerful yes/i);
+  const last = await h.runCapability("magic8.last", {});
+  assert.equal(last.ok, true);
+  assert.equal(last.entry.question, "Ship today?");
+  assert.equal(last.entry.answer, asked.answer);
+  assert.equal(h.calls.speak.length, 0, "assistant Magic 8-Ball calls must not emit command speech");
+  h.expectNoErrors();
+}
+
 console.log("openpets.magic-8-ball: all checks passed.");

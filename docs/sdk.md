@@ -150,24 +150,28 @@ plugin operation callable by the host Pet Assistant. There is deliberately no
 change the plugin's existing permission approvals. Every SDK effect performed
 by a handler still goes through the normal bridge permission and quota checks.
 
-A capability has a stable `id`, a plain-language `description`, and an
-object-rooted `inputSchema`. The v1 schema subset supports `type`, `properties`,
-`required`, boolean `additionalProperties`, `description`, `enum`, `const`,
-string `minLength`/`maxLength`, numeric `minimum`/`maximum`, and array `items`,
-`minItems`, and `maxItems`. The host rejects unsupported schema keywords and
-malformed descriptors. Inputs are validated and cloned before the handler runs;
-handlers return object-shaped JSON-safe results subject to host size and depth
-limits. `unregisterCapability(id)` removes a registration owned by the current
-plugin generation. Current v1 limits are 32 registrations per plugin, 16 KiB
-per schema, depth six for schemas, 32 properties per object, 128 total schema
+A capability has a stable `id`, an optional short UI `label` (up to 80 chars,
+used in chat action cards), a plain-language `description` (shown to the model),
+and a typed, object-rooted `inputSchema` (`OpenPetsAssistantInputSchema`). The v1 schema
+subset supports `type`, `properties`, `required`, boolean
+`additionalProperties`, `description`, `enum`, `const`, string
+`minLength`/`maxLength`, numeric `minimum`/`maximum`, and array `items`,
+`minItems`, and `maxItems`. The host rejects unsupported schema keywords,
+`enum`/`const` type mismatches, and malformed descriptors, and normalizes
+omitted `properties` to `{}` when forwarding object schemas to model providers.
+Inputs are validated and cloned before the handler runs; handlers return
+object-shaped JSON-safe results subject to host size and depth limits.
+`unregisterCapability(id)` removes a registration owned by the current plugin
+generation. Current v1 limits are 32 registrations per plugin, 16 KiB per
+schema, depth six for schemas, 32 properties per object, 128 total schema
 properties, 32 array items, 4,096 characters per string, 64 KiB per input or
 result, and a five-second host execution wait.
 
 If validated input is missing a required field, the host may return the
 structured failure discriminator `missingInformation: true`. This tells the
-assistant surface to request that value from the user; it is distinct from
-generic rejected, unavailable, or indeterminate capability outcomes and does
-not add provider-specific behavior.
+assistant surface to request that value from the user (preserving the model's
+follow-up question); it is distinct from generic rejected, unavailable, or
+indeterminate capability outcomes and does not add provider-specific behavior.
 
 The host owns capability discovery and execution routing. Plugin disable,
 reload, and stop revoke registrations, and an in-flight result from an old

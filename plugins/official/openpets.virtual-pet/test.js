@@ -221,11 +221,14 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
     ],
   );
 
+  const updatesBeforeStatus = h.calls.bubbles[0].updates.length;
   const status = await h.runCapability("virtual-pet.status", {});
   assert.equal(status.ok, true);
   assert.equal(status.action, "status");
+  assert.equal(status.isSleeping, false);
   assert.equal(status.state.hunger, 80);
   assert.equal(status.mood, "content");
+  assert.equal(h.calls.bubbles[0].updates.length, updatesBeforeStatus, "assistant status check must stay read-only and not mutate the HUD");
 
   const fed = await h.runCapability("virtual-pet.feed", {});
   assert.equal(fed.state.hunger, 100);
@@ -246,10 +249,11 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   assert.equal(napped.state.careCounts.napped, 1);
   assert.equal(napped.state.sleptUntil, now + 15 * 60_000);
 
+  assert.equal(napped.isSleeping, true);
   assert.equal(h.calls.speak.length, 0, "assistant care actions must not use command speech");
   assert.equal(h.companions.state("default"), "resting");
   assert.equal(h.calls.sounds.length, 4, "assistant care actions must preserve action sounds");
-  assert.ok(h.calls.bubbles[0].updates.length >= 5, "assistant care actions must update the pinned HUD");
+  assert.ok(h.calls.bubbles[0].updates.length >= 4, "assistant care actions must update the pinned HUD");
   h.expectNoErrors();
 }
 

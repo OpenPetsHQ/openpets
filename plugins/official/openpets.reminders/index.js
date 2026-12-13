@@ -103,7 +103,12 @@ function reminderId(existing, dueAt) {
 }
 
 export function reminderResult(reminder) {
-  return { id: reminder.id, message: reminder.message, dueAt: reminder.dueAt };
+  return {
+    id: reminder.id,
+    message: reminder.message,
+    dueAt: reminder.dueAt,
+    dueAtIso: new Date(reminder.dueAt).toISOString(),
+  };
 }
 
 // --- storage -------------------------------------------------------------
@@ -254,14 +259,14 @@ export function removeReminder(ctx, id) {
  * only used by the already-fired alert action, whose reminder was removed
  * before delivery; assistant callers must omit it so invalid IDs stay inert.
  */
-export function snoozeReminder(ctx, id, fallbackMessage) {
+export function snoozeReminder(ctx, id, fallbackMessage, delayMs = SNOOZE_MS) {
   return withReminderOperation(ctx, async () => {
     const item = await removeReminderUnsafe(ctx, id);
     if (!item && fallbackMessage === undefined) return null;
     const reminder = await createReminderUnsafe(
       ctx,
       item?.message ?? fallbackMessage,
-      Date.now() + SNOOZE_MS,
+      Date.now() + delayMs,
     );
     return { previous: item, reminder };
   });
@@ -413,26 +418,59 @@ async function showReminderList(ctx) {
   );
 }
 
+const MAX_SNOOZE_MINUTES = 24 * 60;
+
 const assistantSchemas = {
   create: {
     type: "object",
     description: "Create a reminder for an absolute ISO timestamp with an explicit timezone or UTC offset.",
     properties: {
-      message: { type: "string", minLength: 1, maxLength: MAX_MESSAGE_LENGTH },
+      message: {
+        type: "string",
+        minLength: 1,
+        maxLength: MAX_MESSAGE_LENGTH,
+        description: "Short reminder text to show when the reminder fires.",
+      },
       dueAt: {
         type: "string",
         minLength: 1,
         maxLength: 40,
-        description: "ISO timestamp ending in Z or containing a numeric UTC offset, for example 2026-08-22T15:30:00-04:00.",
+        description: "Future ISO 8601 timestamp ending in Z or a numeric UTC offset, e.g. 2026-08-22T15:30:00-04:00.",
       },
     },
     required: ["message", "dueAt"],
     additionalProperties: false,
   },
-  list: { type: "object", additionalProperties: false },
+  list: { type: "object", properties: {}, additionalProperties: false },
   byId: {
     type: "object",
-    properties: { id: { type: "string", minLength: 1, maxLength: 64 } },
+    properties: {
+      id: {
+        type: "string",
+        minLength: 1,
+        maxLength: 64,
+        description: "Stable reminder identifier returned by reminders.list or reminders.create.",
+      },
+    },
+    required: ["id"],
+    additionalProperties: false,
+  },
+  snooze: {
+    type: "object",
+    properties: {
+      id: {
+        type: "string",
+        minLength: 1,
+        maxLength: 64,
+        description: "Stable reminder identifier returned by reminders.list or reminders.create.",
+      },
+      minutes: {
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_SNOOZE_MINUTES,
+        description: "Optional snooze duration in minutes (1-1440). Defaults to 5 minutes.",
+      },
+    },
     required: ["id"],
     additionalProperties: false,
   },
@@ -442,27 +480,54 @@ function assistantNotFound(id) {
   return { ok: false, error: "not_found", id };
 }
 
+async function assistantCreateReminder(ctx, input) {
+  const now = Date.now();
+  if (typeof input.dueAt !== "string" || !EXPLICIT_TIMEZONE_PATTERN.test(input.dueAt)) {
+    return {
+      ok: false,
+      error: "invalid_due_at",
+      message: "Reminder dueAt must be an ISO timestamp ending in Z or a numeric UTC offset.",
+    };
+  }
+  const dueAt = Date.parse(input.dueAt);
+  if (!Number.isFinite(dueAt) || dueAt <= now) {
+    return {
+      ok: false,
+      error: "past_due_at",
+      message: "Reminder dueAt must be a valid future timestamp.",
+    };
+  }
+  return withReminderOperation(ctx, async () => {
+    const reminders = (await readReminders(ctx)).filter((r) => r.dueAt > Date.now());
+    if (reminders.length >= MAX_REMINDERS) {
+      return {
+        ok: false,
+        error: "max_reminders",
+        max: MAX_REMINDERS,
+        message: ctx.t("error.tooMany", { max: MAX_REMINDERS }),
+      };
+    }
+    const reminder = await createReminderUnsafe(ctx, input.message, dueAt);
+    return { ok: true, reminder: reminderResult(reminder) };
+  });
+}
+
 async function registerAssistantCapabilities(ctx) {
   await ctx.assistant.registerCapability(
     {
       id: "reminders.create",
-      description: "Create a reminder at an absolute timestamp with an explicit timezone or UTC offset.",
+      label: "Create reminder",
+      description: "Create a reminder at an absolute ISO timestamp with timezone or UTC offset.",
       inputSchema: assistantSchemas.create,
     },
-    async (input) => {
-      const reminder = await createReminder(
-        ctx,
-        input.message,
-        parseDueAt(input.dueAt),
-      );
-      return { ok: true, reminder: reminderResult(reminder) };
-    },
+    (input) => assistantCreateReminder(ctx, input),
   );
 
   await ctx.assistant.registerCapability(
     {
       id: "reminders.list",
-      description: "List active reminders and their stable identifiers and due times.",
+      label: "List reminders",
+      description: "List active reminders with their IDs and due times.",
       inputSchema: assistantSchemas.list,
     },
     async () => ({
@@ -474,7 +539,8 @@ async function registerAssistantCapabilities(ctx) {
   await ctx.assistant.registerCapability(
     {
       id: "reminders.complete",
-      description: "Complete an active reminder by its stable identifier.",
+      label: "Complete reminder",
+      description: "Complete an active reminder by its ID.",
       inputSchema: assistantSchemas.byId,
     },
     async ({ id }) => {
@@ -486,11 +552,13 @@ async function registerAssistantCapabilities(ctx) {
   await ctx.assistant.registerCapability(
     {
       id: "reminders.snooze",
-      description: "Snooze an active reminder by five minutes using its stable identifier.",
-      inputSchema: assistantSchemas.byId,
+      label: "Snooze reminder",
+      description: "Snooze an active reminder by 5 minutes (or a custom number of minutes).",
+      inputSchema: assistantSchemas.snooze,
     },
-    async ({ id }) => {
-      const result = await snoozeReminder(ctx, id);
+    async ({ id, minutes }) => {
+      const delayMs = minutes === undefined ? SNOOZE_MS : minutes * 60_000;
+      const result = await snoozeReminder(ctx, id, undefined, delayMs);
       return result
         ? { ok: true, reminder: reminderResult(result.reminder) }
         : assistantNotFound(id);
@@ -500,7 +568,8 @@ async function registerAssistantCapabilities(ctx) {
   await ctx.assistant.registerCapability(
     {
       id: "reminders.remove",
-      description: "Remove an active reminder by its stable identifier.",
+      label: "Remove reminder",
+      description: "Remove an active reminder by its ID.",
       inputSchema: assistantSchemas.byId,
     },
     async ({ id }) => {

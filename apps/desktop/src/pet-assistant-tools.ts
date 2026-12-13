@@ -1,8 +1,11 @@
+import { byteLength, cloneAndFreeze, isPlainObject } from "./pet-assistant-json.js";
 import type {
   AssistantJsonObject,
   PetAssistantCapability,
   PetAssistantCapabilitySnapshot,
+  PetAssistantMessage,
   PetAssistantTool,
+  PetAssistantToolOutcome,
 } from "./pet-assistant-types.js";
 
 const providerSafeName = /^[a-z0-9_-]+$/;
@@ -13,6 +16,7 @@ const fullIdentitySuffixLength = 16;
 export type PetAssistantToolTarget = {
   readonly pluginId: string;
   readonly capabilityId: string;
+  readonly label?: string;
   readonly description: string;
   readonly handle: PetAssistantCapability["handle"];
 };
@@ -36,6 +40,148 @@ export function petAssistantToolName(pluginId: string, capabilityId: string): st
     ? shortIdentitySuffixLength
     : 0;
   return createProviderToolName(baseName, `${pluginId}\u0000${capabilityId}`, suffixLength);
+}
+
+type IndexedToolOutcome = {
+  readonly id: string;
+  readonly name: string;
+  readonly result: PetAssistantToolOutcome["result"];
+  readonly step: number;
+  readonly arguments: AssistantJsonObject | null;
+};
+
+/**
+ * Collect structured tool outcomes from a turn's messages and mark a failure
+ * as `resolvedByRetry` ONLY when all of the following hold:
+ * - the failure was a single-call step rejected specifically for
+ *   `missingInformation: true`,
+ * - the immediately next step was a single completed call to the exact same
+ *   tool, and
+ * - every argument provided on the failed call is preserved verbatim in the
+ *   retry, with at least one newly supplied argument.
+ *
+ * This schema-agnostic rule guarantees that a retry can never hide a failure on
+ * a different target item or an indeterminate/unavailable execution.
+ */
+export function collectCapabilityOutcomes(
+  messages: readonly PetAssistantMessage[] | undefined,
+): PetAssistantToolOutcome[] {
+  if (!messages || messages.length === 0) {
+    return [];
+  }
+  const callsById = new Map<string, { readonly step: number; readonly arguments: AssistantJsonObject | null }>();
+  const stepCallCounts = new Map<number, number>();
+  const indexed: IndexedToolOutcome[] = [];
+  let step = 0;
+  let sawToolResultSinceLastAssistant = true;
+
+  for (const message of messages) {
+    if (message.role === "assistant" && message.toolCalls && message.toolCalls.length > 0) {
+      if (sawToolResultSinceLastAssistant) {
+        step += 1;
+        sawToolResultSinceLastAssistant = false;
+      }
+      stepCallCounts.set(step, (stepCallCounts.get(step) ?? 0) + message.toolCalls.length);
+      for (const call of message.toolCalls) {
+        callsById.set(call.id, {
+          step,
+          arguments: isPlainObject(call.arguments) ? call.arguments : null,
+        });
+      }
+      continue;
+    }
+    if (message.role === "tool") {
+      sawToolResultSinceLastAssistant = true;
+      const callMeta = callsById.get(message.toolCallId);
+      indexed.push({
+        id: message.toolCallId,
+        name: message.name,
+        result: message.result,
+        step: callMeta?.step ?? step,
+        arguments: callMeta?.arguments ?? null,
+      });
+    }
+  }
+
+  return indexed.map((entry, index): PetAssistantToolOutcome => {
+    const next = indexed[index + 1];
+    const isStrictMissingInfoRetry =
+      entry.result.status === "rejected"
+      && entry.result.missingInformation === true
+      && next !== undefined
+      && stepCallCounts.get(entry.step) === 1
+      && stepCallCounts.get(next.step) === 1
+      && next.step === entry.step + 1
+      && next.name === entry.name
+      && next.result.status === "completed"
+      && isStrictArgumentAugmentation(entry.arguments, next.arguments);
+
+    if (isStrictMissingInfoRetry) {
+      return { id: entry.id, name: entry.name, result: entry.result, resolvedByRetry: true };
+    }
+    return { id: entry.id, name: entry.name, result: entry.result };
+  });
+}
+
+function isStrictArgumentAugmentation(
+  failedArgs: AssistantJsonObject | null,
+  succeededArgs: AssistantJsonObject | null,
+): boolean {
+  if (!failedArgs || !succeededArgs) {
+    return false;
+  }
+  const failedKeys = Object.keys(failedArgs);
+  const succeededKeys = Object.keys(succeededArgs);
+  if (succeededKeys.length <= failedKeys.length) {
+    return false;
+  }
+  for (const key of failedKeys) {
+    if (!Object.prototype.hasOwnProperty.call(succeededArgs, key)) {
+      return false;
+    }
+    if (!jsonValuesEqual(failedArgs[key], succeededArgs[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function jsonValuesEqual(left: unknown, right: unknown): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (typeof left !== typeof right || left === null || right === null) {
+    return false;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left)
+      && Array.isArray(right)
+      && left.length === right.length
+      && left.every((value, index) => jsonValuesEqual(value, right[index]))
+    );
+  }
+  if (isPlainObject(left) && isPlainObject(right)) {
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    return (
+      leftKeys.length === rightKeys.length
+      && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && jsonValuesEqual(left[key], right[key]))
+    );
+  }
+  return false;
+}
+
+/**
+ * Return capability outcomes that did not succeed and were not resolved by a
+ * strictly verified missing-information augmentation retry.
+ */
+export function unresolvedCapabilityOutcomes(
+  outcomes: readonly PetAssistantToolOutcome[],
+): readonly PetAssistantToolOutcome[] {
+  return outcomes.filter(
+    (outcome) => outcome.result.status !== "completed" && outcome.resolvedByRetry !== true,
+  );
 }
 
 export function buildPetAssistantTools(snapshot: PetAssistantCapabilitySnapshot): PetAssistantToolSet {
@@ -79,11 +225,15 @@ export function buildPetAssistantTools(snapshot: PetAssistantCapabilitySnapshot)
     if (existing && (existing.pluginId !== target.pluginId || existing.capabilityId !== target.capabilityId)) {
       throw new Error(`Assistant tool name collision for ${name}.`);
     }
-    targetsByName.set(name, { ...target, description: entry.capability.description });
+    targetsByName.set(name, {
+      ...target,
+      ...(entry.capability.label ? { label: entry.capability.label } : {}),
+      description: entry.capability.description,
+    });
     tools.push(Object.freeze({
       name,
       description: entry.capability.description,
-      inputSchema: entry.capability.inputSchema,
+      inputSchema: normalizeProviderToolSchema(entry.capability.inputSchema),
     }));
   }
 
@@ -100,6 +250,9 @@ function cloneCapability(value: PetAssistantCapability): PetAssistantCapability 
   if (!value || typeof value.pluginId !== "string" || value.pluginId.length === 0) throw new Error("Invalid assistant capability plugin id.");
   if (!value.capability || typeof value.capability.id !== "string" || value.capability.id.length === 0) throw new Error("Invalid assistant capability id.");
   if (!value.handle || typeof value.handle !== "object") throw new Error("Invalid assistant capability handle.");
+  if (value.capability.label !== undefined && (typeof value.capability.label !== "string" || value.capability.label.trim() === "")) {
+    throw new Error("Invalid assistant capability label.");
+  }
   if (typeof value.capability.description !== "string" || value.capability.description.trim() === "") throw new Error("Invalid assistant capability description.");
   if (!isPlainObject(value.capability.inputSchema)) throw new Error("Invalid assistant capability input schema.");
   return Object.freeze({
@@ -107,8 +260,9 @@ function cloneCapability(value: PetAssistantCapability): PetAssistantCapability 
     handle: value.handle,
     capability: Object.freeze({
       id: value.capability.id,
+      ...(value.capability.label ? { label: value.capability.label.trim() } : {}),
       description: value.capability.description,
-      inputSchema: cloneAndFreezeJsonObject(value.capability.inputSchema),
+      inputSchema: cloneAndFreeze(value.capability.inputSchema),
     }),
   });
 }
@@ -143,18 +297,67 @@ function assignProviderToolNames(values: readonly ProviderToolNameInput[]): Read
 }
 
 function normalizeIdentity(pluginId: string, capabilityId: string): string {
-  const plugin = normalizeNamePart(pluginId);
-  const capability = normalizeNamePart(capabilityId);
-  return [plugin, capability].filter(Boolean).join("_") || "capability";
+  const pluginTokens = normalizeNameTokens(pluginId);
+  const capabilityTokens = normalizeNameTokens(capabilityId);
+  const overlap = boundaryOverlapCount(pluginTokens, capabilityTokens);
+  const merged = [...pluginTokens, ...capabilityTokens.slice(overlap)];
+  return merged.join("_") || "capability";
 }
 
-function normalizeNamePart(value: string): string {
-  return value
+function normalizeNameTokens(value: string): string[] {
+  const normalized = value
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
+  return normalized ? normalized.split("_") : [];
+}
+
+/**
+ * Deduplicate overlapping suffix/prefix tokens between pluginId and capabilityId
+ * (for example, `openpets.reminders` + `reminders.create` -> `openpets_reminders_create`)
+ * while preserving at least one trailing capability token.
+ */
+function boundaryOverlapCount(pluginTokens: readonly string[], capabilityTokens: readonly string[]): number {
+  const maxOverlap = Math.min(pluginTokens.length, capabilityTokens.length - 1);
+  for (let overlap = maxOverlap; overlap >= 1; overlap -= 1) {
+    let matches = true;
+    for (let index = 0; index < overlap; index += 1) {
+      if (pluginTokens[pluginTokens.length - overlap + index] !== capabilityTokens[index]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) {
+      return overlap;
+    }
+  }
+  return 0;
+}
+
+/** Ensure every object schema node includes `properties` for strict provider compatibility. */
+function normalizeProviderToolSchema(schema: AssistantJsonObject): AssistantJsonObject {
+  const next: AssistantJsonObject = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === "properties" && isPlainObject(value)) {
+      const normalizedProperties: AssistantJsonObject = {};
+      for (const [propName, propSchema] of Object.entries(value)) {
+        normalizedProperties[propName] = isPlainObject(propSchema)
+          ? normalizeProviderToolSchema(propSchema)
+          : cloneAndFreeze(propSchema);
+      }
+      next.properties = Object.freeze(normalizedProperties);
+    } else if (key === "items" && isPlainObject(value)) {
+      next.items = normalizeProviderToolSchema(value);
+    } else {
+      next[key] = cloneAndFreeze(value);
+    }
+  }
+  if (next.type === "object" && !Object.prototype.hasOwnProperty.call(next, "properties")) {
+    next.properties = Object.freeze({});
+  }
+  return Object.freeze(next);
 }
 
 function createProviderToolName(baseName: string, identity: string, suffixLength: number): string {
@@ -174,29 +377,6 @@ function identitySuffix(identity: string): string {
     second = Math.imul(second ^ (code + index), 0x01000193);
   }
   return `${toHex(first)}${toHex(second)}`;
-}
-
-function byteLength(value: string): number {
-  return Buffer.byteLength(value, "utf8");
-}
-
-function cloneAndFreezeJsonObject(value: AssistantJsonObject): AssistantJsonObject {
-  const clone = (input: unknown): unknown => {
-    if (Array.isArray(input)) return Object.freeze(input.map(clone));
-    if (input && typeof input === "object") {
-      const object: AssistantJsonObject = {};
-      for (const [key, child] of Object.entries(input)) object[key] = clone(child);
-      return Object.freeze(object);
-    }
-    return input;
-  };
-  return clone(value) as AssistantJsonObject;
-}
-
-function isPlainObject(value: unknown): value is AssistantJsonObject {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function toHex(value: number): string {

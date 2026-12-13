@@ -1376,14 +1376,68 @@ export interface OpenPetsLogApi {
 // Assistant capabilities
 // ---------------------------------------------------------------------------
 
+/** Primitive and structured JSON Schema node supported by `ctx.assistant` v1. */
+export type OpenPetsAssistantSchemaProperty =
+  | {
+      type: "string";
+      description?: string;
+      enum?: readonly string[];
+      const?: string;
+      minLength?: number;
+      maxLength?: number;
+    }
+  | {
+      type: "number" | "integer";
+      description?: string;
+      enum?: readonly number[];
+      const?: number;
+      minimum?: number;
+      maximum?: number;
+    }
+  | {
+      type: "boolean";
+      description?: string;
+      enum?: readonly boolean[];
+      const?: boolean;
+    }
+  | {
+      type: "null";
+      description?: string;
+      enum?: readonly null[];
+      const?: null;
+    }
+  | {
+      type: "array";
+      description?: string;
+      items: OpenPetsAssistantSchemaProperty;
+      minItems?: number;
+      maxItems?: number;
+      enum?: readonly unknown[];
+      const?: unknown;
+    }
+  | OpenPetsAssistantInputSchema;
+
+/** Object-rooted JSON Schema subset describing a capability's validated input. */
+export type OpenPetsAssistantInputSchema = {
+  type: "object";
+  description?: string;
+  properties?: Record<string, OpenPetsAssistantSchemaProperty>;
+  required?: readonly string[];
+  additionalProperties?: boolean;
+  enum?: readonly Record<string, unknown>[];
+  const?: Record<string, unknown>;
+};
+
 /** A bounded, explicitly AI-callable plugin capability descriptor. */
 export interface OpenPetsAssistantCapability {
   /** Stable capability id (`[A-Za-z0-9._:-]`, 1-64 characters). */
   id: string;
-  /** Plain-language description shown to the host assistant. */
+  /** Optional short human-readable label shown in conversation action rows (1-80 chars). */
+  label?: string;
+  /** Plain-language description shown to the host assistant (1-240 chars). */
   description: string;
   /** Object-rooted JSON Schema subset describing the capability input. */
-  inputSchema: Record<string, unknown>;
+  inputSchema: OpenPetsAssistantInputSchema;
 }
 
 /** Structured object returned by an assistant capability handler. */

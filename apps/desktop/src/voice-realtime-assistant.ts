@@ -8,6 +8,7 @@ import type { VoicePrivacyIndicator } from "./voice-privacy-indicator.js";
 import type { VoiceDeviceService } from "./voice-device-service.js";
 import type { VoiceAssistantSessionEvent, VoiceAssistantSessionEventInput, VoiceAssistantSessionListener, VoiceAssistantSessionSnapshot, VoiceAssistantSessionLike } from "./voice-assistant-session-contract.js";
 import { info, warn } from "./logger.js";
+import { deepFreeze, isPlainObject } from "./pet-assistant-json.js";
 
 export type RealtimeVoiceSessionOptions = {
   readonly conversationId: string;
@@ -76,7 +77,7 @@ export class OpenAIRealtimeVoiceAssistantSession implements VoiceAssistantSessio
   constructor(options: RealtimeVoiceSessionOptions) {
     this.#options = options;
     this.#turnIdPrefix = options.turnIdPrefix ?? "realtime-turn";
-    this.#snapshot = freeze({ status: "idle", activity: null, muted: false, conversationId: options.conversationId, generation: 0, turnId: null, userTranscript: null, assistantTranscript: null, interruptionCount: 0, error: null });
+    this.#snapshot = deepFreeze({ status: "idle", activity: null, muted: false, conversationId: options.conversationId, generation: 0, turnId: null, userTranscript: null, assistantTranscript: null, interruptionCount: 0, error: null });
   }
 
   snapshot(): VoiceAssistantSessionSnapshot { return this.#snapshot; }
@@ -382,28 +383,16 @@ export class OpenAIRealtimeVoiceAssistantSession implements VoiceAssistantSessio
   }
 
   #setSnapshot(patch: Partial<VoiceAssistantSessionSnapshot>): void {
-    this.#snapshot = freeze({ ...this.#snapshot, ...patch, generation: this.#generation });
+    this.#snapshot = deepFreeze({ ...this.#snapshot, ...patch, generation: this.#generation });
     this.#emit({ type: "snapshot", snapshot: this.#snapshot });
   }
 
   #emit(event: VoiceAssistantSessionEventInput): void {
-    const immutable = freeze({ ...event, sequence: this.#sequence++ }) as VoiceAssistantSessionEvent;
+    const immutable = deepFreeze({ ...event, sequence: this.#sequence++ }) as VoiceAssistantSessionEvent;
     for (const listener of [...this.#listeners]) {
       try { listener(immutable); } catch { /* observers cannot affect cleanup */ }
     }
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 function errorMessage(error: unknown): string { return error instanceof Error && error.message ? error.message : String(error); }
-
-function freeze<T>(value: T): T {
-  if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value as Record<string, unknown>)) freeze(child);
-  return Object.freeze(value);
-}

@@ -52,7 +52,7 @@ function speakSpec(ctx, text) {
     : text;
 }
 
-export async function askMagic8Ball(ctx, values = {}) {
+export async function askMagic8Ball(ctx, values = {}, { speak = true } = {}) {
   const question = cleanQuestion(values.question);
   const answerKey = pickAnswerKey();
   const answer = ctx.t(answerKey);
@@ -60,27 +60,81 @@ export async function askMagic8Ball(ctx, values = {}) {
     ? ctx.t("speech.answerWithQuestion", { question, answer })
     : ctx.t("speech.answer", { answer });
   await saveAnswer(ctx, { askedAt: Date.now(), question, answerKey });
-  await ctx.pet.speak(speakSpec(ctx, speech));
+  if (speak) {
+    await ctx.pet.speak(speakSpec(ctx, speech));
+  }
   return { question, answerKey, answer };
 }
 
-export async function showLastAnswer(ctx) {
+export async function showLastAnswer(ctx, { speak = true } = {}) {
   const [last] = await getHistory(ctx);
   if (!last) {
-    await ctx.pet.speak(speakSpec(ctx, ctx.t("speech.noHistory")));
+    if (speak) {
+      await ctx.pet.speak(speakSpec(ctx, ctx.t("speech.noHistory")));
+    }
     return null;
   }
   const answer = ctx.t(last.answerKey);
   const speech = last.question
     ? ctx.t("speech.lastWithQuestion", { question: last.question, answer })
     : ctx.t("speech.last", { answer });
-  await ctx.pet.speak(speakSpec(ctx, speech));
+  if (speak) {
+    await ctx.pet.speak(speakSpec(ctx, speech));
+  }
   return last;
+}
+
+async function registerAssistantCapabilities(ctx) {
+  if (!ctx.assistant?.registerCapability) return;
+  await ctx.assistant.registerCapability(
+    {
+      id: "magic8.ask",
+      label: "Ask Magic 8-Ball",
+      description: "Shake the Magic 8-Ball for a playful yes/no answer to an optional question.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          question: {
+            type: "string",
+            minLength: 1,
+            maxLength: MAX_QUESTION_LENGTH,
+            description: "Optional yes/no question to ask the Magic 8-Ball.",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+    async (input) => {
+      const result = await askMagic8Ball(ctx, input, { speak: false });
+      return { ok: true, question: result.question || null, answer: result.answer };
+    },
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "magic8.last",
+      label: "Check last Magic 8-Ball answer",
+      description: "Read the most recent Magic 8-Ball question and answer.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    },
+    async () => {
+      const last = await showLastAnswer(ctx, { speak: false });
+      if (!last) return { ok: true, entry: null };
+      return {
+        ok: true,
+        entry: {
+          question: last.question || null,
+          answer: ctx.t(last.answerKey),
+          askedAtIso: new Date(last.askedAt).toISOString(),
+        },
+      };
+    },
+  );
 }
 
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
+      await registerAssistantCapabilities(ctx);
       const icon = ctx.assets.icon("magic8");
 
       await ctx.commands.register(

@@ -362,6 +362,66 @@ assert.equal(parseStoredTimer({ version: 1, timerId: "timer-c", label: null, sta
   await h.stop();
 }
 
+// Assistant capabilities drive the timer lifecycle with pinned HUDs and no duplicate speech.
+{
+  const now = Date.now();
+  const h = createTestHarness(register, options(now, { soundEnabled: false, osNotification: false }));
+  await h.start();
+  assert.deepEqual([...h.calls.assistantCapabilities.keys()], [
+    "timer.start",
+    "timer.status",
+    "timer.pause",
+    "timer.resume",
+    "timer.addMinutes",
+    "timer.cancel",
+    "timer.snooze",
+  ]);
+  assert.equal((await h.runCapability("timer.status", {})).phase, "idle");
+  assert.equal((await h.runCapability("timer.pause", {})).error, "no_active_timer");
+  assert.equal((await h.runCapability("timer.cancel", {})).error, "no_active_timer");
+
+  const started = await h.runCapability("timer.start", { minutes: 10, label: "Pasta" });
+  assert.equal(started.ok, true);
+  assert.equal(started.phase, "running");
+  assert.equal(started.label, "Pasta");
+  assert.equal(started.durationMinutes, 10);
+  assert.equal(h.calls.bubbles.length, 1, "assistant start should show the pinned timer HUD");
+  assert.equal(h.calls.speak.length, 0, "assistant start must not emit command speech");
+
+  const paused = await h.runCapability("timer.pause", {});
+  assert.equal(paused.ok, true);
+  assert.equal(paused.phase, "paused");
+  assert.equal((await h.runCapability("timer.pause", {})).error, "already_paused");
+
+  const extended = await h.runCapability("timer.addMinutes", { minutes: 5 });
+  assert.equal(extended.ok, true);
+  assert.equal(extended.durationMinutes, 15);
+
+  const resumed = await h.runCapability("timer.resume", {});
+  assert.equal(resumed.ok, true);
+  assert.equal(resumed.phase, "running");
+  assert.equal((await h.runCapability("timer.resume", {})).error, "not_paused");
+  assert.equal((await h.runCapability("timer.snooze", {})).error, "not_expired");
+
+  await advanceTo(h, EXPIRY_SCHEDULE_ID);
+  assert.equal((await h.runCapability("timer.status", {})).phase, "expired");
+  const expiryAlert = h.calls.bubbles.at(-1);
+  assert.ok(expiryAlert && expiryAlert.dismissed === false, "expected open expiry alert before snooze");
+  const speechAfterExpiry = h.calls.speak.length;
+  const snoozed = await h.runCapability("timer.snooze", {});
+  assert.equal(snoozed.ok, true);
+  assert.equal(snoozed.phase, "running");
+  assert.equal(snoozed.durationMinutes, 5);
+  assert.equal(expiryAlert.dismissed, true, "assistant timer.snooze must dismiss the sticky expiry alert");
+
+  const cancelled = await h.runCapability("timer.cancel", {});
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.phase, "idle");
+  assert.equal(h.calls.speak.length, speechAfterExpiry, "assistant snooze and cancel must not emit command speech");
+  h.expectNoErrors();
+  await h.stop();
+}
+
 assert.equal(MAX_DURATION_MS, 24 * 60 * 60_000);
 assert.equal(SNOOZE_MS, 5 * 60_000);
 console.log("openpets.simple-timer: all checks passed.");

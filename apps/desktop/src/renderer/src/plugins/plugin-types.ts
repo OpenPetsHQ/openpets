@@ -146,6 +146,7 @@ export type PluginLogEntry = {
 export type PluginInspectorState = {
   schedules: Array<{ id: string; type: string; nextRunMs: number }>;
   commands: PluginCommand[];
+  assistantCapabilities?: Array<{ id: string; label?: string; description: string }>;
   menuItems: Array<{ id: string; title: string }>;
   status?: PluginStatus;
   activeBubbles: number;

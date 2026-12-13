@@ -1,5 +1,6 @@
-import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler } from "@open-pets/plugin-sdk";
+import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler, OpenPetsAssistantInputSchema } from "@open-pets/plugin-sdk";
 
+import { isPlainObject, jsonByteLength } from "./pet-assistant-json.js";
 import { pluginSdkQuotas } from "./plugin-sdk-quotas.js";
 
 const assistantIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -106,8 +107,15 @@ type ParsedSchema = { readonly schema: ValidatedAssistantSchema; readonly raw: J
 export function validateAssistantCapability(value: unknown): { capability: OpenPetsAssistantCapability; schema: ValidatedAssistantSchema } {
   if (!isPlainObject(value)) throw new Error("Invalid assistant capability descriptor.");
   const keys = Object.keys(value);
-  if (keys.some((key) => !["id", "description", "inputSchema"].includes(key))) throw new Error("Unsupported assistant capability descriptor field.");
+  if (keys.some((key) => !["id", "label", "description", "inputSchema"].includes(key))) throw new Error("Unsupported assistant capability descriptor field.");
   if (typeof value.id !== "string" || !assistantIdPattern.test(value.id)) throw new Error("Invalid assistant capability id.");
+  let label: string | undefined;
+  if (hasOwn(value, "label") && value.label !== undefined) {
+    if (typeof value.label !== "string" || value.label.trim() === "" || value.label.length > pluginSdkQuotas.assistantCapabilityLabelChars) {
+      throw new Error("Invalid assistant capability label.");
+    }
+    label = value.label.trim().replace(/\s+/g, " ");
+  }
   if (typeof value.description !== "string" || value.description.trim() === "" || value.description.length > pluginSdkQuotas.assistantCapabilityDescriptionChars) throw new Error("Invalid assistant capability description.");
 
   const parsed = parseSchema(value.inputSchema, 0, { properties: 0 });
@@ -115,7 +123,12 @@ export function validateAssistantCapability(value: unknown): { capability: OpenP
   if (jsonBytes(parsed.raw) > pluginSdkQuotas.assistantSchemaBytes) throw new Error("Assistant capability inputSchema is too large.");
 
   return {
-    capability: { id: value.id, description: value.description, inputSchema: parsed.raw },
+    capability: {
+      id: value.id,
+      ...(label !== undefined ? { label } : {}),
+      description: value.description,
+      inputSchema: parsed.raw as OpenPetsAssistantInputSchema,
+    },
     schema: parsed.schema,
   };
 }
@@ -150,9 +163,9 @@ function parseSchema(value: unknown, depth: number, counters: JsonCounters): Par
   const description = readDescription(value.description);
   if (description !== undefined) raw.description = description;
 
-  const enumValues = hasOwn(value, "enum") ? readEnum(value.enum) : undefined;
+  const enumValues = hasOwn(value, "enum") ? readEnum(value.enum, schemaType) : undefined;
   if (enumValues !== undefined) raw.enum = enumValues;
-  const constValue = hasOwn(value, "const") ? cloneJson(value.const, "assistant capability schema const", 0, new Set<object>(), { properties: 0 }) : undefined;
+  const constValue = hasOwn(value, "const") ? readConst(value.const, schemaType) : undefined;
   if (hasOwn(value, "const")) raw.const = constValue;
 
   if (schemaType !== "string" && (hasOwn(value, "minLength") || hasOwn(value, "maxLength"))) throw new Error("Assistant capability string bounds require type string.");
@@ -330,9 +343,44 @@ function readDescription(value: unknown): string | undefined {
   return value;
 }
 
-function readEnum(value: unknown): unknown[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > pluginSdkQuotas.assistantEnumValues) throw new Error("Invalid assistant capability schema enum.");
-  return value.map((entry) => cloneJson(entry, "assistant capability schema enum", 0, new Set<object>(), { properties: 0 }));
+function readEnum(value: unknown, schemaType: AssistantSchemaType): unknown[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > pluginSdkQuotas.assistantEnumValues) {
+    throw new Error("Invalid assistant capability schema enum.");
+  }
+  return value.map((entry) => {
+    const cloned = cloneJson(entry, "assistant capability schema enum", 0, new Set<object>(), { properties: 0 });
+    if (!matchesSchemaType(cloned, schemaType)) {
+      throw new Error(`Assistant capability schema enum values must match type ${schemaType}.`);
+    }
+    return cloned;
+  });
+}
+
+function readConst(value: unknown, schemaType: AssistantSchemaType): unknown {
+  const cloned = cloneJson(value, "assistant capability schema const", 0, new Set<object>(), { properties: 0 });
+  if (!matchesSchemaType(cloned, schemaType)) {
+    throw new Error(`Assistant capability schema const must match type ${schemaType}.`);
+  }
+  return cloned;
+}
+
+function matchesSchemaType(value: unknown, schemaType: AssistantSchemaType): boolean {
+  switch (schemaType) {
+    case "null":
+      return value === null;
+    case "boolean":
+      return typeof value === "boolean";
+    case "string":
+      return typeof value === "string";
+    case "number":
+      return typeof value === "number" && Number.isFinite(value);
+    case "integer":
+      return typeof value === "number" && Number.isSafeInteger(value);
+    case "array":
+      return Array.isArray(value);
+    case "object":
+      return isPlainObject(value);
+  }
 }
 
 function readIntegerBound(value: JsonObject, key: string, min: number, max: number): number | undefined {
@@ -366,17 +414,9 @@ function jsonEqual(left: unknown, right: unknown): boolean {
 }
 
 function jsonBytes(value: unknown): number {
-  const text = JSON.stringify(value);
-  if (text === undefined) throw new Error("Assistant capability data must be JSON-compatible.");
-  return Buffer.byteLength(text);
+  return jsonByteLength(value, "Assistant capability data must be JSON-compatible.");
 }
 
 function hasOwn(value: JsonObject, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
-}
-
-function isPlainObject(value: unknown): value is JsonObject {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }

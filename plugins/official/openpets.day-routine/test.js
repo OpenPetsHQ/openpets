@@ -172,4 +172,35 @@ function assertNoMixedBodyMedia(h) {
   h.expectNoErrors();
 }
 
+// 8) Assistant capabilities inspect status, run check-ins, and pause today without command speech.
+{
+  const h = createTestHarness(register, {
+    permissions: PERMISSIONS,
+    locales: LOCALES,
+    config: { morningTime: "09:00", eveningTime: "21:00" },
+    nowMs: new Date(2026, 0, 5, 10, 0).getTime(),
+  });
+  await h.start();
+  assert.deepEqual([...h.calls.assistantCapabilities.keys()], ["routine.status", "routine.morning", "routine.evening", "routine.pauseToday"]);
+  const initial = await h.runCapability("routine.status", {});
+  assert.equal(initial.ok, true);
+  assert.equal(initial.morningCompletedToday, false);
+  const morning = await h.runCapability("routine.morning", {});
+  assert.equal(morning.ok, true);
+  assert.equal(morning.period, "morning");
+  assert.match(morning.message, /Good morning/);
+  const evening = await h.runCapability("routine.evening", {});
+  assert.equal(evening.ok, true);
+  assert.equal(evening.period, "evening");
+  assert.match(evening.message, /Evening check-in/);
+  const paused = await h.runCapability("routine.pauseToday", {});
+  assert.equal(paused.ok, true);
+  const after = await h.runCapability("routine.status", {});
+  assert.equal(after.morningCompletedToday, true);
+  assert.equal(after.eveningCompletedToday, true);
+  assert.equal(after.pausedToday, true);
+  assert.equal(h.calls.speak.length, 0, "assistant routine capabilities must not emit command speech");
+  h.expectNoErrors();
+}
+
 console.log("openpets.day-routine: all checks passed.");

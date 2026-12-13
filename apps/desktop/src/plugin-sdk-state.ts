@@ -77,6 +77,7 @@ export type PluginLogEntry = {
 export type PluginInspectorState = {
   schedules: Array<{ id: string; type: ScheduleSpec["type"]; nextRunMs: number }>;
   commands: readonly PluginCommand[];
+  assistantCapabilities: readonly { readonly id: string; readonly label?: string; readonly description: string }[];
   menuItems: readonly PluginMenuItem[];
   status?: PluginStatus;
   activeBubbles: number;

@@ -964,12 +964,18 @@ export class PluginSdkBridge {
             generation: apiGeneration,
           };
           state.assistantCapabilities.set(validated.capability.id, registration);
+          this.#logger("debug", "plugin assistant capability registered", {
+            pluginId: manifest.id,
+            capabilityId: validated.capability.id,
+          });
         },
         unregisterCapability: (id: string) => {
           requireActive();
           const capabilityId = String(id);
           const registration = state.assistantCapabilities.get(capabilityId);
-          if (registration?.generation === apiGeneration) state.assistantCapabilities.delete(capabilityId);
+          if (registration?.generation === apiGeneration) {
+            state.assistantCapabilities.delete(capabilityId);
+          }
         },
       },
       http: { fetch: async (url: string, options?: unknown) => { requirePermission("network"); state.httpWindow.tick(quotas.httpPerMinute, "HTTP"); const opts = isRecord(options) ? options : {}; check(opts.method === undefined || String(opts.method).toUpperCase() === "GET", "Plugin HTTP fetch only supports GET."); return trackNetworkRequest((lifecycleSignal) => safeHttpFetch(String(url), { method: "GET", headers: normalizeNetHeaders(opts.headers), timeoutMs: opts.timeoutMs === undefined ? undefined : Number(opts.timeoutMs) }, allowedNetworkHosts(record, manifest), false, { logger: this.#logger, pluginId, route: "http.fetch" }, { responseBytes: quotas.httpResponseBytes, streamResponseBytes: quotas.streamResponseBytes }, lifecycleSignal)); } },
@@ -1034,6 +1040,11 @@ export class PluginSdkBridge {
     return {
       schedules: [...state.schedules.entries()].map(([scheduleId, slot]) => ({ id: scheduleId, type: slot.spec.type, nextRunMs: slot.nextRunMs })),
       commands: [...state.commands.values()].map((entry) => entry.meta),
+      assistantCapabilities: [...state.assistantCapabilities.values()].map((entry) => ({
+        id: entry.capability.id,
+        ...(entry.capability.label ? { label: entry.capability.label } : {}),
+        description: entry.capability.description,
+      })),
       menuItems: [...state.menuItems],
       status: state.status,
       activeBubbles: countActiveBubbles(state),
@@ -1073,6 +1084,11 @@ export class PluginSdkBridge {
     try {
       normalizedInput = validateAssistantInput(registration.schema, input);
     } catch (error) {
+      this.#logger("warn", "plugin assistant capability input rejected", {
+        pluginId,
+        capabilityId: registration.capability.id,
+        reason: safeError(error),
+      });
       if (error instanceof PluginAssistantCapabilityError) throw error;
       throw new PluginAssistantCapabilityError("input", "invalid_input", error instanceof Error ? error.message : "Assistant capability input is invalid.", { cause: error });
     }
@@ -1090,8 +1106,15 @@ export class PluginSdkBridge {
         () => new AssistantCapabilityTimeoutError("Plugin assistant capability timed out."),
       );
     } catch (error) {
+      const code = error instanceof AssistantCapabilityTimeoutError ? "timeout" : "handler_failed";
+      this.#logger("warn", "plugin assistant capability failed", {
+        pluginId,
+        capabilityId: registration.capability.id,
+        code,
+        reason: safeError(error),
+      });
       if (error instanceof PluginAssistantCapabilityError) throw error;
-      throw new PluginAssistantCapabilityError("handler", error instanceof AssistantCapabilityTimeoutError ? "timeout" : "handler_failed", error instanceof Error ? error.message : "Assistant capability handler failed.", { cause: error });
+      throw new PluginAssistantCapabilityError("handler", code, error instanceof Error ? error.message : "Assistant capability handler failed.", { cause: error });
     }
 
     this.#assertAssistantRegistration(pluginId, registration, generation);
@@ -1100,6 +1123,11 @@ export class PluginSdkBridge {
       this.#assertAssistantRegistration(pluginId, registration, generation);
       return normalizedResult;
     } catch (error) {
+      this.#logger("warn", "plugin assistant capability result rejected", {
+        pluginId,
+        capabilityId: registration.capability.id,
+        reason: safeError(error),
+      });
       if (error instanceof PluginAssistantCapabilityError) throw error;
       throw new PluginAssistantCapabilityError("result", "invalid_result", error instanceof Error ? error.message : "Assistant capability result is invalid.", { cause: error });
     }

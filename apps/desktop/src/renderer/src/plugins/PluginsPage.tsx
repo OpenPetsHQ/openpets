@@ -842,11 +842,27 @@ function PluginDetailDialog({
                     {t("cc.plugins.detail.inspectorSummary", {
                       schedules: inspectorState.schedules.length,
                       commands: inspectorState.commands.length,
+                      capabilities: inspectorState.assistantCapabilities?.length ?? 0,
                       bubbles: inspectorState.activeBubbles,
                       panels: inspectorState.activePanels,
                       listeners: inspectorState.eventSubscriptions,
                     })}
                   </p>
+                )}
+                {inspectorState?.assistantCapabilities && inspectorState.assistantCapabilities.length > 0 && (
+                  <div className="cc-plugin-inspector-capabilities">
+                    <span className="cc-plugin-inspector-capabilities-title">
+                      {t("cc.plugins.detail.inspectorCapabilities")}
+                    </span>
+                    <ul className="cc-plugin-inspector-capabilities-list">
+                      {inspectorState.assistantCapabilities.map((capability) => (
+                        <li key={capability.id} className="cc-plugin-inspector-capability">
+                          <code>{capability.id}</code>
+                          <span>{capability.label ?? capability.description}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
                 {inspectorState?.lastError && (
                   <div className="cc-notice is-error">

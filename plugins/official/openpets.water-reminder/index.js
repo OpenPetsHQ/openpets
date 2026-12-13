@@ -88,8 +88,9 @@ async function scheduleAt(ctx, target, state) {
   state ??= await getState(ctx);
   const now = Date.now();
   await ctx.schedule.cancel(SCHEDULE_ID);
-  await saveState(ctx, { ...state, nextDueAt: target });
+  const saved = await saveState(ctx, { ...state, nextDueAt: target });
   await ctx.schedule.once(SCHEDULE_ID, Math.max(1, target - now), () => fireScheduledReminder(ctx, target));
+  return saved;
 }
 
 async function fireScheduledReminder(ctx, dueAt) {
@@ -118,11 +119,12 @@ function performAdvisoryAction(ctx, action) {
 }
 
 async function recordDrink(ctx, speechKey = null) {
+  await dismissActiveAlert();
   const now = Date.now();
   const previous = await getState(ctx);
-  const state = recordDrinkState(previous, now);
+  const nextState = recordDrinkState(previous, now);
   const cfg = await config(ctx);
-  await scheduleAt(ctx, now + paceDelayMs(cfg.pace), state);
+  const state = await scheduleAt(ctx, now + paceDelayMs(cfg.pace), nextState);
   const advancedStreak = state.lastStreakCelebratedDate !== previous.lastStreakCelebratedDate && state.streakDays >= 2;
   performAdvisoryAction(ctx, advancedStreak ? "celebrate" : "acknowledge");
   if (speechKey) await ctx.pet.speak(ctx.t(speechKey, { streakDays: state.streakDays }));
@@ -130,6 +132,7 @@ async function recordDrink(ctx, speechKey = null) {
 }
 
 export async function pauseToday(ctx) {
+  await dismissActiveAlert();
   const pausedUntil = nextLocalDayMs();
   const state = { ...(await getState(ctx)), pausedUntil, nextDueAt: pausedUntil };
   await scheduleAt(ctx, pausedUntil, state);
@@ -137,6 +140,15 @@ export async function pauseToday(ctx) {
 }
 
 let activeAlert = null;
+
+async function dismissActiveAlert() {
+  const alert = activeAlert;
+  activeAlert = null;
+  if (!alert) return;
+  try {
+    await alert.dismiss();
+  } catch {}
+}
 
 export async function fireReminder(ctx) {
   const state = await getState(ctx);
@@ -204,10 +216,55 @@ export async function reconcile(ctx) {
   await scheduleFromState(ctx);
 }
 
+function waterStatusPayload(state, now = Date.now()) {
+  const cleaned = cleanState(state);
+  return {
+    ok: true,
+    streakDays: cleaned.streakDays,
+    pausedToday: cleaned.pausedUntil > now,
+    lastDrinkAtIso: cleaned.lastDrinkAt > 0 ? new Date(cleaned.lastDrinkAt).toISOString() : null,
+    nextDueAtIso: cleaned.nextDueAt > 0 ? new Date(cleaned.nextDueAt).toISOString() : null,
+    pausedUntilIso: cleaned.pausedUntil > now ? new Date(cleaned.pausedUntil).toISOString() : null,
+  };
+}
+
+async function registerAssistantCapabilities(ctx) {
+  if (!ctx.assistant?.registerCapability) return;
+  const emptySchema = { type: "object", properties: {}, additionalProperties: false };
+  await ctx.assistant.registerCapability(
+    {
+      id: "water.status",
+      label: "Check hydration status",
+      description: "Read hydration streak, pause state, and next water reminder time.",
+      inputSchema: emptySchema,
+    },
+    async () => waterStatusPayload(await getState(ctx)),
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "water.logDrink",
+      label: "Log water break",
+      description: "Log that the user drank water and schedule the next reminder.",
+      inputSchema: emptySchema,
+    },
+    async () => waterStatusPayload(await recordDrink(ctx, null)),
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "water.pauseToday",
+      label: "Pause water reminders today",
+      description: "Pause water reminders for the rest of today.",
+      inputSchema: emptySchema,
+    },
+    async () => waterStatusPayload(await pauseToday(ctx)),
+  );
+}
+
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       await reconcile(ctx);
+      await registerAssistantCapabilities(ctx);
 
       await ctx.commands.register(
         {
@@ -243,7 +300,7 @@ export function register(OpenPetsPlugin) {
       );
     },
     async stop() {
-      activeAlert = null;
+      await dismissActiveAlert();
     },
   });
 }

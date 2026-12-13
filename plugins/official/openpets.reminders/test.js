@@ -264,6 +264,7 @@ assert.equal(MAX_REMINDERS, 10);
     id: created.reminder.id,
     message: "Assistant water",
     dueAt: Date.parse(dueAt),
+    dueAtIso: new Date(Date.parse(dueAt)).toISOString(),
   });
   assert.match(created.reminder.id, /^reminder-[A-Za-z0-9]+-[A-Za-z0-9]+$/);
   assert.equal(h.calls.speak.length, 0, "assistant creation must not use command speech");
@@ -271,11 +272,11 @@ assert.equal(MAX_REMINDERS, 10);
   const listed = await h.runCapability("reminders.list", {});
   assert.deepEqual(listed.reminders, [created.reminder]);
 
-  const snoozed = await h.runCapability("reminders.snooze", { id: created.reminder.id });
+  const snoozed = await h.runCapability("reminders.snooze", { id: created.reminder.id, minutes: 10 });
   assert.equal(snoozed.ok, true);
   assert.notEqual(snoozed.reminder.id, created.reminder.id);
   assert.equal(snoozed.reminder.message, created.reminder.message);
-  assert.ok(snoozed.reminder.dueAt > now);
+  assert.ok(snoozed.reminder.dueAt >= now + 10 * 60_000 && snoozed.reminder.dueAt <= now + 10 * 60_000 + 5_000);
   assert.equal(h.calls.speak.length, 0, "assistant snooze must not use command speech");
 
   const completed = await h.runCapability("reminders.complete", { id: snoozed.reminder.id });
@@ -294,10 +295,12 @@ assert.equal(MAX_REMINDERS, 10);
 
   const invalid = await h.runCapability("reminders.complete", { id: "reminder-does-not-exist" });
   assert.deepEqual(invalid, { ok: false, error: "not_found", id: "reminder-does-not-exist" });
-  await assert.rejects(
-    () => h.runCapability("reminders.create", { message: "No guessing", dueAt: "tomorrow afternoon" }),
-    /ISO timestamp|timezone|offset/i,
-  );
+  const badFormat = await h.runCapability("reminders.create", { message: "No guessing", dueAt: "tomorrow afternoon" });
+  assert.equal(badFormat.ok, false);
+  assert.equal(badFormat.error, "invalid_due_at");
+  const pastDue = await h.runCapability("reminders.create", { message: "Past", dueAt: new Date(now - 60_000).toISOString() });
+  assert.equal(pastDue.ok, false);
+  assert.equal(pastDue.error, "past_due_at");
   h.expectNoErrors();
 }
 

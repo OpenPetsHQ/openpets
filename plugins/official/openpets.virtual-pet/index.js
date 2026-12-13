@@ -3,6 +3,16 @@
 export const SCHEDULE_ID = "virtual-pet-tick";
 
 const pinnedBubbles = new WeakMap();
+const operationQueues = new WeakMap();
+
+function withStateOperation(ctx, operation) {
+  const previous = operationQueues.get(ctx) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(operation);
+  operationQueues.set(ctx, current);
+  return current.finally(() => {
+    if (operationQueues.get(ctx) === current) operationQueues.delete(ctx);
+  });
+}
 
 function getPinnedBubble(ctx) {
   return pinnedBubbles.get(ctx) ?? null;
@@ -248,213 +258,244 @@ async function scheduleNextTick(ctx, state, now = Date.now()) {
 }
 
 export async function feed(ctx, now = Date.now(), { speak = true } = {}) {
-  const state = cleanState(await ctx.storage.get("state"));
-  const cleanActive = wakeUpIfSleeping(state, now);
-  
-  const hunger = Math.min(100, cleanActive.hunger + 25);
-  const xpInfo = addXp(cleanActive, 5);
-  const careCounts = { ...cleanActive.careCounts, fed: cleanActive.careCounts.fed + 1 };
-  
-  const newState = {
-    ...cleanActive,
-    hunger,
-    xp: xpInfo.xp,
-    level: xpInfo.level,
-    careCounts,
-    lastActionAt: now,
-    lastSeenAt: now,
-  };
-  
-  await ctx.storage.set("state", newState);
-  releaseResting(ctx);
-  await playActionSound(ctx);
+  return withStateOperation(ctx, async () => {
+    const state = cleanState(await ctx.storage.get("state"));
+    const cleanActive = wakeUpIfSleeping(state, now);
 
-  try {
-    performAction(ctx, "eat", now, "celebrate");
-    if (speak) {
-      if (xpInfo.leveledUp) {
-        await ctx.pet.speak(ctx.t("speech.levelup"));
-      } else {
-        const idx = Math.floor(Math.random() * 4);
-        await ctx.pet.speak(ctx.t(`speech.feed.${idx}`));
+    const hunger = Math.min(100, cleanActive.hunger + 25);
+    const xpInfo = addXp(cleanActive, 5);
+    const careCounts = { ...cleanActive.careCounts, fed: cleanActive.careCounts.fed + 1 };
+
+    const newState = {
+      ...cleanActive,
+      hunger,
+      xp: xpInfo.xp,
+      level: xpInfo.level,
+      careCounts,
+      lastActionAt: now,
+      lastSeenAt: now,
+    };
+
+    await ctx.storage.set("state", newState);
+    releaseResting(ctx);
+    await playActionSound(ctx);
+
+    try {
+      performAction(ctx, "eat", now, "celebrate");
+      if (speak) {
+        if (xpInfo.leveledUp) {
+          await ctx.pet.speak(ctx.t("speech.levelup"));
+        } else {
+          const idx = Math.floor(Math.random() * 4);
+          await ctx.pet.speak(ctx.t(`speech.feed.${idx}`));
+        }
       }
-    }
-  } catch {}
-  
-  await updatePinned(ctx, newState, now);
-  return newState;
+    } catch {}
+
+    await updatePinned(ctx, newState, now);
+    return newState;
+  });
 }
 
 export async function play(ctx, now = Date.now(), { speak = true } = {}) {
-  const state = cleanState(await ctx.storage.get("state"));
-  const cleanActive = wakeUpIfSleeping(state, now);
-  
-  const happiness = Math.min(100, cleanActive.happiness + 25);
-  const energy = Math.max(0, cleanActive.energy - 15);
-  const xpInfo = addXp(cleanActive, 5);
-  const careCounts = { ...cleanActive.careCounts, played: cleanActive.careCounts.played + 1 };
-  
-  const newState = {
-    ...cleanActive,
-    happiness,
-    energy,
-    xp: xpInfo.xp,
-    level: xpInfo.level,
-    careCounts,
-    lastActionAt: now,
-    lastSeenAt: now,
-  };
-  
-  await ctx.storage.set("state", newState);
-  releaseResting(ctx);
-  await playActionSound(ctx);
+  return withStateOperation(ctx, async () => {
+    const state = cleanState(await ctx.storage.get("state"));
+    const cleanActive = wakeUpIfSleeping(state, now);
 
-  try {
-    performAction(ctx, "celebrate", now);
-    if (speak) {
-      if (xpInfo.leveledUp) {
-        await ctx.pet.speak(ctx.t("speech.levelup"));
-      } else {
-        const idx = Math.floor(Math.random() * 4);
-        await ctx.pet.speak(ctx.t(`speech.play.${idx}`));
+    const happiness = Math.min(100, cleanActive.happiness + 25);
+    const energy = Math.max(0, cleanActive.energy - 15);
+    const xpInfo = addXp(cleanActive, 5);
+    const careCounts = { ...cleanActive.careCounts, played: cleanActive.careCounts.played + 1 };
+
+    const newState = {
+      ...cleanActive,
+      happiness,
+      energy,
+      xp: xpInfo.xp,
+      level: xpInfo.level,
+      careCounts,
+      lastActionAt: now,
+      lastSeenAt: now,
+    };
+
+    await ctx.storage.set("state", newState);
+    releaseResting(ctx);
+    await playActionSound(ctx);
+
+    try {
+      performAction(ctx, "celebrate", now);
+      if (speak) {
+        if (xpInfo.leveledUp) {
+          await ctx.pet.speak(ctx.t("speech.levelup"));
+        } else {
+          const idx = Math.floor(Math.random() * 4);
+          await ctx.pet.speak(ctx.t(`speech.play.${idx}`));
+        }
       }
-    }
-  } catch {}
-  
-  await updatePinned(ctx, newState, now);
-  return newState;
+    } catch {}
+
+    await updatePinned(ctx, newState, now);
+    return newState;
+  });
 }
 
 export async function pet(ctx, now = Date.now(), { speak = true } = {}) {
-  const state = cleanState(await ctx.storage.get("state"));
-  const cleanActive = wakeUpIfSleeping(state, now);
-  
-  const affection = Math.min(100, cleanActive.affection + 15);
-  const happiness = Math.min(100, cleanActive.happiness + 10);
-  const xpInfo = addXp(cleanActive, 3);
-  const careCounts = { ...cleanActive.careCounts, petted: cleanActive.careCounts.petted + 1 };
-  
-  const newState = {
-    ...cleanActive,
-    affection,
-    happiness,
-    xp: xpInfo.xp,
-    level: xpInfo.level,
-    careCounts,
-    lastActionAt: now,
-    lastSeenAt: now,
-  };
-  
-  await ctx.storage.set("state", newState);
-  releaseResting(ctx);
-  await playActionSound(ctx);
+  return withStateOperation(ctx, async () => {
+    const state = cleanState(await ctx.storage.get("state"));
+    const cleanActive = wakeUpIfSleeping(state, now);
 
-  try {
-    performAction(ctx, "petted", now, "acknowledge");
-    if (speak) {
-      if (xpInfo.leveledUp) {
-        await ctx.pet.speak(ctx.t("speech.levelup"));
-      } else {
-        const idx = Math.floor(Math.random() * 4);
-        await ctx.pet.speak(ctx.t(`speech.pet.${idx}`));
+    const affection = Math.min(100, cleanActive.affection + 15);
+    const happiness = Math.min(100, cleanActive.happiness + 10);
+    const xpInfo = addXp(cleanActive, 3);
+    const careCounts = { ...cleanActive.careCounts, petted: cleanActive.careCounts.petted + 1 };
+
+    const newState = {
+      ...cleanActive,
+      affection,
+      happiness,
+      xp: xpInfo.xp,
+      level: xpInfo.level,
+      careCounts,
+      lastActionAt: now,
+      lastSeenAt: now,
+    };
+
+    await ctx.storage.set("state", newState);
+    releaseResting(ctx);
+    await playActionSound(ctx);
+
+    try {
+      performAction(ctx, "petted", now, "acknowledge");
+      if (speak) {
+        if (xpInfo.leveledUp) {
+          await ctx.pet.speak(ctx.t("speech.levelup"));
+        } else {
+          const idx = Math.floor(Math.random() * 4);
+          await ctx.pet.speak(ctx.t(`speech.pet.${idx}`));
+        }
       }
-    }
-  } catch {}
-  
-  await updatePinned(ctx, newState, now);
-  return newState;
+    } catch {}
+
+    await updatePinned(ctx, newState, now);
+    return newState;
+  });
 }
 
 export async function nap(ctx, now = Date.now(), { speak = true } = {}) {
-  const state = cleanState(await ctx.storage.get("state"));
-  
-  const energy = Math.min(100, state.energy + 40);
-  const sleptUntil = now + 15 * 60_000;
-  const xpInfo = addXp(state, 5);
-  const careCounts = { ...state.careCounts, napped: state.careCounts.napped + 1 };
-  
-  const newState = {
-    ...state,
-    energy,
-    sleptUntil,
-    xp: xpInfo.xp,
-    level: xpInfo.level,
-    careCounts,
-    lastActionAt: now,
-    lastSeenAt: now,
-  };
-  
-  await ctx.storage.set("state", newState);
-  await playActionSound(ctx);
+  return withStateOperation(ctx, async () => {
+    const state = cleanState(await ctx.storage.get("state"));
 
-  try {
-    acquireResting(ctx, sleptUntil, now);
-    if (speak) {
-      if (xpInfo.leveledUp) {
-        await ctx.pet.speak(ctx.t("speech.levelup"));
-      } else {
-        const idx = Math.floor(Math.random() * 4);
-        await ctx.pet.speak(ctx.t(`speech.nap.${idx}`));
+    const energy = Math.min(100, state.energy + 40);
+    const sleptUntil = now + 15 * 60_000;
+    const xpInfo = addXp(state, 5);
+    const careCounts = { ...state.careCounts, napped: state.careCounts.napped + 1 };
+
+    const newState = {
+      ...state,
+      energy,
+      sleptUntil,
+      xp: xpInfo.xp,
+      level: xpInfo.level,
+      careCounts,
+      lastActionAt: now,
+      lastSeenAt: now,
+    };
+
+    await ctx.storage.set("state", newState);
+    await playActionSound(ctx);
+
+    try {
+      acquireResting(ctx, sleptUntil, now);
+      if (speak) {
+        if (xpInfo.leveledUp) {
+          await ctx.pet.speak(ctx.t("speech.levelup"));
+        } else {
+          const idx = Math.floor(Math.random() * 4);
+          await ctx.pet.speak(ctx.t(`speech.nap.${idx}`));
+        }
       }
-    }
-  } catch {}
-  
-  await updatePinned(ctx, newState, now);
-  await scheduleNextTick(ctx, newState, now);
-  return newState;
+    } catch {}
+
+    await updatePinned(ctx, newState, now);
+    await scheduleNextTick(ctx, newState, now);
+    return newState;
+  });
 }
 
 export async function showStatus(ctx, now = Date.now(), { speak = true } = {}) {
-  const state = cleanState(await ctx.storage.get("state"));
-  await updatePinned(ctx, state, now);
-  
-  const mood = getMood(state, now);
-  if (speak) {
-    try {
-      await ctx.pet.speak(ctx.t(`speech.status.${mood}`));
-    } catch {}
-  }
-  return state;
+  return withStateOperation(ctx, async () => {
+    const state = cleanState(await ctx.storage.get("state"));
+    await updatePinned(ctx, state, now);
+
+    const mood = getMood(state, now);
+    if (speak) {
+      try {
+        await ctx.pet.speak(ctx.t(`speech.status.${mood}`));
+      } catch {}
+    }
+    return state;
+  });
+}
+
+async function readAssistantStatus(ctx, now = Date.now()) {
+  return withStateOperation(ctx, async () => {
+    const state = cleanState(await ctx.storage.get("state"));
+    if (state.lastSeenAt > 0 && now > state.lastSeenAt) {
+      return cleanState(applyDecay(state, now - state.lastSeenAt, now));
+    }
+    return state;
+  });
 }
 
 export async function reconcile(ctx, now = Date.now()) {
-  const rawState = await ctx.storage.get("state");
-  const state = cleanState(rawState);
-  
-  let updatedState;
-  if (state.lastSeenAt > 0) {
-    const elapsedMs = Math.max(0, now - state.lastSeenAt);
-    updatedState = applyDecay(state, elapsedMs, now);
-  } else {
-    updatedState = state;
-  }
-  
-  updatedState.lastSeenAt = now;
-  const savedState = cleanState(updatedState);
-  await ctx.storage.set("state", savedState);
-  
-  if (savedState.sleptUntil > now) {
-    if (!resting.has(ctx)) acquireResting(ctx, savedState.sleptUntil, now);
-  } else {
-    releaseResting(ctx);
-  }
-  await updatePinned(ctx, savedState, now);
-  await maybeNudge(ctx, savedState, now);
-  await scheduleNextTick(ctx, savedState, now);
-  return savedState;
+  return withStateOperation(ctx, async () => {
+    const rawState = await ctx.storage.get("state");
+    const state = cleanState(rawState);
+
+    let updatedState;
+    if (state.lastSeenAt > 0) {
+      const elapsedMs = Math.max(0, now - state.lastSeenAt);
+      updatedState = applyDecay(state, elapsedMs, now);
+    } else {
+      updatedState = state;
+    }
+
+    updatedState.lastSeenAt = now;
+    const savedState = cleanState(updatedState);
+    await ctx.storage.set("state", savedState);
+
+    if (savedState.sleptUntil > now) {
+      if (!resting.has(ctx)) acquireResting(ctx, savedState.sleptUntil, now);
+    } else {
+      releaseResting(ctx);
+    }
+    await updatePinned(ctx, savedState, now);
+    await maybeNudge(ctx, savedState, now);
+    await scheduleNextTick(ctx, savedState, now);
+    return savedState;
+  });
 }
 
 const assistantInputSchema = {
   type: "object",
+  properties: {},
   additionalProperties: false,
 };
 
 function assistantStateResult(action, state, now) {
+  const cleaned = cleanState(state);
   return {
     ok: true,
     action,
-    mood: getMood(state, now),
-    state: cleanState(state),
+    mood: getMood(cleaned, now),
+    isSleeping: now < cleaned.sleptUntil,
+    state: {
+      ...cleaned,
+      hunger: Math.round(cleaned.hunger),
+      energy: Math.round(cleaned.energy),
+      happiness: Math.round(cleaned.happiness),
+      affection: Math.round(cleaned.affection),
+    },
   };
 }
 
@@ -466,16 +507,16 @@ async function runAssistantAction(ctx, action, actionHandler) {
 
 async function registerAssistantCapabilities(ctx) {
   const capabilities = [
-    ["virtual-pet.status", "Read the virtual pet's current care stats and mood.", (context) => runAssistantAction(context, "status", showStatus)],
-    ["virtual-pet.feed", "Feed the virtual pet and return its updated care stats.", (context) => runAssistantAction(context, "feed", feed)],
-    ["virtual-pet.play", "Play with the virtual pet and return its updated care stats.", (context) => runAssistantAction(context, "play", play)],
-    ["virtual-pet.pet", "Pet the virtual pet and return its updated care stats.", (context) => runAssistantAction(context, "pet", pet)],
-    ["virtual-pet.nap", "Put the virtual pet down for a nap and return its updated care stats.", (context) => runAssistantAction(context, "nap", nap)],
+    ["virtual-pet.status", "Check pet stats", "Read the virtual pet's current care stats and mood.", (context) => runAssistantAction(context, "status", readAssistantStatus)],
+    ["virtual-pet.feed", "Feed pet", "Feed the virtual pet and return its updated care stats.", (context) => runAssistantAction(context, "feed", feed)],
+    ["virtual-pet.play", "Play with pet", "Play with the virtual pet and return its updated care stats.", (context) => runAssistantAction(context, "play", play)],
+    ["virtual-pet.pet", "Pet companion", "Pet the virtual pet and return its updated care stats.", (context) => runAssistantAction(context, "pet", pet)],
+    ["virtual-pet.nap", "Put pet down for a nap", "Put the virtual pet down for a nap and return its updated care stats.", (context) => runAssistantAction(context, "nap", nap)],
   ];
 
-  for (const [id, description, handler] of capabilities) {
+  for (const [id, label, description, handler] of capabilities) {
     await ctx.assistant.registerCapability(
-      { id, description, inputSchema: assistantInputSchema },
+      { id, label, description, inputSchema: assistantInputSchema },
       () => handler(ctx),
     );
   }

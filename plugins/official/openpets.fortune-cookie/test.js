@@ -145,4 +145,22 @@ async function withFakeNow(nowMs, run) {
   });
 }
 
+// 6) Assistant capabilities return fortunes cleanly without command speech.
+{
+  await withFakeNow(new Date(2026, 6, 8, 10).getTime(), async () => {
+    const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: Date.now() });
+    await h.start();
+    assert.deepEqual([...h.calls.assistantCapabilities.keys()], ["fortune.today", "fortune.another"]);
+    const today = await h.runCapability("fortune.today", {});
+    assert.equal(today.ok, true);
+    assert.equal(today.date, "2026-07-08");
+    assert.ok(typeof today.fortune === "string" && today.fortune.length > 0);
+    const another = await h.runCapability("fortune.another", {});
+    assert.equal(another.ok, true);
+    assert.notEqual(another.fortune, today.fortune);
+    assert.equal(h.calls.speak.length, 0, "assistant fortune capabilities must not emit command speech");
+    h.expectNoErrors();
+  });
+}
+
 console.log("openpets.fortune-cookie: all checks passed.");

@@ -107,10 +107,10 @@ async function writeState(ctx, now) {
   await ctx.storage.set(STORAGE_LAST_GREETING_DATE, dayKey(now));
 }
 
-export async function greet(ctx, { force = false, now = Date.now() } = {}) {
+async function deliverGreeting(ctx, { force = false, now = Date.now() } = {}) {
   const config = normalizeConfig((await ctx.config.get()) ?? {});
   const state = await readState(ctx);
-  if (!shouldGreet(config, state, now, force)) return false;
+  if (!shouldGreet(config, state, now, force)) return { ok: false, message: null };
 
   const text = selectMessage(ctx, config, now);
   if (config.action !== "none") {
@@ -142,15 +142,20 @@ export async function greet(ctx, { force = false, now = Date.now() } = {}) {
     // A presenter may disappear while the greeting is being delivered.
   }
   await writeState(ctx, now);
-  return true;
+  return { ok: true, message: text };
+}
+
+export async function greet(ctx, options = {}) {
+  return (await deliverGreeting(ctx, options)).ok;
 }
 
 async function registerAssistantCapabilities(ctx) {
   await ctx.assistant.registerCapability({
     id: "launch.greet",
+    label: "Show greeting",
     description: "Trigger the configured Launch Buddy greeting immediately.",
-    inputSchema: { type: "object", additionalProperties: false },
-  }, async () => ({ ok: await greet(ctx, { force: true }) }));
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  }, () => deliverGreeting(ctx, { force: true }));
 }
 
 export function register(OpenPetsPlugin) {

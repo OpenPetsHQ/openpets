@@ -602,11 +602,11 @@ async function snoozeExpiredImpl(ctx, timerId, token) {
   const resumed = makeRunningTimer(ctx, SNOOZE_MS, timer.label);
   resumed.timerId = timer.timerId;
   await cancelSchedules(ctx, token);
+  await dismissAlert(ctx, token);
   await saveTimer(ctx, resumed, token);
   await scheduleExpiry(ctx, resumed, token);
   await scheduleHudRefresh(ctx, resumed, token);
   await updateHud(ctx, resumed, token);
-  stateFor(ctx).alert = null;
   return true;
 }
 
@@ -864,11 +864,238 @@ async function stopContext(ctx) {
   activeContexts.delete(ctx);
 }
 
+const MAX_DURATION_MINUTES = MAX_DURATION_MS / 60_000;
+
+function assistantTimerStatus(timer, now = Date.now()) {
+  if (!timer) {
+    return {
+      phase: "idle",
+      label: null,
+      durationMinutes: 0,
+      remainingSeconds: 0,
+      remainingFormatted: "0:00",
+      endsAtIso: null,
+    };
+  }
+  const remMs = remainingMs(timer, now);
+  return {
+    phase: timer.phase,
+    label: timer.label,
+    durationMinutes: Math.round(timer.durationMs / 60_000),
+    remainingSeconds: Math.max(0, Math.ceil(remMs / 1_000)),
+    remainingFormatted: formatRemaining(remMs),
+    endsAtIso: timer.phase === "running" ? new Date(timer.endsAt).toISOString() : null,
+  };
+}
+
+function assistantTimerSuccess(timer, now = Date.now()) {
+  return { ok: true, ...assistantTimerStatus(timer, now) };
+}
+
+function assistantTimerError(error, timer, now = Date.now()) {
+  return { ok: false, error, ...assistantTimerStatus(timer, now) };
+}
+
+async function assistantStartTimer(ctx, input) {
+  const minutes = input?.minutes;
+  if (!isPositiveInteger(minutes) || minutes > MAX_DURATION_MINUTES) {
+    const current = await readTimer(ctx);
+    return assistantTimerError("invalid_duration", current);
+  }
+  const label = cleanLabel(input?.label);
+  const timer = await lifecycle(ctx, (token) => startTimerImpl(ctx, minutes * 60_000, label, token));
+  return timer ? assistantTimerSuccess(timer) : assistantTimerError("timer_unavailable", null);
+}
+
+async function assistantTimerStatusRead(ctx) {
+  return enqueue(ctx, async () => {
+    const timer = await readTimer(ctx);
+    if (timer && timer.phase === "running" && timer.endsAt <= Date.now()) {
+      return assistantTimerSuccess({ ...timer, phase: "expired", expiredAt: timer.endsAt, alertShownAt: null });
+    }
+    return assistantTimerSuccess(timer);
+  });
+}
+
+async function assistantPauseOrResume(ctx, mode) {
+  return enqueue(ctx, async () => {
+    const state = stateFor(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", null);
+    const timer = await readTimer(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", timer);
+    if (!timer) return assistantTimerError("no_active_timer", null);
+    if (timer.phase === "expired") return assistantTimerError("timer_expired", timer);
+    if (timer.phase === "running" && timer.endsAt <= Date.now()) {
+      const token = ++state.generation;
+      await expireTimerImpl(ctx, timer.timerId, token, { scheduled: true });
+      return assistantTimerError("timer_expired", await readTimer(ctx));
+    }
+    if (mode === "pause" && timer.phase === "paused") return assistantTimerError("already_paused", timer);
+    if (mode === "resume" && timer.phase === "running") return assistantTimerError("not_paused", timer);
+    const token = ++state.generation;
+    await cancelSchedules(ctx, token);
+    if (!isCurrent(ctx, token)) return assistantTimerError("timer_unavailable", timer);
+    if (mode === "pause") {
+      const paused = { ...timer, phase: "paused", remainingMs: Math.max(1, timer.endsAt - Date.now()) };
+      delete paused.endsAt;
+      await saveTimer(ctx, paused, token);
+      await updateHud(ctx, paused, token);
+      return assistantTimerSuccess(paused);
+    }
+    const resumed = { ...timer, phase: "running", endsAt: Date.now() + timer.remainingMs };
+    delete resumed.remainingMs;
+    await saveTimer(ctx, resumed, token);
+    await scheduleExpiry(ctx, resumed, token);
+    await scheduleHudRefresh(ctx, resumed, token);
+    await updateHud(ctx, resumed, token);
+    return assistantTimerSuccess(resumed);
+  });
+}
+
+async function assistantAddMinutes(ctx, input) {
+  const minutes = input?.minutes === undefined ? ADD_MINUTES : input.minutes;
+  if (!isPositiveInteger(minutes) || minutes > MAX_DURATION_MINUTES) {
+    return assistantTimerError("invalid_duration", await readTimer(ctx));
+  }
+  return enqueue(ctx, async () => {
+    const state = stateFor(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", null);
+    const timer = await readTimer(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", timer);
+    if (!timer) return assistantTimerError("no_active_timer", null);
+    if (timer.phase === "expired") return assistantTimerError("timer_expired", timer);
+    if (timer.phase === "running" && timer.endsAt <= Date.now()) {
+      const token = ++state.generation;
+      await expireTimerImpl(ctx, timer.timerId, token, { scheduled: true });
+      return assistantTimerError("timer_expired", await readTimer(ctx));
+    }
+    if (timer.durationMs >= MAX_DURATION_MS) return assistantTimerError("max_duration_reached", timer);
+    const token = ++state.generation;
+    const extension = Math.min(minutes * 60_000, MAX_DURATION_MS - timer.durationMs);
+    const updated = timer.phase === "running"
+      ? { ...timer, durationMs: timer.durationMs + extension, endsAt: timer.endsAt + extension }
+      : { ...timer, durationMs: timer.durationMs + extension, remainingMs: timer.remainingMs + extension };
+    await cancelSchedules(ctx, token);
+    await saveTimer(ctx, updated, token);
+    if (updated.phase === "running") {
+      await scheduleExpiry(ctx, updated, token);
+      await scheduleHudRefresh(ctx, updated, token);
+    }
+    await updateHud(ctx, updated, token);
+    return assistantTimerSuccess(updated);
+  });
+}
+
+async function assistantCancelTimer(ctx) {
+  return enqueue(ctx, async () => {
+    const state = stateFor(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", null);
+    const timer = await readTimer(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", timer);
+    if (!timer) return assistantTimerError("no_active_timer", null);
+    const token = ++state.generation;
+    await clearTimerImpl(ctx, token);
+    return assistantTimerSuccess(null);
+  });
+}
+
+async function assistantSnoozeTimer(ctx) {
+  return enqueue(ctx, async () => {
+    const state = stateFor(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", null);
+    const timer = await readTimer(ctx);
+    if (state.stopped) return assistantTimerError("timer_unavailable", timer);
+    if (!timer) return assistantTimerError("no_active_timer", null);
+    if (timer.phase !== "expired") return assistantTimerError("not_expired", timer);
+    const token = ++state.generation;
+    const ok = await snoozeExpiredImpl(ctx, timer.timerId, token);
+    const next = await readTimer(ctx);
+    return ok && next ? assistantTimerSuccess(next) : assistantTimerError("timer_unavailable", next);
+  });
+}
+
+async function registerAssistantCapabilities(ctx) {
+  if (!ctx.assistant?.registerCapability) return;
+  const emptySchema = { type: "object", properties: {}, additionalProperties: false };
+  await ctx.assistant.registerCapability({
+    id: "timer.start",
+    label: "Start timer",
+    description: "Start a countdown timer for a number of minutes with an optional label.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        minutes: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_DURATION_MINUTES,
+          description: "Countdown duration in minutes (1-1440).",
+        },
+        label: {
+          type: "string",
+          minLength: 1,
+          maxLength: MAX_LABEL_LENGTH,
+          description: "Optional short label for the timer (e.g. Pasta, Laundry).",
+        },
+      },
+      required: ["minutes"],
+      additionalProperties: false,
+    },
+  }, (input) => assistantStartTimer(ctx, input));
+  await ctx.assistant.registerCapability({
+    id: "timer.status",
+    label: "Check timer status",
+    description: "Read the current countdown timer status and time remaining.",
+    inputSchema: emptySchema,
+  }, () => assistantTimerStatusRead(ctx));
+  await ctx.assistant.registerCapability({
+    id: "timer.pause",
+    label: "Pause timer",
+    description: "Pause the running countdown timer.",
+    inputSchema: emptySchema,
+  }, () => assistantPauseOrResume(ctx, "pause"));
+  await ctx.assistant.registerCapability({
+    id: "timer.resume",
+    label: "Resume timer",
+    description: "Resume the paused countdown timer.",
+    inputSchema: emptySchema,
+  }, () => assistantPauseOrResume(ctx, "resume"));
+  await ctx.assistant.registerCapability({
+    id: "timer.addMinutes",
+    label: "Add time to timer",
+    description: "Add extra minutes to the active countdown timer (defaults to 5 minutes).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        minutes: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_DURATION_MINUTES,
+          description: "Optional number of minutes to add (1-1440). Defaults to 5.",
+        },
+      },
+      additionalProperties: false,
+    },
+  }, (input) => assistantAddMinutes(ctx, input));
+  await ctx.assistant.registerCapability({
+    id: "timer.cancel",
+    label: "Cancel timer",
+    description: "Cancel or dismiss the current countdown timer.",
+    inputSchema: emptySchema,
+  }, () => assistantCancelTimer(ctx));
+  await ctx.assistant.registerCapability({
+    id: "timer.snooze",
+    label: "Snooze timer",
+    description: "Snooze an expired countdown timer for 5 more minutes.",
+    inputSchema: emptySchema,
+  }, () => assistantSnoozeTimer(ctx));
+}
+
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       activateContext(ctx);
       await reconcile(ctx);
+      await registerAssistantCapabilities(ctx);
     },
     async stop() {
       await Promise.all([...activeContexts].map((ctx) => stopContext(ctx)));

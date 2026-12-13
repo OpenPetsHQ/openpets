@@ -21,6 +21,7 @@ export const pluginSdkQuotas = {
   voicePerMinute: 10,
   assistantCapabilities: 32,
   assistantCapabilityIdChars: 64,
+  assistantCapabilityLabelChars: 80,
   assistantCapabilityDescriptionChars: 240,
   assistantSchemaBytes: 16 * 1024,
   assistantSchemaDepth: 6,

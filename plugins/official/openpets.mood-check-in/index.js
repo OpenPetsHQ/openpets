@@ -107,20 +107,26 @@ async function showCheckIn(ctx) {
   alert.onAction((id) => recordMood(ctx, id));
 }
 
-export async function recordMood(ctx, mood) {
+export async function recordMood(ctx, mood, { speak = true } = {}) {
   if (!MOODS.includes(mood)) return false;
   const current = await state(ctx);
   await save(ctx, { ...current, history: addMood(current.history, mood), lastPromptDate: todayKey() });
-  await ctx.pet.speak(ctx.t(`support.${mood}`));
+  if (speak) {
+    await ctx.pet.speak(ctx.t(`support.${mood}`));
+  }
   return true;
 }
 
-export async function pauseToday(ctx) {
+export async function pauseToday(ctx, { speak = true } = {}) {
   const current = await state(ctx);
-  await save(ctx, { ...current, pausedDate: todayKey() });
+  const pausedDate = todayKey();
+  await save(ctx, { ...current, pausedDate });
   await ctx.schedule.cancel(SCHEDULE_ID);
   await scheduleNext(ctx);
-  await ctx.pet.speak(ctx.t("speech.pausedToday"));
+  if (speak) {
+    await ctx.pet.speak(ctx.t("speech.pausedToday"));
+  }
+  return pausedDate;
 }
 
 export async function showSummary(ctx) {
@@ -135,10 +141,86 @@ export async function showSummary(ctx) {
   await ctx.pet.speak(ctx.t("summary.recent", { count: recent.length, mood: ctx.t(`mood.${top}`) }));
 }
 
+async function readMoodSummaryForAssistant(ctx, now = Date.now()) {
+  const current = await state(ctx);
+  const today = todayKey(now);
+  const cutoff = todayKey(now - 6 * DAY_MS);
+  const recent = current.history.filter((entry) => entry.date >= cutoff && entry.date <= today);
+  const counts = Object.fromEntries(MOODS.map((mood) => [mood, recent.filter((entry) => entry.mood === mood).length]));
+  const topMood = recent.length
+    ? MOODS.reduce((best, mood) => (counts[mood] > counts[best] ? mood : best), MOODS[0])
+    : null;
+  return {
+    ok: true,
+    today,
+    pausedToday: current.pausedDate === today,
+    recentCount: recent.length,
+    topMood,
+    counts,
+    recent: recent.map((entry) => ({ date: entry.date, mood: entry.mood })),
+  };
+}
+
+async function registerAssistantCapabilities(ctx) {
+  if (!ctx.assistant?.registerCapability) return;
+  const emptySchema = { type: "object", properties: {}, additionalProperties: false };
+  await ctx.assistant.registerCapability(
+    {
+      id: "mood.log",
+      label: "Log mood",
+      description: "Log today's mood check-in (great, okay, tired, or stressed).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          mood: {
+            type: "string",
+            enum: [...MOODS],
+            description: "The mood to record for today.",
+          },
+        },
+        required: ["mood"],
+        additionalProperties: false,
+      },
+    },
+    async ({ mood }) => {
+      const recorded = await recordMood(ctx, mood, { speak: false });
+      if (!recorded) return { ok: false, error: "invalid_mood" };
+      return {
+        ok: true,
+        date: todayKey(),
+        mood,
+        supportMessage: ctx.t(`support.${mood}`),
+      };
+    },
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "mood.summary",
+      label: "Check mood summary",
+      description: "Read the recent 7-day mood check-in history and summary.",
+      inputSchema: emptySchema,
+    },
+    () => readMoodSummaryForAssistant(ctx),
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "mood.pauseToday",
+      label: "Pause mood check-ins today",
+      description: "Pause mood check-in prompts for the rest of today.",
+      inputSchema: emptySchema,
+    },
+    async () => ({
+      ok: true,
+      pausedDate: await pauseToday(ctx, { speak: false }),
+    }),
+  );
+}
+
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       await scheduleNext(ctx);
+      await registerAssistantCapabilities(ctx);
       const icon = ctx.assets.icon("mood");
       await ctx.commands.register(
         { id: "check-in-now", title: "$t:command.checkInNow.title", description: "$t:command.checkInNow.description", icon },

@@ -151,9 +151,14 @@ function assistantInvalid(error, session) {
   return { ok: false, error, ...assistantSessionStatus(session) };
 }
 
-function assistantFocusMinutes(input) {
-  const minutes = input?.minutes;
-  if (!Number.isInteger(minutes) || minutes < MIN_ASSISTANT_FOCUS_MINUTES || minutes > MAX_ASSISTANT_FOCUS_MINUTES) return null;
+function assistantFocusMinutes(input, defaultMinutes) {
+  if (input?.minutes === undefined) {
+    return defaultMinutes;
+  }
+  const minutes = input.minutes;
+  if (!Number.isInteger(minutes) || minutes < MIN_ASSISTANT_FOCUS_MINUTES || minutes > MAX_ASSISTANT_FOCUS_MINUTES) {
+    return null;
+  }
   return minutes;
 }
 
@@ -594,11 +599,13 @@ async function showStatus(ctx) {
 }
 
 async function assistantStart(ctx, input) {
-  return lifecycle(ctx, async (token) => {
+  return enqueue(ctx, async () => {
     const current = await getSession(ctx);
-    if (!isCurrent(ctx, token)) return;
-    const minutes = assistantFocusMinutes(input);
+    const cfg = await config(ctx);
+    const defaultMinutes = Math.round(focusMs(cfg) / 60_000);
+    const minutes = assistantFocusMinutes(input, defaultMinutes);
     if (minutes === null) return assistantInvalid("invalid_duration", current);
+    const token = ++stateFor(ctx).token;
     // Like the pet-menu controls, assistant actions that leave a session
     // running show the timer HUD — it is the user's confirmation that the
     // timer is set. The chat owns the reply, so nothing speaks here.
@@ -615,7 +622,12 @@ async function assistantStatus(ctx) {
 }
 
 async function assistantPauseOrResume(ctx, action) {
-  return lifecycle(ctx, async (token) => {
+  return enqueue(ctx, async () => {
+    const current = await getSession(ctx);
+    if (!active(current)) return assistantInvalid("no_active_session", current);
+    if (action === "pause" && current.pausedRemainingMs) return assistantInvalid("already_paused", current);
+    if (action === "resume" && !current.pausedRemainingMs) return assistantInvalid("not_paused", current);
+    const token = ++stateFor(ctx).token;
     const result = await changePauseStateImpl(ctx, action, token);
     if (!result || result.kind === "invalid") return assistantInvalid(result?.error ?? "session_unavailable", result?.session);
     return assistantSuccess(result.session);
@@ -623,57 +635,74 @@ async function assistantPauseOrResume(ctx, action) {
 }
 
 async function assistantEnd(ctx) {
-  return lifecycle(ctx, async (token) => {
+  return enqueue(ctx, async () => {
     const current = await getSession(ctx);
-    if (!isCurrent(ctx, token)) return;
     if (!active(current)) return assistantInvalid("no_active_session", current);
+    const token = ++stateFor(ctx).token;
     const ended = await endSessionImpl(ctx, token, { showPinned: false, syncExistingPinned: true });
     return ended ? assistantSuccess(null) : assistantInvalid("session_unavailable", current);
   });
 }
 
 async function assistantSkipToBreak(ctx) {
-  return lifecycle(ctx, async (token) => {
+  return enqueue(ctx, async () => {
+    const current = await getSession(ctx);
+    if (!active(current)) return assistantInvalid("no_active_session", current);
+    if (current.mode !== "focus") return assistantInvalid("already_on_break", current);
+    const token = ++stateFor(ctx).token;
     const session = await skipToBreakImpl(ctx, token);
-    return session ? assistantSuccess(session) : assistantInvalid("session_unavailable", session);
+    return session ? assistantSuccess(session) : assistantInvalid("session_unavailable", current);
   });
 }
 
 async function registerAssistantCapabilities(ctx) {
+  const emptySchema = { type: "object", properties: {}, additionalProperties: false };
   await ctx.assistant.registerCapability({
     id: "focus.start",
-    description: "Start a focus session for an explicit duration in minutes.",
+    label: "Start focus session",
+    description: "Start a focus session, optionally specifying duration in minutes.",
     inputSchema: {
       type: "object",
-      properties: { minutes: { type: "integer", minimum: MIN_ASSISTANT_FOCUS_MINUTES, maximum: MAX_ASSISTANT_FOCUS_MINUTES } },
-      required: ["minutes"],
+      properties: {
+        minutes: {
+          type: "integer",
+          minimum: MIN_ASSISTANT_FOCUS_MINUTES,
+          maximum: MAX_ASSISTANT_FOCUS_MINUTES,
+          description: "Optional focus duration in minutes (1-120). Omit to use the configured default length.",
+        },
+      },
       additionalProperties: false,
     },
   }, (input) => assistantStart(ctx, input));
   await ctx.assistant.registerCapability({
     id: "focus.status",
+    label: "Check focus status",
     description: "Read the current focus session status.",
-    inputSchema: { type: "object", additionalProperties: false },
+    inputSchema: emptySchema,
   }, () => assistantStatus(ctx));
   await ctx.assistant.registerCapability({
     id: "focus.pause",
-    description: "Pause the active focus session.",
-    inputSchema: { type: "object", additionalProperties: false },
+    label: "Pause focus session",
+    description: "Pause the active focus or break session.",
+    inputSchema: emptySchema,
   }, () => assistantPauseOrResume(ctx, "pause"));
   await ctx.assistant.registerCapability({
     id: "focus.resume",
-    description: "Resume the paused focus session.",
-    inputSchema: { type: "object", additionalProperties: false },
+    label: "Resume focus session",
+    description: "Resume the paused focus or break session.",
+    inputSchema: emptySchema,
   }, () => assistantPauseOrResume(ctx, "resume"));
   await ctx.assistant.registerCapability({
     id: "focus.end",
-    description: "End the active focus session.",
-    inputSchema: { type: "object", additionalProperties: false },
+    label: "End focus session",
+    description: "End the active focus or break session.",
+    inputSchema: emptySchema,
   }, () => assistantEnd(ctx));
   await ctx.assistant.registerCapability({
     id: "focus.skipBreak",
-    description: "Skip to the break for the current focus session.",
-    inputSchema: { type: "object", additionalProperties: false },
+    label: "Skip to break",
+    description: "Skip from the active focus session straight to a break.",
+    inputSchema: emptySchema,
   }, () => assistantSkipToBreak(ctx));
 }
 

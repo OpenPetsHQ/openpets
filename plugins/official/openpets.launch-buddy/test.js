@@ -102,7 +102,7 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   });
   await h.start();
   assert.deepEqual([...h.calls.assistantCapabilities.keys()], ["launch.greet"]);
-  assert.deepEqual(await h.runCapability("launch.greet", {}), { ok: true });
+  assert.deepEqual(await h.runCapability("launch.greet", {}), { ok: true, message: "Assistant launch ready." });
   h.expectSpoke(/Assistant launch ready\./);
   h.expectNoErrors();
 }
@@ -145,7 +145,7 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 10_000 });
   await h.start();
   h.ctx.pet.speak = async () => { throw new Error("no presenter"); };
-  assert.deepEqual(await h.runCapability("launch.greet", {}), { ok: true });
+  assert.deepEqual(await h.runCapability("launch.greet", {}), { ok: true, message: "Welcome back! I’m ready when you are." });
   h.expectStored("lastGreetingAt", (value) => typeof value === "number");
 }
 

@@ -1180,7 +1180,8 @@ export function register(OpenPetsPlugin) {
           [
             {
               id: "resources.get",
-              description: "Read current CPU and RAM usage, optional GPU and disk capacity, battery state, and network throughput when the OpenPets host supports them.",
+              label: "Check system resources",
+              description: "Read current CPU, RAM, and optional GPU, disk, battery, and network usage metrics.",
               inputSchema: { type: "object", properties: {}, additionalProperties: false },
             },
             async () => resourcesResult(await requestPoll(state, "capability")),
@@ -1188,6 +1189,7 @@ export function register(OpenPetsPlugin) {
           [
             {
               id: "resources.show",
+              label: "Show resource HUD",
               description: "Show the System Resources HUD on the pet.",
               inputSchema: { type: "object", properties: {}, additionalProperties: false },
             },
@@ -1196,6 +1198,7 @@ export function register(OpenPetsPlugin) {
           [
             {
               id: "resources.hide",
+              label: "Hide resource HUD",
               description: "Hide the System Resources HUD on the pet.",
               inputSchema: { type: "object", properties: {}, additionalProperties: false },
             },

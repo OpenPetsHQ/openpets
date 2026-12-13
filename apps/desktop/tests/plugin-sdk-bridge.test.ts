@@ -706,6 +706,7 @@ await scenario("assistant registration is explicit and does not require a permis
   let calls = 0;
   api.assistant.registerCapability({
     id: "focus.start",
+    label: "Start focus",
     description: "Start a focus session.",
     inputSchema: {
       type: "object",
@@ -717,8 +718,12 @@ await scenario("assistant registration is explicit and does not require a permis
 
   const discovered = bridge.getAssistantCapabilities("plug");
   assert.equal(discovered.length, 1);
+  assert.deepEqual(bridge.getInspectorState("plug").assistantCapabilities, [
+    { id: "focus.start", label: "Start focus", description: "Start a focus session." },
+  ]);
   assert.deepEqual(discovered[0]?.capability, {
     id: "focus.start",
+    label: "Start focus",
     description: "Start a focus session.",
     inputSchema: {
       type: "object",
@@ -732,17 +737,21 @@ await scenario("assistant registration is explicit and does not require a permis
 });
 
 await scenario("assistant schema rejects unsupported and oversized descriptors", ({ api }) => {
-  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", anyOf: [] } }, () => ({})), /Unsupported assistant capability schema keyword/);
-  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "array", items: { type: "string" } } }, () => ({})), /inputSchema must have type object/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", anyOf: [] } as never }, () => ({})), /Unsupported assistant capability schema keyword/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "array", items: { type: "string" } } as never }, () => ({})), /inputSchema must have type object/);
   assert.throws(() => api.assistant.registerCapability({ id: "bad id", description: "Bad", inputSchema: { type: "object" } }, () => ({})), /Invalid assistant capability id/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", label: " ", description: "Bad", inputSchema: { type: "object" } }, () => ({})), /Invalid assistant capability label/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", label: "x".repeat(pluginSdkQuotas.assistantCapabilityLabelChars + 1), description: "Bad", inputSchema: { type: "object" } }, () => ({})), /Invalid assistant capability label/);
   assert.throws(() => api.assistant.registerCapability({ id: "bad", description: " ", inputSchema: { type: "object" } }, () => ({})), /Invalid assistant capability description/);
   assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", properties: { value: { type: "string", maxLength: pluginSdkQuotas.assistantStringChars + 1 } } } }, () => ({})), /Invalid assistant capability schema maxLength/);
-  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", properties: { value: { type: "string", unsupported: true } } } }, () => ({})), /Unsupported assistant capability schema keyword/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", properties: { value: { type: "string", unsupported: true } as never } } }, () => ({})), /Unsupported assistant capability schema keyword/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", properties: { value: { type: "integer", enum: ["wrong"] } as never } } }, () => ({})), /enum values must match type integer/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", properties: { value: { type: "boolean", const: "yes" } as never } } }, () => ({})), /const must match type boolean/);
   assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", properties: Object.fromEntries(Array.from({ length: pluginSdkQuotas.assistantObjectProperties + 1 }, (_, index) => [`p${index}`, { type: "string" }])) } }, () => ({})), /too many properties/);
   assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: { type: "object", properties: { value: { type: "string", enum: Array.from({ length: pluginSdkQuotas.assistantEnumValues }, () => "x".repeat(pluginSdkQuotas.assistantStringChars)) } } } }, () => ({})), /inputSchema is too large/);
   let deepSchema: Record<string, unknown> = { type: "string" };
   for (let depth = 0; depth <= pluginSdkQuotas.assistantSchemaDepth; depth += 1) deepSchema = { type: "object", properties: { child: deepSchema } };
-  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: deepSchema }, () => ({})), /too deeply nested|Invalid assistant capability schema/);
+  assert.throws(() => api.assistant.registerCapability({ id: "bad", description: "Bad", inputSchema: deepSchema as never }, () => ({})), /too deeply nested|Invalid assistant capability schema/);
 });
 
 await scenario("assistant schema validates input before invoking the handler", async ({ api, bridge }) => {

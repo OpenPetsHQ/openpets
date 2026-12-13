@@ -138,4 +138,29 @@ function timeInMinutes(minutes) {
   h.expectNoErrors();
 }
 
+// 9) Assistant capabilities log moods, read date-bounded 7-day summaries, and pause today without command speech.
+{
+  const nowMs = Date.now();
+  const oldDate = todayKey(nowMs - 20 * 24 * 60 * 60_000);
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs });
+  await h.ctx.storage.set("mood-check-in-state", {
+    history: [{ date: oldDate, mood: "stressed", at: nowMs - 20 * 24 * 60 * 60_000 }],
+  });
+  await h.start();
+  assert.deepEqual([...h.calls.assistantCapabilities.keys()], ["mood.log", "mood.summary", "mood.pauseToday"]);
+  assert.equal((await h.runCapability("mood.summary", {})).recentCount, 0, "entries older than 7 days must be excluded");
+  const logged = await h.runCapability("mood.log", { mood: "great" });
+  assert.equal(logged.ok, true);
+  assert.equal(logged.mood, "great");
+  assert.ok(typeof logged.supportMessage === "string" && logged.supportMessage.length > 0);
+  const summary = await h.runCapability("mood.summary", {});
+  assert.equal(summary.recentCount, 1);
+  assert.equal(summary.topMood, "great");
+  const paused = await h.runCapability("mood.pauseToday", {});
+  assert.equal(paused.ok, true);
+  assert.equal(paused.pausedDate, todayKey());
+  assert.equal(h.calls.speak.length, 0, "assistant mood capabilities must not emit command speech");
+  h.expectNoErrors();
+}
+
 console.log("openpets.mood-check-in: all checks passed.");

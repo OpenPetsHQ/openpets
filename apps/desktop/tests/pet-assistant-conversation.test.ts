@@ -40,13 +40,18 @@ async function flush(): Promise<void> {
   await service.stop();
 }
 
-// Capability activity is summarized without leaking the structured capability result.
+// Capability activity uses the explicit label when provided and never leaks the structured result.
 {
+  const labeledCapability = {
+    pluginId: "focus.buddy",
+    capability: { id: "start", label: "Start focus session", description: "Start a focus session with optional duration.", inputSchema: { type: "object" } },
+    handle,
+  };
   const service = createService([
     { type: "tool-calls", toolCalls: [{ id: "focus-call", name: petAssistantToolName("focus.buddy", "start"), arguments: { minutes: 25 } }] },
     { type: "text", text: "Focus started." },
   ], {
-    snapshot: () => ({ capabilities: [capability] }),
+    snapshot: () => ({ capabilities: [labeledCapability] }),
     execute: async () => ({ ok: true, result: { privatePluginPayload: "not projected" } }),
   });
   const controller = new PetAssistantConversationController(service, PET_ASSISTANT_CONVERSATION_ID);
@@ -57,7 +62,7 @@ async function flush(): Promise<void> {
     id: "focus-call",
     turnId: "turn-1",
     toolName: petAssistantToolName("focus.buddy", "start"),
-    label: "Start focus",
+    label: "Start focus session",
     status: "completed",
   });
   assert.equal(JSON.stringify(controller.getSnapshot()).includes("privatePluginPayload"), false);
@@ -187,6 +192,40 @@ async function flush(): Promise<void> {
     { kind: "action", id: "call-2", turnId: "turn-2", toolName: "reminder_create", label: "Capability action", status: "pending" },
   ]);
   assert.equal(actions.some((item) => item.kind === "action" && item.turnId === "turn-1" && (item.status === "pending" || item.status === "running")), false);
+  projection.dispose();
+}
+
+// Duplicate tool names in one batch transition the exact executing call to running by toolCallId.
+{
+  const projection = new PetAssistantConversationProjection(PET_ASSISTANT_CONVERSATION_ID);
+  assert.equal(projection.applyAssistantEvent({ type: "lifecycle", sequence: 1, lifecycle: "opening", conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "turn-dup" }), true);
+  assert.equal(projection.applyAssistantEvent({
+    type: "transcript",
+    sequence: 2,
+    conversationId: PET_ASSISTANT_CONVERSATION_ID,
+    turnId: "turn-dup",
+    message: {
+      role: "assistant",
+      toolCalls: [
+        { id: "call-a", name: "openpets_reminders_create", arguments: { message: "First" }, displayLabel: "Create reminder" },
+        { id: "call-b", name: "openpets_reminders_create", arguments: { message: "Second" }, displayLabel: "Create reminder" },
+      ],
+    },
+  }), true);
+  assert.equal(projection.applyAssistantEvent({
+    type: "activity",
+    sequence: 3,
+    conversationId: PET_ASSISTANT_CONVERSATION_ID,
+    turnId: "turn-dup",
+    activity: "acting",
+    toolName: "openpets_reminders_create",
+    toolCallId: "call-a",
+  }), true);
+  const actions = projection.getSnapshot().items.filter((item) => item.kind === "action");
+  assert.deepEqual(actions.map((item) => ({ id: item.id, status: item.status })), [
+    { id: "call-a", status: "running" },
+    { id: "call-b", status: "pending" },
+  ]);
   projection.dispose();
 }
 

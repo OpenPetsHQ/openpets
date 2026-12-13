@@ -1,5 +1,6 @@
 import type { PluginSecretsStore } from "./plugin-secrets.js";
 import { HostProviderService, type HostProviderOperations, type ProviderOperationSnapshot } from "./provider-service.js";
+import { byteLength, cloneAndFreeze, isPlainObject, isStrictJsonObject } from "./pet-assistant-json.js";
 import type {
   AssistantJsonObject,
   PetAssistantMessage,
@@ -77,49 +78,112 @@ export function createTextModelClient(secrets: PluginSecretsStore, options?: Tex
 }
 
 function encodeOpenAiRequest(request: PetAssistantTextModelRequest, model: string): AssistantJsonObject {
-  return {
+  const payload: AssistantJsonObject = {
     model,
     messages: request.messages.map((message) => encodeOpenAiMessage(message)),
-    tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } })),
   };
+  if (request.tools.length > 0) {
+    payload.tools = request.tools.map((tool) => ({
+      type: "function",
+      function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
+    }));
+  }
+  return payload;
 }
 
 function encodeOpenAiMessage(message: PetAssistantMessage): AssistantJsonObject {
-  if (message.role === "system" || message.role === "user") return { role: message.role, content: message.content };
-  if (message.role === "assistant") return {
-    role: "assistant",
-    content: message.content ?? null,
-    ...(message.toolCalls ? { tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.arguments) } })) } : {}),
-  };
+  if (message.role === "system" || message.role === "user") {
+    return { role: message.role, content: message.content };
+  }
+  if (message.role === "assistant") {
+    return {
+      role: "assistant",
+      content: message.content ?? null,
+      ...(message.toolCalls
+        ? {
+            tool_calls: message.toolCalls.map((call) => ({
+              id: call.id,
+              type: "function",
+              function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+            })),
+          }
+        : {}),
+    };
+  }
   return { role: "tool", tool_call_id: message.toolCallId, name: message.name, content: JSON.stringify(message.result) };
 }
 
 function encodeAnthropicRequest(request: PetAssistantTextModelRequest, model: string): AssistantJsonObject {
-  const system = request.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n\n");
-  return {
+  const system = request.messages
+    .filter((message) => message.role === "system")
+    .map((message) => message.content)
+    .join("\n\n");
+  const encodedMessages = encodeAnthropicMessages(
+    request.messages.filter((message): message is Exclude<PetAssistantMessage, { readonly role: "system" }> => message.role !== "system"),
+  );
+  const payload: AssistantJsonObject = {
     model,
     max_tokens: 4096,
     ...(system ? { system } : {}),
-    messages: request.messages.filter((message) => message.role !== "system").map(encodeAnthropicMessage),
-    tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.inputSchema })),
+    messages: encodedMessages,
   };
+  if (request.tools.length > 0) {
+    payload.tools = request.tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      input_schema: tool.inputSchema,
+    }));
+  }
+  return payload;
 }
 
-function encodeAnthropicMessage(message: Exclude<PetAssistantMessage, { readonly role: "system" }>): AssistantJsonObject {
-  if (message.role === "user") return { role: "user", content: message.content };
-  if (message.role === "assistant") return {
-    role: "assistant",
-    content: message.toolCalls
-      ? [
-        ...(message.content === undefined ? [] : [{ type: "text", text: message.content }]),
-        ...message.toolCalls.map((call) => ({ type: "tool_use", id: call.id, name: call.name, input: call.arguments })),
-      ]
-      : message.content,
+/**
+ * Anthropic requires all `tool_result` blocks responding to one `tool_use` turn
+ * to be grouped inside a single `role: "user"` message rather than consecutive
+ * user messages.
+ */
+function encodeAnthropicMessages(
+  messages: readonly Exclude<PetAssistantMessage, { readonly role: "system" }>[],
+): AssistantJsonObject[] {
+  const encoded: AssistantJsonObject[] = [];
+  let pendingToolResults: AssistantJsonObject[] = [];
+  const flushToolResults = () => {
+    if (pendingToolResults.length === 0) return;
+    encoded.push({ role: "user", content: pendingToolResults });
+    pendingToolResults = [];
   };
-  return {
-    role: "user",
-    content: [{ type: "tool_result", tool_use_id: message.toolCallId, content: JSON.stringify(message.result), ...(message.result.status === "completed" ? {} : { is_error: true }) }],
-  };
+
+  for (const message of messages) {
+    if (message.role === "tool") {
+      pendingToolResults.push({
+        type: "tool_result",
+        tool_use_id: message.toolCallId,
+        content: JSON.stringify(message.result),
+        ...(message.result.status === "completed" ? {} : { is_error: true }),
+      });
+      continue;
+    }
+    flushToolResults();
+    if (message.role === "user") {
+      encoded.push({ role: "user", content: message.content });
+      continue;
+    }
+    if (message.toolCalls) {
+      const content: AssistantJsonObject[] = [];
+      if (message.content !== undefined && message.content !== "") {
+        content.push({ type: "text", text: message.content });
+      }
+      for (const call of message.toolCalls) {
+        content.push({ type: "tool_use", id: call.id, name: call.name, input: call.arguments });
+      }
+      encoded.push({ role: "assistant", content });
+    } else {
+      encoded.push({ role: "assistant", content: message.content });
+    }
+  }
+
+  flushToolResults();
+  return encoded;
 }
 
 function decodeOpenAiResponse(value: unknown): PetAssistantTextModelResponse {
@@ -129,9 +193,15 @@ function decodeOpenAiResponse(value: unknown): PetAssistantTextModelResponse {
   const message = record(choice.message, "Text model returned an invalid OpenAI message.");
   if (message.content !== undefined && message.content !== null && typeof message.content !== "string") throw new Error("Text model returned invalid OpenAI message content.");
   const rawCalls = message.tool_calls;
-  if (rawCalls !== undefined) {
-    if (!Array.isArray(rawCalls) || rawCalls.length === 0) throw new Error("Text model returned invalid OpenAI tool calls.");
-    return { type: "tool-calls", ...(message.content === undefined || message.content === null ? {} : { text: message.content }), toolCalls: decodeOpenAiToolCalls(rawCalls) };
+  if (rawCalls !== undefined && rawCalls !== null) {
+    if (!Array.isArray(rawCalls)) throw new Error("Text model returned invalid OpenAI tool calls.");
+    if (rawCalls.length > 0) {
+      return {
+        type: "tool-calls",
+        ...(message.content === undefined || message.content === null || message.content === "" ? {} : { text: message.content }),
+        toolCalls: decodeOpenAiToolCalls(rawCalls),
+      };
+    }
   }
   if (typeof message.content !== "string" || message.content.trim() === "") throw new Error("Text model returned no assistant text.");
   return { type: "text", text: message.content };
@@ -192,82 +262,37 @@ function validateRequest(request: PetAssistantTextModelRequest): void {
       for (const call of message.toolCalls ?? []) validateCall(call, ids);
     } else if (message.role === "tool") {
       if (typeof message.toolCallId !== "string" || message.toolCallId.trim() === "" || typeof message.name !== "string" || message.name.trim() === "") throw new Error("Text model request contains malformed tool result.");
-      if (!isJsonObject(message.result)) throw new Error("Text model request contains malformed tool result.");
+      if (!isStrictJsonObject(message.result)) throw new Error("Text model request contains malformed tool result.");
     } else throw new Error("Text model request contains an unsupported message role.");
   }
   for (const tool of request.tools) {
-    if (!tool || typeof tool.name !== "string" || tool.name.trim() === "" || typeof tool.description !== "string" || !isJsonObject(tool.inputSchema)) throw new Error("Text model request contains a malformed tool.");
+    if (!tool || typeof tool.name !== "string" || tool.name.trim() === "" || typeof tool.description !== "string" || !isStrictJsonObject(tool.inputSchema)) throw new Error("Text model request contains a malformed tool.");
   }
 }
 
 function validateCall(call: PetAssistantToolCall, ids: Set<string>): void {
-  if (!call || typeof call.id !== "string" || call.id.trim() === "" || ids.has(call.id) || typeof call.name !== "string" || call.name.trim() === "" || !isJsonObject(call.arguments)) throw new Error("Text model request contains malformed or duplicate tool calls.");
+  if (!call || typeof call.id !== "string" || call.id.trim() === "" || ids.has(call.id) || typeof call.name !== "string" || call.name.trim() === "" || !isStrictJsonObject(call.arguments)) throw new Error("Text model request contains malformed or duplicate tool calls.");
   ids.add(call.id);
 }
 
 function parseArguments(value: string): AssistantJsonObject {
+  if (value.trim() === "") {
+    return Object.freeze({});
+  }
   let parsed: unknown;
-  try { parsed = JSON.parse(value); }
-  catch { throw new Error("Text model returned malformed tool-call arguments."); }
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error("Text model returned malformed tool-call arguments.");
+  }
   if (!isPlainObject(parsed)) throw new Error("Text model returned malformed tool-call arguments.");
   return cloneAndFreeze(parsed);
 }
 
-function record(value: unknown, message: string): Record<string, any> {
+function record(value: unknown, message: string): Record<string, unknown> {
   if (!isPlainObject(value)) throw new Error(message);
-  return value as Record<string, any>;
+  return value;
 }
-
-function isJsonObject(value: unknown): value is AssistantJsonObject {
-  if (!isPlainObject(value)) return false;
-  return isStrictJsonValue(value);
-}
-
-function isStrictJsonValue(value: unknown): boolean {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
-  if (typeof value === "number") return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every(isStrictJsonValue);
-  if (!isPlainObject(value)) return false;
-  return Object.values(value).every(isStrictJsonValue);
-}
-
-function isPlainObject(value: unknown): value is AssistantJsonObject {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function cloneAndFreeze<T>(value: T): T {
-  if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return Object.freeze(value.map((child) => cloneAndFreeze(child))) as T;
-  const clone: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) clone[key] = cloneAndFreeze(child);
-  return Object.freeze(clone) as T;
-}
-
-async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) throw new Error("Text model response is too large.");
-  if (!response.body) throw new Error("Text model returned an empty response.");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      total += part.value.byteLength;
-      if (total > maxBytes) { await reader.cancel().catch(() => undefined); throw new Error("Text model response is too large."); }
-      chunks.push(part.value);
-    }
-  } finally { reader.releaseLock(); }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return new TextDecoder().decode(bytes);
-}
-
-function byteLength(value: string): number { return Buffer.byteLength(value, "utf8"); }
 
 function positiveInteger(value: number, label: string): number {
   if (!Number.isInteger(value) || value < 1) throw new Error(`Invalid ${label}.`);

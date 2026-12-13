@@ -313,7 +313,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `app-state.ts`: Canonical V5 JSON state, atomic writes, companion mutations/subscriptions, derived internal default/pinned projections, salvage-first V4/V5 normalization, and on-disk pet rediscovery during recovery.
 - `default-pet-position-state.ts`: Electron-free default-pet position shape, coordinate/display-key normalization, and bounded per-monitor LRU updates
 - `app-state-core.ts`: Pet scale options, waiting-duration options/normalization, idle cursor-gaze default/normalization, onboarding normalization
-- `pet-assistant-host.ts` / `pet-assistant-service.ts`: Host-owned provider-neutral assistant lifecycle, per-turn prompt composition, terminal outcome reduction, and generation-pinned capability routing
+- `pet-assistant-json.ts`: Pure JSON object guards, deep cloning/freezing, and UTF-8 byte-length helpers shared by assistant capabilities, tools, service, and provider codecs
+- `pet-assistant-host.ts` / `pet-assistant-service.ts`: Host-owned provider-neutral assistant lifecycle, per-turn prompt composition, terminal outcome reduction (preserving self-corrected retries and `missingInformation` follow-ups while guarding unresolved failures), and generation-pinned capability routing
 - `pet-assistant-memory.ts`: Electron-/filesystem-free completed-turn memory owner with bounded active context, archive deduplication/context selection, canonical terminal-text appends, and archive list/delete/clear delegation
 - `pet-assistant-archive.ts`: Host-owned local terminal-text archive with atomic writes, retention/quarantine, and bounded prompt-window support
 - `pet-assistant-history-ipc.ts`: Pure narrow history list/delete/clear handler helpers, including startup and identifier validation

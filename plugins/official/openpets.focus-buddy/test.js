@@ -53,8 +53,14 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   assert.deepEqual([...h.calls.assistantCapabilities.keys()], ["focus.start", "focus.status", "focus.pause", "focus.resume", "focus.end", "focus.skipBreak"]);
   assert.deepEqual(h.calls.assistantCapabilities.get("focus.start")?.capability.inputSchema, {
     type: "object",
-    properties: { minutes: { type: "integer", minimum: 1, maximum: 120 } },
-    required: ["minutes"],
+    properties: {
+      minutes: {
+        type: "integer",
+        minimum: 1,
+        maximum: 120,
+        description: "Optional focus duration in minutes (1-120). Omit to use the configured default length.",
+      },
+    },
     additionalProperties: false,
   });
   assert.deepEqual(await h.runCapability("focus.start", { minutes: 10 }), {
@@ -75,6 +81,22 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   h.expectNoErrors();
 }
 
+// 1ab) Assistant focus.start defaults to the configured focus length when minutes is omitted.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, config: { focusLength: "45", breakStyle: "normal" }, nowMs: 1_300_000 });
+  await h.start();
+  assert.deepEqual(await h.runCapability("focus.start", {}), {
+    ok: true,
+    state: "active",
+    mode: "focus",
+    minutes: 45,
+    paused: false,
+    completedFocusCount: 0,
+  });
+  h.expectStored("session", (v) => v.mode === "focus" && v.endsAt - v.startedAt === 45 * 60_000);
+  h.expectNoErrors();
+}
+
 // 1aa) Assistant skip-to-break reuses the timer transition without direct feedback.
 {
   const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, config: { focusLength: "25", breakStyle: "normal" }, nowMs: 1_375_000 });
@@ -92,6 +114,18 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   assert.equal(h.calls.bubbles.length, 1, "assistant skip-to-break keeps the single timer HUD");
   assert.match(h.calls.bubbles[0].spec.text, /Break/);
   assert.equal(h.calls.speak.length, 1, "assistant skip-to-break must not add speech beyond the HUD");
+  assert.deepEqual(await h.runCapability("focus.skipBreak", {}), {
+    ok: false,
+    error: "already_on_break",
+    state: "active",
+    mode: "break",
+    minutes: 5,
+    paused: false,
+    completedFocusCount: 1,
+  });
+  // A rejected no-op capability call must not invalidate the active timer's scheduled completion.
+  await h.clock.advance("6m");
+  h.expectStored("session", (v) => v.mode === "complete");
   h.expectNoErrors();
 }
 
@@ -99,6 +133,15 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
 {
   const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 1_500_000 });
   await h.start();
+  assert.deepEqual(await h.runCapability("focus.skipBreak", {}), {
+    ok: false,
+    error: "no_active_session",
+    state: "idle",
+    mode: null,
+    minutes: 0,
+    paused: false,
+    completedFocusCount: 0,
+  });
   assert.deepEqual(await h.runCapability("focus.pause", {}), {
     ok: false,
     error: "no_active_session",

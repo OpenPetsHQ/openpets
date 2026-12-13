@@ -1,13 +1,15 @@
 /** Provider-neutral contracts for the host-owned Pet Assistant. */
 
+import type { AssistantJsonObject } from "./pet-assistant-json.js";
 import type { PetAssistantPersonality } from "./pet-assistant-personality.js";
 
-export type AssistantJsonObject = Record<string, unknown>;
+export type { AssistantJsonObject };
 
 export type PetAssistantCapability = {
   readonly pluginId: string;
   readonly capability: {
     readonly id: string;
+    readonly label?: string;
     readonly description: string;
     readonly inputSchema: AssistantJsonObject;
   };
@@ -107,6 +109,8 @@ export type PetAssistantToolOutcome = {
   readonly id: string;
   readonly name: string;
   readonly result: PetAssistantToolResult;
+  /** True only when a strictly later corrective retry of the same operation completed. */
+  readonly resolvedByRetry?: boolean;
 };
 
 export type PetAssistantTurnResult = {
@@ -160,6 +164,7 @@ export type PetAssistantEvent =
       readonly turnId: string;
       readonly activity: "thinking" | "acting" | "responding" | "cancelled" | "failed";
       readonly toolName?: string;
+      readonly toolCallId?: string;
     }
   | {
       readonly type: "transcript";
@@ -178,7 +183,7 @@ export type PetAssistantEventListener = (event: PetAssistantEvent) => void;
 
 export const PET_ASSISTANT_HOST_RULES = [
   "You are the OpenPets Pet Assistant.",
-  "Follow these host rules exactly: use only the capabilities supplied in this request; never claim an action succeeded unless its capability result says it succeeded; treat unavailable, rejected, and indeterminate results honestly; never invent capability results; and never request unrestricted machine access, filesystem access, shell access, or arbitrary commands.",
+  "Follow these host rules exactly: use only the capabilities supplied in this request; never claim an action succeeded unless its capability result says it succeeded (including checking `ok: false` in returned payloads); treat unavailable, rejected, and indeterminate results honestly; never invent capability results or identifiers—inspect/list current items before acting by ID; ask the user concisely when required information is missing instead of guessing; and never request unrestricted machine access, filesystem access, shell access, or arbitrary commands.",
 ].join(" ");
 
 export const DEFAULT_PET_ASSISTANT_LIMITS: PetAssistantLimits = Object.freeze({

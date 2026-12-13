@@ -151,8 +151,8 @@ export class PetAssistantConversationProjection {
       activity = event.activity;
       activeTurnId = event.turnId;
       activeToolName = event.toolName;
-      if (event.activity === "acting" && event.toolName) {
-        const actionIndex = findActionIndex(items, event.turnId, event.toolName);
+      if (event.activity === "acting" && (event.toolCallId || event.toolName)) {
+        const actionIndex = findActionIndex(items, event.turnId, event.toolName, event.toolCallId);
         if (actionIndex >= 0) {
           const action = items[actionIndex] as ConversationActionItem;
           items[actionIndex] = { ...action, status: "running" };
@@ -347,10 +347,38 @@ function projectTranscript(
   return { items };
 }
 
-function findActionIndex(items: readonly ConversationItem[], turnId: string, toolName: string): number {
+function findActionIndex(
+  items: readonly ConversationItem[],
+  turnId: string,
+  toolName?: string,
+  toolCallId?: string,
+): number {
+  if (toolCallId) {
+    const exactIndex = items.findIndex(
+      (item) =>
+        item.kind === "action"
+        && item.turnId === turnId
+        && item.id === toolCallId
+        && (item.status === "pending" || item.status === "running"),
+    );
+    if (exactIndex >= 0) {
+      return exactIndex;
+    }
+  }
+  if (!toolName) {
+    return -1;
+  }
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (item?.kind === "action" && item.turnId === turnId && item.toolName === toolName && item.status === "pending") {
+      return index;
+    }
+  }
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
-    if (item?.kind === "action" && item.turnId === turnId && item.toolName === toolName && (item.status === "pending" || item.status === "running")) return index;
+    if (item?.kind === "action" && item.turnId === turnId && item.toolName === toolName && item.status === "running") {
+      return index;
+    }
   }
   return -1;
 }

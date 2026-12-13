@@ -242,5 +242,56 @@ const LOCALES = {
   h.expectNoErrors();
 }
 
+// 9) Assistant capabilities read status, log drinks, and pause reminders without command speech.
+{
+  const h = createHarness(register, {
+    permissions: PERMISSIONS,
+    config: { pace: "normal" },
+    locales: LOCALES,
+    nowMs: 9_000_000,
+  });
+  await h.start();
+  assert.deepEqual([...h.calls.assistantCapabilities.keys()], ["water.status", "water.logDrink", "water.pauseToday"]);
+  const initial = await h.runCapability("water.status", {});
+  assert.equal(initial.ok, true);
+  assert.equal(initial.streakDays, 0);
+  await h.clock.advance("10m");
+  const expectedNextDueAt = Date.now() + paceDelayMs("normal");
+  const logged = await h.runCapability("water.logDrink", {});
+  assert.equal(logged.ok, true);
+  assert.equal(logged.streakDays, 1);
+  assert.ok(typeof logged.lastDrinkAtIso === "string");
+  assert.equal(logged.nextDueAtIso, new Date(expectedNextDueAt).toISOString(), "water.logDrink must return the newly scheduled next reminder time");
+  const paused = await h.runCapability("water.pauseToday", {});
+  assert.equal(paused.ok, true);
+  assert.equal(paused.pausedToday, true);
+  assert.equal(h.calls.speak.length, 0, "assistant water capabilities must not emit command speech");
+  h.expectNoErrors();
+}
+
+// 10) Logging a drink or pausing via assistant dismisses an open reminder alert so future reminders are not blocked.
+{
+  const h = createHarness(register, {
+    permissions: PERMISSIONS,
+    config: { pace: "often" },
+    locales: LOCALES,
+    nowMs: 10_000_000,
+  });
+  await h.start();
+  await h.clock.advance("31m");
+  const openAlert = h.calls.bubbles.at(-1);
+  assert.ok(openAlert && openAlert.dismissed === false, "expected open water reminder alert");
+  const logged = await h.runCapability("water.logDrink", {});
+  assert.equal(logged.ok, true);
+  assert.equal(openAlert.dismissed, true, "water.logDrink must dismiss the active reminder alert");
+  const alertsBeforeNext = h.calls.alerts.length;
+  await h.clock.advance("31m");
+  assert.equal(h.calls.alerts.length, alertsBeforeNext + 1, "subsequent water reminder must not be blocked by the dismissed alert");
+  const secondAlert = h.calls.bubbles.at(-1);
+  await h.runCapability("water.pauseToday", {});
+  assert.equal(secondAlert.dismissed, true, "water.pauseToday must dismiss the active reminder alert");
+  h.expectNoErrors();
+}
+
 Date.now = realDateNow;
 console.log("openpets.water-reminder: all checks passed.");

@@ -301,7 +301,7 @@ function testArchive(initial: readonly PetAssistantArchivedMessage[] = [], appen
   assert.equal(requests[0]?.tools.length, 1, "personality must not add or change capability definitions");
 }
 
-// The bridge preserves only an explicitly declared missing-information signal.
+// The bridge preserves an explicitly declared missing-information signal without overwriting the model's follow-up question.
 {
   const service = new PetAssistantService(model([
     { type: "tool-calls", toolCalls: [{ id: "missing-call", name: petAssistantToolName("focus.buddy", "start"), arguments: {} }] },
@@ -311,7 +311,105 @@ function testArchive(initial: readonly PetAssistantArchivedMessage[] = [], appen
   const terminal = { type: "terminal" as const, sequence: 99, result };
   const toolResult = result.toolOutcomes?.[0]?.result;
   assert.equal(toolResult?.status === "rejected" && toolResult.missingInformation, true);
+  assert.equal(result.response, "I need the duration.");
   assert.equal(feedbackForAssistantEvent(terminal)?.state, "missing-information");
+  assert.equal(feedbackForAssistantEvent(terminal)?.message, "I need the duration.");
+}
+
+// A missing-information rejection augmented verbatim in the immediately next step resolves cleanly.
+{
+  let attempt = 0;
+  const service = new PetAssistantService(model([
+    { type: "tool-calls", toolCalls: [{ id: "retry-1", name: petAssistantToolName("focus.buddy", "start"), arguments: { label: "Deep work" } }] },
+    { type: "tool-calls", toolCalls: [{ id: "retry-2", name: petAssistantToolName("focus.buddy", "start"), arguments: { label: "Deep work", minutes: 25 } }] },
+    { type: "text", text: "Started a 25-minute focus session." },
+  ]), runtime(async () => {
+    attempt += 1;
+    if (attempt === 1) {
+      return { ok: false, error: { stage: "input", code: "invalid_input", message: "Minutes is required.", missingInformation: true } };
+    }
+    return { ok: true, result: { ok: true, minutes: 25 } };
+  }));
+  const result = await service.startTurn("self-corrected", "Start focus.");
+  assert.equal(result.status, "completed");
+  assert.equal(result.response, "Started a 25-minute focus session.");
+  assert.equal(result.toolOutcomes?.[0]?.resolvedByRetry, true);
+  assert.equal(feedbackForAssistantEvent({ type: "terminal", sequence: 100, result })?.state, "success");
+}
+
+// A plugin payload with `{ ok: false }` becomes a rejected outcome and triggers the truth boundary.
+{
+  const service = new PetAssistantService(model([
+    { type: "tool-calls", toolCalls: [{ id: "domain-err", name: petAssistantToolName("focus.buddy", "start"), arguments: { minutes: 25 } }] },
+    { type: "text", text: "Reminder created!" },
+  ]), runtime(async () => ({ ok: true, result: { ok: false, error: "past_due_at", message: "Timestamp is in the past." } })));
+  const result = await service.startTurn("plugin-ok-false", "Remind me yesterday.");
+  assert.equal(result.toolOutcomes?.[0]?.result.status, "rejected");
+  assert.equal(
+    result.toolOutcomes?.[0]?.result.status === "rejected" ? result.toolOutcomes[0].result.reason : "",
+    "Timestamp is in the past.",
+  );
+  assert.equal(result.response, "Capability outcomes: completed=0, rejected=1, unavailable=0, indeterminate=0.");
+  assert.equal(feedbackForAssistantEvent({ type: "terminal", sequence: 104, result })?.state, "failure");
+}
+
+// A sibling call succeeding in the SAME batch never hides an earlier failure on the same tool.
+{
+  const service = new PetAssistantService(model([
+    {
+      type: "tool-calls",
+      toolCalls: [
+        { id: "same-batch-1", name: petAssistantToolName("focus.buddy", "start"), arguments: { target: "item-1", minutes: 0 } },
+        { id: "same-batch-2", name: petAssistantToolName("focus.buddy", "start"), arguments: { target: "item-2", minutes: 25 } },
+      ],
+    },
+    { type: "text", text: "Both succeeded." },
+  ]), runtime(async (_handle, input) => {
+    if ((input as { target?: string }).target === "item-1") {
+      return { ok: false, error: { stage: "input", code: "invalid_input", message: "Invalid minutes." } };
+    }
+    return { ok: true, result: { ok: true } };
+  }));
+  const result = await service.startTurn("same-batch-failure", "Run both.");
+  assert.equal(result.response, "Capability outcomes: completed=1, rejected=1, unavailable=0, indeterminate=0.");
+  assert.equal(result.toolOutcomes?.[0]?.resolvedByRetry, undefined);
+  assert.equal(feedbackForAssistantEvent({ type: "terminal", sequence: 101, result })?.state, "failure");
+}
+
+// Mutating any previously supplied argument (regardless of field name) never hides an earlier failure.
+{
+  const service = new PetAssistantService(model([
+    { type: "tool-calls", toolCalls: [{ id: "diff-target-1", name: petAssistantToolName("focus.buddy", "start"), arguments: { reminderKey: "r-1" } }] },
+    { type: "tool-calls", toolCalls: [{ id: "diff-target-2", name: petAssistantToolName("focus.buddy", "start"), arguments: { reminderKey: "r-2", minutes: 10 } }] },
+    { type: "text", text: "Done." },
+  ]), runtime(async (_handle, input) => {
+    if ((input as { reminderKey?: string }).reminderKey === "r-1") {
+      return { ok: false, error: { stage: "input", code: "invalid_input", message: "Minutes required.", missingInformation: true } };
+    }
+    return { ok: true, result: { ok: true } };
+  }));
+  const result = await service.startTurn("different-target-failure", "Snooze r-1.");
+  assert.equal(result.toolOutcomes?.[0]?.resolvedByRetry, undefined);
+  assert.equal(feedbackForAssistantEvent({ type: "terminal", sequence: 102, result })?.state, "missing-information");
+}
+
+// An indeterminate failure (unknown side effects) is never resolved by a later call.
+{
+  let attempt = 0;
+  const service = new PetAssistantService(model([
+    { type: "tool-calls", toolCalls: [{ id: "indet-1", name: petAssistantToolName("focus.buddy", "start"), arguments: { minutes: 25 } }] },
+    { type: "tool-calls", toolCalls: [{ id: "indet-2", name: petAssistantToolName("focus.buddy", "start"), arguments: { minutes: 30 } }] },
+    { type: "text", text: "Started." },
+  ]), runtime(async () => {
+    attempt += 1;
+    if (attempt === 1) {
+      return { ok: false, error: { stage: "handler", code: "timeout", message: "Timed out." } };
+    }
+    return { ok: true, result: { ok: true } };
+  }));
+  const result = await service.startTurn("indeterminate-not-retried", "Start focus.");
+  assert.equal(result.response, "Capability outcomes: completed=1, rejected=0, unavailable=0, indeterminate=1.");
+  assert.equal(feedbackForAssistantEvent({ type: "terminal", sequence: 103, result })?.state, "failure");
 }
 
 // Mixed capability outcomes replace an overconfident model response with a truthful summary.

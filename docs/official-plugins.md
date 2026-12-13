@@ -106,20 +106,25 @@ when the user opens one of those practices, then serves it from the local cache.
 Everything else is installable from the catalog, not preloaded into a fresh app
 install.
 
-The bundled plugins below expose their useful operations as typed Pet
+The official plugins below expose their useful operations as typed Pet
 Assistant capabilities when enabled. Their assistant operations use the same
 durable domain state as their pet-menu controls, while the host conversation
-owns the spoken or chat response. Simple Timer, Anxiety Aid Tools and Daily
-Fortune Cookie do not register assistant capabilities yet; they are driven from
-the pet menu.
+owns the spoken or chat response. Anxiety Aid Tools and Calendar Airmail remain
+menu/delivery-driven and do not register assistant capabilities yet.
 
 | Plugin | Assistant capabilities |
 | --- | --- |
-| Quick Reminders | Create, list, complete, snooze, and remove reminders. |
-| Focus Buddy | Start, inspect, pause, resume, end, or skip to a break in a focus session. |
-| Launch Buddy | Deliver the configured greeting on demand. |
-| Virtual Pet | Inspect its status, then feed, play with, pet, or put it down for a nap. |
+| Quick Reminders | Create, list, complete, snooze (default 5 min or custom), and remove reminders. |
+| Simple Timer | Start (with optional label), inspect status, pause, resume, add minutes, cancel, and snooze expired timers. |
+| Focus Buddy | Start (optional duration or configured default), inspect status, pause, resume, end, or skip an active focus session to a break. |
+| Launch Buddy | Deliver the configured greeting on demand and return its text. |
+| Daily Fortune Cookie | Read today's fortune or draw another fortune. |
+| Virtual Pet | Read decayed care stats/mood without mutating the HUD, then feed, play with, pet, or put it down for a nap. |
 | System Resources | Read metrics and show or hide its pinned HUD. |
+| Magic 8-Ball | Ask a yes/no question or recall the last answer. |
+| Mood Check-in | Log today's mood, read the 7-day summary, or pause check-ins for today. |
+| Water Reminder | Read hydration status/streak, log a drink, or pause reminders for today. |
+| Morning & Evening Routine | Read routine status, trigger morning or evening check-ins, or pause routines for today. |
 
 Older installed plugins are retained with their saved choices and domain data.
 Compatibility gates prevent execution of unsupported packages; startup does not

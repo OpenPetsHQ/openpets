@@ -188,51 +188,68 @@ authority. The handler's effects remain limited by the plugin's existing
 manifest-declared and user-approved permissions and continue through the normal
 bridge checks.
 
-The descriptor is bounded and object-rooted: it contains only an id,
-description, and input JSON Schema subset. The host validates supported schema
-keywords, input types, required fields, enum/const values, string and numeric
-bounds, array limits, nested object depth, property counts, and payload size.
-Handlers receive a validated clone and must return an object-shaped,
-JSON-compatible, size-bounded result. Unsupported or malformed schemas,
-circular/non-JSON data, and oversized values are rejected.
+The descriptor is bounded and object-rooted: it contains an id, optional short
+UI label (up to 80 characters), description, and input JSON Schema subset. The
+host validates supported schema
+keywords, `enum`/`const` type conformance, input types, required fields, string
+and numeric bounds, array limits, nested object depth, property counts, and
+payload size. Provider-facing object schemas always normalize omitted
+`properties` to `{}` for strict provider compatibility. Handlers receive a
+validated clone and must return an object-shaped, JSON-compatible, size-bounded
+result. Unsupported or malformed schemas, circular/non-JSON data, and oversized
+values are rejected.
 
 The host derives each provider tool name from the plugin id and capability id:
-punctuation is normalized to lowercase underscores and ordinary names remain
-readable (for example, `system_resources_summary`). Names are bounded to the
-shared provider limit; normalization collisions and truncation receive a
-short deterministic suffix, while duplicate capability identities and any
-unresolvable name collision are rejected. The generation-pinned target map is
-keyed by that exact provider name, so no opaque-name aliases are retained.
-Conversation action rows show the capability description as a concise label;
-the actual provider name is retained separately for dispatch and transcript
-correlation rather than rendered as the label.
+punctuation is normalized to lowercase underscores, overlapping boundary tokens
+are deduplicated (for example, `openpets.reminders` + `reminders.create` becomes
+`openpets_reminders_create`), and ordinary names remain readable (for example,
+`system_resources_summary`). Names are bounded to the shared provider limit;
+normalization collisions and truncation receive a short deterministic suffix,
+while duplicate capability identities and any unresolvable name collision are
+rejected. The generation-pinned target map is keyed by that exact provider name,
+so no opaque-name aliases are retained. Conversation action rows show the
+capability's `label` (falling back to a concise form of `description`) and track
+running state by exact tool call id; the actual provider name is retained
+separately for dispatch and transcript correlation rather than rendered as the
+label. Registered assistant capabilities are also surfaced in the Control Center
+**Inspector & Logs** panel for each plugin.
 
 When a capability cannot proceed because the validated input is missing a
 required field, its structured failure may include `missingInformation: true`.
-This explicit assistant-capability outcome asks for the missing value; it is
-not provider-specific and does not mean that the plugin, capability, or host is
-generally rejected or unavailable. Generic validation failures, inactive or
-stale plugin generations, handler failures, timeouts, and unavailable or
-indeterminate execution remain ordinary structured rejected/unavailable
-outcomes without that discriminator.
+This explicit assistant-capability outcome asks for the missing value and keeps
+the model's natural follow-up question; it is not provider-specific and does not
+mean that the plugin, capability, or host is generally rejected or unavailable.
+Likewise, a single-call `missingInformation: true` rejection whose existing
+arguments are augmented verbatim by a single completed call to the same tool in
+the immediately following step resolves cleanly. Plugin payloads returning
+`{ ok: false }` are converted into structured `rejected` outcomes by the host so
+failed domain actions cannot masquerade as completed actions. Unresolved
+validation failures, `{ ok: false }` domain rejections, inactive or stale plugin
+generations, handler failures, timeouts, and unavailable or indeterminate
+execution remain structured rejected/unavailable/indeterminate outcomes whose
+truth-boundary summary replaces untrusted model prose.
 
-Bundled official plugins are the primary examples. Focus Buddy registers
-`focus.start`, `focus.status`, `focus.pause`, `focus.resume`, `focus.end`, and
-`focus.skipBreak`; its start capability accepts an explicit duration in minutes.
-Quick Reminders registers `reminders.create`, `reminders.list`,
-`reminders.complete`, `reminders.snooze`, and `reminders.remove`.
-`reminders.create` accepts an absolute ISO due time with a `Z` suffix or numeric
-UTC offset, never a guessed local or natural-language date. Launch Buddy exposes
-`launch.greet`; Virtual Pet exposes `virtual-pet.status`, `virtual-pet.feed`,
-`virtual-pet.play`, `virtual-pet.pet`, and `virtual-pet.nap`; System Resources
-exposes `resources.get`, `resources.show`, and `resources.hide`. These
-capabilities reuse direct-control domain operations but keep assistant calls free
-of command-specific speech and bubble confirmations, except Launch Buddy's
-explicit greeting, whose purpose is to present the configured greeting. A
-pinned state HUD is not a confirmation: Focus Buddy's start, pause, resume, and
-skip-to-break show (or update) its timer HUD exactly like the pet-menu
-controls, so a timer started from chat is visibly running; `focus.status`
-stays read-only and `focus.end` dismisses the HUD.
+Official plugins are the primary examples. Bundled starters Quick Reminders
+(`reminders.create`, `reminders.list`, `reminders.complete`, `reminders.snooze`,
+`reminders.remove`) and Simple Timer (`timer.start`, `timer.status`,
+`timer.pause`, `timer.resume`, `timer.addMinutes`, `timer.cancel`,
+`timer.snooze`) plus bundled Focus Buddy (`focus.start`, `focus.status`,
+`focus.pause`, `focus.resume`, `focus.end`, `focus.skipBreak`), Launch Buddy
+(`launch.greet`), Daily Fortune Cookie (`fortune.today`, `fortune.another`),
+Virtual Pet (`virtual-pet.status`, `virtual-pet.feed`, `virtual-pet.play`,
+`virtual-pet.pet`, `virtual-pet.nap`), and System Resources (`resources.get`,
+`resources.show`, `resources.hide`), along with utility official plugins Magic
+8-Ball, Mood Check-in, Water Reminder, and Morning & Evening Routine, all expose
+typed capabilities. `reminders.create` accepts an absolute ISO due time with a
+`Z` suffix or numeric UTC offset (returning structured validation errors rather
+than guessing), and `focus.start` defaults to the user's configured focus length
+when `minutes` is omitted. These capabilities reuse direct-control domain
+operations while keeping assistant calls free of command-specific speech and
+bubble confirmations, except Launch Buddy's explicit greeting, whose purpose is
+to present the configured greeting. A pinned state HUD is not a confirmation:
+Focus Buddy and Simple Timer show or update their timer HUDs on start/pause/
+resume/extend/skip-to-break, keep `status` read-only, and dismiss the HUD on
+end/cancel.
 
 The current v1 quotas are 32 registrations per plugin, 16 KiB per schema,
 schema depth six, 32 properties per object, 128 total schema properties, 32

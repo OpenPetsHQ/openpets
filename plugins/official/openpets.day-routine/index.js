@@ -62,18 +62,25 @@ export async function scheduleRoutines(ctx) {
   }
 }
 
-async function speakOnceToday(ctx, storageKey, speechKey, { force = false } = {}) {
+async function recordRoutineCheckIn(ctx, storageKey, speechKey, { force = false, speak = true } = {}) {
   const today = localDateKey();
-  if (!force && (await ctx.storage.get(storageKey)) === today) return false;
-  if (!force && (await isPausedToday(ctx))) return false;
-  try {
-    await ctx.pet.speak(routineSpeechSpec(ctx, ctx.t(speechKey)));
-  } catch (error) {
-    if (force) throw error;
-    return false;
+  if (!force && (await ctx.storage.get(storageKey)) === today) return { fired: false, message: null };
+  if (!force && (await isPausedToday(ctx))) return { fired: false, message: null };
+  const message = ctx.t(speechKey);
+  if (speak) {
+    try {
+      await ctx.pet.speak(routineSpeechSpec(ctx, message));
+    } catch (error) {
+      if (force) throw error;
+      return { fired: false, message: null };
+    }
   }
   await ctx.storage.set(storageKey, today);
-  return true;
+  return { fired: true, message };
+}
+
+async function speakOnceToday(ctx, storageKey, speechKey, options = {}) {
+  return (await recordRoutineCheckIn(ctx, storageKey, speechKey, options)).fired;
 }
 
 function routineSpeechSpec(ctx, text) {
@@ -103,15 +110,93 @@ export async function fireEvening(ctx, opts = {}) {
   return fired;
 }
 
-export async function pauseToday(ctx) {
-  await ctx.storage.set(PAUSED_DATE_KEY, localDateKey());
-  await ctx.pet.speak(routineSpeechSpec(ctx, ctx.t("speech.paused")));
+export async function pauseToday(ctx, { speak = true } = {}) {
+  const today = localDateKey();
+  await ctx.storage.set(PAUSED_DATE_KEY, today);
+  if (speak) {
+    await ctx.pet.speak(routineSpeechSpec(ctx, ctx.t("speech.paused")));
+  }
+  return today;
+}
+
+async function readRoutineStatus(ctx) {
+  const cfg = await config(ctx);
+  const today = localDateKey();
+  const [lastMorning, lastEvening, pausedDate] = await Promise.all([
+    ctx.storage.get(LAST_MORNING_KEY),
+    ctx.storage.get(LAST_EVENING_KEY),
+    ctx.storage.get(PAUSED_DATE_KEY),
+  ]);
+  return {
+    ok: true,
+    today,
+    morningEnabled: cfg.enableMorning !== false,
+    morningTime: normalizeTime(cfg.morningTime || "09:00", "09:00"),
+    eveningEnabled: cfg.enableEvening !== false,
+    eveningTime: normalizeTime(cfg.eveningTime || "21:00", "21:00"),
+    morningCompletedToday: lastMorning === today,
+    eveningCompletedToday: lastEvening === today,
+    pausedToday: pausedDate === today,
+  };
+}
+
+async function registerAssistantCapabilities(ctx) {
+  if (!ctx.assistant?.registerCapability) return;
+  const emptySchema = { type: "object", properties: {}, additionalProperties: false };
+  await ctx.assistant.registerCapability(
+    {
+      id: "routine.status",
+      label: "Check routine status",
+      description: "Read morning and evening routine schedule and today's check-in status.",
+      inputSchema: emptySchema,
+    },
+    () => readRoutineStatus(ctx),
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "routine.morning",
+      label: "Run morning check-in",
+      description: "Run the morning routine check-in now and mark it done for today.",
+      inputSchema: emptySchema,
+    },
+    async () => {
+      const result = await recordRoutineCheckIn(ctx, LAST_MORNING_KEY, "speech.morning", { force: true, speak: false });
+      await scheduleRoutines(ctx);
+      return { ok: true, period: "morning", message: result.message };
+    },
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "routine.evening",
+      label: "Run evening check-in",
+      description: "Run the evening routine check-in now and mark it done for today.",
+      inputSchema: emptySchema,
+    },
+    async () => {
+      const result = await recordRoutineCheckIn(ctx, LAST_EVENING_KEY, "speech.evening", { force: true, speak: false });
+      await scheduleRoutines(ctx);
+      return { ok: true, period: "evening", message: result.message };
+    },
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "routine.pauseToday",
+      label: "Pause routines today",
+      description: "Pause morning and evening routine check-ins for the rest of today.",
+      inputSchema: emptySchema,
+    },
+    async () => ({
+      ok: true,
+      pausedDate: await pauseToday(ctx, { speak: false }),
+    }),
+  );
 }
 
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       await scheduleRoutines(ctx);
+      await registerAssistantCapabilities(ctx);
       const routineIcon = ctx.assets.icon("routine");
       await ctx.commands.register({ id: "morning-now", title: "$t:command.morningNow.title", description: "$t:command.morningNow.description", icon: routineIcon }, () => fireMorning(ctx, { force: true }));
       await ctx.commands.register({ id: "evening-now", title: "$t:command.eveningNow.title", description: "$t:command.eveningNow.description", icon: routineIcon }, () => fireEvening(ctx, { force: true }));

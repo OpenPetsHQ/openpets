@@ -17,9 +17,40 @@ function capability(pluginId: string, id: string, capabilityHandle = handle): Pe
   };
 }
 
-// Normal identities stay readable and do not receive a digest suffix.
+// Normal identities stay readable and deduplicate overlapping plugin/capability tokens.
 assert.equal(petAssistantToolName("system", "resources.summary"), "system_resources_summary");
 assert.equal(petAssistantToolName("Focus Buddy", "start-now"), "focus_buddy_start_now");
+assert.equal(petAssistantToolName("openpets.reminders", "reminders.create"), "openpets_reminders_create");
+assert.equal(petAssistantToolName("openpets.virtual-pet", "virtual-pet.feed"), "openpets_virtual_pet_feed");
+assert.equal(petAssistantToolName("openpets.system-resources", "resources.get"), "openpets_system_resources_get");
+assert.equal(petAssistantToolName("openpets.simple-timer", "timer.start"), "openpets_simple_timer_start");
+
+// Boundary-overlap deduplication still resolves collisions deterministically when another capability shares the base name.
+{
+  const first = capability("openpets.reminders", "reminders.create");
+  const secondHandle = { generation: 2 } as PetAssistantGenerationHandle;
+  const second = capability("openpets.reminders", "create", secondHandle);
+  const set = buildPetAssistantTools({ capabilities: [first, second] });
+  assert.equal(set.tools.length, 2);
+  assert.notEqual(set.tools[0]?.name, set.tools[1]?.name);
+  assert.ok(set.tools.every((tool) => tool.name.startsWith("openpets_reminders_create_")));
+}
+
+// Provider-facing object schemas always include `properties: {}` for strict provider compatibility.
+{
+  const set = buildPetAssistantTools({
+    capabilities: [{
+      pluginId: "openpets.simple-timer",
+      capability: {
+        id: "timer.status",
+        description: "Read timer status.",
+        inputSchema: { type: "object", additionalProperties: false },
+      },
+      handle,
+    }],
+  });
+  assert.deepEqual(set.tools[0]?.inputSchema, { type: "object", properties: {}, additionalProperties: false });
+}
 
 // Normalization collisions receive deterministic, distinct names while retaining both exact targets.
 {

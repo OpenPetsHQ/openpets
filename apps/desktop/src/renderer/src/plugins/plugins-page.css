@@ -174,6 +174,39 @@ body.theme-dark .cc-plugin-note.warning {
   color: var(--cc-muted);
 }
 
+.cc-plugin-inspector-capabilities {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.cc-plugin-inspector-capabilities-title {
+  font-weight: 600;
+  color: var(--cc-muted);
+}
+
+.cc-plugin-inspector-capabilities-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-plugin-inspector-capability {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--cc-text);
+}
+
+.cc-plugin-inspector-capability code {
+  font-size: 11px;
+  color: var(--cc-muted);
+}
+
 .cc-plugin-logs {
   max-height: 220px;
   overflow: auto;

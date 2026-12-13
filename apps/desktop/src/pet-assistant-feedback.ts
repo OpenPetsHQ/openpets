@@ -1,5 +1,6 @@
 import type { CompanionActionId, CompanionState, CompanionStateHandle } from "@open-pets/plugin-sdk/companion";
 import type { PresentationOwnerToken } from "./companion-presentation.js";
+import { unresolvedCapabilityOutcomes } from "./pet-assistant-tools.js";
 import type { PetAssistantEvent } from "./pet-assistant-types.js";
 import type { VoiceAssistantSessionEvent } from "./voice-assistant-session-contract.js";
 
@@ -35,12 +36,12 @@ export function feedbackForAssistantEvent(event: PetAssistantEvent): PetAssistan
   if (event.type !== "terminal") return null;
   if (event.result.status === "cancelled") return null;
   if (event.result.status === "failed") return { state: "failure", message: event.result.response?.trim() ? event.result.response : "I couldn't complete that." };
-  const outcomes = event.result.toolOutcomes ?? [];
-  if (outcomes.some((outcome) => outcome.result.status !== "completed" && outcome.result.missingInformation === true)) {
-    return { state: "missing-information", message: event.result.response?.trim() ? event.result.response : "I need more information to finish that." };
-  }
-  if (outcomes.some((outcome) => outcome.result.status !== "completed")) {
+  const unresolved = unresolvedCapabilityOutcomes(event.result.toolOutcomes ?? []);
+  if (unresolved.some((outcome) => !(outcome.result.status === "rejected" && outcome.result.missingInformation === true))) {
     return { state: "failure", message: event.result.response?.trim() ? event.result.response : "I couldn't complete that." };
+  }
+  if (unresolved.length > 0) {
+    return { state: "missing-information", message: event.result.response?.trim() ? event.result.response : "I need more information to finish that." };
   }
   const response = event.result.response?.trim();
   return { state: "success", ...(response ? { message: response } : {}) };

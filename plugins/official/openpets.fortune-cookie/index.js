@@ -102,10 +102,50 @@ export async function reconcile(ctx) {
   await ctx.schedule.daily(SCHEDULE_ID, normalizeDailyTime(cfg.dailyTime), () => fireDailyFortune(ctx));
 }
 
+async function readTodayFortuneForAssistant(ctx) {
+  const date = localDateKey();
+  const index = fortuneIndexForDate(date);
+  return { ok: true, date, fortune: ctx.t(fortuneKey(index)) };
+}
+
+async function readAnotherFortuneForAssistant(ctx) {
+  const date = localDateKey();
+  const state = await getState(ctx);
+  const todayIndex = fortuneIndexForDate(date);
+  const nextOffset = (state.anotherOffset % Math.max(1, FORTUNE_COUNT - 1)) + 1;
+  const index = (todayIndex + nextOffset) % FORTUNE_COUNT;
+  await saveState(ctx, { ...state, anotherOffset: nextOffset });
+  return { ok: true, date, fortune: ctx.t(fortuneKey(index)) };
+}
+
+async function registerAssistantCapabilities(ctx) {
+  if (!ctx.assistant?.registerCapability) return;
+  const emptySchema = { type: "object", properties: {}, additionalProperties: false };
+  await ctx.assistant.registerCapability(
+    {
+      id: "fortune.today",
+      label: "Read today's fortune",
+      description: "Get today's daily fortune cookie message.",
+      inputSchema: emptySchema,
+    },
+    () => readTodayFortuneForAssistant(ctx),
+  );
+  await ctx.assistant.registerCapability(
+    {
+      id: "fortune.another",
+      label: "Open another fortune",
+      description: "Draw another fortune cookie message.",
+      inputSchema: emptySchema,
+    },
+    () => readAnotherFortuneForAssistant(ctx),
+  );
+}
+
 export function register(OpenPetsPlugin) {
   OpenPetsPlugin.register({
     async start(ctx) {
       await reconcile(ctx);
+      await registerAssistantCapabilities(ctx);
       const fortuneIcon = ctx.assets.icon("fortune");
       await ctx.commands.register(
         {
