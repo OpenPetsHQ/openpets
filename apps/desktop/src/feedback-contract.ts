@@ -363,10 +363,11 @@ export function parseFeedbackDetailResult(value: unknown): FeedbackDetailResult 
   };
 }
 
-export function parseFeedbackVoteResult(value: unknown): FeedbackVoteResult {
+export function parseFeedbackVoteResult(value: unknown, fallbackPostId?: string): FeedbackVoteResult {
   const rec = asRecord(value, "vote");
+  const rawPostId = rec.postId ?? fallbackPostId;
   return {
-    postId: asString(rec.postId, "vote.postId", 64),
+    postId: asString(rawPostId, "vote.postId", 64),
     votedByMe: asBoolean(rec.votedByMe, "vote.votedByMe"),
     voteCount: asNumber(rec.voteCount, "vote.voteCount"),
   };

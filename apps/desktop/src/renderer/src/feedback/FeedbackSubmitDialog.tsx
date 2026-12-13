@@ -17,6 +17,7 @@ import {
   type FeedbackPost,
   type FeedbackResult,
   type FeedbackSimilarItem,
+  type FeedbackVoteResult,
 } from "../../../feedback-contract.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
@@ -51,7 +52,7 @@ export function FeedbackSubmitDialog({
   readonly diagnosticsPreview: FeedbackDiagnostics | null;
   readonly onClose: () => void;
   readonly onFindSimilar: (query: string, category: FeedbackCategory) => Promise<FeedbackResult<readonly FeedbackSimilarItem[]>>;
-  readonly onUpvoteSimilar: (postId: string, on: boolean) => Promise<void>;
+  readonly onUpvoteSimilar: (postId: string, on: boolean) => Promise<FeedbackResult<FeedbackVoteResult> | null>;
   readonly onOpenExisting: (postId: string) => void;
   readonly onSubmit: (input: FeedbackCreateInput) => Promise<FeedbackResult<FeedbackPost>>;
 }) {
@@ -67,6 +68,7 @@ export function FeedbackSubmitDialog({
   const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
   const [isPrivate, setIsPrivate] = useState(false);
   const [similar, setSimilar] = useState<readonly FeedbackSimilarItem[]>([]);
+  const [similarVotingIds, setSimilarVotingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -207,16 +209,45 @@ export function FeedbackSubmitDialog({
                   variant={item.votedByMe ? "primary" : "secondary"}
                   size="compact"
                   icon={<IconChevronUp size={14} />}
+                  disabled={similarVotingIds.has(item.id)}
                   onClick={() => {
-                    const nextOn = !item.votedByMe;
+                    const prevOn = item.votedByMe;
+                    const prevCount = item.voteCount;
+                    const nextOn = !prevOn;
+                    setSimilarVotingIds((prev) => new Set(prev).add(item.id));
                     setSimilar((prev) =>
                       prev.map((candidate) =>
                         candidate.id === item.id
-                          ? { ...candidate, votedByMe: nextOn, voteCount: candidate.voteCount + (nextOn ? 1 : -1) }
+                          ? { ...candidate, votedByMe: nextOn, voteCount: Math.max(0, prevCount + (nextOn ? 1 : -1)) }
                           : candidate,
                       ),
                     );
-                    void onUpvoteSimilar(item.id, nextOn);
+                    void onUpvoteSimilar(item.id, nextOn).then((result) => {
+                      setSimilarVotingIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(item.id);
+                        return next;
+                      });
+                      if (!result) return;
+                      if (!result.ok) {
+                        setError(result.message);
+                        setSimilar((prev) =>
+                          prev.map((candidate) =>
+                            candidate.id === item.id
+                              ? { ...candidate, votedByMe: prevOn, voteCount: prevCount }
+                              : candidate,
+                          ),
+                        );
+                        return;
+                      }
+                      setSimilar((prev) =>
+                        prev.map((candidate) =>
+                          candidate.id === item.id
+                            ? { ...candidate, votedByMe: result.data.votedByMe, voteCount: result.data.voteCount }
+                            : candidate,
+                        ),
+                      );
+                    });
                   }}
                 >
                   {item.voteCount}

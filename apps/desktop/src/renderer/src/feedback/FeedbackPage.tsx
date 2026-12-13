@@ -22,7 +22,9 @@ import type {
   FeedbackEditInput,
   FeedbackPost,
   FeedbackReportReason,
+  FeedbackResult,
   FeedbackSort,
+  FeedbackVoteResult,
 } from "../../../feedback-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
@@ -86,7 +88,11 @@ export function FeedbackPage({
   const [savedDisplayName, setSavedDisplayName] = useState("");
   const [diagnosticsPreview, setDiagnosticsPreview] = useState<FeedbackDiagnostics | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [votingIds, setVotingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const votingIdsRef = useRef<Set<string>>(new Set());
   const listRequestId = useRef(0);
+  const detailGenRef = useRef(0);
+  const activePostIdRef = useRef<string | null>(null);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -109,16 +115,37 @@ export function FeedbackPage({
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  const closeDetail = useCallback(() => {
+    detailGenRef.current += 1;
+    activePostIdRef.current = null;
+    setDetailLoading(false);
+    setError(null);
+    setSelectedDetail(null);
+  }, []);
+
   const openDetail = useCallback(async (postId: string) => {
+    const reqGen = ++detailGenRef.current;
+    activePostIdRef.current = postId;
     setDetailLoading(true);
     setError(null);
     const result = await api.getFeedbackDetail(postId);
+    if (reqGen !== detailGenRef.current) return;
     setDetailLoading(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
     setSelectedDetail(result.data);
+  }, [api]);
+
+  const refreshDetailIfOpen = useCallback(async (postId: string) => {
+    if (activePostIdRef.current !== postId) return;
+    const reqGen = ++detailGenRef.current;
+    const result = await api.getFeedbackDetail(postId);
+    if (reqGen !== detailGenRef.current || activePostIdRef.current !== postId) return;
+    if (result.ok) {
+      setSelectedDetail(result.data);
+    }
   }, [api]);
 
   useEffect(() => {
@@ -132,12 +159,12 @@ export function FeedbackPage({
     if (deepLink.postId) {
       void openDetail(deepLink.postId);
     } else if (deepLink.compose) {
-      setSelectedDetail(null);
+      closeDetail();
       setComposeCategory(deepLink.category && deepLink.category !== "all" ? deepLink.category : "feature");
       setComposeOpen(true);
     }
     onConsumeDeepLink?.();
-  }, [deepLink, onConsumeDeepLink, openDetail]);
+  }, [deepLink, onConsumeDeepLink, openDetail, closeDetail]);
 
   const fetchList = useCallback(async (offset: number, append: boolean) => {
     const reqId = ++listRequestId.current;
@@ -190,8 +217,13 @@ export function FeedbackPage({
     { value: "mine", label: t("cc.feedback.sort.mine") },
   ], [t]);
 
-  const handleVote = useCallback(async (postId: string, on: boolean) => {
-    // Optimistic update on list and open detail.
+  const handleVote = useCallback(async (postId: string, on: boolean): Promise<FeedbackResult<FeedbackVoteResult> | null> => {
+    if (votingIdsRef.current.has(postId)) {
+      return null;
+    }
+    votingIdsRef.current.add(postId);
+    setVotingIds(new Set(votingIdsRef.current));
+
     const applyOptimistic = (post: FeedbackPost): FeedbackPost => {
       if (post.id !== postId || post.votedByMe === on) return post;
       return {
@@ -203,22 +235,26 @@ export function FeedbackPage({
     setItems((prev) => prev.map(applyOptimistic));
     setSelectedDetail((prev) => (prev ? { ...prev, post: applyOptimistic(prev.post) } : prev));
 
-    const result = await api.voteFeedbackPost(postId, on);
-    if (!result.ok) {
-      setError(result.message);
-      setReloadNonce((n) => n + 1);
-      if (selectedDetail?.post.id === postId) {
-        void openDetail(postId);
+    try {
+      const result = await api.voteFeedbackPost(postId, on);
+      if (!result.ok) {
+        setError(result.message);
+        setReloadNonce((n) => n + 1);
+        void refreshDetailIfOpen(postId);
+        return result;
       }
-      return;
+      const applyServer = (post: FeedbackPost): FeedbackPost =>
+        post.id === postId
+          ? { ...post, votedByMe: result.data.votedByMe, voteCount: result.data.voteCount }
+          : post;
+      setItems((prev) => prev.map(applyServer));
+      setSelectedDetail((prev) => (prev ? { ...prev, post: applyServer(prev.post) } : prev));
+      return result;
+    } finally {
+      votingIdsRef.current.delete(postId);
+      setVotingIds(new Set(votingIdsRef.current));
     }
-    const applyServer = (post: FeedbackPost): FeedbackPost =>
-      post.id === postId
-        ? { ...post, votedByMe: result.data.votedByMe, voteCount: result.data.voteCount }
-        : post;
-    setItems((prev) => prev.map(applyServer));
-    setSelectedDetail((prev) => (prev ? { ...prev, post: applyServer(prev.post) } : prev));
-  }, [api, openDetail, selectedDetail]);
+  }, [api, refreshDetailIfOpen]);
 
   const handleCreate = useCallback(async (input: FeedbackCreateInput) => {
     const result = await api.createFeedbackPost(input);
@@ -249,38 +285,40 @@ export function FeedbackPage({
       setError(result.message);
       return false;
     }
-    setSelectedDetail(null);
+    if (activePostIdRef.current === postId) {
+      closeDetail();
+    }
     setItems((prev) => prev.filter((item) => item.id !== postId));
     return true;
-  }, [api]);
+  }, [api, closeDetail]);
 
   const handleAddComment = useCallback(async (postId: string, body: string, authorName: string) => {
     const result = await api.addFeedbackComment(postId, { body, authorName });
     if (result.ok) {
       void loadProfile();
-      await openDetail(postId);
+      await refreshDetailIfOpen(postId);
       setItems((prev) =>
         prev.map((item) => (item.id === postId ? { ...item, commentCount: item.commentCount + 1 } : item)),
       );
     }
     return result;
-  }, [api, loadProfile, openDetail]);
+  }, [api, loadProfile, refreshDetailIfOpen]);
 
   const handleDeleteComment = useCallback(async (commentId: string) => {
+    const postId = activePostIdRef.current;
     const result = await api.deleteFeedbackComment(commentId);
     if (!result.ok) {
       setError(result.message);
       return false;
     }
-    if (selectedDetail) {
-      const postId = selectedDetail.post.id;
-      await openDetail(postId);
+    if (postId) {
+      await refreshDetailIfOpen(postId);
       setItems((prev) =>
         prev.map((item) => (item.id === postId ? { ...item, commentCount: Math.max(0, item.commentCount - 1) } : item)),
       );
     }
     return true;
-  }, [api, openDetail, selectedDetail]);
+  }, [api, refreshDetailIfOpen]);
 
   const handleReport = useCallback(async (
     targetKind: "post" | "comment",
@@ -331,12 +369,12 @@ export function FeedbackPage({
           key={selectedDetail.post.id}
           detail={selectedDetail}
           savedDisplayName={savedDisplayName}
-          onBack={() => {
-            setError(null);
-            setSelectedDetail(null);
-          }}
+          voting={votingIds.has(selectedDetail.post.id)}
+          onBack={closeDetail}
           onOpenPost={(id) => void openDetail(id)}
-          onVote={handleVote}
+          onVote={async (id, on) => {
+            await handleVote(id, on);
+          }}
           onEdit={handleEdit}
           onDelete={handleDelete}
           onAddComment={handleAddComment}
@@ -423,7 +461,7 @@ export function FeedbackPage({
               <div className="fb-list">
                 {items.map((post) => {
                   const voteDisabled =
-                    post.visibility === "private" || post.locked || post.status === "closed" || !post.approved;
+                    votingIds.has(post.id) || post.visibility === "private" || post.locked || post.status === "closed" || !post.approved;
                   return (
                     <article key={post.id} className="fb-card">
                       {post.visibility === "private" ? (

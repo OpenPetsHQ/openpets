@@ -46,6 +46,7 @@ function formatRelativeDate(unixSeconds: number, locale: string): string {
 export function FeedbackDetailView({
   detail,
   savedDisplayName,
+  voting = false,
   onBack,
   onOpenPost,
   onVote,
@@ -57,6 +58,7 @@ export function FeedbackDetailView({
 }: {
   readonly detail: FeedbackDetailResult;
   readonly savedDisplayName: string;
+  readonly voting?: boolean;
   readonly onBack: () => void;
   readonly onOpenPost: (postId: string) => void;
   readonly onVote: (postId: string, on: boolean) => Promise<void>;
@@ -87,7 +89,7 @@ export function FeedbackDetailView({
   }, [commentAuthorDirty, savedDisplayName]);
 
   const votingDisabled =
-    post.visibility === "private" || post.locked || post.mergedIntoId !== null || post.status === "closed" || !post.approved;
+    voting || post.visibility === "private" || post.locked || post.mergedIntoId !== null || post.status === "closed" || !post.approved;
   const commentingDisabled = post.locked || post.mergedIntoId !== null;
   const displayAuthor = post.authorName || t("cc.feedback.anonymousAuthor");
 

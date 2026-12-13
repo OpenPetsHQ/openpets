@@ -219,7 +219,13 @@ export function createFeedbackClient(options: {
     },
 
     vote(deviceId, postId, on) {
-      return requestJson(deviceId, "PUT", `/api/feedback/${encodeURIComponent(postId)}/vote`, parseFeedbackVoteResult, { on });
+      return requestJson(
+        deviceId,
+        "PUT",
+        `/api/feedback/${encodeURIComponent(postId)}/vote`,
+        (raw) => parseFeedbackVoteResult(raw, postId),
+        { on },
+      );
     },
 
     addComment(deviceId, postId, body, authorName) {

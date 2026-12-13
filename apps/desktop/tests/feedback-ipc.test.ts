@@ -65,6 +65,9 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
       if (url.pathname === "/api/feedback/fb_rate/vote") {
         return new Response(JSON.stringify({ detail: "slow down" }), { status: 429 });
       }
+      if (url.pathname === "/api/feedback/fb_ok/vote") {
+        return new Response(JSON.stringify({ votedByMe: true, voteCount: 4 }), { status: 200 });
+      }
       if (url.pathname === "/api/feedback/fb_offline") {
         throw new TypeError("fetch failed");
       }
@@ -84,6 +87,9 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
 
   const rateLimited = await client.vote("device-token-1234567890", "fb_rate", true);
   assert.deepEqual(rateLimited, { ok: false, kind: "rate_limited", message: "slow down" });
+
+  const voted = await client.vote("device-token-1234567890", "fb_ok", true);
+  assert.deepEqual(voted, { ok: true, data: { postId: "fb_ok", votedByMe: true, voteCount: 4 } });
 
   const offline = await client.detail("device-token-1234567890", "fb_offline");
   assert.equal(offline.ok, false);
