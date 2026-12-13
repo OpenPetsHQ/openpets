@@ -68,6 +68,23 @@ import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../c
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
 import { WhatsNewPage } from "./whats-new/WhatsNewPage.js";
+import { FeedbackPage, type FeedbackDeepLink } from "./feedback/FeedbackPage.js";
+import type {
+  FeedbackCategoryFilter,
+  FeedbackComment,
+  FeedbackCommentInput,
+  FeedbackCreateInput,
+  FeedbackDetailResult,
+  FeedbackEditInput,
+  FeedbackListQuery,
+  FeedbackListResult,
+  FeedbackPost,
+  FeedbackProfileSnapshot,
+  FeedbackReportInput,
+  FeedbackResult,
+  FeedbackSimilarItem,
+  FeedbackVoteResult,
+} from "../../feedback-contract.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
 import type {
   AnnouncementAction,
@@ -213,6 +230,17 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   playPetActivity(petId: string, activityId: string): Promise<PetActivitiesSnapshot | null>;
   updatePetWardrobe(petId: string, patch: PetWardrobeUpdate): Promise<PetWardrobeSnapshot | null>;
   installPetWardrobe(petId: string): Promise<unknown>;
+  getFeedbackProfile(): Promise<FeedbackProfileSnapshot>;
+  listFeedback(query?: FeedbackListQuery): Promise<FeedbackResult<FeedbackListResult>>;
+  findSimilarFeedback(query: string, category?: FeedbackCategoryFilter): Promise<FeedbackResult<readonly FeedbackSimilarItem[]>>;
+  getFeedbackDetail(postId: string): Promise<FeedbackResult<FeedbackDetailResult>>;
+  createFeedbackPost(input: FeedbackCreateInput): Promise<FeedbackResult<FeedbackPost>>;
+  editFeedbackPost(postId: string, patch: FeedbackEditInput): Promise<FeedbackResult<FeedbackPost>>;
+  deleteFeedbackPost(postId: string): Promise<FeedbackResult<{ readonly ok: true }>>;
+  voteFeedbackPost(postId: string, on: boolean): Promise<FeedbackResult<FeedbackVoteResult>>;
+  addFeedbackComment(postId: string, input: FeedbackCommentInput): Promise<FeedbackResult<FeedbackComment>>;
+  deleteFeedbackComment(commentId: string): Promise<FeedbackResult<{ readonly ok: true }>>;
+  reportFeedback(input: FeedbackReportInput): Promise<FeedbackResult<{ readonly reported: true }>>;
   getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
   setInspectedPluginId(id: string | null): Promise<void>;
   getMarketplacePlugins(options?: { q?: string; sort?: string; category?: string; offset?: number; limit?: number }): Promise<import("../../../src/plugin-marketplace-types.js").MarketplacePage>;
@@ -348,11 +376,19 @@ type TeamsSnapshot = {
     source: "team";
   }>;
 };
-type Route = "pets" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams" | "whats-new";
+type Route = "pets" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams" | "whats-new" | "feedback";
 type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: "providers"; readonly petId?: never }
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
-  | { readonly route: Exclude<Route, "assistant" | "pets">; readonly assistantTab?: never; readonly petId?: never };
+  | {
+      readonly route: "feedback";
+      readonly feedbackCategory?: FeedbackCategoryFilter;
+      readonly feedbackCompose?: boolean;
+      readonly feedbackPostId?: string;
+      readonly assistantTab?: never;
+      readonly petId?: never;
+    }
+  | { readonly route: Exclude<Route, "assistant" | "pets" | "feedback">; readonly assistantTab?: never; readonly petId?: never };
 
 const SparklesIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
   <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -366,7 +402,7 @@ function isPetsRoute(route: ShellRoute): boolean {
 }
 
 function isRoute(value: string | null | undefined): value is Route {
-  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams" || value === "whats-new";
+  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams" || value === "whats-new" || value === "feedback";
 }
 
 function isControlCenterRouteTarget(value: unknown): value is ControlCenterRouteTarget {
@@ -577,6 +613,15 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
   const [currentRoute, setCurrentRoute] = useState<ShellRoute>(initialTarget.route);
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
+  const [feedbackDeepLink, setFeedbackDeepLink] = useState<FeedbackDeepLink | null>(() => (
+    initialTarget.route === "feedback"
+      ? {
+          category: initialTarget.feedbackCategory,
+          compose: initialTarget.feedbackCompose,
+          postId: initialTarget.feedbackPostId,
+        }
+      : null
+  ));
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
   const [state, setState] = useState<StateSnapshot | null>(null);
   const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
@@ -784,6 +829,13 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     if (isControlCenterRouteTarget(target)) {
       setCurrentRoute(target.route);
       setAssistantTab(target.route === "assistant" ? target.assistantTab : undefined);
+      if (target.route === "feedback") {
+        setFeedbackDeepLink({
+          category: target.feedbackCategory,
+          compose: target.feedbackCompose,
+          postId: target.feedbackPostId,
+        });
+      }
       if (target.route === "pets" && target.petId) {
         // A pet link must open even if the current search or filter hides it.
         setFilter("all");
@@ -1457,6 +1509,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         onOpenStudio={openStudio}
         onImportFile={() => void act(t("pets.busy.importing"), () => api.installLocalPet())}
         onOpenWebsiteGallery={() => void api.openGallery().catch((err) => setError(String(err?.message ?? err)))}
+        onRequestPet={() => {
+          setFeedbackDeepLink({ category: "pet", compose: true });
+          navigateToRoute("feedback");
+        }}
       />
     );
   }
@@ -1472,10 +1528,28 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} updateStatus={updateStatus} />;
     }
     if (currentRoute === "plugins") {
-      return <PluginsPage api={api} deepLink={pluginsDeepLink} onDeepLinkHandled={() => setPluginsDeepLink(null)} />;
+      return (
+        <PluginsPage
+          api={api}
+          deepLink={pluginsDeepLink}
+          onDeepLinkHandled={() => setPluginsDeepLink(null)}
+          onRequestPlugin={() => {
+            setFeedbackDeepLink({ category: "plugin", compose: true });
+            navigateToRoute("feedback");
+          }}
+        />
+      );
     }
     if (currentRoute === "ai-setup") {
       return <AiSetupPage api={api} />;
+    }
+    if (currentRoute === "feedback") {
+      return (
+        <FeedbackPage
+          deepLink={feedbackDeepLink}
+          onConsumeDeepLink={() => setFeedbackDeepLink(null)}
+        />
+      );
     }
     if (currentRoute === "whats-new") {
       return (

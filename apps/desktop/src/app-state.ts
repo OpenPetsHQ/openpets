@@ -155,6 +155,8 @@ export interface OpenPetsStateV1 {
     readonly favoritePetIds?: readonly string[];
     /** Stable random device token hashed server-side when syncing anonymous desktop hearts. */
     readonly insightsDeviceId?: string;
+    /** Optional display name remembered locally for Control Center Feedback submissions. */
+    readonly feedbackDisplayName?: string;
     /** Newest app version whose Control Center "What's new" entries were dismissed.
      * Absent = an upgrade from a version that predates the dialog; fresh installs
      * record the running version on first launch so they never see it. */
@@ -463,6 +465,18 @@ export function getOrCreateInsightsDeviceId(): string {
   const generated = randomUUID();
   updatePreferences({ insightsDeviceId: generated });
   return getInitializedState().preferences.insightsDeviceId ?? generated;
+}
+
+/** Return the locally remembered optional display name used when submitting feedback. */
+export function getFeedbackDisplayName(): string | undefined {
+  return getInitializedState().preferences.feedbackDisplayName;
+}
+
+/** Persist or clear the locally remembered display name for Control Center Feedback. */
+export function setFeedbackDisplayName(displayName: string | undefined): string | undefined {
+  const normalized = normalizeFeedbackDisplayNamePreference(displayName);
+  updatePreferences({ feedbackDisplayName: normalized });
+  return getInitializedState().preferences.feedbackDisplayName;
 }
 
 /** Replace one pet's wardrobe preference; `undefined` restores the pet's own behavior. */
@@ -1127,6 +1141,7 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
     enabledPetActivityIds: normalizePetActivityPreferences(value.enabledPetActivityIds),
     favoritePetIds: normalizeFavoritePetIds(value.favoritePetIds),
     insightsDeviceId: normalizeInsightsDeviceId(value.insightsDeviceId),
+    feedbackDisplayName: normalizeFeedbackDisplayNamePreference(value.feedbackDisplayName),
     lastSeenWhatsNewVersion: normalizeLastSeenWhatsNewVersion(value.lastSeenWhatsNewVersion),
     autoUpdateApp: typeof value.autoUpdateApp === "boolean"
       ? value.autoUpdateApp
@@ -1164,6 +1179,13 @@ function normalizeInsightsDeviceId(value: unknown): string | undefined {
     return undefined;
   }
   return trimmed;
+}
+
+function normalizeFeedbackDisplayNamePreference(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value.replace(/\s+/g, " ").trim();
+  if (!cleaned) return undefined;
+  return cleaned.slice(0, 40);
 }
 
 function normalizeLocalePreference(value: unknown): LocalePreference {
@@ -1541,6 +1563,7 @@ function createDefaultState(): OpenPetsStateV1 {
       petWardrobePreferences: undefined,
       favoritePetIds: undefined,
       insightsDeviceId: undefined,
+      feedbackDisplayName: undefined,
       lastSeenWhatsNewVersion: undefined,
       autoUpdateApp: defaultAutoUpdateApp,
       autoUpdatePlugins: defaultAutoUpdatePlugins,

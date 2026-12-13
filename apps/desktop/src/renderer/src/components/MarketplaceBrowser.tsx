@@ -26,6 +26,7 @@ export type MarketplaceBrowserProps = {
   readonly onInstall: (id: string) => Promise<void>;
   readonly onUpdate: (id: string) => Promise<void>;
   readonly onOpenExternal: (url: string) => void;
+  readonly onRequestPlugin?: () => void;
 };
 
 export function MarketplaceBrowser({
@@ -35,6 +36,7 @@ export function MarketplaceBrowser({
   onInstall,
   onUpdate,
   onOpenExternal,
+  onRequestPlugin,
 }: MarketplaceBrowserProps): React.ReactElement {
   const { t, locale } = useI18n();
   const categories = [
@@ -302,6 +304,11 @@ export function MarketplaceBrowser({
         <div className="cc-empty">
           <strong>{t("marketplace.empty")}</strong>
           <span>{t("marketplace.emptyHint")}</span>
+          {onRequestPlugin && (
+            <Button variant="primary" size="compact" onClick={onRequestPlugin}>
+              {t("cc.feedback.cta.requestPlugin")}
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -347,6 +354,17 @@ export function MarketplaceBrowser({
               </span>
               <Button variant="secondary" size="compact" icon={<IconChevronRight />} iconPosition="right" disabled={offset + limit >= pageData.total} onClick={() => setOffset(offset + limit)}>
                 {t("marketplace.next")}
+              </Button>
+            </div>
+          )}
+          {onRequestPlugin && (
+            <div className="fb-inline-cta">
+              <span>
+                <strong>{t("cc.feedback.cta.pluginBannerTitle")}</strong>{" "}
+                {t("cc.feedback.cta.pluginBannerBody")}
+              </span>
+              <Button variant="secondary" size="compact" icon={<IconChevronRight />} iconPosition="right" onClick={onRequestPlugin}>
+                {t("cc.feedback.cta.requestPlugin")}
               </Button>
             </div>
           )}

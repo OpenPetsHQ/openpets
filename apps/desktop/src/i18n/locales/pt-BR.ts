@@ -1085,4 +1085,10 @@ export const ptBR: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "Festas de fim de ano",
   "whatsNew.v4_1_0.chip.summer": "Verão",
   "whatsNew.v4_1_0.cta.hoodieCat": "Conheça o guarda-roupa do Hoodie Cat",
+  "cc.nav.feedback": "Feedback",
+  "cc.feedback.title": "Feedback e pedidos",
+  "cc.feedback.shareAction": "Enviar feedback",
+  "cc.feedback.anonymousAuthor": "Tutor de pet",
+  "cc.feedback.cta.requestPet": "Pedir um pet",
+  "cc.feedback.cta.requestPlugin": "Pedir um plugin",
 };

@@ -1085,4 +1085,10 @@ export const es419: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "Fiestas de invierno",
   "whatsNew.v4_1_0.chip.summer": "Verano",
   "whatsNew.v4_1_0.cta.hoodieCat": "Conoce el guardarropa de Hoodie Cat",
+  "cc.nav.feedback": "Comentarios",
+  "cc.feedback.title": "Comentarios y solicitudes",
+  "cc.feedback.shareAction": "Enviar comentarios",
+  "cc.feedback.anonymousAuthor": "Dueño de mascota",
+  "cc.feedback.cta.requestPet": "Solicitar una mascota",
+  "cc.feedback.cta.requestPlugin": "Solicitar un plugin",
 };

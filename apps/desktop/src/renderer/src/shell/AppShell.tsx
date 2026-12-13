@@ -1,9 +1,9 @@
 import React from "react";
 import { useI18n } from "../i18n.js";
-import { IconArrowUpCircle, IconNews, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
+import { IconArrowUpCircle, IconMessageHeart, IconNews, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
 
 /** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
-export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "whats-new" | "settings";
+export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "whats-new" | "feedback" | "settings";
 
 type NavItem = {
   readonly id: ShellRoute;
@@ -23,6 +23,7 @@ const secondaryNav: readonly NavItem[] = [
   { id: "integrations", labelKey: "cc.nav.agents", icon: <IconTerminal2 /> },
   { id: "teams", labelKey: "cc.nav.teams", icon: <IconUsers /> },
   { id: "whats-new", labelKey: "cc.nav.whatsNew", icon: <IconNews /> },
+  { id: "feedback", labelKey: "cc.nav.feedback", icon: <IconMessageHeart /> },
   { id: "settings", labelKey: "cc.nav.settings", icon: <IconSettings /> },
 ];
 

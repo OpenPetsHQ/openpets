@@ -3218,6 +3218,25 @@ body.theme-dark .cc-promo-banner {
   color: var(--cc-ink);
 }
 
+.fb-inline-cta {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: var(--cc-radius);
+  border: 1px dashed var(--cc-line);
+  background: color-mix(in srgb, var(--cc-bg) 55%, var(--cc-surface));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--cc-ink-2);
+}
+
+.fb-inline-cta strong {
+  color: var(--cc-ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cc-switch,
   .cc-switch::after,

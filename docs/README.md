@@ -39,6 +39,9 @@ Docs here are the *narrative* layer on top of those maps.
   shared default pet moves between PCs on the same network.
 - **[notifications.md](notifications.md)** - v5.0.0 plan and contracts for
   remote announcements and update notifications.
+- **[feedback.md](feedback.md)** - v5.0.0 plan and contracts for the in-app
+  Feedback & Requests board (Pets, Plugins, Features, Bugs), anonymous device
+  identity, moderation, and Studio Admin workflow.
 
 ## Product direction
 

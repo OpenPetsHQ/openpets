@@ -1272,4 +1272,10 @@ export const fr: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "Fêtes d’hiver",
   "whatsNew.v4_1_0.chip.summer": "Été",
   "whatsNew.v4_1_0.cta.hoodieCat": "Découvrir la garde-robe de Hoodie Cat",
+  "cc.nav.feedback": "Retours",
+  "cc.feedback.title": "Retours et demandes",
+  "cc.feedback.shareAction": "Partager un retour",
+  "cc.feedback.anonymousAuthor": "Propriétaire d'animal",
+  "cc.feedback.cta.requestPet": "Demander un animal",
+  "cc.feedback.cta.requestPlugin": "Demander un plugin",
 };

@@ -343,6 +343,9 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-agent-setup-ipc.ts`: Injected fixed Control Center agent-setup IPC registrations, sender authorization, action validation, and agent-setup delegation
 - `control-center-remote-ipc.ts`: Injected fixed Control Center remote-control IPC registrations, sender authorization, request validation, snapshot composition, and RemoteControlService delegation
 - `control-center-whats-new-ipc.ts`: Injected Electron-free Control Center What's new IPC registrations: pending entries for the running version, mark seen, and opening only changelog-declared links by id
+- `control-center-feedback-ipc.ts`: Injected Control Center Feedback IPC registrations (`openpets:feedback-*`) owning anonymous `deviceId` lookup, locally saved `feedbackDisplayName`, and main-assembled allowlisted bug diagnostics
+- `feedback-contract.ts`: Pure Feedback & Requests domain types, bounds, diagnostics allowlist, and strict response parsers
+- `feedback-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` (`/api/feedback/*`) with `X-OpenPets-Device` forwarding, timeouts, byte caps, and error classification
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
 - `announcements-contract.ts`: Versioned v2 remote feed, category, media (`image`, `video`, `gallery`), deep-link action, locale, and Control Center snapshot types (`modal`, `banner`, `feed`, `unreadIds`).
 - `announcements-core.ts`: Dependency-light v2 feed validation (per-item resilient, HTTPS-only URLs, no artificial text/count caps), locale resolution (including media alts), active/version/platform-compatible priority selection, and pinned-first chronological feed sorting.

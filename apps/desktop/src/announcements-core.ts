@@ -63,6 +63,7 @@ const validRoutes = new Set<AnnouncementRoute>([
   "integrations",
   "teams",
   "whats-new",
+  "feedback",
   "settings",
 ]);
 

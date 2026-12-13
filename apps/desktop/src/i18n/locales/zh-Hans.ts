@@ -1085,4 +1085,10 @@ export const zhHans: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "冬季假日",
   "whatsNew.v4_1_0.chip.summer": "夏日",
   "whatsNew.v4_1_0.cta.hoodieCat": "看看 Hoodie Cat 的衣橱",
+  "cc.nav.feedback": "反馈",
+  "cc.feedback.title": "反馈与建议",
+  "cc.feedback.shareAction": "提交反馈",
+  "cc.feedback.anonymousAuthor": "宠物主人",
+  "cc.feedback.cta.requestPet": "申请新宠物",
+  "cc.feedback.cta.requestPlugin": "申请新插件",
 };

@@ -1085,4 +1085,10 @@ export const zhHant: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "冬季假期",
   "whatsNew.v4_1_0.chip.summer": "夏日",
   "whatsNew.v4_1_0.cta.hoodieCat": "看看 Hoodie Cat 的衣櫥",
+  "cc.nav.feedback": "意見回饋",
+  "cc.feedback.title": "意見回饋與許願",
+  "cc.feedback.shareAction": "提交回饋",
+  "cc.feedback.anonymousAuthor": "寵物主人",
+  "cc.feedback.cta.requestPet": "許願新寵物",
+  "cc.feedback.cta.requestPlugin": "許願新外掛",
 };

@@ -1275,4 +1275,10 @@ export const ru: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "Зимние праздники",
   "whatsNew.v4_1_0.chip.summer": "Лето",
   "whatsNew.v4_1_0.cta.hoodieCat": "Гардероб Hoodie Cat",
+  "cc.nav.feedback": "Отзывы",
+  "cc.feedback.title": "Отзывы и предложения",
+  "cc.feedback.shareAction": "Поделиться идеей",
+  "cc.feedback.anonymousAuthor": "Владелец питомца",
+  "cc.feedback.cta.requestPet": "Запросить питомца",
+  "cc.feedback.cta.requestPlugin": "Запросить плагин",
 };

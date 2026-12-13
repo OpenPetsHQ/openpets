@@ -1085,4 +1085,10 @@ export const ja: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "冬の休日",
   "whatsNew.v4_1_0.chip.summer": "夏",
   "whatsNew.v4_1_0.cta.hoodieCat": "Hoodie Cat のワードローブを見る",
+  "cc.nav.feedback": "フィードバック",
+  "cc.feedback.title": "フィードバックとリクエスト",
+  "cc.feedback.shareAction": "フィードバックを送る",
+  "cc.feedback.anonymousAuthor": "ペットオーナー",
+  "cc.feedback.cta.requestPet": "ペットをリクエスト",
+  "cc.feedback.cta.requestPlugin": "プラグインをリクエスト",
 };

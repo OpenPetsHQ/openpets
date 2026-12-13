@@ -30,6 +30,7 @@ export type AnnouncementRoute =
   | "integrations"
   | "teams"
   | "whats-new"
+  | "feedback"
   | "settings";
 
 export type AnnouncementNavigateTab = "providers" | "installed" | "browse";

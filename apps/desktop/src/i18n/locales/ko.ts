@@ -1085,4 +1085,10 @@ export const ko: Partial<Messages> = {
   "whatsNew.v4_1_0.chip.winterHolidays": "겨울 연휴",
   "whatsNew.v4_1_0.chip.summer": "여름",
   "whatsNew.v4_1_0.cta.hoodieCat": "Hoodie Cat의 옷장 보기",
+  "cc.nav.feedback": "피드백",
+  "cc.feedback.title": "피드백 및 요청",
+  "cc.feedback.shareAction": "피드백 남기기",
+  "cc.feedback.anonymousAuthor": "펫 집사",
+  "cc.feedback.cta.requestPet": "펫 요청하기",
+  "cc.feedback.cta.requestPlugin": "플러그인 요청하기",
 };

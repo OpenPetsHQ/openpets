@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
-import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
+import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getFeedbackDisplayName, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setFeedbackDisplayName, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
 import { applyPreferencesPatch, subscribeSettingsChanged } from "./preferences-coordinator.js";
 import {
   clearAgentProvisioningActivity,
@@ -61,6 +61,9 @@ import { installControlCenterAgentSetupIpcHandlers } from "./control-center-agen
 import { openExternalUrl } from "./external-url-opener.js";
 import { installControlCenterRemoteIpcHandlers } from "./control-center-remote-ipc.js";
 import { installControlCenterWhatsNewIpcHandlers } from "./control-center-whats-new-ipc.js";
+import { installControlCenterFeedbackIpcHandlers } from "./control-center-feedback-ipc.js";
+import { createFeedbackClient } from "./feedback-client.js";
+import type { FeedbackDiagnostics } from "./feedback-contract.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./announcements-service.js";
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./whats-new.js";
@@ -581,6 +584,57 @@ export function installInternalUiHandlers(): void {
     isPreviewEnabled: () => isWhatsNewPreviewEnabled(process.env),
     openExternal: (url) => openExternalUrl(url),
     logger: { debug: (message, fields) => debug("ui", message, fields) },
+  });
+
+  installControlCenterFeedbackIpcHandlers({
+    registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
+    authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
+    client: createFeedbackClient(),
+    getDeviceId: getOrCreateInsightsDeviceId,
+    getDisplayName: getFeedbackDisplayName,
+    setDisplayName: (displayName) => {
+      setFeedbackDisplayName(displayName);
+    },
+    collectDiagnostics: async (): Promise<FeedbackDiagnostics> => {
+      const state = getAppStateSnapshot();
+      const installedPets = state.pets.installed;
+      let motionPetCount = 0;
+      for (const pet of installedPets) {
+        try {
+          const presentation = await readInstalledPetPresentation(pet.id);
+          if (presentation?.format === "motion") {
+            motionPetCount += 1;
+          }
+        } catch {
+          // Best-effort diagnostics count.
+        }
+      }
+      let enabledPluginCount = 0;
+      try {
+        const snapshot = await getPluginService().getSnapshot();
+        enabledPluginCount = snapshot.plugins.filter((plugin) => plugin.enabled).length;
+      } catch {
+        // Best-effort diagnostics count; leave 0 if plugin service is not ready.
+      }
+      const platform = process.platform === "darwin" || process.platform === "win32" || process.platform === "linux"
+        ? process.platform
+        : undefined;
+      const arch = process.arch === "arm64" || process.arch === "x64" || process.arch === "ia32" || process.arch === "arm"
+        ? process.arch
+        : undefined;
+      return {
+        appVersion: getCurrentAppVersion(),
+        ...(platform ? { platform } : {}),
+        ...(arch ? { arch } : {}),
+        installedPetCount: installedPets.length,
+        motionPetCount,
+        enabledPluginCount,
+      };
+    },
+    logger: {
+      debug: (message, fields) => debug("ui", message, fields),
+      warn: (message, fields) => warn("ui", message, fields),
+    },
   });
 
   installControlCenterAnnouncementsIpcHandlers({

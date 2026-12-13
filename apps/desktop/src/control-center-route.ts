@@ -6,15 +6,25 @@ export type ControlCenterRoute =
   | "ai-setup"
   | "integrations"
   | "teams"
-  | "whats-new";
+  | "whats-new"
+  | "feedback";
 
 export type ControlCenterAssistantTab = "providers";
+export type ControlCenterFeedbackCategory = "all" | "pet" | "plugin" | "feature" | "bug";
 
 export type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: ControlCenterAssistantTab; readonly petId?: never }
   /** `petId` opens that pet's detail (e.g. its wardrobe) once the Pets page loads. */
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
-  | { readonly route: Exclude<ControlCenterRoute, "assistant" | "pets">; readonly assistantTab?: never; readonly petId?: never };
+  | {
+      readonly route: "feedback";
+      readonly feedbackCategory?: ControlCenterFeedbackCategory;
+      readonly feedbackCompose?: boolean;
+      readonly feedbackPostId?: string;
+      readonly assistantTab?: never;
+      readonly petId?: never;
+    }
+  | { readonly route: Exclude<ControlCenterRoute, "assistant" | "pets" | "feedback">; readonly assistantTab?: never; readonly petId?: never };
 
 const controlCenterRoutes = new Set<ControlCenterRoute>([
   "pets",
@@ -25,6 +35,7 @@ const controlCenterRoutes = new Set<ControlCenterRoute>([
   "integrations",
   "teams",
   "whats-new",
+  "feedback",
 ]);
 
 export function isControlCenterRoute(value: unknown): value is ControlCenterRoute {
@@ -39,13 +50,38 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
   if (typeof target === "string") return { route: normalizeControlCenterRoute(target) };
   if (!target || typeof target !== "object") return { route: "pets" };
 
-  const candidate = target as { readonly route?: unknown; readonly assistantTab?: unknown; readonly petId?: unknown };
+  const candidate = target as {
+    readonly route?: unknown;
+    readonly assistantTab?: unknown;
+    readonly petId?: unknown;
+    readonly feedbackCategory?: unknown;
+    readonly feedbackCompose?: unknown;
+    readonly feedbackPostId?: unknown;
+  };
   const route = normalizeControlCenterRoute(candidate.route);
   if (route === "assistant" && candidate.assistantTab === "providers") {
     return { route, assistantTab: "providers" };
   }
   if (route === "pets" && typeof candidate.petId === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(candidate.petId)) {
     return { route, petId: candidate.petId };
+  }
+  if (route === "feedback") {
+    const validCategories = new Set<ControlCenterFeedbackCategory>(["all", "pet", "plugin", "feature", "bug"]);
+    const feedbackCategory =
+      typeof candidate.feedbackCategory === "string" && validCategories.has(candidate.feedbackCategory as ControlCenterFeedbackCategory)
+        ? (candidate.feedbackCategory as ControlCenterFeedbackCategory)
+        : undefined;
+    const feedbackCompose = candidate.feedbackCompose === true ? true : undefined;
+    const feedbackPostId =
+      typeof candidate.feedbackPostId === "string" && /^[a-zA-Z0-9_-]{3,64}$/.test(candidate.feedbackPostId)
+        ? candidate.feedbackPostId
+        : undefined;
+    return {
+      route,
+      ...(feedbackCategory ? { feedbackCategory } : {}),
+      ...(feedbackCompose ? { feedbackCompose } : {}),
+      ...(feedbackPostId ? { feedbackPostId } : {}),
+    };
   }
   return { route };
 }

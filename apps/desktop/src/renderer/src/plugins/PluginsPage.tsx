@@ -88,10 +88,12 @@ export function PluginsPage({
   api,
   deepLink,
   onDeepLinkHandled,
+  onRequestPlugin,
 }: {
   readonly api: PluginsPageApi;
   readonly deepLink?: PluginsDeepLink | null;
   readonly onDeepLinkHandled?: () => void;
+  readonly onRequestPlugin?: () => void;
 }) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<PluginServiceSnapshot | null>(null);
@@ -331,6 +333,7 @@ export function PluginsPage({
           api={api}
           installed={snapshot?.plugins ?? []}
           requestedPlugin={requestedMarketplacePlugin}
+          onRequestPlugin={onRequestPlugin}
           onInstall={async (id) => {
             await run(t("plugins.busy.installing"), () => installFromCatalog(id));
           }}

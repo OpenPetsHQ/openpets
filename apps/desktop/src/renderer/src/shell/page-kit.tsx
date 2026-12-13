@@ -17,6 +17,7 @@ export type PageIllustration =
   | "agents"
   | "teams"
   | "whats-new"
+  | "feedback"
   | "settings"
   | "empty-companions"
   | "import"

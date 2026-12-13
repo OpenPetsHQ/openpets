@@ -103,6 +103,7 @@ export function GetPetsPage({
   onOpenStudio,
   onImportFile,
   onOpenWebsiteGallery,
+  onRequestPet,
 }: {
   readonly motionPets: readonly GetPetsCardPet[];
   readonly classicPets: readonly GetPetsCardPet[];
@@ -129,6 +130,7 @@ export function GetPetsPage({
   readonly onOpenStudio: () => void;
   readonly onImportFile: () => void;
   readonly onOpenWebsiteGallery: () => void;
+  readonly onRequestPet?: () => void;
 }) {
   const { t } = useI18n();
   const searching = query.trim().length > 0;
@@ -371,14 +373,21 @@ export function GetPetsPage({
                 ? t("cc.getPets.empty.favoritesBody")
                 : t("cc.getPets.empty.body")}
               actions={(
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  icon={filter === "favorites" && !searching ? <IconPaw /> : <IconBrush />}
-                  onClick={filter === "favorites" && !searching ? () => onFilterChange("all") : onOpenStudio}
-                >
-                  {filter === "favorites" && !searching ? t("pets.filter.all") : t("pets.studio.action")}
-                </Button>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    icon={filter === "favorites" && !searching ? <IconPaw /> : <IconBrush />}
+                    onClick={filter === "favorites" && !searching ? () => onFilterChange("all") : onOpenStudio}
+                  >
+                    {filter === "favorites" && !searching ? t("pets.filter.all") : t("pets.studio.action")}
+                  </Button>
+                  {onRequestPet && (
+                    <Button variant="primary" size="compact" icon={<IconPaw />} onClick={onRequestPet}>
+                      {t("cc.feedback.cta.requestPet")}
+                    </Button>
+                  )}
+                </div>
               )}
             />
           ) : (
@@ -422,6 +431,18 @@ export function GetPetsPage({
             </div>
           )}
         </section>
+      )}
+
+      {onRequestPet && (
+        <div className="fb-inline-cta">
+          <span>
+            <strong>{t("cc.feedback.cta.petBannerTitle")}</strong>{" "}
+            {t("cc.feedback.cta.petBannerBody")}
+          </span>
+          <Button variant="secondary" size="compact" icon={<IconChevronRight />} iconPosition="right" onClick={onRequestPet}>
+            {t("cc.feedback.cta.requestPet")}
+          </Button>
+        </div>
       )}
     </div>
   );
