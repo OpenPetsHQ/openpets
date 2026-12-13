@@ -313,11 +313,28 @@ export function FeedbackPage({
         )}
       />
 
+      {error && (
+        <PageNotice tone="error" onDismiss={() => setError(null)}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <span>{error}</span>
+            {!selectedDetail && (
+              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => setReloadNonce((n) => n + 1)}>
+                {t("cc.feedback.retry")}
+              </Button>
+            )}
+          </div>
+        </PageNotice>
+      )}
+
       {selectedDetail ? (
         <FeedbackDetailView
+          key={selectedDetail.post.id}
           detail={selectedDetail}
           savedDisplayName={savedDisplayName}
-          onBack={() => setSelectedDetail(null)}
+          onBack={() => {
+            setError(null);
+            setSelectedDetail(null);
+          }}
           onOpenPost={(id) => void openDetail(id)}
           onVote={handleVote}
           onEdit={handleEdit}
@@ -373,17 +390,6 @@ export function FeedbackPage({
               </button>
             )}
           </div>
-
-          {error && (
-            <PageNotice tone="error">
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <span>{error}</span>
-                <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => setReloadNonce((n) => n + 1)}>
-                  {t("cc.feedback.retry")}
-                </Button>
-              </div>
-            </PageNotice>
-          )}
 
           {loading || detailLoading ? (
             <div className="fb-list" aria-busy="true">

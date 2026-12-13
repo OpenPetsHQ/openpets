@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -75,9 +75,16 @@ export function FeedbackDetailView({
   const [editBusy, setEditBusy] = useState(false);
   const [commentBody, setCommentBody] = useState("");
   const [commentAuthor, setCommentAuthor] = useState(savedDisplayName);
+  const [commentAuthorDirty, setCommentAuthorDirty] = useState(false);
   const [commentBusy, setCommentBusy] = useState(false);
   const [reportingTarget, setReportingTarget] = useState<{ kind: "post" | "comment"; id: string } | null>(null);
   const [notice, setNotice] = useState<{ tone: "error" | "success" | "warning"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!commentAuthorDirty && savedDisplayName) {
+      setCommentAuthor(savedDisplayName);
+    }
+  }, [commentAuthorDirty, savedDisplayName]);
 
   const votingDisabled =
     post.visibility === "private" || post.locked || post.mergedIntoId !== null || post.status === "closed" || !post.approved;
@@ -381,7 +388,10 @@ export function FeedbackDetailView({
                 value={commentAuthor}
                 maxLength={FEEDBACK_LIMITS.authorNameMax}
                 placeholder={t("cc.feedback.compose.namePlaceholder")}
-                onChange={(event) => setCommentAuthor(event.target.value)}
+                onChange={(event) => {
+                  setCommentAuthorDirty(true);
+                  setCommentAuthor(event.target.value);
+                }}
               />
               <Button variant="primary" size="compact" type="submit" disabled={commentBusy || commentBody.trim().length < FEEDBACK_LIMITS.commentMin}>
                 {commentBusy ? t("cc.feedback.detail.postingComment") : t("cc.feedback.detail.postComment")}

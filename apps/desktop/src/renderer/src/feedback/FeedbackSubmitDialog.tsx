@@ -61,6 +61,9 @@ export function FeedbackSubmitDialog({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [authorName, setAuthorName] = useState(savedDisplayName);
+  const [authorNameDirty, setAuthorNameDirty] = useState(false);
+  const savedDisplayNameRef = React.useRef(savedDisplayName);
+  savedDisplayNameRef.current = savedDisplayName;
   const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
   const [isPrivate, setIsPrivate] = useState(false);
   const [similar, setSimilar] = useState<readonly FeedbackSimilarItem[]>([]);
@@ -72,12 +75,18 @@ export function FeedbackSubmitDialog({
     setCategory(initialCategory);
     setTitle("");
     setBody("");
-    setAuthorName(savedDisplayName);
+    setAuthorName(savedDisplayNameRef.current);
+    setAuthorNameDirty(false);
     setIncludeDiagnostics(true);
     setIsPrivate(false);
     setSimilar([]);
     setError(null);
-  }, [isOpen, initialCategory, savedDisplayName]);
+  }, [isOpen, initialCategory]);
+
+  useEffect(() => {
+    if (!isOpen || authorNameDirty || !savedDisplayName) return;
+    setAuthorName(savedDisplayName);
+  }, [isOpen, authorNameDirty, savedDisplayName]);
 
   useEffect(() => {
     if (!isOpen || isPrivate || title.trim().length < 4) {
@@ -237,7 +246,10 @@ export function FeedbackSubmitDialog({
             value={authorName}
             maxLength={FEEDBACK_LIMITS.authorNameMax}
             placeholder={t("cc.feedback.compose.namePlaceholder")}
-            onChange={(event) => setAuthorName(event.target.value)}
+            onChange={(event) => {
+              setAuthorNameDirty(true);
+              setAuthorName(event.target.value);
+            }}
           />
         </label>
 
