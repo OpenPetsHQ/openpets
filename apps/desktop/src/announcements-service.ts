@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type {
@@ -10,54 +10,94 @@ import type {
 import {
   isAnnouncementId,
   listEligibleAnnouncements,
+  listFeedAnnouncements,
   parseAnnouncementsFeed,
   resolveAnnouncementForLocale,
 } from "./announcements-core.js";
-
 import { fetchNotificationJson } from "./notification-feed.js";
 
 const feedUrl = "https://openpets.dev/announcements/v2.json";
-const maxBytes = 256 * 1024;
-const maxStateBytes = 64 * 1024;
 const ttlMs = 15 * 60 * 1000;
+const defaultTimeoutMs = 15_000;
 
-const builtinPreviewAnnouncement: Announcement = {
-  id: "preview-v5-launch",
-  startsAt: "2020-01-01T00:00:00Z",
-  presentation: "modal+banner",
-  bannerDismissible: true,
-  theme: "feature",
-  eyebrow: "Preview only",
-  title: "Welcome to OpenPets v5",
-  body: "A preview of remote announcements with highlights, custom artwork, and in-app navigation.",
-  highlights: [
-    "Custom remote hero artwork or uncropped illustrations",
-    "Jump straight to Get pets, Plugins, or Assistant",
-    "Dismissible banners that respect your workspace",
-  ],
-  cta: {
-    type: "navigate",
-    label: "Browse pets",
-    route: "get-pets",
+const builtinPreviewAnnouncements: readonly Announcement[] = [
+  {
+    id: "preview-v5-launch",
+    startsAt: "2020-01-01T00:00:00Z",
+    publishedAt: "2026-05-10T10:00:00Z",
+    presentation: "modal+banner",
+    bannerDismissible: true,
+    pinned: true,
+    theme: "launch",
+    category: "release",
+    version: "5.0.0",
+    eyebrow: "OpenPets 5.0",
+    title: "Welcome to OpenPets v5",
+    body: "Motion pets, unified auto-updates, public stats in Get Pets, and AI Setup are here.",
+    highlights: [
+      "Smooth Motion pets with wardrobes, outfits, and tricks",
+      "Unified app, plugin, and catalog pet auto-updates",
+      "AI Setup prompt so any AI agent can configure OpenPets for you",
+    ],
+    cta: {
+      type: "navigate",
+      label: "Browse pets",
+      route: "get-pets",
+    },
+    secondaryCta: {
+      type: "external",
+      label: "Explore OpenPets",
+      url: "https://openpets.dev/",
+    },
   },
-  secondaryCta: {
-    type: "external",
-    label: "Explore OpenPets",
-    url: "https://openpets.dev/",
+  {
+    id: "preview-hoodie-outfits",
+    startsAt: "2020-01-01T00:00:00Z",
+    publishedAt: "2026-05-08T10:00:00Z",
+    presentation: "feed",
+    theme: "celebration",
+    category: "outfit",
+    eyebrow: "New Outfits",
+    title: "Fresh wardrobe looks for Hoodie Cat",
+    body: "Open Hoodie Cat's detail page to try out new seasonal outfits and automatic schedules.",
+    cta: {
+      type: "navigate",
+      label: "Open Hoodie Cat",
+      route: "pets",
+      petId: "hoodie-cat-motion",
+    },
   },
-};
+  {
+    id: "preview-studio-competition",
+    startsAt: "2020-01-01T00:00:00Z",
+    publishedAt: "2026-05-05T10:00:00Z",
+    presentation: "feed",
+    theme: "feature",
+    category: "event",
+    eyebrow: "Studio Competition",
+    title: "Submit your custom companion in Studio",
+    body: "Share your custom pet design in OpenPets Studio for a chance to be featured in Get Pets.",
+    cta: {
+      type: "external",
+      label: "Open Studio",
+      url: "https://openpets.dev/studio",
+    },
+  },
+];
 
 export type AnnouncementsPreviewConfig = false | true | { readonly filePath: string };
 
 interface PersistedAnnouncementsState {
   readonly dismissedModalIds: string[];
   readonly dismissedBannerIds: string[];
+  readonly seenFeedIds: string[];
 }
 
 export class AnnouncementsService {
   private announcements: Announcement[] = [];
   private dismissedModalIds: string[] = [];
   private dismissedBannerIds: string[] = [];
+  private seenFeedIds: string[] = [];
   private lastAttempt = -Infinity;
   private pending: Promise<void> | null = null;
   private readonly statePath: string;
@@ -79,17 +119,24 @@ export class AnnouncementsService {
   }
 
   async get(openDialogId?: string): Promise<AnnouncementSnapshot> {
-    return this.buildSnapshot(await this.getEligibleAnnouncements(), openDialogId);
+    return this.buildSnapshot(await this.getEligibleAnnouncements(false), openDialogId);
+  }
+
+  async refreshNow(openDialogId?: string): Promise<AnnouncementSnapshot> {
+    return this.buildSnapshot(await this.getEligibleAnnouncements(true), openDialogId);
   }
 
   async dismiss(
     id: string,
     target: AnnouncementDismissTarget = "modal",
   ): Promise<AnnouncementSnapshot> {
-    const eligible = await this.getEligibleAnnouncements();
+    const eligible = await this.getEligibleAnnouncements(false);
     const announcement = eligible.find((item) => item.id === id);
     if (!announcement) {
       throw new Error("Unknown announcement.");
+    }
+    if (announcement.presentation === "feed") {
+      return this.buildSnapshot(eligible);
     }
     if (target === "banner" && (announcement.presentation === "modal" || announcement.bannerDismissible === false)) {
       return this.buildSnapshot(eligible);
@@ -104,15 +151,16 @@ export class AnnouncementsService {
     }
 
     const nextModalIds = target === "modal"
-      ? [...this.dismissedModalIds, id].slice(-200)
+      ? [...this.dismissedModalIds, id]
       : this.dismissedModalIds;
     const nextBannerIds = target === "banner"
-      ? [...this.dismissedBannerIds, id].slice(-200)
+      ? [...this.dismissedBannerIds, id]
       : this.dismissedBannerIds;
 
     this.persistState({
       dismissedModalIds: nextModalIds,
       dismissedBannerIds: nextBannerIds,
+      seenFeedIds: this.seenFeedIds,
     });
     this.dismissedModalIds = nextModalIds;
     this.dismissedBannerIds = nextBannerIds;
@@ -120,8 +168,26 @@ export class AnnouncementsService {
     return this.buildSnapshot(eligible);
   }
 
+  async markFeedSeen(ids: readonly string[]): Promise<AnnouncementSnapshot> {
+    const eligible = await this.getEligibleAnnouncements(false);
+    const validIds = ids.filter((id) => isAnnouncementId(id) && !this.seenFeedIds.includes(id));
+    if (validIds.length === 0) {
+      return this.buildSnapshot(eligible);
+    }
+
+    const nextSeenFeedIds = [...new Set([...this.seenFeedIds, ...validIds])];
+    this.persistState({
+      dismissedModalIds: this.dismissedModalIds,
+      dismissedBannerIds: this.dismissedBannerIds,
+      seenFeedIds: nextSeenFeedIds,
+    });
+    this.seenFeedIds = nextSeenFeedIds;
+
+    return this.buildSnapshot(eligible);
+  }
+
   async openLink(id: string, slot: AnnouncementActionSlot = "primary"): Promise<void> {
-    const eligible = await this.getEligibleAnnouncements();
+    const eligible = await this.getEligibleAnnouncements(false);
     const announcement = eligible.find((item) => item.id === id);
     if (!announcement) {
       throw new Error("Unknown announcement.");
@@ -135,10 +201,10 @@ export class AnnouncementsService {
     await this.options.openExternal(action.url);
   }
 
-  private async getEligibleAnnouncements(): Promise<Announcement[]> {
+  private async getEligibleAnnouncements(forceRefresh: boolean): Promise<Announcement[]> {
     if (!this.options.preview) {
       const now = this.now();
-      if (!this.pending && now - this.lastAttempt >= ttlMs) {
+      if (!this.pending && (forceRefresh || now - this.lastAttempt >= ttlMs)) {
         this.lastAttempt = now;
         this.pending = this.refresh().finally(() => {
           this.pending = null;
@@ -160,31 +226,43 @@ export class AnnouncementsService {
   private buildSnapshot(eligible: readonly Announcement[], openDialogId?: string): AnnouncementSnapshot {
     const locale = this.options.getLocale?.() ?? "en";
     const modal = eligible.find((item) =>
-      item.presentation !== "banner" && !this.dismissedModalIds.includes(item.id),
+      (item.presentation === "modal" || item.presentation === "modal+banner") &&
+      !this.dismissedModalIds.includes(item.id),
     );
     const banner = eligible.find((item) =>
-      item.presentation !== "modal" &&
+      (item.presentation === "banner" || item.presentation === "modal+banner") &&
       (item.bannerDismissible === false || !this.dismissedBannerIds.includes(item.id)),
     );
-    const openDialog = eligible.find((item) => item.id === openDialogId && item.presentation !== "banner");
+    const openDialog = eligible.find((item) =>
+      item.id === openDialogId &&
+      (item.presentation === "modal" || item.presentation === "modal+banner"),
+    );
+    const feed = listFeedAnnouncements(eligible).map((item) => resolveAnnouncementForLocale(item, locale));
+    const seenSet = new Set(this.seenFeedIds);
+    const unreadIds = feed.filter((item) => !seenSet.has(item.id)).map((item) => item.id);
+
     return {
       modal: modal ? resolveAnnouncementForLocale(modal, locale) : null,
       banner: banner ? resolveAnnouncementForLocale(banner, locale) : null,
       ...(openDialog ? { openDialog: resolveAnnouncementForLocale(openDialog, locale) } : {}),
+      feed,
+      unreadIds,
     };
   }
 
   private loadPreviewAnnouncements(): Announcement[] {
     if (this.options.preview === true) {
-      return [builtinPreviewAnnouncement];
+      return [...builtinPreviewAnnouncements];
     }
     if (typeof this.options.preview === "object") {
       try {
-        if (!existsSync(this.options.preview.filePath) || statSync(this.options.preview.filePath).size > maxBytes) {
-          throw new Error("Preview file missing or too large.");
+        if (!existsSync(this.options.preview.filePath)) {
+          throw new Error("Preview file missing.");
         }
         const parsed: unknown = JSON.parse(readFileSync(this.options.preview.filePath, "utf8"));
-        return parseAnnouncementsFeed(parsed);
+        return parseAnnouncementsFeed(parsed, (reason, index) => {
+          this.options.log("announcements preview item skipped", { reason, index });
+        });
       } catch (error) {
         this.options.log("announcements preview load failed", {
           filePath: this.options.preview.filePath,
@@ -198,7 +276,7 @@ export class AnnouncementsService {
 
   private loadPersistedState(): void {
     try {
-      if (!existsSync(this.statePath) || statSync(this.statePath).size > maxStateBytes) {
+      if (!existsSync(this.statePath)) {
         return;
       }
       const state: unknown = JSON.parse(readFileSync(this.statePath, "utf8"));
@@ -207,13 +285,16 @@ export class AnnouncementsService {
       }
       const record = state as Record<string, unknown>;
       if (Array.isArray(record.dismissedModalIds)) {
-        this.dismissedModalIds = [...new Set(record.dismissedModalIds.filter(isAnnouncementId))].slice(-200);
+        this.dismissedModalIds = [...new Set(record.dismissedModalIds.filter(isAnnouncementId))];
       } else if (Array.isArray(record.dismissedIds)) {
         // Carry over legacy v1 modal dismissals seamlessly.
-        this.dismissedModalIds = [...new Set(record.dismissedIds.filter(isAnnouncementId))].slice(-200);
+        this.dismissedModalIds = [...new Set(record.dismissedIds.filter(isAnnouncementId))];
       }
       if (Array.isArray(record.dismissedBannerIds)) {
-        this.dismissedBannerIds = [...new Set(record.dismissedBannerIds.filter(isAnnouncementId))].slice(-200);
+        this.dismissedBannerIds = [...new Set(record.dismissedBannerIds.filter(isAnnouncementId))];
+      }
+      if (Array.isArray(record.seenFeedIds)) {
+        this.seenFeedIds = [...new Set(record.seenFeedIds.filter(isAnnouncementId))];
       }
     } catch (error) {
       this.options.log("announcements state read failed", { error: String(error) });
@@ -241,10 +322,11 @@ export class AnnouncementsService {
     try {
       const feed = await fetchNotificationJson(feedUrl, {
         fetch: this.options.fetch,
-        maxBytes,
-        timeoutMs: this.options.timeoutMs ?? 5_000,
+        timeoutMs: this.options.timeoutMs ?? defaultTimeoutMs,
       });
-      this.announcements = parseAnnouncementsFeed(feed);
+      this.announcements = parseAnnouncementsFeed(feed, (reason, index) => {
+        this.options.log("announcement item skipped", { reason, index });
+      });
       this.options.log("announcements refreshed", { count: this.announcements.length });
     } catch (error) {
       this.options.log("announcements refresh failed", { error: String(error) });

@@ -16,6 +16,7 @@ export type PageIllustration =
   | "ai-setup"
   | "agents"
   | "teams"
+  | "whats-new"
   | "settings"
   | "empty-companions"
   | "import"

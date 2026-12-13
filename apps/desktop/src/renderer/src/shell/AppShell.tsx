@@ -1,9 +1,9 @@
 import React from "react";
 import { useI18n } from "../i18n.js";
-import { IconArrowUpCircle, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
+import { IconArrowUpCircle, IconNews, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
 
 /** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
-export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "settings";
+export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "whats-new" | "settings";
 
 type NavItem = {
   readonly id: ShellRoute;
@@ -22,17 +22,19 @@ const secondaryNav: readonly NavItem[] = [
   { id: "ai-setup", labelKey: "cc.nav.aiSetup", icon: <IconWand /> },
   { id: "integrations", labelKey: "cc.nav.agents", icon: <IconTerminal2 /> },
   { id: "teams", labelKey: "cc.nav.teams", icon: <IconUsers /> },
+  { id: "whats-new", labelKey: "cc.nav.whatsNew", icon: <IconNews /> },
   { id: "settings", labelKey: "cc.nav.settings", icon: <IconSettings /> },
 ];
 
 /**
  * The Control Center window frame: a sidebar with the main destinations and a
- * quieter group for agents, teams and settings, next to one scrolling page.
+ * quieter group for AI setup, agents, teams, what's new, and settings.
  */
 export function AppShell({
   route,
   logoUrl,
   companionCount,
+  whatsNewUnreadCount = 0,
   updateAvailableVersion,
   onOpenUpdate,
   onNavigate,
@@ -41,6 +43,7 @@ export function AppShell({
   readonly route: ShellRoute;
   readonly logoUrl: string;
   readonly companionCount: number | null;
+  readonly whatsNewUnreadCount?: number;
   readonly updateAvailableVersion?: string | null;
   readonly onOpenUpdate?: () => void;
   readonly onNavigate: (route: ShellRoute) => void;
@@ -49,6 +52,7 @@ export function AppShell({
   const { t } = useI18n();
   const renderItem = (item: NavItem, quiet: boolean) => {
     const active = item.id === route;
+    const showUnreadDot = item.id === "whats-new" && whatsNewUnreadCount > 0 && !active;
     return (
       <button
         key={item.id}
@@ -60,6 +64,7 @@ export function AppShell({
         <span className="cc-nav-icon">{item.icon}</span>
         <span className="cc-nav-label">{t(item.labelKey)}</span>
         {item.id === "pets" && companionCount !== null && <span className="cc-nav-count">{companionCount}</span>}
+        {showUnreadDot && <span className="cc-nav-dot" aria-label={t("cc.whatsNew.unreadBadge")} />}
       </button>
     );
   };

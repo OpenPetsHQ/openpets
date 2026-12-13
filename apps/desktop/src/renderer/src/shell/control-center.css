@@ -204,6 +204,15 @@ body.theme-dark .cc-shell {
   color: var(--cc-accent-ink);
 }
 
+.cc-nav-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--cc-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cc-accent) 20%, transparent);
+}
+
 .cc-nav-divider {
   height: 1px;
   margin: 12px 8px;

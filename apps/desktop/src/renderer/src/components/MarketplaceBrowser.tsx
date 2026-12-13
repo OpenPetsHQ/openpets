@@ -22,6 +22,7 @@ export type MarketplaceBrowserProps = {
     readonly enabled?: boolean;
   }>;
   readonly api: MarketplaceBrowserApi;
+  readonly requestedPlugin?: { readonly id: string; readonly seq: number } | null;
   readonly onInstall: (id: string) => Promise<void>;
   readonly onUpdate: (id: string) => Promise<void>;
   readonly onOpenExternal: (url: string) => void;
@@ -30,6 +31,7 @@ export type MarketplaceBrowserProps = {
 export function MarketplaceBrowser({
   installed,
   api,
+  requestedPlugin,
   onInstall,
   onUpdate,
   onOpenExternal,
@@ -72,6 +74,15 @@ export function MarketplaceBrowser({
   const [detailData, setDetailData] = useState<MarketplaceDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const lastRequestedSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!requestedPlugin || requestedPlugin.seq === lastRequestedSeqRef.current) {
+      return;
+    }
+    lastRequestedSeqRef.current = requestedPlugin.seq;
+    setSelectedId(requestedPlugin.id);
+  }, [requestedPlugin]);
 
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);

@@ -344,13 +344,13 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-remote-ipc.ts`: Injected fixed Control Center remote-control IPC registrations, sender authorization, request validation, snapshot composition, and RemoteControlService delegation
 - `control-center-whats-new-ipc.ts`: Injected Electron-free Control Center What's new IPC registrations: pending entries for the running version, mark seen, and opening only changelog-declared links by id
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
-- `announcements-contract.ts`: Versioned v2 remote campaign feed, action, locale, and Control Center snapshot types, independent of app release notes.
-- `announcements-core.ts`: Dependency-light v2 campaign validation, locale resolution, and active/version/platform-compatible priority selection.
-- `announcements-service.ts`: Main-process `announcements/v2.json` cache, independent modal/banner selection and persistent dismissals, and development-only built-in or local-file preview.
-- `control-center-announcements-ipc.ts`: Authorized Control Center campaign snapshots, targeted modal/banner dismissal by ID, and host-owned primary/secondary external CTA opening.
+- `announcements-contract.ts`: Versioned v2 remote feed, category, media (`image`, `video`, `gallery`), deep-link action, locale, and Control Center snapshot types (`modal`, `banner`, `feed`, `unreadIds`).
+- `announcements-core.ts`: Dependency-light v2 feed validation (per-item resilient, HTTPS-only URLs, no artificial text/count caps), locale resolution (including media alts), active/version/platform-compatible priority selection, and pinned-first chronological feed sorting.
+- `announcements-service.ts`: Main-process `announcements/v2.json` cache (with manual `refreshNow`), independent modal/banner/feed selection, persistent dismissals + `seenFeedIds` unread tracking, and development-only built-in or local-file preview.
+- `control-center-announcements-ipc.ts`: Authorized Control Center feed/campaign snapshots, manual refresh, targeted modal/banner dismissal, `markFeedSeen`, and host-owned primary/secondary external CTA opening.
 - `update-contract.ts`: Pure remote `updates/v1.json` release manifest validation, platform download selection, effective urgency targeting, and snooze/skip state application.
 - `update-checker.ts`: Release-manifest retrieval, dev preview, and Control Center/tray projection of the coordinated app lane with version-scoped actions and atomic notification preferences.
-- `notification-feed.ts`: Shared bounded JSON transport for announcement and update feeds, including GitHub fallback, with redirect rejection, a wall-clock deadline, and response cancellation.
+- `notification-feed.ts`: Shared JSON transport for announcement and update feeds, including GitHub fallback, with optional `maxBytes` cap, redirect following, wall-clock deadline, and response cancellation.
 - `control-center-updates-ipc.ts`: Authorized Control Center update status, manual check, release/notes opening, snooze, and skip IPC handlers.
 - `control-center-plugin-ipc.ts`: Validated plugin actions and inspected plugin ID; `windows.ts` clears the inspector on document replacement, renderer loss, or window close.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset

@@ -75,9 +75,10 @@ collide:
 - **Atomic, bounded local state.** Dismissal and snooze state uses temp-write +
   rename with capped ID/version history.
 - **CSP alignment.** Both `apps/desktop/vite.config.ts` and
-  `apps/desktop/src/renderer/index.html` already permit `https://openpets.dev`
-  and `https://*.openpets.dev` in `img-src`. Any new asset host must be added to
-  both files and the main-process URL validator together.
+  `apps/desktop/src/renderer/index.html` permit `https:` in both `img-src` and
+  `media-src` so remote images, animated WebPs, and self-hosted HTTPS MP4/WebM
+  demo videos render cleanly while `default-src 'none'`, `script-src 'self'`,
+  and `frame-src 'none'` stay strict.
 
 ---
 
@@ -93,50 +94,112 @@ collide:
 
 Top-level object:
 - `schemaVersion`: `2`
-- `announcements`: array of up to 50 validated `Announcement` items (unique `id`s)
+- `announcements`: array of `Announcement` items (unique `id`s; individual malformed or duplicate items are skipped instead of rejecting the entire feed, and there is no artificial post-count or byte cap)
 
 Per-announcement fields:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `id` | `string` (stable slug, max 120 chars) | Dismissal identity. Editing copy under the same `id` does not re-trigger a dismissed modal. |
-| `startsAt` | ISO-8601 UTC timestamp | Earliest time the announcement is eligible. |
-| `expiresAt` | ISO-8601 UTC timestamp (optional) | Automatic stop time; evaluated live on cached data too. |
+| `id` | `string` (non-empty, no spaces/slashes) | Dismissal & feed-read identity. Editing copy under the same `id` does not re-trigger a dismissed modal. |
+| `startsAt` | ISO-8601 UTC timestamp | Earliest time the entry is eligible. |
+| `publishedAt` | ISO-8601 UTC timestamp (optional) | Display date and chronological sort key in **What's New** (defaults to `startsAt`). |
+| `expiresAt` | ISO-8601 UTC timestamp (optional) | Automatic stop time; evaluated live on cached data too. For `category: "event"`, renders a localized *"Ends …"* badge while active. |
 | `minVersion` / `maxVersion` | semver string (optional) | Inclusive app-version targeting. |
 | `platforms` | `("darwin" \| "win32" \| "linux")[]` (optional) | Restrict to specific OSes (omitted = all platforms). |
-| `priority` | integer `-100..100` (optional, default `0`) | Tie-breaking when multiple announcements are active. |
-| `presentation` | `"modal" \| "banner" \| "modal+banner"` | Controls whether it auto-opens as a dialog, appears only as a quiet Control Center banner, or opens once and remains as a banner. |
+| `priority` | finite number (optional, default `0`) | Tie-breaking when multiple announcements are active. |
+| `pinned` | `boolean` (optional, default `false`) | Pins an active competition, vote, or milestone at the top of **What's New** until expired or unpinned. |
+| `presentation` | `"feed" \| "modal" \| "banner" \| "modal+banner"` | `"feed"` appears quietly in **What's New** (with a calm sidebar unread dot) and never pops a modal or banner. |
+| `showInFeed` | `boolean` (optional, default `true`) | Set `false` to exclude transient maintenance banners from **What's New**. |
 | `bannerDismissible` | `boolean` (optional, default `true`) | Lets users close the Control Center banner so it is not stuck until `expiresAt`. |
-| `theme` | `"feature" \| "launch" \| "update" \| "celebration" \| "halloween" \| "holiday" \| "notice"` | Selects bundled visual tokens (works cleanly in both light and dark Control Center appearance themes). |
-| `eyebrow` | `string` (max 80 chars) | Short badge/label (e.g. `"New Feature"`, `"Halloween Event"`). |
-| `title` | `string` (max 160 chars) | Headline. |
-| `body` | `string` (max 2000 chars) | Main copy. |
-| `highlights` | `string[]` (optional, up to 4 items, max 120 chars each) | Crisp feature/event bullet chips rendered under the body. |
-| `image` | `{ url, alt, fit?: "cover" \| "contain" }` (optional) | Remote image hosted on `https://openpets.dev` or `https://*.openpets.dev` (PNG, WebP, animated WebP, JPG). `cover` fills the hero stage for banners; `contain` preserves transparent cutouts, pixel art, or UI screenshots without cropping. Falls back gracefully to built-in pet art if offline or load fails. |
-| `cta` | `AnnouncementAction` | Primary button action (external URL or in-app Control Center route). |
-| `secondaryCta` | `AnnouncementAction` (optional) | Optional secondary action (e.g. "Learn more" external link alongside an in-app "Explore" button). |
-| `locales` | `Record<string, Partial<LocalizedCopy>>` (optional) | Optional per-locale overrides (`eyebrow`, `title`, `body`, `highlights`, CTA labels) resolved by the host with English fallback. |
+| `theme` | `"feature" \| "launch" \| "update" \| "celebration" \| "halloween" \| "holiday" \| "notice"` | Selects bundled light/dark visual accents; unknown future themes fall back to `"feature"`. |
+| `category` | `"release" \| "pet" \| "outfit" \| "plugin" \| "feature" \| "event"` (optional) | Powers category filter pills in **What's New** (inferred from `theme` when omitted). |
+| `version` | `string` (optional) | Version pill shown on release posts (e.g. `"5.1.0"`, `"5.1.0-beta.1"`). Also deduplicates the bundled offline `5.0.0` fallback card. |
+| `eyebrow` | `string` | Free-form badge/label (e.g. `"New Pet"`, `"New Outfits"`, `"Studio Competition"`). |
+| `title` | `string` | Headline. |
+| `body` | `string` | Main copy. |
+| `highlights` | `string[]` (optional) | Bullet highlights rendered under the body (no artificial count/length cap). |
+| `image` | `{ url, alt?, fit?: "cover" \| "contain" }` (optional) | Any `https:` image (PNG, WebP, animated WebP, JPG). `cover` fills a 16:9 hero stage; `contain` preserves transparent cutouts & animated pets without cropping. |
+| `video` | `{ url, poster?, alt?, autoplay?, loop? }` (optional) | Any self-hosted `https:` MP4/WebM video rendered via native `<video controls playsInline preload="metadata">` (muted `autoplay` respects `prefers-reduced-motion`). |
+| `gallery` | `AnnouncementImage[]` (optional) | Responsive multi-tile image showcase for outfit packs, pet drops, or competition nominees. |
+| `cta` | `AnnouncementAction` (optional on `"feed"`, required on `"modal"`/`"banner"`/`"modal+banner"`) | Primary button action. |
+| `secondaryCta` | `AnnouncementAction` (optional) | Optional secondary button action. |
+| `locales` | `Record<string, Partial<LocalizedCopy>>` (optional) | Optional per-locale overrides (`eyebrow`, `title`, `body`, `highlights`, `ctaLabel`, `secondaryCtaLabel`, `imageAlt`, `videoAlt`, `galleryAlts`) resolved by the host (`exact → base language → English`). |
 
 ### Action types (`AnnouncementAction`)
 
-- **External URL:** `{ type: "external", label: string, url: string }` — host
-  validates `https:` on `openpets.dev`, `*.openpets.dev`, or
-  `github.com/OpenPetsHQ/openpets/...`, and opens via `external-url-opener.ts`.
-- **In-app navigation:** `{ type: "navigate", label: string, route: ControlCenterRoute }` —
-  navigates Control Center directly to `pets`, `get-pets`, `plugins`,
-  `assistant`, `integrations`, `teams`, or `settings` and dismisses the modal.
+- **External URL:** `{ type: "external", label: string, url: string }` — any `https:` URL (Studio, competitions, Discord, YouTube, X, GitHub, creator pages) opened via `external-url-opener.ts`.
+- **In-app navigation (with deep-linking):** `{ type: "navigate", label: string, route: AnnouncementRoute, petId?, pluginId?, tab? }`:
+  - `route: "get-pets"` + `petId` → opens `PetDetailPage` directly (resolving paginated Classic pages or refreshing the Motion catalog on demand if needed).
+  - `route: "pets"` + `petId` → opens that pet's detail & Outfit panel directly (falling back to catalog preview if not installed yet).
+  - `route: "plugins"` + `pluginId` (and optional `tab: "installed" | "browse"`) → opens the installed plugin dialog, or switches to Marketplace **Browse** and opens that plugin's detail modal directly.
+  - `route: "assistant"` + `tab: "providers"` → opens Assistant → Providers.
+  - Any top-level Control Center route (`pets`, `get-pets`, `plugins`, `assistant`, `ai-setup`, `integrations`, `teams`, `whats-new`, `settings`).
+- **Native Update:** `{ type: "update", label: string }` — opens the native `UpdateModal` right from a Release card.
 
-### Dismissal behavior
-- Local state file: `userData/announcements.json` (atomic write, capped at 200
-  entries).
-- Tracks `dismissedModalIds` and `dismissedBannerIds` separately:
-  - Closing or clicking a CTA on a `modal` or `modal+banner` announcement adds
-    its `id` to `dismissedModalIds`.
-  - Clicking dismiss on a `banner` (when `bannerDismissible !== false`) adds its
-    `id` to `dismissedBannerIds`.
-- The host picks the highest-priority eligible campaign independently for each
-  surface, respecting its presentation and dismissal state. A feed refresh
-  updates the visible dialog or closes it when that campaign is no longer eligible.
+### Control Center **What's New** page & read tracking
+- Dedicated sidebar destination **`What's New`** (`route: "whats-new"`) in secondary nav above **Settings**, with a subtle unread dot whenever unseen feed items exist.
+- Local state file: `userData/announcements.json` (atomic write, no artificial byte cap or 200-item history truncation).
+- Tracks `dismissedModalIds`, `dismissedBannerIds`, and `seenFeedIds` independently:
+  - Opening **What's New** highlights newly arrived items with a `"New"` pill for that visit and calls `markFeedSeen` so the sidebar dot clears immediately and persists across restarts.
+  - When offline (or before a remote `5.0.0` release post is published), **What's New** renders a bundled `v5.0.0` fallback release card (never counted toward unread badges).
+  - Switching Control Center language re-fetches and re-localizes feed cards, dates, modals, and banners immediately.
+
+### Example `announcements/v2.json` entries
+
+```json
+{
+  "schemaVersion": 2,
+  "announcements": [
+    {
+      "id": "drop-capybara-motion",
+      "startsAt": "2026-06-01T00:00:00Z",
+      "publishedAt": "2026-06-01T12:00:00Z",
+      "presentation": "feed",
+      "theme": "launch",
+      "category": "pet",
+      "eyebrow": "New Pet",
+      "title": "Meet Capybara (Motion)",
+      "body": "A chill desktop companion with 4 cozy outfits and water-splash tricks.",
+      "video": {
+        "url": "https://cdn.openpets.dev/drops/capybara-demo.mp4",
+        "poster": "https://cdn.openpets.dev/drops/capybara-poster.webp",
+        "autoplay": true,
+        "loop": true
+      },
+      "cta": {
+        "type": "navigate",
+        "label": "View Capybara",
+        "route": "get-pets",
+        "petId": "capybara-motion"
+      },
+      "locales": {
+        "es": {
+          "eyebrow": "Nueva Mascota",
+          "title": "Conoce a Capybara (Motion)",
+          "ctaLabel": "Ver Capybara"
+        }
+      }
+    },
+    {
+      "id": "studio-summer-contest-2026",
+      "startsAt": "2026-06-01T00:00:00Z",
+      "expiresAt": "2026-06-30T23:59:59Z",
+      "pinned": true,
+      "presentation": "feed",
+      "theme": "celebration",
+      "category": "event",
+      "eyebrow": "Studio Competition",
+      "title": "Summer Companion Design Contest",
+      "body": "Create your own desktop pet in Studio — community favorites get featured in Get Pets.",
+      "cta": {
+        "type": "external",
+        "label": "Enter in Studio",
+        "url": "https://openpets.dev/studio"
+      }
+    }
+  ]
+}
+```
 
 ---
 

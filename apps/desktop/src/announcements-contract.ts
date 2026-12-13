@@ -7,7 +7,15 @@ export type AnnouncementTheme =
   | "holiday"
   | "notice";
 
-export type AnnouncementPresentation = "modal" | "banner" | "modal+banner";
+export type AnnouncementCategory =
+  | "release"
+  | "pet"
+  | "outfit"
+  | "plugin"
+  | "feature"
+  | "event";
+
+export type AnnouncementPresentation = "feed" | "modal" | "banner" | "modal+banner";
 
 export type AnnouncementPlatform = "darwin" | "win32" | "linux";
 
@@ -18,9 +26,13 @@ export type AnnouncementRoute =
   | "get-pets"
   | "plugins"
   | "assistant"
+  | "ai-setup"
   | "integrations"
   | "teams"
+  | "whats-new"
   | "settings";
+
+export type AnnouncementNavigateTab = "providers" | "installed" | "browse";
 
 export type AnnouncementAction =
   | {
@@ -32,12 +44,27 @@ export type AnnouncementAction =
       readonly type: "navigate";
       readonly label: string;
       readonly route: AnnouncementRoute;
+      readonly petId?: string;
+      readonly pluginId?: string;
+      readonly tab?: AnnouncementNavigateTab;
+    }
+  | {
+      readonly type: "update";
+      readonly label: string;
     };
 
 export interface AnnouncementImage {
   readonly url: string;
   readonly alt: string;
   readonly fit?: AnnouncementImageFit;
+}
+
+export interface AnnouncementVideo {
+  readonly url: string;
+  readonly poster?: string;
+  readonly alt?: string;
+  readonly autoplay?: boolean;
+  readonly loop?: boolean;
 }
 
 export interface AnnouncementLocalizedCopy {
@@ -47,25 +74,35 @@ export interface AnnouncementLocalizedCopy {
   readonly highlights?: readonly string[];
   readonly ctaLabel?: string;
   readonly secondaryCtaLabel?: string;
+  readonly imageAlt?: string;
+  readonly videoAlt?: string;
+  readonly galleryAlts?: readonly string[];
 }
 
 export interface Announcement {
   readonly id: string;
   readonly startsAt: string;
+  readonly publishedAt?: string;
   readonly expiresAt?: string;
   readonly minVersion?: string;
   readonly maxVersion?: string;
   readonly platforms?: readonly AnnouncementPlatform[];
   readonly priority?: number;
+  readonly pinned?: boolean;
   readonly presentation: AnnouncementPresentation;
+  readonly showInFeed?: boolean;
   readonly bannerDismissible?: boolean;
   readonly theme: AnnouncementTheme;
+  readonly category?: AnnouncementCategory;
+  readonly version?: string;
   readonly eyebrow: string;
   readonly title: string;
   readonly body: string;
   readonly highlights?: readonly string[];
   readonly image?: AnnouncementImage;
-  readonly cta: AnnouncementAction;
+  readonly video?: AnnouncementVideo;
+  readonly gallery?: readonly AnnouncementImage[];
+  readonly cta?: AnnouncementAction;
   readonly secondaryCta?: AnnouncementAction;
   readonly locales?: Readonly<Record<string, AnnouncementLocalizedCopy>>;
 }
@@ -73,16 +110,23 @@ export interface Announcement {
 export interface ResolvedAnnouncement {
   readonly id: string;
   readonly startsAt: string;
+  readonly publishedAt: string;
   readonly expiresAt?: string;
+  readonly pinned: boolean;
   readonly presentation: AnnouncementPresentation;
+  readonly showInFeed: boolean;
   readonly bannerDismissible: boolean;
   readonly theme: AnnouncementTheme;
+  readonly category: AnnouncementCategory;
+  readonly version?: string;
   readonly eyebrow: string;
   readonly title: string;
   readonly body: string;
   readonly highlights?: readonly string[];
   readonly image?: AnnouncementImage;
-  readonly cta: AnnouncementAction;
+  readonly video?: AnnouncementVideo;
+  readonly gallery?: readonly AnnouncementImage[];
+  readonly cta?: AnnouncementAction;
   readonly secondaryCta?: AnnouncementAction;
 }
 
@@ -94,4 +138,6 @@ export interface AnnouncementSnapshot {
   readonly modal: ResolvedAnnouncement | null;
   readonly banner: ResolvedAnnouncement | null;
   readonly openDialog?: ResolvedAnnouncement;
+  readonly feed: readonly ResolvedAnnouncement[];
+  readonly unreadIds: readonly string[];
 }

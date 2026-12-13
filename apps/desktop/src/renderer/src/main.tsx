@@ -67,7 +67,14 @@ import { AppShell, type ShellRoute } from "./shell/AppShell.js";
 import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
+import { WhatsNewPage } from "./whats-new/WhatsNewPage.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
+import type {
+  AnnouncementAction,
+  AnnouncementActionSlot,
+  AnnouncementSnapshot,
+  ResolvedAnnouncement,
+} from "../../announcements-contract.js";
 import { UpdateHost, type UpdateNotificationsApi } from "./updates/UpdateHost.js";
 import { hasCatalogPetExtrasUpdate, type PetWardrobeSnapshot, type PetWardrobeUpdate } from "./pets/wardrobe-state.js";
 import type { PetWardrobeApi } from "./pets/use-pet-wardrobe.js";
@@ -92,7 +99,7 @@ import type {
   PluginServiceResult,
   PluginServiceSnapshot,
 } from "./plugins/plugin-types.js";
-import { PluginsPage } from "./plugins/PluginsPage.js";
+import { PluginsPage, type PluginsDeepLink } from "./plugins/PluginsPage.js";
 import { AiSetupPage } from "./ai-setup/AiSetupPage.js";
 import type {
   AgentProvisioningActivityItem,
@@ -634,6 +641,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [announcementSnapshot, setAnnouncementSnapshot] = useState<AnnouncementSnapshot | null>(null);
+  const [pluginsDeepLink, setPluginsDeepLink] = useState<PluginsDeepLink | null>(null);
+  const deepLinkSeqRef = useRef(0);
+  const petDeepLinkGenRef = useRef(0);
   const petsRequestOwnerRef = useRef({ mounted: false, generation: 0 });
   const petOperationPendingRef = useRef(false);
   const favoriteQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -645,20 +656,114 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     return () => {
       owner.mounted = false;
       owner.generation += 1;
+      petDeepLinkGenRef.current += 1;
     };
   }, []);
 
   function navigateToRoute(route: ShellRoute): void {
+    petDeepLinkGenRef.current += 1;
     setCurrentRoute(route);
     setAssistantTab(undefined);
     setSelectedId("");
   }
 
   function openAssistantProviders(): void {
+    petDeepLinkGenRef.current += 1;
     setCurrentRoute("assistant");
     setAssistantTab("providers");
     setSelectedId("");
   }
+
+  function openDeepLinkedPet(route: "pets" | "get-pets", petId: string): void {
+    const generation = ++petDeepLinkGenRef.current;
+    setCurrentRoute(route);
+    setAssistantTab(undefined);
+    setFormatTab("all");
+    setFilter("all");
+    setQuery("");
+    setSelectedId(petId);
+
+    // If the pet isn't already in loaded state/catalog pages, resolve its page or refresh Motion catalog on demand.
+    const alreadyLoaded =
+      (state?.pets.installed ?? []).some((pet) => pet.id === petId) ||
+      (catalog?.motionPets ?? []).some((pet) => pet.id === petId) ||
+      Object.values(catalogPages).some((pagePets) => pagePets.some((pet) => pet.id === petId));
+    if (alreadyLoaded) {
+      return;
+    }
+
+    void (async () => {
+      try {
+        const searchResult = await api.getCatalogSearch();
+        if (generation !== petDeepLinkGenRef.current) return;
+        const match = searchResult.pets.find((pet) => pet.id === petId);
+        if (match && typeof match.catalogPage === "number") {
+          const targetPage = match.catalogPage;
+          const pageData = await api.getCatalogPage(targetPage);
+          if (generation !== petDeepLinkGenRef.current) return;
+          if (pageData.pets.length > 0) {
+            setCatalogPages((current) => ({ ...current, [targetPage]: pageData.pets }));
+          }
+          return;
+        }
+        // Fallback for freshly published Motion pets or newly installed pets not in the Classic search index.
+        await loadPetsData();
+      } catch (err) {
+        if (generation === petDeepLinkGenRef.current) {
+          logPetsEvent("deep-link-pet-failed", { petId, error: String((err as Error)?.message ?? err) });
+        }
+      }
+    })();
+  }
+
+  async function handleAnnouncementAction(
+    announcement: ResolvedAnnouncement,
+    action: AnnouncementAction,
+    slot: AnnouncementActionSlot,
+  ): Promise<void> {
+    if (action.type === "external") {
+      await api.openAnnouncementLink(announcement.id, slot);
+      return;
+    }
+    if (action.type === "update") {
+      handleOpenUpdateModal();
+      return;
+    }
+    if ((action.route === "pets" || action.route === "get-pets") && action.petId) {
+      openDeepLinkedPet(action.route, action.petId);
+      return;
+    }
+    if (action.route === "plugins" && (action.pluginId || action.tab === "installed" || action.tab === "browse")) {
+      petDeepLinkGenRef.current += 1;
+      setCurrentRoute("plugins");
+      setAssistantTab(undefined);
+      setSelectedId("");
+      setPluginsDeepLink({
+        ...(action.pluginId ? { pluginId: action.pluginId } : {}),
+        ...(action.tab === "installed" || action.tab === "browse" ? { tab: action.tab } : {}),
+        seq: ++deepLinkSeqRef.current,
+      });
+      return;
+    }
+    if (action.route === "assistant" && action.tab === "providers") {
+      openAssistantProviders();
+      return;
+    }
+    navigateToRoute(action.route);
+  }
+
+  const handleRefreshAnnouncements = useCallback(async () => {
+    const next = api.refreshAnnouncements
+      ? await api.refreshAnnouncements()
+      : await api.getAnnouncements();
+    setAnnouncementSnapshot(next);
+  }, []);
+
+  const handleMarkAnnouncementsFeedSeen = useCallback(async (ids: readonly string[]) => {
+    if (!api.markAnnouncementsFeedSeen || ids.length === 0) return;
+    const next = await api.markAnnouncementsFeedSeen(ids);
+    setAnnouncementSnapshot(next);
+  }, []);
 
   useEffect(() => api.onRouteChange((target) => {
     if (isControlCenterRouteTarget(target)) {
@@ -1336,10 +1441,22 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} updateStatus={updateStatus} />;
     }
     if (currentRoute === "plugins") {
-      return <PluginsPage api={api} />;
+      return <PluginsPage api={api} deepLink={pluginsDeepLink} />;
     }
     if (currentRoute === "ai-setup") {
       return <AiSetupPage api={api} />;
+    }
+    if (currentRoute === "whats-new") {
+      return (
+        <WhatsNewPage
+          snapshot={announcementSnapshot}
+          updateStatus={updateStatus}
+          onRefresh={handleRefreshAnnouncements}
+          onMarkSeen={handleMarkAnnouncementsFeedSeen}
+          onAction={handleAnnouncementAction}
+          onOpenUpdate={handleOpenUpdateModal}
+        />
+      );
     }
     if (currentRoute === "integrations") {
       return <AgentsPage api={api} onTokenHandoff={(result, endpoint) => setRemoteTokenHandoff({ result, endpoint })} />;
@@ -1360,6 +1477,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       route={currentRoute}
       logoUrl={openPetsLogoUrl}
       companionCount={state ? myPets.length : null}
+      whatsNewUnreadCount={announcementSnapshot?.unreadIds.length ?? 0}
       updateAvailableVersion={updateStatus?.state === "available" ? updateStatus.latestVersion ?? null : null}
       onOpenUpdate={handleOpenUpdateModal}
       onNavigate={navigateToRoute}
@@ -1406,7 +1524,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         openDialog={openAnnouncementDialog}
         closeDialog={closeAnnouncementDialog}
         suppressBanner={activePromoDialog !== null || Boolean(updateStatus?.state === "available" && updateStatus.shouldShowBanner)}
-        onNavigate={navigateToRoute}
+        onAction={handleAnnouncementAction}
+        onSnapshotChange={setAnnouncementSnapshot}
       />
       <RemoteTokenHandoffModal
         handoff={remoteTokenHandoff}

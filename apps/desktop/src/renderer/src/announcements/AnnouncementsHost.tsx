@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import type {
+  AnnouncementAction,
   AnnouncementActionSlot,
   AnnouncementDismissTarget,
-  AnnouncementRoute,
   AnnouncementSnapshot,
   ResolvedAnnouncement,
 } from "../../../announcements-contract.js";
@@ -11,7 +11,9 @@ import { AnnouncementsModal } from "./AnnouncementsModal.js";
 
 export type AnnouncementsApi = {
   getAnnouncements(openDialogId?: string): Promise<AnnouncementSnapshot>;
+  refreshAnnouncements?(openDialogId?: string): Promise<AnnouncementSnapshot>;
   dismissAnnouncement(id: string, target?: AnnouncementDismissTarget): Promise<AnnouncementSnapshot>;
+  markAnnouncementsFeedSeen?(ids: readonly string[]): Promise<AnnouncementSnapshot>;
   openAnnouncementLink(id: string, slot?: AnnouncementActionSlot): Promise<void>;
 };
 
@@ -54,7 +56,8 @@ export function AnnouncementsHost({
   openDialog,
   closeDialog,
   suppressBanner = false,
-  onNavigate,
+  onAction,
+  onSnapshotChange,
 }: {
   readonly api: AnnouncementsApi;
   readonly whatsNewSettled: boolean;
@@ -62,21 +65,34 @@ export function AnnouncementsHost({
   readonly openDialog: (automatic: boolean) => boolean;
   readonly closeDialog: () => void;
   readonly suppressBanner?: boolean;
-  readonly onNavigate: (route: AnnouncementRoute) => void;
+  readonly onAction: (announcement: ResolvedAnnouncement, action: AnnouncementAction, slot: AnnouncementActionSlot) => Promise<void> | void;
+  readonly onSnapshotChange?: (snapshot: AnnouncementSnapshot) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [snapshot, setSnapshot] = useState<AnnouncementSnapshot | null>(null);
   const [openDialogId, setOpenDialogId] = useState<string>();
   const [isBusy, setIsBusy] = useState(false);
   const busy = useRef(false);
   const generation = useRef(0);
   const mounted = useRef(false);
+  const onSnapshotChangeRef = useRef(onSnapshotChange);
+  onSnapshotChangeRef.current = onSnapshotChange;
+
   const candidate = useLiveAnnouncement(snapshot?.modal ?? null);
   const banner = useLiveAnnouncement(snapshot?.banner ?? null);
   const selected = snapshot && openDialogId
     ? [snapshot.openDialog, snapshot.modal, snapshot.banner].find((item) => item?.id === openDialogId)
     : undefined;
-  const dialog = useLiveAnnouncement(selected && selected.presentation !== "banner" ? selected : null);
+  const dialog = useLiveAnnouncement(
+    selected && (selected.presentation === "modal" || selected.presentation === "modal+banner")
+      ? selected
+      : null,
+  );
+
+  function applySnapshot(next: AnnouncementSnapshot): void {
+    setSnapshot(next);
+    onSnapshotChangeRef.current?.(next);
+  }
 
   useEffect(() => {
     if (openDialogId && !dialog) {
@@ -95,7 +111,7 @@ export function AnnouncementsHost({
       try {
         const next = await api.getAnnouncements(openDialogId);
         if (!cancelled && !busy.current && requestGeneration === generation.current) {
-          setSnapshot(next);
+          applySnapshot(next);
         }
       } catch (error) {
         if (!cancelled) {
@@ -114,7 +130,7 @@ export function AnnouncementsHost({
       mounted.current = false;
       if (timer) clearTimeout(timer);
     };
-  }, [api, openDialogId]);
+  }, [api, openDialogId, locale]);
 
   useEffect(() => {
     if (!candidate || !canAutoShow || dialog) {
@@ -156,7 +172,7 @@ export function AnnouncementsHost({
     const updated = await api.dismissAnnouncement(id, target);
     logAnnouncement("dismissed", { id, target });
     if (mounted.current) {
-      setSnapshot(updated);
+      applySnapshot(updated);
     }
   }
 
@@ -176,11 +192,7 @@ export function AnnouncementsHost({
     if (!action) {
       return;
     }
-    if (action.type === "external") {
-      await api.openAnnouncementLink(announcement.id, slot);
-    } else {
-      onNavigate(action.route);
-    }
+    await onAction(announcement, action, slot);
     logAnnouncement("cta-clicked", { id: announcement.id, slot, type: action.type });
 
     if (announcement.presentation !== "banner") {
@@ -209,22 +221,24 @@ export function AnnouncementsHost({
               <span className="cc-promo-banner-title">{banner.title}</span>
             </div>
             <div className="cc-promo-banner-actions">
-              <button
-                type="button"
-                className="cc-promo-banner-btn"
-                onClick={() => {
-                  if (banner.presentation === "banner") {
-                    void runAction(() => followAction(banner, "primary"));
-                  } else if (openDialog(false)) {
-                    setOpenDialogId(banner.id);
-                  }
-                }}
-                disabled={isBusy}
-              >
-                {banner.presentation === "banner"
-                  ? banner.cta.label
-                  : t("cc.announcements.viewDetails")}
-              </button>
+              {(banner.presentation !== "banner" || banner.cta) && (
+                <button
+                  type="button"
+                  className="cc-promo-banner-btn"
+                  onClick={() => {
+                    if (banner.presentation === "banner") {
+                      void runAction(() => followAction(banner, "primary"));
+                    } else if (openDialog(false)) {
+                      setOpenDialogId(banner.id);
+                    }
+                  }}
+                  disabled={isBusy}
+                >
+                  {banner.presentation === "banner" && banner.cta
+                    ? banner.cta.label
+                    : t("cc.announcements.viewDetails")}
+                </button>
+              )}
               {banner.bannerDismissible && (
                 <button
                   type="button"

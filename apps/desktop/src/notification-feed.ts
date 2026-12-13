@@ -1,5 +1,5 @@
 export async function fetchNotificationJson(url: string, options: {
-  readonly maxBytes: number;
+  readonly maxBytes?: number;
   readonly timeoutMs: number;
   readonly fetch?: typeof fetch;
   readonly headers?: Readonly<Record<string, string>>;
@@ -17,7 +17,7 @@ export async function fetchNotificationJson(url: string, options: {
   const load = async (): Promise<unknown> => {
     const response = await (options.fetch ?? fetch)(url, {
       signal: controller.signal,
-      redirect: "error",
+      redirect: "follow",
       headers: options.headers,
     });
     if (!response.body) {
@@ -43,7 +43,7 @@ export async function fetchNotificationJson(url: string, options: {
       if (!response.ok) {
         throw new Error(`Notification feed returned HTTP ${response.status}.`);
       }
-      if (Number(response.headers.get("content-length")) > options.maxBytes) {
+      if (options.maxBytes !== undefined && Number(response.headers.get("content-length")) > options.maxBytes) {
         throw new Error("Notification feed response is too large.");
       }
 
@@ -55,7 +55,7 @@ export async function fetchNotificationJson(url: string, options: {
           break;
         }
         length += value.byteLength;
-        if (length > options.maxBytes) {
+        if (options.maxBytes !== undefined && length > options.maxBytes) {
           throw new Error("Notification feed response is too large.");
         }
         chunks.push(value);

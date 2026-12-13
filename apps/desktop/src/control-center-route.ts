@@ -5,7 +5,8 @@ export type ControlCenterRoute =
   | "plugins"
   | "ai-setup"
   | "integrations"
-  | "teams";
+  | "teams"
+  | "whats-new";
 
 export type ControlCenterAssistantTab = "providers";
 
@@ -23,6 +24,7 @@ const controlCenterRoutes = new Set<ControlCenterRoute>([
   "ai-setup",
   "integrations",
   "teams",
+  "whats-new",
 ]);
 
 export function isControlCenterRoute(value: unknown): value is ControlCenterRoute {

@@ -78,15 +78,58 @@ function marketplacePluginIdFromUrl(value: string): string | undefined {
  * to find more, and the permissions every plugin shares. A plugin's settings,
  * commands and presenter open in a dialog from its row.
  */
-export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
+export type PluginsDeepLink = {
+  readonly pluginId?: string;
+  readonly tab?: "installed" | "browse";
+  readonly seq: number;
+};
+
+export function PluginsPage({
+  api,
+  deepLink,
+}: {
+  readonly api: PluginsPageApi;
+  readonly deepLink?: PluginsDeepLink | null;
+}) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<PluginServiceSnapshot | null>(null);
   const [tab, setTab] = useState<PluginsTab>("installed");
   const [selectedId, setSelectedId] = useState("");
+  const [requestedMarketplacePlugin, setRequestedMarketplacePlugin] = useState<{ readonly id: string; readonly seq: number } | null>(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const tabChosen = useRef(false);
+  const handledDeepLinkSeq = useRef(0);
+
+  useEffect(() => {
+    if (!deepLink || !snapshot || deepLink.seq === handledDeepLinkSeq.current) {
+      return;
+    }
+    handledDeepLinkSeq.current = deepLink.seq;
+    tabChosen.current = true;
+    const isInstalled = deepLink.pluginId
+      ? snapshot.plugins.some((plugin) => plugin.id === deepLink.pluginId)
+      : false;
+
+    if (deepLink.pluginId && isInstalled && deepLink.tab !== "browse") {
+      setTab("installed");
+      setSelectedId(deepLink.pluginId);
+      setRequestedMarketplacePlugin(null);
+      return;
+    }
+    if (deepLink.pluginId) {
+      setTab("browse");
+      setSelectedId("");
+      setRequestedMarketplacePlugin({ id: deepLink.pluginId, seq: deepLink.seq });
+      return;
+    }
+    if (deepLink.tab === "browse" || deepLink.tab === "installed") {
+      setTab(deepLink.tab);
+      setSelectedId("");
+      setRequestedMarketplacePlugin(null);
+    }
+  }, [deepLink, snapshot]);
 
   async function load(clearError = true) {
     if (clearError) setError("");
@@ -286,6 +329,7 @@ export function PluginsPage({ api }: { readonly api: PluginsPageApi }) {
         <MarketplaceBrowser
           api={api}
           installed={snapshot?.plugins ?? []}
+          requestedPlugin={requestedMarketplacePlugin}
           onInstall={async (id) => {
             await run(t("plugins.busy.installing"), () => installFromCatalog(id));
           }}
