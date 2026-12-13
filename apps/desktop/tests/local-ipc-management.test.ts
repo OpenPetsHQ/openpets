@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createLocalIpcRequestHandler, type LocalIpcRequestHandlerDeps } from "../src/local-ipc-request-handler.js";
+import { validatePetActivityIdSelection } from "../src/local-ipc-protocol.js";
 import type { LocalIpcManagementHandlers } from "../src/local-ipc-management.js";
 
 function createTestDeps(overrides: Partial<LocalIpcManagementHandlers> = {}): {
@@ -154,4 +155,10 @@ test("management IPC validates malformed params cleanly", async () => {
   const badEnable = await send(handler, "plugins.set-enabled", { pluginId: "openpets.reminders", enabled: "yes" });
   assert.equal(badEnable.ok, false);
   assert.equal(badEnable.error?.code, "invalid_params");
+});
+
+test("validatePetActivityIdSelection flags unknown activity ids before mutating preferences", () => {
+  assert.deepEqual(validatePetActivityIdSelection(["stretch", "nap"], ["stretch", "nap", "play"]), []);
+  assert.deepEqual(validatePetActivityIdSelection([], ["stretch", "nap"]), []);
+  assert.deepEqual(validatePetActivityIdSelection(["strecth", "stretch", "strecth"], ["stretch", "nap"]), ["strecth"]);
 });

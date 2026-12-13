@@ -17,7 +17,7 @@ import {
   resetDefaultPetToInitialPosition,
 } from "./default-pet-controller.js";
 import { readInstalledPetPresentation } from "./installed-pet-layout.js";
-import { IpcProtocolError, isRecord } from "./local-ipc-protocol.js";
+import { IpcProtocolError, isRecord, validatePetActivityIdSelection } from "./local-ipc-protocol.js";
 import { getPetActivities, playPetActivity, setPetActivityEnabled } from "./pet-activities.js";
 import { extractCatalogInsightsSlug, getCatalogInsightsSummary, type CatalogPetInsights } from "./pet-catalog-insights.js";
 import { removePet } from "./pet-installation.js";
@@ -682,6 +682,15 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           activities = await setPetActivityEnabled(companion.petId, options.activityId, options.enabled);
         } else if (Array.isArray(options.enabledIds)) {
           const current = await getPetActivities(companion.petId);
+          const declaredIds = current.activities.map((activity) => activity.id);
+          const unknownIds = validatePetActivityIdSelection(options.enabledIds, declaredIds);
+          if (unknownIds.length > 0) {
+            const validList = declaredIds.length > 0 ? declaredIds.join(", ") : "none";
+            throw new IpcProtocolError(
+              "invalid_params",
+              `Unknown activity id(s) for ${companion.petId}: ${unknownIds.join(", ")}. Valid activities: ${validList}.`,
+            );
+          }
           const wanted = new Set(options.enabledIds);
           for (const activity of current.activities) {
             const shouldEnable = wanted.has(activity.id);

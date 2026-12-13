@@ -333,3 +333,18 @@ export function validateOptionalNonNegativeInt(value: unknown, max: number, labe
   }
   return value;
 }
+
+/** Returns any requested activity IDs that are not present in the pet's declared activity list. */
+export function validatePetActivityIdSelection(
+  requestedIds: readonly string[],
+  declaredIds: readonly string[],
+): readonly string[] {
+  const declared = new Set(declaredIds);
+  const unknown: string[] = [];
+  for (const id of requestedIds) {
+    if (!declared.has(id) && !unknown.includes(id)) {
+      unknown.push(id);
+    }
+  }
+  return unknown;
+}

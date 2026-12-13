@@ -6,12 +6,13 @@ import test from "node:test";
 import { handleLocalIpcSocket } from "../src/local-ipc-transport.js";
 import type { LocalIpcRequestHandler } from "../src/local-ipc-request-handler.js";
 
-async function openSocket(handleRequest: LocalIpcRequestHandler, processingMs = 500) {
+async function openSocket(handleRequest: LocalIpcRequestHandler, processingMs = 500, readTotalMs = 500) {
   let acceptSocket!: (socket: net.Socket) => void;
   const acceptedSocket = new Promise<net.Socket>((resolve) => { acceptSocket = resolve; });
   const server = net.createServer((socket) => {
     handleLocalIpcSocket(socket, "token", handleRequest, {
       readIdleMs: 30,
+      readTotalMs,
       processingMs,
     });
     acceptSocket(socket);
@@ -76,6 +77,25 @@ test("an incomplete request is closed after read idle", async () => {
     await once(client, "close");
     assert.equal(called, false);
   } finally {
+    client.destroy();
+    server.close();
+  }
+});
+
+test("a trickled incomplete stream is closed by the total read deadline", async () => {
+  let called = false;
+  const { client, server } = await openSocket(async () => {
+    called = true;
+    return { id: null, ok: true };
+  }, 500, 70);
+  const drip = setInterval(() => {
+    if (!client.destroyed && client.writable) client.write("x");
+  }, 12);
+  try {
+    await once(client, "close");
+    assert.equal(called, false);
+  } finally {
+    clearInterval(drip);
     client.destroy();
     server.close();
   }
