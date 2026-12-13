@@ -645,6 +645,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [pluginsDeepLink, setPluginsDeepLink] = useState<PluginsDeepLink | null>(null);
   const deepLinkSeqRef = useRef(0);
   const petDeepLinkGenRef = useRef(0);
+  const pendingDeepLinkPetIdRef = useRef<string | null>(null);
   const petsRequestOwnerRef = useRef({ mounted: false, generation: 0 });
   const petOperationPendingRef = useRef(false);
   const favoriteQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -657,11 +658,14 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       owner.mounted = false;
       owner.generation += 1;
       petDeepLinkGenRef.current += 1;
+      pendingDeepLinkPetIdRef.current = null;
     };
   }, []);
 
   function navigateToRoute(route: ShellRoute): void {
     petDeepLinkGenRef.current += 1;
+    pendingDeepLinkPetIdRef.current = null;
+    setPluginsDeepLink(null);
     setCurrentRoute(route);
     setAssistantTab(undefined);
     setSelectedId("");
@@ -669,6 +673,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
   function openAssistantProviders(): void {
     petDeepLinkGenRef.current += 1;
+    pendingDeepLinkPetIdRef.current = null;
+    setPluginsDeepLink(null);
     setCurrentRoute("assistant");
     setAssistantTab("providers");
     setSelectedId("");
@@ -676,6 +682,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
   function openDeepLinkedPet(route: "pets" | "get-pets", petId: string): void {
     const generation = ++petDeepLinkGenRef.current;
+    pendingDeepLinkPetIdRef.current = petId;
+    setPluginsDeepLink(null);
     setCurrentRoute(route);
     setAssistantTab(undefined);
     setFormatTab("all");
@@ -683,19 +691,19 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     setQuery("");
     setSelectedId(petId);
 
-    // If the pet isn't already in loaded state/catalog pages, resolve its page or refresh Motion catalog on demand.
-    const alreadyLoaded =
-      (state?.pets.installed ?? []).some((pet) => pet.id === petId) ||
-      (catalog?.motionPets ?? []).some((pet) => pet.id === petId) ||
-      Object.values(catalogPages).some((pagePets) => pagePets.some((pet) => pet.id === petId));
-    if (alreadyLoaded) {
-      return;
-    }
-
     void (async () => {
       try {
-        const searchResult = await api.getCatalogSearch();
+        // Resolve paginated Classic catalog page or Motion catalog so `loadPetsData`
+        // never clears `selectedId` while the target pet's metadata is still loading.
+        const [searchResult, motionPets] = await Promise.all([
+          api.getCatalogSearch().catch(() => ({ pets: [] as SearchPetEntry[] })),
+          api.getMotionCatalog ? api.getMotionCatalog().catch(() => null) : Promise.resolve(null),
+        ]);
         if (generation !== petDeepLinkGenRef.current) return;
+
+        if (Array.isArray(motionPets)) {
+          setCatalog((current) => (current ? { ...current, motionPets } : current));
+        }
         const match = searchResult.pets.find((pet) => pet.id === petId);
         if (match && typeof match.catalogPage === "number") {
           const targetPage = match.catalogPage;
@@ -704,10 +712,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           if (pageData.pets.length > 0) {
             setCatalogPages((current) => ({ ...current, [targetPage]: pageData.pets }));
           }
-          return;
         }
-        // Fallback for freshly published Motion pets or newly installed pets not in the Classic search index.
-        await loadPetsData();
       } catch (err) {
         if (generation === petDeepLinkGenRef.current) {
           logPetsEvent("deep-link-pet-failed", { petId, error: String((err as Error)?.message ?? err) });
@@ -726,7 +731,17 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       return;
     }
     if (action.type === "update") {
-      handleOpenUpdateModal();
+      if (updateStatus?.state === "available") {
+        handleOpenUpdateModal();
+        return;
+      }
+      const checked = await api.checkForUpdates().catch(() => null);
+      if (checked?.state === "available") {
+        setUpdateStatus(checked);
+        handleOpenUpdateModal();
+      } else {
+        navigateToRoute("settings");
+      }
       return;
     }
     if ((action.route === "pets" || action.route === "get-pets") && action.petId) {
@@ -796,14 +811,23 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }));
     setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
     setCompanions(nextCompanions);
-    setCatalogPage(nextCatalog.page ?? 0);
-    setCatalogPages({ [nextCatalog.page ?? 0]: nextCatalog.pets });
+    const basePage = nextCatalog.page ?? 0;
+    setCatalogPage(basePage);
+    setCatalogPages((current) => (
+      pendingDeepLinkPetIdRef.current
+        ? { ...current, [basePage]: nextCatalog.pets }
+        : { [basePage]: nextCatalog.pets }
+    ));
     const visiblePetIds = new Set<string>([
       ...nextState.pets.installed.map((pet) => pet.id),
       ...nextCatalog.pets.map((pet) => pet.id),
       ...(nextCatalog.motionPets ?? []).map((pet) => pet.id),
     ]);
-    setSelectedId((current) => current && visiblePetIds.has(current) ? current : "");
+    setSelectedId((current) => (
+      current && (visiblePetIds.has(current) || current === pendingDeepLinkPetIdRef.current)
+        ? current
+        : ""
+    ));
     if (api.getMotionCatalog) {
       void api.getMotionCatalog()
         .then((nextMotionPets) => {
@@ -1028,7 +1052,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   }
   const selectedCompanion = selected?.installed ? companionForPet(selected.id) : null;
 
-  const closePetDetail = useCallback(() => setSelectedId(""), []);
+  const closePetDetail = useCallback(() => {
+    petDeepLinkGenRef.current += 1;
+    pendingDeepLinkPetIdRef.current = null;
+    setSelectedId("");
+  }, []);
 
   useEffect(() => {
     if (!selected) return;
@@ -1379,7 +1407,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           pets={myPets}
           primaryCompanionId={companions?.primaryCompanionId ?? null}
           busy={!!busy}
-          onOpen={(petId) => setSelectedId(petId)}
+          onOpen={(petId) => {
+            pendingDeepLinkPetIdRef.current = null;
+            setSelectedId(petId);
+          }}
           onToggleVisible={(petId) => {
             const entry = allPets.find((pet) => pet.id === petId);
             if (entry) void handleDesktopVisibility(entry);
@@ -1441,7 +1472,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       return <SettingsPage onAppearanceThemeChange={onAppearanceThemeChange} updateStatus={updateStatus} />;
     }
     if (currentRoute === "plugins") {
-      return <PluginsPage api={api} deepLink={pluginsDeepLink} />;
+      return <PluginsPage api={api} deepLink={pluginsDeepLink} onDeepLinkHandled={() => setPluginsDeepLink(null)} />;
     }
     if (currentRoute === "ai-setup") {
       return <AiSetupPage api={api} />;

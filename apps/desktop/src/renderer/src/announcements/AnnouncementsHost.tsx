@@ -192,9 +192,17 @@ export function AnnouncementsHost({
     if (!action) {
       return;
     }
-    await onAction(announcement, action, slot);
     logAnnouncement("cta-clicked", { id: announcement.id, slot, type: action.type });
 
+    // For in-app actions (especially `update`), close the announcement dialog first
+    // so the promo-dialog slot is free before the destination dialog/route opens.
+    if (action.type !== "external" && announcement.presentation !== "banner") {
+      await dismissDialog(announcement.id);
+      await onAction(announcement, action, slot);
+      return;
+    }
+
+    await onAction(announcement, action, slot);
     if (announcement.presentation !== "banner") {
       await dismissDialog(announcement.id);
     }

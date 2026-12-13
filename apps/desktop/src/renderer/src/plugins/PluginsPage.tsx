@@ -87,9 +87,11 @@ export type PluginsDeepLink = {
 export function PluginsPage({
   api,
   deepLink,
+  onDeepLinkHandled,
 }: {
   readonly api: PluginsPageApi;
   readonly deepLink?: PluginsDeepLink | null;
+  readonly onDeepLinkHandled?: () => void;
 }) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<PluginServiceSnapshot | null>(null);
@@ -101,6 +103,8 @@ export function PluginsPage({
   const [error, setError] = useState("");
   const tabChosen = useRef(false);
   const handledDeepLinkSeq = useRef(0);
+  const onDeepLinkHandledRef = useRef(onDeepLinkHandled);
+  onDeepLinkHandledRef.current = onDeepLinkHandled;
 
   useEffect(() => {
     if (!deepLink || !snapshot || deepLink.seq === handledDeepLinkSeq.current) {
@@ -116,19 +120,16 @@ export function PluginsPage({
       setTab("installed");
       setSelectedId(deepLink.pluginId);
       setRequestedMarketplacePlugin(null);
-      return;
-    }
-    if (deepLink.pluginId) {
+    } else if (deepLink.pluginId) {
       setTab("browse");
       setSelectedId("");
       setRequestedMarketplacePlugin({ id: deepLink.pluginId, seq: deepLink.seq });
-      return;
-    }
-    if (deepLink.tab === "browse" || deepLink.tab === "installed") {
+    } else if (deepLink.tab === "browse" || deepLink.tab === "installed") {
       setTab(deepLink.tab);
       setSelectedId("");
       setRequestedMarketplacePlugin(null);
     }
+    onDeepLinkHandledRef.current?.();
   }, [deepLink, snapshot]);
 
   async function load(clearError = true) {
