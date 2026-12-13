@@ -90,6 +90,56 @@ await scenario("OAuth accepts a valid client secret and rejects invalid values",
   await assert.rejects(() => api.auth.oauth({ provider: "google", clientId: "client", clientSecret: "line\nbreak", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"] }), /Invalid OAuth clientSecret\./);
 });
 
+await scenario("OAuth enforces manifest-declared and user-approved scopes", async ({ bridge, store, capabilities }) => {
+  let received: unknown;
+  capabilities.auth.oauth = async (_pluginId, config) => {
+    received = config;
+    return { accessToken: "tok" };
+  };
+  const gmailScope = "https://www.googleapis.com/auth/gmail.readonly";
+  const calendarScope = "https://www.googleapis.com/auth/calendar.events.readonly";
+  const baseRecord = store.getRecord("plug")!;
+
+  const declaredManifest = manifest({
+    auth: {
+      google: { scopes: [gmailScope, "email"] },
+    },
+  });
+
+  // Declared in manifest + approved in state -> allowed.
+  const approvedRecord: PluginStateRecord = {
+    ...baseRecord,
+    approvedAuthScopes: [`google:${gmailScope}`, "google:email"],
+  };
+  store.upsertRecord(approvedRecord);
+  const approvedApi = bridge.createApi(approvedRecord, declaredManifest);
+  await approvedApi.auth.oauth({ provider: "google", clientId: "client", scopes: [gmailScope, "email"] });
+  assert.deepEqual(received, { provider: "google", clientId: "client", clientSecret: undefined, scopes: [gmailScope, "email"] });
+
+  // Manifest declaring auth does NOT inherit undeclared legacy defaults or other providers.
+  await assert.rejects(
+    () => approvedApi.auth.oauth({ provider: "google", clientId: "client", scopes: [calendarScope] }),
+    /OAuth scopes are not allowed/,
+  );
+  await assert.rejects(
+    () => approvedApi.auth.oauth({ provider: "spotify", clientId: "client", scopes: ["user-read-playback-state"] }),
+    /OAuth scopes are not allowed/,
+  );
+
+  // Manifest declaring a scope that was NOT approved in state (e.g. post-install tampering) -> rejected.
+  const partialRecord: PluginStateRecord = {
+    ...baseRecord,
+    approvedAuthScopes: ["google:email"],
+  };
+  store.upsertRecord(partialRecord);
+  const partialApi = bridge.createApi(partialRecord, declaredManifest);
+  await assert.rejects(
+    () => partialApi.auth.oauth({ provider: "google", clientId: "client", scopes: [gmailScope] }),
+    /OAuth scopes are not allowed/,
+  );
+  await partialApi.auth.oauth({ provider: "google", clientId: "client", scopes: ["email"] });
+});
+
 await scenario("events.on config:changed uses config listener path", async ({ api, bridge, store, capabilities }) => {
   const seen: unknown[] = [];
   const sub = api.events.on("config:changed", (config: Record<string, unknown>) => seen.push(config.value));
@@ -1062,5 +1112,6 @@ function manifest(patch: Partial<OpenPetsJavascriptPluginManifest> = {}): OpenPe
     permissions: patch.permissions ?? ["commands", "events", "storage", "pet:reaction", "auth"],
     assets: { icons: { focus: "assets/focus.svg" } },
     ...(patch.network === undefined ? {} : { network: patch.network }),
+    ...(patch.auth === undefined ? {} : { auth: patch.auth }),
   };
 }

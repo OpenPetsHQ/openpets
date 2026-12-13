@@ -24,4 +24,50 @@ assert.deepEqual(networkWriteCatalog.plugins[0].permissions, ["network:write"]);
 const networkLocalCatalog = validatePluginCatalog({ version: 2, generatedAt: "now", plugins: [{ ...entry, id: "net-local", runtime: "javascript", sdkVersion: "4.0.0", permissions: ["network:local"], network: { hosts: ["127.0.0.1:8080"] } }] });
 assert.deepEqual(networkLocalCatalog.plugins[0].permissions, ["network:local"]);
 
+const authCatalog = validatePluginCatalog({
+  version: 2,
+  generatedAt: "now",
+  plugins: [{
+    ...entry,
+    id: "gmail-reader",
+    runtime: "javascript",
+    sdkVersion: "4.0.0",
+    permissions: ["auth", "network"],
+    network: { hosts: ["gmail.googleapis.com"] },
+    auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } },
+  }],
+});
+assert.equal(authCatalog.version, 2);
+assert.deepEqual(authCatalog.plugins[0].auth, { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } });
+assert.throws(
+  () => validatePluginCatalog({
+    version: 2,
+    generatedAt: "now",
+    plugins: [{
+      ...entry,
+      id: "auth-missing-perm",
+      runtime: "javascript",
+      sdkVersion: "4.0.0",
+      permissions: ["pet:speak"],
+      auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } },
+    }],
+  }),
+  /auth/,
+);
+assert.throws(
+  () => validatePluginCatalog({
+    version: 2,
+    generatedAt: "now",
+    plugins: [{
+      ...entry,
+      id: "auth-bad-scope",
+      runtime: "javascript",
+      sdkVersion: "4.0.0",
+      permissions: ["auth"],
+      auth: { google: { scopes: ["https://evil.example/auth/gmail.readonly"] } },
+    }],
+  }),
+  /auth\.google\.scopes/,
+);
+
 console.error("Plugin catalog validation passed.");

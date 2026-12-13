@@ -261,6 +261,45 @@ test("external plugins do not require locales/en.json without $t: and nested loc
   assert.notEqual(officialResult.status, 0, "official openpets.* plugins still require locales/en.json");
 });
 
+test("validator accepts manifest-declared OAuth scopes and rejects invalid auth declarations", async (t) => {
+  const validGmail = await fixture(t, async (dir) => {
+    const path = join(dir, "openpets.plugin.json");
+    const manifest = JSON.parse(await readFile(path, "utf8"));
+    manifest.network = { hosts: ["gmail.googleapis.com"] };
+    manifest.auth = { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly", "email"] } };
+    await writeFile(path, JSON.stringify(manifest));
+  });
+  const validResult = run(validGmail);
+  assert.equal(validResult.status, 0, validResult.stderr);
+  assert.deepEqual(
+    JSON.parse(validResult.stdout).manifest.auth,
+    { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly", "email"] } },
+  );
+
+  for (const mutateManifest of [
+    (manifest) => {
+      manifest.permissions = manifest.permissions.filter((permission) => permission !== "auth");
+      manifest.auth = { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } };
+    },
+    (manifest) => {
+      manifest.auth = { google: { scopes: ["https://evil.example/auth/gmail.readonly"] } };
+    },
+    (manifest) => {
+      manifest.auth = { github: { scopes: ["repo"] } };
+    },
+  ]) {
+    const invalidArchive = await fixture(t, async (dir) => {
+      const path = join(dir, "openpets.plugin.json");
+      const manifest = JSON.parse(await readFile(path, "utf8"));
+      mutateManifest(manifest);
+      await writeFile(path, JSON.stringify(manifest));
+    });
+    const invalidResult = run(invalidArchive);
+    assert.notEqual(invalidResult.status, 0, invalidResult.stdout);
+    assert.ok(JSON.parse(invalidResult.stderr).error);
+  }
+});
+
 test("publish-official skips already-published versions and submits changed official plugins", async (t) => {
   const requests = [];
   const server = createServer(async (req, res) => {

@@ -2,6 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { info, warn } from "./logger.js";
 import { openExternalUrl } from "./external-url-opener.js";
+import {
+  isSupportedOauthProvider,
+  isValidOauthScope,
+  maxPluginOauthScopesPerProvider,
+  type PluginOauthProvider,
+} from "./plugin-manifest.js";
 import type { PluginSecretsStore } from "./plugin-secrets.js";
 import type { PluginOauthTokens } from "./plugin-sdk-bridge.js";
 
@@ -13,7 +19,7 @@ import type { PluginOauthTokens } from "./plugin-sdk-bridge.js";
  */
 
 type OauthRequest = {
-  provider: "google" | "spotify";
+  provider: PluginOauthProvider;
   clientId: string;
   clientSecret?: string;
   scopes: string[];
@@ -32,8 +38,16 @@ export class PluginOauthError extends Error {
 }
 
 const oauthProviders = {
-  google: { authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth", tokenUrl: "https://oauth2.googleapis.com/token", authorizationParams: { access_type: "offline", prompt: "consent" }, allowedScopes: new Set(["https://www.googleapis.com/auth/calendar.events.readonly"]) },
-  spotify: { authorizationUrl: "https://accounts.spotify.com/authorize", tokenUrl: "https://accounts.spotify.com/api/token", authorizationParams: {}, allowedScopes: new Set(["user-read-playback-state", "user-modify-playback-state", "user-read-currently-playing"]) },
+  google: {
+    authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    authorizationParams: { access_type: "offline", prompt: "consent" },
+  },
+  spotify: {
+    authorizationUrl: "https://accounts.spotify.com/authorize",
+    tokenUrl: "https://accounts.spotify.com/api/token",
+    authorizationParams: {},
+  },
 } as const;
 
 const flowTimeoutMs = 5 * 60_000;
@@ -67,7 +81,7 @@ export class PluginOauthBroker {
         authUrl.searchParams.set("code_challenge", challenge);
         authUrl.searchParams.set("code_challenge_method", "S256");
         for (const [key, value] of Object.entries(provider.authorizationParams)) authUrl.searchParams.set(key, value);
-        info("plugin", "oauth flow starting", { pluginId, provider: config.provider });
+        info("plugin", "oauth flow starting", { pluginId, provider: config.provider, scopeCount: config.scopes.length });
         await openExternalUrl(authUrl.toString());
         const code = await codePromise;
         const tokens = await exchangeCode(config, code, redirectUri, verifier);
@@ -175,8 +189,13 @@ async function exchangeCode(config: OauthRequest, code: string, redirectUri: str
 }
 
 function validateProviderScopes(config: OauthRequest): void {
-  const provider = oauthProviders[config.provider];
-  if (!config.scopes.length || new Set(config.scopes).size !== config.scopes.length || config.scopes.some((scope) => !provider.allowedScopes.has(scope))) {
+  if (!isSupportedOauthProvider(config.provider)) {
+    throw new Error(`OAuth provider is not supported: ${String(config.provider)}`);
+  }
+  const hasValidLength = config.scopes.length >= 1 && config.scopes.length <= maxPluginOauthScopesPerProvider;
+  const hasUniqueValidScopes = new Set(config.scopes).size === config.scopes.length
+    && config.scopes.every((scope) => isValidOauthScope(config.provider, scope));
+  if (!hasValidLength || !hasUniqueValidScopes) {
     throw new Error(`OAuth scopes are not allowed for provider: ${config.provider}`);
   }
 }

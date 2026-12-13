@@ -25,8 +25,13 @@ const v3Permissions = [
 const allowedTopLevelFieldsV3 = new Set([
   "$schema", "manifestVersion", "id", "name", "description", "version", "runtime",
   "icon", "cardIcon", "sdkVersion", "minOpenPetsVersion", "maxOpenPetsVersion",
-  "entry", "permissions", "network", "configSchema", "assets", "panels",
+  "entry", "permissions", "network", "auth", "configSchema", "assets", "panels",
 ]);
+const supportedOauthProviders = new Set(["google", "spotify"]);
+const googleShortOauthScopes = new Set(["openid", "email", "profile"]);
+const spotifyOauthScopePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const maxOauthScopesPerProvider = 32;
+const maxOauthScopeLength = 256;
 const supportedPluginIcons = new Set(["plugin", "bell", "timer", "github", "heart", "sparkles", "coffee", "focus", "droplet"]);
 const configFieldTypesV2 = ["text", "textarea", "number", "boolean", "select", "time", "multiSelect", "list"];
 const configFieldTypesV3 = [...configFieldTypesV2, "date", "secret", "sound"];
@@ -68,6 +73,45 @@ function isManifestLocalHostname(hostname: string): boolean {
     (a === 192 && b === 168) ||
     (a === 100 && b >= 64 && b <= 127)
   );
+}
+
+function isValidOauthScope(provider: "google" | "spotify", value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > maxOauthScopeLength) {
+    return false;
+  }
+  if (value.trim() !== value || /[\s\0-\x1F\x7F]/.test(value)) {
+    return false;
+  }
+  if (provider === "spotify") {
+    return value.length <= 128 && spotifyOauthScopePattern.test(value);
+  }
+  if (googleShortOauthScopes.has(value) || value === "https://mail.google.com/") {
+    return true;
+  }
+  try {
+    const parsed = new URL(value);
+    if (
+      parsed.protocol !== "https:"
+      || parsed.hostname !== "www.googleapis.com"
+      || parsed.port !== ""
+      || parsed.username !== ""
+      || parsed.password !== ""
+      || parsed.search !== ""
+      || parsed.hash !== ""
+    ) {
+      return false;
+    }
+    if (!parsed.pathname.startsWith("/auth/") || parsed.pathname.length <= "/auth/".length) {
+      return false;
+    }
+    const suffix = parsed.pathname.slice("/auth/".length);
+    if (suffix.includes("..") || !/^[A-Za-z0-9._:/-]+$/.test(suffix)) {
+      return false;
+    }
+    return parsed.href === value;
+  } catch {
+    return false;
+  }
 }
 
 function flattenLocaleObject(value: unknown, where: string, fail: (path: string, message: string) => void, prefix = "", out: Record<string, string> = {}): Record<string, string> {
@@ -218,6 +262,67 @@ export function validatePluginFolder(sourceDir: string, options: PluginValidatio
     }
   } else if (hasAnyNetworkPerm) {
     fail("$.network", "Network permissions require a network.hosts allowlist.");
+  }
+
+  // auth
+  if (manifest.auth !== undefined) {
+    if (manifestVersion !== 3) {
+      fail("$.auth", "auth requires manifestVersion 3.");
+    } else if (typeof manifest.auth !== "object" || manifest.auth === null || Array.isArray(manifest.auth)) {
+      fail("$.auth", "auth must be an object keyed by OAuth provider.");
+    } else {
+      if (!perms.includes("auth")) {
+        fail("$.auth", 'Declaring auth scopes requires the "auth" permission.');
+      }
+      const authObj = manifest.auth as Record<string, unknown>;
+      const providerKeys = Object.keys(authObj);
+      const validProviders: Array<"google" | "spotify"> = [];
+      for (const key of providerKeys) {
+        if (!supportedOauthProviders.has(key)) {
+          fail(`$.auth.${key}`, `Unsupported OAuth provider "${key}".`);
+        } else {
+          validProviders.push(key as "google" | "spotify");
+        }
+      }
+      if (validProviders.length === 0) {
+        fail("$.auth", "auth must declare at least one supported OAuth provider.");
+      }
+      for (const provider of validProviders) {
+        const providerPath = `$.auth.${provider}`;
+        const providerConfig = authObj[provider];
+        if (typeof providerConfig !== "object" || providerConfig === null || Array.isArray(providerConfig)) {
+          fail(providerPath, `auth.${provider} must be an object.`);
+          continue;
+        }
+        const configObj = providerConfig as Record<string, unknown>;
+        for (const key of Object.keys(configObj)) {
+          if (key !== "scopes") {
+            fail(`${providerPath}.${key}`, `Unknown field "${key}" in auth.${provider}.`);
+          }
+        }
+        if (!Array.isArray(configObj.scopes) || configObj.scopes.length === 0) {
+          fail(`${providerPath}.scopes`, `auth.${provider}.scopes must be a non-empty array.`);
+          continue;
+        }
+        if (configObj.scopes.length > maxOauthScopesPerProvider) {
+          fail(`${providerPath}.scopes`, `auth.${provider}.scopes may declare at most ${maxOauthScopesPerProvider} scopes.`);
+          continue;
+        }
+        const seenScopes = new Set<string>();
+        configObj.scopes.forEach((scope, index) => {
+          const scopePath = `${providerPath}.scopes[${index}]`;
+          if (!isValidOauthScope(provider, scope)) {
+            fail(scopePath, `Invalid ${provider} OAuth scope.`);
+            return;
+          }
+          if (seenScopes.has(scope)) {
+            fail(scopePath, `Duplicate ${provider} OAuth scope "${scope}".`);
+            return;
+          }
+          seenScopes.add(scope);
+        });
+      }
+    }
   }
 
   // configSchema

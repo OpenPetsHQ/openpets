@@ -1056,4 +1056,22 @@ function writeManifest(dir: string, data: unknown): string {
 
   const detailLocalNoHosts = formatPermissionDialogDetail({ manifestVersion: 2, id: "plug.local.nohosts", name: "Local No Hosts", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["network:local"] });
   assert.equal(detailLocalNoHosts, "Permissions: network:local\nNetwork endpoints: None declared\nLocal network access: Allows connections to local or loopback services.");
+
+  const detailAuthScopes = formatPermissionDialogDetail({
+    manifestVersion: 3,
+    id: "plug.gmail",
+    name: "Gmail Reader",
+    version: "1.0.0",
+    runtime: "javascript",
+    sdkVersion: "4.0.0",
+    minOpenPetsVersion: "5.0.0",
+    entry: "index.js",
+    permissions: ["auth", "network"],
+    network: { hosts: ["gmail.googleapis.com"] },
+    auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } },
+  });
+  assert.equal(
+    detailAuthScopes,
+    "Permissions: auth, network\nNetwork endpoints: gmail.googleapis.com\nOAuth scopes: google:https://www.googleapis.com/auth/gmail.readonly",
+  );
 }

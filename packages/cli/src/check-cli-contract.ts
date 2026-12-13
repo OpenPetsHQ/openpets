@@ -135,6 +135,12 @@ try {
   assert.equal(validatePluginFolder(target).ok, false, "missing $t: locale key must fail validation");
   writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, configSchema: { companion: { type: "pet", label: "Companion" } } }, null, 2), "utf8");
   assert.equal(validatePluginFolder(target).ok, false, "legacy pet config fields are removed");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, permissions: ["auth", "network"], network: { hosts: ["gmail.googleapis.com"] }, auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } } }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target, { profile: "marketplace" }).ok, true, "declared OAuth scopes must pass validation");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, permissions: ["network"], network: { hosts: ["gmail.googleapis.com"] }, auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } } }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target).ok, false, "auth block without auth permission must fail validation");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, permissions: ["auth"], auth: { google: { scopes: ["https://evil.example/auth/gmail.readonly"] } } }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target).ok, false, "invalid Google OAuth scope must fail validation");
   writeFileSync(result.manifestPath, JSON.stringify(baseManifest, null, 2), "utf8");
   const originalEntry = readFileSync(join(target, "index.js"), "utf8");
   writeFileSync(join(target, "index.js"), `import { helper } from "./helper.js";\n${originalEntry}`, "utf8");

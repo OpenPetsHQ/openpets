@@ -110,8 +110,8 @@ Key fields:
   a select can opt into the host's `sprite-grid` presentation when every option
   references a declared sprite preview.
 - `assets`: declared icon/image/svg/sprite/sound refs (validated, see below).
-- `commands`, `status`, `panels`, `network` hosts, and timer triggers as
-  applicable.
+- `commands`, `status`, `panels`, `network` hosts, `auth` OAuth scopes, and
+  timer triggers as applicable.
 - Localization: `name`/`description`/labels can be `$t:` keys resolved from
   `locales/en.json` (both flat and nested JSON objects are supported; see
   [Internationalization](/i18n)). External community plugins that use plain
@@ -176,7 +176,11 @@ The permission surface (from `plugin-manifest.ts`):
 
 A plugin that calls a namespace it didn't declare (or wasn't approved for) is
 denied and the block is recorded in diagnostics. `network:*` is further
-constrained to declared hosts. This is defense in depth: manifest validation,
+constrained to declared hosts, and `auth` OAuth requests are constrained to
+declared and user-approved `auth.<provider>.scopes` entries (for example
+`auth.google.scopes` or `auth.spotify.scopes`). Adding new OAuth scopes in a
+plugin update is treated as a permission expansion and blocks silent background
+auto-updates until approved. This is defense in depth: manifest validation,
 user approval, runtime permission check, and quotas all apply.
 
 ### Assistant capabilities

@@ -47,7 +47,11 @@ export function TeamPluginCard({
   const iconDataUrl = isPluginIconDataUrl(presentation?.iconDataUrl) ? presentation.iconDataUrl : undefined;
   const requestedPermissions = plugin.requestedPermissions ?? [];
   const requestedNetworkHosts = plugin.requestedNetworkHosts ?? [];
-  const hasPermissions = requestedPermissions.length > 0 || requestedNetworkHosts.length > 0;
+  const requestedAuthScopes = plugin.requestedAuthScopes ?? [];
+  const hasPermissions =
+    requestedPermissions.length > 0
+    || requestedNetworkHosts.length > 0
+    || requestedAuthScopes.length > 0;
   const canToggle = !isBlocked && plugin.policy === "optional" && Boolean(onSetEnabled);
   const showPermissions = isBlocked || isExpanded;
 
@@ -136,6 +140,15 @@ export function TeamPluginCard({
                 {t("cc.teams.plugin.networkHosts")}
               </span>
               {requestedNetworkHosts.map((host) => <code key={host}>{host}</code>)}
+            </div>
+          )}
+          {requestedAuthScopes.length > 0 && (
+            <div className="cc-team-hosts">
+              <span className="cc-muted">
+                <IconShieldCheck aria-hidden="true" />
+                {t("cc.teams.plugin.authScopes")}
+              </span>
+              {requestedAuthScopes.map((scope) => <code key={scope}>{scope}</code>)}
             </div>
           )}
           {isBlocked ? (

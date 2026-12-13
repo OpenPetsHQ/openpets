@@ -1,6 +1,22 @@
 import { allowedReactions } from "./local-ipc-protocol.js";
-import type { KnownPluginRuntime, PluginIcon, PluginPermission, PluginRuntime } from "./plugin-contract-types.js";
-export type { KnownPluginRuntime, PluginIcon, PluginPermission, PluginRuntime } from "./plugin-contract-types.js";
+import type {
+  KnownPluginRuntime,
+  PluginAuthDeclaration,
+  PluginAuthProviderConfig,
+  PluginIcon,
+  PluginOauthProvider,
+  PluginPermission,
+  PluginRuntime,
+} from "./plugin-contract-types.js";
+export type {
+  KnownPluginRuntime,
+  PluginAuthDeclaration,
+  PluginAuthProviderConfig,
+  PluginIcon,
+  PluginOauthProvider,
+  PluginPermission,
+  PluginRuntime,
+} from "./plugin-contract-types.js";
 
 export const OPENPETS_PLUGIN_MANIFEST_FILENAME = "openpets.plugin.json";
 export const openPetsPluginManifestFilename = OPENPETS_PLUGIN_MANIFEST_FILENAME;
@@ -66,6 +82,8 @@ export type OpenPetsJavascriptPluginManifest = {
   cardIcon?: string;
   permissions: PluginJavascriptPermission[];
   network?: { hosts: string[] };
+  /** v3 only: declared OAuth providers and scopes requested through `ctx.auth.oauth`. */
+  auth?: PluginAuthDeclaration;
   configSchema?: Record<string, PluginConfigField>;
   /** v3 only: bundled asset declarations (name -> relative path). */
   assets?: PluginAssetsDeclaration;
@@ -88,7 +106,7 @@ export type PluginManifestValidationResult =
 // "$schema" is tolerated everywhere so manifests can opt into editor validation.
 const topLevelFields = new Set(["$schema", "manifestVersion", "id", "name", "description", "version", "runtime", "icon", "permissions", "configSchema", "triggers"]);
 const jsTopLevelFields = new Set(["$schema", "manifestVersion", "id", "name", "description", "version", "runtime", "sdkVersion", "entry", "icon", "permissions", "network", "configSchema"]);
-const jsV3TopLevelFields = new Set([...jsTopLevelFields, "cardIcon", "assets", "panels", "minOpenPetsVersion", "maxOpenPetsVersion"]);
+const jsV3TopLevelFields = new Set([...jsTopLevelFields, "auth", "cardIcon", "assets", "panels", "minOpenPetsVersion", "maxOpenPetsVersion"]);
 const configFieldFields = new Set(["type", "label", "description", "default", "options", "presentation", "min", "max", "step", "maxLength", "maxItems", "itemSchema"]);
 const configOptionFields = new Set(["label", "value", "previewSprite"]);
 const triggerFields = new Set(["on", "everyMinutes", "actions"]);
@@ -152,6 +170,124 @@ export const pluginPanelMaxBytes = 1024 * 1024;
 const assetNamePattern = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const semanticVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
+export const pluginOauthProviders = ["google", "spotify"] as const satisfies readonly PluginOauthProvider[];
+const pluginOauthProviderSet: ReadonlySet<string> = new Set(pluginOauthProviders);
+
+/**
+ * Built-in minimal OAuth scopes kept only for already-published manifests that
+ * request `auth` without declaring an explicit `auth` block. Manifests that
+ * declare `auth` are restricted strictly to their declared and approved scopes.
+ */
+export const legacyDefaultOauthScopes: Readonly<Record<PluginOauthProvider, readonly string[]>> = {
+  google: ["https://www.googleapis.com/auth/calendar.events.readonly"],
+  spotify: [
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "user-read-currently-playing",
+  ],
+};
+
+const googleShortOauthScopes: ReadonlySet<string> = new Set(["openid", "email", "profile"]);
+const spotifyOauthScopePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const maxPluginOauthScopesPerProvider = 32;
+export const maxPluginOauthScopeLength = 256;
+
+export function isSupportedOauthProvider(value: unknown): value is PluginOauthProvider {
+  return typeof value === "string" && pluginOauthProviderSet.has(value);
+}
+
+export function isValidOauthScope(provider: PluginOauthProvider, value: unknown): value is string {
+  if (typeof value !== "string") {
+    return false;
+  }
+  if (value.length === 0 || value.length > maxPluginOauthScopeLength) {
+    return false;
+  }
+  if (value.trim() !== value || /[\s\0-\x1F\x7F]/.test(value)) {
+    return false;
+  }
+  if (provider === "spotify") {
+    return value.length <= 128 && spotifyOauthScopePattern.test(value);
+  }
+  if (googleShortOauthScopes.has(value) || value === "https://mail.google.com/") {
+    return true;
+  }
+  try {
+    const parsed = new URL(value);
+    if (
+      parsed.protocol !== "https:"
+      || parsed.hostname !== "www.googleapis.com"
+      || parsed.port !== ""
+      || parsed.username !== ""
+      || parsed.password !== ""
+      || parsed.search !== ""
+      || parsed.hash !== ""
+    ) {
+      return false;
+    }
+    if (!parsed.pathname.startsWith("/auth/") || parsed.pathname.length <= "/auth/".length) {
+      return false;
+    }
+    const suffix = parsed.pathname.slice("/auth/".length);
+    if (suffix.includes("..") || !/^[A-Za-z0-9._:/-]+$/.test(suffix)) {
+      return false;
+    }
+    return parsed.href === value;
+  } catch {
+    return false;
+  }
+}
+
+export function formatAuthScopeEntry(provider: PluginOauthProvider, scope: string): string {
+  return `${provider}:${scope}`;
+}
+
+export function parseAuthScopeEntry(
+  entry: string,
+): { readonly provider: PluginOauthProvider; readonly scope: string } | undefined {
+  const separator = entry.indexOf(":");
+  if (separator <= 0) {
+    return undefined;
+  }
+  const provider = entry.slice(0, separator);
+  const scope = entry.slice(separator + 1);
+  if (!isSupportedOauthProvider(provider) || !isValidOauthScope(provider, scope)) {
+    return undefined;
+  }
+  return { provider, scope };
+}
+
+export function canonicalizeAuthScopeEntries(auth?: PluginAuthDeclaration): string[] {
+  if (!auth) {
+    return [];
+  }
+  const entries: string[] = [];
+  const seen = new Set<string>();
+  for (const provider of pluginOauthProviders) {
+    const scopes = auth[provider]?.scopes ?? [];
+    for (const scope of scopes) {
+      if (!isValidOauthScope(provider, scope)) {
+        continue;
+      }
+      const formatted = formatAuthScopeEntry(provider, scope);
+      if (seen.has(formatted)) {
+        continue;
+      }
+      seen.add(formatted);
+      entries.push(formatted);
+    }
+  }
+  return entries;
+}
+
+export function declaredPluginAuthScopeEntries(manifest: OpenPetsPluginManifest): string[] | undefined {
+  if (!("auth" in manifest) || !manifest.auth) {
+    return undefined;
+  }
+  const entries = canonicalizeAuthScopeEntries(manifest.auth);
+  return entries.length > 0 ? entries : undefined;
+}
+
 export function canonicalizePluginPermissions(value: unknown): PluginPermission[] {
   if (!Array.isArray(value)) throw new Error("Plugin permissions must be an array.");
   const seen = new Set<string>();
@@ -208,6 +344,7 @@ function validateJavascriptPluginManifest(input: Record<string, unknown>, manife
   validateConfigSchema(input.configSchema, errors, manifestVersion);
   validateNetwork(input.network, input.permissions, errors);
   if (manifestVersion === 3) {
+    validateAuth(input.auth, input.permissions, errors);
     validateAppVersionBounds(input, errors);
     validateAssets(input.assets, errors);
     validateCardIcon(input.cardIcon, input.assets, errors);
@@ -460,6 +597,71 @@ function validateNetwork(value: unknown, permissionsValue: unknown, errors: Plug
   });
 }
 
+function validateAuth(
+  value: unknown,
+  permissionsValue: unknown,
+  errors: PluginManifestValidationError[],
+): void {
+  if (value === undefined) {
+    return;
+  }
+  if (!isRecord(value)) {
+    addError(errors, "$.auth", "invalid_auth", "auth must be an object keyed by OAuth provider.");
+    return;
+  }
+
+  const hasAuthPermission = Array.isArray(permissionsValue) && permissionsValue.includes("auth");
+  if (!hasAuthPermission) {
+    addError(errors, "$.auth", "missing_auth_permission", 'Declaring auth scopes requires the "auth" permission.');
+  }
+
+  rejectUnknownFields(value, pluginOauthProviderSet, "$.auth", errors);
+
+  const declaredProviders = Object.keys(value).filter((key) => pluginOauthProviderSet.has(key));
+  if (declaredProviders.length === 0) {
+    addError(errors, "$.auth", "empty_auth", "auth must declare at least one supported OAuth provider.");
+    return;
+  }
+
+  for (const provider of declaredProviders) {
+    const providerPath = `$.auth.${provider}`;
+    const providerConfig = value[provider];
+    if (!isRecord(providerConfig)) {
+      addError(errors, providerPath, "invalid_auth_provider", `auth.${provider} must be an object.`);
+      continue;
+    }
+    rejectUnknownFields(providerConfig, new Set(["scopes"]), providerPath, errors);
+    if (!Array.isArray(providerConfig.scopes) || providerConfig.scopes.length === 0) {
+      addError(errors, `${providerPath}.scopes`, "invalid_auth_scopes", `auth.${provider}.scopes must be a non-empty array.`);
+      continue;
+    }
+    if (providerConfig.scopes.length > maxPluginOauthScopesPerProvider) {
+      addError(
+        errors,
+        `${providerPath}.scopes`,
+        "too_many_auth_scopes",
+        `auth.${provider}.scopes may declare at most ${maxPluginOauthScopesPerProvider} scopes.`,
+      );
+      continue;
+    }
+
+    const seen = new Set<string>();
+    const typedProvider = provider as PluginOauthProvider;
+    providerConfig.scopes.forEach((scope, index) => {
+      const scopePath = `${providerPath}.scopes[${index}]`;
+      if (!isValidOauthScope(typedProvider, scope)) {
+        addError(errors, scopePath, "invalid_auth_scope", `Invalid ${provider} OAuth scope.`);
+        return;
+      }
+      if (seen.has(scope)) {
+        addError(errors, scopePath, "duplicate_auth_scope", `Duplicate ${provider} OAuth scope.`);
+        return;
+      }
+      seen.add(scope);
+    });
+  }
+}
+
 function validatePermissions(value: unknown, errors: PluginManifestValidationError[], allowedPermissions: ReadonlySet<string> = pluginPermissionSet): Set<string> {
   const permissions = new Set<string>();
   if (!Array.isArray(value)) {
@@ -640,7 +842,7 @@ function requirePermission(permissions: Set<string>, permission: string, path: s
   if (!permissions.has(permission)) addError(errors, path, "missing_permission", `Missing required permission ${permission}.`);
 }
 
-function rejectUnknownFields(record: Record<string, unknown>, allowed: Set<string>, path: string, errors: PluginManifestValidationError[]): void {
+function rejectUnknownFields(record: Record<string, unknown>, allowed: ReadonlySet<string>, path: string, errors: PluginManifestValidationError[]): void {
   for (const key of Object.keys(record)) {
     if (!allowed.has(key)) addError(errors, `${path}.${key}`, "unknown_field", `Unknown field ${key}.`);
   }

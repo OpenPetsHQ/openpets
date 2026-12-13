@@ -210,7 +210,17 @@ Commands time out after five seconds by default. A command that deliberately
 waits for user interaction, such as host-mediated OAuth, may declare a bounded
 `timeoutMs` between one second and five minutes.
 
-### OAuth installed-app credentials
+### OAuth scopes and installed-app credentials
+
+Plugins using `ctx.auth.oauth` declare the OAuth providers and scopes they need
+in `openpets.plugin.json` under `auth.<provider>.scopes` (supported providers:
+`google` and `spotify`), alongside the `auth` permission. The host shows
+declared OAuth scopes during install/update approval, persists the approved set,
+and enforces `manifest ∩ approved` at runtime in `PluginSdkBridge` (adding a new
+scope in an update requires explicit user re-approval). Existing manifests that
+request `auth` without an `auth` block remain limited to the minimal legacy
+defaults (`calendar.events.readonly` for Google and playback scopes for
+Spotify).
 
 `ctx.auth.oauth` accepts an optional `clientSecret` alongside the provider,
 client ID, and approved scopes. An installed-app credential may require that

@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
-import { OPENPETS_PLUGIN_MANIFEST_FILENAME } from "./plugin-manifest.js";
+import { declaredPluginAuthScopeEntries, OPENPETS_PLUGIN_MANIFEST_FILENAME } from "./plugin-manifest.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
 
 type Marker = {
@@ -114,6 +114,11 @@ async function validateInstalled(root: string, record: PluginStateRecord): Promi
   const approvedHosts = new Set((record.approvedNetworkHosts ?? []).map((host) => host.trim().toLowerCase()));
   if (hosts.some((host) => !approvedHosts.has(host.trim().toLowerCase()))) {
     throw new Error("Recovered plugin network hosts are not approved.");
+  }
+  const authScopes = declaredPluginAuthScopeEntries(manifest) ?? [];
+  const approvedScopes = new Set((record.approvedAuthScopes ?? []).map((scope) => scope.trim()));
+  if (authScopes.some((scope) => !approvedScopes.has(scope))) {
+    throw new Error("Recovered plugin OAuth scopes are not approved.");
   }
 }
 

@@ -7,7 +7,17 @@ import { validateSayMessage } from "./local-ipc-protocol.js";
 import { makePluginT } from "./plugin-i18n.js";
 import { resolveDeclaredAssetPath, resolveDeclaredPanelPath } from "./plugin-assets.js";
 import type { PluginConfig } from "./plugin-config.js";
-import type { OpenPetsJavascriptPluginManifest, PluginAssetKind, PluginPermission } from "./plugin-manifest.js";
+import {
+  isSupportedOauthProvider,
+  isValidOauthScope,
+  legacyDefaultOauthScopes,
+  maxPluginOauthScopesPerProvider,
+  parseAuthScopeEntry,
+  type OpenPetsJavascriptPluginManifest,
+  type PluginAssetKind,
+  type PluginOauthProvider,
+  type PluginPermission,
+} from "./plugin-manifest.js";
 import type { PluginPetApi } from "./plugin-pet-api.js";
 import type { PluginRuntimeScheduler } from "./plugin-runtime.js";
 import { createPluginAudioApi } from "./plugin-sdk-audio.js";
@@ -927,7 +937,11 @@ export class PluginSdkBridge {
         },
       },
       auth: {
-        oauth: async (config: unknown) => { requirePermission("auth"); return caps.auth.oauth(pluginId, validateOauthConfig(config)); },
+        oauth: async (config: unknown) => {
+          requirePermission("auth");
+          const validated = validateOauthConfig(config, (provider) => allowedAuthScopes(record, manifest, provider));
+          return caps.auth.oauth(pluginId, validated);
+        },
         refresh: async (provider: unknown) => { requirePermission("auth"); return caps.auth.refresh(pluginId, validateProviderName(provider)); },
         signOut: async (provider: unknown) => { requirePermission("auth"); await caps.auth.signOut(pluginId, validateProviderName(provider)); },
       },
@@ -1372,6 +1386,28 @@ function allowedNetworkHosts(record: PluginStateRecord, manifest: OpenPetsJavasc
   const approved = record.approvedNetworkHosts?.map((h) => h.toLowerCase()) ?? [];
   return new Set(approved.filter((h) => manifestHosts.has(h)));
 }
+
+function allowedAuthScopes(
+  record: PluginStateRecord,
+  manifest: OpenPetsJavascriptPluginManifest,
+  provider: PluginOauthProvider,
+): Set<string> {
+  if (!manifest.auth) {
+    return new Set(legacyDefaultOauthScopes[provider]);
+  }
+  const declared = new Set(manifest.auth[provider]?.scopes ?? []);
+  if (declared.size === 0) {
+    return new Set();
+  }
+  const approvedForProvider = new Set<string>();
+  for (const entry of record.approvedAuthScopes ?? []) {
+    const parsed = parseAuthScopeEntry(entry);
+    if (parsed && parsed.provider === provider) {
+      approvedForProvider.add(parsed.scope);
+    }
+  }
+  return new Set([...approvedForProvider].filter((scope) => declared.has(scope)));
+}
 // ---------------------------------------------------------------------------
 // Validators
 // ---------------------------------------------------------------------------
@@ -1553,24 +1589,50 @@ function validateAiRequest(value: unknown): PluginAiRequest {
   return out;
 }
 
-function validateOauthConfig(value: unknown): { provider: "google" | "spotify"; clientId: string; clientSecret?: string; scopes: string[] } {
-  if (!isRecord(value)) throw new Error("Invalid OAuth config.");
-  check(value.authUrl === undefined && value.authorizationUrl === undefined && value.tokenUrl === undefined && value.pkce === undefined && value.usePkce === undefined && value.redirect === undefined && value.redirectUri === undefined, "OAuth endpoints and protected parameters are host-controlled.");
+function validateOauthConfig(
+  value: unknown,
+  getAllowedScopes: (provider: PluginOauthProvider) => ReadonlySet<string>,
+): { provider: PluginOauthProvider; clientId: string; clientSecret?: string; scopes: string[] } {
+  if (!isRecord(value)) {
+    throw new Error("Invalid OAuth config.");
+  }
+  check(
+    value.authUrl === undefined
+      && value.authorizationUrl === undefined
+      && value.tokenUrl === undefined
+      && value.pkce === undefined
+      && value.usePkce === undefined
+      && value.redirect === undefined
+      && value.redirectUri === undefined,
+    "OAuth endpoints and protected parameters are host-controlled.",
+  );
   const clientId = String(value.clientId ?? "");
   check(clientId.length >= 1 && clientId.length <= 512 && !/[\s\0]/.test(clientId), "Invalid OAuth clientId.");
   let clientSecret: string | undefined;
-  if (value.clientSecret === undefined) clientSecret = undefined;
-  else if (typeof value.clientSecret === "string" && value.clientSecret.length >= 1 && value.clientSecret.length <= 512 && !/[\s\0]/.test(value.clientSecret)) clientSecret = value.clientSecret;
-  else throw new Error("Invalid OAuth clientSecret.");
-  check(Array.isArray(value.scopes) && value.scopes.length >= 1 && value.scopes.length <= 32, "Invalid OAuth scopes.");
-  const scopes = (value.scopes as unknown[]).map((scope) => { const text = String(scope); check(text.length >= 1 && text.length <= 256 && !/[\r\n\0]/.test(text), "Invalid OAuth scope."); return text; });
-  const provider = String(value.provider);
-  check(provider === "google" || provider === "spotify", "OAuth provider is not supported.");
-  const allowedScopes = provider === "google"
-    ? new Set(["https://www.googleapis.com/auth/calendar.events.readonly"])
-    : new Set(["user-read-playback-state", "user-modify-playback-state", "user-read-currently-playing"]);
-  check(new Set(scopes).size === scopes.length && scopes.every((scope) => allowedScopes.has(scope)), `OAuth scopes are not allowed for provider: ${provider}`);
-  return { provider: provider as "google" | "spotify", clientId, clientSecret, scopes };
+  if (value.clientSecret === undefined) {
+    clientSecret = undefined;
+  } else if (typeof value.clientSecret === "string" && value.clientSecret.length >= 1 && value.clientSecret.length <= 512 && !/[\s\0]/.test(value.clientSecret)) {
+    clientSecret = value.clientSecret;
+  } else {
+    throw new Error("Invalid OAuth clientSecret.");
+  }
+  check(
+    Array.isArray(value.scopes) && value.scopes.length >= 1 && value.scopes.length <= maxPluginOauthScopesPerProvider,
+    "Invalid OAuth scopes.",
+  );
+  const scopes = (value.scopes as unknown[]).map((scope) => {
+    const text = String(scope);
+    check(text.length >= 1 && text.length <= 256 && !/[\r\n\0]/.test(text), "Invalid OAuth scope.");
+    return text;
+  });
+  const rawProvider = String(value.provider);
+  check(isSupportedOauthProvider(rawProvider), "OAuth provider is not supported.");
+  const provider = rawProvider as PluginOauthProvider;
+  const allowedScopes = getAllowedScopes(provider);
+  const scopesApproved = new Set(scopes).size === scopes.length
+    && scopes.every((scope) => isValidOauthScope(provider, scope) && allowedScopes.has(scope));
+  check(scopesApproved, `OAuth scopes are not allowed for provider: ${provider}`);
+  return { provider, clientId, clientSecret, scopes };
 }
 
 function validateProviderName(value: unknown): string { const provider = String(value); check(/^[a-z0-9][a-z0-9._-]{0,63}$/.test(provider), "Invalid OAuth provider name."); return provider; }

@@ -199,6 +199,7 @@ export type SafePluginRecord = {
   enabled: boolean;
   brokenReason?: string;
   approvedPermissions: PluginPermission[];
+  approvedAuthScopes?: string[];
   runtime?: "declarative" | "javascript";
   sdkVersion?: string;
   catalogDisabled?: boolean;
@@ -212,6 +213,7 @@ export type SafePluginRecord = {
       version: string;
       addedPermissions: PluginPermission[];
       addedNetworkHosts: string[];
+      addedAuthScopes?: string[];
       detectedAt?: string;
     };
   };

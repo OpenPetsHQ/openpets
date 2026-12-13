@@ -42,6 +42,28 @@ import { makePluginTestZip } from "./plugin-test-zip.js";
   assert.equal(addedPort.expanded, true);
   assert.deepEqual(addedPort.addedNetworkHosts, ["api.example.com:8443"]);
 
+  // Adding a new OAuth scope must expand approvals and block silent auto-updates.
+  const addedScope = diffPluginApprovals({
+    approvedPermissions: ["auth"],
+    approvedAuthScopes: ["google:https://www.googleapis.com/auth/calendar.events.readonly"],
+    candidatePermissions: ["auth"],
+    candidateAuthScopes: [
+      "google:https://www.googleapis.com/auth/calendar.events.readonly",
+      "google:https://www.googleapis.com/auth/gmail.readonly",
+    ],
+  });
+  assert.equal(addedScope.expanded, true);
+  assert.deepEqual(addedScope.addedAuthScopes, ["google:https://www.googleapis.com/auth/gmail.readonly"]);
+
+  const sameScopes = diffPluginApprovals({
+    approvedPermissions: ["auth"],
+    approvedAuthScopes: ["google:https://www.googleapis.com/auth/gmail.readonly", "google:email"],
+    candidatePermissions: ["auth"],
+    candidateAuthScopes: ["google:https://www.googleapis.com/auth/gmail.readonly"],
+  });
+  assert.equal(sameScopes.expanded, false);
+  assert.deepEqual(sameScopes.addedAuthScopes, []);
+
   assert.equal(
     resolveBundledSeedAction({
       bundledVersion: "1.0.0",
