@@ -62,6 +62,7 @@ function relativeCountdown(ctx, time, now) {
 }
 function nextOccurrence(state) { return state.occurrences.reduce((next, occurrence) => !next || occurrence.startAt < next.startAt ? occurrence : next, null); }
 async function updateTodayMenu(ctx, state, now = Date.now()) {
+  await syncOverview(ctx, state, now);
   if (!state.connected) return ctx.ui.menu.setItems([]);
   const remaining = state.occurrences.filter((occurrence) => occurrence.startAt > now && occurrence.startAt < nextLocalMidnight(now)).sort((a, b) => a.startAt - b.startAt);
   if (!remaining.length) return ctx.ui.menu.setItems([]);
@@ -70,6 +71,80 @@ async function updateTodayMenu(ctx, state, now = Date.now()) {
     { id: "today-count", title: text(ctx.t("menu.todayCount", { count: remaining.length }), 160), enabled: false },
     { id: "today-next", title: text(ctx.t("menu.todayNext", { title: text(next.title || next.eventId, 80), time: localTime(ctx, next.startAt), countdown: relativeCountdown(ctx, next.startAt, now) }), 200), enabled: false },
   ]);
+}
+
+async function syncOverview(ctx, state, now = Date.now()) {
+  if (!ctx.ui?.overview?.set) return;
+  const blocks = [];
+
+  if (!state.connected) {
+    blocks.push({
+      type: "notice",
+      tone: "info",
+      title: ctx.t("overview.disconnectedTitle"),
+      text: ctx.t("overview.disconnectedText"),
+      actions: [{ commandId: "connect", label: ctx.t("command.connect.title"), style: "primary" }],
+    });
+  } else {
+    const midnight = nextLocalMidnight(now);
+    const upcoming = [...state.occurrences]
+      .filter((occurrence) => occurrence.endAt > now)
+      .sort((a, b) => a.startAt - b.startAt);
+    const todayRemaining = upcoming.filter((occurrence) => occurrence.startAt < midnight);
+    const next = upcoming[0] ?? null;
+
+    blocks.push({
+      type: "actions",
+      items: [
+        { commandId: "sync-now", label: ctx.t("command.sync.title"), style: "primary" },
+        { commandId: "test-delivery", label: ctx.t("command.test.title") },
+        { commandId: "disconnect", label: ctx.t("command.disconnect.title"), style: "danger" },
+      ],
+    });
+
+    blocks.push({
+      type: "metrics",
+      items: [
+        {
+          label: ctx.t("overview.metric.today"),
+          value: String(todayRemaining.length),
+          tone: todayRemaining.length > 0 ? "info" : "neutral",
+        },
+        {
+          label: ctx.t("overview.metric.upcoming"),
+          value: String(upcoming.length),
+        },
+        {
+          label: ctx.t("overview.metric.next"),
+          value: next ? localTime(ctx, next.startAt) : "—",
+        },
+      ],
+    });
+
+    blocks.push({
+      type: "list",
+      title: ctx.t("overview.listTitle"),
+      emptyText: ctx.t("overview.empty"),
+      items: upcoming.slice(0, 10).map((occurrence) => {
+        const hasPending = state.pending.some((item) => item.occurrence?.key === occurrence.key);
+        const sameDay = occurrence.startAt < midnight;
+        const detail = sameDay
+          ? `${localTime(ctx, occurrence.startAt)} – ${localTime(ctx, occurrence.endAt)}`
+          : localDateTime(ctx, occurrence.startAt);
+        return {
+          id: `evt-${hash(occurrence.key, 0x811c9dc5)}`,
+          title: text(occurrence.title || occurrence.eventId, 110) || String(occurrence.eventId).slice(0, 110) || "Event",
+          detail,
+          badge: hasPending ? ctx.t("overview.badge.scheduled") : undefined,
+          tone: hasPending ? "info" : "neutral",
+        };
+      }),
+    });
+  }
+
+  try {
+    await ctx.ui.overview.set({ updatedAt: now, blocks });
+  } catch {}
 }
 async function syncedStatus(ctx, state) {
   const next = nextOccurrence(state);

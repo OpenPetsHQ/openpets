@@ -47,5 +47,22 @@
   "nudge.bored": "遊んでくれる？",
   "nudge.neglected": "少しかまってくれる？",
   "config.nudges.label": "お世話のリマインダー",
-  "config.nudges.description": "ペットのお世話が必要なときに、時々音声でお知らせします。"
+  "config.nudges.description": "ペットのお世話が必要なときに、時々音声でお知らせします。",
+  "overview.action.wake": "起こす",
+  "overview.metric.mood": "きぶん",
+  "overview.metric.level": "レベル",
+  "overview.metric.xp": "XP",
+  "overview.levelValue": "Lv. {level}",
+  "overview.mood.happy": "ごきげん",
+  "overview.mood.content": "おだやか",
+  "overview.mood.sleeping": "おやすみ中",
+  "overview.mood.hungry": "おなかぺこぺこ",
+  "overview.mood.tired": "ねむい",
+  "overview.mood.bored": "たいくつ",
+  "overview.careTitle": "ステータス",
+  "overview.lifetimeTitle": "お世話の記録",
+  "overview.count.fed": "ごはん",
+  "overview.count.played": "あそんだ",
+  "overview.count.petted": "なでた",
+  "overview.count.napped": "おひるね"
 }

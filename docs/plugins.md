@@ -136,9 +136,10 @@ local IPC, watches recursively with optional `esbuild` single-file bundling for
 `~/.config/openpets/credentials.json`), `openpets plugin pack` (allowlist-only
 deterministic ZIP), and `openpets plugin publish`. Loading a local folder with the same ID as an
 installed or bundled plugin creates a restorable local override that preserves
-config and storage. Control Center's plugin detail dialog exposes a live
-**Inspector & Logs** panel, inline reload errors, **Reveal folder**, and
-**Reset storage & config** for local and broken plugins. Official maintainers
+config and storage. Control Center's unified plugin detail page exposes a live
+**Overview** tab (native host-rendered blocks via `ctx.ui.overview`), a **Settings**
+tab, and a **Details** tab with **Inspector & Logs**, inline reload errors,
+**Reveal folder**, and **Reset storage & config** for local and broken plugins. Official maintainers
 publish changed monorepo plugins (`plugins/official/` and `plugins/community/`)
 with `pnpm plugins:publish-all:dry-run` (preview) and `pnpm plugins:publish-all`
 (claim team-custody plugins, submit, and approve), or
@@ -434,6 +435,10 @@ shutdown path; provider failures and stale generations cannot become successful
 capability outcomes. There is no public SDK Realtime API, unrestricted machine
 access, semantic memory, or wake-word behavior.
 
+### Control Center overview blocks
+
+`ctx.ui.overview` provides a dedicated, host-rendered overview surface inside each plugin's Control Center `PluginDetailPage` (`Overview` tab). It requires no manifest permission (preserving zero-permission-expansion auto-updates), validates descriptors in pure `plugin-sdk-overview.ts` (max 16 KiB, 12 blocks, 60 updates/min), and pushes live updates through a coalesced per-plugin IPC lane (`openpets:plugin-overview-changed`) rather than bloating `getSnapshot()` or pet right-click menus. Overview actions execute through `openpets:plugins-overview-action` (or invoke existing command forms via `commandId`) under the plugin's active generation and approved permissions.
+
 ### Display deliveries
 
 `ui:delivery` is a dedicated permission for the generic, host-owned delivery
@@ -580,7 +585,7 @@ newer bundled version ships or if an overlay is damaged/disabled); see
 with the new manifest's declared set so dropped capabilities are revoked, and
 background auto-updates hold any permission/host expansion in `pendingApproval`
 until explicitly confirmed. A catalog disable received during an update prevents
-activation of the replacement. The open plugin detail dialog defers background
+activation of the replacement. The open plugin detail page defers background
 updates and preserves edited settings when a snapshot refreshes. Local
 development plugins are never silently
 replaced by a marketplace package.

@@ -775,7 +775,152 @@ export interface OpenPetsAlertHandle extends OpenPetsBubbleHandle {
   acknowledge(): Promise<void>;
 }
 
-/** Bubbles, toasts, panels, and the dynamic context-menu section. */
+/** Semantic tone for Control Center overview notices, metrics, and badges. */
+export type OpenPetsOverviewTone = "neutral" | "info" | "success" | "warning" | "danger";
+
+/** Semantic bar color token for Control Center overview progress and bar charts. */
+export type OpenPetsOverviewBarTone = "accent" | "blue" | "green" | "amber" | "pink" | "red" | "slate";
+
+/** An interactive action button inside an overview block or list row. */
+export type OpenPetsOverviewAction =
+  | {
+      /** Stable action id (`[A-Za-z0-9._:-]`, 1–64 chars) routed to `ctx.ui.overview.onAction`. */
+      id: string;
+      /** Button label (1–48 chars). */
+      label: string;
+      style?: "default" | "primary" | "danger";
+      disabled?: boolean;
+    }
+  | {
+      /** Registered command id (`ctx.commands`) to invoke, opening its form when declared. */
+      commandId: string;
+      /** Button label (1–48 chars). */
+      label: string;
+      style?: "default" | "primary" | "danger";
+      disabled?: boolean;
+    };
+
+/** One KPI tile inside a `metrics` overview block. */
+export interface OpenPetsOverviewMetricItem {
+  /** Short metric label (1–40 chars). */
+  label: string;
+  /** Formatted primary value (1–40 chars). */
+  value: string;
+  /** Optional secondary hint (<= 60 chars). */
+  hint?: string;
+  tone?: OpenPetsOverviewTone;
+}
+
+/** One labeled progress bar inside a `progress` overview block. */
+export interface OpenPetsOverviewProgressItem {
+  /** Progress row label (1–48 chars). */
+  label: string;
+  /** Current non-negative finite value. */
+  value: number;
+  /** Positive finite maximum value (default 100). */
+  max?: number;
+  /** Optional formatted value string (<= 40 chars, e.g. "5 / 8 glasses"). */
+  displayValue?: string;
+  /** Optional helper line (<= 80 chars). */
+  hint?: string;
+  tone?: OpenPetsOverviewBarTone;
+}
+
+/** One column inside a `bars` overview block. */
+export interface OpenPetsOverviewBarItem {
+  /** Short bar label (1–16 chars, e.g. "Mon", "Today"). */
+  label: string;
+  /** Non-negative finite value. */
+  value: number;
+  /** Optional formatted value string (<= 24 chars, e.g. "6", "45m"). */
+  displayValue?: string;
+  tone?: OpenPetsOverviewBarTone;
+  /** Highlight this column (e.g. today's bar). */
+  highlight?: boolean;
+}
+
+/** One row inside a `list` overview block. */
+export interface OpenPetsOverviewListItem {
+  /** Optional stable row key (`[A-Za-z0-9._:-]`, <= 64 chars). */
+  id?: string;
+  /** Primary row title (1–120 chars). */
+  title: string;
+  /** Optional secondary line (<= 140 chars). */
+  detail?: string;
+  /** Optional short badge label (<= 32 chars). */
+  badge?: string;
+  tone?: OpenPetsOverviewTone;
+  /** Optional inline row actions (<= 3). */
+  actions?: OpenPetsOverviewAction[];
+}
+
+/** Declarative, host-rendered block shown on the plugin's Control Center Overview tab. */
+export type OpenPetsOverviewBlock =
+  | {
+      type: "notice";
+      tone?: OpenPetsOverviewTone;
+      title?: string;
+      text: string;
+      actions?: OpenPetsOverviewAction[];
+    }
+  | {
+      type: "actions";
+      title?: string;
+      items: OpenPetsOverviewAction[];
+    }
+  | {
+      type: "metrics";
+      title?: string;
+      items: OpenPetsOverviewMetricItem[];
+    }
+  | {
+      type: "progress";
+      title?: string;
+      items: OpenPetsOverviewProgressItem[];
+    }
+  | {
+      type: "bars";
+      title?: string;
+      subtitle?: string;
+      unit?: string;
+      goal?: number;
+      items: OpenPetsOverviewBarItem[];
+    }
+  | {
+      type: "list";
+      title?: string;
+      emptyText?: string;
+      items: OpenPetsOverviewListItem[];
+    };
+
+/**
+ * Bounded declarative overview descriptor rendered natively by the Control Center
+ * on the plugin's detail page. No raw HTML or custom styles cross the boundary.
+ */
+export interface OpenPetsOverview {
+  /** Optional short overview summary line (<= 160 chars). */
+  summary?: string;
+  /** Optional unix-ms timestamp; host fills `Date.now()` when omitted. */
+  updatedAt?: number;
+  /** Ordered overview blocks (1–12 blocks). */
+  blocks: OpenPetsOverviewBlock[];
+}
+
+/**
+ * Host-rendered Control Center overview surface for the plugin's own detail page.
+ * Requires no extra manifest permission; actions still execute under the plugin's
+ * existing manifest-declared and approved permissions.
+ */
+export interface OpenPetsOverviewApi {
+  /** Publish or replace the plugin's Control Center overview blocks. */
+  set(overview: OpenPetsOverview): Promise<void>;
+  /** Clear the plugin's published overview blocks. */
+  clear(): Promise<void>;
+  /** Listen for clicks on `{ id }` overview actions. Returns an unsubscribe disposer. */
+  onAction(handler: (actionId: string) => void | Promise<void>): () => void;
+}
+
+/** Bubbles, toasts, panels, dynamic menu, and Control Center overview blocks. */
 export interface OpenPetsUiApi {
   /** Show a bubble on the default pet. Requires `pet:speak`. */
   bubble(spec: string | OpenPetsBubble): Promise<OpenPetsBubbleHandle>;
@@ -795,6 +940,8 @@ export interface OpenPetsUiApi {
   session(spec: OpenPetsSessionOptions): Promise<OpenPetsSessionHandle>;
   /** Fully dynamic context-menu section. Requires `commands`. */
   menu: OpenPetsMenuApi;
+  /** Host-rendered Control Center overview blocks. No extra permission required. */
+  overview: OpenPetsOverviewApi;
 }
 
 /** OS notifications. Requires `notify`. */

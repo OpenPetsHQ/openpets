@@ -42,5 +42,12 @@
   "menu.item": "{minutes} 分鐘後：{message}",
   "notify.title": "快速提醒",
   "notify.bodyMissed": "離開時錯過了：{message}",
-  "error.tooMany": "快速提醒最多只能保留 {max} 個進行中的提醒。"
+  "error.tooMany": "快速提醒最多只能保留 {max} 個進行中的提醒。",
+  "overview.action.preset15": "+15分鐘",
+  "overview.action.preset30": "+30分鐘",
+  "overview.metric.pending": "待提醒",
+  "overview.metric.nextDue": "下次提醒",
+  "overview.listTitle": "即將到來的提醒",
+  "overview.empty": "目前沒有待提醒事項。",
+  "overview.dueAt": "{time} 到期"
 }

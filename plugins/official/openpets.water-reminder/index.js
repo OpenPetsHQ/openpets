@@ -4,6 +4,9 @@ export const MINUTE_MS = 60_000;
 export const DAY_MS = 24 * 60 * 60_000;
 export const SNOOZE_MS = 15 * MINUTE_MS;
 export const SCHEDULE_ID = "water-reminder-next";
+export const DEFAULT_DAILY_GOAL = 8;
+const MAX_HISTORY_DAYS = 14;
+const MAX_TODAY_LOG = 20;
 
 const PACE_MS = {
   gentle: 60 * MINUTE_MS,
@@ -33,6 +36,30 @@ function dayIndex(ms) {
   return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / DAY_MS);
 }
 
+function dailyGoalFromConfig(cfg = {}) {
+  const value = Number(cfg?.dailyGoal);
+  if (!Number.isFinite(value)) return DEFAULT_DAILY_GOAL;
+  return Math.max(1, Math.min(24, Math.round(value)));
+}
+
+function cleanDailyCounts(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const entries = Object.entries(raw)
+    .filter(([key, count]) => /^\d{4}-\d{2}-\d{2}$/.test(key) && Number.isFinite(count) && count > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-MAX_HISTORY_DAYS);
+  return Object.fromEntries(entries.map(([key, count]) => [key, Math.floor(count)]));
+}
+
+function cleanTodayLog(raw) {
+  if (!raw || typeof raw !== "object") return { date: "", times: [] };
+  const date = typeof raw.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : "";
+  const times = Array.isArray(raw.times)
+    ? raw.times.filter((ms) => Number.isFinite(ms) && ms > 0).slice(-MAX_TODAY_LOG)
+    : [];
+  return { date, times };
+}
+
 export function cleanState(value = {}) {
   const state = value && typeof value === "object" ? value : {};
   return {
@@ -42,6 +69,8 @@ export function cleanState(value = {}) {
       typeof state.lastStreakCelebratedDate === "string" ? state.lastStreakCelebratedDate : "",
     streakDays: Number.isFinite(state.streakDays) && state.streakDays > 0 ? Math.floor(state.streakDays) : 0,
     nextDueAt: Number.isFinite(state.nextDueAt) ? state.nextDueAt : 0,
+    dailyCounts: cleanDailyCounts(state.dailyCounts),
+    todayLog: cleanTodayLog(state.todayLog),
   };
 }
 
@@ -58,8 +87,23 @@ async function saveState(ctx, state) {
 export function recordDrinkState(state, now = Date.now()) {
   const current = cleanState(state);
   const today = localDateKey(now);
+  const nextDailyCounts = cleanDailyCounts({
+    ...current.dailyCounts,
+    [today]: (current.dailyCounts[today] ?? 0) + 1,
+  });
+  const previousTimes = current.todayLog.date === today ? current.todayLog.times : [];
+  const nextTodayLog = {
+    date: today,
+    times: [...previousTimes, now].slice(-MAX_TODAY_LOG),
+  };
   if (current.lastStreakCelebratedDate === today) {
-    return { ...current, lastDrinkAt: now, pausedUntil: 0 };
+    return {
+      ...current,
+      lastDrinkAt: now,
+      pausedUntil: 0,
+      dailyCounts: nextDailyCounts,
+      todayLog: nextTodayLog,
+    };
   }
   const previous = current.lastDrinkAt ? dayIndex(current.lastDrinkAt) : null;
   const currentDay = dayIndex(now);
@@ -70,6 +114,8 @@ export function recordDrinkState(state, now = Date.now()) {
     pausedUntil: 0,
     lastStreakCelebratedDate: today,
     streakDays,
+    dailyCounts: nextDailyCounts,
+    todayLog: nextTodayLog,
   };
 }
 
@@ -90,6 +136,7 @@ async function scheduleAt(ctx, target, state) {
   await ctx.schedule.cancel(SCHEDULE_ID);
   const saved = await saveState(ctx, { ...state, nextDueAt: target });
   await ctx.schedule.once(SCHEDULE_ID, Math.max(1, target - now), () => fireScheduledReminder(ctx, target));
+  await syncOverview(ctx, saved);
   return saved;
 }
 
@@ -137,6 +184,140 @@ export async function pauseToday(ctx) {
   const state = { ...(await getState(ctx)), pausedUntil, nextDueAt: pausedUntil };
   await scheduleAt(ctx, pausedUntil, state);
   return cleanState(state);
+}
+
+export async function resumeToday(ctx) {
+  await dismissActiveAlert();
+  const cfg = await config(ctx);
+  const nextDueAt = Date.now() + paceDelayMs(cfg.pace);
+  const state = { ...(await getState(ctx)), pausedUntil: 0, nextDueAt };
+  await scheduleAt(ctx, nextDueAt, state);
+  return cleanState(state);
+}
+
+function formatLocalTime(ctx, ms) {
+  try {
+    return new Intl.DateTimeFormat(ctx.locale || "en", { timeStyle: "short" }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toTimeString().slice(0, 5);
+  }
+}
+
+function formatShortWeekday(ctx, date) {
+  try {
+    return new Intl.DateTimeFormat(ctx.locale || "en", { weekday: "short" }).format(date).slice(0, 12);
+  } catch {
+    return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()];
+  }
+}
+
+async function syncOverview(ctx, stateArg, now = Date.now()) {
+  if (!ctx.ui?.overview?.set) return;
+  const state = cleanState(stateArg ?? (await getState(ctx)));
+  const cfg = await config(ctx);
+  const goal = dailyGoalFromConfig(cfg);
+  const today = localDateKey(now);
+  const todayCount = state.dailyCounts[today] ?? 0;
+  const pausedToday = state.pausedUntil > now;
+
+  const blocks = [];
+  if (pausedToday) {
+    blocks.push({
+      type: "notice",
+      tone: "warning",
+      title: ctx.t("overview.pausedTitle"),
+      text: ctx.t("overview.pausedText"),
+      actions: [{ id: "resume", label: ctx.t("overview.action.resume"), style: "primary" }],
+    });
+  }
+
+  blocks.push({
+    type: "actions",
+    items: [
+      { id: "drink", label: ctx.t("overview.action.logDrink"), style: "primary" },
+      pausedToday
+        ? { id: "resume", label: ctx.t("overview.action.resume") }
+        : { id: "pause", label: ctx.t("overview.action.pauseToday") },
+    ],
+  });
+
+  blocks.push({
+    type: "progress",
+    items: [
+      {
+        label: ctx.t("overview.goalLabel"),
+        value: todayCount,
+        max: goal,
+        displayValue: ctx.t("overview.goalProgress", { count: todayCount, goal }),
+        tone: todayCount >= goal ? "green" : "blue",
+      },
+    ],
+  });
+
+  blocks.push({
+    type: "metrics",
+    items: [
+      {
+        label: ctx.t("overview.metric.today"),
+        value: `${todayCount} / ${goal}`,
+        tone: todayCount >= goal ? "success" : "info",
+      },
+      {
+        label: ctx.t("overview.metric.streak"),
+        value: ctx.t("overview.streakValue", { days: state.streakDays }),
+        tone: state.streakDays > 0 ? "success" : "neutral",
+      },
+      {
+        label: ctx.t("overview.metric.next"),
+        value: pausedToday
+          ? ctx.t("overview.metric.paused")
+          : state.nextDueAt > now
+            ? formatLocalTime(ctx, state.nextDueAt)
+            : "—",
+      },
+    ],
+  });
+
+  const barItems = [];
+  const todayDate = new Date(now);
+  todayDate.setHours(12, 0, 0, 0);
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const day = new Date(todayDate.getTime() - offset * DAY_MS);
+    const key = localDateKey(day.getTime());
+    const count = state.dailyCounts[key] ?? 0;
+    barItems.push({
+      label: offset === 0 ? ctx.t("overview.todayLabel") : formatShortWeekday(ctx, day),
+      value: count,
+      displayValue: count > 0 ? String(count) : undefined,
+      tone: count >= goal ? "green" : "blue",
+      highlight: offset === 0,
+    });
+  }
+  blocks.push({
+    type: "bars",
+    title: ctx.t("overview.weeklyTitle"),
+    unit: ctx.t("overview.unitGlasses"),
+    goal,
+    items: barItems,
+  });
+
+  const todayTimes = state.todayLog.date === today ? [...state.todayLog.times].reverse() : [];
+  blocks.push({
+    type: "list",
+    title: ctx.t("overview.todayLogTitle"),
+    emptyText: ctx.t("overview.todayLogEmpty"),
+    items: todayTimes.slice(0, 10).map((ms, idx) => ({
+      id: `drink-${ms}-${idx}`,
+      title: formatLocalTime(ctx, ms),
+      detail: ctx.t("overview.drinkEntryDetail"),
+      badge: `#${todayTimes.length - idx}`,
+      tone: "info",
+    })),
+  });
+
+  try {
+    await ctx.ui.overview.set({ updatedAt: now, blocks });
+  } catch {}
 }
 
 let activeAlert = null;
@@ -265,6 +446,19 @@ export function register(OpenPetsPlugin) {
     async start(ctx) {
       await reconcile(ctx);
       await registerAssistantCapabilities(ctx);
+
+      if (ctx.ui?.overview?.onAction) {
+        ctx.ui.overview.onAction(async (actionId) => {
+          if (actionId === "drink") {
+            await recordDrink(ctx, null);
+          } else if (actionId === "pause") {
+            await pauseToday(ctx);
+          } else if (actionId === "resume") {
+            await resumeToday(ctx);
+          }
+        });
+      }
+      ctx.config?.onChange?.(() => void syncOverview(ctx));
 
       await ctx.commands.register(
         {

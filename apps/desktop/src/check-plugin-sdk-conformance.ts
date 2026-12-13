@@ -99,6 +99,7 @@ function executePreload(source: string): {
       path === "pet.onTick" ||
       path === "pets.onChange" ||
       path === "ui.menuOnSelect" ||
+      path === "ui.overviewOnAction" ||
       path === "bus.subscribe" ||
       path === "storage.subscribe"
     ) {
@@ -299,6 +300,10 @@ async function exercisePublicSdk(sdk: PreloadSdk, asyncCalls: TransportRecord[],
   await sdk.ui.menu.setItems([]);
   const menuDisposer = sdk.ui.menu.onSelect(() => undefined);
   menuDisposer();
+  await sdk.ui.overview.set({ blocks: [{ type: "notice", text: "Ready" }] });
+  const overviewDisposer = sdk.ui.overview.onAction(() => undefined);
+  overviewDisposer();
+  await sdk.ui.overview.clear();
 
   await sdk.audio.play("bell");
   const picked = await sdk.files.pick({ accept: ["audio/*"], multiple: false });

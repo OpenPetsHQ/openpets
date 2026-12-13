@@ -293,6 +293,7 @@ export async function feed(ctx, now = Date.now(), { speak = true } = {}) {
     } catch {}
 
     await updatePinned(ctx, newState, now);
+    await syncOverview(ctx, newState, now);
     return newState;
   });
 }
@@ -335,6 +336,7 @@ export async function play(ctx, now = Date.now(), { speak = true } = {}) {
     } catch {}
 
     await updatePinned(ctx, newState, now);
+    await syncOverview(ctx, newState, now);
     return newState;
   });
 }
@@ -377,6 +379,7 @@ export async function pet(ctx, now = Date.now(), { speak = true } = {}) {
     } catch {}
 
     await updatePinned(ctx, newState, now);
+    await syncOverview(ctx, newState, now);
     return newState;
   });
 }
@@ -417,15 +420,112 @@ export async function nap(ctx, now = Date.now(), { speak = true } = {}) {
     } catch {}
 
     await updatePinned(ctx, newState, now);
+    await syncOverview(ctx, newState, now);
     await scheduleNextTick(ctx, newState, now);
     return newState;
   });
+}
+
+export async function wake(ctx, now = Date.now()) {
+  return withStateOperation(ctx, async () => {
+    const state = cleanState(await ctx.storage.get("state"));
+    const nextState = { ...wakeUpIfSleeping(state, now), lastSeenAt: now };
+    await ctx.storage.set("state", nextState);
+    releaseResting(ctx);
+    await updatePinned(ctx, nextState, now);
+    await syncOverview(ctx, nextState, now);
+    return nextState;
+  });
+}
+
+function careBarTone(value, healthyTone) {
+  if (value < 30) return "red";
+  if (value < 60) return "amber";
+  return healthyTone;
+}
+
+const MOOD_OVERVIEW_TONE = {
+  happy: "success",
+  content: "info",
+  sleeping: "info",
+  hungry: "warning",
+  tired: "warning",
+  bored: "warning",
+};
+
+async function syncOverview(ctx, state, now = Date.now()) {
+  if (!ctx.ui?.overview?.set) return;
+  const cleaned = cleanState(state);
+  const mood = getMood(cleaned, now);
+  const sleeping = now < cleaned.sleptUntil;
+  const hunger = Math.round(cleaned.hunger);
+  const energy = Math.round(cleaned.energy);
+  const happiness = Math.round(cleaned.happiness);
+  const affection = Math.round(cleaned.affection);
+
+  const blocks = [
+    {
+      type: "actions",
+      items: [
+        { id: "feed", label: ctx.t("command.feed.title"), style: "primary" },
+        { id: "play", label: ctx.t("command.play.title") },
+        { id: "pet", label: ctx.t("command.pet.title") },
+        sleeping
+          ? { id: "wake", label: ctx.t("overview.action.wake") }
+          : { id: "nap", label: ctx.t("command.nap.title") },
+      ],
+    },
+    {
+      type: "metrics",
+      items: [
+        {
+          label: ctx.t("overview.metric.mood"),
+          value: ctx.t(`overview.mood.${mood}`),
+          tone: MOOD_OVERVIEW_TONE[mood] ?? "neutral",
+        },
+        {
+          label: ctx.t("overview.metric.level"),
+          value: ctx.t("overview.levelValue", { level: cleaned.level }),
+          tone: "info",
+        },
+        {
+          label: ctx.t("overview.metric.xp"),
+          value: `${cleaned.xp} / ${cleaned.level * 100}`,
+        },
+      ],
+    },
+    {
+      type: "progress",
+      title: ctx.t("overview.careTitle"),
+      items: [
+        { label: ctx.t("hud.food"), value: hunger, max: 100, displayValue: `${hunger}%`, tone: careBarTone(hunger, "green") },
+        { label: ctx.t("hud.energy"), value: energy, max: 100, displayValue: `${energy}%`, tone: careBarTone(energy, "blue") },
+        { label: ctx.t("hud.play"), value: happiness, max: 100, displayValue: `${happiness}%`, tone: careBarTone(happiness, "accent") },
+        { label: ctx.t("hud.bond"), value: affection, max: 100, displayValue: `${affection}%`, tone: careBarTone(affection, "pink") },
+      ],
+    },
+    {
+      type: "metrics",
+      title: ctx.t("overview.lifetimeTitle"),
+      items: [
+        { label: ctx.t("overview.count.fed"), value: String(cleaned.careCounts.fed) },
+        { label: ctx.t("overview.count.played"), value: String(cleaned.careCounts.played) },
+        { label: ctx.t("overview.count.petted"), value: String(cleaned.careCounts.petted) },
+        { label: ctx.t("overview.count.napped"), value: String(cleaned.careCounts.napped) },
+      ],
+    },
+  ];
+
+  try {
+    await ctx.ui.overview.set({ updatedAt: now, blocks });
+  } catch {}
 }
 
 export async function showStatus(ctx, now = Date.now(), { speak = true } = {}) {
   return withStateOperation(ctx, async () => {
     const state = cleanState(await ctx.storage.get("state"));
     await updatePinned(ctx, state, now);
+    await syncOverview(ctx, state, now);
 
     const mood = getMood(state, now);
     if (speak) {
@@ -470,6 +570,7 @@ export async function reconcile(ctx, now = Date.now()) {
       releaseResting(ctx);
     }
     await updatePinned(ctx, savedState, now);
+    await syncOverview(ctx, savedState, now);
     await maybeNudge(ctx, savedState, now);
     await scheduleNextTick(ctx, savedState, now);
     return savedState;
@@ -529,6 +630,15 @@ export function register(OpenPetsPlugin) {
       context = ctx;
       await reconcile(ctx);
       await registerAssistantCapabilities(ctx);
+      if (ctx.ui?.overview?.onAction) {
+        ctx.ui.overview.onAction(async (actionId) => {
+          if (actionId === "feed") await feed(ctx, Date.now(), { speak: false });
+          else if (actionId === "play") await play(ctx, Date.now(), { speak: false });
+          else if (actionId === "pet") await pet(ctx, Date.now(), { speak: false });
+          else if (actionId === "nap") await nap(ctx, Date.now(), { speak: false });
+          else if (actionId === "wake") await wake(ctx, Date.now());
+        });
+      }
       
       try {
         ctx.events.on("pet:clicked", () => pet(ctx));

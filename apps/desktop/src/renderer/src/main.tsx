@@ -113,6 +113,8 @@ import type {
   PluginConfig,
   PluginConfigSoundPickResult,
   PluginInspectorState,
+  PluginOverview,
+  PluginOverviewActionResult,
   PluginServiceResult,
   PluginServiceSnapshot,
 } from "./plugins/plugin-types.js";
@@ -259,6 +261,8 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   resetPluginData(id: string): Promise<PluginServiceResult>;
   revealPluginFolder(id: string): Promise<void>;
   getPluginInspector(id: string): Promise<PluginInspectorState>;
+  getPluginOverview?(id: string): Promise<PluginOverview | null>;
+  executePluginOverviewAction?(id: string, actionId: string): Promise<PluginOverviewActionResult>;
   getProviderProfiles(): Promise<ProviderControlCenterSnapshot>;
   createProviderProfile(profile: ProviderProfileInput): Promise<ProviderControlCenterSnapshot>;
   updateProviderProfile(id: string, patch: ProviderProfilePatch): Promise<ProviderControlCenterSnapshot>;
@@ -294,6 +298,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   removePet(petId: string): Promise<StateSnapshot>;
   onRouteChange(callback: (target: ControlCenterRouteTarget) => void): () => void;
   onPluginsRefresh(callback: () => void): () => void;
+  onPluginOverviewChanged?(callback: (pluginId: string) => void): () => void;
   onManagerCheckInsRefresh(callback: () => void): () => void;
   onDashboardRefresh?(callback: () => void): () => void;
   onSettingsRefresh?(callback: () => void): () => void;

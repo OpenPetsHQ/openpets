@@ -47,5 +47,22 @@
   "nudge.bored": "Would you like to play?",
   "nudge.neglected": "Could I have some attention?",
   "config.nudges.label": "Care reminders",
-  "config.nudges.description": "Allow occasional spoken reminders when your pet needs care."
+  "config.nudges.description": "Allow occasional spoken reminders when your pet needs care.",
+  "overview.action.wake": "Wake up",
+  "overview.metric.mood": "Mood",
+  "overview.metric.level": "Level",
+  "overview.metric.xp": "XP",
+  "overview.levelValue": "Lv. {level}",
+  "overview.mood.happy": "Happy",
+  "overview.mood.content": "Content",
+  "overview.mood.sleeping": "Resting",
+  "overview.mood.hungry": "Hungry",
+  "overview.mood.tired": "Tired",
+  "overview.mood.bored": "Bored",
+  "overview.careTitle": "Care stats",
+  "overview.lifetimeTitle": "Care history",
+  "overview.count.fed": "Fed",
+  "overview.count.played": "Played",
+  "overview.count.petted": "Petted",
+  "overview.count.napped": "Naps"
 }

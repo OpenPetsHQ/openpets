@@ -207,6 +207,7 @@ main.ts → initializePluginService(userData, defaultPluginPetApi, appVersion, E
 ├── provider-configuration-test.ts validates and probes unsaved provider drafts without changing durable settings or credentials; network probes honor caller cancellation; STT uses the host session controller
 ├── provider-test-lifecycle.ts cancels all provider-test requests for a sender and serializes replacements across modal, renderer, and shutdown teardown
 ├── plugin-assets.ts validates/resolves declared plugin assets for SDK refs and rendered UI
+├── plugin-sdk-overview.ts validates/normalizes bounded declarative `ctx.ui.overview` blocks (pure, zero-permission) pushed via coalesced `openpets:plugin-overview-changed` broadcasts and handled by `control-center-plugin-ipc.ts` (`openpets:plugins-overview`, `openpets:plugins-overview-action`)
 ├── plugin-user-sound-store.ts stores imported user sounds as plugin-scoped opaque refs
 ├── plugin-diagnostics.ts records plugin errors/quota/settings blocks for inspector/health UI
 ├── plugin-runtime.ts reloads enabled manifests

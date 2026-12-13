@@ -21,5 +21,14 @@
   "support.stressed": "言葉にしてくれてありがとう。やさしく一呼吸ずつ。",
   "speech.pausedToday": "今日は休止しました。明日また確認します。",
   "summary.empty": "気分チェックインはまだありません。",
-  "summary.recent": "最近のチェックインは{count}件です。いちばん多かったのは{mood}です。"
+  "summary.recent": "最近のチェックインは{count}件です。いちばん多かったのは{mood}です。",
+  "overview.pausedTitle": "今日はチェックイン停止中",
+  "overview.pausedText": "また明日チェックインします。",
+  "overview.action.resume": "再開する",
+  "overview.logTitle": "今日の気分を記録",
+  "overview.metric.today": "今日",
+  "overview.metric.topWeek": "7日間の最多",
+  "overview.metric.logged": "記録数（14日）",
+  "overview.breakdownTitle": "気分の内訳（14日間）",
+  "overview.historyTitle": "最近の記録"
 }

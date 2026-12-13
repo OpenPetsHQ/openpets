@@ -3,6 +3,7 @@ import type { PluginCommand, PluginBubbleDismissReason, PluginBubbleHostHandle, 
 import type { PluginSessionEvent } from "./plugin-session-descriptor.js";
 import type { PluginTimerHandle } from "./plugin-runtime.js";
 import type { PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
+import type { PluginOverview } from "./plugin-sdk-overview.js";
 
 export type ScheduleSpec =
   | { type: "once"; delayMs: number }
@@ -34,6 +35,8 @@ export type PluginRuntimeState = {
   assistantCapabilities: Map<string, PluginAssistantCapabilityRegistration>;
   menuItems: PluginMenuItem[];
   menuHandlers: Set<(id: string) => void>;
+  overview?: PluginOverview;
+  overviewActionHandlers: Map<string, (actionId: string) => unknown | Promise<unknown>>;
   status?: PluginStatus;
   schedules: Map<string, ScheduleSlot>;
   configListeners: Set<(config: PluginConfig) => void>;
@@ -62,6 +65,7 @@ export type PluginRuntimeState = {
   notifyWindow: WindowCounter;
   toastWindow: WindowCounter;
   deliveryWindow: WindowCounter;
+  overviewWindow: WindowCounter;
   aiWindow: WindowCounter;
   voiceWindow: WindowCounter;
 };

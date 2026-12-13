@@ -406,4 +406,30 @@ assert.equal(MAX_REMINDERS, 10);
   h.expectNoErrors();
 }
 
+// 12) Declarative overview lists pending reminders and handles inline snooze/done/preset actions.
+{
+  const now = Date.now();
+  const h = createTestHarness(register, {
+    permissions: PERMISSIONS,
+    config: { soundEnabled: false, osNotification: false },
+    locales: LOCALES,
+    nowMs: now,
+  });
+  await h.start();
+  assert.ok(h.calls.overview, "expected initial overview");
+  await h.fireOverviewAction("preset:15");
+  const listAfterAdd = h.calls.overview.blocks.find((b) => b.type === "list");
+  assert.equal(listAfterAdd?.items.length, 1);
+  const itemId = listAfterAdd.items[0].id;
+  await h.fireOverviewAction(`snooze:${itemId}`);
+  const listAfterSnooze = h.calls.overview.blocks.find((b) => b.type === "list");
+  assert.equal(listAfterSnooze?.items.length, 1);
+  const snoozedId = listAfterSnooze.items[0].id;
+  assert.notEqual(snoozedId, itemId);
+  await h.fireOverviewAction(`done:${snoozedId}`);
+  const listAfterDone = h.calls.overview.blocks.find((b) => b.type === "list");
+  assert.equal(listAfterDone?.items.length, 0);
+  h.expectNoErrors();
+}
+
 console.log("openpets.reminders: all checks passed.");

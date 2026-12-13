@@ -3,8 +3,11 @@
 export const SCHEDULE_ID = "focus-buddy-session-end";
 export const DISPLAY_REFRESH_SCHEDULE_ID = "focus-buddy-display-refresh";
 export const STORAGE_KEY = "session";
+export const HISTORY_STORAGE_KEY = "history";
 export const SHORT_BREAK_MS = 5 * 60_000;
 export const LONG_BREAK_MS = 15 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+const MAX_HISTORY_DAYS = 14;
 const DISPLAY_REFRESH_INTERVAL_MS = 60_000;
 const MIN_ASSISTANT_FOCUS_MINUTES = 1;
 const MAX_ASSISTANT_FOCUS_MINUTES = 120;
@@ -275,10 +278,172 @@ async function updateStatus(ctx, session, token) {
   if (!isCurrent(ctx, token)) return;
   if (!active(session)) {
     await ctx.status.set({ text: ctx.t("status.idle"), tone: "info" });
+    await syncOverview(ctx, session, token);
     return;
   }
   const mode = session.mode === "focus" ? ctx.t("mode.focus") : ctx.t("mode.break");
   await ctx.status.set({ text: ctx.t("status.active", { mode, minutes: minutesLeft(session) }), tone: "info" });
+  await syncOverview(ctx, session, token);
+}
+
+function localDateKey(ms = Date.now()) {
+  const date = new Date(ms);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function cleanHistory(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const entries = Object.entries(raw)
+    .filter(([key, val]) => /^\d{4}-\d{2}-\d{2}$/.test(key) && val && typeof val === "object")
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-MAX_HISTORY_DAYS);
+  return Object.fromEntries(entries.map(([key, val]) => [
+    key,
+    {
+      minutes: Number.isFinite(val.minutes) && val.minutes > 0 ? Math.round(val.minutes) : 0,
+      sessions: Number.isFinite(val.sessions) && val.sessions > 0 ? Math.floor(val.sessions) : 0,
+    },
+  ]));
+}
+
+async function getHistory(ctx) {
+  return cleanHistory(await ctx.storage.get(HISTORY_STORAGE_KEY));
+}
+
+async function recordCompletedFocus(ctx, session, now = Date.now()) {
+  const history = await getHistory(ctx);
+  const today = localDateKey(now);
+  const previous = history[today] ?? { minutes: 0, sessions: 0 };
+  const durationMinutes = session && Number.isFinite(session.startedAt) && Number.isFinite(session.endsAt) && session.endsAt > session.startedAt
+    ? Math.max(1, Math.round((session.endsAt - session.startedAt) / 60_000))
+    : 25;
+  const next = cleanHistory({
+    ...history,
+    [today]: {
+      minutes: previous.minutes + durationMinutes,
+      sessions: previous.sessions + 1,
+    },
+  });
+  await ctx.storage.set(HISTORY_STORAGE_KEY, next);
+  return next;
+}
+
+function formatShortWeekday(ctx, date) {
+  try {
+    return new Intl.DateTimeFormat(ctx.locale || "en", { weekday: "short" }).format(date).slice(0, 12);
+  } catch {
+    return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()];
+  }
+}
+
+async function syncOverview(ctx, session, token) {
+  if (!ctx.ui?.overview?.set || !isCurrent(ctx, token)) return;
+  const now = Date.now();
+  const cfg = await config(ctx);
+  if (!isCurrent(ctx, token)) return;
+  const history = await getHistory(ctx);
+  if (!isCurrent(ctx, token)) return;
+
+  const today = localDateKey(now);
+  const todayStats = history[today] ?? { minutes: 0, sessions: 0 };
+  const defaultMinutes = Math.round(focusMs(cfg) / 60_000);
+  const isRunning = active(session);
+  const blocks = [];
+
+  if (isRunning) {
+    const modeLabel = session.mode === "focus" ? ctx.t("mode.focus") : ctx.t("mode.break");
+    const totalMs = Math.max(60_000, (session.endsAt ?? now) - (session.startedAt ?? now));
+    const remainingMs = session.pausedRemainingMs
+      ? Math.max(0, session.pausedRemainingMs)
+      : Math.max(0, (session.endsAt ?? now) - now);
+    const elapsedMs = Math.max(0, totalMs - remainingMs);
+    const minsLeft = minutesLeft(session);
+    blocks.push({
+      type: "progress",
+      items: [
+        {
+          label: session.pausedRemainingMs
+            ? ctx.t("overview.sessionPaused", { mode: modeLabel })
+            : ctx.t("overview.sessionActive", { mode: modeLabel }),
+          value: Math.round(elapsedMs / 1000),
+          max: Math.max(1, Math.round(totalMs / 1000)),
+          displayValue: ctx.t("overview.minutesLeft", { minutes: minsLeft }),
+          tone: session.mode === "focus" ? "accent" : "green",
+        },
+      ],
+    });
+    const sessionActions = [
+      session.pausedRemainingMs
+        ? { id: "resume", label: ctx.t("action.resume"), style: "primary" }
+        : { id: "pause", label: ctx.t("action.pause"), style: "primary" },
+    ];
+    if (session.mode === "focus") {
+      sessionActions.push({ id: "skip-break", label: ctx.t("command.skipToBreak.title") });
+    }
+    sessionActions.push({ id: "end", label: ctx.t("action.end"), style: "danger" });
+    blocks.push({ type: "actions", items: sessionActions });
+  } else {
+    blocks.push({
+      type: "actions",
+      items: [
+        {
+          id: "start-focus",
+          label: ctx.t("overview.action.startFocus", { minutes: defaultMinutes }),
+          style: "primary",
+        },
+      ],
+    });
+  }
+
+  const cycleCount = (session?.completedFocusCount ?? 0) % 4;
+  blocks.push({
+    type: "metrics",
+    items: [
+      {
+        label: ctx.t("overview.metric.todayMinutes"),
+        value: ctx.t("overview.minutesValue", { minutes: todayStats.minutes }),
+        tone: todayStats.minutes > 0 ? "info" : "neutral",
+      },
+      {
+        label: ctx.t("overview.metric.todaySessions"),
+        value: String(todayStats.sessions),
+        tone: todayStats.sessions > 0 ? "success" : "neutral",
+      },
+      {
+        label: ctx.t("overview.metric.cycle"),
+        value: `${cycleCount} / 4`,
+      },
+    ],
+  });
+
+  const barItems = [];
+  const todayDate = new Date(now);
+  todayDate.setHours(12, 0, 0, 0);
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const day = new Date(todayDate.getTime() - offset * DAY_MS);
+    const key = localDateKey(day.getTime());
+    const mins = history[key]?.minutes ?? 0;
+    barItems.push({
+      label: offset === 0 ? ctx.t("overview.todayLabel") : formatShortWeekday(ctx, day),
+      value: mins,
+      displayValue: mins > 0 ? `${mins}m` : undefined,
+      tone: "accent",
+      highlight: offset === 0,
+    });
+  }
+  blocks.push({
+    type: "bars",
+    title: ctx.t("overview.weeklyTitle"),
+    unit: ctx.t("overview.unitMinutes"),
+    items: barItems,
+  });
+
+  try {
+    await ctx.ui.overview.set({ updatedAt: now, blocks });
+  } catch {}
 }
 
 async function scheduleEnd(ctx, session, token) {
@@ -485,6 +650,7 @@ export async function skipToBreak(ctx) {
 
 async function focusComplete(ctx, session, token) {
   const completedFocusCount = (session?.completedFocusCount ?? 0) + 1;
+  await recordCompletedFocus(ctx, session);
   await saveSession(ctx, { ...session, mode: "complete", completedFocusCount }, token);
   if (!isCurrent(ctx, token)) return;
   await updatePinned(ctx, null, token);
@@ -707,6 +873,7 @@ async function registerAssistantCapabilities(ctx) {
 }
 
 async function handleAction(ctx, id) {
+  if (id === "start-focus") return startFocus(ctx);
   if (id === "pause" || id === "resume") return pauseOrResume(ctx);
   if (id === "end") return endSession(ctx);
   if (id === "skip-break") return skipToBreak(ctx);
@@ -719,6 +886,14 @@ export function register(OpenPetsPlugin) {
       context = ctx;
       await reconcile(ctx);
       await registerAssistantCapabilities(ctx);
+      if (ctx.ui?.overview?.onAction) {
+        ctx.ui.overview.onAction((actionId) => handleAction(ctx, actionId));
+      }
+      ctx.config?.onChange?.(() => void enqueue(ctx, async () => {
+        const token = stateFor(ctx).token;
+        const session = await getSession(ctx);
+        await syncOverview(ctx, session, token);
+      }));
     },
     async stop() {
       if (context) releaseSessionState(context);

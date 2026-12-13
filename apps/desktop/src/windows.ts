@@ -1047,6 +1047,10 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center window was closed.");
     controlCenterWindow = null;
     inspectedPluginId = null;
+    for (const timer of pendingOverviewBroadcasts.values()) {
+      clearTimeout(timer);
+    }
+    pendingOverviewBroadcasts.clear();
     setPetWindowOverlaySuppressed(false);
     syncDockVisibilityForInternalUi();
   });
@@ -1098,10 +1102,29 @@ export function broadcastManagerCheckInsRefresh(): void {
   }
 }
 
+const pendingOverviewBroadcasts = new Map<string, ReturnType<typeof setTimeout>>();
+
 export function broadcastPluginRecordsRefresh(): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:plugins-refresh");
   }
+}
+
+export function broadcastPluginOverviewChanged(pluginId: string): void {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) {
+    return;
+  }
+  if (pendingOverviewBroadcasts.has(pluginId)) {
+    return;
+  }
+  const timer = setTimeout(() => {
+    pendingOverviewBroadcasts.delete(pluginId);
+    if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+      controlCenterWindow.webContents.send("openpets:plugin-overview-changed", pluginId);
+    }
+  }, 50);
+  timer.unref?.();
+  pendingOverviewBroadcasts.set(pluginId, timer);
 }
 
 /** Tell the open Control Center that update status changed (e.g. background check, snooze, or skip). */

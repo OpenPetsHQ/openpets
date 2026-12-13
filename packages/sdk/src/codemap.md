@@ -28,5 +28,5 @@ Source for SDK4 (npm major 5), portable companion semantics and its test harness
 - `index.ts`: Public SDK4 namespace contract; full primary/secondary handles expose the same operations without public artwork or role aliases.
 - `companion.ts`: Dependency-free semantic states, action IDs, capabilities, results, state handles and action identity validation.
 - `testing-companion.ts`: Deterministic per-companion state claims, target pinning and controllable finite playback.
-- `testing.ts`: Deterministic mock context, fake clock, event/config/storage/bus subscriptions, network/AI/files/auth/voice/system mocks, panel messaging, command runner, and recorded effect assertions.
+- `testing.ts`: Deterministic mock context, fake clock, event/config/storage/bus subscriptions, network/AI/files/auth/voice/system mocks, panel messaging, command runner, overview recording (`calls.overview`, `fireOverviewAction`), and recorded effect assertions.
 - `check-plugin-sdk.ts`: Runtime/compile contract check for the SDK mock context.

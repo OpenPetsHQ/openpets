@@ -49,5 +49,16 @@
   "action.startFocus": "集中を開始",
   "action.done": "今日はここまで",
   "speech.idle": "実行中の集中セッションはありません。",
-  "speech.breakOver": "おかえりなさい。準備できたら始めましょう。"
+  "speech.breakOver": "おかえりなさい。準備できたら始めましょう。",
+  "overview.sessionActive": "{mode}中",
+  "overview.sessionPaused": "{mode}一時停止中",
+  "overview.minutesLeft": "残り {minutes} 分",
+  "overview.action.startFocus": "{minutes}分集中を開始",
+  "overview.metric.todayMinutes": "今日の集中",
+  "overview.metric.todaySessions": "今日のセッション",
+  "overview.metric.cycle": "サイクル",
+  "overview.minutesValue": "{minutes}分",
+  "overview.todayLabel": "今日",
+  "overview.weeklyTitle": "過去7日間",
+  "overview.unitMinutes": "分"
 }

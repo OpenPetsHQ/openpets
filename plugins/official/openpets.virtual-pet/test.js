@@ -429,6 +429,28 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.stop();
 }
 
+// Declarative overview exposes care meters and handles feed/nap/wake actions.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 110_000_000_000 });
+  activeHarness = h;
+  await h.start();
+  assert.ok(h.calls.overview, "expected initial virtual pet overview");
+  const careProgress = h.calls.overview.blocks.find((b) => b.type === "progress");
+  assert.equal(careProgress?.items.length, 4, "expected 4 care meters");
+
+  await h.fireOverviewAction("feed");
+  h.expectStored("state", (state) => state.careCounts.fed === 1);
+
+  await h.fireOverviewAction("nap");
+  const actionsWhileSleeping = h.calls.overview.blocks.find((b) => b.type === "actions");
+  assert.ok(actionsWhileSleeping?.items.some((item) => item.id === "wake"), "expected wake action while resting");
+
+  await h.fireOverviewAction("wake");
+  const actionsAfterWake = h.calls.overview.blocks.find((b) => b.type === "actions");
+  assert.ok(actionsAfterWake?.items.some((item) => item.id === "nap"), "expected nap action after waking");
+  await h.stop();
+}
+
 Object.defineProperty(Date, "now", {
   value: originalDateNow,
   configurable: true,

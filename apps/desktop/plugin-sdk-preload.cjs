@@ -215,6 +215,11 @@ const sdk = {
       setItems: (items) => call("ui.menuSetItems", [items]),
       onSelect: (fn) => subscription("ui.menuOnSelect", "ui.menuOffSelect", [], fn),
     },
+    overview: {
+      set: (spec) => call("ui.overviewSet", [spec]),
+      clear: () => call("ui.overviewClear", []),
+      onAction: (fn) => subscription("ui.overviewOnAction", "ui.overviewOffAction", [], fn),
+    },
   },
   audio: {
     play: (sound, options) => call("audio.play", [sound, options]),

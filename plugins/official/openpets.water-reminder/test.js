@@ -37,6 +37,8 @@ assert.deepEqual(cleanState({ lastDrinkAt: 10, pausedUntil: 20, streakDays: 2 })
   lastStreakCelebratedDate: "",
   streakDays: 2,
   nextDueAt: 0,
+  dailyCounts: {},
+  todayLog: { date: "", times: [] },
 });
 assert.equal(recordDrinkState({}, 1_700_000_000_000).streakDays, 1);
 assert.equal(
@@ -290,6 +292,34 @@ const LOCALES = {
   const secondAlert = h.calls.bubbles.at(-1);
   await h.runCapability("water.pauseToday", {});
   assert.equal(secondAlert.dismissed, true, "water.pauseToday must dismiss the active reminder alert");
+  h.expectNoErrors();
+}
+
+// 11) Declarative overview tracks daily goal progress, 7-day bars, and interactive actions.
+{
+  const h = createHarness(register, {
+    permissions: PERMISSIONS,
+    config: { pace: "normal", dailyGoal: 6 },
+    locales: LOCALES,
+    nowMs: 1_710_000_000_000,
+  });
+  await h.start();
+  assert.ok(h.calls.overview, "expected initial overview on start");
+  const initialProgress = h.calls.overview.blocks.find((b) => b.type === "progress");
+  assert.equal(initialProgress?.items[0]?.value, 0);
+  assert.equal(initialProgress?.items[0]?.max, 6);
+
+  await h.fireOverviewAction("drink");
+  const afterDrink = h.calls.overview.blocks.find((b) => b.type === "progress");
+  assert.equal(afterDrink?.items[0]?.value, 1);
+  const bars = h.calls.overview.blocks.find((b) => b.type === "bars");
+  assert.equal(bars?.items.length, 7);
+  assert.equal(bars?.items[6]?.value, 1);
+
+  await h.fireOverviewAction("pause");
+  assert.ok(h.calls.overview.blocks.some((b) => b.type === "notice"), "paused notice should appear");
+  await h.fireOverviewAction("resume");
+  assert.equal(h.calls.overview.blocks.some((b) => b.type === "notice"), false, "paused notice should clear on resume");
   h.expectNoErrors();
 }
 

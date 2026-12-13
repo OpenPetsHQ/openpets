@@ -35,6 +35,14 @@
         { "value": "often", "label": "$t:config.pace.often" }
       ]
     },
+    "dailyGoal": {
+      "type": "number",
+      "default": 8,
+      "min": 1,
+      "max": 24,
+      "label": "$t:config.dailyGoal.label",
+      "description": "$t:config.dailyGoal.description"
+    },
     "customSound": {
       "type": "sound",
       "label": "$t:config.customSound.label",

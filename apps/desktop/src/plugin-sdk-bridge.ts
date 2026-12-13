@@ -23,6 +23,7 @@ import { createPluginCompanionApi, type PluginPresentationProvider, type PluginC
 import type { MotionOwner } from "./pet-motion-engine.js";
 import type { PresentationOwnerToken } from "./companion-presentation.js";
 import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
+import { isValidOverviewActionId, type PluginOverview } from "./plugin-sdk-overview.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
 import { classifyPluginError, isCompanionPresenterUnavailableError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { normalizeNetHeaders, safeHttpFetch, safeHttpStream, validateNetOptions } from "./plugin-sdk-network.js";
@@ -433,6 +434,7 @@ export class PluginSdkBridge {
   readonly #scheduler: PluginRuntimeScheduler;
   readonly #storage: PluginStorageStore;
   readonly #onError: (id: string, reason: string) => void;
+  readonly #onOverviewChanged?: (id: string) => void;
   readonly #logger: PluginRuntimeLogger;
   readonly #capabilities: PluginHostCapabilities & { presentations: PluginPresentationProvider };
   readonly #states = new Map<string, PluginRuntimeState>();
@@ -444,11 +446,12 @@ export class PluginSdkBridge {
   readonly #busTopics = new Map<string, Set<PluginBusTopicEntry>>();
   readonly #networkRequests = new Map<string, Map<number, Set<PendingNetworkRequest>>>();
 
-  constructor(options: { stateStore: PluginStateStore; petApi: PluginPetApi; scheduler: PluginRuntimeScheduler; storage?: PluginStorageStore; onError?: (id: string, reason: string) => void; logger?: PluginRuntimeLogger; capabilities?: PluginHostCapabilities }) {
+  constructor(options: { stateStore: PluginStateStore; petApi: PluginPetApi; scheduler: PluginRuntimeScheduler; storage?: PluginStorageStore; onError?: (id: string, reason: string) => void; onOverviewChanged?: (id: string) => void; logger?: PluginRuntimeLogger; capabilities?: PluginHostCapabilities }) {
     this.#stateStore = options.stateStore;
     this.#scheduler = options.scheduler;
     this.#storage = options.storage ?? new MemoryPluginStorageStore();
     this.#onError = (id, reason) => { const state = this.#pluginState(id); state.lastError = reason; (options.onError ?? (() => undefined))(id, reason); };
+    this.#onOverviewChanged = options.onOverviewChanged;
     this.#logger = options.logger ?? (() => undefined);
     const capabilities = options.capabilities ?? createDefaultPluginHostCapabilities(options.petApi);
     this.#capabilities = {
@@ -694,7 +697,34 @@ export class PluginSdkBridge {
     };
 
     const audio = createPluginAudioApi({ pluginId, owner: { pluginId, generation: apiGeneration }, state, capabilities: caps, requirePermission, audioPerMinute: quotas.audioPerMinute, resolveAssetRef });
-    const ui = createPluginUiApi({ pluginId, manifest, installPath: record.installPath, state, capabilities: caps, audio, requirePermission, guardCallback, validateBubbleSpec, validatePetHandleId, resolveAssetRef, allowedNetworkHosts: () => allowedNetworkHosts(record, manifest), resolvePanelPath: (name) => resolveDeclaredPanelPath(manifest, record.installPath, name), normalizeJson, validateMenuItems, validateSayMessage, safeError, logger: this.#logger, onError: (reason) => this.#onError(pluginId, reason), quotas });
+    const ui = createPluginUiApi({
+      pluginId,
+      manifest,
+      installPath: record.installPath,
+      state,
+      capabilities: caps,
+      audio,
+      requireActive,
+      requirePermission,
+      onOverviewChanged: () => {
+        if (isCurrentGeneration()) {
+          this.#onOverviewChanged?.(pluginId);
+        }
+      },
+      guardCallback,
+      validateBubbleSpec,
+      validatePetHandleId,
+      resolveAssetRef,
+      allowedNetworkHosts: () => allowedNetworkHosts(record, manifest),
+      resolvePanelPath: (name) => resolveDeclaredPanelPath(manifest, record.installPath, name),
+      normalizeJson,
+      validateMenuItems,
+      validateSayMessage,
+      safeError,
+      logger: this.#logger,
+      onError: (reason) => this.#onError(pluginId, reason),
+      quotas,
+    });
     const storage = createPluginStorageApi({ pluginId, state, storage: this.#storage, requireActive, requirePermission, guardCallback, validateStorageKey, onError: (reason) => this.#onError(pluginId, reason), safeError, storageSubscriptionsQuota: quotas.storageSubscriptions });
     const config = createPluginConfigApi({ state, getConfig, requireActive });
     const events = createPluginEventsApi({ state, capabilities: caps, requireActive, requirePermission, guardCallback, allowedEventNames, eventSubscriptionsQuota: quotas.eventSubscriptions });
@@ -1035,6 +1065,10 @@ export class PluginSdkBridge {
     return { commands: [...state.commands.values()].map((entry) => entry.meta), status: state.status, menuItems: state.menuItems.length > 0 ? [...state.menuItems] : undefined };
   }
 
+  getOverview(id: string): PluginOverview | null {
+    return this.#pluginState(id).overview ?? null;
+  }
+
   getInspectorState(id: string): PluginInspectorState {
     const state = this.#pluginState(id);
     return {
@@ -1163,6 +1197,47 @@ export class PluginSdkBridge {
     try { for (const handler of state.menuHandlers) await Promise.resolve(handler(itemId)); } catch (error) { this.#logger("warn", "plugin callback failed", { pluginId: id, menuItemId: itemId, reason: safeError(error), errorCode: classifyPluginError(error) }); throw error; } finally { setTimeout(() => { state.userCommandDepth = Math.max(0, state.userCommandDepth - 1); }, 2_000).unref?.(); }
   }
 
+  async executeOverviewAction(id: string, actionId: string, timeoutMs = quotas.overviewActionTimeoutMs): Promise<void> {
+    if (!isValidOverviewActionId(actionId)) {
+      throw new Error("Invalid plugin overview action id.");
+    }
+    const state = this.#pluginState(id);
+    const handlers = [...state.overviewActionHandlers.values()];
+    if (handlers.length === 0) {
+      throw new Error("Plugin overview action handler is not registered.");
+    }
+    const expectedGeneration = this.#apiGenerations.get(id) ?? 0;
+    state.userCommandDepth += 1;
+    const release = () => {
+      setTimeout(() => {
+        state.userCommandDepth = Math.max(0, state.userCommandDepth - 1);
+      }, 2_000).unref?.();
+    };
+    try {
+      await withTimeout(
+        (async () => {
+          for (const handler of handlers) {
+            if ((this.#apiGenerations.get(id) ?? 0) !== expectedGeneration) {
+              throw new Error(PLUGIN_INACTIVE_ERROR);
+            }
+            await Promise.resolve(handler(actionId));
+          }
+        })(),
+        timeoutMs,
+      );
+    } catch (error) {
+      this.#logger("warn", "plugin overview action failed", {
+        pluginId: id,
+        actionId,
+        reason: safeError(error),
+        errorCode: classifyPluginError(error),
+      });
+      throw error;
+    } finally {
+      release();
+    }
+  }
+
   notifyConfigChanged(id: string): void {
     const state = this.#pluginState(id);
     const config = { ...(this.#stateStore.getRecord(id)?.config ?? {}) } as PluginConfig;
@@ -1216,8 +1291,11 @@ export class PluginSdkBridge {
     state.schedules.clear();
     state.commands.clear();
     state.assistantCapabilities.clear();
+    const hadOverview = state.overview !== undefined;
     state.menuItems = [];
     state.menuHandlers.clear();
+    state.overview = undefined;
+    state.overviewActionHandlers.clear();
     state.status = undefined;
     state.configListeners.clear();
     for (const dispose of state.eventSubscriptions.values()) { try { dispose(); } catch { /* best effort */ } }
@@ -1241,7 +1319,10 @@ export class PluginSdkBridge {
     state.pickedFiles.clear();
     state.userCommandDepth = 0;
     state.lastError = undefined;
-    state.petWindow.reset(); state.petUiWindow.reset(); state.petFallbackActionWindow.reset(); state.petActionWindows.clear(); state.logWindow.reset(); state.httpWindow.reset(); state.busWindow.reset(); state.audioWindow.reset(); state.notifyWindow.reset(); state.toastWindow.reset(); state.deliveryWindow.reset(); state.aiWindow.reset(); state.voiceWindow.reset();
+    state.petWindow.reset(); state.petUiWindow.reset(); state.petFallbackActionWindow.reset(); state.petActionWindows.clear(); state.logWindow.reset(); state.httpWindow.reset(); state.busWindow.reset(); state.audioWindow.reset(); state.notifyWindow.reset(); state.toastWindow.reset(); state.deliveryWindow.reset(); state.overviewWindow.reset(); state.aiWindow.reset(); state.voiceWindow.reset();
+    if (hadOverview) {
+      this.#onOverviewChanged?.(id);
+    }
     return Promise.all([drain, mediaDrain]).then(() => undefined);
   }
 
@@ -1249,11 +1330,11 @@ export class PluginSdkBridge {
     let state = this.#states.get(id);
     if (!state) {
       state = {
-        commands: new Map(), assistantCapabilities: new Map(), menuItems: [], menuHandlers: new Set(), schedules: new Map(), configListeners: new Set(),
+        commands: new Map(), assistantCapabilities: new Map(), menuItems: [], menuHandlers: new Set(), overviewActionHandlers: new Map(), schedules: new Map(), configListeners: new Set(),
         storageSubscriptions: new Map(), busSubscriptions: new Map(), eventSubscriptions: new Map(), tickSubscriptions: new Map(),
         bubbles: new Map(), deliveries: new Map(), panels: new Map(), sessions: new Map(), pickedFiles: new Set(), userCommandDepth: 0,
         petActionWindows: new Map(), petWindow: new WindowCounter(), petUiWindow: new WindowCounter(), petFallbackActionWindow: new WindowCounter(), logWindow: new WindowCounter(), httpWindow: new WindowCounter(), busWindow: new WindowCounter(),
-        audioWindow: new WindowCounter(), notifyWindow: new WindowCounter(), toastWindow: new WindowCounter(), deliveryWindow: new WindowCounter(), aiWindow: new WindowCounter(), voiceWindow: new WindowCounter(),
+        audioWindow: new WindowCounter(), notifyWindow: new WindowCounter(), toastWindow: new WindowCounter(), deliveryWindow: new WindowCounter(), overviewWindow: new WindowCounter(), aiWindow: new WindowCounter(), voiceWindow: new WindowCounter(),
       };
       this.#states.set(id, state);
     }

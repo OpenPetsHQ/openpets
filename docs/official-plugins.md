@@ -135,8 +135,12 @@ delete historical plugin IDs as a substitute for a data-preserving migration.
 OpenPets plugins should feel like companion behaviors, not mini control panels.
 
 - **Host-rendered UI.** Plugins describe bubbles, alerts, HUDs, commands,
-  deliveries, sounds, schedules, and stored state. The desktop host validates
-  and renders those effects.
+  deliveries, sounds, schedules, stored state, and Control Center overview
+  blocks (`ctx.ui.overview`). The desktop host validates and renders those
+  effects natively. Water Reminder, Quick Reminders, Focus Buddy, Virtual Pet,
+  Mood Check-in, and Calendar Airmail publish live Control Center overview
+  reports, progress meters/charts, lists, and quick actions on their detail
+  pages.
 - **No JSON editing for users.** Settings come from typed `configSchema` fields
   rendered by the Control Center.
 - **Localized by default.** Manifests use `$t:` keys and code uses `ctx.t()`.

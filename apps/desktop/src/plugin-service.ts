@@ -18,6 +18,7 @@ import { commitPluginInstall, recoverPluginInstallTransactions, settlePluginInst
 import type { PluginPetApi } from "./plugin-pet-api.js";
 import { throttleRepeatedPluginFailures } from "./plugin-failure-throttle-core.js";
 import { JsonPluginStorageStore, type PluginCommand, type PluginHostCapabilities, type PluginLogLevel, type PluginStatus } from "./plugin-sdk-bridge.js";
+import type { PluginOverview } from "./plugin-sdk-overview.js";
 import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "./plugin-sdk-assistant.js";
 import { PluginRuntime, type PluginRuntimeOptions, type PluginRuntimeScheduler } from "./plugin-runtime.js";
 import { PluginStateStore, type PluginSource, type PluginStateRecord, type PluginUpdateMetadata } from "./plugin-state.js";
@@ -66,6 +67,9 @@ export type PluginCatalogSnapshot = { readonly plugins: readonly SafeCatalogPlug
 export type PluginServiceResult =
   | { readonly ok: true; readonly cancelled?: true; readonly pluginId?: string; readonly snapshot: PluginServiceSnapshot }
   | { readonly ok: false; readonly error: string; readonly snapshot: PluginServiceSnapshot };
+export type PluginOverviewActionResult =
+  | { readonly ok: true; readonly overview: PluginOverview | null; readonly snapshot: PluginServiceSnapshot }
+  | { readonly ok: false; readonly error: string; readonly overview: PluginOverview | null; readonly snapshot: PluginServiceSnapshot };
 export type PluginConfigSoundPickResult = { readonly ok: true; readonly sound: { readonly kind: "user-sound"; readonly id: string; readonly name?: string }; readonly snapshot: PluginServiceSnapshot } | { readonly ok: true; readonly canceled: true; readonly snapshot: PluginServiceSnapshot } | { readonly ok: false; readonly error: string; readonly snapshot: PluginServiceSnapshot };
 export type DevPluginLoadResult = { readonly path: string; readonly id?: string; readonly ok: true } | { readonly path: string; readonly ok: false; readonly error: string };
 export type PluginFolderDialog = (options?: unknown) => Promise<{ readonly canceled: boolean; readonly filePaths: readonly string[] }>;
@@ -89,6 +93,7 @@ export type PluginServiceOptions = {
   readonly runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
   readonly onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"];
   readonly onPluginStateChanged?: (pluginId: string) => void;
+  readonly onPluginOverviewChanged?: (pluginId: string) => void;
   readonly disableCatalog?: boolean;
   readonly seedBundledPlugins?: boolean;
   /** Fresh-origin profiles receive starter defaults until initial seeding completes. */
@@ -181,7 +186,21 @@ export class PluginService {
       this.runtime = options.runtime;
     } else {
       if (!options.petApi) throw new Error("Plugin service requires petApi when runtime is not provided.");
-      this.runtime = new PluginRuntime({ stateStore: this.stateStore, petApi: options.petApi, scheduler: options.scheduler, allowedPluginRoots: this.allowedPluginRoots, maxManifestBytes: options.maxManifestBytes, currentAppVersion: this.currentAppVersion, jsHost: options.jsHost, storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined, logger: options.runtimeLogger && throttleRepeatedPluginFailures(options.runtimeLogger), capabilities: options.capabilities, onPluginRuntimeError: options.onPluginRuntimeError, onPluginStateChanged: options.onPluginStateChanged });
+      this.runtime = new PluginRuntime({
+        stateStore: this.stateStore,
+        petApi: options.petApi,
+        scheduler: options.scheduler,
+        allowedPluginRoots: this.allowedPluginRoots,
+        maxManifestBytes: options.maxManifestBytes,
+        currentAppVersion: this.currentAppVersion,
+        jsHost: options.jsHost,
+        storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined,
+        logger: options.runtimeLogger && throttleRepeatedPluginFailures(options.runtimeLogger),
+        capabilities: options.capabilities,
+        onPluginRuntimeError: options.onPluginRuntimeError,
+        onPluginStateChanged: options.onPluginStateChanged,
+        onPluginOverviewChanged: options.onPluginOverviewChanged,
+      });
     }
     this.#maxManifestBytes = options.maxManifestBytes;
   }
@@ -373,6 +392,40 @@ export class PluginService {
     try { await this.runtime.executeCommand(id, commandId, args); }
     catch (error) { return this.#error(safeCommandError(error, id)); }
     return { ok: true, snapshot: await this.getSnapshot() };
+  }
+
+  getPluginOverview(id: string): PluginOverview | null {
+    const record = this.stateStore.getRecord(id);
+    if (!record || !record.enabled || record.catalogDisabled || record.brokenReason) {
+      return null;
+    }
+    return this.runtime.getPluginOverview(id);
+  }
+
+  async executeOverviewAction(id: string, actionId: string): Promise<PluginOverviewActionResult> {
+    const record = this.stateStore.getRecord(id);
+    if (!record) {
+      return { ok: false, error: "Plugin is not installed.", overview: null, snapshot: await this.getSnapshot() };
+    }
+    if (!record.enabled || record.catalogDisabled || record.brokenReason) {
+      return { ok: false, error: "Plugin is not active.", overview: null, snapshot: await this.getSnapshot() };
+    }
+    await ensurePluginLocales(id, record.installPath).catch(() => undefined);
+    try {
+      await this.runtime.executeOverviewAction(id, actionId);
+    } catch (error) {
+      return {
+        ok: false,
+        error: safeCommandError(error, id),
+        overview: this.getPluginOverview(id),
+        snapshot: await this.getSnapshot(),
+      };
+    }
+    return {
+      ok: true,
+      overview: this.getPluginOverview(id),
+      snapshot: await this.getSnapshot(),
+    };
   }
 
   /** Host-internal assistant discovery; not exposed through plugin SDK routes. */
@@ -1723,8 +1776,8 @@ export class PluginService {
 
 let appPluginService: PluginService | null = null;
 
-export function initializePluginService(userDataPath: string, petApi: PluginPetApi, currentAppVersion = "0.0.0", jsHost?: PluginJsHost, runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void, disableCatalog?: boolean, bundledPluginSourceDirs: readonly string[] = [], seedBundledPlugins = true, capabilities?: PluginHostCapabilities, onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"], onLocalPluginSourceLoaded?: (sourcePath: string) => void, onLocalPluginSourceRemoved?: (sourcePath: string) => void, applyFreshInstallDefaults = true, onPluginStateChanged?: (pluginId: string) => void): PluginService {
-  appPluginService = new PluginService({ userDataPath, petApi, currentAppVersion, jsHost, runtimeLogger, disableCatalog, bundledPluginSourceDirs, seedBundledPlugins, capabilities, onPluginRuntimeError, onLocalPluginSourceLoaded, onLocalPluginSourceRemoved, applyFreshInstallDefaults, onPluginStateChanged });
+export function initializePluginService(userDataPath: string, petApi: PluginPetApi, currentAppVersion = "0.0.0", jsHost?: PluginJsHost, runtimeLogger?: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void, disableCatalog?: boolean, bundledPluginSourceDirs: readonly string[] = [], seedBundledPlugins = true, capabilities?: PluginHostCapabilities, onPluginRuntimeError?: PluginRuntimeOptions["onPluginRuntimeError"], onLocalPluginSourceLoaded?: (sourcePath: string) => void, onLocalPluginSourceRemoved?: (sourcePath: string) => void, applyFreshInstallDefaults = true, onPluginStateChanged?: (pluginId: string) => void, onPluginOverviewChanged?: (pluginId: string) => void): PluginService {
+  appPluginService = new PluginService({ userDataPath, petApi, currentAppVersion, jsHost, runtimeLogger, disableCatalog, bundledPluginSourceDirs, seedBundledPlugins, capabilities, onPluginRuntimeError, onLocalPluginSourceLoaded, onLocalPluginSourceRemoved, applyFreshInstallDefaults, onPluginStateChanged, onPluginOverviewChanged });
   return appPluginService;
 }
 

@@ -21,5 +21,14 @@
   "support.stressed": "이름 붙여 줘서 고마워요. 부드럽게 한숨씩 가요.",
   "speech.pausedToday": "오늘은 쉬어둘게요. 내일 다시 확인할게요.",
   "summary.empty": "아직 기분 체크인이 없어요.",
-  "summary.recent": "최근 체크인이 {count}개 있어요. 가장 많았던 기분은 {mood}였어요."
+  "summary.recent": "최근 체크인이 {count}개 있어요. 가장 많았던 기분은 {mood}였어요.",
+  "overview.pausedTitle": "오늘 체크인 일시 중지됨",
+  "overview.pausedText": "내일 다시 기분을 물어볼게요.",
+  "overview.action.resume": "다시 시작",
+  "overview.logTitle": "오늘 기분 기록",
+  "overview.metric.today": "오늘",
+  "overview.metric.topWeek": "7일 최다",
+  "overview.metric.logged": "기록 (14일)",
+  "overview.breakdownTitle": "기분 분포 (14일)",
+  "overview.historyTitle": "최근 기록"
 }

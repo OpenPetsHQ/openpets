@@ -50,7 +50,7 @@ each gated by a permission ([Plugin platform](/plugins)):
 |-----------|--------------|------------------|
 | `ctx.pet` | Present through the assigned companion or primary fallback | `pet:*` |
 | `ctx.pets` | List companions and target one by companion identity | `pets:*` |
-| `ctx.ui` | Host-rendered bubbles, alerts, menu items, panels | `ui:*` |
+| `ctx.ui` | Host-rendered bubbles, alerts, menu items, panels, deliveries, sessions, and Control Center overview blocks | `ui:*` (`overview` needs no extra permission) |
 | `ctx.schedule` | Recurring / one-shot timers | `schedule` |
 | `ctx.storage` | Quota-bound persistent plugin data + subscriptions | `storage` |
 | `ctx.config` | Read config + listen for changes | (config schema) |
@@ -218,6 +218,12 @@ secret at its token endpoint even when the host uses PKCE and a loopback
 redirect. The host keeps OAuth session data, including a supplied client secret,
 in encrypted plugin-scoped secret storage; plugins should not log it.
 
+### `ctx.ui.overview`
+
+`ctx.ui.overview` lets a plugin publish bounded, declarative overview blocks rendered natively on its Control Center detail page (`PluginDetailPage`). Like `ctx.assistant`, it requires no extra manifest permission because rendering bounded plain-text descriptors inside the plugin's own Control Center page grants no new host authority, and any `onAction` callback still runs inside the plugin sandbox under its existing approved permissions.
+
+Supported v1 block types are `notice`, `actions`, `metrics`, `progress`, `bars`, and `list`. Action buttons either route an `id` (`[A-Za-z0-9._:-]`, 1–64 chars) to `ctx.ui.overview.onAction(handler)` or invoke a registered command via `commandId` (opening its inline command form when declared). Payloads are validated by pure `plugin-sdk-overview.ts` and capped at 16 KiB, 12 blocks, 60 updates per minute, 8 action handlers, and a 5-second action timeout. Stopping or reloading the plugin clears its overview and action handlers.
+
 ### `ctx.ui.delivery`
 
 `ctx.ui.delivery` requests a generic, host-owned, display-level delivery and
@@ -264,7 +270,7 @@ deterministic mock `ctx` with **fake time** and runs the plugin's startup
 without Electron, then exposes controls and assertions:
 
 - **Drive**: `clock.advance(...)`, `emit(event)`, `runCommand(...)`,
-  `runCapability(...)`, `fireBubbleAction(...)`.
+  `runCapability(...)`, `fireBubbleAction(...)`, `fireOverviewAction(...)`.
 - **Assert on recorded effects** (descriptors, not pixels): helpers like
   `expectSpoke`, `expectBubble`, `expectScheduled`, plus recorded
   storage/config/network/AI/sound/panel/pet actions, recorded deliveries, and

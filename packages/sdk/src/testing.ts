@@ -34,6 +34,7 @@ import type {
   OpenPetsDeliveryHandle,
   OpenPetsEventName,
   OpenPetsMenuItem,
+  OpenPetsOverview,
   OpenPetsPermission,
   OpenPetsPetHandle,
   OpenPetsPetInfo,
@@ -116,6 +117,8 @@ export interface MockCalls {
   commands: Map<string, { meta: OpenPetsCommand; handler: OpenPetsCommandHandler }>;
   assistantCapabilities: Map<string, RecordedAssistantCapability>;
   menuItems: OpenPetsMenuItem[];
+  overview: OpenPetsOverview | null;
+  overviewHistory: OpenPetsOverview[];
   bubbles: RecordedBubble[];
   alerts: RecordedAlert[];
   deliveries: RecordedDelivery[];
@@ -357,6 +360,7 @@ export interface MockHarnessCore {
   runCapability(id: string, input: Record<string, unknown>): Promise<Record<string, unknown>>;
   runCommand(commandId: string, values?: Record<string, unknown>): Promise<void>;
   selectMenuItem(itemId: string): Promise<void>;
+  fireOverviewAction(actionId: string): Promise<void>;
   tick(dtMs: number): Promise<void>;
   setConfig(config: Record<string, unknown>): Promise<void>;
   setPets(pets: readonly OpenPetsPetInfo[]): void;
@@ -396,7 +400,7 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
   const approved = options.permissions === undefined ? null : new Set(options.permissions);
   let config = { ...(options.config ?? {}) };
   const calls: MockCalls = {
-    speak: [], status: [], petActions: [], storage: new Map(), schedules: new Map(), commands: new Map(), menuItems: [],
+    speak: [], status: [], petActions: [], storage: new Map(), schedules: new Map(), commands: new Map(), menuItems: [], overview: null, overviewHistory: [],
     bubbles: [], alerts: [], deliveries: [], dismissedBubbles: [], toasts: [], notifications: [], sounds: [], importedUserSounds: [], forgottenUserSounds: [], busPublishes: [], netCalls: [],
     aiCalls: [], voiceSpeaks: [], openedExternal: [], clipboardWrites: [], panelMessages: [], assistantCapabilities: new Map(),
     savedFiles: [], secrets: new Map(), logs: [], errors: [],
@@ -407,6 +411,7 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
   const busSubscribers = new Map<string, Set<(payload: unknown) => void>>();
   const configListeners = new Set<(value: Record<string, unknown>) => void | Promise<void>>();
   const menuSelectHandlers = new Set<(itemId: string) => void | Promise<void>>();
+  const overviewActionHandlers = new Set<(actionId: string) => void | Promise<void>>();
   const panelToPluginHandlers = new Set<(msg: unknown) => void>();
   const panelClosers = new Set<() => Promise<void>>();
   const netMocks: Array<{ urlPrefix: string; response: { status?: number; json?: unknown; text?: string; chunks?: string[] } }> = [];
@@ -646,6 +651,20 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
           return () => { menuSelectHandlers.delete(handler); };
         },
       },
+      overview: {
+        set: async (overview) => {
+          const copy = JSON.parse(JSON.stringify(overview)) as OpenPetsOverview;
+          calls.overview = copy;
+          calls.overviewHistory.push(copy);
+        },
+        clear: async () => {
+          calls.overview = null;
+        },
+        onAction: (handler) => {
+          overviewActionHandlers.add(handler);
+          return () => { overviewActionHandlers.delete(handler); };
+        },
+      },
     },
     audio: {
       play: async (sound, options) => { requirePermission("audio"); calls.sounds.push({ sound, volume: options?.volume }); },
@@ -843,6 +862,11 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
         await Promise.resolve(handler(itemId));
       }
     },
+    fireOverviewAction: async (actionId) => {
+      for (const handler of [...overviewActionHandlers]) {
+        await Promise.resolve(handler(actionId));
+      }
+    },
     tick: async (dtMs) => {
       for (const handler of [...tickHandlers]) {
         await Promise.resolve(handler(dtMs));
@@ -884,6 +908,8 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     busSubscribers.clear();
     configListeners.clear();
     menuSelectHandlers.clear();
+    overviewActionHandlers.clear();
+    calls.overview = null;
     panelToPluginHandlers.clear();
     tickHandlers.clear();
     bubbleCallbacks.clear();

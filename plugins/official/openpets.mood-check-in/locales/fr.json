@@ -21,5 +21,14 @@
   "support.stressed": "Merci de l’avoir exprimé. Une respiration douce à la fois.",
   "speech.pausedToday": "En pause pour aujourd’hui. Je reviendrai vous voir demain.",
   "summary.empty": "Aucun point sur l’humeur pour le moment.",
-  "summary.recent": "Vous avez fait le point {count} fois récemment. Votre réponse la plus fréquente était « {mood} »."
+  "summary.recent": "Vous avez fait le point {count} fois récemment. Votre réponse la plus fréquente était « {mood} ».",
+  "overview.pausedTitle": "Suivi en pause aujourd'hui",
+  "overview.pausedText": "Votre compagnon reprendra demain.",
+  "overview.action.resume": "Reprendre",
+  "overview.logTitle": "Humeur du jour",
+  "overview.metric.today": "Aujourd'hui",
+  "overview.metric.topWeek": "Dominante (7 j)",
+  "overview.metric.logged": "Entrées (14 j)",
+  "overview.breakdownTitle": "Répartition (14 jours)",
+  "overview.historyTitle": "Entrées récentes"
 }

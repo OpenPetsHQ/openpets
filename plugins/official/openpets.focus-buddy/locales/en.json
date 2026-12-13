@@ -49,5 +49,16 @@
   "action.startFocus": "Start focus",
   "action.done": "Done for now",
   "speech.idle": "No focus session is running.",
-  "speech.breakOver": "Welcome back. Ready when you are."
+  "speech.breakOver": "Welcome back. Ready when you are.",
+  "overview.sessionActive": "{mode} in progress",
+  "overview.sessionPaused": "{mode} paused",
+  "overview.minutesLeft": "{minutes} min left",
+  "overview.action.startFocus": "Start {minutes}m focus",
+  "overview.metric.todayMinutes": "Focus today",
+  "overview.metric.todaySessions": "Sessions today",
+  "overview.metric.cycle": "Break cycle",
+  "overview.minutesValue": "{minutes} min",
+  "overview.todayLabel": "Today",
+  "overview.weeklyTitle": "Last 7 days",
+  "overview.unitMinutes": "min"
 }

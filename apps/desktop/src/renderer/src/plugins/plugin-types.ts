@@ -70,6 +70,105 @@ export type PluginStatus = {
   tone?: "info" | "success" | "warning" | "error";
 };
 
+export type PluginOverviewTone = "neutral" | "info" | "success" | "warning" | "danger";
+export type PluginOverviewBarTone = "accent" | "blue" | "green" | "amber" | "pink" | "red" | "slate";
+export type PluginOverviewActionStyle = "default" | "primary" | "danger";
+
+export type PluginOverviewAction =
+  | {
+      readonly id: string;
+      readonly label: string;
+      readonly style?: PluginOverviewActionStyle;
+      readonly disabled?: boolean;
+    }
+  | {
+      readonly commandId: string;
+      readonly label: string;
+      readonly style?: PluginOverviewActionStyle;
+      readonly disabled?: boolean;
+    };
+
+export type PluginOverviewMetricItem = {
+  readonly label: string;
+  readonly value: string;
+  readonly hint?: string;
+  readonly tone?: PluginOverviewTone;
+};
+
+export type PluginOverviewProgressItem = {
+  readonly label: string;
+  readonly value: number;
+  readonly max: number;
+  readonly displayValue?: string;
+  readonly hint?: string;
+  readonly tone?: PluginOverviewBarTone;
+};
+
+export type PluginOverviewBarItem = {
+  readonly label: string;
+  readonly value: number;
+  readonly displayValue?: string;
+  readonly tone?: PluginOverviewBarTone;
+  readonly highlight?: boolean;
+};
+
+export type PluginOverviewListItem = {
+  readonly id?: string;
+  readonly title: string;
+  readonly detail?: string;
+  readonly badge?: string;
+  readonly tone?: PluginOverviewTone;
+  readonly actions?: readonly PluginOverviewAction[];
+};
+
+export type PluginOverviewBlock =
+  | {
+      readonly type: "notice";
+      readonly tone?: PluginOverviewTone;
+      readonly title?: string;
+      readonly text: string;
+      readonly actions?: readonly PluginOverviewAction[];
+    }
+  | {
+      readonly type: "actions";
+      readonly title?: string;
+      readonly items: readonly PluginOverviewAction[];
+    }
+  | {
+      readonly type: "metrics";
+      readonly title?: string;
+      readonly items: readonly PluginOverviewMetricItem[];
+    }
+  | {
+      readonly type: "progress";
+      readonly title?: string;
+      readonly items: readonly PluginOverviewProgressItem[];
+    }
+  | {
+      readonly type: "bars";
+      readonly title?: string;
+      readonly subtitle?: string;
+      readonly unit?: string;
+      readonly goal?: number;
+      readonly items: readonly PluginOverviewBarItem[];
+    }
+  | {
+      readonly type: "list";
+      readonly title?: string;
+      readonly emptyText?: string;
+      readonly items: readonly PluginOverviewListItem[];
+    };
+
+export type PluginOverview = {
+  readonly summary?: string;
+  readonly updatedAt: number;
+  readonly blocks: readonly PluginOverviewBlock[];
+};
+
+export type PluginOverviewActionResult =
+  | { readonly ok: true; readonly overview: PluginOverview | null; readonly snapshot: PluginServiceSnapshot }
+  | { readonly ok: false; readonly error: string; readonly overview: PluginOverview | null; readonly snapshot: PluginServiceSnapshot };
+
 export type PluginConfigError = {
   path?: string;
   code?: string;

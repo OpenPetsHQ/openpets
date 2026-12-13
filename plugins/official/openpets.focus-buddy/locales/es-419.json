@@ -49,5 +49,16 @@
   "action.startFocus": "Iniciar enfoque",
   "action.done": "Por ahora no",
   "speech.idle": "No hay ninguna sesión de enfoque activa.",
-  "speech.breakOver": "Bienvenido de vuelta. Listo cuando tú quieras."
+  "speech.breakOver": "Bienvenido de vuelta. Listo cuando tú quieras.",
+  "overview.sessionActive": "{mode} en curso",
+  "overview.sessionPaused": "{mode} en pausa",
+  "overview.minutesLeft": "Quedan {minutes} min",
+  "overview.action.startFocus": "Iniciar enfoque de {minutes} min",
+  "overview.metric.todayMinutes": "Enfoque hoy",
+  "overview.metric.todaySessions": "Sesiones hoy",
+  "overview.metric.cycle": "Ciclo",
+  "overview.minutesValue": "{minutes} min",
+  "overview.todayLabel": "Hoy",
+  "overview.weeklyTitle": "Últimos 7 días",
+  "overview.unitMinutes": "min"
 }

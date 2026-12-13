@@ -47,5 +47,22 @@
   "nudge.bored": "想一起玩吗？",
   "nudge.neglected": "可以陪陪我吗？",
   "config.nudges.label": "照顾提醒",
-  "config.nudges.description": "当宠物需要照顾时，允许偶尔发出语音提醒。"
+  "config.nudges.description": "当宠物需要照顾时，允许偶尔发出语音提醒。",
+  "overview.action.wake": "叫醒",
+  "overview.metric.mood": "心情",
+  "overview.metric.level": "等级",
+  "overview.metric.xp": "经验",
+  "overview.levelValue": "Lv. {level}",
+  "overview.mood.happy": "开心",
+  "overview.mood.content": "惬意",
+  "overview.mood.sleeping": "休息中",
+  "overview.mood.hungry": "饿了",
+  "overview.mood.tired": "困了",
+  "overview.mood.bored": "无聊",
+  "overview.careTitle": "状态指标",
+  "overview.lifetimeTitle": "照顾统计",
+  "overview.count.fed": "喂食",
+  "overview.count.played": "玩耍",
+  "overview.count.petted": "抚摸",
+  "overview.count.napped": "小憩"
 }

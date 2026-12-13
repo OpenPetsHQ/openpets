@@ -46,7 +46,7 @@ import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPetInstallProgress, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPetInstallProgress, broadcastPluginOverviewChanged, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -437,6 +437,7 @@ if (!gotSingleInstanceLock) {
       (sourcePath) => devPluginWatcher?.removePath(sourcePath),
       getV5DomainOrigin() === "fresh",
       () => broadcastPluginRecordsRefresh(),
+      (pluginId) => broadcastPluginOverviewChanged(pluginId),
     );
     pluginServiceRef = pluginService;
     const teamsApiClient = new TeamApiClient({ production: app.isPackaged });

@@ -7,6 +7,7 @@ import { defaultMaxPluginManifestBytes, readSafePluginManifest } from "./plugin-
 import { pluginCompatibilityReason, type OpenPetsJavascriptPluginManifest } from "./plugin-manifest.js";
 import type { PluginPetApi } from "./plugin-pet-api.js";
 import { PluginSdkBridge, type PluginHostCapabilities, type PluginLogLevel, type PluginRuntimePublicState, type PluginStorageStore } from "./plugin-sdk-bridge.js";
+import type { PluginOverview } from "./plugin-sdk-overview.js";
 import { assistantCapabilityFailure, PluginAssistantCapabilityError, type PluginAssistantCapability, type PluginAssistantCapabilityExecutionOutcome, type PluginAssistantCapabilityHandle } from "./plugin-sdk-assistant.js";
 import type { PluginInspectorState, PluginLogEntry } from "./plugin-sdk-state.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
@@ -36,6 +37,7 @@ export type PluginRuntimeOptions = {
   readonly capabilities?: PluginHostCapabilities;
   readonly onPluginRuntimeError?: (properties: { readonly plugin_source?: string; readonly plugin_runtime?: string; readonly permission_count?: number; readonly error_code: string }) => void;
   readonly onPluginStateChanged?: (pluginId: string) => void;
+  readonly onPluginOverviewChanged?: (pluginId: string) => void;
 };
 
 type PluginRuntimeSlot = { generation: number; active: boolean; jsHost?: PluginJsHostInstance };
@@ -69,7 +71,16 @@ export class PluginRuntime {
     this.#logger = options.logger ?? (() => undefined);
     this.#onPluginRuntimeError = options.onPluginRuntimeError;
     this.#onPluginStateChanged = options.onPluginStateChanged;
-    this.#sdkBridge = new PluginSdkBridge({ stateStore: this.#stateStore, petApi: this.#petApi, scheduler: this.#scheduler, storage: options.storageStore, onError: (id, reason) => this.#markBroken(id, reason), logger: this.#logger, capabilities: options.capabilities });
+    this.#sdkBridge = new PluginSdkBridge({
+      stateStore: this.#stateStore,
+      petApi: this.#petApi,
+      scheduler: this.#scheduler,
+      storage: options.storageStore,
+      onError: (id, reason) => this.#markBroken(id, reason),
+      onOverviewChanged: options.onPluginOverviewChanged,
+      logger: this.#logger,
+      capabilities: options.capabilities,
+    });
   }
 
   async start(): Promise<void> {
@@ -89,6 +100,7 @@ export class PluginRuntime {
   }
 
   getPluginState(id: string): PluginRuntimePublicState { return this.#sdkBridge.getPublicState(id); }
+  getPluginOverview(id: string): PluginOverview | null { return this.#sdkBridge.getOverview(id); }
   getInspectorState(id: string): PluginInspectorState { return this.#sdkBridge.getInspectorState(id); }
   getPluginLogs(id: string, options?: { readonly sinceSeq?: number; readonly limit?: number }): readonly PluginLogEntry[] { return this.#sdkBridge.getLogs(id, options); }
   clearPluginLogs(id: string): void { this.#sdkBridge.clearLogs(id); }
@@ -96,6 +108,7 @@ export class PluginRuntime {
     this.#sdkBridge.recordLog(id, level, source, message, isLocal);
   }
   executeCommand(id: string, commandId: string, args?: Record<string, unknown>): Promise<void> { return this.#sdkBridge.executeCommand(id, commandId, args); }
+  executeOverviewAction(id: string, actionId: string): Promise<void> { return this.#sdkBridge.executeOverviewAction(id, actionId); }
   getAssistantCapabilities(): readonly PluginAssistantCapability[] {
     if (!this.#active) return [];
     const capabilities: PluginAssistantCapability[] = [];

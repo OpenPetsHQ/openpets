@@ -47,5 +47,22 @@
   "nudge.bored": "같이 놀까요?",
   "nudge.neglected": "조금 관심을 줄 수 있나요?",
   "config.nudges.label": "돌봄 알림",
-  "config.nudges.description": "반려동물에게 돌봄이 필요할 때 가끔 음성 알림을 허용합니다."
+  "config.nudges.description": "반려동물에게 돌봄이 필요할 때 가끔 음성 알림을 허용합니다.",
+  "overview.action.wake": "깨우기",
+  "overview.metric.mood": "기분",
+  "overview.metric.level": "레벨",
+  "overview.metric.xp": "XP",
+  "overview.levelValue": "Lv. {level}",
+  "overview.mood.happy": "행복함",
+  "overview.mood.content": "편안함",
+  "overview.mood.sleeping": "쉬는 중",
+  "overview.mood.hungry": "배고픔",
+  "overview.mood.tired": "피곤함",
+  "overview.mood.bored": "심심함",
+  "overview.careTitle": "돌봄 상태",
+  "overview.lifetimeTitle": "돌봄 기록",
+  "overview.count.fed": "간식",
+  "overview.count.played": "놀이",
+  "overview.count.petted": "쓰다듬기",
+  "overview.count.napped": "낮잠"
 }

@@ -42,5 +42,12 @@
   "menu.item": "{minutes}分後: {message}",
   "notify.title": "クイックリマインダー",
   "notify.bodyMissed": "離席中に見逃しました: {message}",
-  "error.tooMany": "クイックリマインダーで有効にできるのは最大{max}件までです。"
+  "error.tooMany": "クイックリマインダーで有効にできるのは最大{max}件までです。",
+  "overview.action.preset15": "+15分",
+  "overview.action.preset30": "+30分",
+  "overview.metric.pending": "予定",
+  "overview.metric.nextDue": "次のリマインダー",
+  "overview.listTitle": "予定されているリマインダー",
+  "overview.empty": "予定されているリマインダーはありません。",
+  "overview.dueAt": "{time} に通知"
 }

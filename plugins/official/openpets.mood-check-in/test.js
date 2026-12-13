@@ -163,4 +163,21 @@ function timeInMinutes(minutes) {
   h.expectNoErrors();
 }
 
+// 10) Declarative overview logs mood and resumes paused state via interactive actions.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 1_710_000_000_000 });
+  await h.start();
+  assert.ok(h.calls.overview, "expected initial mood overview");
+  await h.fireOverviewAction("mood:great");
+  const metrics = h.calls.overview.blocks.find((b) => b.type === "metrics");
+  assert.equal(metrics?.items[0]?.value, "Great");
+  const list = h.calls.overview.blocks.find((b) => b.type === "list");
+  assert.equal(list?.items.length, 1);
+  await h.fireOverviewAction("pause");
+  assert.ok(h.calls.overview.blocks.some((b) => b.type === "notice"));
+  await h.fireOverviewAction("resume");
+  assert.equal(h.calls.overview.blocks.some((b) => b.type === "notice"), false);
+  h.expectNoErrors();
+}
+
 console.log("openpets.mood-check-in: all checks passed.");

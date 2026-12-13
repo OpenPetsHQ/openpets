@@ -42,5 +42,12 @@
   "menu.item": "{minutes}분 뒤: {message}",
   "notify.title": "빠른 알림",
   "notify.bodyMissed": "자리 비운 사이 놓침: {message}",
-  "error.tooMany": "빠른 알림은 최대 {max}개까지 활성화할 수 있어요."
+  "error.tooMany": "빠른 알림은 최대 {max}개까지 활성화할 수 있어요.",
+  "overview.action.preset15": "+15분",
+  "overview.action.preset30": "+30분",
+  "overview.metric.pending": "대기 중",
+  "overview.metric.nextDue": "다음 알림",
+  "overview.listTitle": "예정된 알림",
+  "overview.empty": "예정된 알림이 없습니다.",
+  "overview.dueAt": "{time} 예정"
 }

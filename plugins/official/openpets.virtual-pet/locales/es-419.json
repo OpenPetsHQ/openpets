@@ -47,5 +47,22 @@
   "nudge.bored": "¿Quieres jugar?",
   "nudge.neglected": "¿Me das un poco de atención?",
   "config.nudges.label": "Recordatorios de cuidado",
-  "config.nudges.description": "Permitir recordatorios hablados ocasionales cuando tu mascota necesite cuidados."
+  "config.nudges.description": "Permitir recordatorios hablados ocasionales cuando tu mascota necesite cuidados.",
+  "overview.action.wake": "Despertar",
+  "overview.metric.mood": "Ánimo",
+  "overview.metric.level": "Nivel",
+  "overview.metric.xp": "XP",
+  "overview.levelValue": "Nv. {level}",
+  "overview.mood.happy": "Feliz",
+  "overview.mood.content": "Contento",
+  "overview.mood.sleeping": "Descansando",
+  "overview.mood.hungry": "Hambriento",
+  "overview.mood.tired": "Cansado",
+  "overview.mood.bored": "Aburrido",
+  "overview.careTitle": "Estado de cuidado",
+  "overview.lifetimeTitle": "Historial de cuidados",
+  "overview.count.fed": "Comidas",
+  "overview.count.played": "Juegos",
+  "overview.count.petted": "Caricias",
+  "overview.count.napped": "Siestas"
 }

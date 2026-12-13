@@ -42,5 +42,13 @@
   "delivery.startsIn": "Commence dans {minutes} min",
   "delivery.testTitle": "Test de Calendar Airmail",
   "delivery.testDetail": "Votre messager est prêt à livrer les rappels de votre agenda.",
-  "error.notConnected": "Connectez Google Calendar avant de lancer la synchronisation."
+  "error.notConnected": "Connectez Google Calendar avant de lancer la synchronisation.",
+  "overview.disconnectedTitle": "Connecter Google Agenda",
+  "overview.disconnectedText": "Reliez votre agenda principal pour recevoir vos rappels par courrier aérien.",
+  "overview.metric.today": "Aujourd'hui",
+  "overview.metric.upcoming": "À venir (30 j)",
+  "overview.metric.next": "Prochain événement",
+  "overview.listTitle": "Événements à venir",
+  "overview.empty": "Aucun événement à venir.",
+  "overview.badge.scheduled": "Rappel prêt"
 }

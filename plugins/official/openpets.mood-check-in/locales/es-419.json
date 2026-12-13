@@ -21,5 +21,14 @@
   "support.stressed": "Gracias por nombrarlo. Una respiración suave a la vez.",
   "speech.pausedToday": "Pausado por hoy. Revisaré mañana.",
   "summary.empty": "Aún no hay registros de ánimo.",
-  "summary.recent": "Tienes {count} registros recientes. El más común fue {mood}."
+  "summary.recent": "Tienes {count} registros recientes. El más común fue {mood}.",
+  "overview.pausedTitle": "Registros pausados por hoy",
+  "overview.pausedText": "Tu mascota volverá a preguntarte mañana.",
+  "overview.action.resume": "Reanudar",
+  "overview.logTitle": "Registrar ánimo de hoy",
+  "overview.metric.today": "Hoy",
+  "overview.metric.topWeek": "Más común (7 d)",
+  "overview.metric.logged": "Registros (14 d)",
+  "overview.breakdownTitle": "Resumen de ánimo (14 días)",
+  "overview.historyTitle": "Registros recientes"
 }

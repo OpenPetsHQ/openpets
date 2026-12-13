@@ -49,5 +49,16 @@
   "action.startFocus": "开始专注",
   "action.done": "暂时完成",
   "speech.idle": "当前没有正在进行的专注会话。",
-  "speech.breakOver": "欢迎回来。准备好就开始吧。"
+  "speech.breakOver": "欢迎回来。准备好就开始吧。",
+  "overview.sessionActive": "{mode}进行中",
+  "overview.sessionPaused": "{mode}已暂停",
+  "overview.minutesLeft": "剩余 {minutes} 分钟",
+  "overview.action.startFocus": "开始 {minutes} 分钟专注",
+  "overview.metric.todayMinutes": "今日专注",
+  "overview.metric.todaySessions": "今日次数",
+  "overview.metric.cycle": "休息周期",
+  "overview.minutesValue": "{minutes} 分钟",
+  "overview.todayLabel": "今天",
+  "overview.weeklyTitle": "最近 7 天",
+  "overview.unitMinutes": "分钟"
 }

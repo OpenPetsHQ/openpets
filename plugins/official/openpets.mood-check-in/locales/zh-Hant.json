@@ -21,5 +21,14 @@
   "support.stressed": "謝謝你說出它。一次溫和的呼吸，慢慢來。",
   "speech.pausedToday": "今天已暫停。明天我會再來簽到。",
   "summary.empty": "還沒有心情簽到。",
-  "summary.recent": "你有 {count} 筆近期簽到。最常見的是{mood}。"
+  "summary.recent": "你有 {count} 筆近期簽到。最常見的是{mood}。",
+  "overview.pausedTitle": "今日心情打卡已暫停",
+  "overview.pausedText": "明天會再次詢問你的心情。",
+  "overview.action.resume": "恢復打卡",
+  "overview.logTitle": "記錄今日心情",
+  "overview.metric.today": "今天",
+  "overview.metric.topWeek": "近 7 天最常見",
+  "overview.metric.logged": "近 14 天記錄",
+  "overview.breakdownTitle": "近 14 天心情分佈",
+  "overview.historyTitle": "最近記錄"
 }

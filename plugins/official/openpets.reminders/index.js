@@ -138,7 +138,69 @@ async function saveReminders(ctx, reminders) {
   await ctx.storage.set("reminders", list);
   await updateStatus(ctx, list.length);
   await syncPendingCommands(ctx, list.length);
+  await syncOverview(ctx, list);
   return list;
+}
+
+function formatDueTime(ctx, ms) {
+  try {
+    return new Intl.DateTimeFormat(ctx.locale || "en", { timeStyle: "short" }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toTimeString().slice(0, 5);
+  }
+}
+
+async function syncOverview(ctx, remindersArg, now = Date.now()) {
+  if (!ctx.ui?.overview?.set) return;
+  const reminders = [...(remindersArg ?? (await readReminders(ctx)))]
+    .filter((item) => item.dueAt > now)
+    .sort((a, b) => a.dueAt - b.dueAt);
+
+  const actions = [
+    { commandId: "set-reminder", label: ctx.t("command.setReminder.title"), style: "primary" },
+    { id: "preset:15", label: ctx.t("overview.action.preset15") },
+    { id: "preset:30", label: ctx.t("overview.action.preset30") },
+  ];
+  if (reminders.length > 0) {
+    actions.push({ id: "clear-all", label: ctx.t("command.clearReminders.title"), style: "danger" });
+  }
+
+  const next = reminders[0];
+  const blocks = [
+    { type: "actions", items: actions },
+    {
+      type: "metrics",
+      items: [
+        {
+          label: ctx.t("overview.metric.pending"),
+          value: String(reminders.length),
+          tone: reminders.length > 0 ? "info" : "neutral",
+        },
+        {
+          label: ctx.t("overview.metric.nextDue"),
+          value: next ? formatDueTime(ctx, next.dueAt) : "—",
+        },
+      ],
+    },
+    {
+      type: "list",
+      title: ctx.t("overview.listTitle"),
+      emptyText: ctx.t("overview.empty"),
+      items: reminders.map((item) => ({
+        id: item.id,
+        title: item.message,
+        detail: ctx.t("overview.dueAt", { time: formatDueTime(ctx, item.dueAt) }),
+        actions: [
+          { id: `snooze:${item.id}`, label: ctx.t("action.snooze") },
+          { id: `done:${item.id}`, label: ctx.t("action.done"), style: "primary" },
+        ],
+      })),
+    },
+  ];
+
+  try {
+    await ctx.ui.overview.set({ updatedAt: now, blocks });
+  } catch {}
 }
 
 /**
@@ -584,6 +646,22 @@ export function register(OpenPetsPlugin) {
     async start(ctx) {
       await reconcile(ctx);
       await registerAssistantCapabilities(ctx);
+
+      if (ctx.ui?.overview?.onAction) {
+        ctx.ui.overview.onAction(async (actionId) => {
+          if (actionId === "preset:15") {
+            await createReminder(ctx, ctx.t("reminder.defaultMessage"), Date.now() + 15 * 60_000);
+          } else if (actionId === "preset:30") {
+            await createReminder(ctx, ctx.t("reminder.defaultMessage"), Date.now() + 30 * 60_000);
+          } else if (actionId === "clear-all") {
+            await clearReminders(ctx);
+          } else if (actionId.startsWith("done:")) {
+            await removeReminder(ctx, actionId.slice(5));
+          } else if (actionId.startsWith("snooze:")) {
+            await snoozeReminder(ctx, actionId.slice(7));
+          }
+        });
+      }
 
       await ctx.commands.register(
         {

@@ -54,7 +54,113 @@ async function state(ctx) {
 }
 
 async function save(ctx, next) {
-  await ctx.storage.set(STORAGE_KEY, cleanState(next));
+  const cleaned = cleanState(next);
+  await ctx.storage.set(STORAGE_KEY, cleaned);
+  await syncOverview(ctx, cleaned);
+}
+
+const MOOD_TONE = {
+  great: "success",
+  okay: "info",
+  tired: "warning",
+  stressed: "danger",
+};
+
+const MOOD_BAR_TONE = {
+  great: "green",
+  okay: "blue",
+  tired: "amber",
+  stressed: "pink",
+};
+
+async function syncOverview(ctx, stateArg, now = Date.now()) {
+  if (!ctx.ui?.overview?.set) return;
+  const current = cleanState(stateArg ?? (await state(ctx)));
+  const today = todayKey(now);
+  const pausedToday = current.pausedDate === today;
+  const todayEntry = current.history.find((entry) => entry.date === today) ?? null;
+  const cutoff7 = todayKey(now - 6 * DAY_MS);
+  const recent7 = current.history.filter((entry) => entry.date >= cutoff7 && entry.date <= today);
+  const counts7 = Object.fromEntries(MOODS.map((mood) => [mood, recent7.filter((entry) => entry.mood === mood).length]));
+  const topMood7 = recent7.length
+    ? MOODS.reduce((best, mood) => (counts7[mood] > counts7[best] ? mood : best), MOODS[0])
+    : null;
+  const counts14 = Object.fromEntries(MOODS.map((mood) => [mood, current.history.filter((entry) => entry.mood === mood).length]));
+
+  const blocks = [];
+  if (pausedToday) {
+    blocks.push({
+      type: "notice",
+      tone: "warning",
+      title: ctx.t("overview.pausedTitle"),
+      text: ctx.t("overview.pausedText"),
+      actions: [{ id: "resume", label: ctx.t("overview.action.resume"), style: "primary" }],
+    });
+  }
+
+  blocks.push({
+    type: "actions",
+    title: ctx.t("overview.logTitle"),
+    items: MOODS.map((mood) => ({
+      id: `mood:${mood}`,
+      label: ctx.t(`mood.${mood}`),
+      style: todayEntry?.mood === mood ? "primary" : "default",
+    })),
+  });
+
+  blocks.push({
+    type: "metrics",
+    items: [
+      {
+        label: ctx.t("overview.metric.today"),
+        value: todayEntry ? ctx.t(`mood.${todayEntry.mood}`) : "—",
+        tone: todayEntry ? MOOD_TONE[todayEntry.mood] : "neutral",
+      },
+      {
+        label: ctx.t("overview.metric.topWeek"),
+        value: topMood7 ? ctx.t(`mood.${topMood7}`) : "—",
+        tone: topMood7 ? MOOD_TONE[topMood7] : "neutral",
+      },
+      {
+        label: ctx.t("overview.metric.logged"),
+        value: String(current.history.length),
+      },
+    ],
+  });
+
+  blocks.push({
+    type: "bars",
+    title: ctx.t("overview.breakdownTitle"),
+    items: MOODS.map((mood) => ({
+      label: ctx.t(`mood.${mood}`).slice(0, 16),
+      value: counts14[mood],
+      displayValue: counts14[mood] > 0 ? String(counts14[mood]) : undefined,
+      tone: MOOD_BAR_TONE[mood],
+      highlight: todayEntry?.mood === mood,
+    })),
+  });
+
+  blocks.push({
+    type: "list",
+    title: ctx.t("overview.historyTitle"),
+    emptyText: ctx.t("summary.empty"),
+    items: [...current.history].reverse().slice(0, 10).map((entry) => ({
+      id: `entry-${entry.date}`,
+      title: entry.date,
+      badge: ctx.t(`mood.${entry.mood}`),
+      tone: MOOD_TONE[entry.mood],
+    })),
+  });
+
+  try {
+    await ctx.ui.overview.set({ updatedAt: now, blocks });
+  } catch {}
+}
+
+export async function resumeToday(ctx) {
+  const current = await state(ctx);
+  await save(ctx, { ...current, pausedDate: "" });
+  await scheduleNext(ctx);
 }
 
 async function config(ctx) {
@@ -221,6 +327,18 @@ export function register(OpenPetsPlugin) {
     async start(ctx) {
       await scheduleNext(ctx);
       await registerAssistantCapabilities(ctx);
+      if (ctx.ui?.overview?.onAction) {
+        ctx.ui.overview.onAction(async (actionId) => {
+          if (actionId.startsWith("mood:")) {
+            await recordMood(ctx, actionId.slice(5), { speak: false });
+          } else if (actionId === "resume") {
+            await resumeToday(ctx);
+          } else if (actionId === "pause") {
+            await pauseToday(ctx, { speak: false });
+          }
+        });
+      }
+      ctx.config?.onChange?.(() => void scheduleNext(ctx));
       const icon = ctx.assets.icon("mood");
       await ctx.commands.register(
         { id: "check-in-now", title: "$t:command.checkInNow.title", description: "$t:command.checkInNow.description", icon },

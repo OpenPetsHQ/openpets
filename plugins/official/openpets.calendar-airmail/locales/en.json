@@ -42,5 +42,13 @@
   "delivery.startsIn": "Starts in {minutes} min",
   "delivery.testTitle": "Calendar Airmail test",
   "delivery.testDetail": "Your courier is ready to deliver calendar reminders.",
-  "error.notConnected": "Connect Google Calendar before syncing."
+  "error.notConnected": "Connect Google Calendar before syncing.",
+  "overview.disconnectedTitle": "Connect Google Calendar",
+  "overview.disconnectedText": "Link your primary calendar to get airmail deliveries before upcoming events.",
+  "overview.metric.today": "Today",
+  "overview.metric.upcoming": "Upcoming (30d)",
+  "overview.metric.next": "Next event",
+  "overview.listTitle": "Upcoming events",
+  "overview.empty": "No upcoming calendar events.",
+  "overview.badge.scheduled": "Airmail armed"
 }

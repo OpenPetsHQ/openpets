@@ -11,6 +11,7 @@ import type {
   OpenPetsBubbleHandle,
   OpenPetsConfigFieldType,
   OpenPetsContext,
+  OpenPetsOverview,
   OpenPetsPetInfo,
   OpenPetsPickedFile,
   OpenPetsPluginDefinition,
@@ -102,6 +103,24 @@ const plugin: OpenPetsPluginDefinition = {
     }, async (input) => ({ greeting: `Hello, ${String(input.name)}.` }));
     // i18n surface: ctx.locale (active host locale) + ctx.t (runtime translation).
     await ctx.status.set({ text: `${ctx.locale}:${ctx.t("greeting", { name: "Pet" })}` });
+    const overview: OpenPetsOverview = {
+      summary: "Sample overview",
+      blocks: [
+        { type: "metrics", items: [{ label: "Today", value: "3 / 8" }] },
+        { type: "progress", items: [{ label: "Goal", value: 3, max: 8, tone: "blue" }] },
+        { type: "bars", items: [{ label: "Mon", value: 3, highlight: true }] },
+        { type: "actions", items: [{ id: "inc", label: "+1", style: "primary" }, { commandId: "greet", label: "Greet" }] },
+      ],
+    };
+    ctx.ui.overview.onAction(async (actionId) => {
+      if (actionId === "inc") {
+        await ctx.ui.overview.set({
+          summary: "Updated overview",
+          blocks: [{ type: "metrics", items: [{ label: "Today", value: "4 / 8" }] }],
+        });
+      }
+    });
+    await ctx.ui.overview.set(overview);
   },
 };
 
@@ -158,6 +177,14 @@ assert.ok(typeof status === "object" && status.text === "Ready");
 // ctx.t / ctx.locale drift checks: the runtime bridge must expose both members.
 assert.equal(ctx.locale, "en", "ctx.locale defaults to en");
 assert.equal(ctx.t("missing.key", { name: "Pet" }), "missing.key", "ctx.t echoes unknown keys");
+
+// Declarative overview round-trip.
+assert.equal(calls.overview?.summary, "Sample overview");
+assert.equal(calls.overview?.blocks.length, 4);
+await harness.fireOverviewAction("inc");
+assert.equal(calls.overview?.summary, "Updated overview");
+await ctx.ui.overview.clear();
+assert.equal(calls.overview, null);
 const i18nStatus = calls.status[1]!;
 assert.ok(typeof i18nStatus === "object" && i18nStatus.text === "en:greeting", "no-catalog ctx.t echoes key, ctx.locale is en");
 

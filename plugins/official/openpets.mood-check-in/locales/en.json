@@ -21,5 +21,14 @@
   "support.stressed": "Thanks for naming it. One gentle breath at a time.",
   "speech.pausedToday": "Paused for today. I'll check in tomorrow.",
   "summary.empty": "No mood check-ins yet.",
-  "summary.recent": "You have {count} recent check-ins. The most common one was {mood}."
+  "summary.recent": "You have {count} recent check-ins. The most common one was {mood}.",
+  "overview.pausedTitle": "Check-ins paused for today",
+  "overview.pausedText": "Your pet will check in again tomorrow.",
+  "overview.action.resume": "Resume check-ins",
+  "overview.logTitle": "Log today's mood",
+  "overview.metric.today": "Today",
+  "overview.metric.topWeek": "7-day top",
+  "overview.metric.logged": "Entries (14d)",
+  "overview.breakdownTitle": "Mood breakdown (14 days)",
+  "overview.historyTitle": "Recent check-ins"
 }

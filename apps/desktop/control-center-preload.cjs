@@ -110,6 +110,8 @@ const api = {
   resetPluginData: (id) => ipcRenderer.invoke("openpets:plugins-reset-data", id),
   revealPluginFolder: (id) => ipcRenderer.invoke("openpets:plugins-reveal-folder", id),
   getPluginInspector: (id) => ipcRenderer.invoke("openpets:plugins-inspector", id),
+  getPluginOverview: (id) => ipcRenderer.invoke("openpets:plugins-overview", id),
+  executePluginOverviewAction: (id, actionId) => ipcRenderer.invoke("openpets:plugins-overview-action", id, actionId),
   getProviderProfiles: () => ipcRenderer.invoke("openpets:provider-profiles-get"),
   saveProviderConfiguration: (input) => ipcRenderer.invoke("openpets:provider-profile-save", input),
   testProviderConfiguration: (input) => ipcRenderer.invoke("openpets:provider-profile-test", input),
@@ -179,6 +181,11 @@ const api = {
     const listener = () => callback();
     ipcRenderer.on("openpets:plugins-refresh", listener);
     return () => ipcRenderer.removeListener("openpets:plugins-refresh", listener);
+  },
+  onPluginOverviewChanged: (callback) => {
+    const listener = (_event, pluginId) => callback(pluginId);
+    ipcRenderer.on("openpets:plugin-overview-changed", listener);
+    return () => ipcRenderer.removeListener("openpets:plugin-overview-changed", listener);
   },
   onDashboardRefresh: (callback) => {
     const listener = () => callback();

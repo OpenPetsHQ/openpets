@@ -42,5 +42,12 @@
   "menu.item": "en {minutes} min: {message}",
   "notify.title": "Recordatorios rápidos",
   "notify.bodyMissed": "Te lo perdiste mientras no estabas: {message}",
-  "error.tooMany": "Recordatorios rápidos puede mantener hasta {max} recordatorios activos."
+  "error.tooMany": "Recordatorios rápidos puede mantener hasta {max} recordatorios activos.",
+  "overview.action.preset15": "+15 min",
+  "overview.action.preset30": "+30 min",
+  "overview.metric.pending": "Pendientes",
+  "overview.metric.nextDue": "Próximo aviso",
+  "overview.listTitle": "Próximos recordatorios",
+  "overview.empty": "No hay recordatorios pendientes.",
+  "overview.dueAt": "A las {time}"
 }

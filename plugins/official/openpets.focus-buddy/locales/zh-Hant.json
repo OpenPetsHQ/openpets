@@ -49,5 +49,16 @@
   "action.startFocus": "開始專注",
   "action.done": "暫時完成",
   "speech.idle": "目前沒有正在進行的專注階段。",
-  "speech.breakOver": "歡迎回來。準備好就開始吧。"
+  "speech.breakOver": "歡迎回來。準備好就開始吧。",
+  "overview.sessionActive": "{mode}進行中",
+  "overview.sessionPaused": "{mode}已暫停",
+  "overview.minutesLeft": "剩餘 {minutes} 分鐘",
+  "overview.action.startFocus": "開始 {minutes} 分鐘專注",
+  "overview.metric.todayMinutes": "今日專注",
+  "overview.metric.todaySessions": "今日次數",
+  "overview.metric.cycle": "休息週期",
+  "overview.minutesValue": "{minutes} 分鐘",
+  "overview.todayLabel": "今天",
+  "overview.weeklyTitle": "最近 7 天",
+  "overview.unitMinutes": "分鐘"
 }

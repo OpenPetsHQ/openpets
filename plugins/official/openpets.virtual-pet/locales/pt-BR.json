@@ -47,5 +47,22 @@
   "nudge.bored": "Quer brincar?",
   "nudge.neglected": "Posso receber um pouco de atenção?",
   "config.nudges.label": "Lembretes de cuidados",
-  "config.nudges.description": "Permitir lembretes falados ocasionais quando seu pet precisar de cuidados."
+  "config.nudges.description": "Permitir lembretes falados ocasionais quando seu pet precisar de cuidados.",
+  "overview.action.wake": "Acordar",
+  "overview.metric.mood": "Humor",
+  "overview.metric.level": "Nível",
+  "overview.metric.xp": "XP",
+  "overview.levelValue": "Nv. {level}",
+  "overview.mood.happy": "Feliz",
+  "overview.mood.content": "Tranquilo",
+  "overview.mood.sleeping": "Descansando",
+  "overview.mood.hungry": "Com fome",
+  "overview.mood.tired": "Cansado",
+  "overview.mood.bored": "Entediado",
+  "overview.careTitle": "Cuidados",
+  "overview.lifetimeTitle": "Histórico de cuidados",
+  "overview.count.fed": "Refeições",
+  "overview.count.played": "Brincadeiras",
+  "overview.count.petted": "Carinhos",
+  "overview.count.napped": "Sonecas"
 }

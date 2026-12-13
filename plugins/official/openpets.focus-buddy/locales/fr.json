@@ -49,5 +49,16 @@
   "action.startFocus": "Se concentrer",
   "action.done": "Terminer pour le moment",
   "speech.idle": "Aucune session de concentration en cours.",
-  "speech.breakOver": "Bon retour. On reprend quand vous voulez."
+  "speech.breakOver": "Bon retour. On reprend quand vous voulez.",
+  "overview.sessionActive": "{mode} en cours",
+  "overview.sessionPaused": "{mode} en pause",
+  "overview.minutesLeft": "{minutes} min restantes",
+  "overview.action.startFocus": "Lancer {minutes} min de focus",
+  "overview.metric.todayMinutes": "Focus aujourd'hui",
+  "overview.metric.todaySessions": "Sessions aujourd'hui",
+  "overview.metric.cycle": "Cycle",
+  "overview.minutesValue": "{minutes} min",
+  "overview.todayLabel": "Auj.",
+  "overview.weeklyTitle": "7 derniers jours",
+  "overview.unitMinutes": "min"
 }

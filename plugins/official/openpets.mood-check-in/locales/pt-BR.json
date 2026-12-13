@@ -21,5 +21,14 @@
   "support.stressed": "Obrigado por nomear isso. Uma respiração gentil de cada vez.",
   "speech.pausedToday": "Pausado por hoje. Vou verificar amanhã.",
   "summary.empty": "Ainda não há check-ins de humor.",
-  "summary.recent": "Você tem {count} check-ins recentes. O mais comum foi {mood}."
+  "summary.recent": "Você tem {count} check-ins recentes. O mais comum foi {mood}.",
+  "overview.pausedTitle": "Check-ins pausados hoje",
+  "overview.pausedText": "Seu pet vai perguntar novamente amanhã.",
+  "overview.action.resume": "Retomar",
+  "overview.logTitle": "Registrar humor de hoje",
+  "overview.metric.today": "Hoje",
+  "overview.metric.topWeek": "Mais comum (7 d)",
+  "overview.metric.logged": "Registros (14 d)",
+  "overview.breakdownTitle": "Distribuição de humor (14 dias)",
+  "overview.historyTitle": "Registros recentes"
 }

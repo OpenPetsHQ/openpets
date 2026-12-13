@@ -228,6 +228,10 @@ export const sdkCallHandlers: Record<PluginSdkRoute, SdkCallHandler> = {
   "ui.menuSetItems": (sdk, args) => sdk.ui.menuSetItems(args[0]),
   "ui.menuOnSelect": (sdk, args, runCallback) => sdk.ui.menuOnSelect(callbackOf(runCallback, args[0])),
   "ui.menuOffSelect": (sdk, args) => sdk.ui.menuOffSelect(args[0]),
+  "ui.overviewSet": (sdk, args) => sdk.ui.overviewSet(args[0]),
+  "ui.overviewClear": (sdk) => sdk.ui.overviewClear(),
+  "ui.overviewOnAction": (sdk, args, runCallback) => sdk.ui.overviewOnAction(requiredCallbackOf(runCallback, args[0])),
+  "ui.overviewOffAction": (sdk, args) => sdk.ui.overviewOffAction(args[0]),
   // Audio.
   "audio.play": (sdk, args) => sdk.audio.play(args[0], args[1]),
   "audio.importUserSound": (sdk, args) => sdk.audio.importUserSound(args[0], args[1]),

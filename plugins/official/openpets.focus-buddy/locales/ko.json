@@ -49,5 +49,16 @@
   "action.startFocus": "집중 시작",
   "action.done": "오늘은 여기까지",
   "speech.idle": "실행 중인 집중 세션이 없어요.",
-  "speech.breakOver": "돌아오셨군요. 준비되면 시작해요."
+  "speech.breakOver": "돌아오셨군요. 준비되면 시작해요.",
+  "overview.sessionActive": "{mode} 진행 중",
+  "overview.sessionPaused": "{mode} 일시 중지됨",
+  "overview.minutesLeft": "{minutes}분 남음",
+  "overview.action.startFocus": "{minutes}분 집중 시작",
+  "overview.metric.todayMinutes": "오늘 집중",
+  "overview.metric.todaySessions": "오늘 세션",
+  "overview.metric.cycle": "사이클",
+  "overview.minutesValue": "{minutes}분",
+  "overview.todayLabel": "오늘",
+  "overview.weeklyTitle": "최근 7일",
+  "overview.unitMinutes": "분"
 }

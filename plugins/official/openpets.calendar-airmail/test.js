@@ -92,6 +92,20 @@ try {
   assert.deepEqual(revoked.calls.storage.get("calendar-airmail-state"), { connected: false, occurrences: [], pending: [], delivered: [] }, "revoked authorization clears calendar data");
   assert.equal(revoked.calls.schedules.has("calendar-airmail-next"), false, "revoked authorization cancels scheduled deliveries");
   assert.deepEqual(commandIds(revoked), ["connect"], "revoked authorization returns Calendar Airmail to its disconnected commands");
+  assert.equal(revoked.calls.overview?.blocks[0]?.type, "notice", "disconnected calendar shows connect notice in overview");
+
+  const overviewHarness = createTestHarness(register, { permissions, locales, config: { courier: "courier-owl" }, nowMs: h.clock.now() });
+  const upcomingOccurrence = { key: "up-1", eventId: "up-1", title: "Team standup", startAt: h.clock.now() + 15 * 60_000, endAt: h.clock.now() + 45 * 60_000 };
+  await overviewHarness.ctx.storage.set("calendar-airmail-state", {
+    connected: true,
+    occurrences: [upcomingOccurrence],
+    pending: [{ key: "calendar.up-1.600000", dueAt: h.clock.now() + 5 * 60_000, offset: 600_000, occurrence: upcomingOccurrence }],
+    delivered: [],
+  });
+  await overviewHarness.start();
+  const listBlock = overviewHarness.calls.overview?.blocks.find((b) => b.type === "list");
+  assert.equal(listBlock?.items.length, 1, "connected calendar lists upcoming events in overview");
+  assert.equal(listBlock?.items[0]?.title, "Team standup");
 
   console.log("openpets.calendar-airmail: behavior checks passed.");
 } finally {

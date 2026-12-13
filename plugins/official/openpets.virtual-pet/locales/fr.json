@@ -47,5 +47,22 @@
   "nudge.bored": "Envie de jouer ?",
   "nudge.neglected": "Je peux avoir un peu d’attention ?",
   "config.nudges.label": "Rappels de soins",
-  "config.nudges.description": "Autoriser des rappels vocaux occasionnels lorsque votre compagnon a besoin de soins."
+  "config.nudges.description": "Autoriser des rappels vocaux occasionnels lorsque votre compagnon a besoin de soins.",
+  "overview.action.wake": "Réveiller",
+  "overview.metric.mood": "Humeur",
+  "overview.metric.level": "Niveau",
+  "overview.metric.xp": "XP",
+  "overview.levelValue": "Niv. {level}",
+  "overview.mood.happy": "Heureux",
+  "overview.mood.content": "Serein",
+  "overview.mood.sleeping": "Au repos",
+  "overview.mood.hungry": "Affamé",
+  "overview.mood.tired": "Fatigué",
+  "overview.mood.bored": "S'ennuie",
+  "overview.careTitle": "Besoins",
+  "overview.lifetimeTitle": "Historique des soins",
+  "overview.count.fed": "Repas",
+  "overview.count.played": "Jeux",
+  "overview.count.petted": "Caresses",
+  "overview.count.napped": "Siestes"
 }

@@ -42,5 +42,12 @@
   "menu.item": "em {minutes} min: {message}",
   "notify.title": "Lembretes Rápidos",
   "notify.bodyMissed": "Perdido enquanto você estava fora: {message}",
-  "error.tooMany": "Os Lembretes Rápidos podem manter até {max} lembretes ativos."
+  "error.tooMany": "Os Lembretes Rápidos podem manter até {max} lembretes ativos.",
+  "overview.action.preset15": "+15 min",
+  "overview.action.preset30": "+30 min",
+  "overview.metric.pending": "Pendentes",
+  "overview.metric.nextDue": "Próximo lembrete",
+  "overview.listTitle": "Próximos lembretes",
+  "overview.empty": "Nenhum lembrete pendente.",
+  "overview.dueAt": "Às {time}"
 }

@@ -47,5 +47,22 @@
   "nudge.bored": "想一起玩嗎？",
   "nudge.neglected": "可以陪陪我嗎？",
   "config.nudges.label": "照顧提醒",
-  "config.nudges.description": "當寵物需要照顧時，允許偶爾發出語音提醒。"
+  "config.nudges.description": "當寵物需要照顧時，允許偶爾發出語音提醒。",
+  "overview.action.wake": "叫醒",
+  "overview.metric.mood": "心情",
+  "overview.metric.level": "等級",
+  "overview.metric.xp": "經驗",
+  "overview.levelValue": "Lv. {level}",
+  "overview.mood.happy": "開心",
+  "overview.mood.content": "愜意",
+  "overview.mood.sleeping": "休息中",
+  "overview.mood.hungry": "餓了",
+  "overview.mood.tired": "睏了",
+  "overview.mood.bored": "無聊",
+  "overview.careTitle": "狀態指標",
+  "overview.lifetimeTitle": "照顧統計",
+  "overview.count.fed": "餵食",
+  "overview.count.played": "玩耍",
+  "overview.count.petted": "撫摸",
+  "overview.count.napped": "小憩"
 }

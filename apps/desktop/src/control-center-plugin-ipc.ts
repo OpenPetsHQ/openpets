@@ -1,8 +1,10 @@
 import type {
   PluginConfigSoundPickResult,
+  PluginOverviewActionResult,
   PluginService,
   PluginServiceResult,
 } from "./plugin-service.js";
+import { isValidOverviewActionId } from "./plugin-sdk-overview.js";
 
 export type ControlCenterPluginIpcChannel =
   | "openpets:plugins-snapshot"
@@ -23,7 +25,9 @@ export type ControlCenterPluginIpcChannel =
   | "openpets:plugins-reset-data"
   | "openpets:plugins-reveal-folder"
   | "openpets:plugins-inspector"
-  | "openpets:plugins-inspected-id";
+  | "openpets:plugins-inspected-id"
+  | "openpets:plugins-overview"
+  | "openpets:plugins-overview-action";
 
 export type ControlCenterPluginIpcEvent = {
   readonly sender: { readonly id: number };
@@ -51,6 +55,8 @@ export type ControlCenterPluginService = Pick<
   | "stopLocalOverride"
   | "resetPluginData"
 > & {
+  readonly getPluginOverview?: PluginService["getPluginOverview"];
+  readonly executeOverviewAction?: PluginService["executeOverviewAction"];
   readonly stateStore?: Pick<PluginService["stateStore"], "getRecord">;
   readonly runtime: Pick<PluginService["runtime"], "getInspectorState">;
 };
@@ -208,6 +214,26 @@ export function installControlCenterPluginIpcHandlers({
       throw new Error("Invalid inspected plugin ID.");
     }
     setInspectedPluginId(id);
+  });
+
+  registerHandle("openpets:plugins-overview", async (event, id: unknown) => {
+    authorizeSender(event);
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) {
+      throw new Error("Invalid plugin overview request.");
+    }
+    return getPluginService().getPluginOverview?.(id) ?? null;
+  });
+
+  registerHandle("openpets:plugins-overview-action", async (event, id: unknown, actionId: unknown): Promise<PluginOverviewActionResult> => {
+    authorizeSender(event);
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id) || !isValidOverviewActionId(actionId)) {
+      return { ok: false, error: "Invalid plugin overview action request.", overview: null, snapshot: { plugins: [] } };
+    }
+    const service = getPluginService();
+    if (!service.executeOverviewAction) {
+      return { ok: false, error: "Plugin overview actions are unavailable.", overview: null, snapshot: { plugins: [] } };
+    }
+    return service.executeOverviewAction(id, actionId);
   });
 }
 

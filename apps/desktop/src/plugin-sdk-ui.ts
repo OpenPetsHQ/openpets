@@ -2,6 +2,7 @@ import type { OpenPetsJavascriptPluginManifest, PluginAssetKind, PluginPermissio
 import type { PluginAudioApi } from "./plugin-sdk-audio.js";
 import type { BubbleSlot, DeliverySlot, PluginPanelMessageState, PluginPanelSlot, PluginRuntimeState, SessionSlot } from "./plugin-sdk-state.js";
 import type { PluginBubbleDescriptor, PluginBubbleDismissReason, PluginBubbleHostHandle, PluginDeliveryDescriptor, PluginDeliveryDismissReason, PluginHostCapabilities, PluginLogLevel, PluginMenuItem, PluginPanelHostHandle, PluginSessionHostHandle, PluginStatus } from "./plugin-sdk-bridge.js";
+import { validatePluginOverview } from "./plugin-sdk-overview.js";
 import { validateSessionDescriptor, validateSessionUpdate, type PluginSessionDescriptor, type PluginSessionEvent, type SessionAudio as PluginSessionAudio, type SessionAssetRef, type SessionBreathPattern, type SessionInfo as PluginSessionInfo } from "./plugin-session-descriptor.js";
 
 export function createPluginUiApi(options: {
@@ -11,7 +12,9 @@ export function createPluginUiApi(options: {
   readonly state: PluginRuntimeState;
   readonly capabilities: PluginHostCapabilities;
   readonly audio: PluginAudioApi;
+  readonly requireActive: () => void;
   readonly requirePermission: (permission: PluginPermission) => void;
+  readonly onOverviewChanged?: () => void;
   readonly guardCallback: <A extends unknown[]>(fn: (...args: A) => unknown) => ((...args: A) => void);
   readonly validateBubbleSpec: (spec: unknown, forUpdate?: boolean) => PluginBubbleDescriptor;
   readonly validatePetHandleId: (value: unknown) => string;
@@ -25,9 +28,9 @@ export function createPluginUiApi(options: {
   readonly safeError: (error: unknown) => string;
   readonly logger: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
   readonly onError: (reason: string) => void;
-  readonly quotas: { petActionsPerMinute: number; activeBubbles: number; notifyPerMinute: number; toastPerMinute: number; activePanels: number; deliveriesPerMinute: number; busPayloadBytes: number };
+  readonly quotas: { petActionsPerMinute: number; activeBubbles: number; notifyPerMinute: number; toastPerMinute: number; activePanels: number; deliveriesPerMinute: number; overviewBytes: number; overviewUpdatesPerMinute: number; overviewActionHandlers: number; busPayloadBytes: number };
 }) {
-  const { pluginId, manifest, state, capabilities, audio, requirePermission, guardCallback, validateBubbleSpec, validatePetHandleId, resolveAssetRef, allowedNetworkHosts, resolvePanelPath, normalizeJson, validateMenuItems, validateSayMessage, safeError, logger, onError, quotas } = options;
+  const { pluginId, manifest, state, capabilities, audio, requireActive, requirePermission, onOverviewChanged, guardCallback, validateBubbleSpec, validatePetHandleId, resolveAssetRef, allowedNetworkHosts, resolvePanelPath, normalizeJson, validateMenuItems, validateSayMessage, safeError, logger, onError, quotas } = options;
 
   const maxEarlyPanelMessages = 16;
 
@@ -437,6 +440,31 @@ export function createPluginUiApi(options: {
       menuSetItems: async (items: unknown) => { requirePermission("commands"); state.menuItems = validateMenuItems(items); },
       menuOnSelect: (handler: (id: string) => void) => { requirePermission("commands"); const wrapped = guardCallback(handler); state.menuHandlers.add(wrapped); return { subscriptionId: registerDisposer(state, () => state.menuHandlers.delete(wrapped)) }; },
       menuOffSelect: (subscriptionId: unknown) => { state.eventSubscriptions.get(String(subscriptionId))?.(); state.eventSubscriptions.delete(String(subscriptionId)); },
+      overviewSet: async (spec: unknown) => {
+        requireActive();
+        state.overviewWindow.tick(quotas.overviewUpdatesPerMinute, "overview");
+        state.overview = validatePluginOverview(spec, { maxBytes: quotas.overviewBytes });
+        onOverviewChanged?.();
+      },
+      overviewClear: async () => {
+        requireActive();
+        if (state.overview === undefined) return;
+        state.overview = undefined;
+        onOverviewChanged?.();
+      },
+      overviewOnAction: (handler: (actionId: string) => unknown | Promise<unknown>) => {
+        requireActive();
+        if (typeof handler !== "function") {
+          throw new Error("Invalid plugin overview action handler.");
+        }
+        check(state.overviewActionHandlers.size < quotas.overviewActionHandlers, "Plugin overview action handler quota exceeded.");
+        const subscriptionId = opaqueId("overview");
+        state.overviewActionHandlers.set(subscriptionId, handler);
+        return { subscriptionId };
+      },
+      overviewOffAction: (subscriptionId: unknown) => {
+        state.overviewActionHandlers.delete(String(subscriptionId));
+      },
     },
     showBubble,
   };
