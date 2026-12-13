@@ -31,6 +31,7 @@ import {
   getPluginPlatformSettings,
   isProviderRole,
   isProviderSecretRefReferenced,
+  queueProviderSettingsMutation,
   saveProviderConfiguration,
   selectProviderProfile,
   type ProviderConfigurationSaveInput,
@@ -272,7 +273,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
   return {
     guide: async () => ({
       ok: true,
-      ...buildAgentGuideData(),
+      ...(await buildAgentGuideData()),
     }),
 
     context: async () => {
@@ -281,7 +282,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       const pluginSnapshot = await getPluginService().getSnapshot();
       const settings = getUnifiedSettingsSnapshot();
       const providers = await getRedactedProvidersSnapshot();
-      const guide = buildAgentGuideData();
+      const guide = await buildAgentGuideData();
 
       const petsWithDetails = await Promise.all(state.pets.installed.map(async (pet) => {
         const companion = companions.companions.find((item) => item.petId === pet.id);
@@ -929,7 +930,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
     setSettings: async (patch) => {
       const keys = summarizePatchKeys(patch);
       return runTrackedMutation("settings.set", `Updated settings (${keys || "preferences"})`, async () => {
-        const settings = applyUnifiedSettingsPatch(patch);
+        const settings = await queueProviderSettingsMutation(() => applyUnifiedSettingsPatch(patch));
         return { ok: true, settings };
       });
     },
@@ -957,7 +958,9 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
         ? `Selected ${profileId} for ${role}`
         : `Cleared ${role} provider`;
       return runTrackedMutation("providers.select", summary, async () => {
-        selectProviderProfile(role, profileId);
+        await queueProviderSettingsMutation(() => {
+          selectProviderProfile(role, profileId);
+        });
         broadcastProvidersRefresh();
         const snapshot = await getRedactedProvidersSnapshot();
         return { ok: true, ...snapshot };
@@ -993,15 +996,17 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       "providers.delete",
       `Deleted provider ${profileId}`,
       async () => {
-        const existing = getPluginPlatformSettings().profiles[profileId];
-        if (!existing) {
-          throw new IpcProtocolError("not_found", `Provider profile not found: ${profileId}`);
-        }
-        const settings = deleteProviderProfile(profileId);
-        const ref = existing.secretRef;
-        if (ref && !isProviderSecretRefReferenced(settings, ref)) {
-          await getProviderCapabilitiesOrThrow().secretsStore.delete(hostSecretsOwner, providerSecretKey(ref));
-        }
+        await queueProviderSettingsMutation(async () => {
+          const existing = getPluginPlatformSettings().profiles[profileId];
+          if (!existing) {
+            throw new IpcProtocolError("not_found", `Provider profile not found: ${profileId}`);
+          }
+          const settings = deleteProviderProfile(profileId);
+          const ref = existing.secretRef;
+          if (ref && !isProviderSecretRefReferenced(settings, ref)) {
+            await getProviderCapabilitiesOrThrow().secretsStore.delete(hostSecretsOwner, providerSecretKey(ref));
+          }
+        });
         broadcastProvidersRefresh();
         const snapshot = await getRedactedProvidersSnapshot();
         return { ok: true, ...snapshot };

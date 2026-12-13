@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { buildProviderControlCenterSnapshot, createProviderProfile, deleteProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings, isProviderSecretRefReferenced, providerPresets, providerSecretReference, saveProviderConfiguration, selectProviderProfile, updateProviderProfile, validateProviderBaseUrl, validateProviderHeaders, validateProviderProfile, validateProviderProfilePatch } from "../src/plugin-platform-settings.js";
+import { buildProviderControlCenterSnapshot, createProviderProfile, deleteProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings, isProviderSecretRefReferenced, providerPresets, providerSecretReference, queueProviderSettingsMutation, saveProviderConfiguration, selectProviderProfile, updateProviderProfile, validateProviderBaseUrl, validateProviderHeaders, validateProviderProfile, validateProviderProfilePatch } from "../src/plugin-platform-settings.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-provider-profiles-"));
 try {
@@ -149,6 +149,64 @@ try {
   const reloaded = initializePluginPlatformSettings(dir);
   assert.equal(reloaded.selections.text, null, "incompatible role selections must not survive reload");
   assert.equal(reloaded.profiles["role-switch"]?.adapter, "system-tts");
+
+  // Concurrent provider saves and queued role selections must serialize without clobbering each other.
+  const delayedSecrets = new Map<string, string>();
+  const slowSecretStore = {
+    get: async (ref: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return delayedSecrets.get(ref);
+    },
+    set: async (ref: string, value: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      delayedSecrets.set(ref, value);
+    },
+    delete: async (ref: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      delayedSecrets.delete(ref);
+    },
+  };
+  await Promise.all([
+    saveProviderConfiguration({
+      isEditing: false,
+      profileId: "concurrent-a",
+      payload: {
+        id: "concurrent-a",
+        label: "Concurrent A",
+        adapter: "openai-compatible-text",
+        model: "gpt-4o-mini",
+        baseUrl: "https://api.example.com/v1",
+        secretRef: providerSecretReference("concurrent-a"),
+      },
+      credentialValue: "secret-a",
+      activatedRoles: ["text"],
+      deactivatedRoles: [],
+    }, slowSecretStore),
+    saveProviderConfiguration({
+      isEditing: false,
+      profileId: "concurrent-b",
+      payload: {
+        id: "concurrent-b",
+        label: "Concurrent B",
+        adapter: "openai-compatible-transcription",
+        model: "whisper-1",
+        baseUrl: "https://stt.example.com/v1",
+        secretRef: providerSecretReference("concurrent-b"),
+      },
+      credentialValue: "secret-b",
+      activatedRoles: ["stt"],
+      deactivatedRoles: [],
+    }, slowSecretStore),
+    queueProviderSettingsMutation(() => {
+      selectProviderProfile("tts", "role-switch");
+    }),
+  ]);
+  const afterConcurrent = getPluginPlatformSettings();
+  assert.ok(afterConcurrent.profiles["concurrent-a"], "first concurrent provider save must survive");
+  assert.ok(afterConcurrent.profiles["concurrent-b"], "second concurrent provider save must survive");
+  assert.equal(afterConcurrent.selections.text, "concurrent-a");
+  assert.equal(afterConcurrent.selections.stt, "concurrent-b");
+  assert.equal(afterConcurrent.selections.tts, "role-switch");
 } finally { rmSync(dir, { recursive: true, force: true }); }
 
 console.log("provider profile validation tests passed.");

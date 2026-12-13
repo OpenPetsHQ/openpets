@@ -15,6 +15,7 @@ import {
   isProviderSecretRefReferenced,
   isProviderRole,
   previewProviderConfiguration,
+  queueProviderSettingsMutation,
   selectProviderProfile,
   saveProviderConfiguration,
   updateProviderProfile,
@@ -97,16 +98,23 @@ export function installControlCenterProviderIpcHandlers({
   registerHandle("openpets:provider-profile-create", async (event, input: unknown) => {
     authorizeSender(event);
     const profile = validateProviderProfile(input) as ProviderProfileInput;
-    createProviderProfile(profile);
+    await queueProviderSettingsMutation(() => {
+      createProviderProfile(profile);
+    });
     return getProviderControlCenterSnapshot();
   });
   registerHandle("openpets:provider-profile-update", async (event, id: unknown, patch: unknown) => {
     authorizeSender(event);
     if (typeof id !== "string" || !isPlainObject(patch)) throw new Error("Invalid provider profile update.");
-    const previous = getPluginPlatformSettings().profiles[id];
-    updateProviderProfile(id, validateProviderProfilePatch(patch));
-    const next = getPluginPlatformSettings().profiles[id];
-    if (previous?.secretRef && previous.secretRef !== next?.secretRef && !isProviderSecretRefReferenced(getPluginPlatformSettings(), previous.secretRef)) await getProviderCapabilities().secretsStore.delete(hostSecretsOwner, providerSecretKey(previous.secretRef));
+    const validatedPatch = validateProviderProfilePatch(patch);
+    await queueProviderSettingsMutation(async () => {
+      const previous = getPluginPlatformSettings().profiles[id];
+      updateProviderProfile(id, validatedPatch);
+      const next = getPluginPlatformSettings().profiles[id];
+      if (previous?.secretRef && previous.secretRef !== next?.secretRef && !isProviderSecretRefReferenced(getPluginPlatformSettings(), previous.secretRef)) {
+        await getProviderCapabilities().secretsStore.delete(hostSecretsOwner, providerSecretKey(previous.secretRef));
+      }
+    });
     return getProviderControlCenterSnapshot();
   });
   registerHandle("openpets:provider-profile-save", async (event, input: unknown) => {
@@ -221,22 +229,31 @@ export function installControlCenterProviderIpcHandlers({
   registerHandle("openpets:provider-profile-delete", async (event, id: unknown) => {
     authorizeSender(event);
     if (typeof id !== "string") throw new Error("Invalid provider profile id.");
-    const existing = getPluginPlatformSettings().profiles[id];
-    const settings = deleteProviderProfile(id);
-    const capabilities = getProviderCapabilities();
-    const ref = existing?.secretRef;
-    if (ref && !isProviderSecretRefReferenced(settings, ref)) await capabilities.secretsStore.delete(hostSecretsOwner, providerSecretKey(ref));
+    await queueProviderSettingsMutation(async () => {
+      const existing = getPluginPlatformSettings().profiles[id];
+      const settings = deleteProviderProfile(id);
+      const capabilities = getProviderCapabilities();
+      const ref = existing?.secretRef;
+      if (ref && !isProviderSecretRefReferenced(settings, ref)) {
+        await capabilities.secretsStore.delete(hostSecretsOwner, providerSecretKey(ref));
+      }
+    });
     return getProviderControlCenterSnapshot();
   });
   registerHandle("openpets:provider-gates-update", async (event, patch: unknown) => {
     authorizeSender(event);
-    updatePluginPlatformSettings(validateProviderGatesPatch(patch));
+    const validated = validateProviderGatesPatch(patch);
+    await queueProviderSettingsMutation(() => {
+      updatePluginPlatformSettings(validated);
+    });
     return getProviderControlCenterSnapshot();
   });
   registerHandle("openpets:provider-profile-select", async (event, role: unknown, id: unknown) => {
     authorizeSender(event);
     if (!isProviderRole(role) || (id !== null && typeof id !== "string")) throw new Error("Invalid provider profile selection.");
-    selectProviderProfile(role, id as string | null);
+    await queueProviderSettingsMutation(() => {
+      selectProviderProfile(role, id as string | null);
+    });
     return getProviderControlCenterSnapshot();
   });
   registerHandle("openpets:provider-profile-credential-set", async (event, id: unknown, value: unknown) => {
@@ -261,8 +278,16 @@ export function installControlCenterProviderIpcHandlers({
   registerHandle("openpets:provider-profile-credential-delete", async (event, id: unknown) => {
     authorizeSender(event);
     if (typeof id !== "string") throw new Error("Invalid provider profile id.");
-    const profile = getPluginPlatformSettings().profiles[id];
-    if (profile) await deleteProviderCredentialForProfile(getProviderCapabilities().secretsStore, profile, Object.values(getPluginPlatformSettings().profiles));
+    await queueProviderSettingsMutation(async () => {
+      const profile = getPluginPlatformSettings().profiles[id];
+      if (profile) {
+        await deleteProviderCredentialForProfile(
+          getProviderCapabilities().secretsStore,
+          profile,
+          Object.values(getPluginPlatformSettings().profiles),
+        );
+      }
+    });
     return getProviderControlCenterSnapshot();
   });
 

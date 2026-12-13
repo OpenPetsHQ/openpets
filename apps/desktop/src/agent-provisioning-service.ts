@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 
@@ -108,21 +108,48 @@ function getEnvWithExtraPaths(): NodeJS.ProcessEnv {
   };
 }
 
-function probeCommandOk(command: string, args: readonly string[], env: NodeJS.ProcessEnv): { readonly ok: boolean; readonly stdout: string } {
-  try {
-    const result = spawnSync(command, args, {
-      env,
-      encoding: "utf8",
-      timeout: 2_000,
-      windowsHide: true,
-    });
-    return {
-      ok: result.status === 0 && !result.error,
-      stdout: typeof result.stdout === "string" ? result.stdout.trim() : "",
-    };
-  } catch {
-    return { ok: false, stdout: "" };
-  }
+const CLI_PROBE_CACHE_TTL_MS = 60_000;
+
+let cachedCliInfo: {
+  readonly key: string;
+  readonly resolvedAt: number;
+  readonly value: AiSetupCliInfo;
+} | null = null;
+let pendingCliProbe: {
+  readonly key: string;
+  readonly promise: Promise<AiSetupCliInfo>;
+} | null = null;
+
+function probeCommandOk(
+  command: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Promise<{ readonly ok: boolean; readonly stdout: string }> {
+  return new Promise((resolve) => {
+    const isWindowsCmd = process.platform === "win32" && command.toLowerCase().endsWith(".cmd");
+    const spawnCommand = isWindowsCmd ? "cmd.exe" : command;
+    const spawnArgs = isWindowsCmd ? ["/d", "/s", "/c", command, ...args] : [...args];
+    try {
+      execFile(
+        spawnCommand,
+        spawnArgs,
+        {
+          env,
+          encoding: "utf8",
+          timeout: 2_000,
+          windowsHide: true,
+        },
+        (error, stdout) => {
+          resolve({
+            ok: !error,
+            stdout: typeof stdout === "string" ? stdout.trim() : "",
+          });
+        },
+      );
+    } catch {
+      resolve({ ok: false, stdout: "" });
+    }
+  });
 }
 
 function resolveBundledCliEntryPath(): string | null {
@@ -135,14 +162,13 @@ function resolveBundledCliEntryPath(): string | null {
   }
 }
 
-export function resolveProvisioningCliInfo(): AiSetupCliInfo {
+async function probeProvisioningCliInfo(configuredNode: string | undefined): Promise<AiSetupCliInfo> {
   const appVersion = app.getVersion() || "5.0.0";
   const platform = process.platform;
   const env = getEnvWithExtraPaths();
-  const configuredNode = getAppStateSnapshot().preferences.nodeCommandPath?.trim();
 
   // 1. Prefer global `openpets` on PATH when it supports v5 `guide`.
-  const globalProbe = probeCommandOk(platform === "win32" ? "openpets.cmd" : "openpets", ["guide", "--help"], env);
+  const globalProbe = await probeCommandOk(platform === "win32" ? "openpets.cmd" : "openpets", ["guide", "--help"], env);
   if (globalProbe.ok) {
     return {
       mode: "global",
@@ -155,10 +181,10 @@ export function resolveProvisioningCliInfo(): AiSetupCliInfo {
 
   // 2. Prefer bundled @open-pets/cli unpacked from desktop app (instant, offline, exact version).
   const cliEntryPath = resolveBundledCliEntryPath();
-  const nodeOnPath = probeCommandOk("node", ["--version"], env).ok;
+  const nodeOnPath = (await probeCommandOk("node", ["--version"], env)).ok;
   const nodeCmd = nodeOnPath
     ? "node"
-    : configuredNode && probeCommandOk(configuredNode, ["--version"], env).ok
+    : configuredNode && (await probeCommandOk(configuredNode, ["--version"], env)).ok
       ? configuredNode
       : null;
 
@@ -186,21 +212,60 @@ export function resolveProvisioningCliInfo(): AiSetupCliInfo {
   };
 }
 
-export function getAiSetupSnapshot(): AiSetupSnapshot {
+export async function resolveProvisioningCliInfo(options: { readonly forceRefresh?: boolean } = {}): Promise<AiSetupCliInfo> {
+  const configuredNode = getAppStateSnapshot().preferences.nodeCommandPath?.trim() || undefined;
+  const cacheKey = `${configuredNode ?? ""}\0${process.env.PATH ?? ""}`;
+  const now = Date.now();
+
+  if (
+    !options.forceRefresh
+    && cachedCliInfo
+    && cachedCliInfo.key === cacheKey
+    && now - cachedCliInfo.resolvedAt < CLI_PROBE_CACHE_TTL_MS
+  ) {
+    return cachedCliInfo.value;
+  }
+
+  if (!options.forceRefresh && pendingCliProbe && pendingCliProbe.key === cacheKey) {
+    return pendingCliProbe.promise;
+  }
+
+  const probePromise = probeProvisioningCliInfo(configuredNode).then((value) => {
+    cachedCliInfo = {
+      key: cacheKey,
+      resolvedAt: Date.now(),
+      value,
+    };
+    if (pendingCliProbe?.promise === probePromise) {
+      pendingCliProbe = null;
+    }
+    return value;
+  }).catch((error) => {
+    if (pendingCliProbe?.promise === probePromise) {
+      pendingCliProbe = null;
+    }
+    throw error;
+  });
+
+  pendingCliProbe = { key: cacheKey, promise: probePromise };
+  return probePromise;
+}
+
+export async function getAiSetupSnapshot(): Promise<AiSetupSnapshot> {
   return {
-    cli: resolveProvisioningCliInfo(),
+    cli: await resolveProvisioningCliInfo(),
     activity: activityLog.list(),
   };
 }
 
-export function getAiSetupPrompt(options: { readonly preset?: unknown; readonly customNote?: unknown } = {}): {
+export async function getAiSetupPrompt(options: { readonly preset?: unknown; readonly customNote?: unknown } = {}): Promise<{
   readonly preset: AiSetupPreset;
   readonly prompt: string;
   readonly cli: AiSetupCliInfo;
-} {
+}> {
   const preset = normalizeAiSetupPreset(options.preset);
   const customNote = typeof options.customNote === "string" ? options.customNote : undefined;
-  const cli = resolveProvisioningCliInfo();
+  const cli = await resolveProvisioningCliInfo();
   return {
     preset,
     prompt: buildProvisioningPrompt({ cli, preset, customNote }),
@@ -208,16 +273,16 @@ export function getAiSetupPrompt(options: { readonly preset?: unknown; readonly 
   };
 }
 
-export function getAiSetupSkill(): { readonly skillMarkdown: string; readonly cli: AiSetupCliInfo } {
-  const cli = resolveProvisioningCliInfo();
+export async function getAiSetupSkill(): Promise<{ readonly skillMarkdown: string; readonly cli: AiSetupCliInfo }> {
+  const cli = await resolveProvisioningCliInfo();
   return {
     skillMarkdown: buildProvisioningSkill(cli),
     cli,
   };
 }
 
-export function buildAgentGuideData(): AgentGuideData {
-  const cli = resolveProvisioningCliInfo();
+export async function buildAgentGuideData(): Promise<AgentGuideData> {
+  const cli = await resolveProvisioningCliInfo();
   return {
     appRunning: true,
     appVersion: cli.appVersion,

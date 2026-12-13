@@ -124,6 +124,18 @@ export const defaultPluginPlatformSettings: PluginPlatformSettings = {
 const settingsFileName = "openpets-plugin-platform.json";
 let settingsPath: string | null = null;
 let cached: PluginPlatformSettings = defaultPluginPlatformSettings;
+let providerSettingsMutationQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Serializes async provider and plugin-platform-settings writes so concurrent
+ * saves, role selections, gate updates, and deletes never overwrite each other
+ * across credential-store awaits.
+ */
+export function queueProviderSettingsMutation<T>(action: () => Promise<T> | T): Promise<T> {
+  const next = providerSettingsMutationQueue.then(action, action);
+  providerSettingsMutationQueue = next.then(() => undefined, () => undefined);
+  return next;
+}
 
 export function initializePluginPlatformSettings(userDataPath: string): PluginPlatformSettings {
   const path = join(userDataPath, settingsFileName);
@@ -311,46 +323,48 @@ export function applyProviderHeaderPatches(existing: readonly ProviderHeader[], 
  * Settings are not committed until credential writes succeed; every touched
  * secret and the settings file are restored if a later durable write fails.
  */
-export async function saveProviderConfiguration(input: ProviderConfigurationSaveInput, secrets: ProviderCredentialStore): Promise<PluginPlatformSettings> {
-  const before = cached;
-  const preparedInput = prepareProviderConfigurationInput(before, input);
-  const candidate = prepareProviderConfiguration(before, preparedInput);
-  const previousProfile = before.profiles[input.profileId];
-  const nextProfile = candidate.profiles[input.profileId];
-  const refs = new Set<string>();
-  if (previousProfile?.secretRef) refs.add(previousProfile.secretRef);
-  if (nextProfile?.secretRef) refs.add(nextProfile.secretRef);
-  const previousSecrets = new Map<string, string | undefined>();
-  for (const ref of refs) previousSecrets.set(ref, await secrets.get(ref));
+export function saveProviderConfiguration(input: ProviderConfigurationSaveInput, secrets: ProviderCredentialStore): Promise<PluginPlatformSettings> {
+  return queueProviderSettingsMutation(async () => {
+    const before = cached;
+    const preparedInput = prepareProviderConfigurationInput(before, input);
+    const candidate = prepareProviderConfiguration(before, preparedInput);
+    const previousProfile = before.profiles[input.profileId];
+    const nextProfile = candidate.profiles[input.profileId];
+    const refs = new Set<string>();
+    if (previousProfile?.secretRef) refs.add(previousProfile.secretRef);
+    if (nextProfile?.secretRef) refs.add(nextProfile.secretRef);
+    const previousSecrets = new Map<string, string | undefined>();
+    for (const ref of refs) previousSecrets.set(ref, await secrets.get(ref));
 
-  let settingsCommitted = false;
-  try {
-    if (input.credentialValue !== undefined) {
-      if (!nextProfile?.secretRef) throw new Error("Provider profile has no credential reference.");
-      await secrets.set(nextProfile.secretRef, input.credentialValue);
-    }
-    persist(candidate);
-    settingsCommitted = true;
-    if (previousProfile?.secretRef && !isProviderSecretRefReferenced(candidate, previousProfile.secretRef)) {
-      await secrets.delete(previousProfile.secretRef);
-    }
-    return candidate;
-  } catch (error) {
-    if (settingsCommitted) {
-      try { persist(before); } catch { cached = before; }
-    } else {
-      cached = before;
-    }
-    for (const [ref, value] of previousSecrets) {
-      try {
-        if (value === undefined) await secrets.delete(ref);
-        else await secrets.set(ref, value);
-      } catch {
-        // Preserve the original failure; the host will report the operation as failed.
+    let settingsCommitted = false;
+    try {
+      if (input.credentialValue !== undefined) {
+        if (!nextProfile?.secretRef) throw new Error("Provider profile has no credential reference.");
+        await secrets.set(nextProfile.secretRef, input.credentialValue);
       }
+      persist(candidate);
+      settingsCommitted = true;
+      if (previousProfile?.secretRef && !isProviderSecretRefReferenced(candidate, previousProfile.secretRef)) {
+        await secrets.delete(previousProfile.secretRef);
+      }
+      return candidate;
+    } catch (error) {
+      if (settingsCommitted) {
+        try { persist(before); } catch { cached = before; }
+      } else {
+        cached = before;
+      }
+      for (const [ref, value] of previousSecrets) {
+        try {
+          if (value === undefined) await secrets.delete(ref);
+          else await secrets.set(ref, value);
+        } catch {
+          // Preserve the original failure; the host will report the operation as failed.
+        }
+      }
+      throw error;
     }
-    throw error;
-  }
+  });
 }
 
 /** Validates an unsaved profile draft against the current stored profile without persisting it. */

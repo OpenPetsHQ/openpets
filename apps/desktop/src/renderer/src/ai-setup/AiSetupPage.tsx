@@ -100,18 +100,22 @@ export function AiSetupPage({ api }: { readonly api: AiSetupPageApi }) {
 
   useEffect(() => {
     let cancelled = false;
-    void api.getAiSetupPrompt({ preset, customNote })
-      .then((result) => {
-        if (!cancelled) {
-          setPromptText(result.prompt);
-          setSnapshot((current) => (current ? { ...current, cli: result.cli } : { cli: result.cli, activity: [] }));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
+    const delayMs = customNote.length > 0 ? 120 : 0;
+    const timer = window.setTimeout(() => {
+      void api.getAiSetupPrompt({ preset, customNote })
+        .then((result) => {
+          if (!cancelled) {
+            setPromptText(result.prompt);
+            setSnapshot((current) => (current ? { ...current, cli: result.cli } : { cli: result.cli, activity: [] }));
+          }
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+        });
+    }, delayMs);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [api, preset, customNote]);
 
