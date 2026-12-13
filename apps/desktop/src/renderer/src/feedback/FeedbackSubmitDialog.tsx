@@ -145,7 +145,7 @@ export function FeedbackSubmitDialog({
           <h2 id={titleId} className="fb-modal-title">{t("cc.feedback.compose.title")}</h2>
           <p className="fb-modal-subtitle">{t("cc.feedback.compose.subtitle")}</p>
         </div>
-        <Button variant="secondary" size="compact" aria-label={t("cc.feedback.close")} disabled={submitting} onClick={onClose}>
+        <Button variant="secondary" size="compact" ariaLabel={t("cc.feedback.close")} disabled={submitting} onClick={onClose}>
           <IconX size={16} />
         </Button>
       </div>

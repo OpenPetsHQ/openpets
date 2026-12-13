@@ -337,7 +337,7 @@ export function FeedbackDetailView({
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   {comment.authoredByMe && (
-                    <Button variant="secondary" size="compact" aria-label={t("cc.feedback.detail.delete")} onClick={() => void onDeleteComment(comment.id)}>
+                    <Button variant="secondary" size="compact" ariaLabel={t("cc.feedback.detail.delete")} onClick={() => void onDeleteComment(comment.id)}>
                       <IconTrash size={14} />
                     </Button>
                   )}
@@ -345,7 +345,7 @@ export function FeedbackDetailView({
                     <Button
                       variant="secondary"
                       size="compact"
-                      aria-label={t("cc.feedback.report.action")}
+                      ariaLabel={t("cc.feedback.report.action")}
                       onClick={() => setReportingTarget({ kind: "comment", id: comment.id })}
                     >
                       <IconFlag size={14} />
