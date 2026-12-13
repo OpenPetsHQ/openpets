@@ -11,7 +11,18 @@ import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import type { OpenDialogOptions } from "electron";
 import type { PluginJsHost } from "./plugin-js-host.js";
 import { resolveDeclaredAssetPath } from "./plugin-assets.js";
-import { OPENPETS_PLUGIN_MANIFEST_FILENAME, pluginCompatibilityReason, comparePluginVersions, type OpenPetsPluginManifest, type PluginConfigField, type PluginIcon, type PluginPermission } from "./plugin-manifest.js";
+import {
+  comparePluginVersions,
+  effectiveApprovedAuthScopeEntries,
+  effectiveCatalogAuthScopeEntries,
+  effectivePluginAuthScopeEntries,
+  OPENPETS_PLUGIN_MANIFEST_FILENAME,
+  pluginCompatibilityReason,
+  type OpenPetsPluginManifest,
+  type PluginConfigField,
+  type PluginIcon,
+  type PluginPermission,
+} from "./plugin-manifest.js";
 import { ensureLoaded as ensurePluginLocales, loadPluginLocales, registerPluginLocales, resolvePluginText, unregisterPluginLocales } from "./plugin-i18n.js";
 import { downloadCatalogPluginZip, stageCatalogPluginPackage, readCatalogPluginManifestFromZip, resolveSafePluginInstallDir } from "./plugin-package.js";
 import { commitPluginInstall, recoverPluginInstallTransactions, settlePluginInstallTransactionsForId } from "./plugin-install-transaction.js";
@@ -45,6 +56,7 @@ export type SafePluginRecord = {
   readonly enabled: boolean;
   readonly brokenReason?: string;
   readonly approvedPermissions: readonly PluginPermission[];
+  readonly approvedAuthScopes?: readonly string[];
   readonly runtime?: "declarative" | "javascript";
   readonly sdkVersion?: string;
   readonly catalogDisabled?: boolean;
@@ -673,11 +685,14 @@ export class PluginService {
         }
 
         const candidateHosts = candidate.network?.hosts ?? [];
+        const candidateAuthScopes = effectiveCatalogAuthScopeEntries(candidate.permissions, candidate.auth);
         const precheckDiff = diffPluginApprovals({
           approvedPermissions: current.approvedPermissions,
           approvedNetworkHosts: current.approvedNetworkHosts,
+          approvedAuthScopes: effectiveApprovedAuthScopeEntries(current),
           candidatePermissions: candidate.permissions,
           candidateNetworkHosts: candidateHosts,
+          candidateAuthScopes,
         });
         if (precheckDiff.expanded) {
           this.#recordPendingApproval(
@@ -685,6 +700,7 @@ export class PluginService {
             candidate.version,
             precheckDiff.addedPermissions,
             precheckDiff.addedNetworkHosts,
+            precheckDiff.addedAuthScopes,
             checkedAt,
           );
           outcomeState.status = "pending-approval";
@@ -833,6 +849,7 @@ export class PluginService {
       enabled: target.catalogDisabled ? false : record.enabled,
       approvedPermissions: target.approvedPermissions,
       approvedNetworkHosts: target.approvedNetworkHosts,
+      approvedAuthScopes: target.approvedAuthScopes,
       config: record.config,
       catalogDisabled: target.catalogDisabled,
       catalogDeprecated: target.catalogDeprecated,
@@ -937,16 +954,19 @@ export class PluginService {
           sdkVersion: existing.sdkVersion,
           approvedPermissions: existing.approvedPermissions,
           approvedNetworkHosts: existing.approvedNetworkHosts,
+          approvedAuthScopes: existing.approvedAuthScopes,
           catalogDisabled: existing.catalogDisabled,
           catalogDeprecated: existing.catalogDeprecated,
           catalogStatusReason: existing.catalogStatusReason,
         }
       : existing?.localOverrideOf;
     const networkHosts = "network" in source.manifest ? source.manifest.network?.hosts : undefined;
+    const authScopes = effectivePluginAuthScopeEntries(source.manifest);
     const approvalsChanged = existing
       ? existing.source !== "local"
         || !isPermissionSubset(source.manifest.permissions, existing.approvedPermissions)
         || !isStringSubset(networkHosts ?? [], existing.approvedNetworkHosts ?? [])
+        || !isStringSubset(authScopes ?? [], effectiveApprovedAuthScopeEntries(existing))
       : true;
     if (approvalsChanged && options.autoApprove !== true) {
       const previewLocales = await loadPluginLocales(realSourceFolder).catch(() => ({}));
@@ -988,6 +1008,7 @@ export class PluginService {
       enabled,
       approvedPermissions: loaded.manifest.permissions,
       approvedNetworkHosts: networkHosts,
+      approvedAuthScopes: authScopes,
       config: migration.config,
     });
     unregisterPluginLocales(loaded.manifest.id);
@@ -1096,18 +1117,22 @@ export class PluginService {
       if (incompatible) throw new Error(incompatible);
       this.#log("debug", "Plugin catalog manifest previewed.", { pluginId: id, manifestVersion: preview.manifest.manifestVersion, runtime: preview.manifest.runtime, sdkVersion: "sdkVersion" in preview.manifest ? preview.manifest.sdkVersion : undefined });
       const networkHosts = "network" in preview.manifest ? preview.manifest.network?.hosts : undefined;
+      const authScopes = effectivePluginAuthScopeEntries(preview.manifest);
       const approvalDiff = existing
         ? diffPluginApprovals({
             approvedPermissions: existing.approvedPermissions,
             approvedNetworkHosts: existing.approvedNetworkHosts,
+            approvedAuthScopes: effectiveApprovedAuthScopeEntries(existing),
             candidatePermissions: preview.manifest.permissions,
             candidateNetworkHosts: networkHosts,
+            candidateAuthScopes: authScopes,
           })
-        : { expanded: true, addedPermissions: preview.manifest.permissions, addedNetworkHosts: networkHosts ?? [] };
+        : { expanded: true, addedPermissions: preview.manifest.permissions, addedNetworkHosts: networkHosts ?? [], addedAuthScopes: authScopes ?? [] };
       const approvalsChanged = approvalDiff.expanded;
       if (approvalsChanged && !options.autoApprove && !(await confirm(resolvePermissionDialogManifest(preview.manifest, preview.declaredFiles, detail.name, detail.description)))) return { ok: true, snapshot: await this.getSnapshot() };
       const approvedPermissions = [...preview.manifest.permissions];
       const approvedNetworkHosts = networkHosts && networkHosts.length > 0 ? [...networkHosts] : undefined;
+      const approvedAuthScopes = authScopes && authScopes.length > 0 ? [...authScopes] : undefined;
       const loaded = await stageCatalogPluginPackage({
         userDataPath: this.#userDataPath,
         catalogEntry: entry,
@@ -1141,6 +1166,7 @@ export class PluginService {
               enabled,
               approvedPermissions,
               approvedNetworkHosts,
+              approvedAuthScopes,
               config: migration.config,
               catalogDeprecated: isEntryDeprecated(entry) || undefined,
               catalogStatusReason: getStatusReason(entry),
@@ -1181,6 +1207,7 @@ export class PluginService {
       enabled: record.enabled,
       brokenReason: record.brokenReason,
       approvedPermissions: record.approvedPermissions,
+      approvedAuthScopes: record.approvedAuthScopes,
       runtime: record.runtime,
       sdkVersion: record.sdkVersion,
       catalogDisabled: record.catalogDisabled,
@@ -1411,19 +1438,30 @@ export class PluginService {
     }
 
     const networkHosts = "network" in preview.manifest ? preview.manifest.network?.hosts : undefined;
+    const authScopes = effectivePluginAuthScopeEntries(preview.manifest);
     const realDiff = diffPluginApprovals({
       approvedPermissions: existing.approvedPermissions,
       approvedNetworkHosts: existing.approvedNetworkHosts,
+      approvedAuthScopes: effectiveApprovedAuthScopeEntries(existing),
       candidatePermissions: preview.manifest.permissions,
       candidateNetworkHosts: networkHosts,
+      candidateAuthScopes: authScopes,
     });
     if (realDiff.expanded) {
-      this.#recordPendingApproval(id, entry.version, realDiff.addedPermissions, realDiff.addedNetworkHosts, checkedAt);
+      this.#recordPendingApproval(
+        id,
+        entry.version,
+        realDiff.addedPermissions,
+        realDiff.addedNetworkHosts,
+        realDiff.addedAuthScopes,
+        checkedAt,
+      );
       return "pending-approval";
     }
 
     const approvedPermissions = [...preview.manifest.permissions];
     const approvedNetworkHosts = networkHosts && networkHosts.length > 0 ? [...networkHosts] : undefined;
+    const approvedAuthScopes = authScopes && authScopes.length > 0 ? [...authScopes] : undefined;
     const loaded = await stageCatalogPluginPackage({
       userDataPath: this.#userDataPath,
       catalogEntry: entry,
@@ -1475,6 +1513,7 @@ export class PluginService {
             enabled,
             approvedPermissions,
             approvedNetworkHosts,
+            approvedAuthScopes,
             config: migration.config,
             catalogDeprecated: isEntryDeprecated(entry) || undefined,
             catalogStatusReason: getStatusReason(entry),
@@ -1527,6 +1566,7 @@ export class PluginService {
     version: string,
     addedPermissions: readonly PluginPermission[],
     addedNetworkHosts: readonly string[],
+    addedAuthScopes: readonly string[],
     checkedAt: number,
   ): void {
     const existing = this.stateStore.getRecord(id);
@@ -1542,6 +1582,7 @@ export class PluginService {
           version,
           addedPermissions,
           addedNetworkHosts,
+          ...(addedAuthScopes.length > 0 ? { addedAuthScopes } : {}),
           detectedAt: iso,
         },
       },
@@ -1747,6 +1788,7 @@ export class PluginService {
     } finally { await fs.rm(tempPath, { recursive: true, force: true }).catch(() => undefined); }
     await readSafePluginManifest({ installPath, manifestPath, allowedPluginRoots: [root], maxManifestBytes: this.#maxManifestBytes, expectedId: source.manifest.id, expectedVersion: source.manifest.version });
     const networkHosts = "network" in source.manifest ? source.manifest.network?.hosts : undefined;
+    const authScopes = effectivePluginAuthScopeEntries(source.manifest);
     const existing = this.stateStore.getRecord(source.manifest.id);
     const migration = migratePluginConfig(existing, source.manifest);
     this.stateStore.upsertRecord({
@@ -1762,6 +1804,7 @@ export class PluginService {
       enabled: existing?.enabled ?? (initialSeeding && bundledEnabledByDefault.has(source.manifest.id)),
       approvedPermissions: source.manifest.permissions,
       approvedNetworkHosts: networkHosts,
+      approvedAuthScopes: authScopes,
       config: migration.config,
       update: forceRestoreBundled ? undefined : existing?.update,
     });
@@ -2155,6 +2198,11 @@ export function formatPermissionDialogDetail(manifest: OpenPetsPluginManifest): 
   const hasLocalNetwork = manifest.permissions.includes("network:local") || (declaredHosts?.some((host) => isLocalNetworkHost(host)) ?? false);
   if (hasLocalNetwork) {
     detailLines.push("Local network access: Allows connections to local or loopback services.");
+  }
+
+  const effectiveAuthScopes = effectivePluginAuthScopeEntries(manifest);
+  if (effectiveAuthScopes && effectiveAuthScopes.length > 0) {
+    detailLines.push(`OAuth scopes: ${effectiveAuthScopes.join(", ")}`);
   }
 
   return detailLines.join("\n");

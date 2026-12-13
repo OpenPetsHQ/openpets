@@ -59,12 +59,16 @@ export function resolveTeamPluginPolicy(
   approvedPermissions: readonly string[],
   networkHosts: readonly string[] = [],
   approvedNetworkHosts: readonly string[] = [],
+  authScopes: readonly string[] = [],
+  approvedAuthScopes: readonly string[] = [],
 ): { readonly enabled: boolean; readonly permissionBlocked: boolean } {
   const approved = new Set(approvedPermissions);
   const approvedHosts = new Set(approvedNetworkHosts);
+  const approvedScopes = new Set(approvedAuthScopes);
   const permissionBlocked = permissions.some(
     (permission) => !approved.has(permission),
-  ) || networkHosts.some((host) => !approvedHosts.has(host));
+  ) || networkHosts.some((host) => !approvedHosts.has(host))
+    || authScopes.some((scope) => !approvedScopes.has(scope));
   return {
     enabled: permissionBlocked
       ? false

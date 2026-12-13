@@ -1395,9 +1395,16 @@ export interface OpenPetsVoiceApi {
 // Auth (§14.1)
 // ---------------------------------------------------------------------------
 
-/** Host-mediated OAuth configuration for the host-approved provider registry. */
+/** Supported host-mediated OAuth providers. */
+export type OpenPetsOauthProvider = "google" | "spotify";
+
+/**
+ * Host-mediated OAuth configuration for the host-approved provider registry.
+ * Requested `scopes` must be declared under `auth.<provider>.scopes` in
+ * `openpets.plugin.json` and approved by the user.
+ */
 export interface OpenPetsOauthConfig {
-  provider: "google" | "spotify";
+  provider: OpenPetsOauthProvider;
   clientId: string;
   /** Optional installed-app credential secret required by the provider token endpoint. */
   clientSecret?: string;

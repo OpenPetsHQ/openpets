@@ -34,6 +34,15 @@
       "lrclib.net"
     ]
   },
+  "auth": {
+    "spotify": {
+      "scopes": [
+        "user-read-playback-state",
+        "user-modify-playback-state",
+        "user-read-currently-playing"
+      ]
+    }
+  },
   "configSchema": {
     "spotifyClientId": {
       "type": "text",

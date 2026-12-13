@@ -158,6 +158,7 @@ export async function validateMarketplacePackage(path, options = {}) {
       maxOpenPetsVersion: manifest.maxOpenPetsVersion,
       permissions: manifest.permissions,
       network: manifest.network,
+      ...(manifest.auth ? { auth: manifest.auth } : {}),
       downloadUrl: `https://studio-api.openpets.dev/api/marketplace/plugins/${encodeURIComponent(manifest.id)}/releases/${encodeURIComponent(manifest.version)}/download`,
       sha256: createHash("sha256").update(zip).digest("hex"),
     }],

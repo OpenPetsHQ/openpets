@@ -1,4 +1,15 @@
-import { canonicalizePluginPermissions, type PluginIcon, type PluginPermission, type KnownPluginRuntime } from "./plugin-manifest.js";
+import {
+  canonicalizePluginPermissions,
+  isSupportedOauthProvider,
+  isValidOauthScope,
+  maxPluginOauthScopesPerProvider,
+  pluginOauthProviders,
+  type KnownPluginRuntime,
+  type PluginAuthDeclaration,
+  type PluginIcon,
+  type PluginOauthProvider,
+  type PluginPermission,
+} from "./plugin-manifest.js";
 import type { PluginCatalog } from "./plugin-contract-types.js";
 export type { PluginCatalog, PluginCatalogEntry, PluginCatalogEntryV2 } from "./plugin-contract-types.js";
 
@@ -15,6 +26,7 @@ const entryFieldsV2 = new Set([
   "statusReason",
   "withdrawnVersions",
   "network",
+  "auth",
   "publisherType",
 ]);
 const idPattern = /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/;
@@ -45,6 +57,7 @@ export function validatePluginCatalog(input: unknown): PluginCatalog {
     if (base.runtime === "javascript" && permissions.includes("timer")) throw new Error("Invalid plugin catalog permissions.");
     if (hasNetworkPermission && entry.network === undefined) throw new Error("Invalid plugin catalog network.hosts.");
     if (!hasNetworkPermission && entry.network !== undefined) throw new Error("Invalid plugin catalog network.hosts.");
+    if (!permissions.includes("auth") && entry.auth !== undefined) throw new Error("Invalid plugin catalog auth.");
     return {
       ...base,
       iconDataUrl: entry.iconDataUrl === undefined ? undefined : requireString(entry.iconDataUrl, "iconDataUrl", 1, 360_000, iconDataUrlPattern),
@@ -55,6 +68,7 @@ export function validatePluginCatalog(input: unknown): PluginCatalog {
       statusReason: entry.statusReason === undefined ? undefined : requireString(entry.statusReason, "statusReason", 1, 500),
       withdrawnVersions: normalizeWithdrawnVersions(entry.withdrawnVersions),
       network: normalizeNetwork(entry.network),
+      auth: normalizeAuth(entry.auth),
       publisherType: normalizePublisherType(entry.publisherType),
     };
   });
@@ -65,6 +79,47 @@ function requireRuntime(value: unknown, catalogVersion: unknown): KnownPluginRun
 function normalizeIcon(value: unknown): PluginIcon | undefined { if (value === undefined) return undefined; if (typeof value !== "string" || !supportedPluginIcons.has(value)) throw new Error("Invalid plugin catalog icon."); return value as PluginIcon; }
 function requireBoolean(value: unknown, name: string): boolean { if (typeof value !== "boolean") throw new Error(`Invalid plugin catalog ${name}.`); return value; }
 function normalizeNetwork(value: unknown): { readonly hosts: readonly string[] } | undefined { if (value === undefined) return undefined; if (!isRecord(value) || !Array.isArray(value.hosts)) throw new Error("Invalid plugin catalog network.hosts."); rejectUnknown(value, new Set(["hosts"]), "network"); return { hosts: value.hosts.map((host) => requireString(host, "network.hosts", 1, 253, /^[a-z0-9.-]+(?::\d{1,5})?$/i)) }; }
+function normalizeAuth(value: unknown): PluginAuthDeclaration | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    throw new Error("Invalid plugin catalog auth.");
+  }
+  rejectUnknown(value, new Set(pluginOauthProviders), "auth");
+  const normalized: Partial<Record<PluginOauthProvider, { readonly scopes: readonly string[] }>> = {};
+  for (const key of Object.keys(value)) {
+    if (!isSupportedOauthProvider(key)) {
+      throw new Error(`Unknown field auth.${key}.`);
+    }
+    const providerConfig = value[key];
+    if (!isRecord(providerConfig)) {
+      throw new Error(`Invalid plugin catalog auth.${key}.`);
+    }
+    rejectUnknown(providerConfig, new Set(["scopes"]), `auth.${key}`);
+    if (
+      !Array.isArray(providerConfig.scopes)
+      || providerConfig.scopes.length === 0
+      || providerConfig.scopes.length > maxPluginOauthScopesPerProvider
+    ) {
+      throw new Error(`Invalid plugin catalog auth.${key}.scopes.`);
+    }
+    const seen = new Set<string>();
+    const scopes: string[] = [];
+    for (const scope of providerConfig.scopes) {
+      if (!isValidOauthScope(key, scope) || seen.has(scope)) {
+        throw new Error(`Invalid plugin catalog auth.${key}.scopes.`);
+      }
+      seen.add(scope);
+      scopes.push(scope);
+    }
+    normalized[key] = { scopes };
+  }
+  if (Object.keys(normalized).length === 0) {
+    throw new Error("Invalid plugin catalog auth.");
+  }
+  return normalized;
+}
 function normalizePublisherType(value: unknown): "official" | "community" { if (value === undefined) return "official"; if (value !== "official" && value !== "community") throw new Error("Invalid plugin catalog publisherType."); return value; }
 function normalizeWithdrawnVersions(value: unknown): readonly string[] | undefined {
   if (value === undefined) return undefined;

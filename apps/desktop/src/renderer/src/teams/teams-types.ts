@@ -21,6 +21,7 @@ export type TeamPluginEntry = {
   readonly approvalToken?: string;
   readonly requestedPermissions?: readonly string[];
   readonly requestedNetworkHosts?: readonly string[];
+  readonly requestedAuthScopes?: readonly string[];
 };
 
 export type TeamsSnapshot = {

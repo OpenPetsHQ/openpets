@@ -40,6 +40,46 @@
         "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9.-]+(:\\d{1,5})?$" } }
       }
     },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "google": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scopes"],
+          "properties": {
+            "scopes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^(?:openid|email|profile|https://mail\\.google\\.com/|https://www\\.googleapis\\.com/auth/(?!.*\\.\\.)(?!\\.?(?:/|$))(?!.*/\\.(?:/|$))[A-Za-z0-9._:/-]+)$"
+              }
+            }
+          }
+        },
+        "spotify": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scopes"],
+          "properties": {
+            "scopes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+            }
+          }
+        }
+      }
+    },
     "configSchema": {
       "type": "object",
       "additionalProperties": { "$ref": "#/definitions/configField" }
@@ -96,7 +136,7 @@
   "allOf": [
     {
       "if": { "properties": { "manifestVersion": { "const": 1 } } },
-      "then": { "required": ["triggers"], "properties": { "runtime": { "const": "declarative" } } }
+      "then": { "required": ["triggers"], "properties": { "runtime": { "const": "declarative" }, "auth": false } }
     },
     {
       "if": { "properties": { "manifestVersion": { "enum": [2, 3] } } },
@@ -108,7 +148,11 @@
     },
     {
       "if": { "properties": { "manifestVersion": { "const": 2 } } },
-      "then": { "properties": { "assets": false, "panels": false, "cardIcon": false } }
+      "then": { "properties": { "assets": false, "panels": false, "cardIcon": false, "auth": false } }
+    },
+    {
+      "if": { "required": ["auth"] },
+      "then": { "properties": { "permissions": { "contains": { "const": "auth" } } } }
     }
   ],
   "definitions": {

@@ -13,14 +13,17 @@ import type { PluginSource } from "./plugin-state.js";
 export interface PluginApprovalDiffInput {
   readonly approvedPermissions: readonly PluginPermission[];
   readonly approvedNetworkHosts?: readonly string[];
+  readonly approvedAuthScopes?: readonly string[];
   readonly candidatePermissions: readonly PluginPermission[];
   readonly candidateNetworkHosts?: readonly string[];
+  readonly candidateAuthScopes?: readonly string[];
 }
 
 export interface PluginApprovalDiff {
   readonly expanded: boolean;
   readonly addedPermissions: readonly PluginPermission[];
   readonly addedNetworkHosts: readonly string[];
+  readonly addedAuthScopes: readonly string[];
 }
 
 export interface BundledSeedDecisionInput {
@@ -49,10 +52,15 @@ export function diffPluginApprovals(input: PluginApprovalDiffInput): PluginAppro
   const candidateHosts = Array.from(new Set((input.candidateNetworkHosts ?? []).map(normalizeHostEntry)));
   const addedNetworkHosts = candidateHosts.filter((host) => host !== "" && !approvedHosts.has(host));
 
+  const approvedScopes = new Set((input.approvedAuthScopes ?? []).map((scope) => scope.trim()));
+  const candidateScopes = Array.from(new Set((input.candidateAuthScopes ?? []).map((scope) => scope.trim())));
+  const addedAuthScopes = candidateScopes.filter((scope) => scope !== "" && !approvedScopes.has(scope));
+
   return {
-    expanded: addedPermissions.length > 0 || addedNetworkHosts.length > 0,
+    expanded: addedPermissions.length > 0 || addedNetworkHosts.length > 0 || addedAuthScopes.length > 0,
     addedPermissions,
     addedNetworkHosts,
+    addedAuthScopes,
   };
 }
 

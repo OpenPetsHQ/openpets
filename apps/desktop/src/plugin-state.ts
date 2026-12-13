@@ -17,6 +17,7 @@ export type TeamPluginOwnership = {
 export type TeamPluginPendingApproval = {
   readonly permissions: readonly PluginPermission[];
   readonly networkHosts: readonly string[];
+  readonly authScopes?: readonly string[];
   readonly previousEnabled?: boolean;
 };
 
@@ -24,6 +25,7 @@ export type PluginPendingApprovalUpdate = {
   readonly version: string;
   readonly addedPermissions: readonly PluginPermission[];
   readonly addedNetworkHosts: readonly string[];
+  readonly addedAuthScopes?: readonly string[];
   readonly detectedAt?: string;
 };
 
@@ -45,6 +47,7 @@ export type LocalPluginOverrideTarget = {
   readonly sdkVersion?: string;
   readonly approvedPermissions: readonly PluginPermission[];
   readonly approvedNetworkHosts?: readonly string[];
+  readonly approvedAuthScopes?: readonly string[];
   readonly catalogDisabled?: boolean;
   readonly catalogDeprecated?: boolean;
   readonly catalogStatusReason?: string;
@@ -71,6 +74,7 @@ export type PluginStateRecord = {
   readonly enabled: boolean;
   readonly approvedPermissions: readonly PluginPermission[];
   readonly approvedNetworkHosts?: readonly string[];
+  readonly approvedAuthScopes?: readonly string[];
   readonly config: Record<string, unknown>;
   readonly brokenReason?: string;
   readonly catalogDisabled?: boolean;
@@ -283,6 +287,7 @@ function normalizePluginRecordFromDisk(key: string, value: unknown): PluginState
       enabled: value.enabled,
       approvedPermissions,
       approvedNetworkHosts: normalizeStringArray(value.approvedNetworkHosts),
+      approvedAuthScopes: normalizeApprovedAuthScopes(value.approvedAuthScopes),
       config: normalizeConfigObjectFromDisk(value.config),
       brokenReason: isNonEmptyString(value.brokenReason) ? value.brokenReason : undefined,
       catalogDisabled: typeof value.catalogDisabled === "boolean" ? value.catalogDisabled : undefined,
@@ -339,6 +344,7 @@ function normalizePluginRecordForApi(record: PluginStateRecord): PluginStateReco
     enabled: record.enabled,
     approvedPermissions: canonicalizePermissions(record.approvedPermissions),
     approvedNetworkHosts: normalizeStringArray(record.approvedNetworkHosts),
+    approvedAuthScopes: normalizeApprovedAuthScopes(record.approvedAuthScopes),
     config: cloneJsonObject(record.config),
     brokenReason: isNonEmptyString(record.brokenReason) ? record.brokenReason : undefined,
     catalogDisabled: typeof record.catalogDisabled === "boolean" ? record.catalogDisabled : undefined,
@@ -356,6 +362,16 @@ function normalizeStringArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const hosts = value.filter((item): item is string => isNonEmptyString(item));
   return hosts.length > 0 ? Array.from(new Set(hosts)) : undefined;
+}
+
+/**
+ * Preserve an explicit empty `approvedAuthScopes` array so a plugin with zero
+ * approved scopes is never misclassified as a pre-existing legacy record.
+ */
+function normalizeApprovedAuthScopes(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const scopes = value.filter((item): item is string => isNonEmptyString(item));
+  return Array.from(new Set(scopes));
 }
 
 function canonicalizePermissions(value: unknown): PluginPermission[] {
@@ -419,12 +435,14 @@ function normalizePendingApprovalUpdate(value: unknown): PluginPendingApprovalUp
     return undefined;
   }
   const addedNetworkHosts = normalizeStringArray(value.addedNetworkHosts) ?? [];
-  if (addedPermissions.length === 0 && addedNetworkHosts.length === 0) return undefined;
+  const addedAuthScopes = normalizeStringArray(value.addedAuthScopes);
+  if (addedPermissions.length === 0 && addedNetworkHosts.length === 0 && !addedAuthScopes) return undefined;
   const detectedAt = isNonEmptyString(value.detectedAt) ? value.detectedAt : undefined;
   return omitUndefined({
     version: value.version.trim(),
     addedPermissions,
     addedNetworkHosts,
+    addedAuthScopes,
     detectedAt,
   }) as PluginPendingApprovalUpdate;
 }
@@ -485,6 +503,7 @@ function normalizeLocalOverrideTarget(value: unknown): LocalPluginOverrideTarget
     sdkVersion: isNonEmptyString(value.sdkVersion) ? value.sdkVersion : undefined,
     approvedPermissions,
     approvedNetworkHosts: normalizeStringArray(value.approvedNetworkHosts),
+    approvedAuthScopes: normalizeApprovedAuthScopes(value.approvedAuthScopes),
     catalogDisabled: typeof value.catalogDisabled === "boolean" ? value.catalogDisabled : undefined,
     catalogDeprecated: typeof value.catalogDeprecated === "boolean" ? value.catalogDeprecated : undefined,
     catalogStatusReason: isNonEmptyString(value.catalogStatusReason) ? value.catalogStatusReason : undefined,
@@ -500,11 +519,15 @@ function normalizeTeamPendingApproval(value: unknown): TeamPluginPendingApproval
     return undefined;
   }
   const networkHosts = normalizeStringArray(value.networkHosts) ?? [];
-  if (permissions.length === 0 && networkHosts.length === 0) return undefined;
+  const authScopes = normalizeStringArray(value.authScopes);
+  if (permissions.length === 0 && networkHosts.length === 0 && !authScopes) return undefined;
   const previousEnabled = typeof value.previousEnabled === "boolean" ? value.previousEnabled : undefined;
-  return previousEnabled === undefined
-    ? { permissions, networkHosts }
-    : { permissions, networkHosts, previousEnabled };
+  return omitUndefined({
+    permissions,
+    networkHosts,
+    authScopes,
+    previousEnabled,
+  }) as TeamPluginPendingApproval;
 }
 
 function isApprovalToken(value: unknown): value is string {

@@ -8,7 +8,7 @@ import { commitPluginInstall, recoverPluginInstallTransactions } from "../src/pl
 import { loadPluginLocales } from "../src/plugin-i18n.js";
 
 import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugin-js-host.js";
-import type { PluginPermission } from "../src/plugin-manifest.js";
+import { effectiveCatalogAuthScopeEntries, type PluginPermission } from "../src/plugin-manifest.js";
 import { PluginService } from "../src/plugin-service.js";
 import { diffPluginApprovals, resolveBundledSeedAction } from "../src/plugin-update-policy.js";
 import { makePluginTestZip } from "./plugin-test-zip.js";
@@ -41,6 +41,43 @@ import { makePluginTestZip } from "./plugin-test-zip.js";
   });
   assert.equal(addedPort.expanded, true);
   assert.deepEqual(addedPort.addedNetworkHosts, ["api.example.com:8443"]);
+
+  // Adding a new OAuth scope must expand approvals and block silent auto-updates.
+  const addedScope = diffPluginApprovals({
+    approvedPermissions: ["auth"],
+    approvedAuthScopes: ["google:https://www.googleapis.com/auth/calendar.events.readonly"],
+    candidatePermissions: ["auth"],
+    candidateAuthScopes: [
+      "google:https://www.googleapis.com/auth/calendar.events.readonly",
+      "google:https://www.googleapis.com/auth/gmail.readonly",
+    ],
+  });
+  assert.equal(addedScope.expanded, true);
+  assert.deepEqual(addedScope.addedAuthScopes, ["google:https://www.googleapis.com/auth/gmail.readonly"]);
+
+  const sameScopes = diffPluginApprovals({
+    approvedPermissions: ["auth"],
+    approvedAuthScopes: ["google:https://www.googleapis.com/auth/gmail.readonly", "google:email"],
+    candidatePermissions: ["auth"],
+    candidateAuthScopes: ["google:https://www.googleapis.com/auth/gmail.readonly"],
+  });
+  assert.equal(sameScopes.expanded, false);
+  assert.deepEqual(sameScopes.addedAuthScopes, []);
+
+  // Dropping the manifest `auth` block while keeping `"auth"` permission falls back to
+  // legacy defaults and must count as an approval expansion for narrowly approved plugins.
+  const droppedAuthBlock = diffPluginApprovals({
+    approvedPermissions: ["auth"],
+    approvedAuthScopes: ["spotify:user-read-playback-state"],
+    candidatePermissions: ["auth"],
+    candidateAuthScopes: effectiveCatalogAuthScopeEntries(["auth"], undefined),
+  });
+  assert.equal(droppedAuthBlock.expanded, true);
+  assert.deepEqual(droppedAuthBlock.addedAuthScopes, [
+    "google:https://www.googleapis.com/auth/calendar.events.readonly",
+    "spotify:user-modify-playback-state",
+    "spotify:user-read-currently-playing",
+  ]);
 
   assert.equal(
     resolveBundledSeedAction({

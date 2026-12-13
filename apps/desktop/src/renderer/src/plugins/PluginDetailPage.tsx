@@ -511,6 +511,16 @@ export function PluginDetailPage({
                   </div>
                 </div>
               )}
+              {(installedPlugin.update.pendingApproval.addedAuthScopes?.length ?? 0) > 0 && (
+                <div className="cc-plugin-pending-update-group">
+                  <strong>{t("cc.plugins.detail.addedAuthScopes")}</strong>
+                  <div className="cc-chip-row">
+                    {installedPlugin.update.pendingApproval.addedAuthScopes!.map((scope) => (
+                      <span key={scope} className="cc-chip-static sensitive">{scope}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -748,6 +758,16 @@ export function PluginDetailPage({
                             </span>
                           );
                         })}
+                      </div>
+                    )}
+                    {(installedPlugin.approvedAuthScopes?.length ?? 0) > 0 && (
+                      <div className="cc-plugin-pending-update-group">
+                        <strong>{t("cc.plugins.detail.authScopes")}</strong>
+                        <div className="cc-chip-row">
+                          {installedPlugin.approvedAuthScopes!.map((scope) => (
+                            <span key={scope} className="cc-chip-static">{scope}</span>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </section>

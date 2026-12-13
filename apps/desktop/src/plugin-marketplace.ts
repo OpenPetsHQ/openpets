@@ -99,6 +99,7 @@ function release(
     maxOpenPetsVersion: item.maxOpenPetsVersion ?? undefined,
     permissions: item.permissions,
     network: item.network ?? undefined,
+    auth: item.auth ?? undefined,
     downloadUrl,
     sha256: item.sha256,
     iconDataUrl,

@@ -210,13 +210,26 @@ Commands time out after five seconds by default. A command that deliberately
 waits for user interaction, such as host-mediated OAuth, may declare a bounded
 `timeoutMs` between one second and five minutes.
 
-### OAuth installed-app credentials
+### OAuth scopes and installed-app credentials
+
+Plugins using `ctx.auth.oauth` declare the OAuth providers and scopes they need
+in `openpets.plugin.json` under `auth.<provider>.scopes` (supported providers:
+`google` and `spotify`), alongside the `auth` permission. The host shows
+declared OAuth scopes during install/update approval, persists the approved set,
+and enforces `manifest ∩ approved` at runtime in `PluginSdkBridge` (adding a new
+scope in an update requires explicit user re-approval). Existing manifests that
+request `auth` without an `auth` block remain limited to the minimal legacy
+defaults (`calendar.events.readonly` for Google and playback scopes for
+Spotify).
 
 `ctx.auth.oauth` accepts an optional `clientSecret` alongside the provider,
 client ID, and approved scopes. An installed-app credential may require that
 secret at its token endpoint even when the host uses PKCE and a loopback
-redirect. The host keeps OAuth session data, including a supplied client secret,
-in encrypted plugin-scoped secret storage; plugins should not log it.
+redirect. The host keeps OAuth session data (including the granted scopes and
+any supplied client secret) in encrypted plugin-scoped secret storage; plugins
+should not log it. If a plugin's declared or approved scopes later shrink below
+a stored session's granted scopes, `ctx.auth.refresh` clears that session and
+throws `invalid_grant` so the user must sign in again with the reduced scopes.
 
 ### `ctx.ui.overview`
 
