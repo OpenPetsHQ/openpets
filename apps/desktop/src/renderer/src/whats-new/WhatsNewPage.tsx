@@ -109,7 +109,23 @@ function FeedPostCard({
   const { t } = useI18n();
   const [imageFailed, setImageFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
-  const [failedGalleryIndices, setFailedGalleryIndices] = useState<ReadonlySet<number>>(() => new Set());
+  const [failedGalleryUrls, setFailedGalleryUrls] = useState<ReadonlySet<string>>(() => new Set());
+
+  const imageUrl = post.image?.url;
+  const videoUrl = post.video?.url;
+  const galleryKey = post.gallery?.map((item) => item.url).join("\0") ?? "";
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [videoUrl]);
+
+  useEffect(() => {
+    setFailedGalleryUrls(new Set());
+  }, [galleryKey]);
 
   const publishedLabel = formatDate(post.publishedAt, locale);
   const endsLabel = post.expiresAt && post.category === "event"
@@ -119,7 +135,7 @@ function FeedPostCard({
   const shouldAutoPlay = Boolean(post.video?.autoplay) && !prefersReducedMotion();
 
   const visibleGallery = post.gallery
-    ? post.gallery.filter((_item, index) => !failedGalleryIndices.has(index))
+    ? post.gallery.filter((item) => !failedGalleryUrls.has(item.url))
     : [];
 
   return (
@@ -186,7 +202,7 @@ function FeedPostCard({
       {visibleGallery.length > 0 && (
         <div className={`wn-gallery wn-gallery-cols-${Math.min(visibleGallery.length, 3)}`}>
           {post.gallery!.map((item, index) => {
-            if (failedGalleryIndices.has(index)) {
+            if (failedGalleryUrls.has(item.url)) {
               return null;
             }
             const fit = item.fit ?? "contain";
@@ -198,9 +214,9 @@ function FeedPostCard({
                   loading="lazy"
                   draggable="false"
                   onError={() => {
-                    setFailedGalleryIndices((current) => {
+                    setFailedGalleryUrls((current) => {
                       const next = new Set(current);
-                      next.add(index);
+                      next.add(item.url);
                       return next;
                     });
                   }}

@@ -348,7 +348,7 @@ type TeamsSnapshot = {
     source: "team";
   }>;
 };
-type Route = "pets" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams";
+type Route = "pets" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams" | "whats-new";
 type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: "providers"; readonly petId?: never }
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
@@ -366,7 +366,7 @@ function isPetsRoute(route: ShellRoute): boolean {
 }
 
 function isRoute(value: string | null | undefined): value is Route {
-  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams";
+  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams" || value === "whats-new";
 }
 
 function isControlCenterRouteTarget(value: unknown): value is ControlCenterRouteTarget {
