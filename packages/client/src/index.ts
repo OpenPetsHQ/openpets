@@ -65,6 +65,9 @@ export interface OpenPetsPetInstallResult {
   readonly petId: string;
   readonly displayName: string;
   readonly installed: true;
+  readonly companionId?: string;
+  readonly visible?: boolean;
+  readonly primary?: boolean;
 }
 
 export interface OpenPetsPetListItem {
@@ -72,6 +75,11 @@ export interface OpenPetsPetListItem {
   readonly displayName: string;
   readonly builtIn: boolean;
   readonly broken: boolean;
+  readonly companionId?: string;
+  readonly visible?: boolean;
+  readonly roamingEnabled?: boolean;
+  readonly primary?: boolean;
+  readonly format?: "classic" | "motion";
 }
 
 export interface OpenPetsPluginSummary {
@@ -128,8 +136,8 @@ export interface OpenPetsClient {
   hello(): Promise<unknown>;
   status(options?: { readonly leaseId?: string }): Promise<OpenPetsStatusResult>;
   listPets(): Promise<OpenPetsPetListResult>;
-  installPet(petId: string): Promise<OpenPetsPetInstallResult>;
-  installLocalPet(path: string, options: { readonly kind: "zip" | "folder" }): Promise<OpenPetsPetInstallResult>;
+  installPet(petId: string, options?: { readonly show?: boolean; readonly primary?: boolean }): Promise<OpenPetsPetInstallResult>;
+  installLocalPet(path: string, options: { readonly kind: "zip" | "folder"; readonly show?: boolean; readonly primary?: boolean }): Promise<OpenPetsPetInstallResult>;
   listPlugins?(): Promise<OpenPetsPluginListResult>;
   loadLocalPlugin?(path: string): Promise<OpenPetsPluginLoadResult>;
   reloadPlugin?(pluginId: string): Promise<OpenPetsPluginLoadResult>;
@@ -149,6 +157,37 @@ export interface OpenPetsPluginDevClient extends OpenPetsClient {
   reloadPlugin(pluginId: string): Promise<OpenPetsPluginLoadResult>;
   unloadLocalPlugin(pluginId: string): Promise<OpenPetsPluginUnloadResult>;
   getPluginLogs(pluginId: string, options?: { readonly sinceSeq?: number; readonly limit?: number }): Promise<OpenPetsPluginLogsResult>;
+  guide(): Promise<Record<string, unknown>>;
+  context(): Promise<Record<string, unknown>>;
+  diagnostics(): Promise<Record<string, unknown>>;
+  searchPetCatalog(query?: { readonly query?: string; readonly format?: "all" | "motion" | "classic"; readonly sort?: "recommended" | "downloads" | "hearts" | "newest"; readonly limit?: number }): Promise<Record<string, unknown>>;
+  removePet(petId: string): Promise<Record<string, unknown>>;
+  listCompanions(): Promise<Record<string, unknown>>;
+  updateCompanion(target: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  setPrimaryCompanion(target: string): Promise<Record<string, unknown>>;
+  getPetWardrobe(target: string): Promise<Record<string, unknown>>;
+  updatePetWardrobe(target: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  getPetActivities(target: string): Promise<Record<string, unknown>>;
+  setPetActivities(target: string, options: { readonly enabledIds?: readonly string[]; readonly activityId?: string; readonly enabled?: boolean }): Promise<Record<string, unknown>>;
+  playPetActivity(target: string, activityId: string): Promise<Record<string, unknown>>;
+  resetPetPosition(): Promise<Record<string, unknown>>;
+  searchPlugins(query?: { readonly query?: string; readonly category?: string; readonly limit?: number }): Promise<Record<string, unknown>>;
+  inspectPlugin(pluginId: string): Promise<Record<string, unknown>>;
+  installPlugin(pluginId: string): Promise<Record<string, unknown>>;
+  updatePlugin(pluginId: string): Promise<Record<string, unknown>>;
+  uninstallPlugin(pluginId: string): Promise<Record<string, unknown>>;
+  setPluginEnabled(pluginId: string, enabled: boolean): Promise<Record<string, unknown>>;
+  setPluginConfig(pluginId: string, config: Record<string, unknown>, options?: { readonly mode?: "merge" | "replace" }): Promise<Record<string, unknown>>;
+  setPluginPresenter(pluginId: string, target: string | null): Promise<Record<string, unknown>>;
+  runPluginCommand(pluginId: string, commandId: string, args?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  resetPluginData(pluginId: string): Promise<Record<string, unknown>>;
+  getSettings(): Promise<Record<string, unknown>>;
+  setSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  listProviders(): Promise<Record<string, unknown>>;
+  saveProvider(input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  selectProvider(role: "text" | "stt" | "tts", profileId: string | null): Promise<Record<string, unknown>>;
+  testProvider(profileId: string): Promise<Record<string, unknown>>;
+  deleteProvider(profileId: string): Promise<Record<string, unknown>>;
 }
 
 export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenPetsPluginDevClient {
@@ -171,7 +210,17 @@ export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenP
       }
     },
     listPets: async () => remote ? unsupportedRemote() : parsePetListResult(await sendDiscoveredRequest("pets.list", {}, options)),
-    installPet: async (petId) => remote ? unsupportedRemote() : parsePetInstallResult(await sendDiscoveredRequest("pets.install", { petId: validatePetId(petId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 60_000 })),
+    installPet: async (petId, installOptions) => remote
+      ? unsupportedRemote()
+      : parsePetInstallResult(await sendDiscoveredRequest(
+        "pets.install",
+        {
+          petId: validatePetId(petId),
+          ...(installOptions?.show === undefined ? {} : { show: installOptions.show }),
+          ...(installOptions?.primary === undefined ? {} : { primary: installOptions.primary }),
+        },
+        { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 120_000 },
+      )),
     installLocalPet: async (path, installOptions) => {
       if (remote) return unsupportedRemote();
       if (typeof path !== "string" || path.trim().length === 0) {
@@ -184,7 +233,16 @@ export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenP
       if (!installOptions || (installOptions.kind !== "zip" && installOptions.kind !== "folder")) {
         throw new OpenPetsClientError("invalid_params", "Local install kind must be zip or folder.");
       }
-      return parsePetInstallResult(await sendDiscoveredRequest("pets.install-local", { path: trimmedPath, kind: installOptions.kind }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 60_000 }));
+      return parsePetInstallResult(await sendDiscoveredRequest(
+        "pets.install-local",
+        {
+          path: trimmedPath,
+          kind: installOptions.kind,
+          ...(installOptions.show === undefined ? {} : { show: installOptions.show }),
+          ...(installOptions.primary === undefined ? {} : { primary: installOptions.primary }),
+        },
+        { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 120_000 },
+      ));
     },
     listPlugins: async () => remote ? unsupportedRemote() : sendDiscoveredRequest<OpenPetsPluginListResult>("plugins.list", {}, options),
     loadLocalPlugin: async (path) => {
@@ -227,6 +285,37 @@ export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenP
       }
       return sendDiscoveredRequest("pet.showMedia", { path: trimmedPath, message: mediaOptions?.message, reaction: mediaOptions?.reaction === undefined ? undefined : validateReaction(mediaOptions.reaction), durationMs: mediaOptions?.durationMs, clickUrl: mediaOptions?.clickUrl, leaseId: mediaOptions?.leaseId }, options);
     },
+    guide: () => remote ? unsupportedRemote() : sendDiscoveredRequest("app.guide", {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    context: () => remote ? unsupportedRemote() : sendDiscoveredRequest("app.context", {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    diagnostics: () => remote ? unsupportedRemote() : sendDiscoveredRequest("app.diagnostics", {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    searchPetCatalog: (query) => remote ? unsupportedRemote() : sendDiscoveredRequest("pets.catalog", query ?? {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 60_000 }),
+    removePet: (petId) => remote ? unsupportedRemote() : sendDiscoveredRequest("pets.remove", { petId: validatePetId(petId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    listCompanions: () => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.list", {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    updateCompanion: (target, patch) => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.update", { target, patch }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    setPrimaryCompanion: (target) => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.set-primary", { target }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    getPetWardrobe: (target) => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.wardrobe.get", { target }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    updatePetWardrobe: (target, patch) => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.wardrobe.set", { target, patch }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    getPetActivities: (target) => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.activities.get", { target }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    setPetActivities: (target, activityOptions) => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.activities.set", { target, ...activityOptions }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    playPetActivity: (target, activityId) => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.activities.play", { target, activityId }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    resetPetPosition: () => remote ? unsupportedRemote() : sendDiscoveredRequest("companions.reset-position", {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    searchPlugins: (query) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.marketplace", query ?? {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 60_000 }),
+    inspectPlugin: (pluginId) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.inspect", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 60_000 }),
+    installPlugin: (pluginId) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.install", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 120_000 }),
+    updatePlugin: (pluginId) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.update", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 120_000 }),
+    uninstallPlugin: (pluginId) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.uninstall", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    setPluginEnabled: (pluginId, enabled) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.set-enabled", { pluginId: validatePluginId(pluginId), enabled }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    setPluginConfig: (pluginId, config, configOptions) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.config.set", { pluginId: validatePluginId(pluginId), config, mode: configOptions?.mode ?? "merge" }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    setPluginPresenter: (pluginId, target) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.presenter.set", { pluginId: validatePluginId(pluginId), target }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    runPluginCommand: (pluginId, commandId, args) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.command", { pluginId: validatePluginId(pluginId), commandId, ...(args === undefined ? {} : { args }) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    resetPluginData: (pluginId) => remote ? unsupportedRemote() : sendDiscoveredRequest("plugins.reset-data", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    getSettings: () => remote ? unsupportedRemote() : sendDiscoveredRequest("settings.get", {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    setSettings: (patch) => remote ? unsupportedRemote() : sendDiscoveredRequest("settings.set", { patch }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    listProviders: () => remote ? unsupportedRemote() : sendDiscoveredRequest("providers.list", {}, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    saveProvider: (input) => remote ? unsupportedRemote() : sendDiscoveredRequest("providers.save", input, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
+    selectProvider: (role, profileId) => remote ? unsupportedRemote() : sendDiscoveredRequest("providers.select", { role, profileId }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
+    testProvider: (profileId) => remote ? unsupportedRemote() : sendDiscoveredRequest("providers.test", { profileId }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 60_000 }),
+    deleteProvider: (profileId) => remote ? unsupportedRemote() : sendDiscoveredRequest("providers.delete", { profileId }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 15_000 }),
   };
 }
 
@@ -234,7 +323,15 @@ export function parsePetInstallResult(value: unknown): OpenPetsPetInstallResult 
   if (!isRecord(value) || value.ok !== true || typeof value.petId !== "string" || typeof value.displayName !== "string" || value.installed !== true) {
     throw new OpenPetsClientError("invalid_response", "OpenPets pet install response is invalid.");
   }
-  return { ok: true, petId: value.petId, displayName: value.displayName, installed: true };
+  return {
+    ok: true,
+    petId: value.petId,
+    displayName: value.displayName,
+    installed: true,
+    ...(typeof value.companionId === "string" ? { companionId: value.companionId } : {}),
+    ...(typeof value.visible === "boolean" ? { visible: value.visible } : {}),
+    ...(typeof value.primary === "boolean" ? { primary: value.primary } : {}),
+  };
 }
 
 function validatePetId(value: string): string {
@@ -270,7 +367,17 @@ function parsePetListItem(value: unknown): OpenPetsPetListItem {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string" || typeof value.builtIn !== "boolean" || typeof value.broken !== "boolean") {
     throw new OpenPetsClientError("invalid_response", "OpenPets pet list item is invalid.");
   }
-  return { id: value.id, displayName: value.displayName, builtIn: value.builtIn, broken: value.broken };
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    builtIn: value.builtIn,
+    broken: value.broken,
+    ...(typeof value.companionId === "string" ? { companionId: value.companionId } : {}),
+    ...(typeof value.visible === "boolean" ? { visible: value.visible } : {}),
+    ...(typeof value.roamingEnabled === "boolean" ? { roamingEnabled: value.roamingEnabled } : {}),
+    ...(typeof value.primary === "boolean" ? { primary: value.primary } : {}),
+    ...(value.format === "classic" || value.format === "motion" ? { format: value.format } : {}),
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -20,6 +20,7 @@ import { getEligiblePoolPetIds, resolvePoolAssignment } from "./pet-pool.js";
 import { t } from "./i18n/index.js";
 import { broadcastLanPetActivity } from "./lan-controller.js";
 import { createLocalIpcRequestHandler } from "./local-ipc-request-handler.js";
+import { createLocalIpcManagementHandlers } from "./local-ipc-management.js";
 import { IpcProtocolError } from "./local-ipc-protocol.js";
 import { handleLocalIpcSocket } from "./local-ipc-transport.js";
 import { createLocalIpcConfinementCoordinator, type LocalIpcConfinementCoordinator } from "./local-ipc-confinement.js";
@@ -117,6 +118,7 @@ const handleRawRequest = createLocalIpcRequestHandler({
   applyExternalPetShowMedia,
   broadcastLanPetActivity,
   recordOpenPetsActivity,
+  management: createLocalIpcManagementHandlers(),
   pluginDev: {
     listPlugins: async () => {
       const snapshot = await getPluginService().getSnapshot();

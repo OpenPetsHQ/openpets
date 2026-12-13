@@ -1,4 +1,5 @@
 import { createStaleLeaseStatus, type LeaseSnapshot } from "./lease-manager.js";
+import type { LocalIpcManagementHandlers } from "./local-ipc-management.js";
 import { errorResponse, IpcProtocolError, isRecord, maxMediaFileBytes, okResponse, parseIpcRequest, validateInstallLocalKind, validateInstallLocalPath, validateInstallPetId, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath, validateOptionalLeaseId, validateOptionalNonNegativeInt, validatePluginId, validateReaction, validateRequestedPetId, validateSayMessage, validateSessionNonce, type OpenPetsIpcRequest, type OpenPetsReaction, type OpenPetsIpcResponse } from "./local-ipc-protocol.js";
 
 export interface LocalIpcPet {
@@ -93,6 +94,7 @@ export interface LocalIpcRequestHandlerDeps {
   readonly broadcastLanPetActivity: (reaction: OpenPetsReaction) => void;
   readonly recordOpenPetsActivity: (activity: LocalIpcActivity) => void;
   readonly pluginDev?: LocalIpcPluginDevHandlers;
+  readonly management?: LocalIpcManagementHandlers;
   readonly debug: (message: string, fields?: Record<string, unknown>) => void;
   readonly logError: (error: unknown, requestId: string | null) => void;
 }
@@ -163,6 +165,9 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
   }
 
   if (request.method === "pets.list") {
+    if (deps.management) {
+      return deps.management.listPetsEnriched();
+    }
     const state = deps.getAppStateSnapshot();
     return {
       ok: true,
@@ -179,16 +184,23 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
   if (request.method === "pets.install") {
     const params = isRecord(request.params) ? request.params : {};
     const petId = validateInstallPetId(params.petId);
+    const show = typeof params.show === "boolean" ? params.show : undefined;
+    const primary = typeof params.primary === "boolean" ? params.primary : undefined;
     const state = await deps.installPet(petId);
     const installed = state.pets.installed.find((pet) => pet.id === petId);
     if (!installed) throw new IpcProtocolError("install_failed", "Pet install did not complete.");
-    return { ok: true, petId: installed.id, displayName: installed.displayName, installed: true };
+    const finalized = deps.management
+      ? await deps.management.finalizePetInstall(installed.id, { show, primary })
+      : {};
+    return { ok: true, petId: installed.id, displayName: installed.displayName, installed: true, ...finalized };
   }
 
   if (request.method === "pets.install-local") {
     const params = isRecord(request.params) ? request.params : {};
     const localPath = validateInstallLocalPath(params.path);
     const kind = validateInstallLocalKind(params.kind);
+    const show = typeof params.show === "boolean" ? params.show : undefined;
+    const primary = typeof params.primary === "boolean" ? params.primary : undefined;
     const stats = await deps.stat(localPath);
     let installResult: LocalIpcInstallResult;
     if (kind === "folder") {
@@ -200,7 +212,37 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
     }
     const installedPet = installResult.state.pets.installed.find((pet) => pet.id === installResult.petId);
     if (!installedPet) throw new IpcProtocolError("install_failed", "Local pet install did not complete.");
-    return { ok: true, petId: installedPet.id, displayName: installedPet.displayName, installed: true };
+    const finalized = deps.management
+      ? await deps.management.finalizePetInstall(installedPet.id, { show, primary })
+      : {};
+    return { ok: true, petId: installedPet.id, displayName: installedPet.displayName, installed: true, ...finalized };
+  }
+
+  if (
+    request.method === "app.guide"
+    || request.method === "app.context"
+    || request.method === "app.diagnostics"
+    || request.method === "pets.catalog"
+    || request.method === "pets.remove"
+    || request.method.startsWith("companions.")
+    || request.method === "plugins.marketplace"
+    || request.method === "plugins.inspect"
+    || request.method === "plugins.install"
+    || request.method === "plugins.update"
+    || request.method === "plugins.uninstall"
+    || request.method === "plugins.set-enabled"
+    || request.method === "plugins.config.set"
+    || request.method === "plugins.presenter.set"
+    || request.method === "plugins.command"
+    || request.method === "plugins.reset-data"
+    || request.method === "settings.get"
+    || request.method === "settings.set"
+    || request.method.startsWith("providers.")
+  ) {
+    if (!deps.management) {
+      throw new IpcProtocolError("unavailable", "Management service is unavailable.");
+    }
+    return handleManagementRequest(request, deps.management);
   }
 
   if (request.method === "plugins.list") {
@@ -362,4 +404,142 @@ function getLeaseTarget(value: unknown, deps: LocalIpcRequestHandlerDeps): Lease
 function getCurrentDefaultPet(deps: LocalIpcRequestHandlerDeps): LocalIpcPet {
   const state = deps.getAppStateSnapshot();
   return state.pets.installed.find((pet) => pet.id === state.preferences.defaultPetId && !pet.broken) ?? deps.builtInPet;
+}
+
+function requireNonEmptyString(value: unknown, label: string): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new IpcProtocolError("invalid_params", `${label} must be a non-empty string.`);
+  }
+  return value.trim();
+}
+
+async function handleManagementRequest(
+  request: OpenPetsIpcRequest,
+  management: LocalIpcManagementHandlers,
+): Promise<Record<string, unknown>> {
+  const params = isRecord(request.params) ? request.params : {};
+
+  switch (request.method) {
+    case "app.guide":
+      return management.guide();
+    case "app.context":
+      return management.context();
+    case "app.diagnostics":
+      return management.diagnostics();
+    case "pets.catalog": {
+      const format = params.format === "motion" || params.format === "classic" || params.format === "all"
+        ? params.format
+        : undefined;
+      const sort = params.sort === "recommended" || params.sort === "downloads" || params.sort === "hearts" || params.sort === "newest"
+        ? params.sort
+        : undefined;
+      const limit = validateOptionalNonNegativeInt(params.limit, 10_000, "limit");
+      return management.searchPetCatalog({
+        query: typeof params.query === "string" ? params.query : undefined,
+        format,
+        sort,
+        limit,
+      });
+    }
+    case "pets.remove":
+      return management.removePet(validateInstallPetId(params.petId));
+    case "companions.list":
+      return management.listCompanions();
+    case "companions.update":
+      return management.updateCompanion(requireNonEmptyString(params.target, "target"), params.patch);
+    case "companions.set-primary":
+      return management.setPrimaryCompanion(requireNonEmptyString(params.target, "target"));
+    case "companions.wardrobe.get":
+      return management.getPetWardrobe(requireNonEmptyString(params.target, "target"));
+    case "companions.wardrobe.set":
+      return management.updatePetWardrobe(requireNonEmptyString(params.target, "target"), params.patch);
+    case "companions.activities.get":
+      return management.getPetActivities(requireNonEmptyString(params.target, "target"));
+    case "companions.activities.set": {
+      const target = requireNonEmptyString(params.target, "target");
+      const enabledIds = Array.isArray(params.enabledIds) && params.enabledIds.every((id) => typeof id === "string")
+        ? params.enabledIds as readonly string[]
+        : undefined;
+      const activityId = typeof params.activityId === "string" ? params.activityId.trim() : undefined;
+      const enabled = typeof params.enabled === "boolean" ? params.enabled : undefined;
+      return management.setPetActivities(target, { enabledIds, activityId, enabled });
+    }
+    case "companions.activities.play":
+      return management.playPetActivity(
+        requireNonEmptyString(params.target, "target"),
+        requireNonEmptyString(params.activityId, "activityId"),
+      );
+    case "companions.reset-position":
+      return management.resetPetPosition();
+    case "plugins.marketplace": {
+      const limit = validateOptionalNonNegativeInt(params.limit, 1_000, "limit");
+      return management.searchPluginMarketplace({
+        query: typeof params.query === "string" ? params.query : undefined,
+        category: typeof params.category === "string" ? params.category : undefined,
+        limit,
+      });
+    }
+    case "plugins.inspect":
+      return management.inspectPlugin(validatePluginId(params.pluginId));
+    case "plugins.install":
+      return management.installPlugin(validatePluginId(params.pluginId));
+    case "plugins.update":
+      return management.updatePlugin(validatePluginId(params.pluginId));
+    case "plugins.uninstall":
+      return management.uninstallPlugin(validatePluginId(params.pluginId));
+    case "plugins.set-enabled": {
+      if (typeof params.enabled !== "boolean") {
+        throw new IpcProtocolError("invalid_params", "enabled must be a boolean.");
+      }
+      return management.setPluginEnabled(validatePluginId(params.pluginId), params.enabled);
+    }
+    case "plugins.config.set": {
+      if (!isRecord(params.config) || Array.isArray(params.config)) {
+        throw new IpcProtocolError("invalid_params", "config must be an object.");
+      }
+      const mode = params.mode === "replace" ? "replace" : "merge";
+      return management.setPluginConfig(validatePluginId(params.pluginId), params.config, mode);
+    }
+    case "plugins.presenter.set": {
+      const target = params.target === null
+        ? null
+        : requireNonEmptyString(params.target, "target");
+      return management.setPluginPresenter(validatePluginId(params.pluginId), target);
+    }
+    case "plugins.command": {
+      const args = params.args === undefined
+        ? undefined
+        : isRecord(params.args) && !Array.isArray(params.args)
+          ? params.args
+          : (() => { throw new IpcProtocolError("invalid_params", "args must be an object."); })();
+      return management.runPluginCommand(
+        validatePluginId(params.pluginId),
+        requireNonEmptyString(params.commandId, "commandId"),
+        args,
+      );
+    }
+    case "plugins.reset-data":
+      return management.resetPluginData(validatePluginId(params.pluginId));
+    case "settings.get":
+      return management.getSettings();
+    case "settings.set":
+      return management.setSettings(params.patch);
+    case "providers.list":
+      return management.listProviders();
+    case "providers.save":
+      return management.saveProvider(params);
+    case "providers.select": {
+      const role = requireNonEmptyString(params.role, "role");
+      const profileId = params.profileId === null
+        ? null
+        : requireNonEmptyString(params.profileId, "profileId");
+      return management.selectProvider(role, profileId);
+    }
+    case "providers.test":
+      return management.testProvider(requireNonEmptyString(params.profileId, "profileId"));
+    case "providers.delete":
+      return management.deleteProvider(requireNonEmptyString(params.profileId, "profileId"));
+    default:
+      throw new IpcProtocolError("unknown_method", "Unknown IPC method.");
+  }
 }
