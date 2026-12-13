@@ -186,18 +186,21 @@ current machine:
      PowerShell-safe `& "<node>" "<cli>"` (and note the raw paths cleanly).
 3. Fallback: `npx -y @open-pets/cli@<appVersion>`.
 
-### Short, Self-Bootstrapping Prompt (~12–16 lines)
+### Short, Self-Bootstrapping Single Prompt (~10 lines)
 
-- States the selected intent preset + any optional custom note from the user.
+- One universal prompt — no preset tabs or extra input fields.
 - Gives the resolved `<cmd>`.
 - Instructs the agent:
-  1. Manage OpenPets exclusively via `<cmd>` — never edit OpenPets app data
+  1. Start with `<cmd> guide --json` and `<cmd> context --json` to inspect live
+     commands, valid values, and the current setup, then ask what the user
+     wants to set up, tune, install, fix, or build (or carry out whatever they
+     ask next).
+  2. Manage OpenPets exclusively via `<cmd>` — never edit OpenPets app data
      files directly.
-  2. Start with `<cmd> guide --json` and `<cmd> context --json` to inspect live
-     commands, valid values, and the current setup.
-  3. If the request is broad, ask 2–3 brief questions first; otherwise apply
-     changes directly, double-check before deleting pets or wiping plugin data,
-     verify the updated state, and finish by making the pet say a quick hello!
+  3. Use `--json` (and `--json -` via stdin for nested JSON payloads),
+     double-check before removing pets / uninstalling plugins / resetting
+     plugin data, verify the updated state, and optionally send a short
+     greeting with `say`.
 
 ### Copyable Agent Skill (`SKILL.md`)
 
@@ -212,26 +215,22 @@ workflows.
 
 Dedicated sidebar item **`AI Setup`** (route `"ai-setup"`, `IconWand`, top of
 secondary nav) built with the Control Center page kit (`PageHeader` with
-`ai-setup.webp` art, `SettingsGroup`, `SettingRow`, `PageNotice`):
+`ai-setup.webp` art, `SettingsGroup`, `PageNotice`):
 
 1. **Header (`PageHeader`)**
    - Title: **AI Setup**
-   - Description: *"Let your AI agent set up, tune, and manage OpenPets for
-     you."*
-2. **Hero Prompt Card**
-   - **Preset chips:**
-     - **Full setup** *(default)* — Guided interview + complete setup
-     - **Tune look & feel** — Size, motion speed, physics, bubbles, roaming,
-       personality, outfits
-     - **Plugins** — Recommend, install, configure, or clean up plugins
-     - **Build custom plugin** — Scaffold, validate, test, and live-load a
-       custom SDK4 plugin or automation
-     - **Troubleshoot** — Check diagnostics and plugin logs and fix issues
-   - **Optional 1-line note input:** *"Anything specific you want?"*
-   - **Actions:** Primary **Copy Prompt** button (`Copied!`), secondary **Copy
-     Skill (`SKILL.md`)**, and collapsible **Preview prompt** disclosure.
-   - **Subtle readiness line:** e.g. *"Ready via bundled CLI"* or *"Ready via
-     `openpets` CLI"* (shows a clear hint only if Node.js isn't detected).
+   - Description: *"Copy one prompt into your favorite AI agent to set up,
+     tune, and manage OpenPets for you."*
+2. **Single Prompt Card**
+   - **Agent brand strip:** icons for Claude Code, Codex, Cursor, OpenCode,
+     Devin, Zed, Pi, plus *"+ any agent"*.
+   - **Visible prompt box:** the single universal prompt shown immediately
+     (no tabs, no extra note input).
+   - **Actions:** Primary **Copy prompt** button (`Copied`), secondary **Copy
+     Skill (`SKILL.md`)**, and accessible copy status announcement.
+   - **Subtle readiness badge:** e.g. *"Ready via bundled OpenPets CLI"* or
+     *"Ready via global `openpets` CLI"* (shows a warning notice only if
+     Node.js isn't detected).
 3. **Live Activity Card**
    - Empty state: clean 3-step guide (*1. Copy prompt → 2. Paste into your AI
      agent → 3. Watch your pets, plugins, and settings update live here*).

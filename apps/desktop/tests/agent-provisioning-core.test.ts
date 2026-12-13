@@ -6,7 +6,6 @@ import {
   buildProvisioningPrompt,
   buildProvisioningSkill,
   formatBundledCliCommand,
-  normalizeAiSetupPreset,
   type AiSetupCliInfo,
 } from "../src/agent-provisioning-core.js";
 
@@ -47,17 +46,12 @@ test("formatBundledCliCommand produces shell-safe commands across platforms", ()
   );
 });
 
-test("buildProvisioningPrompt includes resolved command, preset intent, and optional custom note", () => {
-  const prompt = buildProvisioningPrompt({
-    cli: sampleCli,
-    preset: "tune",
-    customNote: "quiet after 22:00 and slower roaming",
-  });
+test("buildProvisioningPrompt includes resolved command and bootstrap calls", () => {
+  const prompt = buildProvisioningPrompt(sampleCli);
 
   assert.match(prompt, /guide --json/);
   assert.match(prompt, /context --json/);
   assert.ok(prompt.includes(sampleCli.command));
-  assert.ok(prompt.includes("quiet after 22:00 and slower roaming"));
 });
 
 test("buildProvisioningSkill produces valid SKILL.md frontmatter and CLI pointer", () => {
@@ -65,13 +59,6 @@ test("buildProvisioningSkill produces valid SKILL.md frontmatter and CLI pointer
   assert.ok(skill.startsWith("---\nname: openpets\n"));
   assert.ok(skill.includes(sampleCli.command));
   assert.match(skill, /guide --json/);
-});
-
-test("normalizeAiSetupPreset falls back to setup for unknown values", () => {
-  assert.equal(normalizeAiSetupPreset("plugins"), "plugins");
-  assert.equal(normalizeAiSetupPreset("custom-plugin"), "custom-plugin");
-  assert.equal(normalizeAiSetupPreset("not-a-preset"), "setup");
-  assert.equal(normalizeAiSetupPreset(null), "setup");
 });
 
 test("AgentProvisioningActivityLog keeps newest 20 items and notifies subscribers", () => {

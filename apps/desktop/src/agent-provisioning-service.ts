@@ -11,10 +11,8 @@ import {
   buildProvisioningPrompt,
   buildProvisioningSkill,
   formatBundledCliCommand,
-  normalizeAiSetupPreset,
   type AgentProvisioningActivityItem,
   type AiSetupCliInfo,
-  type AiSetupPreset,
 } from "./agent-provisioning-core.js";
 import {
   appearanceThemeOptions,
@@ -33,11 +31,11 @@ import { SUPPORTED_LOCALES } from "./i18n/index.js";
 import { petAssistantResponseLengthOptions } from "./pet-assistant-personality.js";
 import { providerCatalog, providerPresets } from "./provider-contract.js";
 
-export type { AgentProvisioningActivityItem, AiSetupCliInfo, AiSetupCliMode, AiSetupPreset } from "./agent-provisioning-core.js";
-export { normalizeAiSetupPreset };
+export type { AgentProvisioningActivityItem, AiSetupCliInfo, AiSetupCliMode } from "./agent-provisioning-core.js";
 
 export interface AiSetupSnapshot {
   readonly cli: AiSetupCliInfo;
+  readonly prompt: string;
   readonly activity: readonly AgentProvisioningActivityItem[];
 }
 
@@ -252,23 +250,21 @@ export async function resolveProvisioningCliInfo(options: { readonly forceRefres
 }
 
 export async function getAiSetupSnapshot(): Promise<AiSetupSnapshot> {
+  const cli = await resolveProvisioningCliInfo();
   return {
-    cli: await resolveProvisioningCliInfo(),
+    cli,
+    prompt: buildProvisioningPrompt(cli),
     activity: activityLog.list(),
   };
 }
 
-export async function getAiSetupPrompt(options: { readonly preset?: unknown; readonly customNote?: unknown } = {}): Promise<{
-  readonly preset: AiSetupPreset;
+export async function getAiSetupPrompt(): Promise<{
   readonly prompt: string;
   readonly cli: AiSetupCliInfo;
 }> {
-  const preset = normalizeAiSetupPreset(options.preset);
-  const customNote = typeof options.customNote === "string" ? options.customNote : undefined;
   const cli = await resolveProvisioningCliInfo();
   return {
-    preset,
-    prompt: buildProvisioningPrompt({ cli, preset, customNote }),
+    prompt: buildProvisioningPrompt(cli),
     cli,
   };
 }

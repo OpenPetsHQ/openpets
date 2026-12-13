@@ -4,8 +4,6 @@
  * in-memory activity ring buffer.
  */
 
-export type AiSetupPreset = "setup" | "tune" | "plugins" | "custom-plugin" | "troubleshoot";
-
 export type AiSetupCliMode = "global" | "bundled" | "npx";
 
 export interface AiSetupCliInfo {
@@ -26,18 +24,6 @@ export interface AgentProvisioningActivityItem {
 }
 
 const maxActivityItems = 20;
-
-export function isAiSetupPreset(value: unknown): value is AiSetupPreset {
-  return value === "setup"
-    || value === "tune"
-    || value === "plugins"
-    || value === "custom-plugin"
-    || value === "troubleshoot";
-}
-
-export function normalizeAiSetupPreset(value: unknown): AiSetupPreset {
-  return isAiSetupPreset(value) ? value : "setup";
-}
 
 /**
  * Format the bundled Node + CLI command so it works cleanly across POSIX shells
@@ -60,38 +46,21 @@ export function formatBundledCliCommand(options: {
   return `"${nodeTrimmed}" ${cliQuoted}`;
 }
 
-const presetDirectives: Readonly<Record<AiSetupPreset, string>> = {
-  setup: "Interview me briefly (2-3 quick questions) about my vibe and workflow, then configure my OpenPets companion, plugins, quiet hours, and feel.",
-  tune: "Help me tune my OpenPets look and feel — scale, motion speed, physics, speech bubbles, roaming, personality, and outfit schedule.",
-  plugins: "Inspect my installed plugins and the marketplace, recommend great plugins for how I work, and install, enable, configure, or clean them up for me.",
-  "custom-plugin": "Help me build, validate, test, and live-load a custom local SDK4 OpenPets plugin (or desktop automation) for my workflow.",
-  troubleshoot: "Inspect OpenPets diagnostics and plugin logs, identify anything broken or misconfigured, and help fix it.",
-};
-
-export function buildProvisioningPrompt(options: {
-  readonly cli: AiSetupCliInfo;
-  readonly preset: AiSetupPreset;
-  readonly customNote?: string;
-}): string {
-  const cmd = options.cli.command;
-  const note = typeof options.customNote === "string" ? options.customNote.trim() : "";
-  const goalLine = note
-    ? `${presetDirectives[options.preset]}\nSpecific goal: ${note}`
-    : presetDirectives[options.preset];
+export function buildProvisioningPrompt(cli: AiSetupCliInfo): string {
+  const cmd = cli.command;
 
   const lines = [
     "Manage my local OpenPets desktop app for me using the OpenPets CLI.",
     "",
-    `Goal: ${goalLine}`,
-    "",
     `CLI command: ${cmd}`,
     "",
+    `Start by running \`${cmd} guide --json\` and \`${cmd} context --json\` to see all available commands, valid values, and my current pets, outfits, plugins, settings, quiet hours, and providers. Then ask what I'd like to set up, tune, install, fix, or build — or carry out whatever I ask next.`,
+    "",
     "Rules:",
-    `1. Manage OpenPets exclusively through the CLI above — never edit OpenPets app data files directly.`,
-    `2. Start by running \`${cmd} guide --json\` and \`${cmd} context --json\` to see all available commands, valid values, and my current setup.`,
-    "3. Use `--json` for structured output (and `--json -` via stdin for nested JSON payloads if needed).",
-    "4. Double-check with me before removing installed pets or wiping plugin data.",
-    "5. After applying changes, verify the final state and optionally send a short greeting with `say` so I see my pet respond.",
+    "1. Manage OpenPets exclusively through the CLI above — never edit OpenPets app data files directly.",
+    "2. Use `--json` for structured output (and `--json -` via stdin for nested JSON payloads if needed).",
+    "3. Double-check with me before removing installed pets, uninstalling plugins, or resetting plugin data.",
+    "4. After applying changes, verify the final state and optionally send a short greeting with `say` so I see my pet respond.",
   ];
 
   return lines.join("\n");

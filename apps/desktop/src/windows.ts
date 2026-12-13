@@ -630,12 +630,9 @@ export function installInternalUiHandlers(): void {
     return getAiSetupSnapshot();
   });
 
-  ipcMain.handle("openpets:ai-setup-prompt", (event, options: unknown) => {
+  ipcMain.handle("openpets:ai-setup-prompt", (event) => {
     assertAllowedSender(event, ["control-center"]);
-    const input = options && typeof options === "object" && !Array.isArray(options)
-      ? options as { readonly preset?: unknown; readonly customNote?: unknown }
-      : {};
-    return getAiSetupPrompt(input);
+    return getAiSetupPrompt();
   });
 
   ipcMain.handle("openpets:ai-setup-skill", (event) => {

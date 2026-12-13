@@ -193,7 +193,7 @@ const api = {
     return () => ipcRenderer.removeListener("openpets:providers-refresh", listener);
   },
   getAiSetupSnapshot: () => ipcRenderer.invoke("openpets:ai-setup-snapshot"),
-  getAiSetupPrompt: (options) => ipcRenderer.invoke("openpets:ai-setup-prompt", options),
+  getAiSetupPrompt: () => ipcRenderer.invoke("openpets:ai-setup-prompt"),
   getAiSetupSkill: () => ipcRenderer.invoke("openpets:ai-setup-skill"),
   clearAiSetupActivity: () => ipcRenderer.invoke("openpets:ai-setup-clear-activity"),
   onAiSetupActivity: (callback) => {

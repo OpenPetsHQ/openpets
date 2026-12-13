@@ -97,7 +97,6 @@ import { AiSetupPage } from "./ai-setup/AiSetupPage.js";
 import type {
   AgentProvisioningActivityItem,
   AiSetupCliInfo,
-  AiSetupPreset,
   AiSetupSnapshot,
 } from "../../agent-provisioning-service.js";
 
@@ -267,8 +266,7 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   onPetsRefresh?(callback: () => void): () => void;
   onProvidersRefresh?(callback: () => void): () => void;
   getAiSetupSnapshot(): Promise<AiSetupSnapshot>;
-  getAiSetupPrompt(options?: { readonly preset?: AiSetupPreset; readonly customNote?: string }): Promise<{
-    readonly preset: AiSetupPreset;
+  getAiSetupPrompt(): Promise<{
     readonly prompt: string;
     readonly cli: AiSetupCliInfo;
   }>;

@@ -5,81 +5,71 @@
   padding: 16px;
 }
 
-.ai-setup-presets {
+.ai-setup-agents {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.ai-setup-preset-chip {
+.ai-setup-agent-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-block-size: 32px;
-  padding: 6px 12px;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
   border-radius: 999px;
   border: 1px solid var(--cc-line);
   background: var(--cc-surface);
   color: var(--cc-ink-2);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.ai-setup-preset-chip:hover {
-  border-color: var(--cc-line-strong);
-  color: var(--cc-ink);
-}
-
-.ai-setup-preset-chip.active {
-  background: var(--cc-accent-soft);
-  border-color: var(--cc-accent-line);
-  color: var(--cc-accent-ink);
-}
-
-.ai-setup-preset-icon {
-  display: inline-flex;
-  align-items: center;
-}
-
-.ai-setup-preset-desc {
-  margin: 0;
-  color: var(--cc-muted);
-  font-size: 12.5px;
-}
-
-.ai-setup-note-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.ai-setup-note-label {
   font-size: 12px;
-  font-weight: 600;
-  color: var(--cc-ink-2);
+  font-weight: 500;
 }
 
-.ai-setup-note-input {
-  width: 100%;
-  padding: 9px 12px;
+.ai-setup-agent-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-line);
+}
+
+.ai-setup-agent-icon img,
+.ai-setup-agent-icon svg {
+  inline-size: 14px;
+  block-size: 14px;
+  object-fit: contain;
+}
+
+/* Brand marks drawn in black stay legible on the dark surface. */
+body.theme-dark .ai-setup-agent-icon {
+  background: #f4f6fb;
+  border-color: transparent;
+}
+
+.ai-setup-agent-more {
+  font-size: 12px;
+  color: var(--cc-muted);
+  padding-inline-start: 2px;
+}
+
+.ai-setup-prompt-code {
+  margin: 0;
+  padding: 14px 16px;
   border-radius: var(--cc-radius-sm);
   border: 1px solid var(--cc-line);
-  background: var(--cc-surface);
-  color: var(--cc-ink);
-  font-size: 13px;
-  outline: none;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
-}
-
-.ai-setup-note-input::placeholder {
-  color: var(--cc-muted);
-}
-
-.ai-setup-note-input:focus {
-  border-color: var(--cc-accent);
-  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 280px;
+  overflow-y: auto;
+  user-select: text;
 }
 
 .ai-setup-actions-bar {
@@ -133,77 +123,6 @@
 .ai-setup-cli-badge.warn {
   color: var(--cc-danger);
   background: var(--cc-danger-soft);
-}
-
-.ai-setup-preview {
-  border-top: 1px solid var(--cc-line);
-  padding-top: 10px;
-}
-
-.ai-setup-preview-summary {
-  list-style: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--cc-muted);
-  user-select: none;
-}
-
-.ai-setup-preview-summary::-webkit-details-marker {
-  display: none;
-}
-
-.ai-setup-preview-summary::before {
-  content: "▸";
-  display: inline-block;
-  transition: transform 0.15s ease;
-}
-
-.ai-setup-preview[open] > .ai-setup-preview-summary::before {
-  transform: rotate(90deg);
-}
-
-.ai-setup-preview-summary:hover {
-  color: var(--cc-ink);
-}
-
-.ai-setup-preview::details-content {
-  interpolate-size: allow-keywords;
-  overflow: clip;
-  contain: layout;
-}
-
-.ai-setup-preview:not([open])::details-content {
-  block-size: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ai-setup-preview::details-content {
-    transition: block-size 0.2s ease, content-visibility 0.2s ease allow-discrete;
-  }
-}
-
-.ai-setup-preview-body {
-  padding-top: 10px;
-}
-
-.ai-setup-preview-code {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: var(--cc-radius-sm);
-  border: 1px solid var(--cc-line);
-  background: var(--cc-surface-2);
-  color: var(--cc-ink-2);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 240px;
-  overflow-y: auto;
 }
 
 .ai-setup-steps {
