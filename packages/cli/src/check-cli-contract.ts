@@ -142,6 +142,25 @@ try {
   writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, permissions: ["auth"], auth: { google: { scopes: ["https://evil.example/auth/gmail.readonly"] } } }, null, 2), "utf8");
   assert.equal(validatePluginFolder(target).ok, false, "invalid Google OAuth scope must fail validation");
   writeFileSync(result.manifestPath, JSON.stringify(baseManifest, null, 2), "utf8");
+
+  // Published JSON schema enforces auth permission, manifestVersion 3 only, and Google scope format.
+  const schema = JSON.parse(readFileSync(new URL("../schemas/openpets.plugin.schema.json", import.meta.url), "utf8")) as {
+    properties: { auth: { properties: { google: { properties: { scopes: { items: { pattern: string } } } } } } };
+    allOf: Array<{ if?: Record<string, unknown>; then?: Record<string, unknown> }>;
+  };
+  const googleScopeRegex = new RegExp(schema.properties.auth.properties.google.properties.scopes.items.pattern);
+  for (const good of ["openid", "email", "profile", "https://mail.google.com/", "https://www.googleapis.com/auth/gmail.readonly"]) {
+    assert.equal(googleScopeRegex.test(good), true, `schema must accept Google scope ${good}`);
+  }
+  for (const bad of ["https://evil.example/auth/gmail.readonly", "https://www.googleapis.com/auth/", "https://www.googleapis.com/auth/../gmail.readonly", "https://www.googleapis.com/auth/gmail.readonly?x=1", "email profile"]) {
+    assert.equal(googleScopeRegex.test(bad), false, `schema must reject Google scope ${bad}`);
+  }
+  const v1Rule = schema.allOf.find((rule) => JSON.stringify(rule.if) === JSON.stringify({ properties: { manifestVersion: { const: 1 } } }));
+  assert.equal((v1Rule?.then as { properties?: { auth?: unknown } } | undefined)?.properties?.auth, false, "schema must reject auth on manifestVersion 1");
+  const v2Rule = schema.allOf.find((rule) => JSON.stringify(rule.if) === JSON.stringify({ properties: { manifestVersion: { const: 2 } } }));
+  assert.equal((v2Rule?.then as { properties?: { auth?: unknown } } | undefined)?.properties?.auth, false, "schema must reject auth on manifestVersion 2");
+  const authPermRule = schema.allOf.find((rule) => JSON.stringify(rule.if) === JSON.stringify({ required: ["auth"] }));
+  assert.deepEqual(authPermRule?.then, { properties: { permissions: { contains: { const: "auth" } } } }, "schema must require auth permission when auth block is declared");
   const originalEntry = readFileSync(join(target, "index.js"), "utf8");
   writeFileSync(join(target, "index.js"), `import { helper } from "./helper.js";\n${originalEntry}`, "utf8");
   assert.equal(validatePluginFolder(target, { profile: "marketplace" }).ok, false, "unbundled runtime import must fail marketplace validation");

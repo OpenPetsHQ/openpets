@@ -8,9 +8,10 @@ import { makePluginT } from "./plugin-i18n.js";
 import { resolveDeclaredAssetPath, resolveDeclaredPanelPath } from "./plugin-assets.js";
 import type { PluginConfig } from "./plugin-config.js";
 import {
+  effectiveApprovedAuthScopeEntries,
+  effectivePluginAuthScopeEntries,
   isSupportedOauthProvider,
   isValidOauthScope,
-  legacyDefaultOauthScopes,
   maxPluginOauthScopesPerProvider,
   parseAuthScopeEntry,
   type OpenPetsJavascriptPluginManifest,
@@ -213,7 +214,7 @@ export interface PluginHostCapabilities {
   };
   auth: {
     oauth(pluginId: string, config: { provider: "google" | "spotify"; clientId: string; clientSecret?: string; scopes: string[] }): Promise<PluginOauthTokens>;
-    refresh(pluginId: string, provider: string): Promise<{ accessToken: string; expiresAt?: number }>;
+    refresh(pluginId: string, provider: string, allowedScopes?: ReadonlySet<string>): Promise<{ accessToken: string; expiresAt?: number }>;
     signOut(pluginId: string, provider: string): Promise<void>;
   };
   files: {
@@ -942,7 +943,14 @@ export class PluginSdkBridge {
           const validated = validateOauthConfig(config, (provider) => allowedAuthScopes(record, manifest, provider));
           return caps.auth.oauth(pluginId, validated);
         },
-        refresh: async (provider: unknown) => { requirePermission("auth"); return caps.auth.refresh(pluginId, validateProviderName(provider)); },
+        refresh: async (provider: unknown) => {
+          requirePermission("auth");
+          const normalizedProvider = validateProviderName(provider);
+          const allowed = isSupportedOauthProvider(normalizedProvider)
+            ? allowedAuthScopes(record, manifest, normalizedProvider)
+            : new Set<string>();
+          return caps.auth.refresh(pluginId, normalizedProvider, allowed);
+        },
         signOut: async (provider: unknown) => { requirePermission("auth"); await caps.auth.signOut(pluginId, validateProviderName(provider)); },
       },
       files: {
@@ -1392,15 +1400,19 @@ function allowedAuthScopes(
   manifest: OpenPetsJavascriptPluginManifest,
   provider: PluginOauthProvider,
 ): Set<string> {
-  if (!manifest.auth) {
-    return new Set(legacyDefaultOauthScopes[provider]);
+  const manifestEntries = effectivePluginAuthScopeEntries(manifest) ?? [];
+  const declared = new Set<string>();
+  for (const entry of manifestEntries) {
+    const parsed = parseAuthScopeEntry(entry);
+    if (parsed && parsed.provider === provider) {
+      declared.add(parsed.scope);
+    }
   }
-  const declared = new Set(manifest.auth[provider]?.scopes ?? []);
   if (declared.size === 0) {
     return new Set();
   }
   const approvedForProvider = new Set<string>();
-  for (const entry of record.approvedAuthScopes ?? []) {
+  for (const entry of effectiveApprovedAuthScopeEntries(record)) {
     const parsed = parseAuthScopeEntry(entry);
     if (parsed && parsed.provider === provider) {
       approvedForProvider.add(parsed.scope);

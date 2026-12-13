@@ -14,7 +14,11 @@ import type {
   PluginStateStore,
   TeamPluginOwnership,
 } from "./plugin-state.js";
-import { canonicalizePluginPermissions, declaredPluginAuthScopeEntries } from "./plugin-manifest.js";
+import {
+  canonicalizePluginPermissions,
+  effectiveApprovedAuthScopeEntries,
+  effectivePluginAuthScopeEntries,
+} from "./plugin-manifest.js";
 import type { PluginRuntime } from "./plugin-runtime.js";
 import {
   TeamApiClient,
@@ -373,7 +377,7 @@ export class TeamService {
         expectedVersion: record.version,
       });
       const networkHosts = "network" in manifest ? manifest.network?.hosts ?? [] : [];
-      const authScopes = declaredPluginAuthScopeEntries(manifest) ?? [];
+      const authScopes = effectivePluginAuthScopeEntries(manifest) ?? [];
       if (
         // Pending permissions are stored canonically ordered; compare like with like.
         !sameStringArray(record.teamPendingApproval.permissions, canonicalizePluginPermissions(manifest.permissions))
@@ -450,7 +454,7 @@ export class TeamService {
         expectedVersion: record.version,
       });
       const networkHosts = "network" in manifest ? manifest.network?.hosts ?? [] : [];
-      const authScopes = declaredPluginAuthScopeEntries(manifest) ?? [];
+      const authScopes = effectivePluginAuthScopeEntries(manifest) ?? [];
       const policy = resolveTeamPluginPolicy(
         "optional",
         record.enabled,
@@ -459,7 +463,7 @@ export class TeamService {
         networkHosts,
         record.approvedNetworkHosts ?? [],
         authScopes,
-        record.approvedAuthScopes ?? [],
+        effectiveApprovedAuthScopeEntries(record),
       );
       if (policy.permissionBlocked) {
         throw new Error("Team plugin permissions are not fully approved.");
@@ -717,9 +721,9 @@ export class TeamService {
       }
       const previousApprovals = existing?.approvedPermissions ?? [];
       const previousHosts = existing?.approvedNetworkHosts ?? [];
-      const previousAuthScopes = existing?.approvedAuthScopes ?? [];
+      const previousAuthScopes = existing ? effectiveApprovedAuthScopeEntries(existing) : [];
       const networkHosts = "network" in manifest ? manifest.network?.hosts ?? [] : [];
-      const authScopes = declaredPluginAuthScopeEntries(manifest) ?? [];
+      const authScopes = effectivePluginAuthScopeEntries(manifest) ?? [];
       const policy = resolveTeamPluginPolicy(
         item.policy!,
         existing?.teamPendingApproval?.previousEnabled ?? existing?.enabled,
@@ -761,7 +765,9 @@ export class TeamService {
           (permission) => previousApprovals.includes(permission),
         ),
         approvedNetworkHosts: networkHosts.filter((host) => previousHosts.includes(host)),
-        approvedAuthScopes: authScopes.filter((scope) => previousAuthScopes.includes(scope)),
+        approvedAuthScopes: manifest.permissions.includes("auth")
+          ? authScopes.filter((scope) => previousAuthScopes.includes(scope))
+          : undefined,
         teamPendingApproval: policy.permissionBlocked
           ? {
               permissions: manifest.permissions,

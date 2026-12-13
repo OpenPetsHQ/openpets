@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { info, warn } from "./logger.js";
-import { openExternalUrl } from "./external-url-opener.js";
 import {
   isSupportedOauthProvider,
   isValidOauthScope,
+  legacyDefaultOauthScopes,
   maxPluginOauthScopesPerProvider,
   type PluginOauthProvider,
 } from "./plugin-manifest.js";
@@ -53,11 +53,29 @@ const oauthProviders = {
 const flowTimeoutMs = 5 * 60_000;
 let activeFlow = false;
 
+type StoredOauthSession = {
+  refreshToken?: string;
+  accessToken?: string;
+  expiresAt?: number;
+  clientId: string;
+  clientSecret?: string;
+  scopes?: string[];
+};
+
+export type PluginOauthBrokerOptions = {
+  readonly openUrl?: (url: string) => Promise<void>;
+  readonly fetchImpl?: typeof fetch;
+};
+
 export class PluginOauthBroker {
   readonly #secrets: PluginSecretsStore;
+  readonly #openUrl?: (url: string) => Promise<void>;
+  readonly #fetchImpl: typeof fetch;
 
-  constructor(secrets: PluginSecretsStore) {
+  constructor(secrets: PluginSecretsStore, options: PluginOauthBrokerOptions = {}) {
     this.#secrets = secrets;
+    this.#openUrl = options.openUrl;
+    this.#fetchImpl = options.fetchImpl ?? fetch;
   }
 
   async oauth(pluginId: string, config: OauthRequest): Promise<PluginOauthTokens> {
@@ -82,9 +100,10 @@ export class PluginOauthBroker {
         authUrl.searchParams.set("code_challenge_method", "S256");
         for (const [key, value] of Object.entries(provider.authorizationParams)) authUrl.searchParams.set(key, value);
         info("plugin", "oauth flow starting", { pluginId, provider: config.provider, scopeCount: config.scopes.length });
-        await openExternalUrl(authUrl.toString());
+        const openUrl = this.#openUrl ?? (await import("./external-url-opener.js")).openExternalUrl;
+        await openUrl(authUrl.toString());
         const code = await codePromise;
-        const tokens = await exchangeCode(config, code, redirectUri, verifier);
+        const tokens = await exchangeCode(config, code, redirectUri, verifier, this.#fetchImpl);
         await this.#persistTokens(pluginId, config, tokens);
         return tokens;
       } finally {
@@ -95,13 +114,25 @@ export class PluginOauthBroker {
     }
   }
 
-  async refresh(pluginId: string, provider: string): Promise<{ accessToken: string; expiresAt?: number }> {
+  async refresh(
+    pluginId: string,
+    provider: string,
+    allowedScopes?: ReadonlySet<string>,
+  ): Promise<{ accessToken: string; expiresAt?: number }> {
     const stored = await this.#secrets.get(pluginId, `oauth:${provider}`);
     if (!stored) throw new Error(`No stored OAuth session for provider: ${provider}`);
-    if (provider !== "google" && provider !== "spotify") throw new Error(`OAuth provider is not supported: ${provider}`);
-    const session = JSON.parse(stored) as { refreshToken?: string; clientId: string; clientSecret?: string };
+    if (!isSupportedOauthProvider(provider)) throw new Error(`OAuth provider is not supported: ${provider}`);
+    const session = JSON.parse(stored) as StoredOauthSession;
+    if (allowedScopes !== undefined && !isStoredSessionWithinAllowedScopes(provider, session, allowedScopes)) {
+      await this.#secrets.delete(pluginId, `oauth:${provider}`);
+      warn("plugin", "oauth refresh rejected due to reduced scope approval", { pluginId, provider });
+      throw new PluginOauthError(
+        "invalid_grant",
+        "Stored OAuth session scopes exceed current plugin approval. Sign in again.",
+      );
+    }
     if (!session.refreshToken) throw new Error(`The stored OAuth session for ${provider} has no refresh token.`);
-    const response = await fetch(oauthProviders[provider].tokenUrl, {
+    const response = await this.#fetchImpl(oauthProviders[provider].tokenUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: session.refreshToken, client_id: session.clientId, ...(session.clientSecret ? { client_secret: session.clientSecret } : {}) }).toString(),
@@ -126,7 +157,18 @@ export class PluginOauthBroker {
 
   async #persistTokens(pluginId: string, config: OauthRequest, tokens: PluginOauthTokens): Promise<void> {
     try {
-      await this.#secrets.set(pluginId, `oauth:${config.provider}`, JSON.stringify({ clientId: config.clientId, clientSecret: config.clientSecret, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt }));
+      await this.#secrets.set(
+        pluginId,
+        `oauth:${config.provider}`,
+        JSON.stringify({
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+          scopes: [...config.scopes],
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          expiresAt: tokens.expiresAt,
+        }),
+      );
     } catch (error) {
       warn("plugin", "oauth token persistence failed", { pluginId, provider: config.provider, error: error instanceof Error ? error.message : String(error) });
       throw new Error("OAuth token persistence failed.");
@@ -169,11 +211,17 @@ async function startLoopbackListener(stateToken: string): Promise<{ server: Serv
   return { server, port: address.port, codePromise };
 }
 
-async function exchangeCode(config: OauthRequest, code: string, redirectUri: string, verifier: string | undefined): Promise<PluginOauthTokens> {
+async function exchangeCode(
+  config: OauthRequest,
+  code: string,
+  redirectUri: string,
+  verifier: string | undefined,
+  fetchImpl: typeof fetch,
+): Promise<PluginOauthTokens> {
   const body = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: config.clientId });
   if (config.clientSecret) body.set("client_secret", config.clientSecret);
   if (verifier) body.set("code_verifier", verifier);
-  const response = await fetch(oauthProviders[config.provider].tokenUrl, {
+  const response = await fetchImpl(oauthProviders[config.provider].tokenUrl, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: body.toString(),
@@ -198,6 +246,25 @@ function validateProviderScopes(config: OauthRequest): void {
   if (!hasValidLength || !hasUniqueValidScopes) {
     throw new Error(`OAuth scopes are not allowed for provider: ${config.provider}`);
   }
+}
+
+function isStoredSessionWithinAllowedScopes(
+  provider: PluginOauthProvider,
+  session: StoredOauthSession,
+  allowedScopes: ReadonlySet<string>,
+): boolean {
+  if (session.scopes === undefined) {
+    // Sessions stored before scope tracking could only ever have been granted
+    // the minimal legacy scopes for this provider; keep them valid only if
+    // every legacy scope remains currently approved.
+    return legacyDefaultOauthScopes[provider].every((scope) => allowedScopes.has(scope));
+  }
+  if (!Array.isArray(session.scopes) || session.scopes.length === 0) {
+    return false;
+  }
+  return session.scopes.every(
+    (scope) => typeof scope === "string" && isValidOauthScope(provider, scope) && allowedScopes.has(scope),
+  );
 }
 
 async function parseTokenResponse(response: Response, provider: "google" | "spotify", operation: "exchange" | "refresh"): Promise<{ access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string }> {

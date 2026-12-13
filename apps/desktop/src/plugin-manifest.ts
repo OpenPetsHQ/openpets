@@ -288,6 +288,61 @@ export function declaredPluginAuthScopeEntries(manifest: OpenPetsPluginManifest)
   return entries.length > 0 ? entries : undefined;
 }
 
+export const legacyDefaultAuthScopeEntries: readonly string[] = canonicalizeAuthScopeEntries({
+  google: { scopes: legacyDefaultOauthScopes.google },
+  spotify: { scopes: legacyDefaultOauthScopes.spotify },
+});
+
+/**
+ * Effective OAuth scopes a manifest grants at runtime.
+ * Manifests without an explicit `auth` block fall back to the minimal legacy
+ * defaults only when `"auth"` is declared, so dropping `auth` in an update
+ * cannot bypass approval expansion checks.
+ */
+export function effectivePluginAuthScopeEntries(manifest: OpenPetsPluginManifest): string[] | undefined {
+  if (!manifest.permissions.includes("auth")) {
+    return undefined;
+  }
+  if ("auth" in manifest && manifest.auth !== undefined) {
+    const entries = canonicalizeAuthScopeEntries(manifest.auth);
+    return entries.length > 0 ? entries : undefined;
+  }
+  return [...legacyDefaultAuthScopeEntries];
+}
+
+export function effectiveCatalogAuthScopeEntries(
+  permissions: readonly PluginPermission[],
+  auth?: PluginAuthDeclaration,
+): string[] | undefined {
+  if (!permissions.includes("auth")) {
+    return undefined;
+  }
+  if (auth !== undefined) {
+    const entries = canonicalizeAuthScopeEntries(auth);
+    return entries.length > 0 ? entries : undefined;
+  }
+  return [...legacyDefaultAuthScopeEntries];
+}
+
+/**
+ * Effective approved OAuth scopes for an existing installed plugin record.
+ * Explicit `approvedAuthScopes` (including an empty array) are respected
+ * strictly; only genuinely legacy records persisted before `approvedAuthScopes`
+ * existed inherit `legacyDefaultAuthScopeEntries`.
+ */
+export function effectiveApprovedAuthScopeEntries(record: {
+  readonly approvedPermissions: readonly PluginPermission[];
+  readonly approvedAuthScopes?: readonly string[];
+}): string[] {
+  if (record.approvedAuthScopes !== undefined) {
+    return [...record.approvedAuthScopes];
+  }
+  if (record.approvedPermissions.includes("auth")) {
+    return [...legacyDefaultAuthScopeEntries];
+  }
+  return [];
+}
+
 export function canonicalizePluginPermissions(value: unknown): PluginPermission[] {
   if (!Array.isArray(value)) throw new Error("Plugin permissions must be an array.");
   const seen = new Set<string>();

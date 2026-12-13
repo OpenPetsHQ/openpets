@@ -6,10 +6,14 @@ import { join } from "node:path";
 import {
   canonicalizeAuthScopeEntries,
   declaredPluginAuthScopeEntries,
+  effectiveApprovedAuthScopeEntries,
+  effectivePluginAuthScopeEntries,
   isValidOauthScope,
   parseAuthScopeEntry,
   validatePluginManifest,
 } from "../src/plugin-manifest.js";
+import { PluginOauthBroker, PluginOauthError } from "../src/plugin-oauth.js";
+import type { PluginSecretsStore } from "../src/plugin-secrets.js";
 import { PluginStateStore } from "../src/plugin-state.js";
 import { resolveTeamPluginPolicy } from "../src/team-reconciler.js";
 
@@ -182,6 +186,119 @@ function baseManifest(patch: Record<string, unknown> = {}): Record<string, unkno
     ["google:https://www.googleapis.com/auth/gmail.readonly"],
   );
   assert.deepEqual(approved, { enabled: true, permissionBlocked: false });
+}
+
+// 6. Explicit empty `approvedAuthScopes: []` persists as empty and never inherits legacy defaults.
+{
+  const root = mkdtempSync(join(tmpdir(), "openpets-oauth-empty-state-"));
+  try {
+    const statePath = join(root, "state.json");
+    const store = new PluginStateStore({ statePath });
+    store.initialize();
+    store.upsertRecord({
+      id: "community.narrow",
+      version: "1.0.0",
+      source: "catalog",
+      installPath: join(root, "plugins", "community.narrow"),
+      manifestPath: join(root, "plugins", "community.narrow", "openpets.plugin.json"),
+      manifestVersion: 3,
+      runtime: "javascript",
+      sdkVersion: "4.0.0",
+      enabled: true,
+      approvedPermissions: ["auth"],
+      approvedAuthScopes: [],
+      config: {},
+    });
+    const reloaded = new PluginStateStore({ statePath });
+    reloaded.initialize();
+    const record = reloaded.getRecord("community.narrow")!;
+    assert.deepEqual(record.approvedAuthScopes, []);
+    assert.deepEqual(effectiveApprovedAuthScopeEntries(record), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// 7. Refresh rejects and deletes stored OAuth sessions whose scopes exceed current approval.
+{
+  const entries = new Map<string, string>();
+  const secrets = {
+    async get(pluginId: string, key: string) {
+      return entries.get(`${pluginId}:${key}`);
+    },
+    async set(pluginId: string, key: string, value: string) {
+      entries.set(`${pluginId}:${key}`, value);
+    },
+    async delete(pluginId: string, key: string) {
+      entries.delete(`${pluginId}:${key}`);
+    },
+    async has(pluginId: string, key: string) {
+      return entries.has(`${pluginId}:${key}`);
+    },
+  } as unknown as PluginSecretsStore;
+
+  let fetchCalls = 0;
+  const broker = new PluginOauthBroker(secrets, {
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify({ access_token: "fresh-token", expires_in: 3600 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+
+  const gmailScope = "https://www.googleapis.com/auth/gmail.readonly";
+  const calendarScope = "https://www.googleapis.com/auth/calendar.events.readonly";
+
+  await secrets.set("community.gmail-reader", "oauth:google", JSON.stringify({
+    clientId: "client-id",
+    refreshToken: "refresh-1",
+    scopes: [gmailScope, "email"],
+  }));
+
+  // Within current approved scopes -> refresh succeeds and preserves stored scopes.
+  const okRefresh = await broker.refresh("community.gmail-reader", "google", new Set([gmailScope, "email"]));
+  assert.equal(okRefresh.accessToken, "fresh-token");
+  assert.equal(fetchCalls, 1);
+  const persistedAfterOk = JSON.parse((await secrets.get("community.gmail-reader", "oauth:google")) ?? "{}") as { scopes?: string[] };
+  assert.deepEqual(persistedAfterOk.scopes, [gmailScope, "email"]);
+
+  // After scopes shrink to `email` only -> refresh is rejected, token endpoint is not called, and session is cleared.
+  await assert.rejects(
+    () => broker.refresh("community.gmail-reader", "google", new Set(["email"])),
+    (error: unknown) => error instanceof PluginOauthError && error.code === "invalid_grant",
+  );
+  assert.equal(fetchCalls, 1);
+  assert.equal(await secrets.get("community.gmail-reader", "oauth:google"), undefined);
+
+  // Legacy un-scoped stored session succeeds only while legacy default scopes remain approved.
+  await secrets.set("openpets.calendar-airmail", "oauth:google", JSON.stringify({
+    clientId: "client-id",
+    refreshToken: "legacy-refresh",
+  }));
+  const legacyOk = await broker.refresh("openpets.calendar-airmail", "google", new Set([calendarScope]));
+  assert.equal(legacyOk.accessToken, "fresh-token");
+  assert.equal(fetchCalls, 2);
+
+  await assert.rejects(
+    () => broker.refresh("openpets.calendar-airmail", "google", new Set(["email"])),
+    (error: unknown) => error instanceof PluginOauthError && error.code === "invalid_grant",
+  );
+  assert.equal(fetchCalls, 2);
+  assert.equal(await secrets.get("openpets.calendar-airmail", "oauth:google"), undefined);
+}
+
+// 8. Effective scopes of a manifest without `auth` equal legacy defaults when `"auth"` is present.
+{
+  const parsed = validatePluginManifest(baseManifest());
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(effectivePluginAuthScopeEntries(parsed.manifest), [
+    "google:https://www.googleapis.com/auth/calendar.events.readonly",
+    "spotify:user-read-playback-state",
+    "spotify:user-modify-playback-state",
+    "spotify:user-read-currently-playing",
+  ]);
 }
 
 console.error("Plugin OAuth manifest and approval policy tests passed.");

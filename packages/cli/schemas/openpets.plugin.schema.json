@@ -55,7 +55,12 @@
               "minItems": 1,
               "maxItems": 32,
               "uniqueItems": true,
-              "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^(?:openid|email|profile|https://mail\\.google\\.com/|https://www\\.googleapis\\.com/auth/(?!.*\\.\\.)(?!\\.?(?:/|$))(?!.*/\\.(?:/|$))[A-Za-z0-9._:/-]+)$"
+              }
             }
           }
         },
@@ -131,7 +136,7 @@
   "allOf": [
     {
       "if": { "properties": { "manifestVersion": { "const": 1 } } },
-      "then": { "required": ["triggers"], "properties": { "runtime": { "const": "declarative" } } }
+      "then": { "required": ["triggers"], "properties": { "runtime": { "const": "declarative" }, "auth": false } }
     },
     {
       "if": { "properties": { "manifestVersion": { "enum": [2, 3] } } },
@@ -144,6 +149,10 @@
     {
       "if": { "properties": { "manifestVersion": { "const": 2 } } },
       "then": { "properties": { "assets": false, "panels": false, "cardIcon": false, "auth": false } }
+    },
+    {
+      "if": { "required": ["auth"] },
+      "then": { "properties": { "permissions": { "contains": { "const": "auth" } } } }
     }
   ],
   "definitions": {

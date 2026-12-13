@@ -138,6 +138,32 @@ await scenario("OAuth enforces manifest-declared and user-approved scopes", asyn
     /OAuth scopes are not allowed/,
   );
   await partialApi.auth.oauth({ provider: "google", clientId: "client", scopes: ["email"] });
+
+  // Dropping the manifest `auth` block cannot silently restore broader legacy defaults.
+  const narrowedRecord: PluginStateRecord = {
+    ...baseRecord,
+    approvedAuthScopes: ["spotify:user-read-playback-state"],
+  };
+  store.upsertRecord(narrowedRecord);
+  const droppedAuthApi = bridge.createApi(narrowedRecord, manifest());
+  await droppedAuthApi.auth.oauth({ provider: "spotify", clientId: "client", scopes: ["user-read-playback-state"] });
+  await assert.rejects(
+    () => droppedAuthApi.auth.oauth({ provider: "spotify", clientId: "client", scopes: ["user-modify-playback-state"] }),
+    /OAuth scopes are not allowed/,
+  );
+  await assert.rejects(
+    () => droppedAuthApi.auth.oauth({ provider: "google", clientId: "client", scopes: [calendarScope] }),
+    /OAuth scopes are not allowed/,
+  );
+
+  // `auth.refresh` passes the current allowed scopes so over-privileged sessions cannot be refreshed.
+  let refreshAllowed: ReadonlySet<string> | undefined;
+  capabilities.auth.refresh = async (_pluginId, _provider, allowedScopes) => {
+    refreshAllowed = allowedScopes;
+    return { accessToken: "refreshed" };
+  };
+  await partialApi.auth.refresh("google");
+  assert.deepEqual([...(refreshAllowed ?? [])], ["email"]);
 });
 
 await scenario("events.on config:changed uses config listener path", async ({ api, bridge, store, capabilities }) => {

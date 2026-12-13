@@ -225,8 +225,11 @@ Spotify).
 `ctx.auth.oauth` accepts an optional `clientSecret` alongside the provider,
 client ID, and approved scopes. An installed-app credential may require that
 secret at its token endpoint even when the host uses PKCE and a loopback
-redirect. The host keeps OAuth session data, including a supplied client secret,
-in encrypted plugin-scoped secret storage; plugins should not log it.
+redirect. The host keeps OAuth session data (including the granted scopes and
+any supplied client secret) in encrypted plugin-scoped secret storage; plugins
+should not log it. If a plugin's declared or approved scopes later shrink below
+a stored session's granted scopes, `ctx.auth.refresh` clears that session and
+throws `invalid_grant` so the user must sign in again with the reduced scopes.
 
 ### `ctx.ui.overview`
 

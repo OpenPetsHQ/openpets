@@ -287,7 +287,7 @@ function normalizePluginRecordFromDisk(key: string, value: unknown): PluginState
       enabled: value.enabled,
       approvedPermissions,
       approvedNetworkHosts: normalizeStringArray(value.approvedNetworkHosts),
-      approvedAuthScopes: normalizeStringArray(value.approvedAuthScopes),
+      approvedAuthScopes: normalizeApprovedAuthScopes(value.approvedAuthScopes),
       config: normalizeConfigObjectFromDisk(value.config),
       brokenReason: isNonEmptyString(value.brokenReason) ? value.brokenReason : undefined,
       catalogDisabled: typeof value.catalogDisabled === "boolean" ? value.catalogDisabled : undefined,
@@ -344,7 +344,7 @@ function normalizePluginRecordForApi(record: PluginStateRecord): PluginStateReco
     enabled: record.enabled,
     approvedPermissions: canonicalizePermissions(record.approvedPermissions),
     approvedNetworkHosts: normalizeStringArray(record.approvedNetworkHosts),
-    approvedAuthScopes: normalizeStringArray(record.approvedAuthScopes),
+    approvedAuthScopes: normalizeApprovedAuthScopes(record.approvedAuthScopes),
     config: cloneJsonObject(record.config),
     brokenReason: isNonEmptyString(record.brokenReason) ? record.brokenReason : undefined,
     catalogDisabled: typeof record.catalogDisabled === "boolean" ? record.catalogDisabled : undefined,
@@ -362,6 +362,16 @@ function normalizeStringArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const hosts = value.filter((item): item is string => isNonEmptyString(item));
   return hosts.length > 0 ? Array.from(new Set(hosts)) : undefined;
+}
+
+/**
+ * Preserve an explicit empty `approvedAuthScopes` array so a plugin with zero
+ * approved scopes is never misclassified as a pre-existing legacy record.
+ */
+function normalizeApprovedAuthScopes(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const scopes = value.filter((item): item is string => isNonEmptyString(item));
+  return Array.from(new Set(scopes));
 }
 
 function canonicalizePermissions(value: unknown): PluginPermission[] {
@@ -493,7 +503,7 @@ function normalizeLocalOverrideTarget(value: unknown): LocalPluginOverrideTarget
     sdkVersion: isNonEmptyString(value.sdkVersion) ? value.sdkVersion : undefined,
     approvedPermissions,
     approvedNetworkHosts: normalizeStringArray(value.approvedNetworkHosts),
-    approvedAuthScopes: normalizeStringArray(value.approvedAuthScopes),
+    approvedAuthScopes: normalizeApprovedAuthScopes(value.approvedAuthScopes),
     catalogDisabled: typeof value.catalogDisabled === "boolean" ? value.catalogDisabled : undefined,
     catalogDeprecated: typeof value.catalogDeprecated === "boolean" ? value.catalogDeprecated : undefined,
     catalogStatusReason: isNonEmptyString(value.catalogStatusReason) ? value.catalogStatusReason : undefined,
