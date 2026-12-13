@@ -188,7 +188,7 @@ async function syncOverview(ctx, remindersArg, now = Date.now()) {
       emptyText: ctx.t("overview.empty"),
       items: reminders.map((item) => ({
         id: item.id,
-        title: item.message,
+        title: item.message.length > 120 ? `${item.message.slice(0, 119)}…` : item.message,
         detail: ctx.t("overview.dueAt", { time: formatDueTime(ctx, item.dueAt) }),
         actions: [
           { id: `snooze:${item.id}`, label: ctx.t("action.snooze") },

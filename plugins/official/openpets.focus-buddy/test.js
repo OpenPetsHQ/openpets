@@ -571,26 +571,40 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
 
 // 10) Declarative overview reflects live session progress, controls, and completed daily history.
 {
+  const realDateNow = Date.now;
   const h = createTestHarness(register, {
     permissions: PERMISSIONS,
     locales: LOCALES,
     config: { focusLength: "25", breakStyle: "gentle" },
     nowMs: 1_710_000_000_000,
   });
-  await h.start();
-  assert.ok(h.calls.overview, "expected initial focus overview");
-  assert.equal(h.calls.overview.blocks.some((b) => b.type === "progress"), false, "no progress bar while idle");
+  Date.now = () => h.clock.now();
+  try {
+    await h.start();
+    assert.ok(h.calls.overview, "expected initial focus overview");
+    assert.equal(h.calls.overview.blocks.some((b) => b.type === "progress"), false, "no progress bar while idle");
 
-  await h.fireOverviewAction("start-focus");
-  assert.equal(h.calls.overview.blocks.some((b) => b.type === "progress"), true, "progress bar shown during active focus");
+    await h.fireOverviewAction("start-focus");
+    assert.equal(h.calls.overview.blocks.some((b) => b.type === "progress"), true, "progress bar shown during active focus");
 
-  await h.clock.advance("25m");
-  await Promise.resolve();
-  const bars = h.calls.overview.blocks.find((b) => b.type === "bars");
-  assert.equal(bars?.items[6]?.value, 25, "completed focus minutes recorded in 7-day chart");
-  const metrics = h.calls.overview.blocks.find((b) => b.type === "metrics");
-  assert.equal(metrics?.items[1]?.value, "1", "completed session counted today");
-  await h.stop();
+    // Pausing for 10 minutes must not inflate progress max or recorded focus minutes.
+    await h.clock.advance("5m");
+    await h.fireOverviewAction("pause");
+    await h.clock.advance("10m");
+    await h.fireOverviewAction("resume");
+    const resumedProgress = h.calls.overview.blocks.find((b) => b.type === "progress");
+    assert.equal(resumedProgress?.items[0]?.max, 25 * 60, "progress bar total must stay 25 minutes after resume");
+
+    await h.clock.advance("20m");
+    await Promise.resolve();
+    const bars = h.calls.overview.blocks.find((b) => b.type === "bars");
+    assert.equal(bars?.items[6]?.value, 25, "completed focus minutes must exclude paused time");
+    const metrics = h.calls.overview.blocks.find((b) => b.type === "metrics");
+    assert.equal(metrics?.items[1]?.value, "1", "completed session counted today");
+    await h.stop();
+  } finally {
+    Date.now = realDateNow;
+  }
 }
 
 console.log("openpets.focus-buddy: all checks passed.");

@@ -490,7 +490,7 @@ async function syncOverview(ctx, state, now = Date.now()) {
         },
         {
           label: ctx.t("overview.metric.xp"),
-          value: `${cleaned.xp} / ${cleaned.level * 100}`,
+          value: `${cleaned.xp} / ${cleaned.level * 50}`,
         },
       ],
     },

@@ -440,6 +440,8 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
 
   await h.fireOverviewAction("feed");
   h.expectStored("state", (state) => state.careCounts.fed === 1);
+  const metricsAfterFeed = h.calls.overview.blocks.find((b) => b.type === "metrics");
+  assert.equal(metricsAfterFeed?.items[2]?.value, "5 / 50", "XP metric must match addXp's level * 50 threshold");
 
   await h.fireOverviewAction("nap");
   const actionsWhileSleeping = h.calls.overview.blocks.find((b) => b.type === "actions");

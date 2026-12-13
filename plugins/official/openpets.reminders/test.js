@@ -429,6 +429,16 @@ assert.equal(MAX_REMINDERS, 10);
   await h.fireOverviewAction(`done:${snoozedId}`);
   const listAfterDone = h.calls.overview.blocks.find((b) => b.type === "list");
   assert.equal(listAfterDone?.items.length, 0);
+
+  // Max-length (140-char) reminder messages must stay within the 120-char overview list title cap.
+  const longMessage = "a".repeat(140);
+  await h.runCapability("reminders.create", {
+    message: longMessage,
+    dueAt: new Date(now + 20 * 60_000).toISOString(),
+  });
+  const listWithLong = h.calls.overview.blocks.find((b) => b.type === "list");
+  assert.equal(listWithLong?.items.length, 1);
+  assert.ok(listWithLong.items[0].title.length <= 120, "overview list title must not exceed 120 chars");
   h.expectNoErrors();
 }
 

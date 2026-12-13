@@ -313,13 +313,21 @@ async function getHistory(ctx) {
   return cleanHistory(await ctx.storage.get(HISTORY_STORAGE_KEY));
 }
 
+function sessionDurationMs(session, fallbackMs = 25 * 60_000) {
+  if (Number.isFinite(session?.durationMs) && session.durationMs > 0) {
+    return session.durationMs;
+  }
+  if (Number.isFinite(session?.startedAt) && Number.isFinite(session?.endsAt) && session.endsAt > session.startedAt) {
+    return session.endsAt - session.startedAt;
+  }
+  return fallbackMs;
+}
+
 async function recordCompletedFocus(ctx, session, now = Date.now()) {
   const history = await getHistory(ctx);
   const today = localDateKey(now);
   const previous = history[today] ?? { minutes: 0, sessions: 0 };
-  const durationMinutes = session && Number.isFinite(session.startedAt) && Number.isFinite(session.endsAt) && session.endsAt > session.startedAt
-    ? Math.max(1, Math.round((session.endsAt - session.startedAt) / 60_000))
-    : 25;
+  const durationMinutes = Math.max(1, Math.round(sessionDurationMs(session) / 60_000));
   const next = cleanHistory({
     ...history,
     [today]: {
@@ -355,7 +363,7 @@ async function syncOverview(ctx, session, token) {
 
   if (isRunning) {
     const modeLabel = session.mode === "focus" ? ctx.t("mode.focus") : ctx.t("mode.break");
-    const totalMs = Math.max(60_000, (session.endsAt ?? now) - (session.startedAt ?? now));
+    const totalMs = Math.max(60_000, sessionDurationMs(session, focusMs(cfg)));
     const remainingMs = session.pausedRemainingMs
       ? Math.max(0, session.pausedRemainingMs)
       : Math.max(0, (session.endsAt ?? now) - now);
@@ -555,7 +563,7 @@ async function updateExistingPinned(ctx, session, token) {
 
 async function startMode(ctx, mode, durationMs, completedFocusCount, token, { showPinned = true, syncExistingPinned = false, recreatePinned = false } = {}) {
   const now = Date.now();
-  const session = await saveSession(ctx, { mode, startedAt: now, endsAt: now + durationMs, pausedRemainingMs: null, completedFocusCount }, token);
+  const session = await saveSession(ctx, { mode, startedAt: now, endsAt: now + durationMs, durationMs, pausedRemainingMs: null, completedFocusCount }, token);
   if (!session || !isCurrent(ctx, token)) return undefined;
   await scheduleEnd(ctx, session, token);
   if (showPinned) await updatePinned(ctx, session, token, { recreate: recreatePinned });
