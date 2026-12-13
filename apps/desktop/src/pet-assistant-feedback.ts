@@ -1,4 +1,4 @@
-import type { CompanionState, CompanionStateHandle } from "@open-pets/plugin-sdk/companion";
+import type { CompanionActionId, CompanionState, CompanionStateHandle } from "@open-pets/plugin-sdk/companion";
 import type { PresentationOwnerToken } from "./companion-presentation.js";
 import type { PetAssistantEvent } from "./pet-assistant-types.js";
 import type { VoiceAssistantSessionEvent } from "./voice-assistant-session-contract.js";
@@ -14,6 +14,7 @@ export type PetAssistantFeedback = {
 export type PetAssistantFeedbackTarget = {
   setActivity(state: CompanionState | null): void;
   showMessage(message: string): void;
+  performAction?(actionId: CompanionActionId): void;
   isChatExpanded?(): boolean;
 };
 
@@ -57,6 +58,7 @@ export function applyPetAssistantFeedback(
     return;
   }
   if (!options?.preserveActivity) target.setActivity(null);
+  if (feedback.state === "failure") target.performAction?.("error");
   if (!isChatOpen && feedback.message) target.showMessage(feedback.message);
 }
 

@@ -10,10 +10,11 @@ test("voice and typed activities use truthful neutral semantic states", () => {
   assert.equal(feedbackForAssistantEvent({ type: "activity", sequence: 1, conversationId: "cat", turnId: "turn", activity: "responding" })?.companionState, "processing");
 });
 
-test("failure and missing information remain text outcomes without invented emotions", () => {
+test("failure emits a finite error action while clearing active state without invented persistent emotions", () => {
   const events: string[] = [];
   const reducer = new PetAssistantFeedbackReducer({
     setActivity: state => events.push(`state:${state}`),
+    performAction: action => events.push(`action:${action}`),
     showMessage: message => events.push(`message:${message}`),
   });
   reducer.applyAssistantEvent({ type: "activity", sequence: 1, conversationId: "cat", turnId: "one", activity: "thinking" });
@@ -22,7 +23,7 @@ test("failure and missing information remain text outcomes without invented emot
     conversationId: "cat", turnId: "two", status: "completed",
     toolOutcomes: [{ id: "a", name: "tool", result: { status: "rejected", reason: "missing", missingInformation: true } }],
   } });
-  assert.deepEqual(events, ["state:processing", "state:null", "message:Unavailable.", "state:null", "message:I need more information to finish that."]);
+  assert.deepEqual(events, ["state:processing", "state:null", "action:error", "message:Unavailable.", "state:null", "message:I need more information to finish that."]);
 });
 
 test("voice final text does not replace active playback state", () => {

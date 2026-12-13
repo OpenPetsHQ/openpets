@@ -29,6 +29,9 @@ Docs here are the *narrative* layer on top of those maps.
   reaction→animation mapping, installation, Codex pets, motion.
 - **[motion-pets.md](motion-pets.md)** - Motion package direction, current
   contract boundary, ownership and acceptance evidence.
+- **[pet-animations.md](pet-animations.md)** - living registry of pet animation
+  bindings, runtime triggers across host and official plugins, arbitration
+  priority, and alignment backlog.
 - **[wardrobe.md](wardrobe.md)** - pet outfits and schedules: vocabulary,
   `pet.json` contract, resolution order, packaging, two-ZIP catalog
   distribution, old-app compatibility, and future work.

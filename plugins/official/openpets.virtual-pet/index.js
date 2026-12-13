@@ -45,8 +45,12 @@ function acquireResting(ctx, sleptUntil, now) {
   });
 }
 
-function performAction(ctx, action, now) {
+function performAction(ctx, action, now, fallbackAction = null) {
   void ctx.pet.perform(action, { expiresAt: now + 10_000 }).then((result) => {
+    if (result.status === "unsupported" && fallbackAction) {
+      performAction(ctx, fallbackAction, now);
+      return;
+    }
     if (result.status === "failed") {
       reportPresentationError(ctx, `${action} presentation`, result.status);
     }
@@ -266,7 +270,7 @@ export async function feed(ctx, now = Date.now(), { speak = true } = {}) {
   await playActionSound(ctx);
 
   try {
-    performAction(ctx, "celebrate", now);
+    performAction(ctx, "eat", now, "celebrate");
     if (speak) {
       if (xpInfo.leveledUp) {
         await ctx.pet.speak(ctx.t("speech.levelup"));
@@ -346,7 +350,7 @@ export async function pet(ctx, now = Date.now(), { speak = true } = {}) {
   await playActionSound(ctx);
 
   try {
-    performAction(ctx, "acknowledge", now);
+    performAction(ctx, "petted", now, "acknowledge");
     if (speak) {
       if (xpInfo.leveledUp) {
         await ctx.pet.speak(ctx.t("speech.levelup"));

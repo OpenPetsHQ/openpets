@@ -49,12 +49,18 @@ interface StateClaim {
   host: boolean;
 }
 
+export interface HostCompanionActionOptions extends CompanionActionOptions {
+  /** Low-priority default response (e.g. click greeting) that yields when a higher-intent action arrives. */
+  readonly preemptible?: boolean;
+}
+
 interface Action {
   owner: PresentationOwnerToken;
   requestId: string;
   actionId: CompanionActionId;
   revision: string;
   deadline: number;
+  preemptible: boolean;
   resolve: (result: CompanionActionResult) => void;
   deadlineTimer: unknown;
   watchdogTimer?: unknown;
@@ -166,7 +172,7 @@ export function createCompanionPresentation(
     }
   }
 
-  function perform(owner: PresentationOwnerToken, actionId: CompanionActionId, options: CompanionActionOptions = {}): Promise<CompanionActionResult> {
+  function perform(owner: PresentationOwnerToken, actionId: CompanionActionId, options: HostCompanionActionOptions = {}): Promise<CompanionActionResult> {
     if (!isCompanionActionId(actionId)) return Promise.reject(new TypeError("Invalid companion action id"));
     if (options.expiresAt !== undefined && !Number.isSafeInteger(options.expiresAt)) {
       return Promise.reject(new TypeError("Invalid action deadline"));
@@ -185,10 +191,18 @@ export function createCompanionPresentation(
     if (actions.length >= MAX_ACTIONS || actions.filter((item) => sameOwner(item.owner, owner)).length >= MAX_OWNER_ACTIONS) {
       return Promise.resolve(result("failed"));
     }
+    const preemptible = Boolean(options.preemptible);
+    if (!preemptible) {
+      batching = true;
+      for (const candidate of [...(active ? [active] : []), ...queue]) {
+        if (candidate.preemptible) finish(candidate, "cancelled");
+      }
+      batching = false;
+    }
     return new Promise((resolve) => {
       const action: Action = {
         owner: { ...owner }, requestId, actionId, revision: snapshot.appearanceRevision,
-        deadline, resolve, deadlineTimer: undefined, settled: false,
+        deadline, preemptible, resolve, deadlineTimer: undefined, settled: false,
       };
       action.deadlineTimer = clock.setTimeout(() => finish(action, "expired"), deadline - now);
       queue.push(action);

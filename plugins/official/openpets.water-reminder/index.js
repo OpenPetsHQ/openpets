@@ -112,11 +112,19 @@ async function scheduleFromState(ctx) {
   await scheduleNext(ctx, Math.max(1, base - now));
 }
 
+function performAdvisoryAction(ctx, action) {
+  if (typeof ctx.pet?.perform !== "function") return;
+  void ctx.pet.perform(action, { expiresAt: Date.now() + 10_000 }).catch(() => {});
+}
+
 async function recordDrink(ctx, speechKey = null) {
   const now = Date.now();
-  const state = recordDrinkState(await getState(ctx), now);
+  const previous = await getState(ctx);
+  const state = recordDrinkState(previous, now);
   const cfg = await config(ctx);
   await scheduleAt(ctx, now + paceDelayMs(cfg.pace), state);
+  const advancedStreak = state.lastStreakCelebratedDate !== previous.lastStreakCelebratedDate && state.streakDays >= 2;
+  performAdvisoryAction(ctx, advancedStreak ? "celebrate" : "acknowledge");
   if (speechKey) await ctx.pet.speak(ctx.t(speechKey, { streakDays: state.streakDays }));
   return state;
 }

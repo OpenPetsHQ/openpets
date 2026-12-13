@@ -383,6 +383,48 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
   await h.stop();
 }
 
+// Feed and pet prefer eat/petted when supported and fall back to celebrate/acknowledge otherwise.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, nowMs: 109_500_000_000 });
+  activeHarness = h;
+  const performed = [];
+  const originalPerform = h.ctx.pet.perform.bind(h.ctx.pet);
+  h.ctx.pet.perform = async (action, opts) => {
+    performed.push(action);
+    return originalPerform(action, opts);
+  };
+  h.companions.setCapabilities({
+    available: true,
+    companionId: "default",
+    appearanceRevision: "motion-v2",
+    states: ["idle", "resting"],
+    actions: ["greet", "acknowledge", "celebrate", "eat", "petted"],
+    movement: { left: true, right: true },
+  });
+  await h.start();
+  await h.runCommand("feed");
+  await h.runCommand("pet");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(performed, ["eat", "petted"]);
+
+  performed.length = 0;
+  h.companions.setCapabilities({
+    available: true,
+    companionId: "default",
+    appearanceRevision: "motion-v1",
+    states: ["idle"],
+    actions: ["greet", "acknowledge", "celebrate"],
+    movement: { left: true, right: true },
+  });
+  await h.runCommand("feed");
+  await h.runCommand("pet");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(performed, ["eat", "celebrate", "petted", "acknowledge"]);
+  await h.stop();
+}
+
 Object.defineProperty(Date, "now", {
   value: originalDateNow,
   configurable: true,

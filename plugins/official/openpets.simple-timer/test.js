@@ -34,6 +34,7 @@ const LOCALES = {
 
 const PERMISSIONS = [
   "pet:speak",
+  "pet:reaction",
   "pet:interact",
   "pet:pin",
   "audio",

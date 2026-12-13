@@ -24,6 +24,11 @@ at `docs/README.md`, then read the doc for the area you're touching:
   transports, the lease model, request surface, security.
 - **`docs/pets.md`** — pet model, reactions→animations→speech, installation,
   Codex pets, motion.
+- **`docs/motion-pets.md`** — Motion v1/v2 package contract, validation limits,
+  clip authoring workflow, and acceptance evidence.
+- **`docs/pet-animations.md`** — living registry of pet animation bindings,
+  runtime usage/assignments across host and official plugins, playback
+  arbitration, and known alignment gaps.
 - **`docs/wardrobe.md`** — pet outfits/schedules: contract, resolution order,
   packaging, base vs wardrobe ZIP catalog distribution, compatibility.
 - **`docs/catalog.md`** — pet/plugin catalog contracts (v3/v2), pagination,
@@ -167,6 +172,21 @@ published data. Prefer clean migrations, versioned catalog/data boundaries, and
 removing obsolete code over preserving backwards-compatible branches. The bar is:
 old app versions should not break catastrophically, but the current app should
 not carry legacy bloat for deprecated plugin/catalog behavior.
+
+## Pet Animation Usage & Assignments
+
+Before adding or changing Motion bindings, pet ambient behavior (idle cadence,
+tricks/activities, auto-sleep, roaming, drag/click gestures, semantic overlays,
+or walk-in/walk-out presence), or `pet.holdState` / `pet.perform` calls in the
+desktop host or official plugins, read `docs/pet-animations.md`.
+
+Keep `docs/pet-animations.md` updated in the same change whenever:
+- a semantic state, action, or host interaction binding is added, wired, or
+  changed,
+- an official plugin starts, stops, or changes its `holdState` / `perform`
+  assignments,
+- idle, activity, roaming, or arbitration rules change, or
+- an item in the alignment backlog is resolved or newly discovered.
 
 ## Plugin Docs
 

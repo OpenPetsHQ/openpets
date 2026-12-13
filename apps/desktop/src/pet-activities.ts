@@ -11,7 +11,7 @@ import { getRenderedOutfits } from "./pet-wardrobe-render-state.js";
 import type { PetActivitiesSnapshot } from "./pet-activities-types.js";
 import { PetActivityService } from "./pet-activity-service.js";
 import { PetActivityAssetCache } from "./pet-activity-asset-cache.js";
-import { updateEnabledPetActivityIds } from "./pet-activity-policy.js";
+import { resolveEnabledPetActivityIds, updateEnabledPetActivityIds } from "./pet-activity-policy.js";
 import { readPetActivitySpritesheet } from "./pet-atlas-validation.js";
 import { assertSafePetId, getPetDir } from "./pet-paths.js";
 import { setPetGazeActivityOverride } from "./pet-window-gaze.js";
@@ -48,10 +48,16 @@ let timer: NodeJS.Timeout | null = null;
 let suspended = false;
 let handlersInstalled = false;
 
+function readSavedPetActivityIds(petId: string): readonly string[] | undefined {
+  const preferences = getAppStateSnapshot().preferences;
+  if (preferences) return preferences.enabledPetActivityIds?.[petId];
+  return getEnabledPetActivityIds(petId);
+}
+
 const service = new PetActivityService({
   now: Date.now,
   random: Math.random,
-  enabledIds: getEnabledPetActivityIds,
+  enabledIds: readSavedPetActivityIds,
   onFailure: (petId, activityId, outfitId, revision) => {
     const ids = unavailable.get(petId) ?? new Set<string>();
     ids.add(`${activityId}:${outfitId}:${revision}`);
@@ -485,7 +491,7 @@ export async function getPetActivities(petId: string): Promise<PetActivitiesSnap
   }
   const outfitDisplayName = metadata?.wardrobe?.outfits.find((outfit) => outfit.id === outfitId)?.displayName ?? "Default";
   const availabilityReason = service.getAvailabilityReason(petId, carrier?.windowId);
-  const enabled = getEnabledPetActivityIds(petId);
+  const enabled = resolveEnabledPetActivityIds(activities, readSavedPetActivityIds(petId));
   let invalidAssets: ReadonlySet<string> = new Set();
   const classicActivities = format === "classic" && metadata && "spritesheetPath" in metadata ? metadata.activities ?? [] : [];
   if (classicActivities.length === 0 || !outfitId) {
@@ -557,7 +563,7 @@ export async function setPetActivityEnabled(petId: string, activityId: string, e
   const { activities } = await readActivities(petId);
   const committed = selectActivityWindow(petId)?.body?.committed?.assets.metadata.activities ?? [];
   const definitions = [...activities, ...committed.filter((activity) => !activities.some((installed) => installed.id === activity.id))];
-  const previous = getEnabledPetActivityIds(petId);
+  const previous = readSavedPetActivityIds(petId);
   const next = updateEnabledPetActivityIds(definitions, previous, activityId, enabled);
   setEnabledPetActivityIds(petId, next);
   if (!enabled) {

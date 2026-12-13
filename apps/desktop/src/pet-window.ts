@@ -41,6 +41,7 @@ import type { ResolvedCompanionAppearance } from "@open-pets/pet-format/companio
 import { PetActivityAssetCache } from "./pet-activity-asset-cache.js";
 import { createWindowCompanionPresentation } from "./pet-window-companion-presentation.js";
 import type { PresentationClock, PresentationOwnerToken } from "./companion-presentation.js";
+import { motionSetWindowResting } from "./pet-motion-engine.js";
 
 export type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 export { createPetBodyMarkup, pluginBubblesCacheKey } from "./pet-window-render.js";
@@ -259,6 +260,7 @@ export function setCompanionSemanticState(window: BrowserWindow, state: Companio
   const body = bodyStates.get(window);
   if (!body) return;
   body.setSemanticState(state);
+  motionSetWindowResting(window, state === "resting");
   if (bodyReady.has(window)) {
     window.webContents.send("openpets:pet-reaction-state", state === null ? classicReactionStates.get(window) ?? "idle" : "idle");
   }

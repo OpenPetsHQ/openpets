@@ -406,6 +406,9 @@ async function showExpiryAlert(ctx, timer, token) {
     return;
   }
   if (!deliverySucceeded) return;
+  if (typeof ctx.pet?.perform === "function") {
+    void ctx.pet.perform("celebrate", { expiresAt: Date.now() + 10_000 }).catch(() => {});
+  }
   if (alert) {
     state.alert = { timerId: timer.timerId, handle: alert };
     alert.onAction((actionId) => {

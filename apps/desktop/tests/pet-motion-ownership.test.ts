@@ -17,6 +17,7 @@ import {
   motionSetFollowCursor,
   motionSetFullscreenStatus,
   motionSetRoaming,
+  motionSetWindowResting,
 } from "../src/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache } from "../src/display.js";
 
@@ -143,4 +144,18 @@ test("follow resumes after play releases, without replaying an old finite move",
   motionReleasePlay("pet", owner);
   _tickMotionForTesting();
   assert.ok(pet.position().x > 200 && pet.position().x < 1700);
+});
+
+test("resting pauses automatic roaming and cancels an active roam stroll", () => {
+  const pet = setup();
+  motionSetRoaming("pet", pet.accessor, true);
+  _tickMotionForTesting();
+  _tickMotionForTesting();
+  const beforeRest = pet.position();
+  motionSetWindowResting(pet.window, true);
+  assert.equal(_sharedTickerActiveForTesting(), false);
+  for (let i = 0; i < 40; i++) _tickMotionForTesting();
+  assert.deepEqual(pet.position(), beforeRest);
+  motionSetWindowResting(pet.window, false);
+  assert.equal(_sharedTickerActiveForTesting(), true);
 });

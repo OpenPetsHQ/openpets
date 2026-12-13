@@ -649,6 +649,14 @@
           "animation": "jumping"
         }
       ],
+      "error": [
+        {
+          "animation": "failed"
+        },
+        {
+          "animation": "blue-hoodie-event-failure"
+        }
+      ],
       "eat": [
         {
           "animation": "blue-hoodie-care-eat"
@@ -746,6 +754,14 @@
             "celebrate": [
               {
                 "animation": "amber-jumping"
+              }
+            ],
+            "error": [
+              {
+                "animation": "amber-failed"
+              },
+              {
+                "animation": "amber-raincoat-event-failure"
               }
             ],
             "eat": [

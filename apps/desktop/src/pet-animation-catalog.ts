@@ -13,7 +13,7 @@ import type {
 
 /** Busy states people can see on a pet; `idle` is listed separately. */
 const busyStates: readonly Exclude<CompanionState, "idle">[] = ["listening", "processing", "speaking", "focusing", "resting"];
-const reactionActions: readonly CompanionCoreActionId[] = ["acknowledge", "celebrate"];
+const reactionActions: readonly CompanionCoreActionId[] = ["acknowledge", "celebrate", "error"];
 /** Care actions are optional extras, so they are listed only when declared. */
 const careActions: readonly CompanionCoreActionId[] = ["eat", "petted"];
 

@@ -11,7 +11,7 @@ export interface ClickGreetingTarget {
   perform(
     owner: PresentationOwnerToken,
     actionId: "greet",
-    options: { readonly expiresAt: number },
+    options: { readonly expiresAt: number; readonly preemptible?: boolean },
   ): Promise<CompanionActionResult>;
 }
 
@@ -29,7 +29,10 @@ export function createClickGreeter(now: () => number = Date.now) {
       const target = resolveTarget();
       if (!target) return null;
       lastGreetingAt = current;
-      return await target.perform(clickGreetingOwner, "greet", { expiresAt: current + clickGreetingDeadlineMs });
+      return await target.perform(clickGreetingOwner, "greet", {
+        expiresAt: current + clickGreetingDeadlineMs,
+        preemptible: true,
+      });
     },
   };
 }

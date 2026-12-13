@@ -72,6 +72,7 @@ test("reports states and reactions without artwork instead of hiding them", () =
   assert.equal(find("default", "state:processing")?.preview?.format, "motion");
   assert.equal(find("default", "state:speaking")?.preview, null);
   assert.equal(find("default", "action:celebrate")?.preview, null);
+  assert.equal(find("default", "action:error")?.preview, null);
 });
 
 test("lists optional care animations only when the outfit declares them", () => {

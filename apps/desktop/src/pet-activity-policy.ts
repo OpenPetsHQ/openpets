@@ -2,19 +2,34 @@ import type { PetActivityIdentity } from "@open-pets/pet-format/activities";
 
 export const activityIdleDelayMs = 60_000;
 export const activityCooldownMs = 300_000;
-export const idleVariationMinDelayMs = 30_000;
-export const idleVariationMaxDelayMs = 75_000;
+export const idleVariationMinDelayMs = 45_000;
+export const idleVariationMaxDelayMs = 110_000;
+
+/**
+ * Pets without a saved preference run all declared tricks automatically; once
+ * the user changes any toggle, the saved list (including `[]`) is authoritative.
+ */
+export function resolveEnabledPetActivityIds(
+  activities: readonly PetActivityIdentity[],
+  savedIds: readonly string[] | undefined,
+): readonly string[] {
+  if (savedIds === undefined) {
+    return activities.map((activity) => activity.id);
+  }
+  const installedIds = new Set(activities.map((activity) => activity.id));
+  return savedIds.filter((id) => installedIds.has(id));
+}
 
 /** A full package replacement may remove ids that still exist in saved preferences. */
 export function updateEnabledPetActivityIds(
   activities: readonly PetActivityIdentity[],
-  savedIds: readonly string[],
+  savedIds: readonly string[] | undefined,
   activityId: string,
   enabled: boolean,
 ): readonly string[] {
   const installedIds = new Set(activities.map((activity) => activity.id));
   if (!installedIds.has(activityId)) throw new Error("Unknown pet activity.");
-  const currentIds = savedIds.filter((id) => installedIds.has(id));
+  const currentIds = resolveEnabledPetActivityIds(activities, savedIds);
   return enabled
     ? [...new Set([...currentIds, activityId])]
     : currentIds.filter((id) => id !== activityId);
@@ -48,14 +63,14 @@ export function selectIdlePetActivity<T extends PetActivityIdentity>(
   return candidates[index] ?? null;
 }
 
-/** Saved ids are opt-in only; invalid entries never turn a new activity on. */
+/** Preserve explicit empty lists so turning all tricks off survives reload. */
 export function normalizePetActivityPreferences(value: unknown): Readonly<Record<string, readonly string[]>> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const entries: Array<[string, string[]]> = [];
   for (const [petId, ids] of Object.entries(value)) {
     if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(petId) || !Array.isArray(ids)) continue;
     const normalized = [...new Set(ids.filter((id): id is string => typeof id === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(id)))].slice(0, 16);
-    if (normalized.length > 0) entries.push([petId, normalized]);
+    entries.push([petId, normalized]);
   }
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }

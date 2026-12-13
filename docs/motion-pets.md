@@ -13,7 +13,9 @@ completion and cancellation, reduced motion and restart persistence on macOS.
 Earlier checks also covered replacement and removal. This is not release approval
 or a claim of established performance budgets, hitch-free visual gait acceptance,
 or Windows/Linux verification. The former WebP
-preview is replaced by normal package import, described in [Pets](/pets).
+preview is replaced by normal package import, described in [Pets](/pets). For
+which host features and plugins currently trigger each Motion binding at
+runtime, see [Pet Animations & Runtime Assignments](/pet-animations).
 
 ## Current contract owners
 
@@ -32,10 +34,12 @@ features still require their own runtime acceptance.
 Version 2 retains required `idle` and directional `movement` bindings. Optional
 `states` use `idle`, `listening`, `processing`, `speaking`, `resting` or `focusing`
 and reference loop animations. Optional `actions` use `greet`, `acknowledge`,
-`celebrate`, `eat`, `petted` or a validated `pet:<packageId>:<localId>` identity
+`celebrate`, `error`, `eat`, `petted` or a validated `pet:<packageId>:<localId>` identity
 and reference one-shot animations. `eat` and `petted` are the shared care
-actions (used by the Virtual Pet plugin — see [Official plugins](/official-plugins)); shared behaviours use these standard names rather
-than per-pet tricks so plugins can find them on any pet.
+actions (used by the Virtual Pet plugin — see [Official plugins](/official-plugins)),
+and `error` is a brief finite setback/failure reaction (never a persistent sad
+state); shared behaviours use these standard names rather than per-pet tricks
+so plugins and the host can find them on any pet.
 
 Version 2 also accepts an optional `held` binding: one loop animation shown
 while the user drags the pet. It is host-owned like fetch, not a
@@ -49,7 +53,7 @@ Each outfit supplies its own complete bindings. Version 2 rejects the old
 snapshots for the committed package/outfit and owner-supplied revision:
 
 - V1 exposes idle/movement, exact-outfit activities, and its authored finite
-  waving/success/celebrating events as greet/acknowledge/celebrate. Coding
+  waving/success/error/celebrating events as greet/acknowledge/error/celebrate. Coding
   contexts are not reinterpreted as listening, speaking or other new states.
 - V2 exposes its explicit states/actions and exact-outfit activities; explicit
   actions take precedence over an activity with the same qualified identity.
@@ -236,7 +240,7 @@ author to supply the same nine animations:
   invented capability claims.
 - Neutral behavior can have several variants. The first `bindings.idle`
   entry is the repeating quiet base animation; additional entries are quiet
-  variations selected on a calm 30–75 second host cadence (without repeating
+  variations selected on a calm 45–110 second host cadence (without repeating
   the same alternate back-to-back), played once and then returned to the base
   animation rather than looping indefinitely or competing with attention-seeking
   tricks.
@@ -354,15 +358,13 @@ and `packages/sdk/src/companion.ts`):
 | `bindings.actions.greet[]` | `once` | No | Clicking the pet or greeting ("Greet"). |
 | `bindings.actions.acknowledge[]` | `once` | No | Task completed / positive acknowledgement ("Got it"). |
 | `bindings.actions.celebrate[]` | `once` | No | Celebration ("Celebrate"). |
+| `bindings.actions.error[]` | `once` | No | Brief setback/failure reaction ("Oops"). |
 | `bindings.actions.eat[]` | `once` | No | Care feeding reaction ("Eat"). |
 | `bindings.actions.petted[]` | `once` | No | Care petting reaction ("Petted"). |
 | `bindings.actions["pet:<id>:<localId>"][]` | `once` | No | Package-specific action identity (takes precedence over a matching activity). |
 | `bindings.held` | `loop` | No | Host-owned dangling loop while the user drags the pet ("Held"). |
 | `bindings.fetch` | mixed | No | Host-owned fetch set: `pickup` (`once`), `carryLeft`/`carryRight` (`loop`), `release` (`once`), plus static `ball` (`file`, `width`, `height`, `pickup`/`release` coordinates). |
 | `activities[]` | `once` | No | Up to 16 idle tricks (1–12 s total across `intro`/`clip`/`outro`), each mapped per outfit via `outfitId` + `outfitVariants[]` (e.g. `stretch`, `groom`, `lookaround`). |
-
-Motion v2 has no error/failure binding (unlike v1 `events.error`), so any
-legacy failure clips retained in a converted package stay unbound.
 
 Key package limits enforced by `packages/pet-format/src/package.ts` and
 `node/package-validation.ts`:

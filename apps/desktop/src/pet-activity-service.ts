@@ -1,5 +1,5 @@
 import type { AvailablePetActivity, PetActivityOrigin } from "./pet-activity-contract.js";
-import { nextActivityOpportunityMs, nextIdleVariationMs, selectIdlePetActivity } from "./pet-activity-policy.js";
+import { nextActivityOpportunityMs, nextIdleVariationMs, resolveEnabledPetActivityIds, selectIdlePetActivity } from "./pet-activity-policy.js";
 
 export interface PetActivityCarrier {
   readonly id: number;
@@ -45,7 +45,7 @@ export class PetActivityService {
   constructor(private readonly options: {
     readonly now: () => number;
     readonly random: () => number;
-    readonly enabledIds: (petId: string) => readonly string[];
+    readonly enabledIds: (petId: string) => readonly string[] | undefined;
     readonly onFailure: (petId: string, activityId: string, outfitId: string, revision: string) => void;
   }) {}
 
@@ -209,9 +209,13 @@ export class PetActivityService {
       let startedActivity = false;
       if (now >= entry.opportunityAt) {
         const history = this.getHistory(entry.carrier.petId);
-        const activity = selectIdlePetActivity(
+        const enabledIds = resolveEnabledPetActivityIds(
           entry.carrier.activities,
           this.options.enabledIds(entry.carrier.petId),
+        );
+        const activity = selectIdlePetActivity(
+          entry.carrier.activities,
+          enabledIds,
           history.playedAt,
           history.lastId,
           now,

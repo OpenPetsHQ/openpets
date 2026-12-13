@@ -57,7 +57,7 @@ for (const outfitId of ["default", "amber-raincoat"]) {
     companionId: builtInPet.id,
     appearanceRevision: outfitId,
   });
-  assert.ok(capabilities.actions.includes("eat") && capabilities.actions.includes("petted"), outfitId);
+  assert.ok(capabilities.actions.includes("eat") && capabilities.actions.includes("petted") && capabilities.actions.includes("error"), outfitId);
   assert.ok(capabilities.states.includes("resting") && capabilities.states.includes("speaking"), outfitId);
   assert.ok(held && fetch, outfitId);
 }

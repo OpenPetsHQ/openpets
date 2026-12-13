@@ -107,7 +107,7 @@ There are three sources a pet can come from at runtime:
    unavailable, even offline. It includes the Blue Hoodie and Amber Raincoat
    outfits, both with full companion states (`listening`, `processing`,
    `focusing`, `speaking`, `resting`), core and care actions (`greet`,
-   `acknowledge`, `celebrate`, `eat`, `petted`), a `held` drag loop, fetch
+   `acknowledge`, `celebrate`, `error`, `eat`, `petted`), a `held` drag loop, fetch
    artwork, and three activities (`stretch`, `groom`, `lookaround`). The Classic
    Hoodie Cat is no longer bundled; it stays installable from the catalog as
    `hoodie-cat`.
@@ -137,7 +137,7 @@ without changing what the pet wears; the Wardrobe section below still owns that
 choice. **What {name} can do** lists everything the pet can show in plain
 groups: just hanging out (idle variants), walking (including `held` while
 dragged, when declared), when you click (`greet`), games (fetch), reactions
-(`acknowledge`, `celebrate`, plus optional `eat` and `petted`), while busy
+(`acknowledge`, `celebrate`, `error`, plus optional `eat` and `petted`), while busy
 (companion states: listening, thinking/`processing`, speaking, focusing and
 resting) and tricks (the pet's own activities). Every tile plays its animation while it is on screen (an
 IntersectionObserver stops off-screen tiles decoding) and falls back to the
@@ -354,7 +354,7 @@ upside-down flip.
 
 V5 companions are driven by **states** (`idle`, `listening`, `processing`,
 `speaking`, `resting`, `focusing`), finite **actions** (`greet`,
-`acknowledge`, `celebrate`, `eat`, `petted`, plus package tricks), and
+`acknowledge`, `celebrate`, `error`, `eat`, `petted`, plus package tricks), and
 host-owned interaction bindings (`held` while dragged, `fetch`), resolved against the bindings
 each pet package declares (`packages/pet-format/src/companion.ts`). Bindings are
 creator-owned: there is no user-facing reaction-mapping screen, and v5 ignores
@@ -364,8 +364,8 @@ The older categorical **reactions** (thinking, editing, testing, waiting, …)
 still drive coding-agent and LAN windows until those integrations migrate.
 
 Motion v2 maps coding work to `processing`, waiting to `listening`, and waving,
-success, and celebration to the current outfit's `greet`, `acknowledge`, and
-`celebrate` actions. The renderer uses its existing reaction playback rules
+success, error, and celebration to the current outfit's `greet`, `acknowledge`,
+`error`, and `celebrate` actions. The renderer uses its existing reaction playback rules
 for transitions, reduced motion, and direct interaction. Motion v1 continues
 to use the package's context and event bindings.
 

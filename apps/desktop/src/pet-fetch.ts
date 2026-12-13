@@ -10,7 +10,7 @@ import { motionAcquirePlay, motionMovePlay, motionReleasePlay, type PlayOwner } 
 import { createFetchBallWindow } from "./pet-fetch-ball-window.js";
 import { createPetFetchPlayback, type FetchPlayback } from "./pet-fetch-playback.js";
 import { clampWindow, createFetchSession, intersectFetchArea, type FetchBall } from "./pet-fetch-session.js";
-import { getPetFetchBody } from "./pet-window.js";
+import { getCompanionPresentation, getPetFetchBody } from "./pet-window.js";
 import { getFullscreenStatus, subscribeFullscreenStatus } from "./window-tracker.js";
 
 interface Game {
@@ -20,11 +20,14 @@ interface Game {
   readonly window: BrowserWindow;
   readonly abort: AbortController;
   ended: boolean;
+  completedRounds: number;
   playback?: FetchPlayback;
   ball?: FetchBall;
   session?: ReturnType<typeof createFetchSession>;
   unsubscribe?: () => void;
 }
+
+const fetchCelebrateOwner = { pluginId: "openpets.host.fetch", generation: 1 } as const;
 
 let current: Game | undefined;
 let generation = 0;
@@ -71,6 +74,15 @@ function endGame(game: Game, reason: string): void {
     motionReleasePlay(game.companionId, game.owner);
   }
   info("pet.window", "fetch ended", { petId: game.petId, reason });
+  if (reason === "user ended" && game.completedRounds > 0 && !game.window.isDestroyed()) {
+    try {
+      void getCompanionPresentation(game.window, game.companionId)
+        .perform(fetchCelebrateOwner, "celebrate", { expiresAt: Date.now() + 8_000 })
+        .catch(() => {});
+    } catch {
+      // Celebration is advisory once the game has ended cleanly.
+    }
+  }
 }
 
 export async function startPetFetch(petId: string): Promise<void> {
@@ -87,7 +99,7 @@ export async function startPetFetch(petId: string): Promise<void> {
   const capturedConfinement = confinement ? { ...confinement } : null;
   if (current) endGame(current, "replaced");
   const owner = { sessionId: randomUUID(), generation: ++generation };
-  const game: Game = { petId, companionId: resolved.companionId, window: resolved.window, owner, abort: new AbortController(), ended: false };
+  const game: Game = { petId, companionId: resolved.companionId, window: resolved.window, owner, abort: new AbortController(), ended: false, completedRounds: 0 };
   current = game;
   const accessor = () => {
     const latest = target(petId);
@@ -142,7 +154,10 @@ export async function startPetFetch(petId: string): Promise<void> {
       release: () => motionReleasePlay(game.companionId, owner),
       onEnd: (reason) => endGame(game, reason),
       onStage: (stage, result) => info("pet.window", "fetch stage", { sessionId: owner.sessionId, companionId: game.companionId, windowId: game.window.id, stage, result }),
-      onRoundComplete: () => info("pet.window", "fetch round completed", { sessionId: owner.sessionId, companionId: game.companionId, windowId: game.window.id }),
+      onRoundComplete: () => {
+        game.completedRounds += 1;
+        info("pet.window", "fetch round completed", { sessionId: owner.sessionId, companionId: game.companionId, windowId: game.window.id });
+      },
     });
     game.session = session;
     info("pet.window", "fetch started", { petId, companionId: game.companionId, revision: playback.revision });

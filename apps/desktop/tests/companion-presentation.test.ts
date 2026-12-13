@@ -216,3 +216,14 @@ test("direct interaction cancels active action and queued deadlines continue", a
   f.presentation.setBlocked(false);
   assert.equal(f.starts.length, 1);
 });
+
+test("higher-intent action preempts a preemptible click greeting instead of stacking", async () => {
+  const f = fixture();
+  const clickOwner = { pluginId: "openpets.host.interaction", generation: 1 };
+  const clickGreet = f.presentation.perform(clickOwner, "greet", { expiresAt: f.clock.now() + 1_500, preemptible: true });
+  const pluginAction = f.presentation.perform(f.owner, "greet", { expiresAt: f.clock.now() + 5_000 });
+  assert.equal((await clickGreet).status, "cancelled");
+  assert.equal(f.starts.length, 2);
+  f.starts[1].terminal("completed");
+  assert.equal((await pluginAction).status, "completed");
+});

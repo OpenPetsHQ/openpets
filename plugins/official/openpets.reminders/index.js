@@ -197,8 +197,14 @@ export function scheduleReminder(ctx, reminder) {
   return withReminderOperation(ctx, () => scheduleReminderUnsafe(ctx, reminder));
 }
 
+function performAdvisoryAction(ctx, action) {
+  if (typeof ctx.pet?.perform !== "function") return;
+  void ctx.pet.perform(action, { expiresAt: Date.now() + 10_000 }).catch(() => {});
+}
+
 export async function addReminder(ctx, message, delayMs) {
   const reminder = await createReminder(ctx, message, Date.now() + delayMs);
+  performAdvisoryAction(ctx, "acknowledge");
   await ctx.pet.speak(ctx.t("speech.set", { minutes: Math.max(1, Math.round(delayMs / 60_000)) }));
   return reminder;
 }
@@ -342,8 +348,9 @@ async function deliver(ctx, message, { missed = false, id } = {}) {
         if (snoozed) {
           await ctx.pet.speak(ctx.t("speech.set", { minutes: 5 }));
         }
+      } else if (actionId === "done") {
+        performAdvisoryAction(ctx, "acknowledge");
       }
-      // "done" needs no extra work; dismissing the bubble is the acknowledgement.
     });
   }
 }

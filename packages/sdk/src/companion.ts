@@ -8,12 +8,13 @@ export type CompanionState =
   | "focusing";
 
 /**
- * Shared finite actions any plugin may request. `eat` and `petted` serve care:
- * a pet that declares them shows its own artwork; otherwise they are unsupported.
+ * Shared finite actions any plugin may request. `eat` and `petted` serve care,
+ * and `error` expresses a brief setback/failure reaction; a pet that declares
+ * them shows its own artwork, otherwise they are unsupported.
  */
-export type CompanionCoreActionId = "greet" | "acknowledge" | "celebrate" | "eat" | "petted";
+export type CompanionCoreActionId = "greet" | "acknowledge" | "celebrate" | "error" | "eat" | "petted";
 
-const coreActionIds: ReadonlySet<string> = new Set<CompanionCoreActionId>(["greet", "acknowledge", "celebrate", "eat", "petted"]);
+const coreActionIds: ReadonlySet<string> = new Set<CompanionCoreActionId>(["greet", "acknowledge", "celebrate", "error", "eat", "petted"]);
 export type CompanionActionId = CompanionCoreActionId | `pet:${string}:${string}`;
 
 /** Validate a core action or a package-local action identity at an input boundary. */

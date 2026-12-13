@@ -69,6 +69,7 @@ export function resolveCompanionAppearance(input: {
       const legacyEvents = {
         greet: bindings.events?.waving,
         acknowledge: bindings.events?.success,
+        error: bindings.events?.error,
         celebrate: bindings.events?.celebrating,
       } as const;
       for (const [id, variants] of Object.entries(legacyEvents)) {

@@ -11,6 +11,64 @@ const MAX_ASSISTANT_FOCUS_MINUTES = 120;
 
 const pinnedBubbles = new WeakMap();
 const contextStates = new WeakMap();
+const sessionPresentations = new WeakMap();
+
+function releaseSessionState(ctx) {
+  const current = sessionPresentations.get(ctx);
+  sessionPresentations.delete(ctx);
+  if (current?.handle) {
+    void current.handle.release().catch(() => {});
+  }
+}
+
+function desiredSessionState(session) {
+  if (!active(session) || session.pausedRemainingMs) return null;
+  return session.mode === "focus" ? "focusing" : "resting";
+}
+
+function syncSessionState(ctx, session, allowRetry = true) {
+  const target = desiredSessionState(session);
+  if (!target) {
+    releaseSessionState(ctx);
+    return;
+  }
+  if (typeof ctx.pet?.holdState !== "function") return;
+  const current = sessionPresentations.get(ctx);
+  if (current?.handle) {
+    current.state = target;
+    void current.handle.update(target).catch(() => {
+      if (sessionPresentations.get(ctx) !== current) return;
+      releaseSessionState(ctx);
+      if (allowRetry) syncSessionState(ctx, session, false);
+    });
+    return;
+  }
+  if (current) {
+    current.state = target;
+    return;
+  }
+  const request = { state: target, handle: null };
+  sessionPresentations.set(ctx, request);
+  void ctx.pet.holdState(target).then(async (handle) => {
+    if (sessionPresentations.get(ctx) !== request) {
+      await handle.release().catch(() => {});
+      return;
+    }
+    request.handle = handle;
+    if (request.state !== target) {
+      await handle.update(request.state).catch(() => {
+        if (sessionPresentations.get(ctx) === request) releaseSessionState(ctx);
+      });
+    }
+  }).catch(() => {
+    if (sessionPresentations.get(ctx) === request) sessionPresentations.delete(ctx);
+  });
+}
+
+function performAdvisoryAction(ctx, action) {
+  if (typeof ctx.pet?.perform !== "function") return;
+  void ctx.pet.perform(action, { expiresAt: Date.now() + 10_000 }).catch(() => {});
+}
 
 function stateFor(ctx) {
   let state = contextStates.get(ctx);
@@ -113,6 +171,7 @@ async function saveSession(ctx, session, token) {
   if (session) await ctx.storage.set(STORAGE_KEY, session);
   else await ctx.storage.set(STORAGE_KEY, null);
   if (!isCurrent(ctx, token)) return undefined;
+  syncSessionState(ctx, session);
   await updateStatus(ctx, session, token);
   return session;
 }
@@ -233,6 +292,7 @@ async function refreshDisplay(ctx, token) {
   await enqueue(ctx, async () => {
     if (!isCurrent(ctx, token)) return;
     if (!active(session) || session.pausedRemainingMs) {
+      releaseSessionState(ctx);
       await ctx.schedule.cancel(DISPLAY_REFRESH_SCHEDULE_ID);
       if (!isCurrent(ctx, token)) return;
       await updateStatus(ctx, session, token);
@@ -240,6 +300,7 @@ async function refreshDisplay(ctx, token) {
       await updatePinned(ctx, session, token);
       return;
     }
+    syncSessionState(ctx, session);
     await updateStatus(ctx, session, token);
     if (!isCurrent(ctx, token)) return;
     await updatePinned(ctx, session, token);
@@ -422,6 +483,7 @@ async function focusComplete(ctx, session, token) {
   await saveSession(ctx, { ...session, mode: "complete", completedFocusCount }, token);
   if (!isCurrent(ctx, token)) return;
   await updatePinned(ctx, null, token);
+  performAdvisoryAction(ctx, "celebrate");
   const cfg = await config(ctx);
   if (!isCurrent(ctx, token)) return;
   let alert;
@@ -491,8 +553,12 @@ async function reconcileImpl(ctx, token) {
   await ctx.schedule.cancel(DISPLAY_REFRESH_SCHEDULE_ID);
   const session = await getSession(ctx);
   if (!isCurrent(ctx, token)) return;
-  if (!active(session)) return updateStatus(ctx, null, token);
+  if (!active(session)) {
+    releaseSessionState(ctx);
+    return updateStatus(ctx, null, token);
+  }
   if (session.pausedRemainingMs || session.endsAt > Date.now()) {
+    syncSessionState(ctx, session);
     await updateStatus(ctx, session, token);
     await scheduleEnd(ctx, session, token);
     await updatePinned(ctx, session, token);
@@ -618,11 +684,16 @@ async function handleAction(ctx, id) {
 }
 
 export function register(OpenPetsPlugin) {
+  let context = null;
   OpenPetsPlugin.register({
     async start(ctx) {
+      context = ctx;
       await reconcile(ctx);
       await registerAssistantCapabilities(ctx);
     },
-    async stop() {},
+    async stop() {
+      if (context) releaseSessionState(context);
+      context = null;
+    },
   });
 }

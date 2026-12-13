@@ -12,7 +12,7 @@ function fixture(version = 1) {
     bindings: {
       idle: [{ animation: "idle" }], movement: { left: "idle", right: "idle" },
       ...(version === 1 ? {
-        contexts: { thinking: [{ animation: "idle" }] }, events: { waving: [{ animation: "wave" }] },
+        contexts: { thinking: [{ animation: "idle" }] }, events: { waving: [{ animation: "wave" }], error: [{ animation: "wave" }] },
       } : {}),
     },
     wardrobe: {
@@ -32,8 +32,9 @@ function resolve(raw, outfitId = "default", revision = "committed") {
 test("v1 preserves authored event semantics without inventing conversational states", () => {
   const appearance = resolve(fixture());
   assert.deepEqual(appearance.capabilities.states, ["idle"]);
-  assert.deepEqual(appearance.capabilities.actions, ["greet"]);
+  assert.deepEqual(appearance.capabilities.actions, ["greet", "error"]);
   assert.equal(appearance.actions.greet.variants[0].animation, "wave");
+  assert.equal(appearance.actions.error.variants[0].animation, "wave");
   assert.deepEqual(resolve(fixture(), "coat").capabilities.actions, []);
   const invalid = fixture();
   invalid.bindings.states = { listening: [{ animation: "idle" }] };
@@ -43,10 +44,10 @@ test("v1 preserves authored event semantics without inventing conversational sta
 test("v2 creator bindings are scoped to the committed outfit and revision", () => {
   const raw = fixture(2);
   raw.bindings.states = { listening: [{ animation: "idle" }] };
-  raw.bindings.actions = { greet: [{ animation: "wave" }], "pet:cat:trick": [{ animation: "wave" }] };
+  raw.bindings.actions = { greet: [{ animation: "wave" }], error: [{ animation: "wave" }], "pet:cat:trick": [{ animation: "wave" }] };
   const base = resolve(raw);
   assert.deepEqual(base.capabilities.states, ["idle", "listening"]);
-  assert.deepEqual(base.capabilities.actions, ["greet", "pet:cat:trick"]);
+  assert.deepEqual(base.capabilities.actions, ["greet", "error", "pet:cat:trick"]);
   const coat = resolve(raw, "coat", "retained-revision");
   assert.deepEqual(coat.capabilities.states, ["idle"]);
   assert.deepEqual(coat.capabilities.actions, []);

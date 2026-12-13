@@ -2566,14 +2566,25 @@ const installMouseInterop = () => {
 
   let dragStartPoint = null;
   let previousDragX = null;
-  window.addEventListener("blur", () => bodyCoordinator.setDragDirection(null));
+  let dragVisualActive = false;
+  const dragVisualThresholdPx = 4;
+  window.addEventListener("blur", () => {
+    dragVisualActive = false;
+    bodyCoordinator.setDragDirection(null);
+  });
 
   document.addEventListener("mousemove", (event) => {
     updateInteractiveHit(event);
     if (dragging && previousDragX !== null) {
-      const delta = event.screenX - previousDragX;
-      if (delta !== 0) {
-        bodyCoordinator.setDragDirection(delta < 0 ? "run-left" : "run-right");
+      if (!dragVisualActive && dragStartPoint && Math.hypot(event.screenX - dragStartPoint.screenX, event.screenY - dragStartPoint.screenY) > dragVisualThresholdPx) {
+        dragVisualActive = true;
+        const initialDelta = event.screenX - dragStartPoint.screenX;
+        bodyCoordinator.setDragDirection(initialDelta < 0 ? "run-left" : "run-right");
+      } else if (dragVisualActive) {
+        const delta = event.screenX - previousDragX;
+        if (delta !== 0) {
+          bodyCoordinator.setDragDirection(delta < 0 ? "run-left" : "run-right");
+        }
       }
       previousDragX = event.screenX;
     }
@@ -2588,7 +2599,7 @@ const installMouseInterop = () => {
     if (isInteractivePanelOrBubble(target)) return;
     if (!target.closest(".pet-hitbox, .pet-shell")) return;
     previousDragX = event.screenX;
-    bodyCoordinator.setDragDirection("run-right");
+    dragVisualActive = false;
     if (usesNativePetDrag()) {
       dragging = true;
       dragStartPoint = { screenX: event.screenX, screenY: event.screenY };
@@ -2606,8 +2617,9 @@ const installMouseInterop = () => {
     if (!dragging) return;
     dragging = false;
     previousDragX = null;
+    dragVisualActive = false;
     bodyCoordinator.setDragDirection(null);
-    if (dragStartPoint && Math.hypot(event.screenX - dragStartPoint.screenX, event.screenY - dragStartPoint.screenY) > 4) {
+    if (dragStartPoint && Math.hypot(event.screenX - dragStartPoint.screenX, event.screenY - dragStartPoint.screenY) > dragVisualThresholdPx) {
       suppressClickUntil = Date.now() + 300;
     }
     dragStartPoint = null;

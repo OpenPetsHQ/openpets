@@ -26,7 +26,7 @@ assert.equal(breakMs(4), LONG_BREAK_MS);
 assert.equal(minutesLeft({ endsAt: 61_000 }, 1_000), 1);
 assert.equal(minutesLeft({ pausedRemainingMs: 121_000 }, 1_000), 3);
 
-const PERMISSIONS = ["pet:speak", "pet:interact", "pet:pin", "audio", "schedule", "storage", "commands", "status"];
+const PERMISSIONS = ["pet:speak", "pet:reaction", "pet:interact", "pet:pin", "audio", "schedule", "storage", "commands", "status"];
 const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", import.meta.url), "utf8")) };
 
 // 1) Start schedules/stores and shows one pinned bubble.
@@ -439,6 +439,90 @@ const LOCALES = { en: JSON.parse(await readFile(new URL("./locales/en.json", imp
 
   h.ctx.ui.bubble = originalBubble;
   h.ctx.ui.alert = originalAlert;
+  await h.stop();
+}
+
+// 8) Focus holds focusing, pause releases, break holds resting, and completion celebrates.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, config: { focusLength: "25", breakStyle: "normal" }, nowMs: 9_000_000 });
+  const performed = [];
+  const originalPerform = h.ctx.pet.perform.bind(h.ctx.pet);
+  h.ctx.pet.perform = async (action, opts) => {
+    performed.push(action);
+    return originalPerform(action, opts);
+  };
+  await h.start();
+  await h.runCommand("start-focus");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "focusing");
+
+  await h.runCommand("pause-resume");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "idle");
+
+  await h.runCommand("pause-resume");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "focusing");
+
+  await h.runCommand("skip-to-break");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "resting");
+
+  await h.runCommand("end-session");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "idle");
+
+  await h.runCommand("start-focus");
+  await h.clock.advance("25m");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "idle");
+  assert.deepEqual(performed, ["celebrate"]);
+  await h.stop();
+}
+
+// 9) Minute refresh restores focusing and resting claims after appearance or visibility invalidation.
+{
+  const h = createTestHarness(register, { permissions: PERMISSIONS, locales: LOCALES, config: { focusLength: "25", breakStyle: "normal" }, nowMs: 10_000_000 });
+  await h.start();
+  await h.runCommand("start-focus");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "focusing");
+
+  // Simulate an outfit switch / revision invalidation clearing the held state.
+  h.companions.setCapabilities({
+    available: true,
+    companionId: "default",
+    appearanceRevision: "outfit-2",
+    states: ["idle", "focusing", "resting"],
+    actions: ["celebrate"],
+    movement: { left: true, right: true },
+  });
+  assert.equal(h.companions.state("default"), "idle");
+
+  await h.clock.advance("1m");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "focusing");
+
+  // Same recovery during a break (resting state).
+  await h.runCommand("skip-to-break");
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "resting");
+
+  h.companions.setCapabilities({
+    available: true,
+    companionId: "default",
+    appearanceRevision: "outfit-3",
+    states: ["idle", "focusing", "resting"],
+    actions: ["celebrate"],
+    movement: { left: true, right: true },
+  });
+  assert.equal(h.companions.state("default"), "idle");
+
+  await h.clock.advance("1m");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(h.companions.state("default"), "resting");
   await h.stop();
 }
 

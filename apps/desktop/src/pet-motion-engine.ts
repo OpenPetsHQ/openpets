@@ -134,6 +134,7 @@ type MotionState = {
   automaticMovementOwners: Set<string>;
   play: PlayReservation | null;
   roaming: boolean;
+  resting: boolean;
   roamDelay: number;
   moveKind: "plugin" | "play" | "roam" | "explicit" | null;
   moveResolve: (() => void) | null;
@@ -204,6 +205,7 @@ function stateFor(petHandleId: string, accessor: WindowAccessor): MotionState {
         automaticMovementOwners: new Set(),
         play: null,
         roaming: false,
+        resting: false,
         roamDelay: 0,
         moveKind: null,
         moveResolve: null,
@@ -370,6 +372,17 @@ export function motionSetRoaming(petHandleId: string, accessor: WindowAccessor, 
   syncLoop(petHandleId, accessor, state);
 }
 
+/** Pause automatic roaming while a pet window is holding the semantic `resting` state. */
+export function motionSetWindowResting(window: BrowserWindow, resting: boolean): void {
+  for (const [id, { accessor, state }] of motionStates) {
+    if (accessor() !== window) continue;
+    if (state.resting === resting) continue;
+    state.resting = resting;
+    if (resting && state.moveKind === "roam") clearPetMove(state);
+    syncLoop(id, accessor, state);
+  }
+}
+
 /** Track persistent plugin-owned movement across the idle gaps between move requests. */
 export function motionSetAutomaticMovement(petHandleId: string, accessor: WindowAccessor, ownerId: string, active: boolean): void {
   const state = stateFor(petHandleId, accessor);
@@ -440,7 +453,7 @@ export function motionStopAll(): void {
 
 function wantsTick(state: MotionState): boolean {
   if (state.moveTarget) return true;
-  return automaticMovementAllowed() && !state.play && (state.follow !== null || state.physics !== null || state.roaming);
+  return automaticMovementAllowed() && !state.play && (state.follow !== null || state.physics !== null || (state.roaming && !state.resting));
 }
 
 function syncLoop(_petHandleId: string, _accessor: WindowAccessor, state: MotionState): void {
@@ -497,12 +510,14 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   const windowSize = getWindowSize(state, window);
 
   const automatic = automaticMovementAllowed() && !state.play;
-  if (automatic && state.roaming && !state.follow && state.automaticMovementOwners.size === 0 && !state.moveTarget) {
+  if (automatic && state.roaming && !state.resting && !state.follow && state.automaticMovementOwners.size === 0 && !state.moveTarget) {
     state.roamDelay -= sharedTickerIntervalMs;
     if (state.roamDelay <= 0) {
-      state.roamDelay = 3000 + Math.random() * 5000;
+      state.roamDelay = 8_000 + Math.random() * 10_000;
       const direction = Math.random() < 0.5 ? -1 : 1;
-      void startMove(petHandleId, accessor, { x: x + direction * 120, y }, { durationMs: 500, easing: "linear" }, "roam");
+      const distance = 180 + Math.round(Math.random() * 140);
+      const durationMs = 2_000 + Math.round(Math.random() * 1_200);
+      void startMove(petHandleId, accessor, { x: x + direction * distance, y }, { durationMs, easing: "linear" }, "roam");
     }
   }
 

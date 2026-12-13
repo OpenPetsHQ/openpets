@@ -4,7 +4,7 @@ import { normalizePetActivityPreferences } from "../src/pet-activity-policy.js";
 
 const activities = ["read", "stretch"].map((id) => ({ id, displayName: id, durationMs: 2000 }));
 
-function fixture(enabled: readonly string[] = ["read", "stretch"]) {
+function fixture(enabled: readonly string[] | "default" = ["read", "stretch"]) {
   let now = 0;
   let busy: string | null = null;
   const played: Array<{ id: string; generation: number; windowId: number }> = [];
@@ -12,7 +12,7 @@ function fixture(enabled: readonly string[] = ["read", "stretch"]) {
   const failed: string[] = [];
   let variations = 0;
   const service = new PetActivityService({
-    now: () => now, random: () => 0, enabledIds: () => enabled,
+    now: () => now, random: () => 0, enabledIds: () => (enabled === "default" ? undefined : enabled),
     onFailure: (_pet, id, outfit, revision) => failed.push(`${id}:${outfit}:${revision}`),
   });
   const carrier = (id = 1, outfitId = "default", revision = "v1"): PetActivityCarrier => ({
@@ -36,23 +36,29 @@ function fixture(enabled: readonly string[] = ["read", "stretch"]) {
   };
 }
 
-// Quiet opportunities are opt-in, while idle variations run on their own calmer cadence.
+// Quiet opportunities respect explicit opt-out, while idle variations run on their own calmer cadence.
 {
   const f = fixture([]);
-  f.at(0); f.at(29_999); assert.equal(f.played.length, 0); assert.equal(f.variations, 0);
-  f.at(30_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
-  f.at(59_999); assert.equal(f.variations, 1);
-  f.at(60_000); assert.equal(f.variations, 2);
-  f.at(120_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 3);
+  f.at(0); f.at(44_999); assert.equal(f.played.length, 0); assert.equal(f.variations, 0);
+  f.at(45_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
+  f.at(89_999); assert.equal(f.variations, 1);
+  f.at(90_000); assert.equal(f.variations, 2);
+  f.at(135_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 3);
+}
+
+// Pets without a saved preference run declared tricks automatically by default.
+{
+  const f = fixture("default");
+  f.at(0); f.at(120_000); assert.equal(f.played[0]?.id, "read");
 }
 
 // Idle variations also fire between activities and reset when busy or an activity starts.
 {
   const f = fixture();
-  f.at(0); f.at(30_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
-  f.busy("working"); f.at(30_001);
-  f.busy(null); f.at(30_002); f.at(60_001); assert.equal(f.variations, 1);
-  f.at(60_002); assert.equal(f.variations, 2);
+  f.at(0); f.at(45_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
+  f.busy("working"); f.at(45_001);
+  f.busy(null); f.at(45_002); f.at(90_001); assert.equal(f.variations, 1);
+  f.at(90_002); assert.equal(f.variations, 2);
 }
 
 // Busy interruption resets the opportunity and does not quarantine an asset.
@@ -111,7 +117,7 @@ function fixture(enabled: readonly string[] = ["read", "stretch"]) {
   assert.deepEqual(f.failed, ["read:default:v1"]);
 }
 
-assert.deepEqual(normalizePetActivityPreferences({ cat: ["read", "read", "cat_nap", false, "../bad"], dog: [] }), { cat: ["read", "cat_nap"] });
+assert.deepEqual(normalizePetActivityPreferences({ cat: ["read", "read", "cat_nap", false, "../bad"], dog: [] }), { cat: ["read", "cat_nap"], dog: [] });
 
 // A semantic claim stops automatic playback without disabling explicit user play.
 {

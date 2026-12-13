@@ -47,6 +47,7 @@ assert.throws(() => parseDueAt("2099-01-01T12:00:00"), /timezone|offset/i);
 
 const PERMISSIONS = [
   "pet:speak",
+  "pet:reaction",
   "pet:interact",
   "audio",
   "schedule",

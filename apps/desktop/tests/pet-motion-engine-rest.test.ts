@@ -162,14 +162,14 @@ describe("pet motion at rest", () => {
     context.mock.method(Math, "random", () => 0.5);
     context.mock.timers.enable({ apis: ["setInterval"] });
     motionSetRoaming(petId, accessor, true);
-    advance(context, 1_000);
+    advance(context, 3_000);
     const afterFirstStroll = position.x;
     assert.notEqual(afterFirstStroll, 800, "the first stroll starts right away");
     positionReads = 0;
-    advance(context, 3_000);
+    advance(context, 8_000);
     assert.equal(position.x, afterFirstStroll, "the pause lasts several seconds");
-    assert.ok(positionReads <= 35, `a pausing pet was polled ${positionReads} times in three seconds`);
-    advance(context, 3_500);
+    assert.ok(positionReads <= 85, `a pausing pet was polled ${positionReads} times in eight seconds`);
+    advance(context, 6_000);
     assert.notEqual(position.x, afterFirstStroll, "the next stroll must not be delayed by the resting rate");
   });
 

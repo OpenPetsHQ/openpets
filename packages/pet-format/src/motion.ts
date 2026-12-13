@@ -121,8 +121,9 @@ export function motionReactionContextVariants(
 const motionActionForReaction = {
   waving: "greet",
   success: "acknowledge",
+  error: "error",
   celebrating: "celebrate",
-} satisfies Partial<Record<MotionEventReaction, CompanionActionId>>;
+} satisfies Record<MotionEventReaction, CompanionActionId>;
 
 export function motionReactionEventVariants(
   version: MotionPetMetadata["version"],
@@ -130,7 +131,6 @@ export function motionReactionEventVariants(
   reaction: MotionEventReaction,
 ): readonly MotionVariant[] | undefined {
   if (version !== 2) return bindings.events?.[reaction];
-  if (reaction === "error") return undefined;
   return bindings.actions?.[motionActionForReaction[reaction]];
 }
 

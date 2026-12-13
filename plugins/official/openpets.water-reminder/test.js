@@ -44,7 +44,7 @@ assert.equal(
   2,
 );
 
-const PERMISSIONS = ["pet:speak", "pet:interact", "audio", "schedule", "storage", "commands"];
+const PERMISSIONS = ["pet:speak", "pet:reaction", "pet:interact", "audio", "schedule", "storage", "commands"];
 const LOCALES = {
   en: JSON.parse(
     await (await import("node:fs/promises")).readFile(

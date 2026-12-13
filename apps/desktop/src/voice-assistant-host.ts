@@ -297,19 +297,34 @@ function forwardVoiceEvent(listener: (event: VoiceAssistantTalkEvent) => void, e
 
 function nextVoiceProjectionSequence(): number { voiceProjectionSequence += 1; return voiceProjectionSequence; }
 
-const hostStateProjection = createHostStateProjection(() => {
+function resolvePrimaryConversationPresentation() {
   if (isPetAssistantConversationSwitching()) return null;
   const companionId = getCompanionSnapshot().primaryCompanionId;
   if (!companionId || companionConversationId(companionId) !== getPetAssistantConversationId()) return null;
   const window = getDefaultPetWindowForPlugins();
   if (!window || window.isDestroyed()) return null;
   return { presentation: getCompanionPresentation(window, companionId) };
-}, (error) => warn("voice", "companion state presentation unavailable", {
+}
+
+const hostStateProjection = createHostStateProjection(resolvePrimaryConversationPresentation, (error) => warn("voice", "companion state presentation unavailable", {
   error: error instanceof Error ? error.message : String(error),
 }));
 
+const conversationActionOwner = { pluginId: "openpets.host.conversation", generation: 1 } as const;
+
 const defaultPetFeedbackTarget = {
   setActivity: hostStateProjection.setActivity,
+  performAction: (actionId: "greet" | "acknowledge" | "celebrate" | "error" | "eat" | "petted" | `pet:${string}:${string}`) => {
+    try {
+      const target = resolvePrimaryConversationPresentation();
+      if (!target) return;
+      void target.presentation.perform(conversationActionOwner, actionId, { expiresAt: Date.now() + 8_000 }).catch((error) => {
+        warn("voice", "companion action presentation unavailable", { actionId, error: error instanceof Error ? error.message : String(error) });
+      });
+    } catch (error) {
+      warn("voice", "companion action presentation unavailable", { actionId, error: error instanceof Error ? error.message : String(error) });
+    }
+  },
   showMessage: (message: string) => {
     try {
       if (!isPetAssistantConversationSwitching()) applyExternalPetSay(message);

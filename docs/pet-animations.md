@@ -1,0 +1,152 @@
+---
+description: Living registry of pet animation bindings, runtime triggers across host and plugins, playback arbitration, and alignment gaps.
+---
+
+# Pet Animations & Runtime Assignments
+
+This document is the maintained source of truth for **which pet animations exist**, **what actually triggers each one at runtime** (desktop host, ambient schedulers, Pet Assistant/Voice, coding agents, and official plugins), **how playback arbitration works**, and **which bindings remain underused or planned**.
+
+For adjacent contracts, see:
+
+- [Motion pets](/motion-pets) — Motion v1/v2 package format, validation ceilings, and clip authoring workflow.
+- [Pets](/pets) — pet windows, Classic spritesheets, installation, wardrobe, and physics/motion engine.
+- [Official plugins](/official-plugins) — companion plugin lineup and bundling/enabled defaults.
+- [Plugin SDK4](/sdk) — public `pet.capabilities`, `pet.holdState`, and `pet.perform` contract.
+- `docs/v5-later.md` — post-`v5.0.0` roadmap for semantic visual effects (`Zzz`, floating hearts) and offstage walk-in/walk-out presence.
+
+> **Maintenance rule:** Whenever you add or change a Motion binding, wire a `holdState`/`perform` call in the host or an official plugin, adjust idle/activity/roaming pacing, or close an item in the backlog below, update this file in the same change.
+
+---
+
+## Reference Artwork Baseline
+
+The bundled flagship pet is `hoodie-cat-motion` (`apps/desktop/assets/built-in-pet/pet.json`, Motion v2, 78 clips across **Blue Hoodie** and **Amber Raincoat**). Both outfits populate the complete Motion v2 binding surface with zero unbound clips:
+
+- `idle` (1 base loop + 2 quiet alternates)
+- `movement` (`left`, `right`; Blue Hoodie includes `intro`/`outro`, Amber Raincoat uses loop clips)
+- `states`: `listening`, `processing`, `focusing`, `speaking`, `resting` (`intro` + `loop` + `outro`)
+- `actions`: `greet` (2 variants), `acknowledge`, `celebrate`, `error` (2 variants), `eat`, `petted`
+- `held` (direction-agnostic dangling loop)
+- `fetch` (`pickup`, `carryLeft`, `carryRight`, `release`, plus static `ball.webp`)
+- `activities`: `stretch`, `groom`, `lookaround` (each partitioned into `intro` + `clip` + `outro`)
+
+All binding definitions live in `packages/pet-format/src/motion.ts` and `packages/sdk/src/companion.ts`; capability resolution lives in `packages/pet-format/src/companion.ts`.
+
+---
+
+## Semantic Binding & Runtime Usage Matrix
+
+### Ambient & Movement Bindings
+
+| Binding | Playback | Required | Status | Current Runtime Triggers & Owners | Target / Notes |
+| --- | --- | --- | --- | --- | --- |
+| `bindings.idle[0]` | `loop` | Yes | Active | Default resting body when no higher-priority intent applies (`apps/desktop/src/pet-body-coordinator.cjs`). | Quiet breathing base loop. |
+| `bindings.idle[1..]` | `loop` (played once per offer) | No | Active | Host scheduler offers a quiet variation every `45–110 s` without repeating the previous alternate back-to-back (`apps/desktop/src/pet-activity-policy.ts`, `pet-activity-service.ts` → `offerVariation()`). | Mixes naturally with default-on idle tricks (`activities[]`). |
+| `bindings.movement.left`, `.right` | `loop` (`intro`/`outro` optional) | Yes | Active | Built-in **Wander around** (`apps/desktop/src/pet-motion-engine.ts`: `180–320 px` over `2.0–3.2 s` every `8–18 s`, automatically paused during `resting`), **Fetch** chase (`pet-fetch.ts`), and community **Walkabout** plugin (`pet.moveTo` / `wander`). | Multi-second strolls let `intro → loop → outro` play cleanly. Future: also drives screen-edge walk-in / walk-out presence. |
+| `activities[]` (Tricks: e.g. `stretch`, `groom`, `lookaround`) | `once` (`intro`/`clip`/`outro`, 1–12 s) | No | Active (default-on) | Manual play from Control Center / pet context menu (`Tricks ▸`); automatic quiet-opportunity cadence (`120–240 s`, `300 s` per-trick cooldown) in `pet-activity-service.ts`. | Pets without saved activity overrides (`preferences.enabledPetActivityIds?.[petId]` === `undefined`) auto-enable all declared tricks via `resolveEnabledPetActivityIds`; explicit toggles (including turning all off `[]`) persist cleanly. |
+
+### Companion States (`bindings.states.*`)
+
+Claimed via `holdHostState` (host priority) or `holdState` (plugin priority) through `apps/desktop/src/companion-presentation.ts`.
+
+| State | Playback | Status | Current Runtime Triggers & Owners | Target / Notes |
+| --- | --- | --- | --- | --- |
+| `idle` | `loop` | Active | Explicit neutral claim or fallback when no claim is held. | Baseline state. |
+| `listening` | `loop` | Active (assistant/agents) | Voice Assistant listening (`apps/desktop/src/pet-assistant-feedback.ts`); coding agent `waiting` reaction mapped via `motionReactionContextVariants` (`packages/pet-format/src/motion.ts`). | Appropriate for active mic/input wait. |
+| `processing` | `loop` | Active (assistant/agents) | Pet Assistant `thinking` / `acting` / `responding` (`pet-assistant-feedback.ts`); coding agent `thinking`/`working`/`editing`/`running`/`testing` reactions. | Appropriate for AI/tool work in progress. |
+| `speaking` | `loop` | Partially wired | Voice Assistant speech output (`pet-assistant-feedback.ts`); plugin TTS synthesis playback (`apps/desktop/src/plugin-media-provider.ts`). | **Gap:** Regular text bubbles (`ctx.pet.speak` without TTS) do not trigger `speaking`, leaving the pet static while talking. Consider a brief `speaking` pulse when a bubble opens on an idle pet. |
+| `focusing` | `loop` | Active | `openpets.focus-buddy` holds `focusing` during active (unpaused) focus blocks (`plugins/official/openpets.focus-buddy/index.js`). | Released cleanly on pause, break transition, end, or plugin stop. |
+| `resting` | `loop` (`intro`/`outro` supported) | Active (plugins) | `openpets.virtual-pet` during a 15-minute Nap (`plugins/official/openpets.virtual-pet/index.js`); `openpets.focus-buddy` during active (unpaused) breaks. Returning from `resting` to `idle` plays the authored wake-up `outro` (`pet-body-coordinator.cjs`), and `pet-window.ts` calls `motionSetWindowResting` so Wander around pauses while asleep. | **Future polish:** Add host auto-sleep on system AFK / quiet hours, optional `resting` during Anxiety Aid relaxation sessions, and host-rendered `Zzz` overlay. |
+
+### Companion Actions (`bindings.actions.*`)
+
+Finite one-shot animations triggered via `perform` through `apps/desktop/src/companion-presentation.ts` (queued FIFO, bounded lifetime, cancelled by drag/host state/appearance change).
+
+| Action | Playback | Status | Current Runtime Triggers & Owners | Target / Notes |
+| --- | --- | --- | --- | --- |
+| `greet` | `once` | Active | Left-click on companion (`apps/desktop/src/pet-click-greeting.ts`, 4 s cooldown, marked `preemptible: true` so a plugin click response such as Virtual Pet's `petted` replaces it instead of stacking); `openpets.launch-buddy` (disabled by default); coding agent `waving` reaction. | Clean fallback click behavior without double-queuing when Virtual Pet handles `pet:clicked`. |
+| `acknowledge` | `once` | Active | `openpets.reminders` (adding a reminder or marking one done); `openpets.water-reminder` (logging a drink); `openpets.virtual-pet` `pet()` fallback when `petted` is unsupported; `openpets.launch-buddy` (optional config); coding agent `success` reaction. | Light positive confirmation across appliances and agents. |
+| `celebrate` | `once` | Active | `openpets.focus-buddy` (focus block complete); `openpets.simple-timer` (timer expiry); `openpets.water-reminder` (multi-day streak); `openpets.virtual-pet` (`play()`, plus `feed()` fallback when `eat` is unsupported); `pet-fetch.ts` (ending a fetch game after ≥1 completed round); `openpets.launch-buddy` (optional config); coding agent `celebrating` reaction. | Milestones and completions. |
+| `error` | `once` | Active | Pet Assistant terminal failures (`apps/desktop/src/pet-assistant-feedback.ts` → `voice-assistant-host.ts`); coding agent `error` reaction mapped in `packages/pet-format/src/motion.ts` (and Motion v1 `events.error` in `companion.ts`). Bound to all 4 failure clips on `hoodie-cat-motion`. | Finite one-shot setback/oops reaction — never a persistent sad state. Ready for future game misses and Virtual Pet v2 neglect nudges. |
+| `eat` | `once` | Active | `openpets.virtual-pet` `feed()` (`plugins/official/openpets.virtual-pet/index.js`), with automatic fallback to `celebrate` when a pet lacks `eat`. | Standard care feeding action. |
+| `petted` | `once` | Active | `openpets.virtual-pet` `pet()` and `pet:clicked` (`plugins/official/openpets.virtual-pet/index.js`), with automatic fallback to `acknowledge` when a pet lacks `petted`. | Future polish: add a native host petting gesture (e.g. cursor rub or double-click) paired with floating hearts so every user sees `petted` even without Virtual Pet. |
+| `pet:<id>:<localId>` | `once` | Supported by contract | Validated and resolvable in `packages/pet-format/src/companion.ts`; takes precedence over an activity with the same qualified ID. | Reserved for pet-specific custom actions invoked by plugins/assistant. |
+
+### Host-Owned Interactions
+
+| Binding | Playback | Status | Current Runtime Triggers & Owners | Target / Notes |
+| --- | --- | --- | --- | --- |
+| `bindings.held` | `loop` | Active | Dragging a Motion v2 pet once pointer movement exceeds the 4 px drag threshold (`apps/desktop/pet-preload.cjs` → `setDragDirection` → `pet-body-coordinator.cjs`). Direction-agnostic so swinging left/right keeps one continuous loop; plain clicks never flash `held`. | Clean click-vs-drag separation. |
+| `bindings.fetch` (`pickup`, `carryLeft`, `carryRight`, `release`, `ball`) | mixed | Active | Right-click → **Play fetch...** (`apps/desktop/src/pet-fetch.ts`, `pet-fetch-session.ts`, `pet-fetch-playback.ts`). Ending a session cleanly after ≥1 completed round triggers an advisory `celebrate`. | Host-owned exclusive play session. |
+
+---
+
+## Official Plugin Animation Assignments
+
+How each of the 13 official SDK4 plugins (`plugins/official/`) uses companion body presentation:
+
+| Plugin | Bundled / Default | Current `holdState` / `perform` | Notes / Future Polish |
+| --- | --- | --- | --- |
+| `openpets.virtual-pet` | Bundled (off) | `holdState("resting")` on Nap; `perform("eat")` (fallback `celebrate`) on Feed; `perform("petted")` (fallback `acknowledge`) on Pet/Click; `perform("celebrate")` on Play | Aligned. Preempts host click `greet` cleanly on `pet:clicked`. |
+| `openpets.focus-buddy` | Bundled (off) | `holdState("focusing")` during focus, `holdState("resting")` during break (released when paused/ended), `perform("celebrate")` on focus completion | Aligned. |
+| `openpets.simple-timer` | Bundled (**on**) | `perform("celebrate")` on timer expiry | Aligned. |
+| `openpets.reminders` | Bundled (**on**) | `perform("acknowledge")` when creating a reminder or clicking Done on a reminder alert | Aligned. |
+| `openpets.water-reminder` | Catalog | `perform("acknowledge")` on logged drink; `perform("celebrate")` on multi-day streak extension | Aligned. |
+| `openpets.launch-buddy` | Bundled (off) | `perform(config.action)` (`greet` / `acknowledge` / `celebrate` / `none`) | Aligned. |
+| `openpets.anxiety-aid-tools` | Bundled (**on**) | None (`ui:session` orb overlay only) | Future option: `holdState("resting")` during active relaxation/soundscape/breathing sessions. |
+| `openpets.day-routine` | Catalog | None (`pet.speak` only) | Future option: `perform("greet")` on morning check-in; `perform("acknowledge")` on evening wind-down. |
+| `openpets.mood-check-in` | Catalog | None (`pet.speak` only) | Future option: `perform("acknowledge")` after logging a check-in. |
+| `openpets.fortune-cookie` | Bundled (off) | None (`pet.speak` only) | Future option: `perform("acknowledge")` or `celebrate` when opening a fortune. |
+| `openpets.magic-8-ball` | Catalog | None (`pet.speak` only) | Future option: `perform("acknowledge")` when revealing an answer. |
+| `openpets.calendar-airmail` | Catalog | None (courier delivery overlay) | Courier owns its own animation; companion stays calm. |
+| `openpets.system-resources` | Bundled (off) | None (pinned HUD + alert speech) | Intentionally neutral per [Official plugins](/official-plugins) (high CPU is not the pet's emotional state). |
+
+---
+
+## Playback Arbitration, Priority & Timing
+
+Body presentation is coordinated across three clear owners:
+
+1. **Semantic arbitration (`apps/desktop/src/companion-presentation.ts`)** — per-carrier state claims and finite action queue:
+   - Host state claims (`holdHostState`, e.g. Pet Assistant / Voice) always beat plugin state claims (`holdState`) and cancel any active finite action.
+   - Among claims of the same tier, the most recent claim wins; releasing it restores the previous surviving claim.
+   - Finite actions (`perform`) run one at a time in FIFO order, respect `expiresAt` (default 30 s, max 120 s) and a 20 s execution watchdog, and are rejected as `unsupported` if the committed appearance lacks the action.
+   - A `preemptible: true` host fallback action (such as default click `greet`) yields immediately when a higher-intent action arrives, preventing stacked animations on a single click.
+   - Dragging or a user-triggered activity sets the engine `blocked`, cancelling active actions and holding queued ones until unblocked.
+2. **Ambient scheduler (`apps/desktop/src/pet-activity-service.ts`, `pet-activity-policy.ts`)** — one shared timer (`250 ms` tick) per desktop process:
+   - Automatic tricks (`activities`): quiet opportunity every `120–240 s`, per-activity cooldown `300 s`, non-repeating back-to-back, default-on for newly installed pets (respecting explicit toggles including `[]`), cancelled immediately by any semantic state/action, drag, movement, speech, or interaction.
+   - Quiet idle variations (`bindings.idle[1..]`): independent offer every `45–110 s`, admitted only while purely idle.
+3. **Renderer body coordinator (`apps/desktop/src/pet-body-coordinator.cjs`)** — executes clips and enforces visual precedence:
+   1. `suspended` / `paused` / `prefers-reduced-motion` (still-frame mode; suppresses decorative intros/outros and finite events/activities).
+   2. Direct manipulation (`drag` → `bindings.held`, or directional movement if `held` is absent) — interrupts immediately once drag exceeds 4 px.
+   3. Plugin legacy sprite override / Classic activity overlay.
+   4. Active finite playback (`fetch`, `semanticAction`, legacy `event`, or Motion `activity`).
+   5. Continuous `movement` (`run-left` / `run-right`).
+   6. Active one-pass `idle` variation (returns to base `idle` after one pass).
+   7. Winning semantic context (`semanticState` → `bindings.states[state]`, or legacy coding reaction context → `idle` fallback).
+   - **Wake-up rule:** Leaving `semantic:resting` for `idle` plays the resting animation's `outro` once when available; direct gestures and incoming actions preempt it immediately.
+
+---
+
+## Remaining Alignment & Future Polish Backlog
+
+Tracked here so future polish stays coordinated across desktop host, official plugins, and pet packages:
+
+1. **Auto-sleep (`resting`) on system AFK / quiet hours** — host-owned opt-out ambient resting after extended system idle (`powerMonitor.getSystemIdleTime()`) or late-night quiet hours, waking cleanly via the resting `outro` on user return.
+2. **Host-rendered semantic visual overlays (`v5-later.md`)** — soft drifting `Zzz` during `resting` and floating hearts on `petted`/`eat`/Fetch, disabled under `prefers-reduced-motion`.
+3. **Brief `speaking` pulse on non-TTS text bubbles** — play a short `speaking` motion when a speech bubble opens on an idle pet without TTS audio.
+4. **Native petting gesture** — lightweight cursor-rub or double-click gesture that triggers `petted` (+ future floating hearts) on any pet even without Virtual Pet enabled.
+5. **Optional `resting` in `openpets.anxiety-aid-tools`** and light `acknowledge`/`greet` in remaining catalog plugins (`day-routine`, `mood-check-in`, `fortune-cookie`, `magic-8-ball`).
+6. **Offstage walk-in / walk-out presence (`v5-later.md`)** — `entering` / `onstage` / `leaving` / `offstage` carrier presence primitive using `movement.left`/`right` to power both summon/dismiss shortcuts and scheduled automations.
+
+---
+
+## Maintainer Checklist
+
+Update this document in the same change whenever you:
+
+- Add, rename, or remove a semantic state, action, or host interaction binding in `packages/pet-format` or `packages/sdk`.
+- Add or change `holdState`, `holdHostState`, or `perform` usage in the desktop host or any official plugin.
+- Change idle variation timing, activity default-enabled behavior, roaming cadence, or drag/click gesture thresholds.
+- Add host-rendered semantic visual effects (`Zzz`, hearts, etc.) or offstage walk-in/walk-out presence transitions.
+- Update `hoodie-cat-motion` clip inventory or unbound clips.
