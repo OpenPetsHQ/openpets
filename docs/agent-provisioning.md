@@ -4,7 +4,7 @@ description: "Finalized v5.0.0 plan and contracts for first-class agent-driven O
 
 # Agent-Driven OpenPets Provisioning & Management
 
-> **Status:** Finalized & Self-Reviewed `v5.0.0` Plan (Round 5).
+> **Status:** Implemented in `v5.0.0` (verified through Greptile review rounds).
 > Philosophy: **effortless, direct, full control, zero useless caps or
 > banking-app ceremony.**
 

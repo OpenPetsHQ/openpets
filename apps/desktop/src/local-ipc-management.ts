@@ -858,21 +858,16 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       `Configured plugin ${pluginId} (${summarizePatchKeys(config) || mode})`,
       async () => {
         const service = getPluginService();
-        let nextConfig: Record<string, unknown> = config;
-        if (mode === "merge") {
-          const snapshot = await service.getSnapshot();
-          const current = snapshot.plugins.find((item) => item.id === pluginId);
-          if (!current) throw new IpcProtocolError("not_found", `Plugin is not installed: ${pluginId}`);
-          nextConfig = { ...(current.effectiveConfig ?? {}), ...config };
-        }
-        const result = await service.saveConfig(pluginId, nextConfig);
+        const result = mode === "merge"
+          ? await service.mergeConfig(pluginId, config)
+          : await service.saveConfig(pluginId, config);
         broadcastPluginRecordsRefresh();
         if (!result.ok) throw new IpcProtocolError("plugin_config_failed", result.error);
         const updated = result.snapshot.plugins.find((item) => item.id === pluginId);
         return {
           ok: true,
           pluginId,
-          effectiveConfig: updated?.effectiveConfig ?? nextConfig,
+          effectiveConfig: updated?.effectiveConfig ?? config,
           configErrors: updated?.configErrors ?? [],
         };
       },

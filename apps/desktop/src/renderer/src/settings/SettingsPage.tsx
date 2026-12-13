@@ -106,10 +106,18 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
 
   useEffect(() => {
     void loadSettings().catch(reportError);
-    // Companion visibility can change from a pet's own menu; reload so toggles stay honest.
-    return api.onDashboardRefresh?.(() => {
+    // Companion visibility or external settings updates (pet menu, CLI / AI Setup) reload cleanly.
+    const unsubDashboard = api.onDashboardRefresh?.(() => {
       void loadSettings().catch(reportError);
     });
+    const unsubSettings = api.onSettingsRefresh?.(() => {
+      reloadI18n();
+      void loadSettings().catch(reportError);
+    });
+    return () => {
+      unsubDashboard?.();
+      unsubSettings?.();
+    };
   }, []);
 
   useEffect(() => api.onPluginsRefresh(() => {

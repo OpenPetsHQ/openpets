@@ -172,6 +172,35 @@ const api = {
     ipcRenderer.on("openpets:dashboard-refresh", listener);
     return () => ipcRenderer.removeListener("openpets:dashboard-refresh", listener);
   },
+  onSettingsRefresh: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("openpets:settings-refresh", listener);
+    return () => ipcRenderer.removeListener("openpets:settings-refresh", listener);
+  },
+  onCompanionsRefresh: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("openpets:companions-refresh", listener);
+    return () => ipcRenderer.removeListener("openpets:companions-refresh", listener);
+  },
+  onPetsRefresh: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("openpets:pets-refresh", listener);
+    return () => ipcRenderer.removeListener("openpets:pets-refresh", listener);
+  },
+  onProvidersRefresh: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("openpets:providers-refresh", listener);
+    return () => ipcRenderer.removeListener("openpets:providers-refresh", listener);
+  },
+  getAiSetupSnapshot: () => ipcRenderer.invoke("openpets:ai-setup-snapshot"),
+  getAiSetupPrompt: (options) => ipcRenderer.invoke("openpets:ai-setup-prompt", options),
+  getAiSetupSkill: () => ipcRenderer.invoke("openpets:ai-setup-skill"),
+  clearAiSetupActivity: () => ipcRenderer.invoke("openpets:ai-setup-clear-activity"),
+  onAiSetupActivity: (callback) => {
+    const listener = (_event, items) => callback(items);
+    ipcRenderer.on("openpets:ai-setup-activity", listener);
+    return () => ipcRenderer.removeListener("openpets:ai-setup-activity", listener);
+  },
   onUpdateStatusChanged: (callback) => {
     const listener = (_event, status) => callback(status);
     ipcRenderer.on("openpets:update-status-changed", listener);

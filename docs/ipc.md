@@ -59,8 +59,8 @@ agent.
 Defined in `protocol.ts` (client) and `local-ipc-protocol.ts` (server):
 
 - Protocol **version** `v1`, validated on both ends.
-- A message is one JSON object terminated by `\n`. Max message size **16KB**.
-- Timeouts: ~2s to connect, ~3s for a response.
+- A message is one JSON object terminated by `\n`. Local IPC has no artificial message byte cap (network-facing Remote Control stays separately capped at 4 KiB).
+- Timeouts: ~2s to connect, ~3s default response for fast coding hooks, with longer per-call timeouts (up to 60–120s) for catalog/install/management operations.
 - Requests carry `{ id, version, token, method, params }`.
 - Responses are a discriminated union on `ok`: `{ ok: true, ... }` or
   `{ ok: false, error, code }`. The client raises a typed `OpenPetsClientError`
@@ -76,9 +76,12 @@ shapes before returning.
 |--------|---------|
 | `hello` | Handshake / liveness probe |
 | `status` | App + pet status snapshot |
-| `pets.list` | Installed pets |
-| `pets.install` | Install a catalog pet through the running app |
-| `pets.install-local` | Install a local pet from an absolute zip-file or folder path |
+| `app.guide` / `app.context` / `app.diagnostics` | Agent provisioning bootstrap guide, full current setup snapshot, and diagnostics |
+| `pets.list` / `pets.catalog` / `pets.install` / `pets.install-local` / `pets.remove` | Installed pets, merged Motion + Classic catalog search, installation (with optional `show`/`primary`), and removal |
+| `companions.list` / `update` / `set-primary` / `wardrobe.*` / `activities.*` / `reset-position` | Companion identity, visibility, roaming, personality, wardrobe schedules, native activities, and trick playback |
+| `plugins.list` / `marketplace` / `inspect` / `install` / `update` / `uninstall` / `set-enabled` / `config.set` / `presenter.set` / `command` / `reset-data` / `load-local` / `reload` / `unload` / `logs` | Full marketplace, installed plugin configuration (serialized merge/replace), presenter targeting, commands, and local dev loop |
+| `settings.get` / `settings.set` | Unified desktop preferences, quiet hours, and global plugin gates |
+| `providers.list` / `save` / `select` / `test` / `delete` | Redacted AI Assistant provider profiles, role assignments, and live connection tests (text, realtime, TTS, and STT) |
 | `pet.react` | Set a pet reaction (animation state) |
 | `pet.say` | Show a speech bubble on a pet |
 | `pet.showMedia` | Show a local image inside a pet's speech bubble |

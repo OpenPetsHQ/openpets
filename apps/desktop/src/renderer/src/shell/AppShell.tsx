@@ -1,9 +1,9 @@
 import React from "react";
 import { useI18n } from "../i18n.js";
-import { IconArrowUpCircle, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers } from "@tabler/icons-react";
+import { IconArrowUpCircle, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
 
 /** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
-export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "integrations" | "teams" | "settings";
+export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "settings";
 
 type NavItem = {
   readonly id: ShellRoute;
@@ -19,6 +19,7 @@ const primaryNav: readonly NavItem[] = [
 ];
 
 const secondaryNav: readonly NavItem[] = [
+  { id: "ai-setup", labelKey: "cc.nav.aiSetup", icon: <IconWand /> },
   { id: "integrations", labelKey: "cc.nav.agents", icon: <IconTerminal2 /> },
   { id: "teams", labelKey: "cc.nav.teams", icon: <IconUsers /> },
   { id: "settings", labelKey: "cc.nav.settings", icon: <IconSettings /> },

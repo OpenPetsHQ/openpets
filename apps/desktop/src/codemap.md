@@ -428,9 +428,11 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 **IPC**:
 - `local-ipc.ts`: net.Server implementation, socket transport facade, discovery file management, network security (loopback/private address filtering), logging, and request-handler/confinement composition
 - `local-ipc-request-handler.ts`: Electron-free injected local IPC parsing, validation, request routing, side-effect ordering, and protocol response handling
+- `local-ipc-management.ts`: Local-only management IPC handlers (`app.guide/context/diagnostics`, `pets.catalog/remove`, `companions.*`, `plugins.*`, `settings.*`, `providers.*`) delegating to host coordinators and broadcasting Control Center live refreshes
 - `local-ipc-confinement.ts`: Electron-free module-lifetime coordination between explicit leases, terminal tracking, confinement state updates, and tracker cancellation
 - `local-ipc-protocol.ts`: Protocol constants, request/response types, validation functions
 - `local-ipc-paths.ts`: Platform-specific socket paths and discovery file locations
+- `preferences-coordinator.ts`: Single owner of desktop preference and unified settings mutations (shared by Control Center IPC and local management IPC) with refresh broadcasts
 
 **Capture (dev only)**:
 - `capture-session.ts`: Dev-only screenshot session driven by `scripts/capture.mjs` via `OPENPETS_CAPTURE_SESSION_DIR` (ignored when packaged): isolated userData + sRGB color profile before app ready, a private Unix control socket separate from local IPC, plugin-command/say/react/quit handlers, chat panel/send/clear and Chat/Talk button handlers, provider listing and first-profile auto-selection, Teams enroll/approve/sync against a local Teams API, default-pet selection, check-in card opening, Control Center opening/sizing, selector-based UI click/type for staged states, and pet- or Control Center-window `capturePage()` shots written as trimmed PNGs (see `docs/screenshots.md`)
@@ -518,6 +520,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 
 **Agent Integration & Updates**:
 - `agent-setup.ts`: Claude/OpenCode/Cursor detection, OpenClaw native plugin discovery/mutation, MCP configuration, hooks management, action journaling
+- `agent-provisioning-core.ts` / `agent-provisioning-service.ts`: Electron-free prompt/skill builders + 20-item recent activity log, and host-owned bundled CLI path detection, AI Setup snapshots, and `app.guide` metadata for agent-driven setup
 - `claude-memory.ts`: Claude instructions file management (`~/.claude/openpets.md`)
 - `update-coordinator-core.ts`: Pure scheduler jitter, per-item exponential backoff, persisted update-cache normalization, and unified snapshot types for App/Plugins/Pets lanes
 - `update-state-store.ts`: Atomic bounded cache store at `domain-v5/openpets-update-state.json`

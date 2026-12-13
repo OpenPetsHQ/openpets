@@ -57,15 +57,20 @@ export function PluginPermissionsPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    void api.getProviderProfiles()
-      .then((next) => {
-        if (!cancelled) setSnapshot(next);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
+    const load = () => {
+      void api.getProviderProfiles()
+        .then((next) => {
+          if (!cancelled) setSnapshot(next);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+        });
+    };
+    load();
+    const unsubProviders = api.onProvidersRefresh?.(load);
     return () => {
       cancelled = true;
+      unsubProviders?.();
     };
   }, []);
 

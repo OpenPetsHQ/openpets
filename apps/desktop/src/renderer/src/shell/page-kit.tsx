@@ -13,6 +13,7 @@ export type PageIllustration =
   | "getpets"
   | "plugins"
   | "assistant"
+  | "ai-setup"
   | "agents"
   | "teams"
   | "settings"

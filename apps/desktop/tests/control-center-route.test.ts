@@ -7,6 +7,10 @@ assert.deepEqual(resolveDevControlCenterRoute("teams", false), {
   kind: "route",
   route: "teams",
 });
+assert.deepEqual(resolveDevControlCenterRoute("ai-setup", false), {
+  kind: "route",
+  route: "ai-setup",
+});
 assert.deepEqual(resolveDevControlCenterRoute("providers", false), {
   kind: "target",
   target: { route: "assistant", assistantTab: "providers" },

@@ -6,18 +6,20 @@ Main developer CLI tool for OpenPets agent configuration and plugin/pet asset ma
 
 ## Design/Patterns
 
-**Command Route Processor** (`src/index.ts`):
-- Handles command dispatching from CLI inputs:
+**Command Route Processor** (`src/index.ts`, `src/manage-commands.ts`):
+- Handles command dispatching from CLI inputs (with `--json` support, `--json -` stdin payloads, and structured JSON errors when `--json` is passed):
+  - `guide` / `context` / `diagnostics`: Self-bootstrapping live CLI reference (works offline too), full redacted desktop snapshot, and diagnostics.
+  - `pet` (alias `pets`): `list`, `search` (Motion+Classic), `install` (`--show`/`--primary`/`--from-zip`/`--from-folder`), `remove`, `set`, `personality`, `wardrobe`, `activities`, `play`, `reset-position`.
+  - `plugin`: `list`, `search`, `inspect`, `install`, `update`, `uninstall`, `enable`, `disable`, `config` (merge/replace), `presenter`, `run`, `reset-data`, plus author/dev commands `new`, `validate`, `test`, `dev`, `reload`, `unload`, `logs`, `pack`, `publish`, `login`, `whoami`, `logout`.
+  - `settings`: `get` / `set` unified desktop preferences, quiet hours, and global plugin gates.
+  - `provider` (alias `providers`): `list`, `save` (`--api-key-env`), `select`, `test`, `delete`.
   - `install <pet-id>`: Downloads/installs a pet via client.
   - `configure`: Configures code editors (Claude, OpenCode, Cursor), Zed's or Devin's global MCP settings, or global OpenClaw setup.
   - `status`: Connects to app IPC and prints JSON status.
-  - `pets`: Lists installed pets.
   - `react <reaction>`: Sends reaction message to active pet.
   - `say <message>`: Displays speech on active pet.
   - `mcp`: Launches standard Model Context Protocol (MCP) server daemon.
-  - `hook`: Runs Claude Code lifecycle hooks.
-  - `plugin validate <dir>`: Validates a local plugin's manifest, permissions, config, assets, panels, and referenced files before install/release.
-  - `plugin new <name> --template <name>`: Scaffolds a new SDK v3 plugin package using predefined templates.
+  - `hook`: Runs Claude Code or Devin lifecycle hooks.
 
 **Project Scaffolding** (`src/plugin-templates.ts`):
 - Ships standard SDK v3 plugin starter templates (`blank`, `reminder`, `ambient`, `ai-chat`, `tamagotchi`, `calendar`) containing manifestVersion 3 definitions, code entries, test harness files, README content, and optional `locales/en.json` dictionaries.

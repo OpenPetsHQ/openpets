@@ -522,16 +522,18 @@ others. Commands:
 
 | Command | Does |
 |---------|------|
+| `guide` / `context` / `diagnostics` | Self-bootstrapping agent guide (works offline too), full live setup snapshot, and diagnostics (see [Agent provisioning](agent-provisioning.md)) |
+| `pet` (alias `pets`) | List, search Motion+Classic catalog, install (`--show`, `--primary`, `--from-zip`, `--from-folder`), remove, set name/visibility/roaming/primary, personality, wardrobe, activities, play tricks, reset position |
+| `plugin` | List, search marketplace, inspect schemas/config/readme, install/update/uninstall, enable/disable, merge/replace config, assign presenter, run commands, reset data, plus `new`/`validate`/`test`/`dev`/`reload`/`unload`/`logs`/`pack`/`publish` |
+| `settings` | Read and update unified desktop preferences, quiet hours, and global plugin gates |
+| `provider` (alias `providers`) | List redacted AI Assistant providers, save/update profiles (`--api-key-env`), select roles, test connections, and delete profiles |
 | `configure` | Configure Claude / OpenCode / Cursor for a project, OpenCode globally with `--global`, Zed or Devin globally, or ensure the global OpenClaw plugin is installed and enabled |
 | `doctor` | Read-only diagnostics for Claude hooks, Cursor project MCP, global OpenCode setup, and app reachability (human and `--json` output) |
 | `install <pet-id>` | Install a pet via the client |
 | `status` | Print app/pet status JSON over IPC |
-| `pets` | List installed pets |
 | `react <reaction>` / `say <message>` | Drive the active pet |
-| `mcp` | Launch the MCP stdio server |
+| `mcp` | Launch the MCP stdio or shared loopback HTTP server |
 | `hook` | Run a Claude Code lifecycle hook, or a Devin CLI / Devin Desktop hook with `--agent devin` |
-| `plugin validate <dir>` | Validate a plugin before install/release |
-| `plugin new <name> --template <t>` | Scaffold an SDK v3 plugin |
 
 The plugin subcommands are the author-side DX entry point - see
 [Plugin platform](/plugins), [Plugin SDK v3](/sdk), and [Development](/development).

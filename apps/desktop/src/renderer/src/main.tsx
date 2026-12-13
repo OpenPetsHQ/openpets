@@ -93,6 +93,13 @@ import type {
   PluginServiceSnapshot,
 } from "./plugins/plugin-types.js";
 import { PluginsPage } from "./plugins/PluginsPage.js";
+import { AiSetupPage } from "./ai-setup/AiSetupPage.js";
+import type {
+  AgentProvisioningActivityItem,
+  AiSetupCliInfo,
+  AiSetupPreset,
+  AiSetupSnapshot,
+} from "../../agent-provisioning-service.js";
 
 type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } };
 type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; previewClip?: string; previewClips?: readonly CatalogMotionPreviewClip[]; thumbnail?: string; spritesheet?: string; zip?: string; zipBytes?: number; wardrobeZipBytes?: number; createdAt?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; motionCapabilities?: CatalogMotionCapabilities; stats?: CatalogPetInsights | null; favorited?: boolean; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
@@ -255,6 +262,19 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   onPluginsRefresh(callback: () => void): () => void;
   onManagerCheckInsRefresh(callback: () => void): () => void;
   onDashboardRefresh?(callback: () => void): () => void;
+  onSettingsRefresh?(callback: () => void): () => void;
+  onCompanionsRefresh?(callback: () => void): () => void;
+  onPetsRefresh?(callback: () => void): () => void;
+  onProvidersRefresh?(callback: () => void): () => void;
+  getAiSetupSnapshot(): Promise<AiSetupSnapshot>;
+  getAiSetupPrompt(options?: { readonly preset?: AiSetupPreset; readonly customNote?: string }): Promise<{
+    readonly preset: AiSetupPreset;
+    readonly prompt: string;
+    readonly cli: AiSetupCliInfo;
+  }>;
+  getAiSetupSkill(): Promise<{ readonly skillMarkdown: string; readonly cli: AiSetupCliInfo }>;
+  clearAiSetupActivity(): Promise<AiSetupSnapshot>;
+  onAiSetupActivity?(callback: (items: readonly AgentProvisioningActivityItem[]) => void): () => void;
   getIntegrationsState(selectedPetId?: string, commandMode?: "published" | "local" | "bundled"): Promise<AgentSetupSnapshot>;
   runIntegrationAction(action: AgentSetupAction, selectedPetId?: string, commandMode?: "published" | "local" | "bundled"): Promise<AgentSetupSnapshot>;
   updateIntegrationCommandPaths(patch: Partial<AgentSetupCommandPaths>): Promise<AgentSetupCommandPaths>;
@@ -323,7 +343,7 @@ type TeamsSnapshot = {
     source: "team";
   }>;
 };
-type Route = "pets" | "assistant" | "settings" | "plugins" | "integrations" | "teams";
+type Route = "pets" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams";
 type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: "providers"; readonly petId?: never }
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
@@ -341,7 +361,7 @@ function isPetsRoute(route: ShellRoute): boolean {
 }
 
 function isRoute(value: string | null | undefined): value is Route {
-  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "integrations" || value === "teams";
+  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams";
 }
 
 function isControlCenterRouteTarget(value: unknown): value is ControlCenterRouteTarget {
@@ -729,18 +749,36 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     });
   }, [petsRouteActive]);
 
-  // Companion changes made elsewhere (the Companions panel, a pet's menu) keep
-  // the gallery's Primary badge and detail actions current.
+  // Companion and pet changes made elsewhere (a pet's menu, CLI / AI Setup)
+  // keep the companion list, gallery badges, and detail actions current.
   useEffect(() => {
     if (!petsRouteActive) return;
     const owner = petsRequestOwnerRef.current;
-    return api.onDashboardRefresh?.(() => {
+    const refreshCompanions = () => {
       void api.getCompanions().then((next) => {
         if (owner.mounted) setCompanions(next);
       }).catch((err: unknown) => {
         logPetsEvent("companions-refresh-failed", { error: String((err as Error)?.message ?? err) });
       });
-    });
+    };
+    const refreshInstalledPets = () => {
+      void Promise.all([api.getPetsState(), api.getCompanions()]).then(([nextState, nextCompanions]) => {
+        if (!owner.mounted) return;
+        setState(nextState);
+        setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
+        setCompanions(nextCompanions);
+      }).catch((err: unknown) => {
+        logPetsEvent("pets-refresh-failed", { error: String((err as Error)?.message ?? err) });
+      });
+    };
+    const unsubDashboard = api.onDashboardRefresh?.(refreshCompanions);
+    const unsubCompanions = api.onCompanionsRefresh?.(refreshCompanions);
+    const unsubPets = api.onPetsRefresh?.(refreshInstalledPets);
+    return () => {
+      unsubDashboard?.();
+      unsubCompanions?.();
+      unsubPets?.();
+    };
   }, [petsRouteActive]);
 
   const favoriteSet = useMemo(() => new Set(favoritePetIds), [favoritePetIds]);
@@ -1302,6 +1340,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     if (currentRoute === "plugins") {
       return <PluginsPage api={api} />;
     }
+    if (currentRoute === "ai-setup") {
+      return <AiSetupPage api={api} />;
+    }
     if (currentRoute === "integrations") {
       return <AgentsPage api={api} onTokenHandoff={(result, endpoint) => setRemoteTokenHandoff({ result, endpoint })} />;
     }
@@ -1390,7 +1431,11 @@ function App() {
   useEffect(() => { reloadI18n(); }, [reloadI18n]);
   useEffect(() => {
     void api.getSettingsState().then((snapshot) => setAppearanceTheme(snapshot.preferences.appearanceTheme)).catch(() => undefined);
-  }, []);
+    return api.onSettingsRefresh?.(() => {
+      reloadI18n();
+      void api.getSettingsState().then((snapshot) => setAppearanceTheme(snapshot.preferences.appearanceTheme)).catch(() => undefined);
+    });
+  }, [reloadI18n]);
   useEffect(() => {
     applyAppearanceTheme(appearanceTheme);
     if (appearanceTheme !== "system") return;

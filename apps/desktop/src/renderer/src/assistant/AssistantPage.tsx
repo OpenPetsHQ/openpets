@@ -20,6 +20,9 @@ export type AssistantPageApi = {
   getProviderProfiles(): Promise<ProviderControlCenterSnapshot>;
   getCompanions(): Promise<CompanionSnapshot>;
   onDashboardRefresh?(callback: () => void): () => void;
+  onSettingsRefresh?(callback: () => void): () => void;
+  onCompanionsRefresh?(callback: () => void): () => void;
+  onProvidersRefresh?(callback: () => void): () => void;
 };
 
 type ShortcutField = "voiceAssistantShortcut" | "chatShortcut";
@@ -64,12 +67,34 @@ export function AssistantPage({ api, initialTab = "chat" }: {
     })().catch((err: unknown) => setError(errorText(err)));
   }, [api]);
 
-  // Keep the primary pet's name current when it changes elsewhere.
-  useEffect(() => api.onDashboardRefresh?.(() => {
-    void api.getCompanions()
-      .then(setCompanions)
-      .catch((err: unknown) => setError(errorText(err)));
-  }), [api]);
+  // Keep companion, settings, and provider snapshots current when changed elsewhere (e.g. CLI / AI Setup).
+  useEffect(() => {
+    const refreshCompanions = () => {
+      void api.getCompanions()
+        .then(setCompanions)
+        .catch((err: unknown) => setError(errorText(err)));
+    };
+    const refreshSettings = () => {
+      void api.getSettingsState()
+        .then(setSettings)
+        .catch((err: unknown) => setError(errorText(err)));
+    };
+    const refreshProviders = () => {
+      void api.getProviderProfiles()
+        .then(setProviderSnapshot)
+        .catch((err: unknown) => setError(errorText(err)));
+    };
+    const unsubDashboard = api.onDashboardRefresh?.(refreshCompanions);
+    const unsubCompanions = api.onCompanionsRefresh?.(refreshCompanions);
+    const unsubSettings = api.onSettingsRefresh?.(refreshSettings);
+    const unsubProviders = api.onProvidersRefresh?.(refreshProviders);
+    return () => {
+      unsubDashboard?.();
+      unsubCompanions?.();
+      unsubSettings?.();
+      unsubProviders?.();
+    };
+  }, [api]);
 
   useEffect(() => {
     if (!message) return;

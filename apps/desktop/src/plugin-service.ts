@@ -277,14 +277,21 @@ export class PluginService {
   }
 
   async saveConfig(id: string, config: unknown): Promise<PluginServiceResult> {
-    return this.#queueCatalogMutation(id, () => this.#saveConfig(id, config));
+    return this.#queueCatalogMutation(id, () => this.#saveConfig(id, config, "replace"));
   }
 
-  async #saveConfig(id: string, config: unknown): Promise<PluginServiceResult> {
+  async mergeConfig(id: string, patch: unknown): Promise<PluginServiceResult> {
+    return this.#queueCatalogMutation(id, () => this.#saveConfig(id, patch, "merge"));
+  }
+
+  async #saveConfig(id: string, config: unknown, mode: "merge" | "replace"): Promise<PluginServiceResult> {
     const record = this.stateStore.getRecord(id);
     if (!record) return this.#error("Plugin is not installed.");
     if (record.source === "team") {
       return this.#error("Team plugin configuration is managed by your organization.");
+    }
+    if (typeof config !== "object" || config === null || Array.isArray(config)) {
+      return this.#error("Plugin config is invalid.");
     }
     let manifest: OpenPetsPluginManifest;
     try {
@@ -292,7 +299,23 @@ export class PluginService {
     } catch {
       return this.#error("Plugin manifest is unavailable.");
     }
-    const result = validatePluginConfigReplacement(manifest, config);
+    // Merge onto the raw persisted overrides inside the per-plugin queue so
+    // concurrent patches never clobber each other and untouched `$t:` defaults
+    // remain dynamically translated rather than freezing display text.
+    // Drop stale keys removed from newer manifests so upgrades cannot brick merges,
+    // while keeping all incoming patch keys so unknown patch keys are still rejected.
+    let candidate: unknown = config;
+    if (mode === "merge") {
+      const schema = manifest.configSchema ?? {};
+      const existing: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(record.config ?? {})) {
+        if (Object.prototype.hasOwnProperty.call(schema, key)) {
+          existing[key] = value;
+        }
+      }
+      candidate = { ...existing, ...(config as Record<string, unknown>) };
+    }
+    const result = validatePluginConfigReplacement(manifest, candidate);
     if (!result.ok) return this.#error("Plugin config is invalid.");
     this.stateStore.replaceConfig(id, result.config);
     await this.runtime.reloadPlugin(id);

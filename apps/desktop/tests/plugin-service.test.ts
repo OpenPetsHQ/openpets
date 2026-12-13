@@ -901,6 +901,47 @@ await localScenario("Phase 4 local override, lastReloadError, resetPluginData, a
   assert.equal("cancelled" in cancelled && cancelled.cancelled, true);
 });
 
+await scenario("mergeConfig serializes concurrent patches and preserves dynamic defaults", async ({ service, store, root }) => {
+  const pluginDir = join(root, "merge-plug");
+  mkdirSync(join(pluginDir, "locales"), { recursive: true });
+  writeFileSync(
+    join(pluginDir, "locales", "en.json"),
+    JSON.stringify({ greetingDefault: "Hello friend!" }),
+    "utf8",
+  );
+  const manifestData = manifest({
+    id: "merge-plug",
+    configSchema: {
+      intervalMinutes: { type: "number", label: "Interval", min: 1, max: 120, default: 25 },
+      tone: { type: "text", label: "Tone", default: "gentle" },
+      greeting: { type: "text", label: "Greeting", default: "$t:greetingDefault" },
+    },
+  });
+  addPlugin(
+    store,
+    {
+      id: "merge-plug",
+      installPath: pluginDir,
+      config: { legacyRemovedKey: "stale" } as Record<string, string>,
+    },
+    manifestData,
+  );
+
+  const [first, second] = await Promise.all([
+    service.mergeConfig("merge-plug", { intervalMinutes: 45 }),
+    service.mergeConfig("merge-plug", { tone: "playful" }),
+  ]);
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+
+  const persisted = store.getRecord("merge-plug")?.config;
+  assert.deepEqual(persisted, { intervalMinutes: 45, tone: "playful" });
+  assert.equal(Object.prototype.hasOwnProperty.call(persisted ?? {}, "greeting"), false);
+
+  const rejected = await service.mergeConfig("merge-plug", { unknownField: true });
+  assert.equal(rejected.ok, false);
+});
+
 console.error("Plugin service validation passed.");
 
 async function scenario(name: string, fn: (ctx: { root: string; userData: string; store: PluginStateStore; service: PluginService; runtime: FakeRuntime }) => Promise<void>): Promise<void> {

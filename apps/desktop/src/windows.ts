@@ -9,7 +9,14 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell, type IpcM
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
 import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
 import { applyPreferencesPatch, subscribeSettingsChanged } from "./preferences-coordinator.js";
-import { subscribeAgentProvisioningActivity, type AgentProvisioningActivityItem } from "./agent-provisioning-service.js";
+import {
+  clearAgentProvisioningActivity,
+  getAiSetupPrompt,
+  getAiSetupSkill,
+  getAiSetupSnapshot,
+  subscribeAgentProvisioningActivity,
+  type AgentProvisioningActivityItem,
+} from "./agent-provisioning-service.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
@@ -616,6 +623,30 @@ export function installInternalUiHandlers(): void {
 
   subscribeAgentProvisioningActivity((items) => {
     broadcastAiSetupActivity(items);
+  });
+
+  ipcMain.handle("openpets:ai-setup-snapshot", (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    return getAiSetupSnapshot();
+  });
+
+  ipcMain.handle("openpets:ai-setup-prompt", (event, options: unknown) => {
+    assertAllowedSender(event, ["control-center"]);
+    const input = options && typeof options === "object" && !Array.isArray(options)
+      ? options as { readonly preset?: unknown; readonly customNote?: unknown }
+      : {};
+    return getAiSetupPrompt(input);
+  });
+
+  ipcMain.handle("openpets:ai-setup-skill", (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    return getAiSetupSkill();
+  });
+
+  ipcMain.handle("openpets:ai-setup-clear-activity", (event) => {
+    assertAllowedSender(event, ["control-center"]);
+    clearAgentProvisioningActivity();
+    return getAiSetupSnapshot();
   });
 
   ipcMain.handle("openpets:update-preferences", (event, patch: unknown) => {

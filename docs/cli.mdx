@@ -19,15 +19,21 @@ npx @open-pets/cli --help
 
 | Command | Purpose |
 | --- | --- |
+| `openpets guide` | Print the live machine-readable capability guide for AI agents (works offline with reduced info). |
+| `openpets context` | Inspect installed pets, active companions, plugins, settings, and AI providers in one call. |
+| `openpets diagnostics` | Read-only desktop app, IPC, companion, plugin, and provider diagnostics. |
+| `openpets pet <subcommand>` | List, search catalog, install, remove, configure companions, wardrobes, activities, and positions. |
+| `openpets plugin <subcommand>` | List, search marketplace, inspect, install, update, uninstall, enable/disable, configure, set presenter, run commands, read logs, reset data, scaffold, or validate plugins. |
+| `openpets settings <get\|set>` | Read or update desktop, companion, quiet-hours, audio, voice, and speech settings. |
+| `openpets provider <subcommand>` | List, save (with `--api-key-env`), select, test, or delete AI/TTS/STT provider profiles. |
 | `openpets configure` | Configure Claude Code, OpenCode, or Cursor for a project, OpenCode globally with `--global`, or ensure the global OpenClaw plugin is installed and enabled. |
 | `openpets doctor` | Read-only diagnostics for Claude hooks, Cursor project MCP, global OpenCode setup, and app reachability. |
 | `openpets status` | Check whether the desktop app is reachable. |
-| `openpets pets` | List installed pets from the desktop app. |
 | `openpets react <reaction>` | Send a reaction to the current pet. |
 | `openpets say <message>` | Show a pet speech bubble, optionally with a reaction. |
 | `openpets mcp` | Run the MCP server wrapper for generic clients. |
-| `openpets plugin new <name>` | Scaffold an SDK v3 plugin package. |
-| `openpets plugin validate <dir>` | Validate a local plugin manifest/package boundary. |
+
+Most management commands support `--json` for structured output (and `--json -` to read JSON payloads from stdin). See [Agent-driven provisioning](/agent-provisioning) for the AI Setup workflow.
 
 ## Configure a project
 
