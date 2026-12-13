@@ -60,6 +60,9 @@ Docs here are the *narrative* layer on top of those maps.
 - **[agent-integrations.md](agent-integrations.md)** - how Claude Code, MCP,
   OpenCode, Cursor, Zed, Devin, Pi, and OpenClaw are configured and how each turns
   agent activity into pet reactions, plus the CLI that ties them together.
+- **[agent-provisioning.md](agent-provisioning.md)** - finalized `v5.0.0` plan
+  for first-class agent-driven OpenPets provisioning and management (the reverse
+  direction: letting your agent configure, tune, and extend OpenPets).
 
 ## Plugins & SDK
 

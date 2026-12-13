@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { isRecord, maxIpcMessageBytes, openPetsIpcProtocol, openPetsIpcVersion, OpenPetsClientError } from "./protocol.js";
+import { isRecord, openPetsIpcProtocol, openPetsIpcVersion, OpenPetsClientError } from "./protocol.js";
 
 export interface OpenPetsDiscoveryFile {
   readonly protocolVersion: 1;
@@ -44,15 +44,10 @@ export function readDiscoveryFile(path = getDiscoveryFilePath()): OpenPetsDiscov
   try {
     const stat = statSync(path);
     if (!stat.isFile()) throw new OpenPetsClientError("invalid_discovery", "OpenPets discovery path is not a file.");
-    if (stat.size > maxIpcMessageBytes) throw new OpenPetsClientError("invalid_discovery", "OpenPets discovery file is too large.");
     raw = readFileSync(path, "utf8");
   } catch (error) {
     if (error instanceof OpenPetsClientError) throw error;
     throw new OpenPetsClientError("unavailable", `OpenPets discovery file is unavailable: ${error instanceof Error ? error.message : "unknown error"}`);
-  }
-
-  if (Buffer.byteLength(raw, "utf8") > maxIpcMessageBytes) {
-    throw new OpenPetsClientError("invalid_discovery", "OpenPets discovery file is too large.");
   }
 
   try {

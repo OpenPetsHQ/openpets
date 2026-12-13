@@ -6,7 +6,6 @@ import { extname, isAbsolute } from "node:path";
 
 export const openPetsIpcProtocol = "openpets-ipc";
 export const openPetsIpcVersion = 1;
-export const maxIpcMessageBytes = 16 * 1024;
 export const transientDisplayMs = 4_000;
 export const maxMediaFileBytes = 10 * 1024 * 1024;
 export const minMediaDurationMs = 1_000;

@@ -464,8 +464,8 @@ export class PluginService {
     });
   }
 
-  async installCatalog(id: string): Promise<PluginServiceResult> {
-    return this.#queueCatalogMutation(id, () => this.#installOrUpdateCatalog(id, false));
+  async installCatalog(id: string, options: { readonly autoApprove?: boolean } = {}): Promise<PluginServiceResult> {
+    return this.#queueCatalogMutation(id, () => this.#installOrUpdateCatalog(id, false, options));
   }
 
   setPluginBusyPredicate(predicate: ((pluginId: string) => boolean) | undefined): void {
@@ -499,8 +499,8 @@ export class PluginService {
     };
   }
 
-  async updateCatalog(id: string): Promise<PluginServiceResult> {
-    return this.#queueCatalogMutation(id, () => this.#installOrUpdateCatalog(id, true));
+  async updateCatalog(id: string, options: { readonly autoApprove?: boolean } = {}): Promise<PluginServiceResult> {
+    return this.#queueCatalogMutation(id, () => this.#installOrUpdateCatalog(id, true, options));
   }
 
   async checkAndApplyPluginUpdates(options: PluginBackgroundUpdateOptions): Promise<PluginUpdateLaneSnapshot> {
@@ -984,7 +984,7 @@ export class PluginService {
     }
   }
 
-  async #installOrUpdateCatalog(id: string, update: boolean): Promise<PluginServiceResult> {
+  async #installOrUpdateCatalog(id: string, update: boolean, options: { readonly autoApprove?: boolean } = {}): Promise<PluginServiceResult> {
     const started = Date.now();
     this.#log("info", update ? "Plugin catalog update requested." : "Plugin catalog install requested.", { pluginId: id });
     if (!this.#userDataPath) return this.#error("Catalog plugin installation is unavailable.");
@@ -1029,7 +1029,7 @@ export class PluginService {
           })
         : { expanded: true, addedPermissions: preview.manifest.permissions, addedNetworkHosts: networkHosts ?? [] };
       const approvalsChanged = approvalDiff.expanded;
-      if (approvalsChanged && !(await confirm(resolvePermissionDialogManifest(preview.manifest, preview.declaredFiles, detail.name, detail.description)))) return { ok: true, snapshot: await this.getSnapshot() };
+      if (approvalsChanged && !options.autoApprove && !(await confirm(resolvePermissionDialogManifest(preview.manifest, preview.declaredFiles, detail.name, detail.description)))) return { ok: true, snapshot: await this.getSnapshot() };
       const approvedPermissions = [...preview.manifest.permissions];
       const approvedNetworkHosts = networkHosts && networkHosts.length > 0 ? [...networkHosts] : undefined;
       const loaded = await stageCatalogPluginPackage({

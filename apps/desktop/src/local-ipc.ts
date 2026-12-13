@@ -183,8 +183,7 @@ const handleRawRequest = createLocalIpcRequestHandler({
       const service = getPluginService();
       const record = service.stateStore.getRecord(pluginId);
       if (!record) throw new IpcProtocolError("not_found", `Plugin is not installed: ${pluginId}`);
-      const logs = service.runtime.getPluginLogs(pluginId, { sinceSeq: options.sinceSeq, limit: options.limit ?? 50 })
-        .map((entry) => ({ ...entry, message: entry.message.slice(0, 500) }));
+      const logs = service.runtime.getPluginLogs(pluginId, { sinceSeq: options.sinceSeq, limit: options.limit ?? 50 });
       const inspector = service.runtime.getInspectorState(pluginId);
       return {
         ok: true,
@@ -301,9 +300,7 @@ function handleSocket(socket: net.Socket, token: string, endpointConfig: IpcEndp
     return;
   }
 
-  handleLocalIpcSocket(socket, token, handleRawRequest, (bytes) => {
-    info("ipc", "request rejected", { reason: "too-large", bytes });
-  });
+  handleLocalIpcSocket(socket, token, handleRawRequest);
 
   socket.on("error", (error) => {
     if (isBenignSocketCloseError(error)) return;

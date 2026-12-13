@@ -242,7 +242,7 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
     const params = isRecord(request.params) ? request.params : {};
     const pluginId = validatePluginId(params.pluginId);
     const sinceSeq = validateOptionalNonNegativeInt(params.sinceSeq, Number.MAX_SAFE_INTEGER, "sinceSeq");
-    const limit = validateOptionalNonNegativeInt(params.limit, 100, "limit");
+    const limit = validateOptionalNonNegativeInt(params.limit, Number.MAX_SAFE_INTEGER, "limit");
     return deps.pluginDev.getPluginLogs(pluginId, { sinceSeq, limit });
   }
 

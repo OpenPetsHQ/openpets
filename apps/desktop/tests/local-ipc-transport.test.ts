@@ -10,7 +10,7 @@ async function openSocket(handleRequest: LocalIpcRequestHandler, processingMs = 
   let acceptSocket!: (socket: net.Socket) => void;
   const acceptedSocket = new Promise<net.Socket>((resolve) => { acceptSocket = resolve; });
   const server = net.createServer((socket) => {
-    handleLocalIpcSocket(socket, "token", handleRequest, () => {}, {
+    handleLocalIpcSocket(socket, "token", handleRequest, {
       readIdleMs: 30,
       processingMs,
     });
@@ -47,21 +47,18 @@ test("a dispatched request survives read idle and ignores further requests", asy
   }
 });
 
-test("an oversized frame is rejected before dispatch even when it contains a newline", async () => {
-  let called = false;
-  const { client, server } = await openSocket(async () => {
-    called = true;
-    return { id: null, ok: true };
+test("a large local IPC frame (>16 KiB) is accepted and dispatched cleanly", async () => {
+  let receivedBytes = 0;
+  const { client, server } = await openSocket(async (raw) => {
+    receivedBytes = Buffer.byteLength(raw, "utf8");
+    return { id: "large", ok: true };
   });
   try {
-    client.write(`${"x".repeat(16 * 1024)}\n`);
+    const payload = JSON.stringify({ id: "large", version: 1, token: "token", method: "hello", params: { data: "x".repeat(32 * 1024) } });
+    client.write(`${payload}\n`);
     const [data] = await once(client, "data");
-    assert.deepEqual(JSON.parse(data.toString()), {
-      id: null,
-      ok: false,
-      error: { code: "invalid_request", message: "IPC request is too large." },
-    });
-    assert.equal(called, false);
+    assert.deepEqual(JSON.parse(data.toString()), { id: "large", ok: true });
+    assert.ok(receivedBytes > 32 * 1024);
   } finally {
     client.destroy();
     server.close();

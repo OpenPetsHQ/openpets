@@ -7,8 +7,9 @@ import sharp from "sharp";
 import { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
-import { refreshAgentPetContent } from "./agent-pet-controller.js";
-import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetFavorite as persistPetFavorite, setPetPoolOrder, updatePreferences } from "./app-state.js";
+import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
+import { applyPreferencesPatch, subscribeSettingsChanged } from "./preferences-coordinator.js";
+import { subscribeAgentProvisioningActivity, type AgentProvisioningActivityItem } from "./agent-provisioning-service.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
@@ -18,7 +19,7 @@ import { getCodexPetsUiState, importCodexPet, readCodexPetSpritesheet } from "./
 import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { setConfinementEnabled } from "./confinement-manager.js";
 import { setCrossDisplayRoamingEnabled } from "./display.js";
-import { getActiveLocale, getActiveMessages, LOCALE_LABELS, SUPPORTED_LOCALES, setLocaleFromPreference, t, type Locale, type LocalePreference } from "./i18n/index.js";
+import { getActiveLocale, getActiveMessages, LOCALE_LABELS, SUPPORTED_LOCALES, t, type Locale, type LocalePreference } from "./i18n/index.js";
 import { applyExternalPetSay, getDefaultPetPluginBubbles, recoverDefaultPetMouseInterop, refreshDefaultPetContent, resetDefaultPetToInitialPosition } from "./default-pet-controller.js";
 import { readInstalledMotionClip, readInstalledPetPackage, readInstalledPetPresentation, readInstalledPetPreview } from "./installed-pet-layout.js";
 import { describePetAnimations } from "./pet-animation-catalog.js";
@@ -33,11 +34,10 @@ import { ensureCompanion, getCompanionSnapshot, setPrimaryCompanion, updateCompa
 import { reconcileCompanionRuntime } from "./companion-runtime.js";
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
 import { getAppLauncherService, pickAppLauncherTarget } from "./app-launcher-runtime.js";
-import { refreshAllPetWindows, refreshPetWindowsForPetId } from "./pet-window-refresh.js";
-import { refreshPetGazePreference, setPetWindowOverlaySuppressed } from "./pet-window.js";
+import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
+import { setPetWindowOverlaySuppressed } from "./pet-window.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan-controller.js";
-import { validatePreferencePatch } from "./preference-patch.js";
-import { refreshPinnedPetContent, syncPinnedPets } from "./pinned-pet-controller.js";
+import { syncPinnedPets } from "./pinned-pet-controller.js";
 import { assertSafePetId, getPetDir } from "./pet-paths.js";
 import { debug, error as logError, info, warn } from "./logger.js";
 import {
@@ -79,9 +79,9 @@ import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates
 import { getUpdateCoordinator } from "./update-coordinator.js";
 import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./update-coordinator-core.js";
 import { getRemoteControlService } from "./remote-control-service.js";
-import { configureVoiceAssistantShortcut, getVoiceAssistantShortcutSnapshot, resolveVoiceAssistantShortcutPreference } from "./voice-assistant-shortcut.js";
-import { configureChatShortcut, getChatShortcutSnapshot, resolveChatShortcutPreference } from "./chat-shortcut.js";
-import { configurePetToggleShortcut, getPetToggleShortcutSnapshot, resolvePetToggleShortcutPreference } from "./pet-toggle-shortcut.js";
+import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
+import { getChatShortcutSnapshot } from "./chat-shortcut.js";
+import { getPetToggleShortcutSnapshot } from "./pet-toggle-shortcut.js";
 import { getTeamService } from "./team-service.js";
 import { getManagerCheckInService } from "./manager-check-in-service.js";
 import { normalizeControlCenterRoute, normalizeControlCenterRouteTarget, type ControlCenterRoute, type ControlCenterRouteTarget } from "./control-center-route.js";
@@ -128,6 +128,33 @@ const primaryCompanionSelection = new PrimaryCompanionSelection({
   setDefaultPet: setDefaultInstalledPet,
   hold: holdPetAssistantConversationSwitch,
 });
+
+export function reconcileAfterCompanionMutation(): void {
+  reconcileCompanionRuntime();
+  broadcastCompanionsRefresh();
+  broadcastPetsRefresh();
+  broadcastDashboardRefresh();
+  // The tray names the primary pet; renames and primary changes must show there.
+  void import("./tray.js")
+    .then(({ refreshTrayMenu }) => refreshTrayMenu())
+    .catch((error: unknown) => warn("ui", "tray refresh after companion change failed", { error: error instanceof Error ? error.message : String(error) }));
+}
+
+export async function setPrimaryCompanionWithRuntime(companionId: string): Promise<ReturnType<typeof getCompanionSnapshot>> {
+  const snapshot = await primaryCompanionSelection.setPrimary(companionId);
+  reconcileAfterCompanionMutation();
+  return snapshot;
+}
+
+export async function setDefaultPetWithRuntime(petId: string): Promise<ReturnType<typeof getAppStateSnapshot>> {
+  await primaryCompanionSelection.setDefaultPet(petId);
+  refreshDefaultPetContent();
+  recoverDefaultPetMouseInterop("default-pet-changed");
+  setTimeout(() => recoverDefaultPetMouseInterop("default-pet-changed+500ms"), 500).unref?.();
+  syncPinnedPets();
+  reconcileAfterCompanionMutation();
+  return getAppStateSnapshot();
+}
 
 function hasOpenInternalUiWindows(): boolean {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) return true;
@@ -351,15 +378,12 @@ export function installInternalUiHandlers(): void {
     setPluginPresenter,
     isPluginInstalled: async (pluginId) =>
       (await getPluginService().getSnapshot()).plugins.some((plugin) => plugin.id === pluginId),
-    afterPresenterMutation: broadcastDashboardRefresh,
-    afterMutation: () => {
-      reconcileCompanionRuntime();
+    afterPresenterMutation: () => {
+      broadcastCompanionsRefresh();
+      broadcastPluginRecordsRefresh();
       broadcastDashboardRefresh();
-      // The tray names the primary pet; renames and primary changes must show there.
-      void import("./tray.js")
-        .then(({ refreshTrayMenu }) => refreshTrayMenu())
-        .catch((error: unknown) => warn("ui", "tray refresh after companion change failed", { error: error instanceof Error ? error.message : String(error) }));
     },
+    afterMutation: reconcileAfterCompanionMutation,
   });
 
   installControlCenterAppLauncherIpcHandlers<IpcMainInvokeEvent>({
@@ -575,85 +599,28 @@ export function installInternalUiHandlers(): void {
     logger: { debug: (message, fields) => debug("plugin", message, fields) },
   });
 
-  ipcMain.handle("openpets:update-preferences", (event, patch: unknown) => {
-    assertAllowedSender(event, ["control-center"]);
-    const previousScale = getAppStateSnapshot().preferences.petScale;
-    const previousHudScale = getAppStateSnapshot().preferences.hudScale;
-    const previousBubbleScale = getAppStateSnapshot().preferences.bubbleScale;
-    const previousSpeechBubblesEnabled = getAppStateSnapshot().preferences.speechBubblesEnabled;
-    const previousBubbleTheme = getAppStateSnapshot().preferences.bubbleTheme;
-    const previousMotionPlaybackSpeed = getAppStateSnapshot().preferences.motionPlaybackSpeed;
-    const previousWaitingAnimationDurationMs = getAppStateSnapshot().preferences.waitingAnimationDurationMs;
-    const previousIdleCursorGazeEnabled = getAppStateSnapshot().preferences.idleCursorGazeEnabled;
-    const previousLocale = getActiveLocale();
-    const previousPoolEnabled = getAppStateSnapshot().preferences.petPoolEnabled;
-    const previousPersonalityPetName = getAppStateSnapshot().preferences.personality.petName;
-    const validatedPatch = validatePreferencePatch(patch);
-    const currentShortcut = getAppStateSnapshot().preferences.voiceAssistantShortcut;
-    const shortcutSnapshot = validatedPatch.voiceAssistantShortcut !== undefined
-      ? configureVoiceAssistantShortcut(validatedPatch.voiceAssistantShortcut)
-      : null;
-    let effectivePatch = shortcutSnapshot && validatedPatch.voiceAssistantShortcut !== undefined
-      ? { ...validatedPatch, voiceAssistantShortcut: resolveVoiceAssistantShortcutPreference(currentShortcut, validatedPatch.voiceAssistantShortcut, shortcutSnapshot) }
-      : validatedPatch;
-    if (validatedPatch.chatShortcut !== undefined) {
-      const currentChatShortcut = getAppStateSnapshot().preferences.chatShortcut;
-      const chatSnapshot = configureChatShortcut(validatedPatch.chatShortcut);
-      effectivePatch = { ...effectivePatch, chatShortcut: resolveChatShortcutPreference(currentChatShortcut, validatedPatch.chatShortcut, chatSnapshot) };
-    }
-    if (validatedPatch.petToggleShortcut !== undefined) {
-      const currentPetToggleShortcut = getAppStateSnapshot().preferences.petToggleShortcut;
-      const petToggleSnapshot = configurePetToggleShortcut(validatedPatch.petToggleShortcut);
-      effectivePatch = { ...effectivePatch, petToggleShortcut: resolvePetToggleShortcutPreference(currentPetToggleShortcut, validatedPatch.petToggleShortcut, petToggleSnapshot) };
-    }
-    const state = updatePreferences(effectivePatch);
-    if (validatedPatch.personality) debug("ui", "Pet Assistant personality preferences updated", { fields: Object.keys(validatedPatch.personality) });
-    const petButtonPrefsChanged = validatedPatch.showChatButton !== undefined
-      || validatedPatch.showTalkButton !== undefined
-      || validatedPatch.petButtonsPosition !== undefined
-      || validatedPatch.petButtonsSize !== undefined;
-    const personalityPetNameChanged = state.preferences.personality.petName !== previousPersonalityPetName;
-    if (personalityPetNameChanged) {
-      refreshDefaultPetContent();
+  subscribeSettingsChanged((event) => {
+    if (event.personalityPetNameChanged) {
       broadcastDashboardRefresh();
     }
-    if (state.preferences.petScale !== previousScale || state.preferences.hudScale !== previousHudScale || state.preferences.waitingAnimationDurationMs !== previousWaitingAnimationDurationMs || petButtonPrefsChanged) {
-      refreshDefaultPetContent();
-      refreshAgentPetContent();
-      refreshPinnedPetContent();
-    }
-    const bubbleLookChanged = state.preferences.bubbleScale !== previousBubbleScale
-      || state.preferences.speechBubblesEnabled !== previousSpeechBubblesEnabled
-      || state.preferences.bubbleTheme !== previousBubbleTheme;
-    if (bubbleLookChanged) {
-      // Speech bubbles show on every pet role, including plugin-spawned pets and LAN visitors.
-      refreshAllPetWindows("speech bubble change");
-    }
-    if (state.preferences.motionPlaybackSpeed !== previousMotionPlaybackSpeed) {
-      // Motion pets appear on every pet role, including plugin-spawned pets and LAN visitors.
-      debug("ui", "Motion playback speed changed", { from: previousMotionPlaybackSpeed, to: state.preferences.motionPlaybackSpeed });
-      refreshAllPetWindows("motion playback speed change");
-    }
-    if (state.preferences.idleCursorGazeEnabled !== previousIdleCursorGazeEnabled) {
-      refreshPetGazePreference();
-    }
-    if (setLocaleFromPreference(state.preferences.locale) !== previousLocale) {
-      // Tray labels are rendered eagerly, so rebuild the menu in the new language.
-      void import("./tray.js").then(({ refreshTrayMenu }) => refreshTrayMenu());
-      // Control Center plugin labels are resolved at display time; nudge it to re-fetch the
-      // SafePluginRecords so manifest/config labels re-render in the new language.
+    if (event.localeChanged) {
       broadcastPluginRecordsRefresh();
     }
-    // Propagate petConfinementEnabled into the confinement-manager flag on every pref update.
-    setConfinementEnabled(state.preferences.petConfinementEnabled);
-    // Propagate petCrossDisplayEnabled into the display-module flag on every pref update.
-    setCrossDisplayRoamingEnabled(state.preferences.petCrossDisplayEnabled);
-    // Propagate petGravityEnabled to all live pets on every pref update.
-    applyRoamingToAllPets();
-    // Propagate petPoolEnabled — despawn on disable, respawn on enable.
-    if (state.preferences.petPoolEnabled !== previousPoolEnabled) {
-      void import("./local-ipc.js").then(({ dispatchPoolToggle }) => dispatchPoolToggle(state.preferences.petPoolEnabled));
+    if (event.preferencesChanged) {
+      broadcastSettingsRefresh();
     }
+    if (event.gatesChanged) {
+      broadcastProvidersRefresh();
+    }
+  });
+
+  subscribeAgentProvisioningActivity((items) => {
+    broadcastAiSetupActivity(items);
+  });
+
+  ipcMain.handle("openpets:update-preferences", (event, patch: unknown) => {
+    assertAllowedSender(event, ["control-center"]);
+    const state = applyPreferencesPatch(patch);
     return getInternalUiWindowKindForWebContents(event.sender.id) === "control-center" ? getSettingsStateSnapshot() : state;
   });
 
@@ -1066,6 +1033,36 @@ export function broadcastUpdateStatusChanged(status: UpdateStatus): void {
 export function broadcastDashboardRefresh(): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     controlCenterWindow.webContents.send("openpets:dashboard-refresh");
+  }
+}
+
+export function broadcastSettingsRefresh(): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:settings-refresh");
+  }
+}
+
+export function broadcastCompanionsRefresh(): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:companions-refresh");
+  }
+}
+
+export function broadcastPetsRefresh(): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:pets-refresh");
+  }
+}
+
+export function broadcastProvidersRefresh(): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:providers-refresh");
+  }
+}
+
+export function broadcastAiSetupActivity(items: readonly AgentProvisioningActivityItem[]): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    controlCenterWindow.webContents.send("openpets:ai-setup-activity", items);
   }
 }
 

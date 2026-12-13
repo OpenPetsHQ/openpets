@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { posix, win32 } from "node:path";
 
 import { parseIpcEndpoint, readDiscoveryFile, type OpenPetsDiscoveryFile } from "./discovery.js";
-import { connectTimeoutMs, maxIpcMessageBytes, maxIpcResponseBytes, openPetsIpcVersion, parseIpcResponse, responseTimeoutMs, validateReaction, OpenPetsClientError, type OpenPetsIpcMethod, type OpenPetsIpcRequest, type OpenPetsReaction } from "./protocol.js";
+import { connectTimeoutMs, openPetsIpcVersion, parseIpcResponse, responseTimeoutMs, validateReaction, OpenPetsClientError, type OpenPetsIpcMethod, type OpenPetsIpcRequest, type OpenPetsReaction } from "./protocol.js";
 import { maxRemoteMessageBytes, openPetsRemoteProtocol, openPetsRemoteVersion, parseRemoteEndpoint, parseRemoteResponse, remoteConnectTimeoutMs, remoteResponseTimeoutMs, validateRemoteClientId, validateRemoteMessage, validateRemoteReaction, validateRemoteToken, type OpenPetsRemoteEndpoint, type OpenPetsRemoteMethod, type OpenPetsRemoteRequest } from "./remote-protocol.js";
 
 export { getDiscoveryFilePath, parseIpcEndpoint, readDiscoveryFile, validateDiscovery, validateEndpoint, type OpenPetsDiscoveryFile, type ParsedIpcEndpoint } from "./discovery.js";
@@ -393,9 +393,6 @@ export function sendRequest<T>(discovery: OpenPetsDiscoveryFile, method: OpenPet
   };
 
   const requestLine = `${JSON.stringify(request)}\n`;
-  if (Buffer.byteLength(requestLine, "utf8") > maxIpcMessageBytes) {
-    return Promise.reject(new OpenPetsClientError("request_too_large", "OpenPets IPC request is too large."));
-  }
 
   return new Promise<T>((resolve, reject) => {
     const endpoint = parseIpcEndpoint(discovery.endpoint);
@@ -423,10 +420,6 @@ export function sendRequest<T>(discovery: OpenPetsDiscoveryFile, method: OpenPet
     });
     socket.on("data", (chunk) => {
       buffer += chunk;
-      if (Buffer.byteLength(buffer, "utf8") > maxIpcResponseBytes) {
-        finish(new OpenPetsClientError("response_too_large", "OpenPets IPC response is too large."));
-        return;
-      }
 
       const newline = buffer.indexOf("\n");
       if (newline === -1) return;

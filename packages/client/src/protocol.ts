@@ -1,7 +1,5 @@
 export const openPetsIpcProtocol = "openpets-ipc";
 export const openPetsIpcVersion = 1;
-export const maxIpcMessageBytes = 16 * 1024;
-export const maxIpcResponseBytes = 128 * 1024;
 export const connectTimeoutMs = 2_000;
 export const responseTimeoutMs = 3_000;
 

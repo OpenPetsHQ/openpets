@@ -1,6 +1,5 @@
 import type net from "node:net";
 
-import { errorResponse, IpcProtocolError, maxIpcMessageBytes } from "./local-ipc-protocol.js";
 import type { LocalIpcRequestHandler } from "./local-ipc-request-handler.js";
 
 const readIdleTimeoutMs = 3_000;
@@ -11,7 +10,6 @@ export function handleLocalIpcSocket(
   socket: net.Socket,
   token: string,
   handleRequest: LocalIpcRequestHandler,
-  onTooLarge: (bytes: number) => void,
   timeouts = { readIdleMs: readIdleTimeoutMs, processingMs: processingTimeoutMs },
 ): void {
   socket.setEncoding("utf8");
@@ -27,14 +25,6 @@ export function handleLocalIpcSocket(
   socket.on("data", (chunk) => {
     if (handled) return;
     buffer += chunk;
-
-    const bytes = Buffer.byteLength(buffer, "utf8");
-    if (bytes > maxIpcMessageBytes) {
-      handled = true;
-      onTooLarge(bytes);
-      writeResponse(socket, errorResponse(null, new IpcProtocolError("invalid_request", "IPC request is too large.")));
-      return;
-    }
 
     const newline = buffer.indexOf("\n");
     if (newline === -1) return;

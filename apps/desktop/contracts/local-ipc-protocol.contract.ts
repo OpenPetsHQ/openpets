@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { errorResponse, maxIpcMessageBytes, parseIpcRequest, validateReaction, validateSayMessage, validateInstallLocalKind, validateInstallLocalPath, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath } from "../src/local-ipc-protocol.js";
+import { errorResponse, parseIpcRequest, validateReaction, validateSayMessage, validateInstallLocalKind, validateInstallLocalPath, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath } from "../src/local-ipc-protocol.js";
 
 const token = "test-token";
 const valid = {
@@ -35,10 +35,6 @@ for (const unsafe of [
   "api_key=abc123",
 ]) {
   assert.throws(() => validateSayMessage(unsafe));
-}
-
-if (Buffer.byteLength(JSON.stringify({ message: "x".repeat(maxIpcMessageBytes) }), "utf8") <= maxIpcMessageBytes) {
-  throw new Error("Oversized fixture was not oversized.");
 }
 
 parseIpcRequest(JSON.stringify({ ...valid, method: "pet.showMedia" }), token);
