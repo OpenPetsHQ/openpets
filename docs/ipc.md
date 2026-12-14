@@ -96,9 +96,9 @@ absolute path and an explicit `zip`/`folder` kind. `react()`/`say()`/
 The local-only `requestClaudePermission()` call also accepts a lease ID. It
 waits up to 55 seconds for an explicit Allow/Deny action or a supported
 single-select answer, then returns the choice or `null` when the pet cannot
-answer. The request carries a bounded tool label and safe summary, never raw
-shell input; question text and options are sanitized and size-limited. Remote
-clients do not support this method.
+answer or the user returns to Claude Code. The request carries a bounded tool
+label and safe summary, never raw shell input; question text and options are
+sanitized and size-limited. Remote clients do not support this method.
 
 Experimental multi-pet LAN mode converts only default-target `working`,
 `editing`, `running`, and `testing` reactions into a coarse authenticated

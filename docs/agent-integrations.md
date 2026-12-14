@@ -137,13 +137,15 @@ The deepest integration, because Claude Code has a rich hook system.
 - **Interactive permission prompts** are opt-in in the Claude Code details on
   Agents. When enabled, the managed `PermissionRequest` hook runs synchronously
   with a 60-second limit. The pet can explicitly allow or deny a pending tool
-  request; its bubble shows only a safe summary and asks the user to review the
-  full request in Claude Code. Single-select `AskUserQuestion` prompts can also
-  be answered in the pet, one question at a time. The hook returns the original
-  question data with the selected answers. This feature defaults off. Closing
-  the bubble, a timeout, an unavailable or hidden pet, or an unsupported
-  question leaves the decision to Claude Code's own prompt. No raw shell command
-  or file contents are sent to the desktop.
+  request; its bubble keeps the complete safe summary reviewable and asks the
+  user to check the full request in Claude Code. “Answer in Claude Code” closes
+  the bubble without making a decision, leaving Claude Code's own prompt in
+  place. Single-select `AskUserQuestion` prompts can also be answered in the
+  pet, one question at a time. The hook returns the original question data with
+  the selected answers. This feature defaults off. Closing the bubble, a
+  timeout, an unavailable or hidden pet, or an unsupported question leaves the
+  decision to Claude Code's own prompt. No raw shell command or file contents
+  are sent to the desktop.
 - **Project-local awareness**: if a project defines its own OpenPets hook
   (`.claude/settings.local.json` with `--project-local`), the global hook stands
   down to avoid double-firing.

@@ -90,6 +90,13 @@ if (!denyBubble) throw new Error("Expected Claude deny prompt to be visible.");
 promptArbiter.handleAction(denyBubble.token, "deny");
 assert.equal(await denyPrompt, "deny");
 
+const handoffPrompt = promptController.present({ toolName: "Bash", summary: "Review the full command in Claude Code before allowing." }, "pet-handoff", promptArbiter, promptLabels);
+const handoffBubble = promptArbiter.snapshot().current;
+if (!handoffBubble) throw new Error("Expected Claude review handoff to be visible.");
+assert.ok(handoffBubble.bubble.actions?.some((action) => action.id === "continue-in-claude"));
+promptArbiter.handleAction(handoffBubble.token, "continue-in-claude");
+assert.equal(await handoffPrompt, null);
+
 const dismissedPrompt = promptController.present({ toolName: "Bash", summary: "Run a shell command; review it in Claude Code before allowing." }, "pet-dismiss", promptArbiter, promptLabels);
 const dismissedBubble = promptArbiter.snapshot().current;
 if (!dismissedBubble) throw new Error("Expected Claude prompt to be visible before dismissal.");

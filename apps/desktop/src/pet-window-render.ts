@@ -359,6 +359,7 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
   const bubble = active.bubble;
   const token = escapeHtml(active.token);
   const toneClass = bubble.tone ? ` is-${bubble.tone}` : "";
+  const priorityClass = bubble.priority === "urgent" ? " is-urgent" : "";
   const accentClass = bubble.accent ? ` accent-${escapeHtml(bubble.accent)}` : "";
   const interactive = Boolean(bubble.actions?.length || bubble.input);
   const clickDismiss = bubble.dismissOn ? bubble.dismissOn.includes("click") : !interactive;
@@ -396,7 +397,7 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
   }
   const actionsClass = bubble.actions?.length ? " has-actions" : "";
   const hudClass = bubble.hud ? " has-hud" : "";
-  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${accentClass}" role="status" aria-live="polite"${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
+  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${priorityClass}${accentClass}" role="status" aria-live="polite"${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
 }
 
 function createPluginIndicatorMarkup(indicator: PluginBubbleIndicator): string {

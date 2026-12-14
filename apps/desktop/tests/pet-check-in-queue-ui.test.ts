@@ -62,7 +62,7 @@ const {
   updatePreferences,
 } = await import("../src/app-state.js");
 
-const { createPetBodyMarkup } = await import("../src/pet-window-render.js");
+const { createBubbleMarkup, createPetBodyMarkup } = await import("../src/pet-window-render.js");
 const { createCodexV2GazeCss, createInstalledSpriteStateCss, createPetWindowCss, createSpriteStateCss } = await import("../src/pet-window-styles.js");
 const { codexV1SpriteLayout, codexV2SpriteLayout } = await import("@open-pets/pet-format/sprite-layout");
 const { getCodexV2GazeSpritePosition } = await import("../src/codex-pets-core.js");
@@ -184,6 +184,33 @@ try {
   assert.match(badge, /display:\s*none/, "count badge stays hidden for a single due check-in");
   const visibleBadge = ruleBlock(css, ".openpets-check-in-badge.is-visible");
   assert.match(visibleBadge, /display:\s*flex/, "count badge appears only when marked visible");
+  const permissionBubble = ruleBlock(css, ".bubble.is-warning.is-urgent.has-actions");
+  assert.match(permissionBubble, /max-width:\s*min\(340px/);
+  assert.match(permissionBubble, /max-height:\s*min\(72vh/);
+  const permissionText = ruleBlock(css, ".bubble.is-warning.is-urgent.has-actions .bubble-body");
+  assert.match(permissionText, /overflow-y:\s*auto/);
+  const permissionActions = ruleBlock(css, ".bubble.is-warning.is-urgent.has-actions .bubble-action");
+  assert.match(permissionActions, /min-height:\s*44px/);
+  assert.match(permissionActions, /font:\s*720 12px\/16px/);
+  const permissionMarkup = createBubbleMarkup(null, false, null, undefined, {
+    transient: {
+      token: "plugin-bubble:permission-test",
+      pluginId: "claude-code-permission:test-pet",
+      bubble: {
+        text: "Bash: run a reviewed command",
+        tone: "warning",
+        priority: "urgent",
+        actions: [
+          { id: "continue-in-claude", label: "Answer in Claude Code", style: "default", dismissesBubble: true },
+          { id: "deny", label: "Deny", style: "danger", dismissesBubble: true },
+          { id: "allow", label: "Allow", style: "primary", dismissesBubble: true },
+        ],
+      },
+    },
+    pinned: null,
+  }, true);
+  assert.match(permissionMarkup, /class="bubble is-plugin has-actions is-warning is-urgent"/);
+  assert.match(permissionMarkup, /data-bubble-action="continue-in-claude"/);
 
   assert.ok(css.includes(".check-in-progress"), "queue card can show quiet 1 of N progress");
   assert.ok(css.includes(".check-in-title-row"), "schedule name and progress share a compact header");

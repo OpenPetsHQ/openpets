@@ -113,6 +113,7 @@ function createPermissionBubble(request: ClaudePermissionRequest, labels: Claude
     sticky: true,
     durationMs: promptDurationMs,
     actions: [
+      { id: "continue-in-claude", label: labels.continueInClaude, style: "default", dismissesBubble: true },
       { id: "deny", label: labels.deny, style: "danger", dismissesBubble: true },
       { id: "allow", label: labels.allow, style: "primary", dismissesBubble: true },
     ],
