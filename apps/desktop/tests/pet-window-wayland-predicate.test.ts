@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { computeEffectiveWaylandBackend, shouldPetWindowBeFocusable } from "../src/wayland-backend.js";
+import { computeEffectiveWaylandBackend, petBubbleHasKeyboardControls, shouldPetWindowBeFocusable } from "../src/wayland-backend.js";
 
 // ─── real-function predicate tests ───────────────────────────────────────────
 // These exercise the REAL production predicate — the pure, Electron-free core
@@ -53,7 +53,7 @@ describe("shouldPetWindowBeFocusable", () => {
     assert.equal(shouldPetWindowBeFocusable("linux", false), true);
   });
 
-  it("allows Linux pet windows with interactive inputs to receive focus", () => {
+  it("allows Linux pet windows with interactive controls to receive focus", () => {
     assert.equal(shouldPetWindowBeFocusable("linux", true, true), true);
     assert.equal(shouldPetWindowBeFocusable("linux", false, true), true);
   });
@@ -63,6 +63,40 @@ describe("shouldPetWindowBeFocusable", () => {
     assert.equal(shouldPetWindowBeFocusable("darwin", false, true), true);
     assert.equal(shouldPetWindowBeFocusable("win32", false, false), true);
     assert.equal(shouldPetWindowBeFocusable("win32", false, true), true);
+  });
+});
+
+describe("petBubbleHasKeyboardControls", () => {
+  it("keeps action-only prompts keyboard-focusable on native Wayland", () => {
+    const bubbles = {
+      transient: {
+        bubble: {
+          actions: [{ id: "allow" }],
+        },
+      },
+      pinned: null,
+    };
+    const hasControls = petBubbleHasKeyboardControls(bubbles);
+
+    assert.equal(hasControls, true);
+    assert.equal(shouldPetWindowBeFocusable("linux", true, hasControls), true);
+  });
+
+  it("recognizes input controls in either visible bubble slot", () => {
+    assert.equal(petBubbleHasKeyboardControls({
+      transient: null,
+      pinned: { bubble: { input: { id: "answer" } } },
+    }), true);
+  });
+
+  it("leaves passive bubbles non-focusable on native Wayland", () => {
+    const hasControls = petBubbleHasKeyboardControls({
+      transient: { bubble: { text: "Saved" } },
+      pinned: null,
+    });
+
+    assert.equal(hasControls, false);
+    assert.equal(shouldPetWindowBeFocusable("linux", true, hasControls), false);
   });
 });
 

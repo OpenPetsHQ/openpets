@@ -184,14 +184,21 @@ try {
   assert.match(badge, /display:\s*none/, "count badge stays hidden for a single due check-in");
   const visibleBadge = ruleBlock(css, ".openpets-check-in-badge.is-visible");
   assert.match(visibleBadge, /display:\s*flex/, "count badge appears only when marked visible");
-  const permissionBubble = ruleBlock(css, ".bubble.is-warning.is-urgent.has-actions");
-  assert.match(permissionBubble, /max-width:\s*min\(340px/);
-  assert.match(permissionBubble, /max-height:\s*min\(72vh/);
-  const permissionText = ruleBlock(css, ".bubble.is-warning.is-urgent.has-actions .bubble-body");
-  assert.match(permissionText, /overflow-y:\s*auto/);
-  const permissionActions = ruleBlock(css, ".bubble.is-warning.is-urgent.has-actions .bubble-action");
-  assert.match(permissionActions, /min-height:\s*44px/);
-  assert.match(permissionActions, /font:\s*720 12px\/16px/);
+  const reviewableBubble = ruleBlock(css, ".bubble.is-reviewable");
+  assert.match(reviewableBubble, /max-width:\s*min\(340px/);
+  assert.match(reviewableBubble, /max-height:\s*min\(72vh/);
+  const reviewableBody = ruleBlock(css, ".bubble.is-reviewable .bubble-body");
+  assert.match(reviewableBody, /overflow-y:\s*auto/);
+  const reviewableText = ruleBlock(css, ".bubble.is-reviewable .bubble-text");
+  assert.match(reviewableText, /display:\s*block/);
+  assert.match(reviewableText, /-webkit-line-clamp:\s*unset/);
+  const reviewableActions = ruleBlock(css, ".bubble.is-reviewable .bubble-action");
+  assert.match(reviewableActions, /min-height:\s*44px/);
+  assert.match(reviewableActions, /font:\s*720 12px\/16px/);
+  const reviewableInputs = ruleBlock(css, ".bubble.is-reviewable .bubble-input-control");
+  assert.match(reviewableInputs, /min-height:\s*44px/);
+  const reviewableActionFocus = ruleBlock(css, ".bubble.is-reviewable .bubble-action:focus-visible");
+  assert.match(reviewableActionFocus, /outline:\s*3px solid/);
   const permissionMarkup = createBubbleMarkup(null, false, null, undefined, {
     transient: {
       token: "plugin-bubble:permission-test",
@@ -209,8 +216,36 @@ try {
     },
     pinned: null,
   }, true);
-  assert.match(permissionMarkup, /class="bubble is-plugin has-actions is-warning is-urgent"/);
+  assert.match(permissionMarkup, /class="bubble is-plugin has-actions is-warning is-urgent is-reviewable"/);
+  assert.match(permissionMarkup, /role="alertdialog" aria-labelledby="bubble-text-plugin-bubble:permission-test"/);
   assert.match(permissionMarkup, /data-bubble-action="continue-in-claude"/);
+
+  const longQuestion = "Please review which framework should be used before sending the answer. ".repeat(4);
+  const questionMarkup = createBubbleMarkup(null, false, null, undefined, {
+    transient: {
+      token: "plugin-bubble:question-test",
+      pluginId: "claude-code-permission:test-pet",
+      bubble: {
+        text: `Framework\n${longQuestion}\nQuestion 1 of 1`,
+        tone: "info",
+        priority: "urgent",
+        input: {
+          id: "answer",
+          type: "select",
+          options: [{ value: "react", label: "React" }],
+          submitLabel: "Send answer",
+        },
+        actions: [
+          { id: "continue-in-claude", label: "Answer in Claude Code", style: "default", dismissesBubble: true },
+        ],
+      },
+    },
+    pinned: null,
+  }, true);
+  assert.match(questionMarkup, /class="bubble is-plugin has-actions is-info is-urgent is-reviewable"/);
+  assert.match(questionMarkup, /role="dialog" aria-labelledby="bubble-text-plugin-bubble:question-test"/);
+  assert.match(questionMarkup, /data-input-id="answer"/);
+  assert.ok(questionMarkup.includes(longQuestion), "the full urgent question remains in the rendered bubble");
 
   assert.ok(css.includes(".check-in-progress"), "queue card can show quiet 1 of N progress");
   assert.ok(css.includes(".check-in-title-row"), "schedule name and progress share a compact header");

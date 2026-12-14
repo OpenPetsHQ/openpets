@@ -362,8 +362,14 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
   const priorityClass = bubble.priority === "urgent" ? " is-urgent" : "";
   const accentClass = bubble.accent ? ` accent-${escapeHtml(bubble.accent)}` : "";
   const interactive = Boolean(bubble.actions?.length || bubble.input);
+  const reviewable = bubble.priority === "urgent" && interactive;
+  const reviewableClass = reviewable ? " is-reviewable" : "";
   const clickDismiss = bubble.dismissOn ? bubble.dismissOn.includes("click") : !interactive;
   const dismissAttr = clickDismiss ? ` data-dismiss-token="${token}"` : "";
+  const accessibleBodyId = interactive && (bubble.markdownHtml !== undefined || bubble.text !== undefined)
+    ? `bubble-text-${token}`
+    : undefined;
+  const accessibleBodyIdAttr = accessibleBodyId ? ` id="${accessibleBodyId}"` : "";
   const parts: string[] = [];
   if (bubble.indicator) parts.push(createPluginIndicatorMarkup(bubble.indicator));
   if (bubble.iconName || bubble.svgPath || bubble.imagePath) {
@@ -372,9 +378,9 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
     else if (bubble.iconName) parts.push(`<span class="bubble-plugin-icon" aria-hidden="true">${escapeHtml(namedHostIconGlyphs[bubble.iconName] ?? "•")}</span>`);
   }
   const body = bubble.markdownHtml !== undefined
-    ? `<div class="bubble-body"><span class="bubble-text bubble-markdown">${bubble.markdownHtml}</span></div>`
+    ? `<div class="bubble-body"><span class="bubble-text bubble-markdown"${accessibleBodyIdAttr}>${bubble.markdownHtml}</span></div>`
     : bubble.text !== undefined
-      ? `<div class="bubble-body"><span class="bubble-text">${escapeHtml(bubble.text)}</span></div>`
+      ? `<div class="bubble-body"><span class="bubble-text"${accessibleBodyIdAttr}>${escapeHtml(bubble.text)}</span></div>`
       : "";
   if (bubble.indicator && body) parts.push(`<div class="bubble-divider" aria-hidden="true"></div>`);
   if (body) parts.push(body);
@@ -397,7 +403,13 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
   }
   const actionsClass = bubble.actions?.length ? " has-actions" : "";
   const hudClass = bubble.hud ? " has-hud" : "";
-  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${priorityClass}${accentClass}" role="status" aria-live="polite"${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
+  const role = accessibleBodyId
+    ? (bubble.tone === "warning" && bubble.priority === "urgent" ? "alertdialog" : "dialog")
+    : "status";
+  const semantics = accessibleBodyId
+    ? `role="${role}" aria-labelledby="${accessibleBodyId}"`
+    : `role="${role}" aria-live="polite"`;
+  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${priorityClass}${accentClass}${reviewableClass}" ${semantics}${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
 }
 
 function createPluginIndicatorMarkup(indicator: PluginBubbleIndicator): string {

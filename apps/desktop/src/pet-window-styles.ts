@@ -224,14 +224,17 @@ export function createPetWindowCss(paused: boolean, scale: PetScaleValue, hudSca
     .bubble.is-status-only .bubble-header { display: grid; grid-template-columns: 18px minmax(0, auto); align-items: center; justify-content: center; }
     .bubble.is-message-only { border-radius: 14px 14px 3px 14px; }
     .bubble.has-actions { min-width: min(176px, calc(100vw - 18px)); }
-    .bubble.is-warning.is-urgent.has-actions { max-width: min(340px, calc(100vw - 18px)); max-height: min(72vh, 520px); }
-    .bubble.is-warning.is-urgent.has-actions .bubble-body { max-height: min(30vh, 300px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.55) transparent; }
-    .bubble.is-warning.is-urgent.has-actions .bubble-text { display: block; overflow: visible; white-space: pre-wrap; -webkit-line-clamp: unset; -webkit-box-orient: initial; font: 620 13px/18px Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Malgun Gothic", "Apple SD Gothic Neo", "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif; }
-    .bubble.is-warning.is-urgent.has-actions .bubble-actions { flex-wrap: wrap; }
-    .bubble.is-warning.is-urgent.has-actions .bubble-action { min-height: 44px; padding: 10px 12px; font: 720 12px/16px Inter, ui-sans-serif, system-ui, sans-serif; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-    .bubble.is-warning.is-urgent.has-actions .bubble-action.is-danger { background: #b91c1c; color: #fff; }
-    .bubble.is-warning.is-urgent.has-actions .bubble-action.is-danger:hover { background: #991b1b; }
-    .bubble.is-warning.is-urgent.has-actions [data-bubble-action="continue-in-claude"] { flex: 1 0 100%; }
+    .bubble.is-reviewable { max-width: min(340px, calc(100vw - 18px)); max-height: min(72vh, 520px); }
+    .bubble.is-reviewable .bubble-body { max-height: min(30vh, 300px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.55) transparent; }
+    .bubble.is-reviewable .bubble-text { display: block; overflow: visible; white-space: pre-wrap; -webkit-line-clamp: unset; -webkit-box-orient: initial; font: 620 13px/18px Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Malgun Gothic", "Apple SD Gothic Neo", "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif; }
+    .bubble.is-reviewable .bubble-actions { flex-wrap: wrap; }
+    .bubble.is-reviewable .bubble-action { min-height: 44px; padding: 10px 12px; font: 720 12px/16px Inter, ui-sans-serif, system-ui, sans-serif; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+    .bubble.is-reviewable .bubble-input-control { min-height: 44px; padding: 10px 12px; font: 650 12px/16px Inter, ui-sans-serif, system-ui, sans-serif; }
+    .bubble.is-reviewable .bubble-action:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+    .bubble.is-reviewable .bubble-input-control:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+    .bubble.is-reviewable .bubble-action.is-danger { background: #b91c1c; color: #fff; }
+    .bubble.is-reviewable .bubble-action.is-danger:hover { background: #991b1b; }
+    .bubble.is-reviewable [data-bubble-action="continue-in-claude"] { flex: 1 0 100%; }
     .bubble.is-long-message { max-width: min(220px, calc(100vw - 18px)); max-height: 138px; }
     .bubble.is-long-message .bubble-text { -webkit-line-clamp: 6; font-size: 10px; line-height: 13px; }
     .bubble.is-very-long-message { max-width: min(220px, calc(100vw - 18px)); max-height: 156px; }

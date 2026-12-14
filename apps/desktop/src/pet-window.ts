@@ -9,7 +9,7 @@ import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWin
 import { t } from "./i18n/index.js";
 import { debug, error as logError, info, warn } from "./logger.js";
 import { defaultPetSprite, type PetMotionState, type UniversalSpriteState } from "@open-pets/pet-format/animation";
-import { computeEffectiveWaylandBackend, isLayerShellBackendRequested, shouldPetWindowBeFocusable } from "./wayland-backend.js";
+import { computeEffectiveWaylandBackend, isLayerShellBackendRequested, petBubbleHasKeyboardControls, shouldPetWindowBeFocusable } from "./wayland-backend.js";
 import { adoptPetWindowForLayerShell, isLayerShellHelperAvailable } from "./wayland-layer-backend.js";
 import { isLatestPetRenderSequence } from "./pet-render-lifecycle.js";
 import { calculatePetInteractiveShape } from "./pet-window-shape.js";
@@ -648,7 +648,7 @@ export async function createDefaultPetRender(
   );
 }
 
-function createBasePetWindow(title: string, position: Point, focusOptions: { readonly hasInteractiveInput?: boolean } = {}, onLayerShellFatal?: (position: Point, wasVisible: boolean) => void): BrowserWindow {
+function createBasePetWindow(title: string, position: Point, focusOptions: { readonly hasKeyboardInteractiveContent?: boolean } = {}, onLayerShellFatal?: (position: Point, wasVisible: boolean) => void): BrowserWindow {
   return createBasePetWindowWithMode(title, position, focusOptions, shouldUseLayerShellBackend(), onLayerShellFatal);
 }
 
@@ -731,9 +731,9 @@ function shouldSetX11PetWindowState(window: BrowserWindow): boolean {
   return process.platform === "linux" && !isEffectiveWaylandBackend() && petWindowLayerShellBackends.get(window) !== true;
 }
 
-function createBasePetWindowWithMode(title: string, position: Point, focusOptions: { readonly hasInteractiveInput?: boolean }, useLayerShell: boolean, onLayerShellFatal?: (position: Point, wasVisible: boolean) => void): BrowserWindow {
+function createBasePetWindowWithMode(title: string, position: Point, focusOptions: { readonly hasKeyboardInteractiveContent?: boolean }, useLayerShell: boolean, onLayerShellFatal?: (position: Point, wasVisible: boolean) => void): BrowserWindow {
   const effectiveWaylandBackend = isEffectiveWaylandBackend();
-  const focusable = shouldPetWindowBeFocusable(process.platform, effectiveWaylandBackend, focusOptions.hasInteractiveInput === true);
+  const focusable = shouldPetWindowBeFocusable(process.platform, effectiveWaylandBackend, focusOptions.hasKeyboardInteractiveContent === true);
   const window = new BrowserWindow({
     title,
     width: defaultPetWindowSize.width,
@@ -904,7 +904,7 @@ export async function loadPersistentPetContent(window: BrowserWindow, petId: str
   const sequence = allocateWindowLoadSequence(window);
   debug("pet.window", "persistent content render begin", { windowId: window.id, sequence, paused, petId, hasDisplay: Boolean(display), reaction: display?.reaction, hasMessage: Boolean(display?.message), badge, hasPluginBubble: Boolean(pluginBubbles?.transient), hasPinned: Boolean(pluginBubbles?.pinned) });
   const panelState = getCarrierPanelState(window);
-  applyPetWindowFocusPolicy(window, petPluginBubblesHaveInteractiveInput(pluginBubbles) || isExpandedCarrierState(panelState) || panelState === "compact-chat");
+  applyPetWindowFocusPolicy(window, petBubbleHasKeyboardControls(pluginBubbles) || isExpandedCarrierState(panelState) || panelState === "compact-chat");
   let render: PetContentRender;
   try {
     render = await createPersistentPetRenderContent(petId, paused, display, badge, dismissToken, pluginBubbles, shouldUseWaylandNativePetDrag() ? "drag" : "no-drag");
@@ -950,7 +950,7 @@ export async function loadExplicitPetContent(window: BrowserWindow, petId: strin
   preparePetActivityRender(window, Boolean(display || badge || pluginBubbles?.transient || pluginBubbles?.pinned?.bubble.input));
   const sequence = allocateWindowLoadSequence(window);
   try {
-    applyPetWindowFocusPolicy(window, petPluginBubblesHaveInteractiveInput(pluginBubbles));
+    applyPetWindowFocusPolicy(window, petBubbleHasKeyboardControls(pluginBubbles));
     const state = getAppStateSnapshot();
     const pet = state.pets.installed.find((candidate) => candidate.id === petId);
     if (!pet || pet.broken) {
@@ -1007,21 +1007,17 @@ export async function loadExplicitPetContent(window: BrowserWindow, petId: strin
   }
 }
 
-function petPluginBubblesHaveInteractiveInput(pluginBubbles: PetPluginBubbles | null | undefined): boolean {
-  return Boolean(pluginBubbles?.transient?.bubble.input || pluginBubbles?.pinned?.bubble.input);
-}
-
-function applyPetWindowFocusPolicy(window: BrowserWindow, hasInteractiveInput: boolean): void {
+function applyPetWindowFocusPolicy(window: BrowserWindow, hasKeyboardInteractiveContent: boolean): void {
   if (window.isDestroyed()) return;
   const effectiveWaylandBackend = isEffectiveWaylandBackend();
-  const focusable = shouldPetWindowBeFocusable(process.platform, effectiveWaylandBackend, hasInteractiveInput);
+  const focusable = shouldPetWindowBeFocusable(process.platform, effectiveWaylandBackend, hasKeyboardInteractiveContent);
   if (petWindowFocusPolicy.get(window) === focusable) return;
   try {
     window.setFocusable(focusable);
     petWindowFocusPolicy.set(window, focusable);
-    debug("pet.window", "focus policy applied", { windowId: window.id, focusable, hasInteractiveInput, platform: process.platform, effectiveWaylandBackend });
+    debug("pet.window", "focus policy applied", { windowId: window.id, focusable, hasKeyboardInteractiveContent, platform: process.platform, effectiveWaylandBackend });
   } catch (error) {
-    logError("pet.window", "focus policy failed", error instanceof Error ? error : { windowId: window.id, focusable, hasInteractiveInput, error });
+    logError("pet.window", "focus policy failed", error instanceof Error ? error : { windowId: window.id, focusable, hasKeyboardInteractiveContent, error });
   }
 }
 

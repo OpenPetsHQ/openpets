@@ -141,8 +141,10 @@ The deepest integration, because Claude Code has a rich hook system.
   user to check the full request in Claude Code. “Answer in Claude Code” closes
   the bubble without making a decision, leaving Claude Code's own prompt in
   place. Single-select `AskUserQuestion` prompts can also be answered in the
-  pet, one question at a time. The hook returns the original question data with
-  the selected answers. This feature defaults off. Closing the bubble, a
+  pet, one question at a time, with the complete question text kept reviewable.
+  The hook returns the original question data with the selected answers. Prompt
+  actions can be reached by keyboard while the pet window has focus. This feature
+  defaults off. Closing the bubble, a
   timeout, an unavailable or hidden pet, or an unsupported question leaves the
   decision to Claude Code's own prompt. No raw shell command or file contents
   are sent to the desktop.
