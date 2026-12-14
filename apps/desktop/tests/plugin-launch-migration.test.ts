@@ -50,7 +50,10 @@ test("incompatible replacement preserves old record and retry commits migration 
     await writeFile(previous.manifestPath, "previous manifest");
     service.stateStore.upsertRecord(previous);
     assert.equal((await service.loadLocalPath(source, { autoApprove: true })).ok, false);
-    assert.deepEqual(service.stateStore.getRecord(previous.id), previous);
+    const failedReload = service.stateStore.getRecord(previous.id)!;
+    const { lastReloadError, ...unchangedRecord } = failedReload;
+    assert.deepEqual(unchangedRecord, previous);
+    assert.match(lastReloadError ?? "", /older OpenPets SDK/);
     assert.equal(await readFile(previous.manifestPath, "utf8"), "previous manifest");
 
     await writeFile(sourceManifestPath, original);
