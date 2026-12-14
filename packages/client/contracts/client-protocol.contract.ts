@@ -3,7 +3,7 @@ import net from "node:net";
 
 import { parseIpcEndpoint, validateDiscovery } from "../src/discovery.js";
 import { createOpenPetsClient, parsePetInstallResult, parsePetListResult } from "../src/index.js";
-import { OpenPetsClientError, parseIpcResponse, validateReaction } from "../src/protocol.js";
+import { OpenPetsClientError, parseClaudePermissionPromptResult, parseIpcResponse, validateClaudePermissionRequest, validateReaction } from "../src/protocol.js";
 import { maxRemoteMessageBytes, parseRemoteEndpoint, validateRemoteMessage, validateRemoteToken } from "../src/remote-protocol.js";
 
 const baseDiscovery = {
@@ -57,6 +57,22 @@ if (process.platform === "linux") {
 assertRejects(() => validateReaction("bad"));
 assert.equal(validateReaction("waving"), "waving");
 
+const safePermissionRequest = {
+  toolName: "AskUserQuestion",
+  summary: "Review the full request in Claude Code before allowing.",
+  questions: [{
+    id: "question-0",
+    question: "Which framework?",
+    options: [{ id: "option-0-0", label: "React" }, { id: "option-0-1", label: "Vue" }],
+  }],
+};
+assert.deepEqual(validateClaudePermissionRequest(safePermissionRequest), safePermissionRequest);
+assert.deepEqual(parseClaudePermissionPromptResult({ answers: { "question-0": "option-0-1" } }), { answers: { "question-0": "option-0-1" } });
+assert.equal(parseClaudePermissionPromptResult("allow"), "allow");
+assert.equal(parseClaudePermissionPromptResult(null), null);
+assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, summary: "Open https://private.example" }));
+assertRejects(() => parseClaudePermissionPromptResult({ answers: { "question-0": "bad-option" } }));
+
 const ok = parseIpcResponse<{ value: number }>({ id: "1", ok: true, result: { value: 1 } });
 if (!ok.ok || ok.result.value !== 1) throw new Error("Failed to parse ok response.");
 
@@ -103,6 +119,7 @@ try {
   const remoteClient = createOpenPetsClient({ remote: { endpoint: `tcp://127.0.0.1:${remoteAddress.port}`, token: "x".repeat(43) } });
   assert.equal(remoteClient.transport, "remote");
   assert.deepEqual(await remoteClient.status(), { ok: true, appRunning: true });
+  assert.equal(await remoteClient.requestClaudePermission?.({ toolName: "Bash", summary: "Run pnpm test." }), null);
   await assert.rejects(remoteClient.listPets(), (error: unknown) => error instanceof OpenPetsClientError && error.code === "remote_method_not_supported");
 } finally {
   if (previousDiscovery === undefined) delete process.env.OPENPETS_DISCOVERY_FILE;

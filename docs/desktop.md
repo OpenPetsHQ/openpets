@@ -696,6 +696,15 @@ TCP, routes a versioned JSON protocol, and writes a discovery file so clients
 can find it. The lease manager (`lease-manager.ts`) sits behind it. Full
 contract in [IPC and remote control](/ipc).
 
+When the Claude Code integration's **Interactive permission prompts** option is
+enabled, `claude.permissionRequest` routes an explicit tool permission or
+supported single-select question to the targeted pet's bubble arbiter. Prompts
+are urgent and expire after 40 seconds; only an explicit action or submitted
+answer is returned to the synchronous Claude hook. Dismissal, timeout, missing
+pet, and unsupported question shapes return no decision so Claude Code keeps its
+native prompt. The option is off by default and does not send raw shell commands
+or proposed file contents to the desktop.
+
 #### Speech bubble size and duration
 
 Four preferences in Control Center → Settings → Pets on desktop tune transient

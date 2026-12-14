@@ -25,7 +25,7 @@ export type { ZedSetupPreview, ZedSetupStatus } from "./agent-setup-zed.js";
 export type { DevinSetupPreview, DevinSetupStatus } from "./agent-setup-devin.js";
 export type { ClaudeCodeStatus } from "./agent-setup-claude.js";
 
-export type AgentSetupAction = "configure" | "replace" | "remove" | "install-memory" | "doctor-hooks" | "install-hooks" | "uninstall-hooks" | "opencode-install" | "opencode-remove" | "cursor-install" | "cursor-replace" | "cursor-remove" | "openclaw-install" | "openclaw-update" | "openclaw-remove" | "zed-install" | "zed-replace" | "zed-remove" | "devin-install" | "devin-replace" | "devin-remove" | "devin-install-hooks" | "devin-remove-hooks";
+export type AgentSetupAction = "configure" | "replace" | "remove" | "install-memory" | "doctor-hooks" | "install-hooks" | "uninstall-hooks" | "enable-interactive-permissions" | "disable-interactive-permissions" | "opencode-install" | "opencode-remove" | "cursor-install" | "cursor-replace" | "cursor-remove" | "openclaw-install" | "openclaw-update" | "openclaw-remove" | "zed-install" | "zed-replace" | "zed-remove" | "devin-install" | "devin-replace" | "devin-remove" | "devin-install-hooks" | "devin-remove-hooks";
 export type JournalAction = "configure" | "update" | "replace" | "remove";
 
 export interface AgentSetupPetOption {
@@ -211,7 +211,9 @@ function isClaudeSetupAction(action: AgentSetupAction): action is ClaudeSetupAct
     || action === "install-memory"
     || action === "doctor-hooks"
     || action === "install-hooks"
-    || action === "uninstall-hooks";
+    || action === "uninstall-hooks"
+    || action === "enable-interactive-permissions"
+    || action === "disable-interactive-permissions";
 }
 
 function getClaudeSetupDependencies(selectedPetId: string | undefined, commandMode: OpenPetsCommandMode): ClaudeSetupDependencies {

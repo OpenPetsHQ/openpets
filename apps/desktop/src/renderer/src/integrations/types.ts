@@ -6,6 +6,8 @@ export type AgentSetupAction =
   | "doctor-hooks"
   | "install-hooks"
   | "uninstall-hooks"
+  | "enable-interactive-permissions"
+  | "disable-interactive-permissions"
   | "opencode-install"
   | "opencode-remove"
   | "cursor-install"
@@ -54,6 +56,7 @@ export type ClaudeHookDoctorResult = {
   readonly message: string;
   readonly preview: Record<string, unknown>;
   readonly asyncSupported: boolean;
+  readonly interactivePermissionRequestsEnabled: boolean;
   readonly backupPath?: string;
 };
 

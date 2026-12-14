@@ -44,6 +44,7 @@ bootstrap.ts (Electron package entry)
 ```
 local-ipc.ts → local-ipc-request-handler.ts → parseIpcRequest() → handleRequest()
 ├── hello/status/pets.list/pets.install
+├── claude.permissionRequest → claude-permission-prompt.ts → targeted pet bubble controller
 └── lease.acquire/heartbeat/release
     └── lease-manager.ts
         ├── resolveTarget() (default vs explicit pet)
@@ -52,6 +53,12 @@ local-ipc.ts → local-ipc-request-handler.ts → parseIpcRequest() → handleRe
     └── local-ipc-confinement.ts → confinement-poller.ts → window-tracker.ts
 └── Logging via logger.ts (ipc, lease scopes)
 ```
+
+Claude permission requests use `claude-permission-prompt-controller.ts` to own
+one bounded, explicit-answer prompt per pet through the existing bubble arbiter.
+Dismissal or timeout resolves without a decision. The Agents UI enables the
+feature only after Claude hooks are installed and only when Claude supports
+synchronous hooks; its preference is opt-in.
 
 **Pet Display Flow**:
 ```

@@ -1,6 +1,7 @@
 import type { BrowserWindow } from "electron";
 
 import { borrowCompanionForPet } from "./companion-carriers.js";
+import { claudePermissionBubbleOwnerId } from "./claude-permission-prompt-contract.js";
 import type { AgentPresentationToken } from "./companion-carrier.js";
 import { clampToTerminalBounds, getConfinementState, getEffectiveConfinementBounds } from "./confinement-manager.js";
 import { defaultPetWindowSize } from "./display.js";
@@ -54,6 +55,14 @@ export function showAgentPet(petId: string): boolean {
   return window.isVisible();
 }
 
+export function getAgentPetBubbleArbiter(petId: string) {
+  const handle = handles.get(petId);
+  if (!handle || !handle.borrow.isActive()) return undefined;
+  const window = handle.borrow.carrier.getDefaultPetWindowForPlugins();
+  if (!window || window.isDestroyed() || !window.isVisible()) return undefined;
+  return handle.borrow.carrier.defaultPetBubbleArbiter;
+}
+
 export function repositionConfinedPet(petId: string, win?: BrowserWindow): void {
   const bounds = getEffectiveConfinementBounds(petId);
   if (!bounds) return;
@@ -71,6 +80,7 @@ export function repositionConfinedPet(petId: string, win?: BrowserWindow): void 
 export function closeAgentPetIfOpen(petId: string): void {
   const handle = handles.get(petId);
   if (!handle) return;
+  handle.borrow.carrier.defaultPetBubbleArbiter.clearPlugin(claudePermissionBubbleOwnerId(petId));
   handles.delete(petId);
   if (handle.presentation) handle.borrow.carrier.releaseAgentPresentation(handle.presentation);
   handle.removeFocus();

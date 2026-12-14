@@ -1,6 +1,7 @@
 import { BrowserWindow, type Display } from "electron";
 
 import { getAppStateSnapshot, type PetScaleValue } from "./app-state.js";
+import { claudePermissionBubbleOwnerId } from "./claude-permission-prompt-contract.js";
 import { defaultPetWindowSize, getAllDisplayKeys, getDefaultPetInitialPosition, getDisplayKey, getDisplayKeyForPosition, type Point } from "./display.js";
 import { toWindowPositionForBounds } from "./default-pet-chat-geometry.js";
 import { motionCancelExplicitMove, motionHasPlay, motionMoveTo, motionSetRoaming, motionStop } from "./pet-motion-engine.js";
@@ -212,6 +213,7 @@ export function createPetController(port: PetControllerPort) {
     }
     const window = defaultPetWindow;
     const wasVisible = window.isVisible();
+    defaultPetBubbleArbiter.clearPlugin(claudePermissionBubbleOwnerId(port.getPetId()));
     const hidePosition = wasVisible ? readWindowPosition(window) : null;
     hidePetWindow(window);
     unregisterRoamingPet(port.motionHandleId);

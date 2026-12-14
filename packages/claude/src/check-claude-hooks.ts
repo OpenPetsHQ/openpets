@@ -3,10 +3,11 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 
-import { addOpenPetsHooks, assertInstalledClaudeCliPath, claudeHookEvents, createOpenPetsHookCommand, createOpenPetsHookSettingsPreview, doctorClaudeHooks, findInstalledOpenPetsClaudeCli, getBundledClaudeCliPath, getLocalClaudeCliPath, installClaudeHooks, openPetsHookMarker, removeOpenPetsHooks, uninstallClaudeHooks } from "./hook-settings.js";
+import { addOpenPetsHooks, assertInstalledClaudeCliPath, claudeHookEvents, createOpenPetsHookCommand, createOpenPetsHookSettingsPreview, doctorClaudeHooks, findInstalledOpenPetsClaudeCli, getBundledClaudeCliPath, getClaudeInteractivePermissionRequestsEnabled, getLocalClaudeCliPath, installClaudeHooks, openPetsHookMarker, removeOpenPetsHooks, setClaudeInteractivePermissionRequests, uninstallClaudeHooks } from "./hook-settings.js";
 import { hookSpeechPools } from "./hook-messages.js";
-import { handleClaudeHookPayload, hasProjectLocalOpenPetsHook, mapClaudeHookEvent, validateHookSpeech } from "./hooks.js";
+import { formatClaudePermissionDecision, handleClaudeHookPayload, hasProjectLocalOpenPetsHook, mapClaudeHookEvent, summarizeClaudePermissionRequest, validateHookSpeech } from "./hooks.js";
 
 assert.equal(mapClaudeHookEvent({ hook_event_name: "UserPromptSubmit" })?.reaction, "thinking");
 assert.equal(mapClaudeHookEvent({ hook_event_name: "UserPromptSubmit" })?.speechCategory, undefined);
@@ -23,6 +24,28 @@ assert.equal(mapClaudeHookEvent({ hook_event_name: "Stop" })?.reaction, "success
 assert.equal(mapClaudeHookEvent({ hook_event_name: "Stop" })?.speechCategory, undefined);
 assert.equal(mapClaudeHookEvent({ hook_event_name: "StopFailure" })?.reaction, "error");
 assert.equal(mapClaudeHookEvent({ hook_event_name: "Unknown" })?.reaction, undefined);
+
+const defaultHookPreview = createOpenPetsHookSettingsPreview();
+const defaultHooks = asRecord(defaultHookPreview.hooks);
+assert.deepEqual(defaultHooks.PermissionRequest, [{ hooks: [{ type: "command", command: createOpenPetsHookCommand(), timeout: 3, async: true, asyncRewake: false }] }]);
+const interactiveHookPreview = createOpenPetsHookSettingsPreview("published", undefined, "node", undefined, true);
+const interactiveHooks = asRecord(interactiveHookPreview.hooks);
+assert.deepEqual(interactiveHooks.PermissionRequest, [{ hooks: [{ type: "command", command: `${createOpenPetsHookCommand()} --interactive-permissions`, timeout: 60, async: false, asyncRewake: false }] }]);
+assert.deepEqual(interactiveHooks.UserPromptSubmit, defaultHooks.UserPromptSubmit);
+assert.equal(getClaudeInteractivePermissionRequestsEnabled(defaultHookPreview), false);
+assert.equal(getClaudeInteractivePermissionRequestsEnabled(interactiveHookPreview), true);
+
+const commandSummary = summarizeClaudePermissionRequest("Bash", {
+  command: "curl -H 'Authorization: Bearer secret-token-value' https://private.example/path?token=secret-value",
+});
+assert.match(commandSummary, /run a shell command/i);
+assert.doesNotMatch(commandSummary, /secret-token-value|secret-value|private\.example/);
+const writeSummary = summarizeClaudePermissionRequest("Write", { file_path: "C:\\Users\\me\\project\\private.txt", content: "private contents" });
+assert.match(writeSummary, /review.*Claude Code/i);
+assert.doesNotMatch(writeSummary, /private\.txt|private contents/);
+assert.equal(formatClaudePermissionDecision("allow"), `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } })}\n`);
+assert.equal(formatClaudePermissionDecision("deny"), `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny" } } })}\n`);
+assert.equal(formatClaudePermissionDecision("allow", { command: "pnpm test" }), `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput: { command: "pnpm test" } } } })}\n`);
 
 validateHookSpeech("Thinking it through");
 for (const [category, messages] of Object.entries(hookSpeechPools) as Array<[string, readonly string[]]>) {
@@ -54,6 +77,66 @@ const client = {
 };
 const dir = mkdtempSync(join(tmpdir(), "openpets-hooks-"));
 try {
+const permissionCalls: Array<{ readonly toolName: string; readonly summary: string }> = [];
+const permissionClient = {
+  ...client,
+  requestClaudePermission: async (request: { readonly toolName: string; readonly summary: string }) => {
+    permissionCalls.push({ toolName: request.toolName, summary: request.summary });
+    return "allow" as const;
+  },
+};
+const permissionResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } }), { client: permissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-throttle.json"), now: () => 100_000, random: () => 0 });
+assert.equal(permissionResult?.permissionDecision, "allow");
+assert.deepEqual(permissionCalls, [{ toolName: "Bash", summary: "Run pnpm test." }]);
+const noOptInClient = { ...permissionClient, requestClaudePermission: async () => { throw new Error("permission hook must stay disabled by default"); } };
+const noOptInResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } }), { client: noOptInClient, throttlePath: join(dir, "permission-default-throttle.json"), now: () => 100_000, random: () => 0 });
+assert.equal(noOptInResult?.permissionDecision, undefined);
+const beforeQuestionPermission = permissionCalls.length;
+const questionResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Choose?", options: ["A", "B"] }] } }), { client: permissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-question-throttle.json"), now: () => 100_000, random: () => 0 });
+assert.equal(questionResult?.permissionDecision, undefined);
+assert.equal(permissionCalls.length, beforeQuestionPermission);
+const askUserInput = {
+  questions: [{ question: "Which framework?", header: "Framework", options: [{ label: "React", description: "Component library" }, { label: "Vue", description: "Progressive framework" }], multiSelect: false }],
+};
+const questionAnswerClient = {
+  ...permissionClient,
+  requestClaudePermission: async (request: { readonly toolName: string; readonly summary: string; readonly questions?: readonly { readonly id: string; readonly question: string }[] }) => {
+    assert.equal(request.toolName, "AskUserQuestion");
+    assert.equal(request.questions?.[0]?.question, "Which framework?");
+    return { answers: { "question-0": "option-0-1" } };
+  },
+};
+const questionAnswer = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: askUserInput }), { client: questionAnswerClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-question-answer-throttle.json"), now: () => 100_000, random: () => 0 });
+assert.equal(questionAnswer?.permissionDecision, "allow");
+assert.deepEqual(questionAnswer?.updatedInput, { ...askUserInput, answers: { "Which framework?": "Vue" } });
+const decliningPermissionClient = { ...permissionClient, requestClaudePermission: async () => "deny" as const };
+const denyResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Write", tool_input: { file_path: "private.txt" } }), { client: decliningPermissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-deny-throttle.json"), now: () => 100_000, random: () => 0 });
+assert.equal(denyResult?.permissionDecision, "deny");
+const fallbackPermissionClient = { ...permissionClient, requestClaudePermission: async () => null };
+const fallbackResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } }), { client: fallbackPermissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-fallback-throttle.json"), now: () => 100_000, random: () => 0 });
+assert.equal(fallbackResult?.permissionDecision, undefined);
+const unavailableExplicitPetClient = {
+  ...permissionClient,
+  acquireLease: async () => { throw new Error("selected pet is not available"); },
+  requestClaudePermission: async () => { throw new Error("must not ask the default pet to decide"); },
+};
+const unavailableExplicitPetResult = await handleClaudeHookPayload(
+  JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } }),
+  { client: unavailableExplicitPetClient, configuredPetId: "fixer", interactivePermissionRequests: true, throttlePath: join(dir, "permission-unavailable-pet-throttle.json"), now: () => 100_000, random: () => 0 },
+);
+assert.equal(unavailableExplicitPetResult?.permissionDecision, undefined, "an unavailable selected pet leaves Claude's native prompt in place");
+
+const claudeSettingsPath = join(dir, "claude-settings.json");
+writeFileSync(claudeSettingsPath, JSON.stringify({ hooks: { PermissionRequest: [{ hooks: [{ type: "command", command: "echo keep" }] }] }, custom: { keep: true } }), "utf8");
+const enabledWrite = setClaudeInteractivePermissionRequests(true, claudeSettingsPath);
+assert.equal(enabledWrite.interactivePermissionRequestsEnabled, true);
+assert.deepEqual(JSON.parse(readFileSync(claudeSettingsPath, "utf8")).custom, { keep: true });
+assert.equal(getClaudeInteractivePermissionRequestsEnabled(JSON.parse(readFileSync(claudeSettingsPath, "utf8"))), true);
+const disabledWrite = setClaudeInteractivePermissionRequests(false, claudeSettingsPath);
+assert.equal(disabledWrite.interactivePermissionRequestsEnabled, false);
+assert.equal(getClaudeInteractivePermissionRequestsEnabled(JSON.parse(readFileSync(claudeSettingsPath, "utf8"))), false);
+
+calls.length = 0;
 await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "never shown" }), { client, configuredPetId: "fixer", throttlePath: join(dir, "throttle.json"), now: () => 100_000, random: () => 0 });
 assert.deepEqual(calls[0], { kind: "lease", value: "acquire", requestedPetId: "fixer" });
 assert.deepEqual(calls[1], { kind: "react", value: "thinking", leaseId: "lease-fixer" });
@@ -103,11 +186,11 @@ for (const event of claudeHookEvents) {
 }
 const localPreview = createOpenPetsHookSettingsPreview("local");
 const localHook = (((localPreview.hooks as Record<string, unknown>).Stop as Array<{ hooks: Array<{ command: string }> }>)[0]?.hooks[0]);
-assert.ok(localHook?.command.includes(getLocalClaudeCliPath()));
+assert.ok(localHook?.command && containsShellQuotedPath(localHook.command, getLocalClaudeCliPath()));
 assert.ok(localHook?.command.includes(openPetsHookMarker));
 const bundledPreview = createOpenPetsHookSettingsPreview("bundled");
 const bundledHook = (((bundledPreview.hooks as Record<string, unknown>).Stop as Array<{ hooks: Array<{ command: string }> }>)[0]?.hooks[0]);
-assert.ok(bundledHook?.command.includes(getBundledClaudeCliPath()));
+assert.ok(bundledHook?.command && containsShellQuotedPath(bundledHook.command, getBundledClaudeCliPath()));
 assert.ok(bundledHook?.command.includes(openPetsHookMarker));
 const customNodeHookCommand = createOpenPetsHookCommand("bundled", "fixer", "/Users/test/Library/Application Support/Herd/config/nvm/versions/node/v22.22.2/bin/node");
 assert.ok(customNodeHookCommand.startsWith('"/Users/test/Library/Application Support/Herd/config/nvm/versions/node/v22.22.2/bin/node"'));
@@ -150,28 +233,34 @@ assert.equal(doctorClaudeHooks(settingsPath).status, "error");
 writeFileSync(settingsPath, JSON.stringify({ hooks: { Stop: { bad: true } } }), "utf8");
 assert.equal(doctorClaudeHooks(settingsPath).status, "error");
 const symlinkPath = join(dir, "settings-link.json");
-symlinkSync(settingsPath, symlinkPath);
-assert.equal(doctorClaudeHooks(symlinkPath).status, "error");
+try {
+  symlinkSync(settingsPath, symlinkPath);
+  assert.equal(doctorClaudeHooks(symlinkPath).status, "error");
+} catch (error) {
+  if (!isSymlinkUnavailable(error)) throw error;
+  process.stderr.write("Skipping symlink settings check because this environment does not permit symlink creation.\n");
+}
 
 process.env.OPENPETS_DISABLE_CLAUDE_ASYNC_HOOKS = "1";
 assert.throws(() => installClaudeHooks(join(dir, "async-disabled.json")));
 delete process.env.OPENPETS_DISABLE_CLAUDE_ASYNC_HOOKS;
 
 const isolatedEnv = { ...process.env, OPENPETS_DISCOVERY_FILE: join(dir, "missing-ipc.json") };
-const normalHook = spawnSync(process.execPath, [new URL("./cli.js", import.meta.url).pathname, "hook", "--openpets-managed"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
+const cliPath = fileURLToPath(new URL("./cli.js", import.meta.url));
+const normalHook = spawnSync(process.execPath, [cliPath, "hook", "--openpets-managed"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
 assert.equal(normalHook.status, 0);
 assert.equal(normalHook.stdout, "");
 
-const petHookRun = spawnSync(process.execPath, [new URL("./cli.js", import.meta.url).pathname, "hook", "--openpets-managed", "--pet", "fixer"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
+const petHookRun = spawnSync(process.execPath, [cliPath, "hook", "--openpets-managed", "--pet", "fixer"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
 assert.equal(petHookRun.status, 0);
 assert.equal(petHookRun.stdout, "");
 
-const invalidPetHook = spawnSync(process.execPath, [new URL("./cli.js", import.meta.url).pathname, "hook", "--openpets-managed", "--pet", "bad/pet"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
+const invalidPetHook = spawnSync(process.execPath, [cliPath, "hook", "--openpets-managed", "--pet", "bad/pet"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
 assert.equal(invalidPetHook.status, 1);
-const missingPetHook = spawnSync(process.execPath, [new URL("./cli.js", import.meta.url).pathname, "hook", "--openpets-managed", "--pet"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
+const missingPetHook = spawnSync(process.execPath, [cliPath, "hook", "--openpets-managed", "--pet"], { input: JSON.stringify({ hook_event_name: "Notification", message: "safe" }), encoding: "utf8", env: isolatedEnv });
 assert.equal(missingPetHook.status, 1);
 
-const malformedHook = spawnSync(process.execPath, [new URL("./cli.js", import.meta.url).pathname, "hook", "--openpets-managed"], { input: "not json", encoding: "utf8", env: isolatedEnv });
+const malformedHook = spawnSync(process.execPath, [cliPath, "hook", "--openpets-managed"], { input: "not json", encoding: "utf8", env: isolatedEnv });
 assert.equal(malformedHook.status, 0);
 assert.equal(malformedHook.stdout, "");
 
@@ -184,7 +273,7 @@ const fakeAppCliPath = join(fakeAppCliDir, "cli.js");
 writeFileSync(fakeAppCliPath, "// bundled cli", "utf8");
 assertInstalledClaudeCliPath(fakeAppCliPath);
 const installedCliCommand = createOpenPetsHookCommand("published", undefined, "node", fakeAppCliPath);
-assert.ok(installedCliCommand.startsWith(`node ${fakeAppCliPath} hook ${openPetsHookMarker}`), "explicit installed CLI path must produce a node + absolute-path hook command");
+assert.ok(installedCliCommand.startsWith("node ") && containsShellQuotedPath(installedCliCommand, fakeAppCliPath) && installedCliCommand.includes(` hook ${openPetsHookMarker}`), "explicit installed CLI path must produce a node + absolute-path hook command");
 assert.ok(!installedCliCommand.includes("npx"), "explicit installed CLI path must not fall back to npx");
 const installedCliPreview = createOpenPetsHookSettingsPreview("published", undefined, "node", fakeAppCliPath);
 const installedCliHook = (((installedCliPreview.hooks as Record<string, unknown>).Stop as Array<{ hooks: Array<{ command: string }> }>)[0]?.hooks[0]);
@@ -207,11 +296,30 @@ assert.throws(() => assertInstalledClaudeCliPath(join(dir, "OpenPets.app", "Cont
 assert.throws(() => assertInstalledClaudeCliPath(join(fakeAppCliDir, "index.js")));
 const symlinkedCliPath = join(dir, "linked-cli.js-target", "@open-pets", "claude", "dist", "cli.js");
 mkdirSync(join(dir, "linked-cli.js-target", "@open-pets", "claude", "dist"), { recursive: true });
-symlinkSync(fakeAppCliPath, symlinkedCliPath);
-assert.throws(() => assertInstalledClaudeCliPath(symlinkedCliPath));
+try {
+  symlinkSync(fakeAppCliPath, symlinkedCliPath);
+  assert.throws(() => assertInstalledClaudeCliPath(symlinkedCliPath));
+} catch (error) {
+  if (!isSymlinkUnavailable(error)) throw error;
+  process.stderr.write("Skipping bundled CLI symlink check because this environment does not permit symlink creation.\n");
+}
 
 } finally {
   rmSync(dir, { recursive: true, force: true });
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Expected an object.");
+  return value as Record<string, unknown>;
+}
+
+function containsShellQuotedPath(command: string, path: string): boolean {
+  return command.includes(path) || command.includes(path.replaceAll("\\", "\\\\"));
+}
+
+function isSymlinkUnavailable(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  return ["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(String(error.code));
 }
 console.error("Claude hooks validation passed.");
 

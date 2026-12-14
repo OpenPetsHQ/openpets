@@ -4,6 +4,7 @@ import net from "node:net";
 import { Notification, shell, systemPreferences } from "electron";
 
 import { applyAgentPetReaction, applyAgentPetSay, applyAgentPetShowMedia, clearAgentPetLeaseState, repositionConfinedPet, showAgentPet } from "./agent-pet-controller.js";
+import { presentClaudePermissionPrompt } from "./claude-permission-prompt.js";
 import { getAppStateSnapshot, recordOpenPetsActivity } from "./app-state.js";
 import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
 import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "./default-pet-controller.js";
@@ -116,6 +117,7 @@ const handleRawRequest = createLocalIpcRequestHandler({
   applyExternalPetReaction,
   applyExternalPetSay,
   applyExternalPetShowMedia,
+  requestClaudePermission: presentClaudePermissionPrompt,
   broadcastLanPetActivity,
   recordOpenPetsActivity,
   management: createLocalIpcManagementHandlers(),

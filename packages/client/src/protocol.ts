@@ -18,6 +18,88 @@ export const allowedReactions = [
 ] as const;
 
 export type OpenPetsReaction = typeof allowedReactions[number];
+export type ClaudePermissionQuestion = {
+  readonly id: string;
+  readonly question: string;
+  readonly header?: string;
+  readonly options: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly description?: string;
+  }[];
+};
+
+export type ClaudePermissionPromptResult =
+  | "allow"
+  | "deny"
+  | { readonly answers: Readonly<Record<string, string>> }
+  | null;
+
+export interface ClaudePermissionRequest {
+  readonly toolName: string;
+  readonly summary: string;
+  readonly leaseId?: string;
+  readonly questions?: readonly ClaudePermissionQuestion[];
+}
+
+export function validateClaudePermissionRequest(value: ClaudePermissionRequest): ClaudePermissionRequest {
+  if (!value || typeof value !== "object") throw new OpenPetsClientError("invalid_params", "Claude permission request must be an object.");
+  if (typeof value.toolName !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(value.toolName)) {
+    throw new OpenPetsClientError("invalid_params", "Invalid Claude tool name.");
+  }
+  if (!isSafeClaudePromptText(value.summary, 180)) {
+    throw new OpenPetsClientError("invalid_params", "Claude permission summary is not safe to display.");
+  }
+  if (value.leaseId !== undefined && (typeof value.leaseId !== "string" || value.leaseId.length < 1 || value.leaseId.length > 120 || /[\0\r\n]/.test(value.leaseId))) {
+    throw new OpenPetsClientError("invalid_params", "Invalid lease id.");
+  }
+  if (value.questions !== undefined) {
+    if (!Array.isArray(value.questions) || value.questions.length < 1 || value.questions.length > 4) {
+      throw new OpenPetsClientError("invalid_params", "Claude question count is outside display limits.");
+    }
+    value.questions.forEach((question: ClaudePermissionQuestion, questionIndex: number) => {
+      if (question.id !== `question-${questionIndex}` || !isSafeClaudePromptText(question.question, 300) || !Array.isArray(question.options) || question.options.length < 2 || question.options.length > 8) {
+        throw new OpenPetsClientError("invalid_params", "Invalid Claude question.");
+      }
+      if (question.header !== undefined && !isSafeClaudePromptText(question.header, 80)) {
+        throw new OpenPetsClientError("invalid_params", "Invalid Claude question header.");
+      }
+      question.options.forEach((option: ClaudePermissionQuestion["options"][number], optionIndex: number) => {
+        if (option.id !== `option-${questionIndex}-${optionIndex}` || !isSafeClaudePromptText(option.label, 120)) {
+          throw new OpenPetsClientError("invalid_params", "Invalid Claude question option.");
+        }
+        if (option.description !== undefined && !isSafeClaudePromptText(option.description, 300)) {
+          throw new OpenPetsClientError("invalid_params", "Invalid Claude question option description.");
+        }
+      });
+    });
+  }
+  return value;
+}
+
+export function parseClaudePermissionPromptResult(value: unknown): ClaudePermissionPromptResult {
+  if (value === null || value === "allow" || value === "deny") return value;
+  if (!isRecord(value) || !isRecord(value.answers)) throw new OpenPetsClientError("invalid_response", "Claude permission response is invalid.");
+  const answers: Record<string, string> = {};
+  for (const [questionId, optionId] of Object.entries(value.answers)) {
+    if (!/^question-\d+$/.test(questionId) || typeof optionId !== "string" || !/^option-\d+-\d+$/.test(optionId)) {
+      throw new OpenPetsClientError("invalid_response", "Claude question response is invalid.");
+    }
+    answers[questionId] = optionId;
+  }
+  return { answers };
+}
+
+function isSafeClaudePromptText(value: unknown, maxLength: number): value is string {
+  return typeof value === "string"
+    && value.trim().length > 0
+    && value.length <= maxLength
+    && !/[\x00-\x1F\x7F]/.test(value)
+    && !/https?:\/\/|www\.|\b[A-Za-z]:\\|(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/i.test(value)
+    && !/\b(api[_-]?key|token|password|secret|authorization)\b\s*[:=]/i.test(value)
+    && !/\bBearer\s/i.test(value);
+}
+
 export type OpenPetsIpcMethod =
   | "hello"
   | "status"
@@ -44,6 +126,7 @@ export type OpenPetsIpcMethod =
   | "pet.react"
   | "pet.say"
   | "pet.showMedia"
+  | "claude.permissionRequest"
   | "plugins.list"
   | "plugins.marketplace"
   | "plugins.inspect"

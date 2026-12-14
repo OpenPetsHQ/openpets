@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync,
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { homedir, tmpdir, userInfo } from "node:os";
 
-import { createOpenPetsClient, type OpenPetsClient, type OpenPetsReaction, OpenPetsClientError } from "@open-pets/client";
+import { createOpenPetsClient, type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type OpenPetsClient, type OpenPetsReaction, OpenPetsClientError } from "@open-pets/client";
 import { validateHookSpeech as validateSharedHookSpeech } from "@open-pets/agent-events";
 
 import { pickHookSpeech, type HookSpeechCategory } from "./hook-messages.js";
@@ -13,12 +13,16 @@ export interface ClaudeHookDecision {
   readonly eventName?: string;
   readonly reaction?: OpenPetsReaction;
   readonly speechCategory?: HookSpeechCategory;
+  readonly permissionDecision?: "allow" | "deny";
+  readonly updatedInput?: Record<string, unknown>;
 }
 
 export interface ClaudeHookOptions {
   readonly client?: OpenPetsClient;
   readonly configuredPetId?: string;
   readonly projectLocal?: boolean;
+  readonly interactivePermissionRequests?: boolean;
+  readonly writeOutput?: (value: string) => void;
   readonly now?: () => number;
   readonly random?: () => number;
   readonly throttlePath?: string;
@@ -34,7 +38,10 @@ const reactionCooldownMs = 10_000;
 export async function runClaudeHookFromStdin(stdin: NodeJS.ReadStream = process.stdin, options: ClaudeHookOptions = {}): Promise<number> {
   try {
     const raw = await readLimitedStdin(stdin, maxHookInputBytes);
-    await handleClaudeHookPayload(raw, options);
+    const decision = await handleClaudeHookPayload(raw, options);
+    if (decision?.permissionDecision) {
+      (options.writeOutput ?? ((value) => process.stdout.write(value)))(formatClaudePermissionDecision(decision.permissionDecision, decision.updatedInput));
+    }
     return 0;
   } catch (error) {
     if (options.debug || process.env.OPENPETS_DEBUG === "1") {
@@ -55,8 +62,206 @@ export async function handleClaudeHookPayload(raw: string, options: ClaudeHookOp
   if (!decision?.reaction) return decision;
   if (!options.projectLocal && hasProjectLocalOpenPetsHook()) return decision;
 
+  if (decision.eventName === "PermissionRequest" && options.interactivePermissionRequests) {
+    const toolName = readPermissionToolName(parsed);
+    const questions = toolName === "AskUserQuestion" ? parseClaudeQuestions(parsed.tool_input) : undefined;
+    if (toolName && (toolName !== "AskUserQuestion" || questions)) {
+      return requestClaudePermission(toolName, parsed.tool_input, questions, decision, options);
+    }
+  }
+
   await dispatchHookDecision(decision, options);
   return decision;
+}
+
+async function requestClaudePermission(
+  toolName: string,
+  toolInput: unknown,
+  questions: ParsedClaudeQuestions | undefined,
+  decision: ClaudeHookDecision,
+  options: ClaudeHookOptions,
+): Promise<ClaudeHookDecision> {
+  const client = options.client ?? createOpenPetsClient({ connectTimeoutMs: 500, responseTimeoutMs: 55_000 });
+  if (!client.requestClaudePermission) return decision;
+
+  const lease = options.configuredPetId
+    ? await acquireHookLease(client, options.configuredPetId, options.debug)
+    : undefined;
+  // An explicitly targeted pet must not silently fall back to the default pet:
+  // that could send a permission request to the wrong pet and let it decide.
+  // Returning without a hook decision leaves Claude Code's native prompt in place.
+  if (options.configuredPetId && !lease) return decision;
+  try {
+    const permissionDecision = await client.requestClaudePermission({
+      toolName,
+      summary: summarizeClaudePermissionRequest(toolName, toolInput),
+      leaseId: lease?.leaseId,
+      ...(questions ? { questions: questions.prompts } : {}),
+    });
+    if (toolName === "AskUserQuestion" && questions && isQuestionAnswer(permissionDecision)) {
+      const answers = toClaudeQuestionAnswers(questions, permissionDecision.answers);
+      return answers
+        ? { ...decision, permissionDecision: "allow", updatedInput: { ...questions.originalInput, answers } }
+        : decision;
+    }
+    return toolName !== "AskUserQuestion" && (permissionDecision === "allow" || permissionDecision === "deny")
+      ? { ...decision, permissionDecision }
+      : decision;
+  } catch (error) {
+    if (options.debug) {
+      process.stderr.write(`OpenPets Claude permission request unavailable: ${sanitizeDebugError(error)}\n`);
+    }
+    return decision;
+  } finally {
+    if (lease) {
+      try {
+        await client.releaseLease(lease.leaseId);
+      } catch (error) {
+        if (options.debug) {
+          process.stderr.write(`OpenPets Claude permission lease release failed: ${sanitizeDebugError(error)}\n`);
+        }
+      }
+    }
+  }
+}
+
+export function summarizeClaudePermissionRequest(toolName: string, toolInput: unknown): string {
+  if (toolName === "Bash" && isRecord(toolInput) && typeof toolInput.command === "string") {
+    const command = toolInput.command.trim();
+    const safeLabels = [
+      [/^pnpm\s+(test|check|build|lint)(?:\s|$)/i, "pnpm"],
+      [/^npm\s+(test|run\s+(?:test|check|build|lint))(?:\s|$)/i, "npm"],
+      [/^yarn\s+(test|build|lint)(?:\s|$)/i, "yarn"],
+      [/^git\s+(status|diff|show)(?:\s|$)/i, "git"],
+      [/^cargo\s+test(?:\s|$)/i, "cargo test"],
+      [/^go\s+test(?:\s|$)/i, "go test"],
+      [/^pytest(?:\s|$)/i, "pytest"],
+    ] as const;
+    for (const [pattern, label] of safeLabels) {
+      const match = pattern.exec(command);
+      if (match) {
+        const subcommand = match[1]?.toLowerCase();
+        return label === "pnpm" || label === "npm" || label === "yarn"
+          ? `Run ${label} ${subcommand?.startsWith("run ") ? subcommand.slice(4) : subcommand}.`
+          : `Run ${label}${subcommand && label === "git" ? ` ${subcommand}` : ""}.`;
+      }
+    }
+    return "Run a shell command; review it in Claude Code before allowing.";
+  }
+
+  if (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") {
+    return "Review the proposed file change in Claude Code before allowing.";
+  }
+  return "Review the full request in Claude Code before allowing.";
+}
+
+export function formatClaudePermissionDecision(
+  decision: "allow" | "deny",
+  updatedInput?: Record<string, unknown>,
+): string {
+  return `${JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PermissionRequest",
+      decision: {
+        behavior: decision,
+        ...(updatedInput ? { updatedInput } : {}),
+      },
+    },
+  })}\n`;
+}
+
+function readPermissionToolName(payload: Record<string, unknown>): string | undefined {
+  const toolName = payload.tool_name;
+  return typeof toolName === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(toolName)
+    ? toolName
+    : undefined;
+}
+
+interface ParsedClaudeQuestions {
+  readonly prompts: readonly ClaudePermissionQuestion[];
+  readonly originalInput: Record<string, unknown>;
+  readonly originals: readonly {
+    readonly question: string;
+    readonly options: readonly { readonly id: string; readonly label: string }[];
+  }[];
+}
+
+function parseClaudeQuestions(value: unknown): ParsedClaudeQuestions | undefined {
+  if (!isRecord(value) || !Array.isArray(value.questions) || value.questions.length < 1 || value.questions.length > 4) {
+    return undefined;
+  }
+
+  const prompts: ClaudePermissionQuestion[] = [];
+  const originals: Array<{ readonly question: string; readonly options: readonly { readonly id: string; readonly label: string }[] }> = [];
+  for (const [questionIndex, item] of value.questions.entries()) {
+    if (!isRecord(item) || typeof item.question !== "string" || item.question.trim().length < 1 || item.question.length > 500) {
+      return undefined;
+    }
+    if (item.multiSelect !== undefined && typeof item.multiSelect !== "boolean") return undefined;
+    if (item.multiSelect === true) return undefined;
+    if (!Array.isArray(item.options) || item.options.length < 2 || item.options.length > 8) return undefined;
+
+    const options: Array<{ readonly id: string; readonly label: string }> = [];
+    const promptOptions: Array<{ readonly id: string; readonly label: string; readonly description?: string }> = [];
+    for (const [optionIndex, option] of item.options.entries()) {
+      if (!isRecord(option) || typeof option.label !== "string" || option.label.trim().length < 1 || option.label.length > 120) {
+        return undefined;
+      }
+      if (option.description !== undefined && (typeof option.description !== "string" || option.description.length > 300)) {
+        return undefined;
+      }
+      const id = `option-${questionIndex}-${optionIndex}`;
+      options.push({ id, label: option.label });
+      promptOptions.push({
+        id,
+        label: sanitizeClaudeQuestionText(option.label),
+        ...(typeof option.description === "string" ? { description: sanitizeClaudeQuestionText(option.description) } : {}),
+      });
+    }
+
+    prompts.push({
+      id: `question-${questionIndex}`,
+      question: sanitizeClaudeQuestionText(item.question),
+      ...(typeof item.header === "string" && item.header.length <= 80 ? { header: sanitizeClaudeQuestionText(item.header) } : {}),
+      options: promptOptions,
+    });
+    originals.push({ question: item.question, options });
+  }
+
+  return { prompts, originals, originalInput: value };
+}
+
+function toClaudeQuestionAnswers(
+  questions: ParsedClaudeQuestions,
+  submitted: Readonly<Record<string, string>>,
+): Record<string, string> | undefined {
+  const answers: Record<string, string> = {};
+  if (Object.keys(submitted).length !== questions.originals.length) return undefined;
+  for (const [index, question] of questions.originals.entries()) {
+    const optionId = submitted[`question-${index}`];
+    const option = question.options.find((candidate) => candidate.id === optionId);
+    if (!option) return undefined;
+    answers[question.question] = option.label;
+  }
+  return answers;
+}
+
+function isQuestionAnswer(value: ClaudePermissionPromptResult): value is { readonly answers: Readonly<Record<string, string>> } {
+  if (!value || typeof value !== "object" || !isRecord(value.answers)) return false;
+  return Object.values(value.answers).every((answer) => typeof answer === "string");
+}
+
+function sanitizeClaudeQuestionText(value: string): string {
+  return value
+    .replace(/[\x00-\x1F\x7F]/g, " ")
+    .replace(/\b(api[_-]?key|token|password|secret|authorization)\b\s*[:=]\s*[^\s,;]+/gi, "$1: [redacted]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/https?:\/\/[^\s)\]}>,]+|www\.[^\s)\]}>,]+/gi, "[link]")
+    .replace(/\b[A-Za-z]:\\[^\s"'<>]+/g, "[path]")
+    .replace(/(^|[\s(])\/(?:[^\s"'<>]*)/g, "$1[path]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
 }
 
 /**

@@ -6,7 +6,12 @@ import { validateOpenPetsPetArg } from "./claude-code.js";
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (command === "hook") {
-    const code = await runClaudeHookFromStdin(process.stdin, { configuredPetId: readPetArg(args), projectLocal: hasProjectLocalArg(args), debug: process.env.OPENPETS_DEBUG === "1" });
+    const code = await runClaudeHookFromStdin(process.stdin, {
+      configuredPetId: readPetArg(args),
+      projectLocal: hasProjectLocalArg(args),
+      interactivePermissionRequests: args.includes("--interactive-permissions"),
+      debug: process.env.OPENPETS_DEBUG === "1",
+    });
     process.exitCode = code;
     return;
   }
@@ -23,7 +28,7 @@ async function main(): Promise<void> {
     // firing. Fall back to the `npx -y @open-pets/claude` published command when
     // no install is found or the user opts out with --prefer-npx.
     const installedCliPath = resolveInstalledClaudeCliPath(args);
-    process.stderr.write(`${JSON.stringify(installClaudeHooks(readPathArg(args), undefined, readPetArg(args), "node", installedCliPath ?? undefined), null, 2)}\n`);
+    process.stderr.write(`${JSON.stringify(installClaudeHooks(readPathArg(args), undefined, readPetArg(args), "node", installedCliPath ?? undefined, args.includes("--interactive-permissions")), null, 2)}\n`);
     return;
   }
   if (command === "uninstall-hooks") {

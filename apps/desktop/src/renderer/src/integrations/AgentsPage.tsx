@@ -551,6 +551,36 @@ function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProp
           </div>
           <div className="cc-agent-extra">
             <div>
+              <strong>{t("integrations.claudePermissionRequests")}</strong>
+              <span className={`cc-status cc-status-${snapshot.hookStatus.interactivePermissionRequestsEnabled ? "green" : "blue"}`}>
+                {t(snapshot.hookStatus.interactivePermissionRequestsEnabled
+                  ? "integrations.claudePermissionRequestsEnabled"
+                  : "integrations.claudePermissionRequestsDisabled")}
+              </span>
+            </div>
+            <p className="cc-agent-extra-description">{t("integrations.claudePermissionRequestsDescription")}</p>
+            <div className="cc-actions">
+              <Button
+                variant="secondary"
+                size="compact"
+                disabled={isBusy || !snapshot.hookStatus.valid || snapshot.hookStatus.status !== "installed" || !snapshot.hookStatus.asyncSupported}
+                onClick={() => run(
+                  t(snapshot.hookStatus.interactivePermissionRequestsEnabled
+                    ? "integrations.busy.removingHooks"
+                    : "integrations.busy.installingHooks"),
+                  snapshot.hookStatus.interactivePermissionRequestsEnabled
+                    ? "disable-interactive-permissions"
+                    : "enable-interactive-permissions",
+                )}
+              >
+                {t(snapshot.hookStatus.interactivePermissionRequestsEnabled
+                  ? "integrations.disableClaudePermissionRequests"
+                  : "integrations.enableClaudePermissionRequests")}
+              </Button>
+            </div>
+          </div>
+          <div className="cc-agent-extra">
+            <div>
               <strong>{t("integrations.instructions")}</strong>
               <span className={`cc-status cc-status-${snapshot.memoryStatus.state === "installed" ? "green" : "blue"}`}>
                 {snapshot.memoryStatus.label}
