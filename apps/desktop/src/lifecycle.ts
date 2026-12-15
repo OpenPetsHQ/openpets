@@ -13,6 +13,7 @@ import { stopVoiceAssistantHost } from "./voice-assistant-host.js";
 import { shutdownPluginVoice } from "./plugin-voice.js";
 import { parseTeamEnrollmentLink, type TeamEnrollmentLink } from "./team-protocol.js";
 import { findPetInstallLink, parsePetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";
+import { findStudioAuthLink, parseStudioAuthLink, type StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
 import { focusOpenTaskWindows } from "./windows.js";
 import { shutdownVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { stopUpdateCoordinator } from "./update-coordinator.js";
@@ -30,6 +31,7 @@ const appUpdateTeardownTimeoutMs = 5_000;
 export type AppLifecycleOptions = {
   readonly onTeamEnrollmentLink?: (link: TeamEnrollmentLink) => void;
   readonly onPetInstallLink?: (link: PetInstallLinkParseResult) => void;
+  readonly onStudioAuthLink?: (link: StudioAuthLinkParseResult) => void;
   readonly stopManagerCheckIns?: () => Promise<void>;
   readonly stopTeams?: () => Promise<void>;
   readonly stopPetDisplayCoordinator?: () => void;
@@ -47,6 +49,11 @@ export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
     const petInstallLink = parsePetInstallLink(url);
     if (petInstallLink) {
       options.onPetInstallLink?.(petInstallLink);
+      return;
+    }
+    const studioAuthLink = parseStudioAuthLink(url);
+    if (studioAuthLink) {
+      options.onStudioAuthLink?.(studioAuthLink);
     }
   });
   app.on("second-instance", (_event, commandLine) => {
@@ -63,6 +70,11 @@ export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
     const petInstallLink = findPetInstallLink(commandLine);
     if (petInstallLink) {
       options.onPetInstallLink?.(petInstallLink);
+      return;
+    }
+    const studioAuthLink = findStudioAuthLink(commandLine);
+    if (studioAuthLink) {
+      options.onStudioAuthLink?.(studioAuthLink);
     }
   });
 

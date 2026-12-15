@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { resolveDevControlCenterRoute } from "../src/control-center-route.js";
+import { normalizeControlCenterRouteTarget, resolveDevControlCenterRoute } from "../src/control-center-route.js";
 
 assert.deepEqual(resolveDevControlCenterRoute(undefined, false), null);
 assert.deepEqual(resolveDevControlCenterRoute("teams", false), {
@@ -11,9 +11,22 @@ assert.deepEqual(resolveDevControlCenterRoute("ai-setup", false), {
   kind: "route",
   route: "ai-setup",
 });
-assert.deepEqual(resolveDevControlCenterRoute("whats-new", false), {
+assert.deepEqual(resolveDevControlCenterRoute("feed", false), {
   kind: "route",
-  route: "whats-new",
+  route: "feed",
+});
+assert.deepEqual(resolveDevControlCenterRoute("whats-new", false), {
+  kind: "target",
+  target: { route: "feed", feedFilter: "updates" },
+});
+assert.deepEqual(normalizeControlCenterRouteTarget("whats-new"), {
+  route: "feed",
+  feedFilter: "updates",
+});
+assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: "updates", feedCompose: true }), {
+  route: "feed",
+  feedFilter: "updates",
+  feedCompose: true,
 });
 assert.deepEqual(resolveDevControlCenterRoute("providers", false), {
   kind: "target",

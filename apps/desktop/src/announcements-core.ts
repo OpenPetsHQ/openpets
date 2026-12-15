@@ -56,6 +56,7 @@ const validPlatforms = new Set<AnnouncementPlatform>([
 
 const validRoutes = new Set<AnnouncementRoute>([
   "pets",
+  "feed",
   "get-pets",
   "plugins",
   "assistant",

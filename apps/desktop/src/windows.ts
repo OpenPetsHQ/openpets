@@ -4,7 +4,7 @@ import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 import { join, resolve, relative } from "node:path";
 import sharp from "sharp";
 
-import { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
 import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getFeedbackDisplayName, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setFeedbackDisplayName, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
@@ -62,8 +62,12 @@ import { openExternalUrl } from "./external-url-opener.js";
 import { installControlCenterRemoteIpcHandlers } from "./control-center-remote-ipc.js";
 import { installControlCenterWhatsNewIpcHandlers } from "./control-center-whats-new-ipc.js";
 import { installControlCenterFeedbackIpcHandlers } from "./control-center-feedback-ipc.js";
+import { installControlCenterFeedIpcHandlers, type ControlCenterFeedIpcController } from "./control-center-feed-ipc.js";
 import { createFeedbackClient } from "./feedback-client.js";
 import type { FeedbackDiagnostics } from "./feedback-contract.js";
+import { createStudioClient } from "./studio-client.js";
+import { ElectronStudioSessionStore } from "./studio-session.js";
+import type { StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./announcements-service.js";
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./whats-new.js";
@@ -99,7 +103,7 @@ import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { installControlCenterProviderIpcHandlers, type ControlCenterProviderIpcLifecycle } from "./control-center-provider-ipc.js";
 import { installControlCenterPetManagementIpcHandlers } from "./control-center-pet-management-ipc.js";
-import { installPet, installPetFromFolder, installPetFromZipFile, installPetWardrobe, removePet, setDefaultInstalledPet, type PetInstallProgress } from "./pet-installation.js";
+import { installPet, installPetFromFolder, installPetFromZipFile, installPetFromZipUrlWithResult, installPetWardrobe, removePet, setDefaultInstalledPet, type PetInstallProgress } from "./pet-installation.js";
 
 type InternalUiWindowKind = "control-center";
 export type { ControlCenterRoute } from "./control-center-route.js";
@@ -118,6 +122,34 @@ function broadcastWardrobeChanged(petId: string): void {
 let internalUiHandlersInstalled = false;
 let pendingControlCenterRouteTarget: ControlCenterRouteTarget | null = null;
 let controlCenterProviderIpc: ControlCenterProviderIpcLifecycle | null = null;
+let controlCenterFeedIpc: ControlCenterFeedIpcController | null = null;
+let studioSessionStore: ElectronStudioSessionStore | null = null;
+const feedCommunityPetMaxZipBytes = 25 * 1024 * 1024;
+
+function broadcastStudioSessionChanged(): void {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
+  controlCenterWindow.webContents.send("openpets:studio-session-changed");
+}
+
+function broadcastStudioAuthError(message: string): void {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
+  controlCenterWindow.webContents.send("openpets:studio-auth-error", message);
+}
+
+export async function handleStudioAuthDeepLink(link: StudioAuthLinkParseResult): Promise<void> {
+  if (!controlCenterFeedIpc) {
+    warn("ui", "studio auth deep link arrived before feed IPC was initialized");
+    return;
+  }
+  const result = await controlCenterFeedIpc.completeDesktopOAuthLink(link);
+  openControlCenterWindowTarget({ route: "feed" });
+  if (!result.ok) {
+    warn("ui", "studio auth deep link failed", { kind: result.kind, message: result.message });
+    broadcastStudioAuthError(result.message);
+    return;
+  }
+  broadcastStudioSessionChanged();
+}
 let announcementsService: AnnouncementsService | null = null;
 
 async function preparePrimaryConversation(companionId: string): Promise<void> {
@@ -638,6 +670,43 @@ export function installInternalUiHandlers(): void {
     },
   });
 
+  studioSessionStore = new ElectronStudioSessionStore(app.getPath("userData"));
+  studioSessionStore.subscribe(() => {
+    broadcastStudioSessionChanged();
+  });
+  const studioClient = createStudioClient({
+    onUnauthorized: () => {
+      studioSessionStore?.clear();
+    },
+  });
+  controlCenterFeedIpc = installControlCenterFeedIpcHandlers({
+    registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
+    authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
+    getOwnerForSender: (event) => BrowserWindow.fromWebContents(event.sender as WebContents) ?? undefined,
+    showOpenDialog: (owner, options) => owner
+      ? dialog.showOpenDialog(owner as BrowserWindow, options)
+      : dialog.showOpenDialog(options),
+    writeClipboardText: (text) => clipboard.writeText(text),
+    openExternal: (url) => openExternalUrl(url),
+    sessionStore: studioSessionStore,
+    client: studioClient,
+    installCommunityPetFromZipUrl: async (zipUrl, validateUrl) => {
+      const result = await installPetFromZipUrlWithResult(zipUrl, {
+        maxBytes: feedCommunityPetMaxZipBytes,
+        validateUrl,
+      });
+      return { petId: result.petId, displayName: result.displayName };
+    },
+    afterCommunityPetInstalled: () => {
+      syncPinnedPets();
+      broadcastDashboardRefresh();
+    },
+    logger: {
+      debug: (message, fields) => debug("ui", message, fields),
+      warn: (message, fields) => warn("ui", message, fields),
+    },
+  });
+
   installControlCenterAnnouncementsIpcHandlers({
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),
@@ -1038,6 +1107,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   });
   window.webContents.on("render-process-gone", (_event, details) => {
     inspectedPluginId = null;
+    controlCenterFeedIpc?.clearStagedImages();
     console.error("Control Center renderer process gone.", details);
     logError("ui", "control center renderer gone", details);
     void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center renderer was lost.");
@@ -1045,6 +1115,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   window.on("closed", () => {
     unsubscribeWardrobe();
     unsubscribeRendered();
+    controlCenterFeedIpc?.clearStagedImages();
     void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center window was closed.");
     controlCenterWindow = null;
     inspectedPluginId = null;

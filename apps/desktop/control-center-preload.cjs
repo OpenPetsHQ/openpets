@@ -90,6 +90,38 @@ const api = {
   addFeedbackComment: (postId, input) => ipcRenderer.invoke("openpets:feedback-comment-add", postId, input),
   deleteFeedbackComment: (commentId) => ipcRenderer.invoke("openpets:feedback-comment-delete", commentId),
   reportFeedback: (input) => ipcRenderer.invoke("openpets:feedback-report", input),
+  getStudioSession: (refresh) => ipcRenderer.invoke("openpets:studio-session-get", refresh),
+  startStudioEmailAuth: (email) => ipcRenderer.invoke("openpets:studio-auth-email-start", email),
+  verifyStudioEmailAuth: (challengeId, code) => ipcRenderer.invoke("openpets:studio-auth-email-verify", challengeId, code),
+  startStudioGoogleAuth: () => ipcRenderer.invoke("openpets:studio-auth-google-start"),
+  logoutStudio: () => ipcRenderer.invoke("openpets:studio-auth-logout"),
+  listFeed: (query) => ipcRenderer.invoke("openpets:feed-list", query),
+  getPetChoice: () => ipcRenderer.invoke("openpets:feed-pet-choice-get"),
+  votePetChoice: (roundId, candidate) => ipcRenderer.invoke("openpets:feed-pet-choice-vote", roundId, candidate),
+  getFeedChallenges: () => ipcRenderer.invoke("openpets:feed-challenges-get"),
+  heartFeedItem: (input) => ipcRenderer.invoke("openpets:feed-heart", input),
+  listFeedComments: (input) => ipcRenderer.invoke("openpets:feed-comments-list", input),
+  addFeedComment: (input) => ipcRenderer.invoke("openpets:feed-comment-add", input),
+  deleteFeedComment: (commentId) => ipcRenderer.invoke("openpets:feed-comment-delete", commentId),
+  reportFeedItem: (input) => ipcRenderer.invoke("openpets:feed-report", input),
+  pickFeedImages: (remaining) => ipcRenderer.invoke("openpets:feed-pick-images", remaining),
+  stageFeedImageBytes: (input) => ipcRenderer.invoke("openpets:feed-stage-image-bytes", input),
+  unstageFeedImage: (handle) => ipcRenderer.invoke("openpets:feed-unstage-image", handle),
+  createFeedMoment: (input) => ipcRenderer.invoke("openpets:feed-moment-create", input),
+  deleteFeedMoment: (momentId) => ipcRenderer.invoke("openpets:feed-moment-delete", momentId),
+  installFeedCommunityPet: (projectId) => ipcRenderer.invoke("openpets:feed-install-community-pet", projectId),
+  copyFeedShareLink: (target) => ipcRenderer.invoke("openpets:feed-copy-share-link", target),
+  openStudioWebPath: (path) => ipcRenderer.invoke("openpets:feed-open-studio-path", path),
+  onStudioSessionChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("openpets:studio-session-changed", listener);
+    return () => ipcRenderer.removeListener("openpets:studio-session-changed", listener);
+  },
+  onStudioAuthError: (callback) => {
+    const listener = (_event, message) => callback(message);
+    ipcRenderer.on("openpets:studio-auth-error", listener);
+    return () => ipcRenderer.removeListener("openpets:studio-auth-error", listener);
+  },
   resetDefaultPetPosition: () =>ipcRenderer.invoke("openpets:reset-default-pet-position"),
   getPluginsSnapshot: () => ipcRenderer.invoke("openpets:plugins-snapshot"),
   setInspectedPluginId: (id) => ipcRenderer.invoke("openpets:plugins-inspected-id", id),

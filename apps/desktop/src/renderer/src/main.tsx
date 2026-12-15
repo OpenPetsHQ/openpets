@@ -815,7 +815,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       openAssistantProviders();
       return;
     }
-    navigateToRoute(action.route);
+    navigateToRoute(action.route === "feed" ? "whats-new" : action.route);
   }
 
   const handleRefreshAnnouncements = useCallback(async () => {

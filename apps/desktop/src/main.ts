@@ -46,7 +46,7 @@ import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPetInstallProgress, broadcastPluginOverviewChanged, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPetInstallProgress, broadcastPluginOverviewChanged, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, handleStudioAuthDeepLink, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
@@ -57,6 +57,7 @@ import { TeamApiClient } from "./team-api-client.js";
 import { initializeManagerCheckInService, type ManagerCheckInService } from "./manager-check-in-service.js";
 import { findTeamEnrollmentLink } from "./team-protocol.js";
 import { assertPetInstallZipUrl, findPetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";
+import { findStudioAuthLink, type StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "./pet-install-link-handler.js";
 import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler, updateCatalogPet } from "./pet-installation.js";
 import { resolveDevControlCenterRoute } from "./control-center-route.js";
@@ -81,6 +82,8 @@ let managerCheckInService: ManagerCheckInService | null = null;
 let pendingTeamEnrollmentLink: string | null = null;
 let petInstallLinkHandler: PetInstallLinkHandler | null = null;
 let pendingPetInstallLink: PetInstallLinkParseResult | null = null;
+let studioAuthHandlerReady = false;
+let pendingStudioAuthLink: StudioAuthLinkParseResult | null = null;
 /** Pet Studio "Add to OpenPets" downloads are small two-file packs. */
 const petInstallLinkMaxZipBytes = 25 * 1024 * 1024;
 let petDisplayCoordinator: PetDisplayCoordinator<Display> | null = null;
@@ -180,6 +183,13 @@ if (!gotSingleInstanceLock) {
         return;
       }
       handlePetInstallLink(petInstallLinkHandler, link);
+    },
+    onStudioAuthLink: (link) => {
+      if (!studioAuthHandlerReady) {
+        pendingStudioAuthLink = link;
+        return;
+      }
+      void handleStudioAuthDeepLink(link);
     },
     stopTeams: () =>
       teamService?.stop() ?? Promise.resolve(),
@@ -503,6 +513,12 @@ if (!gotSingleInstanceLock) {
     pendingPetInstallLink = null;
     if (startupPetInstallLink) {
       handlePetInstallLink(petInstallLinkHandler, startupPetInstallLink);
+    }
+    studioAuthHandlerReady = true;
+    const startupStudioAuthLink = pendingStudioAuthLink ?? findStudioAuthLink(process.argv);
+    pendingStudioAuthLink = null;
+    if (startupStudioAuthLink) {
+      void handleStudioAuthDeepLink(startupStudioAuthLink);
     }
     // Wall-clock schedules (daily/cron/at) re-arm deterministically after sleep.
     powerMonitor.on("resume", () => pluginService.runtime.resyncSchedules());

@@ -23,6 +23,7 @@ export type AnnouncementImageFit = "cover" | "contain";
 
 export type AnnouncementRoute =
   | "pets"
+  | "feed"
   | "get-pets"
   | "plugins"
   | "assistant"
