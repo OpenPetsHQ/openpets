@@ -687,7 +687,7 @@ export function FeedPage({
     });
   }, []);
 
-  const handleRequireCommentSignIn = useCallback((reason: string) => {
+  const handleRequireModalSignIn = useCallback((reason: string) => {
     pendingActionRef.current = null;
     setSignInReason(reason);
     setSignInOpen(true);
@@ -1042,6 +1042,7 @@ export function FeedPage({
 
       <MomentComposerDialog
         isOpen={composerOpen}
+        suspended={signInOpen}
         petOptions={effectiveComposerPetOptions}
         onClose={() => setComposerOpen(false)}
         onPickImages={async (remaining) =>
@@ -1070,6 +1071,7 @@ export function FeedPage({
           }
           return result;
         }}
+        onRequireSignIn={handleRequireModalSignIn}
         onOpenStudioWeb={() => void api.openStudioWebPath?.("/studio")}
       />
 
@@ -1081,7 +1083,7 @@ export function FeedPage({
         onLoadThread={handleLoadCommentThread}
         onAddComment={handleAddComment}
         onDeleteComment={handleDeleteComment}
-        onRequireSignIn={handleRequireCommentSignIn}
+        onRequireSignIn={handleRequireModalSignIn}
         onCountChanged={handleCommentCountChanged}
       />
     </div>

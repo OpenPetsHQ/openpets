@@ -147,7 +147,7 @@ import type {
   AiSetupSnapshot,
 } from "../../agent-provisioning-service.js";
 
-type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } };
+type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } | { kind: "team"; organizationId: string; itemId: string; artifactVersionId: string; releaseId: string } };
 type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; previewClip?: string; previewClips?: readonly CatalogMotionPreviewClip[]; thumbnail?: string; spritesheet?: string; zip?: string; zipBytes?: number; wardrobeZipBytes?: number; createdAt?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; motionCapabilities?: CatalogMotionCapabilities; stats?: CatalogPetInsights | null; favorited?: boolean; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
 type StateSnapshot = { preferences: { defaultPetId: string; favoritePetIds?: readonly string[] }; pets: { installed: InstalledPet[] } };
 type CatalogState = { pets: PetEntry[]; motionPets?: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
@@ -1691,8 +1691,15 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       for (const pagePets of Object.values(catalogPages)) {
         for (const p of pagePets) knownCatalogPetIds.add(p.id);
       }
+      const isCatalogInstalledPet = (pet: InstalledPet): boolean => {
+        if (pet.broken) return false;
+        if (pet.source) {
+          return pet.source.kind === undefined || pet.source.kind === "catalog";
+        }
+        return knownCatalogPetIds.has(pet.id);
+      };
       const composerPets: ComposerPetOption[] = (state?.pets.installed ?? [])
-        .filter((pet) => !pet.broken && knownCatalogPetIds.has(pet.id))
+        .filter(isCatalogInstalledPet)
         .map((pet) => ({
           id: pet.id,
           displayName: pet.displayName,

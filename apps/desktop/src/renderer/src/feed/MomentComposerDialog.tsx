@@ -16,15 +16,18 @@ export interface ComposerPetOption {
 
 export function MomentComposerDialog({
   isOpen,
+  suspended = false,
   petOptions,
   onClose,
   onPickImages,
   onStageBytes,
   onUnstageImage,
   onCreateMoment,
+  onRequireSignIn,
   onOpenStudioWeb,
 }: {
   readonly isOpen: boolean;
+  readonly suspended?: boolean;
   readonly petOptions: readonly ComposerPetOption[];
   readonly onClose: () => void;
   readonly onPickImages: (remaining: number) => Promise<StudioResult<readonly StagedFeedImageSummary[]>>;
@@ -35,6 +38,7 @@ export function MomentComposerDialog({
     readonly attachmentHandles: readonly string[];
     readonly petRef?: { readonly source: "catalog" | "community"; readonly id: string };
   }) => Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>>;
+  readonly onRequireSignIn?: (reason: string) => void;
   readonly onOpenStudioWeb: () => void;
 }) {
   const { t } = useI18n();
@@ -201,6 +205,10 @@ export function MomentComposerDialog({
     });
     setSubmitting(false);
     if (!result.ok) {
+      if (result.kind === "unauthorized" && onRequireSignIn) {
+        onRequireSignIn(t("cc.feed.auth.reasonPost"));
+        return;
+      }
       setError(result.message);
       return;
     }
@@ -213,7 +221,7 @@ export function MomentComposerDialog({
 
   return (
     <FeedModalDialog
-      isOpen={isOpen}
+      isOpen={isOpen && !suspended}
       onClose={onClose}
       titleId={titleId}
       isBusy={submitting}
