@@ -43,7 +43,16 @@ export interface ClaudeCodeStatus {
   readonly canRemove: boolean;
 }
 
-export type ClaudeSetupAction = "configure" | "replace" | "remove" | "install-memory" | "doctor-hooks" | "install-hooks" | "uninstall-hooks" | "enable-interactive-permissions" | "disable-interactive-permissions";
+const claudeSetupActions = [
+  "configure", "replace", "remove", "install-memory", "doctor-hooks", "install-hooks", "uninstall-hooks",
+  "enable-interactive-permissions", "disable-interactive-permissions"
+] as const;
+
+export type ClaudeSetupAction = typeof claudeSetupActions[number];
+
+export function isClaudeSetupAction(action: string): action is ClaudeSetupAction {
+  return (claudeSetupActions as readonly string[]).includes(action);
+}
 
 export interface ClaudeSetupActionResult {
   readonly ok: boolean;
