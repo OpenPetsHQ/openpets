@@ -122,6 +122,14 @@ export function AgentsPage({ api, onTokenHandoff }: {
 
 /** Last fetched snapshot kept across tab switches so revisiting Agents renders immediately. */
 let cachedAgentSetupSnapshot: AgentSetupSnapshot | null = null;
+const agentSetupSnapshotListeners = new Set<(snapshot: AgentSetupSnapshot) => void>();
+
+function publishAgentSetupSnapshot(next: AgentSetupSnapshot): void {
+  cachedAgentSetupSnapshot = next;
+  for (const listener of agentSetupSnapshotListeners) {
+    listener(next);
+  }
+}
 
 function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const { t } = useI18n();
@@ -133,6 +141,16 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    const onSnapshot = (next: AgentSetupSnapshot) => {
+      setSnapshot(next);
+    };
+    agentSetupSnapshotListeners.add(onSnapshot);
+    return () => {
+      agentSetupSnapshotListeners.delete(onSnapshot);
+    };
+  }, []);
 
   async function load(selectedPetId?: string, commandMode?: AgentSetupSnapshot["commandMode"]) {
     const seq = ++loadSeqRef.current;
@@ -153,8 +171,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
         }
       }
       if (seq !== loadSeqRef.current) return;
-      cachedAgentSetupSnapshot = next;
-      setSnapshot(next);
+      publishAgentSetupSnapshot(next);
       setError("");
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
@@ -170,6 +187,16 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
     void load();
   }, []);
 
+  // If the main process reports an in-flight setup action (e.g. after a tab switch),
+  // keep polling lightly until it finishes so controls cannot remain stuck disabled.
+  useEffect(() => {
+    if (!snapshot?.busy || busy) return;
+    const timer = window.setTimeout(() => {
+      void load(snapshot.selectedPetId, snapshot.commandMode);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [snapshot?.busy, snapshot?.selectedPetId, snapshot?.commandMode, busy]);
+
   useEffect(() => {
     if (!message) return;
     const timeout = window.setTimeout(() => setMessage(""), 3000);
@@ -184,9 +211,8 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       setError("");
       setMessage("");
       const next = await api.runIntegrationAction(action, snapshot?.selectedPetId, snapshot?.commandMode);
+      publishAgentSetupSnapshot(next);
       if (seq !== loadSeqRef.current) return;
-      cachedAgentSetupSnapshot = next;
-      setSnapshot(next);
       if (next.lastAction) {
         if (next.lastAction.ok) setMessage(next.lastAction.message);
         else setError(next.lastAction.message);
@@ -869,19 +895,31 @@ function PiDetails({ t }: { readonly t: Translate }) {
   );
 }
 
-function readStdioMcpServer(mcpJson: Record<string, unknown>): { readonly command: string; readonly args: readonly string[] } {
+function readStdioMcpServer(
+  mcpJson: Record<string, unknown>,
+  selectedPetId?: string,
+): { readonly command: string; readonly args: readonly string[] } {
   const servers = mcpJson.mcpServers;
   if (typeof servers === "object" && servers !== null && "openpets" in servers) {
     const entry = (servers as Record<string, unknown>).openpets;
     if (typeof entry === "object" && entry !== null) {
       const command = (entry as Record<string, unknown>).command;
       const args = (entry as Record<string, unknown>).args;
-      if (typeof command === "string" && Array.isArray(args) && args.every((item) => typeof item === "string")) {
+      if (
+        typeof command === "string"
+        && command.length > 0
+        && Array.isArray(args)
+        && args.length > 0
+        && args.every((item) => typeof item === "string" && item.length > 0)
+      ) {
         return { command, args };
       }
     }
   }
-  return { command: "npx", args: ["-y", "@open-pets/mcp"] };
+  return {
+    command: "npx",
+    args: selectedPetId ? ["-y", "@open-pets/mcp", "--pet", selectedPetId] : ["-y", "@open-pets/mcp"],
+  };
 }
 
 function formatCodexTomlSnippet(server: { readonly command: string; readonly args: readonly string[] }): string {
@@ -960,7 +998,7 @@ function formatHttpMcpCommand(server: { readonly command: string; readonly args:
 
 function GenericMcpDetails({ snapshot, t }: { readonly snapshot: AgentSetupSnapshot; readonly t: Translate }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const server = readStdioMcpServer(snapshot.preview.mcpJson);
+  const server = readStdioMcpServer(snapshot.preview.mcpJson, snapshot.selectedPetId);
   const jsonSnippet = JSON.stringify({ mcpServers: { openpets: { command: server.command, args: server.args } } }, null, 2);
   const codexSnippet = formatCodexTomlSnippet(server);
   const httpCommand = formatHttpMcpCommand(server);
