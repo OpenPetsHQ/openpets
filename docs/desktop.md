@@ -95,13 +95,17 @@ Center.
 
 The app registers the `openpets` protocol. `lifecycle.ts` receives links from
 macOS `open-url` and the second-instance argv; `main.ts` checks the cold-start
-argv and holds links that arrive before startup completes. Two link shapes are
+argv and holds links that arrive before startup completes. Three link shapes are
 routed, each to its own owner:
 
 - `openpets://teams/enroll?intent=...` → Teams service (below).
 - `openpets://install?url=...&name=...` → `pet-install-link-handler.ts`, which
   always confirms with a native dialog before downloading and installs through
   the shared ZIP import path. See [Pets → From a website link](/pets#from-a-website-link).
+- `openpets://studio-auth?code=...&nonce=...` → `studio-auth-link-protocol.ts`
+  and `windows.ts` (`handleStudioAuthDeepLink`), completing PKCE one-time-code
+  Google sign-in for the Control Center Feed and storing the resulting Studio
+  bearer token only in Electron `safeStorage`. See [Community Feed](/feed).
 
 Anything else is ignored.
 
@@ -316,9 +320,11 @@ pet keeps rendering during fullscreen video and games.
 
 The React/Tailwind UI under `src/renderer/`. The window frame
 (`renderer/src/shell/AppShell.tsx`, styles in `shell/control-center.css`) is a
-sidebar with **Companions** (the home page), **Get pets**, **Plugins** and
-**Assistant**, then a quieter group with **Agents** (coding-agent integrations),
-**Teams** and **Settings**. Every page is built from the shared page kit
+sidebar with **Companions** (the home page), **Feed** (unified community feed
+and official updates, carrying the unread dot and replacing the standalone
+What's New sidebar tab), **Get pets**, **Plugins** and **Assistant**, then a
+quieter group with **AI Setup**, **Agents** (coding-agent integrations),
+**Teams**, **Feedback** and **Settings**. Every page is built from the shared page kit
 (`renderer/src/shell/page-kit.tsx`): an illustrated `PageHeader` (title, one-line
 purpose, actions, and a pixel-art scene from `renderer/public/illustrations/`),
 `PageTabs`, `SettingsGroup`/`SettingRow` rows, and styled controls (`Switch`,

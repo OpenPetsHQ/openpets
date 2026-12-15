@@ -33,9 +33,11 @@ The v5.0.0 Control Center **Feed** unifies official OpenPets updates, Motion pet
 - **Community pet installs stay origin-locked.** `openpets:feed-install-community-pet` validates the project ID and downloads strictly from `${marketplaceOrigin()}/api/community/${projectId}/download` through the shared `installPetFromZipUrlWithResult()` pipeline (25 MB cap, ZIP validation, atomic install transaction, pinned-pet sync, dashboard refresh).
 - **Offline resilience.** If `studio-api.openpets.dev` is unreachable, the Feed still renders official announcements (cached or bundled v5 fallback) and Motion Drops with a non-blocking retry notice for community items.
 
-## Phased delivery
+## Delivery & verification
 
-1. **Phase 1**: Shared Studio contracts, PKCE deep-link parser, `safeStorage` session store, bounded Studio HTTP client, and unit tests.
-2. **Phase 2**: Main-process Feed IPC handlers, `"whats-new"` → `Feed -> Updates` route aliasing, `openpets://studio-auth` lifecycle wiring, preload bridge, Studio media allowlist, and IPC tests.
-3. **Phase 3**: Unified Control Center `FeedPage` (`All` / `Updates`), `AppShell` consolidation, extracted official announcement cards, Pet Choice ballot, Motion Drops card, community feed cards, Comments dialog, tweet-simple Moment composer, Google + Email sign-in dialog, and i18n.
-4. **Phase 4**: `web/studio` + `web/app` PKCE desktop Google OAuth handoff and Motion catalog ref resolution + backend `pytest` tests + permanent docs/codemap updates.
+All four phases are implemented and verified:
+
+1. **Phase 1 (desktop foundation)**: `studio-contract.ts`, `studio-auth-link-protocol.ts`, `studio-session.ts`, `studio-client.ts`, plus behavior tests (`studio-contract.test.ts`, `studio-auth-link.test.ts`, `studio-session.test.ts`, `studio-client.test.ts`).
+2. **Phase 2 (IPC, routing, deep links, preload)**: `control-center-feed-ipc.ts`, `"whats-new"` → `Feed -> Updates` route aliasing in `control-center-route.ts`, `openpets://studio-auth` routing in `lifecycle.ts`/`main.ts`/`windows.ts`, preload bridge in `control-center-preload.cjs`, Studio media allowlist in `PetSprite.tsx`, plus `control-center-feed-ipc.test.ts` and `control-center-route.test.ts`.
+3. **Phase 3 (unified Feed UI & shell consolidation)**: `feed-timeline.ts`, `renderer/src/feed/*`, reusable `AnnouncementFeedCard` exported from `WhatsNewPage.tsx`, `AppShell.tsx` consolidation (`Feed` in `primaryNav`, removing standalone `What's New` sidebar item), `en.ts` i18n, plus `feed-timeline.test.ts`.
+4. **Phase 4 (`web/studio` + `web/app`)**: PKCE single-use desktop Google OAuth handoff (`POST /api/auth/desktop/exchange` + `web/app/pages/studio/sign-in.vue`) and Motion catalog ref resolution (`catalog.py` + `social_views.py`) with `pytest` coverage (`web/studio/tests/test_desktop_feed_support.py`).
