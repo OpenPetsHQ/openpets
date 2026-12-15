@@ -65,10 +65,6 @@ export function FeedModalDialog({
     };
   }, [isBusy, isOpen, onClose]);
 
-  if (!isOpen) {
-    return null;
-  }
-
   const isPointerOutside = (event: React.PointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement): boolean => {
     const rect = dialog.getBoundingClientRect();
     return (
@@ -87,7 +83,7 @@ export function FeedModalDialog({
       aria-label={ariaLabel}
       className={`cc-feed-dialog ${className}`}
       onPointerDown={(event) => {
-        if (!closeOnBackdropClick || isBusy || !dialogRef.current) {
+        if (!isOpen || !closeOnBackdropClick || isBusy || !dialogRef.current) {
           pressedOutsideRef.current = false;
           return;
         }
@@ -95,7 +91,8 @@ export function FeedModalDialog({
       }}
       onPointerUp={(event) => {
         if (
-          closeOnBackdropClick
+          isOpen
+          && closeOnBackdropClick
           && !isBusy
           && pressedOutsideRef.current
           && dialogRef.current
@@ -106,7 +103,7 @@ export function FeedModalDialog({
         pressedOutsideRef.current = false;
       }}
     >
-      {children}
+      {isOpen ? children : null}
     </dialog>
   );
 }

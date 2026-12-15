@@ -75,6 +75,47 @@ function matchesUpdatesFilter(category: AnnouncementCategory, filter: UpdatesCat
   return category === "event" || category === "feature";
 }
 
+const installedCommunityMapStorageKey = "openpets:feed-installed-community-pets";
+
+interface InstalledCommunityPetRecord {
+  readonly petId: string;
+  readonly displayName: string;
+}
+
+function readInstalledCommunityMap(): Record<string, InstalledCommunityPetRecord> {
+  try {
+    const raw = window.localStorage.getItem(installedCommunityMapStorageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, InstalledCommunityPetRecord> = {};
+    for (const [projectId, value] of Object.entries(parsed)) {
+      if (
+        value
+        && typeof value === "object"
+        && typeof (value as Record<string, unknown>).petId === "string"
+        && typeof (value as Record<string, unknown>).displayName === "string"
+      ) {
+        result[projectId] = {
+          petId: (value as Record<string, string>).petId,
+          displayName: (value as Record<string, string>).displayName,
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeInstalledCommunityMap(map: Readonly<Record<string, InstalledCommunityPetRecord>>): void {
+  try {
+    window.localStorage.setItem(installedCommunityMapStorageKey, JSON.stringify(map));
+  } catch {
+    // Best-effort local persistence.
+  }
+}
+
 function momentToFeedItem(moment: FeedMoment): FeedItem {
   return {
     id: Math.floor(Date.now() / 1000) * 1000 + Math.floor(Math.random() * 1000),
@@ -148,6 +189,9 @@ export function FeedPage({
   const [communityError, setCommunityError] = useState<string | null>(null);
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [installedCommunityMap, setInstalledCommunityMap] = useState<Readonly<Record<string, InstalledCommunityPetRecord>>>(() =>
+    readInstalledCommunityMap(),
+  );
   const [heartBusyKey, setHeartBusyKey] = useState<string | null>(null);
   const [votingCandidateId, setVotingCandidateId] = useState<number | null>(null);
 
@@ -462,9 +506,38 @@ export function FeedPage({
       showToast(result.message);
       return;
     }
+    const displayName = result.data.displayName || name;
+    setInstalledCommunityMap((prev) => {
+      const next = { ...prev, [projectId]: { petId: result.data.petId, displayName } };
+      writeInstalledCommunityMap(next);
+      return next;
+    });
     await onRefreshPetsState();
-    showToast(t("cc.feed.petInstalledToast", { name: result.data.displayName || name }));
+    showToast(t("cc.feed.petInstalledToast", { name: displayName }));
   }
+
+  const effectiveInstalledPetIds = useMemo(() => {
+    const next = new Set(installedPetIds);
+    for (const [projectId, record] of Object.entries(installedCommunityMap)) {
+      if (installedPetIds.has(record.petId)) {
+        next.add(projectId);
+      }
+    }
+    return next;
+  }, [installedPetIds, installedCommunityMap]);
+
+  const effectiveComposerPetOptions = useMemo<readonly ComposerPetOption[]>(() => {
+    const options: ComposerPetOption[] = [...composerPetOptions];
+    const seen = new Set(options.map((item) => `${item.source}:${item.id}`));
+    for (const [projectId, record] of Object.entries(installedCommunityMap)) {
+      if (!installedPetIds.has(record.petId)) continue;
+      const key = `community:${projectId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push({ id: projectId, displayName: record.displayName, source: "community" });
+    }
+    return options;
+  }, [composerPetOptions, installedCommunityMap, installedPetIds]);
 
   async function handleInstallPluginClick(pluginId: string): Promise<void> {
     if (installingId !== null) return;
@@ -876,7 +949,7 @@ export function FeedPage({
                 <FeedItemCard
                   key={entry.key}
                   item={entry.item}
-                  installedPetIds={installedPetIds}
+                  installedPetIds={effectiveInstalledPetIds}
                   installedPluginIds={installedPluginIds}
                   installingId={installingId}
                   heartBusyKey={heartBusyKey}
@@ -939,7 +1012,7 @@ export function FeedPage({
 
       <MomentComposerDialog
         isOpen={composerOpen}
-        petOptions={composerPetOptions}
+        petOptions={effectiveComposerPetOptions}
         onClose={() => setComposerOpen(false)}
         onPickImages={async (remaining) =>
           api.pickFeedImages
