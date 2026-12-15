@@ -26,7 +26,7 @@ import {
   waitingAnimationDurationOptions,
 } from "./app-state-core.js";
 import { getAppStateSnapshot } from "./app-state.js";
-import { buildExtraCommandPaths } from "./agent-command-env.js";
+import { buildExtraCommandPaths, isAppImageEnvironment } from "./agent-command-env.js";
 import { SUPPORTED_LOCALES } from "./i18n/index.js";
 import { petAssistantResponseLengthOptions } from "./pet-assistant-personality.js";
 import { providerCatalog, providerPresets } from "./provider-contract.js";
@@ -151,6 +151,9 @@ function probeCommandOk(
 }
 
 function resolveBundledCliEntryPath(): string | null {
+  if (app.isPackaged && isAppImageEnvironment(process.env)) {
+    return null;
+  }
   try {
     const entry = require.resolve("@open-pets/cli");
     const unpacked = app.isPackaged ? mapAsarPathToUnpacked(entry) : entry;

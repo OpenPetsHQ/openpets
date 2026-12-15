@@ -529,18 +529,33 @@ export function parseDoctorArgs(args: readonly string[]): DoctorOptions {
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<void> {
+  const packageVersion = getPackageVersion();
+  const home = homedir();
   const claude = doctorClaudeHooks();
 
   const projectDir = resolveProjectDir(options.cwd);
   const cursorConfigPath = getCursorProjectMcpPath(projectDir);
   const cursorRead = readCursorMcpConfig(cursorConfigPath);
-  const cursor = classifyCursorMcpStatus(cursorRead, cursorConfigPath, { mcpVersion: getPackageVersion() });
+  const cursor = classifyCursorMcpStatus(cursorRead, cursorConfigPath, { mcpVersion: packageVersion });
 
   // OpenCode global diagnostics share getGlobalOpenCodeConfigDir() with the
   // desktop integration so CLI and desktop never disagree on the config root.
   // Read-only: doctorOpenCodeGlobalSetup() never writes.
-  const openCodeConfigDir = getGlobalOpenCodeConfigDir(process.env, homedir(), process.platform);
+  const openCodeConfigDir = getGlobalOpenCodeConfigDir(process.env, home, process.platform);
   const openCode = doctorOpenCodeGlobalSetup(openCodeConfigDir);
+
+  const zedSettingsPath = getZedGlobalSettingsPath(process.env, home, process.platform);
+  const zed = classifyZedMcpStatus(readZedSettings(zedSettingsPath), zedSettingsPath, { mcpVersion: packageVersion });
+
+  const devinMcpPath = getDevinGlobalMcpConfigPath(process.env, home, process.platform);
+  const devinMcp = classifyDevinMcpStatus(readDevinMcpConfig(devinMcpPath), devinMcpPath, { mcpVersion: packageVersion });
+  const devinCliHooksPath = getDevinCliConfigPath(process.env, home, process.platform);
+  const devinDesktopHooksPath = getDevinDesktopHooksPath(home);
+  const devinHookOptions: DevinHookCommandOptions = { cliVersion: packageVersion };
+  const devinCliHooks = classifyDevinHooks("cli", devinCliHooksPath, devinHookOptions);
+  const devinDesktopHooks = classifyDevinHooks("desktop", devinDesktopHooksPath, devinHookOptions);
+
+  const openclaw = await doctorOpenClawReadOnly();
 
   const appStatus = await createOpenPetsClient().status();
   const app = { running: appStatus.appRunning, reason: appStatus.unavailableReason };
@@ -550,16 +565,77 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
       claude: { status: claude.status, settingsPath: claude.settingsPath, asyncSupported: claude.asyncSupported },
       cursor: { status: cursor.status, configPath: cursor.configPath },
       opencode: { status: openCode.status, message: openCode.message, configDir: openCodeConfigDir },
+      zed: { status: zed.status, settingsPath: zed.settingsPath, message: zed.message },
+      devin: {
+        mcp: { status: devinMcp.status, configPath: devinMcp.configPath, message: devinMcp.message },
+        hooks: {
+          cli: { status: devinCliHooks.status, path: devinCliHooks.path, message: devinCliHooks.message },
+          desktop: { status: devinDesktopHooks.status, path: devinDesktopHooks.path, message: devinDesktopHooks.message },
+        },
+      },
+      openclaw,
       app,
     }, null, 2)}\n`);
   } else {
     process.stdout.write(`Claude hooks: ${claude.status} (${claude.settingsPath})\n`);
     process.stdout.write(`Cursor MCP: ${cursor.status} (${cursor.configPath})\n`);
     process.stdout.write(`OpenCode global: ${openCode.status} (${openCodeConfigDir} - ${openCode.message})\n`);
+    process.stdout.write(`Zed MCP: ${zed.status} (${zed.settingsPath})\n`);
+    process.stdout.write(`Devin MCP: ${devinMcp.status} (${devinMcp.configPath})\n`);
+    process.stdout.write(`Devin hooks: cli=${devinCliHooks.status}, desktop=${devinDesktopHooks.status}\n`);
+    process.stdout.write(`OpenClaw: ${openclaw.state}${openclaw.version ? ` (v${openclaw.version})` : ""}\n`);
     process.stdout.write(`OpenPets app: ${app.running ? "running" : `not running${app.reason ? ` (${app.reason})` : ""}`}\n`);
   }
 
-  if (claude.status === "error" || cursor.status === "error" || cursor.status === "invalid" || openCode.status === "error") process.exitCode = 1;
+  const hasError = claude.status === "error"
+    || cursor.status === "error"
+    || cursor.status === "invalid"
+    || openCode.status === "error"
+    || zed.status === "error"
+    || zed.status === "invalid"
+    || devinMcp.status === "error"
+    || devinMcp.status === "invalid"
+    || devinCliHooks.status === "error"
+    || devinCliHooks.status === "invalid"
+    || devinDesktopHooks.status === "error"
+    || devinDesktopHooks.status === "invalid";
+  if (hasError) process.exitCode = 1;
+}
+
+async function doctorOpenClawReadOnly(): Promise<{
+  readonly state: OpenClawPluginStatus["state"];
+  readonly version?: string;
+  readonly installedVersion?: string;
+  readonly message: string;
+}> {
+  if (process.env.OPENCLAW_NIX_MODE === "1") {
+    return {
+      state: "management-disabled",
+      message: "OpenClaw management is disabled in Nix mode.",
+    };
+  }
+  const versionResult = await runOpenClawProcess("version", undefined, 3_000);
+  const version = parseOpenClawVersion(`${versionResult.stdout}\n${versionResult.stderr}`);
+  if (!versionResult.ok || !version) {
+    return {
+      state: "unavailable",
+      message: "OpenClaw was not detected.",
+    };
+  }
+  try {
+    const status = await discoverOpenClaw(false, 3_000);
+    return {
+      state: status.state,
+      ...(status.version ? { version: status.version } : {}),
+      ...(status.installedVersion ? { installedVersion: status.installedVersion } : {}),
+      message: status.details,
+    };
+  } catch (error) {
+    return {
+      state: "unavailable",
+      message: error instanceof Error ? error.message : "OpenClaw was not detected.",
+    };
+  }
 }
 
 async function sendReaction(options: ReactOptions): Promise<void> {
@@ -861,19 +937,19 @@ async function configureOpenClawGlobal(): Promise<void> {
   process.stdout.write("OpenPets is installed and enabled in OpenClaw.\n");
 }
 
-async function discoverOpenClaw(indeterminateOnFailure = false): Promise<OpenClawPluginStatus> {
-  const versionResult = await runOpenClawProcess("version");
+async function discoverOpenClaw(indeterminateOnFailure = false, timeoutMs = 60_000): Promise<OpenClawPluginStatus> {
+  const versionResult = await runOpenClawProcess("version", undefined, timeoutMs);
   const version = parseOpenClawVersion(`${versionResult.stdout}\n${versionResult.stderr}`);
   if (!versionResult.ok || !version) {
     if (indeterminateOnFailure) return { state: "indeterminate", label: "Status indeterminate", details: "OpenClaw status could not be refreshed after a management operation.", canInstall: false, canUpdate: false, canEnable: false, canRemove: false };
     throw new CliError("OpenClaw was not found or did not report a supported version.");
   }
-  const list = await runOpenClawProcess("list");
+  const list = await runOpenClawProcess("list", undefined, timeoutMs);
   if (!list.ok || list.overflow) {
     return { state: "indeterminate", label: "Status indeterminate", details: indeterminateOnFailure ? "OpenClaw plugin status could not be refreshed." : "OpenClaw plugin status could not be read.", version, canInstall: false, canUpdate: false, canEnable: false, canRemove: false };
   }
   const listPayload = parseJson(list.stdout);
-  const inspect = await runOpenClawProcess("inspect");
+  const inspect = await runOpenClawProcess("inspect", undefined, timeoutMs);
   if (inspect.overflow) return { state: "indeterminate", label: "Status indeterminate", details: "OpenClaw returned more plugin status data than OpenPets can safely inspect.", version, canInstall: false, canUpdate: false, canEnable: false, canRemove: false };
   if (!inspect.ok) {
     const status = classifyOpenClawStatus({ version, list: listPayload, inspect: undefined, inspectMissing: true, hostSupported: true });
@@ -885,7 +961,7 @@ async function discoverOpenClaw(indeterminateOnFailure = false): Promise<OpenCla
   return classifyOpenClawStatus({ version, list: listPayload, inspect: inspectPayload, hostSupported: true });
 }
 
-async function runOpenClawProcess(action: OpenClawCommandAction, targetVersion?: string): Promise<BoundedProcessResult> {
+async function runOpenClawProcess(action: OpenClawCommandAction, targetVersion?: string, timeoutMs = 60_000): Promise<BoundedProcessResult> {
   const spec = buildOpenClawCommand(action, targetVersion);
   const command = process.platform === "win32" && spec.command.toLowerCase().endsWith(".cmd") ? "cmd.exe" : spec.command;
   const args = process.platform === "win32" && spec.command.toLowerCase().endsWith(".cmd") ? ["/d", "/s", "/c", spec.command, ...spec.args] : [...spec.args];
@@ -906,7 +982,7 @@ async function runOpenClawProcess(action: OpenClawCommandAction, targetVersion?:
       settled = true;
       child.kill();
       resolvePromise({ ok: false, timedOut: true, stdout, stderr, overflow });
-    }, 60_000);
+    }, timeoutMs);
     child.stdout?.on("data", (chunk: Buffer) => {
       if (overflow) return;
       const captured = appendBounded(stdout, chunk.toString("utf8"), openClawMaxStructuredOutputBytes);

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { IconChevronDown, IconDownload, IconRefresh, IconTool, IconTrash } from "@tabler/icons-react";
+import React, { useEffect, useRef, useState } from "react";
+import { IconCheck, IconChevronDown, IconCopy, IconDownload, IconRefresh, IconSparkles, IconTool, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -120,24 +120,38 @@ export function AgentsPage({ api, onTokenHandoff }: {
   );
 }
 
+/** Last fetched snapshot kept across tab switches so revisiting Agents renders immediately. */
+let cachedAgentSetupSnapshot: AgentSetupSnapshot | null = null;
+
 function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const { t } = useI18n();
-  const [snapshot, setSnapshot] = useState<AgentSetupSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<AgentSetupSnapshot | null>(cachedAgentSetupSnapshot);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmingAction, setConfirmingAction] = useState<"remove" | "update" | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const loadSeqRef = useRef(0);
 
   async function load(selectedPetId?: string, commandMode?: AgentSetupSnapshot["commandMode"]) {
+    const seq = ++loadSeqRef.current;
+    setRefreshing(true);
     try {
       const petId = selectedPetId === undefined ? snapshot?.selectedPetId : selectedPetId;
       const mode = commandMode === undefined ? snapshot?.commandMode : commandMode;
       const next = await api.getIntegrationsState(petId, mode);
+      if (seq !== loadSeqRef.current) return;
+      cachedAgentSetupSnapshot = next;
       setSnapshot(next);
       setError("");
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(String((err as Error)?.message ?? err));
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setRefreshing(false);
+      }
     }
   }
 
@@ -152,17 +166,21 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   }, [message]);
 
   async function run(label: string, action: AgentSetupAction) {
+    const seq = ++loadSeqRef.current;
     try {
       setBusy(label);
       setError("");
       setMessage("");
       const next = await api.runIntegrationAction(action, snapshot?.selectedPetId, snapshot?.commandMode);
+      if (seq !== loadSeqRef.current) return;
+      cachedAgentSetupSnapshot = next;
       setSnapshot(next);
       if (next.lastAction) {
         if (next.lastAction.ok) setMessage(next.lastAction.message);
         else setError(next.lastAction.message);
       }
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(String((err as Error)?.message ?? err));
     } finally {
       setBusy("");
@@ -210,9 +228,11 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
     { value: "", label: t("integrations.defaultPet") },
     ...snapshot.petOptions.map((pet) => ({ value: pet.id, label: pet.displayName })),
   ];
-  const commandModes: AgentSetupSnapshot["commandMode"][] = snapshot.localDevAvailable
-    ? ["published", "bundled", "local"]
-    : ["published", "bundled"];
+  const commandModes: AgentSetupSnapshot["commandMode"][] = [
+    "published",
+    ...(snapshot.bundledAvailable ? (["bundled"] as const) : []),
+    ...(snapshot.localDevAvailable ? (["local"] as const) : []),
+  ];
 
   const agents: readonly AgentRowModel[] = [
     {
@@ -282,6 +302,15 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       primary: null,
       details: <PiDetails t={t} />,
     },
+    {
+      id: "mcp",
+      name: t("integrations.mcp.name"),
+      description: t("integrations.mcp.description"),
+      status: t("integrations.mcp.status"),
+      tone: "blue",
+      primary: null,
+      details: <GenericMcpDetails snapshot={snapshot} t={t} />,
+    },
   ];
 
   return (
@@ -290,7 +319,20 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       {message && <PageNotice tone="success">{message}</PageNotice>}
       {busy && <p className="cc-muted" role="status">{busy}…</p>}
 
-      <SettingsGroup title={t("cc.agents.routing.title")}>
+      <SettingsGroup
+        title={t("cc.agents.routing.title")}
+        actions={(
+          <button
+            type="button"
+            className="cc-link-button"
+            disabled={isBusy}
+            onClick={() => void run(t("integrations.busy.testingReaction"), "test-reaction")}
+          >
+            <IconSparkles aria-hidden="true" />
+            {t("cc.agents.action.testReaction")}
+          </button>
+        )}
+      >
         <SettingRow
           label={t("cc.agents.routing.pet")}
           description={t("cc.agents.routing.petHint")}
@@ -322,7 +364,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       <SettingsGroup
         title={t("cc.agents.list.title")}
         actions={(
-          <button type="button" className="cc-link-button" disabled={isBusy} onClick={() => void load()}>
+          <button type="button" className="cc-link-button" disabled={isBusy || refreshing} onClick={() => void load()}>
             <IconRefresh aria-hidden="true" />
             {t("cc.agents.action.refresh")}
           </button>
@@ -342,16 +384,6 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
             onRun={(action) => void run(action.busyLabel, action.action)}
           />
         ))}
-        <div className="cc-row cc-agent-row is-soon">
-          <span className="cc-agent-logo" aria-hidden="true">
-            <IntegrationIcon id="vscode" />
-          </span>
-          <div className="cc-row-text">
-            <strong>{t("integrations.soon.vscode")}</strong>
-            <small>{t("integrations.soon.description")}</small>
-          </div>
-          <span className="cc-status cc-status-slate">{t("integrations.soon.status")}</span>
-        </div>
       </SettingsGroup>
     </div>
   );
@@ -816,6 +848,121 @@ function PiDetails({ t }: { readonly t: Translate }) {
           {["/openpets status", "/openpets test", "/openpets react <reaction>", "/openpets say <message>"].join("\n")}
         </pre>
       </DetailSection>
+    </>
+  );
+}
+
+function readStdioMcpServer(mcpJson: Record<string, unknown>): { readonly command: string; readonly args: readonly string[] } {
+  const servers = mcpJson.mcpServers;
+  if (typeof servers === "object" && servers !== null && "openpets" in servers) {
+    const entry = (servers as Record<string, unknown>).openpets;
+    if (typeof entry === "object" && entry !== null) {
+      const command = (entry as Record<string, unknown>).command;
+      const args = (entry as Record<string, unknown>).args;
+      if (typeof command === "string" && Array.isArray(args) && args.every((item) => typeof item === "string")) {
+        return { command, args };
+      }
+    }
+  }
+  return { command: "npx", args: ["-y", "@open-pets/mcp"] };
+}
+
+function formatCodexTomlSnippet(server: { readonly command: string; readonly args: readonly string[] }): string {
+  const argsList = server.args.map((arg) => JSON.stringify(arg)).join(", ");
+  return [
+    "[mcp_servers.openpets]",
+    `command = ${JSON.stringify(server.command)}`,
+    `args = [${argsList}]`,
+  ].join("\n");
+}
+
+function CopyableSnippet({
+  id,
+  title,
+  description,
+  content,
+  copiedId,
+  onCopy,
+  t,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly content: string;
+  readonly copiedId: string | null;
+  readonly onCopy: (id: string, text: string) => void;
+  readonly t: Translate;
+}) {
+  const copied = copiedId === id;
+  return (
+    <section className="cc-agent-section">
+      <div className="cc-agent-snippet-head">
+        <h3>{title}</h3>
+        <Button
+          variant="secondary"
+          size="compact"
+          icon={copied ? <IconCheck /> : <IconCopy />}
+          onClick={() => onCopy(id, content)}
+        >
+          {copied ? t("integrations.mcp.copied") : t("integrations.mcp.copy")}
+        </Button>
+      </div>
+      {description && <p className="cc-muted">{description}</p>}
+      <pre className="cc-agent-code">{content}</pre>
+    </section>
+  );
+}
+
+function GenericMcpDetails({ snapshot, t }: { readonly snapshot: AgentSetupSnapshot; readonly t: Translate }) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const server = readStdioMcpServer(snapshot.preview.mcpJson);
+  const jsonSnippet = JSON.stringify({ mcpServers: { openpets: { command: server.command, args: server.args } } }, null, 2);
+  const codexSnippet = formatCodexTomlSnippet(server);
+  const httpCommand = "openpets mcp --transport http --port 7901";
+
+  useEffect(() => {
+    if (!copiedId) return;
+    const timeout = window.setTimeout(() => setCopiedId(null), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [copiedId]);
+
+  async function handleCopy(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+    } catch {
+      setCopiedId(null);
+    }
+  }
+
+  return (
+    <>
+      <p className="cc-agent-status-text">{t("integrations.mcp.intro")}</p>
+      <CopyableSnippet
+        id="json"
+        title={t("integrations.mcp.jsonConfig")}
+        content={jsonSnippet}
+        copiedId={copiedId}
+        onCopy={(id, text) => void handleCopy(id, text)}
+        t={t}
+      />
+      <CopyableSnippet
+        id="codex"
+        title={t("integrations.mcp.codexConfig")}
+        content={codexSnippet}
+        copiedId={copiedId}
+        onCopy={(id, text) => void handleCopy(id, text)}
+        t={t}
+      />
+      <CopyableSnippet
+        id="http"
+        title={t("integrations.mcp.httpServer")}
+        description={t("integrations.mcp.httpHint")}
+        content={httpCommand}
+        copiedId={copiedId}
+        onCopy={(id, text) => void handleCopy(id, text)}
+        t={t}
+      />
     </>
   );
 }

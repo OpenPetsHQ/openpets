@@ -3,7 +3,6 @@ import opencodeLogoUrl from "../../../../assets/integrations/opencode.svg";
 import cursorLogoUrl from "../../../../assets/integrations/cursor.svg";
 import devinLogoUrl from "../../../../assets/integrations/devin.svg";
 import piLogoUrl from "../../../../assets/integrations/pi.svg";
-import vscodeLogoUrl from "../../../../assets/integrations/vscode.svg";
 import zedLogoUrl from "../../../../assets/integrations/zed.svg";
 import type { IntegrationIconProps } from "./types.js";
 
@@ -23,7 +22,6 @@ const INTEGRATION_LOGOS: Record<string, string> = {
   cursor: cursorLogoUrl,
   devin: devinLogoUrl,
   pi: piLogoUrl,
-  vscode: vscodeLogoUrl,
   zed: zedLogoUrl,
 };
 

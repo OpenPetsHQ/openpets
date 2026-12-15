@@ -10,16 +10,34 @@ export interface CommandPathProbeOptions {
 }
 
 /**
+ * Returns true when running inside a Linux AppImage mount.
+ * AppImage unpacks resources into a transient `/tmp/.mount_*` FUSE directory
+ * that disappears on exit or auto-update, so persistent agent configs and
+ * copied CLI prompts must never write bundled unpacked paths there.
+ */
+export function isAppImageEnvironment(env: NodeJS.ProcessEnv = process.env): boolean {
+  return typeof env.APPIMAGE === "string" && env.APPIMAGE.trim().length > 0;
+}
+
+/**
  * Normalize the renderer-requested integration command mode.
  *
  * Packaged builds default to the bundled desktop CLI but must honor an
- * explicit "published" choice (Package CLI over npx). Dev builds keep the
- * historical behavior ("local" in dev, "published" otherwise). "local" is
- * never valid in a packaged build.
+ * explicit "published" choice (Package CLI over npx). Linux AppImage builds
+ * always resolve to "published" because AppImage mount paths are ephemeral.
+ * Dev builds keep the historical behavior ("local" in dev, "published"
+ * otherwise). "local" is never valid in a packaged build.
  */
-export function resolveCommandMode(value: unknown, isPackaged: boolean): OpenPetsCommandMode {
+export function resolveCommandMode(
+  value: unknown,
+  isPackaged: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): OpenPetsCommandMode {
   if (!isPackaged) {
     return value === "local" ? "local" : "published";
+  }
+  if (isAppImageEnvironment(env)) {
+    return "published";
   }
   if (value === "published") {
     return "published";

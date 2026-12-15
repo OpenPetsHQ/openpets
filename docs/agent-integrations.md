@@ -114,10 +114,14 @@ The deepest integration, because Claude Code has a rich hook system.
   using `claude mcp add/get/remove`. Command modes: `published`
   (`npx -y @open-pets/mcp`), `local`, `bundled` (ASAR-unpacked path). Paths are
   validated to stay within expected directories. Packaged builds default to
-  `bundled` but honor an explicit `published` choice, and command probing
-  includes fnm default-alias directories plus the standard Windows npm
-  global shim directory, so version-manager installs and globally
-  installed CLIs resolve without shell profile evaluation.
+  `bundled` (except Linux AppImage builds, which resolve to `published` so
+  ephemeral FUSE mount paths are never persisted) and honor an explicit
+  `published` choice; command probing includes fnm default-alias directories
+  plus the standard Windows npm global shim directory, so version-manager
+  installs and globally installed CLIs resolve without shell profile evaluation.
+  In Control Center, primary **Set up** configures the MCP entry, instructions,
+  and lifecycle hooks together so automatic reactions work immediately; individual
+  hook and instruction controls remain available under Details.
   The Control Center reads status with `claude mcp get openpets`, which only
   checks the OpenPets entry. `claude mcp list` health-checks every configured
   server and can outlast the status timeout, so it is only a fallback when
@@ -353,8 +357,9 @@ too, both fire in Devin CLI; the shared throttle file suppresses most
 duplicate reactions.
 
 The desktop Control Center manages MCP and hooks through
-`apps/desktop/src/agent-setup-devin.ts` (hooks are an optional section of the
-Devin dialog; install/remove apply to both products). The CLI configures MCP
+`apps/desktop/src/agent-setup-devin.ts` (primary **Set up** configures MCP and
+both hook targets together, and hooks can also be installed or removed
+independently in the Devin details panel). The CLI configures MCP
 and both hook files with `openpets configure --agent devin` (`--force`
 replaces conflicting or disabled MCP entries). After a change, refresh MCP
 servers in Devin Desktop or start a new Devin CLI session or Desktop
@@ -528,7 +533,7 @@ others. Commands:
 | `settings` | Read and update unified desktop preferences, quiet hours, and global plugin gates |
 | `provider` (alias `providers`) | List redacted AI Assistant providers, save/update profiles (`--api-key-env`), select roles, test connections, and delete profiles |
 | `configure` | Configure Claude / OpenCode / Cursor for a project, OpenCode globally with `--global`, Zed or Devin globally, or ensure the global OpenClaw plugin is installed and enabled |
-| `doctor` | Read-only diagnostics for Claude hooks, Cursor project MCP, global OpenCode setup, and app reachability (human and `--json` output) |
+| `doctor` | Read-only diagnostics for Claude hooks, Cursor project MCP, global OpenCode, Zed, Devin MCP/hooks, OpenClaw, and app reachability (human and `--json` output) |
 | `install <pet-id>` | Install a pet via the client |
 | `status` | Print app/pet status JSON over IPC |
 | `react <reaction>` / `say <message>` | Drive the active pet |

@@ -10,7 +10,7 @@ import { getDevinCliConfigPath, getDevinDesktopHooksPath, getDevinGlobalMcpConfi
 import { getZedGlobalSettingsPath, isValidZedNodeCommand } from "@open-pets/zed";
 
 import { getAppStateSnapshot, updatePreferences, type InstalledPetState, type OpenPetsStateV1 } from "./app-state.js";
-import { buildExtraCommandPaths, resolveCommandMode } from "./agent-command-env.js";
+import { buildExtraCommandPaths, isAppImageEnvironment, resolveCommandMode } from "./agent-command-env.js";
 import { getDefaultOpenCodeCommand, getOpenCodeCommandCandidates } from "./opencode-command.js";
 import { getCursorSetup, installCursorGlobal, removeCursorGlobal, replaceCursorGlobal, type CursorSetupPreview, type CursorSetupStatus } from "./agent-setup-cursor.js";
 import { getDevinSetup as buildDevinSetup, installDevinGlobal, installDevinHooks, removeDevinGlobal, removeDevinHooks, replaceDevinGlobal, type DevinSetupAction, type DevinSetupActionResult, type DevinSetupDependencies, type DevinSetupPreview, type DevinSetupStatus } from "./agent-setup-devin.js";
@@ -25,7 +25,7 @@ export type { ZedSetupPreview, ZedSetupStatus } from "./agent-setup-zed.js";
 export type { DevinSetupPreview, DevinSetupStatus } from "./agent-setup-devin.js";
 export type { ClaudeCodeStatus } from "./agent-setup-claude.js";
 
-export type AgentSetupAction = "configure" | "replace" | "remove" | "install-memory" | "doctor-hooks" | "install-hooks" | "uninstall-hooks" | "opencode-install" | "opencode-remove" | "cursor-install" | "cursor-replace" | "cursor-remove" | "openclaw-install" | "openclaw-update" | "openclaw-remove" | "zed-install" | "zed-replace" | "zed-remove" | "devin-install" | "devin-replace" | "devin-remove" | "devin-install-hooks" | "devin-remove-hooks";
+export type AgentSetupAction = "configure" | "replace" | "remove" | "install-memory" | "doctor-hooks" | "install-hooks" | "uninstall-hooks" | "opencode-install" | "opencode-remove" | "cursor-install" | "cursor-replace" | "cursor-remove" | "openclaw-install" | "openclaw-update" | "openclaw-remove" | "zed-install" | "zed-replace" | "zed-remove" | "devin-install" | "devin-replace" | "devin-remove" | "devin-install-hooks" | "devin-remove-hooks" | "test-reaction";
 export type JournalAction = "configure" | "update" | "replace" | "remove";
 
 export interface AgentSetupPetOption {
@@ -37,6 +37,7 @@ export interface AgentSetupPetOption {
 export interface AgentSetupSnapshot {
   readonly selectedPetId?: string;
   readonly commandMode: OpenPetsCommandMode;
+  readonly bundledAvailable: boolean;
   readonly localDevAvailable: boolean;
   readonly petOptions: readonly AgentSetupPetOption[];
   readonly preview: ClaudeMcpPreview;
@@ -105,20 +106,24 @@ const maxOutputBytes = 16_384;
 const require = createRequire(import.meta.url);
 let operationRunning = false;
 let lastAction: AgentSetupActionResult | undefined;
+let activeTestBorrow: { readonly release: () => void; readonly timer: NodeJS.Timeout } | null = null;
 
 export async function getAgentSetupSnapshot(selectedPetId?: unknown, commandModeInput?: unknown): Promise<AgentSetupSnapshot> {
   const petId = validateSelectedPetId(selectedPetId);
   const commandMode = validateCommandMode(commandModeInput);
-  const claude = await buildClaudeSetup(getClaudeSetupDependencies(petId, commandMode));
-  const opencode = await getOpenCodeSetup(commandMode, petId);
-  const cursor = await getCursorSetup(petId, getCursorSetupDependencies());
-  const openclaw = await getOpenClawSetup();
-  const zed = await getZedSetup(commandMode, petId);
-  const devin = await buildDevinSetup(getDevinSetupDependencies(petId, commandMode));
+  const [claude, opencode, cursor, openclaw, zed, devin] = await Promise.all([
+    buildClaudeSetup(getClaudeSetupDependencies(petId, commandMode)),
+    getOpenCodeSetup(commandMode, petId),
+    getCursorSetup(petId, getCursorSetupDependencies(commandMode)),
+    getOpenClawSetup(),
+    getZedSetup(commandMode, petId),
+    buildDevinSetup(getDevinSetupDependencies(petId, commandMode)),
+  ]);
 
   return {
     selectedPetId: petId,
     commandMode,
+    bundledAvailable: app.isPackaged && !isAppImageEnvironment(process.env),
     localDevAvailable: !app.isPackaged,
     petOptions: getPetOptions(),
     preview: claude.preview,
@@ -190,9 +195,9 @@ async function runAction(action: AgentSetupAction, selectedPetId: string | undef
   if (action === "openclaw-install") return mutateOpenClaw("configure");
   if (action === "openclaw-update") return mutateOpenClaw("update");
   if (action === "openclaw-remove") return mutateOpenClaw("remove");
-  if (action === "cursor-install") return installCursorGlobal(selectedPetId, getCursorSetupDependencies());
-  if (action === "cursor-replace") return replaceCursorGlobal(selectedPetId, getCursorSetupDependencies());
-  if (action === "cursor-remove") return removeCursorGlobal(getCursorSetupDependencies());
+  if (action === "cursor-install") return installCursorGlobal(selectedPetId, getCursorSetupDependencies(commandMode));
+  if (action === "cursor-replace") return replaceCursorGlobal(selectedPetId, getCursorSetupDependencies(commandMode));
+  if (action === "cursor-remove") return removeCursorGlobal(getCursorSetupDependencies(commandMode));
   if (action === "zed-install") return installZedGlobal(selectedPetId, commandMode);
   if (action === "zed-replace") return replaceZedGlobal(selectedPetId, commandMode);
   if (action === "zed-remove") return removeZedGlobal(selectedPetId, commandMode);
@@ -201,6 +206,7 @@ async function runAction(action: AgentSetupAction, selectedPetId: string | undef
   if (action === "devin-remove") return removeDevinGlobal(getDevinSetupDependencies(selectedPetId, commandMode));
   if (action === "devin-install-hooks") return installDevinHooks(getDevinSetupDependencies(selectedPetId, commandMode));
   if (action === "devin-remove-hooks") return removeDevinHooks(getDevinSetupDependencies(selectedPetId, commandMode));
+  if (action === "test-reaction") return runTestReaction(selectedPetId);
   throw new Error("Unsupported agent setup action.");
 }
 
@@ -516,12 +522,83 @@ function getMcpPackageVersion(): string {
   return getWorkspacePackageVersion("@open-pets/mcp");
 }
 
-function getCursorSetupDependencies(): {
+function getCursorSetupDependencies(commandMode: OpenPetsCommandMode): {
   readonly homeDir: string;
   readonly mcpVersion: string;
+  readonly commandMode: OpenPetsCommandMode;
+  readonly mcpEntryPath?: string;
+  readonly checkNodeCommand: () => Promise<string | undefined>;
   readonly formatUserPath: (path: string | undefined) => string | undefined;
 } {
-  return { homeDir: app.getPath("home"), mcpVersion: getMcpPackageVersion(), formatUserPath };
+  const usesNode = commandMode !== "published";
+  return {
+    homeDir: app.getPath("home"),
+    mcpVersion: getMcpPackageVersion(),
+    commandMode,
+    mcpEntryPath: usesNode ? getDesktopMcpEntryPath(commandMode) : undefined,
+    checkNodeCommand: () => checkCursorNodeCommand(commandMode),
+    formatUserPath,
+  };
+}
+
+async function checkCursorNodeCommand(commandMode: OpenPetsCommandMode): Promise<string | undefined> {
+  if (commandMode === "published") return undefined;
+  const node = await runCommand({ command: getPreferredNodeCommand(), args: ["--version"] });
+  if (node.ok) return undefined;
+  return `Node.js is required for local OpenPets commands. Switch OpenPets command to Published package or install Node.js, then try again. ${summarizeCommandResult(node)}`;
+}
+
+function clearActiveTestBorrow(): void {
+  if (!activeTestBorrow) return;
+  const previous = activeTestBorrow;
+  activeTestBorrow = null;
+  clearTimeout(previous.timer);
+  previous.release();
+}
+
+async function runTestReaction(selectedPetId: string | undefined): Promise<AgentSetupActionResult> {
+  const state = getAppStateSnapshot();
+  const message = "Ready to react while your coding agent works!";
+  if (!selectedPetId || selectedPetId === state.preferences.defaultPetId) {
+    const { applyExternalPetSay } = await import("./default-pet-controller.js");
+    const result = applyExternalPetSay(message, "waving");
+    if (result.shown || result.reason === "disabled") {
+      return { ok: true, action: "test-reaction", message: "Sent a test reaction to your pet.", changed: false };
+    }
+    return {
+      ok: false,
+      action: "test-reaction",
+      message: result.reason === "paused"
+        ? "Your pet is paused. Resume it from the tray or Companions page, then try again."
+        : "Your pet is currently hidden. Show a pet on your desktop, then try again.",
+      changed: false,
+    };
+  }
+
+  clearActiveTestBorrow();
+  const { borrowCompanionForPet } = await import("./companion-carriers.js");
+  const borrow = borrowCompanionForPet(selectedPetId);
+  if (!borrow) {
+    return { ok: false, action: "test-reaction", message: "Selected pet is unavailable on the desktop.", changed: false };
+  }
+  const result = borrow.carrier.applyExternalPetSay(message, "waving");
+  if (!result.shown && result.reason !== "disabled") {
+    borrow.release();
+    return {
+      ok: false,
+      action: "test-reaction",
+      message: result.reason === "paused"
+        ? "Selected pet is paused. Resume it first, then try again."
+        : "Selected pet could not be shown.",
+      changed: false,
+    };
+  }
+  const timer = setTimeout(() => {
+    clearActiveTestBorrow();
+  }, 4_500);
+  timer.unref?.();
+  activeTestBorrow = { release: borrow.release, timer };
+  return { ok: true, action: "test-reaction", message: "Sent a test reaction to the selected pet.", changed: false };
 }
 
 function validateSelectedPetId(value: unknown): string | undefined {

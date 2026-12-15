@@ -21,7 +21,8 @@ export type AgentSetupAction =
   | "devin-replace"
   | "devin-remove"
   | "devin-install-hooks"
-  | "devin-remove-hooks";
+  | "devin-remove-hooks"
+  | "test-reaction";
 
 export type AgentSetupPetOption = {
   readonly id: string;
@@ -203,6 +204,7 @@ export type AgentSetupActionResult = {
 export type AgentSetupSnapshot = {
   readonly selectedPetId?: string;
   readonly commandMode: "published" | "local" | "bundled";
+  readonly bundledAvailable: boolean;
   readonly localDevAvailable: boolean;
   readonly petOptions: AgentSetupPetOption[];
   readonly preview: {

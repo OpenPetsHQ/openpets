@@ -764,6 +764,9 @@ writeFileSync(
 const doctorInstalledReport = await captureDoctorJson(doctorInstalledProject);
 assert.equal((doctorInstalledReport.cursor as { status?: string }).status, "installed");
 assert.ok("opencode" in doctorInstalledReport, "doctor --json must report OpenCode");
+assert.ok("zed" in doctorInstalledReport, "doctor --json must report Zed");
+assert.ok("devin" in doctorInstalledReport, "doctor --json must report Devin");
+assert.ok("openclaw" in doctorInstalledReport, "doctor --json must report OpenClaw");
 assert.ok("claude" in doctorInstalledReport && "cursor" in doctorInstalledReport && "app" in doctorInstalledReport, "doctor --json must preserve existing fields");
 rmSync(doctorInstalledProject, { recursive: true, force: true });
 
@@ -775,6 +778,9 @@ const doctorMissingText = await captureDoctorText(doctorMissingProject);
 assert.match(doctorMissingText.text, /OpenCode/);
 assert.match(doctorMissingText.text, /Claude hooks:/);
 assert.match(doctorMissingText.text, /Cursor MCP:/);
+assert.match(doctorMissingText.text, /Zed MCP:/);
+assert.match(doctorMissingText.text, /Devin MCP:/);
+assert.match(doctorMissingText.text, /OpenClaw:/);
 
 // Issue #188: doctor must surface a symlinked global config as a useful
 // diagnostic error without mutating anything.

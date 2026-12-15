@@ -29,11 +29,6 @@
   min-height: 64px;
 }
 
-.cc-agent-row.is-soon .cc-agent-logo img {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
-
 .cc-agent-logo {
   display: grid;
   flex: none;
@@ -260,6 +255,17 @@ body.theme-dark .cc-agent-callout.warning {
   color: var(--cc-ink-2);
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+.cc-agent-snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-agent-snippet-head h3 {
+  margin: 0;
 }
 
 /* Command path field */

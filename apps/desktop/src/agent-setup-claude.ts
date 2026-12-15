@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import {
   buildClaudeMcpGetCommand,
   buildClaudeMcpPreview,
@@ -134,7 +136,7 @@ export async function runClaudeAction(
   if (action === "uninstall-hooks") {
     let result;
     try {
-      result = uninstallClaudeHooks(undefined, dependencies.commandMode);
+      result = uninstallClaudeHooks(getClaudeSettingsPath(dependencies.homeDir), dependencies.commandMode);
     } catch (error) {
       return { ok: false, action, message: error instanceof Error ? error.message : "OpenPets hook uninstall failed.", changed: false };
     }
@@ -184,7 +186,12 @@ export async function runClaudeAction(
   if (action === "install-hooks") {
     let result;
     try {
-      result = installClaudeHooks(undefined, dependencies.commandMode, dependencies.selectedPetId, dependencies.preferredNodeCommand);
+      result = installClaudeHooks(
+        getClaudeSettingsPath(dependencies.homeDir),
+        dependencies.commandMode,
+        dependencies.selectedPetId,
+        dependencies.preferredNodeCommand,
+      );
     } catch (error) {
       return { ok: false, action, message: error instanceof Error ? error.message : "OpenPets hook install failed.", changed: false };
     }
@@ -214,8 +221,10 @@ export async function runClaudeAction(
   if (action === "configure") {
     if (detection.openPetsEntry.present && detection.openPetsEntry.verified && detection.openPetsEntry.matchesExpected) {
       const memoryResult = safeInstallClaudeMemory(dependencies.homeDir);
-      const message = `OpenPets MCP is already configured for Claude Code.${memoryResult.ok ? ` ${memoryResult.message}` : ` Claude instructions were not updated: ${memoryResult.message}`}`;
-      return { ok: true, action, message, changed: memoryResult.ok && memoryResult.message.startsWith("Added") };
+      const hooksResult = safeInstallClaudeHooks(dependencies);
+      const message = `OpenPets MCP is already configured for Claude Code.${formatMemoryNote(memoryResult)}${formatHooksNote(hooksResult)}`;
+      const changed = (memoryResult.ok && memoryResult.message.startsWith("Added")) || (hooksResult.ok && hooksResult.changed);
+      return { ok: true, action, message, changed };
     }
     if (detection.openPetsEntry.present) {
       return { ok: false, action, message: "Claude already has an openpets MCP entry. OpenPets will keep it as installed; use Replace only if you want to recreate it with the recommended command.", changed: false };
@@ -303,7 +312,10 @@ async function detectClaudeCodeStatus(dependencies: ClaudeSetupDependencies): Pr
     }
   }
 
-  const version = await dependencies.runClaudeCommand({ command: "claude", args: ["--version"] });
+  const [version, initialGet] = await Promise.all([
+    dependencies.runClaudeCommand({ command: "claude", args: ["--version"] }),
+    dependencies.runClaudeCommand(buildClaudeMcpGetCommand()),
+  ]);
   if (!version.ok) {
     const hasOverride = dependencies.preferredClaudeCommand !== "claude";
     return createStatus(
@@ -317,7 +329,7 @@ async function detectClaudeCodeStatus(dependencies: ClaudeSetupDependencies): Pr
   }
 
   const versionOutput = dependencies.sanitizeOutput(version.stdout || version.stderr);
-  const { result, entry } = await readOpenPetsMcpEntry(dependencies);
+  const { result, entry } = await resolveOpenPetsMcpEntry(initialGet, dependencies);
   if (!result.ok && !entry.present && !isMissingMcpServerResult(result)) {
     return createStatus(
       "error",
@@ -344,8 +356,10 @@ const missingMcpEntry: ParsedClaudeMcpEntry = { present: false, source: "none", 
  * `get` comes first, and `list` is only a fallback when `get` fails for a
  * reason other than "no such server".
  */
-async function readOpenPetsMcpEntry(dependencies: ClaudeSetupDependencies): Promise<{ readonly result: ClaudeCommandResult; readonly entry: ParsedClaudeMcpEntry }> {
-  const get = await dependencies.runClaudeCommand(buildClaudeMcpGetCommand());
+async function resolveOpenPetsMcpEntry(
+  get: ClaudeCommandResult,
+  dependencies: ClaudeSetupDependencies,
+): Promise<{ readonly result: ClaudeCommandResult; readonly entry: ParsedClaudeMcpEntry }> {
   if (get.ok) {
     const entry = classifyClaudeMcpStatus("", get.stdout, dependencies.selectedPetId, dependencies.commandMode, dependencies.preferredNodeCommand);
     return { result: get, entry };
@@ -413,8 +427,9 @@ async function runAdd(
 ): Promise<ClaudeSetupActionResult> {
   const result = await dependencies.runClaudeCommand(preview.add);
   const memoryResult = result.ok ? safeInstallClaudeMemory(dependencies.homeDir) : { ok: false as const, message: "" };
+  const hooksResult = result.ok && action === "configure" ? safeInstallClaudeHooks(dependencies) : null;
   const message = result.ok
-    ? `Configured Claude Code OpenPets MCP entry.${memoryResult.ok ? ` ${memoryResult.message}` : ` Claude instructions were not updated: ${memoryResult.message}`}`
+    ? `Configured Claude Code OpenPets MCP entry.${formatMemoryNote(memoryResult)}${hooksResult ? formatHooksNote(hooksResult) : ""}`
     : `Claude MCP add failed: ${dependencies.summarizeCommandResult(result)}`;
   finishAction(dependencies, action, dependencies.selectedPetId, [preview.add.command, ...preview.add.args], previousStatus, result.ok, message);
   return { ok: result.ok, action, message, changed: result.ok };
@@ -453,9 +468,53 @@ function safeUninstallClaudeMemory(homeDir: string): { readonly ok: true; readon
   }
 }
 
+function getClaudeSettingsPath(homeDir: string): string {
+  return join(homeDir, ".claude", "settings.json");
+}
+
+function safeInstallClaudeHooks(
+  dependencies: ClaudeSetupDependencies,
+): { readonly ok: true; readonly changed: boolean; readonly message: string } | { readonly ok: false; readonly changed: false; readonly message: string } {
+  try {
+    const result = installClaudeHooks(
+      getClaudeSettingsPath(dependencies.homeDir),
+      dependencies.commandMode,
+      dependencies.selectedPetId,
+      dependencies.preferredNodeCommand,
+    );
+    if (result.status === "error") {
+      return { ok: false, changed: false, message: result.message };
+    }
+    return {
+      ok: true,
+      changed: result.changed,
+      message: result.changed ? "Installed Claude hooks." : "Claude hooks already installed.",
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      changed: false,
+      message: error instanceof Error ? error.message : "Unknown error.",
+    };
+  }
+}
+
+function formatMemoryNote(result: { readonly ok: boolean; readonly message: string }): string {
+  return result.ok ? ` ${result.message}` : ` Claude instructions were not updated: ${result.message}`;
+}
+
+function formatHooksNote(result: { readonly ok: boolean; readonly message: string }): string {
+  return result.ok ? ` ${result.message}` : ` Claude hooks were not installed: ${result.message}`;
+}
+
 function safeDoctorClaudeHooks(dependencies: ClaudeSetupDependencies): ClaudeHookDoctorResult {
   try {
-    return doctorClaudeHooks(undefined, dependencies.commandMode, dependencies.selectedPetId, dependencies.preferredNodeCommand);
+    return doctorClaudeHooks(
+      getClaudeSettingsPath(dependencies.homeDir),
+      dependencies.commandMode,
+      dependencies.selectedPetId,
+      dependencies.preferredNodeCommand,
+    );
   } catch (error) {
     return createHookErrorStatus(error instanceof Error ? error.message : "Packaged OpenPets hook resources are unavailable.");
   }

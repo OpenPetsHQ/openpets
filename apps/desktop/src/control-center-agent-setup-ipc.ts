@@ -62,6 +62,7 @@ const supportedAgentSetupActions: readonly AgentSetupAction[] = [
   "devin-remove",
   "devin-install-hooks",
   "devin-remove-hooks",
+  "test-reaction",
 ];
 
 export function installControlCenterAgentSetupIpcHandlers({

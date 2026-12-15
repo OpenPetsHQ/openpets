@@ -115,11 +115,21 @@ export async function getDevinSetup(dependencies: DevinSetupDependencies): Promi
 }
 
 export async function installDevinGlobal(dependencies: DevinSetupDependencies): Promise<DevinSetupActionResult> {
-  return runDevinWrite(dependencies, "devin-install", {
+  const mcpResult = await runDevinWrite(dependencies, "devin-install", {
     requiresNode: true,
     plan: (options) => planDevinMcpInstall(dependencies.configPath, options),
     successMessage: (backupMessage) => `Installed OpenPets MCP for Devin Desktop and Devin CLI at ${formatPath(dependencies, dependencies.configPath)}.${backupMessage} ${reloadHint}`,
   });
+  if (!mcpResult.ok) return mcpResult;
+
+  const hooksResult = await applyDevinHooksWrite(dependencies, "devin-install-hooks", { skipNodeCheck: true });
+  const hookNote = hooksResult.ok
+    ? hooksResult.changed ? " Installed Devin lifecycle hooks." : " Devin lifecycle hooks already installed."
+    : ` Devin lifecycle hooks were not installed: ${hooksResult.message}`;
+  return {
+    ...mcpResult,
+    message: `${mcpResult.message}${hookNote}`,
+  };
 }
 
 export async function replaceDevinGlobal(dependencies: DevinSetupDependencies): Promise<DevinSetupActionResult> {
@@ -197,15 +207,26 @@ async function runDevinHooksWrite(
   dependencies: DevinSetupDependencies,
   action: "devin-install-hooks" | "devin-remove-hooks",
 ): Promise<DevinSetupActionResult> {
-  const installing = action === "devin-install-hooks";
   const hookOptions = buildHookOptions(dependencies);
   const before = hookTargets.map((target) => classifyDevinHooks(target, getHookPath(dependencies, target), hookOptions));
   const previousStatus = before.map((status) => `${status.target}:${status.status}`).join(",");
+  const result = await applyDevinHooksWrite(dependencies, action, { skipNodeCheck: false, before });
+  return finish(dependencies, action, previousStatus, result);
+}
 
-  if (installing) {
+async function applyDevinHooksWrite(
+  dependencies: DevinSetupDependencies,
+  action: "devin-install-hooks" | "devin-remove-hooks",
+  options: { readonly skipNodeCheck: boolean; readonly before?: readonly DevinHooksStatusResult[] },
+): Promise<DevinSetupActionResult> {
+  const installing = action === "devin-install-hooks";
+  const hookOptions = buildHookOptions(dependencies);
+  const before = options.before ?? hookTargets.map((target) => classifyDevinHooks(target, getHookPath(dependencies, target), hookOptions));
+
+  if (installing && !options.skipNodeCheck) {
     const nodeError = await dependencies.checkNodeCommand();
     if (nodeError) {
-      return finish(dependencies, action, previousStatus, { ok: false, action, message: nodeError, changed: false });
+      return { ok: false, action, message: nodeError, changed: false };
     }
   }
 
@@ -240,12 +261,12 @@ async function runDevinHooksWrite(
     ? `${verb} OpenPets hooks for ${written.join(" and ")}. ${hooksReloadHint}`
     : installing ? "OpenPets hooks are already installed for Devin." : "OpenPets hooks are not installed for Devin.";
   const message = failures.length > 0 ? `${summary} Not changed: ${failures.join(" ")}` : summary;
-  return finish(dependencies, action, previousStatus, {
+  return {
     ok: failures.length === 0,
     action,
     message,
     changed: written.length > 0,
-  });
+  };
 }
 
 function getHooksStatus(dependencies: DevinSetupDependencies): DevinHooksSetupStatus {

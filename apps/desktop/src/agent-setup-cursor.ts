@@ -31,14 +31,36 @@ export interface CursorSetupActionResult {
 export interface CursorSetupDependencies {
   readonly homeDir: string;
   readonly mcpVersion: string;
+  readonly commandMode?: "published" | "local" | "bundled";
+  readonly mcpEntryPath?: string;
+  readonly checkNodeCommand?: () => Promise<string | undefined>;
   readonly formatUserPath: (path: string | undefined) => string | undefined;
+}
+
+function buildCursorPreviewOptions(
+  selectedPetId: string | undefined,
+  dependencies: CursorSetupDependencies,
+): {
+  readonly mcpVersion: string;
+  readonly petId?: string;
+  readonly commandMode: "published" | "local" | "bundled";
+  readonly mcpEntryPath?: string;
+} {
+  const commandMode = dependencies.commandMode ?? "published";
+  const usesNode = commandMode !== "published";
+  return {
+    mcpVersion: dependencies.mcpVersion,
+    petId: selectedPetId || undefined,
+    commandMode,
+    mcpEntryPath: usesNode ? dependencies.mcpEntryPath : undefined,
+  };
 }
 
 export async function getCursorSetup(selectedPetId: string | undefined, dependencies: CursorSetupDependencies): Promise<{ readonly status: CursorSetupStatus; readonly preview: CursorSetupPreview }> {
   const configPath = getCursorGlobalMcpPath(dependencies.homeDir);
-  const petId = selectedPetId || undefined;
+  const previewOptions = buildCursorPreviewOptions(selectedPetId, dependencies);
   const configResult = readCursorMcpConfig(configPath);
-  const statusResult = classifyCursorMcpStatus(configResult, configPath, { mcpVersion: dependencies.mcpVersion, petId, commandMode: "published" });
+  const statusResult = classifyCursorMcpStatus(configResult, configPath, previewOptions);
 
   return {
     status: {
@@ -53,18 +75,25 @@ export async function getCursorSetup(selectedPetId: string | undefined, dependen
     preview: {
       global: true,
       configPath: dependencies.formatUserPath(configPath) ?? configPath,
-      mcpEntry: buildOpenPetsOnlyPreview({ mcpVersion: dependencies.mcpVersion, petId, commandMode: "published" }),
+      mcpEntry: buildOpenPetsOnlyPreview(previewOptions),
       rulesPath: ".cursor/rules/openpets.mdc",
       rulesContent: buildCursorRulesPreview(),
-      commandMode: "published",
+      commandMode: previewOptions.commandMode,
     },
   };
 }
 
 export async function installCursorGlobal(selectedPetId: string | undefined, dependencies: CursorSetupDependencies): Promise<CursorSetupActionResult> {
   try {
+    const previewOptions = buildCursorPreviewOptions(selectedPetId, dependencies);
+    if (previewOptions.commandMode !== "published" && dependencies.checkNodeCommand) {
+      const nodeError = await dependencies.checkNodeCommand();
+      if (nodeError) {
+        return { ok: false, action: "cursor-install", message: nodeError, changed: false };
+      }
+    }
     const configPath = getCursorGlobalMcpPath(dependencies.homeDir);
-    const plan = planCursorMcpInstall(configPath, { mcpVersion: dependencies.mcpVersion, petId: selectedPetId || undefined, commandMode: "published" });
+    const plan = planCursorMcpInstall(configPath, previewOptions);
     if ("ok" in plan && !plan.ok) {
       return { ok: false, action: "cursor-install", message: plan.message, changed: false };
     }
@@ -81,8 +110,15 @@ export async function installCursorGlobal(selectedPetId: string | undefined, dep
 
 export async function replaceCursorGlobal(selectedPetId: string | undefined, dependencies: CursorSetupDependencies): Promise<CursorSetupActionResult> {
   try {
+    const previewOptions = buildCursorPreviewOptions(selectedPetId, dependencies);
+    if (previewOptions.commandMode !== "published" && dependencies.checkNodeCommand) {
+      const nodeError = await dependencies.checkNodeCommand();
+      if (nodeError) {
+        return { ok: false, action: "cursor-replace", message: nodeError, changed: false };
+      }
+    }
     const configPath = getCursorGlobalMcpPath(dependencies.homeDir);
-    const plan = planCursorMcpReplace(configPath, { mcpVersion: dependencies.mcpVersion, petId: selectedPetId || undefined, commandMode: "published" });
+    const plan = planCursorMcpReplace(configPath, previewOptions);
     if ("ok" in plan && !plan.ok) {
       return { ok: false, action: "cursor-replace", message: plan.message, changed: false };
     }
