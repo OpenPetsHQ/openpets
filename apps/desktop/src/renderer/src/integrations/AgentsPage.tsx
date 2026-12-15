@@ -931,7 +931,13 @@ function CopyableSnippet({
 }
 
 function formatShellToken(token: string): string {
-  return /\s/.test(token) ? JSON.stringify(token) : token;
+  if (/^[A-Za-z0-9_./:@=-]+$/.test(token)) {
+    return token;
+  }
+  if (/^[A-Za-z]:\\/.test(token) || token.includes("\\")) {
+    return `"${token.replace(/"/g, '\\"')}"`;
+  }
+  return `'${token.replace(/'/g, "'\\''")}'`;
 }
 
 function formatHttpMcpCommand(server: { readonly command: string; readonly args: readonly string[] }): string {

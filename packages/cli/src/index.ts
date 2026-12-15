@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { allowedReactions, createOpenPetsClient, OpenPetsClientError, type OpenPetsPetListItem, type OpenPetsReaction } from "@open-pets/client";
 import { claudeHookEvents, doctorClaudeHooks, openPetsHookMarker, removeOpenPetsHooks, runClaudeHookFromStdin, validateOpenPetsPetArg } from "@open-pets/claude";
 import { buildCursorRulesPreview, buildOpenPetsOnlyPreview, classifyCursorMcpStatus, classifyCursorRulesStatus, executeCursorMcpWrite, executeCursorRulesWrite, getCursorProjectMcpPath, getCursorProjectRulesPath, planCursorMcpInstall, planCursorMcpReplace, planCursorRulesInstall, planCursorRulesRemove, planCursorRulesReplace, readCursorMcpConfig, readCursorOpenPetsRules } from "@open-pets/cursor";
-import { buildDevinMcpEntry, classifyDevinHooks, classifyDevinMcpStatus, executeDevinConfigWrite, getDevinCliConfigPath, getDevinDesktopHooksPath, getDevinGlobalMcpConfigPath, planDevinHooksInstall, planDevinMcpInstall, planDevinMcpReplace, readDevinMcpConfig, type DevinHookCommandOptions, type DevinHookTarget } from "@open-pets/devin";
+import { buildDevinMcpEntry, classifyDevinHooks, classifyDevinMcpStatus, executeDevinConfigWrite, getDevinCliConfigPath, getDevinDesktopHooksPath, getDevinGlobalMcpConfigPath, planDevinHooksInstall, planDevinMcpInstall, planDevinMcpReplace, readDevinHooksFile, readDevinMcpConfig, type DevinHookCommandOptions, type DevinHookTarget } from "@open-pets/devin";
 import { doctorOpenCodeGlobalSetup, getGlobalOpenCodeConfigDir, prepareOpenCodeGlobalSetup, prepareOpenCodeProjectSetup, writePreparedOpenCodeGlobalSetup, writePreparedOpenCodeProjectSetup } from "@open-pets/opencode";
 import { buildOpenClawCommand, classifyOpenClawStatus, openClawMaxStructuredOutputBytes, parseOpenClawVersion, planOpenClawMutation, type OpenClawCommandAction, type OpenClawPluginStatus } from "@open-pets/openclaw/management";
 import { buildZedMcpEntry, classifyZedMcpStatus, executeZedMcpWrite, getZedGlobalSettingsPath, planZedMcpInstall, planZedMcpReplace, readZedSettings } from "@open-pets/zed";
@@ -561,8 +561,8 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
   const devinMcp = classifyDevinMcpStatus(devinMcpRead, devinMcpPath, devinMcpExpected);
   const devinCliHooksPath = getDevinCliConfigPath(process.env, home, process.platform);
   const devinDesktopHooksPath = getDevinDesktopHooksPath(home);
-  const devinCliHooks = classifyDevinHooks("cli", devinCliHooksPath, inferDoctorDevinHookOptions(devinCliHooksPath, packageVersion));
-  const devinDesktopHooks = classifyDevinHooks("desktop", devinDesktopHooksPath, inferDoctorDevinHookOptions(devinDesktopHooksPath, packageVersion));
+  const devinCliHooks = classifyDevinHooks("cli", devinCliHooksPath, inferDoctorDevinHookOptions("cli", devinCliHooksPath, packageVersion));
+  const devinDesktopHooks = classifyDevinHooks("desktop", devinDesktopHooksPath, inferDoctorDevinHookOptions("desktop", devinDesktopHooksPath, packageVersion));
 
   const openclaw = await doctorOpenClawReadOnly();
 
@@ -744,8 +744,10 @@ function parseLeadingShellTokens(command: string): readonly string[] {
       index += 1;
       let token = "";
       while (index < command.length && command[index] !== quote) {
-        if (quote === "\"" && command[index] === "\\" && index + 1 < command.length) {
-          index += 1;
+        if (quote === "\"" && command[index] === "\\" && command[index + 1] === "\"") {
+          token += "\"";
+          index += 2;
+          continue;
         }
         token += command[index]!;
         index += 1;
@@ -758,53 +760,50 @@ function parseLeadingShellTokens(command: string): readonly string[] {
         token += command[index]!;
         index += 1;
       }
+      if (tokens.length === 0 && token === "&") continue;
       tokens.push(token);
     }
   }
   return tokens;
 }
 
-function inferDoctorDevinHookOptions(hookPath: string, packageVersion: string): DevinHookCommandOptions {
-  try {
-    if (!existsSync(hookPath) || lstatSync(hookPath).isSymbolicLink()) {
-      return { cliVersion: packageVersion };
-    }
-    const raw = readFileSync(hookPath, "utf8");
-    if (Buffer.byteLength(raw, "utf8") > 256 * 1024) {
-      return { cliVersion: packageVersion };
-    }
-    const parsed = JSON.parse(raw) as unknown;
-    const command = findManagedDevinHookCommand(parsed);
-    if (!command) {
-      return { cliVersion: packageVersion };
-    }
-
-    const petMatch = command.match(/--pet\s+(?:"([^"]+)"|'([^']+)'|([a-z0-9][a-z0-9_-]{0,63}))/u);
-    const matchedPet = petMatch?.[1] ?? petMatch?.[2] ?? petMatch?.[3];
-    const petId = matchedPet && doctorSafePetIdPattern.test(matchedPet) ? matchedPet : undefined;
-
-    const [firstToken, secondToken] = parseLeadingShellTokens(command);
-    if (
-      firstToken
-      && secondToken
-      && isSafeDoctorNodeCommand(firstToken)
-      && isAbsolute(secondToken)
-      && doctorCliScriptPattern.test(secondToken)
-      && existsSync(secondToken)
-    ) {
-      return {
-        cliVersion: packageVersion,
-        commandMode: "local",
-        cliEntryPath: secondToken,
-        nodeCommand: firstToken,
-        ...(petId ? { petId } : {}),
-      };
-    }
-
-    return { cliVersion: packageVersion, ...(petId ? { petId } : {}) };
-  } catch {
+function inferDoctorDevinHookOptions(
+  target: DevinHookTarget,
+  hookPath: string,
+  packageVersion: string,
+): DevinHookCommandOptions {
+  const readResult = readDevinHooksFile(target, hookPath);
+  if (!readResult.ok || !readResult.exists) {
     return { cliVersion: packageVersion };
   }
+  const command = findManagedDevinHookCommand(readResult.config.hooks);
+  if (!command) {
+    return { cliVersion: packageVersion };
+  }
+
+  const petMatch = command.match(/--pet\s+(?:"([^"]+)"|'([^']+)'|([a-z0-9][a-z0-9_-]{0,63}))/u);
+  const matchedPet = petMatch?.[1] ?? petMatch?.[2] ?? petMatch?.[3];
+  const petId = matchedPet && doctorSafePetIdPattern.test(matchedPet) ? matchedPet : undefined;
+
+  const [firstToken, secondToken] = parseLeadingShellTokens(command);
+  if (
+    firstToken
+    && secondToken
+    && isSafeDoctorNodeCommand(firstToken)
+    && isAbsolute(secondToken)
+    && doctorCliScriptPattern.test(secondToken)
+    && existsSync(secondToken)
+  ) {
+    return {
+      cliVersion: packageVersion,
+      commandMode: "local",
+      cliEntryPath: secondToken,
+      nodeCommand: firstToken,
+      ...(petId ? { petId } : {}),
+    };
+  }
+
+  return { cliVersion: packageVersion, ...(petId ? { petId } : {}) };
 }
 
 async function sendReaction(options: ReactOptions): Promise<void> {

@@ -801,12 +801,30 @@ try {
     JSON.stringify({ mcpServers: { openpets: { command: "npx", args: ["-y", `@open-pets/mcp@${packageVersion}`, "--pet", "cat"] } } }, null, 2),
     "utf8",
   );
+  const devinHookCmd = `npx -y @open-pets/cli@${packageVersion} hook --openpets-managed --agent devin --pet cat`;
+  writeFileSync(
+    join(devinDir, "config.json"),
+    [
+      "{",
+      "  // Commented JSONC config with trailing commas must still report installed.",
+      "  \"hooks\": {",
+      `    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "${devinHookCmd}", "timeout": 5 }] }],`,
+      `    "PreToolUse": [{ "matcher": "^(edit|write|apply_patch|notebook_edit|exec)$", "hooks": [{ "type": "command", "command": "${devinHookCmd}", "timeout": 5 }] }],`,
+      `    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "${devinHookCmd}", "timeout": 5 }] }],`,
+      `    "Stop": [{ "hooks": [{ "type": "command", "command": "${devinHookCmd}", "timeout": 5 }] }],`,
+      "  },",
+      "}",
+    ].join("\n"),
+    "utf8",
+  );
   const customPetDoctor = await captureDoctorJson(doctorMissingProject);
   if (process.platform === "linux") {
     assert.equal((customPetDoctor.zed as { status?: string }).status, "installed");
   }
   if (process.platform !== "win32") {
-    assert.equal((customPetDoctor.devin as { mcp?: { status?: string } }).mcp?.status, "installed");
+    const devinDoctor = customPetDoctor.devin as { mcp?: { status?: string }; hooks?: { cli?: { status?: string } } };
+    assert.equal(devinDoctor.mcp?.status, "installed");
+    assert.equal(devinDoctor.hooks?.cli?.status, "installed");
   }
 } finally {
   if (prevXdgConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
