@@ -254,6 +254,7 @@ export function installControlCenterFeedIpcHandlers({
   let cachedProviders: { readonly value: StudioAuthProviders; readonly expiresAt: number } | null = null;
   let verifiedToken: string | null = null;
   let authGeneration = 0;
+  let pendingGoogleAuthGeneration: number | null = null;
 
   async function resolveProviders(): Promise<StudioAuthProviders> {
     if (cachedProviders && cachedProviders.expiresAt > Date.now()) {
@@ -383,6 +384,8 @@ export function installControlCenterFeedIpcHandlers({
       return { ok: false, kind: "validation", message: "Enter a valid email address." } as const;
     }
     authGeneration += 1;
+    pendingGoogleAuthGeneration = null;
+    sessionStore.clearDesktopOAuth();
     return logFailure("auth-email-start", await client.startEmailAuth(email));
   });
 
@@ -401,6 +404,8 @@ export function installControlCenterFeedIpcHandlers({
       return { ok: false, kind: "validation", message: "Enter the verification code from your email." } as const;
     }
     const attemptGen = ++authGeneration;
+    pendingGoogleAuthGeneration = null;
+    sessionStore.clearDesktopOAuth();
     const verified = await client.verifyEmailAuth(challengeId, code);
     if (!verified.ok) {
       return logFailure("auth-email-verify", verified);
@@ -432,17 +437,27 @@ export function installControlCenterFeedIpcHandlers({
         message: "Secure OS credential storage is unavailable on this system.",
       } as const;
     }
-    authGeneration += 1;
+    const attemptGen = ++authGeneration;
+    pendingGoogleAuthGeneration = attemptGen;
     const pending = sessionStore.beginDesktopOAuth();
     const started = await client.startGoogleDesktopAuth(pending.codeChallenge, pending.nonce);
     if (!started.ok) {
-      sessionStore.clearDesktopOAuth();
+      if (pendingGoogleAuthGeneration === attemptGen) {
+        pendingGoogleAuthGeneration = null;
+        sessionStore.clearDesktopOAuth();
+      }
       return logFailure("auth-google-start", started);
+    }
+    if (pendingGoogleAuthGeneration !== attemptGen) {
+      return { ok: false, kind: "conflict", message: "Sign-in was superseded. Please try again." } as const;
     }
     try {
       await openExternal(started.data.url);
     } catch {
-      sessionStore.clearDesktopOAuth();
+      if (pendingGoogleAuthGeneration === attemptGen) {
+        pendingGoogleAuthGeneration = null;
+        sessionStore.clearDesktopOAuth();
+      }
       return { ok: false, kind: "server", message: "Unable to open your browser for Google sign-in." } as const;
     }
     logger.debug("studio Google desktop OAuth opened");
@@ -452,6 +467,7 @@ export function installControlCenterFeedIpcHandlers({
   registerHandle("openpets:studio-auth-logout", async (event) => {
     authorizeSender(event);
     authGeneration += 1;
+    pendingGoogleAuthGeneration = null;
     const token = sessionStore.getToken();
     verifiedToken = null;
     sessionStore.clear();
@@ -804,10 +820,11 @@ export function installControlCenterFeedIpcHandlers({
         return { ok: false, kind: "server", message: "Secure OS credential storage is unavailable on this system." };
       }
       const pending = sessionStore.consumeDesktopOAuth(linkResult.link.nonce);
-      if (!pending) {
+      if (!pending || pendingGoogleAuthGeneration !== authGeneration) {
         return { ok: false, kind: "validation", message: "That sign-in session expired or did not match. Please try again." };
       }
-      const attemptGen = ++authGeneration;
+      const attemptGen = pendingGoogleAuthGeneration;
+      pendingGoogleAuthGeneration = null;
       const exchanged = await client.exchangeDesktopAuthCode(linkResult.link.code, pending.codeVerifier);
       if (!exchanged.ok) {
         return logFailure("auth-desktop-exchange", exchanged);

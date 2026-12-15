@@ -254,11 +254,20 @@ async function main(): Promise<void> {
   const logoutStore = new MemoryStudioSessionStore();
   let releaseExchange!: (response: Response) => void;
   let logoutCalls = 0;
+  let capturedGoogleNonce = "";
   const logoutClient = createStudioClient({
     origin: () => "https://studio-api.openpets.dev",
-    fetchImpl: async (input) => {
+    fetchImpl: async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.endsWith("/api/auth/providers")) return jsonResponse({ email: true, google: true });
+      if (url.endsWith("/api/auth/google/start")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, string>;
+        capturedGoogleNonce = body.desktopNonce ?? "";
+        return jsonResponse({ url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=test" });
+      }
+      if (url.endsWith("/api/auth/email/start")) {
+        return jsonResponse({ challengeId: "ch_email_1" });
+      }
       if (url.endsWith("/api/auth/logout")) {
         logoutCalls += 1;
         return jsonResponse({ ok: true });
@@ -288,10 +297,10 @@ async function main(): Promise<void> {
     afterCommunityPetInstalled: () => {},
     logger: { debug: () => {}, warn: () => {} },
   });
-  const pendingLogoutOAuth = logoutStore.beginDesktopOAuth();
+  await logoutHandlers.get("openpets:studio-auth-google-start")!(allowedEvent);
   const inFlightExchange = logoutController.completeDesktopOAuthLink({
     ok: true,
-    link: { code: "code1234567890123456", nonce: pendingLogoutOAuth.nonce },
+    link: { code: "code1234567890123456", nonce: capturedGoogleNonce },
   });
   await new Promise((r) => setTimeout(r, 10));
   // User logs out while exchange is still in flight
@@ -309,6 +318,17 @@ async function main(): Promise<void> {
   assert.equal(logoutStore.getToken(), null);
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(logoutCalls, 1);
+
+  // 9. Starting an email sign-in supersedes an earlier pending Google OAuth attempt
+  await logoutHandlers.get("openpets:studio-auth-google-start")!(allowedEvent);
+  const supersededNonce = capturedGoogleNonce;
+  await logoutHandlers.get("openpets:studio-auth-email-start")!(allowedEvent, "user@example.com");
+  const overtaken = await logoutController.completeDesktopOAuthLink({
+    ok: true,
+    link: { code: "code1234567890123456", nonce: supersededNonce },
+  });
+  assert.equal(overtaken.ok, false);
+  assert.equal(logoutStore.getToken(), null);
 
   console.log("control-center-feed-ipc tests passed");
 }

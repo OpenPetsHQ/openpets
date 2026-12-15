@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { IconExternalLink, IconPaw, IconPhotoPlus, IconSend, IconX } from "@tabler/icons-react";
 
 import type { StagedFeedImageSummary } from "../../../control-center-feed-ipc.js";
@@ -48,8 +48,21 @@ export function MomentComposerDialog({
   const [error, setError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
+  const draftGenRef = useRef(0);
+  const attachmentsRef = useRef<readonly StagedFeedImageSummary[]>([]);
+  attachmentsRef.current = attachments;
+  const onUnstageRef = useRef(onUnstageImage);
+  onUnstageRef.current = onUnstageImage;
+
   useEffect(() => {
+    draftGenRef.current += 1;
     if (!isOpen) {
+      const leftover = attachmentsRef.current;
+      if (leftover.length > 0) {
+        for (const item of leftover) {
+          void onUnstageRef.current(item.handle);
+        }
+      }
       setCaption("");
       setAttachments([]);
       setSelectedPetKey("");
@@ -64,11 +77,13 @@ export function MomentComposerDialog({
 
   async function stageFileList(files: Iterable<File>): Promise<void> {
     if (remainingSlots <= 0 || staging || submitting) return;
+    const draftGen = draftGenRef.current;
     setStaging(true);
     setError(null);
     let slotsLeft = remainingSlots;
     try {
       for (const file of files) {
+        if (draftGen !== draftGenRef.current) break;
         if (slotsLeft <= 0) break;
         if (!file.type.startsWith("image/")) continue;
         if (file.size > STUDIO_FEED_LIMITS.maxUploadBytes) {
@@ -76,7 +91,14 @@ export function MomentComposerDialog({
           continue;
         }
         const buffer = await file.arrayBuffer();
+        if (draftGen !== draftGenRef.current) break;
         const result = await onStageBytes(new Uint8Array(buffer), file.name || "screenshot.png");
+        if (draftGen !== draftGenRef.current) {
+          if (result.ok) {
+            void onUnstageRef.current(result.data.handle);
+          }
+          break;
+        }
         if (!result.ok) {
           setError(result.message);
           continue;
@@ -85,16 +107,27 @@ export function MomentComposerDialog({
         slotsLeft -= 1;
       }
     } finally {
-      setStaging(false);
+      if (draftGen === draftGenRef.current) {
+        setStaging(false);
+      }
     }
   }
 
   async function handlePickClick(): Promise<void> {
     if (remainingSlots <= 0 || staging || submitting) return;
+    const draftGen = draftGenRef.current;
     setStaging(true);
     setError(null);
     try {
       const result = await onPickImages(remainingSlots);
+      if (draftGen !== draftGenRef.current) {
+        if (result.ok) {
+          for (const item of result.data) {
+            void onUnstageRef.current(item.handle);
+          }
+        }
+        return;
+      }
       if (!result.ok) {
         setError(result.message);
         return;
@@ -103,7 +136,9 @@ export function MomentComposerDialog({
         setAttachments((prev) => [...prev, ...result.data].slice(0, STUDIO_FEED_LIMITS.maxImagesPerMoment));
       }
     } finally {
-      setStaging(false);
+      if (draftGen === draftGenRef.current) {
+        setStaging(false);
+      }
     }
   }
 
@@ -159,6 +194,8 @@ export function MomentComposerDialog({
       setError(result.message);
       return;
     }
+    setAttachments([]);
+    attachmentsRef.current = [];
     onClose();
   }
 

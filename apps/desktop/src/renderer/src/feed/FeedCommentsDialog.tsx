@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { IconSend, IconTrash, IconX } from "@tabler/icons-react";
 
 import type {
@@ -100,62 +100,84 @@ export function FeedCommentsDialog({
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!target) return;
+  const loadGenRef = useRef(0);
+  const onLoadThreadRef = useRef(onLoadThread);
+  const onCountChangedRef = useRef(onCountChanged);
+  onLoadThreadRef.current = onLoadThread;
+  onCountChangedRef.current = onCountChanged;
+
+  const targetKind = target?.kind ?? null;
+  const targetId = target?.id ?? null;
+
+  const load = useCallback(async (kind: StudioCommentTargetKind, id: string, generation: number) => {
     setLoading(true);
     setError(null);
-    const result = await onLoadThread(target.kind, target.id);
+    const result = await onLoadThreadRef.current(kind, id);
+    if (generation !== loadGenRef.current) {
+      return;
+    }
     setLoading(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
     setThread(result.data);
-    onCountChanged(target.kind, target.id, result.data.count);
-  }, [target, onLoadThread, onCountChanged]);
+    onCountChangedRef.current(kind, id, result.data.count);
+  }, []);
 
   useEffect(() => {
-    if (!target) {
-      setThread(null);
-      setBody("");
-      setError(null);
+    const generation = ++loadGenRef.current;
+    setThread(null);
+    setBody("");
+    setError(null);
+    setSubmitting(false);
+    setDeletingId(null);
+    if (!targetKind || !targetId) {
+      setLoading(false);
       return;
     }
-    void load();
-  }, [target, load]);
+    void load(targetKind, targetId, generation);
+    return () => {
+      loadGenRef.current += 1;
+    };
+  }, [targetKind, targetId, load]);
 
   async function handleSubmit(event: React.FormEvent): Promise<void> {
     event.preventDefault();
-    if (!target || submitting) return;
+    if (!targetKind || !targetId || submitting) return;
     if (!signedIn) {
       onRequireSignIn(t("cc.feed.auth.reasonComment"));
       return;
     }
     const trimmed = body.trim();
     if (!trimmed) return;
+    const generation = loadGenRef.current;
     setSubmitting(true);
     setError(null);
-    const result = await onAddComment(target.kind, target.id, trimmed);
+    const result = await onAddComment(targetKind, targetId, trimmed);
+    if (generation !== loadGenRef.current) return;
     setSubmitting(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
     setBody("");
-    await load();
+    await load(targetKind, targetId, generation);
   }
 
   async function handleDelete(commentId: string): Promise<void> {
-    if (!target || deletingId) return;
+    if (!targetKind || !targetId || deletingId) return;
+    const generation = loadGenRef.current;
     setDeletingId(commentId);
     setError(null);
     const result = await onDeleteComment(commentId);
+    if (generation !== loadGenRef.current) return;
     setDeletingId(null);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    await load();
+    await load(targetKind, targetId, generation);
   }
 
   return (

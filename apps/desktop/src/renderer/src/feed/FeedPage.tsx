@@ -535,6 +535,64 @@ export function FeedPage({
     { id: "updates", label: t("cc.feed.tab.updates"), count: officialPosts.length, icon: <IconNews size={15} /> },
   ];
 
+  const handleLoadCommentThread = useCallback(
+    async (kind: StudioCommentTargetKind, id: string) =>
+      api.listFeedComments
+        ? api.listFeedComments({ kind, id })
+        : { ok: false as const, kind: "server" as const, message: t("cc.feed.auth.errorGeneric") },
+    [api, t],
+  );
+
+  const handleAddComment = useCallback(
+    async (kind: StudioCommentTargetKind, id: string, body: string) =>
+      api.addFeedComment
+        ? api.addFeedComment({ kind, id, body })
+        : { ok: false as const, kind: "server" as const, message: t("cc.feed.auth.errorGeneric") },
+    [api, t],
+  );
+
+  const handleDeleteComment = useCallback(
+    async (commentId: string) =>
+      api.deleteFeedComment
+        ? api.deleteFeedComment(commentId)
+        : { ok: false as const, kind: "server" as const, message: t("cc.feed.auth.errorGeneric") },
+    [api, t],
+  );
+
+  const handleCommentCountChanged = useCallback((kind: StudioCommentTargetKind, id: string, count: number) => {
+    setCommunityItems((prev) => {
+      let changed = false;
+      const next = prev.map((item) => {
+        if (kind === "moment" && item.moment?.id === id) {
+          if (item.moment.comments === count && item.comments.count === count) {
+            return item;
+          }
+          changed = true;
+          return { ...item, moment: { ...item.moment, comments: count }, comments: { ...item.comments, count } };
+        }
+        if (kind === "pet" && item.pet?.id === id) {
+          if (item.pet.comments === count && item.comments.count === count) {
+            return item;
+          }
+          changed = true;
+          return { ...item, pet: { ...item.pet, comments: count }, comments: { ...item.comments, count } };
+        }
+        return item;
+      });
+      return changed ? next : prev;
+    });
+  }, []);
+
+  const handleRequireCommentSignIn = useCallback((reason: string) => {
+    setCommentsTarget(null);
+    setSignInReason(reason);
+    setSignInOpen(true);
+  }, []);
+
+  const handleCloseComments = useCallback(() => {
+    setCommentsTarget(null);
+  }, []);
+
   const updateAvailable = updateStatus?.state === "available" && Boolean(updateStatus.latestVersion);
   const signedInAvatar = safeStudioMediaUrl(session?.user?.avatarUrl ?? undefined);
 
@@ -892,40 +950,12 @@ export function FeedPage({
       <FeedCommentsDialog
         target={commentsTarget}
         signedIn={Boolean(session?.signedIn)}
-        onClose={() => setCommentsTarget(null)}
-        onLoadThread={async (kind, id) =>
-          api.listFeedComments
-            ? api.listFeedComments({ kind, id })
-            : { ok: false, kind: "server", message: t("cc.feed.auth.errorGeneric") }
-        }
-        onAddComment={async (kind, id, body) =>
-          api.addFeedComment
-            ? api.addFeedComment({ kind, id, body })
-            : { ok: false, kind: "server", message: t("cc.feed.auth.errorGeneric") }
-        }
-        onDeleteComment={async (commentId) =>
-          api.deleteFeedComment
-            ? api.deleteFeedComment(commentId)
-            : { ok: false, kind: "server", message: t("cc.feed.auth.errorGeneric") }
-        }
-        onRequireSignIn={(reason) => {
-          setCommentsTarget(null);
-          setSignInReason(reason);
-          setSignInOpen(true);
-        }}
-        onCountChanged={(kind, id, count) => {
-          setCommunityItems((prev) =>
-            prev.map((item) => {
-              if (kind === "moment" && item.moment?.id === id) {
-                return { ...item, moment: { ...item.moment, comments: count }, comments: { ...item.comments, count } };
-              }
-              if (kind === "pet" && item.pet?.id === id) {
-                return { ...item, pet: { ...item.pet, comments: count }, comments: { ...item.comments, count } };
-              }
-              return item;
-            }),
-          );
-        }}
+        onClose={handleCloseComments}
+        onLoadThread={handleLoadCommentThread}
+        onAddComment={handleAddComment}
+        onDeleteComment={handleDeleteComment}
+        onRequireSignIn={handleRequireCommentSignIn}
+        onCountChanged={handleCommentCountChanged}
       />
     </div>
   );
