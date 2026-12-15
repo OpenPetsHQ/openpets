@@ -122,6 +122,7 @@ export function AgentsPage({ api, onTokenHandoff }: {
 
 /** Last fetched snapshot kept across tab switches so revisiting Agents renders immediately. */
 let cachedAgentSetupSnapshot: AgentSetupSnapshot | null = null;
+let agentSetupRequestSeq = 0;
 const agentSetupSnapshotListeners = new Set<(snapshot: AgentSetupSnapshot) => void>();
 
 function publishAgentSetupSnapshot(next: AgentSetupSnapshot): void {
@@ -140,20 +141,22 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     const onSnapshot = (next: AgentSetupSnapshot) => {
       setSnapshot(next);
     };
     agentSetupSnapshotListeners.add(onSnapshot);
     return () => {
+      mountedRef.current = false;
       agentSetupSnapshotListeners.delete(onSnapshot);
     };
   }, []);
 
   async function load(selectedPetId?: string, commandMode?: AgentSetupSnapshot["commandMode"]) {
-    const seq = ++loadSeqRef.current;
+    const seq = ++agentSetupRequestSeq;
     setRefreshing(true);
     const petId = selectedPetId === undefined ? snapshot?.selectedPetId : selectedPetId;
     const mode = commandMode === undefined ? snapshot?.commandMode : commandMode;
@@ -170,14 +173,14 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
           throw err;
         }
       }
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== agentSetupRequestSeq) return;
       publishAgentSetupSnapshot(next);
-      setError("");
+      if (mountedRef.current) setError("");
     } catch (err) {
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== agentSetupRequestSeq || !mountedRef.current) return;
       setError(String((err as Error)?.message ?? err));
     } finally {
-      if (seq === loadSeqRef.current) {
+      if (seq === agentSetupRequestSeq && mountedRef.current) {
         setRefreshing(false);
       }
     }
@@ -204,24 +207,26 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   }, [message]);
 
   async function run(label: string, action: AgentSetupAction) {
-    const seq = ++loadSeqRef.current;
+    const seq = ++agentSetupRequestSeq;
     setRefreshing(false);
     try {
       setBusy(label);
       setError("");
       setMessage("");
       const next = await api.runIntegrationAction(action, snapshot?.selectedPetId, snapshot?.commandMode);
-      publishAgentSetupSnapshot(next);
-      if (seq !== loadSeqRef.current) return;
+      if (seq === agentSetupRequestSeq || !cachedAgentSetupSnapshot || cachedAgentSetupSnapshot.busy) {
+        publishAgentSetupSnapshot(next);
+      }
+      if (!mountedRef.current || seq !== agentSetupRequestSeq) return;
       if (next.lastAction) {
         if (next.lastAction.ok) setMessage(next.lastAction.message);
         else setError(next.lastAction.message);
       }
     } catch (err) {
-      if (seq !== loadSeqRef.current) return;
+      if (!mountedRef.current || seq !== agentSetupRequestSeq) return;
       setError(String((err as Error)?.message ?? err));
     } finally {
-      setBusy("");
+      if (mountedRef.current) setBusy("");
     }
   }
 
@@ -968,11 +973,15 @@ function CopyableSnippet({
   );
 }
 
+function isWindowsPath(token: string): boolean {
+  return /^[A-Za-z]:\\/.test(token) || token.includes("\\");
+}
+
 function formatShellToken(token: string): string {
   if (/^[A-Za-z0-9_./:@=-]+$/.test(token)) {
     return token;
   }
-  if (/^[A-Za-z]:\\/.test(token) || token.includes("\\")) {
+  if (isWindowsPath(token)) {
     return `"${token.replace(/"/g, '\\"')}"`;
   }
   return `'${token.replace(/'/g, "'\\''")}'`;
@@ -991,9 +1000,14 @@ function formatHttpMcpCommand(server: { readonly command: string; readonly args:
     }
     baseArgs.push(arg);
   }
-  return [server.command, ...baseArgs, "--transport", "http", "--port", "7901"]
+  const commandToken = formatShellToken(server.command);
+  const invocation = isWindowsPath(server.command) && commandToken.startsWith("\"")
+    ? `& ${commandToken}`
+    : commandToken;
+  const formattedArgs = [...baseArgs, "--transport", "http", "--port", "7901"]
     .map(formatShellToken)
     .join(" ");
+  return `${invocation} ${formattedArgs}`;
 }
 
 function GenericMcpDetails({ snapshot, t }: { readonly snapshot: AgentSetupSnapshot; readonly t: Translate }) {
