@@ -84,7 +84,16 @@ export interface StudioClient {
   deleteMoment(token: string, momentId: string): Promise<StudioResult<{ readonly ok: true }>>;
 }
 
-async function readBoundedText(response: Response, limitBytes: number): Promise<string> {
+function createAbortError(): Error {
+  const err = new Error("Studio request aborted.");
+  err.name = "AbortError";
+  return err;
+}
+
+async function readBoundedText(response: Response, limitBytes: number, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
   const reader = response.body?.getReader();
   if (!reader) {
     const text = await response.text();
@@ -94,11 +103,28 @@ async function readBoundedText(response: Response, limitBytes: number): Promise<
     return text;
   }
 
+  let aborted = false;
+  let onAbort: (() => void) | null = null;
+  const abortPromise = signal
+    ? new Promise<never>((_resolve, reject) => {
+        onAbort = () => {
+          aborted = true;
+          void reader.cancel().catch(() => {});
+          reject(createAbortError());
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+      })
+    : null;
+
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const readNext = reader.read();
+      const { done, value } = abortPromise ? await Promise.race([readNext, abortPromise]) : await readNext;
+      if (aborted) {
+        throw createAbortError();
+      }
       if (done) break;
       total += value.byteLength;
       if (total > limitBytes) {
@@ -108,6 +134,9 @@ async function readBoundedText(response: Response, limitBytes: number): Promise<
       chunks.push(value);
     }
   } finally {
+    if (signal && onAbort) {
+      signal.removeEventListener("abort", onAbort);
+    }
     reader.releaseLock();
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -194,7 +223,7 @@ export function createStudioClient(options: {
         signal: controller.signal,
       });
 
-      const text = await readBoundedText(response, maxResponseBytes);
+      const text = await readBoundedText(response, maxResponseBytes, controller.signal);
       if (!response.ok) {
         const kind = classifyStatus(response.status);
         if (kind === "unauthorized" && config.token) {
@@ -207,17 +236,26 @@ export function createStudioClient(options: {
         };
       }
 
-      const parsedJson: unknown = text.trim() ? JSON.parse(text) : {};
+      let parsedJson: unknown = {};
+      if (text.trim()) {
+        try {
+          parsedJson = JSON.parse(text);
+        } catch {
+          throw new Error("Invalid studio response JSON.");
+        }
+      }
       return { ok: true, data: config.parse(parsedJson, origin) };
     } catch (error) {
       const isAbort = error instanceof Error && error.name === "AbortError";
-      const isParseError = error instanceof Error && error.message.startsWith("Invalid studio");
+      const isServerResponseError =
+        error instanceof Error
+        && (error.message.startsWith("Invalid studio") || error.message.startsWith("Studio response exceeded"));
       const message = isAbort
         ? "Studio request timed out. Check your connection and try again."
-        : isParseError
+        : isServerResponseError
           ? error.message
           : "Unable to reach OpenPets Studio. Check your connection and try again.";
-      const kind: StudioErrorKind = isParseError ? "server" : "offline";
+      const kind: StudioErrorKind = isServerResponseError ? "server" : "offline";
       return { ok: false, kind, message };
     } finally {
       clearTimeout(timer);

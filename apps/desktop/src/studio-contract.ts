@@ -688,7 +688,7 @@ export function parseFeedPlugin(raw: unknown, origin: string): FeedPlugin {
     description: asOptionalString(obj.description, 1000) ?? "",
     category: asOptionalString(obj.category, 64) ?? "utility",
     version: asOptionalString(obj.version, 64) ?? "",
-    iconUrl: resolveStudioMediaUrl(origin, obj.iconUrl) ?? asOptionalHttpsUrl(obj.iconUrl),
+    iconUrl: resolveStudioMediaUrl(origin, obj.iconUrl),
     sourceUrl: asOptionalHttpsUrl(obj.sourceUrl),
     homepageUrl: asOptionalHttpsUrl(obj.homepageUrl),
     license: asOptionalString(obj.license, 64) ?? "",

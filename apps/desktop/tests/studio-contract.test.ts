@@ -150,6 +150,36 @@ assert.equal(feed.items[1]?.moment?.pets[0]?.format, "motion");
 assert.equal(feed.items[1]?.moment?.images[0]?.url, "https://studio-api.openpets.dev/api/uploads/up_1.webp");
 assert.equal(feed.items[2]?.plugin?.iconUrl, "https://studio-api.openpets.dev/api/marketplace/media/abc");
 
+// Off-origin plugin icons must be stripped to null
+const untrustedPluginFeed = parseFeedPage(
+  {
+    items: [
+      {
+        id: 102,
+        kind: "challenge_entry",
+        createdAt: 1700000011,
+        actor: { username: "dev1", name: "Dev One", avatarPath: null },
+        data: {},
+        comments: { count: 0, preview: [] },
+        plugin: {
+          id: "openpets.evil-icon",
+          name: "Bad Icon",
+          description: "",
+          category: "utility",
+          version: "1.0.0",
+          iconUrl: "https://evil.example/tracker.png",
+          hearts: 0,
+          hearted: false,
+          downloads: 0,
+        },
+      },
+    ],
+    next: null,
+  },
+  ORIGIN,
+);
+assert.equal(untrustedPluginFeed.items[0]?.plugin?.iconUrl, null);
+
 // 4. Pet Choice & Challenges & Comments parsing
 const ballot = parsePetChoiceSnapshot(
   {

@@ -107,6 +107,71 @@ async function main(): Promise<void> {
   assert.equal(limited.ok, false);
   if (!limited.ok) assert.equal(limited.kind, "rate_limited");
 
+  // 7. Malformed JSON on 200 OK is classified as "server", not "offline"
+  const malformedClient = createStudioClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async () => new Response("<html>not json</html>", { status: 200 }),
+  });
+  const malformed = await malformedClient.getFeed();
+  assert.equal(malformed.ok, false);
+  if (!malformed.ok) assert.equal(malformed.kind, "server");
+
+  // 8. Oversized streamed response settles as "server" and cancels the underlying stream
+  let streamCanceled = false;
+  const oversizedClient = createStudioClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async () => {
+      const chunk = new Uint8Array(512 * 1024);
+      let emitted = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          emitted += 1;
+          controller.enqueue(chunk);
+          if (emitted >= 10) controller.close();
+        },
+        cancel() {
+          streamCanceled = true;
+        },
+      });
+      return new Response(stream, { status: 200 });
+    },
+  });
+  const oversized = await oversizedClient.getFeed();
+  assert.equal(oversized.ok, false);
+  if (!oversized.ok) assert.equal(oversized.kind, "server");
+  assert.equal(streamCanceled, true);
+
+  // 9. Body that stalls after headers aborts on timeoutMs and cancels the stream
+  let stalledStreamCanceled = false;
+  const keepAlive = setTimeout(() => {}, 2_000);
+  try {
+    const timeoutClient = createStudioClient({
+      origin: () => "https://studio-api.openpets.dev",
+      timeoutMs: 40,
+      fetchImpl: async () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("{\"items\":"));
+            // Intentionally never closes to simulate a stalled body after headers
+          },
+          cancel() {
+            stalledStreamCanceled = true;
+          },
+        });
+        return new Response(stream, { status: 200 });
+      },
+    });
+    const timedOut = await timeoutClient.getFeed();
+    assert.equal(timedOut.ok, false);
+    if (!timedOut.ok) {
+      assert.equal(timedOut.kind, "offline");
+      assert.match(timedOut.message, /timed out/i);
+    }
+    assert.equal(stalledStreamCanceled, true);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+
   console.log("studio-client tests passed");
 }
 
