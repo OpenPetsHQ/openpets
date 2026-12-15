@@ -67,7 +67,27 @@ import { AppShell, type ShellRoute } from "./shell/AppShell.js";
 import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../companion-state.js";
 import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
-import { WhatsNewPage } from "./whats-new/WhatsNewPage.js";
+import { FeedPage, type FeedDeepLink } from "./feed/FeedPage.js";
+import type { ComposerPetOption } from "./feed/MomentComposerDialog.js";
+import type { StagedFeedImageSummary } from "../../control-center-feed-ipc.js";
+import type { ControlCenterFeedFilter } from "../../control-center-route.js";
+import type {
+  FeedMoment,
+  FeedPage as StudioFeedPage,
+  PetChoiceRound,
+  PetChoiceSnapshot,
+  ShareLinkTarget,
+  StudioChallengesSnapshot,
+  StudioComment,
+  StudioCommentTargetKind,
+  StudioCommentThread,
+  StudioEmailStartResult,
+  StudioHeartResult,
+  StudioHeartTargetKind,
+  StudioReportTargetKind,
+  StudioResult,
+  StudioSessionSnapshot,
+} from "../../studio-contract.js";
 import { FeedbackPage, type FeedbackDeepLink } from "./feedback/FeedbackPage.js";
 import type {
   FeedbackCategoryFilter,
@@ -244,6 +264,34 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   addFeedbackComment(postId: string, input: FeedbackCommentInput): Promise<FeedbackResult<FeedbackComment>>;
   deleteFeedbackComment(commentId: string): Promise<FeedbackResult<{ readonly ok: true }>>;
   reportFeedback(input: FeedbackReportInput): Promise<FeedbackResult<{ readonly reported: true }>>;
+  getStudioSession?(refresh?: boolean): Promise<StudioSessionSnapshot>;
+  startStudioEmailAuth?(email: string): Promise<StudioResult<StudioEmailStartResult>>;
+  verifyStudioEmailAuth?(challengeId: string, code: string): Promise<StudioResult<StudioSessionSnapshot>>;
+  startStudioGoogleAuth?(): Promise<StudioResult<{ readonly started: true }>>;
+  logoutStudio?(): Promise<StudioSessionSnapshot>;
+  listFeed?(query?: { readonly before?: number }): Promise<StudioResult<StudioFeedPage>>;
+  getPetChoice?(): Promise<StudioResult<PetChoiceSnapshot>>;
+  votePetChoice?(roundId: string, candidate: number): Promise<StudioResult<PetChoiceRound>>;
+  getFeedChallenges?(): Promise<StudioResult<StudioChallengesSnapshot>>;
+  heartFeedItem?(input: { readonly kind: StudioHeartTargetKind; readonly id: string; readonly on: boolean }): Promise<StudioResult<StudioHeartResult>>;
+  listFeedComments?(input: { readonly kind: StudioCommentTargetKind; readonly id: string }): Promise<StudioResult<StudioCommentThread>>;
+  addFeedComment?(input: { readonly kind: StudioCommentTargetKind; readonly id: string; readonly body: string; readonly parentId?: string }): Promise<StudioResult<StudioComment>>;
+  deleteFeedComment?(commentId: string): Promise<StudioResult<{ readonly ok: true }>>;
+  reportFeedItem?(input: { readonly kind: StudioReportTargetKind; readonly id: string; readonly reason: string }): Promise<StudioResult<{ readonly ok: true }>>;
+  pickFeedImages?(remaining?: number): Promise<StudioResult<readonly StagedFeedImageSummary[]>>;
+  stageFeedImageBytes?(input: { readonly bytes: Uint8Array; readonly name: string }): Promise<StudioResult<StagedFeedImageSummary>>;
+  unstageFeedImage?(handle: string): Promise<{ readonly ok: true }>;
+  createFeedMoment?(input: {
+    readonly caption: string;
+    readonly attachmentHandles: readonly string[];
+    readonly petRef?: { readonly source: "catalog" | "community"; readonly id: string };
+  }): Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>>;
+  deleteFeedMoment?(momentId: string): Promise<StudioResult<{ readonly ok: true }>>;
+  installFeedCommunityPet?(projectId: string): Promise<StudioResult<{ readonly petId: string; readonly displayName: string }>>;
+  copyFeedShareLink?(target: ShareLinkTarget): Promise<StudioResult<{ readonly url: string }>>;
+  openStudioWebPath?(path: string): Promise<{ readonly ok: true }>;
+  onStudioSessionChanged?(callback: () => void): () => void;
+  onStudioAuthError?(callback: (message: string) => void): () => void;
   getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
   setInspectedPluginId(id: string | null): Promise<void>;
   getMarketplacePlugins(options?: { q?: string; sort?: string; category?: string; offset?: number; limit?: number }): Promise<import("../../../src/plugin-marketplace-types.js").MarketplacePage>;
@@ -382,10 +430,17 @@ type TeamsSnapshot = {
     source: "team";
   }>;
 };
-type Route = "pets" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams" | "whats-new" | "feedback";
+type Route = "pets" | "feed" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams" | "feedback";
 type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: "providers"; readonly petId?: never }
   | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
+  | {
+      readonly route: "feed";
+      readonly feedFilter?: ControlCenterFeedFilter;
+      readonly feedCompose?: boolean;
+      readonly assistantTab?: never;
+      readonly petId?: never;
+    }
   | {
       readonly route: "feedback";
       readonly feedbackCategory?: FeedbackCategoryFilter;
@@ -394,7 +449,7 @@ type ControlCenterRouteTarget =
       readonly assistantTab?: never;
       readonly petId?: never;
     }
-  | { readonly route: Exclude<Route, "assistant" | "pets" | "feedback">; readonly assistantTab?: never; readonly petId?: never };
+  | { readonly route: Exclude<Route, "assistant" | "pets" | "feed" | "feedback">; readonly assistantTab?: never; readonly petId?: never };
 
 const SparklesIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
   <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -408,7 +463,7 @@ function isPetsRoute(route: ShellRoute): boolean {
 }
 
 function isRoute(value: string | null | undefined): value is Route {
-  return value === "pets" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams" || value === "whats-new" || value === "feedback";
+  return value === "pets" || value === "feed" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams" || value === "feedback";
 }
 
 function isControlCenterRouteTarget(value: unknown): value is ControlCenterRouteTarget {
@@ -423,18 +478,21 @@ function isTargetPetId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
 }
 
-function normalizeRendererRoute(route: string | null | undefined): Route | null {
-  if (route === "feed") return "whats-new";
-  return isRoute(route) ? route : null;
-}
-
 function initialControlCenterRoute(): ControlCenterRouteTarget {
   try {
     const params = new URLSearchParams(window.location.search);
-    const route = normalizeRendererRoute(params.get("route"));
+    const rawRoute = params.get("route");
+    if (rawRoute === "whats-new") {
+      return { route: "feed", feedFilter: "updates" };
+    }
+    const route = isRoute(rawRoute) ? rawRoute : null;
     const assistantTab = params.get("assistantTab");
     const petId = params.get("petId");
+    const feedFilter = params.get("feedFilter");
     if (!route) return { route: "pets" };
+    if (route === "feed") {
+      return feedFilter === "updates" || feedFilter === "all" ? { route, feedFilter } : { route };
+    }
     if (route === "pets" && isTargetPetId(petId)) return { route, petId };
     return route === "assistant" && assistantTab === "providers" ? { route, assistantTab } : { route };
   } catch {
@@ -699,7 +757,17 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [error, setError] = useState("");
   const [announcementSnapshot, setAnnouncementSnapshot] = useState<AnnouncementSnapshot | null>(null);
   const [pluginsDeepLink, setPluginsDeepLink] = useState<PluginsDeepLink | null>(null);
-  const deepLinkSeqRef = useRef(0);
+  const [feedDeepLink, setFeedDeepLink] = useState<FeedDeepLink | null>(() =>
+    initialTarget.route === "feed" && (initialTarget.feedFilter || initialTarget.feedCompose)
+      ? {
+          ...(initialTarget.feedFilter ? { filter: initialTarget.feedFilter } : {}),
+          ...(initialTarget.feedCompose ? { compose: initialTarget.feedCompose } : {}),
+          seq: 1,
+        }
+      : null,
+  );
+  const [installedPluginIds, setInstalledPluginIds] = useState<ReadonlySet<string>>(() => new Set());
+  const deepLinkSeqRef = useRef(1);
   const petDeepLinkGenRef = useRef(0);
   const pendingDeepLinkPetIdRef = useRef<string | null>(null);
   const petsRequestOwnerRef = useRef({ mounted: false, generation: 0 });
@@ -820,7 +888,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       openAssistantProviders();
       return;
     }
-    navigateToRoute(action.route === "feed" ? "whats-new" : action.route);
+    if (action.route === "whats-new") {
+      setFeedDeepLink({ filter: "updates", seq: ++deepLinkSeqRef.current });
+      navigateToRoute("feed");
+      return;
+    }
+    navigateToRoute(action.route);
   }
 
   const handleRefreshAnnouncements = useCallback(async () => {
@@ -837,14 +910,22 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   }, []);
 
   useEffect(() => api.onRouteChange((target) => {
-    if (target && typeof target === "object" && (target as { readonly route?: unknown }).route === "feed") {
-      setCurrentRoute("whats-new");
+    if (target && typeof target === "object" && (target as { readonly route?: unknown }).route === "whats-new") {
+      setFeedDeepLink({ filter: "updates", seq: ++deepLinkSeqRef.current });
+      setCurrentRoute("feed");
       setAssistantTab(undefined);
       return;
     }
     if (isControlCenterRouteTarget(target)) {
       setCurrentRoute(target.route);
       setAssistantTab(target.route === "assistant" ? target.assistantTab : undefined);
+      if (target.route === "feed" && (target.feedFilter || target.feedCompose)) {
+        setFeedDeepLink({
+          ...(target.feedFilter ? { filter: target.feedFilter } : {}),
+          ...(target.feedCompose ? { compose: target.feedCompose } : {}),
+          seq: ++deepLinkSeqRef.current,
+        });
+      }
       if (target.route === "feedback") {
         setFeedbackDeepLink({
           category: target.feedbackCategory,
@@ -920,9 +1001,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
   }
   const petsRouteActive = isPetsRoute(currentRoute);
+  const petsDataNeeded = petsRouteActive || currentRoute === "feed";
 
   useEffect(() => {
-    if (!petsRouteActive) return;
+    if (!petsDataNeeded) return;
     const unsubscribe = api.onPetInstallProgress?.((progress) => {
       setInstallProgress(progress);
     });
@@ -930,10 +1012,10 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       unsubscribe?.();
       setInstallProgress(null);
     };
-  }, [petsRouteActive]);
+  }, [petsDataNeeded]);
 
   useEffect(() => {
-    if (!petsRouteActive) return;
+    if (!petsDataNeeded) return;
     const owner = petsRequestOwnerRef.current;
     const request = loadPetsData();
     const generation = owner.generation;
@@ -942,12 +1024,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         setError(String(err?.message ?? err));
       }
     });
-  }, [petsRouteActive]);
+  }, [petsDataNeeded]);
 
   // Companion and pet changes made elsewhere (a pet's menu, CLI / AI Setup)
   // keep the companion list, gallery badges, and detail actions current.
   useEffect(() => {
-    if (!petsRouteActive) return;
+    if (!petsDataNeeded) return;
     const owner = petsRequestOwnerRef.current;
     const refreshCompanions = () => {
       void api.getCompanions().then((next) => {
@@ -974,7 +1056,24 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       unsubCompanions?.();
       unsubPets?.();
     };
-  }, [petsRouteActive]);
+  }, [petsDataNeeded]);
+
+  useEffect(() => {
+    if (currentRoute !== "feed") return;
+    let active = true;
+    const refreshInstalledPlugins = () => {
+      void api.getPluginsSnapshot().then((snapshot) => {
+        if (!active) return;
+        setInstalledPluginIds(new Set(snapshot.plugins.map((plugin) => plugin.id)));
+      }).catch(() => undefined);
+    };
+    refreshInstalledPlugins();
+    const unsubscribe = api.onPluginsRefresh(refreshInstalledPlugins);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [currentRoute]);
 
   const favoriteSet = useMemo(() => new Set(favoritePetIds), [favoritePetIds]);
 
@@ -1567,15 +1666,45 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         />
       );
     }
-    if (currentRoute === "whats-new") {
+    if (currentRoute === "feed") {
+      const installedPetIdSet = new Set((state?.pets.installed ?? []).map((pet) => pet.id));
+      const composerPets: ComposerPetOption[] = (state?.pets.installed ?? [])
+        .filter((pet) => !pet.broken)
+        .map((pet) => ({
+          id: pet.id,
+          displayName: pet.displayName,
+          source: "catalog" as const,
+        }));
       return (
-        <WhatsNewPage
-          snapshot={announcementSnapshot}
+        <FeedPage
+          deepLink={feedDeepLink}
+          onConsumeDeepLink={() => setFeedDeepLink(null)}
+          announcementSnapshot={announcementSnapshot}
           updateStatus={updateStatus}
-          onRefresh={handleRefreshAnnouncements}
-          onMarkSeen={handleMarkAnnouncementsFeedSeen}
-          onAction={handleAnnouncementAction}
+          motionPets={galleryPets.motion}
+          installedPetIds={installedPetIdSet}
+          installedPluginIds={installedPluginIds}
+          composerPetOptions={composerPets}
+          installProgress={installProgress}
+          petInstallBusy={!!busy}
+          onRefreshAnnouncements={handleRefreshAnnouncements}
+          onMarkAnnouncementsSeen={handleMarkAnnouncementsFeedSeen}
+          onAnnouncementAction={handleAnnouncementAction}
           onOpenUpdate={handleOpenUpdateModal}
+          onInstallCatalogPet={(petId) => void act(t("pets.busy.installing"), () => api.installPet(petId))}
+          onOpenPet={(petId) => openDeepLinkedPet(installedPetIdSet.has(petId) ? "pets" : "get-pets", petId)}
+          onBrowseAllPets={() => navigateToRoute("get-pets")}
+          onInstallPlugin={async (pluginId) => {
+            const result = await api.installCatalogPlugin(pluginId);
+            if (result.ok) {
+              setInstalledPluginIds((prev) => new Set([...prev, pluginId]));
+              return true;
+            }
+            return false;
+          }}
+          onRefreshPetsState={async () => {
+            await loadPetsData();
+          }}
         />
       );
     }

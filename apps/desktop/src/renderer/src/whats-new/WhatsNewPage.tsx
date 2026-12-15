@@ -59,7 +59,7 @@ function actionIcon(action: AnnouncementAction): React.ReactNode {
   return <IconArrowRight size={15} />;
 }
 
-function buildBundledV5Fallback(t: (key: string) => string): ResolvedAnnouncement {
+export function buildBundledV5Fallback(t: (key: string) => string): ResolvedAnnouncement {
   return {
     id: "__bundled-v5-0-0__",
     startsAt: "2026-01-01T00:00:00Z",
@@ -93,7 +93,7 @@ function buildBundledV5Fallback(t: (key: string) => string): ResolvedAnnouncemen
   };
 }
 
-function FeedPostCard({
+export function AnnouncementFeedCard({
   post,
   isNew,
   locale,
@@ -459,7 +459,7 @@ export function WhatsNewPage({
       ) : (
         <div className="wn-feed">
           {visiblePosts.map((post) => (
-            <FeedPostCard
+            <AnnouncementFeedCard
               key={post.id}
               post={post}
               isNew={sessionNewIds.has(post.id)}
