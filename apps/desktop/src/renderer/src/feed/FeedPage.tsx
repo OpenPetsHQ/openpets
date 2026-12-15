@@ -211,11 +211,15 @@ export function FeedPage({
   } | null>(null);
   const [toast, setToast] = useState<{ readonly message: string; readonly shareUrl?: string } | null>(null);
 
+  const mountedRef = useRef(true);
   const pendingActionRef = useRef<PendingAuthAction | null>(null);
   const communityLoadGenRef = useRef(0);
+  const communityLoadInFlightRef = useRef(0);
+  const refreshStaleAfterMutationRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
   const sessionNewAnnouncementIdsRef = useRef<Set<string>>(new Set());
   const [sessionNewAnnouncementIds, setSessionNewAnnouncementIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [timelineNowMs, setTimelineNowMs] = useState(() => Date.now());
 
   const showToast = useCallback((message: string, shareUrl?: string) => {
     setToast({ message, ...(shareUrl ? { shareUrl } : {}) });
@@ -229,7 +233,9 @@ export function FeedPage({
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -250,23 +256,41 @@ export function FeedPage({
     }
   }, [api]);
 
-  const loadCommunityData = useCallback(async () => {
+  const loadCommunityData = useCallback(async (): Promise<void> => {
     if (!api.listFeed) {
       setLoading(false);
       return;
     }
     const loadGen = ++communityLoadGenRef.current;
+    communityLoadInFlightRef.current += 1;
+    refreshStaleAfterMutationRef.current = false;
     setCommunityError(null);
-    const [feedResult, ballotResult, challengesResult] = await Promise.all([
-      api.listFeed({}),
-      api.getPetChoice ? api.getPetChoice() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
-      api.getFeedChallenges ? api.getFeedChallenges() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
-    ]);
+    let results: readonly [
+      Awaited<ReturnType<NonNullable<typeof api.listFeed>>>,
+      Awaited<ReturnType<NonNullable<typeof api.getPetChoice>>> | { readonly ok: false; readonly kind: "offline"; readonly message: "" },
+      Awaited<ReturnType<NonNullable<typeof api.getFeedChallenges>>> | { readonly ok: false; readonly kind: "offline"; readonly message: "" },
+    ];
+    try {
+      results = await Promise.all([
+        api.listFeed({}),
+        api.getPetChoice ? api.getPetChoice() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
+        api.getFeedChallenges ? api.getFeedChallenges() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
+      ]);
+    } finally {
+      communityLoadInFlightRef.current = Math.max(0, communityLoadInFlightRef.current - 1);
+    }
 
-    if (loadGen !== communityLoadGenRef.current) {
+    if (!mountedRef.current || loadGen !== communityLoadGenRef.current) {
       return;
     }
 
+    if (refreshStaleAfterMutationRef.current) {
+      refreshStaleAfterMutationRef.current = false;
+      await loadCommunityData();
+      return;
+    }
+
+    const [feedResult, ballotResult, challengesResult] = results;
     if (feedResult.ok) {
       setCommunityItems(feedResult.data.items);
       setNextCursor(feedResult.data.next);
@@ -279,8 +303,15 @@ export function FeedPage({
     if (challengesResult.ok) {
       setActiveChallenge(challengesResult.data.active[0] ?? null);
     }
+    setTimelineNowMs(Date.now());
     setLoading(false);
   }, [api]);
+
+  const markMutationDuringRefresh = useCallback(() => {
+    if (communityLoadInFlightRef.current > 0) {
+      refreshStaleAfterMutationRef.current = true;
+    }
+  }, []);
 
   useEffect(() => {
     void loadSession(false);
@@ -344,9 +375,27 @@ export function FeedPage({
         petChoiceRounds,
         motionPets,
         activeChallenge,
+        nowMs: timelineNowMs,
       }),
-    [officialPosts, communityItems, petChoiceRounds, motionPets, activeChallenge],
+    [officialPosts, communityItems, petChoiceRounds, motionPets, activeChallenge, timelineNowMs],
   );
+
+  useEffect(() => {
+    const heroRound = timeline.hero?.kind === "pet-choice" ? timeline.hero.round : null;
+    if (!heroRound || heroRound.closesAt === null) {
+      return;
+    }
+    const delayMs = heroRound.closesAt * 1000 - Date.now();
+    if (delayMs <= 0) {
+      setTimelineNowMs(Date.now());
+      return;
+    }
+    const maxTimeoutMs = 2_147_000_000;
+    const timer = window.setTimeout(() => {
+      setTimelineNowMs(Date.now());
+    }, Math.min(delayMs + 50, maxTimeoutMs));
+    return () => window.clearTimeout(timer);
+  }, [timeline.hero]);
 
   const applyHeart = useCallback(
     async (kind: StudioHeartTargetKind, id: string, nextOn: boolean) => {
@@ -365,7 +414,7 @@ export function FeedPage({
         showToast(result.message);
         return;
       }
-      communityLoadGenRef.current += 1;
+      markMutationDuringRefresh();
       const { hearted, hearts } = result.data;
       setCommunityItems((prev) =>
         prev.map((item) => {
@@ -382,7 +431,7 @@ export function FeedPage({
         }),
       );
     },
-    [api, showToast, t],
+    [api, markMutationDuringRefresh, showToast, t],
   );
 
   const applyVote = useCallback(
@@ -401,11 +450,11 @@ export function FeedPage({
         showToast(result.message);
         return;
       }
-      communityLoadGenRef.current += 1;
+      markMutationDuringRefresh();
       setPetChoiceRounds((prev) => prev.map((round) => (round.id === roundId ? result.data : round)));
       showToast(t("cc.feed.ballot.voteSaved"));
     },
-    [api, showToast, t],
+    [api, markMutationDuringRefresh, showToast, t],
   );
 
   // Listen for main-process Studio session updates (including Google OAuth deep-link completion)
@@ -578,7 +627,7 @@ export function FeedPage({
       showToast(result.message);
       return;
     }
-    communityLoadGenRef.current += 1;
+    markMutationDuringRefresh();
     setCommunityItems((prev) => prev.filter((item) => item.moment?.id !== momentId));
     showToast(t("cc.feed.momentDeleted"));
   }
@@ -1091,7 +1140,7 @@ export function FeedPage({
           }
           const result = await api.createFeedMoment(input);
           if (result.ok) {
-            communityLoadGenRef.current += 1;
+            markMutationDuringRefresh();
             setCommunityItems((prev) => [momentToFeedItem(result.data.moment), ...prev]);
             setTab("all");
             showToast(t("cc.feed.composer.postedToast"), result.data.shareUrl);
