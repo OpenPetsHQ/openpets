@@ -1720,8 +1720,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onInstallPlugin={async (pluginId) => {
             const result = await api.installCatalogPlugin(pluginId);
             if (result.ok) {
-              setInstalledPluginIds((prev) => new Set([...prev, pluginId]));
-              return { ok: true as const };
+              const nextIds = new Set(result.snapshot.plugins.map((plugin) => plugin.id));
+              setInstalledPluginIds(nextIds);
+              return { ok: true as const, installed: nextIds.has(pluginId) };
             }
             return { ok: false as const, error: result.error };
           }}

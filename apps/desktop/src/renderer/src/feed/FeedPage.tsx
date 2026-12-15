@@ -170,7 +170,9 @@ export function FeedPage({
   readonly onInstallCatalogPet: (petId: string) => void;
   readonly onOpenPet: (petId: string) => void;
   readonly onBrowseAllPets: () => void;
-  readonly onInstallPlugin: (pluginId: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly error?: string }>;
+  readonly onInstallPlugin: (
+    pluginId: string,
+  ) => Promise<{ readonly ok: true; readonly installed: boolean } | { readonly ok: false; readonly error?: string }>;
   readonly onRefreshPetsState: () => Promise<void>;
 }) {
   const { t, locale } = useI18n();
@@ -545,7 +547,9 @@ export function FeedPage({
     try {
       const result = await onInstallPlugin(pluginId);
       if (result.ok) {
-        showToast(t("cc.feed.pluginInstalledToast"));
+        if (result.installed) {
+          showToast(t("cc.feed.pluginInstalledToast"));
+        }
       } else {
         showToast(result.error || t("cc.feed.auth.errorGeneric"));
       }
@@ -673,7 +677,7 @@ export function FeedPage({
   }, []);
 
   const handleRequireCommentSignIn = useCallback((reason: string) => {
-    setCommentsTarget(null);
+    pendingActionRef.current = null;
     setSignInReason(reason);
     setSignInOpen(true);
   }, []);
@@ -1045,6 +1049,7 @@ export function FeedPage({
 
       <FeedCommentsDialog
         target={commentsTarget}
+        suspended={signInOpen}
         signedIn={Boolean(session?.signedIn)}
         onClose={handleCloseComments}
         onLoadThread={handleLoadCommentThread}

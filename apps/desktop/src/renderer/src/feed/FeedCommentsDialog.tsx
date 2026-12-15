@@ -73,6 +73,7 @@ function CommentRow({
 
 export function FeedCommentsDialog({
   target,
+  suspended = false,
   signedIn,
   onClose,
   onLoadThread,
@@ -82,6 +83,7 @@ export function FeedCommentsDialog({
   onCountChanged,
 }: {
   readonly target: { readonly kind: StudioCommentTargetKind; readonly id: string; readonly title: string } | null;
+  readonly suspended?: boolean;
   readonly signedIn: boolean;
   readonly onClose: () => void;
   readonly onLoadThread: (kind: StudioCommentTargetKind, id: string) => Promise<StudioResult<StudioCommentThread>>;
@@ -101,6 +103,7 @@ export function FeedCommentsDialog({
   const [error, setError] = useState<string | null>(null);
 
   const loadGenRef = useRef(0);
+  const prevSignedInRef = useRef(signedIn);
   const onLoadThreadRef = useRef(onLoadThread);
   const onCountChangedRef = useRef(onCountChanged);
   onLoadThreadRef.current = onLoadThread;
@@ -142,6 +145,15 @@ export function FeedCommentsDialog({
     };
   }, [targetKind, targetId, load]);
 
+  useEffect(() => {
+    const wasSignedIn = prevSignedInRef.current;
+    prevSignedInRef.current = signedIn;
+    if (!wasSignedIn && signedIn && targetKind && targetId) {
+      const generation = ++loadGenRef.current;
+      void load(targetKind, targetId, generation);
+    }
+  }, [signedIn, targetKind, targetId, load]);
+
   async function handleSubmit(event: React.FormEvent): Promise<void> {
     event.preventDefault();
     if (!targetKind || !targetId || submitting) return;
@@ -158,6 +170,10 @@ export function FeedCommentsDialog({
     if (generation !== loadGenRef.current) return;
     setSubmitting(false);
     if (!result.ok) {
+      if (result.kind === "unauthorized") {
+        onRequireSignIn(t("cc.feed.auth.reasonComment"));
+        return;
+      }
       setError(result.message);
       return;
     }
@@ -182,7 +198,7 @@ export function FeedCommentsDialog({
 
   return (
     <FeedModalDialog
-      isOpen={target !== null}
+      isOpen={target !== null && !suspended}
       onClose={onClose}
       titleId={titleId}
       isBusy={submitting}
