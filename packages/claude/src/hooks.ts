@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync,
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { homedir, tmpdir, userInfo } from "node:os";
 
-import { createOpenPetsClient, isClaudePermissionRequestAllowEligible, type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type OpenPetsClient, type OpenPetsReaction, OpenPetsClientError, summarizeSafeClaudePermissionBashCommand } from "@open-pets/client";
+import { createOpenPetsClient, isClaudePermissionRequestAllowEligible, type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type ClaudePermissionRequest, type OpenPetsClient, type OpenPetsLeaseResult, type OpenPetsReaction, OpenPetsClientError, summarizeSafeClaudePermissionBashCommand } from "@open-pets/client";
 import { validateHookSpeech as validateSharedHookSpeech } from "@open-pets/agent-events";
 
 import { pickHookSpeech, type HookSpeechCategory } from "./hook-messages.js";
@@ -27,6 +27,7 @@ export interface ClaudeHookOptions {
   readonly random?: () => number;
   readonly throttlePath?: string;
   readonly debug?: boolean;
+  readonly leaseHeartbeatIntervalMs?: number;
 }
 
 const maxHookInputBytes = 64 * 1024;
@@ -90,16 +91,22 @@ async function requestClaudePermission(
   // An explicitly targeted pet must not silently fall back to the default pet:
   // that could send a permission request to the wrong pet and let it decide.
   // Returning without a hook decision leaves Claude Code's native prompt in place.
-  if (options.configuredPetId && !lease) return decision;
+  if (options.configuredPetId && (!lease || !lease.leaseActive || lease.fallbackReason || lease.actualTargetPetId !== options.configuredPetId)) {
+    if (lease) await releaseHookLease(client, lease.leaseId, options.debug);
+    return decision;
+  }
   try {
     const allowAvailable = canAllowClaudePermissionRequest(toolName, toolInput);
-    const permissionDecision = await client.requestClaudePermission({
+    const request: ClaudePermissionRequest = {
       toolName,
       summary: summarizeClaudePermissionRequest(toolName, toolInput),
       allowAvailable,
       leaseId: lease?.leaseId,
       ...(questions ? { questions: questions.prompts } : {}),
-    });
+    };
+    const permissionDecision = lease
+      ? await requestWithLeaseHeartbeat(client, request, lease.leaseId, options.leaseHeartbeatIntervalMs ?? 5_000)
+      : await client.requestClaudePermission(request);
     if (toolName === "AskUserQuestion" && questions && isQuestionAnswer(permissionDecision)) {
       const answers = toClaudeQuestionAnswers(questions, permissionDecision.answers);
       return answers
@@ -116,15 +123,40 @@ async function requestClaudePermission(
     }
     return decision;
   } finally {
-    if (lease) {
-      try {
-        await client.releaseLease(lease.leaseId);
-      } catch (error) {
-        if (options.debug) {
-          process.stderr.write(`OpenPets Claude permission lease release failed: ${sanitizeDebugError(error)}\n`);
-        }
-      }
-    }
+    if (lease) await releaseHookLease(client, lease.leaseId, options.debug);
+  }
+}
+
+async function requestWithLeaseHeartbeat(
+  client: OpenPetsClient, request: ClaudePermissionRequest, leaseId: string, intervalMs: number,
+): Promise<ClaudePermissionPromptResult> {
+  let lost = false;
+  let pending: Promise<void> | undefined;
+  let onLost: () => void = () => undefined;
+  const leaseLost = new Promise<null>((resolve) => { onLost = () => resolve(null); });
+  const timer = setInterval(() => {
+    if (pending) return;
+    pending = Promise.resolve().then(() => client.heartbeatLease(leaseId)).then(() => undefined, () => {
+      lost = true;
+      onLost();
+    }).finally(() => { pending = undefined; });
+  }, Math.max(1, Math.min(intervalMs, 5_000)));
+  try {
+    const result = await Promise.race([client.requestClaudePermission!(request), leaseLost]);
+    clearInterval(timer);
+    await pending;
+    return lost ? null : result;
+  } finally {
+    clearInterval(timer);
+    await pending;
+  }
+}
+
+async function releaseHookLease(client: OpenPetsClient, leaseId: string, debug = false): Promise<void> {
+  try {
+    await client.releaseLease(leaseId);
+  } catch (error) {
+    if (debug) process.stderr.write(`OpenPets Claude permission lease release failed: ${sanitizeDebugError(error)}\n`);
   }
 }
 
@@ -195,7 +227,7 @@ function parseClaudeQuestions(value: unknown): ParsedClaudeQuestions | undefined
   const prompts: ClaudePermissionQuestion[] = [];
   const originals: Array<{ readonly question: string; readonly options: readonly { readonly id: string; readonly label: string }[] }> = [];
   for (const [questionIndex, item] of value.questions.entries()) {
-    if (!isRecord(item) || typeof item.question !== "string" || item.question.trim().length < 1 || item.question.length > 500) {
+    if (!isRecord(item) || typeof item.question !== "string" || item.question.trim().length < 1 || item.question.length > 300) {
       return undefined;
     }
     if (item.multiSelect !== undefined && typeof item.multiSelect !== "boolean") return undefined;
@@ -220,9 +252,11 @@ function parseClaudeQuestions(value: unknown): ParsedClaudeQuestions | undefined
       });
     }
 
+    const question = sanitizeClaudeQuestionText(item.question);
+    if (!question) return undefined;
     prompts.push({
       id: `question-${questionIndex}`,
-      question: sanitizeClaudeQuestionText(item.question),
+      question,
       ...(typeof item.header === "string" && item.header.length <= 80 ? { header: sanitizeClaudeQuestionText(item.header) } : {}),
       options: promptOptions,
     });
@@ -261,8 +295,7 @@ function sanitizeClaudeQuestionText(value: string): string {
     .replace(/\b[A-Za-z]:\\[^\s"'<>]+/g, "[path]")
     .replace(/(^|[\s(])\/(?:[^\s"'<>]*)/g, "$1[path]")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 300);
+    .trim();
 }
 
 /**
@@ -319,7 +352,7 @@ function containsProjectLocalOpenPetsHook(value: unknown): boolean {
   return false;
 }
 
-async function acquireHookLease(client: OpenPetsClient, requestedPetId: string, debug = false): Promise<{ readonly leaseId: string } | undefined> {
+async function acquireHookLease(client: OpenPetsClient, requestedPetId: string, debug = false): Promise<OpenPetsLeaseResult | undefined> {
   try {
     return await client.acquireLease({ requestedPetId });
   } catch (error) {

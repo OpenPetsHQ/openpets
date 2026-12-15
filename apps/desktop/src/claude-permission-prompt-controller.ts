@@ -128,8 +128,12 @@ function createQuestionBubble(
   count: number,
   labels: ClaudePermissionPromptLabels,
 ): PluginBubbleDescriptor {
+  const explainOptions = question.options.some((option) => Boolean(option.description) || option.label.length > 60);
+  const optionDetails = explainOptions
+    ? question.options.map((option, optionIndex) => `${optionIndex + 1}. ${option.label}${option.description ? ` — ${option.description}` : ""}`).join("\n")
+    : "";
   return {
-    text: `${question.header ? `${question.header}\n` : ""}${question.question}\n${labels.questionProgress(index + 1, count)}`,
+    text: `${question.header ? `${question.header}\n` : ""}${question.question}${optionDetails ? `\n${optionDetails}` : ""}\n${labels.questionProgress(index + 1, count)}`,
     tone: "info",
     priority: "urgent",
     sticky: true,
@@ -137,7 +141,7 @@ function createQuestionBubble(
     input: {
       id: "answer",
       type: "select",
-      options: question.options.map((option) => ({ value: option.id, label: option.label })),
+      options: question.options.map((option, optionIndex) => ({ value: option.id, label: explainOptions ? `${optionIndex + 1}. ${option.label}` : option.label })),
       submitLabel: index + 1 === count ? labels.sendAnswer : labels.nextQuestion,
     },
     actions: [

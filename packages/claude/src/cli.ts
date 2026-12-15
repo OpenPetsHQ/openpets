@@ -28,7 +28,7 @@ async function main(): Promise<void> {
     // firing. Fall back to the `npx -y @open-pets/claude` published command when
     // no install is found or the user opts out with --prefer-npx.
     const installedCliPath = resolveInstalledClaudeCliPath(args);
-    process.stderr.write(`${JSON.stringify(installClaudeHooks(readPathArg(args), undefined, readPetArg(args), "node", installedCliPath ?? undefined, args.includes("--interactive-permissions")), null, 2)}\n`);
+    process.stderr.write(`${JSON.stringify(installClaudeHooks(readPathArg(args), undefined, readPetArg(args), "node", installedCliPath ?? undefined, args.includes("--interactive-permissions") ? true : undefined), null, 2)}\n`);
     return;
   }
   if (command === "uninstall-hooks") {

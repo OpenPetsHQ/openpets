@@ -141,6 +141,47 @@ const unavailableExplicitPetResult = await handleClaudeHookPayload(
 );
 assert.equal(unavailableExplicitPetResult?.permissionDecision, undefined, "an unavailable selected pet leaves Claude's native prompt in place");
 
+const leaseEvents: string[] = [];
+const leasedClient = {
+  ...permissionClient,
+  releaseLease: async (id: string) => { leaseEvents.push(`release:${id}`); return { released: true }; },
+  heartbeatLease: async (id: string) => { leaseEvents.push(`heartbeat:${id}`); return { leaseId: id, expiresAt: Date.now() + 15_000 }; },
+  requestClaudePermission: async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 30));
+    return "allow" as const;
+  },
+};
+const permissionPayload = JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } });
+const leaseOptions = { configuredPetId: "fixer", interactivePermissionRequests: true, leaseHeartbeatIntervalMs: 5 };
+let fallbackAsked = false;
+const fallbackLeaseClient = {
+  ...leasedClient,
+  acquireLease: async () => ({ leaseId: "fallback", requestedPetId: "fixer", targetKind: "default" as const, actualTargetPetId: "builtin", actualTargetPetName: "Default", usingDefaultPet: true, fallbackReason: "pet_broken", expiresAt: Date.now() + 15_000, leaseActive: true }),
+  requestClaudePermission: async () => { fallbackAsked = true; return "allow" as const; },
+};
+assert.equal((await handleClaudeHookPayload(permissionPayload, { ...leaseOptions, client: fallbackLeaseClient }))?.permissionDecision, undefined);
+assert.equal(fallbackAsked, false, "a fallback pet must never be asked");
+assert.deepEqual(leaseEvents, ["release:fallback"]);
+leaseEvents.length = 0;
+assert.equal((await handleClaudeHookPayload(permissionPayload, { ...leaseOptions, client: leasedClient }))?.permissionDecision, "allow");
+assert.ok(leaseEvents.some((event) => event === "heartbeat:lease-fixer"));
+assert.equal(leaseEvents.at(-1), "release:lease-fixer");
+leaseEvents.length = 0;
+const lostLeaseClient = {
+  ...leasedClient,
+  heartbeatLease: async () => { throw new Error("lease expired"); },
+  requestClaudePermission: async () => new Promise<never>(() => {}),
+};
+assert.equal((await handleClaudeHookPayload(permissionPayload, { ...leaseOptions, client: lostLeaseClient }))?.permissionDecision, undefined);
+assert.deepEqual(leaseEvents, ["release:lease-fixer"]);
+
+let longQuestionRequested = false;
+const longQuestionClient = { ...permissionClient, requestClaudePermission: async () => { longQuestionRequested = true; return null; } };
+await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: {
+  questions: [{ question: "Q".repeat(301), options: [{ label: "Yes" }, { label: "No" }] }],
+} }), { client: longQuestionClient, interactivePermissionRequests: true });
+assert.equal(longQuestionRequested, false, "questions exceeding the display limit must use Claude's native prompt");
+
 const claudeSettingsPath = join(dir, "claude-settings.json");
 writeFileSync(claudeSettingsPath, JSON.stringify({ hooks: { PermissionRequest: [{ hooks: [{ type: "command", command: "echo keep" }] }] }, custom: { keep: true } }), "utf8");
 const enabledWrite = setClaudeInteractivePermissionRequests(true, claudeSettingsPath);
@@ -150,6 +191,14 @@ assert.equal(getClaudeInteractivePermissionRequestsEnabled(JSON.parse(readFileSy
 const disabledWrite = setClaudeInteractivePermissionRequests(false, claudeSettingsPath);
 assert.equal(disabledWrite.interactivePermissionRequestsEnabled, false);
 assert.equal(getClaudeInteractivePermissionRequestsEnabled(JSON.parse(readFileSync(claudeSettingsPath, "utf8"))), false);
+
+const cliSettingsPath = join(dir, "cli-settings.json");
+const hookCliPath = fileURLToPath(new URL("./cli.js", import.meta.url));
+const cliArgs = [hookCliPath, "install-hooks", "--settings", cliSettingsPath, "--prefer-npx"];
+assert.equal(spawnSync(process.execPath, [...cliArgs, "--interactive-permissions"], { encoding: "utf8" }).status, 0);
+assert.equal(getClaudeInteractivePermissionRequestsEnabled(JSON.parse(readFileSync(cliSettingsPath, "utf8"))), true);
+assert.equal(spawnSync(process.execPath, cliArgs, { encoding: "utf8" }).status, 0);
+assert.equal(getClaudeInteractivePermissionRequestsEnabled(JSON.parse(readFileSync(cliSettingsPath, "utf8"))), true, "reinstall preserves the opt-in");
 
 calls.length = 0;
 await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "never shown" }), { client, configuredPetId: "fixer", throttlePath: join(dir, "throttle.json"), now: () => 100_000, random: () => 0 });
