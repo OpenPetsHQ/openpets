@@ -2,7 +2,7 @@
 
 ## Project Responsibility
 
-OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app and npm packages that let coding agents control animated desktop pets. The workspace provides a local IPC protocol, MCP server, CLI tooling, and editor/agent integrations for Claude Code, OpenCode, Cursor, Zed, Devin, Pi, and OpenClaw.
+OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app and npm packages that let coding agents control animated desktop pets. The workspace provides a local IPC protocol, MCP server, CLI tooling, and editor/agent integrations for Claude Code, OpenCode, Zed, Devin, Pi, and OpenClaw.
 
 ## System Entry Points
 
@@ -12,7 +12,6 @@ OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app and
 - `packages/cli/src/index.ts`: command-line setup, pet management, MCP launch, and plugin scaffold/validation entry point.
 - `packages/mcp/src/index.ts`: MCP server entry point used by agents.
 - `packages/client/src/index.ts`: public IPC client API consumed by integrations and tools.
-- `packages/cursor/src/index.ts`: Cursor MCP/rules setup API.
 - `packages/zed/src/index.ts`: Zed MCP settings management API.
 - `packages/devin/src/index.ts`: Devin Desktop + Devin CLI MCP config, hook config, and hook payload mapping API.
 - `packages/pi/src/extension.ts`: Pi coding-agent extension runtime entry point.
@@ -45,9 +44,7 @@ OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app and
 | `packages/client/contracts/` | Client protocol contract tests for discovery, endpoint validation, responses, and pet result parsing. | [View Map](packages/client/contracts/codemap.md) |
 | `packages/client/src/` | Protocol definitions, discovery logic, public client API, and smoke entry points. | [View Map](packages/client/src/codemap.md) |
 | `packages/cli/` | User-facing OpenPets CLI package. | [View Map](packages/cli/codemap.md) |
-| `packages/cli/src/` | CLI command parsing and orchestration across client, Claude, OpenCode, Cursor, Zed, Devin, and MCP packages. | [View Map](packages/cli/src/codemap.md) |
-| `packages/cursor/` | Cursor editor integration package for managed MCP configuration and project-local rules. | [View Map](packages/cursor/codemap.md) |
-| `packages/cursor/src/` | Cursor config/rules planning, status classification, safe writes, previews, and validation checks. | [View Map](packages/cursor/src/codemap.md) |
+| `packages/cli/src/` | CLI command parsing and orchestration across client, Claude, OpenCode, Zed, Devin, and MCP packages. | [View Map](packages/cli/src/codemap.md) |
 | `packages/zed/` | Zed editor integration package for managed global MCP settings. | [View Map](packages/zed/codemap.md) |
 | `packages/zed/src/` | Zed JSONC settings path resolution, MCP entry construction, status classification, safe writes, and validation checks. | [View Map](packages/zed/src/codemap.md) |
 | `packages/devin/` | Devin integration package for the user-scope MCP config shared by Devin Desktop and Devin CLI. | [View Map](packages/devin/codemap.md) |
@@ -72,7 +69,7 @@ OpenPets is a pnpm/TypeScript monorepo for an Electron desktop companion app and
 ## Architecture Flow
 
 1. The desktop app starts `apps/desktop/src/main.ts`, initializes app state, creates tray/task windows, and starts a local IPC server.
-2. Agent integrations (`packages/claude`, `packages/opencode`, `packages/cursor`, `packages/zed`, `packages/devin`, `packages/pi`, `packages/openclaw`, and `packages/mcp`) configure agents or emit pet commands through their configuration APIs and, for runtime integrations, `@open-pets/client`. OpenClaw is a native OpenClaw plugin with strict local-only, payload-free hooks; Zed is configuration-only and runs the configured MCP server; Devin adds lifecycle hooks that run `openpets hook --agent devin`.
+2. Agent integrations (`packages/claude`, `packages/opencode`, `packages/zed`, `packages/devin`, `packages/pi`, `packages/openclaw`, and `packages/mcp`) configure agents or emit pet commands through their configuration APIs and, for runtime integrations, `@open-pets/client`. OpenClaw is a native OpenClaw plugin with strict local-only, payload-free hooks; Zed is configuration-only and runs the configured MCP server; Devin adds lifecycle hooks that run `openpets hook --agent devin`.
 3. The client discovers Unix sockets, Windows named pipes, or TCP endpoints for WSL cross-platform access.
 4. The desktop IPC server routes commands through lease-managed controllers so default and agent pets can coexist safely.
 5. The plugin service preserves installed state/config, enforces SDK4/app-v5 compatibility, and bridges JavaScript plugin calls through focused host modules. UUID-keyed carriers own windows; plugins request semantic presentation and captured surfaces without spawning duplicate companions. Voice input remains one-shot and bounded; realtime conversation remains host-private.

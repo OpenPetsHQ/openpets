@@ -38,14 +38,10 @@ assert.equal(parseConfigureArgs(["--pet", "fixer", "--replace"]).force, true);
 assert.equal(parseConfigureArgs(["--pet", "fixer", "--local-dev"]).localDev, true);
 assert.equal(parseConfigureArgs(["--pet=fixer"]).petId, "fixer");
 assert.equal(parseConfigureArgs(["--agent", "opencode", "--pet", "fixer"]).agent, "opencode");
-assert.equal(parseConfigureArgs(["--agent", "cursor", "--pet", "fixer"]).agent, "cursor");
 assert.equal(parseConfigureArgs(["--agent", "zed", "--pet", "fixer"]).agent, "zed");
 assert.equal(parseConfigureArgs(["--agent", "devin", "--pet", "fixer"]).agent, "devin");
-assert.equal(parseConfigureArgs(["--agent", "cursor", "--pet", "fixer"]).cwd, process.cwd());
-assert.equal(parseConfigureArgs(["--agent", "cursor", "--rules-only"]).cursorRulesMode, "only");
-assert.equal(parseConfigureArgs(["--agent", "cursor", "--remove-rules"]).cursorRulesMode, "remove");
-assert.equal(parseConfigureArgs(["--agent", "cursor", "--with-rules"]).cursorRulesMode, "with");
 assert.equal(parseConfigureArgs(["--agent", "openclaw", "--yes"]).agent, "openclaw");
+assert.throws(() => parseConfigureArgs(["--agent", "cursor", "--pet", "fixer"]));
 assert.throws(() => parseConfigureArgs(["--agent", "openclaw", "--cwd", process.cwd()]));
 assert.throws(() => parseConfigureArgs(["--agent", "openclaw", `--cwd=${process.cwd()}`]));
 assert.throws(() => parseConfigureArgs(["--agent", "openclaw", "--pet", "fixer"]));
@@ -55,10 +51,8 @@ assert.equal(parseConfigureArgs(["--agent", "opencode", "--pet", "fixer"]).globa
 assert.throws(() => parseConfigureArgs(["--agent", "opencode", "--global", "--cwd", process.cwd()]));
 assert.throws(() => parseConfigureArgs(["--agent", "opencode", "--global", `--cwd=${process.cwd()}`]));
 assert.throws(() => parseConfigureArgs(["--agent", "claude", "--global"]));
-assert.throws(() => parseConfigureArgs(["--agent", "cursor", "--global"]));
 assert.throws(() => parseConfigureArgs(["--agent", "zed", "--global"]));
 assert.throws(() => parseConfigureArgs(["--agent", "devin", "--global"]));
-assert.throws(() => parseConfigureArgs(["--agent", "cursor", "--with-rules", "--rules-only"]));
 assert.throws(() => parseConfigureArgs(["--agent", "claude", "--rules-only"]));
 assert.throws(() => parseConfigureArgs(["--pet", "bad/pet"]));
 assert.deepEqual(parseInstallArgs(["review-owl"]), { petId: "review-owl" });
@@ -646,79 +640,6 @@ process.exit(0);
       else process.env[key] = value;
     }
   }
-
-  const cursorProject = join(dir, "cursor-project");
-  mkdirSync(cursorProject);
-  await configureProject({ agent: "cursor", petId: "fixer", cwd: cursorProject, yes: true, force: false, localDev: false });
-  const cursorConfigPath = join(cursorProject, ".cursor", "mcp.json");
-  const cursorConfig = JSON.parse(readFileSync(cursorConfigPath, "utf8")) as { readonly mcpServers?: Record<string, { readonly command?: string; readonly args?: readonly string[] }> };
-  assert.equal(cursorConfig.mcpServers?.openpets?.command, "npx");
-  assert.deepEqual(cursorConfig.mcpServers?.openpets?.args, ["-y", `@open-pets/mcp@${packageVersion}`, "--pet", "fixer"]);
-  assert.equal(readFileSync(cursorConfigPath, "utf8").includes("@open-pets/cli"), false);
-
-  const cursorExistingProject = join(dir, "cursor-existing");
-  mkdirSync(join(cursorExistingProject, ".cursor"), { recursive: true });
-  writeFileSync(join(cursorExistingProject, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { other: { type: "stdio", command: "other", args: ["--token=hidden"], env: { SECRET: "hidden" } } }, topLevel: "keep" }, null, 2), "utf8");
-  const originalStdoutWrite = process.stdout.write;
-  let cursorOutput = "";
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => { cursorOutput += String(chunk); return true; }) as typeof process.stdout.write;
-  try {
-    await configureProject({ agent: "cursor", petId: "helper", cwd: cursorExistingProject, yes: true, force: false, localDev: false });
-  } finally {
-    process.stdout.write = originalStdoutWrite;
-  }
-  assert.equal(cursorOutput.includes("hidden"), false);
-  const cursorExistingConfig = JSON.parse(readFileSync(join(cursorExistingProject, ".cursor", "mcp.json"), "utf8")) as { readonly mcpServers?: Record<string, { readonly command?: string; readonly args?: readonly string[]; readonly env?: unknown }>; readonly topLevel?: string };
-  assert.deepEqual(cursorExistingConfig.mcpServers?.other?.args, ["--token=hidden"]);
-  assert.deepEqual(cursorExistingConfig.mcpServers?.other?.env, { SECRET: "hidden" });
-  assert.equal(cursorExistingConfig.topLevel, "keep");
-  assert.deepEqual(cursorExistingConfig.mcpServers?.openpets?.args, ["-y", `@open-pets/mcp@${packageVersion}`, "--pet", "helper"]);
-
-  const cursorConflictProject = join(dir, "cursor-conflict");
-  mkdirSync(join(cursorConflictProject, ".cursor"), { recursive: true });
-  writeFileSync(join(cursorConflictProject, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { openpets: { type: "stdio", command: "custom", args: [] }, other: { type: "stdio", command: "other", args: [] } } }, null, 2), "utf8");
-  await assert.rejects(() => configureProject({ agent: "cursor", petId: "fixer", cwd: cursorConflictProject, yes: true, force: false, localDev: false }));
-  await configureProject({ agent: "cursor", petId: "fixer", cwd: cursorConflictProject, yes: true, force: true, localDev: false });
-  const cursorReplaced = JSON.parse(readFileSync(join(cursorConflictProject, ".cursor", "mcp.json"), "utf8")) as { readonly mcpServers?: Record<string, { readonly command?: string; readonly args?: readonly string[] }> };
-  assert.equal(cursorReplaced.mcpServers?.other?.command, "other");
-  assert.deepEqual(cursorReplaced.mcpServers?.openpets?.args, ["-y", `@open-pets/mcp@${packageVersion}`, "--pet", "fixer"]);
-
-  const cursorRulesOnlyProject = join(dir, "cursor-rules-only");
-  mkdirSync(cursorRulesOnlyProject);
-  await configureProject({ agent: "cursor", cwd: cursorRulesOnlyProject, yes: true, force: false, localDev: false, cursorRulesMode: "only" });
-  const cursorRulesPath = join(cursorRulesOnlyProject, ".cursor", "rules", "openpets.mdc");
-  const cursorRulesContent = readFileSync(cursorRulesPath, "utf8");
-  assert.match(cursorRulesContent, /OPENPETS:CURSOR_RULES:START/);
-  assert.match(cursorRulesContent, /openpets_say/);
-  assert.doesNotMatch(cursorRulesContent, /alwaysApply:\s*true/);
-  assert.equal(existsSync(join(cursorRulesOnlyProject, ".cursor", "mcp.json")), false);
-
-  await configureProject({ agent: "cursor", cwd: cursorRulesOnlyProject, yes: true, force: false, localDev: false, cursorRulesMode: "remove" });
-  assert.equal(existsSync(cursorRulesPath), false);
-  assert.equal(existsSync(join(cursorRulesOnlyProject, ".cursor", "rules")), true);
-
-  const cursorWithRulesConflictProject = join(dir, "cursor-with-rules-conflict");
-  mkdirSync(join(cursorWithRulesConflictProject, ".cursor", "rules"), { recursive: true });
-  writeFileSync(join(cursorWithRulesConflictProject, ".cursor", "rules", "openpets.mdc"), "User rule SECRET=hidden\n", "utf8");
-  await assert.rejects(() => configureProject({ agent: "cursor", petId: "fixer", cwd: cursorWithRulesConflictProject, yes: true, force: false, localDev: false, cursorRulesMode: "with" }));
-  assert.equal(existsSync(join(cursorWithRulesConflictProject, ".cursor", "mcp.json")), false);
-  assert.equal(readFileSync(join(cursorWithRulesConflictProject, ".cursor", "rules", "openpets.mdc"), "utf8"), "User rule SECRET=hidden\n");
-
-  let cursorWithRulesOutput = "";
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => { cursorWithRulesOutput += String(chunk); return true; }) as typeof process.stdout.write;
-  try {
-    await configureProject({ agent: "cursor", petId: "fixer", cwd: cursorWithRulesConflictProject, yes: true, force: true, localDev: false, cursorRulesMode: "with" });
-  } finally {
-    process.stdout.write = originalStdoutWrite;
-  }
-  assert.match(cursorWithRulesOutput, /Rules backup:/);
-  assert.equal(cursorWithRulesOutput.includes("hidden"), false);
-  const cursorWithRulesConfig = JSON.parse(readFileSync(join(cursorWithRulesConflictProject, ".cursor", "mcp.json"), "utf8")) as { readonly mcpServers?: Record<string, { readonly args?: readonly string[] }> };
-  assert.deepEqual(cursorWithRulesConfig.mcpServers?.openpets?.args, ["-y", `@open-pets/mcp@${packageVersion}`, "--pet", "fixer"]);
-  assert.match(readFileSync(join(cursorWithRulesConflictProject, ".cursor", "rules", "openpets.mdc"), "utf8"), /OPENPETS:CURSOR_RULES:START/);
-  const cursorRulesBackups = readdirSync(join(cursorWithRulesConflictProject, ".cursor", "rules")).filter((name) => name.includes("openpets-backup"));
-  assert.equal(cursorRulesBackups.length, 1);
-  assert.equal(readFileSync(join(cursorWithRulesConflictProject, ".cursor", "rules", cursorRulesBackups[0]!), "utf8"), "User rule SECRET=hidden\n");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
@@ -754,30 +675,16 @@ async function captureDoctorText(cwd: string): Promise<{ readonly text: string; 
   }
 }
 
-const doctorInstalledProject = mkdtempSync(join(tmpdir(), "openpets-doctor-installed-"));
-mkdirSync(join(doctorInstalledProject, ".cursor"), { recursive: true });
-writeFileSync(
-  join(doctorInstalledProject, ".cursor", "mcp.json"),
-  JSON.stringify({ mcpServers: { openpets: { type: "stdio", command: "npx", args: ["-y", `@open-pets/mcp@${packageVersion}`] } } }, null, 2),
-  "utf8"
-);
-const doctorInstalledReport = await captureDoctorJson(doctorInstalledProject);
-assert.equal((doctorInstalledReport.cursor as { status?: string }).status, "installed");
-assert.ok("opencode" in doctorInstalledReport, "doctor --json must report OpenCode");
-assert.ok("zed" in doctorInstalledReport, "doctor --json must report Zed");
-assert.ok("devin" in doctorInstalledReport, "doctor --json must report Devin");
-assert.ok("openclaw" in doctorInstalledReport, "doctor --json must report OpenClaw");
-assert.ok("claude" in doctorInstalledReport && "cursor" in doctorInstalledReport && "app" in doctorInstalledReport, "doctor --json must preserve existing fields");
-rmSync(doctorInstalledProject, { recursive: true, force: true });
-
 const doctorMissingProject = mkdtempSync(join(tmpdir(), "openpets-doctor-missing-"));
 const doctorMissingReport = await captureDoctorJson(doctorMissingProject);
-assert.equal((doctorMissingReport.cursor as { status?: string }).status, "missing");
-assert.ok("opencode" in doctorMissingReport, "doctor --json must report OpenCode even when Cursor is missing");
+assert.ok("opencode" in doctorMissingReport, "doctor --json must report OpenCode");
+assert.ok("zed" in doctorMissingReport, "doctor --json must report Zed");
+assert.ok("devin" in doctorMissingReport, "doctor --json must report Devin");
+assert.ok("openclaw" in doctorMissingReport, "doctor --json must report OpenClaw");
+assert.ok("claude" in doctorMissingReport && "app" in doctorMissingReport, "doctor --json must preserve existing fields");
 const doctorMissingText = await captureDoctorText(doctorMissingProject);
 assert.match(doctorMissingText.text, /OpenCode/);
 assert.match(doctorMissingText.text, /Claude hooks:/);
-assert.match(doctorMissingText.text, /Cursor MCP:/);
 assert.match(doctorMissingText.text, /Zed MCP:/);
 assert.match(doctorMissingText.text, /Devin MCP:/);
 assert.match(doctorMissingText.text, /OpenClaw:/);

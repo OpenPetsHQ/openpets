@@ -343,7 +343,7 @@ export async function buildAgentGuideData(): Promise<AgentGuideData> {
       { command: "provider select --role text|stt|tts <profile-id|none> [--json]", summary: "Assign or clear an active provider role." },
       { command: "provider test <profile-id> [--json]", summary: "Test a saved provider profile connection." },
       { command: "provider delete <profile-id> [--json]", summary: "Delete a saved provider profile." },
-      { command: "configure --agent claude|opencode|cursor|zed|devin|openclaw", summary: "Connect a coding agent to OpenPets." },
+      { command: "configure --agent claude|opencode|zed|devin|openclaw", summary: "Connect a coding agent to OpenPets." },
       { command: "doctor [--json] | react <reaction> | say <message>", summary: "Diagnose coding agents or make the pet react/speak." },
     ],
     tips: [

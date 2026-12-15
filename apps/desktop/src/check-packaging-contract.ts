@@ -29,7 +29,6 @@ assert.match(packageJson.scripts?.["package:dir"] ?? "", /node scripts\/clean-pa
 assert.equal(rootPackageJson.scripts?.["package:desktop:dir"], "pnpm build && pnpm --filter @open-pets/desktop package:dir");
 assert.equal(packageJson.dependencies?.["@open-pets/claude"], "workspace:*");
 assert.equal(packageJson.dependencies?.["@open-pets/cli"], "workspace:*");
-assert.equal(packageJson.dependencies?.["@open-pets/cursor"], "workspace:*");
 assert.equal(packageJson.dependencies?.["@open-pets/mcp"], "workspace:*");
 assert.equal(packageJson.dependencies?.["@open-pets/opencode"], "workspace:*");
 assert.equal(packageJson.dependencies?.["@open-pets/zed"], "workspace:*");
@@ -74,7 +73,7 @@ assert.ok(existsSync(join(appDir, "assets", "tray-icon.png")), "tray icon must e
 assert.ok(existsSync(join(appDir, "assets", "app-icon.icns")), "app icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.ico")), "Windows app icon must exist for packaging.");
 assertNonEmptyFile(join(appDir, "assets", "NotoColorEmoji.ttf"), "pet windows must bundle an emoji font so fresh Linux installs render plugin emoji icons.");
-for (const icon of ["claude.svg", "cursor.svg", "opencode.svg", "pi.svg", "vscode.svg", "devin.svg", "zed.svg"]) {
+for (const icon of ["claude.svg", "opencode.svg", "pi.svg", "devin.svg", "zed.svg"]) {
   assertSafeBundledSvg(join(appDir, "assets", "integrations", icon), `integration icon must be safe and packaged: ${icon}`);
 }
 assert.ok(!existsSync(join(appDir, "src", "analytics.ts")), "desktop PostHog analytics module must be removed.");

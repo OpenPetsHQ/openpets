@@ -12,7 +12,6 @@ import type {
   AgentSetupCommandPaths,
   AgentSetupSnapshot,
   ClaudeCodeStatus,
-  CursorSetupStatus,
   DevinSetupStatus,
   IntegrationsApi,
   IntegrationStatusTone,
@@ -41,14 +40,6 @@ function claudeStatusTone(state: ClaudeCodeStatus["state"]): IntegrationStatusTo
 function opencodeStatusTone(state: OpenCodeSetupStatus["state"]): IntegrationStatusTone {
   if (state === "configured") return "green";
   if (state === "error") return "red";
-  if (state === "needs_setup") return "blue";
-  return "slate";
-}
-
-function cursorStatusTone(state: CursorSetupStatus["state"]): IntegrationStatusTone {
-  if (state === "configured") return "green";
-  if (state === "error" || state === "conflict") return "red";
-  if (state === "needs_update") return "orange";
   if (state === "needs_setup") return "blue";
   return "slate";
 }
@@ -299,15 +290,6 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
         ? { label: t("cc.agents.action.setUp"), busyLabel: t("integrations.busy.installing"), action: "opencode-install" }
         : null,
       details: <OpenCodeDetails {...detailProps} />,
-    },
-    {
-      id: "cursor",
-      name: t("integrations.cursor.name"),
-      description: t("integrations.cursor.description"),
-      status: snapshot.cursorStatus.label,
-      tone: cursorStatusTone(snapshot.cursorStatus.state),
-      primary: setupOrUpdate(snapshot.cursorStatus, "cursor-install", "cursor-replace", t),
-      details: <CursorDetails {...detailProps} />,
     },
     {
       id: "openclaw",
@@ -671,35 +653,6 @@ function OpenCodeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailPr
         </div>
       )}
       <CodePreview title={t("integrations.configPreview")}>{JSON.stringify(snapshot.opencodePreview.configPreview, null, 2)}</CodePreview>
-    </>
-  );
-}
-
-function CursorDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProps) {
-  const status = snapshot.cursorStatus;
-  return (
-    <>
-      <StatusText details={status.details} />
-      <Facts items={[[t("cc.agents.fact.configFile"), <code key="path">{status.configPath}</code>]]} />
-      {snapshot.commandMode !== "published" && (
-        <DetailSection title={t("integrations.commandPaths")}>
-          <PathField label={t("integrations.nodeCommand")} value={snapshot.commandPaths.node} placeholder="node" onSave={(value) => updatePath("node", value)} disabled={isBusy} />
-        </DetailSection>
-      )}
-      {(status.canReplace || status.canRemove) && (
-        <div className="cc-actions">
-          {status.canReplace && status.state !== "needs_update" && (
-            <ReplaceButton isBusy={isBusy} t={t} onClick={() => run(t("integrations.busy.replacing"), "cursor-replace")} />
-          )}
-          {status.canRemove && (
-            <RemoveButton label={t("integrations.removeMcp")} isBusy={isBusy} onClick={() => run(t("integrations.busy.removing"), "cursor-remove")} />
-          )}
-        </div>
-      )}
-      <CodePreview title={t("integrations.mcpEntryPreview")}>{JSON.stringify({ mcpServers: snapshot.cursorPreview.mcpEntry }, null, 2)}</CodePreview>
-      <CodePreview title={t("integrations.rulesPreview")}>
-        {`${snapshot.cursorPreview.rulesPath}\n\n${snapshot.cursorPreview.rulesContent}`}
-      </CodePreview>
     </>
   );
 }
