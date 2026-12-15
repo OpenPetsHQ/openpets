@@ -423,13 +423,18 @@ function isTargetPetId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
 }
 
+function normalizeRendererRoute(route: string | null | undefined): Route | null {
+  if (route === "feed") return "whats-new";
+  return isRoute(route) ? route : null;
+}
+
 function initialControlCenterRoute(): ControlCenterRouteTarget {
   try {
     const params = new URLSearchParams(window.location.search);
-    const route = params.get("route");
+    const route = normalizeRendererRoute(params.get("route"));
     const assistantTab = params.get("assistantTab");
     const petId = params.get("petId");
-    if (!isRoute(route)) return { route: "pets" };
+    if (!route) return { route: "pets" };
     if (route === "pets" && isTargetPetId(petId)) return { route, petId };
     return route === "assistant" && assistantTab === "providers" ? { route, assistantTab } : { route };
   } catch {
@@ -832,6 +837,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   }, []);
 
   useEffect(() => api.onRouteChange((target) => {
+    if (target && typeof target === "object" && (target as { readonly route?: unknown }).route === "feed") {
+      setCurrentRoute("whats-new");
+      setAssistantTab(undefined);
+      return;
+    }
     if (isControlCenterRouteTarget(target)) {
       setCurrentRoute(target.route);
       setAssistantTab(target.route === "assistant" ? target.assistantTab : undefined);

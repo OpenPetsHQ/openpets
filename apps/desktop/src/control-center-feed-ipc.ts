@@ -251,7 +251,7 @@ export function installControlCenterFeedIpcHandlers({
 }: ControlCenterFeedIpcDependencies): ControlCenterFeedIpcController {
   const stagedImages = new Map<string, StagedFeedImageRecord>();
   let cachedProviders: { readonly value: StudioAuthProviders; readonly expiresAt: number } | null = null;
-  let sessionVerified = false;
+  let verifiedToken: string | null = null;
 
   async function resolveProviders(): Promise<StudioAuthProviders> {
     if (cachedProviders && cachedProviders.expiresAt > Date.now()) {
@@ -269,7 +269,7 @@ export function installControlCenterFeedIpcHandlers({
     const providers = await resolveProviders();
     const token = sessionStore.getToken();
     if (!token) {
-      sessionVerified = false;
+      verifiedToken = null;
       return {
         signedIn: false,
         encryptionAvailable: sessionStore.isEncryptionAvailable(),
@@ -278,28 +278,25 @@ export function installControlCenterFeedIpcHandlers({
       };
     }
 
-    if (verifyRemote || !sessionVerified) {
+    if (verifyRemote || verifiedToken !== token) {
       const me = await client.getMe(token);
       if (me.ok) {
-        sessionVerified = true;
-        sessionStore.updateUser(me.data);
+        if (sessionStore.updateUserIfTokenMatches(token, me.data)) {
+          verifiedToken = token;
+        }
       } else if (me.kind === "unauthorized") {
-        sessionVerified = false;
-        sessionStore.clear();
-        return {
-          signedIn: false,
-          encryptionAvailable: sessionStore.isEncryptionAvailable(),
-          providers,
-          user: null,
-        };
+        if (sessionStore.clearIfTokenMatches(token)) {
+          verifiedToken = null;
+        }
       }
     }
 
+    const activeToken = sessionStore.getToken();
     return {
-      signedIn: sessionStore.getToken() !== null,
+      signedIn: activeToken !== null,
       encryptionAvailable: sessionStore.isEncryptionAvailable(),
       providers,
-      user: sessionStore.getCachedUser(),
+      user: activeToken !== null ? sessionStore.getCachedUser() : null,
     };
   }
 
@@ -406,7 +403,7 @@ export function installControlCenterFeedIpcHandlers({
     }
     try {
       sessionStore.save(verified.data.token, verified.data.user);
-      sessionVerified = true;
+      verifiedToken = verified.data.token;
     } catch (error) {
       return {
         ok: false,
@@ -446,7 +443,7 @@ export function installControlCenterFeedIpcHandlers({
   registerHandle("openpets:studio-auth-logout", async (event) => {
     authorizeSender(event);
     const token = sessionStore.getToken();
-    sessionVerified = false;
+    verifiedToken = null;
     sessionStore.clear();
     if (token) {
       await client.logout(token).catch(() => undefined);
@@ -802,7 +799,7 @@ export function installControlCenterFeedIpcHandlers({
       }
       try {
         sessionStore.save(exchanged.data.token, exchanged.data.user);
-        sessionVerified = true;
+        verifiedToken = exchanged.data.token;
       } catch (error) {
         return {
           ok: false,

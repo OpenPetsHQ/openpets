@@ -197,6 +197,59 @@ async function main(): Promise<void> {
   assert.equal(copied.ok, true);
   assert.equal(clipboardText, "https://openpets.dev/studio/pet-choice?round=2026-12-14");
 
+  // 7. Stale 401 / delayed getMe from an older token must never erase or overwrite a newer login
+  const raceStore = new MemoryStudioSessionStore();
+  raceStore.save("tok_old", { id: "usr_old", username: "old", displayName: "Old", avatarUrl: null });
+  let releaseOldGetMe!: (response: Response) => void;
+  const oldGetMeStarted = new Promise<void>((resolve) => {
+    const raceClient = createStudioClient({
+      origin: () => "https://studio-api.openpets.dev",
+      onUnauthorized: (failedToken) => {
+        raceStore.clearIfTokenMatches(failedToken);
+      },
+      fetchImpl: async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/auth/providers")) {
+          return jsonResponse({ email: true, google: true });
+        }
+        if (url.endsWith("/api/auth/me")) {
+          resolve();
+          return await new Promise<Response>((res) => {
+            releaseOldGetMe = res;
+          });
+        }
+        return jsonResponse({ detail: "unexpected" }, 500);
+      },
+    });
+    const raceHandlers = new Map<ControlCenterFeedIpcChannel, ControlCenterFeedIpcHandler>();
+    installControlCenterFeedIpcHandlers({
+      registerHandle: (channel, handler) => {
+        raceHandlers.set(channel, handler);
+      },
+      authorizeSender: () => {},
+      getOwnerForSender: () => undefined,
+      showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+      writeClipboardText: () => {},
+      openExternal: async () => {},
+      origin: () => "https://studio-api.openpets.dev",
+      sessionStore: raceStore,
+      client: raceClient,
+      installCommunityPetFromZipUrl: async () => ({ petId: "p", displayName: "P" }),
+      afterCommunityPetInstalled: () => {},
+      logger: { debug: () => {}, warn: () => {} },
+    });
+    void Promise.resolve(raceHandlers.get("openpets:studio-session-get")!(allowedEvent, true));
+  });
+
+  await oldGetMeStarted;
+  // User signs in with a newer session while old getMe is still in flight
+  raceStore.save("tok_new", { id: "usr_new", username: "newuser", displayName: "New User", avatarUrl: null });
+  // Delayed 401 arrives for tok_old
+  releaseOldGetMe(jsonResponse({ detail: "expired" }, 401));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(raceStore.getToken(), "tok_new");
+  assert.equal(raceStore.getCachedUser()?.username, "newuser");
+
   console.log("control-center-feed-ipc tests passed");
 }
 

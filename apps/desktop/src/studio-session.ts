@@ -40,7 +40,9 @@ export interface StudioSessionStore {
   getCachedUser(): StudioAccountSummary | null;
   save(token: string, user: StudioAccountSummary): void;
   updateUser(user: StudioAccountSummary): void;
+  updateUserIfTokenMatches(expectedToken: string, user: StudioAccountSummary): boolean;
   clear(): void;
+  clearIfTokenMatches(expectedToken: string): boolean;
   beginDesktopOAuth(): PendingDesktopOAuth;
   consumeDesktopOAuth(nonce: string): PendingDesktopOAuth | null;
   clearDesktopOAuth(): void;
@@ -199,6 +201,15 @@ export class ElectronStudioSessionStore implements StudioSessionStore {
     this.save(current.token, user);
   }
 
+  updateUserIfTokenMatches(expectedToken: string, user: StudioAccountSummary): boolean {
+    const current = this.ensureLoaded();
+    if (!current || current.token !== expectedToken) {
+      return false;
+    }
+    this.updateUser(user);
+    return true;
+  }
+
   clear(): void {
     const hadSession = this.ensureLoaded() !== null || existsSync(this.path);
     this.cached = null;
@@ -211,6 +222,15 @@ export class ElectronStudioSessionStore implements StudioSessionStore {
     if (hadSession) {
       this.notify();
     }
+  }
+
+  clearIfTokenMatches(expectedToken: string): boolean {
+    const current = this.ensureLoaded();
+    if (!current || current.token !== expectedToken) {
+      return false;
+    }
+    this.clear();
+    return true;
   }
 
   beginDesktopOAuth(): PendingDesktopOAuth {
@@ -296,6 +316,14 @@ export class MemoryStudioSessionStore implements StudioSessionStore {
     this.notify();
   }
 
+  updateUserIfTokenMatches(expectedToken: string, user: StudioAccountSummary): boolean {
+    if (!this.session || this.session.token !== expectedToken) {
+      return false;
+    }
+    this.updateUser(user);
+    return true;
+  }
+
   clear(): void {
     const had = this.session !== null;
     this.session = null;
@@ -303,6 +331,14 @@ export class MemoryStudioSessionStore implements StudioSessionStore {
     if (had) {
       this.notify();
     }
+  }
+
+  clearIfTokenMatches(expectedToken: string): boolean {
+    if (!this.session || this.session.token !== expectedToken) {
+      return false;
+    }
+    this.clear();
+    return true;
   }
 
   beginDesktopOAuth(): PendingDesktopOAuth {

@@ -169,7 +169,7 @@ export function createStudioClient(options: {
   readonly fetchImpl?: typeof globalThis.fetch;
   readonly timeoutMs?: number;
   readonly uploadTimeoutMs?: number;
-  readonly onUnauthorized?: () => void;
+  readonly onUnauthorized?: (failedToken: string) => void;
 } = {}): StudioClient {
   const resolveOrigin = options.origin ?? marketplaceOrigin;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
@@ -227,7 +227,7 @@ export function createStudioClient(options: {
       if (!response.ok) {
         const kind = classifyStatus(response.status);
         if (kind === "unauthorized" && config.token) {
-          options.onUnauthorized?.();
+          options.onUnauthorized?.(config.token);
         }
         return {
           ok: false,

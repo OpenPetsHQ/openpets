@@ -675,8 +675,8 @@ export function installInternalUiHandlers(): void {
     broadcastStudioSessionChanged();
   });
   const studioClient = createStudioClient({
-    onUnauthorized: () => {
-      studioSessionStore?.clear();
+    onUnauthorized: (failedToken) => {
+      studioSessionStore?.clearIfTokenMatches(failedToken);
     },
   });
   controlCenterFeedIpc = installControlCenterFeedIpcHandlers({
