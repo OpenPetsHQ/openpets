@@ -250,6 +250,66 @@ async function main(): Promise<void> {
   assert.equal(raceStore.getToken(), "tok_new");
   assert.equal(raceStore.getCachedUser()?.username, "newuser");
 
+  // 8. Late OAuth exchange finishing after logout must NOT restore the session
+  const logoutStore = new MemoryStudioSessionStore();
+  let releaseExchange!: (response: Response) => void;
+  let logoutCalls = 0;
+  const logoutClient = createStudioClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/auth/providers")) return jsonResponse({ email: true, google: true });
+      if (url.endsWith("/api/auth/logout")) {
+        logoutCalls += 1;
+        return jsonResponse({ ok: true });
+      }
+      if (url.endsWith("/api/auth/desktop/exchange")) {
+        return await new Promise<Response>((res) => {
+          releaseExchange = res;
+        });
+      }
+      return jsonResponse({ detail: "unexpected" }, 500);
+    },
+  });
+  const logoutHandlers = new Map<ControlCenterFeedIpcChannel, ControlCenterFeedIpcHandler>();
+  const logoutController = installControlCenterFeedIpcHandlers({
+    registerHandle: (channel, handler) => {
+      logoutHandlers.set(channel, handler);
+    },
+    authorizeSender: () => {},
+    getOwnerForSender: () => undefined,
+    showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+    writeClipboardText: () => {},
+    openExternal: async () => {},
+    origin: () => "https://studio-api.openpets.dev",
+    sessionStore: logoutStore,
+    client: logoutClient,
+    installCommunityPetFromZipUrl: async () => ({ petId: "p", displayName: "P" }),
+    afterCommunityPetInstalled: () => {},
+    logger: { debug: () => {}, warn: () => {} },
+  });
+  const pendingLogoutOAuth = logoutStore.beginDesktopOAuth();
+  const inFlightExchange = logoutController.completeDesktopOAuthLink({
+    ok: true,
+    link: { code: "code1234567890123456", nonce: pendingLogoutOAuth.nonce },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  // User logs out while exchange is still in flight
+  await logoutHandlers.get("openpets:studio-auth-logout")!(allowedEvent);
+  releaseExchange(
+    jsonResponse({
+      token: "tok_late_stale",
+      user: { id: "usr_late", username: "late", displayName: "Late" },
+      newAccount: false,
+    }),
+  );
+  const lateResult = await inFlightExchange;
+  assert.equal(lateResult.ok, false);
+  if (!lateResult.ok) assert.equal(lateResult.kind, "conflict");
+  assert.equal(logoutStore.getToken(), null);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(logoutCalls, 1);
+
   console.log("control-center-feed-ipc tests passed");
 }
 

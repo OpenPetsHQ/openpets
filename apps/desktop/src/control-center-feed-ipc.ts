@@ -7,8 +7,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
+import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 
 import { marketplaceOrigin } from "./plugin-marketplace.js";
 import type { StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
@@ -239,7 +239,8 @@ export function installControlCenterFeedIpcHandlers({
   authorizeSender,
   getOwnerForSender,
   showOpenDialog,
-  readImageFile = async (filePath) => new Uint8Array(await readFile(filePath)),
+  readImageFile = async (filePath) =>
+    new Uint8Array(await readBoundedRegularFile(filePath, STUDIO_FEED_LIMITS.maxUploadBytes, "moment image")),
   writeClipboardText,
   openExternal,
   origin = marketplaceOrigin,
@@ -252,6 +253,7 @@ export function installControlCenterFeedIpcHandlers({
   const stagedImages = new Map<string, StagedFeedImageRecord>();
   let cachedProviders: { readonly value: StudioAuthProviders; readonly expiresAt: number } | null = null;
   let verifiedToken: string | null = null;
+  let authGeneration = 0;
 
   async function resolveProviders(): Promise<StudioAuthProviders> {
     if (cachedProviders && cachedProviders.expiresAt > Date.now()) {
@@ -397,9 +399,14 @@ export function installControlCenterFeedIpcHandlers({
     if (!challengeId || challengeId.length > 128 || !/^[0-9A-Za-z-]{4,16}$/.test(code)) {
       return { ok: false, kind: "validation", message: "Enter the verification code from your email." } as const;
     }
+    const attemptGen = ++authGeneration;
     const verified = await client.verifyEmailAuth(challengeId, code);
     if (!verified.ok) {
       return logFailure("auth-email-verify", verified);
+    }
+    if (attemptGen !== authGeneration) {
+      void client.logout(verified.data.token).catch(() => undefined);
+      return { ok: false, kind: "conflict", message: "Sign-in was superseded. Please try again." } as const;
     }
     try {
       sessionStore.save(verified.data.token, verified.data.user);
@@ -442,6 +449,7 @@ export function installControlCenterFeedIpcHandlers({
 
   registerHandle("openpets:studio-auth-logout", async (event) => {
     authorizeSender(event);
+    authGeneration += 1;
     const token = sessionStore.getToken();
     verifiedToken = null;
     sessionStore.clear();
@@ -591,8 +599,12 @@ export function installControlCenterFeedIpcHandlers({
       let bytes: Uint8Array;
       try {
         bytes = await readImageFile(filePath);
-      } catch {
-        return { ok: false, kind: "validation", message: "Could not read one of the selected image files." } as const;
+      } catch (error) {
+        const message =
+          error instanceof Error && /exceeds|size|limit/i.test(error.message)
+            ? "Each image must be under 10 MB."
+            : "Could not read one of the selected image files.";
+        return { ok: false, kind: "validation", message } as const;
       }
       const result = stageBytes(bytes, basename(filePath));
       if (!result.ok) {
@@ -793,9 +805,14 @@ export function installControlCenterFeedIpcHandlers({
       if (!pending) {
         return { ok: false, kind: "validation", message: "That sign-in session expired or did not match. Please try again." };
       }
+      const attemptGen = ++authGeneration;
       const exchanged = await client.exchangeDesktopAuthCode(linkResult.link.code, pending.codeVerifier);
       if (!exchanged.ok) {
         return logFailure("auth-desktop-exchange", exchanged);
+      }
+      if (attemptGen !== authGeneration) {
+        void client.logout(exchanged.data.token).catch(() => undefined);
+        return { ok: false, kind: "conflict", message: "Sign-in was superseded. Please try again." };
       }
       try {
         sessionStore.save(exchanged.data.token, exchanged.data.user);
