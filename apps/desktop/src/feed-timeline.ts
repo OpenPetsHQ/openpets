@@ -25,6 +25,7 @@ export type FeedTopHero =
 export type FeedStreamEntry<TMotionPet = unknown> =
   | { readonly key: string; readonly kind: "announcement"; readonly post: ResolvedAnnouncement; readonly timestampMs: number }
   | { readonly key: string; readonly kind: "community"; readonly item: FeedItem; readonly timestampMs: number }
+  | { readonly key: string; readonly kind: "pet-choice-result"; readonly round: PetChoiceRound; readonly timestampMs: number }
   | { readonly key: string; readonly kind: "motion-drops"; readonly pets: readonly TMotionPet[] }
   | { readonly key: string; readonly kind: "challenge"; readonly challenge: StudioChallengeSummary };
 
@@ -117,7 +118,32 @@ export function composeFeedTimeline<TMotionPet>({
   const chronological: Array<
     | { readonly key: string; readonly kind: "announcement"; readonly post: ResolvedAnnouncement; readonly timestampMs: number }
     | { readonly key: string; readonly kind: "community"; readonly item: FeedItem; readonly timestampMs: number }
+    | { readonly key: string; readonly kind: "pet-choice-result"; readonly round: PetChoiceRound; readonly timestampMs: number }
   > = [];
+
+  const latestCompletedBallot =
+    petChoiceRounds
+      .filter(
+        (round) =>
+          round.id !== openBallot?.id
+          && !isPetChoiceRoundOpen(round, nowSeconds)
+          && round.candidates.length > 0
+          && round.winner !== null,
+      )
+      .sort((left, right) => {
+        const rightTs = right.closesAt ?? right.opensAt ?? 0;
+        const leftTs = left.closesAt ?? left.opensAt ?? 0;
+        return rightTs - leftTs;
+      })[0] ?? null;
+
+  if (latestCompletedBallot) {
+    chronological.push({
+      key: `pet-choice-result:${latestCompletedBallot.id}`,
+      kind: "pet-choice-result",
+      round: latestCompletedBallot,
+      timestampMs: (latestCompletedBallot.closesAt ?? latestCompletedBallot.opensAt ?? 0) * 1000,
+    });
+  }
 
   for (const post of feedAnnouncements) {
     if (post.id === promotedAnnouncementId) {

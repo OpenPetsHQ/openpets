@@ -181,6 +181,7 @@ export function FeedPage({
   const [tab, setTab] = useState<ControlCenterFeedFilter>("all");
   const [updatesFilter, setUpdatesFilter] = useState<UpdatesCategoryFilter>("all");
   const [session, setSession] = useState<StudioSessionSnapshot | null>(null);
+  const [sessionLoaded, setSessionLoaded] = useState(!api.getStudioSession);
   const [communityItems, setCommunityItems] = useState<readonly FeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [petChoiceRounds, setPetChoiceRounds] = useState<readonly PetChoiceRound[]>([]);
@@ -234,10 +235,17 @@ export function FeedPage({
   }, []);
 
   const loadSession = useCallback(async (refresh = false): Promise<StudioSessionSnapshot | null> => {
-    if (!api.getStudioSession) return null;
-    const next = await api.getStudioSession(refresh);
-    setSession(next);
-    return next;
+    if (!api.getStudioSession) {
+      setSessionLoaded(true);
+      return null;
+    }
+    try {
+      const next = await api.getStudioSession(refresh);
+      setSession(next);
+      return next;
+    } finally {
+      setSessionLoaded(true);
+    }
   }, [api]);
 
   const loadCommunityData = useCallback(async () => {
@@ -284,6 +292,9 @@ export function FeedPage({
       setTab(deepLink.filter);
     }
     if (deepLink.compose) {
+      if (!sessionLoaded) {
+        return;
+      }
       if (session?.signedIn) {
         setComposerOpen(true);
       } else {
@@ -293,7 +304,7 @@ export function FeedPage({
       }
     }
     onConsumeDeepLink?.();
-  }, [deepLink, onConsumeDeepLink, session?.signedIn, t]);
+  }, [deepLink, onConsumeDeepLink, session?.signedIn, sessionLoaded, t]);
 
   // Track & clear unread official announcements when viewing Feed
   const unreadAnnouncementIds = announcementSnapshot?.unreadIds ?? [];
@@ -898,6 +909,21 @@ export function FeedPage({
                     locale={locale}
                     busy={announcementBusy}
                     onAction={(item, action, slot) => void handleAnnouncementCardAction(item, action, slot)}
+                  />
+                );
+              }
+              if (entry.kind === "pet-choice-result") {
+                return (
+                  <FeedBallotCard
+                    key={entry.key}
+                    round={entry.round}
+                    viewerId={session?.user?.id ?? null}
+                    votingCandidateId={votingCandidateId}
+                    onVote={handleVoteClick}
+                    onCopyShareLink={(roundId) => void handleCopyShareLink({ kind: "pet-choice", roundId })}
+                    onOpenDetails={(roundId) =>
+                      void api.openStudioWebPath?.(`/studio/pet-choice?round=${encodeURIComponent(roundId)}`)
+                    }
                   />
                 );
               }

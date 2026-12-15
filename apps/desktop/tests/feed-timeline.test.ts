@@ -118,6 +118,45 @@ if (withoutBallot.hero?.kind === "announcement") {
 assert.equal(withoutBallot.entries.length, 1);
 assert.equal(withoutBallot.entries[0]?.key, "official:regular");
 
+const olderCompletedBallot: PetChoiceRound = {
+  ...openBallot,
+  id: "2026-12-01",
+  status: "done",
+  opensAt: 1_699_000_000,
+  closesAt: 1_699_500_000,
+  winner: 1,
+};
+
+const latestCompletedBallot: PetChoiceRound = {
+  ...openBallot,
+  id: "2026-12-08",
+  status: "done",
+  opensAt: 1_699_600_000,
+  closesAt: Date.parse("2026-12-13T10:00:00Z") / 1000,
+  winner: 2,
+};
+
+const withCompletedBallot = composeFeedTimeline({
+  announcements: [
+    sampleAnnouncement("pinned", "2026-12-15T10:00:00Z", true),
+    sampleAnnouncement("regular", "2026-12-11T10:00:00Z", false),
+  ],
+  communityItems: [sampleCommunityItem(1, Date.parse("2026-12-14T10:00:00Z") / 1000)],
+  petChoiceRounds: [olderCompletedBallot, latestCompletedBallot],
+  motionPets: [],
+  activeChallenge: null,
+  nowMs: Date.parse("2026-12-15T12:00:00Z"),
+});
+
+assert.equal(withCompletedBallot.hero?.kind, "announcement");
+const resultEntries = withCompletedBallot.entries.filter((entry) => entry.kind === "pet-choice-result");
+assert.equal(resultEntries.length, 1);
+assert.equal(resultEntries[0]?.key, "pet-choice-result:2026-12-08");
+assert.deepEqual(
+  withCompletedBallot.entries.map((entry) => entry.key),
+  ["community:1", "pet-choice-result:2026-12-08", "official:regular"],
+);
+
 const candidates = [
   { id: 1, imageUrl: null, votes: 1 },
   { id: 2, imageUrl: null, votes: 2 },

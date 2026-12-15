@@ -42,15 +42,18 @@ export function FeedBallotCard({
   const { t } = useI18n();
   const stripRef = useRef<HTMLDivElement>(null);
   const [nowSeconds, setNowSeconds] = useState(() => Date.now() / 1000);
+  const isOpen = isPetChoiceRoundOpen(round, nowSeconds);
 
   useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
     const timer = window.setInterval(() => {
       setNowSeconds(Date.now() / 1000);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [isOpen]);
 
-  const isOpen = isPetChoiceRoundOpen(round, nowSeconds);
   const countdown = isOpen && round.closesAt !== null ? formatCountdown(round.closesAt - nowSeconds) : null;
 
   const orderedCandidates = useMemo(() => {
