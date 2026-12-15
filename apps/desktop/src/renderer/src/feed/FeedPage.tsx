@@ -306,6 +306,7 @@ export function FeedPage({
         showToast(result.message);
         return;
       }
+      communityLoadGenRef.current += 1;
       const { hearted, hearts } = result.data;
       setCommunityItems((prev) =>
         prev.map((item) => {
@@ -341,6 +342,7 @@ export function FeedPage({
         showToast(result.message);
         return;
       }
+      communityLoadGenRef.current += 1;
       setPetChoiceRounds((prev) => prev.map((round) => (round.id === roundId ? result.data : round)));
       showToast(t("cc.feed.ballot.voteSaved"));
     },
@@ -391,8 +393,13 @@ export function FeedPage({
 
   async function handleLoadMore(): Promise<void> {
     if (!api.listFeed || loadingMore || nextCursor === null) return;
+    const loadGen = communityLoadGenRef.current;
     setLoadingMore(true);
     const result = await api.listFeed({ before: nextCursor });
+    if (loadGen !== communityLoadGenRef.current) {
+      setLoadingMore(false);
+      return;
+    }
     setLoadingMore(false);
     if (!result.ok) {
       showToast(result.message);
@@ -481,6 +488,7 @@ export function FeedPage({
       showToast(result.message);
       return;
     }
+    communityLoadGenRef.current += 1;
     setCommunityItems((prev) => prev.filter((item) => item.moment?.id !== momentId));
     showToast(t("cc.feed.momentDeleted"));
   }
@@ -654,7 +662,13 @@ export function FeedPage({
                 className="cc-feed-icon-btn"
                 aria-label={t("cc.feed.auth.signOut")}
                 title={t("cc.feed.auth.signOut")}
-                onClick={() => void api.logoutStudio?.().then((next) => setSession(next))}
+                onClick={() => {
+                  communityLoadGenRef.current += 1;
+                  void api.logoutStudio?.().then((next) => {
+                    setSession(next);
+                    void loadCommunityData();
+                  });
+                }}
               >
                 <IconLogout size={14} />
               </button>
@@ -946,6 +960,7 @@ export function FeedPage({
           }
           const result = await api.createFeedMoment(input);
           if (result.ok) {
+            communityLoadGenRef.current += 1;
             setCommunityItems((prev) => [momentToFeedItem(result.data.moment), ...prev]);
             setTab("all");
             showToast(t("cc.feed.composer.postedToast"), result.data.shareUrl);

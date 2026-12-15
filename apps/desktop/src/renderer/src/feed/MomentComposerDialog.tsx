@@ -73,6 +73,16 @@ export function MomentComposerDialog({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    return () => {
+      draftGenRef.current += 1;
+      for (const item of attachmentsRef.current) {
+        void onUnstageRef.current(item.handle);
+      }
+      attachmentsRef.current = [];
+    };
+  }, []);
+
   const remainingSlots = STUDIO_FEED_LIMITS.maxImagesPerMoment - attachments.length;
 
   async function stageFileList(files: Iterable<File>): Promise<void> {

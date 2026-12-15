@@ -489,9 +489,15 @@ function initialControlCenterRoute(): ControlCenterRouteTarget {
     const assistantTab = params.get("assistantTab");
     const petId = params.get("petId");
     const feedFilter = params.get("feedFilter");
+    const rawFeedCompose = params.get("feedCompose");
+    const feedCompose = rawFeedCompose === "1" || rawFeedCompose === "true";
     if (!route) return { route: "pets" };
     if (route === "feed") {
-      return feedFilter === "updates" || feedFilter === "all" ? { route, feedFilter } : { route };
+      return {
+        route,
+        ...(feedFilter === "updates" || feedFilter === "all" ? { feedFilter } : {}),
+        ...(feedCompose ? { feedCompose: true } : {}),
+      };
     }
     if (route === "pets" && isTargetPetId(petId)) return { route, petId };
     return route === "assistant" && assistantTab === "providers" ? { route, assistantTab } : { route };
@@ -1210,6 +1216,17 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     };
   }, [allPets, filter, query, sort, favoritePetIds]);
 
+  const feedMotionPets = useMemo(
+    () =>
+      sortCatalogPets(
+        allPets.filter((pet) => pet.format === "motion" && !pet.builtIn),
+        "recommended",
+        (pet) => pet.stats ?? null,
+        (pet) => pet.createdAt,
+      ),
+    [allPets],
+  );
+
   const selected = selectedId ? allPets.find((p) => p.id === selectedId) ?? null : null;
   const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
   const defaultId = primaryCompanion?.petId ?? state?.preferences.defaultPetId;
@@ -1687,7 +1704,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onConsumeDeepLink={() => setFeedDeepLink(null)}
           announcementSnapshot={announcementSnapshot}
           updateStatus={updateStatus}
-          motionPets={galleryPets.motion}
+          motionPets={feedMotionPets}
           installedPetIds={installedPetIdSet}
           installedPluginIds={installedPluginIds}
           composerPetOptions={composerPets}

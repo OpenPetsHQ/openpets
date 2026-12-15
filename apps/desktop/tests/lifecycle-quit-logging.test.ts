@@ -31,7 +31,8 @@ const serviceNames = [
   "closeAllAgentPets", "destroyDefaultPet", "cleanupAllMotionSnapshots", "stopLocalIpcServer",
   "stopRemoteControlService", "closeAllLanVisitingPets", "closeAllPinnedPets", "stopPluginService",
   "stopPetAssistantHost", "stopVoiceAssistantHost", "shutdownPluginVoice", "parseTeamEnrollmentLink",
-  "findPetInstallLink", "parsePetInstallLink", "focusOpenTaskWindows", "shutdownVoiceAssistantShortcut",
+  "findPetInstallLink", "parsePetInstallLink", "findStudioAuthLink", "parseStudioAuthLink",
+  "focusOpenTaskWindows", "shutdownVoiceAssistantShortcut",
   "stopUpdateCoordinator",
 ];
 const servicesMock = `data:text/javascript,${encodeURIComponent(

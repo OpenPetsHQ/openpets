@@ -1270,11 +1270,15 @@ function flushPendingControlCenterRoute(window: BrowserWindow): void {
   sendControlCenterRoute(window, target);
 }
 
-function controlCenterRouteQuery(target: ControlCenterRouteTarget): { route: string; assistantTab?: string; petId?: string } {
+function controlCenterRouteQuery(
+  target: ControlCenterRouteTarget,
+): { route: string; assistantTab?: string; petId?: string; feedFilter?: string; feedCompose?: string } {
   return {
     route: target.route,
     ...(target.assistantTab ? { assistantTab: target.assistantTab } : {}),
     ...(target.petId ? { petId: target.petId } : {}),
+    ...(target.route === "feed" && target.feedFilter ? { feedFilter: target.feedFilter } : {}),
+    ...(target.route === "feed" && target.feedCompose ? { feedCompose: "1" } : {}),
   };
 }
 
@@ -1283,6 +1287,8 @@ function withControlCenterRoute(rawUrl: string, target: ControlCenterRouteTarget
   url.searchParams.set("route", target.route);
   if (target.assistantTab) url.searchParams.set("assistantTab", target.assistantTab);
   if (target.petId) url.searchParams.set("petId", target.petId);
+  if (target.route === "feed" && target.feedFilter) url.searchParams.set("feedFilter", target.feedFilter);
+  if (target.route === "feed" && target.feedCompose) url.searchParams.set("feedCompose", "1");
   return url.toString();
 }
 
