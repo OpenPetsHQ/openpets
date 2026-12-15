@@ -1668,8 +1668,14 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
     if (currentRoute === "feed") {
       const installedPetIdSet = new Set((state?.pets.installed ?? []).map((pet) => pet.id));
+      const knownCatalogPetIds = new Set<string>();
+      for (const p of catalogSearch ?? []) knownCatalogPetIds.add(p.id);
+      for (const p of catalog?.motionPets ?? []) knownCatalogPetIds.add(p.id);
+      for (const pagePets of Object.values(catalogPages)) {
+        for (const p of pagePets) knownCatalogPetIds.add(p.id);
+      }
       const composerPets: ComposerPetOption[] = (state?.pets.installed ?? [])
-        .filter((pet) => !pet.broken)
+        .filter((pet) => !pet.broken && knownCatalogPetIds.has(pet.id))
         .map((pet) => ({
           id: pet.id,
           displayName: pet.displayName,
@@ -1698,9 +1704,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
             const result = await api.installCatalogPlugin(pluginId);
             if (result.ok) {
               setInstalledPluginIds((prev) => new Set([...prev, pluginId]));
-              return true;
+              return { ok: true as const };
             }
-            return false;
+            return { ok: false as const, error: result.error };
           }}
           onRefreshPetsState={async () => {
             await loadPetsData();

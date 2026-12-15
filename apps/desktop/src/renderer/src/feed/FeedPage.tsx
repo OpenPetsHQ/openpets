@@ -129,7 +129,7 @@ export function FeedPage({
   readonly onInstallCatalogPet: (petId: string) => void;
   readonly onOpenPet: (petId: string) => void;
   readonly onBrowseAllPets: () => void;
-  readonly onInstallPlugin: (pluginId: string) => Promise<boolean>;
+  readonly onInstallPlugin: (pluginId: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly error?: string }>;
   readonly onRefreshPetsState: () => Promise<void>;
 }) {
   const { t, locale } = useI18n();
@@ -163,6 +163,7 @@ export function FeedPage({
   const [toast, setToast] = useState<{ readonly message: string; readonly shareUrl?: string } | null>(null);
 
   const pendingActionRef = useRef<PendingAuthAction | null>(null);
+  const communityLoadGenRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
   const sessionNewAnnouncementIdsRef = useRef<Set<string>>(new Set());
   const [sessionNewAnnouncementIds, setSessionNewAnnouncementIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -198,12 +199,17 @@ export function FeedPage({
       setLoading(false);
       return;
     }
+    const loadGen = ++communityLoadGenRef.current;
     setCommunityError(null);
     const [feedResult, ballotResult, challengesResult] = await Promise.all([
       api.listFeed({}),
       api.getPetChoice ? api.getPetChoice() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
       api.getFeedChallenges ? api.getFeedChallenges() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
     ]);
+
+    if (loadGen !== communityLoadGenRef.current) {
+      return;
+    }
 
     if (feedResult.ok) {
       setCommunityItems(feedResult.data.items);
@@ -347,20 +353,20 @@ export function FeedPage({
     return api.onStudioSessionChanged(() => {
       void (async () => {
         const updated = await loadSession(false);
-        void loadCommunityData();
         if (updated?.signedIn) {
           setSignInOpen(false);
           setSignInExternalError(null);
           const pending = pendingActionRef.current;
           pendingActionRef.current = null;
           if (pending?.type === "heart") {
-            void applyHeart(pending.kind, pending.id, pending.on);
+            await applyHeart(pending.kind, pending.id, pending.on);
           } else if (pending?.type === "vote") {
-            void applyVote(pending.roundId, pending.candidateId);
+            await applyVote(pending.roundId, pending.candidateId);
           } else if (pending?.type === "compose") {
             setComposerOpen(true);
           }
         }
+        await loadCommunityData();
       })();
     });
   }, [api, loadSession, loadCommunityData, applyHeart, applyVote]);
@@ -457,9 +463,11 @@ export function FeedPage({
     if (installingId !== null) return;
     setInstallingId(`plugin:${pluginId}`);
     try {
-      const ok = await onInstallPlugin(pluginId);
-      if (ok) {
+      const result = await onInstallPlugin(pluginId);
+      if (result.ok) {
         showToast(t("cc.feed.pluginInstalledToast"));
+      } else {
+        showToast(result.error || t("cc.feed.auth.errorGeneric"));
       }
     } finally {
       setInstallingId(null);

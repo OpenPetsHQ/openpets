@@ -613,11 +613,17 @@ export function installControlCenterFeedIpcHandlers({
     }
 
     const staged: StagedFeedImageSummary[] = [];
+    const rollbackBatch = () => {
+      for (const item of staged) {
+        stagedImages.delete(item.handle);
+      }
+    };
     for (const filePath of picked.filePaths.slice(0, remaining)) {
       let bytes: Uint8Array;
       try {
         bytes = await readImageFile(filePath);
       } catch (error) {
+        rollbackBatch();
         const message =
           error instanceof Error && /exceeds|size|limit/i.test(error.message)
             ? "Each image must be under 10 MB."
@@ -626,6 +632,7 @@ export function installControlCenterFeedIpcHandlers({
       }
       const result = stageBytes(bytes, basename(filePath));
       if (!result.ok) {
+        rollbackBatch();
         return result;
       }
       staged.push(result.data);
