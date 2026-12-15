@@ -80,7 +80,7 @@ export function FeedCommentsDialog({
   onAddComment,
   onDeleteComment,
   onRequireSignIn,
-  onCountChanged,
+  onThreadUpdated,
 }: {
   readonly target: { readonly kind: StudioCommentTargetKind; readonly id: string; readonly title: string } | null;
   readonly suspended?: boolean;
@@ -90,7 +90,7 @@ export function FeedCommentsDialog({
   readonly onAddComment: (kind: StudioCommentTargetKind, id: string, body: string) => Promise<StudioResult<StudioComment>>;
   readonly onDeleteComment: (commentId: string) => Promise<StudioResult<{ readonly ok: true }>>;
   readonly onRequireSignIn: (reason: string) => void;
-  readonly onCountChanged: (kind: StudioCommentTargetKind, id: string, count: number) => void;
+  readonly onThreadUpdated: (kind: StudioCommentTargetKind, id: string, thread: StudioCommentThread) => void;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -105,9 +105,9 @@ export function FeedCommentsDialog({
   const loadGenRef = useRef(0);
   const prevSignedInRef = useRef(signedIn);
   const onLoadThreadRef = useRef(onLoadThread);
-  const onCountChangedRef = useRef(onCountChanged);
+  const onThreadUpdatedRef = useRef(onThreadUpdated);
   onLoadThreadRef.current = onLoadThread;
-  onCountChangedRef.current = onCountChanged;
+  onThreadUpdatedRef.current = onThreadUpdated;
 
   const targetKind = target?.kind ?? null;
   const targetId = target?.id ?? null;
@@ -125,7 +125,7 @@ export function FeedCommentsDialog({
       return;
     }
     setThread(result.data);
-    onCountChangedRef.current(kind, id, result.data.count);
+    onThreadUpdatedRef.current(kind, id, result.data);
   }, []);
 
   useEffect(() => {

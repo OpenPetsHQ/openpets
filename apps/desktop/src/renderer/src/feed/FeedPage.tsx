@@ -32,7 +32,9 @@ import type {
   PetChoiceRound,
   ShareLinkTarget,
   StudioChallengeSummary,
+  StudioComment,
   StudioCommentTargetKind,
+  StudioCommentThread,
   StudioHeartTargetKind,
   StudioReportTargetKind,
   StudioSessionSnapshot,
@@ -663,29 +665,54 @@ export function FeedPage({
     [api, t],
   );
 
-  const handleCommentCountChanged = useCallback((kind: StudioCommentTargetKind, id: string, count: number) => {
-    setCommunityItems((prev) => {
-      let changed = false;
-      const next = prev.map((item) => {
-        if (kind === "moment" && item.moment?.id === id) {
-          if (item.moment.comments === count && item.comments.count === count) {
-            return item;
+  const handleCommentThreadUpdated = useCallback(
+    (kind: StudioCommentTargetKind, id: string, thread: StudioCommentThread) => {
+      const nextCount = thread.count;
+      const nextPreview = thread.comments.filter((comment) => !comment.deleted).slice(0, 2);
+      const samePreview = (left: readonly StudioComment[], right: readonly StudioComment[]): boolean =>
+        left.length === right.length
+        && left.every((entry, index) => entry.id === right[index]?.id && entry.body === right[index]?.body);
+
+      setCommunityItems((prev) => {
+        let changed = false;
+        const next = prev.map((item) => {
+          if (kind === "moment" && item.moment?.id === id) {
+            if (
+              item.moment.comments === nextCount
+              && item.comments.count === nextCount
+              && samePreview(item.comments.preview, nextPreview)
+            ) {
+              return item;
+            }
+            changed = true;
+            return {
+              ...item,
+              moment: { ...item.moment, comments: nextCount },
+              comments: { count: nextCount, preview: nextPreview },
+            };
           }
-          changed = true;
-          return { ...item, moment: { ...item.moment, comments: count }, comments: { ...item.comments, count } };
-        }
-        if (kind === "pet" && item.pet?.id === id) {
-          if (item.pet.comments === count && item.comments.count === count) {
-            return item;
+          if (kind === "pet" && item.pet?.id === id) {
+            if (
+              item.pet.comments === nextCount
+              && item.comments.count === nextCount
+              && samePreview(item.comments.preview, nextPreview)
+            ) {
+              return item;
+            }
+            changed = true;
+            return {
+              ...item,
+              pet: { ...item.pet, comments: nextCount },
+              comments: { count: nextCount, preview: nextPreview },
+            };
           }
-          changed = true;
-          return { ...item, pet: { ...item.pet, comments: count }, comments: { ...item.comments, count } };
-        }
-        return item;
+          return item;
+        });
+        return changed ? next : prev;
       });
-      return changed ? next : prev;
-    });
-  }, []);
+    },
+    [],
+  );
 
   const handleRequireModalSignIn = useCallback((reason: string) => {
     pendingActionRef.current = null;
@@ -1084,7 +1111,7 @@ export function FeedPage({
         onAddComment={handleAddComment}
         onDeleteComment={handleDeleteComment}
         onRequireSignIn={handleRequireModalSignIn}
-        onCountChanged={handleCommentCountChanged}
+        onThreadUpdated={handleCommentThreadUpdated}
       />
     </div>
   );
