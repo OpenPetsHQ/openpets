@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, it } from "node:test";
 
-import { buildExtraCommandPaths, resolveCommandMode } from "../src/agent-command-env.js";
+import { buildExtraCommandPaths, isAppImageEnvironment, resolveCommandMode } from "../src/agent-command-env.js";
 
 // Regression coverage for https://github.com/OpenPetsHQ/openpets/issues/57.
 //
@@ -31,10 +31,19 @@ describe("resolveCommandMode", () => {
   });
 
   it("keeps packaged defaults and dev-only local gating", () => {
-    assert.equal(resolveCommandMode("bundled", true), "bundled");
-    assert.equal(resolveCommandMode("local", true), "bundled");
-    assert.equal(resolveCommandMode(undefined, true), "bundled");
-    assert.equal(resolveCommandMode("garbage", true), "bundled");
+    assert.equal(resolveCommandMode("bundled", true, {}), "bundled");
+    assert.equal(resolveCommandMode("local", true, {}), "bundled");
+    assert.equal(resolveCommandMode(undefined, true, {}), "bundled");
+    assert.equal(resolveCommandMode("garbage", true, {}), "bundled");
+  });
+
+  it("forces published mode on packaged Linux AppImage so ephemeral mount paths are never persisted", () => {
+    const appImageEnv = { APPIMAGE: "/home/user/Applications/OpenPets.AppImage" };
+    assert.equal(isAppImageEnvironment(appImageEnv), true);
+    assert.equal(isAppImageEnvironment({}), false);
+    assert.equal(resolveCommandMode(undefined, true, appImageEnv), "published");
+    assert.equal(resolveCommandMode("bundled", true, appImageEnv), "published");
+    assert.equal(resolveCommandMode("published", true, appImageEnv), "published");
   });
 
   it("preserves historical dev behavior", () => {

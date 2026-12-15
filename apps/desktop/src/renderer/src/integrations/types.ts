@@ -10,9 +10,6 @@ export type AgentSetupAction =
   | "disable-interactive-permissions"
   | "opencode-install"
   | "opencode-remove"
-  | "cursor-install"
-  | "cursor-replace"
-  | "cursor-remove"
   | "openclaw-install"
   | "openclaw-update"
   | "openclaw-remove"
@@ -23,7 +20,8 @@ export type AgentSetupAction =
   | "devin-replace"
   | "devin-remove"
   | "devin-install-hooks"
-  | "devin-remove-hooks";
+  | "devin-remove-hooks"
+  | "test-reaction";
 
 export type AgentSetupPetOption = {
   readonly id: string;
@@ -87,25 +85,6 @@ export type OpenCodeSetupPreview = {
   readonly plugin: unknown[] | string;
   readonly instructionPath: string;
   readonly configPreview: Record<string, unknown>;
-};
-
-export type CursorSetupStatus = {
-  readonly state: "configured" | "needs_setup" | "not_detected" | "error" | "conflict" | "needs_update";
-  readonly label: string;
-  readonly details: string;
-  readonly configPath: string;
-  readonly canInstall: boolean;
-  readonly canReplace: boolean;
-  readonly canRemove: boolean;
-};
-
-export type CursorSetupPreview = {
-  readonly global: true;
-  readonly configPath: string;
-  readonly mcpEntry: Record<string, unknown>;
-  readonly rulesPath: string;
-  readonly rulesContent: string;
-  readonly commandMode: "published" | "local" | "bundled";
 };
 
 export type OpenClawSetupState =
@@ -206,6 +185,7 @@ export type AgentSetupActionResult = {
 export type AgentSetupSnapshot = {
   readonly selectedPetId?: string;
   readonly commandMode: "published" | "local" | "bundled";
+  readonly bundledAvailable: boolean;
   readonly localDevAvailable: boolean;
   readonly petOptions: AgentSetupPetOption[];
   readonly preview: {
@@ -217,8 +197,6 @@ export type AgentSetupSnapshot = {
   readonly memoryStatus: ClaudeOpenPetsMemoryStatus;
   readonly opencodeStatus: OpenCodeSetupStatus;
   readonly opencodePreview: OpenCodeSetupPreview;
-  readonly cursorStatus: CursorSetupStatus;
-  readonly cursorPreview: CursorSetupPreview;
   readonly openclawStatus: OpenClawPluginStatus;
   readonly openclawPreview: OpenClawSetupPreview;
   readonly zedStatus: ZedSetupStatus;

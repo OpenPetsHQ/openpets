@@ -26,8 +26,8 @@ npx @open-pets/cli --help
 | `openpets plugin <subcommand>` | List, search marketplace, inspect, install, update, uninstall, enable/disable, configure, set presenter, run commands, read logs, reset data, scaffold, or validate plugins. |
 | `openpets settings <get\|set>` | Read or update desktop, companion, quiet-hours, audio, voice, and speech settings. |
 | `openpets provider <subcommand>` | List, save (with `--api-key-env`), select, test, or delete AI/TTS/STT provider profiles. |
-| `openpets configure` | Configure Claude Code, OpenCode, or Cursor for a project, OpenCode globally with `--global`, or ensure the global OpenClaw plugin is installed and enabled. |
-| `openpets doctor` | Read-only diagnostics for Claude hooks, Cursor project MCP, global OpenCode setup, and app reachability. |
+| `openpets configure` | Configure Claude Code or OpenCode for a project, OpenCode globally with `--global`, Zed or Devin globally, or ensure the global OpenClaw plugin is installed and enabled. |
+| `openpets doctor` | Read-only diagnostics for Claude hooks, global OpenCode, Zed, Devin MCP/hooks, OpenClaw, and app reachability. |
 | `openpets status` | Check whether the desktop app is reachable. |
 | `openpets react <reaction>` | Send a reaction to the current pet. |
 | `openpets say <message>` | Show a pet speech bubble, optionally with a reaction. |
@@ -42,7 +42,7 @@ npx @open-pets/cli configure
 ```
 
 The configure command can set up Claude Code hooks/MCP, OpenCode project-local
-config by default or shared global config with `--global`, Cursor MCP/rules,
+config by default or shared global config with `--global`, Zed global MCP, Devin MCP/hooks,
 or the global OpenClaw native plugin depending on the selected target.
 `--global` is only supported with `--agent opencode` and cannot be combined
 with an explicit `--cwd`. Both CLI global setup and desktop setup resolve the
@@ -53,8 +53,8 @@ For OpenClaw, use:
 npx @open-pets/cli configure --agent openclaw --yes
 ```
 
-OpenClaw setup is global and accepts no project directory, pet, force, local-dev,
-or Cursor-rules options. The CLI checks OpenClaw version/list/inspect state,
+OpenClaw setup is global and accepts no project directory, pet, force, or
+local-dev options. The CLI checks OpenClaw version/list/inspect state,
 applies the required install or update and enable commands, then refreshes the
 status before reporting success. Direct OpenClaw inventory and removal remain
 owned by the native CLI (`openclaw plugins list`, `openclaw plugins inspect`,

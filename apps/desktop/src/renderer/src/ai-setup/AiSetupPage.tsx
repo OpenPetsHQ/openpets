@@ -41,7 +41,6 @@ type AgentBadge =
 const compatibleAgents: readonly AgentBadge[] = [
   { id: "claude", label: "Claude Code", integrationId: "claude" },
   { id: "codex", label: "Codex", logoSrc: "provider-logos/openai.svg" },
-  { id: "cursor", label: "Cursor", integrationId: "cursor" },
   { id: "opencode", label: "OpenCode", integrationId: "opencode" },
   { id: "devin", label: "Devin", integrationId: "devin" },
   { id: "zed", label: "Zed", integrationId: "zed" },

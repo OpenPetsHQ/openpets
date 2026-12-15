@@ -1,5 +1,5 @@
 ---
-description: Connect Claude Code, OpenCode, Cursor, Zed, Devin, Pi, OpenClaw, and MCP-capable assistants to OpenPets through local companion events.
+description: Connect Claude Code, OpenCode, Zed, Devin, Pi, OpenClaw, and MCP-capable assistants to OpenPets through local companion events.
 ---
 
 # Agent integrations
@@ -9,7 +9,7 @@ package that does two jobs: **configure** the agent to talk to OpenPets, and at
 runtime **translate** the agent's activity into safe pet reactions sent over
 local IPC or an explicitly configured remote client. Zed is intentionally
 configuration-only: it runs the MCP server but provides no lifecycle hooks of
-its own. This doc covers Claude Code, MCP, OpenCode, Cursor,
+its own. This doc covers Claude Code, MCP, OpenCode,
 Zed, Devin, Pi, OpenClaw,
 and DSH, the shared speech-safety
 layer, and the CLI commands that orchestrate them.
@@ -90,7 +90,7 @@ frees up. That freed slot is available to a new lease.
 **Cross-platform and agent-agnostic.** Pool assignment is pure lease logic with
 no platform dependency - it works on macOS, Windows, and Linux. Any agent that
 acquires a lease through the shared OpenPets client benefits automatically: Claude
-Code CLI, opencode, Cursor, and any other MCP client all go through the same
+Code CLI, opencode, and any other MCP client all go through the same
 `lease.acquire` path.
 
 When the pool is disabled, behavior is unchanged: all sessions
@@ -114,10 +114,14 @@ The deepest integration, because Claude Code has a rich hook system.
   using `claude mcp add/get/remove`. Command modes: `published`
   (`npx -y @open-pets/mcp`), `local`, `bundled` (ASAR-unpacked path). Paths are
   validated to stay within expected directories. Packaged builds default to
-  `bundled` but honor an explicit `published` choice, and command probing
-  includes fnm default-alias directories plus the standard Windows npm
-  global shim directory, so version-manager installs and globally
-  installed CLIs resolve without shell profile evaluation.
+  `bundled` (except Linux AppImage builds, which resolve to `published` so
+  ephemeral FUSE mount paths are never persisted) and honor an explicit
+  `published` choice; command probing includes fnm default-alias directories
+  plus the standard Windows npm global shim directory, so version-manager
+  installs and globally installed CLIs resolve without shell profile evaluation.
+  In Control Center, primary **Set up** configures the MCP entry, instructions,
+  and lifecycle hooks together so automatic reactions work immediately; individual
+  hook and instruction controls remain available under Details.
   The Control Center reads status with `claude mcp get openpets`, which only
   checks the OpenPets entry. `claude mcp list` health-checks every configured
   server and can outlast the status timeout, so it is only a fallback when
@@ -268,18 +272,6 @@ Ships both a config manager and a runtime plugin.
 
 ![OpenCode setup detail screen showing global setup status, pet routing, advanced detection, install and remove buttons, and config preview.](/docs/opencode-global-setup.png)
 
-## Cursor - `@open-pets/cursor`
-
-Pure file management for Cursor, no runtime hooks (Cursor drives the pet via the
-MCP server). It manages the `openpets` entry in `mcp.json` (global
-`~/.cursor/mcp.json` or project `.cursor/mcp.json`) and optional project rules at
-`.cursor/rules/openpets.mdc`. Strong safety posture: strict JSON only, size caps
-(256 KiB config / 64 KiB rules), symlink rejection at every path level, atomic
-writes with backup, recursive redaction of sensitive keys/values, and refusal of
-unpinned versions (`@latest`). Rules ownership requires an exact
-`OPENPETS:CURSOR_RULES:START/END` marker pair. The desktop uses preview/copy;
-the CLI writes project rules.
-
 ## Zed - `@open-pets/zed`
 
 Pure global settings management for Zed, with no runtime hooks of its own. It
@@ -369,8 +361,9 @@ too, both fire in Devin CLI; the shared throttle file suppresses most
 duplicate reactions.
 
 The desktop Control Center manages MCP and hooks through
-`apps/desktop/src/agent-setup-devin.ts` (hooks are an optional section of the
-Devin dialog; install/remove apply to both products). The CLI configures MCP
+`apps/desktop/src/agent-setup-devin.ts` (primary **Set up** configures MCP and
+both hook targets together, and hooks can also be installed or removed
+independently in the Devin details panel). The CLI configures MCP
 and both hook files with `openpets configure --agent devin` (`--force`
 replaces conflicting or disabled MCP entries). After a change, refresh MCP
 servers in Devin Desktop or start a new Devin CLI session or Desktop
@@ -477,7 +470,7 @@ openpets configure --agent openclaw
 ```
 
 Only `--yes` is meaningful for this target. OpenClaw setup does not accept
-`--cwd`, `--pet`, `--force`, `--local-dev`, or Cursor rules flags. The CLI
+`--cwd`, `--pet`, `--force`, or `--local-dev`. The CLI
 discovers version/list/inspect, plans install-or-update followed by enable, and
 refreshes status after each command before declaring success. It has no separate
 OpenPets `list`, `inspect`, or `remove` subcommand for OpenClaw; use the native
@@ -543,8 +536,8 @@ others. Commands:
 | `plugin` | List, search marketplace, inspect schemas/config/readme, install/update/uninstall, enable/disable, merge/replace config, assign presenter, run commands, reset data, plus `new`/`validate`/`test`/`dev`/`reload`/`unload`/`logs`/`pack`/`publish` |
 | `settings` | Read and update unified desktop preferences, quiet hours, and global plugin gates |
 | `provider` (alias `providers`) | List redacted AI Assistant providers, save/update profiles (`--api-key-env`), select roles, test connections, and delete profiles |
-| `configure` | Configure Claude / OpenCode / Cursor for a project, OpenCode globally with `--global`, Zed or Devin globally, or ensure the global OpenClaw plugin is installed and enabled |
-| `doctor` | Read-only diagnostics for Claude hooks, Cursor project MCP, global OpenCode setup, and app reachability (human and `--json` output) |
+| `configure` | Configure Claude or OpenCode for a project, OpenCode globally with `--global`, Zed or Devin globally, or ensure the global OpenClaw plugin is installed and enabled |
+| `doctor` | Read-only diagnostics for Claude hooks, global OpenCode, Zed, Devin MCP/hooks, OpenClaw, and app reachability (human and `--json` output) |
 | `install <pet-id>` | Install a pet via the client |
 | `status` | Print app/pet status JSON over IPC |
 | `react <reaction>` / `say <message>` | Drive the active pet |
@@ -569,7 +562,6 @@ discovery-based behavior unchanged.
 | Claude Code | `~/.claude/` (settings, MCP, `openpets.md`) | lifecycle hooks |
 | MCP (generic) | agent's MCP config | stdio or shared loopback Streamable HTTP tools |
 | OpenCode | `.opencode/` or `~/.config/opencode/` | plugin event hooks |
-| Cursor | `.cursor/mcp.json` + rules | MCP tools |
 | Zed | `~/.config/zed/settings.json` (platform-specific) | MCP tools |
 | Devin Desktop + Devin CLI | `~/.config/devin/mcp_config.json`, `~/.config/devin/config.json`, `~/.codeium/windsurf/hooks.json` | MCP tools + lifecycle hooks |
 | Pi | `pi.extensions` | extension events + `/openpets` |

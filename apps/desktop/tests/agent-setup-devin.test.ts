@@ -45,7 +45,10 @@ try {
   const installed = await installDevinGlobal(dependencies);
   assert.equal(installed.ok, true);
   assert.deepEqual(readOpenPetsArgs(), ["-y", "@open-pets/mcp@4.0.0", "--pet", "cat"]);
-  assert.equal((await getDevinSetup(dependencies)).status.state, "configured");
+  const installedSetup = await getDevinSetup(dependencies);
+  assert.equal(installedSetup.status.state, "configured");
+  assert.equal(installedSetup.status.hooks.cli.state, "configured");
+  assert.equal(installedSetup.status.hooks.desktop.state, "configured");
 
   const repeated = await installDevinGlobal(dependencies);
   assert.equal(repeated.ok, false);
@@ -56,6 +59,8 @@ try {
   const replaced = await replaceDevinGlobal(otherPet);
   assert.equal(replaced.ok, true);
   assert.deepEqual(readOpenPetsArgs(), ["-y", "@open-pets/mcp@4.0.0", "--pet", "dog"]);
+  assert.match(readFileSync(desktopHooksPath, "utf8"), /--agent devin --pet dog/);
+  assert.equal((await getDevinSetup(otherPet)).status.hooks.desktop.state, "configured");
 
   const removed = await removeDevinGlobal(otherPet);
   assert.equal(removed.ok, true);
@@ -68,7 +73,9 @@ try {
   assert.equal(blocked.message, "Node.js is required.");
   assert.equal(readOpenPetsArgs(), undefined);
 
-  // Hooks cover Devin CLI and Devin Desktop together and never touch the MCP entry.
+  // Hooks can still be removed and re-installed independently without touching the MCP entry.
+  const hooksRemovedFirst = await removeDevinHooks(dependencies);
+  assert.equal(hooksRemovedFirst.ok, true);
   assert.equal((await getDevinSetup(dependencies)).status.hooks.cli.state, "needs_setup");
   const hooksInstalled = await installDevinHooks(dependencies);
   assert.equal(hooksInstalled.ok, true);
@@ -84,7 +91,7 @@ try {
   assert.equal((await getDevinSetup(dependencies)).status.hooks.desktop.state, "needs_setup");
 
   assert.equal(nodeChecks, 4, "install, replace, and hook install preflight Node.js; removals do not");
-  assert.deepEqual(finished, ["devin-install", "devin-install", "devin-replace", "devin-remove", "devin-install", "devin-install-hooks", "devin-remove-hooks"]);
+  assert.deepEqual(finished, ["devin-install", "devin-install", "devin-replace", "devin-remove", "devin-install", "devin-remove-hooks", "devin-install-hooks", "devin-remove-hooks"]);
 } finally {
   rmSync(rootDir, { recursive: true, force: true });
 }

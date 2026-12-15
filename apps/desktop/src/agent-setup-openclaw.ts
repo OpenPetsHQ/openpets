@@ -94,7 +94,10 @@ export async function getOpenClawSetup(
     };
   }
 
-  const list = await dependencies.runCommand("list", undefined, dependencies.statusTimeoutMs);
+  const [list, inspect] = await Promise.all([
+    dependencies.runCommand("list", undefined, dependencies.statusTimeoutMs),
+    dependencies.runCommand("inspect", undefined, dependencies.statusTimeoutMs),
+  ]);
   if (!list.ok || list.overflow) {
     return {
       status: {
@@ -112,7 +115,6 @@ export async function getOpenClawSetup(
   }
 
   const listPayload = parseJsonOutput(list.stdout);
-  const inspect = await dependencies.runCommand("inspect", undefined, dependencies.statusTimeoutMs);
   if (inspect.overflow) {
     return {
       status: {

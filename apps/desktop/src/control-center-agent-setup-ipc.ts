@@ -50,9 +50,6 @@ const supportedAgentSetupActions: readonly AgentSetupAction[] = [
   "disable-interactive-permissions",
   "opencode-install",
   "opencode-remove",
-  "cursor-install",
-  "cursor-replace",
-  "cursor-remove",
   "openclaw-install",
   "openclaw-update",
   "openclaw-remove",
@@ -64,6 +61,7 @@ const supportedAgentSetupActions: readonly AgentSetupAction[] = [
   "devin-remove",
   "devin-install-hooks",
   "devin-remove-hooks",
+  "test-reaction",
 ];
 
 export function installControlCenterAgentSetupIpcHandlers({

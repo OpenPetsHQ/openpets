@@ -148,7 +148,6 @@ windows.ts (IPC handler adaptation)
         ├── runAgentSetupAction() (global action lock, validation, and adapter dispatch)
         │   └── Claude lifecycle actions delegate to agent-setup-claude.ts
         ├── OpenCode global config façade orchestration (detection, bundled Node preflight, and action locking)
-        ├── Cursor global MCP config management (@open-pets/cursor)
         ├── OpenClaw façade orchestration (command lookup, runner policy, and action locking)
         ├── Zed global MCP façade orchestration (settings lookup, Node preflight, action locking, and journal completion)
         └── Devin global MCP façade orchestration (config path lookup, Node preflight, action locking, and journal completion)
@@ -286,7 +285,6 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - **To packages/**:
   - `@open-pets/claude`: `buildClaudeMcpPreview`, `installClaudeHooks`, `doctorClaudeHooks`, etc.
   - `@open-pets/opencode`: `prepareOpenCodeGlobalSetup`, `doctorOpenCodeGlobalSetup`
-  - `@open-pets/cursor`: `planCursorMcpInstall`, `executeCursorMcpWrite`, `buildCursorRulesPreview`, etc.
   - `@open-pets/openclaw`: `buildOpenClawCommand`, `classifyOpenClawStatus`, and `planOpenClawMutation` for native plugin management
   - `@open-pets/zed`: `getZedSetup`, `planZedMcpInstall`, `planZedMcpReplace`, `planZedMcpRemove`, etc.
   - `@open-pets/devin`: MCP (`classifyDevinMcpStatus`, `planDevinMcp*`), hooks (`classifyDevinHooks`, `planDevinHooksInstall`, `planDevinHooksRemove`), and `executeDevinConfigWrite`

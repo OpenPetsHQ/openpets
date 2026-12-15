@@ -62,6 +62,7 @@ try {
   assert.equal(initial.status.state, "needs_setup");
   assert.equal(initial.status.canConfigure, true);
   assert.equal(initial.preview.add.command, "claude");
+  assert.equal(initial.hookStatus.status, "not_installed");
   assert.equal(initial.memoryStatus.status, "not_installed");
 
   const configured = await runClaudeAction("configure", createDependencies());
@@ -74,7 +75,14 @@ try {
   const configuredStatus = await getClaudeSetup(createDependencies());
   assert.equal(configuredStatus.status.state, "configured");
   assert.equal(configuredStatus.status.openPetsEntry.matchesExpected, true);
+  assert.equal(configuredStatus.hookStatus.status, "installed");
   assert.equal(configuredStatus.memoryStatus.status, "installed");
+
+  // Replacing MCP for a different pet also updates existing managed hooks so reactions follow the new pet.
+  const replacedPet = await runClaudeAction("replace", { ...createDependencies(), selectedPetId: "shiba" });
+  assert.equal(replacedPet.ok, true);
+  const replacedStatus = await getClaudeSetup({ ...createDependencies(), selectedPetId: "shiba" });
+  assert.equal(replacedStatus.hookStatus.status, "installed");
 
   state = "custom";
   const customStatus = await getClaudeSetup(createDependencies());

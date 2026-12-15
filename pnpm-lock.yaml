@@ -38,9 +38,6 @@ importers:
       '@open-pets/client':
         specifier: workspace:*
         version: link:../../packages/client
-      '@open-pets/cursor':
-        specifier: workspace:*
-        version: link:../../packages/cursor
       '@open-pets/devin':
         specifier: workspace:*
         version: link:../../packages/devin
@@ -178,9 +175,6 @@ importers:
       '@open-pets/client':
         specifier: workspace:*
         version: link:../client
-      '@open-pets/cursor':
-        specifier: workspace:*
-        version: link:../cursor
       '@open-pets/devin':
         specifier: workspace:*
         version: link:../devin
@@ -205,15 +199,6 @@ importers:
         version: 6.0.3
 
   packages/client:
-    devDependencies:
-      '@types/node':
-        specifier: ^25.6.2
-        version: 25.6.2
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-
-  packages/cursor:
     devDependencies:
       '@types/node':
         specifier: ^25.6.2

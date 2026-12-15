@@ -12,7 +12,6 @@ Provides modular, reusable components for the OpenPets ecosystem:
 - **mcp**: MCP stdio server implementation for agent integration (status, reaction, speak)
 - **opencode**: OpenCode editor integration (plugin hooks, config management)
 - **claude**: Claude Code integration (hook execution, config management)
-- **cursor**: Cursor editor integration (MCP configuration, project rules)
 - **zed**: Zed editor integration (global MCP configuration)
 - **devin**: Devin Desktop + Devin CLI integration (shared global MCP configuration and lifecycle hooks)
 - **pi**: Pi coding-agent extension integration (event handling, slash commands)
@@ -40,7 +39,6 @@ Provides modular, reusable components for the OpenPets ecosystem:
 CLI Entry (packages/cli/src/index.ts)
     ├── Configures Claude → @open-pets/claude
     ├── Configures OpenCode → @open-pets/opencode
-    ├── Configures Cursor → @open-pets/cursor
     ├── Configures Zed → @open-pets/zed
     ├── Configures Devin → @open-pets/devin
     ├── Configures OpenClaw → @open-pets/openclaw management
@@ -75,11 +73,10 @@ SDK Type definitions & Test Harness (packages/sdk/)
 ## Integration Points
 
 **Inter-Package Dependencies**:
-- `cli` depends on: `client`, `claude`, `mcp`, `opencode`, `cursor`, `zed`, `devin`
+- `cli` depends on: `client`, `claude`, `mcp`, `opencode`, `zed`, `devin`
 - `mcp` depends on: `client`
 - `claude` depends on: `client`, `agent-events`
 - `opencode` depends on: `client`, `agent-events`
-- `cursor` depends on: `client`
 - `zed` depends on: `jsonc-parser`
 - `devin` depends on: `jsonc-parser`
 - `pi` depends on: `client`, `agent-events`
@@ -106,7 +103,6 @@ Runtime packages ultimately communicate with the OpenPets desktop app via the IP
 | `claude/` | Claude Code hook/MCP/settings integration package. | [View Map](claude/codemap.md) |
 | `client/` | Desktop IPC discovery and client API package. | [View Map](client/codemap.md) |
 | `cli/` | User CLI for setup, pet commands, MCP launch, plugin scaffolding, and plugin validation. | [View Map](cli/codemap.md) |
-| `cursor/` | Cursor MCP/rules integration package. | [View Map](cursor/codemap.md) |
 | `zed/` | Zed global MCP integration package. | [View Map](zed/codemap.md) |
 | `devin/` | Devin Desktop + Devin CLI global MCP integration package. | [View Map](devin/codemap.md) |
 | `install-pet/` | Standalone gallery pet installer package. | [View Map](install-pet/codemap.md) |

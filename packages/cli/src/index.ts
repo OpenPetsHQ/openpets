@@ -11,8 +11,7 @@ import { homedir } from "node:os";
 
 import { allowedReactions, createOpenPetsClient, OpenPetsClientError, type OpenPetsPetListItem, type OpenPetsReaction } from "@open-pets/client";
 import { claudeHookEvents, doctorClaudeHooks, openPetsHookMarker, removeOpenPetsHooks, runClaudeHookFromStdin, validateOpenPetsPetArg } from "@open-pets/claude";
-import { buildCursorRulesPreview, buildOpenPetsOnlyPreview, classifyCursorMcpStatus, classifyCursorRulesStatus, executeCursorMcpWrite, executeCursorRulesWrite, getCursorProjectMcpPath, getCursorProjectRulesPath, planCursorMcpInstall, planCursorMcpReplace, planCursorRulesInstall, planCursorRulesRemove, planCursorRulesReplace, readCursorMcpConfig, readCursorOpenPetsRules } from "@open-pets/cursor";
-import { buildDevinMcpEntry, classifyDevinHooks, classifyDevinMcpStatus, executeDevinConfigWrite, getDevinCliConfigPath, getDevinDesktopHooksPath, getDevinGlobalMcpConfigPath, planDevinHooksInstall, planDevinMcpInstall, planDevinMcpReplace, readDevinMcpConfig, type DevinHookCommandOptions, type DevinHookTarget } from "@open-pets/devin";
+import { buildDevinMcpEntry, classifyDevinHooks, classifyDevinMcpStatus, executeDevinConfigWrite, getDevinCliConfigPath, getDevinDesktopHooksPath, getDevinGlobalMcpConfigPath, planDevinHooksInstall, planDevinMcpInstall, planDevinMcpReplace, readDevinHooksFile, readDevinMcpConfig, type DevinHookCommandOptions, type DevinHookTarget } from "@open-pets/devin";
 import { doctorOpenCodeGlobalSetup, getGlobalOpenCodeConfigDir, prepareOpenCodeGlobalSetup, prepareOpenCodeProjectSetup, writePreparedOpenCodeGlobalSetup, writePreparedOpenCodeProjectSetup } from "@open-pets/opencode";
 import { buildOpenClawCommand, classifyOpenClawStatus, openClawMaxStructuredOutputBytes, parseOpenClawVersion, planOpenClawMutation, type OpenClawCommandAction, type OpenClawPluginStatus } from "@open-pets/openclaw/management";
 import { buildZedMcpEntry, classifyZedMcpStatus, executeZedMcpWrite, getZedGlobalSettingsPath, planZedMcpInstall, planZedMcpReplace, readZedSettings } from "@open-pets/zed";
@@ -43,13 +42,12 @@ import {
 export const cliPackageName = "@open-pets/cli";
 
 interface ConfigureOptions {
-  readonly agent: "claude" | "opencode" | "cursor" | "openclaw" | "zed" | "devin";
+  readonly agent: "claude" | "opencode" | "openclaw" | "zed" | "devin";
   readonly petId?: string;
   readonly cwd: string;
   readonly yes: boolean;
   readonly force: boolean;
   readonly localDev: boolean;
-  readonly cursorRulesMode?: "with" | "only" | "remove";
   readonly global?: boolean;
   readonly cwdProvided?: boolean;
 }
@@ -534,18 +532,37 @@ export function parseDoctorArgs(args: readonly string[]): DoctorOptions {
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<void> {
+  const packageVersion = getPackageVersion();
+  const home = homedir();
   const claude = doctorClaudeHooks();
-
-  const projectDir = resolveProjectDir(options.cwd);
-  const cursorConfigPath = getCursorProjectMcpPath(projectDir);
-  const cursorRead = readCursorMcpConfig(cursorConfigPath);
-  const cursor = classifyCursorMcpStatus(cursorRead, cursorConfigPath, { mcpVersion: getPackageVersion() });
 
   // OpenCode global diagnostics share getGlobalOpenCodeConfigDir() with the
   // desktop integration so CLI and desktop never disagree on the config root.
   // Read-only: doctorOpenCodeGlobalSetup() never writes.
-  const openCodeConfigDir = getGlobalOpenCodeConfigDir(process.env, homedir(), process.platform);
+  const openCodeConfigDir = getGlobalOpenCodeConfigDir(process.env, home, process.platform);
   const openCode = doctorOpenCodeGlobalSetup(openCodeConfigDir);
+
+  const zedSettingsPath = getZedGlobalSettingsPath(process.env, home, process.platform);
+  const zedRead = readZedSettings(zedSettingsPath);
+  const zedExpected = inferDoctorMcpExpectation(
+    zedRead.ok && isPlainRecord(zedRead.config.context_servers) ? zedRead.config.context_servers.openpets : undefined,
+    packageVersion,
+  );
+  const zed = classifyZedMcpStatus(zedRead, zedSettingsPath, zedExpected);
+
+  const devinMcpPath = getDevinGlobalMcpConfigPath(process.env, home, process.platform);
+  const devinMcpRead = readDevinMcpConfig(devinMcpPath);
+  const devinMcpExpected = inferDoctorMcpExpectation(
+    devinMcpRead.ok && isPlainRecord(devinMcpRead.config.mcpServers) ? devinMcpRead.config.mcpServers.openpets : undefined,
+    packageVersion,
+  );
+  const devinMcp = classifyDevinMcpStatus(devinMcpRead, devinMcpPath, devinMcpExpected);
+  const devinCliHooksPath = getDevinCliConfigPath(process.env, home, process.platform);
+  const devinDesktopHooksPath = getDevinDesktopHooksPath(home);
+  const devinCliHooks = classifyDevinHooks("cli", devinCliHooksPath, inferDoctorDevinHookOptions("cli", devinCliHooksPath, packageVersion));
+  const devinDesktopHooks = classifyDevinHooks("desktop", devinDesktopHooksPath, inferDoctorDevinHookOptions("desktop", devinDesktopHooksPath, packageVersion));
+
+  const openclaw = await doctorOpenClawReadOnly();
 
   const appStatus = await createOpenPetsClient().status();
   const app = { running: appStatus.appRunning, reason: appStatus.unavailableReason };
@@ -553,18 +570,234 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
   if (options.json) {
     process.stdout.write(`${JSON.stringify({
       claude: { status: claude.status, settingsPath: claude.settingsPath, asyncSupported: claude.asyncSupported },
-      cursor: { status: cursor.status, configPath: cursor.configPath },
       opencode: { status: openCode.status, message: openCode.message, configDir: openCodeConfigDir },
+      zed: { status: zed.status, settingsPath: zed.settingsPath, message: zed.message },
+      devin: {
+        mcp: { status: devinMcp.status, configPath: devinMcp.configPath, message: devinMcp.message },
+        hooks: {
+          cli: { status: devinCliHooks.status, path: devinCliHooks.path, message: devinCliHooks.message },
+          desktop: { status: devinDesktopHooks.status, path: devinDesktopHooks.path, message: devinDesktopHooks.message },
+        },
+      },
+      openclaw,
       app,
     }, null, 2)}\n`);
   } else {
     process.stdout.write(`Claude hooks: ${claude.status} (${claude.settingsPath})\n`);
-    process.stdout.write(`Cursor MCP: ${cursor.status} (${cursor.configPath})\n`);
     process.stdout.write(`OpenCode global: ${openCode.status} (${openCodeConfigDir} - ${openCode.message})\n`);
+    process.stdout.write(`Zed MCP: ${zed.status} (${zed.settingsPath})\n`);
+    process.stdout.write(`Devin MCP: ${devinMcp.status} (${devinMcp.configPath})\n`);
+    process.stdout.write(`Devin hooks: cli=${devinCliHooks.status}, desktop=${devinDesktopHooks.status}\n`);
+    process.stdout.write(`OpenClaw: ${openclaw.state}${openclaw.version ? ` (v${openclaw.version})` : ""}\n`);
     process.stdout.write(`OpenPets app: ${app.running ? "running" : `not running${app.reason ? ` (${app.reason})` : ""}`}\n`);
   }
 
-  if (claude.status === "error" || cursor.status === "error" || cursor.status === "invalid" || openCode.status === "error") process.exitCode = 1;
+  const hasError = claude.status === "error"
+    || openCode.status === "error"
+    || zed.status === "error"
+    || zed.status === "invalid"
+    || devinMcp.status === "error"
+    || devinMcp.status === "invalid"
+    || devinCliHooks.status === "error"
+    || devinCliHooks.status === "invalid"
+    || devinDesktopHooks.status === "error"
+    || devinDesktopHooks.status === "invalid";
+  if (hasError) process.exitCode = 1;
+}
+
+async function doctorOpenClawReadOnly(): Promise<{
+  readonly state: OpenClawPluginStatus["state"];
+  readonly version?: string;
+  readonly installedVersion?: string;
+  readonly message: string;
+}> {
+  if (process.env.OPENCLAW_NIX_MODE === "1") {
+    return {
+      state: "management-disabled",
+      message: "OpenClaw management is disabled in Nix mode.",
+    };
+  }
+  const versionResult = await runOpenClawProcess("version", undefined, 3_000);
+  const version = parseOpenClawVersion(`${versionResult.stdout}\n${versionResult.stderr}`);
+  if (!versionResult.ok || !version) {
+    return {
+      state: "unavailable",
+      message: "OpenClaw was not detected.",
+    };
+  }
+  try {
+    const status = await discoverOpenClaw(false, 3_000);
+    return {
+      state: status.state,
+      ...(status.version ? { version: status.version } : {}),
+      ...(status.installedVersion ? { installedVersion: status.installedVersion } : {}),
+      message: status.details,
+    };
+  } catch (error) {
+    return {
+      state: "unavailable",
+      message: error instanceof Error ? error.message : "OpenClaw was not detected.",
+    };
+  }
+}
+
+const doctorSafePetIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const doctorMcpScriptPattern = /(?:^|[\\/])(?:node_modules[\\/]@open-pets[\\/]mcp|packages[\\/]mcp)[\\/]dist[\\/]index\.js$/u;
+const doctorCliScriptPattern = /(?:^|[\\/])(?:node_modules[\\/]@open-pets[\\/]cli|packages[\\/]cli)[\\/]dist[\\/]index\.js$/u;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isSafeDoctorNodeCommand(value: string): boolean {
+  if (value === "node") return true;
+  return isAbsolute(value) && value.trim() === value && value.length <= 4096 && !/[\0\r\n]/u.test(value);
+}
+
+function inferDoctorMcpExpectation(
+  entry: unknown,
+  packageVersion: string,
+): {
+  readonly mcpVersion: string;
+  readonly petId?: string;
+  readonly commandMode?: "published" | "local";
+  readonly mcpEntryPath?: string;
+  readonly nodeCommand?: string;
+} {
+  if (!isPlainRecord(entry) || typeof entry.command !== "string" || !Array.isArray(entry.args)) {
+    return { mcpVersion: packageVersion };
+  }
+  const args = entry.args;
+  if (!args.every((item): item is string => typeof item === "string")) {
+    return { mcpVersion: packageVersion };
+  }
+
+  let petId: string | undefined;
+  if (args.length >= 2 && args[args.length - 2] === "--pet") {
+    const candidate = args[args.length - 1];
+    if (candidate && doctorSafePetIdPattern.test(candidate)) {
+      petId = candidate;
+    }
+  }
+
+  if (entry.command === "npx") {
+    return { mcpVersion: packageVersion, ...(petId ? { petId } : {}) };
+  }
+
+  const scriptPath = args[0];
+  if (
+    isSafeDoctorNodeCommand(entry.command)
+    && typeof scriptPath === "string"
+    && isAbsolute(scriptPath)
+    && doctorMcpScriptPattern.test(scriptPath)
+    && existsSync(scriptPath)
+  ) {
+    return {
+      mcpVersion: packageVersion,
+      commandMode: "local",
+      mcpEntryPath: scriptPath,
+      nodeCommand: entry.command,
+      ...(petId ? { petId } : {}),
+    };
+  }
+
+  return { mcpVersion: packageVersion };
+}
+
+function findManagedDevinHookCommand(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    if (value.includes(openPetsHookMarker) && value.includes("--agent devin")) {
+      return value;
+    }
+    return undefined;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findManagedDevinHookCommand(item);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (isPlainRecord(value)) {
+    for (const nested of Object.values(value)) {
+      const found = findManagedDevinHookCommand(nested);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+function parseLeadingShellTokens(command: string): readonly string[] {
+  const tokens: string[] = [];
+  let index = 0;
+  while (index < command.length && tokens.length < 3) {
+    while (index < command.length && /\s/u.test(command[index]!)) index += 1;
+    if (index >= command.length) break;
+    const quote = command[index];
+    if (quote === "'" || quote === "\"") {
+      index += 1;
+      let token = "";
+      while (index < command.length && command[index] !== quote) {
+        if (quote === "\"" && command[index] === "\\" && command[index + 1] === "\"") {
+          token += "\"";
+          index += 2;
+          continue;
+        }
+        token += command[index]!;
+        index += 1;
+      }
+      if (command[index] === quote) index += 1;
+      tokens.push(token);
+    } else {
+      let token = "";
+      while (index < command.length && !/\s/u.test(command[index]!)) {
+        token += command[index]!;
+        index += 1;
+      }
+      if (tokens.length === 0 && token === "&") continue;
+      tokens.push(token);
+    }
+  }
+  return tokens;
+}
+
+function inferDoctorDevinHookOptions(
+  target: DevinHookTarget,
+  hookPath: string,
+  packageVersion: string,
+): DevinHookCommandOptions {
+  const readResult = readDevinHooksFile(target, hookPath);
+  if (!readResult.ok || !readResult.exists) {
+    return { cliVersion: packageVersion };
+  }
+  const command = findManagedDevinHookCommand(readResult.config.hooks);
+  if (!command) {
+    return { cliVersion: packageVersion };
+  }
+
+  const petMatch = command.match(/--pet\s+(?:"([^"]+)"|'([^']+)'|([a-z0-9][a-z0-9_-]{0,63}))/u);
+  const matchedPet = petMatch?.[1] ?? petMatch?.[2] ?? petMatch?.[3];
+  const petId = matchedPet && doctorSafePetIdPattern.test(matchedPet) ? matchedPet : undefined;
+
+  const [firstToken, secondToken] = parseLeadingShellTokens(command);
+  if (
+    firstToken
+    && secondToken
+    && isSafeDoctorNodeCommand(firstToken)
+    && isAbsolute(secondToken)
+    && doctorCliScriptPattern.test(secondToken)
+    && existsSync(secondToken)
+  ) {
+    return {
+      cliVersion: packageVersion,
+      commandMode: "local",
+      cliEntryPath: secondToken,
+      nodeCommand: firstToken,
+      ...(petId ? { petId } : {}),
+    };
+  }
+
+  return { cliVersion: packageVersion, ...(petId ? { petId } : {}) };
 }
 
 async function sendReaction(options: ReactOptions): Promise<void> {
@@ -597,10 +830,6 @@ export async function configureProject(options: ConfigureOptions): Promise<void>
     return;
   }
   const projectDir = resolveProjectDir(options.cwd);
-  if (options.agent === "cursor") {
-    await configureCursorProject(options, projectDir);
-    return;
-  }
   if (options.agent === "opencode") {
     await configureOpenCodeProject(options, projectDir);
     return;
@@ -725,96 +954,6 @@ function configureDevinHooks(target: DevinHookTarget, path: string, hookOptions:
   if (plan.backupPath) process.stdout.write(`Backup: ${plan.backupPath}\n`);
 }
 
-async function configureCursorProject(options: ConfigureOptions, projectDir: string): Promise<void> {
-  const configPath = getCursorProjectMcpPath(projectDir);
-  const rulesPath = getCursorProjectRulesPath(projectDir);
-
-  if (options.cursorRulesMode === "only") {
-    configureCursorRulesOnly(projectDir, rulesPath, options.force);
-    return;
-  }
-
-  if (options.cursorRulesMode === "remove") {
-    removeCursorRulesOnly(projectDir, rulesPath);
-    return;
-  }
-
-  const client = createOpenPetsClient();
-  const selectedPet = await resolveConfiguredPet(client, options.petId);
-  const packageVersion = getPackageVersion();
-  const previewOptions = { mcpVersion: packageVersion, petId: selectedPet.id, commandMode: options.localDev ? "local" as const : "published" as const, mcpEntryPath: options.localDev ? require.resolve("@open-pets/mcp") : undefined };
-  const readResult = readCursorMcpConfig(configPath);
-  const status = classifyCursorMcpStatus(readResult, configPath, previewOptions);
-  process.stdout.write(`Cursor config: ${configPath}\nStatus: ${status.status} - ${status.message}\nOpenPets MCP preview:\n${JSON.stringify(buildOpenPetsOnlyPreview(previewOptions), null, 2)}\n`);
-
-  const rulesRequested = options.cursorRulesMode === "with";
-  const rulesReadResult = rulesRequested ? readCursorOpenPetsRules(projectDir) : undefined;
-  const rulesStatus = rulesReadResult ? classifyCursorRulesStatus(rulesReadResult, rulesPath) : undefined;
-  if (rulesStatus) {
-    process.stdout.write(`Cursor rules: ${rulesPath}\nRules status: ${rulesStatus.status} - ${rulesStatus.message}\nOpenPets rules preview:\n${buildCursorRulesPreview()}\n`);
-  }
-
-  if (status.status === "installed" && (!rulesRequested || rulesStatus?.status === "installed")) {
-    process.stdout.write(`OpenPets is already configured for Cursor in ${projectDir}.\nRestart or reload Cursor or start a new chat in this project to load OpenPets.\n`);
-    return;
-  }
-  if (status.status === "invalid" || status.status === "error") {
-    throw new CliError(`${status.message} Fix ${configPath}, then rerun setup.`);
-  }
-  if (status.status === "conflict" && !options.force) {
-    throw new CliError(`Cursor already has a non-OpenPets openpets MCP entry. Rerun with --force to replace only mcpServers.openpets.`);
-  }
-  if (rulesStatus && (rulesStatus.status === "invalid" || rulesStatus.status === "error")) {
-    throw new CliError(`${rulesStatus.message} Fix ${rulesPath}, then rerun setup.`);
-  }
-  if (rulesStatus?.status === "conflict" && !options.force) {
-    throw new CliError("Cursor already has .cursor/rules/openpets.mdc with user content. Rerun with --force to replace only that file.");
-  }
-
-  const plan = status.status === "installed" ? undefined : status.status === "conflict" ? planCursorMcpReplace(configPath, previewOptions) : planCursorMcpInstall(configPath, previewOptions, options.force);
-  if (plan && "ok" in plan) throw new CliError(plan.message);
-  const rulesPlan = rulesRequested && rulesStatus?.status !== "installed" ? rulesStatus?.status === "conflict" ? planCursorRulesReplace(projectDir) : planCursorRulesInstall(projectDir, options.force) : undefined;
-  if (rulesPlan && "ok" in rulesPlan) throw new CliError(rulesPlan.message);
-
-  if (plan) executeCursorMcpWrite(plan);
-  if (rulesPlan) executeCursorRulesWrite(rulesPlan);
-
-  const backups = [plan?.backupPath ? `MCP backup: ${plan.backupPath}` : undefined, rulesPlan?.backupPath ? `Rules backup: ${rulesPlan.backupPath}` : undefined].filter(Boolean).join("\n");
-  process.stdout.write(`OpenPets configured for Cursor in ${projectDir}.\nPet: ${sanitizeTerminalText(selectedPet.displayName)} (${selectedPet.id})\n${backups ? `${backups}\n` : ""}Restart or reload Cursor or start a new chat in this project to load OpenPets.\nTo remove MCP, delete mcpServers.openpets from ${configPath}. To remove rules, run with --remove-rules.\n`);
-}
-
-function configureCursorRulesOnly(projectDir: string, rulesPath: string, force: boolean): void {
-  const readResult = readCursorOpenPetsRules(projectDir);
-  const status = classifyCursorRulesStatus(readResult, rulesPath);
-  process.stdout.write(`Cursor rules: ${rulesPath}\nRules status: ${status.status} - ${status.message}\nOpenPets rules preview:\n${buildCursorRulesPreview()}\n`);
-  if (status.status === "installed") {
-    process.stdout.write("OpenPets Cursor rules are already installed. Cursor may use changed rules in a new or refreshed chat.\n");
-    return;
-  }
-  if (status.status === "invalid" || status.status === "error") throw new CliError(`${status.message} Fix ${rulesPath}, then rerun setup.`);
-  if (status.status === "conflict" && !force) throw new CliError("Cursor already has .cursor/rules/openpets.mdc with user content. Rerun with --force to replace only that file.");
-  const plan = status.status === "conflict" ? planCursorRulesReplace(projectDir) : planCursorRulesInstall(projectDir, force);
-  if ("ok" in plan) throw new CliError(plan.message);
-  executeCursorRulesWrite(plan);
-  process.stdout.write(`Installed OpenPets Cursor rules in ${projectDir}.\nRules file: ${rulesPath}\n${plan.backupPath ? `Backup: ${plan.backupPath}\n` : ""}Cursor may use changed rules in a new or refreshed chat.\n`);
-}
-
-function removeCursorRulesOnly(projectDir: string, rulesPath: string): void {
-  const readResult = readCursorOpenPetsRules(projectDir);
-  const status = classifyCursorRulesStatus(readResult, rulesPath);
-  process.stdout.write(`Cursor rules: ${rulesPath}\nRules status: ${status.status} - ${status.message}\n`);
-  if (status.status === "missing") {
-    process.stdout.write("OpenPets Cursor rules are already absent.\n");
-    return;
-  }
-  if (status.status === "invalid" || status.status === "error") throw new CliError(`${status.message} Fix ${rulesPath}, then rerun setup.`);
-  if (status.status === "conflict") throw new CliError("Cannot remove .cursor/rules/openpets.mdc because it is not managed by OpenPets.");
-  const plan = planCursorRulesRemove(projectDir);
-  if ("ok" in plan) throw new CliError(plan.message);
-  executeCursorRulesWrite(plan);
-  process.stdout.write(`Removed OpenPets Cursor rules from ${projectDir}.\n${plan.backupPath ? `Backup: ${plan.backupPath}\n` : ""}Cursor may use changed rules in a new or refreshed chat.\n`);
-}
-
 async function configureOpenCodeProject(options: ConfigureOptions, projectDir: string): Promise<void> {
   const client = createOpenPetsClient();
   const selectedPet = await resolveConfiguredPet(client, options.petId);
@@ -866,19 +1005,19 @@ async function configureOpenClawGlobal(): Promise<void> {
   process.stdout.write("OpenPets is installed and enabled in OpenClaw.\n");
 }
 
-async function discoverOpenClaw(indeterminateOnFailure = false): Promise<OpenClawPluginStatus> {
-  const versionResult = await runOpenClawProcess("version");
+async function discoverOpenClaw(indeterminateOnFailure = false, timeoutMs = 60_000): Promise<OpenClawPluginStatus> {
+  const versionResult = await runOpenClawProcess("version", undefined, timeoutMs);
   const version = parseOpenClawVersion(`${versionResult.stdout}\n${versionResult.stderr}`);
   if (!versionResult.ok || !version) {
     if (indeterminateOnFailure) return { state: "indeterminate", label: "Status indeterminate", details: "OpenClaw status could not be refreshed after a management operation.", canInstall: false, canUpdate: false, canEnable: false, canRemove: false };
     throw new CliError("OpenClaw was not found or did not report a supported version.");
   }
-  const list = await runOpenClawProcess("list");
+  const list = await runOpenClawProcess("list", undefined, timeoutMs);
   if (!list.ok || list.overflow) {
     return { state: "indeterminate", label: "Status indeterminate", details: indeterminateOnFailure ? "OpenClaw plugin status could not be refreshed." : "OpenClaw plugin status could not be read.", version, canInstall: false, canUpdate: false, canEnable: false, canRemove: false };
   }
   const listPayload = parseJson(list.stdout);
-  const inspect = await runOpenClawProcess("inspect");
+  const inspect = await runOpenClawProcess("inspect", undefined, timeoutMs);
   if (inspect.overflow) return { state: "indeterminate", label: "Status indeterminate", details: "OpenClaw returned more plugin status data than OpenPets can safely inspect.", version, canInstall: false, canUpdate: false, canEnable: false, canRemove: false };
   if (!inspect.ok) {
     const status = classifyOpenClawStatus({ version, list: listPayload, inspect: undefined, inspectMissing: true, hostSupported: true });
@@ -890,7 +1029,7 @@ async function discoverOpenClaw(indeterminateOnFailure = false): Promise<OpenCla
   return classifyOpenClawStatus({ version, list: listPayload, inspect: inspectPayload, hostSupported: true });
 }
 
-async function runOpenClawProcess(action: OpenClawCommandAction, targetVersion?: string): Promise<BoundedProcessResult> {
+async function runOpenClawProcess(action: OpenClawCommandAction, targetVersion?: string, timeoutMs = 60_000): Promise<BoundedProcessResult> {
   const spec = buildOpenClawCommand(action, targetVersion);
   const command = process.platform === "win32" && spec.command.toLowerCase().endsWith(".cmd") ? "cmd.exe" : spec.command;
   const args = process.platform === "win32" && spec.command.toLowerCase().endsWith(".cmd") ? ["/d", "/s", "/c", spec.command, ...spec.args] : [...spec.args];
@@ -911,7 +1050,7 @@ async function runOpenClawProcess(action: OpenClawCommandAction, targetVersion?:
       settled = true;
       child.kill();
       resolvePromise({ ok: false, timedOut: true, stdout, stderr, overflow });
-    }, 60_000);
+    }, timeoutMs);
     child.stdout?.on("data", (chunk: Buffer) => {
       if (overflow) return;
       const captured = appendBounded(stdout, chunk.toString("utf8"), openClawMaxStructuredOutputBytes);
@@ -975,16 +1114,12 @@ export function parseConfigureArgs(args: readonly string[]): ConfigureOptions {
   let force = false;
   let localDev = false;
   let global = false;
-  let cursorRulesMode: ConfigureOptions["cursorRulesMode"];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--yes" || arg === "-y") yes = true;
     else if (arg === "--force" || arg === "--replace") force = true;
     else if (arg === "--local-dev") localDev = true;
     else if (arg === "--global") global = true;
-    else if (arg === "--with-rules") cursorRulesMode = setCursorRulesMode(cursorRulesMode, "with");
-    else if (arg === "--rules-only") cursorRulesMode = setCursorRulesMode(cursorRulesMode, "only");
-    else if (arg === "--remove-rules") cursorRulesMode = setCursorRulesMode(cursorRulesMode, "remove");
     else if (arg === "--agent") { agent = readRequiredArg(args, index, "--agent"); index += 1; }
     else if (arg.startsWith("--agent=")) agent = arg.slice("--agent=".length);
     else if (arg === "--pet") { petId = validateOpenPetsPetArg(readRequiredArg(args, index, "--pet")); index += 1; }
@@ -993,17 +1128,11 @@ export function parseConfigureArgs(args: readonly string[]): ConfigureOptions {
     else if (arg.startsWith("--cwd=")) { cwd = arg.slice("--cwd=".length); cwdProvided = true; }
     else throw new CliError(`Unknown configure option: ${arg}`);
   }
-  if (agent !== "claude" && agent !== "opencode" && agent !== "cursor" && agent !== "openclaw" && agent !== "zed" && agent !== "devin") throw new CliError(`Unsupported agent: ${agent}. Supported agents: claude, opencode, cursor, openclaw, zed, devin.`);
-  if (cursorRulesMode && agent !== "cursor") throw new CliError("Cursor rules flags require --agent cursor.");
+  if (agent !== "claude" && agent !== "opencode" && agent !== "openclaw" && agent !== "zed" && agent !== "devin") throw new CliError(`Unsupported agent: ${agent}. Supported agents: claude, opencode, openclaw, zed, devin.`);
   if (global && agent !== "opencode") throw new CliError("--global is only supported with --agent opencode.");
   if (global && cwdProvided) throw new CliError("Cannot use --cwd with --global for OpenCode: global setup writes the shared OpenCode config directory, not a project directory.");
-  if (agent === "openclaw" && (petId !== undefined || cwdProvided || force || localDev || cursorRulesMode)) throw new CliError("OpenClaw setup is global and does not accept --cwd, --pet, --force, --local-dev, or Cursor rules flags.");
-  return { agent, petId, cwd, yes, force, localDev, cursorRulesMode, global, cwdProvided };
-}
-
-function setCursorRulesMode(current: ConfigureOptions["cursorRulesMode"], next: ConfigureOptions["cursorRulesMode"]): ConfigureOptions["cursorRulesMode"] {
-  if (current && current !== next) throw new CliError("Use only one of --with-rules, --rules-only, or --remove-rules.");
-  return next;
+  if (agent === "openclaw" && (petId !== undefined || cwdProvided || force || localDev)) throw new CliError("OpenClaw setup is global and does not accept --cwd, --pet, --force, or --local-dev.");
+  return { agent, petId, cwd, yes, force, localDev, global, cwdProvided };
 }
 
 export function parseInstallArgs(args: readonly string[]): InstallOptions {
@@ -1493,7 +1622,7 @@ function getWorkspacePackageVersion(packageName: string): string {
 }
 
 function printUsage(): void {
-  process.stdout.write("Usage:\n  openpets guide [--json]\n  openpets context [--json]\n  openpets diagnostics [--json]\n  openpets status\n  openpets doctor [--cwd <path>] [--json]\n  openpets pet <list|search|install|remove|set|personality|wardrobe|activities|play|reset-position> ...\n  openpets plugin <list|search|inspect|install|update|uninstall|enable|disable|config|presenter|run|reset-data|new|validate|test|dev|reload|unload|logs|pack|publish> ...\n  openpets settings <get|set> ...\n  openpets provider <list|save|select|test|delete> ...\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
+  process.stdout.write("Usage:\n  openpets guide [--json]\n  openpets context [--json]\n  openpets diagnostics [--json]\n  openpets status\n  openpets doctor [--json]\n  openpets pet <list|search|install|remove|set|personality|wardrobe|activities|play|reset-position> ...\n  openpets plugin <list|search|inspect|install|update|uninstall|enable|disable|config|presenter|run|reset-data|new|validate|test|dev|reload|unload|logs|pack|publish> ...\n  openpets settings <get|set> ...\n  openpets provider <list|save|select|test|delete> ...\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force]\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
 }
 
 function printPluginUsage(): void {
@@ -1552,7 +1681,7 @@ function printStatusUsage(): void {
 }
 
 function printDoctorUsage(): void {
-  process.stdout.write("Usage:\n  openpets doctor [--cwd <path>] [--json]\n\nReports whether the Claude hook, project Cursor MCP, and global OpenCode integrations are installed, need an update, or are broken, and whether the OpenPets desktop app is reachable. Doctor is read-only and never writes config files.\n\nOptions:\n  --cwd <path>   Project directory to inspect for .cursor/mcp.json. Defaults to current directory. OpenCode diagnostics always inspect the shared global OpenCode config directory.\n  --json         Print the report as JSON instead of labeled lines. Includes an \"opencode\" object with status, message, and configDir.\n  -h, --help     Show this help.\n");
+  process.stdout.write("Usage:\n  openpets doctor [--json]\n\nReports whether Claude hooks, global OpenCode, Zed, Devin MCP/hooks, and OpenClaw integrations are installed, need an update, or are broken, and whether the OpenPets desktop app is reachable. Doctor is read-only and never writes config files.\n\nOptions:\n  --json         Print the report as JSON instead of labeled lines.\n  -h, --help     Show this help.\n");
 }
 
 function printReactUsage(): void {
@@ -1564,7 +1693,7 @@ function printSayUsage(): void {
 }
 
 function printConfigureUsage(): void {
-  process.stdout.write("Usage:\n  openpets configure [--agent claude|opencode|cursor|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force] [--with-rules|--rules-only|--remove-rules]\n\nOptions:\n  --pet <id>           Pet id to use for this project. If omitted, prompts with installed pets. Cursor --rules-only/--remove-rules do not need a pet.\n  --agent <agent>      Agent to configure: claude, opencode, cursor, openclaw, zed, or devin. Defaults to claude.\n  --cwd <path>         Project directory to configure. Defaults to current directory. Cursor uses <cwd>/.cursor/mcp.json and <cwd>/.cursor/rules/openpets.mdc; global Cursor setup is not enabled here. Zed uses the global Zed settings file. Devin uses the user-scope Devin MCP config shared by Devin Desktop and Devin CLI, and also installs OpenPets lifecycle hooks for both. Cannot be combined with OpenCode --global.\n  --global             For OpenCode only, write the shared global OpenCode config (same location as desktop setup) instead of project-local .opencode/ files. Project-local remains the default.\n  --with-rules         For Cursor, install MCP config and project rules after preflighting both writes.\n  --rules-only         For Cursor, install/update only .cursor/rules/openpets.mdc.\n  --remove-rules       For Cursor, remove only managed .cursor/rules/openpets.mdc.\n  --yes, -y            Accepted for scripts; no confirmation prompt is shown.\n  --force              Replace supported managed entries where applicable. Required for conflicting or disabled Zed and Devin entries and conflicting Cursor rules.\n  --replace            Alias for --force.\n  --local-dev          Use local development command paths where supported.\n  -h, --help           Show this help.\n\nOpenClaw setup is global and accepts only --agent openclaw and optional --yes. Zed and Devin setup are global and ignore the project path.\n");
+  process.stdout.write("Usage:\n  openpets configure [--agent claude|opencode|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force]\n\nOptions:\n  --pet <id>           Pet id to use for this project. If omitted, prompts with installed pets.\n  --agent <agent>      Agent to configure: claude, opencode, openclaw, zed, or devin. Defaults to claude.\n  --cwd <path>         Project directory to configure. Defaults to current directory. Zed uses the global Zed settings file. Devin uses the user-scope Devin MCP config shared by Devin Desktop and Devin CLI, and also installs OpenPets lifecycle hooks for both. Cannot be combined with OpenCode --global.\n  --global             For OpenCode only, write the shared global OpenCode config (same location as desktop setup) instead of project-local .opencode/ files. Project-local remains the default.\n  --yes, -y            Accepted for scripts; no confirmation prompt is shown.\n  --force              Replace supported managed entries where applicable. Required for conflicting or disabled Zed and Devin entries.\n  --replace            Alias for --force.\n  --local-dev          Use local development command paths where supported.\n  -h, --help           Show this help.\n\nOpenClaw setup is global and accepts only --agent openclaw and optional --yes. Zed and Devin setup are global and ignore the project path.\n");
 }
 
 function printMcpUsage(): void {

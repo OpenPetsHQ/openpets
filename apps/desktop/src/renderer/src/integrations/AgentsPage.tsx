@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { IconChevronDown, IconDownload, IconRefresh, IconTool, IconTrash } from "@tabler/icons-react";
+import React, { useEffect, useRef, useState } from "react";
+import { IconCheck, IconChevronDown, IconCopy, IconDownload, IconRefresh, IconSparkles, IconTool, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -12,7 +12,6 @@ import type {
   AgentSetupCommandPaths,
   AgentSetupSnapshot,
   ClaudeCodeStatus,
-  CursorSetupStatus,
   DevinSetupStatus,
   IntegrationsApi,
   IntegrationStatusTone,
@@ -41,14 +40,6 @@ function claudeStatusTone(state: ClaudeCodeStatus["state"]): IntegrationStatusTo
 function opencodeStatusTone(state: OpenCodeSetupStatus["state"]): IntegrationStatusTone {
   if (state === "configured") return "green";
   if (state === "error") return "red";
-  if (state === "needs_setup") return "blue";
-  return "slate";
-}
-
-function cursorStatusTone(state: CursorSetupStatus["state"]): IntegrationStatusTone {
-  if (state === "configured") return "green";
-  if (state === "error" || state === "conflict") return "red";
-  if (state === "needs_update") return "orange";
   if (state === "needs_setup") return "blue";
   return "slate";
 }
@@ -120,30 +111,85 @@ export function AgentsPage({ api, onTokenHandoff }: {
   );
 }
 
+/** Last fetched snapshot kept across tab switches so revisiting Agents renders immediately. */
+let cachedAgentSetupSnapshot: AgentSetupSnapshot | null = null;
+let agentSetupRequestSeq = 0;
+const agentSetupSnapshotListeners = new Set<(snapshot: AgentSetupSnapshot) => void>();
+
+function publishAgentSetupSnapshot(next: AgentSetupSnapshot): void {
+  cachedAgentSetupSnapshot = next;
+  for (const listener of agentSetupSnapshotListeners) {
+    listener(next);
+  }
+}
+
 function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const { t } = useI18n();
-  const [snapshot, setSnapshot] = useState<AgentSetupSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<AgentSetupSnapshot | null>(cachedAgentSetupSnapshot);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmingAction, setConfirmingAction] = useState<"remove" | "update" | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const onSnapshot = (next: AgentSetupSnapshot) => {
+      setSnapshot(next);
+    };
+    agentSetupSnapshotListeners.add(onSnapshot);
+    return () => {
+      mountedRef.current = false;
+      agentSetupSnapshotListeners.delete(onSnapshot);
+    };
+  }, []);
 
   async function load(selectedPetId?: string, commandMode?: AgentSetupSnapshot["commandMode"]) {
+    const seq = ++agentSetupRequestSeq;
+    setRefreshing(true);
+    const petId = selectedPetId === undefined ? snapshot?.selectedPetId : selectedPetId;
+    const mode = commandMode === undefined ? snapshot?.commandMode : commandMode;
     try {
-      const petId = selectedPetId === undefined ? snapshot?.selectedPetId : selectedPetId;
-      const mode = commandMode === undefined ? snapshot?.commandMode : commandMode;
-      const next = await api.getIntegrationsState(petId, mode);
-      setSnapshot(next);
-      setError("");
+      let next: AgentSetupSnapshot;
+      try {
+        next = await api.getIntegrationsState(petId, mode);
+      } catch (err) {
+        // If a previously cached pet was deleted while away from Agents, fall back to the default pet.
+        if (selectedPetId === undefined && petId) {
+          cachedAgentSetupSnapshot = null;
+          next = await api.getIntegrationsState("", mode);
+        } else {
+          throw err;
+        }
+      }
+      if (seq !== agentSetupRequestSeq) return;
+      publishAgentSetupSnapshot(next);
+      if (mountedRef.current) setError("");
     } catch (err) {
+      if (seq !== agentSetupRequestSeq || !mountedRef.current) return;
       setError(String((err as Error)?.message ?? err));
+    } finally {
+      if (seq === agentSetupRequestSeq && mountedRef.current) {
+        setRefreshing(false);
+      }
     }
   }
 
   useEffect(() => {
     void load();
   }, []);
+
+  // If the main process reports an in-flight setup action (e.g. after a tab switch),
+  // keep polling lightly until it finishes so controls cannot remain stuck disabled.
+  useEffect(() => {
+    if (!snapshot?.busy || busy) return;
+    const timer = window.setTimeout(() => {
+      void load(snapshot.selectedPetId, snapshot.commandMode);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [snapshot?.busy, snapshot?.selectedPetId, snapshot?.commandMode, busy]);
 
   useEffect(() => {
     if (!message) return;
@@ -152,20 +198,26 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   }, [message]);
 
   async function run(label: string, action: AgentSetupAction) {
+    const seq = ++agentSetupRequestSeq;
+    setRefreshing(false);
     try {
       setBusy(label);
       setError("");
       setMessage("");
       const next = await api.runIntegrationAction(action, snapshot?.selectedPetId, snapshot?.commandMode);
-      setSnapshot(next);
+      if (seq === agentSetupRequestSeq || !cachedAgentSetupSnapshot || cachedAgentSetupSnapshot.busy) {
+        publishAgentSetupSnapshot(next);
+      }
+      if (!mountedRef.current || seq !== agentSetupRequestSeq) return;
       if (next.lastAction) {
         if (next.lastAction.ok) setMessage(next.lastAction.message);
         else setError(next.lastAction.message);
       }
     } catch (err) {
+      if (!mountedRef.current || seq !== agentSetupRequestSeq) return;
       setError(String((err as Error)?.message ?? err));
     } finally {
-      setBusy("");
+      if (mountedRef.current) setBusy("");
     }
   }
 
@@ -210,9 +262,11 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
     { value: "", label: t("integrations.defaultPet") },
     ...snapshot.petOptions.map((pet) => ({ value: pet.id, label: pet.displayName })),
   ];
-  const commandModes: AgentSetupSnapshot["commandMode"][] = snapshot.localDevAvailable
-    ? ["published", "bundled", "local"]
-    : ["published", "bundled"];
+  const commandModes: AgentSetupSnapshot["commandMode"][] = [
+    "published",
+    ...(snapshot.bundledAvailable ? (["bundled"] as const) : []),
+    ...(snapshot.localDevAvailable ? (["local"] as const) : []),
+  ];
 
   const agents: readonly AgentRowModel[] = [
     {
@@ -236,15 +290,6 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
         ? { label: t("cc.agents.action.setUp"), busyLabel: t("integrations.busy.installing"), action: "opencode-install" }
         : null,
       details: <OpenCodeDetails {...detailProps} />,
-    },
-    {
-      id: "cursor",
-      name: t("integrations.cursor.name"),
-      description: t("integrations.cursor.description"),
-      status: snapshot.cursorStatus.label,
-      tone: cursorStatusTone(snapshot.cursorStatus.state),
-      primary: setupOrUpdate(snapshot.cursorStatus, "cursor-install", "cursor-replace", t),
-      details: <CursorDetails {...detailProps} />,
     },
     {
       id: "openclaw",
@@ -282,6 +327,15 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       primary: null,
       details: <PiDetails t={t} />,
     },
+    {
+      id: "mcp",
+      name: t("integrations.mcp.name"),
+      description: t("integrations.mcp.description"),
+      status: t("integrations.mcp.status"),
+      tone: "blue",
+      primary: null,
+      details: <GenericMcpDetails snapshot={snapshot} t={t} />,
+    },
   ];
 
   return (
@@ -290,7 +344,20 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       {message && <PageNotice tone="success">{message}</PageNotice>}
       {busy && <p className="cc-muted" role="status">{busy}…</p>}
 
-      <SettingsGroup title={t("cc.agents.routing.title")}>
+      <SettingsGroup
+        title={t("cc.agents.routing.title")}
+        actions={(
+          <button
+            type="button"
+            className="cc-link-button"
+            disabled={isBusy}
+            onClick={() => void run(t("integrations.busy.testingReaction"), "test-reaction")}
+          >
+            <IconSparkles aria-hidden="true" />
+            {t("cc.agents.action.testReaction")}
+          </button>
+        )}
+      >
         <SettingRow
           label={t("cc.agents.routing.pet")}
           description={t("cc.agents.routing.petHint")}
@@ -322,7 +389,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       <SettingsGroup
         title={t("cc.agents.list.title")}
         actions={(
-          <button type="button" className="cc-link-button" disabled={isBusy} onClick={() => void load()}>
+          <button type="button" className="cc-link-button" disabled={isBusy || refreshing} onClick={() => void load()}>
             <IconRefresh aria-hidden="true" />
             {t("cc.agents.action.refresh")}
           </button>
@@ -342,16 +409,6 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
             onRun={(action) => void run(action.busyLabel, action.action)}
           />
         ))}
-        <div className="cc-row cc-agent-row is-soon">
-          <span className="cc-agent-logo" aria-hidden="true">
-            <IntegrationIcon id="vscode" />
-          </span>
-          <div className="cc-row-text">
-            <strong>{t("integrations.soon.vscode")}</strong>
-            <small>{t("integrations.soon.description")}</small>
-          </div>
-          <span className="cc-status cc-status-slate">{t("integrations.soon.status")}</span>
-        </div>
       </SettingsGroup>
     </div>
   );
@@ -630,30 +687,6 @@ function OpenCodeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailPr
   );
 }
 
-function CursorDetails({ snapshot, isBusy, t, run }: AgentDetailProps) {
-  const status = snapshot.cursorStatus;
-  return (
-    <>
-      <StatusText details={status.details} />
-      <Facts items={[[t("cc.agents.fact.configFile"), <code key="path">{status.configPath}</code>]]} />
-      {(status.canReplace || status.canRemove) && (
-        <div className="cc-actions">
-          {status.canReplace && status.state !== "needs_update" && (
-            <ReplaceButton isBusy={isBusy} t={t} onClick={() => run(t("integrations.busy.replacing"), "cursor-replace")} />
-          )}
-          {status.canRemove && (
-            <RemoveButton label={t("integrations.removeMcp")} isBusy={isBusy} onClick={() => run(t("integrations.busy.removing"), "cursor-remove")} />
-          )}
-        </div>
-      )}
-      <CodePreview title={t("integrations.mcpEntryPreview")}>{JSON.stringify({ mcpServers: snapshot.cursorPreview.mcpEntry }, null, 2)}</CodePreview>
-      <CodePreview title={t("integrations.rulesPreview")}>
-        {`${snapshot.cursorPreview.rulesPath}\n\n${snapshot.cursorPreview.rulesContent}`}
-      </CodePreview>
-    </>
-  );
-}
-
 function OpenClawDetails({ snapshot, isBusy, confirmingAction, t, run, updatePath, setConfirmingAction }: AgentDetailProps) {
   const status = snapshot.openclawStatus;
   const preview = snapshot.openclawPreview;
@@ -846,6 +879,170 @@ function PiDetails({ t }: { readonly t: Translate }) {
           {["/openpets status", "/openpets test", "/openpets react <reaction>", "/openpets say <message>"].join("\n")}
         </pre>
       </DetailSection>
+    </>
+  );
+}
+
+function readStdioMcpServer(
+  mcpJson: Record<string, unknown>,
+  selectedPetId?: string,
+): { readonly command: string; readonly args: readonly string[] } {
+  const servers = mcpJson.mcpServers;
+  if (typeof servers === "object" && servers !== null && "openpets" in servers) {
+    const entry = (servers as Record<string, unknown>).openpets;
+    if (typeof entry === "object" && entry !== null) {
+      const command = (entry as Record<string, unknown>).command;
+      const args = (entry as Record<string, unknown>).args;
+      if (
+        typeof command === "string"
+        && command.length > 0
+        && Array.isArray(args)
+        && args.length > 0
+        && args.every((item) => typeof item === "string" && item.length > 0)
+      ) {
+        return { command, args };
+      }
+    }
+  }
+  return {
+    command: "npx",
+    args: selectedPetId ? ["-y", "@open-pets/mcp", "--pet", selectedPetId] : ["-y", "@open-pets/mcp"],
+  };
+}
+
+function formatCodexTomlSnippet(server: { readonly command: string; readonly args: readonly string[] }): string {
+  const argsList = server.args.map((arg) => JSON.stringify(arg)).join(", ");
+  return [
+    "[mcp_servers.openpets]",
+    `command = ${JSON.stringify(server.command)}`,
+    `args = [${argsList}]`,
+  ].join("\n");
+}
+
+function CopyableSnippet({
+  id,
+  title,
+  description,
+  content,
+  copiedId,
+  onCopy,
+  t,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly content: string;
+  readonly copiedId: string | null;
+  readonly onCopy: (id: string, text: string) => void;
+  readonly t: Translate;
+}) {
+  const copied = copiedId === id;
+  return (
+    <section className="cc-agent-section">
+      <div className="cc-agent-snippet-head">
+        <h3>{title}</h3>
+        <Button
+          variant="secondary"
+          size="compact"
+          icon={copied ? <IconCheck /> : <IconCopy />}
+          onClick={() => onCopy(id, content)}
+        >
+          {copied ? t("integrations.mcp.copied") : t("integrations.mcp.copy")}
+        </Button>
+      </div>
+      {description && <p className="cc-muted">{description}</p>}
+      <pre className="cc-agent-code">{content}</pre>
+    </section>
+  );
+}
+
+function isWindowsPath(token: string): boolean {
+  return /^[A-Za-z]:\\/.test(token) || token.includes("\\");
+}
+
+function formatShellToken(token: string): string {
+  if (/^[A-Za-z0-9_./:@=-]+$/.test(token)) {
+    return token;
+  }
+  if (isWindowsPath(token)) {
+    return `"${token.replace(/"/g, '\\"')}"`;
+  }
+  return `'${token.replace(/'/g, "'\\''")}'`;
+}
+
+function formatHttpMcpCommand(server: { readonly command: string; readonly args: readonly string[] }): string {
+  const baseArgs: string[] = [];
+  for (let index = 0; index < server.args.length; index += 1) {
+    const arg = server.args[index];
+    if (arg === "--pet") {
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--pet=")) {
+      continue;
+    }
+    baseArgs.push(arg);
+  }
+  const commandToken = formatShellToken(server.command);
+  const invocation = isWindowsPath(server.command) && commandToken.startsWith("\"")
+    ? `& ${commandToken}`
+    : commandToken;
+  const formattedArgs = [...baseArgs, "--transport", "http", "--port", "7901"]
+    .map(formatShellToken)
+    .join(" ");
+  return `${invocation} ${formattedArgs}`;
+}
+
+function GenericMcpDetails({ snapshot, t }: { readonly snapshot: AgentSetupSnapshot; readonly t: Translate }) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const server = readStdioMcpServer(snapshot.preview.mcpJson, snapshot.selectedPetId);
+  const jsonSnippet = JSON.stringify({ mcpServers: { openpets: { command: server.command, args: server.args } } }, null, 2);
+  const codexSnippet = formatCodexTomlSnippet(server);
+  const httpCommand = formatHttpMcpCommand(server);
+
+  useEffect(() => {
+    if (!copiedId) return;
+    const timeout = window.setTimeout(() => setCopiedId(null), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [copiedId]);
+
+  async function handleCopy(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+    } catch {
+      setCopiedId(null);
+    }
+  }
+
+  return (
+    <>
+      <p className="cc-agent-status-text">{t("integrations.mcp.intro")}</p>
+      <CopyableSnippet
+        id="json"
+        title={t("integrations.mcp.jsonConfig")}
+        content={jsonSnippet}
+        copiedId={copiedId}
+        onCopy={(id, text) => void handleCopy(id, text)}
+        t={t}
+      />
+      <CopyableSnippet
+        id="codex"
+        title={t("integrations.mcp.codexConfig")}
+        content={codexSnippet}
+        copiedId={copiedId}
+        onCopy={(id, text) => void handleCopy(id, text)}
+        t={t}
+      />
+      <CopyableSnippet
+        id="http"
+        title={t("integrations.mcp.httpServer")}
+        description={t("integrations.mcp.httpHint")}
+        content={httpCommand}
+        copiedId={copiedId}
+        onCopy={(id, text) => void handleCopy(id, text)}
+        t={t}
+      />
     </>
   );
 }

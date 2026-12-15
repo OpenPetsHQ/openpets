@@ -91,7 +91,7 @@ Generated code targets @open-pets/plugin-sdk/testing for local verification
 
 ## Integration Points
 
-- **Dependencies**: Depends on `@open-pets/client` for IPC communications, `@open-pets/claude` for Claude hooks/MCP configuration, `@open-pets/mcp` for spawning the MCP transport server, `@open-pets/opencode` for OpenCode extensions, `@open-pets/cursor` for Cursor Rules/MCP config settings, `@open-pets/openclaw` for OpenClaw command/status planning, `@open-pets/zed` for Zed global settings, and `@open-pets/devin` for the Devin global MCP config.
+- **Dependencies**: Depends on `@open-pets/client` for IPC communications, `@open-pets/claude` for Claude hooks/MCP configuration, `@open-pets/mcp` for spawning the MCP transport server, `@open-pets/opencode` for OpenCode extensions, `@open-pets/openclaw` for OpenClaw command/status planning, `@open-pets/zed` for Zed global settings, and `@open-pets/devin` for the Devin global MCP config.
 - **Plugin SDK**: Scaffolds plugin code that references `@open-pets/plugin-sdk` and tests with `@open-pets/plugin-sdk/testing`.
 - **External Dependencies**: Invokes editor/OpenClaw command lines: `claude` (Claude Code settings integration), `openclaw` (native plugin lifecycle), and `npx` (optional package runtime launcher).
 - **Detailed source map**: [src/codemap.md](src/codemap.md)

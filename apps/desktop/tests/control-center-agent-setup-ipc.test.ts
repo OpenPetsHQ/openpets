@@ -92,6 +92,10 @@ function getHandler(
 
   assert.strictEqual(result, snapshot);
   assert.deepEqual(harness.delegated, [{ operation: "action", args: ["zed-remove", selectedPetId, commandMode] }]);
+
+  const testReaction = await getHandler(harness.handlers, "openpets:agent-setup-action")(event, "test-reaction", selectedPetId, commandMode);
+  assert.strictEqual(testReaction, snapshot);
+  assert.deepEqual(harness.delegated[1], { operation: "action", args: ["test-reaction", selectedPetId, commandMode] });
 }
 
 {
