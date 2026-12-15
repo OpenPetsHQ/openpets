@@ -18,7 +18,7 @@ Main client implementation (193 lines). `createOpenPetsClient()` factory, all cl
 - `releaseLease(leaseId)` - Release acquired lease
 - `react(reaction, options?)` - Send reaction (lease-aware)
 - `say(message, options?)` - Display message (lease-aware, optional reaction)
-- `requestClaudePermission(request)` - Local-only, bounded Claude permission/question prompt; remote mode returns no decision
+- `requestClaudePermission(request)` - Local-only, bounded Claude permission/question prompt; `allowAvailable` gates explicit Allow; remote mode returns no decision
 
 **Result Parsers:**
 - `parsePetListResult()` - Validates pet list response
@@ -33,7 +33,7 @@ Main client implementation (193 lines). `createOpenPetsClient()` factory, all cl
 
 ### protocol.ts
 
-IPC protocol constants, request/response types, Claude permission request validation/result parsing, `parseIpcResponse()`, `validateReaction()`, `OpenPetsClientError` class.
+IPC protocol constants, request/response types, Claude permission request validation/result parsing and exact safe Bash approval summaries, `parseIpcResponse()`, `validateReaction()`, `OpenPetsClientError` class.
 
 **Protocol Constants:**
 - Version: v1

@@ -85,9 +85,10 @@ export class PetBubbleArbiter {
   handleAction(token: string, actionId: string): void {
     const entry = this.#entries.get(token);
     if (!entry || entry.dismissed) return;
-    entry.callbacks.onAction(actionId);
     const action = entry.bubble.actions?.find((candidate) => candidate.id === actionId);
-    if (!action || action.dismissesBubble) this.#finish(entry, "click");
+    if (!action) return;
+    entry.callbacks.onAction(actionId);
+    if (action.dismissesBubble) this.#finish(entry, "click");
   }
 
   /** Routed from the pet window when a rendered bubble's input submits. */

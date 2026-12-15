@@ -57,7 +57,7 @@ export class ClaudePermissionPromptController {
 
       const callbacks = {
         onAction: (actionId: string) => {
-          if (actionId === "allow") finish("allow");
+          if (actionId === "allow" && request.allowAvailable === true) finish("allow");
           else if (actionId === "deny") finish("deny");
           else if (actionId === "continue-in-claude") finish(null);
         },
@@ -115,7 +115,9 @@ function createPermissionBubble(request: ClaudePermissionRequest, labels: Claude
     actions: [
       { id: "continue-in-claude", label: labels.continueInClaude, style: "default", dismissesBubble: true },
       { id: "deny", label: labels.deny, style: "danger", dismissesBubble: true },
-      { id: "allow", label: labels.allow, style: "primary", dismissesBubble: true },
+      ...(request.allowAvailable === true
+        ? [{ id: "allow", label: labels.allow, style: "primary" as const, dismissesBubble: true }]
+        : []),
     ],
   };
 }

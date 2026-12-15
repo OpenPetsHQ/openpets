@@ -43,10 +43,17 @@ for (const unsafe of [
 const safeClaudeRequest = {
   toolName: "Bash",
   summary: "Run pnpm test.",
+  allowAvailable: true,
   leaseId: "lease-1",
 };
 assert.deepEqual(validateClaudePermissionRequest(safeClaudeRequest), safeClaudeRequest);
 assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, summary: "Run https://private.example" }));
+assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, allowAvailable: "yes" }));
+assert.throws(() => validateClaudePermissionRequest({
+  toolName: "Bash",
+  summary: "Run a shell command; review it in Claude Code before allowing.",
+  allowAvailable: true,
+}));
 assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, toolName: "Bash\nAllow" }));
 assert.deepEqual(validateClaudePermissionRequest({
   toolName: "AskUserQuestion",
@@ -78,22 +85,27 @@ const promptLabels = {
 };
 const promptController = new ClaudePermissionPromptController();
 const promptArbiter = new PetBubbleArbiter({ present: () => undefined });
-const allowPrompt = promptController.present({ toolName: "Bash", summary: "Run pnpm test." }, "pet-allow", promptArbiter, promptLabels);
+const allowPrompt = promptController.present({ toolName: "Bash", summary: "Run pnpm test.", allowAvailable: true }, "pet-allow", promptArbiter, promptLabels);
 const allowBubble = promptArbiter.snapshot().current;
 if (!allowBubble) throw new Error("Expected Claude permission prompt to be visible.");
+assert.ok(allowBubble.bubble.actions?.some((action) => action.id === "allow"));
 promptArbiter.handleAction(allowBubble.token, "allow");
 assert.equal(await allowPrompt, "allow");
 
 const denyPrompt = promptController.present({ toolName: "Write", summary: "Review the proposed file change in Claude Code before allowing." }, "pet-deny", promptArbiter, promptLabels);
 const denyBubble = promptArbiter.snapshot().current;
 if (!denyBubble) throw new Error("Expected Claude deny prompt to be visible.");
+assert.ok(!denyBubble.bubble.actions?.some((action) => action.id === "allow"));
 promptArbiter.handleAction(denyBubble.token, "deny");
 assert.equal(await denyPrompt, "deny");
 
-const handoffPrompt = promptController.present({ toolName: "Bash", summary: "Review the full command in Claude Code before allowing." }, "pet-handoff", promptArbiter, promptLabels);
+const handoffPrompt = promptController.present({ toolName: "Bash", summary: "Review the full command in Claude Code before allowing.", allowAvailable: false }, "pet-handoff", promptArbiter, promptLabels);
 const handoffBubble = promptArbiter.snapshot().current;
 if (!handoffBubble) throw new Error("Expected Claude review handoff to be visible.");
 assert.ok(handoffBubble.bubble.actions?.some((action) => action.id === "continue-in-claude"));
+assert.ok(!handoffBubble.bubble.actions?.some((action) => action.id === "allow"));
+promptArbiter.handleAction(handoffBubble.token, "allow");
+assert.equal(promptArbiter.snapshot().current?.token, handoffBubble.token, "a hidden Allow action cannot be injected");
 promptArbiter.handleAction(handoffBubble.token, "continue-in-claude");
 assert.equal(await handoffPrompt, null);
 

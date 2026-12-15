@@ -7,7 +7,7 @@ import { connectTimeoutMs, openPetsIpcVersion, parseClaudePermissionPromptResult
 import { maxRemoteMessageBytes, openPetsRemoteProtocol, openPetsRemoteVersion, parseRemoteEndpoint, parseRemoteResponse, remoteConnectTimeoutMs, remoteResponseTimeoutMs, validateRemoteClientId, validateRemoteMessage, validateRemoteReaction, validateRemoteToken, type OpenPetsRemoteEndpoint, type OpenPetsRemoteMethod, type OpenPetsRemoteRequest } from "./remote-protocol.js";
 
 export { getDiscoveryFilePath, parseIpcEndpoint, readDiscoveryFile, validateDiscovery, validateEndpoint, type OpenPetsDiscoveryFile, type ParsedIpcEndpoint } from "./discovery.js";
-export { allowedReactions, OpenPetsClientError, parseClaudePermissionPromptResult, validateClaudePermissionRequest, type OpenPetsReaction } from "./protocol.js";
+export { allowedReactions, isClaudePermissionRequestAllowEligible, OpenPetsClientError, parseClaudePermissionPromptResult, summarizeSafeClaudePermissionBashCommand, validateClaudePermissionRequest, type OpenPetsReaction } from "./protocol.js";
 export { type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "./protocol.js";
 export { maxRemoteMessageBytes, openPetsRemoteProtocol, openPetsRemoteVersion, parseRemoteEndpoint, validateRemoteClientId, validateRemoteMessage, validateRemoteReaction, validateRemoteToken, type OpenPetsRemoteEndpoint, type OpenPetsRemoteMethod, type OpenPetsRemoteRequest, type OpenPetsRemoteResponse } from "./remote-protocol.js";
 
@@ -284,6 +284,7 @@ export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenP
         {
           toolName: validated.toolName,
           summary: validated.summary,
+          allowAvailable: validated.allowAvailable,
           leaseId: validated.leaseId,
           questions: validated.questions,
         },

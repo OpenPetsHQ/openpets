@@ -38,8 +38,43 @@ export type ClaudePermissionPromptResult =
 export interface ClaudePermissionRequest {
   readonly toolName: string;
   readonly summary: string;
+  readonly allowAvailable?: boolean;
   readonly leaseId?: string;
   readonly questions?: readonly ClaudePermissionQuestion[];
+}
+
+const SAFE_CLAUDE_PERMISSION_BASH_SUMMARIES: ReadonlyMap<string, string> = new Map([
+  ["pnpm test", "Run pnpm test."],
+  ["pnpm check", "Run pnpm check."],
+  ["pnpm build", "Run pnpm build."],
+  ["pnpm lint", "Run pnpm lint."],
+  ["npm test", "Run npm test."],
+  ["npm run test", "Run npm run test."],
+  ["npm run check", "Run npm run check."],
+  ["npm run build", "Run npm run build."],
+  ["npm run lint", "Run npm run lint."],
+  ["yarn test", "Run yarn test."],
+  ["yarn build", "Run yarn build."],
+  ["yarn lint", "Run yarn lint."],
+  ["git status", "Run git status."],
+  ["git diff", "Run git diff."],
+  ["git show", "Run git show."],
+  ["cargo test", "Run cargo test."],
+  ["go test", "Run go test."],
+  ["pytest", "Run pytest."],
+]);
+const SAFE_CLAUDE_PERMISSION_BASH_SUMMARY_VALUES = new Set(SAFE_CLAUDE_PERMISSION_BASH_SUMMARIES.values());
+
+export function summarizeSafeClaudePermissionBashCommand(command: string): string | undefined {
+  return SAFE_CLAUDE_PERMISSION_BASH_SUMMARIES.get(command);
+}
+
+export function isClaudePermissionRequestAllowEligible(
+  request: Pick<ClaudePermissionRequest, "toolName" | "summary" | "questions">,
+): boolean {
+  return request.toolName === "Bash"
+    && request.questions === undefined
+    && SAFE_CLAUDE_PERMISSION_BASH_SUMMARY_VALUES.has(request.summary);
 }
 
 export function validateClaudePermissionRequest(value: ClaudePermissionRequest): ClaudePermissionRequest {
@@ -49,6 +84,12 @@ export function validateClaudePermissionRequest(value: ClaudePermissionRequest):
   }
   if (!isSafeClaudePromptText(value.summary, 180)) {
     throw new OpenPetsClientError("invalid_params", "Claude permission summary is not safe to display.");
+  }
+  if (value.allowAvailable !== undefined && typeof value.allowAvailable !== "boolean") {
+    throw new OpenPetsClientError("invalid_params", "Claude permission allow availability must be a boolean.");
+  }
+  if (value.allowAvailable === true && !isClaudePermissionRequestAllowEligible(value)) {
+    throw new OpenPetsClientError("invalid_params", "Claude permission request is not eligible for Allow.");
   }
   if (value.leaseId !== undefined && (typeof value.leaseId !== "string" || value.leaseId.length < 1 || value.leaseId.length > 120 || /[\0\r\n]/.test(value.leaseId))) {
     throw new OpenPetsClientError("invalid_params", "Invalid lease id.");

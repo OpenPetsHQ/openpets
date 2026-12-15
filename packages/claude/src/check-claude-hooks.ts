@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { addOpenPetsHooks, assertInstalledClaudeCliPath, claudeHookEvents, createOpenPetsHookCommand, createOpenPetsHookSettingsPreview, doctorClaudeHooks, findInstalledOpenPetsClaudeCli, getBundledClaudeCliPath, getClaudeInteractivePermissionRequestsEnabled, getLocalClaudeCliPath, installClaudeHooks, openPetsHookMarker, removeOpenPetsHooks, setClaudeInteractivePermissionRequests, uninstallClaudeHooks } from "./hook-settings.js";
 import { hookSpeechPools } from "./hook-messages.js";
-import { formatClaudePermissionDecision, handleClaudeHookPayload, hasProjectLocalOpenPetsHook, mapClaudeHookEvent, summarizeClaudePermissionRequest, validateHookSpeech } from "./hooks.js";
+import { canAllowClaudePermissionRequest, formatClaudePermissionDecision, handleClaudeHookPayload, hasProjectLocalOpenPetsHook, mapClaudeHookEvent, summarizeClaudePermissionRequest, validateHookSpeech } from "./hooks.js";
 
 assert.equal(mapClaudeHookEvent({ hook_event_name: "UserPromptSubmit" })?.reaction, "thinking");
 assert.equal(mapClaudeHookEvent({ hook_event_name: "UserPromptSubmit" })?.speechCategory, undefined);
@@ -40,6 +40,14 @@ const commandSummary = summarizeClaudePermissionRequest("Bash", {
 });
 assert.match(commandSummary, /run a shell command/i);
 assert.doesNotMatch(commandSummary, /secret-token-value|secret-value|private\.example/);
+assert.equal(canAllowClaudePermissionRequest("Bash", { command: "pnpm test" }), true);
+assert.equal(canAllowClaudePermissionRequest("Bash", { command: "pnpm test --filter desktop" }), false);
+assert.equal(canAllowClaudePermissionRequest("Bash", { command: "pnpm test && git push" }), false);
+assert.equal(canAllowClaudePermissionRequest("Bash", { command: "pnpm\n test" }), false);
+assert.equal(canAllowClaudePermissionRequest("Bash", { command: "pnpm\u2028test" }), false);
+assert.equal(canAllowClaudePermissionRequest("Bash", { command: "pnpm test", run_in_background: true }), false);
+assert.equal(canAllowClaudePermissionRequest("Bash", { command: "pnpm test", dangerouslyDisableSandbox: true }), false);
+assert.equal(canAllowClaudePermissionRequest("Write", { file_path: "safe.txt" }), false);
 const writeSummary = summarizeClaudePermissionRequest("Write", { file_path: "C:\\Users\\me\\project\\private.txt", content: "private contents" });
 assert.match(writeSummary, /review.*Claude Code/i);
 assert.doesNotMatch(writeSummary, /private\.txt|private contents/);
@@ -77,17 +85,24 @@ const client = {
 };
 const dir = mkdtempSync(join(tmpdir(), "openpets-hooks-"));
 try {
-const permissionCalls: Array<{ readonly toolName: string; readonly summary: string }> = [];
+const permissionCalls: Array<{ readonly toolName: string; readonly summary: string; readonly allowAvailable?: boolean }> = [];
 const permissionClient = {
   ...client,
-  requestClaudePermission: async (request: { readonly toolName: string; readonly summary: string }) => {
-    permissionCalls.push({ toolName: request.toolName, summary: request.summary });
+  requestClaudePermission: async (request: { readonly toolName: string; readonly summary: string; readonly allowAvailable?: boolean }) => {
+    permissionCalls.push({ toolName: request.toolName, summary: request.summary, allowAvailable: request.allowAvailable });
     return "allow" as const;
   },
 };
 const permissionResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } }), { client: permissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-throttle.json"), now: () => 100_000, random: () => 0 });
 assert.equal(permissionResult?.permissionDecision, "allow");
-assert.deepEqual(permissionCalls, [{ toolName: "Bash", summary: "Run pnpm test." }]);
+assert.deepEqual(permissionCalls, [{ toolName: "Bash", summary: "Run pnpm test.", allowAvailable: true }]);
+const hiddenCommandResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test && git push https://private.example" } }), { client: permissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-hidden-command-throttle.json"), now: () => 100_000, random: () => 0 });
+assert.equal(hiddenCommandResult?.permissionDecision, undefined, "an incomplete summary cannot approve the hidden command");
+assert.deepEqual(permissionCalls[1], {
+  toolName: "Bash",
+  summary: "Run a shell command; review it in Claude Code before allowing.",
+  allowAvailable: false,
+});
 const noOptInClient = { ...permissionClient, requestClaudePermission: async () => { throw new Error("permission hook must stay disabled by default"); } };
 const noOptInResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } }), { client: noOptInClient, throttlePath: join(dir, "permission-default-throttle.json"), now: () => 100_000, random: () => 0 });
 assert.equal(noOptInResult?.permissionDecision, undefined);

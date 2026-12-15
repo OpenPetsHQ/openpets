@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { parseIpcEndpoint, validateDiscovery } from "../src/discovery.js";
 import { createOpenPetsClient, parsePetInstallResult, parsePetListResult } from "../src/index.js";
@@ -60,6 +63,7 @@ assert.equal(validateReaction("waving"), "waving");
 const safePermissionRequest = {
   toolName: "AskUserQuestion",
   summary: "Review the full request in Claude Code before allowing.",
+  allowAvailable: false,
   questions: [{
     id: "question-0",
     question: "Which framework?",
@@ -67,11 +71,36 @@ const safePermissionRequest = {
   }],
 };
 assert.deepEqual(validateClaudePermissionRequest(safePermissionRequest), safePermissionRequest);
+const safeBashPermissionRequest = {
+  toolName: "Bash",
+  summary: "Run pnpm test.",
+  allowAvailable: true,
+};
+assert.deepEqual(validateClaudePermissionRequest(safeBashPermissionRequest), safeBashPermissionRequest);
+assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, allowAvailable: "yes" } as never));
+assertRejects(() => validateClaudePermissionRequest({ toolName: "Write", summary: "Run pnpm test.", allowAvailable: true }));
+assertRejects(() => validateClaudePermissionRequest({ toolName: "Bash", summary: "Run a shell command.", allowAvailable: true }));
+assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, allowAvailable: true }));
 assert.deepEqual(parseClaudePermissionPromptResult({ answers: { "question-0": "option-0-1" } }), { answers: { "question-0": "option-0-1" } });
 assert.equal(parseClaudePermissionPromptResult("allow"), "allow");
 assert.equal(parseClaudePermissionPromptResult(null), null);
 assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, summary: "Open https://private.example" }));
 assertRejects(() => parseClaudePermissionPromptResult({ answers: { "question-0": "bad-option" } }));
+
+await withLocalPermissionServer(async (discoveryPath, receivedRequest) => {
+  const client = createOpenPetsClient({ discoveryPath, remote: false });
+  assert.equal(await client.requestClaudePermission?.({
+    toolName: "Bash",
+    summary: "Run pnpm test.",
+    allowAvailable: true,
+  }), "allow");
+  assert.equal(receivedRequest()?.method, "claude.permissionRequest");
+  assert.deepEqual(receivedRequest()?.params, {
+    toolName: "Bash",
+    summary: "Run pnpm test.",
+    allowAvailable: true,
+  });
+});
 
 const ok = parseIpcResponse<{ value: number }>({ id: "1", ok: true, result: { value: 1 } });
 if (!ok.ok || ok.result.value !== 1) throw new Error("Failed to parse ok response.");
@@ -213,6 +242,54 @@ async function withRemoteServer(mode: RemoteFixtureMode, run: (endpoint: string)
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+async function withLocalPermissionServer(
+  run: (
+    discoveryPath: string,
+    receivedRequest: () => { readonly method: string; readonly params: Record<string, unknown> } | undefined,
+  ) => Promise<void>,
+): Promise<void> {
+  const sockets = new Set<net.Socket>();
+  let received: { readonly method: string; readonly params: Record<string, unknown> } | undefined;
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    socket.setEncoding("utf8");
+    let buffer = "";
+    socket.on("data", (chunk: string) => {
+      buffer += chunk;
+      const newline = buffer.indexOf("\n");
+      if (newline === -1) return;
+      const request = JSON.parse(buffer.slice(0, newline)) as {
+        readonly id: string;
+        readonly method: string;
+        readonly params: Record<string, unknown>;
+      };
+      received = { method: request.method, params: request.params };
+      socket.end(`${JSON.stringify({ id: request.id, ok: true, result: "allow" })}\n`);
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen({ host: "127.0.0.1", port: 0 }, () => resolve());
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Local IPC fixture server did not bind.");
+  const directory = mkdtempSync(join(tmpdir(), "openpets-client-claude-permission-"));
+  const discoveryPath = join(directory, "ipc.json");
+  writeFileSync(discoveryPath, JSON.stringify({
+    ...baseDiscovery,
+    endpoint: `tcp://127.0.0.1:${address.port}`,
+    pid: process.pid,
+  }));
+  try {
+    await run(discoveryPath, () => received);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 

@@ -136,12 +136,14 @@ The deepest integration, because Claude Code has a rich hook system.
   (Edit/Write/MultiEdit → editing, Bash test commands → testing).
 - **Interactive permission prompts** are opt-in in the Claude Code details on
   Agents. When enabled, the managed `PermissionRequest` hook runs synchronously
-  with a 60-second limit. The pet can explicitly allow or deny a pending tool
-  request; its bubble keeps the complete safe summary reviewable and asks the
-  user to check the full request in Claude Code. “Answer in Claude Code” closes
-  the bubble without making a decision, leaving Claude Code's own prompt in
-  place. Single-select `AskUserQuestion` prompts can also be answered in the
-  pet, one question at a time, with the complete question text kept reviewable.
+  with a 60-second limit. The pet offers Allow only for an exact, allow-listed
+  shell command with no extra execution options, and the summary shows the full
+  command. Requests with hidden or partially summarized inputs offer Deny and
+  “Answer in Claude Code”; they do not allow approval from the pet. That
+  handoff closes the bubble without making a decision, leaving Claude Code's
+  own prompt in place. Single-select
+  `AskUserQuestion` prompts can also be answered in the pet, one question at a
+  time, with the complete question text kept reviewable.
   The hook returns the original question data with the selected answers. Prompt
   actions can be reached by keyboard while the pet window has focus. This feature
   defaults off. Closing the bubble, a

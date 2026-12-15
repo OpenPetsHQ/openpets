@@ -93,12 +93,18 @@ Client method names (`hello()`, `status()`, `listPets()`, `installPet()`,
 `react()`, `say()`, `showMedia()`) wrap these. `installLocalPet()` requires an
 absolute path and an explicit `zip`/`folder` kind. `react()`/`say()`/
 `showMedia()` accept an optional `leaseId` to target a specific pet.
-The local-only `requestClaudePermission()` call also accepts a lease ID. It
-waits up to 55 seconds for an explicit Allow/Deny action or a supported
+The local-only `requestClaudePermission()` call also accepts a lease ID and an
+optional `allowAvailable` flag. The pet only shows and accepts Allow when that
+flag is true and the local protocol confirms a Bash request with a canonical
+safe summary and no question payload. The Claude hook sets it only for exact
+allow-listed commands with no additional execution fields. Other requests
+retain Deny and the handoff to Claude Code, even if a caller attempts to submit
+a hidden Allow action. It waits up to 55 seconds for a decision or supported
 single-select answer, then returns the choice or `null` when the pet cannot
-answer or the user returns to Claude Code. The request carries a bounded tool
-label and safe summary, never raw shell input; question text and options are
-sanitized and size-limited. Remote clients do not support this method.
+answer or the user returns to Claude
+Code. Requests carry a bounded tool label and safe summary, never raw shell
+input; question text and options are sanitized and size-limited. Remote clients
+do not support this method.
 
 Experimental multi-pet LAN mode converts only default-target `working`,
 `editing`, `running`, and `testing` reactions into a coarse authenticated

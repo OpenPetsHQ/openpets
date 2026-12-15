@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync,
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { homedir, tmpdir, userInfo } from "node:os";
 
-import { createOpenPetsClient, type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type OpenPetsClient, type OpenPetsReaction, OpenPetsClientError } from "@open-pets/client";
+import { createOpenPetsClient, isClaudePermissionRequestAllowEligible, type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type OpenPetsClient, type OpenPetsReaction, OpenPetsClientError, summarizeSafeClaudePermissionBashCommand } from "@open-pets/client";
 import { validateHookSpeech as validateSharedHookSpeech } from "@open-pets/agent-events";
 
 import { pickHookSpeech, type HookSpeechCategory } from "./hook-messages.js";
@@ -92,9 +92,11 @@ async function requestClaudePermission(
   // Returning without a hook decision leaves Claude Code's native prompt in place.
   if (options.configuredPetId && !lease) return decision;
   try {
+    const allowAvailable = canAllowClaudePermissionRequest(toolName, toolInput);
     const permissionDecision = await client.requestClaudePermission({
       toolName,
       summary: summarizeClaudePermissionRequest(toolName, toolInput),
+      allowAvailable,
       leaseId: lease?.leaseId,
       ...(questions ? { questions: questions.prompts } : {}),
     });
@@ -104,7 +106,8 @@ async function requestClaudePermission(
         ? { ...decision, permissionDecision: "allow", updatedInput: { ...questions.originalInput, answers } }
         : decision;
     }
-    return toolName !== "AskUserQuestion" && (permissionDecision === "allow" || permissionDecision === "deny")
+    return toolName !== "AskUserQuestion"
+      && (permissionDecision === "deny" || (permissionDecision === "allow" && allowAvailable))
       ? { ...decision, permissionDecision }
       : decision;
   } catch (error) {
@@ -127,32 +130,30 @@ async function requestClaudePermission(
 
 export function summarizeClaudePermissionRequest(toolName: string, toolInput: unknown): string {
   if (toolName === "Bash" && isRecord(toolInput) && typeof toolInput.command === "string") {
-    const command = toolInput.command.trim();
-    const safeLabels = [
-      [/^pnpm\s+(test|check|build|lint)(?:\s|$)/i, "pnpm"],
-      [/^npm\s+(test|run\s+(?:test|check|build|lint))(?:\s|$)/i, "npm"],
-      [/^yarn\s+(test|build|lint)(?:\s|$)/i, "yarn"],
-      [/^git\s+(status|diff|show)(?:\s|$)/i, "git"],
-      [/^cargo\s+test(?:\s|$)/i, "cargo test"],
-      [/^go\s+test(?:\s|$)/i, "go test"],
-      [/^pytest(?:\s|$)/i, "pytest"],
-    ] as const;
-    for (const [pattern, label] of safeLabels) {
-      const match = pattern.exec(command);
-      if (match) {
-        const subcommand = match[1]?.toLowerCase();
-        return label === "pnpm" || label === "npm" || label === "yarn"
-          ? `Run ${label} ${subcommand?.startsWith("run ") ? subcommand.slice(4) : subcommand}.`
-          : `Run ${label}${subcommand && label === "git" ? ` ${subcommand}` : ""}.`;
-      }
-    }
-    return "Run a shell command; review it in Claude Code before allowing.";
+    return summarizeSafeBashCommand(toolInput.command)
+      ?? "Run a shell command; review it in Claude Code before allowing.";
   }
 
   if (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") {
     return "Review the proposed file change in Claude Code before allowing.";
   }
   return "Review the full request in Claude Code before allowing.";
+}
+
+export function canAllowClaudePermissionRequest(toolName: string, toolInput: unknown): boolean {
+  if (
+    toolName !== "Bash"
+    || !isRecord(toolInput)
+    || Object.keys(toolInput).length !== 1
+    || typeof toolInput.command !== "string"
+  ) return false;
+  const summary = summarizeSafeClaudePermissionBashCommand(toolInput.command);
+  return summary !== undefined
+    && isClaudePermissionRequestAllowEligible({ toolName, summary });
+}
+
+function summarizeSafeBashCommand(command: string): string | undefined {
+  return summarizeSafeClaudePermissionBashCommand(command);
 }
 
 export function formatClaudePermissionDecision(

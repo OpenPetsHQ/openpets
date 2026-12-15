@@ -1,5 +1,5 @@
 import { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
-import type { ClaudePermissionQuestion, ClaudePermissionRequest } from "@open-pets/client";
+import { isClaudePermissionRequestAllowEligible, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "@open-pets/client";
 import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
 export { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
 import { randomUUID } from "node:crypto";
@@ -195,12 +195,23 @@ export function validateClaudePermissionRequest(value: unknown): ClaudePermissio
   if (!isSafeClaudePromptText(value.summary, 180)) {
     throw new IpcProtocolError("invalid_params", "Claude permission summary is not safe to display.");
   }
+  if (value.allowAvailable !== undefined && typeof value.allowAvailable !== "boolean") {
+    throw new IpcProtocolError("invalid_params", "Claude permission allow availability must be a boolean.");
+  }
 
   const leaseId = validateOptionalLeaseId(value.leaseId);
   const questions = value.questions === undefined ? undefined : validateClaudePermissionQuestions(value.questions);
-  return {
+  const request = {
     toolName: value.toolName,
     summary: value.summary.trim(),
+    ...(questions ? { questions } : {}),
+  };
+  if (value.allowAvailable === true && !isClaudePermissionRequestAllowEligible(request)) {
+    throw new IpcProtocolError("invalid_params", "Claude permission request is not eligible for Allow.");
+  }
+  return {
+    ...request,
+    ...(typeof value.allowAvailable === "boolean" ? { allowAvailable: value.allowAvailable } : {}),
     ...(leaseId ? { leaseId } : {}),
     ...(questions ? { questions } : {}),
   };

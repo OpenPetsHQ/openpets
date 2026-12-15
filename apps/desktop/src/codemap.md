@@ -56,7 +56,10 @@ local-ipc.ts → local-ipc-request-handler.ts → parseIpcRequest() → handleRe
 
 Claude permission requests use `claude-permission-prompt-controller.ts` to own
 one bounded, explicit-answer prompt per pet through the existing bubble arbiter.
-Dismissal or timeout resolves without a decision. The Agents UI enables the
+Allow is shown and accepted only when `allowAvailable` is true; the local
+protocol also requires a safe Bash summary with no question payload. Other
+requests offer deny or handoff to Claude Code. Dismissal or timeout resolves
+without a decision. The Agents UI enables the
 feature only after Claude hooks are installed and only when Claude supports
 synchronous hooks; its preference is opt-in.
 
@@ -498,7 +501,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-sdk-types.ts`: Internal host-side SDK interfaces mirroring the published `@open-pets/plugin-sdk` contract.
 - `plugin-sdk-ui.ts`: Host-rendered UI namespace for bubbles, alerts, menu items, panels, practice session overlays, and dynamic interaction callbacks.
 - `plugin-assets.ts`: Declared asset resolution and validation for icon/image/svg/sprite/sound references used by plugin SDK calls and catalog cards.
-- `plugin-bubble-arbiter.ts`: Priority/coalescing arbiter for transient and pinned plugin bubble slots.
+- `plugin-bubble-arbiter.ts`: Priority/coalescing arbiter for transient and pinned plugin bubble slots; dispatches only actions present on the active bubble.
 - `system-metrics-core.ts`: Electron-independent metric/counter types, pure parsers/calculations, network throughput sampler, and stale-while-revalidate cache.
 - `system-metrics.ts`: Best-effort OS command/filesystem adapters for GPU, disk, battery, and aggregate network throughput; optional fields carry extended-sample freshness metadata.
 - `plugin-failure-throttle-core.ts`: Pure log wrapper collapsing repeated identical plugin network failures
