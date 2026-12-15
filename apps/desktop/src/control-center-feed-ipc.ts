@@ -382,6 +382,7 @@ export function installControlCenterFeedIpcHandlers({
     if (!email || !email.includes("@") || email.length > 254) {
       return { ok: false, kind: "validation", message: "Enter a valid email address." } as const;
     }
+    authGeneration += 1;
     return logFailure("auth-email-start", await client.startEmailAuth(email));
   });
 
@@ -431,6 +432,7 @@ export function installControlCenterFeedIpcHandlers({
         message: "Secure OS credential storage is unavailable on this system.",
       } as const;
     }
+    authGeneration += 1;
     const pending = sessionStore.beginDesktopOAuth();
     const started = await client.startGoogleDesktopAuth(pending.codeChallenge, pending.nonce);
     if (!started.ok) {
