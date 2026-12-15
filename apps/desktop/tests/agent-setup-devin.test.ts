@@ -59,6 +59,8 @@ try {
   const replaced = await replaceDevinGlobal(otherPet);
   assert.equal(replaced.ok, true);
   assert.deepEqual(readOpenPetsArgs(), ["-y", "@open-pets/mcp@4.0.0", "--pet", "dog"]);
+  assert.match(readFileSync(desktopHooksPath, "utf8"), /--agent devin --pet dog/);
+  assert.equal((await getDevinSetup(otherPet)).status.hooks.desktop.state, "configured");
 
   const removed = await removeDevinGlobal(otherPet);
   assert.equal(removed.ok, true);

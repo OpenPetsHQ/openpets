@@ -133,11 +133,22 @@ export async function installDevinGlobal(dependencies: DevinSetupDependencies): 
 }
 
 export async function replaceDevinGlobal(dependencies: DevinSetupDependencies): Promise<DevinSetupActionResult> {
-  return runDevinWrite(dependencies, "devin-replace", {
+  const hooksBeforeReplace = getHooksStatus(dependencies);
+  const mcpResult = await runDevinWrite(dependencies, "devin-replace", {
     requiresNode: true,
     plan: (options) => planDevinMcpReplace(dependencies.configPath, options),
     successMessage: (backupMessage) => `Replaced OpenPets MCP for Devin Desktop and Devin CLI at ${formatPath(dependencies, dependencies.configPath)}.${backupMessage} ${reloadHint}`,
   });
+  if (!mcpResult.ok || !hooksBeforeReplace.canRemove) return mcpResult;
+
+  const hooksResult = await applyDevinHooksWrite(dependencies, "devin-install-hooks", { skipNodeCheck: true });
+  const hookNote = hooksResult.ok
+    ? hooksResult.changed ? " Updated Devin lifecycle hooks." : " Devin lifecycle hooks already up to date."
+    : ` Devin lifecycle hooks were not updated: ${hooksResult.message}`;
+  return {
+    ...mcpResult,
+    message: `${mcpResult.message}${hookNote}`,
+  };
 }
 
 export async function removeDevinGlobal(dependencies: DevinSetupDependencies): Promise<DevinSetupActionResult> {

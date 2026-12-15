@@ -23,6 +23,15 @@ export interface CursorMcpPreviewOptions {
   readonly petId?: string;
   readonly commandMode?: CursorCommandMode;
   readonly mcpEntryPath?: string;
+  readonly nodeCommand?: string;
+}
+
+export function isValidCursorNodeCommand(value: string): boolean {
+  if (value === "node") return true;
+  return isAbsolute(value)
+    && value.trim() === value
+    && value.length <= 4096
+    && !/[\0\r\n]/u.test(value);
 }
 
 export function validateOpenPetsPetId(value: string): string {
@@ -43,7 +52,11 @@ export function buildCursorMcpEntry(options: CursorMcpPreviewOptions): CursorMcp
     if (!options.mcpEntryPath || !isAbsolute(options.mcpEntryPath)) {
       throw new Error("Cursor local MCP preview requires an absolute MCP entry path.");
     }
-    return { type: "stdio", command: "node", args: [options.mcpEntryPath, ...petArgs] };
+    const nodeCommand = options.nodeCommand ?? "node";
+    if (!isValidCursorNodeCommand(nodeCommand)) {
+      throw new Error("Invalid Cursor Node.js command.");
+    }
+    return { type: "stdio", command: nodeCommand, args: [options.mcpEntryPath, ...petArgs] };
   }
   validateOpenPetsPackageVersion(options.mcpVersion);
   return { type: "stdio", command: "npx", args: ["-y", `${openPetsMcpPackageName}@${options.mcpVersion}`, ...petArgs] };

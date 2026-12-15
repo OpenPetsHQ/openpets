@@ -29,6 +29,7 @@ import {
 import {
   classifyCursorMcpStatus,
   executeCursorMcpWrite,
+  isManagedOpenPetsMcpEntry,
   maxCursorConfigBytes,
   planCursorMcpInstall,
   planCursorMcpRemove,
@@ -82,7 +83,23 @@ try {
     args: [join(root, "mcp.js"), "--pet", "helper"],
   });
 
+  const customNodePath = join(root, "bin", "node");
+  const customNodeEntry = buildCursorMcpEntry({
+    mcpVersion: "2.0.6",
+    petId: "helper",
+    commandMode: "bundled",
+    mcpEntryPath: join(root, "node_modules", "@open-pets", "mcp", "dist", "index.js"),
+    nodeCommand: customNodePath,
+  });
+  assert.deepEqual(customNodeEntry, {
+    type: "stdio",
+    command: customNodePath,
+    args: [join(root, "node_modules", "@open-pets", "mcp", "dist", "index.js"), "--pet", "helper"],
+  });
+  assert.equal(isManagedOpenPetsMcpEntry(customNodeEntry), true);
+
   assert.throws(() => buildCursorMcpEntry({ mcpVersion: "2.0.6", commandMode: "local", mcpEntryPath: "relative.js" }));
+  assert.throws(() => buildCursorMcpEntry({ mcpVersion: "2.0.6", commandMode: "bundled", mcpEntryPath: join(root, "mcp.js"), nodeCommand: "relative/node" }));
 
   // Test config formatting
   const formatted = formatCursorMcpConfig({ mcpVersion: "2.0.6", petId: "fixer" });

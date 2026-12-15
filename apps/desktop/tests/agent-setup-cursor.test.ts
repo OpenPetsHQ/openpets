@@ -41,12 +41,14 @@ try {
   const final = await getCursorSetup(undefined, dependencies);
   assert.equal(final.status.state, "needs_setup");
 
-  // Bundled mode writes the unpacked Node entry path and respects the Node.js preflight.
-  const bundledEntryPath = join(homeDir, "app.asar.unpacked", "mcp.js");
+  // Bundled mode writes the unpacked Node entry path and custom Node.js command, and respects Node.js preflight.
+  const bundledEntryPath = join(homeDir, "app.asar.unpacked", "node_modules", "@open-pets", "mcp", "dist", "index.js");
+  const customNodePath = join(homeDir, "custom-node", "bin", "node");
   const bundledDeps = {
     ...dependencies,
     commandMode: "bundled" as const,
     mcpEntryPath: bundledEntryPath,
+    nodeCommand: customNodePath,
     checkNodeCommand: async () => undefined,
   };
   const bundledBlocked = await installCursorGlobal(undefined, {
@@ -59,7 +61,7 @@ try {
   const bundledInstalled = await installCursorGlobal("hoodie-cat-motion", bundledDeps);
   assert.equal(bundledInstalled.ok, true);
   const bundledConfig = JSON.parse(readFileSync(configPath, "utf8")) as { readonly mcpServers: { readonly openpets: { readonly command: string; readonly args: readonly string[] } } };
-  assert.equal(bundledConfig.mcpServers.openpets.command, "node");
+  assert.equal(bundledConfig.mcpServers.openpets.command, customNodePath);
   assert.deepEqual(bundledConfig.mcpServers.openpets.args, [bundledEntryPath, "--pet", "hoodie-cat-motion"]);
   assert.equal((await getCursorSetup("hoodie-cat-motion", bundledDeps)).status.state, "configured");
 } finally {

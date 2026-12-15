@@ -78,6 +78,12 @@ try {
   assert.equal(configuredStatus.hookStatus.status, "installed");
   assert.equal(configuredStatus.memoryStatus.status, "installed");
 
+  // Replacing MCP for a different pet also updates existing managed hooks so reactions follow the new pet.
+  const replacedPet = await runClaudeAction("replace", { ...createDependencies(), selectedPetId: "shiba" });
+  assert.equal(replacedPet.ok, true);
+  const replacedStatus = await getClaudeSetup({ ...createDependencies(), selectedPetId: "shiba" });
+  assert.equal(replacedStatus.hookStatus.status, "installed");
+
   state = "custom";
   const customStatus = await getClaudeSetup(createDependencies());
   assert.equal(customStatus.status.label, "Installed — custom");

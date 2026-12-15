@@ -232,11 +232,13 @@ export async function runClaudeAction(
     return runAdd(preview, dependencies, previousStatus, action);
   }
 
-  if (!detection.openPetsEntry.present) return runAdd(preview, dependencies, previousStatus, action);
+  const hooksBeforeReplace = safeDoctorClaudeHooks(dependencies);
+  const shouldSyncHooks = hooksBeforeReplace.status === "installed" || hooksBeforeReplace.status === "needs_update";
+  if (!detection.openPetsEntry.present) return runAdd(preview, dependencies, previousStatus, action, { syncHooks: shouldSyncHooks });
 
   const removed = await runRemove(preview, dependencies, previousStatus, action);
   if (!removed.ok) return removed;
-  const added = await runAdd(preview, dependencies, previousStatus, action);
+  const added = await runAdd(preview, dependencies, previousStatus, action, { syncHooks: shouldSyncHooks });
   if (!added.ok) {
     return {
       ok: false,
@@ -245,7 +247,7 @@ export async function runClaudeAction(
       changed: true,
     };
   }
-  return { ok: true, action, message: `Replaced Claude Code OpenPets MCP entry.${summarizeMemoryMessages(removed.message, added.message)}`, changed: true };
+  return { ok: true, action, message: `Replaced Claude Code OpenPets MCP entry.${summarizeMemoryMessages(removed.message, added.message)}${summarizeHookMessages(added.message)}`, changed: true };
 }
 
 function safeBuildClaudeMcpPreview(dependencies: ClaudeSetupDependencies): { readonly preview: ClaudeMcpPreview; readonly error?: string } {
@@ -424,10 +426,12 @@ async function runAdd(
   dependencies: ClaudeSetupDependencies,
   previousStatus: string,
   action: ClaudeSetupAction,
+  options: { readonly syncHooks?: boolean } = {},
 ): Promise<ClaudeSetupActionResult> {
   const result = await dependencies.runClaudeCommand(preview.add);
   const memoryResult = result.ok ? safeInstallClaudeMemory(dependencies.homeDir) : { ok: false as const, message: "" };
-  const hooksResult = result.ok && action === "configure" ? safeInstallClaudeHooks(dependencies) : null;
+  const shouldInstallHooks = result.ok && (action === "configure" || options.syncHooks === true);
+  const hooksResult = shouldInstallHooks ? safeInstallClaudeHooks(dependencies) : null;
   const message = result.ok
     ? `Configured Claude Code OpenPets MCP entry.${formatMemoryNote(memoryResult)}${hooksResult ? formatHooksNote(hooksResult) : ""}`
     : `Claude MCP add failed: ${dependencies.summarizeCommandResult(result)}`;
@@ -552,6 +556,11 @@ function journalActionFor(action: ClaudeSetupAction): "configure" | "replace" | 
 function summarizeMemoryMessages(...messages: readonly string[]): string {
   const memoryMessages = messages.flatMap((message) => message.match(/Claude (?:OpenPets )?instructions[^.]*\./g) ?? []);
   return memoryMessages.length > 0 ? ` ${memoryMessages.join(" ")}` : "";
+}
+
+function summarizeHookMessages(...messages: readonly string[]): string {
+  const hookMessages = messages.flatMap((message) => message.match(/(?:Installed Claude hooks|Claude hooks already installed|Claude hooks were not installed:[^.]*)\./g) ?? []);
+  return hookMessages.length > 0 ? ` ${hookMessages.join(" ")}` : "";
 }
 
 function quoteCommandForDisplay(command: string): string {

@@ -782,6 +782,38 @@ assert.match(doctorMissingText.text, /Zed MCP:/);
 assert.match(doctorMissingText.text, /Devin MCP:/);
 assert.match(doctorMissingText.text, /OpenClaw:/);
 
+// Valid Zed & Devin installs configured with --pet must report "installed" in doctor, not "needs-update".
+const doctorConfigHome = mkdtempSync(join(realpathSync(tmpdir()), "openpets-doctor-xdg-"));
+const prevXdgConfigHome = process.env.XDG_CONFIG_HOME;
+try {
+  process.env.XDG_CONFIG_HOME = doctorConfigHome;
+  const zedDir = join(doctorConfigHome, "zed");
+  mkdirSync(zedDir, { recursive: true });
+  writeFileSync(
+    join(zedDir, "settings.json"),
+    JSON.stringify({ context_servers: { openpets: { command: "npx", args: ["-y", `@open-pets/mcp@${packageVersion}`, "--pet", "cat"] } } }, null, 2),
+    "utf8",
+  );
+  const devinDir = join(doctorConfigHome, "devin");
+  mkdirSync(devinDir, { recursive: true });
+  writeFileSync(
+    join(devinDir, "mcp_config.json"),
+    JSON.stringify({ mcpServers: { openpets: { command: "npx", args: ["-y", `@open-pets/mcp@${packageVersion}`, "--pet", "cat"] } } }, null, 2),
+    "utf8",
+  );
+  const customPetDoctor = await captureDoctorJson(doctorMissingProject);
+  if (process.platform === "linux") {
+    assert.equal((customPetDoctor.zed as { status?: string }).status, "installed");
+  }
+  if (process.platform !== "win32") {
+    assert.equal((customPetDoctor.devin as { mcp?: { status?: string } }).mcp?.status, "installed");
+  }
+} finally {
+  if (prevXdgConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
+  else process.env.XDG_CONFIG_HOME = prevXdgConfigHome;
+  rmSync(doctorConfigHome, { recursive: true, force: true });
+}
+
 // Issue #188: doctor must surface a symlinked global config as a useful
 // diagnostic error without mutating anything.
 const doctorSymlinkGlobalDir = mkdtempSync(join(realpathSync(tmpdir()), "openpets-doctor-opencode-symlink-"));

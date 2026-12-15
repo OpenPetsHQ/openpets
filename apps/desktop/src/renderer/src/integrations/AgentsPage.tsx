@@ -137,10 +137,21 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   async function load(selectedPetId?: string, commandMode?: AgentSetupSnapshot["commandMode"]) {
     const seq = ++loadSeqRef.current;
     setRefreshing(true);
+    const petId = selectedPetId === undefined ? snapshot?.selectedPetId : selectedPetId;
+    const mode = commandMode === undefined ? snapshot?.commandMode : commandMode;
     try {
-      const petId = selectedPetId === undefined ? snapshot?.selectedPetId : selectedPetId;
-      const mode = commandMode === undefined ? snapshot?.commandMode : commandMode;
-      const next = await api.getIntegrationsState(petId, mode);
+      let next: AgentSetupSnapshot;
+      try {
+        next = await api.getIntegrationsState(petId, mode);
+      } catch (err) {
+        // If a previously cached pet was deleted while away from Agents, fall back to the default pet.
+        if (selectedPetId === undefined && petId) {
+          cachedAgentSetupSnapshot = null;
+          next = await api.getIntegrationsState("", mode);
+        } else {
+          throw err;
+        }
+      }
       if (seq !== loadSeqRef.current) return;
       cachedAgentSetupSnapshot = next;
       setSnapshot(next);
@@ -167,6 +178,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
 
   async function run(label: string, action: AgentSetupAction) {
     const seq = ++loadSeqRef.current;
+    setRefreshing(false);
     try {
       setBusy(label);
       setError("");
@@ -632,12 +644,17 @@ function OpenCodeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailPr
   );
 }
 
-function CursorDetails({ snapshot, isBusy, t, run }: AgentDetailProps) {
+function CursorDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProps) {
   const status = snapshot.cursorStatus;
   return (
     <>
       <StatusText details={status.details} />
       <Facts items={[[t("cc.agents.fact.configFile"), <code key="path">{status.configPath}</code>]]} />
+      {snapshot.commandMode !== "published" && (
+        <DetailSection title={t("integrations.commandPaths")}>
+          <PathField label={t("integrations.nodeCommand")} value={snapshot.commandPaths.node} placeholder="node" onSave={(value) => updatePath("node", value)} disabled={isBusy} />
+        </DetailSection>
+      )}
       {(status.canReplace || status.canRemove) && (
         <div className="cc-actions">
           {status.canReplace && status.state !== "needs_update" && (
@@ -913,12 +930,34 @@ function CopyableSnippet({
   );
 }
 
+function formatShellToken(token: string): string {
+  return /\s/.test(token) ? JSON.stringify(token) : token;
+}
+
+function formatHttpMcpCommand(server: { readonly command: string; readonly args: readonly string[] }): string {
+  const baseArgs: string[] = [];
+  for (let index = 0; index < server.args.length; index += 1) {
+    const arg = server.args[index];
+    if (arg === "--pet") {
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--pet=")) {
+      continue;
+    }
+    baseArgs.push(arg);
+  }
+  return [server.command, ...baseArgs, "--transport", "http", "--port", "7901"]
+    .map(formatShellToken)
+    .join(" ");
+}
+
 function GenericMcpDetails({ snapshot, t }: { readonly snapshot: AgentSetupSnapshot; readonly t: Translate }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const server = readStdioMcpServer(snapshot.preview.mcpJson);
   const jsonSnippet = JSON.stringify({ mcpServers: { openpets: { command: server.command, args: server.args } } }, null, 2);
   const codexSnippet = formatCodexTomlSnippet(server);
-  const httpCommand = "openpets mcp --transport http --port 7901";
+  const httpCommand = formatHttpMcpCommand(server);
 
   useEffect(() => {
     if (!copiedId) return;

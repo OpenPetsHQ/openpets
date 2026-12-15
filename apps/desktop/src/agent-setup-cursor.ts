@@ -33,6 +33,7 @@ export interface CursorSetupDependencies {
   readonly mcpVersion: string;
   readonly commandMode?: "published" | "local" | "bundled";
   readonly mcpEntryPath?: string;
+  readonly nodeCommand?: string;
   readonly checkNodeCommand?: () => Promise<string | undefined>;
   readonly formatUserPath: (path: string | undefined) => string | undefined;
 }
@@ -45,6 +46,7 @@ function buildCursorPreviewOptions(
   readonly petId?: string;
   readonly commandMode: "published" | "local" | "bundled";
   readonly mcpEntryPath?: string;
+  readonly nodeCommand?: string;
 } {
   const commandMode = dependencies.commandMode ?? "published";
   const usesNode = commandMode !== "published";
@@ -53,6 +55,7 @@ function buildCursorPreviewOptions(
     petId: selectedPetId || undefined,
     commandMode,
     mcpEntryPath: usesNode ? dependencies.mcpEntryPath : undefined,
+    nodeCommand: usesNode ? dependencies.nodeCommand : undefined,
   };
 }
 

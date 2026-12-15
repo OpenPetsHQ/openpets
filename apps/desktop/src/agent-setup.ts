@@ -527,6 +527,7 @@ function getCursorSetupDependencies(commandMode: OpenPetsCommandMode): {
   readonly mcpVersion: string;
   readonly commandMode: OpenPetsCommandMode;
   readonly mcpEntryPath?: string;
+  readonly nodeCommand?: string;
   readonly checkNodeCommand: () => Promise<string | undefined>;
   readonly formatUserPath: (path: string | undefined) => string | undefined;
 } {
@@ -536,6 +537,7 @@ function getCursorSetupDependencies(commandMode: OpenPetsCommandMode): {
     mcpVersion: getMcpPackageVersion(),
     commandMode,
     mcpEntryPath: usesNode ? getDesktopMcpEntryPath(commandMode) : undefined,
+    nodeCommand: usesNode ? getPreferredNodeCommand() : undefined,
     checkNodeCommand: () => checkCursorNodeCommand(commandMode),
     formatUserPath,
   };

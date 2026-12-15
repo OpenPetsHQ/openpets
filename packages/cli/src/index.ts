@@ -545,15 +545,24 @@ export async function runDoctor(options: DoctorOptions): Promise<void> {
   const openCode = doctorOpenCodeGlobalSetup(openCodeConfigDir);
 
   const zedSettingsPath = getZedGlobalSettingsPath(process.env, home, process.platform);
-  const zed = classifyZedMcpStatus(readZedSettings(zedSettingsPath), zedSettingsPath, { mcpVersion: packageVersion });
+  const zedRead = readZedSettings(zedSettingsPath);
+  const zedExpected = inferDoctorMcpExpectation(
+    zedRead.ok && isPlainRecord(zedRead.config.context_servers) ? zedRead.config.context_servers.openpets : undefined,
+    packageVersion,
+  );
+  const zed = classifyZedMcpStatus(zedRead, zedSettingsPath, zedExpected);
 
   const devinMcpPath = getDevinGlobalMcpConfigPath(process.env, home, process.platform);
-  const devinMcp = classifyDevinMcpStatus(readDevinMcpConfig(devinMcpPath), devinMcpPath, { mcpVersion: packageVersion });
+  const devinMcpRead = readDevinMcpConfig(devinMcpPath);
+  const devinMcpExpected = inferDoctorMcpExpectation(
+    devinMcpRead.ok && isPlainRecord(devinMcpRead.config.mcpServers) ? devinMcpRead.config.mcpServers.openpets : undefined,
+    packageVersion,
+  );
+  const devinMcp = classifyDevinMcpStatus(devinMcpRead, devinMcpPath, devinMcpExpected);
   const devinCliHooksPath = getDevinCliConfigPath(process.env, home, process.platform);
   const devinDesktopHooksPath = getDevinDesktopHooksPath(home);
-  const devinHookOptions: DevinHookCommandOptions = { cliVersion: packageVersion };
-  const devinCliHooks = classifyDevinHooks("cli", devinCliHooksPath, devinHookOptions);
-  const devinDesktopHooks = classifyDevinHooks("desktop", devinDesktopHooksPath, devinHookOptions);
+  const devinCliHooks = classifyDevinHooks("cli", devinCliHooksPath, inferDoctorDevinHookOptions(devinCliHooksPath, packageVersion));
+  const devinDesktopHooks = classifyDevinHooks("desktop", devinDesktopHooksPath, inferDoctorDevinHookOptions(devinDesktopHooksPath, packageVersion));
 
   const openclaw = await doctorOpenClawReadOnly();
 
@@ -635,6 +644,166 @@ async function doctorOpenClawReadOnly(): Promise<{
       state: "unavailable",
       message: error instanceof Error ? error.message : "OpenClaw was not detected.",
     };
+  }
+}
+
+const doctorSafePetIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const doctorMcpScriptPattern = /(?:^|[\\/])(?:node_modules[\\/]@open-pets[\\/]mcp|packages[\\/]mcp)[\\/]dist[\\/]index\.js$/u;
+const doctorCliScriptPattern = /(?:^|[\\/])(?:node_modules[\\/]@open-pets[\\/]cli|packages[\\/]cli)[\\/]dist[\\/]index\.js$/u;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isSafeDoctorNodeCommand(value: string): boolean {
+  if (value === "node") return true;
+  return isAbsolute(value) && value.trim() === value && value.length <= 4096 && !/[\0\r\n]/u.test(value);
+}
+
+function inferDoctorMcpExpectation(
+  entry: unknown,
+  packageVersion: string,
+): {
+  readonly mcpVersion: string;
+  readonly petId?: string;
+  readonly commandMode?: "published" | "local";
+  readonly mcpEntryPath?: string;
+  readonly nodeCommand?: string;
+} {
+  if (!isPlainRecord(entry) || typeof entry.command !== "string" || !Array.isArray(entry.args)) {
+    return { mcpVersion: packageVersion };
+  }
+  const args = entry.args;
+  if (!args.every((item): item is string => typeof item === "string")) {
+    return { mcpVersion: packageVersion };
+  }
+
+  let petId: string | undefined;
+  if (args.length >= 2 && args[args.length - 2] === "--pet") {
+    const candidate = args[args.length - 1];
+    if (candidate && doctorSafePetIdPattern.test(candidate)) {
+      petId = candidate;
+    }
+  }
+
+  if (entry.command === "npx") {
+    return { mcpVersion: packageVersion, ...(petId ? { petId } : {}) };
+  }
+
+  const scriptPath = args[0];
+  if (
+    isSafeDoctorNodeCommand(entry.command)
+    && typeof scriptPath === "string"
+    && isAbsolute(scriptPath)
+    && doctorMcpScriptPattern.test(scriptPath)
+    && existsSync(scriptPath)
+  ) {
+    return {
+      mcpVersion: packageVersion,
+      commandMode: "local",
+      mcpEntryPath: scriptPath,
+      nodeCommand: entry.command,
+      ...(petId ? { petId } : {}),
+    };
+  }
+
+  return { mcpVersion: packageVersion };
+}
+
+function findManagedDevinHookCommand(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    if (value.includes(openPetsHookMarker) && value.includes("--agent devin")) {
+      return value;
+    }
+    return undefined;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findManagedDevinHookCommand(item);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (isPlainRecord(value)) {
+    for (const nested of Object.values(value)) {
+      const found = findManagedDevinHookCommand(nested);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+function parseLeadingShellTokens(command: string): readonly string[] {
+  const tokens: string[] = [];
+  let index = 0;
+  while (index < command.length && tokens.length < 3) {
+    while (index < command.length && /\s/u.test(command[index]!)) index += 1;
+    if (index >= command.length) break;
+    const quote = command[index];
+    if (quote === "'" || quote === "\"") {
+      index += 1;
+      let token = "";
+      while (index < command.length && command[index] !== quote) {
+        if (quote === "\"" && command[index] === "\\" && index + 1 < command.length) {
+          index += 1;
+        }
+        token += command[index]!;
+        index += 1;
+      }
+      if (command[index] === quote) index += 1;
+      tokens.push(token);
+    } else {
+      let token = "";
+      while (index < command.length && !/\s/u.test(command[index]!)) {
+        token += command[index]!;
+        index += 1;
+      }
+      tokens.push(token);
+    }
+  }
+  return tokens;
+}
+
+function inferDoctorDevinHookOptions(hookPath: string, packageVersion: string): DevinHookCommandOptions {
+  try {
+    if (!existsSync(hookPath) || lstatSync(hookPath).isSymbolicLink()) {
+      return { cliVersion: packageVersion };
+    }
+    const raw = readFileSync(hookPath, "utf8");
+    if (Buffer.byteLength(raw, "utf8") > 256 * 1024) {
+      return { cliVersion: packageVersion };
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    const command = findManagedDevinHookCommand(parsed);
+    if (!command) {
+      return { cliVersion: packageVersion };
+    }
+
+    const petMatch = command.match(/--pet\s+(?:"([^"]+)"|'([^']+)'|([a-z0-9][a-z0-9_-]{0,63}))/u);
+    const matchedPet = petMatch?.[1] ?? petMatch?.[2] ?? petMatch?.[3];
+    const petId = matchedPet && doctorSafePetIdPattern.test(matchedPet) ? matchedPet : undefined;
+
+    const [firstToken, secondToken] = parseLeadingShellTokens(command);
+    if (
+      firstToken
+      && secondToken
+      && isSafeDoctorNodeCommand(firstToken)
+      && isAbsolute(secondToken)
+      && doctorCliScriptPattern.test(secondToken)
+      && existsSync(secondToken)
+    ) {
+      return {
+        cliVersion: packageVersion,
+        commandMode: "local",
+        cliEntryPath: secondToken,
+        nodeCommand: firstToken,
+        ...(petId ? { petId } : {}),
+      };
+    }
+
+    return { cliVersion: packageVersion, ...(petId ? { petId } : {}) };
+  } catch {
+    return { cliVersion: packageVersion };
   }
 }
 

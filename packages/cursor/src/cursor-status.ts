@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, parse, resolve } from "node:path";
 
-import { cursorMcpServerName, type CursorMcpEntry, type CursorMcpPreviewOptions, buildCursorMcpEntry, isValidPetId } from "./cursor-mcp.js";
+import { cursorMcpServerName, type CursorMcpEntry, type CursorMcpPreviewOptions, buildCursorMcpEntry, isValidCursorNodeCommand, isValidPetId } from "./cursor-mcp.js";
 
 export type CursorMcpStatus = "missing" | "installed" | "needs-update" | "conflict" | "invalid" | "error";
 
@@ -156,7 +156,7 @@ export function isManagedOpenPetsMcpEntry(value: unknown): boolean {
     return isPublishedOpenPetsMcpArgs(args);
   }
 
-  if (value.command === "node") {
+  if (isValidCursorNodeCommand(value.command)) {
     return isNodeOpenPetsMcpArgs(args);
   }
 
