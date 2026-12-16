@@ -280,4 +280,69 @@ test("motion catalog v1 validates rarity, edition, unlock rules, and outfit unlo
     }),
     /Duplicate motion catalog outfit id/,
   );
+
+  // Claim windows must specify an explicit timezone (Z or +/-HH:MM).
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        unlock: { kind: "limited_claim", endsAt: "2026-12-31T23:59:59" },
+      }],
+    }),
+    /explicit timezone/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        unlock: { kind: "limited_claim", startsAt: "2026-12-01T00:00:00", endsAt: "2026-12-31T23:59:59Z" },
+      }],
+    }),
+    /explicit timezone/,
+  );
+
+  // Outfit IDs follow wardrobe rules: allow "builtin", reject "auto" and >32-char IDs.
+  const fullWardrobeOutfits = [
+    { id: "default", rarity: "common" },
+    { id: "builtin", rarity: "rare" },
+    ...Array.from({ length: 15 }, (_, index) => ({ id: `outfit_${index + 1}`, rarity: "rare" })),
+  ];
+  const fullCatalog = validateCatalogMotionV1({
+    version: 1,
+    generatedAt: "2026-12-01T00:00:00Z",
+    pets: [{ ...basePet, outfits: fullWardrobeOutfits }],
+  });
+  assert.equal(fullCatalog.pets[0].outfits?.length, 17);
+
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        outfits: Array.from({ length: 17 }, (_, index) => ({ id: `outfit_${index + 1}` })),
+      }],
+    }),
+    /at most 16 named outfits/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{ ...basePet, outfits: [{ id: "auto" }] }],
+    }),
+    /reserved/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{ ...basePet, outfits: [{ id: "a".repeat(33) }] }],
+    }),
+    /Invalid motion catalog outfit id/,
+  );
 });

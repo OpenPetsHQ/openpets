@@ -1,3 +1,10 @@
+import {
+  automaticOutfitChoice,
+  defaultOutfitId,
+  isSafeOutfitId,
+  maxPetOutfits,
+} from "./wardrobe.js";
+
 export interface CatalogV2 {
   readonly version: 2;
   readonly generatedAt: string;
@@ -480,8 +487,10 @@ function validateCatalogUnlockRule(value: unknown, field: string): CatalogUnlock
     };
   }
   if (kind === "limited_claim") {
-    const startsAt = value.startsAt === undefined ? undefined : validateIsoDate(value.startsAt, `${field}.startsAt`);
-    const endsAt = validateIsoDate(value.endsAt, `${field}.endsAt`);
+    const startsAt = value.startsAt === undefined
+      ? undefined
+      : validateTimezoneQualifiedIsoDate(value.startsAt, `${field}.startsAt`);
+    const endsAt = validateTimezoneQualifiedIsoDate(value.endsAt, `${field}.endsAt`);
     if (startsAt !== undefined && Date.parse(startsAt) > Date.parse(endsAt)) {
       throw new Error(`Catalog pet ${field}.startsAt must be on or before endsAt.`);
     }
@@ -494,22 +503,54 @@ function validateCatalogUnlockRule(value: unknown, field: string): CatalogUnlock
   throw new Error(`Invalid catalog pet ${field} kind: ${String(kind)}`);
 }
 
+const isoTimestampWithTimezone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function validateTimezoneQualifiedIsoDate(value: unknown, field: string): string {
+  if (
+    typeof value !== "string"
+    || value.length > 64
+    || !isoTimestampWithTimezone.test(value)
+    || Number.isNaN(Date.parse(value))
+  ) {
+    throw new Error(`Catalog pet ${field} must be an ISO-8601 timestamp with an explicit timezone.`);
+  }
+  return value;
+}
+
+function validateMotionOutfitId(value: unknown): string {
+  if (!isSafeOutfitId(value)) {
+    throw new Error(`Invalid motion catalog outfit id: ${String(value)}`);
+  }
+  if (value === automaticOutfitChoice) {
+    throw new Error(`Motion catalog outfit id '${automaticOutfitChoice}' is reserved.`);
+  }
+  return value;
+}
+
 function validateMotionOutfitMetaList(value: unknown): readonly CatalogMotionOutfitMeta[] {
-  if (!Array.isArray(value) || value.length > 16) {
-    throw new Error("Motion catalog outfits must be an array of at most 16 items.");
+  if (!Array.isArray(value) || value.length > maxPetOutfits + 1) {
+    throw new Error(`Motion catalog outfits must be an array of at most ${maxPetOutfits} named outfits plus default.`);
   }
   const seen = new Set<string>();
+  let namedCount = 0;
   return value.map((item) => {
     if (!isRecord(item)) {
       throw new Error("Motion catalog outfit metadata must be an object.");
     }
-    const id = validateId(item.id);
+    const id = validateMotionOutfitId(item.id);
     if (seen.has(id)) {
       throw new Error(`Duplicate motion catalog outfit id: ${id}`);
     }
     seen.add(id);
-    if (id === "default" && item.unlock !== undefined) {
-      throw new Error("The default outfit cannot declare an unlock rule.");
+    if (id === defaultOutfitId) {
+      if (item.unlock !== undefined) {
+        throw new Error("The default outfit cannot declare an unlock rule.");
+      }
+    } else {
+      namedCount += 1;
+      if (namedCount > maxPetOutfits) {
+        throw new Error(`Motion catalog outfits can declare at most ${maxPetOutfits} named outfits.`);
+      }
     }
     return {
       id,

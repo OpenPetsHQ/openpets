@@ -1,4 +1,5 @@
 import type { CatalogPetRarity, CatalogUnlockRule } from "./catalog-validation.js";
+import { automaticOutfitChoice, defaultOutfitId, isSafeOutfitId } from "./wardrobe.js";
 
 export type MotionUnlockReason =
   | "fetch_count"
@@ -66,17 +67,24 @@ export function motionOutfitUnlockKey(petId: string, outfitId: string): string {
 
 export function parseMotionUnlockTargetKey(targetKey: string): ParsedMotionUnlockTargetKey | null {
   const parts = targetKey.split(":");
-  if (parts.length === 2 && parts[0] === "pet" && safeTargetSegment.test(parts[1] ?? "")) {
-    return { kind: "pet", petId: parts[1]! };
+  if (parts.length === 2 && parts[0] === "pet") {
+    const petId = parts[1] ?? "";
+    if (petId !== "builtin" && safeTargetSegment.test(petId)) {
+      return { kind: "pet", petId };
+    }
   }
-  if (
-    parts.length === 3
-    && parts[0] === "outfit"
-    && safeTargetSegment.test(parts[1] ?? "")
-    && safeTargetSegment.test(parts[2] ?? "")
-    && parts[2] !== "default"
-  ) {
-    return { kind: "outfit", petId: parts[1]!, outfitId: parts[2]! };
+  if (parts.length === 3 && parts[0] === "outfit") {
+    const petId = parts[1] ?? "";
+    const outfitId = parts[2] ?? "";
+    if (
+      petId !== "builtin"
+      && safeTargetSegment.test(petId)
+      && isSafeOutfitId(outfitId)
+      && outfitId !== defaultOutfitId
+      && outfitId !== automaticOutfitChoice
+    ) {
+      return { kind: "outfit", petId, outfitId };
+    }
   }
   return null;
 }

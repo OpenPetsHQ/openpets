@@ -23,7 +23,15 @@ test("target key helpers round-trip pet and non-default outfit keys", () => {
     petId: "hoodie-cat-motion",
     outfitId: "amber-raincoat",
   });
+  assert.deepEqual(parseMotionUnlockTargetKey(motionOutfitUnlockKey("hoodie-cat-motion", "builtin")), {
+    kind: "outfit",
+    petId: "hoodie-cat-motion",
+    outfitId: "builtin",
+  });
   assert.equal(parseMotionUnlockTargetKey("outfit:hoodie-cat-motion:default"), null);
+  assert.equal(parseMotionUnlockTargetKey("outfit:hoodie-cat-motion:auto"), null);
+  assert.equal(parseMotionUnlockTargetKey(`outfit:hoodie-cat-motion:${"a".repeat(33)}`), null);
+  assert.equal(parseMotionUnlockTargetKey("pet:builtin"), null);
   assert.equal(parseMotionUnlockTargetKey("pet:../bad"), null);
 });
 
