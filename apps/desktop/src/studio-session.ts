@@ -7,9 +7,10 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { writeAtomicBytes as writeAtomicBytesShared } from "./atomic-json-store.js";
 
 import type { StudioAccountSummary } from "./studio-contract.js";
 
@@ -55,10 +56,7 @@ function getElectronSafeStorage(): StudioSessionCrypto {
 }
 
 function writeAtomicBytes(path: string, bytes: Buffer): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(temp, bytes, { mode: 0o600 });
-  renameSync(temp, path);
+  writeAtomicBytesShared(path, bytes, { mode: 0o600 });
 }
 
 function parseStoredPayload(rawText: string): StoredStudioSession | null {

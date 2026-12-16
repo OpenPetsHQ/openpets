@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import { isValidOpaqueId, isValidRemoteBindAddress, validateRemoteScopeList, type RemoteControlScope } from "./remote-control-protocol.js";
 
@@ -49,10 +49,7 @@ export function loadRemoteControlState(path: string): RemoteControlState {
 }
 
 export function saveRemoteControlState(path: string, state: RemoteControlState): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const tempPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  renameSync(tempPath, path);
+  writeAtomicJson(path, state, { mode: 0o600, dirMode: 0o700 });
 }
 
 export function normalizeRemoteControlState(value: unknown): RemoteControlState {

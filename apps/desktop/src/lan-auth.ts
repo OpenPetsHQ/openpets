@@ -1,6 +1,7 @@
-﻿import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+﻿import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 const persistedLanAuthVersion = 1;
 const minTokenLength = 12;
@@ -70,17 +71,13 @@ export function readPersistedLanAuth(userDataPath: string): PersistedLanAuth | n
 
 function writePersistedLanAuth(userDataPath: string, token: string): void {
   const path = getPersistedLanAuthPath(userDataPath);
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  tryChmod(dirname(path), 0o700);
   const payload: PersistedLanAuth = {
     version: persistedLanAuthVersion,
     token,
     updatedAt: Date.now(),
   };
-  const tempPath = `${path}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  tryChmod(tempPath, 0o600);
-  renameSync(tempPath, path);
+  writeAtomicJson(path, payload, { mode: 0o600, dirMode: 0o700 });
+  tryChmod(dirname(path), 0o700);
   tryChmod(path, 0o600);
 }
 

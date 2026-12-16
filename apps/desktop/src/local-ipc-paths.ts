@@ -1,7 +1,8 @@
-import { lstatSync, mkdirSync, writeFileSync, renameSync, rmSync, chmodSync, readFileSync } from "node:fs";
+import { lstatSync, mkdirSync, rmSync, chmodSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import { app } from "electron";
 
@@ -215,12 +216,8 @@ export function writeDiscoveryFile(endpoint: string, token: string): OpenPetsDis
   };
 
   const path = getDiscoveryFilePath();
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  writeAtomicJson(path, discovery, { mode: 0o600, dirMode: 0o700 });
   tryChmod(dirname(path), 0o700);
-  const tempPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(discovery, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  tryChmod(tempPath, 0o600);
-  renameSync(tempPath, path);
   tryChmod(path, 0o600);
   return discovery;
 }

@@ -1,5 +1,6 @@
 import { app } from "electron";
 import { closeAllAgentPets } from "./agent-pet-controller.js";
+import { flushPendingAppStateSync } from "./app-state.js";
 import { destroyDefaultPet } from "./default-pet-controller.js";
 import { drainLogs, info, warn } from "./logger.js";
 import { cleanupAllMotionSnapshots } from "./pet-motion-snapshot.js";
@@ -190,6 +191,7 @@ function runShutdownCleanup(options: AppLifecycleOptions): Promise<void> {
       warn("pet.window", "motion snapshot cleanup failed", { error: String(error) });
     });
     options.disposeHostPorts?.();
+    flushPendingAppStateSync();
     await drainLogs();
   })();
   return cleanupPromise;

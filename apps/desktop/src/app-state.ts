@@ -1,4 +1,5 @@
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { writeAtomicBytes } from "./atomic-json-store.js";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -294,7 +295,30 @@ export function setPluginPresenter(pluginId: string, id: string | null): Compani
   return getCompanionSnapshot();
 }
 
+const activityFlushDelayMs = 500;
+let activityFlushTimer: NodeJS.Timeout | null = null;
+let activityDirty = false;
+
+function clearActivityFlushTimer(): void {
+  if (!activityFlushTimer) return;
+  clearTimeout(activityFlushTimer);
+  activityFlushTimer = null;
+}
+
+/** Flush any coalesced `recordOpenPetsActivity()` writes synchronously before shutdown. */
+export function flushPendingAppStateSync(): void {
+  clearActivityFlushTimer();
+  if (!activityDirty || !currentState || !statePath) {
+    activityDirty = false;
+    return;
+  }
+  activityDirty = false;
+  writeStateToDisk(currentState);
+}
+
 export function initializeAppState(): void {
+  clearActivityFlushTimer();
+  activityDirty = false;
   const userDataPath = app.getPath("userData");
   installedAvailabilityChecked = false;
   needsDiskPetRediscovery = false;
@@ -796,7 +820,7 @@ export function recordOpenPetsActivity(activity: OpenPetsActivityRecord, now: nu
     },
   });
 
-  commitState(nextState);
+  commitState(nextState, { deferWrite: true });
   return getAppStateSnapshot();
 }
 
@@ -2014,10 +2038,23 @@ function createDefaultState(): OpenPetsStateV1 {
   };
 }
 
-function commitState(nextState: OpenPetsStateV1): void {
+function commitState(nextState: OpenPetsStateV1, options: { readonly deferWrite?: boolean } = {}): void {
   const previous = currentState?.companions;
-  writeStateToDisk(nextState);
-  currentState = nextState;
+  if (options.deferWrite) {
+    currentState = nextState;
+    activityDirty = true;
+    if (!activityFlushTimer) {
+      activityFlushTimer = setTimeout(() => {
+        flushPendingAppStateSync();
+      }, activityFlushDelayMs);
+      activityFlushTimer.unref?.();
+    }
+  } else {
+    clearActivityFlushTimer();
+    activityDirty = false;
+    writeStateToDisk(nextState);
+    currentState = nextState;
+  }
   if (JSON.stringify(previous) !== JSON.stringify(nextState.companions)) {
     for (const listener of companionListeners) {
       try {
@@ -2031,13 +2068,25 @@ function commitState(nextState: OpenPetsStateV1): void {
 
 function writeStateToDisk(state: OpenPetsStateV1): void {
   const path = getStateFilePath();
-
-  mkdirSync(dirname(path), { recursive: true });
-  const tempPath = `${path}.${process.pid}.tmp`;
   const serialized = serializeState(state);
   validatePersistedState(serialized);
-  writeFileSync(tempPath, encodeV5State(serialized), { encoding: "utf8", mode: 0o600 });
-  renameSync(tempPath, path);
+  writeAtomicBytes(path, encodeV5State(serialized), { mode: 0o600 });
+}
+
+function stripUndefinedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => (item === undefined ? null : stripUndefinedKeys(item)));
+  }
+  if (value !== null && typeof value === "object") {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (entry !== undefined) {
+        cleaned[key] = stripUndefinedKeys(entry);
+      }
+    }
+    return cleaned;
+  }
+  return value;
 }
 
 function serializeState(state: OpenPetsStateV1): unknown {
@@ -2049,10 +2098,10 @@ function serializeState(state: OpenPetsStateV1): unknown {
     pinnedPetPositions: _pinnedPetPositions,
     ...preferences
   } = state.preferences;
-  return JSON.parse(JSON.stringify({
+  return stripUndefinedKeys({
     ...state,
     preferences,
-  })) as unknown;
+  });
 }
 
 function validateInstalledPetFiles(petId: string, source: InstalledPetState["source"]): string | undefined {

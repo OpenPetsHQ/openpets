@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler } from "@open-pets/plugin-sdk";
 import { getActiveLocaleLang } from "./i18n/index.js";
@@ -389,11 +390,7 @@ export class JsonPluginStorageStore implements PluginStorageStore {
   }
 
   #write(pluginId: string, data: Record<string, unknown>): void {
-    mkdirSync(this.#root, { recursive: true });
-    const path = this.#path(pluginId);
-    const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-    writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
-    renameSync(tmp, path);
+    writeAtomicJson(this.#path(pluginId), data, { mode: 0o600 });
   }
 }
 

@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import { canonicalizePluginPermissions, type KnownPluginRuntime, type PluginPermission } from "./plugin-manifest.js";
 
@@ -535,10 +536,7 @@ function isApprovalToken(value: unknown): value is string {
 }
 
 function writePluginStateToDisk(path: string, state: OpenPetsPluginStateV1): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tempPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-  renameSync(tempPath, path);
+  writeAtomicJson(path, state, { mode: 0o600 });
 }
 
 function cloneState(state: OpenPetsPluginStateV1): OpenPetsPluginStateV1 {

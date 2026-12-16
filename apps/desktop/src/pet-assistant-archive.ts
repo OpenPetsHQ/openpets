@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { writeAtomicBytes } from "./atomic-json-store.js";
 
 export const PET_ASSISTANT_CONVERSATION_ID = "openpets-control-center-current";
 export const PET_ASSISTANT_ARCHIVE_FILE_NAME = "openpets-conversation-history.json";
@@ -151,11 +152,7 @@ export class LocalPetAssistantConversationArchive implements PetAssistantConvers
 }
 
 function persistArchiveFile(path: string, contents: string): void {
-  const directory = dirname(path);
-  mkdirSync(directory, { recursive: true });
-  const tempPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tempPath, contents, "utf8");
-  renameSync(tempPath, path);
+  writeAtomicBytes(path, contents, { mode: 0o600 });
 }
 
 function readArchiveFile(path: string, conversationId: string): { readonly messages: readonly PetAssistantArchivedMessage[]; readonly missing: boolean; readonly corrupt: boolean } {

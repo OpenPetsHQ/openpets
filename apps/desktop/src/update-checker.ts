@@ -1,7 +1,7 @@
 import { app } from "electron";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import { normalizeVersion } from "./update-version.js";
 import { openExternalUrl } from "./external-url-opener.js";
@@ -80,18 +80,7 @@ function loadPreferences(): UpdatePreferencesState {
 }
 
 function savePreferences(next: UpdatePreferencesState): void {
-  const userData = app.getPath("userData");
-  const filePath = getPreferencesPath();
-  mkdirSync(userData, { recursive: true });
-  const temporary = `${filePath}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(next), { flag: "wx" });
-    renameSync(temporary, filePath);
-  } finally {
-    if (existsSync(temporary)) {
-      unlinkSync(temporary);
-    }
-  }
+  writeAtomicJson(getPreferencesPath(), next, { pretty: false, trailingNewline: false, mode: 0o600 });
   cachedPreferences = next;
 }
 

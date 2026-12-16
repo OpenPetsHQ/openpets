@@ -1,5 +1,6 @@
-﻿import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+﻿import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import { normalizeLanHost, type LanState } from "./lan-contract.js";
 
@@ -35,13 +36,10 @@ export function readPersistedLanState(userDataPath: string): PersistedLanState |
 
 export function writePersistedLanState(userDataPath: string, state: LanState): void {
   const path = getPersistedLanStatePath(userDataPath);
-  mkdirSync(dirname(path), { recursive: true });
   const payload: PersistedLanState = {
     version: persistedLanStateVersion,
     currentHost: state.currentHost,
     updatedAt: state.updatedAt,
   };
-  const tempPath = `${path}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-  renameSync(tempPath, path);
+  writeAtomicJson(path, payload, { mode: 0o600 });
 }

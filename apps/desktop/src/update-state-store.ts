@@ -3,19 +3,9 @@
  * stored inside the v5 domain directory (`domain-v5/openpets-update-state.json`).
  */
 
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
+import { readBoundedJson, writeAtomicJson } from "./atomic-json-store.js";
 import {
   createEmptyPersistedUpdateState,
   normalizePersistedUpdateState,
@@ -64,35 +54,8 @@ export class UpdateStateStore {
 
   #readFromDisk(): PersistedUpdateState {
     try {
-      const entry = lstatSync(this.statePath);
-      if (!entry.isFile() || entry.isSymbolicLink()) {
-        this.#onWarn?.("update state file is not a regular file; resetting cache", {
-          path: this.statePath,
-        });
-        return createEmptyPersistedUpdateState();
-      }
-      const fd = openSync(this.statePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-      try {
-        const stat = fstatSync(fd);
-        if (!stat.isFile() || stat.size > maxUpdateStateBytes || stat.dev !== entry.dev || stat.ino !== entry.ino) {
-          this.#onWarn?.("update state file failed bounded read checks; resetting cache", {
-            path: this.statePath,
-            size: stat.size,
-          });
-          return createEmptyPersistedUpdateState();
-        }
-        const buffer = Buffer.alloc(stat.size);
-        let offset = 0;
-        while (offset < stat.size) {
-          const read = readSync(fd, buffer, offset, stat.size - offset, null);
-          if (read === 0) break;
-          offset += read;
-        }
-        const parsed = JSON.parse(buffer.subarray(0, offset).toString("utf8")) as unknown;
-        return normalizePersistedUpdateState(parsed);
-      } finally {
-        closeSync(fd);
-      }
+      const parsed = readBoundedJson<unknown>(this.statePath, { maxBytes: maxUpdateStateBytes });
+      return normalizePersistedUpdateState(parsed);
     } catch (error) {
       const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
       if (code !== "ENOENT") {
@@ -106,16 +69,12 @@ export class UpdateStateStore {
 
   #writeToDisk(state: PersistedUpdateState): void {
     try {
-      const contents = `${JSON.stringify(state, null, 2)}\n`;
-      if (Buffer.byteLength(contents, "utf8") > maxUpdateStateBytes) {
+      writeAtomicJson(this.statePath, state, { maxBytes: maxUpdateStateBytes, mode: 0o600 });
+    } catch (error) {
+      if (error instanceof RangeError) {
         this.#onWarn?.("update state cache exceeded size limit; skipping write");
         return;
       }
-      mkdirSync(dirname(this.statePath), { recursive: true });
-      const tempPath = `${this.statePath}.${process.pid}.${Date.now()}.tmp`;
-      writeFileSync(tempPath, contents, { encoding: "utf8", mode: 0o600 });
-      renameSync(tempPath, this.statePath);
-    } catch (error) {
       this.#onWarn?.("update state cache write failed", {
         reason: error instanceof Error ? error.message : String(error),
       });

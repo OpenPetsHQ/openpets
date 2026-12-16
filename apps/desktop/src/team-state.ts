@@ -1,13 +1,11 @@
 import {
   existsSync,
-  mkdirSync,
   readFileSync,
-  renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { createRequire } from "node:module";
+import { writeAtomicBytes as writeAtomicBytesShared, writeAtomicJson } from "./atomic-json-store.js";
 
 import {
   validateTeamPack,
@@ -225,12 +223,9 @@ function readState(path: string): TeamEnrollmentState | null {
   }
 }
 function writeAtomic(path: string, value: unknown): void {
-  writeAtomicBytes(path, Buffer.from(`${JSON.stringify(value, null, 2)}\n`));
+  writeAtomicJson(path, value, { mode: 0o600 });
 }
 
 function writeAtomicBytes(path: string, bytes: Buffer): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, bytes, { mode: 0o600 });
-  renameSync(temp, path);
+  writeAtomicBytesShared(path, bytes, { mode: 0o600 });
 }

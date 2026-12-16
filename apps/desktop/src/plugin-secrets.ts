@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import { safeStorage } from "electron";
 
@@ -75,9 +76,6 @@ export class PluginSecretsStore {
   }
 
   #write(): void {
-    mkdirSync(dirname(this.#path), { recursive: true });
-    const tmp = `${this.#path}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.#data, null, 2), { mode: 0o600 });
-    renameSync(tmp, this.#path);
+    writeAtomicJson(this.#path, this.#data, { mode: 0o600 });
   }
 }

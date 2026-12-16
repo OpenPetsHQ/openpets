@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { writeAtomicJson } from "./atomic-json-store.js";
 import type {
   Announcement,
   AnnouncementActionSlot,
@@ -302,16 +302,7 @@ export class AnnouncementsService {
   }
 
   private persistState(state: PersistedAnnouncementsState): void {
-    mkdirSync(this.options.userData, { recursive: true });
-    const temporary = `${this.statePath}.${randomUUID()}.tmp`;
-    try {
-      writeFileSync(temporary, JSON.stringify(state), { flag: "wx" });
-      renameSync(temporary, this.statePath);
-    } finally {
-      if (existsSync(temporary)) {
-        unlinkSync(temporary);
-      }
-    }
+    writeAtomicJson(this.statePath, state, { pretty: false, trailingNewline: false, mode: 0o600 });
   }
 
   private now(): number {

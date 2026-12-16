@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { writeAtomicBytes } from "./atomic-json-store.js";
 import {
   LOCAL_CONVERSATION_ARCHIVE_MAX_BYTES,
   PET_ASSISTANT_ARCHIVE_FILE_NAME,
@@ -223,9 +224,7 @@ function errorMessage(error: unknown): string {
 }
 
 function writeAtomicFile(path: string, contents: string): void {
-  const tempPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tempPath, contents, { encoding: "utf8", mode: 0o600 });
-  renameSync(tempPath, path);
+  writeAtomicBytes(path, contents, { mode: 0o600 });
 }
 
 function backupFileBestEffort(path: string): string | undefined {

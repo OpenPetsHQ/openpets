@@ -1,6 +1,6 @@
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { writeAtomicBytes } from "./atomic-json-store.js";
 
 export interface ClaudeOpenPetsMemoryResult {
   readonly changed: boolean;
@@ -184,17 +184,9 @@ function readTextFile(path: string): string {
 }
 
 function writePrivateTextFile(path: string, content: string): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   assertSafeWriteTarget(path);
-  const tempPath = join(dirname(path), `.${process.pid}.${randomUUID()}.tmp`);
-  const fd = openSync(tempPath, "wx", 0o600);
-  try {
-    writeFileSync(fd, content, { encoding: "utf8" });
-  } finally {
-    closeSync(fd);
-  }
+  writeAtomicBytes(path, content, { mode: 0o600, dirMode: 0o700 });
   assertSafeWriteTarget(path);
-  renameSync(tempPath, path);
   try { chmodSync(path, 0o600); } catch { return; }
 }
 

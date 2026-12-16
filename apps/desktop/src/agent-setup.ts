@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { createRequire } from "node:module";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import { app } from "electron";
 import { createOpenPetsHookSettingsPreview, mapAsarPathToUnpacked, type ClaudeCommandSpec, type OpenPetsCommandMode } from "@open-pets/claude";
@@ -718,10 +719,7 @@ function writeActionJournal(entry: Omit<AgentSetupJournalEntry, "timestamp"> & {
   try {
     const path = getJournalPath();
     const entries = readActionJournal().concat({ ...entry, command: entry.command.map((part) => formatUserPath(part) ?? part), message: sanitizeAgentSetupOutput(entry.message), timestamp: entry.timestamp || new Date().toISOString() }).slice(-20);
-    mkdirSync(dirname(path), { recursive: true });
-    const tempPath = `${path}.${process.pid}.tmp`;
-    writeFileSync(tempPath, `${JSON.stringify(entries, null, 2)}\n`, "utf8");
-    renameSync(tempPath, path);
+    writeAtomicJson(path, entries, { mode: 0o600 });
   } catch (error) {
     console.error("Failed to write OpenPets agent setup action journal.", error);
   }

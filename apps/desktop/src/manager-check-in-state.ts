@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeAtomicJson } from "./atomic-json-store.js";
 
 import type {
   ManagerCheckInSchedule,
@@ -490,10 +491,7 @@ function fitState(state: ManagerCheckInLocalState): ManagerCheckInLocalState {
 }
 
 function writeAtomic(path: string, value: unknown): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tempPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tempPath, path);
+  writeAtomicJson(path, value, { mode: 0o600 });
 }
 
 function persistedByteLength(value: unknown): number {

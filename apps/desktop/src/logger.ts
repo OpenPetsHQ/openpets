@@ -1,7 +1,7 @@
 import electron from "electron";
 const { app, shell } = electron || {};
 import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { appendFile } from "node:fs/promises";
+import { appendFile, rename, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -182,7 +182,7 @@ async function flushPendingLines(): Promise<void> {
       }
 
       if (currentLogBytes > 0 && currentLogBytes + pendingLines[0].length > maxLogBytes) {
-        if (!rotateCurrentLog(logFilePath, previousLogFilePath)) {
+        if (!(await rotateCurrentLogAsync(logFilePath, previousLogFilePath))) {
           // A locked log must stay bounded. Retry later without queuing a backlog.
           const noticeCount = previouslyDropped > 0 ? 1 : 0;
           droppedPendingLines = previouslyDropped + pendingLines.length - noticeCount;
@@ -230,6 +230,7 @@ function takePendingChunk(availableBytes: number): Buffer {
   return chunk;
 }
 
+/** Startup-only synchronous rotation before the initial open-and-append. */
 function rotateCurrentLog(currentPath: string, previousPath: string): boolean {
   if (!existsSync(currentPath)) return true;
   try {
@@ -239,6 +240,28 @@ function rotateCurrentLog(currentPath: string, previousPath: string): boolean {
     renameSync(currentPath, previousPath);
     return true;
   } catch (rotationError: unknown) {
+    reportLogFileFailure("Failed to rotate OpenPets log file.", rotationError);
+    return false;
+  }
+}
+
+/** Async log rotation inside `flushPendingLines()` so active flushing never blocks the main thread. */
+async function rotateCurrentLogAsync(currentPath: string, previousPath: string): Promise<boolean> {
+  try {
+    const current = await stat(currentPath);
+    if (current.size <= 0) return true;
+    try {
+      await stat(previousPath);
+      await rename(previousPath, join(dirname(previousPath), "openpets.previous.old.log"));
+    } catch (prevError: unknown) {
+      const code = prevError && typeof prevError === "object" && "code" in prevError ? prevError.code : undefined;
+      if (code !== "ENOENT") throw prevError;
+    }
+    await rename(currentPath, previousPath);
+    return true;
+  } catch (rotationError: unknown) {
+    const code = rotationError && typeof rotationError === "object" && "code" in rotationError ? rotationError.code : undefined;
+    if (code === "ENOENT") return true;
     reportLogFileFailure("Failed to rotate OpenPets log file.", rotationError);
     return false;
   }
