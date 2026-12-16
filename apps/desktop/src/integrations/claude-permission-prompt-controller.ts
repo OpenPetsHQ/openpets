@@ -144,6 +144,7 @@ function createQuestionBubble(
     input: {
       id: "answer",
       type: "select",
+      placeholder: "—",
       options: question.options.map((option, optionIndex) => ({ value: option.id, label: explainOptions ? `${optionIndex + 1}. ${option.label}` : option.label })),
       submitLabel: index + 1 === count ? labels.sendAnswer : labels.nextQuestion,
     },

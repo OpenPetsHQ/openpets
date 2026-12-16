@@ -400,10 +400,11 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
     const inputId = escapeHtml(input.id);
     const placeholder = input.placeholder ? ` placeholder="${escapeHtml(input.placeholder)}"` : "";
     const defaultValue = input.default !== undefined ? ` value="${escapeHtml(String(input.default))}"` : "";
+    const requireSelection = input.type === "select" && input.placeholder !== undefined && input.default === undefined;
     const control = input.type === "select"
-      ? `<select class="bubble-input-control" data-input-id="${inputId}">${(input.options ?? []).map((option) => `<option value="${escapeHtml(option.value)}"${String(input.default ?? "") === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>`
+      ? `<select class="bubble-input-control" data-input-id="${inputId}"${requireSelection ? " required" : ""}>${requireSelection ? `<option value="" disabled selected>${escapeHtml(input.placeholder!)}</option>` : ""}${(input.options ?? []).map((option) => `<option value="${escapeHtml(option.value)}"${String(input.default ?? "") === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>`
       : `<input class="bubble-input-control" data-input-id="${inputId}" type="${input.type === "number" ? "number" : "text"}"${placeholder}${defaultValue}>`;
-    parts.push(`<div class="bubble-input" data-bubble-token="${token}">${control}<button type="button" class="bubble-action is-primary" data-bubble-submit="${token}">${escapeHtml(input.submitLabel ?? "OK")}</button></div>`);
+    parts.push(`<div class="bubble-input" data-bubble-token="${token}">${control}<button type="button" class="bubble-action is-primary" data-bubble-submit="${token}"${requireSelection ? " disabled" : ""}>${escapeHtml(input.submitLabel ?? "OK")}</button></div>`);
   }
   if (bubble.actions?.length) {
     const buttons = bubble.actions.map((action) => `<button type="button" class="bubble-action is-${action.style}" data-bubble-token="${token}" data-bubble-action="${escapeHtml(action.id)}">${action.iconName ? `<span aria-hidden="true">${escapeHtml(namedHostIconGlyphs[action.iconName] ?? "")}</span> ` : ""}${escapeHtml(action.label)}</button>`).join("");

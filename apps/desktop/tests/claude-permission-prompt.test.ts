@@ -8,11 +8,13 @@ const labels = {
 };
 let shownText = "";
 let shownOptions: Array<{ value: string; label: string }> = [];
+let shownPlaceholder: string | undefined;
 let submit: ((values: Record<string, string | number>) => void) | undefined;
 const arbiter: ClaudePermissionPromptArbiter = {
   show: (_owner, bubble, callbacks) => {
     shownText = bubble.text ?? "";
     shownOptions = bubble.input?.options ?? [];
+    shownPlaceholder = bubble.input?.placeholder;
     submit = callbacks.onSubmit;
     return { id: "prompt", update: async () => {}, dismiss: async () => {}, pin: async () => {}, unpin: async () => {} };
   },
@@ -29,6 +31,7 @@ const result = new ClaudePermissionPromptController().present({
 assert.match(shownText, /1\. React — Component library/);
 assert.match(shownText, /2\. Vue — Progressive framework/);
 assert.deepEqual(shownOptions.map((option) => option.value), ["option-0-0", "option-0-1"]);
+assert.equal(shownPlaceholder, "—", "each question requires an explicit selection");
 assert.ok(submit);
 submit({ answer: "option-0-1" });
 assert.deepEqual(await result, { answers: { "question-0": "option-0-1" } });

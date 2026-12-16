@@ -52,6 +52,8 @@ export function installPetSensesAndBubbles(options: {
       event.preventDefault();
       event.stopPropagation();
       const bubble = submitButton.closest(".bubble");
+      const required = bubble?.querySelectorAll<HTMLSelectElement>("select.bubble-input-control[required]");
+      if (required && Array.from(required).some((control) => !control.value)) return true;
       ipcRenderer.send(
         "openpets:bubble-submit",
         submitButton.dataset.bubbleSubmit,
@@ -93,6 +95,13 @@ export function installPetSensesAndBubbles(options: {
   document.addEventListener("click", (event) => {
     if (handleBubbleInteraction(event)) return;
     dismissBubble(event);
+  });
+
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLSelectElement) || !target.matches(".bubble-input-control[required]")) return;
+    const button = target.closest(".bubble-input")?.querySelector<HTMLButtonElement>("[data-bubble-submit]");
+    if (button) button.disabled = !target.value;
   });
 
   document.addEventListener("click", (event) => {

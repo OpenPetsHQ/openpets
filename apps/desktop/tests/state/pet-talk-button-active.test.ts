@@ -73,6 +73,7 @@ const {
   createDefaultPetRender,
   createPetBodyMarkup,
 } = await import("../../src/pets/pet-window.js");
+const { createBubbleMarkup } = await import("../../src/pets/pet-window-render.js");
 
 try {
   initializeAppState();
@@ -94,6 +95,14 @@ try {
     bubble: { priority: "normal" as const, text: "Plugin prompt remains visible" },
   };
   const pluginBubbleRender = await createDefaultPetRender(false, { message: "Hidden built-in text" }, null, undefined, { transient: pluginBubble, pinned: null });
+  const selectionMarkup = createBubbleMarkup(null, false, null, undefined, {
+    transient: { token: "selection", pluginId: "test-plugin", bubble: {
+      priority: "urgent", text: "Choose", input: { id: "answer", type: "select", placeholder: "—", options: [{ value: "a", label: "A" }] },
+    } }, pinned: null,
+  }, true);
+  assert.match(selectionMarkup, /<select[^>]* required>/);
+  assert.match(selectionMarkup, /<option value="" disabled selected>/);
+  assert.match(selectionMarkup, /data-bubble-submit="selection" disabled/);
   assert.ok(pluginBubbleRender.bodyHtml.includes("Plugin prompt remains visible"), "plugin bubble remains visible while built-in speech bubbles are disabled");
   assert.ok(!pluginBubbleRender.bodyHtml.includes("Hidden built-in text"), "plugin bubble takes precedence over the hidden built-in speech");
 
