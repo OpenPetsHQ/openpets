@@ -19,7 +19,7 @@ export function createPluginMediaProvider<Window>(ports: {
   type Request = { owner: PresentationOwnerToken; window: Window; id: string; controller: AbortController; kind: "sound" | "voice"; playing: boolean; started: boolean; finished: boolean; handle?: CompanionStateHandle; cleanup: Promise<void>[]; done: Promise<void>; resolveDone(): void };
   const requests = new Set<Request>();
   function logFailure(operation: string, request: Request, error: unknown): void {
-    try { ports.logFailure(operation, request.id, error); } catch { /* diagnostics cannot block cleanup */ }
+    try { ports.logFailure(operation, request.id, error); } catch { return; }
   }
   function release(request: Request, handle: CompanionStateHandle): Promise<void> {
     return Promise.resolve().then(() => handle.release()).catch((error: unknown) => logFailure("release speaking state", request, error));

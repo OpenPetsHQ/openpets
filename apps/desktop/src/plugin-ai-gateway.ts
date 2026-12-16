@@ -88,7 +88,7 @@ async function completeWithSnapshot(provider: HostProviderOperations, snapshot: 
     return { text: content.filter((block) => block.type === "text").map((block) => block.text ?? "").join(""), ...toolCalls(content.filter((block) => block.type === "tool_use").map((block) => ({ name: block.name, input: block.input }))) };
   }
   const message = (parsed as { choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ function?: { name?: string; arguments?: string } }> } }> }).choices?.[0]?.message;
-  const calls = (message?.tool_calls ?? []).flatMap((call) => { if (!call.function?.name) return []; let input: Record<string, unknown> = {}; try { input = JSON.parse(call.function.arguments ?? "{}"); } catch { /* malformed provider arguments become an empty object for SDK compatibility */ } return [{ name: call.function.name, input }]; });
+  const calls = (message?.tool_calls ?? []).flatMap((call) => { if (!call.function?.name) return []; let input: Record<string, unknown> = {}; try { input = JSON.parse(call.function.arguments ?? "{}"); } catch { input = {}; } return [{ name: call.function.name, input }]; });
   return { text: message?.content ?? "", ...(calls.length ? { toolCalls: calls } : {}) };
 }
 
@@ -99,7 +99,7 @@ async function streamWithSnapshot(provider: HostProviderOperations, snapshot: Pr
     : { model: snapshot.profile.model, ...(req.maxTokens === undefined ? {} : { max_tokens: req.maxTokens }), ...(req.temperature === undefined ? {} : { temperature: req.temperature }), ...(req.system ? { messages: [{ role: "system", content: req.system }, ...req.messages] } : { messages: req.messages }) };
   await provider.stream(snapshot, snapshot.profile.adapter === "anthropic-text" ? "/v1/messages" : "/chat/completions", body, (data) => {
     if (data === "[DONE]") return;
-    try { const event = JSON.parse(data) as { type?: string; delta?: { type?: string; text?: string }; choices?: Array<{ delta?: { content?: string } }> }; const token = snapshot.profile.adapter === "anthropic-text" ? event.delta?.text : event.choices?.[0]?.delta?.content; if (token) { text += token; onToken(token); } } catch { /* ignore keepalive lines */ }
+    try { const event = JSON.parse(data) as { type?: string; delta?: { type?: string; text?: string }; choices?: Array<{ delta?: { content?: string } }> }; const token = snapshot.profile.adapter === "anthropic-text" ? event.delta?.text : event.choices?.[0]?.delta?.content; if (token) { text += token; onToken(token); } } catch { return; }
   });
   return { text };
 }

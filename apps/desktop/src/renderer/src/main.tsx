@@ -565,7 +565,9 @@ $env:OPENPETS_REMOTE_TOKEN="${result.token}"` : "";
       await navigator.clipboard.writeText(result.token);
       setCopiedToken(true);
       setTimeout(() => setCopiedToken(false), 2000);
-    } catch {}
+    } catch {
+      setCopiedToken(false);
+    }
   }
 
   async function handleCopyPosix() {
@@ -574,7 +576,9 @@ $env:OPENPETS_REMOTE_TOKEN="${result.token}"` : "";
       await navigator.clipboard.writeText(posixSnippet);
       setCopiedPosix(true);
       setTimeout(() => setCopiedPosix(false), 2000);
-    } catch {}
+    } catch {
+      setCopiedPosix(false);
+    }
   }
 
   async function handleCopyPowerShell() {
@@ -583,7 +587,9 @@ $env:OPENPETS_REMOTE_TOKEN="${result.token}"` : "";
       await navigator.clipboard.writeText(powerShellSnippet);
       setCopiedPowerShell(true);
       setTimeout(() => setCopiedPowerShell(false), 2000);
-    } catch {}
+    } catch {
+      setCopiedPowerShell(false);
+    }
   }
 
   async function handleCopyCliCheck() {
@@ -591,7 +597,9 @@ $env:OPENPETS_REMOTE_TOKEN="${result.token}"` : "";
       await navigator.clipboard.writeText(cliCheckSnippet);
       setCopiedCliCheck(true);
       setTimeout(() => setCopiedCliCheck(false), 2000);
-    } catch {}
+    } catch {
+      setCopiedCliCheck(false);
+    }
   }
 
   function handleDone() {

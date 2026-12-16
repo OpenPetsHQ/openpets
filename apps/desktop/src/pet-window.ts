@@ -850,8 +850,8 @@ function createBasePetWindowWithMode(title: string, position: Point, focusOption
         } finally {
           try {
             if (!window.isDestroyed()) window.destroy();
-          } catch {
-            // window may already be gone
+          } catch (error) {
+            debug("pet.window", "window destroy after failure skipped", { error: String(error) });
           }
         }
       };

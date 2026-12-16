@@ -71,7 +71,7 @@ export function readPersistedLanAuth(userDataPath: string): PersistedLanAuth | n
 function writePersistedLanAuth(userDataPath: string, token: string): void {
   const path = getPersistedLanAuthPath(userDataPath);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  try { chmodSync(dirname(path), 0o700); } catch { /* best effort on platforms without POSIX modes */ }
+  tryChmod(dirname(path), 0o700);
   const payload: PersistedLanAuth = {
     version: persistedLanAuthVersion,
     token,
@@ -79,9 +79,18 @@ function writePersistedLanAuth(userDataPath: string, token: string): void {
   };
   const tempPath = `${path}.tmp`;
   writeFileSync(tempPath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  try { chmodSync(tempPath, 0o600); } catch { /* best effort on platforms without POSIX modes */ }
+  tryChmod(tempPath, 0o600);
   renameSync(tempPath, path);
-  try { chmodSync(path, 0o600); } catch { /* best effort on platforms without POSIX modes */ }
+  tryChmod(path, 0o600);
+}
+
+function tryChmod(target: string, mode: number): void {
+  try {
+    chmodSync(target, mode);
+  } catch {
+    // Best effort on platforms without POSIX modes.
+    return;
+  }
 }
 
 function generateLanToken(): string {

@@ -15,7 +15,7 @@ export function acquireVoiceOutput(priority: "host" | "plugin", cancel: () => vo
     if (current === lease) current = null;
   });
   if (previous) {
-    try { previous.cancel(); } catch { /* the replacement must retain ownership */ }
+    cancelLeaseBestEffort(previous);
   }
   return {
     ready: previous?.done ?? Promise.resolve(),
@@ -30,4 +30,12 @@ export function acquireVoiceOutput(priority: "host" | "plugin", cancel: () => vo
       resolveDone();
     },
   };
+}
+
+function cancelLeaseBestEffort(lease: VoiceOutputLease): void {
+  try {
+    lease.cancel();
+  } catch {
+    return;
+  }
 }

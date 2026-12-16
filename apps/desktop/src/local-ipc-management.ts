@@ -294,6 +294,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           format = presentation.format;
         } catch {
           // Ignore presentation errors for broken pets.
+          format = undefined;
         }
         try {
           const wardrobe = await getPetWardrobeSnapshot(pet.id);
@@ -303,6 +304,8 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           }
         } catch {
           // Pets without wardrobes or broken pets simply have no wardrobe summary.
+          outfitsCount = 0;
+          activeOutfit = undefined;
         }
         let enabledActivities: readonly string[] = [];
         try {
@@ -434,6 +437,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           format = presentation.format;
         } catch {
           // Ignore broken pet presentation errors.
+          format = undefined;
         }
         return {
           id: pet.id,

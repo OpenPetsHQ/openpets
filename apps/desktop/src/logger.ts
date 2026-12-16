@@ -131,7 +131,8 @@ function writeLog(level: LogLevel, scope: LogScope, message: string, fields: Log
       const writer = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
       writer(line.trimEnd());
     } catch {
-      // Logging must never affect app behavior.
+      // Disable console mirroring if the stdio pipe fails so logging never affects app behavior.
+      mirrorToConsole = false;
     }
   }
 
@@ -211,7 +212,7 @@ function reportLogFileFailure(message: string, failure: unknown): void {
   try {
     console.error(message, failure instanceof Error ? formatError(failure) : redactLogText(String(failure)));
   } catch {
-    // Logging must never affect app behavior.
+    mirrorToConsole = false;
   }
 }
 

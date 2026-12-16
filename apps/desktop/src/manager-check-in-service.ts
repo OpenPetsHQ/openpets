@@ -334,7 +334,10 @@ export class ManagerCheckInService {
     try {
       const submission = await this.#submitPending(credential, pending, false);
       this.stateStore.commitSubmission(submission);
-    } catch { /* ambiguous state remains persisted for the next authoritative retry */ }
+    } catch {
+      // Ambiguous state remains persisted for the next authoritative retry.
+      return;
+    }
   }
 
   async #offerDueCheckIn(): Promise<void> {

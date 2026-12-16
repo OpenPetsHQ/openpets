@@ -17,7 +17,12 @@ import {
   TeamOperationQueue,
 } from "../src/team-reconciler.js";
 import { PluginStateStore } from "../src/plugin-state.js";
-import { TeamStateStore } from "../src/team-state.js";
+import {
+  ElectronTeamCredentialStore,
+  TeamStateStore,
+  teamCredentialFileName,
+} from "../src/team-state.js";
+import { existsSync } from "node:fs";
 import { TeamApiClient, TeamApiError } from "../src/team-api-client.js";
 import {
   activateTeamArtifact,
@@ -1570,3 +1575,18 @@ function crc32(buffer: Buffer): number {
   }
   return (crc ^ -1) >>> 0;
 }
+
+test("ElectronTeamCredentialStore.clear removes the persisted credential file in ESM", async () => {
+  const userDataDir = await mkdtemp(join(tmpdir(), "openpets-team-cred-clear-"));
+  try {
+    const store = new ElectronTeamCredentialStore(userDataDir);
+    await writeFile(store.path, Buffer.from("encrypted-credential"));
+    assert.equal(existsSync(join(userDataDir, teamCredentialFileName)), true);
+    store.clear();
+    assert.equal(existsSync(store.path), false);
+    // Repeated clear on missing file stays idempotent with force: true.
+    assert.doesNotThrow(() => store.clear());
+  } finally {
+    await rm(userDataDir, { recursive: true, force: true });
+  }
+});

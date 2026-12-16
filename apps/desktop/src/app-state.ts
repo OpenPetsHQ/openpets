@@ -1671,8 +1671,10 @@ function loadTeamPetOwnershipMap(userDataPath: string): ReadonlyMap<string, Inst
       });
       if (source) map.set(item.id, source);
     }
-  } catch {
+  } catch (error) {
     // Missing or unreadable team state; no team ownership metadata available.
+    warn("state", "failed to read team ownership state; ignoring metadata", { error: String(error) });
+    return map;
   }
   return map;
 }
@@ -2199,8 +2201,9 @@ function isStaleInstallLock(lockPath: string): boolean {
     const owner = JSON.parse(readFileSync(join(lockPath, "owner.json"), "utf8")) as { readonly pid?: unknown; readonly createdAt?: unknown };
     if (typeof owner.createdAt === "number" && Date.now() - owner.createdAt > directInstallLockStaleMs) return true;
     if (typeof owner.pid === "number" && owner.pid > 0) return !isProcessAlive(owner.pid);
-  } catch {
+  } catch (error) {
     // Fall back to mtime for old/partial locks.
+    warn("state", "failed to inspect install lock owner metadata", { lockPath, error: String(error) });
   }
   try {
     return Date.now() - statSync(lockPath).mtimeMs > directInstallLockStaleMs;

@@ -204,12 +204,21 @@ export class RemoteControlService {
     } catch {
       await this.stopListenerInternal();
       if (previousConfig.enabled) {
-        try { await this.startListener(previousConfig); } catch { /* leave the service stopped */ }
+        await this.restorePreviousListener(previousConfig);
       }
       throw new Error("Remote control configuration could not be applied.");
     }
     this.options.log?.(nextConfig.enabled ? "remote control listener configured" : "remote control listener disabled");
     return this.getConfiguration();
+  }
+
+  private async restorePreviousListener(config: RemoteControlConfig): Promise<void> {
+    try {
+      await this.startListener(config);
+    } catch {
+      // Leave the service stopped when rollback also cannot bind.
+      return;
+    }
   }
 
   private async startListener(config: RemoteControlConfig): Promise<void> {

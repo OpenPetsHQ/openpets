@@ -216,12 +216,12 @@ export function writeDiscoveryFile(endpoint: string, token: string): OpenPetsDis
 
   const path = getDiscoveryFilePath();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  try { chmodSync(dirname(path), 0o700); } catch { /* best effort */ }
+  tryChmod(dirname(path), 0o700);
   const tempPath = `${path}.${process.pid}.tmp`;
   writeFileSync(tempPath, `${JSON.stringify(discovery, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  try { chmodSync(tempPath, 0o600); } catch { /* best effort */ }
+  tryChmod(tempPath, 0o600);
   renameSync(tempPath, path);
-  try { chmodSync(path, 0o600); } catch { /* best effort */ }
+  tryChmod(path, 0o600);
   return discovery;
 }
 
@@ -236,6 +236,7 @@ export function removeDiscoveryFile(discovery: OpenPetsDiscoveryFile | null): vo
     rmSync(path, { force: true });
   } catch {
     // best-effort cleanup only
+    return;
   }
 }
 
@@ -246,13 +247,14 @@ export function cleanupUnixSocket(endpoint: string): void {
     rmSync(endpoint, { force: true });
   } catch {
     // bind will report a real failure if cleanup was required but impossible
+    return;
   }
 }
 
 export function protectUnixSocket(endpoint: string): void {
   if (endpoint.startsWith("tcp://")) return;
   if (process.platform === "win32") return;
-  try { chmodSync(endpoint, 0o600); } catch { /* best effort */ }
+  tryChmod(endpoint, 0o600);
 }
 
 function getSocketRuntimeDir(): string {
@@ -289,10 +291,19 @@ function ensurePrivateRuntimeDir(dir: string): void {
     throw new Error(`OpenPets IPC runtime directory is not owned by the current user: ${dir}`);
   }
 
-  try { chmodSync(dir, 0o700); } catch { /* best effort */ }
+  tryChmod(dir, 0o700);
   const updated = lstatSync(dir);
   if ((updated.mode & 0o777) !== 0o700) {
     throw new Error(`OpenPets IPC runtime directory is not private: ${dir}`);
+  }
+}
+
+function tryChmod(target: string, mode: number): void {
+  try {
+    chmodSync(target, mode);
+  } catch {
+    // Best-effort POSIX permission tightening; subsequent lstatSync verifies actual mode when required.
+    return;
   }
 }
 

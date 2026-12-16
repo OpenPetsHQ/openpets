@@ -61,8 +61,8 @@ export async function resolveSessionMedia(url: string, allowedHosts: ReadonlySet
       await utimes(path, now, now).catch(() => undefined); // LRU touch; a failed touch only ages the entry
       return sessionMediaUrl(cacheId);
     }
-  } catch {
-    // Not cached yet.
+  } catch (error) {
+    debug("pet.session", "session media cache lookup missed", { error: String(error) });
   }
 
   let pending = inFlight.get(cacheId);

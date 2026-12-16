@@ -723,7 +723,7 @@ function createWarningSink(callback?: (warning: PetInstallWarning) => void, petI
     if (count >= maxWarningsPerOperation) return;
     count += 1;
     const warning = { message: message.slice(0, 400), ...(petId ? { petId } : {}) };
-    try { callback?.(warning); } catch { /* diagnostics must not affect installation */ }
+    try { callback?.(warning); } catch { console.warn(`[pet-install] ${warning.message}`); }
     if (!callback) console.warn(`[pet-install] ${warning.message}`);
   };
 }

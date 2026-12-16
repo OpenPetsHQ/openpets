@@ -99,6 +99,7 @@ export function createAppLauncherService(options: AppLauncherServiceOptions): Ap
           if (isSafeIconDataUrl(candidate)) iconDataUrl = candidate;
         } catch {
           // Icons are optional and must not make the launcher unavailable.
+          iconDataUrl = undefined;
         }
       }
 

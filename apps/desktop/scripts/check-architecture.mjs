@@ -26,8 +26,8 @@ const RATCHET = {
   maxCombinedSccFiles: 29,
   maxCreateRequireCycles: 1,
   maxCreateRequireLocalEdges: 6,
-  maxEmptyCatches: 112,
-  bareRequireAllowlist: new Set(["src/team-state.ts"]),
+  maxEmptyCatches: 0,
+  bareRequireAllowlist: new Set(),
   pureModuleRuntimeAllowlist: new Set([
     // Protocol handler misnamed *-protocol.ts; renamed in Phase 3/4:
     "src/plugin-asset-protocol.ts",

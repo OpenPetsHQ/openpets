@@ -136,7 +136,7 @@ class ElectronVoiceRealtimeTransport implements VoiceConversationTransport {
     this.#closePromise = (async () => {
       try {
         if (this.#loaded && !this.#window.isDestroyed()) {
-          try { this.#window.webContents.send(VOICE_REALTIME_COMMAND_CHANNEL, { type: "close", sessionId: this.#context.sessionId, generation: this.#context.generation }); } catch { /* renderer may already be gone */ }
+          this.#sendCloseBestEffort();
           await Promise.race([this.#rendererClosed, delay(this.#options.rendererCloseTimeoutMs ?? VOICE_REALTIME_RENDERER_CLOSE_TIMEOUT_MS)]);
         }
       } finally {
@@ -145,6 +145,15 @@ class ElectronVoiceRealtimeTransport implements VoiceConversationTransport {
       }
     })();
     await this.#closePromise;
+  }
+
+  #sendCloseBestEffort(): void {
+    try {
+      this.#window.webContents.send(VOICE_REALTIME_COMMAND_CHANNEL, { type: "close", sessionId: this.#context.sessionId, generation: this.#context.generation });
+    } catch {
+      // Renderer may already be gone.
+      return;
+    }
   }
 
   async sendToolResult(command: VoiceRealtimeToolResultCommand): Promise<void> {

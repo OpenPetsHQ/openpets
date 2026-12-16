@@ -164,8 +164,8 @@ class LayerShellSurface {
     if (this.socket) {
       try {
         this.socket.destroy();
-      } catch {
-        // already closed
+      } catch (error) {
+        debug("pet.wayland", "socket destroy during restart failed", { error: error instanceof Error ? error.message : String(error) });
       }
       this.socket = null;
     }
@@ -177,8 +177,8 @@ class LayerShellSurface {
     // `bind` would fail on it, so remove it first.
     try {
       if (existsSync(this.socketPath)) unlinkSync(this.socketPath);
-    } catch {
-      // ignore
+    } catch (error) {
+      debug("pet.wayland", "stale socket cleanup before restart failed", { error: error instanceof Error ? error.message : String(error) });
     }
     const child = spawnHelper(this.helperPath, this.socketPath, this.width, this.height, this.position);
     if (!child) {
@@ -242,23 +242,23 @@ class LayerShellSurface {
     if (this.socket) {
       try {
         this.socket.destroy();
-      } catch {
-        // already closed
+      } catch (error) {
+        debug("pet.wayland", "socket destroy on fatal teardown failed", { error: error instanceof Error ? error.message : String(error) });
       }
       this.socket = null;
     }
     if (this.helper && !this.helper.killed) {
       try {
         this.helper.kill();
-      } catch {
-        // already gone
+      } catch (error) {
+        debug("pet.wayland", "helper kill on fatal teardown failed", { error: error instanceof Error ? error.message : String(error) });
       }
       this.helper = null;
     }
     try {
       if (existsSync(this.socketPath)) unlinkSync(this.socketPath);
-    } catch {
-      // ignore stale socket cleanup failure
+    } catch (error) {
+      debug("pet.wayland", "stale socket cleanup on fatal teardown failed", { error: error instanceof Error ? error.message : String(error) });
     }
     logError("pet.wayland", "layer-shell backend fatal; falling back", { socketPath: this.socketPath });
     this.onFatal?.();
@@ -370,8 +370,8 @@ class LayerShellSurface {
       // (Escape can't arrive), so this Leave is the only reliable signal.
       try {
         this.window.webContents.send("openpets:pet-menu-close");
-      } catch {
-        // webContents may be mid-teardown
+      } catch (error) {
+        debug("pet.wayland", "menu close send on leave failed", { error: error instanceof Error ? error.message : String(error) });
       }
       return;
     }
@@ -413,8 +413,8 @@ class LayerShellSurface {
     if (this.window && !this.window.isDestroyed()) {
       try {
         this.window.emit("move");
-      } catch {
-        // synthetic move is best-effort (drives drag animation only)
+      } catch (error) {
+        debug("pet.wayland", "synthetic move emit failed", { error: error instanceof Error ? error.message : String(error) });
       }
     }
   }
@@ -585,15 +585,15 @@ class LayerShellSurface {
     if (this.window && !this.window.isDestroyed() && !this.window.webContents.isDestroyed()) {
       try {
         this.window.webContents.endFrameSubscription();
-      } catch {
-        // webContents may already be torn down
+      } catch (error) {
+        debug("pet.wayland", "endFrameSubscription failed", { error: error instanceof Error ? error.message : String(error) });
       }
     }
     if (this.socket) {
       try {
         if (this.connected) this.socket.write(encodeQuit());
-      } catch {
-        // ignore
+      } catch (error) {
+        debug("pet.wayland", "quit write failed", { error: error instanceof Error ? error.message : String(error) });
       }
       this.socket.destroy();
       this.socket = null;
@@ -608,8 +608,8 @@ class LayerShellSurface {
       if (existsSync(this.socketPath)) {
         unlinkSync(this.socketPath);
       }
-    } catch {
-      // ignore
+    } catch (error) {
+      debug("pet.wayland", "socket unlink on destroy failed", { error: error instanceof Error ? error.message : String(error) });
     }
   }
 }

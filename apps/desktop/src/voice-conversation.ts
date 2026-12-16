@@ -344,6 +344,7 @@ export class VoiceConversationService {
         await active.transport?.close();
       } catch {
         // Resource release must not depend on renderer or transport cooperation.
+        active.cleaned = true;
       } finally {
         this.#releaseIndicator(active);
         active.microphoneLease.release();

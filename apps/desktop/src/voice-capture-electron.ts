@@ -117,7 +117,11 @@ export function createElectronVoiceCaptureFactory(): VoiceCaptureFactory {
         debug("plugin", "voice microphone acquired", { durationMs });
         const recordingResult = execute<string>(recordScript(durationMs)).then((encoded) => {
           let payload: { base64?: unknown; mimeType?: unknown } = {};
-          try { payload = JSON.parse(encoded) as { base64?: unknown; mimeType?: unknown }; } catch { /* treat malformed output as empty audio */ }
+          try {
+            payload = JSON.parse(encoded) as { base64?: unknown; mimeType?: unknown };
+          } catch {
+            payload = {};
+          }
           const base64 = typeof payload.base64 === "string" ? payload.base64 : "";
           const mimeType = typeof payload.mimeType === "string" && /^audio\/[A-Za-z0-9.+-]+(?:;[A-Za-z0-9=.+_-]+)*$/.test(payload.mimeType) ? payload.mimeType : "audio/webm";
           const bytes = Buffer.from(base64, "base64");

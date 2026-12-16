@@ -80,8 +80,8 @@ function endGame(game: Game, reason: string): void {
       void getCompanionPresentation(game.window, game.companionId)
         .perform(fetchCelebrateOwner, "celebrate", { expiresAt: Date.now() + 8_000 })
         .catch(() => {});
-    } catch {
-      // Celebration is advisory once the game has ended cleanly.
+    } catch (error) {
+      warn("pet.window", "fetch celebrate presentation failed", { error: String(error) });
     }
   }
 }

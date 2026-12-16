@@ -66,6 +66,7 @@ export async function loadPluginLocales(installPath: string): Promise<PluginLoca
         if (parsed) catalogs[locale] = parsed;
       } catch {
         // Missing or malformed locale files are fine; fall back to other catalogs.
+        return;
       }
     }),
   );

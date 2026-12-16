@@ -195,6 +195,7 @@ async function findCatalogPet(petId: string): Promise<CatalogPetV2> {
       }
     } catch {
       // Fall through so visible pets remain installable during partial v3 outages.
+      v3LookupSucceeded = false;
     }
   }
 

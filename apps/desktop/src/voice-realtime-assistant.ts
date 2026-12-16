@@ -390,7 +390,7 @@ export class OpenAIRealtimeVoiceAssistantSession implements VoiceAssistantSessio
   #emit(event: VoiceAssistantSessionEventInput): void {
     const immutable = deepFreeze({ ...event, sequence: this.#sequence++ }) as VoiceAssistantSessionEvent;
     for (const listener of [...this.#listeners]) {
-      try { listener(immutable); } catch { /* observers cannot affect cleanup */ }
+      try { listener(immutable); } catch (error) { warn("voice", "realtime assistant listener failed", { error: String(error) }); }
     }
   }
 }

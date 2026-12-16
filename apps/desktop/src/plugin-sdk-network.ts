@@ -309,7 +309,7 @@ async function disposeAgent(agent: Agent | undefined, completed: boolean, signal
     if (completed) {
       if (lifecycleCancelled()) await destroyAgentWithDeadline(agent);
       else {
-        try { void Promise.resolve(agent.destroy()).catch(() => undefined); } catch { /* cleanup is best effort */ }
+        destroyAgentBestEffort(agent);
       }
     } else if (lifecycleCancelled()) {
       // The initial destroy is already in flight; wait for it without the
@@ -446,12 +446,28 @@ export async function safeHttpStream(urlText: string, opts: ValidatedNetOptions,
 
 function isValidatedNetOptions(value: unknown): value is ValidatedNetOptions { return isRecord(value) && typeof value.method === "string"; }
 
+function destroyAgentBestEffort(agent: Agent): void {
+  try {
+    void Promise.resolve(agent.destroy()).catch(() => undefined);
+  } catch {
+    return;
+  }
+}
+
 async function cancelResponse(response: UndiciResponse): Promise<void> {
-  try { void Promise.resolve(response.body?.cancel()).catch(() => undefined); } catch { /* cleanup is best effort */ }
+  try {
+    await response.body?.cancel();
+  } catch {
+    return;
+  }
 }
 
 function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>): void {
-  try { void Promise.resolve(reader.cancel()).catch(() => undefined); } catch { /* cleanup is best effort */ }
+  try {
+    void Promise.resolve(reader.cancel()).catch(() => undefined);
+  } catch {
+    return;
+  }
 }
 
 async function readCappedBytes(response: UndiciResponse, cap: number, signal: AbortSignal): Promise<Buffer> {

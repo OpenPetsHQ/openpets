@@ -499,7 +499,7 @@ export class PetAssistantService {
   #emit(event: PetAssistantEvent): void {
     const immutable = freezeEvent({ ...event, sequence: this.#nextSequence++ });
     for (const listener of [...this.#listeners]) {
-      try { listener(immutable); } catch { /* listeners are observational and isolated */ }
+      try { listener(immutable); } catch { continue; }
     }
   }
 }

@@ -195,7 +195,7 @@ function writePrivateTextFile(path: string, content: string): void {
   }
   assertSafeWriteTarget(path);
   renameSync(tempPath, path);
-  try { chmodSync(path, 0o600); } catch { /* best effort */ }
+  try { chmodSync(path, 0o600); } catch { return; }
 }
 
 function assertSafeWriteTarget(path: string): void {

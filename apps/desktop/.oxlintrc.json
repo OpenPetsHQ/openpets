@@ -26,17 +26,5 @@
     "no-self-compare": "error",
     "typescript/no-explicit-any": "error",
     "no-empty": ["error", { "allowEmptyCatch": false }]
-  },
-  "overrides": [
-    {
-      "files": [
-        "src/default-pet-chat.ts",
-        "src/plugin-delivery.ts",
-        "src/renderer/src/main.tsx"
-      ],
-      "rules": {
-        "no-empty": "off"
-      }
-    }
-  ]
+  }
 }

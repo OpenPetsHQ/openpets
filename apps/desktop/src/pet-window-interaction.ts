@@ -378,8 +378,8 @@ export function installPetWindowInteraction(
       for (const listener of petWindowDragEndListeners) {
         try {
           listener();
-        } catch {
-          // Best-effort post-drag listener notification.
+        } catch (error) {
+          debug("pet.window", "post-drag listener failed", { error: String(error) });
         }
       }
     }
@@ -442,8 +442,8 @@ export function installPetWindowInteraction(
     for (const listener of [...petWindowSpeechCompletionListeners]) {
       try {
         listener(completion);
-      } catch {
-        // Observers cannot affect pet-window cleanup.
+      } catch (error) {
+        debug("pet.window", "speech completion listener failed", { error: String(error) });
       }
     }
   };
@@ -453,8 +453,8 @@ export function installPetWindowInteraction(
     for (const listener of [...petWindowSpeechStartListeners]) {
       try {
         listener({ window, requestId: payload.requestId, kind: "system" });
-      } catch {
-        // Observers cannot affect pet-window cleanup.
+      } catch (error) {
+        debug("pet.window", "system speech listener failed", { error: String(error) });
       }
     }
   };

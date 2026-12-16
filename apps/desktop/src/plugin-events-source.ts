@@ -38,7 +38,11 @@ export function subscribePluginEvent(event: string, handler: PluginEventHandler)
 
 /** Emit an event into the bus (host-internal producers only). */
 export function emitPluginEvent(event: string, payload: Record<string, unknown>): void {
-  try { emitter.emit(event, payload); } catch { /* subscriber errors are isolated upstream */ }
+  try {
+    emitter.emit(event, payload);
+  } catch (error) {
+    debug("plugin", "plugin event subscriber threw", { event, error: String(error) });
+  }
 }
 
 const petWindowEventNames = new Set(["pet:clicked", "pet:doubleClicked", "pet:dragStart", "pet:dragEnd", "pet:hover", "pet:drop"]);
@@ -116,7 +120,9 @@ export function startPluginEventSources(): void {
         userIsIdle = false;
         emitPluginEvent("idle:exit", { idleSeconds });
       }
-    } catch { /* idle probing is best-effort */ }
+    } catch (error) {
+      debug("plugin", "idle polling failed", { error: String(error) });
+    }
   }, idlePollMs);
   idleTimer.unref?.();
 

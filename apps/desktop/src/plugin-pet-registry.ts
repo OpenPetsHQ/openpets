@@ -99,7 +99,7 @@ export function onPluginPetTick(id: string, handler: (dtMs: number) => void): ()
       if (window.isDestroyed() || getCompanionCarrier(id) !== carrier || !record?.visible || carrier.getDefaultPetPaused() || isPetWindowDragging(window)) { entry.lastAt = now; return; }
       const dt = now - entry.lastAt;
       entry.lastAt = now;
-      for (const subscriber of entry.subscribers) { try { subscriber(dt); } catch { /* subscribers are isolated */ } }
+      for (const subscriber of entry.subscribers) { try { subscriber(dt); } catch { continue; } }
     }, 100) };
     entry.timer.unref?.();
     loop = entry;

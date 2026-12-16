@@ -25,7 +25,7 @@ export function createPluginBusApi(options: {
       const normalized = normalizeJson(payload, busPayloadBytes, "bus payload");
       for (const subscriber of topics.get(topicName) ?? []) {
         if (subscriber.pluginId === pluginId) continue;
-        try { subscriber.handler(normalized); } catch { /* subscriber errors are isolated */ }
+        try { subscriber.handler(normalized); } catch { continue; }
       }
     },
     subscribe: (topic: unknown, handler: (payload: unknown) => void) => {

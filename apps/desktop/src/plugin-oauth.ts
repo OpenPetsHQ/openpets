@@ -269,7 +269,7 @@ function isStoredSessionWithinAllowedScopes(
 
 async function parseTokenResponse(response: Response, provider: "google" | "spotify", operation: "exchange" | "refresh"): Promise<{ access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string }> {
   let parsed: { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string } = {};
-  try { parsed = await response.json() as typeof parsed; } catch { /* report the HTTP failure below */ }
+  try { parsed = await response.json() as typeof parsed; } catch { parsed = {}; }
   if (!response.ok) {
     const errorCode = sanitizeOauthErrorPart(parsed.error, 80);
     const errorDescription = sanitizeOauthErrorPart(parsed.error_description, 240);

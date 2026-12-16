@@ -54,7 +54,7 @@ export class VoiceAssistantPlaybackCoordinator {
       const timer = setTimeout(() => {
         const pending = this.#take(requestId);
         if (!pending) return;
-        try { pending.stop(); } catch { /* renderer may already be gone */ }
+        stopPlaybackBestEffort(pending.stop);
         pending.reject(new Error("Voice playback completion timed out."));
       }, timeoutMs);
       const pending: PendingPlayback = { owner, requestId, kind, stop: transport.stop, resolve, reject, timer };
@@ -73,7 +73,7 @@ export class VoiceAssistantPlaybackCoordinator {
   stop(requestId: string): boolean {
     const pending = this.#take(requestId);
     if (!pending) return false;
-    try { pending.stop(); } catch { /* renderer may already be gone */ }
+    stopPlaybackBestEffort(pending.stop);
     pending.reject(new Error("Voice playback was stopped."));
     return true;
   }
@@ -90,7 +90,7 @@ export class VoiceAssistantPlaybackCoordinator {
     for (const pending of [...this.#pending.values()]) {
       const taken = this.#take(pending.requestId);
       if (!taken) continue;
-      try { taken.stop(); } catch { /* renderer may already be gone */ }
+      stopPlaybackBestEffort(taken.stop);
       taken.reject(new Error(reason));
     }
   }
@@ -110,5 +110,13 @@ export class VoiceAssistantPlaybackCoordinator {
     this.#pending.delete(requestId);
     clearTimeout(pending.timer);
     return pending;
+  }
+}
+
+function stopPlaybackBestEffort(stop: () => void): void {
+  try {
+    stop();
+  } catch {
+    return;
   }
 }

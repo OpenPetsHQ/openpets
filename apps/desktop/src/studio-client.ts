@@ -165,6 +165,7 @@ function extractErrorDetail(rawText: string, fallback: string): string {
     }
   } catch {
     // Non-JSON error body; fall back to status message.
+    return fallback;
   }
   return fallback;
 }

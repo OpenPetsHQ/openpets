@@ -93,8 +93,8 @@ export function startDevPluginWatcher(
           if (!entry.isDirectory() || entry.name.startsWith(".") || ignoredPathSegments.has(entry.name)) continue;
           queue.push(join(current, entry.name));
         }
-      } catch {
-        // Directory disappeared during scan; ignore.
+      } catch (error) {
+        debug("plugin", "dev watcher scan skipped missing directory", { error: String(error) });
       }
     }
   };

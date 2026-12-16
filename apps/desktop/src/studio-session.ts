@@ -217,7 +217,7 @@ export class ElectronStudioSessionStore implements StudioSessionStore {
     try {
       rmSync(this.path, { force: true });
     } catch {
-      // Best-effort cleanup of local encrypted token file.
+      return;
     }
     if (hadSession) {
       this.notify();

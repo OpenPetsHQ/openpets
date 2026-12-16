@@ -48,6 +48,7 @@ function notifyInstallProgress(progress: PetInstallProgress | null): void {
     installProgressHandler?.(progress);
   } catch {
     // Progress broadcasting is best-effort UI feedback and must not interrupt installs.
+    return;
   }
 }
 

@@ -1304,7 +1304,7 @@ export class PluginSdkBridge {
     this.#networkRequests.get(id)?.delete(currentGeneration);
     const drain = requests
       ? Promise.allSettled([...requests].map((request) => {
-        try { request.controller.abort(new Error(PLUGIN_INACTIVE_ERROR)); } catch { /* abort is best effort */ }
+        abortControllerBestEffort(request.controller, PLUGIN_INACTIVE_ERROR);
         return request.promise;
       })).then(() => undefined)
       : Promise.resolve();
@@ -1320,10 +1320,10 @@ export class PluginSdkBridge {
     state.overviewActionHandlers.clear();
     state.status = undefined;
     state.configListeners.clear();
-    for (const dispose of state.eventSubscriptions.values()) { try { dispose(); } catch { /* best effort */ } }
+    for (const dispose of state.eventSubscriptions.values()) { try { dispose(); } catch { continue; } }
     state.eventSubscriptions.clear();
     state.busSubscriptions.clear();
-    for (const dispose of state.tickSubscriptions.values()) { try { dispose(); } catch { /* best effort */ } }
+    for (const dispose of state.tickSubscriptions.values()) { try { dispose(); } catch { continue; } }
     state.tickSubscriptions.clear();
     state.storageSubscriptions.clear();
     for (const slot of state.bubbles.values()) { void slot.host.dismiss().catch(() => undefined); }
@@ -1935,6 +1935,14 @@ function formatPluginLogArgs(args: readonly unknown[], isLocal: boolean): string
   });
   const joined = parts.join(" ").replace(/[\0-\x08\x0B\x0C\x0E-\x1F]/g, " ");
   return isLocal ? joined.slice(0, maxLocalPluginLogChars) : truncatePluginConsoleMessage(joined);
+}
+
+function abortControllerBestEffort(controller: AbortController, reason: string): void {
+  try {
+    controller.abort(new Error(reason));
+  } catch {
+    return;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }

@@ -231,7 +231,7 @@ export class PetAssistantConversationProjection {
   #emit(sequence: number): void {
     const event: PetAssistantConversationEvent = { type: "snapshot", sequence, snapshot: this.#snapshot };
     for (const listener of [...this.#listeners]) {
-      try { listener(event); } catch { /* presentation listeners are observational */ }
+      try { listener(event); } catch { continue; }
     }
   }
 }
@@ -253,6 +253,7 @@ export class PetAssistantConversationController {
         history = service.getConversationHistory(conversationId);
       } catch {
         // History is optional; an unavailable archive must not block chat.
+        history = [];
       }
     }
     this.#projection = projection ?? new PetAssistantConversationProjection(conversationId, history);

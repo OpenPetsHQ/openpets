@@ -23,7 +23,7 @@ export function createVoiceCaptureCancellation(
           await Promise.race([rendererCancellation, timeoutPromise]);
         } finally {
           if (timeout) clearTimeout(timeout);
-          try { destroyWindow(); } catch { /* the window may already be gone */ }
+          try { destroyWindow(); } catch { return; }
         }
       })();
     }

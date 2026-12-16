@@ -27,7 +27,7 @@ export class VoicePrivacyIndicator {
     } catch {
       const surface = this.#surface;
       this.#surface = null;
-      try { surface?.destroy(); } catch { /* best effort */ }
+      destroySurfaceBestEffort(surface);
     }
   }
 
@@ -35,13 +35,25 @@ export class VoicePrivacyIndicator {
     if (this.#liveTracks === 0) return;
     this.#liveTracks -= 1;
     if (this.#liveTracks !== 0) return;
-    try { this.#surface?.hide(); } catch { /* best effort */ }
+    try {
+      this.#surface?.hide();
+    } catch {
+      return;
+    }
   }
 
   shutdown(): void {
     this.#liveTracks = 0;
     const surface = this.#surface;
     this.#surface = null;
-    try { surface?.destroy(); } catch { /* best effort */ }
+    destroySurfaceBestEffort(surface);
+  }
+}
+
+function destroySurfaceBestEffort(surface: VoicePrivacyIndicatorSurface | null): void {
+  try {
+    surface?.destroy();
+  } catch {
+    return;
   }
 }

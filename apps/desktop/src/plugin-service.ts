@@ -1039,7 +1039,7 @@ export class PluginService {
         catch { continue; }
         let id: string | undefined;
         try { id = (await readLocalPluginSourceManifest({ sourceFolder: path, maxManifestBytes: this.#maxManifestBytes })).manifest.id; }
-        catch { /* loadLocalPath will report the validation error below. */ }
+        catch { id = undefined; }
         const result = await this.loadLocalPath(path, { ...options, fromDevRoot: true });
         if (id) activeIds.add(id);
         if (result.ok) { results.push({ path, id, ok: true }); }

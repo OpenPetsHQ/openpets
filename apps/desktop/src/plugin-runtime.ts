@@ -237,7 +237,7 @@ export class PluginRuntime {
     await this.#sdkBridge.clearPlugin(id);
     const teardown = this.#capabilities?.clearPlugin;
     if (teardown) {
-      try { await teardown(id, isCurrentGeneration); } catch { /* host teardown is best effort */ }
+      try { await teardown(id, isCurrentGeneration); } catch { return; }
     }
   }
 

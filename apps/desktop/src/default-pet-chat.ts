@@ -119,8 +119,8 @@ export function bindPetCarrierSurface(window: BrowserWindow): void {
         for (const listener of panelCollapseListeners) {
           try {
             listener();
-          } catch {
-            // Best-effort collapse listener notification.
+          } catch (error) {
+            debug("pet.chat", "collapse listener failed", { error: String(error) });
           }
         }
       }
@@ -378,7 +378,9 @@ function attachHostSubscriptions(window: BrowserWindow): void {
         snapshot: getVoiceAssistantSnapshot(),
       });
     }
-  } catch {}
+  } catch (error) {
+    logError("pet.chat", "initial voice snapshot send failed", error instanceof Error ? error : { error });
+  }
 
   // 2. Conversation events
   let unsubscribeProjection: (() => void) | null = null;
@@ -409,7 +411,9 @@ function attachHostSubscriptions(window: BrowserWindow): void {
         sequence: snapshot.lastSequence,
         snapshot,
       });
-    } catch {}
+    } catch (error) {
+      logError("pet.chat", "initial conversation snapshot send failed", error instanceof Error ? error : { error });
+    }
   };
 
   const unsubscribeSelection = onPetAssistantConversationControllerChange(attachConversation);
@@ -425,11 +429,11 @@ function presentConversationSnapshot(snapshot: PetAssistantConversationSnapshot)
 
 function teardownHostSubscriptions(): void {
   if (conversationUnsubscribe) {
-    try { conversationUnsubscribe(); } catch {}
+    try { conversationUnsubscribe(); } catch (error) { debug("pet.chat", "conversation unsubscribe failed", { error: String(error) }); }
     conversationUnsubscribe = null;
   }
   if (voiceUnsubscribe) {
-    try { voiceUnsubscribe(); } catch {}
+    try { voiceUnsubscribe(); } catch (error) { debug("pet.chat", "voice unsubscribe failed", { error: String(error) }); }
     voiceUnsubscribe = null;
   }
 }
@@ -452,10 +456,11 @@ function sendManagerCheckInSnapshot(window: BrowserWindow, snapshot: ManagerChec
 function sendInitialManagerCheckInState(window: BrowserWindow): void {
   try {
     sendManagerCheckInSnapshot(window, getManagerCheckInService().getPetSnapshot());
-  } catch {
+  } catch (error) {
     // The manager service is initialized before normal pet creation. A
     // replacement window during early startup can still bind before it is
     // available; the renderer's initial invoke will retry in that case.
+    debug("pet.chat", "manager check-in initial snapshot skipped", { error: String(error) });
   }
 }
 

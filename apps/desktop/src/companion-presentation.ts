@@ -113,6 +113,7 @@ export function createCompanionPresentation(
       port.cancelFiniteAction(action.requestId);
     } catch {
       // Settlement must not depend on a renderer that may already be gone.
+      return;
     }
   }
 

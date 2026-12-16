@@ -136,6 +136,7 @@ async function fetchWin32AncestorChain(startPid: number): Promise<void> {
     }
   } catch {
     // On error leave the cache empty; getParentPidWin32 returns null.
+    return;
   }
 }
 

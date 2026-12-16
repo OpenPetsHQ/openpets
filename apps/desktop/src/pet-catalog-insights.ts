@@ -66,7 +66,8 @@ export function extractCatalogInsightsSlug(pet: {
         return match[1];
       }
     } catch {
-      // Ignore malformed URLs and fall back to the pet id.
+      // Ignore malformed URLs and try the next candidate or fall back to the pet id.
+      continue;
     }
   }
   return pet.id;

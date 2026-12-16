@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -191,11 +192,7 @@ export class ElectronTeamCredentialStore implements SecureCredentialStore {
   }
 
   clear(): void {
-    try {
-      require("node:fs").rmSync(this.path, { force: true });
-    } catch {
-      /* cleanup is best effort */
-    }
+    rmSync(this.path, { force: true });
   }
 }
 

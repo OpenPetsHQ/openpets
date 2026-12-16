@@ -584,7 +584,7 @@ export function parseStudioComment(raw: unknown, origin: string): StudioComment 
     try {
       replies.push(parseStudioComment(reply, origin));
     } catch {
-      // Skip malformed nested reply instead of breaking the whole thread.
+      continue;
     }
   }
   return {
@@ -608,7 +608,7 @@ export function parseStudioCommentThread(raw: unknown, origin: string): StudioCo
     try {
       comments.push(parseStudioComment(item, origin));
     } catch {
-      // Skip malformed comment entry.
+      continue;
     }
   }
   return {
@@ -628,7 +628,7 @@ function parseCommentsPreview(raw: unknown, origin: string): FeedCommentsPreview
     try {
       preview.push(parseStudioComment(entry, origin));
     } catch {
-      // Ignore malformed preview entry.
+      continue;
     }
   }
   return {
@@ -831,7 +831,7 @@ export function parseFeedPage(raw: unknown, origin: string): FeedPage {
         ...(plugin ? { plugin } : {}),
       });
     } catch {
-      // Skip malformed item so one bad server entry never breaks the entire feed.
+      continue;
     }
   }
 
@@ -879,7 +879,7 @@ export function parsePetChoiceSnapshot(raw: unknown, origin: string): PetChoiceS
     try {
       rounds.push(parsePetChoiceRound(item, origin));
     } catch {
-      // Ignore malformed round.
+      continue;
     }
   }
   return {
@@ -916,7 +916,7 @@ export function parseChallengesSnapshot(raw: unknown): StudioChallengesSnapshot 
       try {
         parsed.push(parseChallengeSummary(item));
       } catch {
-        // Skip malformed challenge.
+        continue;
       }
     }
     return parsed;

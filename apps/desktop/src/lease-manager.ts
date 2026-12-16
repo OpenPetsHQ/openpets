@@ -189,23 +189,24 @@ export class LeaseManager {
       try {
         this.#onLastExplicitLease(lease.actualPetId);
       } catch (error) {
-        try {
-          this.#onLog("info", "last explicit lease callback failed", { leaseId, actualPetId: lease.actualPetId, error: error instanceof Error ? error.message : String(error) });
-        } catch {
-          // Lifecycle logging must not make release observable as a failure.
-        }
+        this.#logBestEffort("last explicit lease callback failed", { leaseId, actualPetId: lease.actualPetId, error: error instanceof Error ? error.message : String(error) });
       }
     }
     try {
       this.#onLeaseReleased(lease);
     } catch (error) {
-      try {
-        this.#onLog("info", "release callback failed", { leaseId, error: error instanceof Error ? error.message : String(error) });
-      } catch {
-        // Lifecycle logging must not make release observable as a failure.
-      }
+      this.#logBestEffort("release callback failed", { leaseId, error: error instanceof Error ? error.message : String(error) });
     }
     return { released: true };
+  }
+
+  #logBestEffort(message: string, fields: Record<string, unknown>): void {
+    try {
+      this.#onLog("info", message, fields);
+    } catch {
+      // Lifecycle logging must not make release observable as a failure.
+      return;
+    }
   }
 
   get(leaseId: string): LeaseSnapshot | null {

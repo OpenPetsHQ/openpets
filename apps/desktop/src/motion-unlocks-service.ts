@@ -360,8 +360,8 @@ export function createMotionUnlocksService(
       deps.recordUnlockedMotionRecords(newlyPersisted);
       try {
         deps.celebrateActiveCompanion?.();
-      } catch {
-        // Celebration is advisory.
+      } catch (error) {
+        debug("pet.install", "unlock celebration skipped", { error: String(error) });
       }
       notifyListeners({
         affectedInstalledPetIds: [...affectedInstalledPetIds],
@@ -485,8 +485,8 @@ export function createMotionUnlocksService(
             };
         try {
           deps.celebrateActiveCompanion?.();
-        } catch {
-          // Celebration is advisory.
+        } catch (error) {
+          debug("pet.install", "claim celebration skipped", { error: String(error) });
         }
         const affected = deps.getInstalledPets().some((pet) => pet.id === parsed.petId) ? [parsed.petId] : [];
         notifyListeners({ affectedInstalledPetIds: affected, newlyUnlocked: [notification] });

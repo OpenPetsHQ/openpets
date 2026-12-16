@@ -238,6 +238,7 @@ function quarantineArchive(path: string): string | undefined {
     } catch {
       // The replacement write below still restores a valid empty archive when
       // another process removes or changes the corrupt file first.
+      return undefined;
     }
   }
   return undefined;

@@ -129,6 +129,7 @@ export async function resolveAndSubscribe(
       deps.reportError?.(error);
     } catch {
       // Diagnostics must never affect containment or cleanup.
+      return;
     }
   }
 

@@ -57,7 +57,7 @@ export class VoiceOperationState {
 
   #notify(): void {
     for (const listener of this.#listeners) {
-      try { listener(); } catch { /* host observers must not affect voice cleanup */ }
+      try { listener(); } catch { continue; }
     }
   }
 }

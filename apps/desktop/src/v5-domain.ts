@@ -236,7 +236,7 @@ function backupFileBestEffort(path: string): string | undefined {
       copyFileSync(path, backupPath, constants.COPYFILE_EXCL);
       return backupPath;
     } catch {
-      // Best-effort backup; try next suffix or skip if file disappeared.
+      continue;
     }
   }
   return undefined;
@@ -262,7 +262,7 @@ function readDomainOriginBestEffort(rootPath: string): { readonly origin: V5Doma
       return { origin: manifest.origin, validManifest: true };
     }
   } catch {
-    // Missing or corrupt manifest; infer origin conservatively.
+    return { origin: "imported", validManifest: false };
   }
   return { origin: "imported", validManifest: false };
 }

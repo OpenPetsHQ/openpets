@@ -54,7 +54,7 @@ export class VoiceAssistantHostController {
           if (event.type === "ended") info("voice", "talk session ended", { sessionId: created.sessionId ?? 0, reason: event.reason });
           const sessionEvent = { ...event, sessionId: created.sessionId ?? 0 } as VoiceAssistantHostEvent;
           for (const listener of [...this.#listeners]) {
-            try { listener(sessionEvent); } catch { /* observers cannot affect session cleanup */ }
+            try { listener(sessionEvent); } catch (error) { warn("voice", "voice host listener failed", { error: String(error) }); }
           }
         });
         try { await created.session.start(); info("voice", "talk session started", { sessionId: created.sessionId ?? 0 }); }
@@ -103,7 +103,7 @@ export class VoiceAssistantHostController {
         if (event.type === "ended") info("voice", "talk session ended", { sessionId: created.sessionId ?? 0, reason: event.reason });
         const sessionEvent = { ...event, sessionId: created.sessionId ?? 0 } as VoiceAssistantHostEvent;
         for (const listener of [...this.#listeners]) {
-          try { listener(sessionEvent); } catch { /* observers cannot affect session cleanup */ }
+          try { listener(sessionEvent); } catch (error) { warn("voice", "voice host listener failed", { error: String(error) }); }
         }
       });
       try { await created.session.start(); info("voice", "talk session started", { sessionId: created.sessionId ?? 0 }); }

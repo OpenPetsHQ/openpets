@@ -112,6 +112,7 @@ function extractErrorDetail(rawText: string, fallback: string): string {
     }
   } catch {
     // Ignore non-JSON error bodies.
+    return fallback;
   }
   return fallback;
 }

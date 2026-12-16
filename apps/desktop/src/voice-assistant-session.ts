@@ -464,7 +464,7 @@ export class VoiceAssistantSession implements VoiceAssistantSessionLike {
   #emit(event: VoiceAssistantSessionEventInput): void {
     const immutable = freeze({ ...event, sequence: this.#sequence++ }) as unknown as VoiceAssistantSessionEvent;
     for (const listener of [...this.#listeners]) {
-      try { listener(immutable); } catch { /* observers cannot affect cleanup */ }
+      try { listener(immutable); } catch (error) { warn("voice", "voice session listener failed", { error: String(error) }); }
     }
   }
 }

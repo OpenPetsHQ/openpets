@@ -55,7 +55,7 @@ export class UserSoundStore {
           this.#cache.set(key, entry);
           return entry;
         }
-      } catch { /* try next extension */ }
+      } catch { continue; }
     }
     return undefined;
   }

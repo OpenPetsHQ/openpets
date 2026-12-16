@@ -115,7 +115,7 @@ export function createPluginUiApi(options: {
     // Its handle exclusively owns dismissal callbacks and host interactions.
     if (slot.dismissed || state.deliveries.get(deliveryId) !== slot) {
       slot.dismissed = true;
-      try { slot.host.dismiss(); } catch { /* late host handles are best effort */ }
+      try { slot.host.dismiss(); } catch { return { deliveryId }; }
       return { deliveryId };
     }
     slot.host.onDismiss((reason) => {

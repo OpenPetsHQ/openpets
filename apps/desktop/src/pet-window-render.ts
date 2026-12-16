@@ -176,8 +176,8 @@ export async function createInstalledPetRender(
     if (!animation) return;
     try {
       versions[activity.id] = await readAssetVersion(petDirectory, animation);
-    } catch {
-      // Missing optional artwork cannot be played against this committed render.
+    } catch (error) {
+      warn("pet.window", "optional activity asset unreadable during render", { activityId: activity.id, error: String(error) });
     }
   }));
   if (await readPackageVersion(petDirectory) !== packageVersion) {

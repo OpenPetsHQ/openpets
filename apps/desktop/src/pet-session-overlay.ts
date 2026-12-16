@@ -387,8 +387,8 @@ function finishActiveSession(reason: SessionStopReason, options: { collapseCarri
   for (const listener of sessionOverlayClosedListeners) {
     try {
       listener();
-    } catch {
-      // Best-effort post-session listener notification.
+    } catch (error) {
+      debug("pet.window", "session overlay listener failed", { error: String(error) });
     }
   }
 }

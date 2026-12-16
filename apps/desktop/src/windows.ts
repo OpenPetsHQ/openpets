@@ -166,8 +166,8 @@ function celebratePrimaryCompanionForUnlock(): void {
         .perform(motionUnlockCelebrateOwner, "celebrate", { expiresAt: Date.now() + 8_000 })
         .catch(() => {});
       return;
-    } catch {
-      // Try next visible companion if this one cannot celebrate.
+    } catch (error) {
+      debug("ui", "companion celebrate skipped", { companionId: companion.id, error: String(error) });
     }
   }
 }
@@ -735,16 +735,16 @@ export function installInternalUiHandlers(): void {
           if (presentation?.format === "motion") {
             motionPetCount += 1;
           }
-        } catch {
-          // Best-effort diagnostics count.
+        } catch (error) {
+          debug("ui", "diagnostics skipped unreadable pet", { petId: pet.id, error: String(error) });
         }
       }
       let enabledPluginCount = 0;
       try {
         const snapshot = await getPluginService().getSnapshot();
         enabledPluginCount = snapshot.plugins.filter((plugin) => plugin.enabled).length;
-      } catch {
-        // Best-effort diagnostics count; leave 0 if plugin service is not ready.
+      } catch (error) {
+        debug("ui", "diagnostics skipped unavailable plugin snapshot", { error: String(error) });
       }
       const platform = process.platform === "darwin" || process.platform === "win32" || process.platform === "linux"
         ? process.platform

@@ -360,6 +360,7 @@ export function saveProviderConfiguration(input: ProviderConfigurationSaveInput,
           else await secrets.set(ref, value);
         } catch {
           // Preserve the original failure; the host will report the operation as failed.
+          continue;
         }
       }
       throw error;
