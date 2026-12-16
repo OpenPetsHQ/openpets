@@ -416,12 +416,19 @@ async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks()
   // (e.g., when a pet update removes an outfit's unlock rule).
   const updatedPet: CatalogPetV2 = {
     ...dropPet,
+    revision: 2,
     outfits: [
       { id: "secret-cape", rarity: "legendary" },
       { id: "new-locked-hat", rarity: "epic", unlock: { kind: "fetch_count", target: 9 } },
     ],
   };
   service.syncCatalogPet(updatedPet);
+  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "secret-cape"), true);
+  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "new-locked-hat"), false);
+
+  // A subsequent snapshot reading a stale lower-revision catalog must NOT overwrite
+  // the freshly synced pet's updated outfit rules.
+  await service.getSnapshot({ refreshStudio: false });
   assert.equal(service.isOutfitUnlocked("drop-cat-motion", "secret-cape"), true);
   assert.equal(service.isOutfitUnlocked("drop-cat-motion", "new-locked-hat"), false);
 }

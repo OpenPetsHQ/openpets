@@ -76,7 +76,11 @@ function resolveUnlockedOutfitId(
   preference: PetWardrobePreference | undefined,
   now: Date,
 ): string {
-  const resolved = resolveWornOutfitId(wardrobe, preference, now);
+  const effectivePreference: PetWardrobePreference | undefined =
+    preference?.outfit && preference.outfit !== defaultOutfitId && !isMotionOutfitUnlocked(petId, preference.outfit)
+      ? { ...(preference.schedule !== undefined ? { schedule: preference.schedule } : {}) }
+      : preference;
+  const resolved = resolveWornOutfitId(wardrobe, effectivePreference, now);
   if (resolved !== defaultOutfitId && !isMotionOutfitUnlocked(petId, resolved)) {
     return defaultOutfitId;
   }

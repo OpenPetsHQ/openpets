@@ -109,6 +109,7 @@ export function createMotionUnlocksService(
   const now = deps.now ?? Date.now;
   let cachedCatalogPets: readonly CatalogPetV2[] = [];
   let cachedCatalogById = new Map<string, CatalogPetV2>();
+  const syncedCatalogOverrides = new Map<string, CatalogPetV2>();
   let cachedStudio: StudioMotionUnlocksSnapshot | null = null;
   let cachedStudioAccountId: string | null = null;
   let cachedStudioFetchedAt = 0;
@@ -154,8 +155,29 @@ export function createMotionUnlocksService(
   async function loadCatalogBestEffort(): Promise<readonly CatalogPetV2[]> {
     try {
       const pets = await deps.getMotionCatalog();
-      cachedCatalogPets = pets;
-      cachedCatalogById = new Map(pets.map((pet) => [pet.id, pet]));
+      const mergedById = new Map<string, CatalogPetV2>();
+      for (const pet of pets) {
+        const override = syncedCatalogOverrides.get(pet.id);
+        if (override) {
+          const loadedRevision = pet.revision ?? 0;
+          const overrideRevision = override.revision ?? 0;
+          if (loadedRevision > overrideRevision) {
+            syncedCatalogOverrides.delete(pet.id);
+            mergedById.set(pet.id, pet);
+          } else {
+            mergedById.set(pet.id, override);
+          }
+        } else {
+          mergedById.set(pet.id, pet);
+        }
+      }
+      for (const [petId, override] of syncedCatalogOverrides) {
+        if (!mergedById.has(petId)) {
+          mergedById.set(petId, override);
+        }
+      }
+      cachedCatalogById = mergedById;
+      cachedCatalogPets = [...mergedById.values()];
       syncInstalledCatalogMetaFromLiveCatalog();
     } catch (error) {
       debug("pet.install", "motion catalog unavailable during unlock check", { error: String(error) });
@@ -525,6 +547,7 @@ export function createMotionUnlocksService(
 
     syncCatalogPet(catalogPet) {
       if (catalogPet.format !== "motion") return;
+      syncedCatalogOverrides.set(catalogPet.id, catalogPet);
       cachedCatalogById.set(catalogPet.id, catalogPet);
       const existingIndex = cachedCatalogPets.findIndex((pet) => pet.id === catalogPet.id);
       if (existingIndex >= 0) {
