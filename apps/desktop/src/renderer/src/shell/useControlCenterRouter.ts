@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
+import {
+  normalizeControlCenterRouteTarget,
+  type ControlCenterRouteTarget,
+} from "../../../control-center/control-center-route.js";
+import type { FeedDeepLink } from "../feed/FeedPage.js";
+import type { FeedbackDeepLink } from "../feedback/FeedbackPage.js";
+import type { PluginsDeepLink } from "../plugins/PluginsPage.js";
+import type { ShellRoute } from "./AppShell.js";
+
+/** Routes whose pages read the pets state and catalog. */
+export function isPetsRoute(route: ShellRoute): boolean {
+  return route === "pets" || route === "get-pets";
+}
+
+function initialControlCenterRoute(): ControlCenterRouteTarget {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawFeedCompose = params.get("feedCompose");
+    const rawFeedbackCompose = params.get("feedbackCompose");
+    return normalizeControlCenterRouteTarget({
+      route: params.get("route"),
+      assistantTab: params.get("assistantTab"),
+      petId: params.get("petId"),
+      feedFilter: params.get("feedFilter"),
+      feedCompose: rawFeedCompose === "1" || rawFeedCompose === "true",
+      feedbackCategory: params.get("feedbackCategory"),
+      feedbackCompose: rawFeedbackCompose === "1" || rawFeedbackCompose === "true",
+      feedbackPostId: params.get("feedbackPostId"),
+    });
+  } catch {
+    return { route: "pets" };
+  }
+}
+
+/**
+ * Owns active Control Center route, deep-link targets, selected pet ID, and
+ * `onRouteChange` subscription with stable navigation callbacks.
+ */
+export function useControlCenterRouter(options: {
+  readonly api: ControlCenterApi;
+  readonly onRouteResetPetFilters?: () => void;
+}) {
+  const { api, onRouteResetPetFilters } = options;
+
+  const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
+  const [currentRoute, setCurrentRoute] = useState<ShellRoute>(() => (
+    initialTarget.route === "whats-new" ? "feed" : initialTarget.route
+  ));
+  const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
+  const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
+  const [pluginsDeepLink, setPluginsDeepLink] = useState<PluginsDeepLink | null>(null);
+  const [feedbackDeepLink, setFeedbackDeepLink] = useState<FeedbackDeepLink | null>(() => (
+    initialTarget.route === "feedback"
+      ? {
+          category: initialTarget.feedbackCategory,
+          compose: initialTarget.feedbackCompose,
+          postId: initialTarget.feedbackPostId,
+        }
+      : null
+  ));
+  const [feedDeepLink, setFeedDeepLink] = useState<FeedDeepLink | null>(() => (
+    initialTarget.route === "feed" && (initialTarget.feedFilter || initialTarget.feedCompose)
+      ? {
+          ...(initialTarget.feedFilter ? { filter: initialTarget.feedFilter } : {}),
+          ...(initialTarget.feedCompose ? { compose: initialTarget.feedCompose } : {}),
+          seq: 1,
+        }
+      : null
+  ));
+
+  const deepLinkSeqRef = useRef(1);
+  const petDeepLinkGenRef = useRef(0);
+  const pendingDeepLinkPetIdRef = useRef<string | null>(null);
+
+  const navigateToRoute = useCallback((route: ShellRoute): void => {
+    petDeepLinkGenRef.current += 1;
+    pendingDeepLinkPetIdRef.current = null;
+    setPluginsDeepLink(null);
+    setCurrentRoute(route);
+    setAssistantTab(undefined);
+    setSelectedId("");
+  }, []);
+
+  const openAssistantProviders = useCallback((): void => {
+    petDeepLinkGenRef.current += 1;
+    pendingDeepLinkPetIdRef.current = null;
+    setPluginsDeepLink(null);
+    setCurrentRoute("assistant");
+    setAssistantTab("providers");
+    setSelectedId("");
+  }, []);
+
+  const closePetDetail = useCallback((): void => {
+    petDeepLinkGenRef.current += 1;
+    pendingDeepLinkPetIdRef.current = null;
+    setSelectedId("");
+  }, []);
+
+  const openPluginsDeepLink = useCallback((target: { readonly pluginId?: string; readonly tab?: string }): void => {
+    petDeepLinkGenRef.current += 1;
+    setCurrentRoute("plugins");
+    setAssistantTab(undefined);
+    setSelectedId("");
+    setPluginsDeepLink({
+      ...(target.pluginId ? { pluginId: target.pluginId } : {}),
+      ...(target.tab === "installed" || target.tab === "browse" ? { tab: target.tab } : {}),
+      seq: ++deepLinkSeqRef.current,
+    });
+  }, []);
+
+  const openFeedUpdatesDeepLink = useCallback((): void => {
+    setFeedDeepLink({ filter: "updates", seq: ++deepLinkSeqRef.current });
+    navigateToRoute("feed");
+  }, [navigateToRoute]);
+
+  const activatePetDeepLinkState = useCallback((route: "pets" | "get-pets", petId: string): number => {
+    const generation = ++petDeepLinkGenRef.current;
+    pendingDeepLinkPetIdRef.current = petId;
+    setPluginsDeepLink(null);
+    setCurrentRoute(route);
+    setAssistantTab(undefined);
+    setSelectedId(petId);
+    return generation;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      petDeepLinkGenRef.current += 1;
+      pendingDeepLinkPetIdRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => api.onRouteChange((target) => {
+    const normalized = normalizeControlCenterRouteTarget(target);
+    if (normalized.route === "whats-new") {
+      return;
+    }
+    setCurrentRoute(normalized.route);
+    setAssistantTab(normalized.route === "assistant" ? normalized.assistantTab : undefined);
+    if (normalized.route === "feed" && (normalized.feedFilter || normalized.feedCompose)) {
+      setFeedDeepLink({
+        ...(normalized.feedFilter ? { filter: normalized.feedFilter } : {}),
+        ...(normalized.feedCompose ? { compose: normalized.feedCompose } : {}),
+        seq: ++deepLinkSeqRef.current,
+      });
+    }
+    if (normalized.route === "feedback") {
+      setFeedbackDeepLink({
+        category: normalized.feedbackCategory,
+        compose: normalized.feedbackCompose,
+        postId: normalized.feedbackPostId,
+      });
+    }
+    if (normalized.route === "pets" && normalized.petId) {
+      // A pet link must open even if the current search or filter hides it.
+      onRouteResetPetFilters?.();
+      setSelectedId(normalized.petId);
+    }
+  }), [api, onRouteResetPetFilters]);
+
+  return {
+    currentRoute,
+    petsRouteActive: isPetsRoute(currentRoute),
+    assistantTab,
+    selectedId,
+    setSelectedId,
+    pluginsDeepLink,
+    setPluginsDeepLink,
+    feedbackDeepLink,
+    setFeedbackDeepLink,
+    feedDeepLink,
+    setFeedDeepLink,
+    petDeepLinkGenRef,
+    pendingDeepLinkPetIdRef,
+    navigateToRoute,
+    openAssistantProviders,
+    closePetDetail,
+    openPluginsDeepLink,
+    openFeedUpdatesDeepLink,
+    activatePetDeepLinkState,
+  };
+}

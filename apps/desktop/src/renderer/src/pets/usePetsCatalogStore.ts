@@ -1,0 +1,627 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
+import type { CatalogInsightsSnapshot } from "../../../pets/pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
+import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
+import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
+import {
+  createCatalogSearchController,
+  initialCatalogSearchState,
+  type CatalogSearchFetchController,
+  type CatalogSearchState,
+  type SearchPetEntry,
+} from "../catalog-search-state.js";
+import { imageDebug, logPetsEvent, safePetImage } from "../components/PetSprite.js";
+import type { ShellRoute } from "../shell/AppShell.js";
+import type { GetPetsFilter, GetPetsFormatTab, GetPetsSort } from "./GetPetsPage.js";
+import {
+  isExpiredUnclaimedDrop,
+} from "@open-pets/pet-format/motion-unlocks";
+import {
+  resolveCatalogSlug,
+  sortCatalogPets,
+} from "./pet-browser-helpers.js";
+import {
+  buildAllPetsList,
+  buildComposerPetOptions,
+  buildGalleryPets,
+  buildMyPetsList,
+  collectRemotePagesToHydrate,
+  type CatalogState,
+  type PetEntry,
+  type StateSnapshot,
+} from "./pets-catalog-selectors.js";
+import type { PetWardrobeApi } from "./use-pet-wardrobe.js";
+import { hasCatalogPetExtrasUpdate } from "./wardrobe-state.js";
+
+export type { PetEntry, StateSnapshot, CatalogState };
+
+/**
+ * Owns Control Center pets/companions/catalog/search/favorites state, remote
+ * page hydration, and mutation helpers for Pets, Get Pets, and Feed views.
+ */
+export function usePetsCatalogStore(options: {
+  readonly api: ControlCenterApi;
+  readonly t: (key: string, vars?: Record<string, string | number>) => string;
+  readonly currentRoute: ShellRoute;
+  readonly petsRouteActive: boolean;
+  readonly selectedId: string;
+  readonly setSelectedId: Dispatch<SetStateAction<string>>;
+  readonly petDeepLinkGenRef: MutableRefObject<number>;
+  readonly pendingDeepLinkPetIdRef: MutableRefObject<string | null>;
+  readonly motionUnlocks: MotionUnlocksUiSnapshot | null;
+}) {
+  const {
+    api,
+    t,
+    currentRoute,
+    petsRouteActive,
+    selectedId,
+    setSelectedId,
+    petDeepLinkGenRef,
+    pendingDeepLinkPetIdRef,
+    motionUnlocks,
+  } = options;
+
+  const [state, setState] = useState<StateSnapshot | null>(null);
+  const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
+  const [catalog, setCatalog] = useState<CatalogState | null>(null);
+  const [catalogPages, setCatalogPages] = useState<Record<number, readonly PetEntry[]>>({});
+  const [catalogSearchState, setCatalogSearchState] = useState<CatalogSearchState>(initialCatalogSearchState);
+  const catalogSearchControllerRef = useRef<CatalogSearchFetchController | null>(null);
+  if (!catalogSearchControllerRef.current) {
+    catalogSearchControllerRef.current = createCatalogSearchController(
+      initialCatalogSearchState,
+      setCatalogSearchState,
+    );
+  }
+  const catalogSearch = catalogSearchState.pets;
+  const [catalogInsights, setCatalogInsights] = useState<CatalogInsightsSnapshot | null>(null);
+  const [favoritePetIds, setFavoritePetIds] = useState<readonly string[]>([]);
+  const [localHeartDeltas, setLocalHeartDeltas] = useState<Readonly<Record<string, number>>>({});
+  const [installProgress, setInstallProgress] = useState<PetInstallProgress | null>(null);
+  const [catalogPage, setCatalogPage] = useState(0);
+  const [formatTab, setFormatTab] = useState<GetPetsFormatTab>("all");
+  const [filter, setFilter] = useState<GetPetsFilter>("all");
+  const [sort, setSort] = useState<GetPetsSort>("recommended");
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [installedPluginIds, setInstalledPluginIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const petsRequestOwnerRef = useRef({ mounted: false, generation: 0 });
+  const petOperationPendingRef = useRef(false);
+  const favoriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const favoriteRequestSeqRef = useRef(0);
+
+  useEffect(() => {
+    const owner = { mounted: true, generation: 0 };
+    petsRequestOwnerRef.current = owner;
+    return () => {
+      owner.mounted = false;
+      owner.generation += 1;
+    };
+  }, []);
+
+  const loadPetsData = useCallback(async () => {
+    const owner = petsRequestOwnerRef.current;
+    const generation = ++owner.generation;
+    setError("");
+    const [nextState, nextCatalog, nextCompanions] = await Promise.all([
+      api.getPetsState(),
+      api.getCatalog(),
+      api.getCompanions(),
+    ]);
+    if (!owner.mounted || owner.generation !== generation) return;
+    logPetsEvent("load-complete", {
+      installed: nextState.pets.installed.length,
+      defaultPetId: nextState.preferences.defaultPetId,
+      catalogSource: nextCatalog.source,
+      catalogPets: nextCatalog.pets.length,
+      catalogPage: nextCatalog.page,
+      catalogPageCount: nextCatalog.pageCount,
+      companions: nextCompanions.companions.length,
+      catalogError: nextCatalog.error,
+      firstCatalogPet: nextCatalog.pets[0]
+        ? {
+            id: nextCatalog.pets[0].id,
+            preview: imageDebug(nextCatalog.pets[0].preview),
+            spritesheet: imageDebug(nextCatalog.pets[0].spritesheet),
+          }
+        : null,
+    });
+    setState(nextState);
+    setCatalog((current) => ({
+      ...nextCatalog,
+      motionPets: nextCatalog.motionPets ?? current?.motionPets,
+    }));
+    setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
+    setCompanions(nextCompanions);
+    const basePage = nextCatalog.page ?? 0;
+    setCatalogPage(basePage);
+    setCatalogPages((current) => (
+      pendingDeepLinkPetIdRef.current
+        ? { ...current, [basePage]: nextCatalog.pets }
+        : { [basePage]: nextCatalog.pets }
+    ));
+    const visiblePetIds = new Set<string>([
+      ...nextState.pets.installed.map((pet) => pet.id),
+      ...nextCatalog.pets.map((pet) => pet.id),
+      ...(nextCatalog.motionPets ?? []).map((pet) => pet.id),
+    ]);
+    setSelectedId((current) => (
+      current && (visiblePetIds.has(current) || current === pendingDeepLinkPetIdRef.current)
+        ? current
+        : ""
+    ));
+    if (api.getMotionCatalog) {
+      void api.getMotionCatalog()
+        .then((nextMotionPets) => {
+          if (!owner.mounted || owner.generation !== generation) return;
+          if (!Array.isArray(nextMotionPets)) return;
+          setCatalog((current) => (current ? { ...current, motionPets: nextMotionPets } : current));
+        })
+        .catch(() => undefined);
+    }
+    if (api.getCatalogInsights) {
+      void api.getCatalogInsights()
+        .then((nextInsights) => {
+          if (owner.mounted && nextInsights.available) {
+            setCatalogInsights(nextInsights);
+          }
+        })
+        .catch(() => undefined);
+    }
+  }, [api, pendingDeepLinkPetIdRef, setSelectedId]);
+
+  const hydrateDeepLinkedPet = useCallback((petId: string, generation: number) => {
+    setFormatTab("all");
+    setFilter("all");
+    setQuery("");
+    void (async () => {
+      try {
+        // Resolve paginated Classic catalog page or Motion catalog so `loadPetsData`
+        // never clears `selectedId` while the target pet's metadata is still loading.
+        const [searchResult, motionPets] = await Promise.all([
+          api.getCatalogSearch().catch(() => ({ pets: [] as SearchPetEntry[] })),
+          api.getMotionCatalog ? api.getMotionCatalog().catch(() => null) : Promise.resolve(null),
+        ]);
+        if (generation !== petDeepLinkGenRef.current) return;
+
+        if (Array.isArray(motionPets)) {
+          setCatalog((current) => (current ? { ...current, motionPets } : current));
+        }
+        const match = searchResult.pets.find((pet) => pet.id === petId);
+        if (match && typeof match.catalogPage === "number") {
+          const targetPage = match.catalogPage;
+          const pageData = await api.getCatalogPage(targetPage);
+          if (generation !== petDeepLinkGenRef.current) return;
+          if (pageData.pets.length > 0) {
+            setCatalogPages((current) => ({ ...current, [targetPage]: pageData.pets }));
+          }
+        }
+      } catch (err) {
+        if (generation === petDeepLinkGenRef.current) {
+          logPetsEvent("deep-link-pet-failed", { petId, error: String((err as Error)?.message ?? err) });
+        }
+      }
+    })();
+  }, [api, petDeepLinkGenRef]);
+
+  const petsDataNeeded = petsRouteActive || currentRoute === "feed";
+
+  useEffect(() => {
+    if (!petsDataNeeded) return;
+    const unsubscribe = api.onPetInstallProgress((progress) => {
+      setInstallProgress(progress);
+    });
+    return () => {
+      unsubscribe();
+      setInstallProgress(null);
+    };
+  }, [api, petsDataNeeded]);
+
+  useEffect(() => {
+    if (!petsDataNeeded) return;
+    const owner = petsRequestOwnerRef.current;
+    const request = loadPetsData();
+    const generation = owner.generation;
+    void request.catch((err) => {
+      if (owner.mounted && owner.generation === generation) {
+        setError(String((err as Error)?.message ?? err));
+      }
+    });
+  }, [petsDataNeeded, loadPetsData]);
+
+  // Companion and pet changes made elsewhere (a pet's menu, CLI / AI Setup)
+  // keep the companion list, gallery badges, and detail actions current.
+  useEffect(() => {
+    if (!petsDataNeeded) return;
+    const owner = petsRequestOwnerRef.current;
+    const refreshCompanions = () => {
+      void api.getCompanions().then((next) => {
+        if (owner.mounted) setCompanions(next);
+      }).catch((err: unknown) => {
+        logPetsEvent("companions-refresh-failed", { error: String((err as Error)?.message ?? err) });
+      });
+    };
+    const refreshInstalledPets = () => {
+      void Promise.all([api.getPetsState(), api.getCompanions()]).then(([nextState, nextCompanions]) => {
+        if (!owner.mounted) return;
+        setState(nextState);
+        setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
+        setCompanions(nextCompanions);
+      }).catch((err: unknown) => {
+        logPetsEvent("pets-refresh-failed", { error: String((err as Error)?.message ?? err) });
+      });
+    };
+    const unsubDashboard = api.onDashboardRefresh(refreshCompanions);
+    const unsubCompanions = api.onCompanionsRefresh(refreshCompanions);
+    const unsubPets = api.onPetsRefresh(refreshInstalledPets);
+    return () => {
+      unsubDashboard();
+      unsubCompanions();
+      unsubPets();
+    };
+  }, [api, petsDataNeeded]);
+
+  useEffect(() => {
+    if (currentRoute !== "feed") return;
+    let active = true;
+    const refreshInstalledPlugins = () => {
+      void api.getPluginsSnapshot().then((snapshot) => {
+        if (!active) return;
+        setInstalledPluginIds(new Set(snapshot.plugins.map((plugin) => plugin.id)));
+      }).catch(() => undefined);
+    };
+    refreshInstalledPlugins();
+    const unsubscribe = api.onPluginsRefresh(refreshInstalledPlugins);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [api, currentRoute]);
+
+  const favoriteSet = useMemo(() => new Set(favoritePetIds), [favoritePetIds]);
+
+  const allPets = useMemo(() => buildAllPetsList({
+    state,
+    catalog,
+    catalogPages,
+    catalogInsights,
+    favoriteSet,
+    localHeartDeltas,
+    motionUnlocks,
+  }), [state, catalog, catalogPages, catalogInsights, favoriteSet, localHeartDeltas, motionUnlocks]);
+
+  const galleryPets = useMemo(() => buildGalleryPets({
+    allPets,
+    filter,
+    query,
+    sort,
+    favoritesCount: favoritePetIds.length,
+  }), [allPets, filter, query, sort, favoritePetIds]);
+
+  const feedMotionPets = useMemo(
+    () =>
+      sortCatalogPets(
+        allPets.filter((pet) => pet.format === "motion" && !pet.builtIn && (pet.installed || !isExpiredUnclaimedDrop(pet.unlockState))),
+        "recommended",
+        (pet) => pet.stats ?? null,
+        (pet) => pet.createdAt,
+        (pet) => pet.rarity,
+      ),
+    [allPets],
+  );
+
+  const selected = selectedId ? allPets.find((p) => p.id === selectedId) ?? null : null;
+  const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
+  const defaultId = primaryCompanion?.petId ?? state?.preferences.defaultPetId;
+  const companionForPet = useCallback(
+    (petId: string) => companions?.companions.find((companion) => companion.petId === petId) ?? null,
+    [companions],
+  );
+  const selectedCompanion = selected?.installed ? companionForPet(selected.id) : null;
+
+  useEffect(() => {
+    if (!selected) return;
+    logPetsEvent("selected-pet", {
+      id: selected.id,
+      sourceKind: selected.sourceKind,
+      installed: selected.installed,
+      builtIn: selected.builtIn,
+      spriteVersion: selected.spriteLayout?.version,
+      spriteRows: selected.spriteLayout?.rows,
+      preview: imageDebug(selected.preview),
+      spritesheet: imageDebug(selected.spritesheet),
+      hasSafePreview: Boolean(safePetImage(selected.preview)),
+      hasSafeSpritesheet: Boolean(safePetImage(selected.spritesheet)),
+      catalogPages: Object.keys(catalogPages).join(","),
+    });
+    if (!selected.installed && selected.sourceKind === "catalog" && api.recordCatalogPetView) {
+      const slug = resolveCatalogSlug(selected);
+      void api.recordCatalogPetView(slug).catch(() => undefined);
+    }
+  }, [api, selected?.id]);
+
+  async function act(label: string, fn: () => Promise<unknown>): Promise<void> {
+    const owner = petsRequestOwnerRef.current;
+    if (!owner.mounted || petOperationPendingRef.current || busy) return;
+    petOperationPendingRef.current = true;
+    owner.generation += 1;
+    try {
+      setBusy(label);
+      setError("");
+      await fn();
+      if (owner.mounted) await loadPetsData();
+    } catch (err) {
+      if (owner.mounted) setError(String((err as Error)?.message ?? err));
+    } finally {
+      petOperationPendingRef.current = false;
+      if (owner.mounted) setBusy("");
+    }
+  }
+
+  async function handleMakePrimary(pet: PetEntry): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || pet.broken) return;
+    await act(t("pets.busy.settingPrimary"), async () => {
+      await api.setPrimaryCompanion(companion.id);
+      logPetsEvent("primary-updated", { petId: pet.id, companionId: companion.id });
+    });
+  }
+
+  async function handleRename(pet: PetEntry, displayName: string): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || !displayName || displayName === companion.displayName) return;
+    await act(t("pets.busy.renaming"), async () => {
+      await api.updateCompanion(companion.id, { displayName });
+      logPetsEvent("companion-renamed", { petId: pet.id, companionId: companion.id });
+    });
+  }
+
+  async function handleRoaming(pet: PetEntry, roamingEnabled: boolean): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion) return;
+    await act(t("pets.busy.saving"), async () => {
+      await api.updateCompanion(companion.id, { roamingEnabled });
+      logPetsEvent("companion-roaming-updated", { petId: pet.id, companionId: companion.id, roamingEnabled });
+    });
+  }
+
+  async function handleDesktopVisibility(pet: PetEntry): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion || pet.broken) return;
+    const visible = !companion.visible;
+    await act(visible ? t("pets.busy.showing") : t("pets.busy.hiding"), async () => {
+      await api.updateCompanion(companion.id, { visible });
+      logPetsEvent("visibility-updated", { petId: pet.id, companionId: companion.id, visible });
+    });
+  }
+
+  async function handleToggleFavorite(petId: string, favorited: boolean): Promise<void> {
+    const entry = allPets.find((candidate) => candidate.id === petId);
+    const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip) ? resolveCatalogSlug(entry) : undefined;
+    const requestSeq = ++favoriteRequestSeqRef.current;
+
+    setFavoritePetIds((current) => (
+      favorited
+        ? (current.includes(petId) ? current : [petId, ...current])
+        : current.filter((id) => id !== petId)
+    ));
+    setLocalHeartDeltas((current) => ({ ...current, [petId]: (current[petId] ?? 0) + (favorited ? 1 : -1) }));
+
+    if (!api.setPetFavorite) return;
+    const setPetFavorite = api.setPetFavorite;
+    const run = async () => {
+      try {
+        const result = await setPetFavorite(petId, favorited, insightsSlug);
+        if (favoriteRequestSeqRef.current === requestSeq) {
+          setFavoritePetIds(result.favoritePetIds);
+        }
+        if (result.synced && typeof result.hearts === "number" && insightsSlug) {
+          const syncedHearts = result.hearts;
+          setCatalogInsights((current) => {
+            if (!current) return current;
+            const existing = current.items[insightsSlug];
+            return {
+              available: true,
+              items: {
+                ...current.items,
+                [insightsSlug]: existing
+                  ? { ...existing, hearts: syncedHearts }
+                  : { downloads: 0, views: 0, hearts: syncedHearts, creator: null },
+              },
+            };
+          });
+          setLocalHeartDeltas((current) => {
+            if (!(petId in current)) return current;
+            const next = { ...current };
+            delete next[petId];
+            return next;
+          });
+        }
+      } catch (err) {
+        setFavoritePetIds((current) => (
+          favorited
+            ? current.filter((id) => id !== petId)
+            : (current.includes(petId) ? current : [petId, ...current])
+        ));
+        setLocalHeartDeltas((current) => {
+          const next = { ...current };
+          delete next[petId];
+          return next;
+        });
+        setError(String((err as Error)?.message ?? err));
+      }
+    };
+    const queued = favoriteQueueRef.current.then(run, run);
+    favoriteQueueRef.current = queued;
+    await queued;
+  }
+
+  function retryCatalogSearch(): void {
+    const controller = catalogSearchControllerRef.current;
+    if (!controller) return;
+    controller.retry();
+    if (petsRouteActive) {
+      void controller.startFetch("pets", () => api.getCatalogSearch());
+    }
+  }
+
+  useEffect(() => {
+    const controller = catalogSearchControllerRef.current;
+    if (!controller) return;
+    controller.onRouteTransition(petsRouteActive ? "pets" : currentRoute);
+    if (petsRouteActive) {
+      void controller.startFetch("pets", () => api.getCatalogSearch());
+    }
+    return () => controller.cancelPending();
+  }, [api, petsRouteActive, currentRoute]);
+
+  useEffect(() => {
+    if (!petsRouteActive || !catalogSearch) return;
+    const pages = collectRemotePagesToHydrate({
+      state,
+      catalogSearch,
+      catalogPages,
+      catalogInsights,
+      favoriteSet,
+      filter,
+      query,
+      sort,
+    });
+    if (!pages.size) return;
+    let cancelled = false;
+    void Promise.all(
+      [...pages].map((page) => api.getCatalogPage(page).catch((err) => ({
+        source: "error",
+        pets: [],
+        error: String((err as Error)?.message ?? err),
+        page,
+      } as CatalogState))),
+    ).then((results) => {
+      if (cancelled) return;
+      setCatalogPages((current) => {
+        const next = { ...current };
+        for (const result of results) if (result.source !== "error") next[result.page ?? 0] = result.pets;
+        return next;
+      });
+      const firstError = results.find((result) => result.source === "error")?.error;
+      if (firstError) setError(firstError);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, catalogPages, catalogSearch, catalogInsights, favoriteSet, filter, query, sort, state, petsRouteActive]);
+
+  async function loadCatalogPage(page: number): Promise<void> {
+    if (catalogPages[page]) {
+      setCatalogPage(page);
+      return;
+    }
+    try {
+      setBusy(t("pets.busy.loadingPage"));
+      setError("");
+      const next = await api.getCatalogPage(page);
+      setCatalog((current) => ({ ...next, motionPets: next.motionPets ?? current?.motionPets }));
+      setCatalogPage(next.page ?? page);
+      setCatalogPages((pages) => ({ ...pages, [next.page ?? page]: next.pets }));
+    } catch (err) {
+      setError(String((err as Error)?.message ?? err));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const myPets = useMemo(
+    () => buildMyPetsList({ state, allPets, favoriteSet, companionForPet }),
+    [state, allPets, favoriteSet, companionForPet],
+  );
+
+  const installedPetIdSet = useMemo(
+    () => new Set((state?.pets.installed ?? []).map((pet) => pet.id)),
+    [state],
+  );
+
+  const composerPets = useMemo(
+    () => buildComposerPetOptions({ state, catalogSearch, catalog, catalogPages }),
+    [state, catalogSearch, catalog, catalogPages],
+  );
+
+  const petDetailApi = useMemo(() => ({
+    ...api,
+    updatePersonality: async (companionId: string, personality: Omit<CompanionRecord["personality"], "petName">) => {
+      const next = await api.updateCompanion(companionId, { personality });
+      setCompanions(next);
+      return next;
+    },
+  }), [api]);
+
+  function wardrobeApiFor(pet: PetEntry): PetWardrobeApi {
+    const canGetCatalogOutfits = hasCatalogPetExtrasUpdate(pet.installedZip, pet.wardrobeZip);
+    return {
+      load: api.getPetWardrobe,
+      update: api.updatePetWardrobe,
+      retryOutfit: api.retryPetOutfit,
+      onWardrobeChanged: api.onPetWardrobeChanged,
+      installCatalogOutfits: canGetCatalogOutfits
+        ? async () => {
+            await api.installPetWardrobe(pet.id);
+            await loadPetsData();
+          }
+        : undefined,
+    };
+  }
+
+  const resetFilters = useCallback(() => {
+    setFilter("all");
+    setQuery("");
+  }, []);
+
+  return {
+    state,
+    companions,
+    catalog,
+    catalogSearchState,
+    catalogInsights,
+    installProgress,
+    catalogPage,
+    formatTab,
+    setFormatTab,
+    filter,
+    setFilter,
+    sort,
+    setSort,
+    query,
+    setQuery,
+    busy,
+    error,
+    setError,
+    installedPluginIds,
+    setInstalledPluginIds,
+    installedPetIdSet,
+    composerPets,
+    loadPetsData,
+    hydrateDeepLinkedPet,
+    allPets,
+    galleryPets,
+    feedMotionPets,
+    myPets,
+    selected,
+    selectedCompanion,
+    defaultId,
+    act,
+    handleMakePrimary,
+    handleRename,
+    handleRoaming,
+    handleToggleFavorite,
+    handleDesktopVisibility,
+    retryCatalogSearch,
+    loadCatalogPage,
+    openStudio: () => void api.openStudio().catch((err) => setError(String((err as Error)?.message ?? err))),
+    petDetailApi,
+    wardrobeApiFor,
+    resetFilters,
+  };
+}

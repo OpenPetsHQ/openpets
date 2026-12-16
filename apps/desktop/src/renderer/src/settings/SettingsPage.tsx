@@ -30,6 +30,7 @@ import type {
   UnifiedUpdateSnapshot,
   UpdateStatus,
 } from "./settings-types.js";
+import { useAppSettings } from "./AppSettingsContext.js";
 import "./settings-page.css";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -60,14 +61,19 @@ const segmentedOptionLimit = 5;
  * picks the microphone and speaker. Per-pet settings live on each pet's page;
  * plugin permissions live on Plugins, network connections on Agents.
  */
-export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
-  readonly onAppearanceThemeChange: (theme: AppearanceTheme) => void;
+export function SettingsPage({ updateStatus }: {
   readonly updateStatus: UpdateStatus | null;
 }) {
-  const { t, localePreference, availableLocales, reload: reloadI18n } = useI18n();
+  const { t, localePreference, availableLocales } = useI18n();
+  const {
+    settings,
+    settingsRevision,
+    reloadI18n,
+    refreshSettings,
+    applySettingsSnapshot,
+  } = useAppSettings();
   const api = controlCenterApi();
   const [tab, setTab] = useState<SettingsTab>("general");
-  const [settings, setSettings] = useState<SettingsState | null>(null);
   const [launchAtLogin, setLaunchAtLogin] = useState<LaunchAtLoginState | null>(null);
   const [unifiedUpdates, setUnifiedUpdates] = useState<UnifiedUpdateSnapshot | null>(null);
   const [moverActive, setMoverActive] = useState(false);
@@ -90,35 +96,39 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
     setMoverActive(active);
   }
 
-  async function loadSettings() {
-    setError("");
-    const [nextSettings, nextLaunch, nextVoiceDevices] = await Promise.all([
-      api.getSettingsState(),
+  async function loadAuxiliarySettings() {
+    const [nextLaunch, nextVoiceDevices] = await Promise.all([
       api.getLaunchAtLogin(),
       api.getVoiceDevices().catch(() => null),
       refreshMoverState(),
     ]);
-    setSettings(nextSettings);
-    onAppearanceThemeChange(nextSettings.preferences.appearanceTheme);
     setLaunchAtLogin(nextLaunch);
     setVoiceDevices(nextVoiceDevices);
   }
 
+  async function loadAllSettings() {
+    setError("");
+    await Promise.all([
+      refreshSettings(),
+      loadAuxiliarySettings(),
+    ]);
+  }
+
   useEffect(() => {
-    void loadSettings().catch(reportError);
+    void loadAllSettings().catch(reportError);
     // Companion visibility or external settings updates (pet menu, CLI / AI Setup) reload cleanly.
     const unsubDashboard = api.onDashboardRefresh?.(() => {
-      void loadSettings().catch(reportError);
-    });
-    const unsubSettings = api.onSettingsRefresh?.(() => {
-      reloadI18n();
-      void loadSettings().catch(reportError);
+      void loadAllSettings().catch(reportError);
     });
     return () => {
       unsubDashboard?.();
-      unsubSettings?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (settingsRevision === 0) return;
+    void loadAuxiliarySettings().catch(reportError);
+  }, [settingsRevision]);
 
   useEffect(() => api.onPluginsRefresh(() => {
     void refreshMoverState();
@@ -168,8 +178,7 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
   function patchPreferences(patch: PreferencePatch, successKey: string) {
     void run(t("settings.busy.saving"), async () => {
       const next = await api.updatePreferences(patch);
-      setSettings(next);
-      if ("appearanceTheme" in patch) onAppearanceThemeChange(next.preferences.appearanceTheme);
+      applySettingsSnapshot(next);
       setMessage(t(successKey));
     });
   }
@@ -179,7 +188,7 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
     void run(t("settings.busy.saving"), async () => {
       try {
         const next = await api.updatePreferences({ petToggleShortcut: value });
-        setSettings(next);
+        applySettingsSnapshot(next);
         const saved = next.preferences.petToggleShortcut ?? "";
         const status = next.petToggleShortcutStatus;
         const registered = status?.status === "registered" && status.accelerator === value && !status.reason;
@@ -201,7 +210,8 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
 
   function changeLocale(value: string) {
     void run(t("settings.busy.saving"), async () => {
-      await api.updatePreferences({ locale: value });
+      const next = await api.updatePreferences({ locale: value });
+      applySettingsSnapshot(next);
       reloadI18n();
       setMessage(t("cc.settings.toast.saved"));
     });
@@ -209,7 +219,7 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
 
   function updatePetPoolOrder(ids: string[]) {
     void run(t("settings.busy.saving"), async () => {
-      setSettings(await api.setPetPoolOrder(ids));
+      applySettingsSnapshot(await api.setPetPoolOrder(ids));
       setMessage(t("cc.settings.toast.saved"));
     });
   }
@@ -667,7 +677,7 @@ export function SettingsPage({ onAppearanceThemeChange, updateStatus }: {
                 size="compact"
                 disabled={!!busy}
                 onClick={() => void run(t("settings.busy.resetting"), async () => {
-                  setSettings(await api.resetDefaultPetPosition());
+                  applySettingsSnapshot(await api.resetDefaultPetPosition());
                   setMessage(t("settings.toast.positionReset"));
                 })}
               >
