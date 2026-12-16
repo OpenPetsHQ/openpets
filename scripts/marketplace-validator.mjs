@@ -1,9 +1,9 @@
 import { open } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { readPluginManifestFromZip } from "../apps/desktop/src/plugin-package.ts";
-import { collectDeclaredPluginFiles, validatePluginSpriteBytes } from "../apps/desktop/src/plugin-assets.ts";
-import { validatePluginCatalog } from "../apps/desktop/src/plugin-catalog-validation.ts";
-import { pluginCompatibilityReason } from "../apps/desktop/src/plugin-manifest.ts";
+import { readPluginManifestFromZip } from "../apps/desktop/src/plugins/plugin-package.ts";
+import { collectDeclaredPluginFiles, validatePluginSpriteBytes } from "../apps/desktop/src/plugins/plugin-assets.ts";
+import { validatePluginCatalog } from "../apps/desktop/src/plugins/plugin-catalog-validation.ts";
+import { pluginCompatibilityReason } from "../apps/desktop/src/plugins/plugin-manifest.ts";
 
 const MAX_ZIP_BYTES = 16 * 1024 * 1024;
 const MAX_LOCALE_BYTES = 256 * 1024;
