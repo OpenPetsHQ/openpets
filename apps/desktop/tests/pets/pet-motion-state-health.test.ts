@@ -48,7 +48,10 @@ test("Motion install and restart retain healthy state, while damaged assets are 
   }
   let release = (): void => {};
   try {
-    const state = await import("../../src/state/app-state.js");
+    const state = {
+      ...(await import("../../src/state/state-store.js")),
+      ...(await import("../../src/state/installed-pets-state.js")),
+    };
     const { installPetFromFolderWithResult } = await import("../../src/pets/pet-installation.js");
     release = state.releaseStartupInstallLock;
     state.initializeAppState();

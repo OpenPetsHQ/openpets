@@ -28,9 +28,11 @@ const state = {
 
 const modules: Record<string, string> = {
   electron: "export const ipcMain = { on() {} };",
-  "../state/app-state.js": `
+  "../state/state-store.js": `
     const state = globalThis.__petActivitySnapshotsTest;
     export const getAppStateSnapshot = () => ({ pets: { installed: state.installed } });
+  `,
+  "../state/preferences-state.js": `
     export const getEnabledPetActivityIds = () => [];
     export const setEnabledPetActivityIds = () => {};
   `,

@@ -27,10 +27,10 @@ try {
   const {
     getAppStateSnapshot,
     initializeAppState,
-    installPetState,
     releaseStartupInstallLock,
-    updatePreferences,
-  } = await import("../../src/state/app-state.js");
+  } = await import("../../src/state/state-store.js");
+  const { installPetState } = await import("../../src/state/installed-pets-state.js");
+  const { updatePreferences } = await import("../../src/state/preferences-state.js");
   const { validatePreferencePatch } = await import("../../src/state/preference-patch.js");
   const { PluginStateStore } = await import("../../src/plugins/plugin-state.js");
 

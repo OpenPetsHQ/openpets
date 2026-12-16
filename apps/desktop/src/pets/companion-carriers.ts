@@ -1,6 +1,7 @@
 import type { BrowserWindow } from "electron";
 
-import { getAppStateSnapshot, getCompanionSnapshot, setCompanionDesktopPosition, updateCompanion } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getCompanionSnapshot, setCompanionDesktopPosition, updateCompanion } from "../state/companions-state.js";
 import { createCompanionCarrierPool } from "./companion-carrier-pool.js";
 import { createPetController } from "./companion-carrier.js";
 import type { CompanionRecord, CompanionSnapshot } from "../state/companion-state.js";

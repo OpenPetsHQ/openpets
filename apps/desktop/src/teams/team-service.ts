@@ -1,13 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 
-import type {
-  InstalledPetState,
-  OpenPetsStateV1,
-  TeamPetOwnership,
-} from "../state/app-state.js";
+import type { InstalledPetState, OpenPetsStateV1, TeamPetOwnership } from "../state/app-state-types.js";
 import { validatePluginConfigReplacement } from "../plugins/plugin-config.js";
 import type {
   PluginStateRecord,
@@ -92,7 +87,7 @@ export type TeamServiceOptions = {
   readonly stateStore?: TeamStateStore;
   readonly credentialStore?: SecureCredentialStore;
   readonly pluginService: TeamPluginServiceAdapter;
-  readonly petState?: TeamPetStateAdapter;
+  readonly petState: TeamPetStateAdapter;
   readonly log?: (
     level: "info" | "warn" | "error",
     message: string,
@@ -133,7 +128,6 @@ type TeamPetStateAdapter = {
 };
 
 let appTeamService: TeamService | null = null;
-const nodeRequire = createRequire(import.meta.url);
 
 export class TeamService {
   readonly stateStore: TeamStateStore;
@@ -163,7 +157,7 @@ export class TeamService {
   constructor(options: TeamServiceOptions) {
     this.#userDataPath = options.userDataPath;
     this.#pluginService = options.pluginService;
-    this.#petState = options.petState ?? createDefaultPetStateAdapter();
+    this.#petState = options.petState;
     this.stateStore = options.stateStore ?? new TeamStateStore({
       userDataPath: options.userDataPath,
     });
@@ -990,16 +984,6 @@ function sameTeamOwnership(record: TeamPluginOwnership | undefined, item: TeamOw
     && record.itemId === item.itemId
     && record.artifactVersionId === item.artifactVersionId
     && record.releaseId === item.releaseId;
-}
-
-function createDefaultPetStateAdapter(): TeamPetStateAdapter {
-  const appState = nodeRequire("../state/app-state.js") as typeof import("../state/app-state.js");
-  return {
-    snapshot: appState.getAppStateSnapshot,
-    install: appState.installTeamPetState,
-    remove: appState.removeTeamPetState,
-    upsert: appState.upsertPetState,
-  };
 }
 
 export function initializeTeamService(options: TeamServiceOptions): TeamService {

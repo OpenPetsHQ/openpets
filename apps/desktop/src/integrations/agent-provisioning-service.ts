@@ -25,7 +25,7 @@ import {
   petScaleOptions,
   waitingAnimationDurationOptions,
 } from "../state/app-state-core.js";
-import { getAppStateSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { buildExtraCommandPaths, isAppImageEnvironment } from "./agent-command-env.js";
 import { SUPPORTED_LOCALES } from "../i18n/index.js";
 import { petAssistantResponseLengthOptions } from "../assistant/pet-assistant-personality.js";

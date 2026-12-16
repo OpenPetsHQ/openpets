@@ -1,4 +1,4 @@
-import { getCompanionSnapshot } from "../state/app-state.js";
+import { getCompanionSnapshot } from "../state/companions-state.js";
 import {
   disposeCompanionCarriers,
   getPrimaryCompanionCarrier,

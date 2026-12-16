@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
-import { getAppStateSnapshot, getPetThrowPhysics, type HudScaleValue, type PetScaleValue } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getPetThrowPhysics } from "../state/preferences-state.js";
+import type { HudScaleValue, PetScaleValue } from "../state/app-state-core.js";
 import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition, isCrossDisplayRoamingEnabled, type Point, type WindowSize } from "../platform/display.js";
 import { t } from "../i18n/index.js";
 import { debug, error as logError, info, warn } from "../shared/logger.js";

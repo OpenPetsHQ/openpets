@@ -1,4 +1,5 @@
-import { getAppStateSnapshot, getPetWardrobePreference, setPetWardrobePreference } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getPetWardrobePreference, setPetWardrobePreference } from "../state/preferences-state.js";
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
 import { info } from "../shared/logger.js";
 import { getMotionOutfitDisplayMeta, isMotionOutfitUnlocked } from "../studio/motion-unlocks-service.js";

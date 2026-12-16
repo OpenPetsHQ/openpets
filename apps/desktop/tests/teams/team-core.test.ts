@@ -35,7 +35,7 @@ import {
   validateDisplayName,
 } from "../../src/renderer/src/teams/teams-state.js";
 import { TeamService, type TeamServiceOptions } from "../../src/teams/team-service.js";
-import type { OpenPetsStateV1 } from "../../src/state/app-state.js";
+import type { OpenPetsStateV1 } from "../../src/state/app-state-types.js";
 import type { SecureCredentialStore } from "../../src/teams/team-state.js";
 
 const item = (overrides: Record<string, unknown> = {}) => ({

@@ -20,7 +20,11 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../../src/state/app-state.js");
+const state = {
+  ...(await import("../../src/state/state-store.js")),
+  ...(await import("../../src/state/installed-pets-state.js")),
+  ...(await import("../../src/state/preferences-state.js")),
+};
 try {
   // The first install is opt-in; preferences are durable across a real state reload.
   state.initializeAppState();

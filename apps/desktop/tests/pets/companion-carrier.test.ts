@@ -40,7 +40,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   let selectedChat: BrowserWindow | null = null;
 
   mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
-  stub("state/app-state", {
+  stub("state/state-store", {
     getAppStateSnapshot: () => ({
       preferences: { defaultPetId: primary, petScale: 1, bubbleDurationScale: 1, speechBubblesEnabled },
       pets: { installed: [{ id: "a", displayName: "A" }, { id: "b", displayName: "B" }] },

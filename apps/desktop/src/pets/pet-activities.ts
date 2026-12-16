@@ -1,5 +1,6 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type WebContents } from "electron";
-import { getAppStateSnapshot, getEnabledPetActivityIds, setEnabledPetActivityIds } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getEnabledPetActivityIds, setEnabledPetActivityIds } from "../state/preferences-state.js";
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
 import { info, warn } from "../shared/logger.js";
 import { enumeratePetActivityAnimations, getPetActivityDurationMs, resolvePetActivityAnimation, type PetActivity, type PetActivityIdentity } from "@open-pets/pet-format/activities";

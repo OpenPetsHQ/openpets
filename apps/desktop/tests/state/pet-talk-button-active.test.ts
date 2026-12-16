@@ -66,8 +66,8 @@ nodeRequire.cache[nodeRequire.resolve("electron")] = {
 const {
   initializeAppState,
   releaseStartupInstallLock,
-  updatePreferences,
-} = await import("../../src/state/app-state.js");
+} = await import("../../src/state/state-store.js");
+const { updatePreferences } = await import("../../src/state/preferences-state.js");
 
 const {
   createDefaultPetRender,

@@ -1,5 +1,5 @@
 import { applyExternalPetSay, getDefaultPetWindowForPlugins } from "../pets/default-pet-controller.js";
-import { getCompanionSnapshot } from "../state/app-state.js";
+import { getCompanionSnapshot } from "../state/companions-state.js";
 import { companionConversationId } from "../assistant/v5-conversation-store.js";
 import { info, warn } from "../shared/logger.js";
 import type { PetAssistantService } from "../assistant/pet-assistant-service.js";

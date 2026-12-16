@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { screen, type BrowserWindow } from "electron";
 import { getMotionOutfitBindings } from "@open-pets/pet-format/motion";
-import { getAppStateSnapshot, getCompanionSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getCompanionSnapshot } from "../state/companions-state.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
 import { getEffectiveConfinementBounds } from "../platform/confinement-manager.js";
 import { t } from "../i18n/index.js";

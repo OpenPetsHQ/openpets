@@ -1,6 +1,7 @@
 import { BrowserWindow } from "electron";
 
-import { getAppStateSnapshot, type PetScaleValue } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import type { PetScaleValue } from "../state/app-state-core.js";
 import { clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition } from "../platform/display.js";
 import { debug, info, warn } from "../shared/logger.js";
 import { planLanPetPresence, resolveRenderableLanPetId } from "./lan-pet-presence.js";

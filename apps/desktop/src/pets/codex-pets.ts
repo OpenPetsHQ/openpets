@@ -5,7 +5,9 @@ import { basename, join, resolve, sep } from "node:path";
 import sharp from "sharp";
 import { petSpritesheetMimeType } from "install-pet/spritesheet";
 
-import { getAppStateSnapshot, installPetState, type OpenPetsStateV1 } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { installPetState } from "../state/installed-pets-state.js";
+import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import { migrateLegacyCodexV2Imports, type LegacyCodexV2MigrationResult } from "./codex-pet-migration.js";
 import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { maxCodexPetJsonBytes, maxCodexSpritesheetBytes, validateCodexPetMetadata, type CodexPetMetadata } from "@open-pets/pet-format/metadata";

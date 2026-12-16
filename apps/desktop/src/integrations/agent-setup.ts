@@ -10,7 +10,9 @@ import { buildOpenClawCommand, openClawMaxStructuredOutputBytes, type OpenClawCo
 import { getDevinCliConfigPath, getDevinDesktopHooksPath, getDevinGlobalMcpConfigPath } from "@open-pets/devin";
 import { getZedGlobalSettingsPath, isValidZedNodeCommand } from "@open-pets/zed";
 
-import { getAppStateSnapshot, updatePreferences, type InstalledPetState, type OpenPetsStateV1 } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { updatePreferences } from "../state/preferences-state.js";
+import type { InstalledPetState, OpenPetsStateV1 } from "../state/app-state-types.js";
 import { buildExtraCommandPaths, isAppImageEnvironment, resolveCommandMode } from "./agent-command-env.js";
 import { getDefaultOpenCodeCommand, getOpenCodeCommandCandidates } from "./opencode-command.js";
 import { getDevinSetup as buildDevinSetup, installDevinGlobal, installDevinHooks, removeDevinGlobal, removeDevinHooks, replaceDevinGlobal, type DevinSetupAction, type DevinSetupActionResult, type DevinSetupDependencies, type DevinSetupPreview, type DevinSetupStatus } from "./agent-setup-devin.js";

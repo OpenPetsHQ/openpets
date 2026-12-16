@@ -1,4 +1,4 @@
-import { getAppStateSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { getActiveLocale } from "../i18n/index.js";
 import { getConfiguredSpriteStates } from "@open-pets/pet-format/animation";
 import { pickReactionMessage } from "./reaction-messages.js";

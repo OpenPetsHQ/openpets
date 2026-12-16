@@ -8,7 +8,7 @@ import {
   type MotionLocalProgress,
 } from "@open-pets/pet-format/motion-unlocks";
 
-import type { CachedMotionCatalogMeta, InstalledPetState, PersistedMotionUnlockedRecord } from "../../src/state/app-state.js";
+import type { CachedMotionCatalogMeta, InstalledPetState, PersistedMotionUnlockedRecord } from "../../src/state/app-state-types.js";
 import { createMotionUnlocksService, type MotionUnlocksChangeEvent } from "../../src/studio/motion-unlocks-service.js";
 import { createStudioClient } from "../../src/studio/studio-client.js";
 import { parseFeedMoment, parseStudioMotionUnlocksSnapshot } from "../../src/studio/studio-contract.js";

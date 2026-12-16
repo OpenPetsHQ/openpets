@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import type { CatalogPetV2, CatalogV3Index } from "@open-pets/pet-format/catalog-validation";
 
-import type { InstalledPetState } from "../state/app-state.js";
+import type { InstalledPetState } from "../state/app-state-types.js";
 import { evaluateCatalogPetUpdate } from "./pet-update-policy.js";
 import { summarizeUpdateError, type PetUpdateLaneSnapshot } from "./update-coordinator-core.js";
 import type { LaneCheckContext } from "./update-coordinator.js";

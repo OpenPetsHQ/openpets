@@ -19,7 +19,8 @@ test("Motion activity targets the committed body and rejects stale renderer resu
   const moduleUrl = (source: string): string => `data:text/javascript,${encodeURIComponent(source)}`;
   const mocks = new Map([
     ["electron", moduleUrl("export const ipcMain = globalThis.__motionActivityTest.ipc;")],
-    ["../state/app-state.js", moduleUrl(`export function getAppStateSnapshot(){ return { pets: { installed: [{id:'motion'},{id:'classic'}] } }; } export function getEnabledPetActivityIds(){return globalThis.__motionActivityTest.enabled} export function setEnabledPetActivityIds(_id, values){globalThis.__motionActivityTest.enabled = [...values]}`)],
+    ["../state/state-store.js", moduleUrl(`export function getAppStateSnapshot(){ return { pets: { installed: [{id:'motion'},{id:'classic'}] } }; }`)],
+    ["../state/preferences-state.js", moduleUrl(`export function getEnabledPetActivityIds(){return globalThis.__motionActivityTest.enabled} export function setEnabledPetActivityIds(_id, values){globalThis.__motionActivityTest.enabled = [...values]}`)],
     ["./built-in-pet.js", moduleUrl("export const builtInPet={id:'builtin'};")],
     ["./installed-pet-layout.js", moduleUrl("export async function readInstalledPetPackage(id){return id === 'classic' ? {format:'classic',metadata:globalThis.__motionActivityTest.classic} : {format:'motion',metadata:globalThis.__motionActivityTest.metadata}}")],
     ["../shared/logger.js", moduleUrl("export function info(){} export function warn(){}")],

@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
-import { getAppStateSnapshot, getCompanionSnapshot, isPetFlippedHorizontally, markPetBroken, resolveCompanionDisplayName, type HudScaleValue, type PetScaleValue } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getCompanionSnapshot } from "../state/companions-state.js";
+import { isPetFlippedHorizontally } from "../state/preferences-state.js";
+import { markPetBroken } from "../state/installed-pets-state.js";
+import { resolveCompanionDisplayName } from "../assistant/pet-assistant-personality.js";
+import type { HudScaleValue, PetScaleValue } from "../state/app-state-core.js";
 import { getCodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { maxCodexSpritesheetBytes, type CodexPetMetadata } from "@open-pets/pet-format/metadata";
 import { validateCodexPetSpritesheet } from "./pet-atlas-validation.js";

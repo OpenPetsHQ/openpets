@@ -2,7 +2,10 @@ import { lstat, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import { assertPetPackageFiles } from "install-pet/spritesheet";
-import { getAppStateSnapshot, installPetState, removePetState, setDefaultPet, upsertPetState, type OpenPetsStateV1 } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { installPetState, removePetState, upsertPetState } from "../state/installed-pets-state.js";
+import { setDefaultPet } from "../state/preferences-state.js";
+import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import { fetchBoundedResponse } from "../shared/bounded-http.js";
 import { getCatalogPet } from "./catalog.js";
 import { assertMotionPetUnlocked, syncInstalledMotionPetCatalog, toCachedMotionCatalogMeta } from "../studio/motion-unlocks-service.js";

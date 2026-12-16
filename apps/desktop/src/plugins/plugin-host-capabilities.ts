@@ -37,7 +37,8 @@ import type { PluginHostCapabilities, PluginPickedFileHost } from "./plugin-sdk-
 import { maxUserSoundBytes, UserSoundStore, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
 import { classifyPluginError } from "./plugin-diagnostics.js";
 import { openExternalUrl } from "../platform/external-url-opener.js";
-import { getAppStateSnapshot, subscribeCompanions } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { subscribeCompanions } from "../state/companions-state.js";
 import { getCompanionCarrier } from "../pets/companion-carriers.js";
 import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "../pets/pet-window.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";

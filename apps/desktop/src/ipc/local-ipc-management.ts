@@ -1,9 +1,5 @@
-import {
-  getAppStateSnapshot,
-  getCompanionSnapshot,
-  setPluginPresenter,
-  updateCompanion,
-} from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getCompanionSnapshot, setPluginPresenter, updateCompanion } from "../state/companions-state.js";
 import {
   buildAgentGuideData,
   recordAgentProvisioningActivity,

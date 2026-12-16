@@ -7,7 +7,11 @@ import sharp from "sharp";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "../integrations/agent-setup.js";
-import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getFeedbackDisplayName, getInstalledPetCatalogMeta, getLastSeenWhatsNewVersion, getMotionLocalProgress, getOrCreateInsightsDeviceId, hudScaleOptions, incrementMotionFetchRounds, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, recordUnlockedMotionRecords, setFeedbackDisplayName, setInstalledPetCatalogMeta, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "../state/app-state.js";
+import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, hudScaleOptions, petScaleOptions } from "../state/app-state-core.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getFeedbackDisplayName, getInstalledPetCatalogMeta, getMotionLocalProgress, getOrCreateInsightsDeviceId, incrementMotionFetchRounds, recordUnlockedMotionRecords, setFeedbackDisplayName, setInstalledPetCatalogMeta } from "../state/motion-progress-state.js";
+import { getLastSeenWhatsNewVersion, markWhatsNewSeen, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "../state/preferences-state.js";
+import { normalizePetPoolOrder } from "../pets/pet-pool.js";
 import { applyPreferencesPatch, subscribeSettingsChanged } from "../app/preferences-coordinator.js";
 import {
   clearAgentProvisioningActivity,
@@ -46,7 +50,7 @@ import { getRenderedOutfits, subscribeRenderedOutfits } from "../pets/pet-wardro
 import { getPetActivities, playPetActivity, readPetActivityPreview, setPetActivityEnabled } from "../pets/pet-activities.js";
 import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-pet-activities-ipc.js";
 import { installControlCenterCompanionsIpcHandlers } from "./control-center-companions-ipc.js";
-import { updateCompanion, setPluginPresenter, getCompanionSnapshot } from "../state/app-state.js";
+import { updateCompanion, setPluginPresenter, getCompanionSnapshot } from "../state/companions-state.js";
 import { primaryCompanionSelection, reconcileAfterCompanionMutation, setDefaultPetWithRuntime } from "../pets/companion-mutations.js";
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
 import { getAppLauncherService, pickAppLauncherTarget } from "../app-launcher/app-launcher-runtime.js";

@@ -98,7 +98,10 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../../src/state/app-state.js");
+const state = {
+  ...(await import("../../src/state/state-store.js")),
+  ...(await import("../../src/state/companions-state.js")),
+};
 const directory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companion-ipc-"));
 globals.__companionIpcTestData = directory;
 try {

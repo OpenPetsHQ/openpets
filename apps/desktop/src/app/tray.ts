@@ -1,6 +1,7 @@
 import { Menu, Tray, type MenuItemConstructorOptions } from "electron";
 
-import { getAppStateSnapshot, getCompanionSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getCompanionSnapshot } from "../state/companions-state.js";
 import { createTrayIcon } from "./assets.js";
 import { hideDefaultPet, isDefaultPetVisible, setDefaultPetPaused, showDefaultPet } from "../pets/default-pet-controller.js";
 import { t } from "../i18n/index.js";

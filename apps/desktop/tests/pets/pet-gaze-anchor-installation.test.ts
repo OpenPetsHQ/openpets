@@ -121,7 +121,7 @@ function createStoredZip(files: readonly { readonly name: string; readonly conte
 
 try {
   mkdirSync(fakeHome, { recursive: true });
-  const appState = await import("../../src/state/app-state.js");
+  const appState = await import("../../src/state/state-store.js");
   releaseStartupInstallLock = appState.releaseStartupInstallLock;
   const { installPetFromFolderWithResult, installPetFromZipFileWithResult, installPet } = await import("../../src/pets/pet-installation.js");
   const { importCodexPet, readCodexPetSpritesheet } = await import("../../src/pets/codex-pets.js");

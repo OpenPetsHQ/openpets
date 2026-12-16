@@ -26,14 +26,19 @@ const petPathsMock = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === 'electron') return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
-    if (specifier === '../pets/pet-paths.js' && context.parentURL?.endsWith('/app-state.js')) {
+    if (specifier === '../pets/pet-paths.js' && context.parentURL?.includes('/src/state/')) {
       return { url: ${JSON.stringify(petPathsMock)}, shortCircuit: true };
     }
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
 
-const state = await import("../../src/state/app-state.js");
+const state = {
+  ...(await import("../../src/state/state-store.js")),
+  ...(await import("../../src/state/installed-pets-state.js")),
+  ...(await import("../../src/state/preferences-state.js")),
+  ...(await import("../../src/state/companions-state.js")),
+};
 const { builtInPet } = await import("../../src/pets/built-in-pet.js");
 const extraIds = Array.from({ length: maxPinnedPets + 1 }, (_, index) => `pet-${index}`);
 

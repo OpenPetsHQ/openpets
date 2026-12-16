@@ -3,7 +3,10 @@ import { builtInPet } from "../pets/built-in-pet.js";
 import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 
-import { completeOnboarding, getAppStateSnapshot, getCompanionSnapshot, getPetBounciness, getPetGravityEnabled, getV5DomainOrigin, getV5DomainRootPath, initializeAppState, isOnboardingCompleted, refreshInstalledPetAvailability, releaseStartupInstallLock, subscribeCompanions, updatePreferences } from "../state/app-state.js";
+import { completeOnboarding, getPetBounciness, getPetGravityEnabled, isOnboardingCompleted, updatePreferences } from "../state/preferences-state.js";
+import { getAppStateSnapshot, getV5DomainOrigin, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock } from "../state/state-store.js";
+import { getCompanionSnapshot, subscribeCompanions } from "../state/companions-state.js";
+import { installTeamPetState, refreshInstalledPetAvailability, removeTeamPetState, upsertPetState } from "../state/installed-pets-state.js";
 import { createAppIcon } from "./assets.js";
 import { summarizeLegacyCodexV2MigrationSkips } from "../pets/codex-pet-migration.js";
 import { migrateLegacyCodexV2ImportsAtStartup } from "../pets/codex-pets.js";
@@ -634,6 +637,12 @@ if (!gotSingleInstanceLock) {
       userDataPath: app.getPath("userData"),
       apiClient: teamsApiClient,
       pluginService,
+      petState: {
+        snapshot: getAppStateSnapshot,
+        install: installTeamPetState,
+        remove: removeTeamPetState,
+        upsert: upsertPetState,
+      },
       log: (level, message, fields) =>
         level === "error"
           ? logError("teams", message, fields)

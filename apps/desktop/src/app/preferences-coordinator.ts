@@ -1,11 +1,8 @@
 import { refreshAgentPetContent } from "../pets/agent-pet-controller.js";
-import {
-  getAppStateSnapshot,
-  normalizePetPoolOrder,
-  setPetPoolOrder,
-  updatePreferences,
-  type OpenPetsStateV1,
-} from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { normalizePetPoolOrder } from "../pets/pet-pool.js";
+import { setPetPoolOrder, updatePreferences } from "../state/preferences-state.js";
+import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import { setConfinementEnabled } from "../platform/confinement-manager.js";
 import { configureGlobalShortcut, resolveGlobalShortcutPreference } from "./global-shortcut-service.js";
 import { refreshDefaultPetContent } from "../pets/default-pet-controller.js";

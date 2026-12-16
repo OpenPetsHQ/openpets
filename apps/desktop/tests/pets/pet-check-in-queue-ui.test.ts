@@ -59,8 +59,8 @@ register(`data:text/javascript,${encodeURIComponent(`
 const {
   initializeAppState,
   releaseStartupInstallLock,
-  updatePreferences,
-} = await import("../../src/state/app-state.js");
+} = await import("../../src/state/state-store.js");
+const { updatePreferences } = await import("../../src/state/preferences-state.js");
 
 const { createPetBodyMarkup } = await import("../../src/pets/pet-window-render.js");
 const { createCodexV2GazeCss, createInstalledSpriteStateCss, createPetWindowCss, createSpriteStateCss } = await import("../../src/pets/pet-window-styles.js");

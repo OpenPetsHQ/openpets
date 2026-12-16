@@ -41,8 +41,10 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const displays = new Map<number, PetTransientDisplay | null>();
   const installed = [{ id: "pet-a", displayName: "A" }, { id: "pet-b", displayName: "B" }];
   mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
-  stub("state/app-state", {
+  stub("state/state-store", {
     getAppStateSnapshot: () => ({ pets: { installed }, preferences: { petScale: 1, bubbleDurationScale: 1 } }),
+  });
+  stub("state/companions-state", {
     getCompanionSnapshot: () => snapshot,
     setCompanionDesktopPosition: noop,
     updateCompanion: (id: string, patch: Partial<CompanionRecord>) => {

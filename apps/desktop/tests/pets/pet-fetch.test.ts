@@ -25,8 +25,10 @@ globals.__fetchHost = { windows: { a: makeWindow(), b: makeWindow() }, fullscree
 const mocks: Record<string, string> = {
   electron: `export const screen = { getCursorScreenPoint: () => ({x:200,y:0}), getDisplayNearestPoint: point => { globalThis.__fetchHost.displayQueries++; return {workArea:point.x < 0 ? {x:-1000,y:0,width:1000,height:800} : {x:0,y:0,width:1200,height:800}}; } }; export default { screen };`,
   "@open-pets/pet-format/motion": `export const getMotionOutfitBindings = () => ({fetch:{ball:{file:"ball.webp"}}});`,
-  "../state/app-state.js": `
+  "../state/state-store.js": `
     export const getAppStateSnapshot = () => ({pets:{installed:[{id:"a"},{id:"b"}]}});
+  `,
+  "../state/companions-state.js": `
     export const getCompanionSnapshot = () => ({companions:[{id:"a",petId:"a",visible:true},{id:"b",petId:"b",visible:true}]});
   `,
   "./companion-carriers.js": `export const getCompanionCarrier = id => ({getDefaultPetWindowForPlugins: () => globalThis.__fetchHost.windows[id]});`,

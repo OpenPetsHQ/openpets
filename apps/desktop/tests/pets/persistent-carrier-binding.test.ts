@@ -40,11 +40,19 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     waitingAnimationDurationMs: 1010, showChatButton: true, showTalkButton: true,
     petButtonsPosition: "right", petButtonsSize: "normal",
   };
-  stub("state/app-state", {
+  stub("state/state-store", {
     getAppStateSnapshot: () => ({ preferences, pets: { installed: [] } }),
+  });
+  stub("state/companions-state", {
     getCompanionSnapshot: () => ({ companions: [{ petId: "builtin", displayName: "Secondary" }] }),
+  });
+  stub("state/preferences-state", {
     isPetFlippedHorizontally: () => false,
+  });
+  stub("state/installed-pets-state", {
     markPetBroken: noop,
+  });
+  stub("assistant/pet-assistant-personality", {
     resolveCompanionDisplayName: (name: string | undefined, fallback: string) => name || fallback,
   });
   stub("shared/logger", { debug: noop, error: noop, warn: noop });

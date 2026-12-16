@@ -2,7 +2,8 @@ import { app } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { getAppStateSnapshot, type BubbleTheme, type HudScaleValue, type PetScaleValue } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import type { BubbleTheme, HudScaleValue, PetScaleValue } from "../state/app-state-core.js";
 import { getCodexPetSpritePosition, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { getCodexV2GazeSpritePosition } from "./codex-pets-core.js";
 import { compactComposerGeometry, getEffectiveBubbleScale, getPetWindowPinnedLift, petBottom, petWindowHitPadding } from "./pet-window-shape.js";

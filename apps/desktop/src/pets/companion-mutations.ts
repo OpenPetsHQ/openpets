@@ -1,4 +1,5 @@
-import { ensureCompanion, getAppStateSnapshot, getCompanionSnapshot, setPrimaryCompanion } from "../state/app-state.js";
+import { ensureCompanion, getCompanionSnapshot, setPrimaryCompanion } from "../state/companions-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { reconcileCompanionRuntime } from "./companion-runtime.js";
 import { recoverDefaultPetMouseInterop, refreshDefaultPetContent } from "./default-pet-controller.js";
 import { getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "../assistant/pet-assistant-host.js";

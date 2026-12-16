@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { CatalogPetV2, CatalogV3Index } from "@open-pets/pet-format/catalog-validation";
 
-import type { InstalledPetState } from "../../src/state/app-state.js";
+import type { InstalledPetState } from "../../src/state/app-state-types.js";
 import { checkAndApplyPetUpdates } from "../../src/updates/pet-auto-updater.js";
 import {
   createDeferredPetRefreshQueue,

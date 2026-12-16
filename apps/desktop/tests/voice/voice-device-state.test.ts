@@ -24,7 +24,8 @@ register(`data:text/javascript,${encodeURIComponent(`
 `)}`, import.meta.url);
 
 try {
-  const { getAppStateSnapshot, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock, updatePreferences } = await import("../../src/state/app-state.js");
+  const { getAppStateSnapshot, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock } = await import("../../src/state/state-store.js");
+  const { updatePreferences } = await import("../../src/state/preferences-state.js");
   try {
     initializeAppState();
     assert.equal(getAppStateSnapshot().preferences.showChatButton, false, "fresh state hides the chat button by default");

@@ -1,6 +1,6 @@
 import type { BrowserWindow } from "electron";
 
-import type { PetScaleValue } from "../state/app-state.js";
+import type { PetScaleValue } from "../state/app-state-core.js";
 import type { CodexPetGazeAnchor } from "@open-pets/pet-format/metadata";
 import type { Point } from "../platform/display.js";
 import type { OpenPetsReaction } from "../ipc/local-ipc-protocol.js";

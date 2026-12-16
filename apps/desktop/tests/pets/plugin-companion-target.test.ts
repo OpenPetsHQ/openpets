@@ -33,7 +33,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   }]));
   const stub = (name: string, namedExports: Record<string, unknown>) =>
     mock.module(new URL(`../../src/${name}.js`, import.meta.url), { namedExports });
-  stub("state/app-state", { getAppStateSnapshot: () => state });
+  stub("state/state-store", { getAppStateSnapshot: () => state });
   stub("pets/companion-carriers", { getCompanionCarrier: (id: string) => carriers[id] });
   stub("pets/pet-window", {
     getCommittedCompanionAppearance: (_window: unknown, id: string) =>

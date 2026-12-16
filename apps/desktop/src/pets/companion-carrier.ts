@@ -1,6 +1,7 @@
 import { BrowserWindow, type Display } from "electron";
 
-import { getAppStateSnapshot, type PetScaleValue } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import type { PetScaleValue } from "../state/app-state-core.js";
 import { defaultPetWindowSize, getAllDisplayKeys, getDefaultPetInitialPosition, getDisplayKey, getDisplayKeyForPosition, type Point } from "../platform/display.js";
 import { toWindowPositionForBounds } from "./default-pet-chat-geometry.js";
 import { motionCancelExplicitMove, motionHasPlay, motionMoveTo, motionSetRoaming, motionStop } from "./pet-motion-engine.js";

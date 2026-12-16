@@ -42,8 +42,10 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     };
   }
 
-  stub("state/app-state", {
+  stub("state/state-store", {
     getAppStateSnapshot: () => ({ pets: { installed } }),
+  });
+  stub("state/companions-state", {
     getCompanionSnapshot: () => snapshot,
     updateCompanion,
     setCompanionDesktopPosition: (id: string, position: { x: number; y: number }, displayKey?: string) => {

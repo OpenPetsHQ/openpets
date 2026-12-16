@@ -1,6 +1,6 @@
 import { screen, type BrowserWindow } from "electron";
 
-import { getAppStateSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { defaultPetScale } from "../state/app-state-core.js";
 import { codexV2SpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { type CodexPetGazeAnchor } from "@open-pets/pet-format/metadata";

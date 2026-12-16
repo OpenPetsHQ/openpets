@@ -7,17 +7,10 @@ import {
   type IpcMainEvent,
 } from "electron";
 
-import {
-  getAppStateSnapshot,
-  getCompanionSnapshot,
-  getHudScaleForPetScale,
-  isPetFlippedHorizontally,
-  petScaleOptions,
-  togglePetHorizontalFlip,
-  updateCompanion,
-  updatePreferences,
-  type PetScaleValue,
-} from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { getCompanionSnapshot, updateCompanion } from "../state/companions-state.js";
+import { getHudScaleForPetScale, petScaleOptions, type PetScaleValue } from "../state/app-state-core.js";
+import { isPetFlippedHorizontally, togglePetHorizontalFlip, updatePreferences } from "../state/preferences-state.js";
 import { isFocusActionAvailable } from "../platform/capabilities.js";
 import { t } from "../i18n/index.js";
 import { error as logError, info } from "../shared/logger.js";

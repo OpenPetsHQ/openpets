@@ -64,7 +64,7 @@ const {
   getAppStateSnapshot,
   initializeAppState,
   releaseStartupInstallLock,
-} = await import("../../src/state/app-state.js");
+} = await import("../../src/state/state-store.js");
 
 const {
   buildPetContextMenuTemplate,

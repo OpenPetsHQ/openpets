@@ -25,7 +25,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const a = makeCarrier("a");
   const b = makeCarrier("b");
   const carriers = new Map([["a", a], ["b", b]]);
-  stub("state/app-state", { getAppStateSnapshot: () => ({ companions: { primaryCompanionId: primary, companions: records } }) });
+  stub("state/state-store", { getAppStateSnapshot: () => ({ companions: { primaryCompanionId: primary, companions: records } }) });
   stub("pets/companion-carriers", { getCompanionCarrier: (id: string) => carriers.get(id), listCompanionCarriers: () => [...carriers] });
   stub("platform/display", { defaultPetWindowSize: { width: 40, height: 50 }, getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }) });
   stub("pets/pet-motion-engine", {

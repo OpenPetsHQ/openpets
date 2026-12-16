@@ -59,10 +59,12 @@ const {
   getAppStateSnapshot,
   getStateFilePath,
   initializeAppState,
-  isPetFlippedHorizontally,
   releaseStartupInstallLock,
+} = await import("../../src/state/state-store.js");
+const {
+  isPetFlippedHorizontally,
   togglePetHorizontalFlip,
-} = await import("../../src/state/app-state.js");
+} = await import("../../src/state/preferences-state.js");
 
 try {
   initializeAppState();

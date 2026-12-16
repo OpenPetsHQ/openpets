@@ -35,7 +35,11 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../../src/state/app-state.js");
+const state = {
+  ...(await import("../../src/state/state-store.js")),
+  ...(await import("../../src/state/companions-state.js")),
+  ...(await import("../../src/state/installed-pets-state.js")),
+};
 const builtIn = await import("../../src/pets/built-in-pet-installation.js");
 const { builtInPet } = await import("../../src/pets/built-in-pet.js");
 const { recoverPetInstallTransactions } = await import("../../src/pets/pet-install-transaction.js");

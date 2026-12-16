@@ -1,6 +1,6 @@
 import { app } from "electron";
 import { closeAllAgentPets } from "../pets/agent-pet-controller.js";
-import { flushPendingAppStateSync } from "../state/app-state.js";
+import { flushPendingAppStateSync } from "../state/state-store.js";
 import { destroyDefaultPet } from "../pets/default-pet-controller.js";
 import { drainLogs, info, warn } from "../shared/logger.js";
 import { cleanupAllMotionSnapshots } from "../pets/pet-motion-snapshot.js";

@@ -32,7 +32,12 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../../src/state/app-state.js");
+const state = {
+  ...(await import("../../src/state/state-store.js")),
+  ...(await import("../../src/state/preferences-state.js")),
+  ...(await import("../../src/state/installed-pets-state.js")),
+  ...(await import("../../src/state/companions-state.js")),
+};
 const { recoverPetInstallTransactions } = await import("../../src/pets/pet-install-transaction.js");
 const builtin = { id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true };
 

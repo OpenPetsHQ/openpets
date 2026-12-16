@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { URL } from "node:url";
 
 import { defaultPetWindowSize } from "../platform/display.js";
-import { getAppStateSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { getDefaultPetLanPosition, hideDefaultPetForLan, showDefaultPetForLan } from "../pets/default-pet-controller.js";
 import { resolveLanAuthConfig, type LanAuthSource } from "./lan-auth.js";
 import { defaultLanRetryOptions, getLanRetryDelayMs, shouldHideLanPetAfterMisses, shouldLogLanPollFailure } from "./lan-client-retry.js";

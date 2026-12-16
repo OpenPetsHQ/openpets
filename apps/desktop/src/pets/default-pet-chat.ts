@@ -5,7 +5,7 @@ import { getPetAssistantConversationController, getPetAssistantConversationId, i
 import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput, type PetAssistantConversationSnapshot } from "../assistant/pet-assistant-conversation.js";
 import type { VoiceAssistantTalkEvent, VoiceAssistantTalkSnapshot } from "../voice/voice-assistant-host.js";
 import { createPetCarrierSurface, isExpandedCarrierState, type PetCarrierMode } from "./pet-carrier-surface.js";
-import { getAppStateSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
 import { defaultPetWindowSize } from "../platform/display.js";
 import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "../teams/manager-check-in-service.js";

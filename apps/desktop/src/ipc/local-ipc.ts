@@ -4,7 +4,8 @@ import net from "node:net";
 import { Notification, shell, systemPreferences } from "electron";
 
 import { applyAgentPetReaction, applyAgentPetSay, applyAgentPetShowMedia, clearAgentPetLeaseState, repositionConfinedPet, showAgentPet } from "../pets/agent-pet-controller.js";
-import { getAppStateSnapshot, recordOpenPetsActivity } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
+import { recordOpenPetsActivity } from "../state/activity-counters-state.js";
 import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
 import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "../pets/default-pet-controller.js";
 import { LeaseManager } from "./lease-manager.js";

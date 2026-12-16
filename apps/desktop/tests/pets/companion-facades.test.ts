@@ -43,7 +43,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   let active = false;
   let disposals = 0;
   let reconciles = 0;
-  stub("state/app-state", {
+  stub("state/companions-state", {
     getCompanionSnapshot: () => snapshot,
     updateCompanion: (id: string, patch: Partial<CompanionRecord>) => {
       snapshot = { ...snapshot, companions: snapshot.companions.map((item) => item.id === id ? { ...item, ...patch } : item) };

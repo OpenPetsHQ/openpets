@@ -16,11 +16,7 @@ import {
 } from "@open-pets/pet-format/motion-unlocks";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
 
-import type {
-  CachedMotionCatalogMeta,
-  InstalledPetState,
-  PersistedMotionUnlockedRecord,
-} from "../state/app-state.js";
+import type { CachedMotionCatalogMeta, InstalledPetState, PersistedMotionUnlockedRecord } from "../state/app-state-types.js";
 import { debug, warn } from "../shared/logger.js";
 import type { StudioClient } from "./studio-client.js";
 import type { StudioMotionUnlocksSnapshot, StudioResult } from "./studio-contract.js";

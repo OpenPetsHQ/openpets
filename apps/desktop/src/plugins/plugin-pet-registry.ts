@@ -1,5 +1,5 @@
 import type { BrowserWindow } from "electron";
-import { getAppStateSnapshot } from "../state/app-state.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { getCompanionCarrier, listCompanionCarriers } from "../pets/companion-carriers.js";
 import { defaultPetWindowSize, getDefaultPetInitialPosition, type Point } from "../platform/display.js";
 import { motionCancelMove, motionClearOwner, motionClearAutomaticMovementForOwner, motionMoveTo, motionSetAutomaticMovement, motionSetFollowCursor, motionSetPhysics, type MotionOwner, type WindowAccessor } from "../pets/pet-motion-engine.js";

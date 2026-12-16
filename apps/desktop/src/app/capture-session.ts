@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import net from "node:net";
 import { dirname, isAbsolute, join } from "node:path";
 
-import { updatePreferences } from "../state/app-state.js";
+import { updatePreferences } from "../state/preferences-state.js";
 import { frameVisibleContent } from "./capture-image-core.js";
 import { resolveDevControlCenterRoute } from "../control-center/control-center-route.js";
 import { collapseDefaultPetChat, expandDefaultPetChat, setDefaultPetChatCompactOpen } from "../pets/default-pet-chat.js";

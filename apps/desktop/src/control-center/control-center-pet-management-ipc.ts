@@ -1,4 +1,4 @@
-import type { getAppStateSnapshot } from "../state/app-state.js";
+import type { getAppStateSnapshot } from "../state/state-store.js";
 import type { InstalledPetPresentation } from "../pets/installed-pet-layout.js";
 import type { MotionUnlocksUiSnapshot } from "../studio/motion-unlocks-service.js";
 import { buildCreatorProfileUrl, type CatalogInsightsSnapshot } from "../pets/pet-catalog-insights.js";

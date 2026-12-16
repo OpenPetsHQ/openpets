@@ -1,5 +1,5 @@
 import type { MotionBodyDescriptor } from "./pet-body-contract.js";
-import type { HudScaleValue, MotionPlaybackSpeedValue, PetScaleValue } from "../state/app-state.js";
+import type { HudScaleValue, MotionPlaybackSpeedValue, PetScaleValue } from "../state/app-state-core.js";
 import type { UniversalSpriteState } from "@open-pets/pet-format/animation";
 import type { PetContentRender } from "./pet-window-types.js";
 import { createPetWindowCss } from "./pet-window-styles.js";

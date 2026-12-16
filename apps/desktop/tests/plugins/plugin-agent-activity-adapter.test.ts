@@ -22,7 +22,11 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../../src/state/app-state.js");
+const state = {
+  ...(await import("../../src/state/state-store.js")),
+  ...(await import("../../src/state/companions-state.js")),
+  ...(await import("../../src/state/activity-counters-state.js")),
+};
 const { builtInPet } = await import("../../src/pets/built-in-pet.js");
 const { subscribePluginEvent } = await import("../../src/plugins/plugin-events-source.js");
 const walkabout = await import(pathToFileURL(resolve("../../plugins/community/openpets.walkabout/index.js")).href);

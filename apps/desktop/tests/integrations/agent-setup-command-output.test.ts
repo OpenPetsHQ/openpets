@@ -67,7 +67,8 @@ for (const name of ["HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME", "OPENCO
 const getUnavailable: FakeResponse = { stderr: "error: unknown command 'get'", exitCode: 1 };
 
 try {
-  const { initializeAppState, releaseStartupInstallLock, updatePreferences } = await import("../../src/state/app-state.js");
+  const { initializeAppState, releaseStartupInstallLock } = await import("../../src/state/state-store.js");
+  const { updatePreferences } = await import("../../src/state/preferences-state.js");
   try {
     initializeAppState();
     updatePreferences({
