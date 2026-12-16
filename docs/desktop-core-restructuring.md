@@ -625,7 +625,7 @@ Goal: replace duplicated ad-hoc persistence, HTTP, `BrowserWindow`, shortcut,
 and timer patterns with single hardened shared primitives, and close every
 security and teardown gap uncovered in the audit.
 
-- [ ] **Round 2.1 — Unified `atomic-json-store.ts` & Hot-Path Sync FS Mitigation**
+- [x] **Round 2.1 — Unified `atomic-json-store.ts` & Hot-Path Sync FS Mitigation**
   - **Targets**: New `atomic-json-store.ts` (pure Node `fs`, zero Electron
     imports); all `26` atomic-write files (`app-state.ts`, `plugin-state.ts`,
     `team-state.ts`, `studio-session.ts`, `update-state-store.ts`,
@@ -675,7 +675,7 @@ security and teardown gap uncovered in the audit.
     activity writes and log rotation no longer block the main thread;
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 2.2 — Unified `bounded-http.ts` Client**
+- [x] **Round 2.2 — Unified `bounded-http.ts` Client**
   - **Targets**: New `bounded-http.ts`; `plugin-oauth.ts` (`L135, L224`),
     `app-updater.ts` (`L412`), `feedback-client.ts` (`L148`),
     `notification-feed.ts` (`L18`) & `announcements-service.ts` (`L323`),
@@ -715,7 +715,7 @@ security and teardown gap uncovered in the audit.
     `credentials: "omit"`; unit tests cover timeout, oversized-body abort, and
     redirect rejection; `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 2.3 — Hardened `createHardenedBrowserWindow` Factory & Fetch-Ball CSP Fix**
+- [x] **Round 2.3 — Hardened `createHardenedBrowserWindow` Factory & Fetch-Ball CSP Fix**
   - **Targets**: New `window-factory.ts`; all `15` `new BrowserWindow()` sites
     across `14` files (specifically closing gaps in `pet-fetch-ball-window.ts:L24`,
     `voice-device-electron.ts:L47,L74`, `voice-privacy-indicator-electron.ts:L18`,
@@ -749,7 +749,7 @@ security and teardown gap uncovered in the audit.
     lint/architecture check, `pet-fetch-ball-document.ts` escapes all inputs and
     sets CSP, and `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 2.4 — Unified Shortcuts, Timer Lifecycle Registry & Teardown Completeness**
+- [x] **Round 2.4 — Unified Shortcuts, Timer Lifecycle Registry & Teardown Completeness**
   - **Targets**: `voice-assistant-shortcut.ts` (195 LOC), `chat-shortcut.ts`
     (54 LOC), `pet-toggle-shortcut.ts` (54 LOC) → new `global-shortcut-service.ts`;
     new `lifecycle-registry.ts`; all `12` `setInterval` owner files (`15` timers);
@@ -790,7 +790,7 @@ security and teardown gap uncovered in the audit.
     OS listeners), all `15` intervals have explicit owner teardown, and
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Review Gate R2 — Security, Lifecycle & Main-Thread Audit**
+- [x] **Review Gate R2 — Security, Lifecycle & Main-Thread Audit**
   - **Exit criteria**: `100%` `BrowserWindow` hardening coverage (`0` raw
     `new BrowserWindow` outside `window-factory.ts`), `100%` host HTTP
     timeout/redirect/byte-cap coverage, verified teardown tests for shortcuts /
@@ -1556,3 +1556,4 @@ two lightweight Node scripts using the already-installed `typescript` AST API:
 | 2026-12-16 | Test Audit | Deleted source-regex test `windows-control-center-closed-handler.test.ts`; trimmed brittle PR-diff CSS/copy/metadata string pins in `pet-check-in-queue-ui.test.ts`, `pet-talk-button-active.test.ts`, and `check-packaging-contract.ts`; added ban on `readFileSync` against `src/` in `tests/` to Round 0.2. | -1 source-regex test file; removed brittle CSS/copy/metadata pins while preserving behavioral assertions. |
 | 2026-12-16 | Phase 0 / Gate R0 | Fixed pre-existing test flakes (`local-ipc-transport`, `announcements`, clock-injected `manager-check-ins`, `built-in-pet-installation`), parallelized `run-tests.mjs` (`concurrency = 6`) with `--reuse-dist` & incremental TS, installed Oxlint + AST `check-architecture.mjs` + `report-restructuring-metrics.mjs` + `knip.json`, eliminated all explicit `any`s across `src/` (`_setMockElectron` removed from `plugin-delivery.ts`, `stopDeliverySystem()` wired in `lifecycle.ts`), relocated 8 non-runtime check/packaging files to `checks/` (`tsconfig.checks.json` → `.checks-dist/`), fixed `team-state.ts:L195` bare `require("node:fs").rmSync` + regression test, and resolved all AST empty `catch` blocks across `src/`. Note: `electron-builder --dir --publish never` builds `app.asar` with 0 desktop `dist/check-*.js` entries, while `check-packaging-contract --output` hits a pre-existing failure on missing `app-update.yml` introduced in `1c0b6ad` under `--dir`. | `pnpm check` wall time `~3m32s+` → `39.4s`; `329` flat `src/` files (`84,975` LOC); `0` `: any` in main/renderer TS; `0` AST empty `catch` (`112 → 0`); `0` bare `require()` in ESM; `0` Oxlint overrides; AST SCC ratchet `10` static / `29` combined / `1` `createRequire` cycle (`6` local edges); `230` sync FS calls; `knip` baseline: `1` unused file, `1` unused dep, `300` unused exports, `276` unused types, `3` duplicate exports. |
 | 2026-12-16 | Phase 1 / Gate R1 | Broke all runtime static, dynamic `import()`, and `createRequire` cycles across Rounds `1.1`–`1.3` (`629805c`, `b968e15`, `c14f605`): injected `MotionWindowHooks` (`pet-motion-engine.ts`), `RoamingPhysicsPreferencesPort` (`pet-roaming-controller.ts`), `PetWindowSurfacePort` + `PetWindowContextMenuInstaller` (`pet-window.ts`), `VoiceChatBridgePort` (`default-pet-chat.ts`), and `VoiceAssistantHostRuntimeOptions` (`voice-assistant-host.ts`); added `shell-ui-port.ts`, `companion-mutations.ts`, and `voice-shared-resources.ts`; decoupled `companion-carrier.ts`, `pinned-pet-controller.ts`, `pet-window-context-menu.ts`, `preferences-coordinator.ts`, `local-ipc-management.ts`, `local-ipc.ts`, `tray.ts`, `agent-setup.ts`, `pet-session-overlay.ts`, and `provider-configuration-test-session.ts`; converted `pet-window-refresh.ts` to acyclic `PetRefreshRegistry`; removed shortcut dynamic imports in `main.ts` and wired reverse-order `disposeHostPorts()` teardown in `lifecycle.ts`; ratcheted `check-architecture.mjs` to strict `0` runtime cycles and enforced cross-domain boundaries (`voice → plugin`, `agent-setup → pet`, `ipc/domain → windows/tray`). Verified 2 `import type`-only SCCs remain (`i18n/catalog.ts ↔ locales/*.ts` and 31-file pet/plugin interface SCC). | Static runtime SCC `10 → 0` (`0` components); combined runtime SCC `29 → 0` (`0` components); `createRequire` cycle edges `1 → 0` (`6 → 3` local edges); dynamic `import()` in non-renderer `src/` `60 → 32`; `boundaryViolations`: `0`; `332` flat `src/` files (`85,378` LOC); `pnpm check` passed (`40s`, 263/4/4 checks); `knip` delta: `301` unused exports, `276` unused types. |
+| 2026-12-16 | Phase 2 / Gate R2 | Consolidated shared infrastructure and closed security/lifecycle/sync-FS gaps across Rounds `2.1`–`2.4` (`0a9c5a1`, `d54636d`, `c697df6`, `88d4a69`): added `atomic-json-store.ts` and migrated all 19 sync JSON/file atomic writers (coalescing `recordOpenPetsActivity()` on 500ms + flushSync in `lifecycle.ts` and converting `logger.ts` active rotation to async); added `bounded-http.ts` and migrated all 12 host HTTP clients with required `timeoutMs`/`maxBytes`, `redirect: "error"`, and `credentials: "omit"` defaults while keeping `catalog-remote.ts` and `plugin-sdk-network.ts` separate; added `window-factory-core.ts` / `window-factory.ts` (`createHardenedBrowserWindow`, `createHardenedWindowWithCtor`), migrated all 15 `BrowserWindow` construction sites across 14 files, enforced AST ban on raw `new BrowserWindow(` in `check-architecture.mjs`, and fixed HTML escaping + CSP `<meta>` in `pet-fetch-ball-document.ts`; added `lifecycle-registry.ts` (`createLifecycleScope`) and consolidated the 3 shortcut modules into `global-shortcut-service.ts` (`shutdownAllGlobalShortcuts()` in `lifecycle.ts`), encapsulated `lan-controller.ts` (`stopLanController()`) and `logger.ts` (`resetLoggerForTesting()`), fixed `plugin-events-source.ts` listener/`droppedFileTexts` leaks, and moved `main.ts` `powerMonitor` handlers under `powerMonitorScope`. | `350` main TS files (`335` flat `src/` files, `86,181` LOC); `0` static SCC / `0` combined SCC / `0` `createRequire` cycles (`3` local edges); `0` empty catches; `0` raw `new BrowserWindow` violations (`100%` hardened); `0` boundary violations; sync FS calls `230 → 172` (down from `497` baseline); `knip`: `1` unused file, `1` unused dep, `305` unused exports; `pnpm check` passed (`37s`, `270` behavior / `4` contract / `4` dist checks, Oxlint `0/0` on `453` files); `pnpm docs:build` passed (`41` pages). |
