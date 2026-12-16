@@ -1,5 +1,5 @@
 import { existsSync, promises as fs } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import type { PluginConfig, PluginConfigValidationError } from "./plugin-config.js";
 import { getEffectivePluginConfig } from "./plugin-config.js";
@@ -15,6 +15,7 @@ import {
 } from "./plugin-manifest.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import type { PluginCommand, PluginLogLevel, PluginRuntimePublicState, PluginStatus } from "./plugin-sdk-bridge.js";
+import type { PluginRuntime } from "./plugin-runtime.js";
 import type { PluginOverview } from "./plugin-sdk-overview.js";
 import type { PluginSource, PluginStateRecord, PluginUpdateMetadata } from "./plugin-state.js";
 
@@ -510,6 +511,150 @@ export function formatPermissionDialogDetail(manifest: OpenPetsPluginManifest): 
 }
 
 const maxPluginReadmeBytes = 32 * 1024;
+
+export type PluginCommandMenuItem = {
+  readonly pluginId: string;
+  readonly pluginName: string;
+  readonly pluginIconDataUrl?: string;
+  readonly commandId: string;
+  readonly commandTitle: string;
+  readonly form?: PluginCommand["form"];
+  readonly placement?: "top" | "submenu";
+  readonly priority?: number;
+  readonly featured?: boolean;
+};
+
+export type PluginDynamicMenuItem = {
+  readonly pluginId: string;
+  readonly pluginName: string;
+  readonly pluginIconDataUrl?: string;
+  readonly itemId: string;
+  readonly title: string;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+};
+
+export function buildDefaultPetPluginCommands(
+  records: ReadonlyArray<{
+    readonly id: string;
+    readonly name?: string;
+    readonly enabled: boolean;
+    readonly brokenReason?: string;
+    readonly iconDataUrl?: string;
+    readonly commands?: ReadonlyArray<PluginCommand>;
+  }>,
+  resolveText: (pluginId: string, text: string | undefined) => string | undefined,
+  maxPlugins = Number.POSITIVE_INFINITY,
+  maxCommandsPerPlugin = 8,
+): PluginCommandMenuItem[] {
+  return records
+    .filter((plugin) => plugin.enabled && !plugin.brokenReason && plugin.commands && plugin.commands.length > 0)
+    .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id) || a.id.localeCompare(b.id))
+    .slice(0, maxPlugins)
+    .flatMap((plugin) => [...(plugin.commands ?? [])].slice(0, maxCommandsPerPlugin).map((command) => ({
+      pluginId: plugin.id,
+      pluginName: resolveText(plugin.id, plugin.name) ?? plugin.id,
+      pluginIconDataUrl: plugin.iconDataUrl,
+      commandId: command.id,
+      commandTitle: command.title,
+      form: command.form,
+      placement: command.placement,
+      priority: command.priority,
+      featured: command.featured,
+    })));
+}
+
+export function buildDefaultPetPluginMenuItems(
+  records: ReadonlyArray<{
+    readonly id: string;
+    readonly name?: string;
+    readonly enabled: boolean;
+    readonly brokenReason?: string;
+    readonly iconDataUrl?: string;
+  }>,
+  runtime: Pick<PluginRuntime, "getPluginState">,
+  resolveText: (pluginId: string, text: string | undefined) => string | undefined,
+  maxPlugins = Number.POSITIVE_INFINITY,
+  maxItemsPerPlugin = 8,
+): PluginDynamicMenuItem[] {
+  return records
+    .filter((plugin) => plugin.enabled && !plugin.brokenReason)
+    .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id) || a.id.localeCompare(b.id))
+    .slice(0, maxPlugins)
+    .flatMap((plugin) => {
+      const items = runtime.getPluginState(plugin.id).menuItems ?? [];
+      return [...items].slice(0, maxItemsPerPlugin).map((item) => ({
+        pluginId: plugin.id,
+        pluginName: resolveText(plugin.id, plugin.name) ?? plugin.id,
+        pluginIconDataUrl: plugin.iconDataUrl,
+        itemId: item.id,
+        title: resolveText(plugin.id, item.title) ?? item.title,
+        enabled: item.enabled,
+        checked: item.checked,
+      }));
+    });
+}
+
+export async function pickPluginConfigSound(params: {
+  readonly id: string;
+  readonly stateStore: { getRecord(id: string): PluginStateRecord | undefined };
+  readonly readManifest: (record: PluginStateRecord) => Promise<OpenPetsPluginManifest>;
+  readonly importer?: (pluginId: string, selectedPath: string) => Promise<{ readonly kind: "user-sound"; readonly id: string; readonly name?: string }>;
+  readonly picker?: PluginFolderDialog;
+  readonly getSnapshot: () => Promise<PluginServiceSnapshot>;
+  readonly soundError: (error: string) => Promise<PluginConfigSoundPickResult>;
+  readonly log: PluginLogFn;
+}): Promise<PluginConfigSoundPickResult> {
+  const { id, stateStore, readManifest, importer, picker, getSnapshot, soundError, log } = params;
+  log("debug", "Plugin config sound pick requested.", { pluginId: id });
+  const record = stateStore.getRecord(id);
+  if (!record) {
+    log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "not-installed" });
+    return soundError("Plugin is not installed.");
+  }
+  let manifest: OpenPetsPluginManifest;
+  try {
+    manifest = await readManifest(record);
+  } catch {
+    log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "manifest-unavailable" });
+    return soundError("Plugin manifest is unavailable.");
+  }
+  if (!Object.values(manifest.configSchema ?? {}).some((field) => field.type === "sound")) {
+    log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "no-sound-field" });
+    return soundError("Plugin does not declare a sound config field.");
+  }
+  if (!importer) {
+    log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "importer-unavailable" });
+    return soundError("Plugin sound import is unavailable.");
+  }
+  if (!picker) {
+    log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "picker-unavailable" });
+    return soundError("Plugin sound picker is unavailable.");
+  }
+  log("debug", "Plugin config sound picker opened.", { pluginId: id });
+  const selection = await picker({ properties: ["openFile"], filters: [{ name: "Audio", extensions: ["ogg", "mp3", "wav"] }] });
+  if (selection.canceled || selection.filePaths.length === 0) {
+    log("debug", "Plugin config sound pick canceled.", { pluginId: id, canceled: true });
+    return { ok: true, canceled: true, snapshot: await getSnapshot() };
+  }
+  const selectedPath = selection.filePaths[0] ?? "";
+  const selectedFields: Record<string, unknown> = { pluginId: id, basename: basename(selectedPath), ext: extname(selectedPath).toLowerCase() };
+  try {
+    selectedFields.sizeBytes = (await fs.stat(selectedPath)).size;
+  } catch {
+    selectedFields.reason = "stat-unavailable";
+  }
+  log("debug", "Plugin config sound file selected.", selectedFields);
+  try {
+    const sound = await importer(record.id, selectedPath);
+    log("info", "Plugin config sound import succeeded.", { pluginId: id, soundId: sound.id, name: sound.name });
+    return { ok: true, sound, snapshot: await getSnapshot() };
+  } catch (error) {
+    const reason = safeSoundError(error);
+    log("warn", "Plugin config sound import failed.", { pluginId: id, reason });
+    return soundError(reason);
+  }
+}
 
 async function readPluginReadme(installPath: string): Promise<string | undefined> {
   const readmePath = join(installPath, "README.md");

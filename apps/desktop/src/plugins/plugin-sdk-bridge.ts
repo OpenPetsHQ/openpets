@@ -20,8 +20,7 @@ import { createDefaultPluginHostCapabilities } from "./plugin-sdk-default-capabi
 import { createPluginEventsApi } from "./plugin-sdk-events.js";
 import { pluginSdkQuotas } from "./plugin-sdk-quotas.js";
 import { nextScheduleDelayMs, parseCronExpression, parseDaily } from "./plugin-sdk-schedule-core.js";
-import type { ScheduleSpec, PluginInspectorState, PluginLogEntry } from "./plugin-sdk-state.js";
-import { WindowCounter, type PluginRuntimeState } from "./plugin-sdk-state.js";
+import type { ScheduleSpec, PluginInspectorState, PluginLogEntry, PluginRuntimeState } from "./plugin-sdk-state.js";
 import { createPluginStorageApi } from "./plugin-sdk-storage.js";
 import { createPluginUiApi } from "./plugin-sdk-ui.js";
 import { createPluginCompanionApi, type PluginPresentationProvider, type PluginCompanionInfo } from "./plugin-sdk-companion.js";
@@ -60,10 +59,26 @@ import {
   validateWander,
 } from "./plugin-sdk-validators-core.js";
 import { JsonPluginStorageStore, MemoryPluginStorageStore, type PluginStorageStore } from "./plugin-storage-store.js";
-import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
+import { PluginAssistantCapabilityError, validateAssistantCapability, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import { isValidOverviewActionId, type PluginOverview } from "./plugin-sdk-overview.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
-import { classifyPluginError, isCompanionPresenterUnavailableError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
+import { isCompanionPresenterUnavailableError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
+import {
+  clearPluginRuntimeState,
+  countActiveBubbles,
+  createEmptyPluginRuntimeState,
+  executePluginAssistantCapability,
+  executePluginCommandAction,
+  executePluginMenuSelection,
+  executePluginOverviewActionCallback,
+  formatPluginLogArgs,
+  maxLocalPluginLogChars,
+  PLUGIN_INACTIVE_ERROR,
+  resyncPluginSchedules,
+  safeError,
+  tickPetActionQuota,
+  type PendingNetworkRequest,
+} from "./plugin-sdk-lifecycle.js";
 import { normalizeNetHeaders, safeHttpFetch, safeHttpStream, validateNetOptions } from "./plugin-sdk-network.js";
 
 export type { PluginStorageStore };
@@ -120,11 +135,7 @@ const quotas = pluginSdkQuotas;
 let nextOpaqueId = 0;
 function opaqueId(prefix: string): string { return `${prefix}-${++nextOpaqueId}-${Math.random().toString(36).slice(2, 8)}`; }
 
-type PendingNetworkRequest = { readonly controller: AbortController; readonly promise: Promise<unknown> };
-const PLUGIN_INACTIVE_ERROR = "Plugin is no longer active.";
-
 const maxPluginLogEntries = 200;
-const maxLocalPluginLogChars = 2_000;
 
 export class PluginSdkBridge {
   readonly #stateStore: PluginStateStore;
@@ -699,133 +710,48 @@ export class PluginSdkBridge {
 
   async executeAssistantCapability(handle: PluginAssistantCapabilityHandle, input: unknown): Promise<Record<string, unknown>> {
     const info = this.#assistantHandles.get(handle as object);
-    if (!info) throw new PluginAssistantCapabilityError("handle", "invalid_handle", "Assistant capability handle is invalid.");
-
-    const { pluginId, registration, generation } = info;
-    this.#assertAssistantRegistration(pluginId, registration, generation);
-
-    let normalizedInput: Record<string, unknown>;
-    try {
-      normalizedInput = validateAssistantInput(registration.schema, input);
-    } catch (error) {
-      this.#logger("warn", "plugin assistant capability input rejected", {
-        pluginId,
-        capabilityId: registration.capability.id,
-        reason: safeError(error),
-      });
-      if (error instanceof PluginAssistantCapabilityError) throw error;
-      throw new PluginAssistantCapabilityError("input", "invalid_input", error instanceof Error ? error.message : "Assistant capability input is invalid.", { cause: error });
+    if (!info) {
+      throw new PluginAssistantCapabilityError("handle", "invalid_handle", "Assistant capability handle is invalid.");
     }
-
-    this.#assertAssistantRegistration(pluginId, registration, generation);
-    let result: unknown;
-    try {
-      result = await withTimeout(
-        Promise.resolve().then(() => {
-          this.#assertAssistantRegistration(pluginId, registration, generation);
-          return registration.handler(normalizedInput);
-        }),
-        quotas.assistantExecutionTimeoutMs,
-        "Plugin assistant capability timed out.",
-        () => new AssistantCapabilityTimeoutError("Plugin assistant capability timed out."),
-      );
-    } catch (error) {
-      const code = error instanceof AssistantCapabilityTimeoutError ? "timeout" : "handler_failed";
-      this.#logger("warn", "plugin assistant capability failed", {
-        pluginId,
-        capabilityId: registration.capability.id,
-        code,
-        reason: safeError(error),
-      });
-      if (error instanceof PluginAssistantCapabilityError) throw error;
-      throw new PluginAssistantCapabilityError("handler", code, error instanceof Error ? error.message : "Assistant capability handler failed.", { cause: error });
-    }
-
-    this.#assertAssistantRegistration(pluginId, registration, generation);
-    try {
-      const normalizedResult = normalizeAssistantResult(result);
-      this.#assertAssistantRegistration(pluginId, registration, generation);
-      return normalizedResult;
-    } catch (error) {
-      this.#logger("warn", "plugin assistant capability result rejected", {
-        pluginId,
-        capabilityId: registration.capability.id,
-        reason: safeError(error),
-      });
-      if (error instanceof PluginAssistantCapabilityError) throw error;
-      throw new PluginAssistantCapabilityError("result", "invalid_result", error instanceof Error ? error.message : "Assistant capability result is invalid.", { cause: error });
-    }
-  }
-
-  #assertAssistantRegistration(id: string, registration: PluginAssistantCapabilityRegistration, expectedGeneration: number): void {
-    const currentGeneration = this.#apiGenerations.get(id) ?? 0;
-    const record = this.#stateStore.getRecord(id);
-    if (!record || !record.enabled || record.catalogDisabled || record.brokenReason) throw new PluginAssistantCapabilityError("lifecycle", "inactive_plugin", "Plugin is no longer active.");
-    if (currentGeneration !== expectedGeneration) throw new PluginAssistantCapabilityError("lifecycle", "stale_generation", "Plugin is no longer active.");
-    const current = this.#pluginState(id).assistantCapabilities.get(registration.capability.id);
-    if (registration.generation !== currentGeneration || current !== registration) throw new PluginAssistantCapabilityError("lifecycle", "stale_generation", "Plugin is no longer active.");
+    return executePluginAssistantCapability({
+      info,
+      input,
+      apiGenerations: this.#apiGenerations,
+      stateStore: this.#stateStore,
+      getRuntimeState: (pluginId) => this.#pluginState(pluginId),
+      logger: this.#logger,
+    });
   }
 
   async executeCommand(id: string, commandId: string, args?: Record<string, unknown>, timeoutMs = 5_000): Promise<void> {
-    const state = this.#pluginState(id);
-    const command = state.commands.get(commandId);
-    if (!command) {
-      const registeredCommandIds = [...state.commands.keys()];
-      const available = registeredCommandIds.length > 0 ? ` Registered command IDs: ${registeredCommandIds.join(", ")}.` : "";
-      throw new Error(`Plugin command "${commandId}" is not registered for plugin "${id}".${available}`);
-    }
-    const values = command.meta.form ? validateCommandFormValues(command.meta.form, args) : undefined;
-    state.userCommandDepth += 1;
-    const release = () => { setTimeout(() => { state.userCommandDepth = Math.max(0, state.userCommandDepth - 1); }, 2_000).unref?.(); };
-    try { await withTimeout(Promise.resolve().then(() => command.handler(values)), command.meta.timeoutMs ?? timeoutMs); } catch (error) { this.#logger("warn", "plugin callback failed", { pluginId: id, commandId, reason: safeError(error), errorCode: classifyPluginError(error) }); throw error; } finally { release(); }
+    return executePluginCommandAction({
+      id,
+      commandId,
+      args,
+      timeoutMs,
+      state: this.#pluginState(id),
+      logger: this.#logger,
+    });
   }
 
   async executeMenuSelect(id: string, itemId: string): Promise<void> {
-    const state = this.#pluginState(id);
-    if (!state.menuItems.some((item) => item.id === itemId)) throw new Error("Plugin menu item is not registered.");
-    state.userCommandDepth += 1;
-    try { for (const handler of state.menuHandlers) await Promise.resolve(handler(itemId)); } catch (error) { this.#logger("warn", "plugin callback failed", { pluginId: id, menuItemId: itemId, reason: safeError(error), errorCode: classifyPluginError(error) }); throw error; } finally { setTimeout(() => { state.userCommandDepth = Math.max(0, state.userCommandDepth - 1); }, 2_000).unref?.(); }
+    return executePluginMenuSelection({
+      id,
+      itemId,
+      state: this.#pluginState(id),
+      logger: this.#logger,
+    });
   }
 
   async executeOverviewAction(id: string, actionId: string, timeoutMs = quotas.overviewActionTimeoutMs): Promise<void> {
-    if (!isValidOverviewActionId(actionId)) {
-      throw new Error("Invalid plugin overview action id.");
-    }
-    const state = this.#pluginState(id);
-    const handlers = [...state.overviewActionHandlers.values()];
-    if (handlers.length === 0) {
-      throw new Error("Plugin overview action handler is not registered.");
-    }
-    const expectedGeneration = this.#apiGenerations.get(id) ?? 0;
-    state.userCommandDepth += 1;
-    const release = () => {
-      setTimeout(() => {
-        state.userCommandDepth = Math.max(0, state.userCommandDepth - 1);
-      }, 2_000).unref?.();
-    };
-    try {
-      await withTimeout(
-        (async () => {
-          for (const handler of handlers) {
-            if ((this.#apiGenerations.get(id) ?? 0) !== expectedGeneration) {
-              throw new Error(PLUGIN_INACTIVE_ERROR);
-            }
-            await Promise.resolve(handler(actionId));
-          }
-        })(),
-        timeoutMs,
-      );
-    } catch (error) {
-      this.#logger("warn", "plugin overview action failed", {
-        pluginId: id,
-        actionId,
-        reason: safeError(error),
-        errorCode: classifyPluginError(error),
-      });
-      throw error;
-    } finally {
-      release();
-    }
+    return executePluginOverviewActionCallback({
+      id,
+      actionId,
+      timeoutMs,
+      state: this.#pluginState(id),
+      apiGenerations: this.#apiGenerations,
+      logger: this.#logger,
+    });
   }
 
   notifyConfigChanged(id: string): void {
@@ -836,149 +762,26 @@ export class PluginSdkBridge {
 
   /** Re-arm wall-clock schedules (daily/cron/at) after sleep/wake or clock changes. */
   resyncSchedules(): void {
-    for (const state of this.#states.values()) {
-      for (const [scheduleId, slot] of [...state.schedules.entries()]) {
-        if (slot.spec.type !== "daily" && slot.spec.type !== "cron" && slot.spec.type !== "at") continue;
-        slot.handle.cancel();
-        const delay = nextScheduleDelayMs(slot.spec);
-        if (delay === null) { state.schedules.delete(scheduleId); continue; }
-        const rearm = () => {
-          const nextDelay = nextScheduleDelayMs(slot.spec);
-          if (nextDelay === null) { state.schedules.delete(scheduleId); return; }
-          const handle = this.#scheduler.setTimeout(() => {
-            const current = state.schedules.get(scheduleId);
-            if (!current || current.handle !== handle) return;
-            void Promise.resolve().then(() => current.callback()).catch(() => undefined).finally(() => {
-              const live = state.schedules.get(scheduleId);
-              if (!live || live.handle !== handle) return;
-              if (slot.spec.type === "at") state.schedules.delete(scheduleId);
-              else rearm();
-            });
-          }, nextDelay);
-          state.schedules.set(scheduleId, { ...slot, handle, nextRunMs: Date.now() + nextDelay });
-        };
-        rearm();
-      }
-    }
+    resyncPluginSchedules(this.#states.values(), this.#scheduler);
   }
 
   clearPlugin(id: string): Promise<void> {
-    const currentGeneration = this.#apiGenerations.get(id) ?? 0;
-    this.#apiGenerations.set(id, currentGeneration + 1);
-    const mediaDrain = this.#capabilities.audio.stopOwner({ pluginId: id, generation: currentGeneration });
-    this.#capabilities.pets.clearMovementOwner({ pluginId: id, generation: currentGeneration });
-    this.#capabilities.presentations.invalidateOwner({ pluginId: id, generation: currentGeneration });
-    const requests = this.#networkRequests.get(id)?.get(currentGeneration);
-    this.#networkRequests.get(id)?.delete(currentGeneration);
-    const drain = requests
-      ? Promise.allSettled([...requests].map((request) => {
-        abortControllerBestEffort(request.controller, PLUGIN_INACTIVE_ERROR);
-        return request.promise;
-      })).then(() => undefined)
-      : Promise.resolve();
-    const state = this.#pluginState(id);
-    for (const slot of state.schedules.values()) slot.handle.cancel();
-    state.schedules.clear();
-    state.commands.clear();
-    state.assistantCapabilities.clear();
-    const hadOverview = state.overview !== undefined;
-    state.menuItems = [];
-    state.menuHandlers.clear();
-    state.overview = undefined;
-    state.overviewActionHandlers.clear();
-    state.status = undefined;
-    state.configListeners.clear();
-    for (const dispose of state.eventSubscriptions.values()) { try { dispose(); } catch { continue; } }
-    state.eventSubscriptions.clear();
-    state.busSubscriptions.clear();
-    for (const dispose of state.tickSubscriptions.values()) { try { dispose(); } catch { continue; } }
-    state.tickSubscriptions.clear();
-    state.storageSubscriptions.clear();
-    for (const slot of state.bubbles.values()) { void slot.host.dismiss().catch(() => undefined); }
-    state.bubbles.clear();
-    state.deliveries.clear();
-    this.#capabilities.delivery.teardown(id);
-    for (const panel of state.panels.values()) {
-      panel.messages.closed = true;
-      panel.messages.pendingMessages.length = 0;
-      void panel.host.close().catch(() => undefined);
-    }
-    state.panels.clear();
-    for (const slot of state.sessions.values()) { void slot.host.close().catch(() => undefined); }
-    state.sessions.clear();
-    state.pickedFiles.clear();
-    state.userCommandDepth = 0;
-    state.lastError = undefined;
-    state.petWindow.reset(); state.petUiWindow.reset(); state.petFallbackActionWindow.reset(); state.petActionWindows.clear(); state.logWindow.reset(); state.httpWindow.reset(); state.busWindow.reset(); state.audioWindow.reset(); state.notifyWindow.reset(); state.toastWindow.reset(); state.deliveryWindow.reset(); state.overviewWindow.reset(); state.aiWindow.reset(); state.voiceWindow.reset();
-    if (hadOverview) {
-      this.#onOverviewChanged?.(id);
-    }
-    return Promise.all([drain, mediaDrain]).then(() => undefined);
+    return clearPluginRuntimeState({
+      id,
+      state: this.#pluginState(id),
+      apiGenerations: this.#apiGenerations,
+      capabilities: this.#capabilities,
+      networkRequests: this.#networkRequests,
+      onOverviewChanged: this.#onOverviewChanged,
+    });
   }
 
   #pluginState(id: string): PluginRuntimeState {
     let state = this.#states.get(id);
     if (!state) {
-      state = {
-        commands: new Map(), assistantCapabilities: new Map(), menuItems: [], menuHandlers: new Set(), overviewActionHandlers: new Map(), schedules: new Map(), configListeners: new Set(),
-        storageSubscriptions: new Map(), busSubscriptions: new Map(), eventSubscriptions: new Map(), tickSubscriptions: new Map(),
-        bubbles: new Map(), deliveries: new Map(), panels: new Map(), sessions: new Map(), pickedFiles: new Set(), userCommandDepth: 0,
-        petActionWindows: new Map(), petWindow: new WindowCounter(), petUiWindow: new WindowCounter(), petFallbackActionWindow: new WindowCounter(), logWindow: new WindowCounter(), httpWindow: new WindowCounter(), busWindow: new WindowCounter(),
-        audioWindow: new WindowCounter(), notifyWindow: new WindowCounter(), toastWindow: new WindowCounter(), deliveryWindow: new WindowCounter(), overviewWindow: new WindowCounter(), aiWindow: new WindowCounter(), voiceWindow: new WindowCounter(),
-      };
+      state = createEmptyPluginRuntimeState();
       this.#states.set(id, state);
     }
     return state;
-  }
-}
-
-function countActiveBubbles(state: PluginRuntimeState): number { return state.bubbles.size; }
-
-function tickPetActionQuota(state: PluginRuntimeState, capabilities: PluginHostCapabilities & { presentations: PluginPresentationProvider }, petHandleId: string): void {
-  const livePetIds = new Set(capabilities.presentations.list().map((pet) => pet.companionId));
-  for (const id of state.petActionWindows.keys()) {
-    if (!livePetIds.has(id)) state.petActionWindows.delete(id);
-  }
-
-  if (!livePetIds.has(petHandleId)) {
-    state.petWindow.tick(Number.MAX_SAFE_INTEGER, "pet action");
-    state.petFallbackActionWindow.tick(quotas.petActionsPerMinute, "pet action");
-    return;
-  }
-
-  let counter = state.petActionWindows.get(petHandleId);
-  if (!counter) {
-    counter = new WindowCounter();
-    state.petActionWindows.set(petHandleId, counter);
-  }
-  state.petWindow.tick(Number.MAX_SAFE_INTEGER, "pet action");
-  // Keep the inspector's aggregate count without applying one global cap across
-  // independent windows. Each live pet retains the existing 60-actions/minute cap.
-  counter.tick(quotas.petActionsPerMinute, "pet action");
-}
-
-class AssistantCapabilityTimeoutError extends Error {}
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutMessage = "Plugin command timed out.", timeoutError: () => Error = () => new Error(timeoutMessage)): Promise<T> { return new Promise((resolve, reject) => { const timeout = setTimeout(() => reject(timeoutError()), timeoutMs); promise.then((v) => { clearTimeout(timeout); resolve(v); }, (e) => { clearTimeout(timeout); reject(e); }); }); }
-function safeError(error: unknown): string { return error instanceof Error ? error.message : "Plugin SDK callback failed."; }
-function formatPluginLogArgs(args: readonly unknown[], isLocal: boolean): string {
-  const parts = args.map((arg) => {
-    if (typeof arg === "string") return arg;
-    if (arg instanceof Error) return arg.stack || arg.message;
-    try {
-      const serialized = JSON.stringify(arg);
-      return serialized === undefined ? String(arg) : serialized;
-    } catch {
-      return String(arg);
-    }
-  });
-  const joined = parts.join(" ").replace(/[\0-\x08\x0B\x0C\x0E-\x1F]/g, " ");
-  return isLocal ? joined.slice(0, maxLocalPluginLogChars) : truncatePluginConsoleMessage(joined);
-}
-
-function abortControllerBestEffort(controller: AbortController, reason: string): void {
-  try {
-    controller.abort(new Error(reason));
-  } catch {
-    return;
   }
 }

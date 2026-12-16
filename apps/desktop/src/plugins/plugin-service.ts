@@ -1,5 +1,5 @@
 import { mkdirSync, promises as fs } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { join } from "node:path";
 
 import type { PluginUpdateLaneSnapshot } from "../updates/update-coordinator-core.js";
 import { throttleRepeatedPluginFailures } from "./plugin-failure-throttle-core.js";
@@ -40,8 +40,11 @@ import { resolveSafePluginInstallDir } from "./plugin-package.js";
 import type { PluginPetApi } from "./plugin-pet-api.js";
 import { PluginRuntime, type PluginRuntimeOptions, type PluginRuntimeScheduler } from "./plugin-runtime.js";
 import {
+  buildDefaultPetPluginCommands,
+  buildDefaultPetPluginMenuItems,
   buildSafePluginRecord,
   getSdkVersion,
+  pickPluginConfigSound,
   getStatusReason,
   isEntryDeprecated,
   isEntryDisabled,
@@ -50,12 +53,13 @@ import {
   readInstalledPluginManifest,
   safeDetailedError,
   safeError,
-  safeSoundError,
   safeCommandError,
   type DevPluginLoadResult,
   type PluginBackgroundUpdateOptions,
   type PluginCatalogSnapshot,
+  type PluginCommandMenuItem,
   type PluginConfigSoundPickResult,
+  type PluginDynamicMenuItem,
   type PluginFolderDialog,
   type PluginLogFn,
   type PluginOverviewActionResult,
@@ -310,52 +314,16 @@ export class PluginService {
   }
 
   async pickConfigSound(id: string): Promise<PluginConfigSoundPickResult> {
-    this.#log("debug", "Plugin config sound pick requested.", { pluginId: id });
-    const record = this.stateStore.getRecord(id);
-    if (!record) {
-      this.#log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "not-installed" });
-      return this.#soundError("Plugin is not installed.");
-    }
-    let manifest: OpenPetsPluginManifest;
-    try {
-      manifest = await this.#readManifest(record);
-    } catch {
-      this.#log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "manifest-unavailable" });
-      return this.#soundError("Plugin manifest is unavailable.");
-    }
-    if (!Object.values(manifest.configSchema ?? {}).some((field) => field.type === "sound")) {
-      this.#log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "no-sound-field" });
-      return this.#soundError("Plugin does not declare a sound config field.");
-    }
-    const importer = this.#capabilities?.audio.importUserSoundFromPath;
-    if (!importer) {
-      this.#log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "importer-unavailable" });
-      return this.#soundError("Plugin sound import is unavailable.");
-    }
-    const picker = this.#showSoundOpenDialog ?? this.#showOpenDialog;
-    if (!picker) {
-      this.#log("warn", "Plugin config sound pick unavailable.", { pluginId: id, reason: "picker-unavailable" });
-      return this.#soundError("Plugin sound picker is unavailable.");
-    }
-    this.#log("debug", "Plugin config sound picker opened.", { pluginId: id });
-    const selection = await picker({ properties: ["openFile"], filters: [{ name: "Audio", extensions: ["ogg", "mp3", "wav"] }] });
-    if (selection.canceled || selection.filePaths.length === 0) {
-      this.#log("debug", "Plugin config sound pick canceled.", { pluginId: id, canceled: true });
-      return { ok: true, canceled: true, snapshot: await this.getSnapshot() };
-    }
-    const selectedPath = selection.filePaths[0] ?? "";
-    const selectedFields: Record<string, unknown> = { pluginId: id, basename: basename(selectedPath), ext: extname(selectedPath).toLowerCase() };
-    try { selectedFields.sizeBytes = (await fs.stat(selectedPath)).size; } catch { selectedFields.reason = "stat-unavailable"; }
-    this.#log("debug", "Plugin config sound file selected.", selectedFields);
-    try {
-      const sound = await importer(record.id, selectedPath);
-      this.#log("info", "Plugin config sound import succeeded.", { pluginId: id, soundId: sound.id, name: sound.name });
-      return { ok: true, sound, snapshot: await this.getSnapshot() };
-    } catch (error) {
-      const reason = safeSoundError(error);
-      this.#log("warn", "Plugin config sound import failed.", { pluginId: id, reason });
-      return this.#soundError(reason);
-    }
+    return pickPluginConfigSound({
+      id,
+      stateStore: this.stateStore,
+      readManifest: (record) => this.#readManifest(record),
+      importer: this.#capabilities?.audio.importUserSoundFromPath,
+      picker: this.#showSoundOpenDialog ?? this.#showOpenDialog,
+      getSnapshot: () => this.getSnapshot(),
+      soundError: (error) => this.#soundError(error),
+      log: (level, message, fields) => this.#log(level, message, fields),
+    });
   }
 
   async executeCommand(id: string, commandId: string, args?: Record<string, unknown>): Promise<PluginServiceResult> {
@@ -791,68 +759,19 @@ export function initializePluginService(options: PluginServiceOptions): PluginSe
   return appPluginService;
 }
 
-export type PluginCommandMenuItem = {
-  readonly pluginId: string;
-  readonly pluginName: string;
-  readonly pluginIconDataUrl?: string;
-  readonly commandId: string;
-  readonly commandTitle: string;
-  readonly form?: PluginCommand["form"];
-  readonly placement?: "top" | "submenu";
-  readonly priority?: number;
-  readonly featured?: boolean;
-};
-
-export type PluginDynamicMenuItem = {
-  readonly pluginId: string;
-  readonly pluginName: string;
-  readonly pluginIconDataUrl?: string;
-  readonly itemId: string;
-  readonly title: string;
-  readonly enabled?: boolean;
-  readonly checked?: boolean;
-};
+export type { PluginCommandMenuItem, PluginDynamicMenuItem };
 
 /** The pet menu must expose every installed plugin; callers can still pass a cap for constrained surfaces. */
 export async function getDefaultPetPluginCommands(maxPlugins = Number.POSITIVE_INFINITY, maxCommandsPerPlugin = 8): Promise<PluginCommandMenuItem[]> {
   if (!appPluginService) return [];
   const snapshot = await appPluginService.getSnapshot();
-  return snapshot.plugins
-    .filter((plugin) => plugin.enabled && !plugin.brokenReason && plugin.commands && plugin.commands.length > 0)
-    .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id) || a.id.localeCompare(b.id))
-    .slice(0, maxPlugins)
-    .flatMap((plugin) => [...(plugin.commands ?? [])].slice(0, maxCommandsPerPlugin).map((command) => ({
-      pluginId: plugin.id,
-      pluginName: resolvePluginText(plugin.id, plugin.name) ?? plugin.id,
-      pluginIconDataUrl: plugin.iconDataUrl,
-      commandId: command.id,
-      commandTitle: command.title,
-      form: command.form,
-      placement: command.placement,
-      priority: command.priority,
-      featured: command.featured,
-    })));
+  return buildDefaultPetPluginCommands(snapshot.plugins, resolvePluginText, maxPlugins, maxCommandsPerPlugin);
 }
 
 export async function getDefaultPetPluginMenuItems(maxPlugins = Number.POSITIVE_INFINITY, maxItemsPerPlugin = 8): Promise<PluginDynamicMenuItem[]> {
   if (!appPluginService) return [];
   const snapshot = await appPluginService.getSnapshot();
-  return snapshot.plugins
-    .filter((plugin) => plugin.enabled && !plugin.brokenReason)
-    .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id) || a.id.localeCompare(b.id))
-    .slice(0, maxPlugins)
-    .flatMap((plugin) => {
-      const items = appPluginService!.runtime.getPluginState(plugin.id).menuItems ?? [];
-      return [...items].slice(0, maxItemsPerPlugin).map((item) => ({
-        pluginId: plugin.id,
-        pluginName: resolvePluginText(plugin.id, plugin.name) ?? plugin.id,
-        pluginIconDataUrl: plugin.iconDataUrl,
-        itemId: item.id,
-        title: resolvePluginText(plugin.id, item.title) ?? item.title,
-        enabled: item.enabled,
-        checked: item.checked,
-      }));
-    });
+  return buildDefaultPetPluginMenuItems(snapshot.plugins, appPluginService.runtime, resolvePluginText, maxPlugins, maxItemsPerPlugin);
 }
 
 export async function executeDefaultPetPluginCommand(pluginId: string, commandId: string, args?: Record<string, unknown>): Promise<void> {

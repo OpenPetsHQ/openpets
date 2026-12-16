@@ -1,7 +1,8 @@
-import { lstatSync, mkdirSync, rmSync, chmodSync, readFileSync } from "node:fs";
+import { mkdirSync, rmSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { homedir, userInfo } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { ensurePrivateRuntimeDir, getSecureXdgRuntimeDir, getSocketRuntimeDir, tryChmod } from "../platform/runtime-paths.js";
 import { writeAtomicJson } from "../shared/atomic-json-store.js";
 
 import { app } from "electron";
@@ -252,61 +253,6 @@ export function protectUnixSocket(endpoint: string): void {
   if (endpoint.startsWith("tcp://")) return;
   if (process.platform === "win32") return;
   tryChmod(endpoint, 0o600);
-}
-
-function getSocketRuntimeDir(): string {
-  const xdg = process.platform === "linux" ? getSecureXdgRuntimeDir() : null;
-  if (xdg) {
-    return join(xdg, "openpets");
-  }
-
-  return join("/tmp", `openpets-${getUserIdForPath()}`);
-}
-
-function getSecureXdgRuntimeDir(): string | null {
-  const dir = process.env.XDG_RUNTIME_DIR;
-  if (!dir) return null;
-
-  try {
-    const stat = lstatSync(dir);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) return null;
-    if (typeof process.getuid === "function" && stat.uid !== process.getuid()) return null;
-    if ((stat.mode & 0o777) !== 0o700) return null;
-    return dir;
-  } catch {
-    return null;
-  }
-}
-
-function ensurePrivateRuntimeDir(dir: string): void {
-  const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) {
-    throw new Error(`OpenPets IPC runtime path is not a safe directory: ${dir}`);
-  }
-
-  if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
-    throw new Error(`OpenPets IPC runtime directory is not owned by the current user: ${dir}`);
-  }
-
-  tryChmod(dir, 0o700);
-  const updated = lstatSync(dir);
-  if ((updated.mode & 0o777) !== 0o700) {
-    throw new Error(`OpenPets IPC runtime directory is not private: ${dir}`);
-  }
-}
-
-function tryChmod(target: string, mode: number): void {
-  try {
-    chmodSync(target, mode);
-  } catch {
-    // Best-effort POSIX permission tightening; subsequent lstatSync verifies actual mode when required.
-    return;
-  }
-}
-
-function getUserIdForPath(): string {
-  if (typeof process.getuid === "function") return String(process.getuid());
-  try { return userInfo().username.replace(/[^a-zA-Z0-9_-]/g, "_"); } catch { return "user"; }
 }
 
 function randomEndpointPart(): string {

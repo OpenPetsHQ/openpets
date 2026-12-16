@@ -27,6 +27,7 @@ import { join } from "node:path";
 import * as net from "node:net";
 
 import { debug, error as logError, info } from "../shared/logger.js";
+import { getSecureXdgRuntimeDir } from "./runtime-paths.js";
 import type { Point } from "./display.js";
 import {
   createWaylandMessageDecoder,
@@ -690,8 +691,7 @@ export function adoptPetWindowForLayerShell(window: BrowserWindow, position: Poi
 }
 
 function resolveRuntimeDir(): string {
-  if (process.env.XDG_RUNTIME_DIR) return process.env.XDG_RUNTIME_DIR;
-  return tmpdir();
+  return getSecureXdgRuntimeDir() ?? tmpdir();
 }
 
 function patchWindowSurface(window: BrowserWindow, surface: LayerShellSurface, onVisibilityChange?: (visible: boolean) => void): void {
