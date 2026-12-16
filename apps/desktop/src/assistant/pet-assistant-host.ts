@@ -1,7 +1,7 @@
-import { info, warn } from "../logger.js";
+import { info, warn } from "../shared/logger.js";
 import type { PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "../plugins/plugin-sdk-assistant.js";
 import type { PluginService } from "../plugins/plugin-service.js";
-import type { PluginSecretsStore } from "../plugin-secrets.js";
+import type { PluginSecretsStore } from "../state/plugin-secrets.js";
 import { PetAssistantService } from "./pet-assistant-service.js";
 import type { PetAssistantArchiveAccessor } from "./pet-assistant-archive.js";
 import { PetAssistantConversationController } from "./pet-assistant-conversation.js";

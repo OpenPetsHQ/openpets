@@ -4,7 +4,7 @@ import {
   installControlCenterAgentSetupIpcHandlers,
   type ControlCenterAgentSetupIpcEvent,
   type ControlCenterAgentSetupIpcHandler,
-} from "../src/control-center-agent-setup-ipc.js";
+} from "../src/control-center/control-center-agent-setup-ipc.js";
 import type {
   AgentSetupCommandPaths,
   AgentSetupSnapshot,

@@ -22,8 +22,8 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../src/app-state.js");
-const { builtInPet } = await import("../src/built-in-pet.js");
+const state = await import("../src/state/app-state.js");
+const { builtInPet } = await import("../src/pets/built-in-pet.js");
 const { subscribePluginEvent } = await import("../src/plugins/plugin-events-source.js");
 const walkabout = await import(pathToFileURL(resolve("../../plugins/community/openpets.walkabout/index.js")).href);
 const directory = realpathSync(mkdtempSync(join(tmpdir(), "openpets-activity-adapter-")));

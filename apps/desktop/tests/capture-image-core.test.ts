@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { frameVisibleContent, type CaptureBitmap } from "../src/capture-image-core.js";
+import { frameVisibleContent, type CaptureBitmap } from "../src/app/capture-image-core.js";
 
 function createBitmap(width: number, height: number, visible: ReadonlyArray<readonly [number, number, number]>): CaptureBitmap {
   const data = new Uint8Array(width * height * 4);

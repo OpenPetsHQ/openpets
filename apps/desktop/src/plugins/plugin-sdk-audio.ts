@@ -2,7 +2,7 @@ import type { PluginAssetKind, PluginPermission } from "./plugin-manifest.js";
 import type { PluginHostCapabilities } from "./plugin-sdk-bridge.js";
 import type { PluginRuntimeState } from "./plugin-sdk-state.js";
 import { pluginNamedHostSounds } from "./plugin-sdk-types.js";
-import type { PresentationOwnerToken } from "../companion-presentation.js";
+import type { PresentationOwnerToken } from "../pets/companion-presentation.js";
 
 export type PluginAudioApi = ReturnType<typeof createPluginAudioApi>;
 

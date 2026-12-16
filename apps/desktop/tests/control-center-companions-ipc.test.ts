@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installControlCenterCompanionsIpcHandlers } from "../src/control-center-companions-ipc.js";
+import { installControlCenterCompanionsIpcHandlers } from "../src/control-center/control-center-companions-ipc.js";
 import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
-import type { CompanionSnapshot } from "../src/companion-state.js";
+import type { CompanionSnapshot } from "../src/state/companion-state.js";
 
 type Event = { readonly sender: { readonly id: number } };
 type Handler = (event: Event, ...args: unknown[]) => CompanionSnapshot | Promise<CompanionSnapshot>;
@@ -98,7 +98,7 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../src/app-state.js");
+const state = await import("../src/state/app-state.js");
 const directory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companion-ipc-"));
 globals.__companionIpcTestData = directory;
 try {

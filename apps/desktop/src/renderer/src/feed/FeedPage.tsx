@@ -23,9 +23,9 @@ import type {
   AnnouncementSnapshot,
   ResolvedAnnouncement,
 } from "../../../updates/announcements-contract.js";
-import type { ControlCenterFeedFilter } from "../../../control-center-route.js";
+import type { ControlCenterFeedFilter } from "../../../control-center/control-center-route.js";
 import { composeFeedTimeline } from "../../../studio/feed-timeline.js";
-import type { PetInstallProgress } from "../../../pet-installation.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type {
   FeedItem,
   FeedMoment,

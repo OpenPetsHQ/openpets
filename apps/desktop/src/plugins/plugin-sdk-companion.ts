@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isCompanionActionId, type CompanionActionId, type CompanionActionOptions, type CompanionActionResult, type CompanionCapabilities, type CompanionState, type CompanionStateHandle } from "@open-pets/plugin-sdk/companion";
-import type { PresentationOwnerToken } from "../companion-presentation.js";
+import type { PresentationOwnerToken } from "../pets/companion-presentation.js";
 
 export type PluginCompanionInfo = { companionId: string; petId: string; name: string; visible: boolean };
 export interface PluginPresentationEngine {

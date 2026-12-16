@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PetBubbleArbiter } from "../src/plugin-bubble-arbiter.js";
+import { PetBubbleArbiter } from "../src/pets/plugin-bubble-arbiter.js";
 
 test("disposal retires all bubbles before callbacks without advancing the queue", async () => {
   const shown: string[] = [];

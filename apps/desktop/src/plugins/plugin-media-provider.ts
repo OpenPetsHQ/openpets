@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CompanionStateHandle } from "@open-pets/plugin-sdk/companion";
-import type { PresentationOwnerToken } from "../companion-presentation.js";
+import type { PresentationOwnerToken } from "../pets/companion-presentation.js";
 import type { PluginPresentationEngine } from "./plugin-sdk-companion.js";
 
 export type PluginSound = { kind: "named"; name: string } | { kind: "file"; path: string } | { kind: "user-sound"; pluginId: string; id: string };

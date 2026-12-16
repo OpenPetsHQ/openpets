@@ -5,8 +5,8 @@
 
 import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
 import { rarityRank } from "@open-pets/pet-format/motion-unlocks";
-import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pet-catalog-insights.js";
-import type { PetInstallProgress } from "../../../pet-installation.js";
+import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 
 export type GetPetsFormatTab = "all" | "motion" | "classic";
 export type GetPetsFilter = "all" | "favorites" | "featured" | "originals";

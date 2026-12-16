@@ -67,12 +67,12 @@ const {
   initializeAppState,
   releaseStartupInstallLock,
   updatePreferences,
-} = await import("../src/app-state.js");
+} = await import("../src/state/app-state.js");
 
 const {
   createDefaultPetRender,
   createPetBodyMarkup,
-} = await import("../src/pet-window.js");
+} = await import("../src/pets/pet-window.js");
 
 try {
   initializeAppState();

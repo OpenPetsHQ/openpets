@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { PetPackage } from "@open-pets/pet-format/package-types";
 
-import { describePetAnimations } from "../src/pet-animation-catalog.js";
+import { describePetAnimations } from "../src/pets/pet-animation-catalog.js";
 
 const loop = (clip: string) => ({ play: "loop" as const, loop: clip });
 const once = (clip: string) => ({ play: "once" as const, clip });

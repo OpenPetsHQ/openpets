@@ -10,7 +10,7 @@ import {
   IconLock,
 } from "@tabler/icons-react";
 
-import type { PetInstallProgress } from "../../../pet-installation.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";

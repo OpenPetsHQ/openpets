@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createPetWindowDocumentStorage } from "../src/pet-window-document-storage.js";
+import { createPetWindowDocumentStorage } from "../src/pets/pet-window-document-storage.js";
 
 test("each carrier reloads its own document after another carrier writes", async () => {
   const root = await mkdtemp(join(tmpdir(), "openpets-carrier-documents-"));

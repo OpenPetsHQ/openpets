@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import type { CatalogPetV2 } from "@open-pets/pet-format/catalog-validation";
 
-import type { InstalledPetState } from "../app-state.js";
+import type { InstalledPetState } from "../state/app-state.js";
 import { isVersionNewer } from "./update-version.js";
 
 export interface EffectiveCatalogPetPackage {

@@ -19,10 +19,10 @@ test("Motion activity targets the committed body and rejects stale renderer resu
   const moduleUrl = (source: string): string => `data:text/javascript,${encodeURIComponent(source)}`;
   const mocks = new Map([
     ["electron", moduleUrl("export const ipcMain = globalThis.__motionActivityTest.ipc;")],
-    ["./app-state.js", moduleUrl(`export function getAppStateSnapshot(){ return { pets: { installed: [{id:'motion'},{id:'classic'}] } }; } export function getEnabledPetActivityIds(){return globalThis.__motionActivityTest.enabled} export function setEnabledPetActivityIds(_id, values){globalThis.__motionActivityTest.enabled = [...values]}`)],
+    ["../state/app-state.js", moduleUrl(`export function getAppStateSnapshot(){ return { pets: { installed: [{id:'motion'},{id:'classic'}] } }; } export function getEnabledPetActivityIds(){return globalThis.__motionActivityTest.enabled} export function setEnabledPetActivityIds(_id, values){globalThis.__motionActivityTest.enabled = [...values]}`)],
     ["./built-in-pet.js", moduleUrl("export const builtInPet={id:'builtin'};")],
     ["./installed-pet-layout.js", moduleUrl("export async function readInstalledPetPackage(id){return id === 'classic' ? {format:'classic',metadata:globalThis.__motionActivityTest.classic} : {format:'motion',metadata:globalThis.__motionActivityTest.metadata}}")],
-    ["./logger.js", moduleUrl("export function info(){} export function warn(){}")],
+    ["../shared/logger.js", moduleUrl("export function info(){} export function warn(){}")],
     ["./pet-paths.js", moduleUrl("export function assertSafePetId(){} export function getPetDir(){return '/unused'}")],
     ["./pet-window-gaze.js", moduleUrl("export function setPetGazeActivityOverride(){}")],
     ["./pet-atlas-validation.js", moduleUrl("export async function readPetActivitySpritesheet(){return Buffer.from('unused')}")],
@@ -61,7 +61,7 @@ test("Motion activity targets the committed body and rejects stale renderer resu
   Math.random = () => 0;
   mock.timers.enable({ apis: ["Date", "setInterval"], now: 1_000_000 });
   try {
-    const runtime = await import("../src/pet-activities.js");
+    const runtime = await import("../src/pets/pet-activities.js");
     runtime.registerPetActivityWindow(window as never);
     window.webContents.emit("did-finish-load");
     const appearance = { assets: { snapshotId: "snapshot-a", metadata: data.metadata, urls: {}, verifiedClips: {} }, outfitId: "coat", presentationId: "look-a", reason: "initial" } as const;
@@ -137,7 +137,7 @@ test("Motion activity targets the committed body and rejects stale renderer resu
       cacheKey: "classic", petScale: 1, paused: false,
     };
     runtime.updatePetActivityRender(classicWindow as never, render as never);
-    const { createPetBodyState } = await import("../src/pet-body-state.js");
+    const { createPetBodyState } = await import("../src/pets/pet-body-state.js");
     let epoch = "";
     const semantic = createPetBodyState((value) => { epoch = value.input.epoch; }, () => {}, (value) => runtime.updatePetActivityBody(classicWindow as never, value));
     data.enabled.push("read");

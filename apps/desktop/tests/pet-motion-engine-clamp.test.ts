@@ -20,7 +20,7 @@ import type { BrowserWindow } from "electron";
 // Set testability seams BEFORE importing the modules that contain lazy electron
 // requires, so that the lazy getters return our mocks instead of trying to load
 // the real Electron binary.
-import { _setScreenForTesting as setMotionScreen, _setIsPetWindowDraggingForTesting, _clampPositionForTesting, _tickMotionForTesting, motionMoveTo, registerPet, unregisterPet } from "../src/pet-motion-engine.js";
+import { _setScreenForTesting as setMotionScreen, _setIsPetWindowDraggingForTesting, _clampPositionForTesting, _tickMotionForTesting, motionMoveTo, registerPet, unregisterPet } from "../src/pets/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, isCrossDisplayRoamingEnabled, setCrossDisplayRoamingEnabled } from "../src/platform/display.js";
 import { setConfinementEnabled, setConfinementState, clearConfinementState } from "../src/platform/confinement-manager.js";
 

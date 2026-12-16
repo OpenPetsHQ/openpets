@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAtomicJsonStore, readBoundedFile, readBoundedJson, writeAtomicBytes, writeAtomicJson } from "../src/atomic-json-store.js";
+import { createAtomicJsonStore, readBoundedFile, readBoundedJson, writeAtomicBytes, writeAtomicJson } from "../src/shared/atomic-json-store.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-atomic-store-"));
 

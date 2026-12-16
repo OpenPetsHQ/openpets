@@ -20,7 +20,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it, before, after, beforeEach } from "node:test";
-import { defaultPetBounciness } from "../src/app-state-core.js";
+import { defaultPetBounciness } from "../src/state/app-state-core.js";
 
 import {
   _setScreenForTesting,
@@ -28,7 +28,7 @@ import {
   _sharedTickerActiveForTesting,
   _resetMotionStatesForTesting,
   _getPhysicsForTesting,
-} from "../src/pet-motion-engine.js";
+} from "../src/pets/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen } from "../src/platform/display.js";
 import {
   registerRoamingPet,
@@ -36,7 +36,7 @@ import {
   applyRoamingToAllPets,
   _resetLivePetsForTesting,
   _setGravityEnabledForTesting,
-} from "../src/pet-roaming-controller.js";
+} from "../src/pets/pet-roaming-controller.js";
 
 // ---------------------------------------------------------------------------
 // Mocks

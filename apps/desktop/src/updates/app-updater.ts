@@ -11,8 +11,8 @@ import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { AppUpdateChannel } from "../app-state-core.js";
-import { BoundedHttpError, fetchBoundedResponse } from "../bounded-http.js";
+import type { AppUpdateChannel } from "../state/app-state-core.js";
+import { BoundedHttpError, fetchBoundedResponse } from "../shared/bounded-http.js";
 import {
   classifyAppUpdateCapability,
   parseMacCodesignAuthority,

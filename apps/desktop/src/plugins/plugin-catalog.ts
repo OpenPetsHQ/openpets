@@ -1,4 +1,4 @@
-import { fetchBoundedResponse } from "../bounded-http.js";
+import { fetchBoundedResponse } from "../shared/bounded-http.js";
 import { validatePluginCatalog, type PluginCatalog, type PluginCatalogEntry, type PluginCatalogEntryV2 } from "./plugin-catalog-validation.js";
 import { marketplaceOrigin } from "./plugin-marketplace.js";
 

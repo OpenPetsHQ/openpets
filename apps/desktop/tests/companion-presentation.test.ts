@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CompanionCapabilities, CompanionState } from "@open-pets/plugin-sdk/companion";
-import { createCompanionPresentation, type CompanionRenderPort, type PresentationClock } from "../src/companion-presentation.js";
+import { createCompanionPresentation, type CompanionRenderPort, type PresentationClock } from "../src/pets/companion-presentation.js";
 
 class FakeClock implements PresentationClock {
   time = 1_000;

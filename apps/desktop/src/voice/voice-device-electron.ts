@@ -6,7 +6,7 @@ import { app, session, type Session } from "electron";
 import { VOICE_DEVICE_ENUMERATION_TIMEOUT_MS, VOICE_MEDIA_PARTITION, VOICE_OUTPUT_PROBE_TIMEOUT_MS, type VoiceOutputSelectionStatus } from "./voice-device-service.js";
 import type { VoiceDeviceDescription } from "./voice-device-resolver.js";
 import { isVoiceMediaPermissionAllowed } from "./voice-device-permissions.js";
-import { createHardenedBrowserWindow } from "../window-factory.js";
+import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 let configuredSession: Session | null = null;
 let captureUrls: readonly string[] | null = null;

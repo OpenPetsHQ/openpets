@@ -4,7 +4,7 @@ import type { VoiceAssistantInput, VoiceAssistantInputOptions, VoiceAssistantInp
 import type { VoiceCaptureService } from "./voice-capture.js";
 import { VoiceListeningService } from "./voice-listening-service.js";
 import type { VoiceDeviceService } from "./voice-device-service.js";
-import { info, warn } from "../logger.js";
+import { info, warn } from "../shared/logger.js";
 
 const HOST_RECORDING_DURATION_MS = 10_000;
 

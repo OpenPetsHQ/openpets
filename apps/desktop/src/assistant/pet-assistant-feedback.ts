@@ -1,5 +1,5 @@
 import type { CompanionActionId, CompanionState, CompanionStateHandle } from "@open-pets/plugin-sdk/companion";
-import type { PresentationOwnerToken } from "../companion-presentation.js";
+import type { PresentationOwnerToken } from "../pets/companion-presentation.js";
 import { unresolvedCapabilityOutcomes } from "./pet-assistant-tools.js";
 import type { PetAssistantEvent } from "./pet-assistant-types.js";
 import type { VoiceAssistantSessionEvent } from "../voice/voice-assistant-session-contract.js";

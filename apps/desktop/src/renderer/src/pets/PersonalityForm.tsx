@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { IconCrown, IconSparkles } from "@tabler/icons-react";
 
-import type { CompanionRecord, CompanionSnapshot } from "../../../companion-state.js";
+import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import { logPetsEvent } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";

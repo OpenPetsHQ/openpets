@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { buildProviderControlCenterSnapshot, createProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings, profileStatus, selectProviderProfile } from "../src/plugin-platform-settings.js";
+import { buildProviderControlCenterSnapshot, createProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings, profileStatus, selectProviderProfile } from "../src/state/plugin-platform-settings.js";
 
 const directory = mkdtempSync(join(tmpdir(), "openpets-provider-migration-"));
 try {

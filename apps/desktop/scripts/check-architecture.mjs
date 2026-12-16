@@ -29,11 +29,11 @@ const RATCHET = {
   maxEmptyCatches: 0,
   bareRequireAllowlist: new Set(),
   rawBrowserWindowAllowlist: new Set([
-    "src/window-factory.ts",
-    "src/window-factory-core.ts",
+    "src/shared/window-factory.ts",
+    "src/shared/window-factory-core.ts",
   ]),
   pureModuleRuntimeAllowlist: new Set([
-    // Protocol handler misnamed *-protocol.ts; renamed in Phase 3/4:
+    // Protocol handler misnamed *-protocol.ts; renamed in Phase 4:
     "src/plugins/plugin-asset-protocol.ts",
   ]),
 };
@@ -41,42 +41,86 @@ const RATCHET = {
 const PURE_SUFFIXES = ["-core.ts", "-protocol.ts", "-contract.ts", "-geometry.ts"];
 const FORBIDDEN_PURE_MODULES = new Set(["electron", "node:fs", "node:fs/promises", "fs", "fs/promises"]);
 
-function isPetOrCompanionModule(rel) {
-  return rel.startsWith("src/default-pet-")
-    || rel.startsWith("src/agent-pet-")
-    || rel.startsWith("src/pinned-pet-")
-    || rel.startsWith("src/lan-pet-")
-    || rel.startsWith("src/lan/lan-pet-")
-    || rel.startsWith("src/companion-")
-    || rel.startsWith("src/pet-window");
-}
+const FEATURE_OR_LEAF_DOMAINS = new Set([
+  "pets",
+  "plugins",
+  "assistant",
+  "studio",
+  "teams",
+  "updates",
+  "lan",
+  "app-launcher",
+]);
 
-function isDomainUiProtectedModule(rel) {
-  return rel.startsWith("src/pet-")
-    || rel.startsWith("src/companion-")
-    || rel.startsWith("src/default-pet-")
-    || rel.startsWith("src/pinned-pet-")
-    || rel === "src/preferences-coordinator.ts";
+const RESTRICTED_APP_SHELL_FILES = new Set([
+  "src/app/tray.ts",
+  "src/app/main.ts",
+  "src/app/lifecycle.ts",
+  "src/app/bootstrap.ts",
+]);
+
+function domainOf(rel) {
+  if (!rel.startsWith("src/")) return null;
+  const rest = rel.slice("src/".length);
+  const slash = rest.indexOf("/");
+  if (slash === -1) return null;
+  return rest.slice(0, slash);
 }
 
 function checkCrossDomainBoundary(rel, targetRel, violations) {
+  const fromDomain = domainOf(rel);
+  const toDomain = domainOf(targetRel);
+  if (!fromDomain || !toDomain) return;
+
+  if (fromDomain === "shared" && toDomain !== "shared") {
+    violations.push(`${rel} -> ${targetRel} (shared modules must only depend on shared)`);
+  }
+  if (fromDomain === "i18n" && toDomain !== "i18n" && toDomain !== "shared") {
+    violations.push(`${rel} -> ${targetRel} (i18n modules must only depend on i18n or shared)`);
+  }
   if (
-    (rel.startsWith("src/voice-") || rel.startsWith("src/voice/"))
-    && (targetRel.startsWith("src/plugin-") || targetRel.startsWith("src/plugins/"))
+    fromDomain === "platform"
+    && (FEATURE_OR_LEAF_DOMAINS.has(toDomain)
+      || toDomain === "voice"
+      || toDomain === "integrations"
+      || toDomain === "ipc"
+      || toDomain === "control-center"
+      || toDomain === "app"
+      || toDomain === "providers")
   ) {
-    violations.push(`${rel} -> ${targetRel} (voice modules must not depend on plugins)`);
-  }
-  if ((rel.startsWith("src/agent-setup") || rel.startsWith("src/integrations/agent-setup")) && isPetOrCompanionModule(targetRel)) {
-    violations.push(`${rel} -> ${targetRel} (agent-setup modules must not depend on pet/companion modules)`);
+    violations.push(`${rel} -> ${targetRel} (platform modules must not depend on upper/feature layers)`);
   }
   if (
-    (rel.startsWith("src/local-ipc") || rel.startsWith("src/ipc/"))
-    && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")
+    fromDomain === "providers"
+    && (toDomain === "assistant"
+      || toDomain === "plugins"
+      || toDomain === "pets"
+      || toDomain === "ipc"
+      || toDomain === "control-center"
+      || toDomain === "app"
+      || toDomain === "teams"
+      || toDomain === "studio"
+      || toDomain === "updates"
+      || toDomain === "integrations"
+      || toDomain === "lan"
+      || toDomain === "app-launcher")
   ) {
-    violations.push(`${rel} -> ${targetRel} (local-ipc modules must not import shell UI)`);
+    violations.push(`${rel} -> ${targetRel} (providers must not depend on feature/UI/app layers)`);
   }
-  if (isDomainUiProtectedModule(rel) && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")) {
-    violations.push(`${rel} -> ${targetRel} (domain modules must use shell-ui-port instead of shell UI)`);
+  if (fromDomain === "voice" && (toDomain === "plugins" || toDomain === "control-center" || targetRel === "src/app/tray.ts")) {
+    violations.push(`${rel} -> ${targetRel} (voice modules must not depend on plugins or shell UI)`);
+  }
+  if (fromDomain === "integrations" && (toDomain === "pets" || toDomain === "lan" || toDomain === "control-center" || targetRel === "src/app/tray.ts")) {
+    violations.push(`${rel} -> ${targetRel} (integrations must not depend on pets, lan, or shell UI)`);
+  }
+  if (fromDomain === "ipc" && (toDomain === "control-center" || RESTRICTED_APP_SHELL_FILES.has(targetRel))) {
+    violations.push(`${rel} -> ${targetRel} (ipc modules must not depend on control-center or app shell)`);
+  }
+  if (FEATURE_OR_LEAF_DOMAINS.has(fromDomain) && (toDomain === "control-center" || RESTRICTED_APP_SHELL_FILES.has(targetRel))) {
+    violations.push(`${rel} -> ${targetRel} (domain modules must not depend on control-center or app shell)`);
+  }
+  if (rel === "src/app/preferences-coordinator.ts" && (toDomain === "control-center" || targetRel === "src/app/tray.ts")) {
+    violations.push(`${rel} -> ${targetRel} (preferences-coordinator must use shell-ui-port instead of shell UI)`);
   }
 }
 
@@ -345,10 +389,14 @@ function main() {
   const rawBrowserWindowViolations = [];
   const pureModuleViolations = [];
   const boundaryViolations = [];
+  const flatSrcTsViolations = [];
   let totalEmptyCatches = 0;
 
   for (const item of analyzed) {
     const rel = relFromDesktop(item.file);
+    if (domainOf(rel) === null) {
+      flatSrcTsViolations.push(rel);
+    }
     staticAdj.set(item.file, new Set(item.staticTargets));
     const combined = new Set([...item.staticTargets, ...item.dynamicTargets, ...item.createRequireTargets]);
     combinedAdj.set(item.file, combined);
@@ -414,6 +462,7 @@ function main() {
     rawBrowserWindowViolations,
     pureModuleViolations,
     boundaryViolations,
+    flatSrcTsViolations,
     testSrcReadViolations,
   };
 
@@ -448,6 +497,9 @@ function main() {
   }
   if (boundaryViolations.length > 0) {
     failures.push(`Cross-domain boundary violation(s):\n  - ${boundaryViolations.join("\n  - ")}`);
+  }
+  if (flatSrcTsViolations.length > 0) {
+    failures.push(`Flat main .ts file(s) outside domain folders:\n  - ${flatSrcTsViolations.join("\n  - ")}`);
   }
   if (testSrcReadViolations.length > 0) {
     failures.push(`Forbidden test source-text reads on src/:\n  - ${testSrcReadViolations.join("\n  - ")}`);

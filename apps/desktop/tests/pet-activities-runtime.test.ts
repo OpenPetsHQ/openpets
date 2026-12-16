@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import * as moduleApi from "node:module";
 import { mock } from "node:test";
 import type { PetActivity } from "@open-pets/pet-format/activities";
-import { normalizePetActivityPreferences } from "../src/pet-activity-policy.js";
+import { normalizePetActivityPreferences } from "../src/pets/pet-activity-policy.js";
 
 const activity = (id: string): PetActivity => ({
   id, displayName: id, outfitId: "default", spritesheetPath: `activities/${id}.webp`, frameCount: 8, fps: 4,
@@ -20,7 +20,7 @@ const state = {
 
 const modules: Record<string, string> = {
   electron: "export const ipcMain = { on() {} };",
-  "./app-state.js": `
+  "../state/app-state.js": `
     const state = globalThis.__petActivitiesRuntimeTest;
     export const getAppStateSnapshot = () => ({ pets: { installed: [{ id: 'cat' }] } });
     export const getEnabledPetActivityIds = () => state.enabled;
@@ -28,7 +28,7 @@ const modules: Record<string, string> = {
   `,
   "./built-in-pet.js": "export const builtInPet = { id: 'builtin' };",
   "./installed-pet-layout.js": "export const readInstalledPetPackage = async () => ({ format: 'classic', metadata: { spritesheetPath:'spritesheet.webp', activities: globalThis.__petActivitiesRuntimeTest.activities } });",
-  "./logger.js": "export const info = () => {}; export const warn = () => {};",
+  "../shared/logger.js": "export const info = () => {}; export const warn = () => {};",
   "./pet-atlas-validation.js": "export const readPetActivitySpritesheet = async () => globalThis.__petActivitiesRuntimeTest.readAsset();",
   "./pet-paths.js": "export const assertSafePetId = () => {}; export const getPetDir = () => '/pets/cat';",
   "./pet-window-gaze.js": "export const setPetGazeActivityOverride = () => {};",
@@ -91,7 +91,7 @@ interface Runtime {
 const originalRandom = Math.random;
 Math.random = () => 0;
 mock.timers.enable({ apis: ["Date", "setInterval"], now: 1_000_000 });
-const runtimeModule = "../src/pet-activities.js";
+const runtimeModule = "../src/pets/pet-activities.js";
 const runtime = await import(runtimeModule) as Runtime;
 const window = new Window();
 const render: Render = {

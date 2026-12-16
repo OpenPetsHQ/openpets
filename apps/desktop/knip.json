@@ -1,10 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
-    "src/bootstrap.ts",
-    "src/main.ts",
+    "src/app/bootstrap.ts",
+    "src/app/main.ts",
     "src/renderer/src/main.tsx",
-    "src/check-*.ts",
     "checks/**/*.ts",
     "contracts/**/*.contract.ts",
     "tests/**/*.test.ts",

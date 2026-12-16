@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { shouldWarnFallback } from "../src/pet-fallback-notify.js";
+import { shouldWarnFallback } from "../src/pets/pet-fallback-notify.js";
 
 // --- shouldWarnFallback pure-logic tests ---
 

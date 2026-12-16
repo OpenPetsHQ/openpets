@@ -13,7 +13,7 @@ import {
   selectProviderProfile,
   validateProviderProfile,
   type ProviderProfile,
-} from "../src/plugin-platform-settings.js";
+} from "../src/state/plugin-platform-settings.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-provider-presets-"));
 

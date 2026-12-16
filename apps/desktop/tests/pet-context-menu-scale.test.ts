@@ -9,7 +9,7 @@ import { register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { petScaleOptions, type PetScaleValue } from "../src/app-state-core.js";
+import { petScaleOptions, type PetScaleValue } from "../src/state/app-state-core.js";
 
 const userDataPath = mkdtempSync(join(tmpdir(), "openpets-pet-context-menu-scale-"));
 const fetchMenuState = { supported: false, active: false, blockedReason: undefined as string | undefined, ended: false };
@@ -64,12 +64,12 @@ const {
   getAppStateSnapshot,
   initializeAppState,
   releaseStartupInstallLock,
-} = await import("../src/app-state.js");
+} = await import("../src/state/app-state.js");
 
 const {
   buildPetContextMenuTemplate,
   handlePetScaleChange,
-} = await import("../src/pet-window-context-menu.js");
+} = await import("../src/pets/pet-window-context-menu.js");
 const { setPluginServiceForTests } = await import("../src/plugins/plugin-service.js");
 
 try {

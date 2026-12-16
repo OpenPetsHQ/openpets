@@ -34,7 +34,7 @@ delete process.env.OPENPETS_LOG_CONSOLE;
 delete process.env.OPENPETS_DEV;
 
 try {
-  const { drainLogs, info, initializeLogger } = await import("../src/logger.js");
+  const { drainLogs, info, initializeLogger } = await import("../src/shared/logger.js");
   initializeLogger();
 
   // About 8 MB, far more than the retained files may hold.

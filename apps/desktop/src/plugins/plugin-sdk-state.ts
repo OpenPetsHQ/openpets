@@ -1,6 +1,6 @@
 import type { PluginConfig } from "./plugin-config.js";
 import type { PluginCommand, PluginBubbleDismissReason, PluginBubbleHostHandle, PluginDeliveryDismissReason, PluginDeliveryHostHandle, PluginMenuItem, PluginPanelHostHandle, PluginSessionHostHandle, PluginStatus } from "./plugin-sdk-bridge.js";
-import type { PluginSessionEvent } from "../plugin-session-descriptor.js";
+import type { PluginSessionEvent } from "../shared/plugin-session-descriptor.js";
 import type { PluginTimerHandle } from "./plugin-runtime.js";
 import type { PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import type { PluginOverview } from "./plugin-sdk-overview.js";

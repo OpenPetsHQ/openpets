@@ -58,7 +58,7 @@ const petPathsMock = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
-    if (specifier === "./pet-paths.js" && (context.parentURL.includes("/apps/desktop/.test-dist/src/") || context.parentURL.includes("/apps/desktop/src/"))) {
+    if ((specifier === "./pet-paths.js" || specifier === "../pets/pet-paths.js") && (context.parentURL.includes("/apps/desktop/.test-dist/src/") || context.parentURL.includes("/apps/desktop/src/"))) {
       return { url: ${JSON.stringify(petPathsMock)}, shortCircuit: true };
     }
     if (specifier === "./catalog.js" && (context.parentURL.endsWith("/pet-installation.js") || context.parentURL.endsWith("/pet-installation.ts"))) {
@@ -126,11 +126,11 @@ function createStoredZip(files: readonly { readonly name: string; readonly conte
 
 try {
   mkdirSync(fakeHome, { recursive: true });
-  const appState = await import("../src/app-state.js");
+  const appState = await import("../src/state/app-state.js");
   releaseStartupInstallLock = appState.releaseStartupInstallLock;
-  const { installPetFromFolderWithResult, installPetFromZipFileWithResult, installPet } = await import("../src/pet-installation.js");
-  const { importCodexPet } = await import("../src/codex-pets.js");
-  const { readInstalledPetMetadata, readInstalledPetPackage, readInstalledPetPresentation, readInstalledPetPreview, readInstalledPetSpritesheet } = await import("../src/installed-pet-layout.js");
+  const { installPetFromFolderWithResult, installPetFromZipFileWithResult, installPet } = await import("../src/pets/pet-installation.js");
+  const { importCodexPet } = await import("../src/pets/codex-pets.js");
+  const { readInstalledPetMetadata, readInstalledPetPackage, readInstalledPetPresentation, readInstalledPetPreview, readInstalledPetSpritesheet } = await import("../src/pets/installed-pet-layout.js");
 
   appState.initializeAppState();
   const atlas = async (red: number): Promise<Buffer> => sharp({
@@ -244,7 +244,7 @@ try {
   // Catalog: an old-style entry installs the outfit-free base `zip`; once the
   // catalog offers `wardrobeZip`, "Get outfits" swaps in the full package and
   // keeps the user's wardrobe preferences, and fresh installs prefer it.
-  const { installPetWardrobe } = await import("../src/pet-installation.js");
+  const { installPetWardrobe } = await import("../src/pets/pet-installation.js");
   const baseZip = createStoredZip([
     { name: "zip-wardrobe/pet.json", contents: Buffer.from(JSON.stringify({ ...metadata("zip-wardrobe"), wardrobe: undefined })) },
     { name: "zip-wardrobe/spritesheet.webp", contents: base },
@@ -275,7 +275,7 @@ try {
   assert.equal(appState.getPetWardrobePreference("zip-wardrobe")?.outfit, "pajamas", "preferences survive the package swap");
   const upgraded = appState.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "zip-wardrobe");
   assert.equal(upgraded?.source && "zip" in upgraded.source ? upgraded.source.zip : undefined, catalogWardrobeZipUrl, "the installed source records the wardrobe package");
-  const { removePet } = await import("../src/pet-installation.js");
+  const { removePet } = await import("../src/pets/pet-installation.js");
   await removePet("zip-wardrobe");
   requested.length = 0;
   await installPet("zip-wardrobe");

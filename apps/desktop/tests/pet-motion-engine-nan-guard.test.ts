@@ -22,7 +22,7 @@ import {
   registerPet,
   motionSetPhysics,
   motionMoveTo,
-} from "../src/pet-motion-engine.js";
+} from "../src/pets/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/platform/display.js";
 
 // ---------------------------------------------------------------------------

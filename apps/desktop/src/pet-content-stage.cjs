@@ -1,4 +1,4 @@
-const { calculateMotionLayout, motionLayoutCssVariables } = require('./pet-motion-layout.ts');
+const { calculateMotionLayout, motionLayoutCssVariables } = require('./pets/pet-motion-layout.ts');
 
 /** Commits only a candidate whose artwork is usable, preserving the current presentation until then. */
 function createPetContentStageController(document, options = {}) {

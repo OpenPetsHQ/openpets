@@ -13,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 
-import { validatePreferencePatch } from "../src/preference-patch.js";
+import { validatePreferencePatch } from "../src/state/preference-patch.js";
 
 // ---------------------------------------------------------------------------
 // Non-object input → throws

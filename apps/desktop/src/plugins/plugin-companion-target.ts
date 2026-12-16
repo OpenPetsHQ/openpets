@@ -1,10 +1,10 @@
 import type { BrowserWindow } from "electron";
 import type { ResolvedCompanionAppearance } from "@open-pets/pet-format/companion";
 
-import { getAppStateSnapshot, type OpenPetsStateV1 } from "../app-state.js";
-import { getCompanionCarrier } from "../companion-carriers.js";
-import type { CompanionRecord, CompanionSnapshot } from "../companion-state.js";
-import { getCommittedCompanionAppearance } from "../pet-window.js";
+import { getAppStateSnapshot, type OpenPetsStateV1 } from "../state/app-state.js";
+import { getCompanionCarrier } from "../pets/companion-carriers.js";
+import type { CompanionRecord, CompanionSnapshot } from "../state/companion-state.js";
+import { getCommittedCompanionAppearance } from "../pets/pet-window.js";
 
 type Carrier = NonNullable<ReturnType<typeof getCompanionCarrier>>;
 

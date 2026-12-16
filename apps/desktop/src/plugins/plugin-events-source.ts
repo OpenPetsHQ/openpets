@@ -3,8 +3,8 @@ import { EventEmitter } from "node:events";
 import { net, powerMonitor, screen } from "electron";
 
 import { buildAgentActivityPayload } from "./agent-activity-payload.js";
-import { createLifecycleScope } from "../lifecycle-registry.js";
-import { debug } from "../logger.js";
+import { createLifecycleScope } from "../shared/lifecycle-registry.js";
+import { debug } from "../shared/logger.js";
 
 /**
  * The senses bus host source (§3): a curated, read-only event stream fed by

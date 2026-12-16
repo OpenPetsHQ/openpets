@@ -30,8 +30,8 @@ try {
     installPetState,
     releaseStartupInstallLock,
     updatePreferences,
-  } = await import("../src/app-state.js");
-  const { validatePreferencePatch } = await import("../src/preference-patch.js");
+  } = await import("../src/state/app-state.js");
+  const { validatePreferencePatch } = await import("../src/state/preference-patch.js");
   const { PluginStateStore } = await import("../src/plugins/plugin-state.js");
 
   try {

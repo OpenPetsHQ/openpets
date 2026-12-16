@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { builtInPet } from "../built-in-pet.js";
+import { builtInPet } from "../pets/built-in-pet.js";
 import net from "node:net";
 
 import {

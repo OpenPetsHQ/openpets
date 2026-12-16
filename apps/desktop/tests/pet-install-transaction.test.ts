@@ -14,7 +14,7 @@ import {
   recoverPetInstallTransactions,
   runPetInstallTransaction,
   withPetInstallLock,
-} from "../src/pet-install-transaction.js";
+} from "../src/pets/pet-install-transaction.js";
 
 const root = await realpath(await mkdtemp(join(tmpdir(), "openpets-install-transaction-")));
 

@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { buildProviderControlCenterSnapshot, initializePluginPlatformSettings, createProviderProfile, getPluginPlatformSettings, selectProviderProfile } from "../src/plugin-platform-settings.js";
+import { buildProviderControlCenterSnapshot, initializePluginPlatformSettings, createProviderProfile, getPluginPlatformSettings, selectProviderProfile } from "../src/state/plugin-platform-settings.js";
 import { HostProviderService } from "../src/providers/provider-service.js";
-import type { PluginSecretsStore } from "../src/plugin-secrets.js";
+import type { PluginSecretsStore } from "../src/state/plugin-secrets.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-provider-service-"));
 const secrets = { get: async () => "test-key" } as unknown as PluginSecretsStore;

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { buildProviderControlCenterSnapshot, createProviderProfile, deleteProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings, isProviderSecretRefReferenced, providerPresets, providerSecretReference, queueProviderSettingsMutation, saveProviderConfiguration, selectProviderProfile, updateProviderProfile, validateProviderBaseUrl, validateProviderHeaders, validateProviderProfile, validateProviderProfilePatch } from "../src/plugin-platform-settings.js";
+import { buildProviderControlCenterSnapshot, createProviderProfile, deleteProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings, isProviderSecretRefReferenced, providerPresets, providerSecretReference, queueProviderSettingsMutation, saveProviderConfiguration, selectProviderProfile, updateProviderProfile, validateProviderBaseUrl, validateProviderHeaders, validateProviderProfile, validateProviderProfilePatch } from "../src/state/plugin-platform-settings.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-provider-profiles-"));
 try {

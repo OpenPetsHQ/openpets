@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
-import { calculatePetInteractiveShape, compactComposerGeometry, getEffectiveBubbleScale, getPetWindowPinnedLift, getPetWindowSpriteBottomInset, isRectangleContained } from "../src/pet-window-shape.js";
+import { calculatePetInteractiveShape, compactComposerGeometry, getEffectiveBubbleScale, getPetWindowPinnedLift, getPetWindowSpriteBottomInset, isRectangleContained } from "../src/pets/pet-window-shape.js";
 import { defaultPetWindowSize } from "../src/platform/display.js";
-import { calculateChatPanelBottom, defaultPetChatPanelLayout, expandedPetWindowSize } from "../src/default-pet-chat-geometry.js";
+import { calculateChatPanelBottom, defaultPetChatPanelLayout, expandedPetWindowSize } from "../src/pets/default-pet-chat-geometry.js";
 
 assert.equal(getPetWindowPinnedLift(false, 1.25), 0);
 assert.equal(getPetWindowPinnedLift(true, 1.25), 70);

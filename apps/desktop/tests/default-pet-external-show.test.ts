@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { shouldShowDefaultPetForExternalEvent } from "../src/app-state-core.js";
+import { shouldShowDefaultPetForExternalEvent } from "../src/state/app-state-core.js";
 
 assert.equal(
   shouldShowDefaultPetForExternalEvent(false, false, false),

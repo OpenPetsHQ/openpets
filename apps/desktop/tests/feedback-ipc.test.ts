@@ -4,10 +4,10 @@ import {
   installControlCenterFeedbackIpcHandlers,
   type ControlCenterFeedbackIpcEvent,
   type ControlCenterFeedbackIpcHandler,
-} from "../src/control-center-feedback-ipc.js";
+} from "../src/control-center/control-center-feedback-ipc.js";
 import { createFeedbackClient } from "../src/updates/feedback-client.js";
 import type { FeedbackDiagnostics, FeedbackPost, FeedbackProfileSnapshot, FeedbackResult } from "../src/updates/feedback-contract.js";
-import { normalizeControlCenterRouteTarget } from "../src/control-center-route.js";
+import { normalizeControlCenterRouteTarget } from "../src/control-center/control-center-route.js";
 
 const event: ControlCenterFeedbackIpcEvent = { sender: { id: 7 } };
 const sampleDiagnostics: FeedbackDiagnostics = {

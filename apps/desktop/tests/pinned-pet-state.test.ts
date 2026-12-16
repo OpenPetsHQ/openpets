@@ -4,7 +4,7 @@ import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { maxPinnedPets } from "../src/pinned-pets.js";
+import { maxPinnedPets } from "../src/pets/pinned-pets.js";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "openpets-pinned-state-")));
 const electronMock = `data:text/javascript,${encodeURIComponent(`
@@ -26,15 +26,15 @@ const petPathsMock = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === 'electron') return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
-    if (specifier === './pet-paths.js' && context.parentURL?.endsWith('/app-state.js')) {
+    if (specifier === '../pets/pet-paths.js' && context.parentURL?.endsWith('/app-state.js')) {
       return { url: ${JSON.stringify(petPathsMock)}, shortCircuit: true };
     }
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
 
-const state = await import("../src/app-state.js");
-const { builtInPet } = await import("../src/built-in-pet.js");
+const state = await import("../src/state/app-state.js");
+const { builtInPet } = await import("../src/pets/built-in-pet.js");
 const extraIds = Array.from({ length: maxPinnedPets + 1 }, (_, index) => `pet-${index}`);
 
 try {

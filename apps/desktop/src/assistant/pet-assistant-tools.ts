@@ -1,4 +1,4 @@
-import { byteLength, cloneAndFreeze, isPlainObject } from "./pet-assistant-json.js";
+import { byteLength, cloneAndFreeze, isPlainObject } from "../shared/pet-assistant-json.js";
 import type {
   AssistantJsonObject,
   PetAssistantCapability,

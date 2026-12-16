@@ -8,7 +8,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 
 import type { PetActivity } from "@open-pets/pet-format/activities";
-import { readPetActivitySpritesheet } from "../src/pet-atlas-validation.js";
+import { readPetActivitySpritesheet } from "../src/pets/pet-atlas-validation.js";
 import { createPetActivityPixels, petActivityFixture } from "./pet-activity-fixtures.js";
 
 const root = await mkdtemp(join(tmpdir(), "openpets-activity-snapshots-"));
@@ -28,14 +28,14 @@ const state = {
 
 const modules: Record<string, string> = {
   electron: "export const ipcMain = { on() {} };",
-  "./app-state.js": `
+  "../state/app-state.js": `
     const state = globalThis.__petActivitySnapshotsTest;
     export const getAppStateSnapshot = () => ({ pets: { installed: state.installed } });
     export const getEnabledPetActivityIds = () => [];
     export const setEnabledPetActivityIds = () => {};
   `,
   "./built-in-pet.js": "export const builtInPet = { id: 'builtin' };",
-  "./logger.js": "export const info = () => {}; export const warn = () => {};",
+  "../shared/logger.js": "export const info = () => {}; export const warn = () => {};",
   "./pet-atlas-validation.js": `
     export const readPetActivitySpritesheet = (directory, activity) => globalThis.__petActivitySnapshotsTest.readAsset(directory, activity);
   `,
@@ -75,7 +75,7 @@ if (!hooks) moduleApi.register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const runtime = await import("../src/pet-activities.js");
+const runtime = await import("../src/pets/pet-activities.js");
 class Contents extends EventEmitter { isDestroyed() { return false; } send() {} }
 class Window extends EventEmitter {
   readonly webContents = new Contents();

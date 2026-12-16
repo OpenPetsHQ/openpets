@@ -20,8 +20,8 @@ import type {
   CachedMotionCatalogMeta,
   InstalledPetState,
   PersistedMotionUnlockedRecord,
-} from "../app-state.js";
-import { debug, warn } from "../logger.js";
+} from "../state/app-state.js";
+import { debug, warn } from "../shared/logger.js";
 import type { StudioClient } from "./studio-client.js";
 import type { StudioMotionUnlocksSnapshot, StudioResult } from "./studio-contract.js";
 import type { StudioSessionStore } from "./studio-session.js";

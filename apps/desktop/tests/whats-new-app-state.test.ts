@@ -28,7 +28,7 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const { getLastSeenWhatsNewVersion, initializeAppState, markWhatsNewSeen, releaseStartupInstallLock } = await import("../src/app-state.js");
+const { getLastSeenWhatsNewVersion, initializeAppState, markWhatsNewSeen, releaseStartupInstallLock } = await import("../src/state/app-state.js");
 
 function withUserData(seedState: unknown | undefined, run: (userDataPath: string) => void): void {
   const userDataPath = realpathSync(mkdtempSync(join(tmpdir(), "openpets-whats-new-state-")));

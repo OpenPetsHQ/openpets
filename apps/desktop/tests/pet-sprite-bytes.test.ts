@@ -21,7 +21,7 @@ const snapshots = mock(`
 `);
 const logger = mock("export function warn() {};");
 register(mock(`
-  const mocks = new Map([['electron', ${JSON.stringify(electron)}], ['./pet-motion-snapshot.js', ${JSON.stringify(snapshots)}], ['./logger.js', ${JSON.stringify(logger)}]]);
+  const mocks = new Map([['electron', ${JSON.stringify(electron)}], ['./pet-motion-snapshot.js', ${JSON.stringify(snapshots)}], ['../shared/logger.js', ${JSON.stringify(logger)}]]);
   export async function resolve(specifier, context, nextResolve) {
     if (mocks.has(specifier)) return { url: mocks.get(specifier), shortCircuit: true };
     return nextResolve(specifier, context);
@@ -36,7 +36,7 @@ test("authorized Motion IPC accepts large clips and rejects oversized files befo
     await writeFile(path, "");
     await truncate(path, 101 * 1024 * 1024);
     const contents = Object.assign(new EventEmitter(), { authorized: true });
-    const { trackPetSpriteBytesWebContents } = await import("../src/pet-sprite-bytes.js");
+    const { trackPetSpriteBytesWebContents } = await import("../src/pets/pet-sprite-bytes.js");
     trackPetSpriteBytesWebContents(contents as unknown as WebContents);
     const handler = (globalThis as typeof globalThis & { spriteByteHandler: (event: { sender: unknown }, url: string) => Promise<Buffer | null> }).spriteByteHandler;
     const url = pathToFileURL(path).href;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { normalizeControlCenterRouteTarget, resolveDevControlCenterRoute } from "../src/control-center-route.js";
+import { normalizeControlCenterRouteTarget, resolveDevControlCenterRoute } from "../src/control-center/control-center-route.js";
 
 assert.deepEqual(resolveDevControlCenterRoute(undefined, false), null);
 assert.deepEqual(resolveDevControlCenterRoute("teams", false), {

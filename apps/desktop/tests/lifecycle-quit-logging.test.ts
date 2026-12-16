@@ -41,8 +41,8 @@ const servicesMock = `data:text/javascript,${encodeURIComponent(
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
-    const fromLifecycle = context.parentURL?.includes("/src/lifecycle.js");
-    if (fromLifecycle && specifier !== "./logger.js") return { url: ${JSON.stringify(servicesMock)}, shortCircuit: true };
+    const fromLifecycle = context.parentURL?.includes("/src/app/lifecycle.js");
+    if (fromLifecycle && specifier !== "../shared/logger.js") return { url: ${JSON.stringify(servicesMock)}, shortCircuit: true };
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
@@ -50,7 +50,7 @@ register(`data:text/javascript,${encodeURIComponent(`
 delete process.env.OPENPETS_LOG_CONSOLE;
 delete process.env.OPENPETS_DEV;
 
-type LifecycleModule = typeof import("../src/lifecycle.js");
+type LifecycleModule = typeof import("../src/app/lifecycle.js");
 
 /** Starts a quit and returns what the log holds at the moment the process may end. */
 async function logAtProcessEnd(lifecycle: LifecycleModule, stopTeams: () => Promise<void>): Promise<string> {
@@ -65,18 +65,18 @@ async function logAtProcessEnd(lifecycle: LifecycleModule, stopTeams: () => Prom
 }
 
 try {
-  const { info, initializeLogger } = await import("../src/logger.js");
+  const { info, initializeLogger } = await import("../src/shared/logger.js");
   initializeLogger();
   const logBurst = (marker: string): void => {
     for (let line = 0; line < 200; line++) info("app", "cleanup step", { line, padding: "log entry ".repeat(100) });
     info("app", marker);
   };
 
-  const clean = await logAtProcessEnd(await import("../src/lifecycle.js"), async () => logBurst("last cleanup line"));
+  const clean = await logAtProcessEnd(await import("../src/app/lifecycle.js"), async () => logBurst("last cleanup line"));
   assert.ok(clean.includes("last cleanup line"), "a clean quit must keep the lines logged during cleanup");
 
   // Cleanup that never finishes ends through the forced exit instead.
-  const forcedUrl = "../src/lifecycle.js?forced";
+  const forcedUrl = "../src/app/lifecycle.js?forced";
   const forcedLifecycle = (await import(forcedUrl)) as LifecycleModule;
   mock.timers.enable({ apis: ["setTimeout"] });
   const forcedLog = logAtProcessEnd(forcedLifecycle, () => new Promise<void>(() => {}));

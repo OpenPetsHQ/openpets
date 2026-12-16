@@ -12,7 +12,7 @@ import {
   parseCssPixelLength,
   type PetAlphaHitTestDocument,
   type SpriteSheetPixels,
-} from "../src/pet-alpha-hit-test.js";
+} from "../src/pets/pet-alpha-hit-test.js";
 
 // These tests protect the contract that pet windows only capture the mouse over
 // opaque artwork: a broken coordinate mapping or alpha sample would either make

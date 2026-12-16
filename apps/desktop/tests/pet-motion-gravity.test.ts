@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 
-import { computeGravityFloor } from "../src/pet-motion-engine.js";
+import { computeGravityFloor } from "../src/pets/pet-motion-engine.js";
 
 // Confined: floor = terminal bottom (y + height - petHeight), NOT screen bottom
 assert.equal(computeGravityFloor({ y: 100, height: 400 }, 0, 900, 80), 420, "confined: floor = terminal bottom 420, not screen bottom 820");

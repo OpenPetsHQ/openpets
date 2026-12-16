@@ -7,8 +7,8 @@ import type { VoiceMicrophoneArbiter } from "./voice-microphone-arbiter.js";
 import type { VoicePrivacyIndicator } from "./voice-privacy-indicator.js";
 import type { VoiceDeviceService } from "./voice-device-service.js";
 import type { VoiceAssistantSessionEvent, VoiceAssistantSessionEventInput, VoiceAssistantSessionListener, VoiceAssistantSessionSnapshot, VoiceAssistantSessionLike } from "./voice-assistant-session-contract.js";
-import { info, warn } from "../logger.js";
-import { deepFreeze, isPlainObject } from "../assistant/pet-assistant-json.js";
+import { info, warn } from "../shared/logger.js";
+import { deepFreeze, isPlainObject } from "../shared/pet-assistant-json.js";
 
 export type RealtimeVoiceSessionOptions = {
   readonly conversationId: string;

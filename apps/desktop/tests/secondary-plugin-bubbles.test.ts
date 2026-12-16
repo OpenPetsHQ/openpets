@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PetBubbleArbiter } from "../src/plugin-bubble-arbiter.js";
+import { PetBubbleArbiter } from "../src/pets/plugin-bubble-arbiter.js";
 
 if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", fileURLToPath(import.meta.url)], { stdio: "inherit" });
@@ -25,15 +25,15 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const a = makeCarrier("a");
   const b = makeCarrier("b");
   const carriers = new Map([["a", a], ["b", b]]);
-  stub("app-state", { getAppStateSnapshot: () => ({ companions: { primaryCompanionId: primary, companions: records } }) });
-  stub("companion-carriers", { getCompanionCarrier: (id: string) => carriers.get(id), listCompanionCarriers: () => [...carriers] });
+  stub("state/app-state", { getAppStateSnapshot: () => ({ companions: { primaryCompanionId: primary, companions: records } }) });
+  stub("pets/companion-carriers", { getCompanionCarrier: (id: string) => carriers.get(id), listCompanionCarriers: () => [...carriers] });
   stub("platform/display", { defaultPetWindowSize: { width: 40, height: 50 }, getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }) });
-  stub("pet-motion-engine", {
+  stub("pets/pet-motion-engine", {
     motionCancelMove: noop, motionClearOwner: noop, motionClearAutomaticMovementForOwner: noop,
     motionMoveTo: async (id: string) => { movement.push(id); }, motionSetAutomaticMovement: noop,
     motionSetFollowCursor: noop, motionSetPhysics: noop,
   });
-  stub("pet-window", { isPetWindowDragging: () => false, setPetWindowScale: noop });
+  stub("pets/pet-window", { isPetWindowDragging: () => false, setPetWindowScale: noop });
   const registry = await import("../src/plugins/plugin-pet-registry.js");
   const owner = { pluginId: "one", generation: 1 };
   await registry.movePluginPetBy("b", { x: 5, y: 0 }, owner);

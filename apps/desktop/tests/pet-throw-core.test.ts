@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createVelocityTracker, gravityAcceleration, resolveDragThrowVelocity, stepThrow, type ThrowBounds, type ThrowOptions, type ThrowState } from "../src/pet-throw-core.js";
+import { createVelocityTracker, gravityAcceleration, resolveDragThrowVelocity, stepThrow, type ThrowBounds, type ThrowOptions, type ThrowState } from "../src/pets/pet-throw-core.js";
 
 const bounds: ThrowBounds = { minX: 0, minY: 0, maxX: 1000, maxY: 600 };
 

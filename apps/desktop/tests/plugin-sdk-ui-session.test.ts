@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { PluginSdkBridge, type PluginHostCapabilities, type PluginPanelHostHandle } from "../src/plugins/plugin-sdk-bridge.js";
 import { PluginStateStore, type PluginStateRecord } from "../src/plugins/plugin-state.js";
 import type { OpenPetsJavascriptPluginManifest } from "../src/plugins/plugin-manifest.js";
-import type { PluginSessionEvent, SessionStopReason } from "../src/plugin-session-descriptor.js";
+import type { PluginSessionEvent, SessionStopReason } from "../src/shared/plugin-session-descriptor.js";
 
 const sampleBreathingDescriptor = {
   kind: "breathing",

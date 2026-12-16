@@ -44,14 +44,14 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const { createLifecycleScope } = await import("../src/lifecycle-registry.js");
+const { createLifecycleScope } = await import("../src/shared/lifecycle-registry.js");
 const {
   publishPluginPetEvent,
   readDroppedFileText,
   startPluginEventSources,
   stopPluginEventSources,
 } = await import("../src/plugins/plugin-events-source.js");
-const { getLogFilePath, initializeLogger, resetLoggerForTesting } = await import("../src/logger.js");
+const { getLogFilePath, initializeLogger, resetLoggerForTesting } = await import("../src/shared/logger.js");
 
 try {
   // 1. LifecycleScope disposes in LIFO order, survives throwing disposers, and clears OS listeners/timers.

@@ -8,7 +8,7 @@ import {
   type HardenedBrowserWindowOptions,
   type HardenedWebContentsTarget,
   type HardenedWindowGuardTarget,
-} from "../src/window-factory-core.js";
+} from "../src/shared/window-factory-core.js";
 
 class MockWebContents extends EventEmitter implements HardenedWebContentsTarget {
   windowOpenHandler: ((details: HandlerDetails) => WindowOpenHandlerResponse) | null = null;

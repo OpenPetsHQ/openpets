@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createClickGreeter, type ClickGreetingTarget } from "../src/pet-click-greeting.js";
+import { createClickGreeter, type ClickGreetingTarget } from "../src/pets/pet-click-greeting.js";
 
 function recordingTarget(calls: string[]): ClickGreetingTarget {
   return {

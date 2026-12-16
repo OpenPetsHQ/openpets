@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { PetActivitiesSnapshot } from "../../../pet-activities-types.js";
+import type { PetActivitiesSnapshot } from "../../../pets/pet-activities-types.js";
 
 export interface PetActivitiesApi {
   readonly load: (petId: string) => Promise<PetActivitiesSnapshot | null>;

@@ -12,7 +12,7 @@ import {
   parseUpdatesFeed,
   resolvePlatformDownloadUrl,
 } from "../src/updates/update-contract.js";
-import { installControlCenterUpdatesIpcHandlers } from "../src/control-center-updates-ipc.js";
+import { installControlCenterUpdatesIpcHandlers } from "../src/control-center/control-center-updates-ipc.js";
 import { createParsedUpdateStatus } from "../src/updates/update-version.js";
 
 const validFeed = {

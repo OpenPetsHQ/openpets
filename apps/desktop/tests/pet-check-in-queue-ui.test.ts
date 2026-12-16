@@ -60,12 +60,12 @@ const {
   initializeAppState,
   releaseStartupInstallLock,
   updatePreferences,
-} = await import("../src/app-state.js");
+} = await import("../src/state/app-state.js");
 
-const { createPetBodyMarkup } = await import("../src/pet-window-render.js");
-const { createCodexV2GazeCss, createInstalledSpriteStateCss, createPetWindowCss, createSpriteStateCss } = await import("../src/pet-window-styles.js");
+const { createPetBodyMarkup } = await import("../src/pets/pet-window-render.js");
+const { createCodexV2GazeCss, createInstalledSpriteStateCss, createPetWindowCss, createSpriteStateCss } = await import("../src/pets/pet-window-styles.js");
 const { codexV1SpriteLayout, codexV2SpriteLayout } = await import("@open-pets/pet-format/sprite-layout");
-const { getCodexV2GazeSpritePosition } = await import("../src/codex-pets-core.js");
+const { getCodexV2GazeSpritePosition } = await import("../src/pets/codex-pets-core.js");
 const { getConfiguredSpriteStates } = await import("@open-pets/pet-format/animation");
 
 function assertV2IdleSpriteRules(): void {

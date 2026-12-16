@@ -19,7 +19,7 @@ import { promisify } from "node:util";
 
 import { systemPreferences, shell, dialog } from "electron";
 
-import { debug, error as logError, info } from "../logger.js";
+import { debug, error as logError, info } from "../shared/logger.js";
 
 const execFileAsync = promisify(execFile);
 

@@ -1,6 +1,6 @@
 /** Provider-neutral contracts for the host-owned Pet Assistant. */
 
-import type { AssistantJsonObject } from "./pet-assistant-json.js";
+import type { AssistantJsonObject } from "../shared/pet-assistant-json.js";
 import type { PetAssistantPersonality } from "./pet-assistant-personality.js";
 
 export type { AssistantJsonObject };

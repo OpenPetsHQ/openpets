@@ -1,7 +1,7 @@
-import type { PluginSecretsStore } from "../plugin-secrets.js";
-import { defaultProviderAuth, getPluginPlatformSettings, profileSupportsRole, type ProviderProfile, type ProviderRole } from "../plugin-platform-settings.js";
+import type { PluginSecretsStore } from "../state/plugin-secrets.js";
+import { defaultProviderAuth, getPluginPlatformSettings, profileSupportsRole, type ProviderProfile, type ProviderRole } from "../state/plugin-platform-settings.js";
 import { providerDefinition } from "./provider-contract.js";
-import { info, warn } from "../logger.js";
+import { info, warn } from "../shared/logger.js";
 import { ProviderTransport, providerError } from "./provider-transport.js";
 import type { ProviderTransportLease } from "./provider-transport.js";
 

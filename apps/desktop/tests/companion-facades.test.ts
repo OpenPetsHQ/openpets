@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
+import type { CompanionRecord, CompanionSnapshot } from "../src/state/companion-state.js";
 import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
@@ -43,24 +43,24 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   let active = false;
   let disposals = 0;
   let reconciles = 0;
-  stub("app-state", {
+  stub("state/app-state", {
     getCompanionSnapshot: () => snapshot,
     updateCompanion: (id: string, patch: Partial<CompanionRecord>) => {
       snapshot = { ...snapshot, companions: snapshot.companions.map((item) => item.id === id ? { ...item, ...patch } : item) };
     },
   });
-  stub("companion-carriers", {
+  stub("pets/companion-carriers", {
     getPrimaryCompanionCarrier: () => active ? (snapshot.primaryCompanionId === "a" ? a : b) : undefined,
     listCompanionCarriers: () => active ? [["a", a], ["b", b]] : [],
     reconcileCompanionCarriers: () => { active = true; reconciles += 1; },
     disposeCompanionCarriers: () => { if (active) disposals += 1; active = false; },
   });
   stub("lan/lan-controller", { isDefaultPetAwayForLan: () => false });
-  stub("logger", { error: () => {} });
-  stub("windows", { broadcastDashboardRefresh: () => {} });
+  stub("shared/logger", { error: () => {} });
+  stub("control-center/windows", { broadcastDashboardRefresh: () => {} });
 
-  const primary = await import("../src/default-pet-controller.js");
-  const secondary = await import("../src/pinned-pet-controller.js");
+  const primary = await import("../src/pets/default-pet-controller.js");
+  const secondary = await import("../src/pets/pinned-pet-controller.js");
   assert.equal(primary.getDefaultPetWindowForPlugins(), null);
   assert.equal(primary.isDefaultPetVisible(), false);
   assert.equal(primary.getDefaultPetPaused(), false);

@@ -3,26 +3,26 @@ import {
   getCompanionSnapshot,
   setPluginPresenter,
   updateCompanion,
-} from "../app-state.js";
+} from "../state/app-state.js";
 import {
   buildAgentGuideData,
   recordAgentProvisioningActivity,
 } from "../integrations/agent-provisioning-service.js";
-import { getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../catalog.js";
-import { getGlobalShortcutSnapshot } from "../global-shortcut-service.js";
+import { getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../pets/catalog.js";
+import { getGlobalShortcutSnapshot } from "../app/global-shortcut-service.js";
 import {
   getDefaultPetPaused,
   isDefaultPetVisible,
   refreshDefaultPetContent,
   resetDefaultPetToInitialPosition,
-} from "../default-pet-controller.js";
-import { readInstalledPetPresentation } from "../installed-pet-layout.js";
+} from "../pets/default-pet-controller.js";
+import { readInstalledPetPresentation } from "../pets/installed-pet-layout.js";
 import { IpcProtocolError, isRecord, validatePetActivityIdSelection } from "./local-ipc-protocol.js";
-import { getPetActivities, playPetActivity, setPetActivityEnabled } from "../pet-activities.js";
-import { extractCatalogInsightsSlug, getCatalogInsightsSummary, type CatalogPetInsights } from "../pet-catalog-insights.js";
-import { removePet } from "../pet-installation.js";
-import { getPetWardrobeSnapshot, updatePetWardrobe } from "../pet-wardrobe.js";
-import { syncPinnedPets } from "../pinned-pet-controller.js";
+import { getPetActivities, playPetActivity, setPetActivityEnabled } from "../pets/pet-activities.js";
+import { extractCatalogInsightsSlug, getCatalogInsightsSummary, type CatalogPetInsights } from "../pets/pet-catalog-insights.js";
+import { removePet } from "../pets/pet-installation.js";
+import { getPetWardrobeSnapshot, updatePetWardrobe } from "../pets/pet-wardrobe.js";
+import { syncPinnedPets } from "../pets/pinned-pet-controller.js";
 import { getPluginHostCapabilitiesForUi } from "../plugins/plugin-host-capabilities.js";
 import {
   buildProviderControlCenterSnapshot,
@@ -34,21 +34,21 @@ import {
   saveProviderConfiguration,
   selectProviderProfile,
   type ProviderConfigurationSaveInput,
-} from "../plugin-platform-settings.js";
+} from "../state/plugin-platform-settings.js";
 import { getPluginService } from "../plugins/plugin-service.js";
-import { applyUnifiedSettingsPatch, getUnifiedSettingsSnapshot } from "../preferences-coordinator.js";
+import { applyUnifiedSettingsPatch, getUnifiedSettingsSnapshot } from "../app/preferences-coordinator.js";
 import { testProviderConfiguration, transcribeProviderConfigurationAudio } from "../providers/provider-configuration-test.js";
 import { hostSecretsOwner, providerSecretKey } from "../providers/provider-service.js";
 import { getUpdateCoordinator } from "../updates/update-coordinator.js";
-import { reconcileAfterCompanionMutation, setPrimaryCompanionWithRuntime } from "../companion-mutations.js";
+import { reconcileAfterCompanionMutation, setPrimaryCompanionWithRuntime } from "../pets/companion-mutations.js";
 import {
   notifyCompanionsRefresh,
   notifyDashboardRefresh,
   notifyPetsRefresh,
   notifyPluginRecordsRefresh,
   notifyProvidersRefresh,
-} from "../shell-ui-port.js";
-import { patchCompanion, type CompanionPatch, type CompanionRecord } from "../companion-state.js";
+} from "../shared/shell-ui-port.js";
+import { patchCompanion, type CompanionPatch, type CompanionRecord } from "../state/companion-state.js";
 
 export interface LocalIpcPetCatalogQuery {
   readonly query?: string;

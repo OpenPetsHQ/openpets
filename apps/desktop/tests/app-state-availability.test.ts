@@ -27,13 +27,13 @@ const pathsMock = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
-    if (specifier === "./pet-paths.js") return { url: ${JSON.stringify(pathsMock)}, shortCircuit: true };
+    if (specifier === "./pet-paths.js" || specifier.endsWith("/pet-paths.js")) return { url: ${JSON.stringify(pathsMock)}, shortCircuit: true };
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
 
-const state = await import("../src/app-state.js");
-const { recoverPetInstallTransactions } = await import("../src/pet-install-transaction.js");
+const state = await import("../src/state/app-state.js");
+const { recoverPetInstallTransactions } = await import("../src/pets/pet-install-transaction.js");
 const builtin = { id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true };
 
 async function withProfile(run: (directory: string, sourcePath: string) => void | Promise<void>): Promise<void> {

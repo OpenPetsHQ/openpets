@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { createRequire } from "node:module";
-import { writeAtomicJson } from "../atomic-json-store.js";
+import { writeAtomicJson } from "../shared/atomic-json-store.js";
 
 import { app } from "electron";
 import { createOpenPetsHookSettingsPreview, mapAsarPathToUnpacked, type ClaudeCommandSpec, type OpenPetsCommandMode } from "@open-pets/claude";
@@ -10,7 +10,7 @@ import { buildOpenClawCommand, openClawMaxStructuredOutputBytes, type OpenClawCo
 import { getDevinCliConfigPath, getDevinDesktopHooksPath, getDevinGlobalMcpConfigPath } from "@open-pets/devin";
 import { getZedGlobalSettingsPath, isValidZedNodeCommand } from "@open-pets/zed";
 
-import { getAppStateSnapshot, updatePreferences, type InstalledPetState, type OpenPetsStateV1 } from "../app-state.js";
+import { getAppStateSnapshot, updatePreferences, type InstalledPetState, type OpenPetsStateV1 } from "../state/app-state.js";
 import { buildExtraCommandPaths, isAppImageEnvironment, resolveCommandMode } from "./agent-command-env.js";
 import { getDefaultOpenCodeCommand, getOpenCodeCommandCandidates } from "./opencode-command.js";
 import { getDevinSetup as buildDevinSetup, installDevinGlobal, installDevinHooks, removeDevinGlobal, removeDevinHooks, replaceDevinGlobal, type DevinSetupAction, type DevinSetupActionResult, type DevinSetupDependencies, type DevinSetupPreview, type DevinSetupStatus } from "./agent-setup-devin.js";

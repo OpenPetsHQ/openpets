@@ -22,7 +22,7 @@ try {
     throw new Error("catalog unavailable");
   };
 
-  const fixtureFallback = await import("../src/catalog.js");
+  const fixtureFallback = await import("../src/pets/catalog.js");
   const fixtureState = await fixtureFallback.getCatalogUiState();
   assert.equal(fixtureState.source, "fixture");
   assert.ok(fixtureState.pets.length > 0);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { LeaseManager } from "../src/ipc/lease-manager.js";
-import { getEligiblePoolPetIds, resolvePoolAssignment } from "../src/pet-pool.js";
+import { getEligiblePoolPetIds, resolvePoolAssignment } from "../src/pets/pet-pool.js";
 
 // Helpers
 function makeCount(counts: Record<string, number> = {}) {

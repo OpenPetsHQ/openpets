@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { BoundedHttpError, fetchBoundedBytes, fetchBoundedResponse, readBoundedBytes, redactHttpErrorText } from "../src/bounded-http.js";
+import { BoundedHttpError, fetchBoundedBytes, fetchBoundedResponse, readBoundedBytes, redactHttpErrorText } from "../src/shared/bounded-http.js";
 
 // 1. Enforces redirect: "error" and credentials: "omit" defaults
 {

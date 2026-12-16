@@ -21,7 +21,7 @@ import {
   type PetAssistantRealtimeTurn,
 } from "./pet-assistant-types.js";
 import { randomUUID } from "node:crypto";
-import { byteLength, cloneAndFreeze, deepFreeze, isPlainObject, isStrictJsonValue, jsonByteLength } from "./pet-assistant-json.js";
+import { byteLength, cloneAndFreeze, deepFreeze, isPlainObject, isStrictJsonValue, jsonByteLength } from "../shared/pet-assistant-json.js";
 import { buildPetAssistantTools, collectCapabilityOutcomes, unresolvedCapabilityOutcomes, type PetAssistantToolSet } from "./pet-assistant-tools.js";
 import { normalizePetAssistantPersonality, serializePetAssistantPersonality, type PetAssistantPersonality } from "./pet-assistant-personality.js";
 import type { PetAssistantArchivedMessage, PetAssistantArchiveAccessor } from "./pet-assistant-archive.js";

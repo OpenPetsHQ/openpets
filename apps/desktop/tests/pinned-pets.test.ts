@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 
-import { maxPinnedPets, normalizePinnedPetIds, normalizePinnedPetPositions, planPinnedPets, prunePinnedPetPositions } from "../src/pinned-pets.js";
+import { maxPinnedPets, normalizePinnedPetIds, normalizePinnedPetPositions, planPinnedPets, prunePinnedPetPositions } from "../src/pets/pinned-pets.js";
 
 // ---------------------------------------------------------------------------
 // normalizePinnedPetIds

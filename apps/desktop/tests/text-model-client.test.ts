@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { TextModelClient } from "../src/providers/text-model-client.js";
-import { initializePluginPlatformSettings, updateProviderProfile } from "../src/plugin-platform-settings.js";
+import { initializePluginPlatformSettings, updateProviderProfile } from "../src/state/plugin-platform-settings.js";
 import { configureProvider } from "./provider-test-helpers.js";
-import type { PluginSecretsStore } from "../src/plugin-secrets.js";
+import type { PluginSecretsStore } from "../src/state/plugin-secrets.js";
 
 const userDataPath = mkdtempSync(join(tmpdir(), "openpets-text-model-client-"));
 const secrets = { get: async () => "test-key" } as unknown as PluginSecretsStore;

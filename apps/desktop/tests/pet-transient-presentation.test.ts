@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createPetTransientPresentation, type PetTransientGenerationCell, type PetTransientPresentationTimers } from "../src/pet-transient-presentation.js";
-import type { PetTransientDisplay } from "../src/pet-window.js";
+import { createPetTransientPresentation, type PetTransientGenerationCell, type PetTransientPresentationTimers } from "../src/pets/pet-transient-presentation.js";
+import type { PetTransientDisplay } from "../src/pets/pet-window.js";
 
 interface ManualTimerEntry {
   readonly callback: () => void;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { normalizePetPoolOrder } from "../src/pet-pool.js";
+import { normalizePetPoolOrder } from "../src/pets/pet-pool.js";
 
 // --- normalizePetPoolOrder ---
 

@@ -10,7 +10,7 @@ import {
   resolveGlobalShortcutPreference,
   shutdownAllGlobalShortcuts,
   shutdownGlobalShortcut,
-} from "../src/global-shortcut-service.js";
+} from "../src/app/global-shortcut-service.js";
 
 const registrations: string[] = [];
 const unregistrations: string[] = [];

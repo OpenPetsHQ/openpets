@@ -1,6 +1,6 @@
-import { getAppStateSnapshot, recordOpenPetsActivity } from "../app-state.js";
-import { applyExternalPetMoveBy, applyExternalPetMoveToHome, applyExternalPetSay, applyExternalPetWander, type PetMoveOptions, type PetWanderOptions } from "../default-pet-controller.js";
-import { debug } from "../logger.js";
+import { getAppStateSnapshot, recordOpenPetsActivity } from "../state/app-state.js";
+import { applyExternalPetMoveBy, applyExternalPetMoveToHome, applyExternalPetSay, applyExternalPetWander, type PetMoveOptions, type PetWanderOptions } from "../pets/default-pet-controller.js";
+import { debug } from "../shared/logger.js";
 
 export interface PluginPetApi {
   speak(message: string): void | Promise<void>;

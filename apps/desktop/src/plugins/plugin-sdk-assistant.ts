@@ -1,6 +1,6 @@
 import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler, OpenPetsAssistantInputSchema } from "@open-pets/plugin-sdk";
 
-import { isPlainObject, jsonByteLength } from "../assistant/pet-assistant-json.js";
+import { isPlainObject, jsonByteLength } from "../shared/pet-assistant-json.js";
 import { pluginSdkQuotas } from "./plugin-sdk-quotas.js";
 
 const assistantIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;

@@ -16,7 +16,7 @@ import type {
   VoiceAssistantTurnAdapter,
   VoiceAssistantTurnResult,
 } from "./voice-assistant-session-contract.js";
-import { info, warn } from "../logger.js";
+import { info, warn } from "../shared/logger.js";
 
 export type VoiceAssistantSessionOptions = {
   readonly conversationId?: string;

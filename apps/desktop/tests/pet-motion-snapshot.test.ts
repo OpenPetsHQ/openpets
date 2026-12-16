@@ -58,7 +58,7 @@ register(mock(`
     ['./installed-pet-layout.js', ${JSON.stringify(installed)}],
     ['./pet-atlas-validation.js', ${JSON.stringify(validator)}],
     ['./pet-install-transaction.js', ${JSON.stringify(lock)}],
-    ['./logger.js', ${JSON.stringify(logger)}],
+    ['../shared/logger.js', ${JSON.stringify(logger)}],
   ]);
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === 'node:fs/promises' && /pet-motion-snapshot\.(js|ts)(\\?|$)/.test(context.parentURL)) {
@@ -96,8 +96,8 @@ class FakeWindow extends EventEmitter {
 try {
   const snapshotRoot = join(root, "motion-snapshots");
   await writeFile(snapshotRoot, "not a directory");
-  const failedModulePath = "../src/pet-motion-snapshot.js?initialization-failure";
-  const failedService: typeof import("../src/pet-motion-snapshot.js") = await import(failedModulePath);
+  const failedModulePath = "../src/pets/pet-motion-snapshot.js?initialization-failure";
+  const failedService: typeof import("../src/pets/pet-motion-snapshot.js") = await import(failedModulePath);
   await assert.rejects(failedService.prepareInstalledMotionSnapshot("test"));
   await rm(snapshotRoot);
   await mkdir(join(snapshotRoot, "snapshot-ABC123"), { recursive: true });
@@ -119,8 +119,8 @@ try {
   await mkdir(join(otherPetDir, "clips"), { recursive: true });
   await writeFile(join(otherPetDir, "pet.json"), "{}");
   await writeFile(join(otherPetDir, "clips", "idle.webp"), "other");
-  const snapshots = await import("../src/pet-motion-snapshot.js");
-  const bytes = await import("../src/pet-sprite-bytes.js");
+  const snapshots = await import("../src/pets/pet-motion-snapshot.js");
+  const bytes = await import("../src/pets/pet-sprite-bytes.js");
   const [first, same, otherPet] = await Promise.all([
     snapshots.prepareInstalledMotionSnapshot("test"),
     snapshots.prepareInstalledMotionSnapshot("test"),

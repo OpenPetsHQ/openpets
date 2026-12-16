@@ -14,7 +14,7 @@ import {
   motionSetFollowCursor,
   motionSetPhysics,
   motionSetWindowSize,
-} from "../src/pet-motion-engine.js";
+} from "../src/pets/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache } from "../src/platform/display.js";
 
 const display = {

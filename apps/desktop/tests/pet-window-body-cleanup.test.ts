@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { it } from "node:test";
 
-import { petBodyChannels } from "../src/pet-body-contract.js";
-import { petContentCommittedChannel, registerPetBodyWindowCleanup } from "../src/pet-window-body-cleanup.js";
+import { petBodyChannels } from "../src/pets/pet-body-contract.js";
+import { petContentCommittedChannel, registerPetBodyWindowCleanup } from "../src/pets/pet-window-body-cleanup.js";
 
 it("releases body ownership after the native window and its contents are destroyed", () => {
   let destroyed = false;

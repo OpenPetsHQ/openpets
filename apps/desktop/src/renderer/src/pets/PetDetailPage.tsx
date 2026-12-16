@@ -6,11 +6,11 @@ import type {
   CatalogPetRarity,
 } from "@open-pets/pet-format/catalog-validation";
 import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
-import type { CompanionRecord, CompanionSnapshot } from "../../../companion-state.js";
-import type { CatalogPetInsights } from "../../../pet-catalog-insights.js";
-import type { PetInstallProgress } from "../../../pet-installation.js";
-import type { PetActivitiesSnapshot } from "../../../pet-activities-types.js";
-import type { PetAnimationCatalog, PetAnimationEntry, PetAnimationGroup } from "../../../pet-animation-catalog-types.js";
+import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
+import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
+import type { PetActivitiesSnapshot } from "../../../pets/pet-activities-types.js";
+import type { PetAnimationCatalog, PetAnimationEntry, PetAnimationGroup } from "../../../pets/pet-animation-catalog-types.js";
 import { PetPreviewCard, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";

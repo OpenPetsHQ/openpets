@@ -5,7 +5,7 @@ import {
   type ControlCenterRemoteIpcEvent,
   type ControlCenterRemoteIpcHandler,
   type ControlCenterRemoteIpcService,
-} from "../src/control-center-remote-ipc.js";
+} from "../src/control-center/control-center-remote-ipc.js";
 import type {
   RemoteControlClientSummary,
   RemoteControlConfigSnapshot,

@@ -13,7 +13,7 @@ import {
   validatePluginManifest,
 } from "../src/plugins/plugin-manifest.js";
 import { PluginOauthBroker, PluginOauthError } from "../src/plugins/plugin-oauth.js";
-import type { PluginSecretsStore } from "../src/plugin-secrets.js";
+import type { PluginSecretsStore } from "../src/state/plugin-secrets.js";
 import { PluginStateStore } from "../src/plugins/plugin-state.js";
 import { resolveTeamPluginPolicy } from "../src/teams/team-reconciler.js";
 

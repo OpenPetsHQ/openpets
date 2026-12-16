@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mock } from "node:test";
 import type { BrowserWindow } from "electron";
-import { createCompanionPresentation } from "../src/companion-presentation.js";
+import { createCompanionPresentation } from "../src/pets/companion-presentation.js";
 
 if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", fileURLToPath(import.meta.url)], { stdio: "inherit" });
@@ -36,7 +36,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const appearance = { presentationId: "revision", outfitId: "default", assets: {
     snapshotId: "snapshot", metadata, ballUrls: { "ball.webp": "file:///ball.webp" },
   } };
-  mock.module(new URL("../src/pet-window.js", import.meta.url), { namedExports: {
+  mock.module(new URL("../src/pets/pet-window.js", import.meta.url), { namedExports: {
     getPetFetchBody: () => appearance,
     measurePetFetchBody: (_window: unknown, signal: AbortSignal | undefined) => measure(signal),
     observePetFetchChanges: (_window: unknown, callback: () => void) => { observers.add(callback); return () => { observers.delete(callback); }; },
@@ -54,7 +54,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     startPetFetchBodyStage: (_window: unknown, id: string, _stage: string, _revision: string, callback: (value: "started" | "completed" | "cancelled" | "failed") => void) => callbacks.set(id, callback),
     cancelPetFetchBodyStage: (_window: unknown, id: string) => callbacks.get(id)?.("cancelled"),
   } });
-  const { createPetFetchPlayback, projectFetchGeometry } = await import("../src/pet-fetch-playback.js");
+  const { createPetFetchPlayback, projectFetchGeometry } = await import("../src/pets/pet-fetch-playback.js");
   const normal = projectFetchGeometry(metadata.geometry, metadata.bindings.fetch.ball, { x: 20, y: 30, width: 150, height: 160, flipped: false });
   assert.deepEqual(normal.pickupOffset, { x: 50, y: 105 });
   assert.deepEqual(normal.ballSize, { width: 10, height: 5 });

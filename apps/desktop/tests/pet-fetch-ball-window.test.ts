@@ -43,7 +43,7 @@ register(`data:text/javascript,${encodeURIComponent(`
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
-const { createFetchBallWindow } = await import("../src/pet-fetch-ball-window.js");
+const { createFetchBallWindow } = await import("../src/pets/pet-fetch-ball-window.js");
 
 let begins = 0;
 let ends = 0;

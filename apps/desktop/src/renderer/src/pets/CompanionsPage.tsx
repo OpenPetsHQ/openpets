@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 
 import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
-import type { CompanionRecord } from "../../../companion-state.js";
+import type { CompanionRecord } from "../../../state/companion-state.js";
 import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";

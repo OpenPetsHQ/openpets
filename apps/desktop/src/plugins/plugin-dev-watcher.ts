@@ -2,7 +2,7 @@ import { existsSync, watch, type FSWatcher } from "node:fs";
 import { promises as fs } from "node:fs";
 import { basename, join } from "node:path";
 
-import { debug, error as logError, info } from "../logger.js";
+import { debug, error as logError, info } from "../shared/logger.js";
 import { OPENPETS_PLUGIN_MANIFEST_FILENAME } from "./plugin-manifest.js";
 import type { PluginService, PluginServiceResult } from "./plugin-service.js";
 

@@ -6,7 +6,7 @@ import {
   type ControlCenterPluginIpcHandler,
   type ControlCenterPluginIpcLogger,
   type ControlCenterPluginService,
-} from "../src/control-center-plugin-ipc.js";
+} from "../src/control-center/control-center-plugin-ipc.js";
 
 const channels = [
   "openpets:plugins-snapshot",

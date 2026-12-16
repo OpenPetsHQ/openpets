@@ -9,7 +9,7 @@ import {
   getPluginPlatformSettings,
   initializePluginPlatformSettings,
   previewProviderConfiguration,
-} from "../src/plugin-platform-settings.js";
+} from "../src/state/plugin-platform-settings.js";
 
 const originalFetch = globalThis.fetch;
 

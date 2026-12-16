@@ -56,7 +56,7 @@ test("installed Motion preview uses the requested pet's idle loop first frame", 
         wardrobe: { outfits: [{ id: "coat", displayName: "Coat", bindings: { idle: [{ animation: "coat" }], movement: { left: "coat", right: "coat" } } }], schedule: [] },
       }));
     }
-    const { readInstalledPetPreview } = await import("../src/installed-pet-layout.js");
+    const { readInstalledPetPreview } = await import("../src/pets/installed-pet-layout.js");
     const first = await readInstalledPetPreview("first");
     const second = await readInstalledPetPreview("second");
     assert.equal(first.mimeType, "image/png");

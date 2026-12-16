@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { it } from "node:test";
 import sharp from "sharp";
-import type { MotionAppearance, MotionBodyDescriptor } from "../src/pet-body-contract.js";
-import { createPetBodyState } from "../src/pet-body-state.js";
+import type { MotionAppearance, MotionBodyDescriptor } from "../src/pets/pet-body-contract.js";
+import { createPetBodyState } from "../src/pets/pet-body-state.js";
 
 const mock = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
 register(mock(`
@@ -38,7 +38,7 @@ it("uses the exact outfit and first intro frame from the retained snapshot", asy
       verifiedClips: { intro: { durationMs: 200, frameDurationsMs: [100, 100] }, body: { durationMs: 300, frameDurationsMs: [150, 150] } },
     } as unknown as MotionBodyDescriptor;
     (globalThis as typeof globalThis & { motionTestDescriptor: MotionBodyDescriptor }).motionTestDescriptor = assets;
-    const { getMotionActivityOptions, readMotionActivityPreview } = await import("../src/pet-motion-activity-assets.js");
+    const { getMotionActivityOptions, readMotionActivityPreview } = await import("../src/pets/pet-motion-activity-assets.js");
     const appearance: MotionAppearance = { assets, outfitId: "night", presentationId: "p", reason: "initial" };
     assert.deepEqual(getMotionActivityOptions(appearance), [{ id: "dance", displayName: "Dance", durationMs: 400 }]);
     assert.deepEqual(getMotionActivityOptions({ ...appearance, outfitId: "default" }), []);

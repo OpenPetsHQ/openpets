@@ -4,7 +4,7 @@ import { basename, extname, join } from "node:path";
 
 import { app, clipboard, dialog, nativeTheme, net, Notification } from "electron";
 
-import { getCarrierSessionTarget } from "../default-pet-chat.js";
+import { getCarrierSessionTarget } from "../pets/default-pet-chat.js";
 import {
   clearPluginInvokedCompanion,
   requirePluginCompanionTarget,
@@ -12,34 +12,34 @@ import {
   resolvePluginCompanionTarget,
 } from "./plugin-companion-target.js";
 import { getActiveLocaleLang } from "../i18n/index.js";
-import { debug, warn } from "../logger.js";
-import { playPetWindowAudio, stopPetWindowAudio } from "../pet-window.js";
+import { debug, warn } from "../shared/logger.js";
+import { playPetWindowAudio, stopPetWindowAudio } from "../pets/pet-window.js";
 import { PluginAiGateway } from "./plugin-ai-gateway.js";
 import { HostProviderService } from "../providers/provider-service.js";
 import { readDroppedFileText, startPluginEventSources, stopPluginEventSources, subscribePluginEvent } from "./plugin-events-source.js";
 import { PluginOauthBroker } from "./plugin-oauth.js";
 import { openPluginPanel } from "./plugin-panels.js";
-import { getPluginPlatformSettings, isInQuietHours } from "../plugin-platform-settings.js";
+import { getPluginPlatformSettings, isInQuietHours } from "../state/plugin-platform-settings.js";
 import {
   cancelPluginPetMove, clearPluginMovementOwner, clearPluginPetsForPlugin, getPluginPetState, hidePluginPet,
   movePluginPetBy, movePluginPetTo, movePluginPetToHome, onPluginPetTick,
   setPluginPetAutomaticMovement, setPluginPetFollowCursor, setPluginPetPhysics, setPluginPetScale, showPluginPet, wanderPluginPet,
 } from "./plugin-pet-registry.js";
-import { PluginSecretsStore } from "../plugin-secrets.js";
+import { PluginSecretsStore } from "../state/plugin-secrets.js";
 import { showPluginToast } from "./plugin-toast.js";
 import { cancelPluginVoiceListen, pluginVoiceListen, shutdownPluginVoice } from "./plugin-voice.js";
 import { createPluginMediaProvider } from "./plugin-media-provider.js";
 import { playPluginSystemSpeech } from "./plugin-system-speech.js";
 import { getSharedVoiceMediaPlayer } from "../voice/voice-media-player.js";
 import { registerDelivery, stopDeliverySystem, teardownPluginDeliveries } from "./plugin-delivery.js";
-import { closePluginSessionOverlaysForPlugin, installSessionOverlayIpcHandlers, openPluginSessionOverlay } from "../pet-session-overlay.js";
+import { closePluginSessionOverlaysForPlugin, installSessionOverlayIpcHandlers, openPluginSessionOverlay } from "../pets/pet-session-overlay.js";
 import type { PluginHostCapabilities, PluginPickedFileHost } from "./plugin-sdk-bridge.js";
 import { maxUserSoundBytes, UserSoundStore, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
 import { classifyPluginError } from "./plugin-diagnostics.js";
 import { openExternalUrl } from "../platform/external-url-opener.js";
-import { getAppStateSnapshot, subscribeCompanions } from "../app-state.js";
-import { getCompanionCarrier } from "../companion-carriers.js";
-import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "../pet-window.js";
+import { getAppStateSnapshot, subscribeCompanions } from "../state/app-state.js";
+import { getCompanionCarrier } from "../pets/companion-carriers.js";
+import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "../pets/pet-window.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { resolveTrustedPluginSprite } from "./plugin-assets.js";
 import { getPluginService } from "./plugin-service.js";

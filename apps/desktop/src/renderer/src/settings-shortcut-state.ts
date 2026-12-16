@@ -15,7 +15,7 @@ export type ShortcutSaveOutcome = {
   readonly reason?: string;
 };
 
-import { isCanonicalGlobalShortcut } from "../../global-shortcut-service.js";
+import { isCanonicalGlobalShortcut } from "../../app/global-shortcut-service.js";
 
 export type RecordedKeyboardEvent = {
   readonly code: string;

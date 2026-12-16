@@ -8,12 +8,12 @@ import { PluginStateStore } from "../src/plugins/plugin-state.js";
 import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "../src/plugins/plugin-sdk-assistant.js";
 import type { PluginRuntime } from "../src/plugins/plugin-runtime.js";
 import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange, selectPetAssistantConversation, startPetAssistantHost, stopPetAssistantHost } from "../src/assistant/pet-assistant-host.js";
-import { PrimaryCompanionSelection } from "../src/primary-companion-selection.js";
+import { PrimaryCompanionSelection } from "../src/app/primary-companion-selection.js";
 import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
-import type { CompanionSnapshot } from "../src/companion-state.js";
+import type { CompanionSnapshot } from "../src/state/companion-state.js";
 import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
-import { initializePluginPlatformSettings, createProviderProfile, selectProviderProfile } from "../src/plugin-platform-settings.js";
-import type { PluginSecretsStore } from "../src/plugin-secrets.js";
+import { initializePluginPlatformSettings, createProviderProfile, selectProviderProfile } from "../src/state/plugin-platform-settings.js";
+import type { PluginSecretsStore } from "../src/state/plugin-secrets.js";
 
 const userDataPath = mkdtempSync(join(tmpdir(), "openpets-pet-assistant-host-"));
 const previousFetch = globalThis.fetch;

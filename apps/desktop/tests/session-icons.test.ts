@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { sessionInfoIconNames, validateSessionDescriptor } from "../src/plugin-session-descriptor.js";
-import { sessionIconPaths } from "../src/session-icons.js";
+import { sessionInfoIconNames, validateSessionDescriptor } from "../src/shared/plugin-session-descriptor.js";
+import { sessionIconPaths } from "../src/pets/session-icons.js";
 
 // Every icon name a plugin may pass validation with must actually draw;
 // otherwise an accepted card, practice, or grounding step renders blank.

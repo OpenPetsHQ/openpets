@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { IconExternalLink, IconPaw, IconPhotoPlus, IconSend, IconX } from "@tabler/icons-react";
 
-import type { StagedFeedImageSummary } from "../../../control-center-feed-ipc.js";
+import type { StagedFeedImageSummary } from "../../../control-center/control-center-feed-ipc.js";
 import { STUDIO_FEED_LIMITS, type FeedMoment, type StudioResult } from "../../../studio/studio-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";

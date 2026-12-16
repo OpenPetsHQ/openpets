@@ -28,7 +28,7 @@ test("Motion install and restart retain healthy state, while damaged assets are 
   `)}`;
   const resolveMock = (specifier: string, parent: string | undefined): string | undefined => {
     if (specifier === "electron") return electron;
-    if (specifier === "./pet-paths.js" && parent?.includes("/apps/desktop/")) return paths;
+    if ((specifier === "./pet-paths.js" || specifier === "../pets/pet-paths.js") && parent?.includes("/apps/desktop/")) return paths;
     return undefined;
   };
   const hooks = typeof moduleApi.registerHooks === "function" ? moduleApi.registerHooks({
@@ -41,15 +41,15 @@ test("Motion install and restart retain healthy state, while damaged assets are 
     moduleApi.register(`data:text/javascript,${encodeURIComponent(`
       export async function resolve(specifier, context, nextResolve) {
         if (specifier === "electron") return { url: ${JSON.stringify(electron)}, shortCircuit: true };
-        if (specifier === "./pet-paths.js" && context.parentURL?.includes("/apps/desktop/")) return { url: ${JSON.stringify(paths)}, shortCircuit: true };
+        if ((specifier === "./pet-paths.js" || specifier === "../pets/pet-paths.js") && context.parentURL?.includes("/apps/desktop/")) return { url: ${JSON.stringify(paths)}, shortCircuit: true };
         return nextResolve(specifier, context);
       }
     `)}`, import.meta.url);
   }
   let release = (): void => {};
   try {
-    const state = await import("../src/app-state.js");
-    const { installPetFromFolderWithResult } = await import("../src/pet-installation.js");
+    const state = await import("../src/state/app-state.js");
+    const { installPetFromFolderWithResult } = await import("../src/pets/pet-installation.js");
     release = state.releaseStartupInstallLock;
     state.initializeAppState();
     state.refreshInstalledPetAvailability();

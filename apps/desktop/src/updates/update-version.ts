@@ -1,4 +1,4 @@
-import type { AppUpdateChannel } from "../app-state-core.js";
+import type { AppUpdateChannel } from "../state/app-state-core.js";
 
 export interface UpdateStatusFromReleaseInput {
   readonly tag_name?: unknown;

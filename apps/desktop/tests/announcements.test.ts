@@ -10,7 +10,7 @@ import {
   resolveAnnouncementForLocale,
 } from "../src/updates/announcements-core.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "../src/updates/announcements-service.js";
-import { installControlCenterAnnouncementsIpcHandlers } from "../src/control-center-announcements-ipc.js";
+import { installControlCenterAnnouncementsIpcHandlers } from "../src/control-center/control-center-announcements-ipc.js";
 
 const baseAnnouncement = {
   id: "first",

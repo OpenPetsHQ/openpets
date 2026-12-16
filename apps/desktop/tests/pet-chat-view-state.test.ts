@@ -7,7 +7,7 @@ import {
   shouldAcceptTalkSnapshot,
   shouldShowPromptSuggestions,
   transitionChatDraft,
-} from "../src/pet-chat-view-state.js";
+} from "../src/pets/pet-chat-view-state.js";
 
 assert.deepEqual(deriveTalkButtonPresentation({ status: "idle" }), {
   action: "toggle",

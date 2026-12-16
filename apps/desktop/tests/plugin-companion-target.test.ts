@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { PetBubbleArbiter } from "../src/plugin-bubble-arbiter.js";
+import { PetBubbleArbiter } from "../src/pets/plugin-bubble-arbiter.js";
 
 if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", fileURLToPath(import.meta.url)], { stdio: "inherit" });
@@ -33,9 +33,9 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   }]));
   const stub = (name: string, namedExports: Record<string, unknown>) =>
     mock.module(new URL(`../src/${name}.js`, import.meta.url), { namedExports });
-  stub("app-state", { getAppStateSnapshot: () => state });
-  stub("companion-carriers", { getCompanionCarrier: (id: string) => carriers[id] });
-  stub("pet-window", {
+  stub("state/app-state", { getAppStateSnapshot: () => state });
+  stub("pets/companion-carriers", { getCompanionCarrier: (id: string) => carriers[id] });
+  stub("pets/pet-window", {
     getCommittedCompanionAppearance: (_window: unknown, id: string) =>
       committed ? { capabilities: { appearanceRevision: `revision-${id}` } } : null,
   });

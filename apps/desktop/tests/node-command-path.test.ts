@@ -35,7 +35,7 @@ register(`data:text/javascript,${encodeURIComponent(`
 `)}`, import.meta.url);
 
 try {
-  const { getAppStateSnapshot, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock } = await import("../src/app-state.js");
+  const { getAppStateSnapshot, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock } = await import("../src/state/app-state.js");
   try {
     initializeAppState();
     assert.equal(getAppStateSnapshot().preferences.nodeCommandPath, rawNodePath);

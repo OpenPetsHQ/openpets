@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { writeAtomicJson } from "../atomic-json-store.js";
+import { writeAtomicJson } from "../shared/atomic-json-store.js";
 
 import { isValidOpaqueId, isValidRemoteBindAddress, validateRemoteScopeList, type RemoteControlScope } from "./remote-control-protocol.js";
 

@@ -1,4 +1,4 @@
-import type { PetAnimationEntry, PetAnimationGroup, PetAnimationSubject } from "../../../pet-animation-catalog-types.js";
+import type { PetAnimationEntry, PetAnimationGroup, PetAnimationSubject } from "../../../pets/pet-animation-catalog-types.js";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 

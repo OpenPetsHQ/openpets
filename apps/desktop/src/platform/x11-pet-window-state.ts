@@ -1,7 +1,7 @@
 import x11, { type X11Client, type X11Display, type X11Event } from "x11";
 import { createConnection, type Socket } from "node:net";
 
-import { error as logError, info } from "../logger.js";
+import { error as logError, info } from "../shared/logger.js";
 import { allPetWindowStateAtoms, canCompletePetWindowStateApplication, isAtomProperty, mergePetWindowStateAtoms, optionalPetWindowStateAtoms, petWindowStateAtoms, requiredPetWindowStateAtoms } from "./x11-pet-window-state-core.js";
 import { createPetWindowX11MapTransition } from "./pet-window-x11-map-core.js";
 

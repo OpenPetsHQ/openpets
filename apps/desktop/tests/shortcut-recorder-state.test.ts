@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { acceleratorDisplayParts, acceleratorFromKeyboardEvent, isModifierOnlyKeyEvent } from "../src/renderer/src/settings-shortcut-state.js";
-import { isCanonicalGlobalShortcut } from "../src/global-shortcut-service.js";
+import { isCanonicalGlobalShortcut } from "../src/app/global-shortcut-service.js";
 
 type RecordedEvent = Parameters<typeof acceleratorFromKeyboardEvent>[0];
 const press = (code: string, key: string, mods: Partial<Pick<RecordedEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">> = {}): RecordedEvent =>

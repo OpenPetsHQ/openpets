@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { normalizePetConfinementEnabled } from "../src/app-state-core.js";
+import { normalizePetConfinementEnabled } from "../src/state/app-state-core.js";
 
 // --- normalizePetConfinementEnabled (pure helper used by normalizePreferences) ---
 

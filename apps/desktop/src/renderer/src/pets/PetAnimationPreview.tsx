@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 
 import { SpriteFrame, imageDebug, logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
-import type { PetAnimationPreview as Preview } from "../../../pet-animation-catalog-types.js";
+import type { PetAnimationPreview as Preview } from "../../../pets/pet-animation-catalog-types.js";
 
 const classicFrame = { width: 192, height: 208 };
 

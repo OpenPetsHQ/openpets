@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { info, warn } from "../logger.js";
+import { info, warn } from "../shared/logger.js";
 import {
   isSupportedOauthProvider,
   isValidOauthScope,
@@ -8,8 +8,8 @@ import {
   maxPluginOauthScopesPerProvider,
   type PluginOauthProvider,
 } from "./plugin-manifest.js";
-import { fetchBoundedResponse } from "../bounded-http.js";
-import type { PluginSecretsStore } from "../plugin-secrets.js";
+import { fetchBoundedResponse } from "../shared/bounded-http.js";
+import type { PluginSecretsStore } from "../state/plugin-secrets.js";
 import type { PluginOauthTokens } from "./plugin-sdk-bridge.js";
 
 /**

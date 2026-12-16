@@ -1,5 +1,5 @@
 import type { BrowserWindow } from "electron";
-import { speakPetWindowTts, stopPetWindowTts, subscribePetWindowSpeechCompletion, subscribePetWindowSpeechStart } from "../pet-window.js";
+import { speakPetWindowTts, stopPetWindowTts, subscribePetWindowSpeechCompletion, subscribePetWindowSpeechStart } from "../pets/pet-window.js";
 import { acquireVoiceOutput } from "../voice/voice-output-owner.js";
 
 /** A request-scoped system voice; completion and loss retire all listeners. */

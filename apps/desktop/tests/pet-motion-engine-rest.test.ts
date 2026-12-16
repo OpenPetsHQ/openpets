@@ -19,7 +19,7 @@ import {
   motionSetPhysics,
   motionSetRoaming,
   motionStop,
-} from "../src/pet-motion-engine.js";
+} from "../src/pets/pet-motion-engine.js";
 
 const petId = "resting-pet";
 const workArea = { x: 0, y: 0, width: 1920, height: 1080 };

@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { getDisplayKey } from "../platform/display.js";
 import { setWindowPosition } from "../platform/window-position.js";
-import { createHardenedWindowWithCtor } from "../window-factory-core.js";
+import { createHardenedWindowWithCtor } from "../shared/window-factory-core.js";
 
 const require = createRequire(import.meta.url);
 
@@ -97,7 +97,7 @@ function resolveDefaultLogger(): DeliveryLogger {
   if (cachedLogger) return cachedLogger;
   if (process.versions.electron) {
     try {
-      cachedLogger = require("../logger.js") as typeof import("../logger.js");
+      cachedLogger = require("../shared/logger.js") as typeof import("../shared/logger.js");
       return cachedLogger;
     } catch (error) {
       console.warn("[WARN] [ui] failed to load desktop logger for delivery system; falling back to console", error);

@@ -6,7 +6,7 @@ import {
   createPetCatalogInsightsClient,
   extractCatalogInsightsSlug,
   parseInsightsSummary,
-} from "../src/pet-catalog-insights.js";
+} from "../src/pets/pet-catalog-insights.js";
 import {
   catalogClassicExploreAnimations,
   formatCompactCount,

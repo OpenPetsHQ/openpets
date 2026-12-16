@@ -4,7 +4,7 @@ import {
   installControlCenterWhatsNewIpcHandlers,
   type ControlCenterWhatsNewIpcEvent,
   type ControlCenterWhatsNewIpcHandler,
-} from "../src/control-center-whats-new-ipc.js";
+} from "../src/control-center/control-center-whats-new-ipc.js";
 import type { PendingWhatsNew, WhatsNewEntry } from "../src/updates/whats-new.js";
 
 const event: ControlCenterWhatsNewIpcEvent = { sender: { id: 3 } };

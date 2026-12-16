@@ -3,7 +3,7 @@ import {
   allowedReactions,
   type OpenPetsReaction,
 } from "../src/ipc/local-ipc-protocol.js";
-import { defaultWaitingAnimationDurationMs, normalizeWaitingAnimationDurationMs } from "../src/app-state-core.js";
+import { defaultWaitingAnimationDurationMs, normalizeWaitingAnimationDurationMs } from "../src/state/app-state-core.js";
 import {
   defaultPetSprite,
   defaultReactionToSpriteState,

@@ -40,14 +40,14 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     waitingAnimationDurationMs: 1010, showChatButton: true, showTalkButton: true,
     petButtonsPosition: "right", petButtonsSize: "normal",
   };
-  stub("app-state", {
+  stub("state/app-state", {
     getAppStateSnapshot: () => ({ preferences, pets: { installed: [] } }),
     getCompanionSnapshot: () => ({ companions: [{ petId: "builtin", displayName: "Secondary" }] }),
     isPetFlippedHorizontally: () => false,
     markPetBroken: noop,
     resolveCompanionDisplayName: (name: string | undefined, fallback: string) => name || fallback,
   });
-  stub("logger", { debug: noop, error: noop, warn: noop });
+  stub("shared/logger", { debug: noop, error: noop, warn: noop });
   stub("assistant/pet-assistant-host", {
     getPetAssistantConversationController: () => null,
     getPetAssistantConversationId: () => "selected",
@@ -59,22 +59,22 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     validateConversationMessageInput: (value: unknown) => value,
   });
   stub("teams/manager-check-in-service", { getManagerCheckInService: () => ({ getPetSnapshot: () => ({}) }) });
-  stub("pet-activities", { interruptPetActivity: noop });
-  stub("pet-window", { applyLinuxPetWindowShapeWithExpansion: noop, refreshDefaultPetFocusPolicy: noop });
-  stub("pet-wardrobe", { resolveRenderedPetOutfit: () => "default" });
+  stub("pets/pet-activities", { interruptPetActivity: noop });
+  stub("pets/pet-window", { applyLinuxPetWindowShapeWithExpansion: noop, refreshDefaultPetFocusPolicy: noop });
+  stub("pets/pet-wardrobe", { resolveRenderedPetOutfit: () => "default" });
   stub("i18n/index", { getActiveLocale: () => "en", getActiveLocaleLang: () => "en", t: (key: string) => key });
-  stub("pet-atlas-validation", {
+  stub("pets/pet-atlas-validation", {
     validateCodexPetSpritesheet: noop,
     readPetActivitySpritesheet: async () => {
       throw new Error("This fixture declares no activity assets.");
     },
   });
-  stub("installed-pet-layout", { readInstalledPetPackage: noop });
-  stub("pet-motion-snapshot", { prepareInstalledMotionSnapshot: noop });
-  stub("pet-motion-render", { createInstalledMotionRender: noop });
+  stub("pets/installed-pet-layout", { readInstalledPetPackage: noop });
+  stub("pets/pet-motion-snapshot", { prepareInstalledMotionSnapshot: noop });
+  stub("pets/pet-motion-render", { createInstalledMotionRender: noop });
 
-  const chat = await import("../src/default-pet-chat.js");
-  const render = await import("../src/pet-window-render.js");
+  const chat = await import("../src/pets/default-pet-chat.js");
+  const render = await import("../src/pets/pet-window-render.js");
   await assert.rejects(
     render.createPersistentPetRenderContent("missing-companion", false, null, null),
     /Cannot render persistent pet/,

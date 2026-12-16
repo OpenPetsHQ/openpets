@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, rmSync, chmodSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { writeAtomicJson } from "../atomic-json-store.js";
+import { writeAtomicJson } from "../shared/atomic-json-store.js";
 
 import { app } from "electron";
 

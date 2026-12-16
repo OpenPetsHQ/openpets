@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { installControlCenterPetActivitiesIpcHandlers } from "../src/control-center-pet-activities-ipc.js";
-import type { PetActivitiesSnapshot } from "../src/pet-activities-types.js";
+import { installControlCenterPetActivitiesIpcHandlers } from "../src/control-center/control-center-pet-activities-ipc.js";
+import type { PetActivitiesSnapshot } from "../src/pets/pet-activities-types.js";
 
 type Event = { readonly sender: { readonly id: number } };
 type Handler = (event: Event, payload: unknown) => Promise<PetActivitiesSnapshot>;

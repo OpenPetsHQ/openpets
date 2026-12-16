@@ -26,8 +26,8 @@ import type {
   CatalogPetRarity,
 } from "@open-pets/pet-format/catalog-validation";
 import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
-import type { CatalogPetInsights } from "../../../pet-catalog-insights.js";
-import type { PetInstallProgress } from "../../../pet-installation.js";
+import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";

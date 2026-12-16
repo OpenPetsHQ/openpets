@@ -1,4 +1,4 @@
-import { BoundedHttpError, fetchBoundedResponse } from "../bounded-http.js";
+import { BoundedHttpError, fetchBoundedResponse } from "../shared/bounded-http.js";
 import {
   validateTeamPack,
   type TeamPack,

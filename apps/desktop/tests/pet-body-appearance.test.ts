@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMotionAppearance, createPetBodyState } from "../src/pet-body-state.js";
-import type { MotionActivityBodyState, MotionBodyDescriptor, PetBodySnapshot } from "../src/pet-body-contract.js";
+import { createMotionAppearance, createPetBodyState } from "../src/pets/pet-body-state.js";
+import type { MotionActivityBodyState, MotionBodyDescriptor, PetBodySnapshot } from "../src/pets/pet-body-contract.js";
 import { validatePetPackageMetadata, type PetPackage } from "@open-pets/pet-format/package";
 
 const assets = { snapshotId: "snapshot" } as MotionBodyDescriptor;

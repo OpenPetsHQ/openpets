@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { commitRenderedOutfit, failOutfitRequest, forgetOutfitWindow, getRenderedOutfits, noteOutfitRequest, subscribeRenderedOutfits } from "../src/pet-wardrobe-render-state.js";
+import { commitRenderedOutfit, failOutfitRequest, forgetOutfitWindow, getRenderedOutfits, noteOutfitRequest, subscribeRenderedOutfits } from "../src/pets/pet-wardrobe-render-state.js";
 
 it("tracks each window independently through pending, failure, and cleanup", () => {
   const notifications: string[] = [];

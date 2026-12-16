@@ -5,7 +5,7 @@ import yauzl from "yauzl";
 import type { Entry, ZipFile } from "yauzl";
 
 import { validateCodexPetMetadata } from "@open-pets/pet-format/metadata";
-import { validateCodexPetSpritesheet } from "../pet-atlas-validation.js";
+import { validateCodexPetSpritesheet } from "../pets/pet-atlas-validation.js";
 import { assertPetPackageFiles } from "install-pet/spritesheet";
 import { readPluginManifestFromZip } from "../plugins/plugin-package.js";
 import { validatePluginConfigReplacement } from "../plugins/plugin-config.js";

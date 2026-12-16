@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { MotionBodyDescriptor, PetBodySnapshot } from "../src/pet-body-contract.js";
-import { createPetBodyState, createPetBodyVisibility, isCurrentPetContentCommit, readPetMotionPreference, replacePluginSpriteWithReaction, updateLoadedPetDocument } from "../src/pet-body-state.js";
+import type { MotionBodyDescriptor, PetBodySnapshot } from "../src/pets/pet-body-contract.js";
+import { createPetBodyState, createPetBodyVisibility, isCurrentPetContentCommit, readPetMotionPreference, replacePluginSpriteWithReaction, updateLoadedPetDocument } from "../src/pets/pet-body-state.js";
 
 it("accepts the motion preference only from the ready current document", () => {
   const snapshots: PetBodySnapshot[] = [];

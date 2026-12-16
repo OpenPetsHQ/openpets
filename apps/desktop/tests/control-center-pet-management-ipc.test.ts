@@ -5,7 +5,7 @@ import {
   type ControlCenterPetManagementIpcDependencies,
   type ControlCenterPetManagementIpcEvent,
   type ControlCenterPetManagementIpcHandler,
-} from "../src/control-center-pet-management-ipc.js";
+} from "../src/control-center/control-center-pet-management-ipc.js";
 
 const channels = [
   "openpets:get-pets-state",

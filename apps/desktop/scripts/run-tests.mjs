@@ -28,7 +28,7 @@ const preloadChecks = [
 ];
 
 const requiredReusedDistArtifacts = [
-  join(rootDir, "dist", "bootstrap.js"),
+  join(rootDir, "dist", "app", "bootstrap.js"),
   join(rootDir, "dist", "pet-preload.cjs"),
   join(rootDir, "dist", "renderer", "index.html"),
 ];

@@ -1,7 +1,7 @@
 ﻿import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
-import { writeAtomicJson } from "../atomic-json-store.js";
+import { writeAtomicJson } from "../shared/atomic-json-store.js";
 
 const persistedLanAuthVersion = 1;
 const minTokenLength = 12;

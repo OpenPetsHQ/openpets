@@ -17,7 +17,7 @@ import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
 import { assistantCapabilityFailure } from "../src/plugins/plugin-sdk-assistant.js";
 import type { PetAssistantCapabilityRuntime } from "../src/assistant/pet-assistant-types.js";
 import { setPluginSdkNetworkTestHooks } from "../src/plugins/plugin-sdk-network.js";
-import { createCompanionPresentation } from "../src/companion-presentation.js";
+import { createCompanionPresentation } from "../src/pets/companion-presentation.js";
 
 await scenario("storage.subscribe receives set value and delete as undefined", async ({ api }) => {
   const values: unknown[] = [];

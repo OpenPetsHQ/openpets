@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calculateMotionLayout, type MotionLayoutInput } from "../src/pet-motion-layout.js";
-import { calculatePetInteractiveShape } from "../src/pet-window-shape.js";
+import { calculateMotionLayout, type MotionLayoutInput } from "../src/pets/pet-motion-layout.js";
+import { calculatePetInteractiveShape } from "../src/pets/pet-window-shape.js";
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
 
 function input(width: number, height: number, x: number, y: number, requestedScale = 0.75): MotionLayoutInput {

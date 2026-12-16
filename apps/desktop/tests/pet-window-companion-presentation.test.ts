@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CompanionCapabilities, CompanionState } from "@open-pets/plugin-sdk/companion";
-import type { CompanionRenderPort, PresentationClock } from "../src/companion-presentation.js";
-import { createWindowCompanionPresentation } from "../src/pet-window-companion-presentation.js";
+import type { CompanionRenderPort, PresentationClock } from "../src/pets/companion-presentation.js";
+import { createWindowCompanionPresentation } from "../src/pets/pet-window-companion-presentation.js";
 
 function fixture() {
   let revision = "one";

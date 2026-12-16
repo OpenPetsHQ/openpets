@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { createFetchBallDocument } from "../src/pet-fetch-ball-document.js";
+import { createFetchBallDocument } from "../src/pets/pet-fetch-ball-document.js";
 
 // 1. Escapes XSS characters in both label and imageUrl.
 const hostileHtml = createFetchBallDocument({

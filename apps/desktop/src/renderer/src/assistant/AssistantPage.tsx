@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { IconArrowsHorizontal, IconHistory, IconKeyboard, IconMessageCircle, IconMicrophone, IconResize, IconWaveform } from "@tabler/icons-react";
 
-import type { CompanionSnapshot } from "../../../companion-state.js";
+import type { CompanionSnapshot } from "../../../state/companion-state.js";
 import { useI18n } from "../i18n";
 import { resolveShortcutSaveOutcome } from "../settings-shortcut-state.js";
 import { ShortcutRecorder } from "../settings/ShortcutRecorder.js";

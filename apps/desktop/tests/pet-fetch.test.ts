@@ -25,16 +25,15 @@ globals.__fetchHost = { windows: { a: makeWindow(), b: makeWindow() }, fullscree
 const mocks: Record<string, string> = {
   electron: `export const screen = { getCursorScreenPoint: () => ({x:200,y:0}), getDisplayNearestPoint: point => { globalThis.__fetchHost.displayQueries++; return {workArea:point.x < 0 ? {x:-1000,y:0,width:1000,height:800} : {x:0,y:0,width:1200,height:800}}; } }; export default { screen };`,
   "@open-pets/pet-format/motion": `export const getMotionOutfitBindings = () => ({fetch:{ball:{file:"ball.webp"}}});`,
-  "./app-state.js": `
+  "../state/app-state.js": `
     export const getAppStateSnapshot = () => ({pets:{installed:[{id:"a"},{id:"b"}]}});
     export const getCompanionSnapshot = () => ({companions:[{id:"a",petId:"a",visible:true},{id:"b",petId:"b",visible:true}]});
   `,
   "./companion-carriers.js": `export const getCompanionCarrier = id => ({getDefaultPetWindowForPlugins: () => globalThis.__fetchHost.windows[id]});`,
-  "./platform/confinement-manager.js": `export const getEffectiveConfinementBounds = () => globalThis.__fetchHost.confinement;`,
+  "../platform/confinement-manager.js": `export const getEffectiveConfinementBounds = () => globalThis.__fetchHost.confinement;`,
   "./pet-window.js": `export const getPetFetchBody = () => ({assets:{metadata:{version:2},ballUrls:{"ball.webp":"file:///ball.webp"}},outfitId:"default"}); export const getCompanionPresentation = () => ({ perform: async () => ({ status: "completed" }) });`,
-  "./logger.js": `export const debug = () => {}; export const info = () => {}; export const warn = () => {};`,
-  "../logger.js": `export const debug = () => {}; export const info = () => {}; export const warn = () => {};`,
-  "./platform/window-tracker.js": `
+  "../shared/logger.js": `export const debug = () => {}; export const info = () => {}; export const warn = () => {};`,
+  "../platform/window-tracker.js": `
     export const getFullscreenStatus = () => globalThis.__fetchHost.fullscreen;
     export const subscribeFullscreenStatus = callback => { globalThis.__fetchHost.observer = callback; callback(globalThis.__fetchHost.fullscreen); return () => { if (globalThis.__fetchHost.observer === callback) globalThis.__fetchHost.observer = undefined; }; };
   `,
@@ -59,7 +58,7 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const game = await import("../src/pet-fetch.js");
+const game = await import("../src/pets/pet-fetch.js");
 await game.startPetFetch("a");
 assert.equal(globals.__fetchHost.displayQueries, 1);
 assert.equal(game.getPetFetchMenuState("a").active, true);

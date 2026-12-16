@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { escapeHtml, renderMarkdown } from "../src/pet-chat-markdown.js";
+import { escapeHtml, renderMarkdown } from "../src/pets/pet-chat-markdown.js";
 
 assert.equal(escapeHtml(`<tag attr="x">'&`), "&lt;tag attr=&quot;x&quot;&gt;&#39;&amp;");
 

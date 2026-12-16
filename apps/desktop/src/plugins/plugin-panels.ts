@@ -5,11 +5,11 @@ import { pathToFileURL } from "node:url";
 
 import { app, ipcMain, session, type IpcMainEvent } from "electron";
 
-import { debug, info, warn } from "../logger.js";
+import { debug, info, warn } from "../shared/logger.js";
 import { logPluginDiagnostic, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { isUnderPath } from "./plugin-manifest-reader.js";
 import type { PluginPanelHostHandle } from "./plugin-sdk-bridge.js";
-import { createHardenedBrowserWindow } from "../window-factory.js";
+import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 /**
  * Sandboxed plugin panels (§7.2): the plugin ships its own HTML/CSS/JS, loaded

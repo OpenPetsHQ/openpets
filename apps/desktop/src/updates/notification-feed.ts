@@ -1,4 +1,4 @@
-import { fetchBoundedResponse } from "../bounded-http.js";
+import { fetchBoundedResponse } from "../shared/bounded-http.js";
 
 export async function fetchNotificationJson(url: string, options: {
   readonly maxBytes: number;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { createFetchSession, clampWindow, intersectFetchArea, type FetchPoint } from "../src/pet-fetch-session.js";
-import type { FetchPlayback, FetchStage } from "../src/pet-fetch-playback.js";
+import { createFetchSession, clampWindow, intersectFetchArea, type FetchPoint } from "../src/pets/pet-fetch-session.js";
+import type { FetchPlayback, FetchStage } from "../src/pets/pet-fetch-playback.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

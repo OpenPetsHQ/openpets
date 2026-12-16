@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import sharp from "sharp";
 
-import { migrateLegacyCodexV2Imports } from "../src/codex-pet-migration.js";
+import { migrateLegacyCodexV2Imports } from "../src/pets/codex-pet-migration.js";
 
 const baseDir = await realpath(await mkdtemp(join(tmpdir(), "openpets-codex-v2-migration-")));
 const codexPetsRoot = join(baseDir, "codex-pets");

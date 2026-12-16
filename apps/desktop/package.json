@@ -11,7 +11,7 @@
   },
   "author": "OpenPets",
   "type": "module",
-  "main": "dist/bootstrap.js",
+  "main": "dist/app/bootstrap.js",
   "scripts": {
     "dev": "pnpm build && electron .",
     "dev:electron": "pnpm build:main && electron .",

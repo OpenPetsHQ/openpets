@@ -6,7 +6,7 @@ import { test } from "node:test";
 import sharp from "sharp";
 
 import { validatePetPackageMetadata } from "@open-pets/pet-format/package";
-import { decodeMotionPreviewFrame, validateDesktopPetPackageAssets } from "../src/pet-atlas-validation.js";
+import { decodeMotionPreviewFrame, validateDesktopPetPackageAssets } from "../src/pets/pet-atlas-validation.js";
 
 test("desktop decoder verifies every Motion frame and retains encoded durations", async () => {
   const directory = await mkdtemp(join(tmpdir(), "openpets-motion-validation-"));

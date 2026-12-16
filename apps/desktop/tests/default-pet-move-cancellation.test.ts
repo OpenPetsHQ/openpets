@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { beginDefaultPetMove, cancelDefaultPetMove, finishDefaultPetMove, isDefaultPetMoveCurrent } from "../src/default-pet-move-cancellation.js";
+import { beginDefaultPetMove, cancelDefaultPetMove, finishDefaultPetMove, isDefaultPetMoveCurrent } from "../src/pets/default-pet-move-cancellation.js";
 
 const state = { generation: 0, activeGeneration: null as number | null };
 const canceledMove = beginDefaultPetMove(state);

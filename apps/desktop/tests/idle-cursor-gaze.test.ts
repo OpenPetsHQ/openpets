@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {
   defaultIdleCursorGazeEnabled,
   normalizeIdleCursorGazeEnabled,
-} from "../src/app-state-core.js";
-import { validatePreferencePatch } from "../src/preference-patch.js";
-import { codexV2GazeIdleResetMs, isCodexV2GazeActive, shouldTrackCodexV2Gaze } from "../src/codex-pets-core.js";
+} from "../src/state/app-state-core.js";
+import { validatePreferencePatch } from "../src/state/preference-patch.js";
+import { codexV2GazeIdleResetMs, isCodexV2GazeActive, shouldTrackCodexV2Gaze } from "../src/pets/codex-pets-core.js";
 
 assert.equal(defaultIdleCursorGazeEnabled, true, "idle cursor gaze is enabled by default");
 assert.equal(normalizeIdleCursorGazeEnabled(true), true);

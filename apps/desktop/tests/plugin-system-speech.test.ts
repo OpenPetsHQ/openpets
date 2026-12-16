@@ -13,7 +13,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const stopped: string[] = [];
   const starts = new Set<(event: { window: BrowserWindow; requestId: string; kind: "system" }) => void>();
   const ends = new Set<(event: { window: BrowserWindow; requestId: string; kind: "system"; outcome: "ended" | "stopped" | "error" }) => void>();
-  mock.module(new URL("../src/pet-window.js", import.meta.url), { namedExports: {
+  mock.module(new URL("../src/pets/pet-window.js", import.meta.url), { namedExports: {
     speakPetWindowTts: (_window: BrowserWindow, _text: string, opts: { requestId: string }) => { sent.push(opts.requestId); },
     stopPetWindowTts: (_window: BrowserWindow, id: string) => { stopped.push(id); },
     subscribePetWindowSpeechStart: (fn: typeof starts extends Set<infer F> ? F : never) => { starts.add(fn); return () => starts.delete(fn); },

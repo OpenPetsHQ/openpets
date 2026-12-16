@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { createPetInstallLinkHandler, type PetInstallLinkHandlerDependencies } from "../src/pet-install-link-handler.js";
-import { findPetInstallLink, parsePetInstallLink, petInstallLinkMaxNameLength } from "../src/pet-install-link-protocol.js";
+import { createPetInstallLinkHandler, type PetInstallLinkHandlerDependencies } from "../src/pets/pet-install-link-handler.js";
+import { findPetInstallLink, parsePetInstallLink, petInstallLinkMaxNameLength } from "../src/pets/pet-install-link-protocol.js";
 
 const studioZip = "https://studio.example.com/api/projects/p1/download?exp=1&sig=abc";
 

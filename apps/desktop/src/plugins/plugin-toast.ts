@@ -1,6 +1,6 @@
 import { screen } from "electron";
 
-import { createHardenedBrowserWindow } from "../window-factory.js";
+import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 /**
  * Lightweight host toast (§7.1): a small frameless always-on-top window in

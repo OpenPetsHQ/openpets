@@ -7,7 +7,7 @@ import {
   recordDefaultPetPositionState,
   resetDefaultPetPositionState,
   type DefaultPetPositionState,
-} from "../src/default-pet-position-state.js";
+} from "../src/pets/default-pet-position-state.js";
 
 const displayKey = (index: number): string => `-${index},${index},${1000 + index}x${800 + index}`;
 

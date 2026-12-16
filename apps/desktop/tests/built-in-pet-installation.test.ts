@@ -30,16 +30,16 @@ const pathsMock = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
-    if (specifier === "./pet-paths.js") return { url: ${JSON.stringify(pathsMock)}, shortCircuit: true };
+    if (specifier === "./pet-paths.js" || specifier.endsWith("/pet-paths.js")) return { url: ${JSON.stringify(pathsMock)}, shortCircuit: true };
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
 
-const state = await import("../src/app-state.js");
-const builtIn = await import("../src/built-in-pet-installation.js");
-const { builtInPet } = await import("../src/built-in-pet.js");
-const { recoverPetInstallTransactions } = await import("../src/pet-install-transaction.js");
-const { validateDesktopPetPackageAssets } = await import("../src/pet-atlas-validation.js");
+const state = await import("../src/state/app-state.js");
+const builtIn = await import("../src/pets/built-in-pet-installation.js");
+const { builtInPet } = await import("../src/pets/built-in-pet.js");
+const { recoverPetInstallTransactions } = await import("../src/pets/pet-install-transaction.js");
+const { validateDesktopPetPackageAssets } = await import("../src/pets/pet-atlas-validation.js");
 const { validatePetPackageMetadata } = await import("@open-pets/pet-format/package");
 const { resolveCompanionAppearance } = await import("@open-pets/pet-format/companion");
 globals.__builtInAppPath = resolve(".");

@@ -19,7 +19,7 @@ test("Motion wardrobe resolves preferences, commits, and explicit retries withou
   `)}`;
   const loggerModule = `data:text/javascript,${encodeURIComponent("export function info() {}")}`;
   const pathsModule = `data:text/javascript,${encodeURIComponent("export function assertSafePetId() {}")}`;
-  const modules = new Map([["./app-state.js", stateModule], ["./installed-pet-layout.js", packageModule], ["./logger.js", loggerModule], ["./pet-paths.js", pathsModule]]);
+  const modules = new Map([["../state/app-state.js", stateModule], ["./installed-pet-layout.js", packageModule], ["../shared/logger.js", loggerModule], ["./pet-paths.js", pathsModule]]);
   const hooks = typeof moduleApi.registerHooks === "function" ? moduleApi.registerHooks({
     resolve(specifier, context, nextResolve) {
       const url = context.parentURL?.includes("pet-wardrobe.") ? modules.get(specifier) : undefined;
@@ -36,8 +36,8 @@ test("Motion wardrobe resolves preferences, commits, and explicit retries withou
     `)}`, import.meta.url);
   }
   try {
-    const wardrobe = await import("../src/pet-wardrobe.js");
-    const projection = await import("../src/pet-wardrobe-render-state.js");
+    const wardrobe = await import("../src/pets/pet-wardrobe.js");
+    const projection = await import("../src/pets/pet-wardrobe-render-state.js");
     const requests: Array<[string, string, boolean]> = [];
     wardrobe.setPetWardrobeChangeHandler((id, reason, retry) => requests.push([id, reason, retry]));
     const initial = await wardrobe.getPetWardrobeSnapshot("motion");

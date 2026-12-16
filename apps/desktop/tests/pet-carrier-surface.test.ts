@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { createPetCarrierSurface, type PetCarrierSurfacePort } from "../src/pet-carrier-surface.js";
+import { createPetCarrierSurface, type PetCarrierSurfacePort } from "../src/pets/pet-carrier-surface.js";
 
 function createPort() {
   let bounds = { x: 600, y: 700, width: 200, height: 200 };

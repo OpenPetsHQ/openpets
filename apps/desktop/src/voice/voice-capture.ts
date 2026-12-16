@@ -1,6 +1,6 @@
 import type { VoicePrivacyIndicator } from "./voice-privacy-indicator.js";
 import type { VoiceMicrophoneArbiter, VoiceMicrophoneReservation, VoiceMicrophoneTrackLease } from "./voice-microphone-arbiter.js";
-import { info, warn } from "../logger.js";
+import { info, warn } from "../shared/logger.js";
 
 export const VOICE_ACQUISITION_TIMEOUT_MS = 15_000;
 export const VOICE_MIN_RECORDING_DURATION_MS = 1_000;

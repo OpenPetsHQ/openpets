@@ -16,13 +16,13 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false });
   const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: contents }) as unknown as BrowserWindow;
   const modules: Record<string, Record<string, unknown>> = {
-    "default-pet-controller": { applyExternalPetSay() {}, getDefaultPetWindowForPlugins: () => window },
-    "app-state": { getCompanionSnapshot() {} },
+    "pets/default-pet-controller": { applyExternalPetSay() {}, getDefaultPetWindowForPlugins: () => window },
+    "state/app-state": { getCompanionSnapshot() {} },
     "assistant/v5-conversation-store": { companionConversationId() {} },
-    "logger": { info() {}, warn() {} },
+    "shared/logger": { info() {}, warn() {} },
     "assistant/pet-assistant-host": { beforePetAssistantConversationSwitch() {}, getPetAssistantConversationController() {}, getPetAssistantConversationId() {}, getPetAssistantModalityCoordinator() {}, isPetAssistantConversationSwitching() {} },
     "assistant/pet-assistant-feedback": { createHostStateProjection: () => ({ setActivity() {} }), PetAssistantFeedbackReducer: class {} },
-    "pet-window": {
+    "pets/pet-window": {
       getCompanionPresentation() {},
       speakPetWindowTts: (_window: BrowserWindow, _text: string, opts: { requestId: string }) => { sent.push(opts.requestId); },
       stopPetWindowTts: (_window: BrowserWindow, id: string) => { stops.push(id); },
@@ -32,7 +32,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     "voice/voice-assistant-session": { VoiceAssistantSession: class {} },
     "voice/voice-assistant-host-core": { HostVoiceInput: class {}, PetAssistantVoiceAdapter: class {}, ProviderVoiceSynthesizer: class {}, VoiceAssistantHostController: class {} },
     "voice/voice-shared-resources": { getSharedVoiceCaptureService() {}, getSharedVoiceMicrophoneArbiter() {}, getSharedVoicePrivacyIndicator() {} },
-    "global-shortcut-service": { getGlobalShortcutSnapshot() {} },
+    "app/global-shortcut-service": { getGlobalShortcutSnapshot() {} },
     "voice/voice-assistant-host-cleanup": { shutdownVoiceAssistantResources() {}, shutdownVoiceAssistantWithCleanup() {} },
     "voice/voice-realtime-electron": { createElectronVoiceRealtimeTransportFactory() {} },
     "voice/voice-realtime-assistant": { OpenAIRealtimeVoiceAssistantSession: class {} },

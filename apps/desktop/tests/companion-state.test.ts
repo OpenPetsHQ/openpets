@@ -4,7 +4,7 @@ import { register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { normalizeCompanions, patchCompanion } from "../src/companion-state.js";
+import { normalizeCompanions, patchCompanion } from "../src/state/companion-state.js";
 import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 const pets = [
@@ -65,7 +65,7 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const state = await import("../src/app-state.js");
+const state = await import("../src/state/app-state.js");
 const directory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companions-"));
 globals.__companionTestData = directory;
 const path = join(directory, "openpets-state.json");

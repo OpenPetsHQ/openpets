@@ -53,7 +53,7 @@ const petPathsMock = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronMock)}, shortCircuit: true };
-    if (specifier === "./pet-paths.js" && context.parentURL.includes("/apps/desktop/.test-dist/src/")) {
+    if ((specifier === "./pet-paths.js" || specifier === "../pets/pet-paths.js") && context.parentURL.includes("/apps/desktop/.test-dist/src/")) {
       return { url: ${JSON.stringify(petPathsMock)}, shortCircuit: true };
     }
     if (specifier === "./catalog.js" && context.parentURL.endsWith("/pet-installation.js")) {
@@ -121,11 +121,11 @@ function createStoredZip(files: readonly { readonly name: string; readonly conte
 
 try {
   mkdirSync(fakeHome, { recursive: true });
-  const appState = await import("../src/app-state.js");
+  const appState = await import("../src/state/app-state.js");
   releaseStartupInstallLock = appState.releaseStartupInstallLock;
-  const { installPetFromFolderWithResult, installPetFromZipFileWithResult, installPet } = await import("../src/pet-installation.js");
-  const { importCodexPet, readCodexPetSpritesheet } = await import("../src/codex-pets.js");
-  const { readInstalledPetMetadata, readInstalledPetSpritesheet } = await import("../src/installed-pet-layout.js");
+  const { installPetFromFolderWithResult, installPetFromZipFileWithResult, installPet } = await import("../src/pets/pet-installation.js");
+  const { importCodexPet, readCodexPetSpritesheet } = await import("../src/pets/codex-pets.js");
+  const { readInstalledPetMetadata, readInstalledPetSpritesheet } = await import("../src/pets/installed-pet-layout.js");
 
   appState.initializeAppState();
   const spritesheet = await sharp({

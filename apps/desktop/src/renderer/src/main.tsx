@@ -49,7 +49,7 @@ import { Button } from "./components/ui/Button.js";
 import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "./components/PetSprite.js";
 import { StatusPill } from "./components/ui/StatusPill.js";
 import { PetDetailPage } from "./pets/PetDetailPage.js";
-import type { PetAnimationCatalog } from "../../pet-animation-catalog-types.js";
+import type { PetAnimationCatalog } from "../../pets/pet-animation-catalog-types.js";
 import { CompanionsPage, type CompanionCardPet } from "./pets/CompanionsPage.js";
 import { GetPetsPage, type GetPetsFilter, type GetPetsFormatTab, type GetPetsSort } from "./pets/GetPetsPage.js";
 import {
@@ -79,16 +79,16 @@ import type {
 } from "../../studio/motion-unlocks-service.js";
 import { IconSparkles, IconX } from "@tabler/icons-react";
 import type { MotionUnlockActionHandlers } from "./pets/motion-rarity.js";
-import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../pet-catalog-insights.js";
-import type { PetInstallProgress } from "../../pet-installation.js";
+import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../pets/pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../pets/pet-installation.js";
 import { AppShell, type ShellRoute } from "./shell/AppShell.js";
-import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../companion-state.js";
-import type { PetActivitiesSnapshot } from "../../pet-activities-types.js";
+import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../state/companion-state.js";
+import type { PetActivitiesSnapshot } from "../../pets/pet-activities-types.js";
 import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
 import { FeedPage, type FeedDeepLink } from "./feed/FeedPage.js";
 import type { ComposerPetOption } from "./feed/MomentComposerDialog.js";
-import type { StagedFeedImageSummary } from "../../control-center-feed-ipc.js";
-import type { ControlCenterFeedFilter } from "../../control-center-route.js";
+import type { StagedFeedImageSummary } from "../../control-center/control-center-feed-ipc.js";
+import type { ControlCenterFeedFilter } from "../../control-center/control-center-route.js";
 import type {
   FeedMoment,
   FeedPage as StudioFeedPage,

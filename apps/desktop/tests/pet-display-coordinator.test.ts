@@ -7,7 +7,7 @@ import {
   type PetDisplayEventSource,
   type PetDisplayCoordinatorTimers,
   type PetPowerEventSource,
-} from "../src/pet-display-coordinator.js";
+} from "../src/pets/pet-display-coordinator.js";
 
 type FakeDisplay = { readonly id: string };
 type DisplayListener = (event: unknown, display: FakeDisplay) => void;

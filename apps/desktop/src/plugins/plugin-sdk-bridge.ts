@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { writeAtomicJson } from "../atomic-json-store.js";
+import { writeAtomicJson } from "../shared/atomic-json-store.js";
 
 import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler } from "@open-pets/plugin-sdk";
 import { getActiveLocaleLang } from "../i18n/index.js";
@@ -32,14 +32,14 @@ import { WindowCounter, type PluginRuntimeState } from "./plugin-sdk-state.js";
 import { createPluginStorageApi } from "./plugin-sdk-storage.js";
 import { createPluginUiApi } from "./plugin-sdk-ui.js";
 import { createPluginCompanionApi, type PluginPresentationProvider, type PluginCompanionInfo } from "./plugin-sdk-companion.js";
-import type { MotionOwner } from "../pet-motion-engine.js";
-import type { PresentationOwnerToken } from "../companion-presentation.js";
+import type { MotionOwner } from "../pets/pet-motion-engine.js";
+import type { PresentationOwnerToken } from "../pets/companion-presentation.js";
 import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import { isValidOverviewActionId, type PluginOverview } from "./plugin-sdk-overview.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
 import { classifyPluginError, isCompanionPresenterUnavailableError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { normalizeNetHeaders, safeHttpFetch, safeHttpStream, validateNetOptions } from "./plugin-sdk-network.js";
-import type { PluginSessionDescriptor, PluginSessionEvent, PluginSessionUpdate, SessionStopReason as PluginSessionStopReason } from "../plugin-session-descriptor.js";
+import type { PluginSessionDescriptor, PluginSessionEvent, PluginSessionUpdate, SessionStopReason as PluginSessionStopReason } from "../shared/plugin-session-descriptor.js";
 
 // ---------------------------------------------------------------------------
 // Public bridge types

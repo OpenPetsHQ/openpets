@@ -7,7 +7,7 @@ import type {
   InstalledPetState,
   OpenPetsStateV1,
   TeamPetOwnership,
-} from "../app-state.js";
+} from "../state/app-state.js";
 import { validatePluginConfigReplacement } from "../plugins/plugin-config.js";
 import type {
   PluginStateRecord,
@@ -993,7 +993,7 @@ function sameTeamOwnership(record: TeamPluginOwnership | undefined, item: TeamOw
 }
 
 function createDefaultPetStateAdapter(): TeamPetStateAdapter {
-  const appState = nodeRequire("../app-state.js") as typeof import("../app-state.js");
+  const appState = nodeRequire("../state/app-state.js") as typeof import("../state/app-state.js");
   return {
     snapshot: appState.getAppStateSnapshot,
     install: appState.installTeamPetState,

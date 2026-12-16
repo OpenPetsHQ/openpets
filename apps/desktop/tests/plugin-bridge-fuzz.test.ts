@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { PetBubbleArbiter, type ActiveBubble, type ArbiterSlot } from "../src/plugin-bubble-arbiter.js";
+import { PetBubbleArbiter, type ActiveBubble, type ArbiterSlot } from "../src/pets/plugin-bubble-arbiter.js";
 import { sanitizeSvgText, injectPanelCsp } from "../src/plugins/plugin-assets.js";
 import {
   nextCronRunMs,

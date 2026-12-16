@@ -33,8 +33,8 @@ import {
   motionClearAutomaticMovementForOwner,
   motionStop,
   unregisterPet,
-} from "../src/pet-motion-engine.js";
-import { resolveDragThrowVelocity } from "../src/pet-throw-core.js";
+} from "../src/pets/pet-motion-engine.js";
+import { resolveDragThrowVelocity } from "../src/pets/pet-throw-core.js";
 import {
   _setScreenForTesting as setDisplayScreen,
   invalidateDisplayCache,

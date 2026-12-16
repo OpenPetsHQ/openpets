@@ -6,7 +6,7 @@ import {
   type ControlCenterFeedIpcChannel,
   type ControlCenterFeedIpcEvent,
   type ControlCenterFeedIpcHandler,
-} from "../src/control-center-feed-ipc.js";
+} from "../src/control-center/control-center-feed-ipc.js";
 import { createStudioClient } from "../src/studio/studio-client.js";
 import type { StudioSessionSnapshot } from "../src/studio/studio-contract.js";
 import { MemoryStudioSessionStore } from "../src/studio/studio-session.js";

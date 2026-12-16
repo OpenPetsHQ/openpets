@@ -9,7 +9,7 @@ import { listPackage } from "@electron/asar";
 import { allowedReactions } from "../src/ipc/local-ipc-protocol.js";
 import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames, type PackagingTarget, type PackagingPlatform } from "./packaging-contract.js";
 import { assertNoEscapingPackageOutputSymlinks, assertNoForbiddenPackageOutput } from "./packaging-output-contract.js";
-import { pickReactionMessage, reactionMessagePools } from "../src/reaction-messages.js";
+import { pickReactionMessage, reactionMessagePools } from "../src/pets/reaction-messages.js";
 
 const checksDistDir = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(checksDistDir, "../..");
@@ -21,7 +21,7 @@ const workspaceConfig = readFileSync(join(repoRoot, "pnpm-workspace.yaml"), "utf
 const builderConfigPath = join(appDir, "electron-builder.yml");
 const builderConfig = readFileSync(builderConfigPath, "utf8");
 
-assert.equal(packageJson.main, "dist/bootstrap.js", "Electron must enter through the early display-backend bootstrap.");
+assert.equal(packageJson.main, "dist/app/bootstrap.js", "Electron must enter through the early display-backend bootstrap.");
 assert.match(packageJson.scripts?.package ?? "", /node scripts\/clean-package-output\.cjs && electron-builder/);
 assert.match(packageJson.scripts?.["package:dir"] ?? "", /node scripts\/clean-package-output\.cjs && electron-builder --dir/);
 assert.equal(rootPackageJson.scripts?.["package:desktop:dir"], "pnpm build && pnpm --filter @open-pets/desktop package:dir");
@@ -86,8 +86,8 @@ for (const reaction of allowedReactions) {
 assert.equal(pickReactionMessage("success", () => 0), reactionMessagePools.success[0], "reaction message picking must be deterministic when random is injected.");
 assert.ok(existsSync(join(appDir, "scripts", "clean-package-output.cjs")), "package output cleanup helper must exist.");
 assert.ok(existsSync(join(appDir, "scripts", "check-windows-symlink-privilege.cjs")), "Windows package symlink preflight helper must exist.");
-assert.ok(existsSync(join(distDir, "main.js")), "desktop main build output must exist before packaging checks run.");
-assert.ok(existsSync(join(distDir, "bootstrap.js")), "desktop startup bootstrap build output must exist before packaging checks run.");
+assert.ok(existsSync(join(distDir, "app", "main.js")), "desktop main build output must exist before packaging checks run.");
+assert.ok(existsSync(join(distDir, "app", "bootstrap.js")), "desktop startup bootstrap build output must exist before packaging checks run.");
 assert.ok(existsSync(join(distDir, "platform", "startup-backend-policy.js")), "pure startup backend policy build output must exist before packaging checks run.");
 assert.ok(existsSync(join(repoRoot, "packages", "claude", "dist", "index.js")), "@open-pets/claude must be built before packaging.");
 assert.ok(existsSync(join(repoRoot, "packages", "client", "dist", "index.js")), "@open-pets/client must be built before packaging.");
@@ -114,7 +114,7 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   assert.ok(existsSync(join(appResourceDir, "app.asar")), "packaged app.asar is missing.");
   assert.ok(existsSync(join(appResourceDir, "app-update.yml")), "packaged app-update.yml is missing.");
   const packagedEntries = listPackagedEntries(join(appResourceDir, "app.asar"));
-  assert.ok(packagedEntries.includes("/dist/bootstrap.js"), "packaged app.asar is missing the Electron bootstrap entry.");
+  assert.ok(packagedEntries.includes("/dist/app/bootstrap.js"), "packaged app.asar is missing the Electron bootstrap entry.");
   assert.ok(packagedEntries.includes("/dist/platform/startup-backend-policy.js"), "packaged app.asar is missing the early backend policy module.");
   assert.equal(
     packagedEntries.some((entry) => /^\/dist\/check-.*\.js$/u.test(entry)),
@@ -169,7 +169,7 @@ function findPackagedAppResourceDir(outputDir: string): string | null {
   collectDirectories(outputDir, candidates, 4);
 
   for (const dir of candidates) {
-    if (existsSync(join(dir, "app.asar")) || existsSync(join(dir, "app", "dist", "bootstrap.js"))) {
+    if (existsSync(join(dir, "app.asar")) || existsSync(join(dir, "app", "dist", "app", "bootstrap.js"))) {
       return dir;
     }
   }

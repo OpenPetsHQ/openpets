@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { installMarketplacePageIpcHandler, type ControlCenterPetManagementIpcHandler } from "../src/control-center-pet-management-ipc.js";
+import { installMarketplacePageIpcHandler, type ControlCenterPetManagementIpcHandler } from "../src/control-center/control-center-pet-management-ipc.js";
 
 let handler: ControlCenterPetManagementIpcHandler | undefined;
 const opened: string[] = [];

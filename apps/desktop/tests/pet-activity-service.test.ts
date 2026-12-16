@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { PetActivityService, type PetActivityCarrier } from "../src/pet-activity-service.js";
-import { normalizePetActivityPreferences } from "../src/pet-activity-policy.js";
+import { PetActivityService, type PetActivityCarrier } from "../src/pets/pet-activity-service.js";
+import { normalizePetActivityPreferences } from "../src/pets/pet-activity-policy.js";
 
 const activities = ["read", "stretch"].map((id) => ({ id, displayName: id, durationMs: 2000 }));
 

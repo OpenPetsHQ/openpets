@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { getPetWindowScaleOverride, rememberPetWindowScaleOverride, restorePetWindowScaleOverride } from "../src/pet-window-scale-override.js";
+import { getPetWindowScaleOverride, rememberPetWindowScaleOverride, restorePetWindowScaleOverride } from "../src/pets/pet-window-scale-override.js";
 
 const firstWindow = {};
 const secondWindow = {};

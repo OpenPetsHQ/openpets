@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { shell } from "electron";
 
 import { createExternalUrlOpener } from "./external-url-opener-core.js";
-import { warn } from "../logger.js";
+import { warn } from "../shared/logger.js";
 
 const XDG_OPEN_TIMEOUT_MS = 10_000;
 

@@ -20,7 +20,7 @@
 
 import { systemPreferences } from "electron";
 
-import { debug } from "../logger.js";
+import { debug } from "../shared/logger.js";
 
 // ---------------------------------------------------------------------------
 // Types

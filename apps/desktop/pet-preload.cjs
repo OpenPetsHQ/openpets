@@ -1,6 +1,6 @@
 const { ipcRenderer } = require("electron");
 const { dispatchTrustedLayerShellMenuClick } = require("./layer-shell-menu-click.cjs");
-const { escapeHtml, renderMarkdown } = require("./src/pet-chat-markdown.ts");
+const { escapeHtml, renderMarkdown } = require("./src/pets/pet-chat-markdown.ts");
 const {
   assistantDisplayName,
   deriveFullPanelVoiceAction,
@@ -9,10 +9,10 @@ const {
   shouldAcceptTalkSnapshot,
   shouldShowPromptSuggestions,
   transitionChatDraft,
-} = require("./src/pet-chat-view-state.ts");
+} = require("./src/pets/pet-chat-view-state.ts");
 const { installDefaultPetSession } = require("./pet-session/session-overlay-view.cjs");
 const { createPetContentStageController } = require("./src/pet-content-stage.cjs");
-const { createPetAlphaHitTester, decodeSpriteSheetPixels } = require("./src/pet-alpha-hit-test.ts");
+const { createPetAlphaHitTester, decodeSpriteSheetPixels } = require("./src/pets/pet-alpha-hit-test.ts");
 const { createPetMotionPlayer } = require("./src/pet-motion-player.cjs");
 const { createPetBodyCoordinator } = require("./src/pet-body-coordinator.cjs");
 const { getMotionOutfitBindings } = require("@open-pets/pet-format/motion");

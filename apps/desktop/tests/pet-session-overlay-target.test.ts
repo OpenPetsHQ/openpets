@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { PetCarrierMode } from "../src/pet-carrier-surface.js";
-import type { SessionOverlayTarget } from "../src/pet-session-overlay.js";
-import type { PluginBreathingSessionDescriptor, PluginPlayerSessionDescriptor, PluginSessionEvent } from "../src/plugin-session-descriptor.js";
+import type { PetCarrierMode } from "../src/pets/pet-carrier-surface.js";
+import type { SessionOverlayTarget } from "../src/pets/pet-session-overlay.js";
+import type { PluginBreathingSessionDescriptor, PluginPlayerSessionDescriptor, PluginSessionEvent } from "../src/shared/plugin-session-descriptor.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
   console.warn("Session target regression requires Node 22 module mocking.");
@@ -35,13 +35,13 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     mock.module(new URL(`../src/${name}.${extension}`, import.meta.url), { namedExports });
   };
   const noop = () => {};
-  stub("logger", { debug: noop, info: noop, warn: noop });
+  stub("shared/logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: (key: string) => key });
-  stub("pet-session-info-window", { closeSessionInfoWindow: noop, refreshSessionInfoWindowIfOpen: noop, showSessionInfoWindow: noop });
+  stub("pets/pet-session-info-window", { closeSessionInfoWindow: noop, refreshSessionInfoWindowIfOpen: noop, showSessionInfoWindow: noop });
   stub("platform/external-url-opener", { openExternalUrl: async () => {} });
   let resolveMedia: (value: string) => void = noop;
-  stub("session-media-cache", { resolveSessionMedia: () => new Promise<string>((resolve) => { resolveMedia = resolve; }) });
-  const { openPluginSessionOverlay } = await import("../src/pet-session-overlay.js");
+  stub("pets/session-media-cache", { resolveSessionMedia: () => new Promise<string>((resolve) => { resolveMedia = resolve; }) });
+  const { openPluginSessionOverlay } = await import("../src/pets/pet-session-overlay.js");
 
   function target(id: number) {
     let state: PetCarrierMode = "collapsed";

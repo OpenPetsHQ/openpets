@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { writeAtomicBytes } from "../atomic-json-store.js";
+import { writeAtomicBytes } from "../shared/atomic-json-store.js";
 
 export const PET_ASSISTANT_CONVERSATION_ID = "openpets-control-center-current";
 export const PET_ASSISTANT_ARCHIVE_FILE_NAME = "openpets-conversation-history.json";

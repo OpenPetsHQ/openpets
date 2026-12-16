@@ -1,5 +1,5 @@
 import { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
-import { builtInPet, legacyBuiltInPetId } from "../built-in-pet.js";
+import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
 export { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
 import { randomUUID } from "node:crypto";
 import { extname, isAbsolute } from "node:path";

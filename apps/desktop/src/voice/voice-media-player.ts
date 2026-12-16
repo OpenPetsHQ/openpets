@@ -3,7 +3,7 @@ import { app, type BrowserWindow } from "electron";
 import { getSharedVoiceDeviceService, VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { acquireVoiceOutput } from "./voice-output-owner.js";
-import { createHardenedBrowserWindow } from "../window-factory.js";
+import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 export type VoiceMediaPlaybackOutcome = {
   readonly output: "selected" | "system-default";

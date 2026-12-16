@@ -8,7 +8,7 @@ import { register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { normalizePetHorizontalFlip, togglePetHorizontalFlipMap } from "../src/app-state-core.js";
+import { normalizePetHorizontalFlip, togglePetHorizontalFlipMap } from "../src/state/app-state-core.js";
 
 assert.equal(normalizePetHorizontalFlip(undefined), undefined);
 assert.equal(normalizePetHorizontalFlip(null), undefined);
@@ -62,7 +62,7 @@ const {
   isPetFlippedHorizontally,
   releaseStartupInstallLock,
   togglePetHorizontalFlip,
-} = await import("../src/app-state.js");
+} = await import("../src/state/app-state.js");
 
 try {
   initializeAppState();

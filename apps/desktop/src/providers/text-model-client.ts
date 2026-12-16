@@ -1,6 +1,6 @@
-import type { PluginSecretsStore } from "../plugin-secrets.js";
+import type { PluginSecretsStore } from "../state/plugin-secrets.js";
 import { HostProviderService, type HostProviderOperations, type ProviderOperationSnapshot } from "./provider-service.js";
-import { byteLength, cloneAndFreeze, isPlainObject, isStrictJsonObject } from "../assistant/pet-assistant-json.js";
+import { byteLength, cloneAndFreeze, isPlainObject, isStrictJsonObject } from "../shared/pet-assistant-json.js";
 import type {
   AssistantJsonObject,
   PetAssistantMessage,

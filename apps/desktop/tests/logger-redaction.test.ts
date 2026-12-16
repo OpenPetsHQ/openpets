@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 process.env.OPENPETS_LOG_CONSOLE = "1";
-const { error, info, redactLogText } = await import("../src/logger.js");
+const { error, info, redactLogText } = await import("../src/shared/logger.js");
 
 const token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_ABCDE";
 assert.equal(token.length, 43, "the fixture must match randomBytes(32).toString('base64url') length");

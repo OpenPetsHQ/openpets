@@ -3,20 +3,20 @@ import net from "node:net";
 
 import { Notification, shell, systemPreferences } from "electron";
 
-import { applyAgentPetReaction, applyAgentPetSay, applyAgentPetShowMedia, clearAgentPetLeaseState, repositionConfinedPet, showAgentPet } from "../agent-pet-controller.js";
-import { getAppStateSnapshot, recordOpenPetsActivity } from "../app-state.js";
-import { builtInPet, legacyBuiltInPetId } from "../built-in-pet.js";
-import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "../default-pet-controller.js";
+import { applyAgentPetReaction, applyAgentPetSay, applyAgentPetShowMedia, clearAgentPetLeaseState, repositionConfinedPet, showAgentPet } from "../pets/agent-pet-controller.js";
+import { getAppStateSnapshot, recordOpenPetsActivity } from "../state/app-state.js";
+import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
+import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "../pets/default-pet-controller.js";
 import { LeaseManager } from "./lease-manager.js";
-import { debug, error as logError, info } from "../logger.js";
+import { debug, error as logError, info } from "../shared/logger.js";
 import { cleanupUnixSocket, getDiscoveryFilePath, getIpcEndpointConfig, parseIpcEndpoint, protectUnixSocket, removeDiscoveryFile, writeDiscoveryFile, type IpcEndpoint, type IpcEndpointConfig, type OpenPetsDiscoveryFile } from "./local-ipc-paths.js";
 import { stat } from "node:fs/promises";
-import { installPet, installPetFromFolderWithResult, installPetFromZipFileWithResult } from "../pet-installation.js";
+import { installPet, installPetFromFolderWithResult, installPetFromZipFileWithResult } from "../pets/pet-installation.js";
 import { clearConfinementState, setConfinementState } from "../platform/confinement-manager.js";
 import { isConfinementSupported } from "../platform/capabilities.js";
 import { findTerminalWindowForPid, subscribeWindowTracking } from "../platform/window-tracker.js";
-import { warnPetFallback } from "../pet-fallback-notify.js";
-import { getEligiblePoolPetIds, resolvePoolAssignment } from "../pet-pool.js";
+import { warnPetFallback } from "../pets/pet-fallback-notify.js";
+import { getEligiblePoolPetIds, resolvePoolAssignment } from "../pets/pet-pool.js";
 import { t } from "../i18n/index.js";
 import { broadcastLanPetActivity } from "../lan/lan-controller.js";
 import { createLocalIpcRequestHandler } from "./local-ipc-request-handler.js";
@@ -25,7 +25,7 @@ import { IpcProtocolError } from "./local-ipc-protocol.js";
 import { handleLocalIpcSocket } from "./local-ipc-transport.js";
 import { createLocalIpcConfinementCoordinator, type LocalIpcConfinementCoordinator } from "./local-ipc-confinement.js";
 import { getPluginService } from "../plugins/plugin-service.js";
-import { notifyPluginRecordsRefresh } from "../shell-ui-port.js";
+import { notifyPluginRecordsRefresh } from "../shared/shell-ui-port.js";
 
 let ipcServer: net.Server | null = null;
 let ipcDiscovery: OpenPetsDiscoveryFile | null = null;

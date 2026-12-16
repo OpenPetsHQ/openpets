@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { createCatalogRemoteClient } from "../src/catalog-remote.js";
+import { createCatalogRemoteClient } from "../src/pets/catalog-remote.js";
 import type { CatalogV3Index } from "@open-pets/pet-format/catalog-validation";
 
 const v2Url = "https://openpets.dev/pets/catalog.v2.json";

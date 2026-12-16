@@ -4,8 +4,8 @@ import { EventEmitter } from "node:events";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BrowserWindow } from "electron";
-import type { PetControllerPort } from "../src/companion-carrier.js";
-import type { AgentPetWindowOptions, PetTransientDisplay } from "../src/pet-window.js";
+import type { PetControllerPort } from "../src/pets/companion-carrier.js";
+import type { AgentPetWindowOptions, PetTransientDisplay } from "../src/pets/pet-window.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
   console.warn("Carrier isolation test requires Node 22 module mocking.");
@@ -40,7 +40,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   let selectedChat: BrowserWindow | null = null;
 
   mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
-  stub("app-state", {
+  stub("state/app-state", {
     getAppStateSnapshot: () => ({
       preferences: { defaultPetId: primary, petScale: 1, bubbleDurationScale: 1, speechBubblesEnabled },
       pets: { installed: [{ id: "a", displayName: "A" }, { id: "b", displayName: "B" }] },
@@ -51,17 +51,17 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }),
     getDisplayKey: () => "display", getDisplayKeyForPosition: () => "display",
   });
-  stub("pet-motion-engine", {
+  stub("pets/pet-motion-engine", {
     motionCancelExplicitMove: noop,
     motionHasPlay: () => false,
     motionMoveTo: (id: string) => { motions.push(id); return Promise.resolve(); },
     motionSetRoaming: noop,
     motionStop: noop,
   });
-  stub("pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
-  stub("logger", { debug: noop, info: noop, warn: noop });
+  stub("pets/pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
+  stub("shared/logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: noop });
-  stub("pet-window", {
+  stub("pets/pet-window", {
     applyPetBodyReaction: (_window: FakeWindow, reaction: string) => { appliedReactions.push(reaction); },
     clearTransientReaction: noop, getCompanionPresentation: noop,
     createPersistentPetWindow: (input: AgentPetWindowOptions) => {
@@ -100,7 +100,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   });
   stub("platform/external-url-opener", { openExternalUrl: noop });
 
-  const { createPetController } = await import("../src/companion-carrier.js");
+  const { createPetController } = await import("../src/pets/companion-carrier.js");
   const saved: Record<string, Array<{ x: number; y: number }>> = { a: [], b: [] };
   const makePort = (petId: "a" | "b", x: number): PetControllerPort => ({
     getPetId: () => petId,

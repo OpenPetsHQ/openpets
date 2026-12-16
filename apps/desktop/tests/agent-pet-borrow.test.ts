@@ -3,9 +3,9 @@ import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
+import type { CompanionRecord, CompanionSnapshot } from "../src/state/companion-state.js";
 import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
-import type { AgentPetWindowOptions, PetTransientDisplay } from "../src/pet-window.js";
+import type { AgentPetWindowOptions, PetTransientDisplay } from "../src/pets/pet-window.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
   console.warn("Agent borrow test requires Node 22 module mocking.");
@@ -41,7 +41,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const displays = new Map<number, PetTransientDisplay | null>();
   const installed = [{ id: "pet-a", displayName: "A" }, { id: "pet-b", displayName: "B" }];
   mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
-  stub("app-state", {
+  stub("state/app-state", {
     getAppStateSnapshot: () => ({ pets: { installed }, preferences: { petScale: 1, bubbleDurationScale: 1 } }),
     getCompanionSnapshot: () => snapshot,
     setCompanionDesktopPosition: noop,
@@ -50,7 +50,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
       reconcile();
     },
   });
-  stub("default-pet-chat", {
+  stub("pets/default-pet-chat", {
     bindDefaultPetChatWindow: noop, collapseDefaultPetChat: noop,
     unbindDefaultPetChatWindow: noop, openDefaultPetCheckIn: noop,
   });
@@ -59,17 +59,17 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }), getDisplayKey: () => "display",
     getDisplayKeyForPosition: () => "display",
   });
-  stub("pet-motion-engine", {
+  stub("pets/pet-motion-engine", {
     motionCancelExplicitMove: noop,
     motionHasPlay: () => false,
     motionMoveTo: () => Promise.resolve(),
     motionSetRoaming: noop,
     motionStop: noop,
   });
-  stub("pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
-  stub("logger", { debug: noop, info: noop, warn: noop });
+  stub("pets/pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
+  stub("shared/logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: noop });
-  stub("pet-window", {
+  stub("pets/pet-window", {
     applyPetBodyReaction: noop, clearTransientReaction: (display: PetTransientDisplay) => display, getCompanionPresentation: noop,
     createPersistentPetWindow: (input: AgentPetWindowOptions) => {
       options.push(input);
@@ -102,8 +102,8 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   let focused = 0;
   stub("platform/terminal-focus", { focusTerminalWindow: () => { focused += 1; return Promise.resolve(); } });
 
-  const carriers = await import("../src/companion-carriers.js");
-  const agent = await import("../src/agent-pet-controller.js");
+  const carriers = await import("../src/pets/companion-carriers.js");
+  const agent = await import("../src/pets/agent-pet-controller.js");
   const currentFocus = () => options[1].onFocusSessionWindow;
   reconcile = () => carriers.reconcileCompanionCarriers(snapshot, false);
   reconcile();

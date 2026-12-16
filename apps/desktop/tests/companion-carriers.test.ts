@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BrowserWindow } from "electron";
-import type { PetControllerPort } from "../src/companion-carrier.js";
-import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
+import type { PetControllerPort } from "../src/pets/companion-carrier.js";
+import type { CompanionRecord, CompanionSnapshot } from "../src/state/companion-state.js";
 import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
@@ -42,7 +42,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     };
   }
 
-  stub("app-state", {
+  stub("state/app-state", {
     getAppStateSnapshot: () => ({ pets: { installed } }),
     getCompanionSnapshot: () => snapshot,
     updateCompanion,
@@ -53,13 +53,13 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
       updateCompanion(id, { position, perMonitorPositions });
     },
   });
-  stub("default-pet-chat", {
+  stub("pets/default-pet-chat", {
     bindDefaultPetChatWindow: (window: BrowserWindow) => { selectedWindow = window; },
     collapseDefaultPetChat: () => { collapseCount += 1; },
     unbindDefaultPetChatWindow: () => { selectedWindow = null; },
     openDefaultPetCheckIn: () => {},
   });
-  stub("companion-carrier", {
+  stub("pets/companion-carrier", {
     createPetController: (port: PetControllerPort) => {
       const id = port.motionHandleId;
       ports.set(id, port);
@@ -84,7 +84,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     },
   });
 
-  const adapter = await import("../src/companion-carriers.js");
+  const adapter = await import("../src/pets/companion-carriers.js");
   assert.equal(adapter.getCompanionCarrier("a"), undefined);
   assert.equal(adapter.getPrimaryCompanionCarrier(), undefined);
   const earlyBorrow = adapter.borrowCompanionForPet("pet-a");

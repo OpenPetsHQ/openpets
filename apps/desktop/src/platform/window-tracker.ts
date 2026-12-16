@@ -17,7 +17,7 @@
  * enumeration works without it.
  */
 
-import { debug, info, warn } from "../logger.js";
+import { debug, info, warn } from "../shared/logger.js";
 import { isWindowOccluded as _isWindowOccluded } from "./window-occlusion.js";
 import { findTerminalPidInChain as _findTerminalPidInChain } from "./window-chain.js";
 import {

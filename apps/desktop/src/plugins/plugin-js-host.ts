@@ -8,7 +8,7 @@ import { classifyPluginError, logPluginDiagnostic, truncatePluginConsoleMessage 
 import type { PluginRuntimeLogger, PluginSdkApi } from "./plugin-sdk-bridge.js";
 import { isPluginSdkRoute, pluginSdkSyncRoutes, type PluginSdkRoute } from "./plugin-sdk-routes.js";
 import type { PluginStateRecord } from "./plugin-state.js";
-import { createHardenedBrowserWindow } from "../window-factory.js";
+import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 export type PluginJsHostStartOptions = {
   readonly record: PluginStateRecord;

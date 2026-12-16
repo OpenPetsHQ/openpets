@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { createProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings } from "../src/plugin-platform-settings.js";
+import { createProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings } from "../src/state/plugin-platform-settings.js";
 import { deleteProviderCredentialForProfile } from "../src/providers/provider-service.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-provider-credential-delete-"));

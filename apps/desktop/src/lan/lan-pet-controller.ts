@@ -1,13 +1,13 @@
 import { BrowserWindow } from "electron";
 
-import { getAppStateSnapshot, type PetScaleValue } from "../app-state.js";
+import { getAppStateSnapshot, type PetScaleValue } from "../state/app-state.js";
 import { clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition } from "../platform/display.js";
-import { debug, info, warn } from "../logger.js";
+import { debug, info, warn } from "../shared/logger.js";
 import { planLanPetPresence, resolveRenderableLanPetId } from "./lan-pet-presence.js";
 import type { LanPetRecord, LanPoint } from "./lan-contract.js";
-import { applyPetBodyReaction, createAgentPetWindow, getTransientDisplayDurationMs, loadExplicitPetContent, readWindowPosition, showPetWindowInactive, type PetTransientDisplay } from "../pet-window.js";
+import { applyPetBodyReaction, createAgentPetWindow, getTransientDisplayDurationMs, loadExplicitPetContent, readWindowPosition, showPetWindowInactive, type PetTransientDisplay } from "../pets/pet-window.js";
 import type { OpenPetsReaction } from "../ipc/local-ipc-protocol.js";
-import { registerRoamingPet, unregisterRoamingPet } from "../pet-roaming-controller.js";
+import { registerRoamingPet, unregisterRoamingPet } from "../pets/pet-roaming-controller.js";
 import { setWindowPosition } from "../platform/window-position.js";
 
 type VisitingPetWindow = {

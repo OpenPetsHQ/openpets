@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { reconcileCompanionRuntime, startCompanionRuntime } from "../src/companion-runtime.js";
-import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
+import { reconcileCompanionRuntime, startCompanionRuntime } from "../src/pets/companion-runtime.js";
+import type { CompanionRecord, CompanionSnapshot } from "../src/state/companion-state.js";
 import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 const companion = (id: string, petId: string, visible: boolean, position: { x: number; y: number } | null): CompanionRecord => ({

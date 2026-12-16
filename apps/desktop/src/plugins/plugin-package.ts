@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { dirname, join, posix } from "node:path";
 import yauzl from "yauzl";
 import type { Entry, ZipFile } from "yauzl";
-import { fetchBoundedResponse } from "../bounded-http.js";
+import { fetchBoundedResponse } from "../shared/bounded-http.js";
 import { collectDeclaredPluginFiles, preparePluginFileBytes } from "./plugin-assets.js";
 import { SUPPORTED_LOCALES } from "../i18n/catalog.js";
 import { type PluginCatalogEntry, type PluginCatalogEntryV2 } from "./plugin-catalog-validation.js";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { defaultMediaDurationMs } from "../src/ipc/local-ipc-protocol.js";
-import { getTransientDisplayDurationMs } from "../src/pet-transient-duration.js";
+import { getTransientDisplayDurationMs } from "../src/pets/pet-transient-duration.js";
 
 // Contract: the speech bubble duration setting stretches or shortens the
 // computed reading time, and leaves explicit and media durations alone.

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { PetActivityAssetCache, readAssetVersion, readPackageVersion } from "../src/pet-activity-asset-cache.js";
+import { PetActivityAssetCache, readAssetVersion, readPackageVersion } from "../src/pets/pet-activity-asset-cache.js";
 
 test("pinned activity reads reject package changes before or during decoding", async () => {
   const directory = await mkdtemp(join(tmpdir(), "openpets-activity-"));
