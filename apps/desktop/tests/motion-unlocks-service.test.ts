@@ -347,8 +347,9 @@ async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks()
     },
   });
 
+  let catalogPets: CatalogPetV2[] = [dropPet];
   const service = createMotionUnlocksService({
-    getMotionCatalog: async () => [dropPet],
+    getMotionCatalog: async () => catalogPets,
     getInstalledPets: () => [{
       id: "drop-cat-motion",
       displayName: "Drop Cat",
@@ -431,6 +432,18 @@ async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks()
   await service.getSnapshot({ refreshStudio: false });
   assert.equal(service.isOutfitUnlocked("drop-cat-motion", "secret-cape"), true);
   assert.equal(service.isOutfitUnlocked("drop-cat-motion", "new-locked-hat"), false);
+
+  // Once the live catalog catches up to the same revision (e.g., after a metadata-only
+  // rule change), drop the install-time override so refreshed unlock rules apply.
+  catalogPets = [{
+    ...updatedPet,
+    outfits: [
+      { id: "secret-cape", rarity: "legendary" },
+      { id: "new-locked-hat", rarity: "epic" },
+    ],
+  }];
+  await service.getSnapshot({ refreshStudio: false });
+  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "new-locked-hat"), true);
 }
 
 async function testCustomPetsNeverLockedAndContractParsing(): Promise<void> {

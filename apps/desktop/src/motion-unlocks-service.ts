@@ -161,7 +161,7 @@ export function createMotionUnlocksService(
         if (override) {
           const loadedRevision = pet.revision ?? 0;
           const overrideRevision = override.revision ?? 0;
-          if (loadedRevision > overrideRevision) {
+          if (loadedRevision >= overrideRevision) {
             syncedCatalogOverrides.delete(pet.id);
             mergedById.set(pet.id, pet);
           } else {
