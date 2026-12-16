@@ -3,7 +3,7 @@ import { builtInPet } from "../pets/built-in-pet.js";
 import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 
-import { completeOnboarding, getPetBounciness, getPetGravityEnabled, isOnboardingCompleted, updatePreferences } from "../state/preferences-state.js";
+import { completeOnboarding, isOnboardingCompleted, updatePreferences } from "../state/preferences-state.js";
 import { getAppStateSnapshot, getV5DomainOrigin, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock } from "../state/state-store.js";
 import { getCompanionSnapshot, subscribeCompanions } from "../state/companions-state.js";
 import { installTeamPetState, refreshInstalledPetAvailability, removeTeamPetState, upsertPetState } from "../state/installed-pets-state.js";
@@ -13,89 +13,56 @@ import { migrateLegacyCodexV2ImportsAtStartup } from "../pets/codex-pets.js";
 import { recoverPetInstallTransactions } from "../pets/pet-install-transaction.js";
 import { getPetsRoot } from "../pets/pet-paths.js";
 import { ensureBuiltInPetInstalled } from "../pets/built-in-pet-installation.js";
-import { setMotionWindowHooks } from "../pets/pet-motion-engine.js";
-import { startRoamingFullscreenTracking, setRoamingPhysicsPreferencesPort, stopRoamingFullscreenTracking } from "../pets/pet-roaming-controller.js";
-import { isPetWindowThrown } from "../pets/pet-throw.js";
+import { startRoamingFullscreenTracking, stopRoamingFullscreenTracking } from "../pets/pet-roaming-controller.js";
 import { startPetFullscreenHiding, stopPetFullscreenHiding } from "../pets/pet-fullscreen-hiding.js";
 import { subscribeFullscreenStatus } from "../platform/window-tracker.js";
 import { shutdownPetFetch } from "../pets/pet-fetch.js";
 import { setLocaleFromPreference } from "../i18n/index.js";
-import { installAppLifecycle, prepareForAppUpdateRestart, setHasDownloadedAppUpdate } from "./lifecycle.js";
+import { installAppLifecycle } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "../lan/lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "../shared/logger.js";
-import { dispatchPoolToggle, startLocalIpcServer } from "../ipc/local-ipc.js";
+import { startLocalIpcServer } from "../ipc/local-ipc.js";
 import { initializeRemoteControlService } from "../ipc/remote-control-service.js";
 import { openPetsRemoteVersion, type RemoteStatusSnapshot } from "../ipc/remote-control-protocol.js";
 import { startDevPluginWatcher } from "../plugins/plugin-dev-watcher.js";
 import { createElectronPluginHostCapabilities } from "../plugins/plugin-host-capabilities.js";
 import { defaultPluginPetApi } from "../plugins/plugin-pet-api.js";
-import { publishPluginPetEvent } from "../plugins/plugin-events-source.js";
-import { getPluginPlatformSettings, initializePluginPlatformSettings, isInQuietHours } from "../state/plugin-platform-settings.js";
-import { maxUserSoundBytes, userSoundMimeByExtension } from "../plugins/plugin-user-sound-store.js";
+import { getPluginPlatformSettings, initializePluginPlatformSettings } from "../state/plugin-platform-settings.js";
 import { defaultConfirmPermissions, defaultOpenDialog, defaultSoundOpenDialog } from "../plugins/plugin-dialogs.js";
 import { ElectronPluginJsHost } from "../plugins/plugin-js-host.js";
 import { initializePluginService } from "../plugins/plugin-service.js";
 import { selectPetAssistantConversation, startPetAssistantHost } from "../assistant/pet-assistant-host.js";
 import { createV5ConversationStore } from "../assistant/v5-conversation-store.js";
 import {
-  endVoiceAssistant,
-  getVoiceAssistantSnapshot,
-  interruptVoiceAssistant,
-  muteVoiceAssistant,
-  onVoiceAssistantEvent,
-  retryVoiceAssistant,
-  startVoiceAssistant,
   startVoiceAssistantHost,
   toggleVoiceAssistant,
-  unmuteVoiceAssistant,
 } from "../voice/voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
-import { initializeAppUpdater } from "../updates/app-updater.js";
-import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "../updates/update-checker.js";
-import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, setSessionOverlayAudioPolicy, subscribeSessionOverlayClosed } from "../pets/pet-session-overlay.js";
-import { isPluginVoiceActive } from "../plugins/plugin-voice.js";
-import { hasOpenPluginCommandForm, installPetContextMenu } from "../pets/pet-window-context-menu.js";
+import { getActiveSessionOverlayWebContentsId, subscribeSessionOverlayClosed } from "../pets/pet-session-overlay.js";
 import {
-  bindPetCarrierSurface,
   broadcastDefaultPetManagerCheckInSnapshot,
-  getCarrierChatPanelHeight,
   getCarrierPanelState,
   installDefaultPetChatIpcHandlers,
   isDefaultPetChatCompactOpen,
   isDefaultPetChatExpanded,
   setDefaultPetChatCompactOpen,
-  setDefaultPetChatVoiceBridge,
   subscribeDefaultPetPanelCollapse,
 } from "../pets/default-pet-chat.js";
 import { isPetWindowDragging, subscribePetWindowDragEnd } from "../pets/pet-window-interaction.js";
-import { borrowCompanionForPet, getCompanionCarrierWindowForPetId } from "../pets/companion-carriers.js";
-import { setCompanionPetEventPublisher } from "../pets/companion-carrier.js";
-import { openFreshCatalogV3LookupSession, resetCatalogRemoteCache } from "../pets/catalog.js";
+import { getCompanionCarrierWindowForPetId } from "../pets/companion-carriers.js";
 import { createDeferredPetRefreshQueue } from "../updates/pet-update-policy.js";
-import { checkAndApplyPetUpdates } from "../updates/pet-auto-updater.js";
-import { getUpdateCoordinator, initializeUpdateCoordinator } from "../updates/update-coordinator.js";
-import { UpdateStateStore } from "../updates/update-state-store.js";
-import { openExternalUrl } from "../platform/external-url-opener.js";
+import { getUpdateCoordinator } from "../updates/update-coordinator.js";
 import {
-  broadcastCompanionsRefresh,
   broadcastDashboardRefresh,
   broadcastManagerCheckInsRefresh,
   broadcastPetInstallProgress,
-  broadcastPetsRefresh,
   broadcastPluginOverviewChanged,
   broadcastPluginRecordsRefresh,
-  broadcastProvidersRefresh,
-  broadcastUpdateSnapshot,
-  broadcastUpdateStatusChanged,
-  isPluginInspectedInControlCenter,
   openControlCenterWindow,
   openControlCenterWindowTarget,
 } from "../control-center/control-center-window.js";
 import { handleStudioAuthDeepLink, installInternalUiHandlers } from "../control-center/control-center-ipc.js";
 import { installInternalUiProtocol } from "../control-center/control-center-protocols.js";
-import { setAgentSetupTestReactionHandler } from "../integrations/agent-setup.js";
-import { setPetPoolToggleHandler } from "./preferences-coordinator.js";
-import { registerShellUiPort } from "../shared/shell-ui-port.js";
 import { sessionMediaScheme } from "../pets/session-media-cache.js";
 import { initializeGlobalShortcut } from "./global-shortcut-service.js";
 import { createLifecycleScope } from "../shared/lifecycle-registry.js";
@@ -106,21 +73,23 @@ import { findTeamEnrollmentLink } from "../teams/team-protocol.js";
 import { assertPetInstallZipUrl, findPetInstallLink, type PetInstallLinkParseResult } from "../pets/pet-install-link-protocol.js";
 import { findStudioAuthLink, type StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "../pets/pet-install-link-handler.js";
-import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler, updateCatalogPet } from "../pets/pet-installation.js";
+import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler } from "../pets/pet-installation.js";
 import { resolveDevControlCenterRoute } from "../control-center/control-center-route.js";
 import { getSharedVoiceDeviceService } from "../voice/voice-device-service.js";
 import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "../voice/voice-device-electron.js";
 import { invalidateDisplayCache } from "../platform/display.js";
-import { reclampAgentPetWindows, refreshAgentPetContent } from "../pets/agent-pet-controller.js";
-import { reclampLanVisitingPetWindows, refreshAllLanVisitingPets, refreshLanVisitingPetsForPetId } from "../lan/lan-pet-controller.js";
+import { reclampAgentPetWindows } from "../pets/agent-pet-controller.js";
+import { reclampLanVisitingPetWindows } from "../lan/lan-pet-controller.js";
 import { PetDisplayCoordinator } from "../pets/pet-display-coordinator.js";
 import { prepareCaptureSessionBeforeReady, resolveCaptureSessionDir, startCaptureSession } from "./capture-session.js";
 import { readOzonePlatformSwitch } from "../platform/startup-backend-policy.js";
 import { removePetActivitiesForPet, resetPetActivitiesForPet, startPetActivities, stopPetActivities, suspendPetActivities } from "../pets/pet-activities.js";
-import { markOutfitRefresh, setPetWindowContextMenuInstaller, setPetWindowSurfacePort, suspendPetBodies } from "../pets/pet-window.js";
+import { markOutfitRefresh, suspendPetBodies } from "../pets/pet-window.js";
 import { setPetWardrobeChangeHandler } from "../pets/pet-wardrobe.js";
-import { refreshPetWindowsForPetId, registerPetRefresher } from "../pets/pet-window-refresh.js";
+import { refreshPetWindowsForPetId } from "../pets/pet-window-refresh.js";
 import { startCompanionRuntime } from "../pets/companion-runtime.js";
+import { registerDefaultPetChatVoicePort, registerDesktopHostPorts } from "./main-host-ports.js";
+import { startDesktopUpdateServices } from "./main-update-wiring.js";
 import {
   applyExternalPetReaction,
   applyExternalPetSay,
@@ -330,113 +299,7 @@ if (!gotSingleInstanceLock) {
         hostPortDisposers.pop()?.();
       }
     };
-    hostPortDisposers.push(
-      setMotionWindowHooks({
-        isDragging: isPetWindowDragging,
-        isThrown: isPetWindowThrown,
-        screen,
-      }),
-      setRoamingPhysicsPreferencesPort({
-        getGravityEnabled: getPetGravityEnabled,
-        getBounciness: getPetBounciness,
-      }),
-      setPetWindowSurfacePort({
-        bindCarrierSurface: bindPetCarrierSurface,
-        getCarrierPanelState,
-        getCarrierChatPanelHeight,
-      }),
-      setPetWindowContextMenuInstaller(installPetContextMenu),
-      registerPetRefresher("default", {
-        refreshAll: () => refreshDefaultPetContent(),
-        refreshForPetId: (petId) => {
-          if (petId === getAppStateSnapshot().preferences.defaultPetId) {
-            refreshDefaultPetContent();
-          }
-        },
-      }),
-      registerPetRefresher("agent", {
-        refreshAll: () => refreshAgentPetContent(),
-        refreshForPetId: (petId) => refreshAgentPetContent(petId),
-      }),
-      registerPetRefresher("lan", {
-        refreshAll: () => refreshAllLanVisitingPets(),
-        refreshForPetId: (petId) => refreshLanVisitingPetsForPetId(petId),
-      }),
-      registerPetRefresher("pinned", {
-        refreshAll: () => refreshPinnedPetContent(),
-        refreshForPetId: (petId) => refreshPinnedPetContent(petId),
-      }),
-      registerShellUiPort({
-        refreshTrayMenu,
-        broadcastDashboardRefresh,
-        broadcastPetsRefresh,
-        broadcastCompanionsRefresh,
-        broadcastPluginRecordsRefresh,
-        broadcastProvidersRefresh,
-        openControlCenterWindow,
-        openControlCenterWindowTarget,
-      }),
-      setPetPoolToggleHandler(dispatchPoolToggle),
-      setCompanionPetEventPublisher(publishPluginPetEvent),
-      setSessionOverlayAudioPolicy({
-        isAudioAllowed: () => getPluginPlatformSettings().allowPluginAudio && !isInQuietHours(),
-        maxSoundBytes: maxUserSoundBytes,
-        soundMimeByExtension: userSoundMimeByExtension,
-      }),
-    );
-    let activeAgentSetupTestBorrow: { readonly release: () => void; readonly timer: NodeJS.Timeout } | null = null;
-    const clearAgentSetupTestBorrow = (): void => {
-      if (!activeAgentSetupTestBorrow) return;
-      const previous = activeAgentSetupTestBorrow;
-      activeAgentSetupTestBorrow = null;
-      clearTimeout(previous.timer);
-      previous.release();
-    };
-    hostPortDisposers.push(
-      clearAgentSetupTestBorrow,
-      setAgentSetupTestReactionHandler(async (selectedPetId) => {
-        const state = getAppStateSnapshot();
-        const message = "Ready to react while your coding agent works!";
-        if (!selectedPetId || selectedPetId === state.preferences.defaultPetId) {
-          const result = applyExternalPetSay(message, "waving");
-          if (result.shown || result.reason === "disabled") {
-            return { ok: true, action: "test-reaction", message: "Sent a test reaction to your pet.", changed: false };
-          }
-          return {
-            ok: false,
-            action: "test-reaction",
-            message: result.reason === "paused"
-              ? "Your pet is paused. Resume it from the tray or Companions page, then try again."
-              : "Your pet is currently hidden. Show a pet on your desktop, then try again.",
-            changed: false,
-          };
-        }
-
-        clearAgentSetupTestBorrow();
-        const borrow = borrowCompanionForPet(selectedPetId);
-        if (!borrow) {
-          return { ok: false, action: "test-reaction", message: "Selected pet is unavailable on the desktop.", changed: false };
-        }
-        const result = borrow.carrier.applyExternalPetSay(message, "waving");
-        if (!result.shown && result.reason !== "disabled") {
-          borrow.release();
-          return {
-            ok: false,
-            action: "test-reaction",
-            message: result.reason === "paused"
-              ? "Selected pet is paused. Resume it first, then try again."
-              : "Selected pet could not be shown.",
-            changed: false,
-          };
-        }
-        const timer = setTimeout(() => {
-          clearAgentSetupTestBorrow();
-        }, 4_500);
-        timer.unref?.();
-        activeAgentSetupTestBorrow = { release: borrow.release, timer };
-        return { ok: true, action: "test-reaction", message: "Sent a test reaction to the selected pet.", changed: false };
-      }),
-    );
+    hostPortDisposers.push(registerDesktopHostPorts());
     const conversationStore = createV5ConversationStore({
       rootPath: getV5DomainRootPath(),
       onDiagnostic: (message, fields) => warn("app", message, fields),
@@ -585,17 +448,7 @@ if (!gotSingleInstanceLock) {
     });
     installInternalUiProtocol();
     installInternalUiHandlers();
-    hostPortDisposers.push(setDefaultPetChatVoiceBridge({
-      getSnapshot: getVoiceAssistantSnapshot,
-      start: startVoiceAssistant,
-      toggle: toggleVoiceAssistant,
-      retry: retryVoiceAssistant,
-      mute: muteVoiceAssistant,
-      unmute: unmuteVoiceAssistant,
-      interrupt: interruptVoiceAssistant,
-      end: endVoiceAssistant,
-      onEvent: onVoiceAssistantEvent,
-    }));
+    hostPortDisposers.push(registerDefaultPetChatVoicePort());
     installDefaultPetChatIpcHandlers();
     createAppTray();
     petDisplayCoordinator = new PetDisplayCoordinator({
@@ -791,155 +644,11 @@ if (!gotSingleInstanceLock) {
     if (captureSessionDir) {
       startCaptureSession({ sessionDir: captureSessionDir, pluginService, pluginCapabilities, pluginStartup });
     }
-    const updateStateStore = new UpdateStateStore({
-      domainRootPath: getV5DomainRootPath(),
-      onWarn: (message, fields) => warn("update", message, fields),
+    startDesktopUpdateServices({
+      pluginService,
+      pluginStartup,
+      deferredPetRefreshQueue,
     });
-    const updateLog = (level: "debug" | "info" | "warn", message: string, fields?: Record<string, unknown>) => {
-      if (level === "warn") {
-        warn("update", message, fields);
-      } else if (level === "info") {
-        info("update", message, fields);
-      } else {
-        debug("update", message, fields);
-      }
-    };
-    const appUpdater = initializeAppUpdater({
-      currentVersion: app.getVersion(),
-      repository: process.env.OPENPETS_GITHUB_REPOSITORY || "OpenPetsHQ/openpets",
-      isPackaged: app.isPackaged,
-      platform: process.platform,
-      isWindowsStore: process.windowsStore === true,
-      resourcesPath: process.resourcesPath,
-      executablePath: app.getPath("exe"),
-      appImagePath: process.env.APPIMAGE,
-      feedUrlOverride: process.env.OPENPETS_APP_UPDATE_URL,
-      loadReleaseManifest: loadUpdateReleaseManifest,
-      prepareForRestart: prepareForAppUpdateRestart,
-      onDownloadedStateChange: setHasDownloadedAppUpdate,
-      onStatusChange: (appSnapshot, throttle) => {
-        getUpdateCoordinator()?.replaceAppLane(appSnapshot, { throttle });
-      },
-      log: updateLog,
-    });
-    pluginService.setPluginBusyPredicate((pluginId) => {
-      return isPluginSessionOverlayActive(pluginId)
-        || isPluginVoiceActive(pluginId)
-        || hasOpenPluginCommandForm(pluginId)
-        || isPluginInspectedInControlCenter(pluginId);
-    });
-    pluginService.setOnOverlayReverted((pluginId, failedVersion, reason) => {
-      getUpdateCoordinator()?.recordLaneFailure("plugins", pluginId, failedVersion, reason);
-    });
-    pluginService.setOnCatalogStateChanged((pluginId) => {
-      const coordinator = getUpdateCoordinator();
-      if (!coordinator) return;
-      coordinator.clearLaneFailure("plugins", pluginId);
-      coordinator.updatePluginLane(pluginService.getPluginUpdateLaneSummary());
-    });
-    const updateCoordinator = initializeUpdateCoordinator({
-      currentAppVersion: app.getVersion(),
-      initialAppCapability: app.isPackaged ? "manual-fallback" : "dev-disabled",
-      stateStore: updateStateStore,
-      getPreferences: () => {
-        const preferences = getAppStateSnapshot().preferences;
-        return {
-          autoUpdateApp: preferences.autoUpdateApp,
-          autoUpdatePlugins: preferences.autoUpdatePlugins,
-          autoUpdatePets: preferences.autoUpdatePets,
-          appUpdateChannel: preferences.appUpdateChannel,
-        };
-      },
-      runAppCheck: async (context) => getPreviewUpdateStatus() ?? appUpdater.checkForUpdates(context),
-      runPluginCheck: async (context) => {
-        await pluginStartup.catch(() => undefined);
-        const result = await pluginService.checkAndApplyPluginUpdates({
-          manual: context.manual,
-          autoUpdatePlugins: context.preferences.autoUpdatePlugins,
-          shouldSkipBackoff: context.shouldSkipBackoff,
-          recordFailure: context.recordFailure,
-          clearFailure: context.clearFailure,
-          now: context.now,
-        });
-        if (result.updatedCount > 0 || result.pendingApprovalIds.length > 0 || result.availableIds.length > 0) {
-          broadcastPluginRecordsRefresh();
-        }
-        return result;
-      },
-      runPetCheck: async (context) => {
-        let activeSession: Awaited<ReturnType<typeof openFreshCatalogV3LookupSession>> | null = null;
-        return checkAndApplyPetUpdates(context, {
-          currentAppVersion: app.getVersion(),
-          getInstalledPets: () => getAppStateSnapshot().pets.installed,
-          fetchFreshCatalogIndex: async () => {
-            activeSession = await openFreshCatalogV3LookupSession();
-            return activeSession.index;
-          },
-          lookupCatalogPetsByIds: async (petIds) => {
-            if (!activeSession) {
-              activeSession = await openFreshCatalogV3LookupSession();
-            }
-            return activeSession.lookupPets(petIds);
-          },
-          applyPetUpdate: async (petId, catalogPet) => {
-            await updateCatalogPet(petId, { catalogPet, reason: "background-update" });
-            return { deferred: deferredPetRefreshQueue.hasPending(petId) };
-          },
-          onCatalogRefreshed: () => {
-            resetCatalogRemoteCache();
-          },
-          log: updateLog,
-        });
-      },
-      runPetApply: async (context) => {
-        let activeSession: Awaited<ReturnType<typeof openFreshCatalogV3LookupSession>> | null = null;
-        return checkAndApplyPetUpdates(
-          context,
-          {
-            currentAppVersion: app.getVersion(),
-            getInstalledPets: () => getAppStateSnapshot().pets.installed,
-            fetchFreshCatalogIndex: async () => {
-              activeSession = await openFreshCatalogV3LookupSession();
-              return activeSession.index;
-            },
-            lookupCatalogPetsByIds: async (petIds) => {
-              if (!activeSession) {
-                activeSession = await openFreshCatalogV3LookupSession();
-              }
-              return activeSession.lookupPets(petIds);
-            },
-            applyPetUpdate: async (petId, catalogPet) => {
-              await updateCatalogPet(petId, { catalogPet, reason: "install" });
-              return { deferred: false };
-            },
-            onCatalogRefreshed: () => {
-              resetCatalogRemoteCache();
-            },
-            log: updateLog,
-          },
-          { forceApply: true },
-        );
-      },
-      log: updateLog,
-    });
-    let previousAppUpdateState = updateCoordinator.getSnapshot().app.state;
-    let previousDownloadPercent = updateCoordinator.getSnapshot().app.downloadPercent;
-    let previousUpdateVersion = updateCoordinator.getSnapshot().app.latestVersion;
-    updateCoordinator.subscribe((snapshot) => {
-      broadcastUpdateSnapshot(snapshot);
-      broadcastUpdateStatusChanged(getUpdateStatus());
-      const stateChanged = snapshot.app.state !== previousAppUpdateState;
-      const percentChanged = snapshot.app.state === "downloading"
-        && snapshot.app.downloadPercent !== previousDownloadPercent;
-      const versionChanged = snapshot.app.latestVersion !== previousUpdateVersion;
-      if (stateChanged || percentChanged || versionChanged) {
-        previousUpdateVersion = snapshot.app.latestVersion;
-        previousAppUpdateState = snapshot.app.state;
-        previousDownloadPercent = snapshot.app.downloadPercent;
-        refreshTrayMenu();
-      }
-    });
-    updateCoordinator.start();
     info("app", "startup complete", { logFile: getLogFilePath(), openDefaultPetOnLaunch: shouldOpenDefaultPetOnLaunch() });
     const devRoute = app.isPackaged
       ? null

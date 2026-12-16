@@ -1,20 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { promises as fs } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { InstalledPetState, OpenPetsStateV1, TeamPetOwnership } from "../state/app-state-types.js";
-import { validatePluginConfigReplacement } from "../plugins/plugin-config.js";
-import type {
-  PluginStateRecord,
-  PluginStateStore,
-  TeamPluginOwnership,
-} from "../plugins/plugin-state.js";
+import type { PluginStateRecord } from "../plugins/plugin-state.js";
 import {
   canonicalizePluginPermissions,
   effectiveApprovedAuthScopeEntries,
   effectivePluginAuthScopeEntries,
 } from "../plugins/plugin-manifest.js";
-import type { PluginRuntime } from "../plugins/plugin-runtime.js";
 import {
   TeamApiClient,
   TeamApiError,
@@ -22,18 +14,13 @@ import {
   type TeamEnrollmentPreview,
 } from "./team-api-client.js";
 import {
-  activateTeamArtifact,
   discardStagedTeamArtifact,
-  removeTeamArtifact,
-  stageTeamArtifact,
-  type ActivatedTeamArtifact,
   type StagedTeamArtifact,
 } from "./team-package.js";
 import { readSafePluginManifest } from "../plugins/plugin-manifest-reader.js";
 import {
   findTeamEnrollmentLink,
   type TeamPack,
-  type TeamPackItem,
 } from "./team-protocol.js";
 import {
   ElectronTeamCredentialStore,
@@ -45,8 +32,18 @@ import {
   reconcileTeamPack,
   resolveTeamPluginPolicy,
   TeamOperationQueue,
-  type TeamOwnedItem,
 } from "./team-reconciler.js";
+import {
+  applyTeamPackItem,
+  cleanupAllTeamContent,
+  listCurrentTeamItems,
+  removeTeamPackItem,
+  stageTeamPackItem,
+  type TeamApiClientAdapter,
+  type TeamPackApplierContext,
+  type TeamPetStateAdapter,
+  type TeamPluginServiceAdapter,
+} from "./team-pack-applier.js";
 
 export type TeamServiceSnapshot = {
   readonly enrolled: boolean;
@@ -94,37 +91,6 @@ export type TeamServiceOptions = {
     fields?: Record<string, unknown>,
   ) => void;
   readonly pollMs?: number;
-};
-
-type TeamApiClientAdapter = Pick<
-  TeamApiClient,
-  | "completeEnrollment"
-  | "getEnrollmentPreview"
-  | "getTeamPack"
-  | "downloadArtifact"
-  | "reportDeployment"
-  | "leaveOrganization"
->;
-type TeamPluginServiceAdapter = {
-  readonly currentAppVersion: string;
-  readonly stateStore: Pick<
-    PluginStateStore,
-    "listRecords" | "getRecord" | "upsertRecord" | "removeRecord" | "setEnabled"
-  >;
-  readonly runtime: Pick<PluginRuntime, "reloadPlugin">;
-};
-
-type TeamPetStateAdapter = {
-  readonly snapshot: () => OpenPetsStateV1;
-  readonly install: (
-    pet: Omit<InstalledPetState, "builtIn" | "protected" | "installed"> & {
-      readonly source: TeamPetOwnership;
-    },
-  ) => OpenPetsStateV1;
-  readonly remove: (ownership: TeamPetOwnership) => OpenPetsStateV1;
-  readonly upsert: (
-    pet: Omit<InstalledPetState, "builtIn" | "protected" | "installed">,
-  ) => OpenPetsStateV1;
 };
 
 let appTeamService: TeamService | null = null;
@@ -329,7 +295,7 @@ export class TeamService {
         this.#timer = null;
         const credential = this.credentialStore.load();
         if (!credential) {
-          await this.cleanupTeamContent();
+          await cleanupAllTeamContent(this.#applierContext(), this.stateStore.snapshot()?.organizationId);
           this.stateStore.leave();
           return this.getSnapshot();
         }
@@ -339,7 +305,7 @@ export class TeamService {
           this.stateStore.setError("leave_failed");
           throw error;
         }
-        await this.cleanupTeamContent();
+        await cleanupAllTeamContent(this.#applierContext(), this.stateStore.snapshot()?.organizationId);
         this.credentialStore.clear();
         this.stateStore.leave();
         this.#log("info", "Teams enrollment left", {});
@@ -561,16 +527,18 @@ export class TeamService {
         throw new Error("Teams server returned an older Team Pack revision.");
       }
       this.stateStore.setPending(pack, response.etag);
-      const current = this.currentItems(state.organizationId);
+      const applier = this.#applierContext();
+      const current = listCurrentTeamItems(applier, state.organizationId);
       const result = await reconcileTeamPack(pack, current, {
-        stage: (item) => this.stage(item, credential, syncController.signal),
-        apply: (item, staged) => this.apply(
+        stage: (item) => stageTeamPackItem(applier, item, credential, syncController.signal),
+        apply: (item, staged) => applyTeamPackItem(
+          applier,
           item,
           staged as StagedTeamArtifact,
           state.organizationId,
           syncController.signal,
         ),
-        remove: (item) => this.remove(item, state.organizationId),
+        remove: (item) => removeTeamPackItem(applier, item, state.organizationId),
         discard: (staged) => discardStagedTeamArtifact(staged as StagedTeamArtifact),
         needsApply: (item, previous) => item.type === "plugin"
           && (
@@ -625,22 +593,6 @@ export class TeamService {
       if (this.#started) this.#schedule();
     }
   }
-  private async stage(
-    item: TeamPackItem,
-    credential: string,
-    signal: AbortSignal,
-  ): Promise<StagedTeamArtifact> {
-    const bytes = await this.apiClient.downloadArtifact(
-      credential,
-      item.versionId,
-      item.size,
-      item.sha256,
-      signal,
-    );
-    if (signal.aborted || this.#leaveQueued) throw new Error("Teams sync was cancelled.");
-    return stageTeamArtifact(this.#userDataPath, item, bytes, this.#pluginService.currentAppVersion);
-  }
-
   #requireCurrentTeamPlugin(id: string, teamState: TeamEnrollmentState): PluginStateRecord {
     const record = this.#pluginService.stateStore.getRecord(id);
     const desiredItem = teamState.desiredPack?.items.find(
@@ -666,254 +618,15 @@ export class TeamService {
     return record;
   }
 
-  private async apply(
-    item: TeamPackItem,
-    staged: StagedTeamArtifact,
-    organizationId: string,
-    signal: AbortSignal,
-  ): Promise<{ readonly pendingApproval?: boolean } | void> {
-    if (signal.aborted || this.#leaveQueued) throw new Error("Teams sync was cancelled.");
-    let activation: ActivatedTeamArtifact | null = null;
-    let previousRecord: PluginStateRecord | undefined;
-    let replacementCommitted = false;
-    let previousRuntimeStopped = false;
-    let previousPet: InstalledPetState | undefined;
-    let petStateChanged = false;
-    try {
-      if (item.type === "pet") {
-        const existing = this.#petState.snapshot().pets.installed.find(
-          (pet) => pet.id === item.id,
-        );
-        previousPet = existing;
-        if (existing && existing.source?.kind !== "team") {
-          throw new Error(`A personal pet already uses this id: ${item.id}`);
-        }
-        activation = await activateTeamArtifact(this.#userDataPath, staged);
-        if (signal.aborted || this.#leaveQueued) throw new Error("Teams sync was cancelled.");
-        const ownership: TeamPetOwnership = {
-          kind: "team",
-          organizationId,
-          itemId: item.itemId,
-          artifactVersionId: item.versionId,
-          releaseId: item.releaseId,
-        };
-        this.#petState.install({
-          id: item.id,
-          displayName: staged.petMetadata!.displayName,
-          description: staged.petMetadata!.description,
-          source: ownership,
-        });
-        petStateChanged = true;
-        await activation.commit();
-        return;
-      }
-      const manifest = staged.manifest!;
-      const existing = this.#pluginService.stateStore.getRecord(item.id);
-      previousRecord = existing;
-      if (existing?.source !== undefined && existing.source !== "team") {
-        throw new Error(`A personal plugin already uses this id: ${item.id}`);
-      }
-      const previousApprovals = existing?.approvedPermissions ?? [];
-      const previousHosts = existing?.approvedNetworkHosts ?? [];
-      const previousAuthScopes = existing ? effectiveApprovedAuthScopeEntries(existing) : [];
-      const networkHosts = "network" in manifest ? manifest.network?.hosts ?? [] : [];
-      const authScopes = effectivePluginAuthScopeEntries(manifest) ?? [];
-      const policy = resolveTeamPluginPolicy(
-        item.policy!,
-        existing?.teamPendingApproval?.previousEnabled ?? existing?.enabled,
-        manifest.permissions,
-        previousApprovals,
-        networkHosts,
-        previousHosts,
-        authScopes,
-        previousAuthScopes,
-      );
-      const config = validatePluginConfigReplacement(manifest, item.config ?? {});
-      if (!config.ok) throw new Error("Team plugin configuration is invalid.");
-      if (policy.permissionBlocked && existing?.enabled) {
-        this.#pluginService.stateStore.setEnabled(item.id, false);
-        previousRuntimeStopped = true;
-        await this.#pluginService.runtime.reloadPlugin(item.id);
-      }
-      const ownership: TeamPluginOwnership = {
-        organizationId,
-        itemId: item.itemId,
-        artifactVersionId: item.versionId,
-        releaseId: item.releaseId,
-      };
-      activation = await activateTeamArtifact(this.#userDataPath, staged);
-      if (signal.aborted || this.#leaveQueued) throw new Error("Teams sync was cancelled.");
-      const nextRecord = {
-        id: item.id,
-        version: item.version,
-        source: "team" as const,
-        teamOwnership: ownership,
-        teamPolicy: item.policy,
-        installPath: activation.target,
-        manifestPath: join(activation.target, "openpets.plugin.json"),
-        manifestVersion: manifest.manifestVersion,
-        runtime: manifest.runtime,
-        sdkVersion: "sdkVersion" in manifest ? manifest.sdkVersion : undefined,
-        enabled: policy.enabled,
-        approvedPermissions: manifest.permissions.filter(
-          (permission) => previousApprovals.includes(permission),
-        ),
-        approvedNetworkHosts: networkHosts.filter((host) => previousHosts.includes(host)),
-        approvedAuthScopes: manifest.permissions.includes("auth")
-          ? authScopes.filter((scope) => previousAuthScopes.includes(scope))
-          : undefined,
-        teamPendingApproval: policy.permissionBlocked
-          ? {
-              permissions: manifest.permissions,
-              networkHosts,
-              ...(authScopes.length > 0 ? { authScopes } : {}),
-              previousEnabled: existing?.teamPendingApproval?.previousEnabled ?? existing?.enabled,
-            }
-          : undefined,
-        teamApprovalToken: policy.permissionBlocked
-          ? randomBytes(32).toString("base64url")
-          : undefined,
-        config: config.config,
-      };
-      this.#pluginService.stateStore.upsertRecord(nextRecord);
-      replacementCommitted = true;
-      await this.#pluginService.runtime.reloadPlugin(item.id);
-      const reloaded = this.#pluginService.stateStore.getRecord(item.id);
-      if (reloaded?.brokenReason) {
-        throw new Error("Team plugin failed to reload after Team Pack activation.");
-      }
-      await activation.commit();
-      return policy.permissionBlocked ? { pendingApproval: true } : undefined;
-    } catch (error) {
-      await activation?.rollback().catch(() => undefined);
-      if (petStateChanged) {
-        if (previousPet?.source?.kind === "team") {
-          this.#petState.upsert({
-            id: previousPet.id,
-            displayName: previousPet.displayName,
-            description: previousPet.description,
-            source: previousPet.source,
-            broken: previousPet.broken,
-            brokenReason: previousPet.brokenReason,
-          });
-        } else {
-          this.#petState.remove({
-            kind: "team",
-            organizationId,
-            itemId: item.itemId,
-            artifactVersionId: item.versionId,
-            releaseId: item.releaseId,
-          });
-        }
-      }
-      if (replacementCommitted || previousRuntimeStopped) {
-        if (previousRecord) this.#pluginService.stateStore.upsertRecord(previousRecord);
-        else this.#pluginService.stateStore.removeRecord(item.id);
-        await this.#pluginService.runtime.reloadPlugin(item.id).catch(() => undefined);
-      }
-      await discardStagedTeamArtifact(staged).catch(() => undefined);
-      throw error;
-    }
-  }
-  private async remove(item: TeamOwnedItem, organizationId: string): Promise<void> {
-    if (item.organizationId !== organizationId) return;
-    if (item.type === "pet") {
-      await removeTeamArtifact(this.#userDataPath, "pet", item.id);
-      this.#petState.remove({
-        kind: "team",
-        organizationId,
-        itemId: item.itemId,
-        artifactVersionId: item.artifactVersionId,
-        releaseId: item.releaseId,
-      });
-      return;
-    }
-    const record = this.#pluginService.stateStore.getRecord(item.id);
-    if (
-      !record
-      || record.source !== "team"
-      || !sameTeamOwnership(record.teamOwnership, item)
-    ) return;
-    this.#pluginService.stateStore.setEnabled(item.id, false);
-    await this.#pluginService.runtime.reloadPlugin(item.id);
-    await Promise.all([
-      removeTeamArtifact(this.#userDataPath, "plugin", item.id),
-      fs.rm(join(this.#userDataPath, "plugin-user-sounds", item.id), {
-        recursive: true,
-        force: true,
-      }),
-      fs.rm(join(this.#userDataPath, "plugin-storage", `${item.id}.json`), {
-        force: true,
-      }),
-    ]);
-    this.#pluginService.stateStore.removeRecord(item.id);
-  }
-  private currentItems(organizationId: string): TeamOwnedItem[] {
-    const pets = this.#petState.snapshot().pets.installed.flatMap((pet) => {
-      const source = pet.source;
-      return source?.kind === "team" && source.organizationId === organizationId
-        ? [{
-            type: "pet" as const,
-            id: pet.id,
-            source: "team" as const,
-            organizationId,
-            itemId: source.itemId,
-            artifactVersionId: source.artifactVersionId,
-            releaseId: source.releaseId,
-            version: "0.0.0",
-          }]
-        : [];
-    });
-    const plugins = this.#pluginService.stateStore.listRecords().flatMap((record) => {
-      const ownership = record.teamOwnership;
-      return record.source === "team" && ownership?.organizationId === organizationId
-        ? [{
-            type: "plugin" as const,
-            id: record.id,
-            source: "team" as const,
-            organizationId,
-            itemId: ownership.itemId,
-            artifactVersionId: ownership.artifactVersionId,
-            releaseId: ownership.releaseId,
-            version: record.version,
-            enabled: record.enabled,
-            policy: record.teamPolicy,
-            config: record.config,
-            pendingApproval: Boolean(record.teamPendingApproval),
-          }]
-        : [];
-    });
-    return [...pets, ...plugins];
-  }
-
-  private async cleanupTeamContent(): Promise<void> {
-    const state = this.stateStore.snapshot();
-    if (!state?.organizationId) return;
-    let failure: unknown;
-    for (const item of this.currentItems(state.organizationId)) {
-      try {
-        await this.remove(item, state.organizationId);
-      } catch (error) {
-        failure ??= error;
-        this.#log("warn", "Teams local cleanup item failed", {
-          itemId: item.itemId,
-          reason: error instanceof Error
-            ? error.message.slice(0, 160)
-            : "cleanup_failed",
-        });
-      }
-    }
-    if (failure) throw failure;
-    await Promise.all([
-      fs.rm(join(this.#userDataPath, "team-pets"), {
-        recursive: true,
-        force: true,
-      }),
-      fs.rm(join(this.#userDataPath, "team-plugins"), {
-        recursive: true,
-        force: true,
-      }),
-    ]);
+  #applierContext(): TeamPackApplierContext {
+    return {
+      userDataPath: this.#userDataPath,
+      apiClient: this.apiClient,
+      pluginService: this.#pluginService,
+      petState: this.#petState,
+      isCancelled: () => this.#leaveQueued,
+      log: this.#log,
+    };
   }
 
   #schedule(): void {
@@ -977,13 +690,6 @@ function isUnavailableEnrollmentPreviewError(error: unknown): boolean {
 
 function sameStringArray(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
-}
-
-function sameTeamOwnership(record: TeamPluginOwnership | undefined, item: TeamOwnedItem): boolean {
-  return record?.organizationId === item.organizationId
-    && record.itemId === item.itemId
-    && record.artifactVersionId === item.artifactVersionId
-    && record.releaseId === item.releaseId;
 }
 
 export function initializeTeamService(options: TeamServiceOptions): TeamService {
