@@ -1,0 +1,267 @@
+import assert from "node:assert/strict";
+
+import {
+  buildSafeStudioWebUrl,
+  buildShareUrl,
+  parseChallengesSnapshot,
+  parseFeedPage,
+  parsePetChoiceSnapshot,
+  parseStudioCommentThread,
+  resolveCatalogOrStudioMediaUrl,
+  resolveStudioMediaUrl,
+} from "../../src/studio/studio-contract.js";
+
+const ORIGIN = "https://studio-api.openpets.dev";
+
+// 1. Studio media URL allowlist
+assert.equal(
+  resolveStudioMediaUrl(ORIGIN, "/api/community/pet_123/atlas.webp?v=2"),
+  "https://studio-api.openpets.dev/api/community/pet_123/atlas.webp?v=2",
+);
+assert.equal(
+  resolveStudioMediaUrl(ORIGIN, "/api/uploads/img_1.webp"),
+  "https://studio-api.openpets.dev/api/uploads/img_1.webp",
+);
+assert.equal(resolveStudioMediaUrl(ORIGIN, "https://evil.example/api/uploads/img_1.webp"), null);
+assert.equal(resolveStudioMediaUrl(ORIGIN, "/api/auth/me"), null);
+assert.equal(resolveStudioMediaUrl(ORIGIN, "/api/uploads/../auth/me"), null);
+assert.equal(resolveStudioMediaUrl(ORIGIN, "https://user:pass@studio-api.openpets.dev/api/uploads/a.webp"), null);
+
+assert.equal(
+  resolveCatalogOrStudioMediaUrl(ORIGIN, "https://openpets.dev/pets/motion/hoodie-cat/idle.webp"),
+  "https://openpets.dev/pets/motion/hoodie-cat/idle.webp",
+);
+assert.equal(resolveCatalogOrStudioMediaUrl(ORIGIN, "https://evil.example/pets/cat.webp"), null);
+
+// 2. Canonical share URLs & Studio web paths
+assert.equal(buildShareUrl({ kind: "moment", id: "mom_123" }), "https://openpets.dev/studio/moments/mom_123");
+assert.equal(buildShareUrl({ kind: "community-pet", id: "pet_abc" }), "https://openpets.dev/studio/community/pet_abc");
+assert.equal(buildShareUrl({ kind: "catalog-pet", id: "hoodie-cat-motion" }), "https://openpets.dev/pets/hoodie-cat-motion");
+assert.equal(buildShareUrl({ kind: "plugin", id: "openpets.pomodoro" }), "https://openpets.dev/plugins/openpets.pomodoro");
+assert.equal(buildShareUrl({ kind: "pet-choice", roundId: "2026-12-14" }), "https://openpets.dev/studio/pet-choice?round=2026-12-14");
+assert.throws(() => buildShareUrl({ kind: "moment", id: "../evil" }));
+assert.throws(() => buildShareUrl({ kind: "pet-choice", roundId: "not-a-date" }));
+
+assert.equal(buildSafeStudioWebUrl("/studio/u/alvin"), "https://openpets.dev/studio/u/alvin");
+assert.throws(() => buildSafeStudioWebUrl("https://evil.example/studio"));
+assert.throws(() => buildSafeStudioWebUrl("/studio/../admin"));
+
+// 3. Feed page parsing across event kinds + malformed-entry resilience
+const feed = parseFeedPage(
+  {
+    items: [
+      {
+        id: 101,
+        kind: "pet_shared",
+        createdAt: 1700000100,
+        actor: { username: "alvin", name: "Alvin", avatarPath: "/api/creators/alvin/avatar.webp?v=1" },
+        data: {},
+        comments: { count: 2, preview: [] },
+        pet: {
+          id: "pet_cat",
+          name: "Mochi",
+          description: "Sleepy tabby",
+          style: "pixel",
+          creator: { username: "alvin", name: "Alvin", avatarPath: "/api/creators/alvin/avatar.webp?v=1" },
+          hearts: 14,
+          downloads: 42,
+          views: 100,
+          hearted: true,
+          featured: true,
+          publishedAt: 1700000100,
+          remixOf: null,
+          mine: false,
+          atlasPath: "/api/community/pet_cat/atlas.webp?v=3",
+          outfits: [{ id: "hat", name: "Party Hat", atlasPath: "/api/community/pet_cat/outfits/hat/atlas.webp" }],
+          comments: 2,
+          remixes: 1,
+        },
+      },
+      {
+        id: 100,
+        kind: "moment",
+        createdAt: 1700000050,
+        actor: { username: "mira", name: "Mira", avatarPath: null },
+        data: {},
+        comments: { count: 0, preview: [] },
+        moment: {
+          id: "mom_9",
+          author: { username: "mira", name: "Mira", avatarPath: null },
+          caption: "Coding with Hoodie Cat!",
+          scene: null,
+          pets: [
+            {
+              source: "catalog",
+              id: "hoodie-cat-motion",
+              name: "Hoodie Cat",
+              format: "motion",
+              previewClip: "https://openpets.dev/pets/motion/hoodie-cat/idle.webp",
+              atlasUrl: "https://openpets.dev/pets/motion/hoodie-cat/thumb.webp",
+              rows: 1,
+              row: "idle",
+              x: 0.5,
+              flip: false,
+            },
+          ],
+          images: [{ id: "up_1", path: "/api/uploads/up_1.webp", width: 1200, height: 800 }],
+          hearts: 5,
+          hearted: false,
+          comments: 0,
+          createdAt: 1700000050,
+          mine: true,
+          playdate: false,
+          challenge: null,
+        },
+      },
+      {
+        id: 99,
+        kind: "challenge_entry",
+        createdAt: 1700000010,
+        actor: { username: "dev1", name: "Dev One", avatarPath: null },
+        data: { challenge: { slug: "spring", title: "Spring Jam" } },
+        comments: { count: 0, preview: [] },
+        plugin: {
+          id: "openpets.clock",
+          name: "Desk Clock",
+          description: "Shows the time",
+          category: "utility",
+          version: "1.2.0",
+          iconUrl: "/api/marketplace/media/abc",
+          sourceUrl: "https://github.com/openpets/clock",
+          homepageUrl: null,
+          license: "MIT",
+          hearts: 8,
+          hearted: false,
+          downloads: 90,
+        },
+      },
+      // Malformed item should be skipped without breaking the page
+      { id: 98, kind: "unknown_kind", actor: null },
+    ],
+    next: 99,
+  },
+  ORIGIN,
+);
+
+assert.equal(feed.items.length, 3);
+assert.equal(feed.next, 99);
+assert.equal(feed.items[0]?.pet?.atlasUrl, "https://studio-api.openpets.dev/api/community/pet_cat/atlas.webp?v=3");
+assert.equal(feed.items[1]?.moment?.pets[0]?.format, "motion");
+assert.equal(feed.items[1]?.moment?.images[0]?.url, "https://studio-api.openpets.dev/api/uploads/up_1.webp");
+assert.equal(feed.items[2]?.plugin?.iconUrl, "https://studio-api.openpets.dev/api/marketplace/media/abc");
+
+// Off-origin plugin icons must be stripped to null
+const untrustedPluginFeed = parseFeedPage(
+  {
+    items: [
+      {
+        id: 102,
+        kind: "challenge_entry",
+        createdAt: 1700000011,
+        actor: { username: "dev1", name: "Dev One", avatarPath: null },
+        data: {},
+        comments: { count: 0, preview: [] },
+        plugin: {
+          id: "openpets.evil-icon",
+          name: "Bad Icon",
+          description: "",
+          category: "utility",
+          version: "1.0.0",
+          iconUrl: "https://evil.example/tracker.png",
+          hearts: 0,
+          hearted: false,
+          downloads: 0,
+        },
+      },
+    ],
+    next: null,
+  },
+  ORIGIN,
+);
+assert.equal(untrustedPluginFeed.items[0]?.plugin?.iconUrl, null);
+
+// 4. Pet Choice & Challenges & Comments parsing
+const ballot = parsePetChoiceSnapshot(
+  {
+    enabled: true,
+    rounds: [
+      {
+        id: "2026-12-14",
+        theme: "Cozy Winter",
+        status: "voting",
+        opensAt: 1700000000,
+        closesAt: 1700604800,
+        winner: null,
+        projectId: null,
+        totalVotes: 33,
+        myVote: 2,
+        candidates: [
+          { id: 1, imagePath: "/api/pet-choice/2026-12-14/candidates/1.png?v=1", votes: 12 },
+          { id: 2, imagePath: "/api/pet-choice/2026-12-14/candidates/2.png?v=1", votes: 21 },
+        ],
+      },
+    ],
+  },
+  ORIGIN,
+);
+assert.equal(ballot.enabled, true);
+assert.equal(ballot.rounds[0]?.myVote, 2);
+assert.equal(
+  ballot.rounds[0]?.candidates[0]?.imageUrl,
+  "https://studio-api.openpets.dev/api/pet-choice/2026-12-14/candidates/1.png?v=1",
+);
+
+const challenges = parseChallengesSnapshot({
+  active: [
+    {
+      id: "ch_1",
+      slug: "winter-pets",
+      title: "Winter Pets",
+      description: "Build a cozy winter companion",
+      startsAt: 1700000000,
+      endsAt: 1700900000,
+      prizeCredits: 500,
+      entryKinds: ["pet", "moment"],
+      status: "active",
+      entries: 12,
+    },
+  ],
+  upcoming: [],
+});
+assert.equal(challenges.active.length, 1);
+assert.equal(challenges.active[0]?.slug, "winter-pets");
+
+const thread = parseStudioCommentThread(
+  {
+    count: 2,
+    comments: [
+      {
+        id: "c_1",
+        parentId: null,
+        author: { username: "alvin", name: "Alvin", avatarPath: null },
+        body: "Love this!",
+        createdAt: 1700000100,
+        mine: true,
+        canDelete: true,
+        deleted: false,
+        replies: [
+          {
+            id: "c_2",
+            parentId: "c_1",
+            author: { username: "mira", name: "Mira", avatarPath: null },
+            body: "Thank you!",
+            createdAt: 1700000120,
+            mine: false,
+            canDelete: true,
+            deleted: false,
+          },
+        ],
+      },
+    ],
+  },
+  ORIGIN,
+);
+assert.equal(thread.count, 2);
+assert.equal(thread.comments[0]?.replies.length, 1);
+
+console.log("studio-contract tests passed");

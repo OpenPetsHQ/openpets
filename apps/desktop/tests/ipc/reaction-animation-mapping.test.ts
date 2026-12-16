@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import {
+  allowedReactions,
+  type OpenPetsReaction,
+} from "../../src/ipc/local-ipc-protocol.js";
+import { defaultWaitingAnimationDurationMs, normalizeWaitingAnimationDurationMs } from "../../src/state/app-state-core.js";
+import {
+  defaultPetSprite,
+  defaultReactionToSpriteState,
+  getConfiguredSpriteCacheKey,
+  getConfiguredSpriteStates,
+  resolveReactionSpriteState,
+  waitingAnimationDurationOptions,
+  type SpriteStateDefinition,
+  type UniversalSpriteState,
+  type UserSelectableAnimationState,
+} from "@open-pets/pet-format/animation";
+
+// Expected contract values for runtime assertions.
+const EXPECTED_SPRITE_STATE_IDS: UniversalSpriteState[] = [
+  "idle",
+  "running-right",
+  "running-left",
+  "waving",
+  "jumping",
+  "failed",
+  "waiting",
+  "running",
+  "review",
+];
+
+const EXPECTED_SELECTABLE_ANIMATION_IDS: UserSelectableAnimationState[] = [
+  "idle",
+  "review",
+  "running",
+  "waiting",
+  "waving",
+  "jumping",
+  "failed",
+];
+
+
+// Tiny helpers
+function ids<T extends { id: string }>(arr: readonly T[]): string[] {
+  return arr.map((x) => x.id);
+}
+
+function assertSameMembers<T>(actual: T[], expected: T[], message: string): void {
+  assert.deepEqual(actual.slice().sort(), expected.slice().sort(), message);
+}
+
+// Sprite fixed metadata
+assert.equal(defaultPetSprite.frameWidth, 192, "sprite frame width must be 192");
+assert.equal(defaultPetSprite.frameHeight, 208, "sprite frame height must be 208");
+assert.equal(defaultPetSprite.columns, 8, "sprite columns must be 8");
+assert.equal(defaultPetSprite.version, 2, "bundled default sprite must use V2");
+assert.equal(defaultPetSprite.rows, 11, "bundled default sprite must use the 8x11 atlas");
+assert.deepEqual(defaultPetSprite.neutralPose, { row: 0, column: 6 }, "bundled default sprite must use the V2 neutral idle pose");
+
+// Waiting duration preference normalization and supported values.
+assert.equal(defaultWaitingAnimationDurationMs, 1010, "waiting animation default must remain 1010 ms");
+assert.deepEqual(waitingAnimationDurationOptions.map((option) => option.value), [1010, 2200], "only normal and relaxed waiting durations are supported");
+assert.equal(normalizeWaitingAnimationDurationMs(1010), 1010);
+assert.equal(normalizeWaitingAnimationDurationMs(2200), 2200);
+for (const invalid of [undefined, null, "1010", 0, 1011, Number.NaN, Number.POSITIVE_INFINITY]) {
+  assert.equal(normalizeWaitingAnimationDurationMs(invalid), 1010, `invalid saved waiting duration ${String(invalid)} must use the default`);
+}
+
+// Configured state tables must be derived without changing canonical metadata.
+const canonicalStates = defaultPetSprite.states;
+const canonicalWaiting = defaultPetSprite.states.waiting;
+const normalStates = getConfiguredSpriteStates(1010);
+const relaxedStates = getConfiguredSpriteStates(2200);
+assert.notEqual(normalStates, canonicalStates, "configured states must be a fresh object");
+assert.notEqual(relaxedStates.waiting, canonicalWaiting, "configured waiting state must be a fresh object");
+assert.equal(normalStates.waiting.durationMs, 1010);
+assert.equal(relaxedStates.waiting.durationMs, 2200);
+for (const state of EXPECTED_SPRITE_STATE_IDS) {
+  if (state === "waiting") continue;
+  assert.deepEqual(normalStates[state], canonicalStates[state], `${state}: normal configuration must preserve canonical metadata`);
+  assert.deepEqual(relaxedStates[state], canonicalStates[state], `${state}: relaxed configuration must preserve canonical metadata`);
+}
+assert.strictEqual(defaultPetSprite.states, canonicalStates, "canonical state object identity must remain unchanged");
+assert.strictEqual(defaultPetSprite.states.waiting, canonicalWaiting, "canonical waiting state identity must remain unchanged");
+assert.equal(getConfiguredSpriteCacheKey(1010), "waiting-animation-duration:1010");
+assert.notEqual(getConfiguredSpriteCacheKey(1010), getConfiguredSpriteCacheKey(2200), "render/cache identity must change with waiting duration");
+
+// Exact sprite state ids
+const actualStateIds = Object.keys(defaultPetSprite.states) as UniversalSpriteState[];
+assertSameMembers(actualStateIds, EXPECTED_SPRITE_STATE_IDS, "sprite state ids must match expected states");
+
+// State shape/value validity
+for (const [stateId, def] of Object.entries(defaultPetSprite.states) as [UniversalSpriteState, SpriteStateDefinition][]) {
+  assert.ok(Number.isInteger(def.row) && def.row >= 0, `${stateId}: row must be non-negative integer`);
+  assert.ok(def.row < defaultPetSprite.rows, `${stateId}: row must be within sprite rows`);
+  assert.ok(Number.isInteger(def.frames) && def.frames > 0, `${stateId}: frames must be positive integer`);
+  assert.ok(def.frames <= defaultPetSprite.columns, `${stateId}: frames must not exceed sprite columns`);
+  assert.ok(Number.isFinite(def.durationMs) && def.durationMs > 0, `${stateId}: durationMs must be positive number`);
+}
+
+// Reaction mapping keys match allowedReactions
+const reactionMappingKeys = Object.keys(defaultReactionToSpriteState) as OpenPetsReaction[];
+assertSameMembers(reactionMappingKeys, [...allowedReactions] as OpenPetsReaction[], "reaction mapping keys must match allowedReactions");
+assert.deepEqual(defaultReactionToSpriteState, {
+  idle: "idle",
+  thinking: "review",
+  working: "running",
+  editing: "running",
+  running: "running",
+  testing: "waiting",
+  waiting: "waiting",
+  waving: "waving",
+  success: "jumping",
+  error: "failed",
+  celebrating: "jumping",
+}, "existing reaction mappings must remain unchanged");
+
+// Every mapped value is selectable and exists in sprite states
+const selectableSet = new Set(EXPECTED_SELECTABLE_ANIMATION_IDS);
+const spriteStateSet = new Set(EXPECTED_SPRITE_STATE_IDS);
+for (const [reaction, state] of Object.entries(defaultReactionToSpriteState) as [OpenPetsReaction, UserSelectableAnimationState][]) {
+  assert.ok(selectableSet.has(state), `${reaction}: mapped state ${state} must be user-selectable`);
+  assert.ok(spriteStateSet.has(state), `${reaction}: mapped state ${state} must exist in sprite states`);
+}
+
+// Override behavior: no-reaction canonical idle
+assert.equal(
+  resolveReactionSpriteState(undefined, { idle: "waving" }),
+  "idle",
+  "no-reaction baseline must stay canonical idle even if explicit idle is overridden"
+);
+
+console.log("Reaction animation mapping tests passed.");
