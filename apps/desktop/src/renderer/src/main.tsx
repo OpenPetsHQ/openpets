@@ -829,11 +829,48 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     const unsubSession = api.onStudioSessionChanged?.(() => {
       loadMotionUnlocks(true);
     });
+    const handleWindowFocus = () => {
+      loadMotionUnlocks(false);
+    };
+    window.addEventListener("focus", handleWindowFocus);
     return () => {
       unsubUnlocks?.();
       unsubSession?.();
+      window.removeEventListener("focus", handleWindowFocus);
     };
   }, [loadMotionUnlocks]);
+
+  // Re-evaluate timed `limited_claim` drops right when their next startsAt or
+  // endsAt boundary arrives so open Control Center windows never show stale CTAs.
+  useEffect(() => {
+    if (!motionUnlocks) return;
+    const nowMs = Date.now();
+    let nextBoundaryMs = Infinity;
+    for (const unlockState of Object.values(motionUnlocks.targets)) {
+      if (unlockState.unlocked || unlockState.rule?.kind !== "limited_claim") continue;
+      if (unlockState.startsAt) {
+        const startMs = Date.parse(unlockState.startsAt);
+        if (Number.isFinite(startMs) && startMs > nowMs) {
+          nextBoundaryMs = Math.min(nextBoundaryMs, startMs);
+        }
+      }
+      if (unlockState.endsAt) {
+        const endMs = Date.parse(unlockState.endsAt);
+        if (Number.isFinite(endMs) && endMs > nowMs) {
+          nextBoundaryMs = Math.min(nextBoundaryMs, endMs);
+        }
+      }
+    }
+    if (!Number.isFinite(nextBoundaryMs)) return;
+    const maxTimerDelayMs = 24 * 60 * 60 * 1000;
+    const delayMs = Math.max(250, Math.min(nextBoundaryMs - nowMs + 250, maxTimerDelayMs));
+    const timer = window.setTimeout(() => {
+      loadMotionUnlocks(false);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [motionUnlocks, loadMotionUnlocks]);
 
   const handleClaimMotionUnlock = useCallback((targetKey: string) => {
     if (!api.claimMotionUnlock || claimingTargetKey) return;

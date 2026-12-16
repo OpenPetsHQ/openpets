@@ -6,7 +6,8 @@
 - **reactions.ts**: Canonical reaction names and type.
 - **sprite-layout.ts**: V1/V2 atlas geometry, layout selection, and frame position calculation.
 - **animation.ts**: Reaction mappings, animation state definitions, waiting durations, and playback selection.
-- **catalog-validation.ts**: Catalog schema validation, sprite marker normalization, and V3-to-V2 adaptation.
+- **catalog-validation.ts**: Catalog schema validation (including optional Motion `rarity`, `edition`, `unlock`, and `outfits[]` metadata with timezone-qualified claim windows and wardrobe outfit ID rules), sprite marker normalization, and V3-to-V2 adaptation.
+- **motion-unlocks.ts**: Pure deterministic Motion unlock evaluator (`fetch_count`, `pet_choice_vote`, `challenge_won`, `limited_claim`), target-key helpers (`pet:<id>`, `outfit:<petId>:<outfitId>`), rarity ranking, badge visibility (`shouldShowRarityBadge`), and expired-drop filtering (`isExpiredUnclaimedDrop`).
 - **catalog-v3.ts**: Bounded HTTP, retryable/coalesced V3 client, and curated page hydration.
 - **metadata.ts**, **wardrobe.ts**, **activities.ts**: Shared package metadata and pure outfit identity, creator schedule validation, preference resolution and logical activity identity and Classic activity contracts; enumerate and resolve exact-outfit activity representations.
 - **motion.ts**, **package-types.ts**, **package.ts**: Browser-safe Motion contracts and encoded-clip byte ceiling shared by installation, byte delivery and playback. Package dispatch validates up to 128 Motion clips and otherwise delegates to the Classic validator. Motion outfits supply complete independent bindings against shared clips and animations. Activity duration combines verified clip timing and authored rates.

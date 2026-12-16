@@ -24,7 +24,7 @@ The v5.0.0 Control Center **Feed** unifies official OpenPets updates, Motion pet
 | Bounded HTTP client | `apps/desktop/src/studio-client.ts` | Main-process HTTPS client targeting `studio-api.openpets.dev` with timeouts, response byte caps, `redirect: "error"`, optional Bearer auth, and multipart image uploads. |
 | Control Center IPC | `apps/desktop/src/control-center-feed-ipc.ts` | Sender-authorized IPC handlers, staged image-upload handles (no raw filesystem paths over IPC), origin-locked community pet ZIP installs, and Studio web deep-link validation. |
 | Renderer timeline & UI | `apps/desktop/src/renderer/src/feed/*` | Unified `FeedPage` (`All` / `Updates`), pure timeline composer (`feed-timeline.ts`), `FeedBallotCard`, `MotionDropsCard`, `FeedItemCard`, `FeedCommentsDialog`, `MomentComposerDialog`, `StudioSignInDialog`. |
-| Studio API & web handoff | `web/studio/studio/api/auth.py`, `web/studio/studio/accounts/google.py`, `web/app/pages/studio/sign-in.vue`, `web/studio/studio/catalog.py`, `web/studio/studio/api/social_views.py` | PKCE single-use desktop Google OAuth exchange (`POST /api/auth/desktop/exchange`) and Motion catalog ref resolution in Moments/Feed. |
+| Studio API & web handoff | `web/studio/studio/api/auth.py`, `web/studio/studio/accounts/google.py`, `web/app/pages/studio/sign-in.vue`, `web/studio/studio/catalog.py`, `web/studio/studio/api/social_views.py`, `web/studio/studio/api/motion_unlocks.py` | PKCE single-use desktop Google OAuth exchange (`POST /api/auth/desktop/exchange`), Motion catalog ref + verified rarity/edition resolution in Moments/Feed, and signed-in Motion unlock/claim endpoints (`GET /api/motion-unlocks`, `POST /api/motion-unlocks/claim`). |
 
 ## Security & operational invariants
 

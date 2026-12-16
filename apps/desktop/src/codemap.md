@@ -349,7 +349,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `studio-contract.ts`: Pure Studio Feed, Pet Choice, Challenges, Comments, and Auth contract types, strict runtime parsers, Studio media URL allowlist, and canonical `openpets.dev` share-link builders
 - `studio-auth-link-protocol.ts`: Pure parser for `openpets://studio-auth?code=...&nonce=...` deep links
 - `studio-session.ts`: Encrypted OS-keychain (`safeStorage`) Studio bearer token store (`openpets-studio-session.bin`), token-matched invalidation/updates, and 10-minute PKCE verifier/nonce state
-- `studio-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` social/auth/upload endpoints with aborted stalled-stream cancellation, response byte caps, and structured error classification
+- `studio-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` social/auth/upload/motion-unlock endpoints with aborted stalled-stream cancellation, response byte caps, and structured error classification
+- `motion-unlocks-service.ts`: Single desktop coordinator for Motion pet and outfit rarity/unlock state — startup warmup, local Fetch progress tracking, account-isolated offline provenance records (`app-state.ts`), generation-guarded Studio unlock refresh and concurrent drop claims, install gating, wardrobe outfit unlock lookups, companion celebration triggers, and change notifications
 - `feed-timeline.ts`: Pure unified Feed timeline composer enforcing the max-1 top hero rule (open Pet Choice ballot vs pinned announcement), chronological interleaving of official updates and community items, Motion Drops / Challenge card weaving, and deterministic ballot candidate ordering
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
 - `announcements-contract.ts`: Versioned v2 remote feed, category, media (`image`, `video`, `gallery`), deep-link action, locale, and Control Center snapshot types (`modal`, `banner`, `feed`, `unreadIds`).
@@ -456,7 +457,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-paths.ts`: Safe path resolution for pet directories
 - `pet-atlas-validation.ts`: Sharp decoder adapter for shared package atlas and activity validation.
 - `@open-pets/pet-format/activities` and `/wardrobe`: Pure activity metadata and wardrobe/schedule contracts shared with other hosts.
-- `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role, minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot, and validated preference updates (always-wear choice, user schedule, reset)
+- `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role (with locked-outfit fallback to `default`), minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot enriched with Motion outfit rarity/unlock metadata, and validated preference updates (rejecting manual equip or newly scheduled locked outfits)
 - `pet-window-refresh.ts`: Re-renders every window showing one pet id across default, agent, plugin, LAN, and pinned roles after a per-pet presentation change (flip, outfit), or every pet window after global speech bubble changes (visibility, size, theme)
 - `codex-pets.ts`: Import from `~/.codex/pets/` with validation
 - `codex-pets-core.ts`: Desktop gaze geometry and Codex enumeration limits; metadata, layout, and atlas policy belong to `@open-pets/pet-format`.
