@@ -31,7 +31,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     },
     "voice-assistant-session": { VoiceAssistantSession: class {} },
     "voice-assistant-host-core": { HostVoiceInput: class {}, PetAssistantVoiceAdapter: class {}, ProviderVoiceSynthesizer: class {}, VoiceAssistantHostController: class {} },
-    "plugin-voice": { getSharedVoiceCaptureService() {}, getSharedVoiceMicrophoneArbiter() {}, getSharedVoicePrivacyIndicator() {} },
+    "voice-shared-resources": { getSharedVoiceCaptureService() {}, getSharedVoiceMicrophoneArbiter() {}, getSharedVoicePrivacyIndicator() {} },
     "voice-assistant-shortcut": { getVoiceAssistantShortcutSnapshot() {} },
     "voice-assistant-host-cleanup": { shutdownVoiceAssistantResources() {}, shutdownVoiceAssistantWithCleanup() {} },
     "voice-realtime-electron": { createElectronVoiceRealtimeTransportFactory() {} },

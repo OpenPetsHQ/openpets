@@ -14,7 +14,7 @@ import { getVoicePlaybackTimeoutMs, VoiceAssistantPlaybackCoordinator } from "./
 import { installWindowLossHandlers } from "./voice-playback-window.js";
 import { HostVoiceInput, PetAssistantVoiceAdapter, ProviderVoiceSynthesizer, VoiceAssistantHostController, type VoiceAssistantHostEvent } from "./voice-assistant-host-core.js";
 import type { VoiceCaptureService } from "./voice-capture.js";
-import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter } from "./plugin-voice.js";
+import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter, getSharedVoicePrivacyIndicator } from "./voice-shared-resources.js";
 import type { VoiceMicrophoneArbiter } from "./voice-microphone-arbiter.js";
 import type { PetAssistantModalityCoordinator } from "./pet-assistant-modality.js";
 import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
@@ -22,7 +22,6 @@ import type { VoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.
 import { shutdownVoiceAssistantResources, shutdownVoiceAssistantWithCleanup } from "./voice-assistant-host-cleanup.js";
 import { createElectronVoiceRealtimeTransportFactory } from "./voice-realtime-electron.js";
 import { OpenAIRealtimeVoiceAssistantSession } from "./voice-realtime-assistant.js";
-import { getSharedVoicePrivacyIndicator } from "./plugin-voice.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { getSharedVoiceMediaPlayer } from "./voice-media-player.js";
 

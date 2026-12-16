@@ -1,14 +1,19 @@
 import type { PluginAiGateway } from "./plugin-ai-gateway.js";
-import { createElectronVoiceCaptureFactory } from "./voice-capture-electron.js";
-import type { VoiceCaptureService } from "./voice-capture.js";
 import { VoiceListeningService } from "./voice-listening-service.js";
-import { VoiceOperationState, type VoiceOperationSnapshot } from "./voice-operation-state.js";
-import { createElectronVoicePrivacyIndicator } from "./voice-privacy-indicator-electron.js";
-import { VoiceResourceOwner } from "./voice-resource-owner.js";
-import type { VoiceMicrophoneArbiter } from "./voice-microphone-arbiter.js";
+import type { VoiceOperationSnapshot } from "./voice-operation-state.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { shutdownSharedVoiceMediaPlayer } from "./voice-media-player.js";
-import type { VoiceOperationPhase } from "./voice-operation-state.js";
+import {
+  cancelSharedVoiceOperationReservation,
+  getSharedVoiceCaptureService,
+  getSharedVoiceMicrophoneArbiter,
+  getSharedVoiceOperation,
+  getSharedVoicePrivacyIndicator,
+  reserveSharedVoiceOperation,
+  shutdownSharedVoiceResources,
+  subscribeSharedVoiceOperation,
+  type SharedVoiceOperationReservation,
+} from "./voice-shared-resources.js";
 
 /**
  * Plugin voice (§13.5). TTS uses configured MiniMax speech synthesis when
@@ -22,15 +27,18 @@ import type { VoiceOperationPhase } from "./voice-operation-state.js";
 let activeListeningService: VoiceListeningService | null = null;
 let activePluginId: string | undefined;
 let initializingPluginListen: { readonly pluginId?: string; readonly controller: AbortController; readonly reservation: symbol } | null = null;
-const voiceResources = new VoiceResourceOwner({
-  captureFactory: createElectronVoiceCaptureFactory(),
-  privacyIndicator: createElectronVoicePrivacyIndicator(),
-});
-const voiceOperationState = new VoiceOperationState();
 let pluginVoiceShutdownPromise: Promise<void> | null = null;
 
+export {
+  getSharedVoiceCaptureService,
+  getSharedVoiceMicrophoneArbiter,
+  getSharedVoicePrivacyIndicator,
+  reserveSharedVoiceOperation,
+  type SharedVoiceOperationReservation,
+};
+
 export function getPluginVoiceOperation(): VoiceOperationSnapshot | null {
-  return voiceOperationState.snapshot();
+  return getSharedVoiceOperation();
 }
 
 export function isPluginVoiceActive(pluginId: string): boolean {
@@ -38,51 +46,14 @@ export function isPluginVoiceActive(pluginId: string): boolean {
 }
 
 export function subscribePluginVoiceOperation(listener: () => void): () => void {
-  return voiceOperationState.subscribe(listener);
-}
-
-/** Shared host-owned resources used by every voice lane. */
-export function getSharedVoiceMicrophoneArbiter(): VoiceMicrophoneArbiter {
-  return voiceResources.microphoneArbiter;
-}
-
-export function getSharedVoiceCaptureService(): VoiceCaptureService {
-  return voiceResources.capture();
-}
-
-export type SharedVoiceOperationReservation = {
-  readonly reservation: symbol;
-  begin(cancel: () => Promise<void>): void;
-  setPhase(phase: VoiceOperationPhase): void;
-  settle(): void;
-  release(): void;
-};
-
-export function reserveSharedVoiceOperation(): SharedVoiceOperationReservation {
-  const reservation = voiceOperationState.reserve();
-  let released = false;
-  return {
-    reservation,
-    begin: (cancel) => voiceOperationState.begin(cancel, reservation),
-    setPhase: (phase) => voiceOperationState.setPhase(phase),
-    settle: () => voiceOperationState.settle(),
-    release: () => {
-      if (released) return;
-      released = true;
-      voiceOperationState.releaseReservation(reservation);
-    },
-  };
-}
-
-export function getSharedVoicePrivacyIndicator() {
-  return voiceResources.privacyIndicator;
+  return subscribeSharedVoiceOperation(listener);
 }
 
 export async function pluginVoiceListen(gateway: PluginAiGateway, opts: { timeoutMs: number; pluginId?: string }): Promise<{ text: string }> {
   if (activeListeningService || initializingPluginListen) throw new Error("A voice capture is already in progress.");
-  const reservation = voiceOperationState.reserve();
+  const reservation = reserveSharedVoiceOperation();
   const controller = new AbortController();
-  initializingPluginListen = { pluginId: opts.pluginId, controller, reservation };
+  initializingPluginListen = { pluginId: opts.pluginId, controller, reservation: reservation.reservation };
   activePluginId = opts.pluginId;
   try {
     const deviceOperation = await getSharedVoiceDeviceService().snapshotOperation(controller.signal);
@@ -90,22 +61,22 @@ export async function pluginVoiceListen(gateway: PluginAiGateway, opts: { timeou
     const transcribe = await gateway.beginTranscriptionOperation();
     if (controller.signal.aborted) throw new Error("Voice capture was cancelled before microphone acquisition.");
     const service = new VoiceListeningService(
-      voiceResources.capture(),
+      getSharedVoiceCaptureService(),
       (capture, signal) => transcribe(capture.bytes, capture.mimeType, signal),
-      { onPhaseChange: (phase) => voiceOperationState.setPhase(phase) },
+      { onPhaseChange: (phase) => reservation.setPhase(phase) },
     );
     activeListeningService = service;
     initializingPluginListen = null;
-    voiceOperationState.begin(() => service.cancel(), reservation);
+    reservation.begin(() => service.cancel());
     return await service.listenOnce(opts.timeoutMs, undefined, deviceOperation.inputDeviceId);
   } finally {
-    if (initializingPluginListen?.reservation === reservation) initializingPluginListen = null;
+    if (initializingPluginListen?.reservation === reservation.reservation) initializingPluginListen = null;
     if (activeListeningService) {
       activeListeningService = null;
       activePluginId = undefined;
-      voiceOperationState.settle();
+      reservation.settle();
     } else {
-      voiceOperationState.releaseReservation(reservation);
+      reservation.release();
       activePluginId = undefined;
     }
   }
@@ -125,9 +96,9 @@ export function shutdownPluginVoice(): Promise<void> {
   if (pluginVoiceShutdownPromise) return pluginVoiceShutdownPromise;
   pluginVoiceShutdownPromise = (async () => {
     initializingPluginListen?.controller.abort("OpenPets is shutting down.");
-    voiceOperationState.cancelReservation();
+    cancelSharedVoiceOperationReservation();
     if (activeListeningService) await activeListeningService.shutdown().catch(() => undefined);
-    await voiceResources.shutdown();
+    await shutdownSharedVoiceResources();
     await shutdownSharedVoiceMediaPlayer();
     activeListeningService = null;
     activePluginId = undefined;

@@ -29,7 +29,7 @@ import {
 } from "./plugin-service.js";
 import type { PluginCommandForm } from "./plugin-sdk-bridge.js";
 import { escapeHtml } from "./pet-window-render.js";
-import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
+import { refreshAllPetWindows, refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { notifyDashboardRefresh, requestOpenControlCenterPet, requestOpenControlCenterRoute } from "./shell-ui-port.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
@@ -165,33 +165,7 @@ export function handlePetScaleChange(scale: PetScaleValue): void {
     previousPetScale: previousPreferences.petScale,
     previousHudScale: previousPreferences.hudScale,
   });
-  void import("./default-pet-controller.js")
-    .then(({ refreshDefaultPetContent }) => refreshDefaultPetContent())
-    .catch((error) => {
-      logError(
-        "pet.window",
-        "refresh default pet on scale change failed",
-        error instanceof Error ? error : { error },
-      );
-    });
-  void import("./agent-pet-controller.js")
-    .then(({ refreshAgentPetContent }) => refreshAgentPetContent())
-    .catch((error) => {
-      logError(
-        "pet.window",
-        "refresh agent pet on scale change failed",
-        error instanceof Error ? error : { error },
-      );
-    });
-  void import("./pinned-pet-controller.js")
-    .then(({ refreshPinnedPetContent }) => refreshPinnedPetContent())
-    .catch((error) => {
-      logError(
-        "pet.window",
-        "refresh pinned pet on scale change failed",
-        error instanceof Error ? error : { error },
-      );
-    });
+  refreshAllPetWindows("scale change");
 }
 
 /** Outfit picker for pets with a wardrobe; null when the pet has none. */

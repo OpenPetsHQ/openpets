@@ -36,6 +36,7 @@ export type AppLifecycleOptions = {
   readonly stopManagerCheckIns?: () => Promise<void>;
   readonly stopTeams?: () => Promise<void>;
   readonly stopPetDisplayCoordinator?: () => void;
+  readonly disposeHostPorts?: () => void;
 };
 
 export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
@@ -188,6 +189,7 @@ function runShutdownCleanup(options: AppLifecycleOptions): Promise<void> {
     await cleanupAllMotionSnapshots().catch((error: unknown) => {
       warn("pet.window", "motion snapshot cleanup failed", { error: String(error) });
     });
+    options.disposeHostPorts?.();
     await drainLogs();
   })();
   return cleanupPromise;

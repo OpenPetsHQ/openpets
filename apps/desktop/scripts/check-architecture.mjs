@@ -20,12 +20,12 @@ const desktopDir = resolve(__dirname, "..");
 const srcDir = join(desktopDir, "src");
 const testsDir = join(desktopDir, "tests");
 
-// Baseline ratchets — ratchet strictly downward and lock at 0 in Phases 0–3.
+// Baseline ratchets — locked at 0 runtime cycles after Phase 1.
 const RATCHET = {
-  maxStaticSccFiles: 10,
-  maxCombinedSccFiles: 29,
-  maxCreateRequireCycles: 1,
-  maxCreateRequireLocalEdges: 6,
+  maxStaticSccFiles: 0,
+  maxCombinedSccFiles: 0,
+  maxCreateRequireCycles: 0,
+  maxCreateRequireLocalEdges: 3,
   maxEmptyCatches: 0,
   bareRequireAllowlist: new Set(),
   pureModuleRuntimeAllowlist: new Set([
@@ -36,6 +36,38 @@ const RATCHET = {
 
 const PURE_SUFFIXES = ["-core.ts", "-protocol.ts", "-contract.ts", "-geometry.ts"];
 const FORBIDDEN_PURE_MODULES = new Set(["electron", "node:fs", "node:fs/promises", "fs", "fs/promises"]);
+
+function isPetOrCompanionModule(rel) {
+  return rel.startsWith("src/default-pet-")
+    || rel.startsWith("src/agent-pet-")
+    || rel.startsWith("src/pinned-pet-")
+    || rel.startsWith("src/lan-pet-")
+    || rel.startsWith("src/companion-")
+    || rel.startsWith("src/pet-window");
+}
+
+function isDomainUiProtectedModule(rel) {
+  return rel.startsWith("src/pet-")
+    || rel.startsWith("src/companion-")
+    || rel.startsWith("src/default-pet-")
+    || rel.startsWith("src/pinned-pet-")
+    || rel === "src/preferences-coordinator.ts";
+}
+
+function checkCrossDomainBoundary(rel, targetRel, violations) {
+  if (rel.startsWith("src/voice-") && targetRel.startsWith("src/plugin-")) {
+    violations.push(`${rel} -> ${targetRel} (voice modules must not depend on plugins)`);
+  }
+  if (rel.startsWith("src/agent-setup") && isPetOrCompanionModule(targetRel)) {
+    violations.push(`${rel} -> ${targetRel} (agent-setup modules must not depend on pet/companion modules)`);
+  }
+  if (rel.startsWith("src/local-ipc") && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")) {
+    violations.push(`${rel} -> ${targetRel} (local-ipc modules must not import shell UI)`);
+  }
+  if (isDomainUiProtectedModule(rel) && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")) {
+    violations.push(`${rel} -> ${targetRel} (domain modules must use shell-ui-port instead of shell UI)`);
+  }
+}
 
 function toPosix(filePath) {
   return filePath.split(sep).join("/");
@@ -290,6 +322,7 @@ function main() {
   const createRequireEdges = [];
   const bareRequireViolations = [];
   const pureModuleViolations = [];
+  const boundaryViolations = [];
   let totalEmptyCatches = 0;
 
   for (const item of analyzed) {
@@ -297,6 +330,10 @@ function main() {
     staticAdj.set(item.file, new Set(item.staticTargets));
     const combined = new Set([...item.staticTargets, ...item.dynamicTargets, ...item.createRequireTargets]);
     combinedAdj.set(item.file, combined);
+
+    for (const target of combined) {
+      checkCrossDomainBoundary(rel, relFromDesktop(target), boundaryViolations);
+    }
 
     for (const target of item.createRequireTargets) {
       createRequireEdges.push({ from: item.file, to: target });
@@ -349,6 +386,7 @@ function main() {
     totalEmptyCatches,
     bareRequireViolations,
     pureModuleViolations,
+    boundaryViolations,
     testSrcReadViolations,
   };
 
@@ -377,6 +415,9 @@ function main() {
   }
   if (pureModuleViolations.length > 0) {
     failures.push(`Pure module boundary violation(s):\n  - ${pureModuleViolations.join("\n  - ")}`);
+  }
+  if (boundaryViolations.length > 0) {
+    failures.push(`Cross-domain boundary violation(s):\n  - ${boundaryViolations.join("\n  - ")}`);
   }
   if (testSrcReadViolations.length > 0) {
     failures.push(`Forbidden test source-text reads on src/:\n  - ${testSrcReadViolations.join("\n  - ")}`);

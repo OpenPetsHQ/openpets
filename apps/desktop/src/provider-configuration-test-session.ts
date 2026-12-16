@@ -1,4 +1,4 @@
-import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter, reserveSharedVoiceOperation } from "./plugin-voice.js";
+import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter, reserveSharedVoiceOperation } from "./voice-shared-resources.js";
 import { VoiceListeningService, type VoiceTranscriber } from "./voice-listening-service.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import type { VoiceMicrophoneReservation } from "./voice-microphone-arbiter.js";
