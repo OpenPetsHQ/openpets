@@ -4,8 +4,8 @@ import {
   buildPetAssistantTools,
   petAssistantToolName,
   PET_ASSISTANT_PROVIDER_TOOL_NAME_MAX_BYTES,
-} from "../src/pet-assistant-tools.js";
-import type { PetAssistantCapability, PetAssistantGenerationHandle } from "../src/pet-assistant-types.js";
+} from "../src/assistant/pet-assistant-tools.js";
+import type { PetAssistantCapability, PetAssistantGenerationHandle } from "../src/assistant/pet-assistant-types.js";
 
 const handle = { generation: 1 } as PetAssistantGenerationHandle;
 

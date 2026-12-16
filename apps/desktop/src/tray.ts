@@ -8,7 +8,7 @@ import { quitOpenPets } from "./lifecycle.js";
 import { info, openLogsFolder, warn } from "./logger.js";
 import { shellState, togglePaused } from "./state.js";
 import { downloadAvailableAppUpdate, getUpdateStatus, openUpdateReleasePage, restartToInstallAppUpdate } from "./updates/update-checker.js";
-import { getPluginVoiceOperation, subscribePluginVoiceOperation } from "./plugin-voice.js";
+import { getPluginVoiceOperation, subscribePluginVoiceOperation } from "./plugins/plugin-voice.js";
 import { createVoiceAssistantTalkMenuLabel, createVoiceMenuItems } from "./tray-voice-menu.js";
 import { openControlCenterWindow } from "./windows.js";
 import { getVoiceAssistantSnapshot, onVoiceAssistantEvent, toggleVoiceAssistant } from "./voice/voice-assistant-host.js";

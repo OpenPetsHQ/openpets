@@ -3,7 +3,7 @@ import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconExterna
 import { useI18n } from "../i18n.js";
 import { Select } from "../shell/page-kit.js";
 import { Button } from "./ui/Button.js";
-import type { MarketplacePlugin, MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugin-marketplace-types.js";
+import type { MarketplacePlugin, MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugins/plugin-marketplace-types.js";
 
 export type MarketplaceBrowserApi = {
   readonly getMarketplacePlugins: (query?: MarketplaceQuery) => Promise<MarketplacePage>;

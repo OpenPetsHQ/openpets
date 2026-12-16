@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { listPackage } from "@electron/asar";
 
-import { allowedReactions } from "../src/local-ipc-protocol.js";
+import { allowedReactions } from "../src/ipc/local-ipc-protocol.js";
 import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames, type PackagingTarget, type PackagingPlatform } from "./packaging-contract.js";
 import { assertNoEscapingPackageOutputSymlinks, assertNoForbiddenPackageOutput } from "./packaging-output-contract.js";
 import { pickReactionMessage, reactionMessagePools } from "../src/reaction-messages.js";

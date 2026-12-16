@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { BrowserWindow } from "electron";
 import type { PetControllerPort } from "../src/companion-carrier.js";
 import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
   console.warn("Companion carrier adapter test requires Node 22 module mocking.");

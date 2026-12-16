@@ -4,7 +4,7 @@ import {
   cancelProviderTestsForSender,
   ProviderTestReplacementLanes,
   registerProviderTestRequest,
-} from "../src/provider-test-lifecycle.js";
+} from "../src/providers/provider-test-lifecycle.js";
 
 type Session = { readonly senderId: number; readonly session: { cancel(reason?: string): Promise<void> } };
 

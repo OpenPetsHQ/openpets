@@ -34,7 +34,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     motionSetFollowCursor: noop, motionSetPhysics: noop,
   });
   stub("pet-window", { isPetWindowDragging: () => false, setPetWindowScale: noop });
-  const registry = await import("../src/plugin-pet-registry.js");
+  const registry = await import("../src/plugins/plugin-pet-registry.js");
   const owner = { pluginId: "one", generation: 1 };
   await registry.movePluginPetBy("b", { x: 5, y: 0 }, owner);
   primary = "b";

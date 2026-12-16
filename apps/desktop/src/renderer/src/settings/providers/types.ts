@@ -10,7 +10,7 @@ import {
   type ProviderPreset,
   type ProviderProfile,
   type ProviderRole,
-} from "../../../../provider-contract.js";
+} from "../../../../providers/provider-contract.js";
 
 export {
   defaultProviderAuth,
@@ -24,7 +24,7 @@ export {
   type ProviderPreset,
   type ProviderProfile,
   type ProviderRole,
-} from "../../../../provider-contract.js";
+} from "../../../../providers/provider-contract.js";
 
 export type CredentialPolicy = ProviderCredentialPolicy;
 

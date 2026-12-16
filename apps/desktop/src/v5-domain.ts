@@ -21,8 +21,8 @@ import {
   PET_ASSISTANT_CONVERSATION_ID,
   parsePetAssistantArchive,
   type PetAssistantArchivedMessage,
-} from "./pet-assistant-archive.js";
-import { companionConversationId, companionConversationPath } from "./v5-conversation-store.js";
+} from "./assistant/pet-assistant-archive.js";
+import { companionConversationId, companionConversationPath } from "./assistant/v5-conversation-store.js";
 
 export type V5DomainOrigin = "fresh" | "imported";
 

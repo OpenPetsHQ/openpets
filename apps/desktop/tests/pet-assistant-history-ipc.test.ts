@@ -4,7 +4,7 @@ import {
   clearConversationHistory,
   deleteConversationHistoryMessage,
   getConversationHistory,
-} from "../src/pet-assistant-history-ipc.js";
+} from "../src/assistant/pet-assistant-history-ipc.js";
 
 const message = {
   id: "11111111-1111-4111-8111-111111111111",

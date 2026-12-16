@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { isValidRemotePeerAddress, maxRemoteMessageBytes, normalizeRemoteIpv4Address, openPetsRemoteVersion } from "../src/remote-control-protocol.js";
-import { hashRemoteToken, RemoteControlService, validateRemoteControlConfig } from "../src/remote-control-service.js";
+import { isValidRemotePeerAddress, maxRemoteMessageBytes, normalizeRemoteIpv4Address, openPetsRemoteVersion } from "../src/ipc/remote-control-protocol.js";
+import { hashRemoteToken, RemoteControlService, validateRemoteControlConfig } from "../src/ipc/remote-control-service.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-remote-control-"));
 const statePath = join(root, "remote-state.json");

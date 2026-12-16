@@ -15,7 +15,7 @@ import { applyLanVisitingPetSay, getLanVisitingPetPosition, syncLanVisitingPets 
 import { isLanPetAwayForLocalHost, LanCoordinator } from "./lan-state.js";
 import { countLanTopologyLinks, normalizeLanHost, normalizeLanTopology, validateLanTopology, type LanEdge, type LanMode, type LanPoint, type LanState, type LanTopology, type LanTopologyIssue } from "./lan-contract.js";
 import { info, warn, error as logError } from "../logger.js";
-import type { OpenPetsReaction } from "../local-ipc-protocol.js";
+import type { OpenPetsReaction } from "../ipc/local-ipc-protocol.js";
 
 export type LanStatusSnapshot = {
   readonly mode: LanMode;

@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { PluginAiGateway, VOICE_REALTIME_MAX_SDP_BYTES } from "../src/plugin-ai-gateway.js";
+import { PluginAiGateway, VOICE_REALTIME_MAX_SDP_BYTES } from "../src/plugins/plugin-ai-gateway.js";
 import { initializePluginPlatformSettings, createProviderProfile, selectProviderProfile } from "../src/plugin-platform-settings.js";
-import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/provider-service.js";
+import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/providers/provider-service.js";
 import type { PluginSecretsStore } from "../src/plugin-secrets.js";
 
 const userDataPath = mkdtempSync(join(tmpdir(), "openpets-provider-gateway-"));

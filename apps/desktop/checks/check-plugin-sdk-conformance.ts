@@ -12,16 +12,16 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createContext, Script } from "node:vm";
 
-import type { PluginJavascriptPermission } from "../src/plugin-manifest.js";
-import type { PluginSdkApi } from "../src/plugin-sdk-bridge.js";
-import type { sdkCallHandlers } from "../src/plugin-js-host.js";
+import type { PluginJavascriptPermission } from "../src/plugins/plugin-manifest.js";
+import type { PluginSdkApi } from "../src/plugins/plugin-sdk-bridge.js";
+import type { sdkCallHandlers } from "../src/plugins/plugin-js-host.js";
 import {
   pluginSdkAsyncRoutes,
   pluginSdkHostOnlyRoutes,
   pluginSdkPreloadAsyncRoutes,
   pluginSdkSyncRoutes,
   type PluginSdkRoute,
-} from "../src/plugin-sdk-routes.js";
+} from "../src/plugins/plugin-sdk-routes.js";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type Expect<T extends true> = T;

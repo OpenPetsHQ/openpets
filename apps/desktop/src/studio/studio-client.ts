@@ -6,7 +6,7 @@
  */
 
 import { BoundedHttpError, fetchBoundedResponse } from "../bounded-http.js";
-import { marketplaceOrigin } from "../plugin-marketplace.js";
+import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import {
   parseChallengesSnapshot,
   parseFeedMoment,

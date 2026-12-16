@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { ProviderProfile } from "../src/provider-contract.js";
-import { testProviderConfiguration, transcribeProviderConfigurationAudio } from "../src/provider-configuration-test.js";
+import type { ProviderProfile } from "../src/providers/provider-contract.js";
+import { testProviderConfiguration, transcribeProviderConfigurationAudio } from "../src/providers/provider-configuration-test.js";
 import {
   getPluginPlatformSettings,
   initializePluginPlatformSettings,

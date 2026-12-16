@@ -3,7 +3,7 @@ import type { BrowserWindow } from "electron";
 import type { PetScaleValue } from "./app-state.js";
 import type { CodexPetGazeAnchor } from "@open-pets/pet-format/metadata";
 import type { Point } from "./platform/display.js";
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
+import type { OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 import type { ActiveBubble } from "./plugin-bubble-arbiter.js";
 import type { UniversalSpriteState } from "@open-pets/pet-format/animation";
 import type { MotionBodyDescriptor } from "./pet-body-contract.js";

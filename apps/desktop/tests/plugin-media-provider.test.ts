@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createPluginMediaProvider, type PreparedSound, type PreparedSpeech } from "../src/plugin-media-provider.js";
+import { createPluginMediaProvider, type PreparedSound, type PreparedSpeech } from "../src/plugins/plugin-media-provider.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

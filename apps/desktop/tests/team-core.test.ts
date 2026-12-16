@@ -16,7 +16,7 @@ import {
   resolveTeamPluginPolicy,
   TeamOperationQueue,
 } from "../src/teams/team-reconciler.js";
-import { PluginStateStore } from "../src/plugin-state.js";
+import { PluginStateStore } from "../src/plugins/plugin-state.js";
 import {
   ElectronTeamCredentialStore,
   TeamStateStore,

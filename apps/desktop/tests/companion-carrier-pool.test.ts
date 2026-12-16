@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createCompanionCarrierPool } from "../src/companion-carrier-pool.js";
 import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 const record = (id: string, visible = true): CompanionRecord => ({
   id, petId: `pet-${id}`, displayName: id, visible, roamingEnabled: false,

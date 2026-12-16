@@ -6,7 +6,7 @@ import {
   validatePetAssistantPersonalityPatch,
   type PetAssistantPersonality,
   type PetAssistantPersonalityPatch,
-} from "./pet-assistant-personality.js";
+} from "./assistant/pet-assistant-personality.js";
 
 export interface CompanionRecord {
   readonly id: string;

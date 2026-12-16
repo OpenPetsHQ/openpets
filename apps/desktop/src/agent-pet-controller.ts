@@ -5,7 +5,7 @@ import type { AgentPresentationToken } from "./companion-carrier.js";
 import { clampToTerminalBounds, getConfinementState, getEffectiveConfinementBounds } from "./platform/confinement-manager.js";
 import { defaultPetWindowSize } from "./platform/display.js";
 import { debug, info } from "./logger.js";
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
+import type { OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
 import type { PetShowMediaOptions } from "./pet-window.js";
 import { focusTerminalWindow } from "./platform/terminal-focus.js";

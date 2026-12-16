@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { createLocalIpcRequestHandler, type LocalIpcMediaOptions, type LocalIpcRequestHandlerDeps, type LocalIpcStateSnapshot } from "../src/local-ipc-request-handler.js";
-import type { LeaseSnapshot } from "../src/lease-manager.js";
+import { createLocalIpcRequestHandler, type LocalIpcMediaOptions, type LocalIpcRequestHandlerDeps, type LocalIpcStateSnapshot } from "../src/ipc/local-ipc-request-handler.js";
+import type { LeaseSnapshot } from "../src/ipc/lease-manager.js";
 
 const state: LocalIpcStateSnapshot = {
   preferences: { defaultPetId: "builtin", openDefaultPetOnLaunch: true, speechBubblesEnabled: true },

@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { fetchBoundedResponse } from "./bounded-http.js";
-import { marketplaceOrigin } from "./plugin-marketplace.js";
+import { marketplaceOrigin } from "./plugins/plugin-marketplace.js";
 
 export interface CatalogPetCreator {
   readonly id: string;

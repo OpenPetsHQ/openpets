@@ -28,7 +28,7 @@ import {
   type FeedbackVoteResult,
 } from "./feedback-contract.js";
 import { BoundedHttpError, fetchBoundedResponse } from "../bounded-http.js";
-import { marketplaceOrigin } from "../plugin-marketplace.js";
+import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 
 const requestTimeoutMs = 8_000;
 const maxResponseBytes = 2 * 1024 * 1024;

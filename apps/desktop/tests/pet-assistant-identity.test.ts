@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LocalPetAssistantConversationArchive } from "../src/pet-assistant-archive.js";
-import { PetAssistantConversationController } from "../src/pet-assistant-conversation.js";
-import { PetAssistantModalityCoordinator } from "../src/pet-assistant-modality.js";
-import { PetAssistantService } from "../src/pet-assistant-service.js";
+import { LocalPetAssistantConversationArchive } from "../src/assistant/pet-assistant-archive.js";
+import { PetAssistantConversationController } from "../src/assistant/pet-assistant-conversation.js";
+import { PetAssistantModalityCoordinator } from "../src/assistant/pet-assistant-modality.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-identity-"));
 try {

@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { PluginAiGateway } from "../src/plugin-ai-gateway.js";
-import { HostProviderService } from "../src/provider-service.js";
-import { TextModelClient } from "../src/text-model-client.js";
+import { PluginAiGateway } from "../src/plugins/plugin-ai-gateway.js";
+import { HostProviderService } from "../src/providers/provider-service.js";
+import { TextModelClient } from "../src/providers/text-model-client.js";
 import { createProviderProfile, getPluginPlatformSettings, initializePluginPlatformSettings, providerPresets, selectProviderProfile } from "../src/plugin-platform-settings.js";
 import type { PluginSecretsStore } from "../src/plugin-secrets.js";
 

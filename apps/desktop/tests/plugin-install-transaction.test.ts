@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commitPluginInstall } from "../src/plugin-install-transaction.js";
-import { PluginService } from "../src/plugin-service.js";
-import { PluginStateStore, type PluginStateRecord } from "../src/plugin-state.js";
+import { commitPluginInstall } from "../src/plugins/plugin-install-transaction.js";
+import { PluginService } from "../src/plugins/plugin-service.js";
+import { PluginStateStore, type PluginStateRecord } from "../src/plugins/plugin-state.js";
 
 const id = "transaction-plug";
 const token = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";

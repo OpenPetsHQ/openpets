@@ -7,11 +7,11 @@ import {
   PetAssistantConversationProjection,
   validateConversationMessageInput,
   type PetAssistantNormalizedVoiceTranscriptEvent,
-} from "../src/pet-assistant-conversation.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
-import { PetAssistantService } from "../src/pet-assistant-service.js";
-import { petAssistantToolName } from "../src/pet-assistant-tools.js";
-import type { PetAssistantCapabilityRuntime, PetAssistantGenerationHandle, PetAssistantTextModelResponse } from "../src/pet-assistant-types.js";
+} from "../src/assistant/pet-assistant-conversation.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/assistant/pet-assistant-archive.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
+import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
+import type { PetAssistantCapabilityRuntime, PetAssistantGenerationHandle, PetAssistantTextModelResponse } from "../src/assistant/pet-assistant-types.js";
 
 const handle = { generation: 1 } as PetAssistantGenerationHandle;
 const capability = { pluginId: "focus.buddy", capability: { id: "start", description: "Start focus", inputSchema: { type: "object" } }, handle };

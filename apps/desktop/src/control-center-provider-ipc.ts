@@ -1,12 +1,12 @@
-import type { ElectronPluginHostCapabilities } from "./plugin-host-capabilities.js";
-import { getPluginHostCapabilitiesForUi } from "./plugin-host-capabilities.js";
+import type { ElectronPluginHostCapabilities } from "./plugins/plugin-host-capabilities.js";
+import { getPluginHostCapabilitiesForUi } from "./plugins/plugin-host-capabilities.js";
 import {
   deleteProviderCredentialForProfile,
   hostSecretsOwner,
   providerSecretKey,
-} from "./provider-service.js";
-import { beginProviderTranscriptionTest, testProviderConfiguration } from "./provider-configuration-test.js";
-import type { ProviderTranscriptionTestSession } from "./provider-configuration-test-session.js";
+} from "./providers/provider-service.js";
+import { beginProviderTranscriptionTest, testProviderConfiguration } from "./providers/provider-configuration-test.js";
+import type { ProviderTranscriptionTestSession } from "./providers/provider-configuration-test-session.js";
 import {
   buildProviderControlCenterSnapshot,
   createProviderProfile,
@@ -27,7 +27,7 @@ import {
   type ProviderConfigurationSaveInput,
 } from "./plugin-platform-settings.js";
 import { getSharedVoiceMediaPlayer, type VoiceMediaPlayer } from "./voice/voice-media-player.js";
-import { cancelProviderTestsForSender, ProviderTestReplacementLanes, registerProviderTestRequest } from "./provider-test-lifecycle.js";
+import { cancelProviderTestsForSender, ProviderTestReplacementLanes, registerProviderTestRequest } from "./providers/provider-test-lifecycle.js";
 
 export type ControlCenterProviderIpcChannel =
   | "openpets:provider-profiles-get"

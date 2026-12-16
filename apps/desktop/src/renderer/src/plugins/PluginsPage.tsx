@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { IconChevronRight, IconFolderOpen, IconRotateClockwise } from "@tabler/icons-react";
 
 import type { CompanionSnapshot } from "../../../companion-state.js";
-import type { MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugin-marketplace-types.js";
+import type { MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugins/plugin-marketplace-types.js";
 import { MarketplaceBrowser, type MarketplaceBrowseFilters } from "../components/MarketplaceBrowser.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";

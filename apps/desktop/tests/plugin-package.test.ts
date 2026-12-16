@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, rmSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { validatePluginCatalog } from "../src/plugin-catalog-validation.js";
-import { stageCatalogPluginPackage, readPluginManifestFromZip, safeDeletePluginInstallDir, validatePluginZipUrl } from "../src/plugin-package.js";
-import type { OpenPetsPluginManifest } from "../src/plugin-manifest.js";
+import { validatePluginCatalog } from "../src/plugins/plugin-catalog-validation.js";
+import { stageCatalogPluginPackage, readPluginManifestFromZip, safeDeletePluginInstallDir, validatePluginZipUrl } from "../src/plugins/plugin-package.js";
+import type { OpenPetsPluginManifest } from "../src/plugins/plugin-manifest.js";
 import { makePluginTestZip as makeZipFiles } from "./plugin-test-zip.js";
 
 const manifest: OpenPetsPluginManifest = { manifestVersion: 1, id: "zip-plug", name: "Zip Plug", version: "1.0.0", runtime: "declarative", permissions: ["timer", "pet:speak"], triggers: [{ on: "timer", everyMinutes: 5, actions: [{ type: "pet.speak", message: "hi" }] }] };

@@ -21,19 +21,19 @@ import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, hid
 import { installAppLifecycle, prepareForAppUpdateRestart, setHasDownloadedAppUpdate } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan/lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "./logger.js";
-import { dispatchPoolToggle, startLocalIpcServer } from "./local-ipc.js";
-import { initializeRemoteControlService } from "./remote-control-service.js";
-import { openPetsRemoteVersion, type RemoteStatusSnapshot } from "./remote-control-protocol.js";
-import { startDevPluginWatcher } from "./plugin-dev-watcher.js";
-import { createElectronPluginHostCapabilities } from "./plugin-host-capabilities.js";
-import { defaultPluginPetApi } from "./plugin-pet-api.js";
-import { publishPluginPetEvent } from "./plugin-events-source.js";
+import { dispatchPoolToggle, startLocalIpcServer } from "./ipc/local-ipc.js";
+import { initializeRemoteControlService } from "./ipc/remote-control-service.js";
+import { openPetsRemoteVersion, type RemoteStatusSnapshot } from "./ipc/remote-control-protocol.js";
+import { startDevPluginWatcher } from "./plugins/plugin-dev-watcher.js";
+import { createElectronPluginHostCapabilities } from "./plugins/plugin-host-capabilities.js";
+import { defaultPluginPetApi } from "./plugins/plugin-pet-api.js";
+import { publishPluginPetEvent } from "./plugins/plugin-events-source.js";
 import { getPluginPlatformSettings, initializePluginPlatformSettings, isInQuietHours } from "./plugin-platform-settings.js";
-import { maxUserSoundBytes, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
-import { ElectronPluginJsHost } from "./plugin-js-host.js";
-import { initializePluginService } from "./plugin-service.js";
-import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-assistant-host.js";
-import { createV5ConversationStore } from "./v5-conversation-store.js";
+import { maxUserSoundBytes, userSoundMimeByExtension } from "./plugins/plugin-user-sound-store.js";
+import { ElectronPluginJsHost } from "./plugins/plugin-js-host.js";
+import { initializePluginService } from "./plugins/plugin-service.js";
+import { selectPetAssistantConversation, startPetAssistantHost } from "./assistant/pet-assistant-host.js";
+import { createV5ConversationStore } from "./assistant/v5-conversation-store.js";
 import {
   endVoiceAssistant,
   getVoiceAssistantSnapshot,
@@ -50,7 +50,7 @@ import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { initializeAppUpdater } from "./updates/app-updater.js";
 import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./updates/update-checker.js";
 import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, setSessionOverlayAudioPolicy, subscribeSessionOverlayClosed } from "./pet-session-overlay.js";
-import { isPluginVoiceActive } from "./plugin-voice.js";
+import { isPluginVoiceActive } from "./plugins/plugin-voice.js";
 import { hasOpenPluginCommandForm, installPetContextMenu } from "./pet-window-context-menu.js";
 import {
   bindPetCarrierSurface,

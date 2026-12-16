@@ -18,10 +18,10 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const modules: Record<string, Record<string, unknown>> = {
     "default-pet-controller": { applyExternalPetSay() {}, getDefaultPetWindowForPlugins: () => window },
     "app-state": { getCompanionSnapshot() {} },
-    "v5-conversation-store": { companionConversationId() {} },
+    "assistant/v5-conversation-store": { companionConversationId() {} },
     "logger": { info() {}, warn() {} },
-    "pet-assistant-host": { beforePetAssistantConversationSwitch() {}, getPetAssistantConversationController() {}, getPetAssistantConversationId() {}, getPetAssistantModalityCoordinator() {}, isPetAssistantConversationSwitching() {} },
-    "pet-assistant-feedback": { createHostStateProjection: () => ({ setActivity() {} }), PetAssistantFeedbackReducer: class {} },
+    "assistant/pet-assistant-host": { beforePetAssistantConversationSwitch() {}, getPetAssistantConversationController() {}, getPetAssistantConversationId() {}, getPetAssistantModalityCoordinator() {}, isPetAssistantConversationSwitching() {} },
+    "assistant/pet-assistant-feedback": { createHostStateProjection: () => ({ setActivity() {} }), PetAssistantFeedbackReducer: class {} },
     "pet-window": {
       getCompanionPresentation() {},
       speakPetWindowTts: (_window: BrowserWindow, _text: string, opts: { requestId: string }) => { sent.push(opts.requestId); },
@@ -43,7 +43,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     mock.module(new URL(`../src/${name}.js`, import.meta.url), { namedExports });
   }
   const { PetWindowVoicePlayer } = await import("../src/voice/voice-assistant-host.js");
-  const { playPluginSystemSpeech } = await import("../src/plugin-system-speech.js");
+  const { playPluginSystemSpeech } = await import("../src/plugins/plugin-system-speech.js");
   const player = new PetWindowVoicePlayer();
   const plugin = playPluginSystemSpeech(window, "plugin", "prior", {}, new AbortController().signal, () => {});
   const firstController = new AbortController();

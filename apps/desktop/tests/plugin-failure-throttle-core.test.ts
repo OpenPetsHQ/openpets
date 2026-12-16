@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { throttleRepeatedPluginFailures } from "../src/plugin-failure-throttle-core.js";
+import { throttleRepeatedPluginFailures } from "../src/plugins/plugin-failure-throttle-core.js";
 
 type Entry = { readonly level: string; readonly message: string; readonly fields?: Record<string, unknown> };
 

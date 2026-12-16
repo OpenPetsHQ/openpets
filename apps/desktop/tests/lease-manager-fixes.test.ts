@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-import { LeaseManager, type PetLease } from "../src/lease-manager.js";
+import { LeaseManager, type PetLease } from "../src/ipc/lease-manager.js";
 
 // ---------------------------------------------------------------------------
 // T1: Fix 1/M1 — same clientPid + same nonce re-acquires same lease

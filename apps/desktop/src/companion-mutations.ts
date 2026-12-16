@@ -1,12 +1,12 @@
 import { ensureCompanion, getAppStateSnapshot, getCompanionSnapshot, setPrimaryCompanion } from "./app-state.js";
 import { reconcileCompanionRuntime } from "./companion-runtime.js";
 import { recoverDefaultPetMouseInterop, refreshDefaultPetContent } from "./default-pet-controller.js";
-import { getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "./pet-assistant-host.js";
+import { getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "./assistant/pet-assistant-host.js";
 import { setDefaultInstalledPet } from "./pet-installation.js";
 import { syncPinnedPets } from "./pinned-pet-controller.js";
 import { PrimaryCompanionSelection } from "./primary-companion-selection.js";
 import { notifyCompanionsRefresh, notifyDashboardRefresh, notifyPetsRefresh, notifyTrayMenuRefresh } from "./shell-ui-port.js";
-import { companionConversationId } from "./v5-conversation-store.js";
+import { companionConversationId } from "./assistant/v5-conversation-store.js";
 
 async function preparePrimaryConversation(companionId: string): Promise<void> {
   const companion = getCompanionSnapshot().companions.find((item) => item.id === companionId);

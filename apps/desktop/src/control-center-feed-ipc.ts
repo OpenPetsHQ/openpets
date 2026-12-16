@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 
-import { marketplaceOrigin } from "./plugin-marketplace.js";
+import { marketplaceOrigin } from "./plugins/plugin-marketplace.js";
 import type { StudioAuthLinkParseResult } from "./studio/studio-auth-link-protocol.js";
 import type { StudioClient } from "./studio/studio-client.js";
 import {

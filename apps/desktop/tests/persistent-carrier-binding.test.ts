@@ -48,13 +48,13 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     resolveCompanionDisplayName: (name: string | undefined, fallback: string) => name || fallback,
   });
   stub("logger", { debug: noop, error: noop, warn: noop });
-  stub("pet-assistant-host", {
+  stub("assistant/pet-assistant-host", {
     getPetAssistantConversationController: () => null,
     getPetAssistantConversationId: () => "selected",
     isPetAssistantConversationSwitching: () => switching,
     onPetAssistantConversationControllerChange: () => noop,
   });
-  stub("pet-assistant-conversation", {
+  stub("assistant/pet-assistant-conversation", {
     createEmptyPetAssistantConversationSnapshot: (id: string) => ({ conversationId: id }),
     validateConversationMessageInput: (value: unknown) => value,
   });

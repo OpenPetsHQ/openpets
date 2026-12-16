@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PluginSdkBridge } from "../src/plugin-sdk-bridge.js";
-import { pluginSdkQuotas } from "../src/plugin-sdk-quotas.js";
-import { PluginStateStore, type PluginStateRecord } from "../src/plugin-state.js";
-import type { OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
-import { validatePluginOverview } from "../src/plugin-sdk-overview.js";
+import { PluginSdkBridge } from "../src/plugins/plugin-sdk-bridge.js";
+import { pluginSdkQuotas } from "../src/plugins/plugin-sdk-quotas.js";
+import { PluginStateStore, type PluginStateRecord } from "../src/plugins/plugin-state.js";
+import type { OpenPetsJavascriptPluginManifest } from "../src/plugins/plugin-manifest.js";
+import { validatePluginOverview } from "../src/plugins/plugin-sdk-overview.js";
 
 // 1. Pure validation tests
 {

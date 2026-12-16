@@ -3,15 +3,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { PluginService } from "../src/plugin-service.js";
-import { PluginStateStore } from "../src/plugin-state.js";
-import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "../src/plugin-sdk-assistant.js";
-import type { PluginRuntime } from "../src/plugin-runtime.js";
-import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange, selectPetAssistantConversation, startPetAssistantHost, stopPetAssistantHost } from "../src/pet-assistant-host.js";
+import { PluginService } from "../src/plugins/plugin-service.js";
+import { PluginStateStore } from "../src/plugins/plugin-state.js";
+import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "../src/plugins/plugin-sdk-assistant.js";
+import type { PluginRuntime } from "../src/plugins/plugin-runtime.js";
+import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange, selectPetAssistantConversation, startPetAssistantHost, stopPetAssistantHost } from "../src/assistant/pet-assistant-host.js";
 import { PrimaryCompanionSelection } from "../src/primary-companion-selection.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 import type { CompanionSnapshot } from "../src/companion-state.js";
-import { petAssistantToolName } from "../src/pet-assistant-tools.js";
+import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
 import { initializePluginPlatformSettings, createProviderProfile, selectProviderProfile } from "../src/plugin-platform-settings.js";
 import type { PluginSecretsStore } from "../src/plugin-secrets.js";
 

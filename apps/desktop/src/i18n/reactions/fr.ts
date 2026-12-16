@@ -1,4 +1,4 @@
-import type { OpenPetsReaction } from "../../local-ipc-protocol.js";
+import type { OpenPetsReaction } from "../../ipc/local-ipc-protocol.js";
 
 // Français pet speech-bubble pools.
 export const fr: Record<OpenPetsReaction, readonly string[]> = {

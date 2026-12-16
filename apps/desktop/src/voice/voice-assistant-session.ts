@@ -1,5 +1,5 @@
 import type { VoiceMicrophoneArbiter, VoiceMicrophoneReservation } from "./voice-microphone-arbiter.js";
-import type { PetAssistantModalityCoordinator, PetAssistantModalityLease } from "../pet-assistant-modality.js";
+import type { PetAssistantModalityCoordinator, PetAssistantModalityLease } from "../assistant/pet-assistant-modality.js";
 import type {
   VoiceAssistantErrorScope,
   VoiceAssistantInput,

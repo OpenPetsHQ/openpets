@@ -9,7 +9,7 @@ import {
   safeHttpFetch,
   safeHttpStream,
   setPluginSdkNetworkTestHooks,
-} from "../src/plugin-sdk-network.js";
+} from "../src/plugins/plugin-sdk-network.js";
 
 const limits = { responseBytes: 32, streamResponseBytes: 32 };
 

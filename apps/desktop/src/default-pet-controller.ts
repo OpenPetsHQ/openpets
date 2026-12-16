@@ -6,7 +6,7 @@ import {
 } from "./companion-carriers.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
 import type { Display } from "electron";
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
+import type { OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 import type { ManagerCheckInOffer } from "./teams/manager-check-in-service.js";
 import type { PetShowMediaOptions } from "./pet-window.js";
 import type { PetMoveOptions, PetWanderOptions } from "./companion-carrier.js";

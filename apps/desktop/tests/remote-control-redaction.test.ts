@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { RemoteControlService, hashRemoteToken } from "../src/remote-control-service.js";
+import { RemoteControlService, hashRemoteToken } from "../src/ipc/remote-control-service.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-remote-redaction-"));
 const statePath = join(root, "remote-state.json");

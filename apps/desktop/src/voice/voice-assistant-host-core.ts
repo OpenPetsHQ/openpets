@@ -1,5 +1,5 @@
-import type { PetAssistantService } from "../pet-assistant-service.js";
-import type { HostProviderOperations } from "../provider-service.js";
+import type { PetAssistantService } from "../assistant/pet-assistant-service.js";
+import type { HostProviderOperations } from "../providers/provider-service.js";
 import type { VoiceAssistantInput, VoiceAssistantInputOptions, VoiceAssistantInputResult, VoiceAssistantSpeech, VoiceAssistantSessionEvent, VoiceAssistantSessionLike, VoiceAssistantSynthesizer, VoiceAssistantTurnAdapter, VoiceAssistantTurnResult } from "./voice-assistant-session-contract.js";
 import type { VoiceCaptureService } from "./voice-capture.js";
 import { VoiceListeningService } from "./voice-listening-service.js";

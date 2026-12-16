@@ -17,8 +17,8 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 
-import { formatMarketplaceReleaseDate } from "../../../plugin-marketplace-format.js";
-import type { MarketplaceDetail } from "../../../plugin-marketplace-types.js";
+import { formatMarketplaceReleaseDate } from "../../../plugins/plugin-marketplace-format.js";
+import type { MarketplaceDetail } from "../../../plugins/plugin-marketplace-types.js";
 import { isMarketplaceVersionNewer } from "../components/MarketplaceBrowser.js";
 import { SafeMarkdown } from "../components/SafeMarkdown.js";
 import { Button } from "../components/ui/Button.js";

@@ -6,7 +6,7 @@ import {
   resolveCompanionDisplayName,
   serializePetAssistantPersonality,
   validatePetAssistantPersonalityPatch,
-} from "../src/pet-assistant-personality.js";
+} from "../src/assistant/pet-assistant-personality.js";
 
 // Older or missing state gets neutral defaults without preserving malformed fields.
 {

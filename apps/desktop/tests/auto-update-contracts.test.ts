@@ -32,7 +32,7 @@ try {
     updatePreferences,
   } = await import("../src/app-state.js");
   const { validatePreferencePatch } = await import("../src/preference-patch.js");
-  const { PluginStateStore } = await import("../src/plugin-state.js");
+  const { PluginStateStore } = await import("../src/plugins/plugin-state.js");
 
   try {
     initializeAppState();

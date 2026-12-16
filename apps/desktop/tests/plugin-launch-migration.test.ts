@@ -3,10 +3,10 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { migratePluginConfig } from "../src/plugin-config-migration.js";
-import { PluginService } from "../src/plugin-service.js";
-import type { OpenPetsPluginManifest } from "../src/plugin-manifest.js";
-import type { PluginStateRecord } from "../src/plugin-state.js";
+import { migratePluginConfig } from "../src/plugins/plugin-config-migration.js";
+import { PluginService } from "../src/plugins/plugin-service.js";
+import type { OpenPetsPluginManifest } from "../src/plugins/plugin-manifest.js";
+import type { PluginStateRecord } from "../src/plugins/plugin-state.js";
 
 const nextManifest = JSON.parse(await readFile(resolve("../../plugins/official/openpets.launch-buddy/openpets.plugin.json"), "utf8")) as OpenPetsPluginManifest;
 

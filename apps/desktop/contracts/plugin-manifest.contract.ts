@@ -1,4 +1,4 @@
-import { openPetsPluginManifestFilename, validatePluginManifest } from "../src/plugin-manifest.js";
+import { openPetsPluginManifestFilename, validatePluginManifest } from "../src/plugins/plugin-manifest.js";
 
 assertEqual(openPetsPluginManifestFilename, "openpets.plugin.json");
 

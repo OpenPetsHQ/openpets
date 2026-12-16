@@ -15,7 +15,7 @@ import {
   type ProviderPresetCredentialMode,
   type ProviderProfile,
   type ProviderRole,
-} from "./provider-contract.js";
+} from "./providers/provider-contract.js";
 
 export {
   defaultProviderAuth,
@@ -29,7 +29,7 @@ export {
   type ProviderPresetCredentialMode,
   type ProviderProfile,
   type ProviderRole,
-} from "./provider-contract.js";
+} from "./providers/provider-contract.js";
 
 /** Host gates and provider-profile selections. Secret values never belong here. */
 

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 
-import { PetAssistantService } from "../src/pet-assistant-service.js";
-import { petAssistantToolName } from "../src/pet-assistant-tools.js";
-import { TextModelClient } from "../src/text-model-client.js";
-import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/provider-service.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
+import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
+import { TextModelClient } from "../src/providers/text-model-client.js";
+import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/providers/provider-service.js";
 import { HostVoiceInput, PetAssistantVoiceAdapter, ProviderVoiceSynthesizer } from "../src/voice/voice-assistant-host-core.js";
 import { VoiceAssistantHostController } from "../src/voice/voice-assistant-host-core.js";
 import { VoiceAssistantSession } from "../src/voice/voice-assistant-session.js";

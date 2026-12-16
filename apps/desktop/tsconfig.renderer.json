@@ -16,6 +16,6 @@
     "src/renderer/**/*.ts",
     "src/renderer/**/*.tsx",
     "src/renderer/**/*.d.ts",
-    "src/provider-contract.ts"
+    "src/providers/provider-contract.ts"
   ]
 }

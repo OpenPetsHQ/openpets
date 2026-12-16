@@ -8,18 +8,18 @@ import type {
   OpenPetsStateV1,
   TeamPetOwnership,
 } from "../app-state.js";
-import { validatePluginConfigReplacement } from "../plugin-config.js";
+import { validatePluginConfigReplacement } from "../plugins/plugin-config.js";
 import type {
   PluginStateRecord,
   PluginStateStore,
   TeamPluginOwnership,
-} from "../plugin-state.js";
+} from "../plugins/plugin-state.js";
 import {
   canonicalizePluginPermissions,
   effectiveApprovedAuthScopeEntries,
   effectivePluginAuthScopeEntries,
-} from "../plugin-manifest.js";
-import type { PluginRuntime } from "../plugin-runtime.js";
+} from "../plugins/plugin-manifest.js";
+import type { PluginRuntime } from "../plugins/plugin-runtime.js";
 import {
   TeamApiClient,
   TeamApiError,
@@ -34,7 +34,7 @@ import {
   type ActivatedTeamArtifact,
   type StagedTeamArtifact,
 } from "./team-package.js";
-import { readSafePluginManifest } from "../plugin-manifest-reader.js";
+import { readSafePluginManifest } from "../plugins/plugin-manifest-reader.js";
 import {
   findTeamEnrollmentLink,
   type TeamPack,

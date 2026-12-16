@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { PetBubbleArbiter, type ActiveBubble, type ArbiterSlot } from "../src/plugin-bubble-arbiter.js";
-import { sanitizeSvgText, injectPanelCsp } from "../src/plugin-assets.js";
+import { sanitizeSvgText, injectPanelCsp } from "../src/plugins/plugin-assets.js";
 import {
   nextCronRunMs,
   normalizeJson,
@@ -12,8 +12,8 @@ import {
   validatePinnedBubbleText,
   type PluginBubbleDescriptor,
   type PluginCommandForm,
-} from "../src/plugin-sdk-bridge.js";
-import { isPrivateIp } from "../src/plugin-sdk-network.js";
+} from "../src/plugins/plugin-sdk-bridge.js";
+import { isPrivateIp } from "../src/plugins/plugin-sdk-network.js";
 
 /**
  * Property/fuzz tests for the bridge validators — the plugin security

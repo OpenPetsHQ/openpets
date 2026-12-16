@@ -5,13 +5,13 @@ import { join } from "node:path";
 
 import { Agent, fetch as undiciFetch } from "undici";
 
-import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
-import { type PluginPetApi } from "../src/plugin-pet-api.js";
-import { PluginRuntime, type PluginRuntimeScheduler, type PluginTimerHandle } from "../src/plugin-runtime.js";
-import { createDefaultPluginHostCapabilities } from "../src/plugin-sdk-bridge.js";
-import { setPluginSdkNetworkTestHooks } from "../src/plugin-sdk-network.js";
-import type { PluginJsHost, PluginJsHostInstance, PluginJsHostStartOptions } from "../src/plugin-js-host.js";
-import { initializePluginState, type PluginStateStore, type PluginStateRecord } from "../src/plugin-state.js";
+import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugins/plugin-manifest.js";
+import { type PluginPetApi } from "../src/plugins/plugin-pet-api.js";
+import { PluginRuntime, type PluginRuntimeScheduler, type PluginTimerHandle } from "../src/plugins/plugin-runtime.js";
+import { createDefaultPluginHostCapabilities } from "../src/plugins/plugin-sdk-bridge.js";
+import { setPluginSdkNetworkTestHooks } from "../src/plugins/plugin-sdk-network.js";
+import type { PluginJsHost, PluginJsHostInstance, PluginJsHostStartOptions } from "../src/plugins/plugin-js-host.js";
+import { initializePluginState, type PluginStateStore, type PluginStateRecord } from "../src/plugins/plugin-state.js";
 
 let currentRoot = "";
 const fixedGithubLookup = async (hostname: string) => {

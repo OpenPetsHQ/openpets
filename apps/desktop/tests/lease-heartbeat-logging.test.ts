@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { LeaseManager } from "../src/lease-manager.js";
-import { createLocalIpcRequestHandler, type LocalIpcRequestHandlerDeps } from "../src/local-ipc-request-handler.js";
+import { LeaseManager } from "../src/ipc/lease-manager.js";
+import { createLocalIpcRequestHandler, type LocalIpcRequestHandlerDeps } from "../src/ipc/local-ipc-request-handler.js";
 
 // Every connected agent heartbeats each few seconds for days. Healthy heartbeats
 // must not crowd useful diagnostics out of the bounded log; failures must stay.

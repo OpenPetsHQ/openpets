@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { getEffectivePluginConfig, getPluginDefaultConfig, resolvePluginNumericConfig, resolvePluginStringConfig, validatePluginConfigReplacement } from "../src/plugin-config.js";
-import type { OpenPetsPluginManifest } from "../src/plugin-manifest.js";
+import { getEffectivePluginConfig, getPluginDefaultConfig, resolvePluginNumericConfig, resolvePluginStringConfig, validatePluginConfigReplacement } from "../src/plugins/plugin-config.js";
+import type { OpenPetsPluginManifest } from "../src/plugins/plugin-manifest.js";
 
 const base = manifest();
 

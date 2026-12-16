@@ -4,7 +4,7 @@ import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installControlCenterCompanionsIpcHandlers } from "../src/control-center-companions-ipc.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 import type { CompanionSnapshot } from "../src/companion-state.js";
 
 type Event = { readonly sender: { readonly id: number } };

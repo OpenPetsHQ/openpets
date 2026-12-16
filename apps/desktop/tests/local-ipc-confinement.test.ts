@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 import { resolveAndSubscribe, type ConfinementPollerDeps } from "../src/platform/confinement-poller.js";
-import { LeaseManager } from "../src/lease-manager.js";
+import { LeaseManager } from "../src/ipc/lease-manager.js";
 import type { TerminalWindowInfo } from "../src/platform/window-tracker.js";
 
 // ---------------------------------------------------------------------------

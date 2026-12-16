@@ -312,8 +312,8 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   onStudioAuthError?(callback: (message: string) => void): () => void;
   getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
   setInspectedPluginId(id: string | null): Promise<void>;
-  getMarketplacePlugins(options?: { q?: string; sort?: string; category?: string; offset?: number; limit?: number }): Promise<import("../../../src/plugin-marketplace-types.js").MarketplacePage>;
-  getMarketplacePlugin(id: string): Promise<import("../../../src/plugin-marketplace-types.js").MarketplaceDetail>;
+  getMarketplacePlugins(options?: { q?: string; sort?: string; category?: string; offset?: number; limit?: number }): Promise<import("../../plugins/plugin-marketplace-types.js").MarketplacePage>;
+  getMarketplacePlugin(id: string): Promise<import("../../plugins/plugin-marketplace-types.js").MarketplaceDetail>;
   setPluginEnabled(id: string, enabled: boolean): Promise<PluginServiceResult>;
   savePluginConfig(id: string, config: PluginConfig): Promise<PluginServiceResult>;
   pickPluginConfigSound(id: string): Promise<PluginConfigSoundPickResult>;

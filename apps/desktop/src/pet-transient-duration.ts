@@ -4,7 +4,7 @@
  * unit-tested directly.
  */
 
-import { defaultMediaDurationMs } from "./local-ipc-protocol.js";
+import { defaultMediaDurationMs } from "./ipc/local-ipc-protocol.js";
 import type { PetTransientDisplay } from "./pet-window-types.js";
 
 /**

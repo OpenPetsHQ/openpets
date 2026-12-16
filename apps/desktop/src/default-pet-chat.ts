@@ -1,8 +1,8 @@
 import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from "electron";
 
 import { debug, error as logError, warn } from "./logger.js";
-import { getPetAssistantConversationController, getPetAssistantConversationId, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange } from "./pet-assistant-host.js";
-import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput, type PetAssistantConversationSnapshot } from "./pet-assistant-conversation.js";
+import { getPetAssistantConversationController, getPetAssistantConversationId, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange } from "./assistant/pet-assistant-host.js";
+import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput, type PetAssistantConversationSnapshot } from "./assistant/pet-assistant-conversation.js";
 import type { VoiceAssistantTalkEvent, VoiceAssistantTalkSnapshot } from "./voice/voice-assistant-host.js";
 import { createPetCarrierSurface, isExpandedCarrierState, type PetCarrierMode } from "./pet-carrier-surface.js";
 import { getAppStateSnapshot } from "./app-state.js";

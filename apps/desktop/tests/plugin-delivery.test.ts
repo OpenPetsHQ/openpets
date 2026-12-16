@@ -5,7 +5,7 @@ import {
   createDeliverySystem,
   type DeliveryBrowserWindow,
   type DeliveryElectronRuntime,
-} from "../src/plugin-delivery.js";
+} from "../src/plugins/plugin-delivery.js";
 
 const rendered: unknown[] = [];
 const destroyed: string[] = [];

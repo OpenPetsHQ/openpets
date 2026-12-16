@@ -2,7 +2,7 @@ import {
   providerSupportsRole,
   type ProviderPreset,
   type ProviderRole,
-} from "../../../../provider-contract.js";
+} from "../../../../providers/provider-contract.js";
 import type { ProviderControlCenterSnapshot } from "./types.js";
 
 export type CustomProviderTemplate = {

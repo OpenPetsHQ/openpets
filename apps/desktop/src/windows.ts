@@ -60,11 +60,11 @@ import {
   getPluginService,
   type PluginConfigSoundPickResult,
   type PluginServiceResult,
-} from "./plugin-service.js";
+} from "./plugins/plugin-service.js";
 import { builtInPet } from "./built-in-pet.js";
-import { readSafePluginManifest } from "./plugin-manifest-reader.js";
+import { readSafePluginManifest } from "./plugins/plugin-manifest-reader.js";
 import { registerSessionMediaProtocol } from "./session-media-cache.js";
-import { registerPluginAssetProtocol } from "./plugin-asset-protocol.js";
+import { registerPluginAssetProtocol } from "./plugins/plugin-asset-protocol.js";
 import { installControlCenterPluginIpcHandlers } from "./control-center-plugin-ipc.js";
 import { installControlCenterAgentSetupIpcHandlers } from "./control-center-agent-setup-ipc.js";
 import { openExternalUrl } from "./platform/external-url-opener.js";
@@ -80,8 +80,8 @@ import type { StudioAuthLinkParseResult } from "./studio/studio-auth-link-protoc
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./updates/announcements-service.js";
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./updates/whats-new.js";
-import { getPetAssistantConversationController } from "./pet-assistant-host.js";
-import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
+import { getPetAssistantConversationController } from "./assistant/pet-assistant-host.js";
+import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./assistant/pet-assistant-history-ipc.js";
 import {
   checkForAppUpdate,
   downloadAvailableAppUpdate,
@@ -99,7 +99,7 @@ import { isUpdateVersion } from "./updates/update-contract.js";
 import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
 import { getUpdateCoordinator } from "./updates/update-coordinator.js";
 import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./updates/update-coordinator-core.js";
-import { getRemoteControlService } from "./remote-control-service.js";
+import { getRemoteControlService } from "./ipc/remote-control-service.js";
 import { getGlobalShortcutSnapshot, type GlobalShortcutSnapshot } from "./global-shortcut-service.js";
 import { getTeamService } from "./teams/team-service.js";
 import { getManagerCheckInService } from "./teams/manager-check-in-service.js";

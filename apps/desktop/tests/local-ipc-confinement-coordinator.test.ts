@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { createLocalIpcConfinementCoordinator, type LocalIpcConfinementCoordinatorDeps } from "../src/local-ipc-confinement.js";
-import { LeaseManager, type PetLease } from "../src/lease-manager.js";
+import { createLocalIpcConfinementCoordinator, type LocalIpcConfinementCoordinatorDeps } from "../src/ipc/local-ipc-confinement.js";
+import { LeaseManager, type PetLease } from "../src/ipc/lease-manager.js";
 import type { ConfinementState } from "../src/platform/confinement-manager.js";
 import type { TerminalWindowInfo } from "../src/platform/window-tracker.js";
 

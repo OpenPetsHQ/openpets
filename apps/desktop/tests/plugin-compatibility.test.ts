@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { pluginCompatibilityReason } from "../src/plugin-manifest.js";
-import { PluginService } from "../src/plugin-service.js";
-import type { PluginJsHost } from "../src/plugin-js-host.js";
-import type { PluginPetApi } from "../src/plugin-pet-api.js";
+import { pluginCompatibilityReason } from "../src/plugins/plugin-manifest.js";
+import { PluginService } from "../src/plugins/plugin-service.js";
+import type { PluginJsHost } from "../src/plugins/plugin-js-host.js";
+import type { PluginPetApi } from "../src/plugins/plugin-pet-api.js";
 
 const manifest = {
   manifestVersion: 3, id: "example.compatible", name: "Example", version: "1.0.0",

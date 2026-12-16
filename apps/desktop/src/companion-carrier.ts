@@ -8,7 +8,7 @@ import { beginDefaultPetMove, cancelDefaultPetMove, finishDefaultPetMove, isDefa
 import { registerRoamingPet, unregisterRoamingPet } from "./pet-roaming-controller.js";
 import { debug, info, warn } from "./logger.js";
 import { t } from "./i18n/index.js";
-import { transientDisplayMs, type OpenPetsReaction } from "./local-ipc-protocol.js";
+import { transientDisplayMs, type OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 import { applyPetBodyReaction, clearTransientReaction, createPersistentPetWindow, getCompanionPresentation, getSafeDefaultPetPosition, getTransientDisplayDurationMs, getTransientReactionAnimationMs, hidePetWindow, isPetWindowDragging, loadPersistentPetContent, mergePetTransientDisplay, readWindowPosition, recoverPetMouseInterop, setPetReactionState, showPetWindowInactive, type PetPluginBubbles, type PetShowMediaOptions, type PetStatusBadgeReaction, type PetTransientDisplay } from "./pet-window.js";
 import { PetBubbleArbiter, type ActiveBubble, type PetBubbleSink } from "./plugin-bubble-arbiter.js";
 import { notifyTrayMenuRefresh } from "./shell-ui-port.js";

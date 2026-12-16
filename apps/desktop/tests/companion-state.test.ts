@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { normalizeCompanions, patchCompanion } from "../src/companion-state.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 const pets = [
   { id: "builtin", displayName: "Cat" },

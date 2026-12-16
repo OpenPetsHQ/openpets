@@ -1,14 +1,14 @@
-import type { PetAssistantService } from "../pet-assistant-service.js";
-import type { PetAssistantRealtimeSession, PetAssistantRealtimeTurn, PetAssistantToolCall } from "../pet-assistant-types.js";
-import type { PetAssistantModalityCoordinator, PetAssistantModalityLease } from "../pet-assistant-modality.js";
-import type { HostProviderOperations, ProviderOperationSnapshot } from "../provider-service.js";
+import type { PetAssistantService } from "../assistant/pet-assistant-service.js";
+import type { PetAssistantRealtimeSession, PetAssistantRealtimeTurn, PetAssistantToolCall } from "../assistant/pet-assistant-types.js";
+import type { PetAssistantModalityCoordinator, PetAssistantModalityLease } from "../assistant/pet-assistant-modality.js";
+import type { HostProviderOperations, ProviderOperationSnapshot } from "../providers/provider-service.js";
 import { VoiceConversationService, type VoiceConversationEvent, type VoiceConversationTransportFactory, type VoiceRealtimeSessionConfig } from "./voice-conversation.js";
 import type { VoiceMicrophoneArbiter } from "./voice-microphone-arbiter.js";
 import type { VoicePrivacyIndicator } from "./voice-privacy-indicator.js";
 import type { VoiceDeviceService } from "./voice-device-service.js";
 import type { VoiceAssistantSessionEvent, VoiceAssistantSessionEventInput, VoiceAssistantSessionListener, VoiceAssistantSessionSnapshot, VoiceAssistantSessionLike } from "./voice-assistant-session-contract.js";
 import { info, warn } from "../logger.js";
-import { deepFreeze, isPlainObject } from "../pet-assistant-json.js";
+import { deepFreeze, isPlainObject } from "../assistant/pet-assistant-json.js";
 
 export type RealtimeVoiceSessionOptions = {
   readonly conversationId: string;

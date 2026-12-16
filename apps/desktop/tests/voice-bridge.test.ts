@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PluginSdkBridge, type PluginHostCapabilities } from "../src/plugin-sdk-bridge.js";
-import type { OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
-import { PluginStateStore, type PluginStateRecord } from "../src/plugin-state.js";
-import { pluginSdkQuotas } from "../src/plugin-sdk-quotas.js";
+import { PluginSdkBridge, type PluginHostCapabilities } from "../src/plugins/plugin-sdk-bridge.js";
+import type { OpenPetsJavascriptPluginManifest } from "../src/plugins/plugin-manifest.js";
+import { PluginStateStore, type PluginStateRecord } from "../src/plugins/plugin-state.js";
+import { pluginSdkQuotas } from "../src/plugins/plugin-sdk-quotas.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-voice-bridge-"));
 try {

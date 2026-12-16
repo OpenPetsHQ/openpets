@@ -1,4 +1,4 @@
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
+import type { OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 import type { PetStatusBadgeReaction, PetTransientDisplay } from "./pet-window.js";
 
 type TimerHandle = ReturnType<typeof setTimeout> | number;

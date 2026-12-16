@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
-import { bundledOfficialPluginIds } from "../src/bundled-plugins.js";
+import { bundledOfficialPluginIds } from "../src/plugins/bundled-plugins.js";
 import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames } from "../checks/packaging-contract.js";
 import { extractArtifactPayload } from "../checks/artifact-payload.js";
 

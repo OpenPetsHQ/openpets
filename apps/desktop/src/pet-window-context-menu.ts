@@ -26,8 +26,8 @@ import {
   executeDefaultPetPluginMenuSelect,
   getDefaultPetPluginCommands,
   getDefaultPetPluginMenuItems,
-} from "./plugin-service.js";
-import type { PluginCommandForm } from "./plugin-sdk-bridge.js";
+} from "./plugins/plugin-service.js";
+import type { PluginCommandForm } from "./plugins/plugin-sdk-bridge.js";
 import { escapeHtml } from "./pet-window-render.js";
 import { refreshAllPetWindows, refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { notifyDashboardRefresh, requestOpenControlCenterPet, requestOpenControlCenterRoute } from "./shell-ui-port.js";
@@ -40,7 +40,7 @@ import { getAppLauncherService } from "./app-launcher/app-launcher-runtime.js";
 import type { AppLauncherMenuEntry } from "./app-launcher/app-launcher-service.js";
 import { isCurrentLayerShellMenuSelection } from "./platform/layer-shell-menu-selection.js";
 import { getMenuIconFromDataUrl, loadMenuIcons } from "./menu-icons.js";
-import { setPluginInvokedCompanion } from "./plugin-companion-target.js";
+import { setPluginInvokedCompanion } from "./plugins/plugin-companion-target.js";
 import { createHardenedBrowserWindow } from "./window-factory.js";
 
 export function installPetContextMenu(

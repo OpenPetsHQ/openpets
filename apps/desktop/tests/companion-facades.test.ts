@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {
   console.warn("Companion facade test requires Node 22 module mocking.");

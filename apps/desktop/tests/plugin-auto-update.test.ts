@@ -4,13 +4,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { commitPluginInstall, recoverPluginInstallTransactions } from "../src/plugin-install-transaction.js";
-import { loadPluginLocales } from "../src/plugin-i18n.js";
+import { commitPluginInstall, recoverPluginInstallTransactions } from "../src/plugins/plugin-install-transaction.js";
+import { loadPluginLocales } from "../src/plugins/plugin-i18n.js";
 
-import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugin-js-host.js";
-import { effectiveCatalogAuthScopeEntries, type PluginPermission } from "../src/plugin-manifest.js";
-import { PluginService } from "../src/plugin-service.js";
-import { diffPluginApprovals, resolveBundledSeedAction } from "../src/plugin-update-policy.js";
+import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugins/plugin-js-host.js";
+import { effectiveCatalogAuthScopeEntries, type PluginPermission } from "../src/plugins/plugin-manifest.js";
+import { PluginService } from "../src/plugins/plugin-service.js";
+import { diffPluginApprovals, resolveBundledSeedAction } from "../src/plugins/plugin-update-policy.js";
 import { makePluginTestZip } from "./plugin-test-zip.js";
 
 // 1. Pure approval diffing & bundled seed policy.

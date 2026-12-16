@@ -3,8 +3,8 @@ import type {
   PluginOverviewActionResult,
   PluginService,
   PluginServiceResult,
-} from "./plugin-service.js";
-import { isValidOverviewActionId } from "./plugin-sdk-overview.js";
+} from "./plugins/plugin-service.js";
+import { isValidOverviewActionId } from "./plugins/plugin-sdk-overview.js";
 
 export type ControlCenterPluginIpcChannel =
   | "openpets:plugins-snapshot"

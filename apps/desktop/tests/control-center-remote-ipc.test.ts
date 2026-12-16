@@ -10,7 +10,7 @@ import type {
   RemoteControlClientSummary,
   RemoteControlConfigSnapshot,
   RemotePairingResult,
-} from "../src/remote-control-service.js";
+} from "../src/ipc/remote-control-service.js";
 
 const channels = [
   "openpets:remote-get-snapshot",

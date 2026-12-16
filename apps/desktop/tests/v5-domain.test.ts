@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareV5Domain, type V5DomainOrigin, type V5DomainRecoveryEvent } from "../src/v5-domain.js";
-import { companionConversationId, companionConversationPath, createV5ConversationStore } from "../src/v5-conversation-store.js";
+import { companionConversationId, companionConversationPath, createV5ConversationStore } from "../src/assistant/v5-conversation-store.js";
 
 const primaryId = "47e009f0-f064-41e1-b9c2-e7a00f5b9ec4";
 const secondId = "8c871ce5-d613-48fb-a3a3-f7a8b72fef67";

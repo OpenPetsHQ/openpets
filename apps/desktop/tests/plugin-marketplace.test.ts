@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getMarketplacePlugin, getMarketplacePlugins } from "../src/plugin-marketplace.js";
+import { getMarketplacePlugin, getMarketplacePlugins } from "../src/plugins/plugin-marketplace.js";
 
 const origin = "https://studio-api.openpets.dev";
 const release = { id: "release-1", pluginId: "demo.plugin", version: "1.0.0", status: "approved", runtime: "declarative", permissions: ["timer"], downloadUrl: `${origin}/api/marketplace/plugins/demo.plugin/releases/1.0.0/download`, sha256: "a".repeat(64) };

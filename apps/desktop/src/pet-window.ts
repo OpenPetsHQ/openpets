@@ -31,7 +31,7 @@ import type { MotionAppearance } from "./pet-body-contract.js";
 import { petContentCommittedChannel, registerPetBodyWindowCleanup } from "./pet-window-body-cleanup.js";
 import { createPetBodyState, createPetBodyVisibility, isCurrentPetContentCommit, readPetMotionPreference, updateLoadedPetDocument } from "./pet-body-state.js";
 import { releaseSupersededWindowSnapshots, releaseWindowSnapshots, retainWindowSnapshot } from "./pet-motion-snapshot.js";
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
+import type { OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 import { commitRenderedOutfit, failOutfitRequest, forgetOutfitWindow, getRenderedOutfits, noteOutfitRequest } from "./pet-wardrobe-render-state.js";
 import { createPetWindowDocumentStorage } from "./pet-window-document-storage.js";
 import type { CompanionActionId, CompanionActionStatus, CompanionState } from "@open-pets/plugin-sdk/companion";

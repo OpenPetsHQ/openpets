@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { UserSoundStore } from "../src/plugin-user-sound-store.js";
+import { UserSoundStore } from "../src/plugins/plugin-user-sound-store.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-user-sounds-"));
 const source = join(root, "ding.ogg");

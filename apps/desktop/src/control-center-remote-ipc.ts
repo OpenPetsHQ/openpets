@@ -1,12 +1,12 @@
 import {
   validateRemoteScopeList,
   type RemoteControlScope,
-} from "./remote-control-protocol.js";
+} from "./ipc/remote-control-protocol.js";
 import type {
   RemoteControlClientSummary,
   RemoteControlConfigSnapshot,
   RemoteControlService,
-} from "./remote-control-service.js";
+} from "./ipc/remote-control-service.js";
 
 export type ControlCenterRemoteIpcChannel =
   | "openpets:remote-get-snapshot"

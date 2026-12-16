@@ -4,8 +4,8 @@ import {
   clearConversationHistory,
   deleteConversationHistoryMessage,
   getConversationHistory,
-} from "../src/pet-assistant-history-ipc.js";
-import type { PetAssistantArchivedMessage } from "../src/pet-assistant-archive.js";
+} from "../src/assistant/pet-assistant-history-ipc.js";
+import type { PetAssistantArchivedMessage } from "../src/assistant/pet-assistant-archive.js";
 
 // 1. Test Control Center archive lifecycle state transitions (list -> delete single entry -> clear all)
 {

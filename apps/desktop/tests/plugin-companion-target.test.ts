@@ -45,7 +45,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     requirePluginCompanionTarget,
     setPluginInvokedCompanion,
     clearPluginInvokedCompanion,
-  } = await import("../src/plugin-companion-target.js");
+  } = await import("../src/plugins/plugin-companion-target.js");
   const selected = requirePluginCompanionTarget("plugin", "default");
   assert.equal(selected.companionId, "secondary");
   assert.equal(selected.appearanceRevision, "revision-secondary");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { errorResponse, parseIpcRequest, validateReaction, validateSayMessage, validateInstallLocalKind, validateInstallLocalPath, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath } from "../src/local-ipc-protocol.js";
+import { errorResponse, parseIpcRequest, validateReaction, validateSayMessage, validateInstallLocalKind, validateInstallLocalPath, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath } from "../src/ipc/local-ipc-protocol.js";
 
 const token = "test-token";
 const valid = {

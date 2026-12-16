@@ -50,7 +50,7 @@ const {
   readDroppedFileText,
   startPluginEventSources,
   stopPluginEventSources,
-} = await import("../src/plugin-events-source.js");
+} = await import("../src/plugins/plugin-events-source.js");
 const { getLogFilePath, initializeLogger, resetLoggerForTesting } = await import("../src/logger.js");
 
 try {

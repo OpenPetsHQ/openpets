@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
-import { PluginService, executeDefaultPetPluginCommand, formatPermissionDialogDetail, getDefaultPetPluginCommands, getDefaultPetPluginMenuItems, setPluginServiceForTests, stopPluginService } from "../src/plugin-service.js";
-import { PluginStateStore, type PluginStateRecord } from "../src/plugin-state.js";
+import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugins/plugin-manifest.js";
+import { PluginService, executeDefaultPetPluginCommand, formatPermissionDialogDetail, getDefaultPetPluginCommands, getDefaultPetPluginMenuItems, setPluginServiceForTests, stopPluginService } from "../src/plugins/plugin-service.js";
+import { PluginStateStore, type PluginStateRecord } from "../src/plugins/plugin-state.js";
 import { makePluginTestZip } from "./plugin-test-zip.js";
 
 let lastRoot = "";

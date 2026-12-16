@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 
-import { PetAssistantConversationController } from "../src/pet-assistant-conversation.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
-import { PetAssistantModalityCoordinator } from "../src/pet-assistant-modality.js";
-import { PetAssistantService } from "../src/pet-assistant-service.js";
+import { PetAssistantConversationController } from "../src/assistant/pet-assistant-conversation.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/assistant/pet-assistant-archive.js";
+import { PetAssistantModalityCoordinator } from "../src/assistant/pet-assistant-modality.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
 import { VoiceAssistantSession } from "../src/voice/voice-assistant-session.js";
 import { VoiceMicrophoneArbiter } from "../src/voice/voice-microphone-arbiter.js";
 

@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugin-js-host.js";
-import { PluginService } from "../src/plugin-service.js";
-import type { PluginStateRecord } from "../src/plugin-state.js";
+import type { PluginJsHost, PluginJsHostStartOptions } from "../src/plugins/plugin-js-host.js";
+import { PluginService } from "../src/plugins/plugin-service.js";
+import type { PluginStateRecord } from "../src/plugins/plugin-state.js";
 import { makePluginTestZip } from "./plugin-test-zip.js";
 
 const catalogId = "upgrade.catalog";

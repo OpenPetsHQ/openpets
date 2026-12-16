@@ -52,7 +52,7 @@ const pluginState = (await import(pluginUrl)).state as {
   cancelHook: (() => Promise<void>) | null;
 };
 const deviceState = (await import(deviceUrl)).state as { pending: boolean };
-const { startProviderTranscriptionTest } = await import("../src/provider-configuration-test-session.js");
+const { startProviderTranscriptionTest } = await import("../src/providers/provider-configuration-test-session.js");
 
 const initializing = startProviderTranscriptionTest(async () => "never");
 await new Promise<void>((resolve) => setImmediate(resolve));

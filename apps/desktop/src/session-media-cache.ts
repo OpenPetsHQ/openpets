@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, rename, stat, unlink, utimes, writeFile } fro
 import { extname, join } from "node:path";
 
 import { debug, info, warn } from "./logger.js";
-import { safeHttpFetchBytes, type NetworkDiagnostics } from "./plugin-sdk-network.js";
+import { safeHttpFetchBytes, type NetworkDiagnostics } from "./plugins/plugin-sdk-network.js";
 
 /**
  * Host-owned cache for practice session media (narration segments, sound

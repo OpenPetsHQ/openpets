@@ -34,7 +34,7 @@ const RATCHET = {
   ]),
   pureModuleRuntimeAllowlist: new Set([
     // Protocol handler misnamed *-protocol.ts; renamed in Phase 3/4:
-    "src/plugin-asset-protocol.ts",
+    "src/plugins/plugin-asset-protocol.ts",
   ]),
 };
 
@@ -60,13 +60,19 @@ function isDomainUiProtectedModule(rel) {
 }
 
 function checkCrossDomainBoundary(rel, targetRel, violations) {
-  if ((rel.startsWith("src/voice-") || rel.startsWith("src/voice/")) && targetRel.startsWith("src/plugin-")) {
+  if (
+    (rel.startsWith("src/voice-") || rel.startsWith("src/voice/"))
+    && (targetRel.startsWith("src/plugin-") || targetRel.startsWith("src/plugins/"))
+  ) {
     violations.push(`${rel} -> ${targetRel} (voice modules must not depend on plugins)`);
   }
   if ((rel.startsWith("src/agent-setup") || rel.startsWith("src/integrations/agent-setup")) && isPetOrCompanionModule(targetRel)) {
     violations.push(`${rel} -> ${targetRel} (agent-setup modules must not depend on pet/companion modules)`);
   }
-  if (rel.startsWith("src/local-ipc") && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")) {
+  if (
+    (rel.startsWith("src/local-ipc") || rel.startsWith("src/ipc/"))
+    && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")
+  ) {
     violations.push(`${rel} -> ${targetRel} (local-ipc modules must not import shell UI)`);
   }
   if (isDomainUiProtectedModule(rel) && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")) {

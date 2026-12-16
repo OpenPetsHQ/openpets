@@ -9,18 +9,18 @@ import { frameVisibleContent } from "./capture-image-core.js";
 import { resolveDevControlCenterRoute } from "./control-center-route.js";
 import { collapseDefaultPetChat, expandDefaultPetChat, setDefaultPetChatCompactOpen } from "./default-pet-chat.js";
 import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetWindowForPlugins, isDefaultPetVisible, openDefaultPetManagerCheckIn, refreshDefaultPetContent } from "./default-pet-controller.js";
-import { isRecord, validateReaction, validateSayMessage } from "./local-ipc-protocol.js";
+import { isRecord, validateReaction, validateSayMessage } from "./ipc/local-ipc-protocol.js";
 import { debug, info, warn } from "./logger.js";
-import { getPetAssistantConversationController } from "./pet-assistant-host.js";
+import { getPetAssistantConversationController } from "./assistant/pet-assistant-host.js";
 import { getManagerCheckInService } from "./teams/manager-check-in-service.js";
 import { setDefaultInstalledPet } from "./pet-installation.js";
 import { getPluginPlatformSettings, profileSupportsRole, selectProviderProfile, type ProviderRole } from "./plugin-platform-settings.js";
 import { getTeamService, type TeamServiceSnapshot } from "./teams/team-service.js";
 import { getControlCenterWindow, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { refreshPetGazePreference } from "./pet-window-gaze.js";
-import { getActiveDeliveryWindows } from "./plugin-delivery.js";
-import type { PluginHostCapabilities } from "./plugin-sdk-bridge.js";
-import type { PluginService } from "./plugin-service.js";
+import { getActiveDeliveryWindows } from "./plugins/plugin-delivery.js";
+import type { PluginHostCapabilities } from "./plugins/plugin-sdk-bridge.js";
+import type { PluginService } from "./plugins/plugin-service.js";
 
 /**
  * Dev-only screenshot session (see docs/screenshots.md).

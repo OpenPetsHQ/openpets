@@ -15,7 +15,7 @@ import { appUpdateChannelOptions, type AppUpdateChannel, defaultAppUpdateChannel
 import { builtInPet, legacyBuiltInPetId } from "./built-in-pet.js";
 import { normalizeDefaultPetPositionState, normalizePosition, recordDefaultPetPositionState, resetDefaultPetPositionState, type DefaultPetPosition } from "./default-pet-position-state.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/catalog.js";
-import { allowedReactions, type OpenPetsReaction } from "./local-ipc-protocol.js";
+import { allowedReactions, type OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 import { warn } from "./logger.js";
 import {
   assertSafePetId,
@@ -48,8 +48,8 @@ import {
 } from "@open-pets/pet-format/motion-unlocks";
 import { normalizePetActivityPreferences } from "./pet-activity-policy.js";
 import { normalizeVoiceDeviceId } from "./voice/voice-device-resolver.js";
-import { publishPluginAgentActivity } from "./plugin-events-source.js";
-import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, petAssistantPersonalityLimits, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
+import { publishPluginAgentActivity } from "./plugins/plugin-events-source.js";
+import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, petAssistantPersonalityLimits, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./assistant/pet-assistant-personality.js";
 import { isCanonicalGlobalShortcut } from "./global-shortcut-service.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./updates/whats-new.js";
 import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
@@ -234,7 +234,7 @@ export type OpenPetsActivityRecord =
   | { readonly kind: "react"; readonly reaction: OpenPetsReaction; readonly petId?: string; readonly surface?: "default" | "agent" };
 
 export { appUpdateChannelOptions, type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, bubbleDurationScaleOptions, bubbleScaleOptions, defaultMotionPlaybackSpeed, motionPlaybackSpeedOptions, normalizeMotionPlaybackSpeed, type MotionPlaybackSpeedValue, defaultBubbleDurationScale, defaultBubbleScale, normalizeBubbleDurationScale, normalizeBubbleScale, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, defaultAppearanceTheme, defaultHudScale, defaultIdleCursorGazeEnabled, defaultPetButtonsPosition, defaultPetButtonsSize, defaultPetScale, defaultWaitingAnimationDurationMs, getHudScaleForPetScale, normalizeAppearanceTheme, normalizeHudScale, normalizeIdleCursorGazeEnabled, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetHorizontalFlip, normalizePetScale, normalizeWaitingAnimationDurationMs, hudScaleOptions, petScaleOptions, waitingAnimationDurationOptions, type AppearanceTheme, type HudScaleValue, type PetButtonsPosition, type PetButtonsSize, type PetScaleValue, type WaitingAnimationDurationMs };
-export { defaultPetAssistantPersonality, normalizePetAssistantPersonality, resolveCompanionDisplayName, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
+export { defaultPetAssistantPersonality, normalizePetAssistantPersonality, resolveCompanionDisplayName, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./assistant/pet-assistant-personality.js";
 
 export type OpenPetsPreferencePatch = Omit<Partial<OpenPetsStateV1["preferences"]>, "personality"> & {
   readonly personality?: PetAssistantPersonalityPatch;

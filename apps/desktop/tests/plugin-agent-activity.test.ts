@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { buildAgentActivityPayload } from "../src/agent-activity-payload.js";
+import { buildAgentActivityPayload } from "../src/plugins/agent-activity-payload.js";
 
 // (1) explicit petId forwarded; active=true for non-idle kind
 assert.deepEqual(

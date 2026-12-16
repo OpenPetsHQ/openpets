@@ -1,4 +1,4 @@
-import type { PluginBubbleCallbacks, PluginBubbleDescriptor, PluginBubbleDismissReason, PluginBubbleHostHandle } from "./plugin-sdk-bridge.js";
+import type { PluginBubbleCallbacks, PluginBubbleDescriptor, PluginBubbleDismissReason, PluginBubbleHostHandle } from "./plugins/plugin-sdk-bridge.js";
 
 /**
  * Bubble arbiter (§1.4/§1.5): with several enabled plugins all wanting the

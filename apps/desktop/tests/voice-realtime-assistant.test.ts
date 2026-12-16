@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 
-import { PetAssistantConversationController } from "../src/pet-assistant-conversation.js";
-import { PetAssistantModalityCoordinator } from "../src/pet-assistant-modality.js";
-import { PetAssistantService } from "../src/pet-assistant-service.js";
-import { petAssistantToolName } from "../src/pet-assistant-tools.js";
-import type { PetAssistantCapabilityRuntime, PetAssistantGenerationHandle, PetAssistantTextModelRequest } from "../src/pet-assistant-types.js";
-import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/provider-service.js";
+import { PetAssistantConversationController } from "../src/assistant/pet-assistant-conversation.js";
+import { PetAssistantModalityCoordinator } from "../src/assistant/pet-assistant-modality.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
+import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
+import type { PetAssistantCapabilityRuntime, PetAssistantGenerationHandle, PetAssistantTextModelRequest } from "../src/assistant/pet-assistant-types.js";
+import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/providers/provider-service.js";
 import { VoiceMicrophoneArbiter } from "../src/voice/voice-microphone-arbiter.js";
 import { VoicePrivacyIndicator } from "../src/voice/voice-privacy-indicator.js";
 import { OpenAIRealtimeVoiceAssistantSession, buildOpenAIRealtimeSessionConfig } from "../src/voice/voice-realtime-assistant.js";
 import { createOpenAIRealtimeToolResultEvents, parseStrictJsonObject } from "../src/voice/voice-realtime-protocol.js";
 import type { VoiceConversationEvent, VoiceConversationTransport, VoiceConversationTransportContext } from "../src/voice/voice-conversation.js";
 import { VoiceAssistantHostController } from "../src/voice/voice-assistant-host-core.js";
-import { PET_ASSISTANT_CONVERSATION_ID, PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
-import type { PetAssistantArchivedMessage, PetAssistantConversationArchive } from "../src/pet-assistant-archive.js";
+import { PET_ASSISTANT_CONVERSATION_ID, PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../src/assistant/pet-assistant-archive.js";
+import type { PetAssistantArchivedMessage, PetAssistantConversationArchive } from "../src/assistant/pet-assistant-archive.js";
 
 class Transport implements VoiceConversationTransport {
   readonly context: VoiceConversationTransportContext;

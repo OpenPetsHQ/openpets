@@ -1,5 +1,5 @@
 import { patchCompanion, type CompanionPatch, type CompanionSnapshot } from "./companion-state.js";
-import { validatePetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
+import { validatePetAssistantPersonalityPatch } from "./assistant/pet-assistant-personality.js";
 
 type Event = { readonly sender: { readonly id: number } };
 type Channel = "openpets:get-companions" | "openpets:set-primary-companion" | "openpets:update-companion" | "openpets:set-plugin-presenter";

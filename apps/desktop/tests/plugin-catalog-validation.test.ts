@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { validatePluginCatalog } from "../src/plugin-catalog-validation.js";
+import { validatePluginCatalog } from "../src/plugins/plugin-catalog-validation.js";
 
 const entry = { id: "hello-plugin", name: "Hello", version: "1.0.0", description: "desc", runtime: "declarative", permissions: ["timer", "pet:speak"], downloadUrl: "https://zip.openpets.dev/plugins/hello.zip", sha256: "a".repeat(64) };
 

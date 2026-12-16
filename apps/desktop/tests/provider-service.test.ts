@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { buildProviderControlCenterSnapshot, initializePluginPlatformSettings, createProviderProfile, getPluginPlatformSettings, selectProviderProfile } from "../src/plugin-platform-settings.js";
-import { HostProviderService } from "../src/provider-service.js";
+import { HostProviderService } from "../src/providers/provider-service.js";
 import type { PluginSecretsStore } from "../src/plugin-secrets.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-provider-service-"));

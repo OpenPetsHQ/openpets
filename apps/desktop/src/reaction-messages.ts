@@ -1,6 +1,6 @@
 import type { Locale } from "./i18n/catalog.js";
 import { localizedReactionMessagePools } from "./i18n/reactions/index.js";
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
+import type { OpenPetsReaction } from "./ipc/local-ipc-protocol.js";
 
 export const reactionMessagePools = {
   idle: [

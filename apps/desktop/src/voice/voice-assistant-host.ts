@@ -1,11 +1,11 @@
 import { applyExternalPetSay, getDefaultPetWindowForPlugins } from "../default-pet-controller.js";
 import { getCompanionSnapshot } from "../app-state.js";
-import { companionConversationId } from "../v5-conversation-store.js";
+import { companionConversationId } from "../assistant/v5-conversation-store.js";
 import { info, warn } from "../logger.js";
-import type { PetAssistantService } from "../pet-assistant-service.js";
-import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantConversationId, getPetAssistantModalityCoordinator, isPetAssistantConversationSwitching } from "../pet-assistant-host.js";
-import { createHostStateProjection, PetAssistantFeedbackReducer } from "../pet-assistant-feedback.js";
-import type { HostProviderOperations } from "../provider-service.js";
+import type { PetAssistantService } from "../assistant/pet-assistant-service.js";
+import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantConversationId, getPetAssistantModalityCoordinator, isPetAssistantConversationSwitching } from "../assistant/pet-assistant-host.js";
+import { createHostStateProjection, PetAssistantFeedbackReducer } from "../assistant/pet-assistant-feedback.js";
+import type { HostProviderOperations } from "../providers/provider-service.js";
 import { getCompanionPresentation, speakPetWindowTts, stopPetWindowTts, subscribePetWindowSpeechCompletion, subscribePetWindowSpeechStart } from "../pet-window.js";
 import { acquireVoiceOutput } from "./voice-output-owner.js";
 import type { VoiceAssistantPlayer, VoiceAssistantSessionLike, VoiceAssistantSessionSnapshot, VoiceAssistantSpeech } from "./voice-assistant-session-contract.js";
@@ -16,7 +16,7 @@ import { HostVoiceInput, PetAssistantVoiceAdapter, ProviderVoiceSynthesizer, Voi
 import type { VoiceCaptureService } from "./voice-capture.js";
 import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter, getSharedVoicePrivacyIndicator } from "./voice-shared-resources.js";
 import type { VoiceMicrophoneArbiter } from "./voice-microphone-arbiter.js";
-import type { PetAssistantModalityCoordinator } from "../pet-assistant-modality.js";
+import type { PetAssistantModalityCoordinator } from "../assistant/pet-assistant-modality.js";
 import { getGlobalShortcutSnapshot, type GlobalShortcutSnapshot } from "../global-shortcut-service.js";
 import { shutdownVoiceAssistantResources, shutdownVoiceAssistantWithCleanup } from "./voice-assistant-host-cleanup.js";
 import { createElectronVoiceRealtimeTransportFactory } from "./voice-realtime-electron.js";

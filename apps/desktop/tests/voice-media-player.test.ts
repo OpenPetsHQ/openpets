@@ -53,7 +53,7 @@ const petWindowUrl = `data:text/javascript,${encodeURIComponent(`
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
     if (specifier === "electron") return { url: ${JSON.stringify(electronUrl)}, shortCircuit: true };
-    if (specifier === "./pet-window.js" && context.parentURL.includes("plugin-system-speech.js")) return { url: ${JSON.stringify(petWindowUrl)}, shortCircuit: true };
+    if (specifier.endsWith("/pet-window.js") && context.parentURL.includes("plugin-system-speech.js")) return { url: ${JSON.stringify(petWindowUrl)}, shortCircuit: true };
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);
@@ -135,7 +135,7 @@ await reusablePlayer.stop("plugin-first");
 reusableWindow.resolveWait();
 await hostPreemption;
 
-const { playPluginSystemSpeech } = await import("../src/plugin-system-speech.js");
+const { playPluginSystemSpeech } = await import("../src/plugins/plugin-system-speech.js");
 const petMock = await import(petWindowUrl) as {
   completions: Set<(event: { window: BrowserWindow; requestId: string; kind: "system"; outcome: "stopped" }) => void>;
   stopped: string[];

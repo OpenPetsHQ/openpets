@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { defaultMediaDurationMs } from "../src/local-ipc-protocol.js";
+import { defaultMediaDurationMs } from "../src/ipc/local-ipc-protocol.js";
 import { getTransientDisplayDurationMs } from "../src/pet-transient-duration.js";
 
 // Contract: the speech bubble duration setting stretches or shortens the

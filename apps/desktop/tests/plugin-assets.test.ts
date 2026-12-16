@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { win32 } from "node:path";
 import sharp from "sharp";
 
-import { isPathContained, parsePluginSpriteRequest, resolveDeclaredAssetPath } from "../src/plugin-assets.js";
-import { validatePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugin-manifest.js";
-import { getSafeSpritePreviews } from "../src/plugin-service.js";
-import { registerPluginAssetProtocol } from "../src/plugin-asset-protocol.js";
+import { isPathContained, parsePluginSpriteRequest, resolveDeclaredAssetPath } from "../src/plugins/plugin-assets.js";
+import { validatePluginManifest, type OpenPetsJavascriptPluginManifest } from "../src/plugins/plugin-manifest.js";
+import { getSafeSpritePreviews } from "../src/plugins/plugin-service.js";
+import { registerPluginAssetProtocol } from "../src/plugins/plugin-asset-protocol.js";
 import { isPluginIconDataUrl } from "../src/renderer/src/plugin-icon.js";
 
 const manifest: OpenPetsJavascriptPluginManifest = {

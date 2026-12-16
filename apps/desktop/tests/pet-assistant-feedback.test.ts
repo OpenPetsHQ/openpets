@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CompanionStateHandle } from "@open-pets/plugin-sdk/companion";
-import { createHostStateProjection, feedbackForAssistantEvent, feedbackForVoiceActivity, PetAssistantFeedbackReducer } from "../src/pet-assistant-feedback.js";
+import { createHostStateProjection, feedbackForAssistantEvent, feedbackForVoiceActivity, PetAssistantFeedbackReducer } from "../src/assistant/pet-assistant-feedback.js";
 
 test("voice and typed activities use truthful neutral semantic states", () => {
   assert.deepEqual(["listening", "thinking", "acting", "speaking"].map((activity) =>

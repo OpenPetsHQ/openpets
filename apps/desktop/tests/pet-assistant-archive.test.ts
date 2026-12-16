@@ -11,10 +11,10 @@ import {
   openLocalPetAssistantConversationArchive,
   PET_ASSISTANT_ARCHIVE_FILE_NAME,
   PET_ASSISTANT_CONVERSATION_ID,
-} from "../src/pet-assistant-archive.js";
-import { PetAssistantService } from "../src/pet-assistant-service.js";
-import { petAssistantToolName } from "../src/pet-assistant-tools.js";
-import type { PetAssistantCapabilityRuntime, PetAssistantTextModelRequest, PetAssistantTextModelResponse } from "../src/pet-assistant-types.js";
+} from "../src/assistant/pet-assistant-archive.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
+import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
+import type { PetAssistantCapabilityRuntime, PetAssistantTextModelRequest, PetAssistantTextModelResponse } from "../src/assistant/pet-assistant-types.js";
 
 function temporaryDirectory(): string { return mkdtempSync(join(tmpdir(), "openpets-conversation-archive-")); }
 

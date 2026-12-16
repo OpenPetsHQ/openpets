@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
   allowedReactions,
   type OpenPetsReaction,
-} from "../src/local-ipc-protocol.js";
+} from "../src/ipc/local-ipc-protocol.js";
 import { defaultWaitingAnimationDurationMs, normalizeWaitingAnimationDurationMs } from "../src/app-state-core.js";
 import {
   defaultPetSprite,

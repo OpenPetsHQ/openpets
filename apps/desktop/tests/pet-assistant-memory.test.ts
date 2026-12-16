@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LocalPetAssistantConversationArchive } from "../src/pet-assistant-archive.js";
-import { PetAssistantMemory } from "../src/pet-assistant-memory.js";
-import type { PetAssistantMessage } from "../src/pet-assistant-types.js";
+import { LocalPetAssistantConversationArchive } from "../src/assistant/pet-assistant-archive.js";
+import { PetAssistantMemory } from "../src/assistant/pet-assistant-memory.js";
+import type { PetAssistantMessage } from "../src/assistant/pet-assistant-types.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-memory-"));
 try {

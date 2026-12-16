@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 
-import { PetAssistantService } from "../src/pet-assistant-service.js";
-import { petAssistantToolName } from "../src/pet-assistant-tools.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
+import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 import type {
   PetAssistantCapabilityRuntime,
   PetAssistantGenerationHandle,
   PetAssistantTextModel,
   PetAssistantTextModelRequest,
   PetAssistantTextModelResponse,
-} from "../src/pet-assistant-types.js";
-import { PET_ASSISTANT_HOST_RULES } from "../src/pet-assistant-types.js";
-import { feedbackForAssistantEvent } from "../src/pet-assistant-feedback.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
-import { PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
-import type { PetAssistantArchivedMessage, PetAssistantConversationArchive } from "../src/pet-assistant-archive.js";
+} from "../src/assistant/pet-assistant-types.js";
+import { PET_ASSISTANT_HOST_RULES } from "../src/assistant/pet-assistant-types.js";
+import { feedbackForAssistantEvent } from "../src/assistant/pet-assistant-feedback.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/assistant/pet-assistant-archive.js";
+import { PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../src/assistant/pet-assistant-archive.js";
+import type { PetAssistantArchivedMessage, PetAssistantConversationArchive } from "../src/assistant/pet-assistant-archive.js";
 
 const handle = { generation: 7 } as PetAssistantGenerationHandle;
 const capability = { pluginId: "focus.buddy", capability: { id: "start", description: "Start focus", inputSchema: { type: "object" } }, handle };

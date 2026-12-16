@@ -5,18 +5,18 @@ import { join } from "node:path";
 
 import { Agent } from "undici";
 
-import { PluginSdkBridge, type PluginDeliveryHostHandle, type PluginHostCapabilities } from "../src/plugin-sdk-bridge.js";
-import { pluginSdkQuotas } from "../src/plugin-sdk-quotas.js";
-import { PluginStateStore, type PluginStateRecord } from "../src/plugin-state.js";
-import type { OpenPetsJavascriptPluginManifest, PluginJavascriptPermission } from "../src/plugin-manifest.js";
-import { sanitizePluginDiagnosticsFields } from "../src/plugin-diagnostics.js";
-import { PetAssistantService } from "../src/pet-assistant-service.js";
-import { feedbackForAssistantEvent } from "../src/pet-assistant-feedback.js";
-import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
-import { petAssistantToolName } from "../src/pet-assistant-tools.js";
-import { assistantCapabilityFailure } from "../src/plugin-sdk-assistant.js";
-import type { PetAssistantCapabilityRuntime } from "../src/pet-assistant-types.js";
-import { setPluginSdkNetworkTestHooks } from "../src/plugin-sdk-network.js";
+import { PluginSdkBridge, type PluginDeliveryHostHandle, type PluginHostCapabilities } from "../src/plugins/plugin-sdk-bridge.js";
+import { pluginSdkQuotas } from "../src/plugins/plugin-sdk-quotas.js";
+import { PluginStateStore, type PluginStateRecord } from "../src/plugins/plugin-state.js";
+import type { OpenPetsJavascriptPluginManifest, PluginJavascriptPermission } from "../src/plugins/plugin-manifest.js";
+import { sanitizePluginDiagnosticsFields } from "../src/plugins/plugin-diagnostics.js";
+import { PetAssistantService } from "../src/assistant/pet-assistant-service.js";
+import { feedbackForAssistantEvent } from "../src/assistant/pet-assistant-feedback.js";
+import { PET_ASSISTANT_CONVERSATION_ID } from "../src/assistant/pet-assistant-archive.js";
+import { petAssistantToolName } from "../src/assistant/pet-assistant-tools.js";
+import { assistantCapabilityFailure } from "../src/plugins/plugin-sdk-assistant.js";
+import type { PetAssistantCapabilityRuntime } from "../src/assistant/pet-assistant-types.js";
+import { setPluginSdkNetworkTestHooks } from "../src/plugins/plugin-sdk-network.js";
 import { createCompanionPresentation } from "../src/companion-presentation.js";
 
 await scenario("storage.subscribe receives set value and delete as undefined", async ({ api }) => {

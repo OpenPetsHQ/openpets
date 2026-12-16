@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { CompanionRecord, CompanionSnapshot } from "../src/companion-state.js";
-import { defaultPetAssistantPersonality } from "../src/pet-assistant-personality.js";
+import { defaultPetAssistantPersonality } from "../src/assistant/pet-assistant-personality.js";
 import type { AgentPetWindowOptions, PetTransientDisplay } from "../src/pet-window.js";
 
 if (Number(process.versions.node.split(".")[0]) < 22) {

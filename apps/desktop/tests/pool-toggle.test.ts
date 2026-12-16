@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { LeaseManager } from "../src/lease-manager.js";
+import { LeaseManager } from "../src/ipc/lease-manager.js";
 
 // --- Shared helpers ---
 function makeManager(overrides: {

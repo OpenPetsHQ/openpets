@@ -3,7 +3,7 @@
 // fallback source for `pickReactionMessage`. A locale absent here, or a reaction
 // absent from a locale, falls back to English.
 import type { Locale } from "../catalog.js";
-import type { OpenPetsReaction } from "../../local-ipc-protocol.js";
+import type { OpenPetsReaction } from "../../ipc/local-ipc-protocol.js";
 
 import { ja } from "./ja.js";
 import { ko } from "./ko.js";

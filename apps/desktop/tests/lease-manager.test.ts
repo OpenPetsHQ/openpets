@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { LeaseManager } from "../src/lease-manager.js";
+import { LeaseManager } from "../src/ipc/lease-manager.js";
 
 let now = 1_000;
 const opened: string[] = [];
