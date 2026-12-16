@@ -23,6 +23,18 @@ export interface PluginJsHostInstance { stop(): void }
 
 export interface PluginJsHost { startPlugin(options: PluginJsHostStartOptions): Promise<PluginJsHostInstance> }
 const configDisposers = new WeakMap<WebContents, Map<string, () => void>>();
+function disposeConfigListeners(contents: WebContents): void {
+  const disposers = configDisposers.get(contents);
+  if (!disposers) return;
+  configDisposers.delete(contents);
+  for (const dispose of disposers.values()) {
+    try {
+      dispose();
+    } catch {
+      continue;
+    }
+  }
+}
 type SdkWithLogger = PluginSdkApi & {
   __logger?: PluginRuntimeLogger;
   __recordLog?: (level: "debug" | "info" | "warn" | "error", source: "console" | "runtime", message: string) => void;
@@ -101,9 +113,21 @@ export class ElectronPluginJsHost implements PluginJsHost {
     });
     window.webContents.on("unresponsive", () => logPluginDiagnostic(logger, "warn", "plugin renderer unresponsive", { pluginId: options.record.id, runtime: "javascript" }));
     const removeSdkHandler = installSdkHandler(sdkChannel, window.webContents, options.sdk, options.record.id);
+    window.webContents.once("destroyed", () => disposeConfigListeners(window.webContents));
 
     const stopped = { value: false };
-    const instance: PluginJsHostInstance = { stop: () => { logPluginDiagnostic(logger, "debug", "plugin js host stop", { pluginId: options.record.id, runtime: "javascript", phase: "begin" }); stopped.value = true; removeSdkHandler(); void stopRegisteredPlugin(window.webContents).catch(() => undefined); cleanupSession(pluginSession); if (!window.isDestroyed()) window.destroy(); logPluginDiagnostic(logger, "debug", "plugin js host stop", { pluginId: options.record.id, runtime: "javascript", phase: "end" }); } };
+    const instance: PluginJsHostInstance = {
+      stop: () => {
+        logPluginDiagnostic(logger, "debug", "plugin js host stop", { pluginId: options.record.id, runtime: "javascript", phase: "begin" });
+        stopped.value = true;
+        disposeConfigListeners(window.webContents);
+        removeSdkHandler();
+        void stopRegisteredPlugin(window.webContents).catch(() => undefined);
+        cleanupSession(pluginSession);
+        if (!window.isDestroyed()) window.destroy();
+        logPluginDiagnostic(logger, "debug", "plugin js host stop", { pluginId: options.record.id, runtime: "javascript", phase: "end" });
+      },
+    };
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;

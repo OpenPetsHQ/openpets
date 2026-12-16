@@ -33,6 +33,7 @@ import { defaultPluginPetApi } from "../plugins/plugin-pet-api.js";
 import { publishPluginPetEvent } from "../plugins/plugin-events-source.js";
 import { getPluginPlatformSettings, initializePluginPlatformSettings, isInQuietHours } from "../state/plugin-platform-settings.js";
 import { maxUserSoundBytes, userSoundMimeByExtension } from "../plugins/plugin-user-sound-store.js";
+import { defaultConfirmPermissions, defaultOpenDialog, defaultSoundOpenDialog } from "../plugins/plugin-dialogs.js";
 import { ElectronPluginJsHost } from "../plugins/plugin-js-host.js";
 import { initializePluginService } from "../plugins/plugin-service.js";
 import { selectPetAssistantConversation, startPetAssistantHost } from "../assistant/pet-assistant-host.js";
@@ -611,25 +612,27 @@ if (!gotSingleInstanceLock) {
       }
       return devPluginWatcher;
     };
-    const pluginService = initializePluginService(
-      app.getPath("userData"),
-      defaultPluginPetApi,
-      app.getVersion(),
-      new ElectronPluginJsHost(),
-      writePluginRuntimeLog,
-      process.env.OPENPETS_DISABLE_PLUGIN_CATALOG === "1" || devPluginMode,
-      resolveBundledOfficialPluginRoots(),
-      !devPluginMode,
-      pluginCapabilities,
-      undefined,
-      (sourcePath) => {
+    const pluginService = initializePluginService({
+      userDataPath: app.getPath("userData"),
+      petApi: defaultPluginPetApi,
+      currentAppVersion: app.getVersion(),
+      jsHost: new ElectronPluginJsHost(),
+      runtimeLogger: writePluginRuntimeLog,
+      disableCatalog: process.env.OPENPETS_DISABLE_PLUGIN_CATALOG === "1" || devPluginMode,
+      bundledPluginSourceDirs: resolveBundledOfficialPluginRoots(),
+      seedBundledPlugins: !devPluginMode,
+      capabilities: pluginCapabilities,
+      showOpenDialog: defaultOpenDialog,
+      showSoundOpenDialog: defaultSoundOpenDialog,
+      confirmPermissions: defaultConfirmPermissions,
+      onLocalPluginSourceLoaded: (sourcePath) => {
         ensureDevPluginWatcher([sourcePath]);
       },
-      (sourcePath) => devPluginWatcher?.removePath(sourcePath),
-      getV5DomainOrigin() === "fresh",
-      () => broadcastPluginRecordsRefresh(),
-      (pluginId) => broadcastPluginOverviewChanged(pluginId),
-    );
+      onLocalPluginSourceRemoved: (sourcePath) => devPluginWatcher?.removePath(sourcePath),
+      applyFreshInstallDefaults: getV5DomainOrigin() === "fresh",
+      onPluginStateChanged: () => broadcastPluginRecordsRefresh(),
+      onPluginOverviewChanged: (pluginId) => broadcastPluginOverviewChanged(pluginId),
+    });
     pluginServiceRef = pluginService;
     const teamsApiClient = new TeamApiClient({ production: app.isPackaged });
     teamService = initializeTeamService({

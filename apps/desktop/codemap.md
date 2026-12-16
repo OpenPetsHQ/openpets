@@ -48,7 +48,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 - **External Services**: 
   - `https://openpets.dev/pets/catalog.v2.json` (pet catalog V2)
   - `https://openpets.dev/pets/catalog.v3.json` (pet catalog V3 with pagination)
-  - `https://openpets.dev/plugins/catalog.v1.json` (plugin catalog V1)
+  - `https://studio-api.openpets.dev/api/marketplace/catalog.v2.json` (plugin catalog V2)
   - `https://zip.openpets.dev/pets/{id}.zip` (pet downloads)
   - `https://zip.openpets.dev/plugins/{id}.zip` (plugin downloads)
   - GitHub API (release checks)

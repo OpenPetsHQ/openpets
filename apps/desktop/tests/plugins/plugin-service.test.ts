@@ -1075,3 +1075,32 @@ function writeManifest(dir: string, data: unknown): string {
     "Permissions: auth, network\nNetwork endpoints: gmail.googleapis.com\nOAuth scopes: google:https://www.googleapis.com/auth/gmail.readonly",
   );
 }
+
+// Regression test: PluginService.#log must forward to options.runtimeLogger when using a real PluginRuntime (which has no .log() method).
+{
+  const realRuntimeRoot = mkdtempSync(join(tmpdir(), "openpets-plugin-logger-"));
+  const logged: Array<{ level: string; message: string; fields?: Record<string, unknown> }> = [];
+  const service = new PluginService({
+    userDataPath: realRuntimeRoot,
+    petApi: {
+      speak: () => undefined,
+      moveBy: () => undefined,
+      wander: () => undefined,
+      moveToHome: () => undefined,
+    },
+    seedBundledPlugins: false,
+    disableCatalog: true,
+    runtimeLogger: (level, message, fields) => {
+      logged.push({ level, message, fields });
+    },
+  });
+  await service.start();
+  const pickResult = await service.pickConfigSound("missing.plugin");
+  assert.equal(pickResult.ok, false);
+  await service.stop();
+  rmSync(realRuntimeRoot, { recursive: true, force: true });
+  assert.ok(
+    logged.some((entry) => entry.level === "warn" && entry.message === "Plugin config sound pick unavailable."),
+    "expected PluginService.#log to invoke options.runtimeLogger even without runtime.log()",
+  );
+}

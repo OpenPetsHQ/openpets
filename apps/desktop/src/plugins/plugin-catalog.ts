@@ -3,7 +3,6 @@ import { validatePluginCatalog, type PluginCatalog, type PluginCatalogEntry, typ
 import { marketplaceOrigin } from "./plugin-marketplace.js";
 
 export const pluginCatalogUrl = "https://studio-api.openpets.dev/api/marketplace/catalog.v2.json";
-export const pluginCatalogV2Url = pluginCatalogUrl;
 const maxCatalogBytes = 2 * 1024 * 1024;
 const catalogTimeoutMs = 15_000;
 const cached = new Map<string, PluginCatalog>();

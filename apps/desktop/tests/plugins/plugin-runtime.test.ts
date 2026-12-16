@@ -8,7 +8,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../../src/plugins/plugin-manifest.js";
 import { type PluginPetApi } from "../../src/plugins/plugin-pet-api.js";
 import { PluginRuntime, type PluginRuntimeScheduler, type PluginTimerHandle } from "../../src/plugins/plugin-runtime.js";
-import { createDefaultPluginHostCapabilities } from "../../src/plugins/plugin-sdk-bridge.js";
+import { createDefaultPluginHostCapabilities } from "../../src/plugins/plugin-sdk-default-capabilities.js";
 import { setPluginSdkNetworkTestHooks } from "../../src/plugins/plugin-sdk-network.js";
 import type { PluginJsHost, PluginJsHostInstance, PluginJsHostStartOptions } from "../../src/plugins/plugin-js-host.js";
 import { initializePluginState, type PluginStateStore, type PluginStateRecord } from "../../src/plugins/plugin-state.js";

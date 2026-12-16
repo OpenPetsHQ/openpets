@@ -2,17 +2,15 @@ import assert from "node:assert/strict";
 
 import { PetBubbleArbiter, type ActiveBubble, type ArbiterSlot } from "../../src/pets/plugin-bubble-arbiter.js";
 import { sanitizeSvgText, injectPanelCsp } from "../../src/plugins/plugin-assets.js";
+import { nextCronRunMs, parseCronExpression } from "../../src/plugins/plugin-sdk-schedule-core.js";
 import {
-  nextCronRunMs,
   normalizeJson,
-  parseCronExpression,
   renderLimitedMarkdown,
   validateCommandFormValues,
   validateDynamicText,
   validatePinnedBubbleText,
-  type PluginBubbleDescriptor,
-  type PluginCommandForm,
-} from "../../src/plugins/plugin-sdk-bridge.js";
+} from "../../src/plugins/plugin-sdk-validators-core.js";
+import type { PluginBubbleDescriptor, PluginCommandForm } from "../../src/plugins/plugin-sdk-bridge.js";
 import { isPrivateIp } from "../../src/plugins/plugin-sdk-network.js";
 
 /**

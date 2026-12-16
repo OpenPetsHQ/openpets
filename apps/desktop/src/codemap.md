@@ -196,7 +196,7 @@ windows.ts → control-center-pet-management-ipc.ts
 
 **Plugin Flow**:
 ```
-main.ts → initializePluginService(userData, defaultPluginPetApi, appVersion, ElectronPluginJsHost).start()
+main.ts → initializePluginService(options).start()
 ├── plugin-state.ts reads/writes userData/openpets-plugin-state.json
 ├── plugin-install-transaction.ts recovers interrupted catalog package/state replacements before plugin discovery or runtime startup
 ├── provider-contract.ts provides the pure canonical adapter and preset catalogs, typed profile union, role support, and credential policy
@@ -283,7 +283,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 
 - **To System**:
   - File system: `app.getPath("userData")`, `userData/plugins/`, `userData/plugins-dev/`, plugin storage JSON, `~/.codex/pets/`, `~/.claude/`, `~/.opencode/`, platform-specific Zed settings, platform-specific Devin `mcp_config.json` and `config.json`, `~/.codeium/windsurf/hooks.json`
-  - Network: `fetch()` to openpets.dev, GitHub API, plugin catalog at `https://openpets.dev/plugins/catalog.v1.json`, plugin ZIPs restricted to `https://zip.openpets.dev/plugins/`
+  - Network: `fetch()` to openpets.dev, GitHub API, plugin catalog at `https://studio-api.openpets.dev/api/marketplace/catalog.v2.json`, plugin ZIPs restricted to `https://zip.openpets.dev/plugins/`
   - Processes: `spawn()` for `claude`, `opencode`, `openclaw`, `node`
 
 ## Key Modules
@@ -479,13 +479,24 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-state.ts`: Persistent plugin state store (`openpets-plugin-state.json`) with atomic temp+rename writes, normalized records, approved permissions, config, source, and broken reason.
 - `plugin-runtime.ts`: Runtime that compiles enabled declarative timer triggers, starts/stops JavaScript plugin hosts, verifies approved permissions, exposes public command/status state, validates actions, schedules cancellable timers, and marks broken plugins on validation/action failure.
 - `plugin-pet-api.ts`: Narrow adapter from plugin actions to default pet external `say`/`react` controller calls.
-- `plugin-service.ts`: Application-facing plugin orchestrator for safe snapshots, enable/disable, config save, command execution, reload, catalog install/update, local load, uninstall, permission prompts, compatibility checks, JavaScript host/SDK bridge integration, and runtime reloads.
+- `plugin-service.ts`: Application-facing plugin orchestrator for safe snapshots, enable/disable, config save, command execution, reload, catalog install/update, local load, uninstall, permission prompts, compatibility checks, JavaScript host/SDK bridge integration, and runtime reloads; delegates to `plugin-service-helpers.ts`, `plugin-bundled-seeder.ts`, `plugin-catalog-updater.ts`, `plugin-local-installer.ts`, with Electron dialogs injected from `plugin-dialogs.ts`.
+- `plugin-service-helpers.ts`: Electron-free snapshot builder, error sanitizers, locale/text/icon/sprite resolution, and filesystem install-directory helpers shared across plugin service coordinators.
+- `plugin-dialogs.ts`: Electron native file/folder picker and permission confirmation dialog adapters injected into `PluginService` by `main.ts`.
+- `plugin-bundled-seeder.ts`: Official bundled plugin seeding, overlay verification, and startup/disable recovery coordinator.
+- `plugin-catalog-updater.ts`: Marketplace catalog install, manual/background update coordinator, metadata disable/withdrawal reconciliation, permission-expansion tracking, and staged rollback-safe swaps.
+- `plugin-local-installer.ts`: Local development plugin loader, dev-root watcher reconciliation, stale dev pruning, and catalog-override restoration coordinator.
+- `plugin-delivery-core.ts` / `plugin-delivery.ts`: Electron-free courier airmail queue manager (`AirmailQueueManager`) and pure display bounds math (`plugin-delivery-core.ts`) paired with hardened transparent Electron delivery window animation (`plugin-delivery.ts`).
 - `plugin-catalog.ts`: Remote plugin catalog fetch with timeout, redirect rejection, response size cap, cache, and refresh support.
-- `plugin-catalog-validation.ts`: Catalog V1 schema validation, duplicate id checks, semver/SHA fields, permissions canonicalization, and optional minimum OpenPets version.
+- `plugin-catalog-validation.ts`: Catalog V2/V1 schema validation, duplicate id checks, semver/SHA fields, permissions canonicalization, and optional minimum OpenPets version.
 - `plugin-package.ts`: Catalog plugin package download/install with HTTPS host/path allowlist, SHA-256 verification, ZIP size/entry restrictions, manifest/catalog consistency checks, and safe uninstall path resolution.
 - `plugin-local-loader.ts`: Developer loader that validates a selected local folder and snapshots only the manifest into `plugins-dev` with symlink/path/size protections.
 - `plugin-js-host.ts`: Sandboxed hidden BrowserWindow host for JavaScript plugin entry modules with per-plugin session partitioning, navigation/window-open hardening, SDK IPC tokening, registration handshake, config listener cleanup, and teardown.
-- `plugin-sdk-bridge.ts`: Permission-checked JavaScript plugin SDK bridge that validates routes, creates plugin contexts, enforces approved permissions/quotas, and delegates namespace behavior to focused SDK modules.
+- `plugin-sdk-bridge.ts`: Permission-checked JavaScript plugin SDK bridge that validates routes, creates plugin contexts, enforces approved permissions/quotas, and delegates namespace behavior to focused SDK modules (`plugin-storage-store.ts`, `plugin-sdk-schedule-core.ts`, `plugin-sdk-validators-core.ts`, `plugin-sdk-bubble-validators-core.ts`, `plugin-sdk-default-capabilities.ts`).
+- `plugin-storage-store.ts`: `PluginStorageStore` interface plus quota-enforced JSON-on-disk and in-memory storage stores.
+- `plugin-sdk-schedule-core.ts`: Pure schedule delay and 5-field cron parser/next-run calculator (`parseCronExpression`, `nextCronRunMs`, `nextScheduleDelayMs`).
+- `plugin-sdk-validators-core.ts`: Pure SDK payload, form, command, status, OAuth, and movement validators plus quota constants.
+- `plugin-sdk-bubble-validators-core.ts`: Pure bubble descriptor, indicator, and HUD validator factory.
+- `plugin-sdk-default-capabilities.ts`: Headless/contract-test fallback implementation of `PluginHostCapabilities`.
 - `plugin-sdk-network.ts`: Guarded DNS and agent transport, bounded dispatch/response limits, and bounded agent cleanup; the bridge tracks, aborts, and drains requests by API generation.
 - `plugin-sdk-audio.ts`: Audio SDK facade that checks global audio settings, resolves plugin/user sound refs, and reports blocked playback through diagnostics.
 - `plugin-sdk-bus.ts`: Inter-plugin publish/subscribe namespace with clone-safe payload routing and plugin-scoped topic handling.

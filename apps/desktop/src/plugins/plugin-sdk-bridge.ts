@@ -1,7 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { writeAtomicJson } from "../shared/atomic-json-store.js";
-
 import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler } from "@open-pets/plugin-sdk";
 import { getActiveLocaleLang } from "../i18n/index.js";
 import { validateSayMessage } from "../ipc/local-ipc-protocol.js";
@@ -9,12 +5,7 @@ import { makePluginT } from "./plugin-i18n.js";
 import { resolveDeclaredAssetPath, resolveDeclaredPanelPath } from "./plugin-assets.js";
 import type { PluginConfig } from "./plugin-config.js";
 import {
-  effectiveApprovedAuthScopeEntries,
-  effectivePluginAuthScopeEntries,
   isSupportedOauthProvider,
-  isValidOauthScope,
-  maxPluginOauthScopesPerProvider,
-  parseAuthScopeEntry,
   type OpenPetsJavascriptPluginManifest,
   type PluginAssetKind,
   type PluginOauthProvider,
@@ -25,400 +16,98 @@ import type { PluginRuntimeScheduler } from "./plugin-runtime.js";
 import { createPluginAudioApi } from "./plugin-sdk-audio.js";
 import { createPluginBusApi, type PluginBusTopicEntry } from "./plugin-sdk-bus.js";
 import { createPluginConfigApi } from "./plugin-sdk-config.js";
+import { createDefaultPluginHostCapabilities } from "./plugin-sdk-default-capabilities.js";
 import { createPluginEventsApi } from "./plugin-sdk-events.js";
 import { pluginSdkQuotas } from "./plugin-sdk-quotas.js";
+import { nextScheduleDelayMs, parseCronExpression, parseDaily } from "./plugin-sdk-schedule-core.js";
 import type { ScheduleSpec, PluginInspectorState, PluginLogEntry } from "./plugin-sdk-state.js";
 import { WindowCounter, type PluginRuntimeState } from "./plugin-sdk-state.js";
 import { createPluginStorageApi } from "./plugin-sdk-storage.js";
 import { createPluginUiApi } from "./plugin-sdk-ui.js";
 import { createPluginCompanionApi, type PluginPresentationProvider, type PluginCompanionInfo } from "./plugin-sdk-companion.js";
-import type { MotionOwner } from "../pets/pet-motion-engine.js";
-import type { PresentationOwnerToken } from "../pets/companion-presentation.js";
+import { createBubbleSpecValidator } from "./plugin-sdk-bubble-validators-core.js";
+import type {
+  PluginBubbleDescriptor,
+  PluginCommand,
+  PluginHostCapabilities,
+  PluginLogLevel,
+  PluginRuntimeLogger,
+  PluginRuntimePublicState,
+  PluginStatus,
+} from "./plugin-sdk-types.js";
+import {
+  allowedAuthScopes,
+  allowedEventNames,
+  allowedNetworkHosts,
+  check,
+  clampNumber,
+  commandIdPattern,
+  isRecord,
+  normalizeJson,
+  scheduleIdPattern,
+  validateAiRequest,
+  validateCommand,
+  validateCommandFormValues,
+  validateMenuItems,
+  validateMoveBy,
+  validateMoveToOptions,
+  validateOauthConfig,
+  validatePetHandleId,
+  validatePoint,
+  validateProviderName,
+  validateStatus,
+  validateStorageKey,
+  validateWander,
+} from "./plugin-sdk-validators-core.js";
+import { JsonPluginStorageStore, MemoryPluginStorageStore, type PluginStorageStore } from "./plugin-storage-store.js";
 import { normalizeAssistantResult, PluginAssistantCapabilityError, validateAssistantCapability, validateAssistantInput, type PluginAssistantCapability, type PluginAssistantCapabilityHandle, type PluginAssistantCapabilityRegistration } from "./plugin-sdk-assistant.js";
 import { isValidOverviewActionId, type PluginOverview } from "./plugin-sdk-overview.js";
 import type { PluginStateRecord, PluginStateStore } from "./plugin-state.js";
 import { classifyPluginError, isCompanionPresenterUnavailableError, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { normalizeNetHeaders, safeHttpFetch, safeHttpStream, validateNetOptions } from "./plugin-sdk-network.js";
-import type { PluginSessionDescriptor, PluginSessionEvent, PluginSessionUpdate, SessionStopReason as PluginSessionStopReason } from "../shared/plugin-session-descriptor.js";
 
-// ---------------------------------------------------------------------------
-// Public bridge types
-// ---------------------------------------------------------------------------
+export type { PluginStorageStore };
+export { JsonPluginStorageStore, MemoryPluginStorageStore };
+export type {
+  PluginAiRequest,
+  PluginAiResult,
+  PluginBubbleAction,
+  PluginBubbleCallbacks,
+  PluginBubbleDescriptor,
+  PluginBubbleDismissReason,
+  PluginBubbleHostHandle,
+  PluginBubbleHud,
+  PluginBubbleHudItem,
+  PluginBubbleIndicator,
+  PluginBubbleInput,
+  PluginCommand,
+  PluginCommandForm,
+  PluginCommandFormField,
+  PluginCommandIcon,
+  PluginDeliveryDescriptor,
+  PluginDeliveryDismissReason,
+  PluginDeliveryHostHandle,
+  PluginHostCapabilities,
+  PluginIconAssetRef,
+  PluginLogLevel,
+  PluginMenuItem,
+  PluginOauthTokens,
+  PluginPanelHostHandle,
+  PluginPetState,
+  PluginPickedFileHost,
+  PluginRuntimeLogger,
+  PluginRuntimePublicState,
+  PluginSessionHostHandle,
+  PluginStatus,
+} from "./plugin-sdk-types.js";
 
-export type PluginCommandFormField = {
-  id: string;
-  type: "text" | "textarea" | "number" | "boolean" | "select" | "multiSelect" | "time" | "date" | "list";
-  label: string;
-  default?: string | number | boolean | string[];
-  options?: Array<{ label: string; value: string }>;
-  min?: number;
-  max?: number;
-  maxLength?: number;
-  required?: boolean;
-};
-export type PluginCommandForm = { fields: readonly PluginCommandFormField[]; submitLabel?: string };
-export type PluginIconAssetRef = { kind: "icon"; name: string };
-export type PluginCommandIcon = string | PluginIconAssetRef;
-export type PluginCommand = { id: string; title: string; description?: string; form?: PluginCommandForm; placement?: "top" | "submenu"; priority?: number; featured?: boolean; icon?: PluginCommandIcon; timeoutMs?: number };
-export type PluginMenuItem = { id: string; title: string; enabled?: boolean; checked?: boolean };
-export type PluginStatus = { text: string; tone?: "info" | "success" | "warning" | "error" };
-export type PluginRuntimePublicState = { commands: readonly PluginCommand[]; status?: PluginStatus; menuItems?: readonly PluginMenuItem[] };
-export type PluginLogLevel = "debug" | "info" | "warn" | "error";
-export type PluginRuntimeLogger = (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
 export type PluginSdkApi = Omit<ReturnType<PluginSdkBridge["createApi"]>, "__logger" | "__recordLog">;
-export interface PluginStorageStore { get(pluginId: string, key: string): unknown; set(pluginId: string, key: string, value: unknown): void; delete(pluginId: string, key: string): void; keys?(pluginId: string): string[] }
-
-// ---------------------------------------------------------------------------
-// Validated bubble descriptors (the host renders these; plugins only describe)
-// ---------------------------------------------------------------------------
-
-export type PluginBubbleAction = { id: string; label: string; style: "default" | "primary" | "danger"; iconName?: string; dismissesBubble: boolean };
-export type PluginBubbleInput = { id: string; type: "text" | "number" | "select"; placeholder?: string; default?: string | number; options?: Array<{ value: string; label: string }>; submitLabel?: string };
-export type PluginBubbleIndicator = {
-  label?: string;
-  tone?: "info" | "success" | "warning" | "error";
-  iconName?: string;
-  iconSvgPath?: string;
-  imagePath?: string;
-  color?: string;
-  background?: string;
-  borderColor?: string;
-};
-export type PluginBubbleHudItem = {
-  iconName?: string;
-  svgPath?: string;
-  imagePath?: string;
-  value: number;
-  label?: string;
-  tone?: "amber" | "blue" | "green" | "pink" | "slate" | "red";
-};
-export type PluginBubbleHud = {
-  items: PluginBubbleHudItem[];
-};
-export type PluginBubbleDescriptor = {
-  hud?: PluginBubbleHud;
-  text?: string;
-  /** Pre-sanitized HTML rendered from limited markdown (everything escaped first). */
-  markdownHtml?: string;
-  iconName?: string;
-  /** Absolute path to an install-time sanitized bundled SVG. */
-  svgPath?: string;
-  /** Absolute path to a bundled raster image. */
-  imagePath?: string;
-  tone?: "info" | "success" | "warning" | "error";
-  accent?: string;
-  dynamic?: boolean;
-  durationMs?: number;
-  sticky?: boolean;
-  pin?: boolean;
-  dismissOn?: Array<"timeout" | "click" | "petClick" | "action" | "outsideClick">;
-  priority: "low" | "normal" | "high" | "urgent";
-  indicator?: PluginBubbleIndicator;
-  actions?: PluginBubbleAction[];
-  input?: PluginBubbleInput;
-};
-export type PluginBubbleDismissReason = "timeout" | "click" | "replaced" | "manual" | "unpinned";
-export type PluginBubbleCallbacks = {
-  onAction(actionId: string): void;
-  onSubmit(values: Record<string, string | number>): void;
-  onDismiss(reason: PluginBubbleDismissReason): void;
-};
-export interface PluginBubbleHostHandle {
-  readonly id: string;
-  update(patch: PluginBubbleDescriptor): Promise<void>;
-  dismiss(): Promise<void>;
-  pin(): Promise<void>;
-  unpin(): Promise<void>;
-}
-
-// ---------------------------------------------------------------------------
-// Host capabilities — injected by the Electron layer, defaulted for tests
-// ---------------------------------------------------------------------------
-
-export type PluginPetState = { position: { x: number; y: number }; bounds: { x: number; y: number; width: number; height: number }; visible: boolean; dragging: boolean };
-export type PluginPickedFileHost = { fileId: string; name: string; sizeBytes: number };
-export type PluginAiRequest = { system?: string; messages: Array<{ role: "user" | "assistant"; content: string }>; maxTokens?: number; temperature?: number; tools?: Array<{ name: string; description?: string; inputSchema: Record<string, unknown> }> };
-export type PluginAiResult = { text: string; toolCalls?: Array<{ name: string; input: Record<string, unknown> }> };
-export type PluginOauthTokens = { accessToken: string; refreshToken?: string; expiresAt?: number };
-export interface PluginPanelHostHandle { readonly id: string; show(): Promise<void>; hide(): Promise<void>; postMessage(msg: unknown): Promise<void>; close(): Promise<void> }
-
-/** Host handle for the practice session overlay (§7.4). */
-export interface PluginSessionHostHandle {
-  update(patch: PluginSessionUpdate): Promise<void>;
-  pause(): Promise<void>;
-  resume(): Promise<void>;
-  stop(): Promise<void>;
-  close(): Promise<void>;
-}
-export type PluginDeliveryDescriptor = { key: string; courier: { kind: "sprite"; name: string }; title: string; detail: string; expiresAt: number };
-export type PluginDeliveryDismissReason = "click" | "manual" | "expired" | "plugin-stopped";
-export interface PluginDeliveryHostHandle { dismiss(): void; onDismiss(handler: (reason: PluginDeliveryDismissReason) => void): void }
-
-export interface PluginHostCapabilities {
-  presentations?: PluginPresentationProvider;
-  bubbles: {
-    show(opts: { petId: string; pluginId: string; bubble: PluginBubbleDescriptor; callbacks: PluginBubbleCallbacks }): Promise<PluginBubbleHostHandle>;
-  };
-  audio: {
-    play(owner: PresentationOwnerToken, spec: { kind: "named"; name: string } | { kind: "file"; path: string } | { kind: "user-sound"; pluginId: string; id: string }, volume: number): Promise<void>;
-    importUserSound(pluginId: string, fileId: string, opts?: { name?: string }): Promise<{ kind: "user-sound"; id: string; name?: string }>;
-    importUserSoundFromPath?(pluginId: string, path: string, opts?: { name?: string }): Promise<{ kind: "user-sound"; id: string; name?: string }>;
-    forgetUserSound(pluginId: string, ref: { kind: "user-sound"; id: string }): Promise<void>;
-    stop(owner: PresentationOwnerToken): void | Promise<void>;
-    stopOwner(owner: PresentationOwnerToken): void | Promise<void>;
-  };
-  events: {
-    subscribe(event: string, handler: (payload: Record<string, unknown>) => void): () => void;
-  };
-  pets: {
-    show(petHandleId: string): Promise<void>;
-    hide(petHandleId: string): Promise<void>;
-    setScale(petHandleId: string, scale: number): Promise<void>;
-    cancelMove(petHandleId: string, owner: MotionOwner): void | Promise<void>;
-    clearMovementOwner(owner: MotionOwner): void;
-    moveBy(petHandleId: string, opts: { x: number; y: number; durationMs?: number }, owner: MotionOwner): Promise<void>;
-    wander(petHandleId: string, opts: { distance?: number; durationMs?: number }, owner: MotionOwner): Promise<void>;
-    moveToHome(petHandleId: string, owner: MotionOwner): Promise<void>;
-    moveTo(petHandleId: string, point: { x: number; y: number }, opts: { durationMs?: number; easing?: string }, owner: MotionOwner): Promise<void>;
-    setAutomaticMovement(petHandleId: string, owner: MotionOwner, active: boolean): Promise<void>;
-    followCursor(petHandleId: string, opts: { enabled: boolean; lag?: number }, owner: MotionOwner): Promise<void>;
-    physics(petHandleId: string, opts: { gravity?: boolean; bounce?: number; climbEdges?: boolean }, owner: MotionOwner): Promise<void>;
-    getState(petHandleId: string): Promise<PluginPetState>;
-    onTick(petHandleId: string, handler: (dtMs: number) => void): () => void;
-  };
-  toast(spec: { text: string; tone?: "info" | "success" | "warning" | "error"; durationMs?: number }): Promise<void>;
-  notify(spec: { title: string; body?: string; sound?: boolean }): Promise<void>;
-  panels: {
-    open(opts: { pluginId: string; installPath: string; panelPath: string; title?: string; width?: number; height?: number; onMessage: (msg: unknown) => void; onClosed: () => void }): Promise<PluginPanelHostHandle>;
-  };
-  delivery: {
-    register(pluginId: string, descriptor: PluginDeliveryDescriptor): Promise<PluginDeliveryHostHandle>;
-    teardown(pluginId: string): void;
-  };
-  session: {
-    open(opts: { pluginId: string; descriptor: PluginSessionDescriptor; callbacks: { onEvent: (event: PluginSessionEvent) => void; onClosed?: (reason: PluginSessionStopReason) => void }; mediaHosts?: ReadonlySet<string> }): Promise<PluginSessionHostHandle>;
-  };
-  secrets: {
-    get(pluginId: string, key: string): Promise<string | undefined>;
-    set(pluginId: string, key: string, value: string): Promise<void>;
-    delete(pluginId: string, key: string): Promise<void>;
-    has(pluginId: string, key: string): Promise<boolean>;
-  };
-  ai: {
-    available(): Promise<boolean>;
-    complete(req: PluginAiRequest): Promise<PluginAiResult>;
-    stream(req: PluginAiRequest, onToken: (chunk: string) => void): Promise<{ text: string }>;
-  };
-  voice: {
-    speak(owner: PresentationOwnerToken, text: string, opts: { voice?: string; rate?: number }): Promise<void>;
-    listen(opts: { timeoutMs?: number; pluginId?: string }): Promise<{ text: string }>;
-  };
-  auth: {
-    oauth(pluginId: string, config: { provider: "google" | "spotify"; clientId: string; clientSecret?: string; scopes: string[] }): Promise<PluginOauthTokens>;
-    refresh(pluginId: string, provider: string, allowedScopes?: ReadonlySet<string>): Promise<{ accessToken: string; expiresAt?: number }>;
-    signOut(pluginId: string, provider: string): Promise<void>;
-  };
-  files: {
-    pick(opts: { accept?: string[]; multiple?: boolean }): Promise<PluginPickedFileHost[]>;
-    read(fileId: string, encoding: "text" | "bytes"): Promise<string | Uint8Array>;
-    save(opts: { suggestedName: string; data: string | Uint8Array }): Promise<void>;
-  };
-  system: {
-    info(): Promise<{ platform: "mac" | "win" | "linux"; locale: string; timezone: string; theme: "light" | "dark"; appVersion: string; online: boolean }>;
-    metrics(): Promise<{
-      cpuPercent: number;
-      memUsedPercent: number;
-      gpuPercent?: number;
-      diskUsedPercent?: number;
-      battery?: { percent: number; charging: boolean };
-      network?: { downloadBytesPerSecond: number; uploadBytesPerSecond: number };
-      extendedMetricsSampledAt?: number;
-      extendedMetricsFresh?: boolean;
-    }>;
-    openExternal(url: string): Promise<void>;
-    readClipboardText(): Promise<string>;
-    writeClipboardText(text: string): Promise<void>;
-  };
-  settings: {
-    audioAllowed(): boolean;
-    dynamicSpeechAllowed(): boolean;
-    voiceAllowed(): boolean;
-    listenAllowed(): boolean;
-    inQuietHours(): boolean;
-  };
-  /** Trusted host lifecycle hook; not exposed through the plugin SDK. */
-  clearPlugin?(pluginId: string, isCurrentGeneration?: () => boolean): void | Promise<void>;
-}
-
-/**
- * Capability defaults used when the Electron layer is not wired (contract
- * tests, headless runs). Pet speech/reactions fall back to the v2 pet API;
- * everything host-bound reports a clear, structured unavailability error.
- */
-export function createDefaultPluginHostCapabilities(petApi: PluginPetApi): PluginHostCapabilities {
-  const unavailable = (feature: string) => async (): Promise<never> => { throw new Error(`Plugin host capability is unavailable: ${feature}`); };
-  return {
-    presentations: { resolve: () => null, resolveIdentity: () => null, list: () => [], onChange: () => () => undefined, invalidateOwner: () => undefined },
-    bubbles: {
-      async show({ bubble, callbacks }) {
-        if (bubble.text) await petApi.speak(bubble.text);
-        let dismissed = false;
-        return {
-          id: `bubble-${Math.random().toString(36).slice(2)}`,
-          update: async () => undefined,
-          dismiss: async () => { if (!dismissed) { dismissed = true; callbacks.onDismiss("manual"); } },
-          pin: async () => undefined,
-          unpin: async () => { if (!dismissed) { dismissed = true; callbacks.onDismiss("unpinned"); } },
-        };
-      },
-    },
-    audio: { play: unavailable("audio.play"), importUserSound: async (_pluginId, _fileId, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), importUserSoundFromPath: async (_pluginId, _path, opts) => ({ kind: "user-sound", id: "0".repeat(32), name: opts?.name }), forgetUserSound: async () => undefined, stop: async () => undefined, stopOwner: () => undefined },
-    events: { subscribe: () => () => undefined },
-    pets: {
-      show: async () => undefined,
-      hide: async () => undefined,
-      setScale: async () => undefined,
-      cancelMove: async () => undefined,
-      clearMovementOwner: () => undefined,
-      moveBy: async (_petId, opts) => { await petApi.moveBy(opts); },
-      wander: async (_petId, opts) => { await petApi.wander(opts); },
-      moveToHome: async () => { await petApi.moveToHome(); },
-      moveTo: unavailable("pets.moveTo"),
-      setAutomaticMovement: async () => undefined,
-      followCursor: async () => undefined,
-      physics: async () => undefined,
-      getState: unavailable("pets.getState"),
-      onTick: () => () => undefined,
-    },
-    toast: async () => undefined,
-    notify: async () => undefined,
-    panels: { open: unavailable("panels.open") },
-    delivery: { register: unavailable("delivery.register"), teardown: () => undefined },
-    session: { open: unavailable("session.open") },
-    secrets: (() => {
-      const store = new Map<string, string>();
-      return {
-        get: async (pluginId: string, key: string) => store.get(`${pluginId}\0${key}`),
-        set: async (pluginId: string, key: string, value: string) => void store.set(`${pluginId}\0${key}`, value),
-        delete: async (pluginId: string, key: string) => void store.delete(`${pluginId}\0${key}`),
-        has: async (pluginId: string, key: string) => store.has(`${pluginId}\0${key}`),
-      };
-    })(),
-    ai: { available: async () => false, complete: unavailable("ai.complete"), stream: unavailable("ai.stream") },
-    voice: { speak: unavailable("voice.speak"), listen: unavailable("voice.listen") },
-    auth: { oauth: unavailable("auth.oauth"), refresh: unavailable("auth.refresh"), signOut: async () => undefined },
-    files: { pick: async () => [], read: unavailable("files.read"), save: unavailable("files.save") },
-    system: {
-      info: async () => ({ platform: process.platform === "darwin" ? "mac" : process.platform === "win32" ? "win" : "linux", locale: "en-US", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC", theme: "light", appVersion: "0.0.0", online: true }),
-      metrics: async () => ({ cpuPercent: 0, memUsedPercent: 0 }),
-      openExternal: unavailable("system.openExternal"),
-      readClipboardText: unavailable("system.readClipboardText"),
-      writeClipboardText: unavailable("system.writeClipboardText"),
-    },
-    settings: { audioAllowed: () => true, dynamicSpeechAllowed: () => false, voiceAllowed: () => true, listenAllowed: () => false, inQuietHours: () => false },
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Quotas
 // ---------------------------------------------------------------------------
 
 const quotas = pluginSdkQuotas;
-
-const commandIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
-const scheduleIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
-const allowedEventNames = new Set([
-  "pet:clicked", "pet:doubleClicked", "pet:dragStart", "pet:dragEnd", "pet:hover", "pet:drop",
-  "idle:enter", "idle:exit", "agent:activity", "config:changed",
-  "screen:locked", "screen:unlocked", "power:battery-low", "power:charging",
-  "display:changed", "online", "offline", "day:partChanged",
-]);
-export const pluginEventNames = allowedEventNames;
-const allowedAccents = new Set(["blue", "purple", "green", "amber", "red", "pink", "slate"]);
-const namedHostIcons = new Set(["info", "check", "alert", "heart", "star", "bell", "coffee", "timer", "droplet", "sparkles", "zap", "moon", "sun", "food", "play", "pause"]);
-const safeCssColorPattern = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|hsla?\(\s*\d{1,3}(?:deg)?\s*,\s*\d{1,3}%\s*,\s*\d{1,3}%(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/;
-
-// ---------------------------------------------------------------------------
-// Storage stores
-// ---------------------------------------------------------------------------
-
-export class JsonPluginStorageStore implements PluginStorageStore {
-  readonly #root: string;
-  constructor(root: string) {
-    this.#root = root;
-  }
-
-  get(pluginId: string, key: string): unknown {
-    return this.#read(pluginId)[key];
-  }
-
-  set(pluginId: string, key: string, value: unknown): void {
-    const data = { ...this.#read(pluginId), [key]: value };
-    const text = JSON.stringify(data);
-    if (Buffer.byteLength(text) > quotas.storageBytes) {
-      throw new Error("Plugin storage quota exceeded.");
-    }
-    this.#write(pluginId, data);
-  }
-
-  delete(pluginId: string, key: string): void {
-    const data = { ...this.#read(pluginId) };
-    delete data[key];
-    this.#write(pluginId, data);
-  }
-
-  keys(pluginId: string): string[] {
-    return Object.keys(this.#read(pluginId));
-  }
-
-  #path(pluginId: string): string {
-    return join(this.#root, `${pluginId}.json`);
-  }
-
-  #read(pluginId: string): Record<string, unknown> {
-    try {
-      const path = this.#path(pluginId);
-      if (!existsSync(path)) {
-        return {};
-      }
-
-      const value = JSON.parse(readFileSync(path, "utf8"));
-      return isRecord(value) ? value : {};
-    } catch {
-      return {};
-    }
-  }
-
-  #write(pluginId: string, data: Record<string, unknown>): void {
-    writeAtomicJson(this.#path(pluginId), data, { mode: 0o600 });
-  }
-}
-
-export class MemoryPluginStorageStore implements PluginStorageStore {
-  readonly #data = new Map<string, Record<string, unknown>>();
-
-  get(pluginId: string, key: string): unknown {
-    return this.#data.get(pluginId)?.[key];
-  }
-
-  set(pluginId: string, key: string, value: unknown): void {
-    const next = { ...(this.#data.get(pluginId) ?? {}), [key]: value };
-    if (Buffer.byteLength(JSON.stringify(next)) > quotas.storageBytes) {
-      throw new Error("Plugin storage quota exceeded.");
-    }
-    this.#data.set(pluginId, next);
-  }
-
-  delete(pluginId: string, key: string): void {
-    const next = { ...(this.#data.get(pluginId) ?? {}) };
-    delete next[key];
-    this.#data.set(pluginId, next);
-  }
-
-  keys(pluginId: string): string[] {
-    return Object.keys(this.#data.get(pluginId) ?? {});
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Per-plugin runtime state
@@ -580,129 +269,11 @@ export class PluginSdkBridge {
       return { kind, name: ref.name, path: resolveDeclaredAssetPath(manifest, record.installPath, kind, ref.name) };
     };
 
-    const validateBubbleSpec = (spec: unknown, forUpdate = false): PluginBubbleDescriptor => {
-      const raw = typeof spec === "string" ? { text: spec } : spec;
-      if (!isRecord(raw)) throw new Error("Invalid plugin bubble descriptor.");
-      const out: PluginBubbleDescriptor = { priority: "normal" };
-      const dynamic = raw.dynamic === true;
-      if (dynamic) {
-        requirePermission("pet:speak:dynamic");
-        check(caps.settings.dynamicSpeechAllowed(), "AI-generated pet speech is disabled in settings.");
-        out.dynamic = true;
-      }
-      const pinned = raw.pin === true;
-      if (raw.text !== undefined) out.text = dynamic ? validateDynamicText(String(raw.text)) : pinned ? validatePinnedBubbleText(String(raw.text)) : validateSayMessage(String(raw.text));
-      if (raw.markdown !== undefined) {
-        const markdown = String(raw.markdown);
-        check(markdown.length <= (dynamic ? quotas.dynamicTextChars : quotas.markdownChars), "Plugin bubble markdown is too long.");
-        if (!dynamic) screenStaticBubbleText(markdown);
-        else validateDynamicText(markdown);
-        out.markdownHtml = renderLimitedMarkdown(markdown);
-      }
-      if (raw.icon !== undefined) {
-        if (typeof raw.icon === "string") { check(namedHostIcons.has(raw.icon), "Unknown host icon name."); out.iconName = raw.icon; }
-        else out.svgPath = resolveAssetRef(raw.icon, ["icons"]).path;
-      }
-      if (raw.svg !== undefined) out.svgPath = resolveAssetRef(raw.svg, ["svgs", "icons"]).path;
-      if (raw.image !== undefined) out.imagePath = resolveAssetRef(raw.image, ["images"]).path;
-      if (raw.tone !== undefined) { check(["info", "success", "warning", "error"].includes(String(raw.tone)), "Invalid bubble tone."); out.tone = raw.tone as PluginBubbleDescriptor["tone"]; }
-      if (raw.accent !== undefined) { check(allowedAccents.has(String(raw.accent)), "Invalid bubble accent token."); out.accent = String(raw.accent); }
-      if (raw.durationMs !== undefined) { const duration = Number(raw.durationMs); check(Number.isFinite(duration) && duration >= 500 && duration <= 10 * 60_000, "Invalid bubble durationMs."); out.durationMs = duration; }
-      if (raw.sticky !== undefined) out.sticky = raw.sticky === true;
-      if (raw.pin !== undefined) { if (raw.pin === true) { requirePermission("pet:pin"); out.pin = true; if (out.sticky === undefined && out.durationMs === undefined) out.sticky = true; } }
-      if (raw.hud !== undefined) {
-        if (!forUpdate) {
-          check(raw.pin === true, "Bubble HUD descriptor is only allowed for pinned bubbles.");
-        }
-        out.hud = validateBubbleHud(raw.hud);
-      }
-      if (raw.dismissOn !== undefined) {
-        check(Array.isArray(raw.dismissOn) && raw.dismissOn.length <= 5, "Invalid bubble dismissOn.");
-        const allowed = new Set(["timeout", "click", "petClick", "action", "outsideClick"]);
-        out.dismissOn = (raw.dismissOn as unknown[]).map((entry) => { check(allowed.has(String(entry)), "Invalid bubble dismissOn entry."); return String(entry) as NonNullable<PluginBubbleDescriptor["dismissOn"]>[number]; });
-      }
-      if (raw.priority !== undefined) { check(["low", "normal", "high", "urgent"].includes(String(raw.priority)), "Invalid bubble priority."); out.priority = raw.priority as PluginBubbleDescriptor["priority"]; }
-      if (raw.indicator !== undefined && raw.indicator !== false) out.indicator = validateBubbleIndicator(raw.indicator);
-      if (raw.actions !== undefined) { requirePermission("pet:interact"); out.actions = validateBubbleActions(raw.actions); }
-      if (raw.input !== undefined) { requirePermission("pet:interact"); out.input = validateBubbleInput(raw.input); }
-      if (out.text !== undefined || out.markdownHtml !== undefined) {
-        check(out.iconName === undefined && out.svgPath === undefined && out.imagePath === undefined, "Plugin bubble body media cannot be combined with text or markdown. Use indicator for icon + message alerts.");
-        check(out.hud === undefined, "Plugin bubble HUD cannot be combined with text or markdown.");
-      }
-      if (out.hud !== undefined) {
-        check(out.text === undefined && out.markdownHtml === undefined && out.svgPath === undefined && out.imagePath === undefined && out.iconName === undefined && out.indicator === undefined, "Plugin bubble HUD cannot be combined with text, markdown, body media, or indicator.");
-      }
-      if (!forUpdate && out.text === undefined && out.markdownHtml === undefined && out.svgPath === undefined && out.imagePath === undefined && out.iconName === undefined && out.hud === undefined) throw new Error("Plugin bubble needs content (text, markdown, icon, svg, image, or hud).");
-      return out;
-    };
-
-    const validateBubbleIndicator = (value: unknown): PluginBubbleIndicator => {
-      if (!isRecord(value)) throw new Error("Invalid bubble indicator.");
-      const indicator: PluginBubbleIndicator = {};
-      if (value.label !== undefined) indicator.label = validateSayMessage(String(value.label));
-      if (value.tone !== undefined) { check(["info", "success", "warning", "error"].includes(String(value.tone)), "Invalid bubble indicator tone."); indicator.tone = value.tone as PluginBubbleIndicator["tone"]; }
-      if (value.icon !== undefined) {
-        if (typeof value.icon === "string") { check(namedHostIcons.has(value.icon), "Unknown host icon name."); indicator.iconName = value.icon; }
-        else assignIndicatorAssetPath(indicator, resolveAssetRef(value.icon, ["icons"]).path);
-      }
-      if (value.svg !== undefined) indicator.iconSvgPath = resolveAssetRef(value.svg, ["svgs", "icons"]).path;
-      if (value.image !== undefined) indicator.imagePath = resolveAssetRef(value.image, ["images", "icons"]).path;
-      if (value.color !== undefined) indicator.color = validateCssColor(value.color, "Invalid bubble indicator color.");
-      if (value.background !== undefined) indicator.background = validateCssColor(value.background, "Invalid bubble indicator background.");
-      if (value.backgroundColor !== undefined) indicator.background = validateCssColor(value.backgroundColor, "Invalid bubble indicator background color.");
-      if (value.borderColor !== undefined) indicator.borderColor = validateCssColor(value.borderColor, "Invalid bubble indicator border color.");
-      check(indicator.label !== undefined || indicator.iconName !== undefined || indicator.iconSvgPath !== undefined || indicator.imagePath !== undefined, "Bubble indicator needs a label or icon.");
-      return indicator;
-    };
-
-    const assignIndicatorAssetPath = (indicator: PluginBubbleIndicator, path: string): void => {
-      if (path.toLowerCase().endsWith(".svg")) indicator.iconSvgPath = path;
-      else indicator.imagePath = path;
-    };
-
-    const validateBubbleHud = (value: unknown): PluginBubbleHud => {
-      if (!isRecord(value)) throw new Error("Invalid bubble HUD descriptor.");
-      const rawItems = value.items;
-      check(Array.isArray(rawItems), "Bubble HUD items must be an array.");
-      const itemsList = rawItems as unknown[];
-      check(itemsList.length >= 1 && itemsList.length <= 4, "Bubble HUD items must contain between 1 and 4 items.");
-      const items: PluginBubbleHudItem[] = [];
-      for (const item of itemsList) {
-        if (!isRecord(item)) throw new Error("Invalid bubble HUD item.");
-        check(item.value !== undefined, "Bubble HUD item must have a value.");
-        const val = Number(item.value);
-        check(Number.isFinite(val) && val >= 0 && val <= 100, "Bubble HUD item value must be a number between 0 and 100.");
-
-        const hudItem: PluginBubbleHudItem = { value: Math.round(val) };
-
-        if (item.icon !== undefined) {
-          if (typeof item.icon === "string") {
-            check(namedHostIcons.has(item.icon), "Unknown host icon name in HUD item.");
-            hudItem.iconName = item.icon;
-          } else {
-            const resolvedPath = resolveAssetRef(item.icon, ["icons"]).path;
-            if (resolvedPath.toLowerCase().endsWith(".svg")) {
-              hudItem.svgPath = resolvedPath;
-            } else {
-              hudItem.imagePath = resolvedPath;
-            }
-          }
-        } else {
-          throw new Error("Bubble HUD item must have an icon.");
-        }
-
-        if (item.label !== undefined) {
-          hudItem.label = validateSayMessage(String(item.label));
-        }
-
-        if (item.tone !== undefined) {
-          check(["amber", "blue", "green", "pink", "slate", "red"].includes(String(item.tone)), "Invalid HUD item tone.");
-          hudItem.tone = item.tone as PluginBubbleHudItem["tone"];
-        }
-        items.push(hudItem);
-      }
-      return { items };
-    };
+    const validateBubbleSpec = createBubbleSpecValidator({
+      requirePermission,
+      dynamicSpeechAllowed: () => caps.settings.dynamicSpeechAllowed(),
+      resolveAssetRef,
+    });
 
     const audio = createPluginAudioApi({ pluginId, owner: { pluginId, generation: apiGeneration }, state, capabilities: caps, requirePermission, audioPerMinute: quotas.audioPerMinute, resolveAssetRef });
     const ui = createPluginUiApi({
@@ -1386,536 +957,6 @@ function tickPetActionQuota(state: PluginRuntimeState, capabilities: PluginHostC
   counter.tick(quotas.petActionsPerMinute, "pet action");
 }
 
-function allowedNetworkHosts(record: PluginStateRecord, manifest: OpenPetsJavascriptPluginManifest): Set<string> {
-  const manifestHosts = new Set((manifest.network?.hosts ?? []).map((h) => h.toLowerCase()));
-  const approved = record.approvedNetworkHosts?.map((h) => h.toLowerCase()) ?? [];
-  return new Set(approved.filter((h) => manifestHosts.has(h)));
-}
-
-function allowedAuthScopes(
-  record: PluginStateRecord,
-  manifest: OpenPetsJavascriptPluginManifest,
-  provider: PluginOauthProvider,
-): Set<string> {
-  const manifestEntries = effectivePluginAuthScopeEntries(manifest) ?? [];
-  const declared = new Set<string>();
-  for (const entry of manifestEntries) {
-    const parsed = parseAuthScopeEntry(entry);
-    if (parsed && parsed.provider === provider) {
-      declared.add(parsed.scope);
-    }
-  }
-  if (declared.size === 0) {
-    return new Set();
-  }
-  const approvedForProvider = new Set<string>();
-  for (const entry of effectiveApprovedAuthScopeEntries(record)) {
-    const parsed = parseAuthScopeEntry(entry);
-    if (parsed && parsed.provider === provider) {
-      approvedForProvider.add(parsed.scope);
-    }
-  }
-  return new Set([...approvedForProvider].filter((scope) => declared.has(scope)));
-}
-// ---------------------------------------------------------------------------
-// Validators
-// ---------------------------------------------------------------------------
-
-function check(ok: boolean, message: string): void {
-  if (!ok) {
-    throw new Error(message);
-  }
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
-  return Math.min(Math.max(value, min), max);
-}
-
-function validateCssColor(value: unknown, message: string): string {
-  const color = String(value).trim();
-  check(color.length <= 48 && safeCssColorPattern.test(color), message);
-  return color;
-}
-
-function validateStorageKey(key: string): string {
-  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(String(key))) {
-    throw new Error("Invalid plugin storage key.");
-  }
-  return String(key);
-}
-
-function validatePetHandleId(value: unknown): string {
-  const id = String(value);
-  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(id)) {
-    throw new Error("Invalid pet handle id.");
-  }
-  return id;
-}
-
-function validatePoint(value: unknown): { x: number; y: number } {
-  if (!isRecord(value)) {
-    throw new Error("Invalid point.");
-  }
-  const x = Number(value.x);
-  const y = Number(value.y);
-  if (!Number.isFinite(x) || !Number.isFinite(y)) {
-    throw new Error("Invalid point.");
-  }
-  return { x, y };
-}
-
-function validateMoveToOptions(value: unknown): { durationMs?: number; easing?: string } {
-  const opts = isRecord(value) ? value : {};
-  let durationMs: number | undefined;
-  if (opts.durationMs === undefined) {
-    durationMs = undefined;
-  } else {
-    durationMs = clampNumber(Number(opts.durationMs), 100, 10_000);
-  }
-
-  let easing: string | undefined;
-  if (opts.easing === undefined) {
-    easing = undefined;
-  } else {
-    check(
-      ["linear", "ease-in", "ease-out", "ease-in-out"].includes(String(opts.easing)),
-      "Invalid easing.",
-    );
-    easing = String(opts.easing);
-  }
-
-  return { durationMs, easing };
-}
-
-/** Relaxed screen for model-generated speech (§13.1): longer cap, secrets stripped. */
-export function validateDynamicText(value: string): string {
-  const text = value.replace(/[\0-\x08\x0B\x0C\x0E-\x1F]/g, "").trim();
-  check(text.length >= 1, "Dynamic speech cannot be empty.");
-  check(text.length <= quotas.dynamicTextChars, "Dynamic speech is too long.");
-  // Strip obvious secret material even in dynamic mode.
-  return text
-    .replace(/\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}\b/g, "[redacted]")
-    .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[redacted]")
-    .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, "[redacted]")
-    .replace(/-----BEGIN [A-Z ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+PRIVATE KEY-----/g, "[redacted]")
-    .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[redacted]");
-}
-
-export function validatePinnedBubbleText(value: string): string {
-  const text = value.trim().replace(/\r\n?/g, "\n");
-  check(text.length >= 1, "Pinned bubble text cannot be empty.");
-  check(text.length <= 140, "Pinned bubble text is too long.");
-  const lines = text.split("\n");
-  check(lines.length <= 4, "Pinned bubble text has too many lines.");
-  check(lines.every((line) => line.trim().length > 0), "Pinned bubble text cannot contain blank lines.");
-  return lines.map((line) => validateSayMessage(line)).join("\n");
-}
-
-/** Static (non-dynamic) bubble markdown still gets the ambient content screen. */
-function screenStaticBubbleText(markdown: string): void {
-  check(!/```|<script|function\s+\w+\(|\b(import|export)\s/.test(markdown), "Bubble markdown looks like code.");
-  check(!/https?:\/\/|www\./.test(markdown), "Bubble markdown contains a URL.");
-  check(!/(api[_-]?key|secret|password|BEGIN [A-Z ]+PRIVATE KEY)/i.test(markdown), "Bubble markdown looks secret-like.");
-}
-
-/**
- * Limited markdown -> safe HTML. Everything is HTML-escaped first; only
- * bold/italic/inline-code/line-break syntax is re-introduced as markup.
- */
-export function renderLimitedMarkdown(markdown: string): string {
-  const escaped = markdown
-    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-  return escaped
-    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*([^*\n]+)\*/g, "<em>$1</em>")
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-    .replace(/\n/g, "<br>");
-}
-
-function validateBubbleActions(value: unknown): PluginBubbleAction[] {
-  check(Array.isArray(value) && value.length >= 1 && value.length <= 4, "Bubble actions must be 1-4 entries.");
-  const seen = new Set<string>();
-  return (value as unknown[]).map((entry) => {
-    if (!isRecord(entry) || typeof entry.id !== "string" || !commandIdPattern.test(entry.id) || seen.has(entry.id)) throw new Error("Invalid bubble action id.");
-    seen.add(entry.id);
-    if (typeof entry.label !== "string" || entry.label.trim() === "" || entry.label.length > 32) throw new Error("Invalid bubble action label.");
-    const style = entry.style === undefined ? "default" : String(entry.style);
-    check(["default", "primary", "danger"].includes(style), "Invalid bubble action style.");
-    const iconName = entry.icon === undefined ? undefined : (check(typeof entry.icon === "string" && namedHostIcons.has(entry.icon), "Invalid bubble action icon."), String(entry.icon));
-    return { id: entry.id, label: entry.label, style: style as PluginBubbleAction["style"], iconName, dismissesBubble: entry.dismissesBubble !== false };
-  });
-}
-
-function validateBubbleInput(value: unknown): PluginBubbleInput {
-  if (!isRecord(value) || typeof value.id !== "string" || !commandIdPattern.test(value.id)) throw new Error("Invalid bubble input id.");
-  const type = String(value.type);
-  check(["text", "number", "select"].includes(type), "Invalid bubble input type.");
-  const out: PluginBubbleInput = { id: value.id, type: type as PluginBubbleInput["type"] };
-  if (value.placeholder !== undefined) { check(typeof value.placeholder === "string" && value.placeholder.length <= 60, "Invalid bubble input placeholder."); out.placeholder = String(value.placeholder); }
-  if (value.submitLabel !== undefined) { check(typeof value.submitLabel === "string" && value.submitLabel.length <= 24 && value.submitLabel.trim() !== "", "Invalid bubble input submitLabel."); out.submitLabel = String(value.submitLabel); }
-  if (value.default !== undefined) { check(typeof value.default === "string" ? value.default.length <= 200 : Number.isFinite(Number(value.default)), "Invalid bubble input default."); out.default = typeof value.default === "string" ? value.default : Number(value.default); }
-  if (type === "select") {
-    check(Array.isArray(value.options) && value.options.length >= 1 && value.options.length <= 8, "Bubble select inputs need 1-8 options.");
-    out.options = (value.options as unknown[]).map((option) => { if (!isRecord(option) || typeof option.value !== "string" || option.value.length > 80 || typeof option.label !== "string" || option.label.length > 60) throw new Error("Invalid bubble input option."); return { value: option.value, label: option.label }; });
-  }
-  return out;
-}
-
-function validateMenuItems(value: unknown): PluginMenuItem[] {
-  check(Array.isArray(value) && value.length <= quotas.menuItems, "Invalid plugin menu items.");
-  const seen = new Set<string>();
-  return (value as unknown[]).map((entry) => {
-    if (!isRecord(entry) || typeof entry.id !== "string" || !commandIdPattern.test(entry.id) || seen.has(entry.id)) throw new Error("Invalid plugin menu item id.");
-    seen.add(entry.id);
-    if (typeof entry.title !== "string" || entry.title.trim() === "" || entry.title.length > 80) throw new Error("Invalid plugin menu item title.");
-    return { id: entry.id, title: entry.title, enabled: entry.enabled === false ? false : undefined, checked: entry.checked === true ? true : undefined };
-  });
-}
-
-function validateAiRequest(value: unknown): PluginAiRequest {
-  if (!isRecord(value) || !Array.isArray(value.messages)) throw new Error("Invalid AI request.");
-  check(value.messages.length >= 1 && value.messages.length <= 64, "AI request needs 1-64 messages.");
-  const messages = (value.messages as unknown[]).map((entry) => {
-    if (!isRecord(entry) || (entry.role !== "user" && entry.role !== "assistant") || typeof entry.content !== "string") throw new Error("Invalid AI message.");
-    check(entry.content.length <= 32 * 1024, "AI message content is too long.");
-    return { role: entry.role as "user" | "assistant", content: entry.content };
-  });
-  const out: PluginAiRequest = { messages };
-  if (value.system !== undefined) { check(typeof value.system === "string" && value.system.length <= 32 * 1024, "Invalid AI system prompt."); out.system = String(value.system); }
-  if (value.maxTokens !== undefined) out.maxTokens = clampNumber(Number(value.maxTokens), 1, 8192);
-  if (value.temperature !== undefined) out.temperature = clampNumber(Number(value.temperature), 0, 2);
-  if (value.tools !== undefined) {
-    check(Array.isArray(value.tools) && value.tools.length <= 16, "AI request allows at most 16 tools.");
-    out.tools = (value.tools as unknown[]).map((tool) => {
-      if (!isRecord(tool) || typeof tool.name !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(tool.name) || !isRecord(tool.inputSchema)) throw new Error("Invalid AI tool definition.");
-      const description = tool.description === undefined ? undefined : String(tool.description).slice(0, 1024);
-      return { name: tool.name, description, inputSchema: normalizeJson(tool.inputSchema, 16 * 1024, "AI tool schema") as Record<string, unknown> };
-    });
-  }
-  return out;
-}
-
-function validateOauthConfig(
-  value: unknown,
-  getAllowedScopes: (provider: PluginOauthProvider) => ReadonlySet<string>,
-): { provider: PluginOauthProvider; clientId: string; clientSecret?: string; scopes: string[] } {
-  if (!isRecord(value)) {
-    throw new Error("Invalid OAuth config.");
-  }
-  check(
-    value.authUrl === undefined
-      && value.authorizationUrl === undefined
-      && value.tokenUrl === undefined
-      && value.pkce === undefined
-      && value.usePkce === undefined
-      && value.redirect === undefined
-      && value.redirectUri === undefined,
-    "OAuth endpoints and protected parameters are host-controlled.",
-  );
-  const clientId = String(value.clientId ?? "");
-  check(clientId.length >= 1 && clientId.length <= 512 && !/[\s\0]/.test(clientId), "Invalid OAuth clientId.");
-  let clientSecret: string | undefined;
-  if (value.clientSecret === undefined) {
-    clientSecret = undefined;
-  } else if (typeof value.clientSecret === "string" && value.clientSecret.length >= 1 && value.clientSecret.length <= 512 && !/[\s\0]/.test(value.clientSecret)) {
-    clientSecret = value.clientSecret;
-  } else {
-    throw new Error("Invalid OAuth clientSecret.");
-  }
-  check(
-    Array.isArray(value.scopes) && value.scopes.length >= 1 && value.scopes.length <= maxPluginOauthScopesPerProvider,
-    "Invalid OAuth scopes.",
-  );
-  const scopes = (value.scopes as unknown[]).map((scope) => {
-    const text = String(scope);
-    check(text.length >= 1 && text.length <= 256 && !/[\r\n\0]/.test(text), "Invalid OAuth scope.");
-    return text;
-  });
-  const rawProvider = String(value.provider);
-  check(isSupportedOauthProvider(rawProvider), "OAuth provider is not supported.");
-  const provider = rawProvider as PluginOauthProvider;
-  const allowedScopes = getAllowedScopes(provider);
-  const scopesApproved = new Set(scopes).size === scopes.length
-    && scopes.every((scope) => isValidOauthScope(provider, scope) && allowedScopes.has(scope));
-  check(scopesApproved, `OAuth scopes are not allowed for provider: ${provider}`);
-  return { provider, clientId, clientSecret, scopes };
-}
-
-function validateProviderName(value: unknown): string { const provider = String(value); check(/^[a-z0-9][a-z0-9._-]{0,63}$/.test(provider), "Invalid OAuth provider name."); return provider; }
-
-/** Clone-safe JSON normalization with a byte cap. */
-export function normalizeJson(value: unknown, maxBytes: number, label: string): unknown {
-  let text: string;
-  try { text = JSON.stringify(value ?? null); } catch { throw new Error(`Plugin ${label} must be JSON-compatible.`); }
-  if (text === undefined) throw new Error(`Plugin ${label} must be JSON-compatible.`);
-  check(Buffer.byteLength(text) <= maxBytes, `Plugin ${label} is too large.`);
-  return JSON.parse(text) as unknown;
-}
-
-function validateCommand(command: PluginCommand, validateIconAssetRef: (ref: unknown) => { kind: PluginAssetKind; name: string; path: string }): PluginCommand {
-  if (!command || !commandIdPattern.test(command.id)) throw new Error("Invalid plugin command id.");
-  if (typeof command.title !== "string" || command.title.trim() === "" || command.title.length > 80) throw new Error("Invalid plugin command title.");
-  if (command.description !== undefined && (typeof command.description !== "string" || command.description.length > 240)) throw new Error("Invalid plugin command description.");
-  const placement = command.placement === undefined ? undefined : (check(command.placement === "top" || command.placement === "submenu", "Invalid plugin command placement."), command.placement);
-  const priority = command.priority === undefined ? undefined : (check(Number.isFinite(Number(command.priority)), "Invalid plugin command priority."), clampNumber(Number(command.priority), -1000, 1000));
-  const icon = command.icon === undefined ? undefined : validateCommandIcon(command.icon, validateIconAssetRef);
-  const timeoutMs = command.timeoutMs === undefined ? undefined : (check(typeof command.timeoutMs === "number" && Number.isFinite(command.timeoutMs) && Number.isInteger(command.timeoutMs) && command.timeoutMs >= 1_000 && command.timeoutMs <= 5 * 60_000, "Invalid plugin command timeoutMs."), command.timeoutMs);
-  return { id: command.id, title: command.title, description: command.description, form: validateCommandForm(command.form), placement, priority, featured: command.featured === true || undefined, icon, timeoutMs };
-}
-
-function validateCommandIcon(icon: unknown, validateIconAssetRef: (ref: unknown) => { kind: PluginAssetKind; name: string; path: string }): PluginCommandIcon {
-  if (typeof icon === "string") {
-    check(namedHostIcons.has(icon), "Invalid plugin command icon.");
-    return icon;
-  }
-  if (!isRecord(icon) || icon.kind !== "icon" || typeof icon.name !== "string") throw new Error("Invalid plugin command icon.");
-  validateIconAssetRef(icon);
-  return { kind: "icon", name: icon.name };
-}
-
-const commandFormFieldTypes = new Set(["text", "textarea", "number", "boolean", "select", "multiSelect", "time", "date", "list"]);
-
-function validateCommandForm(form: unknown): PluginCommandForm | undefined {
-  if (form === undefined) return undefined;
-  if (!isRecord(form) || !Array.isArray(form.fields) || form.fields.length < 1 || form.fields.length > 8) throw new Error("Invalid plugin command form.");
-  const seen = new Set<string>();
-  const fields = form.fields.map((field) => {
-    if (!isRecord(field) || typeof field.id !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(field.id) || seen.has(field.id)) throw new Error("Invalid plugin command form field id.");
-    seen.add(field.id);
-    if (!commandFormFieldTypes.has(String(field.type))) throw new Error("Invalid plugin command form field type.");
-    if (typeof field.label !== "string" || field.label.trim() === "" || field.label.length > 80) throw new Error("Invalid plugin command form label.");
-    const out: PluginCommandFormField = { id: field.id, type: field.type as PluginCommandFormField["type"], label: field.label, required: field.required === true || undefined };
-    if (out.type === "number") {
-      if (field.default !== undefined && !Number.isFinite(Number(field.default))) throw new Error("Invalid plugin command form default.");
-      if (field.min !== undefined && !Number.isFinite(Number(field.min))) throw new Error("Invalid plugin command form min.");
-      if (field.max !== undefined && !Number.isFinite(Number(field.max))) throw new Error("Invalid plugin command form max.");
-      if (field.min !== undefined) out.min = Number(field.min);
-      if (field.max !== undefined) out.max = Number(field.max);
-      if (out.min !== undefined && out.max !== undefined && out.min > out.max) throw new Error("Invalid plugin command form range.");
-      if (field.default !== undefined) out.default = Number(field.default);
-    } else if (out.type === "boolean") {
-      if (field.default !== undefined && typeof field.default !== "boolean") throw new Error("Invalid plugin command form default.");
-      if (field.default !== undefined) out.default = field.default;
-    } else if (out.type === "select" || out.type === "multiSelect") {
-      if (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 24) throw new Error("Invalid plugin command form options.");
-      const values = new Set<string>();
-      out.options = field.options.map((option) => {
-        if (!isRecord(option) || typeof option.value !== "string" || option.value.length > 120 || typeof option.label !== "string" || option.label.trim() === "" || option.label.length > 80 || values.has(option.value)) throw new Error("Invalid plugin command form option.");
-        values.add(option.value);
-        return { label: option.label, value: option.value };
-      });
-      if (field.default !== undefined) {
-        if (out.type === "multiSelect") { if (!Array.isArray(field.default) || field.default.some((entry) => typeof entry !== "string" || !values.has(entry))) throw new Error("Invalid plugin command form default."); out.default = field.default as string[]; }
-        else { if (typeof field.default !== "string" || !values.has(field.default)) throw new Error("Invalid plugin command form default."); out.default = field.default; }
-      }
-    } else if (out.type === "time") {
-      if (field.default !== undefined && (typeof field.default !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(field.default))) throw new Error("Invalid plugin command form default.");
-      if (field.default !== undefined) out.default = field.default;
-    } else if (out.type === "date") {
-      if (field.default !== undefined && (typeof field.default !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(field.default))) throw new Error("Invalid plugin command form default.");
-      if (field.default !== undefined) out.default = field.default;
-    } else if (out.type === "list") {
-      if (field.default !== undefined && (!Array.isArray(field.default) || field.default.some((entry) => typeof entry !== "string" || entry.length > 200) || field.default.length > 32)) throw new Error("Invalid plugin command form default.");
-      if (field.default !== undefined) out.default = field.default as string[];
-      if (field.maxLength !== undefined && (!Number.isInteger(Number(field.maxLength)) || Number(field.maxLength) < 1 || Number(field.maxLength) > 1000)) throw new Error("Invalid plugin command form maxLength.");
-      if (field.maxLength !== undefined) out.maxLength = Number(field.maxLength);
-    } else {
-      if (field.default !== undefined && typeof field.default !== "string") throw new Error("Invalid plugin command form default.");
-      if (field.maxLength !== undefined && (!Number.isInteger(Number(field.maxLength)) || Number(field.maxLength) < 1 || Number(field.maxLength) > 1000)) throw new Error("Invalid plugin command form maxLength.");
-      if (field.default !== undefined) out.default = field.default;
-      if (field.maxLength !== undefined) out.maxLength = Number(field.maxLength);
-    }
-    return out;
-  });
-  const submitLabel = typeof form.submitLabel === "string" && form.submitLabel.trim() && form.submitLabel.length <= 40 ? form.submitLabel : undefined;
-  return { fields, submitLabel };
-}
-
-export function validateCommandFormValues(form: PluginCommandForm, args: unknown): Record<string, unknown> {
-  const input = isRecord(args) ? args : {};
-  const out: Record<string, unknown> = {};
-  for (const field of form.fields) {
-    const raw = input[field.id];
-    if (field.type === "number") {
-      const value = Number(raw ?? field.default ?? 0);
-      if (!Number.isFinite(value)) throw new Error(`${field.label} must be a number.`);
-      if (field.min !== undefined && value < field.min) throw new Error(`${field.label} is too small.`);
-      if (field.max !== undefined && value > field.max) throw new Error(`${field.label} is too large.`);
-      out[field.id] = value;
-    } else if (field.type === "boolean") {
-      out[field.id] = raw === undefined ? field.default === true : raw === true || raw === "true";
-    } else if (field.type === "select") {
-      const value = String(raw ?? field.default ?? "");
-      if (field.required && !value) throw new Error(`${field.label} is required.`);
-      if (value && !(field.options ?? []).some((option) => option.value === value)) throw new Error(`${field.label} has an invalid value.`);
-      out[field.id] = value;
-    } else if (field.type === "multiSelect") {
-      const values = Array.isArray(raw) ? raw.map(String) : Array.isArray(field.default) ? field.default : [];
-      const allowed = new Set((field.options ?? []).map((option) => option.value));
-      if (values.some((value) => !allowed.has(value))) throw new Error(`${field.label} has an invalid value.`);
-      out[field.id] = values;
-    } else if (field.type === "time") {
-      const value = String(raw ?? field.default ?? "").trim();
-      if (field.required && !value) throw new Error(`${field.label} is required.`);
-      if (value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error(`${field.label} must be HH:mm.`);
-      out[field.id] = value;
-    } else if (field.type === "date") {
-      const value = String(raw ?? field.default ?? "").trim();
-      if (field.required && !value) throw new Error(`${field.label} is required.`);
-      if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${field.label} must be YYYY-MM-DD.`);
-      out[field.id] = value;
-    } else if (field.type === "list") {
-      const values = Array.isArray(raw) ? raw.map((entry) => String(entry).trim()).filter(Boolean) : Array.isArray(field.default) ? field.default : [];
-      if (values.length > 32) throw new Error(`${field.label} has too many entries.`);
-      if (field.maxLength !== undefined && values.some((value) => value.length > field.maxLength!)) throw new Error(`${field.label} entries are too long.`);
-      out[field.id] = values;
-    } else {
-      const text = String(raw ?? field.default ?? "").trim();
-      if (field.required && !text) throw new Error(`${field.label} is required.`);
-      if (field.maxLength !== undefined && text.length > field.maxLength) throw new Error(`${field.label} is too long.`);
-      out[field.id] = text;
-    }
-  }
-  return out;
-}
-
-function validateStatus(status: PluginStatus | string): PluginStatus {
-  const value = typeof status === "string" ? { text: status } : status;
-  if (!value || typeof value.text !== "string") throw new Error(`Plugin status text must be a string; received ${typeof value?.text}.`);
-  if (value.text.trim() === "") throw new Error("Plugin status text must not be empty.");
-  if (value.text.length > 120) throw new Error(`Plugin status text exceeds the 120-character maximum (received ${value.text.length}).`);
-  if (value.tone !== undefined && !["info", "success", "warning", "error"].includes(value.tone)) throw new Error("Plugin status tone must be one of: info, success, warning, error.");
-  return { text: value.text, tone: value.tone };
-}
-function validateMoveBy(value: unknown): { x: number; y: number; durationMs?: number } {
-  if (!isRecord(value)) {
-    throw new Error("Invalid pet movement options.");
-  }
-  const x = Number(value.x);
-  const y = Number(value.y);
-  if (!Number.isFinite(x) || !Number.isFinite(y)) {
-    throw new Error("Invalid pet movement distance.");
-  }
-  return {
-    x,
-    y,
-    durationMs: value.durationMs === undefined ? undefined : Number(value.durationMs),
-  };
-}
-
-function validateWander(value: unknown): { distance?: number; durationMs?: number } {
-  const options = isRecord(value) ? value : {};
-  const distance = options.distance === undefined ? undefined : Number(options.distance);
-  const durationMs = options.durationMs === undefined ? undefined : Number(options.durationMs);
-  return {
-    distance,
-    durationMs,
-  };
-}
-
-function parseDaily(spec: string | { time: string; days?: number[] }): { time: string; days?: number[] } {
-  const value = typeof spec === "string" ? { time: spec } : spec;
-  const m = /^(\d{2}):(\d{2})$/.exec(value.time);
-  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
-    throw new Error("Daily schedule time must be HH:mm between 00:00 and 23:59.");
-  }
-  if (value.days) {
-    if (!Array.isArray(value.days) || value.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
-      throw new Error("Daily schedule days must be weekdays 0-6.");
-    }
-  }
-  return value;
-}
-
-function msUntilDaily(spec: { time: string; days?: number[] }): number {
-  const [hour, minute] = spec.time.split(":").map(Number);
-  const now = new Date();
-  for (let add = 0; add <= 7; add += 1) {
-    const next = new Date(now);
-    next.setDate(now.getDate() + add);
-    next.setHours(hour ?? 0, minute ?? 0, 0, 0);
-    if (next > now && (!spec.days || spec.days.includes(next.getDay()))) {
-      return next.getTime() - now.getTime();
-    }
-  }
-  return 24 * 60 * 60 * 1000;
-}
-
-function nextScheduleDelayMs(spec: ScheduleSpec): number | null {
-  if (spec.type === "once") return Math.max(1, spec.delayMs);
-  if (spec.type === "every") return Math.max(1, spec.intervalMs);
-  if (spec.type === "daily") return msUntilDaily(spec.daily);
-  if (spec.type === "at") return Math.max(1_000, spec.timestamp - Date.now());
-  const next = nextCronRunMs(spec.expr, Date.now());
-  return next === null ? null : Math.max(1_000, next - Date.now());
-}
-
-// ---------------------------------------------------------------------------
-// 5-field cron (m h dom mon dow)
-// ---------------------------------------------------------------------------
-
-type CronField = Set<number>;
-type ParsedCron = { minutes: CronField; hours: CronField; daysOfMonth: CronField; months: CronField; daysOfWeek: CronField; domWildcard: boolean; dowWildcard: boolean };
-
-export function parseCronExpression(expr: string): ParsedCron {
-  const parts = expr.trim().split(/\s+/);
-  if (parts.length !== 5) throw new Error("Cron expressions must have 5 fields (m h dom mon dow).");
-  const [minutePart, hourPart, domPart, monthPart, dowPart] = parts as [string, string, string, string, string];
-  return {
-    minutes: parseCronField(minutePart, 0, 59),
-    hours: parseCronField(hourPart, 0, 23),
-    daysOfMonth: parseCronField(domPart, 1, 31),
-    months: parseCronField(monthPart, 1, 12),
-    daysOfWeek: parseCronField(dowPart, 0, 7, true),
-    domWildcard: domPart === "*",
-    dowWildcard: dowPart === "*",
-  };
-}
-
-function parseCronField(field: string, min: number, max: number, mapSevenToZero = false): CronField {
-  const values = new Set<number>();
-  if (field.length === 0 || field.length > 64) throw new Error("Invalid cron field.");
-  for (const part of field.split(",")) {
-    const stepMatch = /^(.+)\/(\d+)$/.exec(part);
-    const base = stepMatch ? stepMatch[1]! : part;
-    const step = stepMatch ? Number(stepMatch[2]) : 1;
-    if (!Number.isInteger(step) || step < 1 || step > max) throw new Error("Invalid cron step.");
-    let start = min; let end = max;
-    if (base !== "*") {
-      const rangeMatch = /^(\d+)-(\d+)$/.exec(base);
-      if (rangeMatch) { start = Number(rangeMatch[1]); end = Number(rangeMatch[2]); }
-      else { if (!/^\d+$/.test(base)) throw new Error("Invalid cron value."); start = Number(base); end = stepMatch ? max : start; }
-    }
-    if (start < min || end > max || start > end) throw new Error("Cron value out of range.");
-    for (let value = start; value <= end; value += step) values.add(mapSevenToZero && value === 7 ? 0 : value);
-  }
-  if (values.size === 0) throw new Error("Invalid cron field.");
-  return values;
-}
-
-/** Next run strictly after `fromMs`, or null if none within 4 years. */
-export function nextCronRunMs(expr: string, fromMs: number): number | null {
-  const cron = parseCronExpression(expr);
-  const candidate = new Date(fromMs);
-  candidate.setSeconds(0, 0);
-  candidate.setMinutes(candidate.getMinutes() + 1);
-  const limit = fromMs + 4 * 366 * 24 * 60 * 60 * 1000;
-  while (candidate.getTime() <= limit) {
-    if (!cron.months.has(candidate.getMonth() + 1)) { candidate.setMonth(candidate.getMonth() + 1, 1); candidate.setHours(0, 0, 0, 0); continue; }
-    const domMatch = cron.daysOfMonth.has(candidate.getDate());
-    const dowMatch = cron.daysOfWeek.has(candidate.getDay());
-    const dayMatch = cron.domWildcard && cron.dowWildcard ? true : cron.domWildcard ? dowMatch : cron.dowWildcard ? domMatch : domMatch || dowMatch;
-    if (!dayMatch) { candidate.setDate(candidate.getDate() + 1); candidate.setHours(0, 0, 0, 0); continue; }
-    if (!cron.hours.has(candidate.getHours())) { candidate.setHours(candidate.getHours() + 1, 0, 0, 0); continue; }
-    if (!cron.minutes.has(candidate.getMinutes())) { candidate.setMinutes(candidate.getMinutes() + 1, 0, 0); continue; }
-    return candidate.getTime();
-  }
-  return null;
-}
-
 class AssistantCapabilityTimeoutError extends Error {}
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutMessage = "Plugin command timed out.", timeoutError: () => Error = () => new Error(timeoutMessage)): Promise<T> { return new Promise((resolve, reject) => { const timeout = setTimeout(() => reject(timeoutError()), timeoutMs); promise.then((v) => { clearTimeout(timeout); resolve(v); }, (e) => { clearTimeout(timeout); reject(e); }); }); }
 function safeError(error: unknown): string { return error instanceof Error ? error.message : "Plugin SDK callback failed."; }
@@ -1941,5 +982,3 @@ function abortControllerBestEffort(controller: AbortController, reason: string):
     return;
   }
 }
-
-function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
