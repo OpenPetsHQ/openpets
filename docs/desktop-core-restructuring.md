@@ -322,7 +322,7 @@ Goal: cut `pnpm --filter @open-pets/desktop check` runtime dramatically, install
 automated static guardrails (including `createRequire` cycle detection), clear
 high-risk localized smells, and remove non-runtime check scripts from `src/`.
 
-- [ ] **Round 0.1 — Parallel Test Runner & Single-Build `pnpm check`**
+- [x] **Round 0.1 — Parallel Test Runner & Single-Build `pnpm check`**
   - **Targets**: `apps/desktop/scripts/run-tests.mjs`, `apps/desktop/package.json`,
     `apps/desktop/tsconfig.json`, `apps/desktop/tsconfig.tests.json`,
     `apps/desktop/tests/announcements.test.ts`.
@@ -363,7 +363,7 @@ high-risk localized smells, and remove non-runtime check scripts from `src/`.
     with a single full build, parallel child-process pool, `0` skipped tests,
     clean status glyphs, and a valid `dist/` containing `dist/renderer/index.html`.
 
-- [ ] **Round 0.2 — Oxlint & AST Cycle / Boundary Checker Baseline**
+- [x] **Round 0.2 — Oxlint & AST Cycle / Boundary Checker Baseline**
   - **Targets**: `apps/desktop/package.json`, `apps/desktop/scripts/check-architecture.mjs`
     (new), `apps/desktop/scripts/report-restructuring-metrics.mjs` (new), Oxlint
     config.
@@ -396,7 +396,7 @@ high-risk localized smells, and remove non-runtime check scripts from `src/`.
     in a `*-core.ts` file fails `pnpm --filter @open-pets/desktop check`; normal
     check passes cleanly.
 
-- [ ] **Round 0.3 — `knip` Dead-Code Baseline & Eliminate All `22` `: any` Annotations**
+- [x] **Round 0.3 — `knip` Dead-Code Baseline & Eliminate All `22` `: any` Annotations**
   - **Targets**: `knip` config, `apps/desktop/src/plugin-delivery.ts` (995 LOC,
     `21` `: any`), `apps/desktop/src/wayland-layer-backend.ts` (`L702`, `1` `: any`),
     related `tests/` importing `_setMockElectron`.
@@ -426,7 +426,7 @@ high-risk localized smells, and remove non-runtime check scripts from `src/`.
     `no-explicit-any` is ratcheted to `0` across `src/`, and
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 0.4 — Relocate Non-Runtime `check-*.ts` / Packaging Validators & Fix Empty `catch` Blocks**
+- [x] **Round 0.4 — Relocate Non-Runtime `check-*.ts` / Packaging Validators & Fix Empty `catch` Blocks**
   - **Targets**: `apps/desktop/src/check-opencode-desktop-setup.ts`,
     `check-packaging-contract.ts`, `check-plugin-sdk-conformance.ts`,
     `check-zed-desktop.ts`, plus the `4` non-runtime packaging validators
@@ -484,7 +484,7 @@ high-risk localized smells, and remove non-runtime check scripts from `src/`.
     Oxlint empty-catch & bare-`require` rules pass, and
     `pnpm --filter @open-pets/desktop check` + `package:dir` pass.
 
-- [ ] **Review Gate R0 — Baseline & Tooling Sign-Off**
+- [x] **Review Gate R0 — Baseline & Tooling Sign-Off**
   - **Exit criteria**: Measure before/after `pnpm --filter @open-pets/desktop check`
     wall time; confirm `0` lint false positives; confirm `0` `: any` in main;
     confirm `0` `check-*.js` files inside packaged `app.asar`; save initial
@@ -1554,3 +1554,4 @@ two lightweight Node scripts using the already-installed `typescript` AST API:
 | --- | --- | --- | --- |
 | 2026-12-16 | Baseline (Deep Audit) | Completed 3-track deep audit (architecture/infra, domains/legacy debt, IPC/preloads/renderer/i18n); finalized dependency DAG, `providers/`/`studio/`/`app-launcher/` folder-map edge cases, concrete bug assignments, and `R0`–`R6` review gate rubric. | 337 flat main files (85.7k LOC); 102 renderer files (27.8k LOC, 678.7 KB single JS chunk); 10-file static / 26-file combined SCC + 2 `createRequire` cycles; 58 dynamic `import()`s; 26 atomic writers; 497 sync FS (422 runtime); 13 host fetch modules (4 gapped); 15 `BrowserWindow`s (5 nav/open + 8 crash gaps); 185 Control Center IPC methods (34 inline in `windows.ts`, 17 partial `*Api` types); 8 `.cjs` preloads + 13 helper `.cjs`; 274 sequential checks (4× `build:deps`/2× renderer build); 2,176 `en.ts` keys (1,730 live / 446 dead; 892–1,009 live missing per locale); 0 lint/cycle guardrails. |
 | 2026-12-16 | Test Audit | Deleted source-regex test `windows-control-center-closed-handler.test.ts`; trimmed brittle PR-diff CSS/copy/metadata string pins in `pet-check-in-queue-ui.test.ts`, `pet-talk-button-active.test.ts`, and `check-packaging-contract.ts`; added ban on `readFileSync` against `src/` in `tests/` to Round 0.2. | -1 source-regex test file; removed brittle CSS/copy/metadata pins while preserving behavioral assertions. |
+| 2026-12-16 | Phase 0 / Gate R0 | Fixed pre-existing test flakes (`local-ipc-transport`, `announcements`, clock-injected `manager-check-ins`, `built-in-pet-installation`), parallelized `run-tests.mjs` (`concurrency = 6`) with `--reuse-dist` & incremental TS, installed Oxlint + AST `check-architecture.mjs` + `report-restructuring-metrics.mjs` + `knip.json`, eliminated all explicit `any`s across `src/` (`_setMockElectron` removed from `plugin-delivery.ts`, `stopDeliverySystem()` wired in `lifecycle.ts`), relocated 8 non-runtime check/packaging files to `checks/` (`tsconfig.checks.json` → `.checks-dist/`), fixed `team-state.ts:L195` bare `require("node:fs").rmSync` + regression test, and resolved all AST empty `catch` blocks across `src/`. Note: `electron-builder --dir --publish never` builds `app.asar` with 0 desktop `dist/check-*.js` entries, while `check-packaging-contract --output` hits a pre-existing failure on missing `app-update.yml` introduced in `1c0b6ad` under `--dir`. | `pnpm check` wall time `~3m32s+` → `39.4s`; `329` flat `src/` files (`84,975` LOC); `0` `: any` in main/renderer TS; `0` AST empty `catch` (`112 → 0`); `0` bare `require()` in ESM; `0` Oxlint overrides; AST SCC ratchet `10` static / `29` combined / `1` `createRequire` cycle (`6` local edges); `230` sync FS calls; `knip` baseline: `1` unused file, `1` unused dep, `300` unused exports, `276` unused types, `3` duplicate exports. |
