@@ -929,7 +929,7 @@ overlapping companion carriers and `pet-window.ts` state, extract static pet CSS
 and safe HTML builders, and prune dead V2/V4 runtime code per the Forward-Only
 Product Direction in `AGENTS.md`.
 
-- [ ] **Round 4.1 — Split `state/app-state.ts` (2,224 LOC, 49 Exports)**
+- [x] **Round 4.1 — Split `state/app-state.ts` (2,224 LOC, 49 Exports)** (`ae3a951a`)
   - **Targets**: `src/state/app-state.ts` → `state-store.ts`,
     `companions-state.ts`, `preferences-state.ts`, `motion-progress-state.ts`,
     `installed-pets-state.ts`, `activity-counters-state.ts`.
@@ -962,7 +962,7 @@ Product Direction in `AGENTS.md`.
     optional only if needed temporarily, pruned before `R4`), no state file
     exceeds `~500` LOC, and `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 4.2 — Split `control-center/windows.ts` (1,524 LOC, 34 Inline IPC Routes, 3 Inline Protocols)**
+- [x] **Round 4.2 — Split `control-center/windows.ts` (1,524 LOC, 34 Inline IPC Routes, 3 Inline Protocols)** (`007fe5c9`)
   - **Targets**: `src/control-center/windows.ts` → `control-center-window.ts`,
     `control-center-protocols.ts`, plus `6` IPC route extractions (merging
     unified updates into `control-center-updates-ipc.ts` and extracting
@@ -996,7 +996,7 @@ Product Direction in `AGENTS.md`.
     `ipcMain.handle` routes, `0` inline protocol parsers), and
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 4.3 — Split `plugins/` Core (`plugin-service.ts`, `plugin-sdk-bridge.ts`, `plugin-delivery.ts`) & Prune Plugin V1/V2 Legacy Debt**
+- [x] **Round 4.3 — Split `plugins/` Core (`plugin-service.ts`, `plugin-sdk-bridge.ts`, `plugin-delivery.ts`) & Prune Plugin V1/V2 Legacy Debt** (`f81b4d2b`)
   - **Targets**: `plugin-service.ts` (2,233 LOC), `plugin-sdk-bridge.ts`
     (1,940 LOC), `plugin-delivery.ts` (995 LOC), `plugin-js-host.ts`,
     `plugin-manifest.ts`, `plugin-catalog.ts`, `plugin-catalog-validation.ts`,
@@ -1056,7 +1056,7 @@ Product Direction in `AGENTS.md`.
     `import("electron")` dynamic imports remain in `plugins/`, and
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 4.4 — Unify Pet Carriers, Split `pet-window.ts` (1,436 LOC) & Prune Pet V2/V4 Legacy Debt**
+- [x] **Round 4.4 — Unify Pet Carriers, Split `pet-window.ts` (1,436 LOC) & Prune Pet V2/V4 Legacy Debt** (`5d006819`)
   - **Targets**: `companion-carrier.ts` (836 LOC), `companion-carriers.ts`,
     `default-pet-controller.ts`, `pinned-pet-controller.ts`,
     `agent-pet-controller.ts`, `lan-pet-controller.ts`, `pinned-pets.ts`,
@@ -1109,7 +1109,7 @@ Product Direction in `AGENTS.md`.
     migration tests, offline production catalog never serves test fixtures, and
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 4.5 — Extract `pet-window-styles.ts` CSS (2,712 LOC), Unify HTML Builders & Split Remaining Domain Hubs**
+- [x] **Round 4.5 — Extract `pet-window-styles.ts` CSS (2,712 LOC), Unify HTML Builders & Split Remaining Domain Hubs** (`0162cb0`, `9b956a02`, `01cefd2f`)
   - **Targets**: `pet-window-styles.ts` (2,712 LOC), all `10` raw HTML builders
     (`pet-window-document.ts`, `pet-session-info-window.ts`,
     `pet-fetch-ball-document.ts`, `pet-window-context-menu.ts`,
@@ -1181,7 +1181,7 @@ Product Direction in `AGENTS.md`.
     justification, and `pnpm --filter @open-pets/desktop check` + `package:dir`
     pass.
 
-- [ ] **Review Gate R4 — Architecture, Complexity & Dead-Code Deep Review**
+- [x] **Review Gate R4 — Architecture, Complexity & Dead-Code Deep Review**
   - **Exit criteria**: Re-run `report-restructuring-metrics.mjs` and `knip`
     (prune dead exports introduced during splits); run a structured code review
     (e.g. `greptile review`) across Phase 4 modules to catch half-migrated paths
@@ -1558,3 +1558,4 @@ two lightweight Node scripts using the already-installed `typescript` AST API:
 | 2026-12-16 | Phase 1 / Gate R1 | Broke all runtime static, dynamic `import()`, and `createRequire` cycles across Rounds `1.1`–`1.3` (`629805c`, `b968e15`, `c14f605`): injected `MotionWindowHooks` (`pet-motion-engine.ts`), `RoamingPhysicsPreferencesPort` (`pet-roaming-controller.ts`), `PetWindowSurfacePort` + `PetWindowContextMenuInstaller` (`pet-window.ts`), `VoiceChatBridgePort` (`default-pet-chat.ts`), and `VoiceAssistantHostRuntimeOptions` (`voice-assistant-host.ts`); added `shell-ui-port.ts`, `companion-mutations.ts`, and `voice-shared-resources.ts`; decoupled `companion-carrier.ts`, `pinned-pet-controller.ts`, `pet-window-context-menu.ts`, `preferences-coordinator.ts`, `local-ipc-management.ts`, `local-ipc.ts`, `tray.ts`, `agent-setup.ts`, `pet-session-overlay.ts`, and `provider-configuration-test-session.ts`; converted `pet-window-refresh.ts` to acyclic `PetRefreshRegistry`; removed shortcut dynamic imports in `main.ts` and wired reverse-order `disposeHostPorts()` teardown in `lifecycle.ts`; ratcheted `check-architecture.mjs` to strict `0` runtime cycles and enforced cross-domain boundaries (`voice → plugin`, `agent-setup → pet`, `ipc/domain → windows/tray`). Verified 2 `import type`-only SCCs remain (`i18n/catalog.ts ↔ locales/*.ts` and 31-file pet/plugin interface SCC). | Static runtime SCC `10 → 0` (`0` components); combined runtime SCC `29 → 0` (`0` components); `createRequire` cycle edges `1 → 0` (`6 → 3` local edges); dynamic `import()` in non-renderer `src/` `60 → 32`; `boundaryViolations`: `0`; `332` flat `src/` files (`85,378` LOC); `pnpm check` passed (`40s`, 263/4/4 checks); `knip` delta: `301` unused exports, `276` unused types. |
 | 2026-12-16 | Phase 2 / Gate R2 | Consolidated shared infrastructure and closed security/lifecycle/sync-FS gaps across Rounds `2.1`–`2.4` (`0a9c5a1`, `d54636d`, `c697df6`, `88d4a69`): added `atomic-json-store.ts` and migrated all 19 sync JSON/file atomic writers (coalescing `recordOpenPetsActivity()` on 500ms + flushSync in `lifecycle.ts` and converting `logger.ts` active rotation to async); added `bounded-http.ts` and migrated all 12 host HTTP clients with required `timeoutMs`/`maxBytes`, `redirect: "error"`, and `credentials: "omit"` defaults while keeping `catalog-remote.ts` and `plugin-sdk-network.ts` separate; added `window-factory-core.ts` / `window-factory.ts` (`createHardenedBrowserWindow`, `createHardenedWindowWithCtor`), migrated all 15 `BrowserWindow` construction sites across 14 files, enforced AST ban on raw `new BrowserWindow(` in `check-architecture.mjs`, and fixed HTML escaping + CSP `<meta>` in `pet-fetch-ball-document.ts`; added `lifecycle-registry.ts` (`createLifecycleScope`) and consolidated the 3 shortcut modules into `global-shortcut-service.ts` (`shutdownAllGlobalShortcuts()` in `lifecycle.ts`), encapsulated `lan-controller.ts` (`stopLanController()`) and `logger.ts` (`resetLoggerForTesting()`), fixed `plugin-events-source.ts` listener/`droppedFileTexts` leaks, and moved `main.ts` `powerMonitor` handlers under `powerMonitorScope`. | `350` main TS files (`335` flat `src/` files, `86,181` LOC); `0` static SCC / `0` combined SCC / `0` `createRequire` cycles (`3` local edges); `0` empty catches; `0` raw `new BrowserWindow` violations (`100%` hardened); `0` boundary violations; sync FS calls `230 → 172` (down from `497` baseline); `knip`: `1` unused file, `1` unused dep, `305` unused exports; `pnpm check` passed (`37s`, `270` behavior / `4` contract / `4` dist checks, Oxlint `0/0` on `453` files); `pnpm docs:build` passed (`41` pages). |
 | 2026-12-16 | Phase 3 / Gate R3 | Executed pure domain-folder reorganization across Rounds `3.1`–`3.5` (`88fcaa8`, `c4678330`, `786a9cf4`, `b02013d4`, `9205ba45`): moved all `331` feature `.ts` files out of flat `src/` into `17` new domain directories (`app`, `app-launcher`, `assistant`, `control-center`, `integrations`, `ipc`, `lan`, `pets`, `platform`, `plugins`, `providers`, `shared`, `state`, `studio`, `teams`, `updates`, `voice` alongside `i18n/` and `renderer/`), moved `pet-assistant-json.ts` → `shared/` to avoid a `providers → assistant` cross-domain edge, left the `4` preload-bundled `src/*.cjs` helpers for Round `5.2`, updated `package.json` (`dist/app/bootstrap.js`), `tsconfig.renderer.json`, `tsconfig.checks.json`, `knip.json`, `pet-preload.cjs`, `src/pet-content-stage.cjs`, and `run-tests.mjs`; locked strict 9-rule domain-layer boundaries + `flatSrcTsViolations = 0` in `scripts/check-architecture.mjs`; mirrored `tests/` into `18` domain subdirectories (`272` `.ts` + `2` `.test.cjs` files, preserving `tests/fixtures/`). Verified packaging build (`electron-builder --dir --publish never`) via `@electron/asar` (`app.asar`: `/dist/app/bootstrap.js`, `/dist/app/main.js`, `/dist/platform/startup-backend-policy.js`, `/dist/pet-preload.cjs`, `/dist/renderer/index.html` present; `0` `/dist/check-*.js` entries) and updated `apps/desktop/codemap.md` and `apps/desktop/src/codemap.md`. | `0` flat `src/*.ts` files (`335 → 0`; `4` `src/*.cjs` intentionally deferred to Round `5.2`); `350` main TS files (`0` static SCC / `0` combined SCC / `0` `createRequire` cycles / `0` empty catches / `0` raw `BrowserWindow` / `0` boundary / `0` flat-TS violations); `0` flat files in `tests/` (`8` `checks/*.ts` / `270` `tests/` / `4` `contracts/`); `11` main god files (`>=1,000` LOC), `7` renderer god files (`>=800` LOC); `0` / `1` `: any`; `knip`: `1` unused file, `1` unused dep, `305` unused exports; `pnpm check` passed (`39s`, `268/4/4` checks, Oxlint `0/0` on `453` files) + `pet-audio-preload.test.cjs` `6/6` passed; `app.asar` `38,040` entries verified. |
+| 2026-12-16 | Phase 4 / Gate R4 | Completed god-file splits, carrier consolidation, CSS/HTML unification, and legacy V1/V2/V4 pruning across Rounds `4.1`–`4.5c` (`ae3a951a`, `007fe5c9`, `f81b4d2b`, `5d006819`, `0162cb0`, `9b956a02`, `01cefd2f`): split `state/app-state.ts` into focused state modules, decomposed `control-center/windows.ts` into window/protocols/IPC handlers, split `plugin-service.ts`/`plugin-sdk-bridge.ts`/`plugin-delivery.ts` (fixing `PluginService.#log` and `configDisposers` cleanup), unified `companion-carriers.ts` + single-WeakMap `pet-window.ts`, extracted `assets/pet-window.css`/`pet-session-overlay.css`/`pet-bubble-dark.css` + `shared/html-document.ts` (removing inline `<script>`s from HTML builders), split all remaining `>= 800` LOC non-locale main files, and extracted `platform/runtime-paths.ts`. Synced `docs/desktop.md`, `docs/pets.md`, and `apps/desktop/src/codemap.md`. Verified `electron-builder --dir --publish never` `app.asar` (`38,190` entries, static CSS + preloads present, `0` desktop `/dist/check-*.js`). | `0` main god files `>= 1,000` LOC (down from `11`), `0` non-locale main `.ts` files `>= 800` LOC; `384` non-renderer main TS files (`86,459` LOC); `4` flat `src/*.cjs` (deferred to Round `5.2`); `0` static SCC / `0` combined SCC / `0` `createRequire` cycles (`2` local edges) / `0` AST empty catches / `0` raw `new BrowserWindow` / `0` inline `<script>`s in main HTML builders / `0` boundary violations; `knip`: `1` unused file (`GlassCard.tsx`), `1` unused dep (`@open-pets/agent-events`), `299` unused exports (down from `305`), `252` unused exported types, `3` duplicate exports; `pnpm --filter @open-pets/desktop check` passed (`271/4/4` tests/checks, Oxlint `0/0` on `502` files); `pnpm docs:build` passed. |

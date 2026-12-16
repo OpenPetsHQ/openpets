@@ -545,8 +545,9 @@ host-owned capability input validator.
 
 ### Pet windows
 
-Pet rendering and lifecycle setup live in `pet-window.ts` plus the two controllers
-(`default-pet-controller.ts`, `agent-pet-controller.ts`) and the motion/mapping
+Pet rendering and lifecycle setup live in `pet-window.ts` plus the companion
+carrier facade (`companion-carriers.ts`), agent controller
+(`agent-pet-controller.ts`), and the motion/mapping
 helpers. `pet-display-coordinator.ts` owns display/power listener lifecycle and
 cross-controller topology/recovery fanout. `pet-window-interaction.ts` owns the per-window mouse/drag and renderer
 IPC lifecycle, recovery/watchdog, and speech-completion bridge. This is covered
@@ -562,8 +563,9 @@ The selected carrier alone receives assistant conversation and Talk subscription
 and may invoke their IPC. Selection transitions block those requests. Plugin
 session admission captures its carrier and does not focus it.
 `companion-carrier-pool.ts` owns UUID-keyed carrier
-instances through `companion-carriers.ts`; the default and pinned modules are
-non-owning facades. Primary changes select an existing carrier rather than
+instances through `companion-carriers.ts`; `companion-carriers.ts` is the unified
+persistent carrier facade (replacing the old default/pinned controller
+wrappers). Primary changes select an existing carrier rather than
 promoting artwork into another window. Plugins resolve assigned presentation
 targets with primary fallback; integrations borrow existing carriers without
 owning or destroying those companions.
@@ -720,7 +722,8 @@ media preview use the larger `.bubble.has-media` box, so they get a tighter cap.
 Changing the size re-renders every pet window, including plugin-spawned pets and
 LAN visitors. The duration math lives in the pure `pet-transient-duration.ts`.
 `bubbleTheme` (Light, Dark, System default; default Light) switches transient
-bubbles to dark colors in `pet-window-styles.ts`. System default wraps the dark
+bubbles to dark colors in `assets/pet-bubble-dark.css` (loaded by
+`pet-window-styles.ts`). System default wraps the dark
 rules in `@media (prefers-color-scheme: dark)`, so it follows the desktop's dark
 mode live; the Control Center's own appearance setting does not affect it. The
 pinned plugin HUD keeps its own look. Changing the theme also re-renders every
