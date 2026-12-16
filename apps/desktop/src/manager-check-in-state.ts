@@ -40,23 +40,26 @@ export type ManagerCheckInLocalState = {
 export type ManagerCheckInStateStoreOptions = {
   readonly userDataPath?: string;
   readonly statePath?: string;
+  readonly now?: () => Date;
 };
 
-export function isUsablePendingManagerCheckIn(value: unknown): value is PendingManagerCheckIn {
-  return readPending(value) !== null;
+export function isUsablePendingManagerCheckIn(value: unknown, nowMs: number = Date.now()): value is PendingManagerCheckIn {
+  return readPending(value, nowMs) !== null;
 }
 
 export class ManagerCheckInStateStore {
   readonly statePath: string;
+  readonly #now: () => Date;
   #state: ManagerCheckInLocalState | null;
 
   constructor(options: ManagerCheckInStateStoreOptions) {
     this.statePath = options.statePath ?? join(options.userDataPath ?? "", managerCheckInStateFileName);
-    this.#state = readState(this.statePath);
+    this.#now = options.now ?? (() => new Date());
+    this.#state = readState(this.statePath, this.#now().getTime());
   }
 
   initialize(): ManagerCheckInLocalState | null {
-    if (!this.#state && existsSync(this.statePath)) this.#state = readState(this.statePath);
+    if (!this.#state && existsSync(this.statePath)) this.#state = readState(this.statePath, this.#now().getTime());
     return this.snapshot();
   }
 
@@ -101,7 +104,7 @@ export class ManagerCheckInStateStore {
     const pending = sameBinding && current?.pendingSubmission
       ? current.pendingSubmission
       : undefined;
-    const validPending = pending && readPending(pending) ? pending : undefined;
+    const validPending = pending && readPending(pending, this.#now().getTime()) ? pending : undefined;
     return this.commit({
       version: 2,
       organizationId: input.organizationId,
@@ -132,7 +135,7 @@ export class ManagerCheckInStateStore {
   }
 
   setPendingSubmission(pendingSubmission: PendingManagerCheckIn): ManagerCheckInLocalState {
-    if (!readPending(pendingSubmission)) throw new Error("Manager check-in pending submission is invalid.");
+    if (!readPending(pendingSubmission, this.#now().getTime())) throw new Error("Manager check-in pending submission is invalid.");
     const current = this.require();
     return this.commit({ ...current, pendingSubmission, lastError: undefined });
   }
@@ -186,7 +189,7 @@ export class ManagerCheckInStateStore {
   }
 }
 
-function readState(path: string): ManagerCheckInLocalState | null {
+function readState(path: string, nowMs: number): ManagerCheckInLocalState | null {
   if (!existsSync(path)) return null;
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
@@ -199,7 +202,7 @@ function readState(path: string): ManagerCheckInLocalState | null {
     if (!Array.isArray(raw.schedules) || !Array.isArray(raw.submissions) || !Array.isArray(raw.nudgeCycleIds) || !Array.isArray(raw.committedCycleIds) || typeof raw.devicePaused !== "boolean") return null;
     const schedules = raw.schedules.map(readSchedule);
     const submissions = raw.submissions.map(readSubmission);
-    const pending = readPending(raw.pendingSubmission);
+    const pending = readPending(raw.pendingSubmission, nowMs);
     if (!schedules.every((value): value is ManagerCheckInSchedule => value !== null)
       || !submissions.every((value): value is ManagerCheckInSubmission => value !== null)
       || !raw.nudgeCycleIds.every(isCycleId)
@@ -333,7 +336,7 @@ function readScheduleSnapshot(value: unknown): ManagerCheckInScheduleSnapshot | 
   };
 }
 
-function readPending(value: unknown): PendingManagerCheckIn | null {
+function readPending(value: unknown, nowMs: number): PendingManagerCheckIn | null {
   if (!isRecord(value)
     || !hasOnlyKeys(value, ["clientGeneratedId", "scheduleId", "scheduleRevision", "cycleLocalDate", "timeZone", "feelingCode", "note", "receipt", "receiptExpiresAt"])
     || !isClientId(value.clientGeneratedId)
@@ -357,7 +360,7 @@ function readPending(value: unknown): PendingManagerCheckIn | null {
     note: value.note === undefined ? null : value.note,
   };
   if (!hasReceipt) return base;
-  if (!isReceipt(value.receipt) || !isFutureIsoDate(value.receiptExpiresAt)) return null;
+  if (!isReceipt(value.receipt) || !isFutureIsoDate(value.receiptExpiresAt, nowMs)) return null;
   return { ...base, receipt: value.receipt, receiptExpiresAt: value.receiptExpiresAt };
 }
 
@@ -442,8 +445,8 @@ function isReceipt(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{20,128}$/.test(value);
 }
 
-function isFutureIsoDate(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now();
+function isFutureIsoDate(value: unknown, nowMs: number = Date.now()): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) && Date.parse(value) > nowMs;
 }
 
 function isCycleId(value: unknown): value is string {

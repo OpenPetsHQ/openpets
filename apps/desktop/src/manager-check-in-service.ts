@@ -231,7 +231,7 @@ export class ManagerCheckInService {
         cycleLocalDate: currentDate,
         timeZone: localTimeZone(),
       };
-      if (existing && (!isUsablePendingManagerCheckIn(existing)
+      if (existing && (!isUsablePendingManagerCheckIn(existing, this.#now().getTime())
         || existing.scheduleId !== input.scheduleId
         || existing.scheduleRevision !== input.scheduleRevision
         || cycleKey(existing.scheduleId, existing.cycleLocalDate) !== requestedCycleId)) {
@@ -322,7 +322,7 @@ export class ManagerCheckInService {
     const teamState = this.#teamStateStore.snapshot();
     const pending = local?.pendingSubmission;
     if (!pending || !teamState || !this.#authoritativeBinding || !bindingMatches(this.#authoritativeBinding, teamState, local)) return;
-    if (!isUsablePendingManagerCheckIn(pending)) {
+    if (!isUsablePendingManagerCheckIn(pending, this.#now().getTime())) {
       this.stateStore.clearPendingSubmission();
       return;
     }
@@ -364,13 +364,13 @@ export class ManagerCheckInService {
     const controller = this.trackController();
     try {
       let current = this.stateStore.snapshot()?.pendingSubmission ?? pending;
-      if (!isUsablePendingManagerCheckIn(current)) {
+      if (!isUsablePendingManagerCheckIn(current, this.#now().getTime())) {
         this.stateStore.clearPendingSubmission();
         throw new Error("Manager check-in pending submission is invalid.");
       }
       if (!current.receipt) {
         const receipt = await this.apiClient.createManagerCheckInSubmissionReceipt(credential, withoutReceipt(current), controller.signal);
-        if (!isReceiptValue(receipt.receipt) || !isFutureExpiry(receipt.expiresAt)) throw new Error("Manager check-in submission receipt is invalid.");
+        if (!isReceiptValue(receipt.receipt) || !isFutureExpiry(receipt.expiresAt, this.#now().getTime())) throw new Error("Manager check-in submission receipt is invalid.");
         current = { ...current, receipt: receipt.receipt, receiptExpiresAt: receipt.expiresAt };
         this.stateStore.setPendingSubmission(current);
       }
@@ -483,8 +483,8 @@ function isReceiptValue(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{20,128}$/.test(value);
 }
 
-function isFutureExpiry(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now();
+function isFutureExpiry(value: unknown, nowMs: number = Date.now()): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) && Date.parse(value) > nowMs;
 }
 
 export function initializeManagerCheckInService(options: ManagerCheckInServiceOptions): ManagerCheckInService {

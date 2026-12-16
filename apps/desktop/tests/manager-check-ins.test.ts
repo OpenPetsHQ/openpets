@@ -129,7 +129,7 @@ test("poisoned v2 records are rejected and expired receipt work is discarded", a
         devicePaused: false,
         pendingSubmission: { ...pending, ...extra },
       }));
-      assert.equal(new ManagerCheckInStateStore({ statePath: orphanPath }).snapshot()?.pendingSubmission, undefined);
+      assert.equal(new ManagerCheckInStateStore({ statePath: orphanPath, now: () => new Date("2026-09-14T12:00:00Z") }).snapshot()?.pendingSubmission, undefined);
     }
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -154,7 +154,8 @@ test("service queues schedules in server order and progresses one cycle at a tim
         return result;
       },
     };
-    const service = new ManagerCheckInService({ teamStateStore: { snapshot: () => teamState() }, credentialStore: credentials(), apiClient: api, stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json") }), now: () => new Date("2026-09-14T12:00:00") , offerWeeklyCheckIn: (item, onPresented) => { offers.push(item.scheduleId); onPresented(); return { shown: true }; } });
+    const fixedNow = () => new Date("2026-09-14T12:00:00");
+    const service = new ManagerCheckInService({ teamStateStore: { snapshot: () => teamState() }, credentialStore: credentials(), apiClient: api, stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json"), now: fixedNow }), now: fixedNow, offerWeeklyCheckIn: (item, onPresented) => { offers.push(item.scheduleId); onPresented(); return { shown: true }; } });
     await service.start();
     assert.equal(service.getPetSnapshot().pendingCount, 2);
     assert.equal(service.getPetSnapshot().activeItem?.scheduleId, "first");
@@ -180,7 +181,8 @@ test("closing a nudge does not submit or mark a cycle, while local pause hides a
     const item = schedule("one", { kind: "daily", intervalDays: 1, startsOn: "2026-09-14" });
     let shown = 0;
     let receiptCalls = 0;
-    const service = new ManagerCheckInService({ teamStateStore: { snapshot: () => teamState() }, credentialStore: credentials(), apiClient: { getManagerCheckInSync: async () => syncResponse([item]), createManagerCheckInSubmissionReceipt: async () => { receiptCalls += 1; return { receipt: "receipt-12345678901234567890", expiresAt: "2026-12-15T00:15:00.000Z" }; }, submitManagerCheckIn: async () => { throw new Error("not expected"); } }, stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json") }), now: () => new Date("2026-09-14T12:00:00"), offerWeeklyCheckIn: () => { shown += 1; return { shown: false, reason: "closed" }; } });
+    const fixedNow = () => new Date("2026-09-14T12:00:00");
+    const service = new ManagerCheckInService({ teamStateStore: { snapshot: () => teamState() }, credentialStore: credentials(), apiClient: { getManagerCheckInSync: async () => syncResponse([item]), createManagerCheckInSubmissionReceipt: async () => { receiptCalls += 1; return { receipt: "receipt-12345678901234567890", expiresAt: "2026-12-15T00:15:00.000Z" }; }, submitManagerCheckIn: async () => { throw new Error("not expected"); } }, stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json"), now: fixedNow }), now: fixedNow, offerWeeklyCheckIn: () => { shown += 1; return { shown: false, reason: "closed" }; } });
     await service.start();
     assert.equal(shown, 1);
     assert.equal(receiptCalls, 0);
@@ -207,7 +209,7 @@ test("a queued nudge clears its presentation latch and can be offered after a la
         createManagerCheckInSubmissionReceipt: async () => ({ receipt: "receipt-12345678901234567890", expiresAt: "2026-12-15T00:15:00.000Z" }),
         submitManagerCheckIn: async () => { throw new Error("not expected"); },
       },
-      stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json") }),
+      stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json"), now: () => new Date("2026-09-14T12:00:00") }),
       now: () => new Date("2026-09-14T12:00:00"),
       offerWeeklyCheckIn: () => {
         attempts += 1;
@@ -228,7 +230,8 @@ test("ambiguous retry stays bound to schedule and cycle, but a revision change d
   const root = await mkdtemp(join(tmpdir(), "openpets-check-in-binding-"));
   try {
     let current = schedule("one", { kind: "daily", intervalDays: 1, startsOn: "2026-09-14" }, 1);
-    const service = new ManagerCheckInService({ teamStateStore: { snapshot: () => teamState() }, credentialStore: credentials(), apiClient: { getManagerCheckInSync: async () => syncResponse([current]), createManagerCheckInSubmissionReceipt: async () => ({ receipt: "receipt-12345678901234567890", expiresAt: "2026-12-15T00:15:00.000Z" }), submitManagerCheckIn: async () => { throw new TypeError("fetch failed"); } }, stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json") }), now: () => new Date("2026-09-14T12:00:00") });
+    const fixedNow = () => new Date("2026-09-14T12:00:00");
+    const service = new ManagerCheckInService({ teamStateStore: { snapshot: () => teamState() }, credentialStore: credentials(), apiClient: { getManagerCheckInSync: async () => syncResponse([current]), createManagerCheckInSubmissionReceipt: async () => ({ receipt: "receipt-12345678901234567890", expiresAt: "2026-12-15T00:15:00.000Z" }), submitManagerCheckIn: async () => { throw new TypeError("fetch failed"); } }, stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json"), now: fixedNow }), now: fixedNow });
     await service.start();
     await assert.rejects(() => service.submit({ scheduleId: "one", scheduleRevision: 1, cycleId: "one:2026-09-14", feelingCode: "good", note: null }));
     assert.ok(service.stateStore.snapshot()?.pendingSubmission);
@@ -259,7 +262,7 @@ test("receipt-bound pending submission survives after-midnight sync and history 
         createManagerCheckInSubmissionReceipt: async () => ({ receipt: "receipt-12345678901234567890", expiresAt: "2026-12-15T00:15:00.000Z" }),
         submitManagerCheckIn: async () => { throw new TypeError("fetch failed"); },
       },
-      stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json") }),
+      stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json"), now: () => now }),
       now: () => now,
     });
     await service.start();
@@ -290,7 +293,7 @@ test("deterministic submission errors clear pending work without poisoning the q
         createManagerCheckInSubmissionReceipt: async () => ({ receipt: "receipt-12345678901234567890", expiresAt: "2026-12-15T00:15:00.000Z" }),
         submitManagerCheckIn: async () => { throw new Error("malformed response"); },
       },
-      stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json") }),
+      stateStore: new ManagerCheckInStateStore({ statePath: join(root, "state.json"), now: () => new Date("2026-09-14T12:00:00") }),
       now: () => new Date("2026-09-14T12:00:00"),
     });
     await service.start();

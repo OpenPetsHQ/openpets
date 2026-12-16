@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import sharp from "sharp";
 
 const globals = globalThis as typeof globalThis & { __builtInUserData?: string; __builtInAppPath?: string };
 const electronMock = `data:text/javascript,${encodeURIComponent(`
@@ -62,6 +63,71 @@ for (const outfitId of ["default", "amber-raincoat"]) {
   assert.ok(held && fetch, outfitId);
 }
 
+async function createSyntheticBuiltInAppBundle(): Promise<{ readonly appPath: string; readonly bundleDirectory: string }> {
+  const appPath = realpathSync(mkdtempSync(join(tmpdir(), "openpets-synthetic-app-")));
+  const bundleDir = join(appPath, "assets", "built-in-pet");
+  mkdirSync(join(bundleDir, "clips"), { recursive: true });
+
+  const singleFrame = Buffer.alloc(16 * 16 * 4, 255);
+  singleFrame[3] = 0;
+  const twoFrames = Buffer.alloc(16 * 32 * 4, 255);
+  twoFrames[3] = 0;
+  for (let offset = 16 * 16 * 4; offset < twoFrames.length; offset += 4) twoFrames[offset] = 0;
+  twoFrames[16 * 16 * 4 + 3] = 0;
+
+  const [clipBytes, thumbBytes, ballBytes] = await Promise.all([
+    sharp(twoFrames, { raw: { width: 16, height: 32, channels: 4, pageHeight: 16 } })
+      .webp({ loop: 0, delay: [100, 120] })
+      .toBuffer(),
+    sharp(singleFrame, { raw: { width: 16, height: 16, channels: 4 } })
+      .webp()
+      .toBuffer(),
+    sharp(singleFrame, { raw: { width: 16, height: 16, channels: 4 } })
+      .webp()
+      .toBuffer(),
+  ]);
+
+  writeFileSync(join(bundleDir, "clips", "idle.webp"), clipBytes);
+  writeFileSync(join(bundleDir, "thumbnail.webp"), thumbBytes);
+  writeFileSync(join(bundleDir, "ball.webp"), ballBytes);
+
+  writeFileSync(join(bundleDir, "pet.json"), `${JSON.stringify({
+    format: "motion",
+    version: 2,
+    id: builtInPet.id,
+    displayName: "Hoodie Cat",
+    description: "Synthetic built-in test package.",
+    geometry: { width: 16, height: 16, pixelsPerUnit: 1, footAnchor: { x: 8, y: 16 } },
+    clips: { idle: { file: "clips/idle.webp", frames: 2 } },
+    animations: {
+      idle: { play: "loop", loop: "idle" },
+      "idle-once": { play: "once", clip: "idle" },
+    },
+    bindings: {
+      idle: [{ animation: "idle" }],
+      movement: { left: "idle", right: "idle" },
+      fetch: {
+        pickup: "idle-once",
+        carryLeft: "idle",
+        carryRight: "idle",
+        release: "idle-once",
+        ball: {
+          file: "ball.webp",
+          width: 16,
+          height: 16,
+          pickup: { x: 8, y: 8 },
+          release: { x: 8, y: 8 },
+        },
+      },
+    },
+  }, null, 2)}\n`, "utf8");
+
+  return { appPath, bundleDirectory: bundleDir };
+}
+
+const syntheticApp = await createSyntheticBuiltInAppBundle();
+globals.__builtInAppPath = syntheticApp.appPath;
+
 async function startup(): Promise<void> {
   state.initializeAppState();
   await recoverPetInstallTransactions({ petsRoot: join(globals.__builtInUserData!, "pets") });
@@ -80,51 +146,55 @@ async function profile(run: (root: string) => Promise<void>): Promise<void> {
   }
 }
 
-// A fresh profile shows the Motion Hoodie Cat as its visible primary pet.
-await profile(async (root) => {
-  await startup();
-  const snapshot = state.getAppStateSnapshot();
-  assert.equal(snapshot.preferences.defaultPetId, builtInPet.id);
-  assert.equal(snapshot.preferences.openDefaultPetOnLaunch, true);
-  assert.ok(existsSync(join(root, "pets", builtInPet.id, "pet.json")));
-});
-
-// A matching manifest must not stop startup from repairing missing or damaged artwork.
-await profile(async (root) => {
-  await startup();
-  const installed = join(root, "pets", builtInPet.id);
-  const ball = join(installed, "ball.webp");
-  rmSync(ball);
-  state.releaseStartupInstallLock();
-  await startup();
-  const expectedBall = readFileSync(join(bundleDirectory, "ball.webp"));
-  assert.deepEqual(readFileSync(ball), expectedBall);
-
-  const damagedBall = Buffer.from(expectedBall);
-  damagedBall[0] = 0;
-  writeFileSync(ball, damagedBall);
-  state.releaseStartupInstallLock();
-  await startup();
-  assert.deepEqual(readFileSync(ball), expectedBall);
-  assert.throws(() => state.removePetState(builtInPet.id));
-});
-
-// A v4 user's Classic built-in becomes the Motion built-in and keeps its name and primary role.
-await profile(async (root) => {
-  const sourcePath = join(root, "openpets-state.json");
-  const source = JSON.stringify({
-    version: 1,
-    preferences: { defaultPetId: "builtin", personality: { petName: "Tony" }, petWardrobePreferences: { builtin: { outfit: "weekend" } } },
-    activity: { perPetActivityCounts: { builtin: 23 } },
-    pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+try {
+  // A fresh profile shows the Motion Hoodie Cat as its visible primary pet.
+  await profile(async (root) => {
+    await startup();
+    const snapshot = state.getAppStateSnapshot();
+    assert.equal(snapshot.preferences.defaultPetId, builtInPet.id);
+    assert.equal(snapshot.preferences.openDefaultPetOnLaunch, true);
+    assert.ok(existsSync(join(root, "pets", builtInPet.id, "pet.json")));
   });
-  writeFileSync(sourcePath, source);
-  await startup();
-  const snapshot = state.getAppStateSnapshot();
-  assert.equal(snapshot.preferences.defaultPetId, builtInPet.id);
-  assert.deepEqual(snapshot.pets.installed.map((pet) => pet.id), [builtInPet.id]);
-  assert.equal(state.ensureCompanion(builtInPet.id).displayName, "Tony");
-  assert.deepEqual(snapshot.activity.perPetActivityCounts, { [builtInPet.id]: 23 });
-  assert.equal(snapshot.preferences.petWardrobePreferences?.builtin, undefined);
-  assert.equal(readFileSync(sourcePath, "utf8"), source);
-});
+
+  // A matching manifest must not stop startup from repairing missing or damaged artwork.
+  await profile(async (root) => {
+    await startup();
+    const installed = join(root, "pets", builtInPet.id);
+    const ball = join(installed, "ball.webp");
+    rmSync(ball);
+    state.releaseStartupInstallLock();
+    await startup();
+    const expectedBall = readFileSync(join(syntheticApp.bundleDirectory, "ball.webp"));
+    assert.deepEqual(readFileSync(ball), expectedBall);
+
+    const damagedBall = Buffer.from(expectedBall);
+    damagedBall[0] = 0;
+    writeFileSync(ball, damagedBall);
+    state.releaseStartupInstallLock();
+    await startup();
+    assert.deepEqual(readFileSync(ball), expectedBall);
+    assert.throws(() => state.removePetState(builtInPet.id));
+  });
+
+  // A v4 user's Classic built-in becomes the Motion built-in and keeps its name and primary role.
+  await profile(async (root) => {
+    const sourcePath = join(root, "openpets-state.json");
+    const source = JSON.stringify({
+      version: 1,
+      preferences: { defaultPetId: "builtin", personality: { petName: "Tony" }, petWardrobePreferences: { builtin: { outfit: "weekend" } } },
+      activity: { perPetActivityCounts: { builtin: 23 } },
+      pets: { installed: [{ id: "builtin", displayName: "Hoodie Cat", builtIn: true, protected: true, installed: true }] },
+    });
+    writeFileSync(sourcePath, source);
+    await startup();
+    const snapshot = state.getAppStateSnapshot();
+    assert.equal(snapshot.preferences.defaultPetId, builtInPet.id);
+    assert.deepEqual(snapshot.pets.installed.map((pet) => pet.id), [builtInPet.id]);
+    assert.equal(state.ensureCompanion(builtInPet.id).displayName, "Tony");
+    assert.deepEqual(snapshot.activity.perPetActivityCounts, { [builtInPet.id]: 23 });
+    assert.equal(snapshot.preferences.petWardrobePreferences?.builtin, undefined);
+    assert.equal(readFileSync(sourcePath, "utf8"), source);
+  });
+} finally {
+  rmSync(syntheticApp.appPath, { recursive: true, force: true });
+}

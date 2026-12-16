@@ -91,8 +91,23 @@ test("a trickled incomplete stream is closed by the total read deadline", async 
   const drip = setInterval(() => {
     if (!client.destroyed && client.writable) client.write("x");
   }, 12);
+  const expectedErrorCodes = new Set(["ECONNRESET", "EPIPE", "ERR_SOCKET_CLOSED"]);
+  const closed = new Promise<void>((resolve, reject) => {
+    client.once("close", () => {
+      clearInterval(drip);
+      resolve();
+    });
+    client.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code && expectedErrorCodes.has(error.code)) {
+        clearInterval(drip);
+        return;
+      }
+      clearInterval(drip);
+      reject(error);
+    });
+  });
   try {
-    await once(client, "close");
+    await closed;
     assert.equal(called, false);
   } finally {
     clearInterval(drip);

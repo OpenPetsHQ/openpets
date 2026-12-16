@@ -355,37 +355,42 @@ test("a higher-priority banner and a previously dismissed modal do not hide an u
 });
 
 test("coalesces refresh, supports manual refreshNow, falls back on failure, and never selects expired cache", async () => {
-  let clock = now;
-  let calls = 0;
-  const service = new AnnouncementsService({
-    userData: tmpdir(),
-    version: "5.0.0",
-    preview: false,
-    now: () => clock,
-    log: () => {},
-    openExternal: async () => {},
-    fetch: async () => {
-      calls++;
-      if (calls === 2) {
-        return new Response(JSON.stringify(feed([{ ...baseAnnouncement, title: "Manually refreshed" }])));
-      }
-      if (calls > 2) {
-        throw new Error("offline");
-      }
-      return new Response(JSON.stringify(feed([baseAnnouncement])));
-    },
-  });
-  await Promise.all([service.get(), service.get()]);
-  assert.equal(calls, 1);
+  const userData = mkdtempSync(join(tmpdir(), "openpets-announcements-coalesce-"));
+  try {
+    let clock = now;
+    let calls = 0;
+    const service = new AnnouncementsService({
+      userData,
+      version: "5.0.0",
+      preview: false,
+      now: () => clock,
+      log: () => {},
+      openExternal: async () => {},
+      fetch: async () => {
+        calls++;
+        if (calls === 2) {
+          return new Response(JSON.stringify(feed([{ ...baseAnnouncement, title: "Manually refreshed" }])));
+        }
+        if (calls > 2) {
+          throw new Error("offline");
+        }
+        return new Response(JSON.stringify(feed([baseAnnouncement])));
+      },
+    });
+    await Promise.all([service.get(), service.get()]);
+    assert.equal(calls, 1);
 
-  const manual = await service.refreshNow();
-  assert.equal(calls, 2);
-  assert.equal(manual.modal?.title, "Manually refreshed");
+    const manual = await service.refreshNow();
+    assert.equal(calls, 2);
+    assert.equal(manual.modal?.title, "Manually refreshed");
 
-  clock += 16 * 60 * 1000;
-  assert.equal((await service.get()).modal?.title, "Manually refreshed");
-  clock = Date.parse("2027-01-01T00:00:00Z");
-  assert.equal((await service.get()).modal, null);
+    clock += 16 * 60 * 1000;
+    assert.equal((await service.get()).modal?.title, "Manually refreshed");
+    clock = Date.parse("2027-01-01T00:00:00Z");
+    assert.equal((await service.get()).modal, null);
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
+  }
 });
 
 test("an open campaign follows feed edits and withdrawal even after another campaign takes priority", async () => {
@@ -420,77 +425,92 @@ test("an open campaign follows feed edits and withdrawal even after another camp
 });
 
 test("large localized feeds (>256 KiB) load cleanly without artificial byte caps", async () => {
-  const largePosts = Array.from({ length: 80 }, (_, index) => ({
-    ...baseAnnouncement,
-    id: `post-${index}`,
-    presentation: "feed",
-    body: `Detailed changelog entry ${index}: ${"x".repeat(4_000)}`,
-  }));
-  const service = new AnnouncementsService({
-    userData: tmpdir(),
-    version: "5.0.0",
-    preview: false,
-    now: () => now,
-    log: () => {},
-    openExternal: async () => {},
-    fetch: async () => new Response(JSON.stringify(feed(largePosts))),
-  });
-  const snap = await service.get();
-  assert.equal(snap.feed.length, 80);
+  const userData = mkdtempSync(join(tmpdir(), "openpets-announcements-large-"));
+  try {
+    const largePosts = Array.from({ length: 80 }, (_, index) => ({
+      ...baseAnnouncement,
+      id: `post-${index}`,
+      presentation: "feed",
+      body: `Detailed changelog entry ${index}: ${"x".repeat(4_000)}`,
+    }));
+    const service = new AnnouncementsService({
+      userData,
+      version: "5.0.0",
+      preview: false,
+      now: () => now,
+      log: () => {},
+      openExternal: async () => {},
+      fetch: async () => new Response(JSON.stringify(feed(largePosts))),
+    });
+    const snap = await service.get();
+    assert.equal(snap.feed.length, 80);
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
+  }
 });
 
 test("timeout fails quietly and cancels a stalled response body", async () => {
-  let cancelled = false;
-  const service = new AnnouncementsService({
-    userData: tmpdir(),
-    version: "5.0.0",
-    preview: false,
-    log: () => {},
-    openExternal: async () => {},
-    timeoutMs: 5,
-    fetch: async () =>
-      new Response(
-        new ReadableStream<Uint8Array>({
-          cancel() {
-            cancelled = true;
-          },
-        }),
-      ),
-  });
-  assert.equal((await service.get()).modal, null);
-  assert.equal(cancelled, true);
+  const userData = mkdtempSync(join(tmpdir(), "openpets-announcements-timeout-"));
+  try {
+    let cancelled = false;
+    const service = new AnnouncementsService({
+      userData,
+      version: "5.0.0",
+      preview: false,
+      log: () => {},
+      openExternal: async () => {},
+      timeoutMs: 5,
+      fetch: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        ),
+    });
+    assert.equal((await service.get()).modal, null);
+    assert.equal(cancelled, true);
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
+  }
 });
 
 test("IPC checks sender and validates IDs, targets, feed-seen lists, and action slots", async () => {
-  const handlers = new Map<string, (event: { sender: { id: number } }, ...args: unknown[]) => unknown>();
-  const service = new AnnouncementsService({
-    userData: tmpdir(),
-    version: "5.0.0",
-    preview: true,
-    log: () => {},
-    openExternal: async () => {},
-  });
-  installControlCenterAnnouncementsIpcHandlers({
-    registerHandle: (channel, handler) => {
-      handlers.set(channel, handler);
-    },
-    authorizeSender: (event) => {
-      if (event.sender.id !== 1) {
-        throw new Error("unauthorized");
-      }
-    },
-    getService: () => service,
-  });
-  const open = handlers.get("openpets:announcements-open-link")!;
-  const dismiss = handlers.get("openpets:announcements-dismiss")!;
-  const markSeen = handlers.get("openpets:announcements-mark-feed-seen")!;
-  const refresh = handlers.get("openpets:announcements-refresh")!;
-  assert.throws(() => open({ sender: { id: 2 } }, "preview-v5-launch"));
-  assert.throws(() => open({ sender: { id: 1 } }, "https://evil.test/"));
-  assert.throws(() => open({ sender: { id: 1 } }, "preview-v5-launch", "tertiary"));
-  assert.throws(() => dismiss({ sender: { id: 1 } }, "preview-v5-launch", "toast"));
-  assert.throws(() => markSeen({ sender: { id: 1 } }, "not-an-array"));
-  assert.throws(() => markSeen({ sender: { id: 1 } }, ["https://evil.test/"]));
-  assert.throws(() => refresh({ sender: { id: 2 } }));
-  await assert.rejects(Promise.resolve(open({ sender: { id: 1 } }, "other")));
+  const userData = mkdtempSync(join(tmpdir(), "openpets-announcements-ipc-"));
+  try {
+    const handlers = new Map<string, (event: { sender: { id: number } }, ...args: unknown[]) => unknown>();
+    const service = new AnnouncementsService({
+      userData,
+      version: "5.0.0",
+      preview: true,
+      log: () => {},
+      openExternal: async () => {},
+    });
+    installControlCenterAnnouncementsIpcHandlers({
+      registerHandle: (channel, handler) => {
+        handlers.set(channel, handler);
+      },
+      authorizeSender: (event) => {
+        if (event.sender.id !== 1) {
+          throw new Error("unauthorized");
+        }
+      },
+      getService: () => service,
+    });
+    const open = handlers.get("openpets:announcements-open-link")!;
+    const dismiss = handlers.get("openpets:announcements-dismiss")!;
+    const markSeen = handlers.get("openpets:announcements-mark-feed-seen")!;
+    const refresh = handlers.get("openpets:announcements-refresh")!;
+    assert.throws(() => open({ sender: { id: 2 } }, "preview-v5-launch"));
+    assert.throws(() => open({ sender: { id: 1 } }, "https://evil.test/"));
+    assert.throws(() => open({ sender: { id: 1 } }, "preview-v5-launch", "tertiary"));
+    assert.throws(() => dismiss({ sender: { id: 1 } }, "preview-v5-launch", "toast"));
+    assert.throws(() => markSeen({ sender: { id: 1 } }, "not-an-array"));
+    assert.throws(() => markSeen({ sender: { id: 1 } }, ["https://evil.test/"]));
+    assert.throws(() => refresh({ sender: { id: 2 } }));
+    await assert.rejects(Promise.resolve(open({ sender: { id: 1 } }, "other")));
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
+  }
 });
