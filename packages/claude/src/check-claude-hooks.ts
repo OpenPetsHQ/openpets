@@ -124,6 +124,18 @@ const questionAnswerClient = {
 const questionAnswer = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: askUserInput }), { client: questionAnswerClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-question-answer-throttle.json"), now: () => 100_000, random: () => 0 });
 assert.equal(questionAnswer?.permissionDecision, "allow");
 assert.deepEqual(questionAnswer?.updatedInput, { ...askUserInput, answers: { "Which framework?": "Vue" } });
+for (const questions of [
+  [{ question: "Choose a link", options: [{ label: "https://example.org/a" }, { label: "https://example.org/b" }] }],
+  [{ question: "Same question", options: [{ label: "A" }, { label: "B" }] }, { question: "Same question", options: [{ label: "C" }, { label: "D" }] }],
+]) {
+  let requested = false;
+  const result = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: { questions } }), {
+    client: { ...permissionClient, requestClaudePermission: async () => { requested = true; return null; } },
+    interactivePermissionRequests: true,
+  });
+  assert.equal(requested, false, "ambiguous questions must use Claude's native prompt");
+  assert.equal(result?.permissionDecision, undefined);
+}
 const decliningPermissionClient = { ...permissionClient, requestClaudePermission: async () => "deny" as const };
 const denyResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Write", tool_input: { file_path: "private.txt" } }), { client: decliningPermissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-deny-throttle.json"), now: () => 100_000, random: () => 0 });
 assert.equal(denyResult?.permissionDecision, "deny");

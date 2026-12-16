@@ -225,6 +225,7 @@ function parseClaudeQuestions(value: unknown): ParsedClaudeQuestions | undefined
   }
 
   const prompts: ClaudePermissionQuestion[] = [];
+  const displayedQuestions = new Set<string>();
   const originals: Array<{ readonly question: string; readonly options: readonly { readonly id: string; readonly label: string }[] }> = [];
   for (const [questionIndex, item] of value.questions.entries()) {
     if (!isRecord(item) || typeof item.question !== "string" || item.question.trim().length < 1 || item.question.length > 300) {
@@ -233,9 +234,13 @@ function parseClaudeQuestions(value: unknown): ParsedClaudeQuestions | undefined
     if (item.multiSelect !== undefined && typeof item.multiSelect !== "boolean") return undefined;
     if (item.multiSelect === true) return undefined;
     if (!Array.isArray(item.options) || item.options.length < 2 || item.options.length > 8) return undefined;
+    const question = sanitizeClaudeQuestionText(item.question);
+    if (!question || displayedQuestions.has(question)) return undefined;
+    displayedQuestions.add(question);
 
     const options: Array<{ readonly id: string; readonly label: string }> = [];
     const promptOptions: Array<{ readonly id: string; readonly label: string; readonly description?: string }> = [];
+    const displayedLabels = new Set<string>();
     for (const [optionIndex, option] of item.options.entries()) {
       if (!isRecord(option) || typeof option.label !== "string" || option.label.trim().length < 1 || option.label.length > 120) {
         return undefined;
@@ -244,16 +249,17 @@ function parseClaudeQuestions(value: unknown): ParsedClaudeQuestions | undefined
         return undefined;
       }
       const id = `option-${questionIndex}-${optionIndex}`;
+      const label = sanitizeClaudeQuestionText(option.label);
+      if (!label || displayedLabels.has(label)) return undefined;
+      displayedLabels.add(label);
       options.push({ id, label: option.label });
       promptOptions.push({
         id,
-        label: sanitizeClaudeQuestionText(option.label),
+        label,
         ...(typeof option.description === "string" ? { description: sanitizeClaudeQuestionText(option.description) } : {}),
       });
     }
 
-    const question = sanitizeClaudeQuestionText(item.question);
-    if (!question) return undefined;
     prompts.push({
       id: `question-${questionIndex}`,
       question,
@@ -270,15 +276,15 @@ function toClaudeQuestionAnswers(
   questions: ParsedClaudeQuestions,
   submitted: Readonly<Record<string, string>>,
 ): Record<string, string> | undefined {
-  const answers: Record<string, string> = {};
+  const answers: Array<[string, string]> = [];
   if (Object.keys(submitted).length !== questions.originals.length) return undefined;
   for (const [index, question] of questions.originals.entries()) {
     const optionId = submitted[`question-${index}`];
     const option = question.options.find((candidate) => candidate.id === optionId);
     if (!option) return undefined;
-    answers[question.question] = option.label;
+    answers.push([question.question, option.label]);
   }
-  return answers;
+  return Object.fromEntries(answers);
 }
 
 function isQuestionAnswer(value: ClaudePermissionPromptResult): value is { readonly answers: Readonly<Record<string, string>> } {
