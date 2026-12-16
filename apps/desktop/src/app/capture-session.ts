@@ -8,7 +8,7 @@ import { updatePreferences } from "../state/preferences-state.js";
 import { frameVisibleContent } from "./capture-image-core.js";
 import { resolveDevControlCenterRoute } from "../control-center/control-center-route.js";
 import { collapseDefaultPetChat, expandDefaultPetChat, setDefaultPetChatCompactOpen } from "../pets/default-pet-chat.js";
-import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetWindowForPlugins, isDefaultPetVisible, openDefaultPetManagerCheckIn, refreshDefaultPetContent } from "../pets/default-pet-controller.js";
+import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetWindowForPlugins, isDefaultPetVisible, openDefaultPetManagerCheckIn, refreshDefaultPetContent } from "../pets/companion-carriers.js";
 import { isRecord, validateReaction, validateSayMessage } from "../ipc/local-ipc-protocol.js";
 import { debug, info, warn } from "../shared/logger.js";
 import { getPetAssistantConversationController } from "../assistant/pet-assistant-host.js";

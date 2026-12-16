@@ -1,12 +1,9 @@
 import { createCatalogV3Client, fetchCatalogJson, getCuratedCatalogPage } from "@open-pets/pet-format/catalog-v3";
 import {
-  normalizeRemoteCatalogSpriteVersionOne,
   toCatalogPetV2Compat,
   toMotionCatalogPetCompat,
   validateCatalogMotionV1,
-  validateCatalogV2,
   type CatalogPetV2,
-  type CatalogV2,
   type CatalogV3Index,
   type CatalogV3SearchPet,
 } from "@open-pets/pet-format/catalog-validation";
@@ -19,18 +16,15 @@ export interface CatalogRemoteClient {
   getV3Search(index: CatalogV3Index): Promise<readonly CatalogV3SearchPet[]>;
   getCuratedPage(page: number, index: CatalogV3Index): Promise<readonly CatalogPetV2[]>;
   getMotionCatalog(): Promise<readonly CatalogPetV2[]>;
-  getV2Catalog(): Promise<CatalogV2>;
 }
 
 export function createCatalogRemoteClient(options: {
-  readonly v2Url: string;
   readonly v3Url: string;
   readonly motionUrl?: string;
   readonly fetchImpl?: typeof globalThis.fetch;
 }): CatalogRemoteClient {
-  const { v2Url, v3Url, motionUrl, fetchImpl = globalThis.fetch } = options;
+  const { v3Url, motionUrl, fetchImpl = globalThis.fetch } = options;
   const v3 = createCatalogV3Client({ url: v3Url, fetchImpl });
-  let v2CatalogPromise: Promise<CatalogV2> | null = null;
   let motionCatalogPromise: Promise<readonly CatalogPetV2[]> | null = null;
 
   return {
@@ -55,11 +49,6 @@ export function createCatalogRemoteClient(options: {
         });
       }
       return await motionCatalogPromise;
-    },
-    async getV2Catalog() {
-      v2CatalogPromise ||= fetchCatalogJson(v2Url, 1_000_000, fetchImpl)
-        .then((value) => validateCatalogV2(normalizeRemoteCatalogSpriteVersionOne(value)));
-      return await v2CatalogPromise;
     },
   };
 }

@@ -3,7 +3,7 @@ import { Menu, Tray, type MenuItemConstructorOptions } from "electron";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { getCompanionSnapshot } from "../state/companions-state.js";
 import { createTrayIcon } from "./assets.js";
-import { hideDefaultPet, isDefaultPetVisible, setDefaultPetPaused, showDefaultPet } from "../pets/default-pet-controller.js";
+import { hideDefaultPet, isDefaultPetVisible, setDefaultPetPaused, showDefaultPet } from "../pets/companion-carriers.js";
 import { t } from "../i18n/index.js";
 import { quitOpenPets } from "./lifecycle.js";
 import { info, openLogsFolder, warn } from "../shared/logger.js";

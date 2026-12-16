@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { createCatalogRemoteClient } from "../../src/pets/catalog-remote.js";
 import type { CatalogV3Index } from "@open-pets/pet-format/catalog-validation";
 
-const v2Url = "https://openpets.dev/pets/catalog.v2.json";
 const v3Url = "https://openpets.dev/pets/catalog.v3.json";
 const pageUrl = "https://openpets.dev/pets/catalog.v3/page-000.json";
 const searchUrl = "https://openpets.dev/pets/catalog.v3/search.json";
@@ -49,12 +48,6 @@ function fetchFromQueue(queue: Map<string, Array<Response | Error>>): { fetchImp
   return { fetchImpl, calls };
 }
 
-const v2Payload = JSON.stringify({
-  version: 2,
-  generatedAt,
-  pets: [{ id: "legacy", displayName: "Legacy", description: "Legacy", preview: "https://openpets.dev/pets/legacy/thumb.webp", zip: "https://zip.openpets.dev/pets/legacy/legacy.zip", spriteVersionNumber: 1 }],
-});
-
 const v3PagePayload = JSON.stringify({
   version: 3,
   page: 0,
@@ -76,23 +69,18 @@ async function testStickySuccessfulCaches(): Promise<void> {
   const queue = new Map<string, Array<Response | Error>>([
     [v3Url, [response(v3Url, JSON.stringify({ ...index, total: 0, pages: [], search: searchUrl }))]],
     [searchUrl, [response(searchUrl, JSON.stringify({ version: 3, generatedAt, total: 0, pageSize: 1, pages: [] }))]],
-    [v2Url, [response(v2Url, v2Payload)]],
   ]);
   const { fetchImpl, calls } = fetchFromQueue(queue);
-  const client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl });
+  const client = createCatalogRemoteClient({ v3Url, fetchImpl });
 
   await Promise.all([client.getV3Index(), client.getV3Index()]);
   await Promise.all([
     client.getV3Search({ ...index, total: 0, pages: [] }),
     client.getV3Search({ ...index, total: 0, pages: [] }),
   ]);
-  const v2Catalogs = await Promise.all([client.getV2Catalog(), client.getV2Catalog()]);
 
   assert.equal(calls.get(v3Url), 1);
   assert.equal(calls.get(searchUrl), 1);
-  assert.equal(calls.get(v2Url), 1);
-  assert.equal(v2Catalogs[0]?.pets[0]?.id, "legacy");
-  assert.equal(Object.hasOwn(v2Catalogs[0]?.pets[0] ?? {}, "spriteVersionNumber"), false);
 }
 
 async function testV3IndexFailureRetries(): Promise<void> {
@@ -100,7 +88,7 @@ async function testV3IndexFailureRetries(): Promise<void> {
     [v3Url, [new Error("index failed"), response(v3Url, JSON.stringify(index))]],
   ]);
   const { fetchImpl, calls } = fetchFromQueue(queue);
-  const client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl });
+  const client = createCatalogRemoteClient({ v3Url, fetchImpl });
 
   await assert.rejects(() => client.getV3Index(), /index failed/);
   const recoveredIndex = await client.getV3Index();
@@ -123,7 +111,7 @@ async function testV3SearchIndexFailureRetries(): Promise<void> {
     }))]],
   ]);
   const { fetchImpl, calls } = fetchFromQueue(queue);
-  const client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl });
+  const client = createCatalogRemoteClient({ v3Url, fetchImpl });
 
   const searchIndex = { ...index, total: 1 };
   await assert.rejects(() => client.getV3Search(searchIndex), /search index failed/);
@@ -146,7 +134,7 @@ async function testV3SearchPageFailureRetries(): Promise<void> {
     [searchPageOneUrl, [new Error("search page failed"), response(searchPageOneUrl, searchPagePayload)]],
   ]);
   const { fetchImpl, calls } = fetchFromQueue(queue);
-  const client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl });
+  const client = createCatalogRemoteClient({ v3Url, fetchImpl });
   const searchIndex = { ...index, total: 1 };
 
   await assert.rejects(() => client.getV3Search(searchIndex), /search page failed/);
@@ -164,7 +152,7 @@ async function testPageCachingAndRetry(): Promise<void> {
     [pageUrl, [new Error("page failed"), response(pageUrl, v3PagePayload)]],
   ]);
   const { fetchImpl, calls } = fetchFromQueue(queue);
-  const client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl });
+  const client = createCatalogRemoteClient({ v3Url, fetchImpl });
 
   await assert.rejects(() => client.getV3Page(0, index), /page failed/);
   const page = await client.getV3Page(0, index);
@@ -182,7 +170,7 @@ async function testConcurrentUncachedPagesCoalesce(): Promise<void> {
     calls += 1;
     return response(String(input), v3PagePayload);
   };
-  const client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl });
+  const client = createCatalogRemoteClient({ v3Url, fetchImpl });
 
   const pages = await Promise.all([client.getV3Page(0, index), client.getV3Page(0, index)]);
 
@@ -205,7 +193,7 @@ async function testSearchFlattenPreservesPageOrder(): Promise<void> {
     if (url === searchPageTwoUrl) return response(searchPageTwoUrl, secondSearchPage);
     throw new Error(`Unexpected fetch: ${url}`);
   };
-  const client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl });
+  const client = createCatalogRemoteClient({ v3Url, fetchImpl });
 
   const pets = await client.getV3Search(index);
 
@@ -214,18 +202,13 @@ async function testSearchFlattenPreservesPageOrder(): Promise<void> {
 
 async function testEndpointAndByteLimits(): Promise<void> {
   const invalidFinalUrl = fetchFromQueue(new Map([[v3Url, [response("https://openpets.dev/pets/redirected.json", "{}")]]]));
-  const endpointClient = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl: invalidFinalUrl.fetchImpl });
+  const endpointClient = createCatalogRemoteClient({ v3Url, fetchImpl: invalidFinalUrl.fetchImpl });
   await assert.rejects(() => endpointClient.getV3Index(), /Catalog final URL is not allowed\./);
 
   const oversizedV3 = "x".repeat(256_001);
   const v3Limit = fetchFromQueue(new Map([[v3Url, [response(v3Url, oversizedV3)]]]));
-  const v3Client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl: v3Limit.fetchImpl });
+  const v3Client = createCatalogRemoteClient({ v3Url, fetchImpl: v3Limit.fetchImpl });
   await assert.rejects(() => v3Client.getV3Index(), /Catalog response is too large\./);
-
-  const oversizedV2 = "x".repeat(1_000_001);
-  const v2Limit = fetchFromQueue(new Map([[v2Url, [response(v2Url, oversizedV2)]]]));
-  const v2Client = createCatalogRemoteClient({ v2Url, v3Url, fetchImpl: v2Limit.fetchImpl });
-  await assert.rejects(() => v2Client.getV2Catalog(), /Catalog response is too large\./);
 }
 
 await testStickySuccessfulCaches();

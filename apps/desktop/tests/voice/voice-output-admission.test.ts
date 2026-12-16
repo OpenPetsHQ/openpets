@@ -16,7 +16,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false });
   const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: contents }) as unknown as BrowserWindow;
   const modules: Record<string, Record<string, unknown>> = {
-    "pets/default-pet-controller": { applyExternalPetSay() {}, getDefaultPetWindowForPlugins: () => window },
+    "pets/companion-carriers": { applyExternalPetSay() {}, getDefaultPetWindowForPlugins: () => window },
     "state/companions-state": { getCompanionSnapshot() {} },
     "assistant/v5-conversation-store": { companionConversationId() {} },
     "shared/logger": { info() {}, warn() {} },

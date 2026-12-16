@@ -7,7 +7,7 @@ import { applyAgentPetReaction, applyAgentPetSay, applyAgentPetShowMedia, clearA
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { recordOpenPetsActivity } from "../state/activity-counters-state.js";
 import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
-import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "../pets/default-pet-controller.js";
+import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "../pets/companion-carriers.js";
 import { LeaseManager } from "./lease-manager.js";
 import { debug, error as logError, info } from "../shared/logger.js";
 import { cleanupUnixSocket, getDiscoveryFilePath, getIpcEndpointConfig, parseIpcEndpoint, protectUnixSocket, removeDiscoveryFile, writeDiscoveryFile, type IpcEndpoint, type IpcEndpointConfig, type OpenPetsDiscoveryFile } from "./local-ipc-paths.js";

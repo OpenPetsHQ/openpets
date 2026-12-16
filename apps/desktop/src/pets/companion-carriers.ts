@@ -1,12 +1,19 @@
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow, Display } from "electron";
 
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { getCompanionSnapshot, setCompanionDesktopPosition, updateCompanion } from "../state/companions-state.js";
-import { createCompanionCarrierPool } from "./companion-carrier-pool.js";
-import { createPetController } from "./companion-carrier.js";
 import type { CompanionRecord, CompanionSnapshot } from "../state/companion-state.js";
+import type { OpenPetsReaction } from "../ipc/local-ipc-protocol.js";
+import { notifyDashboardRefresh } from "../shared/shell-ui-port.js";
+import type { ManagerCheckInOffer } from "../teams/manager-check-in-service.js";
+import { createCompanionCarrierPool } from "./companion-carrier-pool.js";
+import { createPetController, type PetMoveOptions, type PetWanderOptions } from "./companion-carrier.js";
 import { normalizeDefaultPetPositionState } from "./default-pet-position-state.js";
 import { bindDefaultPetChatWindow, collapseDefaultPetChat, openDefaultPetCheckIn, unbindDefaultPetChatWindow } from "./default-pet-chat.js";
+import type { DisplayChangeReason } from "./pet-display-coordinator.js";
+import type { PetShowMediaOptions } from "./pet-window.js";
+
+export type { PetMoveOptions, PetWanderOptions };
 
 type Carrier = ReturnType<typeof createPetController>;
 type Pool = ReturnType<typeof createCompanionCarrierPool<Carrier>>;
@@ -192,4 +199,109 @@ export function disposeCompanionCarriers(): void {
   } finally {
     disposing = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Primary companion facade helpers (consolidated from default-pet-controller)
+// ---------------------------------------------------------------------------
+
+function requirePrimaryCarrier(): Carrier {
+  let carrier = getPrimaryCompanionCarrier();
+  if (!carrier) {
+    reconcileCompanionCarriers(getCompanionSnapshot(), lastAway);
+    carrier = getPrimaryCompanionCarrier();
+  }
+  if (!carrier) throw new Error("Primary companion carrier is unavailable.");
+  return carrier;
+}
+
+export function getDefaultPetBubbleArbiter() {
+  const carrier = getPrimaryCompanionCarrier();
+  if (!carrier) throw new Error("Primary companion carrier is unavailable.");
+  return carrier.defaultPetBubbleArbiter;
+}
+
+export const getDefaultPetPluginBubbles = () => getPrimaryCompanionCarrier()?.getDefaultPetPluginBubbles() ?? null;
+export const getDefaultPetLanPosition = () => getPrimaryCompanionCarrier()?.getDefaultPetLanPosition() ?? null;
+export const isDefaultPetVisible = () => getPrimaryCompanionCarrier()?.isDefaultPetVisible() ?? false;
+export const getDefaultPetPaused = () => getPrimaryCompanionCarrier()?.getDefaultPetPaused() ?? false;
+export const getDefaultPetWindowForPlugins = () => getPrimaryCompanionCarrier()?.getDefaultPetWindowForPlugins() ?? null;
+export const shouldOpenDefaultPetOnLaunch = () => getPrimaryCompanionCarrier()?.shouldOpenDefaultPetOnLaunch() ?? false;
+
+export const showDefaultPet = () => requirePrimaryCarrier().showDefaultPet();
+export const showDefaultPetForLan = () => requirePrimaryCarrier().showDefaultPetForLan();
+export const hideDefaultPet = () => requirePrimaryCarrier().hideDefaultPet();
+export const hideDefaultPetTemporarily = () => requirePrimaryCarrier().hideDefaultPetTemporarily();
+export const hideDefaultPetForLan = () => requirePrimaryCarrier().hideDefaultPetForLan();
+export const setDefaultPetPaused = (paused: boolean) => requirePrimaryCarrier().setDefaultPetPaused(paused);
+export const refreshDefaultPetContent = () => getPrimaryCompanionCarrier()?.refreshDefaultPetContent();
+export const recoverDefaultPetMouseInterop = (reason: string) => getPrimaryCompanionCarrier()?.recoverDefaultPetMouseInterop(reason);
+export const applyExternalPetReaction = (reaction: OpenPetsReaction) =>
+  requirePrimaryCarrier().applyExternalPetReaction(reaction);
+export const applyExternalPetSay = (message: string, reaction?: OpenPetsReaction) =>
+  requirePrimaryCarrier().applyExternalPetSay(message, reaction);
+export const presentManagerCheckInOffer = (
+  offer: ManagerCheckInOffer,
+  onOpenCheckIn: () => void,
+  onPresented: () => void,
+) =>
+  requirePrimaryCarrier().presentManagerCheckInOffer(offer, onOpenCheckIn, onPresented);
+export const openDefaultPetManagerCheckIn = () => requirePrimaryCarrier().openDefaultPetManagerCheckIn();
+export const applyExternalPetShowMedia = (options: PetShowMediaOptions) =>
+  requirePrimaryCarrier().applyExternalPetShowMedia(options);
+export const applyExternalPetStatusReaction = (reaction: OpenPetsReaction | null) =>
+  requirePrimaryCarrier().applyExternalPetStatusReaction(reaction);
+export const applyExternalPetMoveBy = (options: PetMoveOptions) => requirePrimaryCarrier().applyExternalPetMoveBy(options);
+export const applyExternalPetWander = (options: PetWanderOptions) => requirePrimaryCarrier().applyExternalPetWander(options);
+export const applyExternalPetMoveToHome = () => requirePrimaryCarrier().applyExternalPetMoveToHome();
+export const cancelExternalPetMove = () => getPrimaryCompanionCarrier()?.cancelExternalPetMove();
+export const destroyDefaultPet = () => disposeCompanionCarriers();
+export const reclampDefaultPetWindow = (reason: DisplayChangeReason, changedDisplay?: Display) =>
+  getPrimaryCompanionCarrier()?.reclampDefaultPetWindow(reason, changedDisplay);
+export const resetDefaultPetToInitialPosition = () => requirePrimaryCarrier().resetDefaultPetToInitialPosition();
+
+// ---------------------------------------------------------------------------
+// Secondary (pinned) companion helpers (consolidated from pinned-pet-controller)
+// ---------------------------------------------------------------------------
+
+function secondaryCarriers() {
+  const snapshot = getCompanionSnapshot();
+  return listCompanionCarriers().flatMap(([id, carrier]) => {
+    const record = snapshot.companions.find((item) => item.id === id);
+    return record && id !== snapshot.primaryCompanionId ? [{ record, carrier }] : [];
+  });
+}
+
+export function getPinnedPetWindowIds(): readonly string[] {
+  return secondaryCarriers()
+    .filter(({ record, carrier }) => record.visible && carrier.getDefaultPetWindowForPlugins())
+    .map(({ record }) => record.petId);
+}
+
+/** Legacy entry point; all persistent windows are reconciled by the shared pool. */
+export function syncPinnedPets(_phase?: "close" | "spawn"): void {
+  reconcileCompanionCarriers(getCompanionSnapshot(), lastAway);
+}
+
+export function refreshPinnedPetContent(targetPetId?: string): void {
+  for (const { record, carrier } of secondaryCarriers()) {
+    if (!targetPetId || targetPetId === record.petId) carrier.refreshDefaultPetContent();
+  }
+}
+
+export function reclampPinnedPetWindows(reason: DisplayChangeReason = "display-removed"): void {
+  for (const { carrier } of secondaryCarriers()) carrier.reclampDefaultPetWindow(reason);
+}
+
+/** Teardown the shared owner once, without changing companion visibility. */
+export function closeAllPinnedPets(): void {
+  disposeCompanionCarriers();
+}
+
+export function unpinPinnedPet(petId: string): void {
+  const companion = getCompanionSnapshot().companions.find((item) => item.petId === petId);
+  if (!companion) return;
+  if (companion.visible) updateCompanion(companion.id, { visible: false });
+  syncPinnedPets();
+  notifyDashboardRefresh();
 }

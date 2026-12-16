@@ -5,12 +5,10 @@
  *   - normalizePinnedPetIds: shape filtering, trimming, dedup, cap, safe-id check.
  *   - normalizePinnedPetPositions: per-pet position validation.
  *   - prunePinnedPetPositions: positions of unpinned pets never survive a write.
- *   - planPinnedPets: which pinned windows must open / close, and that a pin for a pet
- *     that is no longer eligible never opens a window.
  */
 import assert from "node:assert/strict";
 
-import { maxPinnedPets, normalizePinnedPetIds, normalizePinnedPetPositions, planPinnedPets, prunePinnedPetPositions } from "../../src/pets/pinned-pets.js";
+import { maxPinnedPets, normalizePinnedPetIds, normalizePinnedPetPositions, prunePinnedPetPositions } from "../../src/pets/pinned-pets.js";
 
 // ---------------------------------------------------------------------------
 // normalizePinnedPetIds
@@ -78,52 +76,6 @@ assert.deepEqual(
 );
 assert.equal(normalizePinnedPetPositions({ "../bad": { x: 1, y: 2 } }), undefined, "positions: unsafe pet id dropped");
 assert.equal(normalizePinnedPetPositions({ fox: { x: Number.NaN, y: 2 } }), undefined, "positions: non-finite dropped");
-
-// ---------------------------------------------------------------------------
-// planPinnedPets
-// ---------------------------------------------------------------------------
-const eligible = ["fox", "azure", "luna"];
-
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: undefined, openPinnedPets: [], eligiblePetIds: eligible }),
-  { spawn: [], close: [] },
-  "nothing pinned, nothing open -> no work",
-);
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: ["fox", "azure"], openPinnedPets: [], eligiblePetIds: eligible }),
-  { spawn: ["fox", "azure"], close: [] },
-  "two pins, no windows -> both open in pin order",
-);
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: ["fox"], openPinnedPets: ["fox"], eligiblePetIds: eligible }),
-  { spawn: [], close: [] },
-  "already in sync -> idempotent",
-);
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: ["fox"], openPinnedPets: ["fox", "azure"], eligiblePetIds: eligible }),
-  { spawn: [], close: ["azure"] },
-  "unpinned pet -> its window closes",
-);
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: undefined, openPinnedPets: ["fox", "azure"], eligiblePetIds: eligible }),
-  { spawn: [], close: ["fox", "azure"] },
-  "clearing the preference closes every pinned window",
-);
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: ["fox", "gone"], openPinnedPets: [], eligiblePetIds: eligible }),
-  { spawn: ["fox"], close: [] },
-  "a pin for an uninstalled / ineligible pet never opens a window",
-);
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: ["gone"], openPinnedPets: ["gone"], eligiblePetIds: eligible }),
-  { spawn: [], close: ["gone"] },
-  "a pinned pet that became ineligible loses its window",
-);
-assert.deepEqual(
-  planPinnedPets({ pinnedPets: ["luna"], openPinnedPets: ["fox"], eligiblePetIds: eligible }),
-  { spawn: ["luna"], close: ["fox"] },
-  "replacing a pin swaps the window",
-);
 
 // ---------------------------------------------------------------------------
 // prunePinnedPetPositions

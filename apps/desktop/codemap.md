@@ -46,7 +46,6 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 - **Workspace Packages**: `@open-pets/agent-events`, `@open-pets/claude`, `@open-pets/cli`, `@open-pets/mcp`, `@open-pets/opencode`, `@open-pets/openclaw`, `@open-pets/zed`, `@open-pets/devin`
 - **External Services**: 
-  - `https://openpets.dev/pets/catalog.v2.json` (pet catalog V2)
   - `https://openpets.dev/pets/catalog.v3.json` (pet catalog V3 with pagination)
   - `https://studio-api.openpets.dev/api/marketplace/catalog.v2.json` (plugin catalog V2)
   - `https://zip.openpets.dev/pets/{id}.zip` (pet downloads)
@@ -78,7 +77,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 - `renderer/`: React/Tailwind Control Center for Dashboard, Pets, Integrations, Plugins, Settings, and Teams; Manager Check-in submission remains in the default pet card
 - `local-ipc.ts`: TCP/Unix socket server for CLI communication
 - `lease-manager.ts`: Pet routing lease lifecycle
-- `pet-window.ts`: Pet-window lifecycle facade and rendering (transparent frameless windows, CSS sprite animation, V2 idle cursor gaze with optional per-pet normalized frame anchors and plugin scale override geometry, speech bubbles, status badges, compact default-pet launcher, bottom-anchored upward-growing attached chat panel styles, floating bubble suppression during full chat, and Linux focus/input-shape transitions)
+- `pet-window.ts`: Pet-window factory/facade (delegating per-window state to `pet-window-registry.ts`, Linux shape to `pet-window-shape-linux.ts`, body/presentation bridge to `pet-window-body-bridge.ts`, audio/TTS/scale to `pet-window-media.ts`, and HTML loading to `pet-window-loader.ts`)
 - `pet-window-interaction.ts`: Pet-window mouse passthrough, manual/native drag bridge, renderer lifecycle recovery/watchdog, IPC event bridge, dragging state, and speech-completion subscriptions
 - `pet-alpha-hit-test.ts`: Pixel-accurate pet hit testing for `pet-preload.cjs` — samples sprite sheet alpha at the cursor (frame offset, scale, and flip aware), with bounded browser `Image` fallback when `createImageBitmap` rejects SVG; fails open so a broken test never makes the pet ungrabbable
 - `pet-sprite-bytes.ts`: Main-process `openpets:pet-sprite-bytes` IPC that serves sprite sheet bytes to tracked pet renderers (path- and size-validated) for alpha hit-test decoding
@@ -91,9 +90,8 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 - `pet-assistant-feedback.ts`: Reducer mapping canonical assistant turns and active voice sessions to pet reactions, suppressing duplicate text when chat is open while keeping sprite activity/reaction animations
 - `pet-transient-presentation.ts`: Reusable per-pet owner for transient display/badge state, transition-unique opaque render-composition tokens, independent display/badge timer guards, timer cleanup, and deterministic transition callbacks; default/agent controllers retain window/voice/lease role ownership
 - `pet-display-coordinator.ts`: Electron-free display/power event coordinator; owns listener lifecycle, per-reason debounce, cache invalidation, and ordered live-pet reclamping/recovery fanout
-- `default-pet-controller.ts`/`agent-pet-controller.ts`: Pet visibility/state management with transient displays; `reclampDefaultPetWindow()` and the agent reclamp leaf retain window-specific geometry work
-- `pinned-pet-controller.ts`: User-owned persistent pet windows — `syncPinnedPets()` reconciles the `preferences.pinnedPets` list with open windows (spawn/close), clamps a remembered position to a connected display, `reclampPinnedPetWindows()` is wired into the display coordinator, `refreshPinnedPetContent()` reloads scale/flip changes, flushes the pending position save before a window is destroyed, and unpins a pet when its window is closed
-- `pinned-pets.ts`: Pure pinned-pet decisions — `planPinnedPets()` spawn/close diff, `normalizePinnedPetIds()` (dedup, safe-id check, 8-pet cap), `normalizePinnedPetPositions()` and `prunePinnedPetPositions()` (positions of unpinned pets never survive a write)
+- `companion-carriers.ts` / `companion-carrier.ts` / `agent-pet-controller.ts`: Unified persistent companion carrier pool and primary/secondary visibility/state management (split into `companion-carrier.ts`, `companion-movement.ts`, and `companion-presentation-bridge.ts`), plus transient agent pet windows; `lan-pet-controller.ts` uses `createEphemeralPetWindow` + `createPetTransientPresentation`
+- `pinned-pets.ts`: Pure pinned-pet normalization — `normalizePinnedPetIds()` (dedup, safe-id check, 8-pet cap), `normalizePinnedPetPositions()` and `prunePinnedPetPositions()` (positions of unpinned pets never survive a write)
 - `pet-roaming-controller.ts`: Host-side roaming orchestrator — registers every live pet (default + agent) with the motion engine and applies the active physics configuration (gravity + bounce). Unregisters before window destroy to prevent the shared ticker from touching closed windows.
 - `pet-throw-core.ts` / `pet-throw.ts`: Thrown-pet physics. Core is pure (release-velocity tracker, `stepThrow` with edge reflection, optional gravity, floor bounce/skid); the adapter owns the shared throw timer and per-display bounds and makes the motion engine yield while a throw is active. Driven by `petGravityEnabled`, `petBounciness`, `petFloorFriction`.
 - `pet-motion-engine.ts`: Shared-ticker motion engine (~60 fps while moving, 10 Hz at rest) — `Map<petHandleId, MotionState>`, single `setInterval` for all pets, sub-pixel fractional accumulators, bottom-center gravity-floor anchor, `registerPet`/`unregisterPet` seams, sole continuous position writer.

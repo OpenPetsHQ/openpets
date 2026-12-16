@@ -11,14 +11,14 @@ import {
   isDefaultPetVisible,
   refreshDefaultPetContent,
   resetDefaultPetToInitialPosition,
-} from "../pets/default-pet-controller.js";
+  syncPinnedPets,
+} from "../pets/companion-carriers.js";
 import { readInstalledPetPresentation } from "../pets/installed-pet-layout.js";
 import { IpcProtocolError, isRecord, validatePetActivityIdSelection } from "./local-ipc-protocol.js";
 import { getPetActivities, playPetActivity, setPetActivityEnabled } from "../pets/pet-activities.js";
 import { extractCatalogInsightsSlug, getCatalogInsightsSummary, type CatalogPetInsights } from "../pets/pet-catalog-insights.js";
 import { removePet } from "../pets/pet-installation.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "../pets/pet-wardrobe.js";
-import { syncPinnedPets } from "../pets/pinned-pet-controller.js";
 import { getPluginHostCapabilitiesForUi } from "../plugins/plugin-host-capabilities.js";
 import {
   buildProviderControlCenterSnapshot,

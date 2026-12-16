@@ -20,7 +20,6 @@ import { startPetFullscreenHiding, stopPetFullscreenHiding } from "../pets/pet-f
 import { subscribeFullscreenStatus } from "../platform/window-tracker.js";
 import { shutdownPetFetch } from "../pets/pet-fetch.js";
 import { setLocaleFromPreference } from "../i18n/index.js";
-import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, hideDefaultPet, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch, showDefaultPet } from "../pets/default-pet-controller.js";
 import { installAppLifecycle, prepareForAppUpdateRestart, setHasDownloadedAppUpdate } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "../lan/lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "../shared/logger.js";
@@ -114,7 +113,6 @@ import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "../voice/
 import { invalidateDisplayCache } from "../platform/display.js";
 import { reclampAgentPetWindows, refreshAgentPetContent } from "../pets/agent-pet-controller.js";
 import { reclampLanVisitingPetWindows, refreshAllLanVisitingPets, refreshLanVisitingPetsForPetId } from "../lan/lan-pet-controller.js";
-import { reclampPinnedPetWindows, refreshPinnedPetContent, syncPinnedPets } from "../pets/pinned-pet-controller.js";
 import { PetDisplayCoordinator } from "../pets/pet-display-coordinator.js";
 import { prepareCaptureSessionBeforeReady, resolveCaptureSessionDir, startCaptureSession } from "./capture-session.js";
 import { readOzonePlatformSwitch } from "../platform/startup-backend-policy.js";
@@ -123,7 +121,25 @@ import { markOutfitRefresh, setPetWindowContextMenuInstaller, setPetWindowSurfac
 import { setPetWardrobeChangeHandler } from "../pets/pet-wardrobe.js";
 import { refreshPetWindowsForPetId, registerPetRefresher } from "../pets/pet-window-refresh.js";
 import { startCompanionRuntime } from "../pets/companion-runtime.js";
-import { disposeCompanionCarriers, reconcileCompanionCarriers } from "../pets/companion-carriers.js";
+import {
+  applyExternalPetReaction,
+  applyExternalPetSay,
+  disposeCompanionCarriers,
+  getDefaultPetPaused,
+  hideDefaultPet,
+  isDefaultPetVisible,
+  openDefaultPetManagerCheckIn,
+  presentManagerCheckInOffer,
+  reclampDefaultPetWindow,
+  reclampPinnedPetWindows,
+  reconcileCompanionCarriers,
+  recoverDefaultPetMouseInterop,
+  refreshDefaultPetContent,
+  refreshPinnedPetContent,
+  shouldOpenDefaultPetOnLaunch,
+  showDefaultPet,
+  syncPinnedPets,
+} from "../pets/companion-carriers.js";
 
 let teamService: TeamService | null = null;
 let managerCheckInService: ManagerCheckInService | null = null;

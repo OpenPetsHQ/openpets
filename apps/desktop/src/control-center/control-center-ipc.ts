@@ -22,8 +22,15 @@ import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHea
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../pets/catalog.js";
 import { getCodexPetsUiState, importCodexPet } from "../pets/codex-pets.js";
 import { primaryCompanionSelection, reconcileAfterCompanionMutation, setDefaultPetWithRuntime } from "../pets/companion-mutations.js";
-import { getCompanionCarrier } from "../pets/companion-carriers.js";
-import { applyExternalPetSay, getDefaultPetPluginBubbles, recoverDefaultPetMouseInterop, refreshDefaultPetContent, resetDefaultPetToInitialPosition } from "../pets/default-pet-controller.js";
+import {
+  applyExternalPetSay,
+  getCompanionCarrier,
+  getDefaultPetPluginBubbles,
+  recoverDefaultPetMouseInterop,
+  refreshDefaultPetContent,
+  resetDefaultPetToInitialPosition,
+  syncPinnedPets,
+} from "../pets/companion-carriers.js";
 import { readInstalledPetPresentation } from "../pets/installed-pet-layout.js";
 import { getPetActivities, playPetActivity, setPetActivityEnabled } from "../pets/pet-activities.js";
 import { getPetFetchMenuState, startPetFetch } from "../pets/pet-fetch.js";
@@ -33,7 +40,6 @@ import { applyRoamingToAllPets } from "../pets/pet-roaming-controller.js";
 import { getPetWardrobeSnapshot, notifyMotionWardrobeUnlocksChanged, retryPetOutfit, updatePetWardrobe } from "../pets/pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "../pets/pet-window-refresh.js";
 import { getCompanionPresentation } from "../pets/pet-window.js";
-import { syncPinnedPets } from "../pets/pinned-pet-controller.js";
 import { setConfinementEnabled } from "../platform/confinement-manager.js";
 import { setCrossDisplayRoamingEnabled } from "../platform/display.js";
 import { openExternalUrl } from "../platform/external-url-opener.js";

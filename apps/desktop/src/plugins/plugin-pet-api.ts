@@ -1,6 +1,6 @@
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { recordOpenPetsActivity } from "../state/activity-counters-state.js";
-import { applyExternalPetMoveBy, applyExternalPetMoveToHome, applyExternalPetSay, applyExternalPetWander, type PetMoveOptions, type PetWanderOptions } from "../pets/default-pet-controller.js";
+import { applyExternalPetMoveBy, applyExternalPetMoveToHome, applyExternalPetSay, applyExternalPetWander, type PetMoveOptions, type PetWanderOptions } from "../pets/companion-carriers.js";
 import { debug } from "../shared/logger.js";
 
 export interface PluginPetApi {

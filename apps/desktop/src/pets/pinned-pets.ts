@@ -23,39 +23,6 @@ import { assertSafePetId } from "./pet-paths.js";
 /** Hard cap on simultaneously pinned pets — every pin is a real OS window. */
 export const maxPinnedPets = 8;
 
-export interface PinnedPetPlanInput {
-  /** Ordered pinned pet IDs from preferences; undefined/empty = feature off. */
-  readonly pinnedPets: readonly string[] | undefined;
-  /** Pet IDs that currently own a pinned window. */
-  readonly openPinnedPets: readonly string[];
-  /** Installed, non-broken, non-built-in, non-default pet IDs that may be pinned. */
-  readonly eligiblePetIds: readonly string[];
-}
-
-export interface PinnedPetPlan {
-  /** Pet IDs that must own a window, in pin order. */
-  readonly spawn: readonly string[];
-  /** Pet IDs whose pinned window must be destroyed (unpinned, uninstalled or broken). */
-  readonly close: readonly string[];
-}
-
-/**
- * Resolve the difference between the pinned preference and the windows that exist.
- * Pure: it never touches Electron, so the spawn/close decision is unit-testable.
- */
-export function planPinnedPets(input: PinnedPetPlanInput): PinnedPetPlan {
-  const { pinnedPets, openPinnedPets, eligiblePetIds } = input;
-  const eligible = new Set(eligiblePetIds);
-  const desired = (pinnedPets ?? []).filter((petId) => eligible.has(petId));
-  const desiredSet = new Set(desired);
-  const open = new Set(openPinnedPets);
-
-  return {
-    spawn: desired.filter((petId) => !open.has(petId)),
-    close: openPinnedPets.filter((petId) => !desiredSet.has(petId)),
-  };
-}
-
 /**
  * Normalise `pinnedPets`: trim entries, drop blanks, drop duplicates (keeping the first
  * occurrence), drop IDs that fail the safe-pet-id check, and cap the list at

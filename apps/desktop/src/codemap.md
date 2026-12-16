@@ -73,7 +73,7 @@ Registration also issues a random per-host session credential:
 mutations, while `lan-http-controller.ts` rejects shared-token peers that claim
 another active host identity.
 pet-window.ts
-├── createPersistentPetWindow() / createAgentPetWindow()
+├── createPersistentPetWindow() / createEphemeralPetWindow()
 ├── loadPersistentPetContent() / loadExplicitPetContent()
 │   ├── HTML generation with CSS sprite animation
 │   ├── @open-pets/pet-format/animation (resolveReactionSpriteState)
@@ -109,7 +109,7 @@ proof of compositor UI behavior or no visible flash.
 team-api-client.ts → manager-check-in-service.ts → manager-check-in-state.ts
 ├── syncs organization settings, employee history, visibility disclosure, and device-private pause state
 ├── computes the enrolled desktop's local-week due/pending state
-├── due weekly offer → default-pet-controller.ts → private pet bubble and local action circle beside Chat/Talk
+├── due weekly offer → companion-carriers.ts → private pet bubble and local action circle beside Chat/Talk
 └── default-pet-chat.ts / pet-preload.cjs → in-pet card
     ├── five fixed feelings, optional 500-character note, visible organization disclosure
     ├── explicit submission only; close/cancel has no submission or telemetry
@@ -223,7 +223,7 @@ main.ts → initializePluginService(options).start()
 │       ├── plugin-sdk-config.ts/plugin-sdk-storage.ts/plugin-sdk-state.ts → config, persistent plugin data, and subscriptions
 │       ├── plugin-sdk-ui.ts/plugin-panels.ts/plugin-toast.ts → bubbles, alerts, commands, panels, and toasts
 │       ├── plugin-oauth.ts/plugin-secrets.ts/plugin-ai-gateway.ts → host-mediated auth, encrypted secrets, and AI gateway
-│       └── plugin-pet-api.ts/plugin-pet-registry.ts/default-pet-controller → default, pinned, and plugin-spawned pet handles/actions
+│       └── plugin-pet-api.ts/plugin-pet-registry.ts/companion-carriers.ts → default, pinned, and plugin-spawned pet handles/actions
 ├── plugin-service.ts orchestrates UI actions, permission confirmation, config validation, install/update/uninstall/load-local, and runtime reloads
 └── lifecycle.ts → stopPluginService() on quit
 
@@ -262,8 +262,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
   - `local-ipc.ts` ↔ `lease-manager.ts` ↔ `agent-pet-controller.ts` (with UI notifications routed through `shell-ui-port.ts` and `companion-mutations.ts`, never `windows.ts`)
   - `windows.ts` ↔ `app-state.ts`, `agent-setup.ts`, `catalog.ts`, `codex-pets.ts`, `update-checker.ts`, `companion-mutations.ts` for Control Center route snapshots/actions
    - `windows.ts` ↔ `plugin-service.ts` for Control Center plugin UI IPC, plugin commands,
-   - `manager-check-in-service.ts` ↔ `team-api-client.ts`, `manager-check-in-state.ts`, `default-pet-controller.ts`, and `default-pet-chat.ts` for weekly sync, local offer state, private pet-card submission, and bounded retry
-  - `pet-window.ts` ↔ `pet-window-interaction.ts`, `default-pet-controller.ts`, `agent-pet-controller.ts`
+   - `manager-check-in-service.ts` ↔ `team-api-client.ts`, `manager-check-in-state.ts`, `companion-carriers.ts`, and `default-pet-chat.ts` for weekly sync, local offer state, private pet-card submission, and bounded retry
+  - `pet-window.ts` ↔ `pet-window-interaction.ts`, `companion-carriers.ts`, `agent-pet-controller.ts`
   - `pet-window.ts` → injected `PetWindowSurfacePort` (`default-pet-chat.ts`) and `PetWindowContextMenuInstaller` (`pet-window-context-menu.ts`); `default-pet-chat.ts` depends downward on `pet-window.ts` for carrier focus and Linux input-shape transitions
   - `pet-window.ts` ↔ `plugin-bubble-arbiter.ts`, `plugin-pet-registry.ts`, `pet-motion-engine.ts` for plugin-driven bubbles, spawned pets, and movement updates
   - `pet-installation.ts` ↔ `app-state.ts`, `catalog.ts`, shared archive and atlas validation
@@ -385,7 +385,12 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 
 **Pets**:
 - `local-ipc-transport.ts`: Single-request socket framing with separate bounded read-idle and in-flight processing deadlines and close-time timer cleanup.
-- `pet-window.ts`: Pet-window lifecycle facade: primary and secondary persistent companions share an explicit-content document path and window-local surface geometry; temporary agent windows retain their separate presentation. Also owns sprite presentation, gaze, context menus, and Linux show/hide gating.
+- `pet-window.ts`: Pet-window factory and public re-export facade: primary and secondary persistent companions share an explicit-content document path and window-local surface geometry; temporary ephemeral windows retain their separate presentation. Delegates state/media/body/loader/Linux shape to:
+  - `pet-window-registry.ts`: Single `WeakMap<BrowserWindow, PetWindowRecord>` window state store, surface/menu ports, and Wayland/layer-shell predicates.
+  - `pet-window-shape-linux.ts`: Pinned HUD layout listener and shared Linux `setShape` DIP-to-physical scaling.
+  - `pet-window-media.ts`: Reaction/sprite overrides, per-window scale overrides, WebAudio playback, and TTS speech.
+  - `pet-window-body-bridge.ts`: Body state/visibility bridge, companion presentation engine adapter, finite/fetch actions, and wardrobe snapshot coordination.
+  - `pet-window-loader.ts`: Document sequence allocation, per-window HTML storage, focus policy, and persistent/explicit content loading.
 - `pet-activities.ts`: Native activity runtime adapter: exact rendered-outfit carrier registration, raw busy/interruption signals, outfit-specific validated assets and previews, saved logical opt-ins, Control Center snapshots, and dedicated generation-guarded playback IPC.
 - `pet-activity-service.ts` / `pet-activity-policy.ts`: Artwork-neutral logical activity reservations, the single timed quiet-opportunity owner (120–240s), and the independent calm idle-variation cadence (30–75s); first-frame history, per-pet cooldowns, cancellation/watchdog policy and injectable time/random.
 - `pet-activity-contract.ts`: Format-discriminated play/cancel/variation commands and activity-only results; Motion targets include epoch, immutable snapshot, presentation and outfit identities.
@@ -420,7 +425,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-transient-duration.ts`: Pure display duration for transient bubbles/reactions: reading time from message length, scaled by the speech bubble duration preference; explicit caller and media durations unchanged
 - `pet-transient-presentation.ts`: Reusable per-pet owner for transient display/badge state, transition-unique opaque render-composition tokens, independent display/badge timer guards, timer cleanup, and deterministic transition callbacks; default/agent controllers retain window/voice/lease role ownership
 - `pet-display-coordinator.ts`: Electron-free display/power listener lifecycle, independent topology debounce lanes, cache invalidation, ordered reclamp fanout, and resume recovery
-- `default-pet-controller.ts`: Default pet visibility, position persistence, persisted explicit Hide vs temporary window-manager-close hiding, transient reactions, status badges, and the private weekly Manager Check-in offer/action-circle presentation
+- `companion-carriers.ts` / `companion-carrier.ts` / `companion-movement.ts` / `companion-presentation-bridge.ts`: Unified persistent companion carrier pool and primary/secondary visibility, position persistence, reclamping, bubble/transient display, and private Manager Check-in offer presentation (replacing the former separate `default-pet-controller.ts` and `pinned-pet-controller.ts` facades).
+- `catalog.ts` / `catalog-remote.ts`: V3-only remote pet catalog and optional Motion catalog loader (`catalog.v2.fixture.json` fallback strictly gated behind `OPENPETS_ALLOW_CATALOG_FIXTURE=1`).
 - `agent-pet-controller.ts`: Lease-triggered pet windows, dismissal tracking, transient displays, status badges, logging
 - `pet-fullscreen-hiding.ts`: Makes every pet window transparent and click-through while `window-tracker.ts` reports another app fullscreen (macOS only); unknown observations keep the current state for up to 3 s, pointer handling is restored on return, and visibility owners are untouched.
 - `macos-desktop-windows.ts`: Reads on-screen Finder desktop windows from the CoreGraphics window list via `osascript` (no permission prompt); `window-tracker.ts` uses their absence on a display as evidence of a fullscreen Space.
@@ -573,7 +579,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 | CLI via IPC | `local-ipc.ts` | `pet.react`, `pet.say`, `lease.*` |
 | `lease-manager.ts` | `agent-pet-controller.ts` | Show/close agent pets |
 | `windows.ts` | Renderer | State snapshots via IPC invoke |
-| `team-api-client.ts` / `manager-check-in-service.ts` | `default-pet-controller.ts` / `default-pet-chat.ts` / `pet-preload.cjs` | Local-week due state, private pet action circle, five-feeling card, explicit submission, and success state |
+| `team-api-client.ts` / `manager-check-in-service.ts` | `companion-carriers.ts` / `default-pet-chat.ts` / `pet-preload.cjs` | Local-week due state, private pet action circle, five-feeling card, explicit submission, and success state |
 | `manager-check-in-service.ts` | `windows.ts` / Teams renderer | Sync, immutable history, and device-private scheduled-offer pause controls; no Control Center submission surface |
 | `manager-check-in-state.ts` | `userData/openpets-manager-check-in-state.json` | Atomic bounded local history, pending idempotent submission payload, local-week markers, and private pause preference |
 | `agent-setup.ts` | Claude/OpenCode/Cursor CLI | MCP add/remove, config writes |

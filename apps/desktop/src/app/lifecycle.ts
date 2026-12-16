@@ -1,14 +1,13 @@
 import { app } from "electron";
 import { closeAllAgentPets } from "../pets/agent-pet-controller.js";
+import { disposeCompanionCarriers } from "../pets/companion-carriers.js";
 import { flushPendingAppStateSync } from "../state/state-store.js";
-import { destroyDefaultPet } from "../pets/default-pet-controller.js";
 import { drainLogs, info, warn } from "../shared/logger.js";
 import { cleanupAllMotionSnapshots } from "../pets/pet-motion-snapshot.js";
 import { stopLocalIpcServer } from "../ipc/local-ipc.js";
 import { stopLanController } from "../lan/lan-controller.js";
 import { stopRemoteControlService } from "../ipc/remote-control-service.js";
 import { closeAllLanVisitingPets } from "../lan/lan-pet-controller.js";
-import { closeAllPinnedPets } from "../pets/pinned-pet-controller.js";
 import { stopPluginService } from "../plugins/plugin-service.js";
 import { stopPluginEventSources } from "../plugins/plugin-events-source.js";
 import { stopDeliverySystem } from "../plugins/plugin-delivery.js";
@@ -189,8 +188,7 @@ function runShutdownCleanup(options: AppLifecycleOptions): Promise<void> {
     stopLanController();
     closeAllLanVisitingPets();
     closeAllAgentPets();
-    closeAllPinnedPets();
-    destroyDefaultPet();
+    disposeCompanionCarriers();
     await cleanupAllMotionSnapshots().catch((error: unknown) => {
       warn("pet.window", "motion snapshot cleanup failed", { error: String(error) });
     });

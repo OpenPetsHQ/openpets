@@ -5,14 +5,13 @@ import { setPetPoolOrder, updatePreferences } from "../state/preferences-state.j
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import { setConfinementEnabled } from "../platform/confinement-manager.js";
 import { configureGlobalShortcut, resolveGlobalShortcutPreference } from "./global-shortcut-service.js";
-import { refreshDefaultPetContent } from "../pets/default-pet-controller.js";
+import { refreshDefaultPetContent, refreshPinnedPetContent } from "../pets/companion-carriers.js";
 import { setCrossDisplayRoamingEnabled } from "../platform/display.js";
 import { getActiveLocale, setLocaleFromPreference } from "../i18n/index.js";
 import { debug } from "../shared/logger.js";
 import { applyRoamingToAllPets } from "../pets/pet-roaming-controller.js";
 import { refreshPetGazePreference } from "../pets/pet-window.js";
 import { refreshAllPetWindows } from "../pets/pet-window-refresh.js";
-import { refreshPinnedPetContent } from "../pets/pinned-pet-controller.js";
 import {
   getPluginPlatformSettings,
   updatePluginPlatformSettings,

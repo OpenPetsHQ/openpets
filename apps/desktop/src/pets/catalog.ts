@@ -5,10 +5,16 @@ import { app } from "electron";
 import { isCuratedCatalogPet } from "@open-pets/pet-format/catalog-v3";
 
 import { createCatalogRemoteClient } from "./catalog-remote.js";
-import { validateCatalogV2, type CatalogPetPackageMeta, type CatalogPetV2, type CatalogV2, type CatalogV3Index, type CatalogV3SearchPet } from "@open-pets/pet-format/catalog-validation";
+import {
+  validateCatalogV2,
+  type CatalogPetPackageMeta,
+  type CatalogPetV2,
+  type CatalogV2,
+  type CatalogV3Index,
+  type CatalogV3SearchPet,
+} from "@open-pets/pet-format/catalog-validation";
 import { isVersionNewer } from "../updates/update-version.js";
 
-export const catalogUrl = "https://openpets.dev/pets/catalog.v2.json";
 export const catalogV3Url = "https://openpets.dev/pets/catalog.v3.json";
 export const catalogMotionUrl = "https://openpets.dev/pets/motion/catalog.v1.json";
 const fixtureRelativePath = "catalog.v2.fixture.json";
@@ -40,10 +46,10 @@ export interface CatalogSearchUiState {
   readonly error?: string;
 }
 
-let catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
+let catalogRemote = createCatalogRemoteClient({ v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
 
 export function resetCatalogRemoteCache(): void {
-  catalogRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
+  catalogRemote = createCatalogRemoteClient({ v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
 }
 
 export interface FreshCatalogV3LookupSession {
@@ -56,7 +62,7 @@ export interface FreshCatalogV3LookupSession {
  * update checks observe newly published pet revisions during long-running sessions.
  */
 export async function openFreshCatalogV3LookupSession(): Promise<FreshCatalogV3LookupSession> {
-  const freshRemote = createCatalogRemoteClient({ v2Url: catalogUrl, v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
+  const freshRemote = createCatalogRemoteClient({ v3Url: catalogV3Url, motionUrl: catalogMotionUrl });
   const [index, motionPets] = await Promise.all([
     freshRemote.getV3Index(),
     freshRemote.getMotionCatalog().catch(() => [] as readonly CatalogPetV2[]),
@@ -108,7 +114,7 @@ export async function getCatalogUiState(): Promise<CatalogUiState> {
   if (remoteV3.ok) {
     const firstPage = await tryLoadSurfaceableCatalogV3Page(0, remoteV3.index);
     if (!firstPage.ok) {
-      return getV2OrFixtureCatalogUiState(`v3 page unavailable: ${firstPage.error}`);
+      return getFixtureOrErrorCatalogUiState(`v3 page unavailable: ${firstPage.error}`);
     }
     return {
       source: "remote",
@@ -125,7 +131,7 @@ export async function getCatalogUiState(): Promise<CatalogUiState> {
     };
   }
 
-  return getV2OrFixtureCatalogUiState(remoteV3.error);
+  return getFixtureOrErrorCatalogUiState(remoteV3.error);
 }
 
 /**
@@ -180,90 +186,74 @@ export async function getCatalogPet(petId: string): Promise<CatalogPetV2> {
   return pet;
 }
 
+function isCatalogFixtureAllowed(): boolean {
+  return process.env.OPENPETS_ALLOW_CATALOG_FIXTURE === "1";
+}
+
 async function findCatalogPet(petId: string): Promise<CatalogPetV2> {
-  let v3LookupSucceeded = false;
   const remoteV3 = await tryLoadRemoteCatalogV3Index();
+  let v3Error: string | undefined;
   if (remoteV3.ok) {
     try {
       const searchPets = await catalogRemote.getV3Search(remoteV3.index);
-      v3LookupSucceeded = true;
       const searchPet = searchPets.find((pet) => pet.id === petId);
       if (searchPet) {
         const page = await catalogRemote.getV3Page(searchPet.catalogPage, remoteV3.index);
         const pet = page.find((candidate) => candidate.id === petId);
         if (pet) return pet;
       }
-    } catch {
-      // Fall through so visible pets remain installable during partial v3 outages.
-      v3LookupSucceeded = false;
-    }
-  }
-
-  // When v3 is unavailable, check Classic v2/fixture before the optional Motion
-  // catalog so Classic fallback installs never wait on Motion latency.
-  if (!v3LookupSucceeded) {
-    let fallbackError: unknown = null;
-    try {
-      const catalog = await getV2CatalogOrFixture();
-      const pet = catalog.pets.find((candidate) => candidate.id === petId);
-      if (pet) return pet;
     } catch (error) {
-      fallbackError = error;
+      v3Error = error instanceof Error ? error.message : "unknown error";
     }
-
-    const motionPets = await tryLoadRemoteMotionCatalog();
-    const motionPet = motionPets.find((candidate) => candidate.id === petId);
-    if (motionPet) return motionPet;
-
-    if (fallbackError) throw fallbackError;
-    throw new Error(`Pet is not available in the validated catalog: ${petId}`);
+  } else {
+    v3Error = remoteV3.error;
   }
 
   const motionPets = await tryLoadRemoteMotionCatalog();
   const motionPet = motionPets.find((candidate) => candidate.id === petId);
   if (motionPet) return motionPet;
 
-  const catalog = await getV2CatalogOrFixture();
-  const pet = catalog.pets.find((candidate) => candidate.id === petId);
-  if (!pet) throw new Error(`Pet is not available in the validated catalog: ${petId}`);
-  return pet;
-}
-
-async function getV2OrFixtureCatalogUiState(remoteV3Error: string): Promise<CatalogUiState> {
-
-  const remote = await tryLoadRemoteCatalog();
-
-  if (remote.ok) {
-    return {
-      source: "remote",
-      pets: withInstallRequirements(remote.catalog.pets),
-      generatedAt: remote.catalog.generatedAt,
-      error: `v3 unavailable: ${remoteV3Error}`,
-      fallbackReason: "v3_to_v2_remote",
-      version: 2,
-      total: remote.catalog.pets.length,
-      supportsCategories: false,
-    };
+  if (isCatalogFixtureAllowed()) {
+    const fixture = await tryLoadFixtureCatalog();
+    if (fixture.ok) {
+      const pet = fixture.catalog.pets.find((candidate) => candidate.id === petId);
+      if (pet) return pet;
+    } else if (v3Error) {
+      throw new Error(`Catalog unavailable: ${v3Error}. Fixture unavailable: ${fixture.error}`);
+    }
   }
 
-  const fixture = await tryLoadFixtureCatalog();
+  if (v3Error) {
+    throw new Error(`Catalog unavailable: ${v3Error}`);
+  }
+  throw new Error(`Pet is not available in the validated catalog: ${petId}`);
+}
 
-  if (fixture.ok) {
+async function getFixtureOrErrorCatalogUiState(remoteV3Error: string): Promise<CatalogUiState> {
+  if (isCatalogFixtureAllowed()) {
+    const fixture = await tryLoadFixtureCatalog();
+    if (fixture.ok) {
+      return {
+        source: "fixture",
+        pets: withInstallRequirements(fixture.catalog.pets),
+        generatedAt: fixture.catalog.generatedAt,
+        error: `Catalog unavailable: ${remoteV3Error}`,
+        version: 2,
+        total: fixture.catalog.pets.length,
+        supportsCategories: false,
+      };
+    }
     return {
-      source: "fixture",
-      pets: withInstallRequirements(fixture.catalog.pets),
-      generatedAt: fixture.catalog.generatedAt,
-      error: `Catalog unavailable: ${remoteV3Error}; v2 unavailable: ${remote.error}`,
-      version: 2,
-      total: fixture.catalog.pets.length,
-      supportsCategories: false,
+      source: "error",
+      pets: [],
+      error: `Catalog unavailable: ${remoteV3Error}. Fixture unavailable: ${fixture.error}`,
     };
   }
 
   return {
     source: "error",
     pets: [],
-    error: `Catalog unavailable: ${remoteV3Error}; v2 unavailable: ${remote.error}. Fixture unavailable: ${fixture.error}`,
+    error: `Catalog unavailable: ${remoteV3Error}`,
   };
 }
 
@@ -323,22 +313,6 @@ async function tryLoadSurfaceableCatalogV3Page(page: number, index: CatalogV3Ind
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "unknown error" };
   }
-}
-
-async function tryLoadRemoteCatalog(): Promise<{ readonly ok: true; readonly catalog: CatalogV2 } | { readonly ok: false; readonly error: string }> {
-  try {
-    return { ok: true, catalog: await catalogRemote.getV2Catalog() };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "unknown error" };
-  }
-}
-
-async function getV2CatalogOrFixture(): Promise<CatalogV2> {
-  const remote = await tryLoadRemoteCatalog();
-  if (remote.ok) return remote.catalog;
-  const fixture = await tryLoadFixtureCatalog();
-  if (fixture.ok) return fixture.catalog;
-  throw new Error(`Catalog unavailable: ${remote.error}. Fixture unavailable: ${fixture.error}`);
 }
 
 async function tryLoadFixtureCatalog(): Promise<{ readonly ok: true; readonly catalog: CatalogV2 } | { readonly ok: false; readonly error: string }> {

@@ -5,7 +5,7 @@ import { URL } from "node:url";
 
 import { defaultPetWindowSize } from "../platform/display.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
-import { getDefaultPetLanPosition, hideDefaultPetForLan, showDefaultPetForLan } from "../pets/default-pet-controller.js";
+import { getDefaultPetLanPosition, hideDefaultPetForLan, showDefaultPetForLan } from "../pets/companion-carriers.js";
 import { resolveLanAuthConfig, type LanAuthSource } from "./lan-auth.js";
 import { defaultLanRetryOptions, getLanRetryDelayMs, shouldHideLanPetAfterMisses, shouldLogLanPollFailure } from "./lan-client-retry.js";
 import { createLanRequestHandler } from "./lan-http-controller.js";
