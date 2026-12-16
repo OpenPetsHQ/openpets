@@ -3,17 +3,7 @@ import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from "electro
 import { debug, error as logError, warn } from "./logger.js";
 import { getPetAssistantConversationController, getPetAssistantConversationId, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange } from "./pet-assistant-host.js";
 import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput, type PetAssistantConversationSnapshot } from "./pet-assistant-conversation.js";
-import {
-  endVoiceAssistant,
-  getVoiceAssistantSnapshot,
-  interruptVoiceAssistant,
-  muteVoiceAssistant,
-  onVoiceAssistantEvent,
-  retryVoiceAssistant,
-  startVoiceAssistant,
-  toggleVoiceAssistant,
-  unmuteVoiceAssistant,
-} from "./voice-assistant-host.js";
+import type { VoiceAssistantTalkEvent, VoiceAssistantTalkSnapshot } from "./voice-assistant-host.js";
 import { createPetCarrierSurface, isExpandedCarrierState, type PetCarrierMode } from "./pet-carrier-surface.js";
 import { getAppStateSnapshot } from "./app-state.js";
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
@@ -21,6 +11,19 @@ import { defaultPetWindowSize } from "./display.js";
 import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "./manager-check-in-service.js";
 import { interruptPetActivity } from "./pet-activities.js";
 import { motionSetWindowSize } from "./pet-motion-engine.js";
+import { applyLinuxPetWindowShapeWithExpansion, refreshDefaultPetFocusPolicy } from "./pet-window.js";
+
+export interface VoiceChatBridgePort {
+  readonly getSnapshot: () => VoiceAssistantTalkSnapshot;
+  readonly start: () => Promise<VoiceAssistantTalkSnapshot>;
+  readonly toggle: () => Promise<VoiceAssistantTalkSnapshot>;
+  readonly retry: () => Promise<VoiceAssistantTalkSnapshot>;
+  readonly mute: () => Promise<VoiceAssistantTalkSnapshot>;
+  readonly unmute: () => Promise<VoiceAssistantTalkSnapshot>;
+  readonly interrupt: () => Promise<VoiceAssistantTalkSnapshot>;
+  readonly end: () => Promise<VoiceAssistantTalkSnapshot>;
+  readonly onEvent: (listener: (event: VoiceAssistantTalkEvent) => void) => () => void;
+}
 
 let defaultPetWindowRef: BrowserWindow | null = null;
 const defaultPetPanelStates = ["collapsed", "compact-chat", "expanded-chat", "expanded-check-in", "expanded-session"] as const;
@@ -35,6 +38,7 @@ export function subscribeDefaultPetPanelCollapse(listener: () => void): () => vo
   };
 }
 let handlersInstalled = false;
+let voiceBridge: VoiceChatBridgePort | null = null;
 let conversationUnsubscribe: (() => void) | null = null;
 let voiceUnsubscribe: (() => void) | null = null;
 let petPanelEventSequence = 0;
@@ -94,11 +98,9 @@ export function bindPetCarrierSurface(window: BrowserWindow): void {
     },
     interruptActivity: () => interruptPetActivity(window),
     refreshInput: (state, chatHeight) => {
-      void import("./pet-window.js").then(({ applyLinuxPetWindowShapeWithExpansion, refreshDefaultPetFocusPolicy }) => {
-        if (window.isDestroyed() || carrierSurfaces.get(window) !== surface || surface.getState() !== state || surface.getChatHeight() !== chatHeight) return;
-        applyLinuxPetWindowShapeWithExpansion(window, isExpandedCarrierState(state), state === "compact-chat", chatHeight);
-        refreshDefaultPetFocusPolicy(window);
-      }).catch((error: unknown) => logError("pet.chat", "carrier input refresh failed", error instanceof Error ? error : { error }));
+      if (window.isDestroyed() || carrierSurfaces.get(window) !== surface || surface.getState() !== state || surface.getChatHeight() !== chatHeight) return;
+      applyLinuxPetWindowShapeWithExpansion(window, isExpandedCarrierState(state), state === "compact-chat", chatHeight);
+      refreshDefaultPetFocusPolicy(window);
     },
     activate: () => {
       if (window.isDestroyed()) return;
@@ -191,7 +193,37 @@ export function closeDefaultPetCheckIn(): void {
   if (isDefaultPetCheckInOpen()) selectedSurface()?.setMode("collapsed");
 }
 
-export function installDefaultPetChatIpcHandlers(): void {
+export function setDefaultPetChatVoiceBridge(bridge: VoiceChatBridgePort | null): () => void {
+  voiceBridge = bridge;
+  if (defaultPetWindowRef && !defaultPetWindowRef.isDestroyed()) {
+    attachHostSubscriptions(defaultPetWindowRef);
+  }
+  return () => {
+    if (voiceBridge === bridge) {
+      voiceBridge = null;
+      if (voiceUnsubscribe) {
+        try {
+          voiceUnsubscribe();
+        } catch (error) {
+          debug("pet.chat", "voice unsubscribe failed", { error: String(error) });
+        }
+        voiceUnsubscribe = null;
+      }
+    }
+  };
+}
+
+function requireVoiceBridge(): VoiceChatBridgePort {
+  if (!voiceBridge) {
+    throw new Error("Voice assistant is still starting.");
+  }
+  return voiceBridge;
+}
+
+export function installDefaultPetChatIpcHandlers(options?: { readonly voiceBridge?: VoiceChatBridgePort }): void {
+  if (options?.voiceBridge) {
+    setDefaultPetChatVoiceBridge(options.voiceBridge);
+  }
   if (handlersInstalled) return;
   handlersInstalled = true;
 
@@ -296,37 +328,37 @@ export function installDefaultPetChatIpcHandlers(): void {
   });
 
   handleChat("openpets:default-pet-chat-get-voice-snapshot", () => {
-    return getVoiceAssistantSnapshot();
+    return requireVoiceBridge().getSnapshot();
   });
 
   handleChat("openpets:default-pet-chat-voice-start", () => {
-    return startVoiceAssistant();
+    return requireVoiceBridge().start();
   });
 
   // Talk button on the pet: a second click submits an active generic recording
   // and otherwise ends the session.
   handleChat("openpets:default-pet-chat-voice-toggle", () => {
-    return toggleVoiceAssistant();
+    return requireVoiceBridge().toggle();
   });
 
   handleChat("openpets:default-pet-chat-voice-retry", () => {
-    return retryVoiceAssistant();
+    return requireVoiceBridge().retry();
   });
 
   handleChat("openpets:default-pet-chat-voice-mute", () => {
-    return muteVoiceAssistant();
+    return requireVoiceBridge().mute();
   });
 
   handleChat("openpets:default-pet-chat-voice-unmute", () => {
-    return unmuteVoiceAssistant();
+    return requireVoiceBridge().unmute();
   });
 
   handleChat("openpets:default-pet-chat-voice-interrupt", () => {
-    return interruptVoiceAssistant();
+    return requireVoiceBridge().interrupt();
   });
 
   handleChat("openpets:default-pet-chat-voice-end", () => {
-    return endVoiceAssistant();
+    return requireVoiceBridge().end();
   });
 }
 
@@ -358,28 +390,30 @@ function attachHostSubscriptions(window: BrowserWindow): void {
   if (webContents.isDestroyed()) return;
 
   // 1. Voice assistant events
-  voiceUnsubscribe = onVoiceAssistantEvent((voiceEvent) => {
-    if (webContents.isDestroyed()) {
-      teardownHostSubscriptions();
-      return;
-    }
-    if (defaultPetWindowRef !== window || isPetAssistantConversationSwitching()) return;
+  if (voiceBridge) {
+    voiceUnsubscribe = voiceBridge.onEvent((voiceEvent) => {
+      if (webContents.isDestroyed()) {
+        teardownHostSubscriptions();
+        return;
+      }
+      if (defaultPetWindowRef !== window || isPetAssistantConversationSwitching()) return;
+      try {
+        webContents.send("openpets:default-pet-chat-voice-event", voiceEvent);
+      } catch (error) {
+        logError("pet.chat", "voice event send failed", error instanceof Error ? error : { error });
+      }
+    });
     try {
-      webContents.send("openpets:default-pet-chat-voice-event", voiceEvent);
+      if (defaultPetWindowRef === window && !isPetAssistantConversationSwitching()) {
+        webContents.send("openpets:default-pet-chat-voice-event", {
+          type: "snapshot",
+          sequence: 0,
+          snapshot: voiceBridge.getSnapshot(),
+        });
+      }
     } catch (error) {
-      logError("pet.chat", "voice event send failed", error instanceof Error ? error : { error });
+      logError("pet.chat", "initial voice snapshot send failed", error instanceof Error ? error : { error });
     }
-  });
-  try {
-    if (defaultPetWindowRef === window && !isPetAssistantConversationSwitching()) {
-      webContents.send("openpets:default-pet-chat-voice-event", {
-        type: "snapshot",
-        sequence: 0,
-        snapshot: getVoiceAssistantSnapshot(),
-      });
-    }
-  } catch (error) {
-    logError("pet.chat", "initial voice snapshot send failed", error instanceof Error ? error : { error });
   }
 
   // 2. Conversation events

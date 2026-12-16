@@ -1,7 +1,6 @@
 import { applyExternalPetSay, getDefaultPetWindowForPlugins } from "./default-pet-controller.js";
 import { getCompanionSnapshot } from "./app-state.js";
 import { companionConversationId } from "./v5-conversation-store.js";
-import { isDefaultPetChatExpanded } from "./default-pet-chat.js";
 import { info, warn } from "./logger.js";
 import type { PetAssistantService } from "./pet-assistant-service.js";
 import { beforePetAssistantConversationSwitch, getPetAssistantConversationController, getPetAssistantConversationId, getPetAssistantModalityCoordinator, isPetAssistantConversationSwitching } from "./pet-assistant-host.js";
@@ -21,12 +20,16 @@ import type { PetAssistantModalityCoordinator } from "./pet-assistant-modality.j
 import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
 import type { VoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
 import { shutdownVoiceAssistantResources, shutdownVoiceAssistantWithCleanup } from "./voice-assistant-host-cleanup.js";
-import { getPluginPlatformSettings } from "./plugin-platform-settings.js";
 import { createElectronVoiceRealtimeTransportFactory } from "./voice-realtime-electron.js";
 import { OpenAIRealtimeVoiceAssistantSession } from "./voice-realtime-assistant.js";
 import { getSharedVoicePrivacyIndicator } from "./plugin-voice.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { getSharedVoiceMediaPlayer } from "./voice-media-player.js";
+
+export interface VoiceAssistantHostRuntimeOptions {
+  readonly isChatExpanded?: () => boolean;
+  readonly isNativeRealtimeSelected?: () => boolean;
+}
 
 export type VoiceAssistantHostOptions = {
   readonly conversationId: string;
@@ -37,6 +40,7 @@ export type VoiceAssistantHostOptions = {
   readonly capture?: VoiceCaptureService;
   readonly feedbackReducer?: PetAssistantFeedbackReducer;
   readonly modalityCoordinator?: PetAssistantModalityCoordinator;
+  readonly isNativeRealtimeSelected?: () => boolean;
 };
 
 /** Single main-process Talk contract used by IPC, preload, and host controls. */
@@ -72,7 +76,7 @@ export class VoiceAssistantHost {
     const microphoneArbiter = options.microphoneArbiter ?? getSharedVoiceMicrophoneArbiter();
     const modalityCoordinator = options.modalityCoordinator ?? getPetAssistantModalityCoordinator();
     const deviceService = getSharedVoiceDeviceService();
-    const nativeRealtime = isNativeRealtimeSelected();
+    const nativeRealtime = options.isNativeRealtimeSelected ? options.isNativeRealtimeSelected() : isNativeRealtimeSelectedHook();
     this.#session = nativeRealtime
       ? new OpenAIRealtimeVoiceAssistantSession({
         conversationId: options.conversationId,
@@ -153,10 +157,18 @@ let activeSessionId = 0;
 let feedbackReducer: PetAssistantFeedbackReducer | null = null;
 let unsubscribeAssistantFeedback: (() => void) | null = null;
 let unsubscribeConversationSwitch: (() => void) | null = null;
+let isChatExpandedHook: () => boolean = () => false;
+let isNativeRealtimeSelectedHook: () => boolean = () => false;
 
-export function startVoiceAssistantHost(provider: HostProviderOperations, assistant: PetAssistantService): VoiceAssistantHostController {
+export function startVoiceAssistantHost(
+  provider: HostProviderOperations,
+  assistant: PetAssistantService,
+  options: VoiceAssistantHostRuntimeOptions = {},
+): VoiceAssistantHostController {
   if (activeHost) return activeHost;
   if (stopping) throw new Error("Voice assistant host shutdown is in progress.");
+  isChatExpandedHook = options.isChatExpanded ?? (() => false);
+  isNativeRealtimeSelectedHook = options.isNativeRealtimeSelected ?? (() => false);
   feedbackReducer = new PetAssistantFeedbackReducer(defaultPetFeedbackTarget);
   unsubscribeAssistantFeedback = assistant.subscribe((event) => {
     const conversationId = event.type === "terminal" ? event.result.conversationId : event.conversationId;
@@ -177,12 +189,6 @@ export function startVoiceAssistantHost(provider: HostProviderOperations, assist
   return activeHost;
 }
 
-function isNativeRealtimeSelected(): boolean {
-  const settings = getPluginPlatformSettings();
-  const selected = settings.selections.text;
-  return selected !== null && settings.profiles[selected]?.adapter === "openai-realtime";
-}
-
 export function stopVoiceAssistantHost(): Promise<void> {
   if (stopping) return stopping;
   const host = activeHost;
@@ -198,6 +204,8 @@ export function stopVoiceAssistantHost(): Promise<void> {
       unsubscribeConversationSwitch = null;
       feedbackReducer?.clear();
       feedbackReducer = null;
+      isChatExpandedHook = () => false;
+      isNativeRealtimeSelectedHook = () => false;
       getPetAssistantModalityCoordinator().releaseModality("voice");
       if (activeHost === host) activeHost = null;
       activeSessionId = 0;
@@ -332,7 +340,7 @@ const defaultPetFeedbackTarget = {
       warn("voice", "companion message presentation unavailable", { error: error instanceof Error ? error.message : String(error) });
     }
   },
-  isChatExpanded: () => isDefaultPetChatExpanded(),
+  isChatExpanded: () => isChatExpandedHook(),
 };
 
 export class PetWindowVoicePlayer implements VoiceAssistantPlayer {

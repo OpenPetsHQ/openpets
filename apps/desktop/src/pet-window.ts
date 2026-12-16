@@ -14,13 +14,11 @@ import { adoptPetWindowForLayerShell, isLayerShellHelperAvailable } from "./wayl
 import { isLatestPetRenderSequence } from "./pet-render-lifecycle.js";
 import { calculatePetInteractiveShape } from "./pet-window-shape.js";
 import { toCollapsedPosition } from "./default-pet-chat-geometry.js";
-import { bindPetCarrierSurface, getCarrierChatPanelHeight, getCarrierPanelState } from "./default-pet-chat.js";
-import { isExpandedCarrierState } from "./pet-carrier-surface.js";
+import { isExpandedCarrierState, type PetCarrierMode } from "./pet-carrier-surface.js";
 
 import type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 import { bubbleHasMediaPreview, createBubbleMarkup, createDefaultPetRenderContent, createInstalledPetRender, createPersistentPetRenderContent } from "./pet-window-render.js";
 import { registerPetGazeWindow, resetPetGazeWindow, setPetGazeDragging, setPetGazeMotionState, setPetGazePluginOverride, setPetGazeReactionState, setPetGazeRendererReady, setPetGazeScale, suspendPetGazeForMovement, updatePetGazeConfiguration } from "./pet-window-gaze.js";
-import { installPetContextMenu } from "./pet-window-context-menu.js";
 import { installPetWindowInteraction, recoverPetMouseInterop } from "./pet-window-interaction.js";
 import { isPetHiddenForFullscreen, registerPetWindowForFullscreenHiding } from "./pet-fullscreen-hiding.js";
 import { beginPetWindowX11MapLifecycle, type PetWindowX11MapLifecycle } from "./x11-pet-window-state.js";
@@ -46,9 +44,59 @@ import { motionSetWindowResting } from "./pet-motion-engine.js";
 export type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 export { createPetBodyMarkup, pluginBubblesCacheKey } from "./pet-window-render.js";
 export { refreshPetGazePreference } from "./pet-window-gaze.js";
-export { buildPetContextMenuTemplate, handlePetScaleChange } from "./pet-window-context-menu.js";
 export { clearTransientReaction, getTransientReactionAnimationMs, mergePetTransientDisplay, preparePetTransientDisplay } from "./pet-transient-policy.js";
 export { getTransientDisplayDurationMs } from "./pet-transient-duration.js";
+
+export interface PetWindowSurfacePort {
+  readonly bindCarrierSurface: (window: BrowserWindow) => void;
+  readonly getCarrierPanelState: (window: BrowserWindow) => PetCarrierMode;
+  readonly getCarrierChatPanelHeight: (window: BrowserWindow) => number | undefined;
+}
+
+export interface PetWindowContextMenuAction {
+  readonly label: string;
+  readonly click: () => void;
+  /** Persistent user-owned companion: gets the full consumer menu. */
+  readonly companion?: boolean;
+  readonly petId?: string;
+  readonly focusSessionWindow?: () => void;
+}
+
+export type PetWindowContextMenuInstaller = (
+  window: BrowserWindow,
+  action: PetWindowContextMenuAction,
+  shouldUseLayerShellBackend: () => boolean,
+) => void;
+
+const defaultPetWindowSurfacePort: PetWindowSurfacePort = {
+  bindCarrierSurface: () => {},
+  getCarrierPanelState: () => "collapsed",
+  getCarrierChatPanelHeight: () => undefined,
+};
+
+let petWindowSurfacePort: PetWindowSurfacePort = defaultPetWindowSurfacePort;
+let petWindowContextMenuInstaller: PetWindowContextMenuInstaller | null = null;
+
+/** Register the carrier surface port without importing chat modules downward. */
+export function setPetWindowSurfacePort(port: PetWindowSurfacePort | null): () => void {
+  const nextPort = port ?? defaultPetWindowSurfacePort;
+  petWindowSurfacePort = nextPort;
+  return () => {
+    if (petWindowSurfacePort === nextPort) {
+      petWindowSurfacePort = defaultPetWindowSurfacePort;
+    }
+  };
+}
+
+/** Register the context menu installer without creating an import cycle. */
+export function setPetWindowContextMenuInstaller(installer: PetWindowContextMenuInstaller | null): () => void {
+  petWindowContextMenuInstaller = installer;
+  return () => {
+    if (petWindowContextMenuInstaller === installer) {
+      petWindowContextMenuInstaller = null;
+    }
+  };
+}
 
 const petWindowRenderCache = new WeakMap<BrowserWindow, string>();
 let petWindowSpeechSequence = 0;
@@ -597,13 +645,13 @@ function createExplicitPetWindow(options: AgentPetWindowOptions, persistent: boo
 
 function installAgentPetWindow(window: BrowserWindow, options: AgentPetWindowOptions, persistent: boolean, dismissToken?: string): void {
   if (persistent) {
-    bindPetCarrierSurface(window);
+    petWindowSurfacePort.bindCarrierSurface(window);
     companionBodyWindows.add(window);
   }
   installPetBodyState(window);
   if (options.nativeActivities !== false) {
     registerPetActivityWindow(window, persistent ? () => {
-      const state = getCarrierPanelState(window);
+      const state = petWindowSurfacePort.getCarrierPanelState(window);
       return isExpandedCarrierState(state) || state === "compact-chat"
         ? "This pet is busy with an interaction."
         : null;
@@ -617,7 +665,7 @@ function installAgentPetWindow(window: BrowserWindow, options: AgentPetWindowOpt
     onDragChanged: (dragging) => setCompanionPresentationBlocked(window, "drag", dragging),
   }, options);
   installMotionStatePublisher(window);
-  installPetContextMenu(window, {
+  petWindowContextMenuInstaller?.(window, {
     label: persistent ? t("pet.menu.hidePet") : t("pet.menu.closePet"),
     click: options.onCloseRequested,
     get focusSessionWindow() { return options.onFocusSessionWindow; },
@@ -903,7 +951,7 @@ export async function loadPersistentPetContent(window: BrowserWindow, petId: str
   preparePetActivityRender(window, paused || Boolean(display || badge || pluginBubbles?.transient || pluginBubbles?.pinned?.bubble.input));
   const sequence = allocateWindowLoadSequence(window);
   debug("pet.window", "persistent content render begin", { windowId: window.id, sequence, paused, petId, hasDisplay: Boolean(display), reaction: display?.reaction, hasMessage: Boolean(display?.message), badge, hasPluginBubble: Boolean(pluginBubbles?.transient), hasPinned: Boolean(pluginBubbles?.pinned) });
-  const panelState = getCarrierPanelState(window);
+  const panelState = petWindowSurfacePort.getCarrierPanelState(window);
   applyPetWindowFocusPolicy(window, petPluginBubblesHaveInteractiveInput(pluginBubbles) || isExpandedCarrierState(panelState) || panelState === "compact-chat");
   let render: PetContentRender;
   try {
@@ -1186,7 +1234,7 @@ function applyLinuxPetWindowShape(window: BrowserWindow, scale: PetScaleValue, h
   if (!hasPinned) petWindowMeasuredPinnedHud.delete(window);
   if (process.platform !== "linux" || window.isDestroyed()) return;
 
-  const panelState = getCarrierPanelState(window);
+  const panelState = petWindowSurfacePort.getCarrierPanelState(window);
   const isExpanded = isExpandedCarrierState(panelState);
   const bounds = window.getBounds();
   const hudScale = getAppStateSnapshot().preferences.hudScale as HudScaleValue;
@@ -1209,7 +1257,7 @@ function applyLinuxPetWindowShape(window: BrowserWindow, scale: PetScaleValue, h
     isExpanded,
     isCompactOpen: !isExpanded && panelState === "compact-chat",
     isSessionOpen: panelState === "expanded-session",
-    panelHeight: isExpanded ? getCarrierChatPanelHeight(window) : undefined,
+    panelHeight: isExpanded ? petWindowSurfacePort.getCarrierChatPanelHeight(window) : undefined,
   });
 
   // setShape's rects are undocumented as to units, but empirically the window's
@@ -1237,8 +1285,8 @@ function applyLinuxPetWindowShape(window: BrowserWindow, scale: PetScaleValue, h
 export function applyLinuxPetWindowShapeWithExpansion(
   window: BrowserWindow,
   isExpanded: boolean,
-  isCompactOpen = getCarrierPanelState(window) === "compact-chat",
-  panelHeight = isExpanded ? getCarrierChatPanelHeight(window) : undefined,
+  isCompactOpen = petWindowSurfacePort.getCarrierPanelState(window) === "compact-chat",
+  panelHeight = isExpanded ? petWindowSurfacePort.getCarrierChatPanelHeight(window) : undefined,
 ): void {
   if (process.platform !== "linux" || window.isDestroyed()) return;
 
@@ -1263,7 +1311,7 @@ export function applyLinuxPetWindowShapeWithExpansion(
     measuredPinnedHudHeight: measuredPinned?.hudHeight,
     isExpanded,
     isCompactOpen: !isExpanded && isCompactOpen,
-    isSessionOpen: getCarrierPanelState(window) === "expanded-session",
+    isSessionOpen: petWindowSurfacePort.getCarrierPanelState(window) === "expanded-session",
     panelHeight,
   });
 
@@ -1285,7 +1333,7 @@ export function applyLinuxPetWindowShapeWithExpansion(
 
 export function refreshDefaultPetFocusPolicy(window: BrowserWindow): void {
   if (window.isDestroyed()) return;
-  const state = getCarrierPanelState(window);
+  const state = petWindowSurfacePort.getCarrierPanelState(window);
   applyPetWindowFocusPolicy(window, isExpandedCarrierState(state) || state === "compact-chat");
 }
 

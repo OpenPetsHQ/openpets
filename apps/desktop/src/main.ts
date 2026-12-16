@@ -3,14 +3,16 @@ import { builtInPet } from "./built-in-pet.js";
 import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 
-import { completeOnboarding, getAppStateSnapshot, getCompanionSnapshot, getV5DomainOrigin, getV5DomainRootPath, initializeAppState, isOnboardingCompleted, refreshInstalledPetAvailability, releaseStartupInstallLock, subscribeCompanions, updatePreferences } from "./app-state.js";
+import { completeOnboarding, getAppStateSnapshot, getCompanionSnapshot, getPetBounciness, getPetGravityEnabled, getV5DomainOrigin, getV5DomainRootPath, initializeAppState, isOnboardingCompleted, refreshInstalledPetAvailability, releaseStartupInstallLock, subscribeCompanions, updatePreferences } from "./app-state.js";
 import { createAppIcon } from "./assets.js";
 import { summarizeLegacyCodexV2MigrationSkips } from "./codex-pet-migration.js";
 import { migrateLegacyCodexV2ImportsAtStartup } from "./codex-pets.js";
 import { recoverPetInstallTransactions } from "./pet-install-transaction.js";
 import { getPetsRoot } from "./pet-paths.js";
 import { ensureBuiltInPetInstalled } from "./built-in-pet-installation.js";
-import { startRoamingFullscreenTracking, stopRoamingFullscreenTracking } from "./pet-roaming-controller.js";
+import { setMotionWindowHooks } from "./pet-motion-engine.js";
+import { startRoamingFullscreenTracking, setRoamingPhysicsPreferencesPort, stopRoamingFullscreenTracking } from "./pet-roaming-controller.js";
+import { isPetWindowThrown } from "./pet-throw.js";
 import { startPetFullscreenHiding, stopPetFullscreenHiding } from "./pet-fullscreen-hiding.js";
 import { subscribeFullscreenStatus } from "./window-tracker.js";
 import { shutdownPetFetch } from "./pet-fetch.js";
@@ -25,19 +27,38 @@ import { openPetsRemoteVersion, type RemoteStatusSnapshot } from "./remote-contr
 import { startDevPluginWatcher } from "./plugin-dev-watcher.js";
 import { createElectronPluginHostCapabilities } from "./plugin-host-capabilities.js";
 import { defaultPluginPetApi } from "./plugin-pet-api.js";
-import { initializePluginPlatformSettings } from "./plugin-platform-settings.js";
+import { getPluginPlatformSettings, initializePluginPlatformSettings } from "./plugin-platform-settings.js";
 import { ElectronPluginJsHost } from "./plugin-js-host.js";
 import { initializePluginService } from "./plugin-service.js";
 import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-assistant-host.js";
 import { createV5ConversationStore } from "./v5-conversation-store.js";
-import { startVoiceAssistantHost } from "./voice-assistant-host.js";
+import {
+  endVoiceAssistant,
+  getVoiceAssistantSnapshot,
+  interruptVoiceAssistant,
+  muteVoiceAssistant,
+  onVoiceAssistantEvent,
+  retryVoiceAssistant,
+  startVoiceAssistant,
+  startVoiceAssistantHost,
+  toggleVoiceAssistant,
+  unmuteVoiceAssistant,
+} from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { initializeAppUpdater } from "./app-updater.js";
 import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./update-checker.js";
 import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, subscribeSessionOverlayClosed } from "./pet-session-overlay.js";
 import { isPluginVoiceActive } from "./plugin-voice.js";
-import { hasOpenPluginCommandForm } from "./pet-window-context-menu.js";
-import { getCarrierPanelState, subscribeDefaultPetPanelCollapse } from "./default-pet-chat.js";
+import { hasOpenPluginCommandForm, installPetContextMenu } from "./pet-window-context-menu.js";
+import {
+  bindPetCarrierSurface,
+  broadcastDefaultPetManagerCheckInSnapshot,
+  getCarrierChatPanelHeight,
+  getCarrierPanelState,
+  installDefaultPetChatIpcHandlers,
+  isDefaultPetChatExpanded,
+  subscribeDefaultPetPanelCollapse,
+} from "./default-pet-chat.js";
 import { isPetWindowDragging, subscribePetWindowDragEnd } from "./pet-window-interaction.js";
 import { getCompanionCarrierWindowForPetId } from "./companion-carriers.js";
 import { openFreshCatalogV3LookupSession, resetCatalogRemoteCache } from "./catalog.js";
@@ -48,7 +69,6 @@ import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
 import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPetInstallProgress, broadcastPluginOverviewChanged, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, handleStudioAuthDeepLink, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
-import { broadcastDefaultPetManagerCheckInSnapshot, installDefaultPetChatIpcHandlers } from "./default-pet-chat.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { initializeChatShortcut } from "./chat-shortcut.js";
 import { initializePetToggleShortcut } from "./pet-toggle-shortcut.js";
@@ -71,7 +91,7 @@ import { PetDisplayCoordinator } from "./pet-display-coordinator.js";
 import { prepareCaptureSessionBeforeReady, resolveCaptureSessionDir, startCaptureSession } from "./capture-session.js";
 import { readOzonePlatformSwitch } from "./startup-backend-policy.js";
 import { removePetActivitiesForPet, resetPetActivitiesForPet, startPetActivities, stopPetActivities, suspendPetActivities } from "./pet-activities.js";
-import { markOutfitRefresh, suspendPetBodies } from "./pet-window.js";
+import { markOutfitRefresh, setPetWindowContextMenuInstaller, setPetWindowSurfacePort, suspendPetBodies } from "./pet-window.js";
 import { setPetWardrobeChangeHandler } from "./pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { startCompanionRuntime } from "./companion-runtime.js";
@@ -255,6 +275,21 @@ if (!gotSingleInstanceLock) {
     }
 
     initializeAppState();
+    setMotionWindowHooks({
+      isDragging: isPetWindowDragging,
+      isThrown: isPetWindowThrown,
+      screen,
+    });
+    setRoamingPhysicsPreferencesPort({
+      getGravityEnabled: getPetGravityEnabled,
+      getBounciness: getPetBounciness,
+    });
+    setPetWindowSurfacePort({
+      bindCarrierSurface: bindPetCarrierSurface,
+      getCarrierPanelState,
+      getCarrierChatPanelHeight,
+    });
+    setPetWindowContextMenuInstaller(installPetContextMenu);
     const conversationStore = createV5ConversationStore({
       rootPath: getV5DomainRootPath(),
       onDiagnostic: (message, fields) => warn("app", message, fields),
@@ -398,7 +433,19 @@ if (!gotSingleInstanceLock) {
     });
     installInternalUiProtocol();
     installInternalUiHandlers();
-    installDefaultPetChatIpcHandlers();
+    installDefaultPetChatIpcHandlers({
+      voiceBridge: {
+        getSnapshot: getVoiceAssistantSnapshot,
+        start: startVoiceAssistant,
+        toggle: toggleVoiceAssistant,
+        retry: retryVoiceAssistant,
+        mute: muteVoiceAssistant,
+        unmute: unmuteVoiceAssistant,
+        interrupt: interruptVoiceAssistant,
+        end: endVoiceAssistant,
+        onEvent: onVoiceAssistantEvent,
+      },
+    });
     createAppTray();
     petDisplayCoordinator = new PetDisplayCoordinator({
       displaySource: screen,
@@ -549,7 +596,14 @@ if (!gotSingleInstanceLock) {
         getConversationId: () => conversationStore.getConversationId(getCompanionSnapshot().primaryCompanionId),
         getArchive: conversationStore.getArchive,
       });
-      startVoiceAssistantHost(pluginCapabilities.providerService, assistant);
+      startVoiceAssistantHost(pluginCapabilities.providerService, assistant, {
+        isChatExpanded: isDefaultPetChatExpanded,
+        isNativeRealtimeSelected: () => {
+          const settings = getPluginPlatformSettings();
+          const selected = settings.selections.text;
+          return selected !== null && settings.profiles[selected]?.adapter === "openai-realtime";
+        },
+      });
       let assistantCompanionId = getCompanionSnapshot().primaryCompanionId;
       stopCompanionAssistantSelection = subscribeCompanions((snapshot) => {
         if (snapshot.primaryCompanionId === assistantCompanionId) return;

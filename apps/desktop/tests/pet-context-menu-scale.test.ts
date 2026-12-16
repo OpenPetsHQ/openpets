@@ -69,7 +69,7 @@ const {
 const {
   buildPetContextMenuTemplate,
   handlePetScaleChange,
-} = await import("../src/pet-window.js");
+} = await import("../src/pet-window-context-menu.js");
 const { setPluginServiceForTests } = await import("../src/plugin-service.js");
 
 try {

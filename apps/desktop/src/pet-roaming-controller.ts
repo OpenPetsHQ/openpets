@@ -4,37 +4,31 @@
  * carrier directly to the motion engine.
  */
 
-import { createRequire } from "node:module";
-
 import { defaultPetBounciness } from "./app-state-core.js";
 import { motionSetFullscreenStatus, motionSetPhysics, motionStop, registerPet, unregisterPet, type WindowAccessor } from "./pet-motion-engine.js";
 import { subscribeFullscreenStatus } from "./window-tracker.js";
 
-// createRequire lets us lazy-load app-state (which imports Electron) only at
-// runtime — not at module-load time — so unit tests can import this module
-// without a running Electron process. Same pattern as pet-motion-engine.ts.
-const require = createRequire(import.meta.url);
-
-let _getPetGravityEnabled: (() => boolean) | null = null;
-
-function getPetGravityEnabledLazy(): boolean {
-  if (!_getPetGravityEnabled) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require("./app-state.js") as { getPetGravityEnabled: () => boolean };
-    _getPetGravityEnabled = mod.getPetGravityEnabled;
-  }
-  return _getPetGravityEnabled();
+export interface RoamingPhysicsPreferencesPort {
+  readonly getGravityEnabled: () => boolean;
+  readonly getBounciness: () => number;
 }
 
-let _getPetBounciness: (() => number) | null = null;
+const defaultPhysicsPreferencesPort: RoamingPhysicsPreferencesPort = {
+  getGravityEnabled: () => false,
+  getBounciness: () => defaultPetBounciness,
+};
 
-function getPetBouncinessLazy(): number {
-  if (!_getPetBounciness) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require("./app-state.js") as { getPetBounciness: () => number };
-    _getPetBounciness = mod.getPetBounciness;
-  }
-  return _getPetBounciness();
+let physicsPreferencesPort: RoamingPhysicsPreferencesPort = defaultPhysicsPreferencesPort;
+
+/** Wire host-owned roaming gravity and bounciness preference readers cleanly. */
+export function setRoamingPhysicsPreferencesPort(port: RoamingPhysicsPreferencesPort | null): () => void {
+  const nextPort = port ?? defaultPhysicsPreferencesPort;
+  physicsPreferencesPort = nextPort;
+  return () => {
+    if (physicsPreferencesPort === nextPort) {
+      physicsPreferencesPort = defaultPhysicsPreferencesPort;
+    }
+  };
 }
 
 // Map of petId -> accessor for all currently live pets
@@ -58,12 +52,12 @@ export function stopRoamingFullscreenTracking(): void {
 let _gravityOverride: boolean | null = null;
 
 function getGravityEnabled(): boolean {
-  return _gravityOverride !== null ? _gravityOverride : getPetGravityEnabledLazy();
+  return _gravityOverride !== null ? _gravityOverride : physicsPreferencesPort.getGravityEnabled();
 }
 
 /** The gravity override also pins bounciness to its default so tests never load app-state. */
 function getBounciness(): number {
-  return _gravityOverride !== null ? defaultPetBounciness : getPetBouncinessLazy();
+  return _gravityOverride !== null ? defaultPetBounciness : physicsPreferencesPort.getBounciness();
 }
 
 /**

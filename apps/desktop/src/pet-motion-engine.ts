@@ -18,44 +18,50 @@ interface ScreenImpl {
 }
 type WindowStatePredicate = (win: BrowserWindow) => boolean;
 
+export interface MotionWindowHooks {
+  readonly isDragging: WindowStatePredicate;
+  readonly isThrown: WindowStatePredicate;
+  readonly screen?: ScreenImpl;
+}
+
+const defaultWindowPredicate: WindowStatePredicate = () => false;
+
 // createRequire restores a working `require` in this ESM module so the lazy
-// electron / pet-window loads below succeed at runtime (the production bundle
-// runs as ESM where the CommonJS `require` global is not defined).
+// electron screen load below succeeds at runtime when no screen hook is injected.
 const require = createRequire(import.meta.url);
 
-// Lazily loaded — avoids a hard electron import at module-load time so that
-// unit tests can call _setScreenForTesting() without requiring Electron.
+// Lazily loaded or injected — avoids a hard electron or pet-window import at
+// module-load time so unit tests run Electron-free and pet-window stays acyclic.
+let registeredHooks: MotionWindowHooks | null = null;
 let _screen: ScreenImpl | null = null;
-// Lazily loaded — same rationale as _screen above.
 let _isPetWindowDragging: WindowStatePredicate | null = null;
-// Lazily loaded — pet-throw.ts imports electron at module load.
 let _isPetWindowThrown: WindowStatePredicate | null = null;
 
+/** Register runtime window-state and screen hooks owned by the Electron shell. */
+export function setMotionWindowHooks(hooks: MotionWindowHooks | null): () => void {
+  registeredHooks = hooks;
+  return () => {
+    if (registeredHooks === hooks) {
+      registeredHooks = null;
+    }
+  };
+}
+
 function getIsPetWindowDragging(): WindowStatePredicate {
-  if (_isPetWindowDragging) return _isPetWindowDragging;
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { isPetWindowDragging } = require("./pet-window.js") as { isPetWindowDragging: WindowStatePredicate };
-  _isPetWindowDragging = isPetWindowDragging;
-  return isPetWindowDragging;
+  return _isPetWindowDragging ?? registeredHooks?.isDragging ?? defaultWindowPredicate;
 }
 
 function isPetWindowThrownLazy(win: BrowserWindow): boolean {
-  let isPetWindowThrown = _isPetWindowThrown;
-  if (!isPetWindowThrown) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const loaded = require("./pet-throw.js") as { isPetWindowThrown: WindowStatePredicate };
-    isPetWindowThrown = loaded.isPetWindowThrown;
-    _isPetWindowThrown = isPetWindowThrown;
-  }
+  const isPetWindowThrown = _isPetWindowThrown ?? registeredHooks?.isThrown ?? defaultWindowPredicate;
   return isPetWindowThrown(win);
 }
 
 function getScreen(): ScreenImpl {
-  if (!_screen) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { screen } = require("electron") as { screen: ScreenImpl };
-    _screen = screen;
-  }
+  if (_screen) return _screen;
+  if (registeredHooks?.screen) return registeredHooks.screen;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { screen } = require("electron") as { screen: ScreenImpl };
+  _screen = screen;
   return _screen;
 }
 
