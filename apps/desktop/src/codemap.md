@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-Core TypeScript source for the OpenPets desktop application. Organized into: lifecycle management, state persistence, Control Center and pet windows, IPC server, agent integrations, pet installation/management, and declarative plus JavaScript plugin runtimes.
+Core TypeScript source for the OpenPets desktop application. Organized into domain directories (`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, and `renderer/`, with layer boundaries enforced by `scripts/check-architecture.mjs`): lifecycle management, state persistence, Control Center and pet windows, IPC server, agent integrations, pet installation/management, and declarative plus JavaScript plugin runtimes. Module names below omit their enclosing domain subdirectory unless disambiguation is helpful.
 
 ## Design/Patterns
 
@@ -24,9 +24,9 @@ Core TypeScript source for the OpenPets desktop application. Organized into: lif
 
 **Main Process Flow**:
 ```
-bootstrap.ts (Electron package entry)
-├── startup-backend-policy.ts (pre-main platform/argv/environment plan; selects launch or replacement-process argv)
-└── main.ts (application bootstrap after backend selection)
+app/bootstrap.ts (Electron package entry → dist/app/bootstrap.js)
+├── platform/startup-backend-policy.ts (pre-main platform/argv/environment plan; selects launch or replacement-process argv)
+└── app/main.ts (application bootstrap after backend selection)
     ├── lifecycle.ts (app events, cleanup)
     ├── logger.ts (structured logging init)
     ├── app-state.ts (state init)
@@ -545,7 +545,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `update-version.ts`: SemVer 2.0.0 version parsing, prerelease precedence, and GitHub release selection
 
 **Tests** (excluded from detailed codemap coverage per repository conventions):
-- Behavior tests live in `tests/*.test.ts` (compiled to `.test-dist/tests/`); provider foundation persistence, migration, credential ownership, preset/role behavior, routing, TTS voice precedence, and realtime boundaries are covered by `provider-profiles.test.ts`, `provider-presets-and-roles.test.ts`, `provider-migration.test.ts`, `provider-credential-deletion.test.ts`, `provider-service.test.ts`, `voice-assistant-host-core.test.ts`, `voice-realtime-assistant.test.ts`, `voice-device-state.test.ts`, `voice-device-selection.test.ts`, `pet-assistant-feedback.test.ts`, `text-model-client.test.ts`, and `plugin-ai-gateway.test.ts`; Talk tests cover atomic recording submission, non-destructive repeated toggles, immediate response feedback, one-shot terminal cleanup, explicit next-turn activation, and Realtime response completion; voice device tests cover durable preference normalization, device resolution, operation snapshots, and selected-input propagation without OS hardware; `codex-pets.test.ts` asserts released V1/V2 metadata fixtures, strict V2 atlas contracts, and gaze-anchor geometry; `pet-gaze-anchor-installation.test.ts` covers folder, Codex, and catalog ZIP metadata preservation; `pet-install-transaction.test.ts` covers staged promotion, rollback, conservative recovery, and path/marker safety
+- Behavior tests live under domain subdirectories `tests/<domain>/*.test.ts` (and `tests/pets/*.test.cjs`, compiled to `.test-dist/tests/<domain>/`); provider foundation persistence, migration, credential ownership, preset/role behavior, routing, TTS voice precedence, and realtime boundaries are covered in `tests/providers/`, `tests/voice/`, `tests/assistant/`, and `tests/plugins/`; Codex/gaze/install-transaction tests live in `tests/pets/`
 - Contract tests live in `contracts/*.contract.ts` (compiled to `.test-dist/contracts/`)
 - Packaging & conformance checks (`checks/check-*.ts` and packaging validators) live outside `src/` under `checks/` (compiled via `tsconfig.checks.json` to `.checks-dist/`)
 

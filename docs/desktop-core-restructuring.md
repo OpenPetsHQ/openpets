@@ -806,7 +806,7 @@ Goal: replace the flat `337`-file `apps/desktop/src/` layout and flat
 **Rule:** Every Phase 3 round is a pure move + import-path + `codemap.md` PR —
 zero logic refactors mixed in.
 
-- [ ] **Round 3.1 — Move Leaf Domains (`lan/`, `teams/`, `updates/`, `integrations/`, `studio/`, `app-launcher/`)**
+- [x] **Round 3.1 — Move Leaf Domains (`lan/`, `teams/`, `updates/`, `integrations/`, `studio/`, `app-launcher/`)** (`88fcaa8`)
   - **Targets**:
     - `lan/`: `lan-*.ts`
     - `teams/`: `team-*.ts`, `manager-check-in-*.ts` (`3` files)
@@ -826,7 +826,7 @@ zero logic refactors mixed in.
   - **Definition of Done**: All `6` leaf domains live in folders, matching
     `codemap.md` entries updated, `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 3.2 — Move `platform/` & `voice/`**
+- [x] **Round 3.2 — Move `platform/` & `voice/`** (`c4678330`)
   - **Targets**:
     - `platform/`: `display.ts`, `window-tracker.ts`, `confinement-*.ts`,
       `wayland-*.ts`, `x11-*.ts`, `macos-desktop-windows.ts`,
@@ -844,7 +844,7 @@ zero logic refactors mixed in.
   - **Definition of Done**: `platform/` and `voice/` live in domain folders,
     helper/preload asset lookups pass tests, and `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 3.3 — Move `providers/`, `assistant/`, `ipc/`, and `plugins/`**
+- [x] **Round 3.3 — Move `providers/`, `assistant/`, `ipc/`, and `plugins/`** (`786a9cf4`)
   - **Targets**:
     - `providers/`: `provider-*.ts`, `text-model-client.ts`
     - `assistant/`: `pet-assistant-*.ts`, `v5-conversation-store.ts`
@@ -867,7 +867,7 @@ zero logic refactors mixed in.
   - **Definition of Done**: All `4` folders populated with zero broken preload
     or bundled-plugin paths, `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 3.4 — Move `pets/`, `state/`, `control-center/`, `shared/`, `app/` & Lock Domain Boundaries**
+- [x] **Round 3.4 — Move `pets/`, `state/`, `control-center/`, `shared/`, `app/` & Lock Domain Boundaries** (`b02013d4`)
   - **Targets**:
     - `shared/`: `atomic-json-store.ts`, `bounded-http.ts`, `window-factory.ts`,
       `lifecycle-registry.ts`, `logger.ts`, `plugin-session-descriptor.ts`,
@@ -898,7 +898,7 @@ zero logic refactors mixed in.
     `apps/desktop/src/`, domain-boundary rules pass with `0` exceptions,
     `pnpm --filter @open-pets/desktop check` and `package:dir` pass.
 
-- [ ] **Round 3.5 — Mirror Domain Folders in `apps/desktop/tests/`**
+- [x] **Round 3.5 — Mirror Domain Folders in `apps/desktop/tests/`** (`9205ba45`)
   - **Targets**: `apps/desktop/tests/` (`264` `.test.ts` + `2` `.test.cjs` + `4`
     test helper `.ts` files + `fixtures/`), `apps/desktop/scripts/test-discovery.mjs`,
     `apps/desktop/tsconfig.tests.json`.
@@ -913,7 +913,7 @@ zero logic refactors mixed in.
   - **Definition of Done**: Tests mirror `src/` domains cleanly,
     `test-discovery.test.mjs` and `pnpm --filter @open-pets/desktop check` pass.
 
-- [ ] **Review Gate R3 — Boundary, Packaging & Codemap Review**
+- [x] **Review Gate R3 — Boundary, Packaging & Codemap Review**
   - **Exit criteria**: Run `pnpm --filter @open-pets/desktop package:dir`
     (`check-packaging-contract`), verify `scripts/check-architecture.mjs` passes
     with strict domain-boundary enforcement and `0` exceptions, verify
@@ -1557,3 +1557,4 @@ two lightweight Node scripts using the already-installed `typescript` AST API:
 | 2026-12-16 | Phase 0 / Gate R0 | Fixed pre-existing test flakes (`local-ipc-transport`, `announcements`, clock-injected `manager-check-ins`, `built-in-pet-installation`), parallelized `run-tests.mjs` (`concurrency = 6`) with `--reuse-dist` & incremental TS, installed Oxlint + AST `check-architecture.mjs` + `report-restructuring-metrics.mjs` + `knip.json`, eliminated all explicit `any`s across `src/` (`_setMockElectron` removed from `plugin-delivery.ts`, `stopDeliverySystem()` wired in `lifecycle.ts`), relocated 8 non-runtime check/packaging files to `checks/` (`tsconfig.checks.json` → `.checks-dist/`), fixed `team-state.ts:L195` bare `require("node:fs").rmSync` + regression test, and resolved all AST empty `catch` blocks across `src/`. Note: `electron-builder --dir --publish never` builds `app.asar` with 0 desktop `dist/check-*.js` entries, while `check-packaging-contract --output` hits a pre-existing failure on missing `app-update.yml` introduced in `1c0b6ad` under `--dir`. | `pnpm check` wall time `~3m32s+` → `39.4s`; `329` flat `src/` files (`84,975` LOC); `0` `: any` in main/renderer TS; `0` AST empty `catch` (`112 → 0`); `0` bare `require()` in ESM; `0` Oxlint overrides; AST SCC ratchet `10` static / `29` combined / `1` `createRequire` cycle (`6` local edges); `230` sync FS calls; `knip` baseline: `1` unused file, `1` unused dep, `300` unused exports, `276` unused types, `3` duplicate exports. |
 | 2026-12-16 | Phase 1 / Gate R1 | Broke all runtime static, dynamic `import()`, and `createRequire` cycles across Rounds `1.1`–`1.3` (`629805c`, `b968e15`, `c14f605`): injected `MotionWindowHooks` (`pet-motion-engine.ts`), `RoamingPhysicsPreferencesPort` (`pet-roaming-controller.ts`), `PetWindowSurfacePort` + `PetWindowContextMenuInstaller` (`pet-window.ts`), `VoiceChatBridgePort` (`default-pet-chat.ts`), and `VoiceAssistantHostRuntimeOptions` (`voice-assistant-host.ts`); added `shell-ui-port.ts`, `companion-mutations.ts`, and `voice-shared-resources.ts`; decoupled `companion-carrier.ts`, `pinned-pet-controller.ts`, `pet-window-context-menu.ts`, `preferences-coordinator.ts`, `local-ipc-management.ts`, `local-ipc.ts`, `tray.ts`, `agent-setup.ts`, `pet-session-overlay.ts`, and `provider-configuration-test-session.ts`; converted `pet-window-refresh.ts` to acyclic `PetRefreshRegistry`; removed shortcut dynamic imports in `main.ts` and wired reverse-order `disposeHostPorts()` teardown in `lifecycle.ts`; ratcheted `check-architecture.mjs` to strict `0` runtime cycles and enforced cross-domain boundaries (`voice → plugin`, `agent-setup → pet`, `ipc/domain → windows/tray`). Verified 2 `import type`-only SCCs remain (`i18n/catalog.ts ↔ locales/*.ts` and 31-file pet/plugin interface SCC). | Static runtime SCC `10 → 0` (`0` components); combined runtime SCC `29 → 0` (`0` components); `createRequire` cycle edges `1 → 0` (`6 → 3` local edges); dynamic `import()` in non-renderer `src/` `60 → 32`; `boundaryViolations`: `0`; `332` flat `src/` files (`85,378` LOC); `pnpm check` passed (`40s`, 263/4/4 checks); `knip` delta: `301` unused exports, `276` unused types. |
 | 2026-12-16 | Phase 2 / Gate R2 | Consolidated shared infrastructure and closed security/lifecycle/sync-FS gaps across Rounds `2.1`–`2.4` (`0a9c5a1`, `d54636d`, `c697df6`, `88d4a69`): added `atomic-json-store.ts` and migrated all 19 sync JSON/file atomic writers (coalescing `recordOpenPetsActivity()` on 500ms + flushSync in `lifecycle.ts` and converting `logger.ts` active rotation to async); added `bounded-http.ts` and migrated all 12 host HTTP clients with required `timeoutMs`/`maxBytes`, `redirect: "error"`, and `credentials: "omit"` defaults while keeping `catalog-remote.ts` and `plugin-sdk-network.ts` separate; added `window-factory-core.ts` / `window-factory.ts` (`createHardenedBrowserWindow`, `createHardenedWindowWithCtor`), migrated all 15 `BrowserWindow` construction sites across 14 files, enforced AST ban on raw `new BrowserWindow(` in `check-architecture.mjs`, and fixed HTML escaping + CSP `<meta>` in `pet-fetch-ball-document.ts`; added `lifecycle-registry.ts` (`createLifecycleScope`) and consolidated the 3 shortcut modules into `global-shortcut-service.ts` (`shutdownAllGlobalShortcuts()` in `lifecycle.ts`), encapsulated `lan-controller.ts` (`stopLanController()`) and `logger.ts` (`resetLoggerForTesting()`), fixed `plugin-events-source.ts` listener/`droppedFileTexts` leaks, and moved `main.ts` `powerMonitor` handlers under `powerMonitorScope`. | `350` main TS files (`335` flat `src/` files, `86,181` LOC); `0` static SCC / `0` combined SCC / `0` `createRequire` cycles (`3` local edges); `0` empty catches; `0` raw `new BrowserWindow` violations (`100%` hardened); `0` boundary violations; sync FS calls `230 → 172` (down from `497` baseline); `knip`: `1` unused file, `1` unused dep, `305` unused exports; `pnpm check` passed (`37s`, `270` behavior / `4` contract / `4` dist checks, Oxlint `0/0` on `453` files); `pnpm docs:build` passed (`41` pages). |
+| 2026-12-16 | Phase 3 / Gate R3 | Executed pure domain-folder reorganization across Rounds `3.1`–`3.5` (`88fcaa8`, `c4678330`, `786a9cf4`, `b02013d4`, `9205ba45`): moved all `331` feature `.ts` files out of flat `src/` into `17` new domain directories (`app`, `app-launcher`, `assistant`, `control-center`, `integrations`, `ipc`, `lan`, `pets`, `platform`, `plugins`, `providers`, `shared`, `state`, `studio`, `teams`, `updates`, `voice` alongside `i18n/` and `renderer/`), moved `pet-assistant-json.ts` → `shared/` to avoid a `providers → assistant` cross-domain edge, left the `4` preload-bundled `src/*.cjs` helpers for Round `5.2`, updated `package.json` (`dist/app/bootstrap.js`), `tsconfig.renderer.json`, `tsconfig.checks.json`, `knip.json`, `pet-preload.cjs`, `src/pet-content-stage.cjs`, and `run-tests.mjs`; locked strict 9-rule domain-layer boundaries + `flatSrcTsViolations = 0` in `scripts/check-architecture.mjs`; mirrored `tests/` into `18` domain subdirectories (`272` `.ts` + `2` `.test.cjs` files, preserving `tests/fixtures/`). Verified packaging build (`electron-builder --dir --publish never`) via `@electron/asar` (`app.asar`: `/dist/app/bootstrap.js`, `/dist/app/main.js`, `/dist/platform/startup-backend-policy.js`, `/dist/pet-preload.cjs`, `/dist/renderer/index.html` present; `0` `/dist/check-*.js` entries) and updated `apps/desktop/codemap.md` and `apps/desktop/src/codemap.md`. | `0` flat `src/*.ts` files (`335 → 0`; `4` `src/*.cjs` intentionally deferred to Round `5.2`); `350` main TS files (`0` static SCC / `0` combined SCC / `0` `createRequire` cycles / `0` empty catches / `0` raw `BrowserWindow` / `0` boundary / `0` flat-TS violations); `0` flat files in `tests/` (`8` `checks/*.ts` / `270` `tests/` / `4` `contracts/`); `11` main god files (`>=1,000` LOC), `7` renderer god files (`>=800` LOC); `0` / `1` `: any`; `knip`: `1` unused file, `1` unused dep, `305` unused exports; `pnpm check` passed (`39s`, `268/4/4` checks, Oxlint `0/0` on `453` files) + `pet-audio-preload.test.cjs` `6/6` passed; `app.asar` `38,040` entries verified. |

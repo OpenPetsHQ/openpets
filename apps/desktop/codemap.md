@@ -30,7 +30,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 ## Flow
 
-**Startup**: `main.ts` → `installAppLifecycle()` → `initializeLogger()` → `initializeAppState()` → safely repair eligible legacy Codex V2 import markers → `createAppTray()` → start `PetDisplayCoordinator` → `startLocalIpcServer()` → initialize plugin service with JavaScript host/SDK bridge → start bundled `ManagerCheckInService` and subscribe the default pet → construct Pet Assistant host and local conversation archive → optionally open a validated `OPENPETS_DEV_ROUTE` Control Center route in unpackaged development → optionally `showDefaultPet()`
+**Startup**: `app/bootstrap.ts` → `platform/startup-backend-policy.ts` → `app/main.ts` → `installAppLifecycle()` → `initializeLogger()` → `initializeAppState()` → safely repair eligible legacy Codex V2 import markers → `createAppTray()` → start `PetDisplayCoordinator` → `startLocalIpcServer()` → initialize plugin service with JavaScript host/SDK bridge → start bundled `ManagerCheckInService` and subscribe the default pet → construct Pet Assistant host and local conversation archive → optionally open a validated `OPENPETS_DEV_ROUTE` Control Center route in unpackaged development → optionally `showDefaultPet()`
 
 **Pet Display**: IPC Request → `local-ipc.ts` → `LeaseManager.acquire()` → `agent-pet-controller.ts` → `pet-window.ts` → HTML/CSS spritesheet animation with reaction-to-animation mapping; topology and resume recovery are coordinated by `pet-display-coordinator.ts`
 
@@ -62,7 +62,12 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
   - Codex: `~/.codex/pets/` (local pet development)
   - IPC: Discovery file at platform-specific path, Unix socket/Windows named pipe/TCP
   - Logs: `userData/logs/openpets.log`
-- **Build**: `electron-builder` with ASAR, cross-platform (macOS/Windows/Linux)
+- **Build**: `electron-builder` with ASAR (`dist/app/bootstrap.js` main entry), cross-platform (macOS/Windows/Linux)
+
+## Source Layout
+
+`apps/desktop/src/` is organized into domain subdirectories (names below omit the enclosing domain folder for brevity):
+`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, and `renderer/` (`0` flat feature `.ts` files in `src/`). Cross-domain imports are guarded by `scripts/check-architecture.mjs`.
 
 ## Key Files
 
@@ -131,7 +136,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 ## Test Structure
 
-- **Behavior tests** (`tests/*.test.ts`): Unit tests for lease manager (incl. PID liveness + pool toggle), state management, version checking, ZIP safety, Codex pets, Claude memory, reaction animation mapping, catalog V2/fixture fallback visibility and lookup (`catalog-fallback.test.ts`), host Pet Assistant/archive retention and prompt boundaries, plugin bridge/gateway guards, bounded voice capture lifecycle (`voice-lifecycle.test.ts`), private realtime conversation lifecycle (`voice-conversation.test.ts`), display geometry helpers (`display.test.ts`), pet motion-engine clamping and shared-ticker (`pet-motion-engine-clamp.test.ts`, `pet-motion-engine-shared-ticker.test.ts`), gravity seam (`pet-motion-engine-gravity-seam.test.ts`), single-writer invariant (`pet-motion-engine-single-writer.test.ts`), roaming controller (`pet-roaming-controller.test.ts`), and pool toggle (`pool-toggle.test.ts`). Compiled to `.test-dist/tests/`.
+- **Behavior tests** (`tests/<domain>/*.test.ts` + `.test.cjs`, mirroring `src/` domains): Unit tests for lease manager (incl. PID liveness + pool toggle), state management, version checking, ZIP safety, Codex pets, Claude memory, reaction animation mapping, catalog V2/fixture fallback visibility and lookup (`tests/pets/catalog-fallback.test.ts`), host Pet Assistant/archive retention and prompt boundaries, plugin bridge/gateway guards, bounded voice capture lifecycle (`tests/voice/voice-lifecycle.test.ts`), private realtime conversation lifecycle (`tests/voice/voice-conversation.test.ts`), display geometry helpers (`tests/platform/display.test.ts`), pet motion-engine clamping and shared-ticker (`tests/pets/pet-motion-engine-clamp.test.ts`, `tests/pets/pet-motion-engine-shared-ticker.test.ts`), gravity seam (`tests/pets/pet-motion-engine-gravity-seam.test.ts`), single-writer invariant (`tests/pets/pet-motion-engine-single-writer.test.ts`), roaming controller (`tests/pets/pet-roaming-controller.test.ts`), and pool toggle (`tests/state/pool-toggle.test.ts`). Compiled to `.test-dist/tests/<domain>/`.
 - **Contract tests** (`contracts/*.contract.ts`): Public API boundary validation for catalog fixtures, IPC protocol, and plugin manifest schema. Compiled to `.test-dist/contracts/`.
 - **Runtime checks** (`checks/check-*.ts` + packaging validators): Packaging, SDK conformance, OpenCode/Zed setup validation checks compiled via `tsconfig.checks.json` to `.checks-dist/` (excluded from `src/`, `dist/`, and `app.asar`).
 - `checks/packaging-contract.ts` centralizes the canonical bundled-plugin and unpacked integration-runtime checks used by the packaged-output validator and its artifact fixtures.
