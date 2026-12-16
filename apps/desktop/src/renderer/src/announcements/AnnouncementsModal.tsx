@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import type { AnnouncementAction, ResolvedAnnouncement } from "../../../announcements-contract.js";
+import type { AnnouncementAction, ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
 import { useI18n } from "../i18n.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";

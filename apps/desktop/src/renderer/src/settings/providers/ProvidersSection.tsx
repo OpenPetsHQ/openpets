@@ -1,35 +1,36 @@
 import { useState } from "react";
+import type { ControlCenterApi } from "../../../../ipc/control-center-ipc-contract.js";
+import { controlCenterApi } from "../../control-center-api.js";
 import { useI18n } from "../../i18n.js";
 import { ProviderLibrary } from "./ProviderLibrary.js";
 import { ProviderModal } from "./ProviderModal.js";
 import { ProviderRoleOverview } from "./ProviderRoleOverview.js";
 import type {
-  ProviderControlCenterSnapshot,
-  ProviderProfileInput,
-  ProviderProfilePatch,
-  ProviderProfileSummary,
-  ProviderRole,
   ProviderConfigurationSaveInput,
   ProviderConfigurationTestResult,
+  ProviderControlCenterSnapshot,
+  ProviderProfileSummary,
+  ProviderRole,
 } from "./types.js";
 
 // Plugin audio/microphone permission gates are deliberately NOT part of this
 // section: they only govern plugins and live in the Plugin Platform tab.
-export type ProvidersSectionApi = {
-  selectProviderProfile(role: ProviderRole, id: string | null): Promise<ProviderControlCenterSnapshot>;
-  createProviderProfile(profile: ProviderProfileInput): Promise<ProviderControlCenterSnapshot>;
-  updateProviderProfile(id: string, patch: ProviderProfilePatch): Promise<ProviderControlCenterSnapshot>;
-  saveProviderConfiguration(input: ProviderConfigurationSaveInput): Promise<ProviderControlCenterSnapshot>;
-  testProviderConfiguration(input: ProviderConfigurationSaveInput): Promise<ProviderConfigurationTestResult>;
-  beginProviderTranscriptionTest(input: ProviderConfigurationSaveInput): Promise<{ readonly sessionId: string }>;
-  finishProviderTranscriptionTest(sessionId: string): Promise<ProviderConfigurationTestResult>;
-  cancelProviderTranscriptionTest(sessionId?: string): Promise<{ readonly cancelled: boolean }>;
-  playProviderPreview(bytes: Uint8Array, mimeType: string): Promise<{ readonly output: "selected" | "system-default"; readonly reason?: string }>;
-  stopProviderPreview(): Promise<void>;
-  deleteProviderProfile(id: string): Promise<ProviderControlCenterSnapshot>;
-  setProviderProfileCredential(id: string, value: string): Promise<ProviderControlCenterSnapshot>;
-  deleteProviderProfileCredential(id: string): Promise<ProviderControlCenterSnapshot>;
-};
+export type ProvidersSectionApi = Pick<
+  ControlCenterApi,
+  | "selectProviderProfile"
+  | "createProviderProfile"
+  | "updateProviderProfile"
+  | "saveProviderConfiguration"
+  | "testProviderConfiguration"
+  | "beginProviderTranscriptionTest"
+  | "finishProviderTranscriptionTest"
+  | "cancelProviderTranscriptionTest"
+  | "playProviderPreview"
+  | "stopProviderPreview"
+  | "deleteProviderProfile"
+  | "setProviderProfileCredential"
+  | "deleteProviderProfileCredential"
+>;
 
 export type ProvidersSectionProps = {
   readonly snapshot: ProviderControlCenterSnapshot | null;
@@ -57,7 +58,7 @@ export function ProvidersSection({
 
   const getApi = (): ProvidersSectionApi => {
     if (injectedApi) return injectedApi;
-    return (window as unknown as { openPetsControlCenter: ProvidersSectionApi }).openPetsControlCenter;
+    return controlCenterApi();
   };
 
   function handleOpenCreate(presetId?: string) {

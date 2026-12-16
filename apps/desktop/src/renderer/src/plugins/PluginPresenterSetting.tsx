@@ -1,15 +1,15 @@
 import React, { useEffect, useState, useRef } from "react";
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../i18n";
-import type { CompanionSnapshot } from "../../../companion-state.js";
+import type { CompanionSnapshot } from "../../../state/companion-state.js";
 import { Button } from "../components/ui/Button.js";
 import { WardrobeRequests } from "../pets/wardrobe-requests.js";
 import { Select } from "../shell/page-kit.js";
 
-type PresenterApi = {
-  getCompanions(): Promise<CompanionSnapshot>;
-  getPetsState(): Promise<{ pets: { installed: readonly { id: string; broken?: boolean }[] } }>;
-  setPluginPresenter(pluginId: string, id: string | null): Promise<CompanionSnapshot>;
-};
+type PresenterApi = Pick<
+  ControlCenterApi,
+  "getCompanions" | "getPetsState" | "setPluginPresenter"
+>;
 
 export function PluginPresenterSetting({
   pluginId,

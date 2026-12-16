@@ -361,3 +361,101 @@ export function IllustratedEmpty({ art, title, body, actions }: {
     </div>
   );
 }
+
+/** Short option lists read best as a segmented control; longer ones get a dropdown. */
+const segmentedOptionLimit = 5;
+
+/** A numeric or short-list choice: segmented for short lists, a dropdown for longer ones. */
+export function ChoiceControl<T extends string | number>({
+  label,
+  options,
+  value,
+  disabled,
+  onChange,
+}: {
+  readonly label: string;
+  readonly options: readonly ChoiceOption<T>[];
+  readonly value: T;
+  readonly disabled?: boolean;
+  readonly onChange: (value: T) => void;
+}) {
+  if (options.length <= segmentedOptionLimit) {
+    return <Segmented label={label} options={options} value={value} disabled={disabled} onChange={onChange} small />;
+  }
+  return <Select label={label} options={options} value={value} disabled={disabled} onChange={onChange} />;
+}
+
+/**
+ * A 0-1 slider that commits when the drag ends. Keyboard steps wait for a
+ * pause, since saving disables the control and would drop focus after the
+ * first arrow press.
+ */
+export function RangeControl({
+  label,
+  value,
+  disabled,
+  onCommit,
+}: {
+  readonly label: string;
+  readonly value: number;
+  readonly disabled?: boolean;
+  readonly onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const pointerDown = useRef(false);
+  const keyboardTimer = useRef<number | undefined>(undefined);
+  const savedValue = useRef(value);
+
+  // Re-sync once a save finishes so a failed save never leaves the slider showing an unused value.
+  useEffect(() => {
+    savedValue.current = value;
+    if (!disabled) setDraft(value);
+  }, [value, disabled]);
+
+  useEffect(() => () => window.clearTimeout(keyboardTimer.current), []);
+
+  function commit(next: number) {
+    window.clearTimeout(keyboardTimer.current);
+    if (next !== savedValue.current) onCommit(next);
+  }
+
+  function commitSoon(next: number) {
+    window.clearTimeout(keyboardTimer.current);
+    keyboardTimer.current = window.setTimeout(() => commit(next), 400);
+  }
+
+  return (
+    <span className="cc-range">
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={draft}
+        disabled={disabled}
+        aria-label={label}
+        style={{ "--cc-range-fill": `${Math.round(draft * 100)}%` } as React.CSSProperties}
+        onPointerDown={() => {
+          pointerDown.current = true;
+        }}
+        onPointerUp={(event) => {
+          pointerDown.current = false;
+          commit(Number(event.currentTarget.value));
+        }}
+        onPointerCancel={() => {
+          pointerDown.current = false;
+          setDraft(savedValue.current);
+        }}
+        onBlur={() => {
+          pointerDown.current = false;
+        }}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          setDraft(next);
+          if (!pointerDown.current) commitSoon(next);
+        }}
+      />
+      <span className="cc-range-value">{Math.round(draft * 100)}%</span>
+    </span>
+  );
+}

@@ -1,22 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  IconBug,
-  IconCheck,
-  IconChevronUp,
-  IconLanguage,
-  IconLock,
-  IconMessageCircle,
-  IconPaw,
-  IconPlus,
-  IconPuzzle,
-  IconRefresh,
-  IconSearch,
-  IconSparkles,
-} from "@tabler/icons-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { IconPlus, IconRefresh } from "@tabler/icons-react";
 
 import {
-  FEEDBACK_LOCALES,
-  feedbackLocaleLabel,
   isFeedbackLocale,
   type FeedbackCategory,
   type FeedbackCategoryFilter,
@@ -31,41 +16,25 @@ import {
   type FeedbackResult,
   type FeedbackSort,
   type FeedbackVoteResult,
-} from "../../../feedback-contract.js";
+} from "../../../updates/feedback-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, PageHeader, PageNotice, PageTabs, Select, type PageTab } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageHeader, PageNotice } from "../shell/page-kit.js";
 import { FeedbackDetailView } from "./FeedbackDetailView.js";
+import { FeedbackPostCard } from "./FeedbackPostCard.js";
 import { FeedbackSubmitDialog } from "./FeedbackSubmitDialog.js";
+import {
+  FeedbackToolbar,
+  type FeedbackLanguagePref,
+  type FeedbackSortOption,
+} from "./FeedbackToolbar.js";
 import "./feedback-page.css";
-
-type FeedbackSortOption = FeedbackSort | "mine";
-type FeedbackLanguagePref = "auto" | FeedbackLanguageMode;
 
 export interface FeedbackDeepLink {
   readonly category?: FeedbackCategoryFilter;
   readonly compose?: boolean;
   readonly postId?: string;
-}
-
-function formatRelativeDate(unixSeconds: number, locale: string): string {
-  const diffSeconds = Math.round(unixSeconds - Date.now() / 1000);
-  const abs = Math.abs(diffSeconds);
-  try {
-    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-    if (abs < 60) return rtf.format(diffSeconds, "second");
-    if (abs < 3600) return rtf.format(Math.round(diffSeconds / 60), "minute");
-    if (abs < 86400) return rtf.format(Math.round(diffSeconds / 3600), "hour");
-    if (abs < 86400 * 30) return rtf.format(Math.round(diffSeconds / 86400), "day");
-  } catch {
-    // Fall back to date format.
-  }
-  try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(unixSeconds * 1000));
-  } catch {
-    return "";
-  }
 }
 
 export function FeedbackPage({
@@ -125,18 +94,6 @@ export function FeedbackPage({
 
   const activeAppLocale: FeedbackLocale = isFeedbackLocale(locale) ? locale : "en";
   const resolvedLocale: FeedbackLanguageMode = languagePref === "auto" ? activeAppLocale : languagePref;
-
-  const languageOptions = useMemo(() => {
-    const others = FEEDBACK_LOCALES.filter((code) => code !== activeAppLocale).map((code) => ({
-      value: code,
-      label: feedbackLocaleLabel(code),
-    }));
-    return [
-      { value: "auto", label: t("cc.feedback.language.auto", { language: feedbackLocaleLabel(activeAppLocale) }) },
-      { value: "original", label: t("cc.feedback.language.original") },
-      ...others,
-    ];
-  }, [t, activeAppLocale]);
 
   const closeDetail = useCallback(() => {
     detailGenRef.current += 1;
@@ -225,21 +182,6 @@ export function FeedbackPage({
   useEffect(() => {
     void fetchList(0, false);
   }, [fetchList, reloadNonce]);
-
-  const tabs: readonly PageTab<FeedbackCategoryFilter>[] = useMemo(() => [
-    { id: "all", label: t("cc.feedback.tab.all") },
-    { id: "pet", label: t("cc.feedback.tab.pet"), icon: <IconPaw size={15} /> },
-    { id: "plugin", label: t("cc.feedback.tab.plugin"), icon: <IconPuzzle size={15} /> },
-    { id: "feature", label: t("cc.feedback.tab.feature"), icon: <IconSparkles size={15} /> },
-    { id: "bug", label: t("cc.feedback.tab.bug"), icon: <IconBug size={15} /> },
-  ], [t]);
-
-  const sortOptions = useMemo(() => [
-    { value: "top", label: t("cc.feedback.sort.top") },
-    { value: "trending", label: t("cc.feedback.sort.trending") },
-    { value: "new", label: t("cc.feedback.sort.new") },
-    { value: "mine", label: t("cc.feedback.sort.mine") },
-  ], [t]);
 
   const handleVote = useCallback(async (postId: string, on: boolean): Promise<FeedbackResult<FeedbackVoteResult> | null> => {
     if (votingIdsRef.current.has(postId)) {
@@ -407,60 +349,24 @@ export function FeedbackPage({
         />
       ) : (
         <>
-          <div className="fb-tabs-wrap">
-            <PageTabs
-              label={t("cc.feedback.tabsAria")}
-              tabs={tabs}
-              value={category}
-              onChange={(next) => setCategory(next)}
-            />
-          </div>
-
-          <div className="fb-toolbar">
-            <label className="cc-search">
-              <IconSearch aria-hidden="true" />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder={t("cc.feedback.searchPlaceholder")}
-                aria-label={t("cc.feedback.searchPlaceholder")}
-              />
-            </label>
-
-            <Select
-              label={t("cc.feedback.sortLabel")}
-              options={sortOptions}
-              value={sortOption}
-              onChange={(value) => {
-                setSortOption(value as FeedbackSortOption);
-                if (value === "mine") {
-                  setShowShipped(false);
-                }
-              }}
-            />
-
-            <Select
-              label={t("cc.feedback.languageLabel")}
-              options={languageOptions}
-              value={languagePref}
-              onChange={(value) => {
-                setLanguagePref(value as FeedbackLanguagePref);
-              }}
-            />
-
-            {sortOption !== "mine" && (
-              <button
-                type="button"
-                className={`fb-filter-pill ${showShipped ? "active" : ""}`}
-                aria-pressed={showShipped}
-                onClick={() => setShowShipped((prev) => !prev)}
-              >
-                <IconCheck size={14} />
-                {t("cc.feedback.filter.shipped")}
-              </button>
-            )}
-          </div>
+          <FeedbackToolbar
+            category={category}
+            sortOption={sortOption}
+            languagePref={languagePref}
+            showShipped={showShipped}
+            searchInput={searchInput}
+            activeAppLocale={activeAppLocale}
+            onCategoryChange={setCategory}
+            onSortChange={(next) => {
+              setSortOption(next);
+              if (next === "mine") {
+                setShowShipped(false);
+              }
+            }}
+            onLanguageChange={setLanguagePref}
+            onToggleShipped={() => setShowShipped((prev) => !prev)}
+            onSearchChange={setSearchInput}
+          />
 
           {loading || detailLoading ? (
             <div className="fb-list" aria-busy="true">
@@ -492,80 +398,15 @@ export function FeedbackPage({
           ) : (
             <>
               <div className="fb-list">
-                {items.map((post) => {
-                  const voteDisabled =
-                    votingIds.has(post.id) || post.visibility === "private" || post.locked || post.status === "closed" || !post.approved;
-                  return (
-                    <article key={post.id} className="fb-card">
-                      {post.visibility === "private" ? (
-                        <div className="fb-private-slot" title={t("cc.feedback.badge.private")}>
-                          <IconLock size={17} />
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          className={`fb-vote-btn ${post.votedByMe ? "voted" : ""}`}
-                          disabled={voteDisabled}
-                          aria-pressed={post.votedByMe}
-                          aria-label={t("cc.feedback.voteAria", { count: post.voteCount })}
-                          onClick={() => void handleVote(post.id, !post.votedByMe)}
-                        >
-                          <IconChevronUp size={17} />
-                          <span>{post.voteCount}</span>
-                        </button>
-                      )}
-
-                      <button type="button" className="fb-card-main" onClick={() => void openDetail(post.id)}>
-                        <div className="fb-card-head">
-                          <h3 className="fb-card-title">{post.title}</h3>
-                          <span className={`fb-chip fb-chip-${post.category}`}>{t(`cc.feedback.category.${post.category}`)}</span>
-                          {post.status === "building" && (
-                            <span className="fb-chip fb-chip-building">{t("cc.feedback.status.building")}</span>
-                          )}
-                          {post.status === "shipped" && (
-                            <span className="fb-chip fb-chip-shipped">
-                              {post.shippedVersion
-                                ? t("cc.feedback.status.shippedVersion", { version: post.shippedVersion })
-                                : t("cc.feedback.status.shipped")}
-                            </span>
-                          )}
-                          {post.visibility === "private" && (
-                            <span className="fb-chip fb-chip-private">
-                              <IconLock size={11} />
-                              {t("cc.feedback.badge.private")}
-                            </span>
-                          )}
-                          {!post.approved && (
-                            <span className="fb-chip fb-chip-pending">{t("cc.feedback.badge.pending")}</span>
-                          )}
-                          {post.teamReplied && (
-                            <span className="fb-chip fb-chip-team">{t("cc.feedback.badge.teamReplied")}</span>
-                          )}
-                        </div>
-                        <p className="fb-card-excerpt">{post.body}</p>
-                        <div className="fb-card-meta">
-                          <span>{post.authorName || t("cc.feedback.anonymousAuthor")}</span>
-                          <span className="fb-meta-sep">·</span>
-                          <span>{formatRelativeDate(post.createdAt, locale)}</span>
-                          <span className="fb-meta-sep">·</span>
-                          <span className="fb-meta-stat">
-                            <IconMessageCircle size={13} />
-                            {post.commentCount}
-                          </span>
-                          {post.translated && (
-                            <>
-                              <span className="fb-meta-sep">·</span>
-                              <span className="fb-meta-stat fb-translated-tag">
-                                <IconLanguage size={13} />
-                                {t("cc.feedback.translatedFrom", { language: feedbackLocaleLabel(post.sourceLocale) })}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </button>
-                    </article>
-                  );
-                })}
+                {items.map((post) => (
+                  <FeedbackPostCard
+                    key={post.id}
+                    post={post}
+                    voting={votingIds.has(post.id)}
+                    onVote={(postId, nextVoted) => void handleVote(postId, nextVoted)}
+                    onOpen={(postId) => void openDetail(postId)}
+                  />
+                ))}
               </div>
 
               {hasMore && (

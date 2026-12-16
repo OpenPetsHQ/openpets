@@ -1,17 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { UpdateStatus } from "../../../update-contract.js";
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
+import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { useI18n } from "../i18n.js";
 import { UpdateModal } from "./UpdateModal.js";
 
-export type UpdateNotificationsApi = {
-  getUpdateStatus(): Promise<UpdateStatus>;
-  openUpdateReleasePage(version?: string): Promise<void>;
-  downloadAppUpdate(version: string): Promise<UpdateStatus>;
-  openUpdateReleaseNotes(version: string): Promise<void>;
-  snoozeUpdate(version: string): Promise<UpdateStatus>;
-  skipUpdateVersion(version: string): Promise<UpdateStatus>;
-  onUpdateStatusChanged(callback: (status: UpdateStatus) => void): () => void;
-};
+export type UpdateNotificationsApi = Pick<
+  ControlCenterApi,
+  | "getUpdateStatus"
+  | "openUpdateReleasePage"
+  | "downloadAppUpdate"
+  | "openUpdateReleaseNotes"
+  | "snoozeUpdate"
+  | "skipUpdateVersion"
+  | "onUpdateStatusChanged"
+>;
 
 const showDelayMs = 450;
 

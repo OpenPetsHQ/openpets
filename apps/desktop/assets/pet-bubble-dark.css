@@ -1,0 +1,43 @@
+.bubble:not(.is-pinned) {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.96), rgba(46, 38, 78, 0.95));
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.28);
+  box-shadow: 0 12px 24px rgba(2, 6, 23, 0.42), 0 2px 5px rgba(2, 6, 23, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.bubble:not(.is-pinned)::after {
+  border-right-color: rgba(148, 163, 184, 0.22);
+  border-bottom-color: rgba(148, 163, 184, 0.22);
+  box-shadow: 3px 3px 7px rgba(2, 6, 23, 0.25);
+}
+.bubble:not(.is-pinned) .bubble-body { color: #e2e8f0; }
+.bubble:not(.is-pinned) .bubble-divider { background: rgba(148, 163, 184, 0.2); }
+.bubble:not(.is-pinned) .bubble-markdown code { background: rgba(148, 163, 184, 0.18); }
+.bubble:not(.is-pinned) .bubble-action:not(.is-primary):not(.is-danger) { background: rgba(148, 163, 184, 0.16); color: #e2e8f0; }
+.bubble:not(.is-pinned) .bubble-action:not(.is-primary):not(.is-danger):hover { background: rgba(148, 163, 184, 0.26); }
+.bubble:not(.is-pinned) .bubble-input-control { background: rgba(15, 23, 42, 0.6); color: #e2e8f0; border-color: rgba(148, 163, 184, 0.35); }
+.bubble.is-plugin:not(.is-pinned).accent-blue { background: linear-gradient(135deg, rgba(30, 58, 138, 0.96), rgba(30, 41, 59, 0.95)); }
+.bubble.is-plugin:not(.is-pinned).accent-purple { background: linear-gradient(135deg, rgba(76, 29, 149, 0.96), rgba(46, 38, 78, 0.95)); }
+.bubble.is-plugin:not(.is-pinned).accent-green { background: linear-gradient(135deg, rgba(20, 83, 45, 0.96), rgba(30, 41, 59, 0.95)); }
+.bubble.is-plugin:not(.is-pinned).accent-amber { background: linear-gradient(135deg, rgba(120, 53, 15, 0.96), rgba(41, 37, 36, 0.95)); }
+.bubble.is-plugin:not(.is-pinned).accent-red { background: linear-gradient(135deg, rgba(127, 29, 29, 0.96), rgba(41, 37, 36, 0.95)); }
+.bubble.is-plugin:not(.is-pinned).accent-pink { background: linear-gradient(135deg, rgba(131, 24, 67, 0.96), rgba(46, 38, 78, 0.95)); }
+.bubble.is-plugin:not(.is-pinned).accent-slate { background: linear-gradient(135deg, rgba(51, 65, 85, 0.96), rgba(30, 41, 59, 0.95)); }
+.bubble.is-pinned {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.88));
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.24);
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.42), 0 1px 3px rgba(2, 6, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.bubble.is-pinned .bubble-body,
+.bubble.is-pinned .bubble-text { color: #f1f5f9; }
+.bubble.is-pinned .bubble-hud-item-meta { color: #e2e8f0; }
+.bubble.is-pinned .bubble-hud-item-bar { background: rgba(148, 163, 184, 0.24); }
+.bubble.is-pinned .bubble-action:not(.is-primary):not(.is-danger) { background: rgba(148, 163, 184, 0.18); color: #f1f5f9; }
+.bubble.is-pinned .bubble-action:not(.is-primary):not(.is-danger):hover { background: rgba(148, 163, 184, 0.28); }
+.bubble.is-pinned.accent-blue { background: linear-gradient(135deg, rgba(30, 58, 138, 0.9), rgba(15, 23, 42, 0.88)); }
+.bubble.is-pinned.accent-purple { background: linear-gradient(135deg, rgba(76, 29, 149, 0.9), rgba(30, 27, 75, 0.88)); }
+.bubble.is-pinned.accent-green { background: linear-gradient(135deg, rgba(20, 83, 45, 0.9), rgba(15, 23, 42, 0.88)); }
+.bubble.is-pinned.accent-amber { background: linear-gradient(135deg, rgba(120, 53, 15, 0.9), rgba(28, 25, 23, 0.88)); }
+.bubble.is-pinned.accent-red { background: linear-gradient(135deg, rgba(127, 29, 29, 0.9), rgba(28, 25, 23, 0.88)); }
+.bubble.is-pinned.accent-pink { background: linear-gradient(135deg, rgba(131, 24, 67, 0.9), rgba(30, 27, 75, 0.88)); }
+.bubble.is-pinned.accent-slate { background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.88)); }

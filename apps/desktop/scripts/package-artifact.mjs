@@ -1,1 +1,1 @@
-export { extractArtifactPayload } from "../dist/artifact-payload.js";
+export { extractArtifactPayload } from "../.checks-dist/checks/artifact-payload.js";

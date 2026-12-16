@@ -1,4 +1,4 @@
-import type { OpenPetsReaction } from "../../local-ipc-protocol.js";
+import type { OpenPetsReaction } from "../../ipc/local-ipc-protocol.js";
 
 // Русские пулы реплик питомца.
 export const ru: Record<OpenPetsReaction, readonly string[]> = {

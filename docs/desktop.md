@@ -95,13 +95,17 @@ Center.
 
 The app registers the `openpets` protocol. `lifecycle.ts` receives links from
 macOS `open-url` and the second-instance argv; `main.ts` checks the cold-start
-argv and holds links that arrive before startup completes. Two link shapes are
+argv and holds links that arrive before startup completes. Three link shapes are
 routed, each to its own owner:
 
 - `openpets://teams/enroll?intent=...` → Teams service (below).
 - `openpets://install?url=...&name=...` → `pet-install-link-handler.ts`, which
   always confirms with a native dialog before downloading and installs through
   the shared ZIP import path. See [Pets → From a website link](/pets#from-a-website-link).
+- `openpets://studio-auth?code=...&nonce=...` → `studio-auth-link-protocol.ts`
+  and `windows.ts` (`handleStudioAuthDeepLink`), completing PKCE one-time-code
+  Google sign-in for the Control Center Feed and storing the resulting Studio
+  bearer token only in Electron `safeStorage`. See [Community Feed](/feed).
 
 Anything else is ignored.
 
@@ -316,9 +320,11 @@ pet keeps rendering during fullscreen video and games.
 
 The React/Tailwind UI under `src/renderer/`. The window frame
 (`renderer/src/shell/AppShell.tsx`, styles in `shell/control-center.css`) is a
-sidebar with **Companions** (the home page), **Get pets**, **Plugins** and
-**Assistant**, then a quieter group with **Agents** (coding-agent integrations),
-**Teams** and **Settings**. Every page is built from the shared page kit
+sidebar with **Companions** (the home page), **Feed** (unified community feed
+and official updates, carrying the unread dot and replacing the standalone
+What's New sidebar tab), **Get pets**, **Plugins** and **Assistant**, then a
+quieter group with **AI Setup**, **Agents** (coding-agent integrations),
+**Teams**, **Feedback** and **Settings**. Every page is built from the shared page kit
 (`renderer/src/shell/page-kit.tsx`): an illustrated `PageHeader` (title, one-line
 purpose, actions, and a pixel-art scene from `renderer/public/illustrations/`),
 `PageTabs`, `SettingsGroup`/`SettingRow` rows, and styled controls (`Switch`,
@@ -540,8 +546,9 @@ host-owned capability input validator.
 
 ### Pet windows
 
-Pet rendering and lifecycle setup live in `pet-window.ts` plus the two controllers
-(`default-pet-controller.ts`, `agent-pet-controller.ts`) and the motion/mapping
+Pet rendering and lifecycle setup live in `pet-window.ts` plus the companion
+carrier facade (`companion-carriers.ts`), agent controller
+(`agent-pet-controller.ts`), and the motion/mapping
 helpers. `pet-display-coordinator.ts` owns display/power listener lifecycle and
 cross-controller topology/recovery fanout. `pet-window-interaction.ts` owns the per-window mouse/drag and renderer
 IPC lifecycle, recovery/watchdog, and speech-completion bridge. This is covered
@@ -557,8 +564,9 @@ The selected carrier alone receives assistant conversation and Talk subscription
 and may invoke their IPC. Selection transitions block those requests. Plugin
 session admission captures its carrier and does not focus it.
 `companion-carrier-pool.ts` owns UUID-keyed carrier
-instances through `companion-carriers.ts`; the default and pinned modules are
-non-owning facades. Primary changes select an existing carrier rather than
+instances through `companion-carriers.ts`; `companion-carriers.ts` is the unified
+persistent carrier facade (replacing the old default/pinned controller
+wrappers). Primary changes select an existing carrier rather than
 promoting artwork into another window. Plugins resolve assigned presentation
 targets with primary fallback; integrations borrow existing carriers without
 owning or destroying those companions.
@@ -728,7 +736,8 @@ media preview use the larger `.bubble.has-media` box, so they get a tighter cap.
 Changing the size re-renders every pet window, including plugin-spawned pets and
 LAN visitors. The duration math lives in the pure `pet-transient-duration.ts`.
 `bubbleTheme` (Light, Dark, System default; default Light) switches transient
-bubbles to dark colors in `pet-window-styles.ts`. System default wraps the dark
+bubbles to dark colors in `assets/pet-bubble-dark.css` (loaded by
+`pet-window-styles.ts`). System default wraps the dark
 rules in `@media (prefers-color-scheme: dark)`, so it follows the desktop's dark
 mode live; the Control Center's own appearance setting does not affect it. The
 pinned plugin HUD keeps its own look. Changing the theme also re-renders every

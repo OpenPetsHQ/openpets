@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import type { UpdateStatus } from "../../../update-contract.js";
+import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { useI18n } from "../i18n.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";

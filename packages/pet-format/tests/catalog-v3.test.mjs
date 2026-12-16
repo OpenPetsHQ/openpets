@@ -182,3 +182,167 @@ test("motion catalog v1 validates required size/URLs and converts into compat ca
     /Duplicate motion catalog pet id/,
   );
 });
+
+test("motion catalog v1 validates rarity, edition, unlock rules, and outfit unlock metadata", () => {
+  const basePet = {
+    id: "aurora-fox-motion",
+    displayName: "Aurora Fox",
+    description: "Animated Motion companion.",
+    thumbnail: "https://openpets.dev/pets/aurora-fox-motion/thumb.webp",
+    zip: "https://zip.openpets.dev/pets/aurora-fox-motion/aurora-fox-motion.zip",
+    zipBytes: 64_000_000,
+    rarity: "epic",
+    edition: " v5 Launch ",
+    unlock: {
+      kind: "limited_claim",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T23:59:59Z",
+    },
+    outfits: [
+      { id: "default", rarity: "common" },
+      {
+        id: "starlight-coat",
+        rarity: "legendary",
+        edition: "Drop #01",
+        unlock: { kind: "fetch_count", target: 5 },
+      },
+      {
+        id: "voter-scarf",
+        rarity: "rare",
+        unlock: { kind: "pet_choice_vote", roundId: "2026-12-14" },
+      },
+      {
+        id: "crown-cloak",
+        rarity: "legendary",
+        unlock: { kind: "challenge_won", challengeSlug: "winter-desk" },
+      },
+    ],
+  };
+
+  const catalog = validateCatalogMotionV1({
+    version: 1,
+    generatedAt: "2026-12-01T00:00:00Z",
+    pets: [basePet],
+  });
+  const compat = toMotionCatalogPetCompat(catalog.pets[0]);
+  assert.equal(compat.rarity, "epic");
+  assert.equal(compat.edition, "v5 Launch");
+  assert.deepEqual(compat.unlock, basePet.unlock);
+  assert.equal(compat.outfits?.length, 4);
+  assert.deepEqual(compat.outfits?.[1], basePet.outfits[1]);
+
+  assert.throws(
+    () => validateCatalogMotionV1({ version: 1, generatedAt: "2026-12-01T00:00:00Z", pets: [{ ...basePet, rarity: "mythic" }] }),
+    /rarity/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({ version: 1, generatedAt: "2026-12-01T00:00:00Z", pets: [{ ...basePet, edition: "   " }] }),
+    /edition/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{ ...basePet, unlock: { kind: "fetch_count", target: 0 } }],
+    }),
+    /target/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        unlock: { kind: "limited_claim", startsAt: "2026-12-31T00:00:00Z", endsAt: "2026-12-01T00:00:00Z" },
+      }],
+    }),
+    /startsAt/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        outfits: [{ id: "default", unlock: { kind: "fetch_count", target: 3 } }],
+      }],
+    }),
+    /default outfit cannot declare an unlock/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        outfits: [{ id: "coat" }, { id: "coat" }],
+      }],
+    }),
+    /Duplicate motion catalog outfit id/,
+  );
+
+  // Claim windows must specify an explicit timezone (Z or +/-HH:MM).
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        unlock: { kind: "limited_claim", endsAt: "2026-12-31T23:59:59" },
+      }],
+    }),
+    /explicit timezone/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        unlock: { kind: "limited_claim", startsAt: "2026-12-01T00:00:00", endsAt: "2026-12-31T23:59:59Z" },
+      }],
+    }),
+    /explicit timezone/,
+  );
+
+  // Outfit IDs follow wardrobe rules: allow "builtin", reject "auto" and >32-char IDs.
+  const fullWardrobeOutfits = [
+    { id: "default", rarity: "common" },
+    { id: "builtin", rarity: "rare" },
+    ...Array.from({ length: 15 }, (_, index) => ({ id: `outfit_${index + 1}`, rarity: "rare" })),
+  ];
+  const fullCatalog = validateCatalogMotionV1({
+    version: 1,
+    generatedAt: "2026-12-01T00:00:00Z",
+    pets: [{ ...basePet, outfits: fullWardrobeOutfits }],
+  });
+  assert.equal(fullCatalog.pets[0].outfits?.length, 17);
+
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{
+        ...basePet,
+        outfits: Array.from({ length: 17 }, (_, index) => ({ id: `outfit_${index + 1}` })),
+      }],
+    }),
+    /at most 16 named outfits/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{ ...basePet, outfits: [{ id: "auto" }] }],
+    }),
+    /reserved/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{ ...basePet, outfits: [{ id: "a".repeat(33) }] }],
+    }),
+    /Invalid motion catalog outfit id/,
+  );
+});

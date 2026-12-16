@@ -2,8 +2,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "incremental": true,
+    "tsBuildInfoFile": ".tsbuildinfo/main.tsbuildinfo"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/renderer/**"]
+  "exclude": ["src/renderer/**", "src/preload/**"]
 }

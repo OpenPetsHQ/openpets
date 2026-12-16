@@ -20,9 +20,23 @@ export default defineConfig(({ command }) => ({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         index: resolve(__dirname, "src/renderer/index.html"),
+      },
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "react-vendor",
+              test: /\/node_modules\/(?:react|react-dom|scheduler)\//,
+            },
+            {
+              name: "icons-vendor",
+              test: /\/node_modules\/@tabler\/icons-react\//,
+            },
+          ],
+        },
       },
     },
   },

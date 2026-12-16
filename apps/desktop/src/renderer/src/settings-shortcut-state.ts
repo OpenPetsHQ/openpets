@@ -15,7 +15,7 @@ export type ShortcutSaveOutcome = {
   readonly reason?: string;
 };
 
-import { isCanonicalVoiceAssistantShortcut } from "../../voice-assistant-shortcut.js";
+import { isCanonicalGlobalShortcut } from "../../app/global-shortcut-service.js";
 
 export type RecordedKeyboardEvent = {
   readonly code: string;
@@ -103,7 +103,7 @@ export function acceleratorFromKeyboardEvent(event: RecordedKeyboardEvent): stri
     ...(event.shiftKey ? ["Shift"] : []),
   ];
   const candidate = [...modifiers, key].join("+");
-  return isCanonicalVoiceAssistantShortcut(candidate) ? candidate : null;
+  return isCanonicalGlobalShortcut(candidate) ? candidate : null;
 }
 
 /** True when the keydown is a modifier key alone (still waiting for the main key). */

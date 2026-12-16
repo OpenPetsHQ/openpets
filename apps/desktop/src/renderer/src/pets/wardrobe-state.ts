@@ -4,7 +4,7 @@
 import type {
   PetWardrobeSnapshot,
   PetWardrobeUpdate,
-} from "../../../pet-wardrobe-types.js";
+} from "../../../pets/pet-wardrobe-types.js";
 import type { OutfitScheduleRule } from "@open-pets/pet-format/wardrobe";
 
 export type { PetWardrobeSnapshot, PetWardrobeUpdate };

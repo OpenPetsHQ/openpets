@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react"],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "node": true,
+    "browser": true,
+    "es2022": true
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "dist-electron/**",
+    ".test-dist/**",
+    ".checks-dist/**",
+    "node_modules/**",
+    "src/*.cjs"
+  ],
+  "rules": {
+    "no-debugger": "error",
+    "no-dupe-keys": "error",
+    "no-duplicate-case": "error",
+    "no-unreachable": "error",
+    "no-constant-binary-expression": "error",
+    "no-self-compare": "error",
+    "typescript/no-explicit-any": "error",
+    "no-empty": ["error", { "allowEmptyCatch": false }]
+  }
+}

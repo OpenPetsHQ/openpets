@@ -6,6 +6,10 @@ web
 remotion
 dist-electron
 .test-dist
+.checks-dist
+.tsbuildinfo
+apps/desktop/.tsbuildinfo/
+apps/desktop/.checks-dist/
 apps/desktop/dist-electron
 apps/desktop/.release-state/
 *.tsbuildinfo

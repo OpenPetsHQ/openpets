@@ -1,79 +1,30 @@
 /**
  * Renderer-side shapes of the settings snapshot and preference patches the
- * Control Center exchanges with the main process (see preference-patch.ts).
+ * Control Center exchanges with the main process (see `control-center-ipc-contract.ts`).
  */
 
-export type PetScaleOption = { label: string; value: number };
-export type PetPoolCandidate = { id: string; displayName: string };
-export type AppearanceTheme = "system" | "light" | "dark";
-export type AppUpdateChannel = "stable" | "beta";
-export type PetAssistantResponseLength = "concise" | "balanced" | "detailed";
-export type PetAssistantPersonality = {
-  petName: string;
-  tone: string;
-  style: string;
-  ownerAddress: string;
-  responseLength: PetAssistantResponseLength;
-};
-export type VoiceAssistantShortcutStatus = "registered" | "conflict" | "unavailable" | "invalid";
-export type VoiceAssistantShortcutSnapshot = {
-  readonly accelerator: string;
-  readonly status: VoiceAssistantShortcutStatus;
-  readonly reason?: string;
-};
+import type {
+  ControlCenterGlobalShortcutSnapshot,
+  ControlCenterLaunchAtLoginState,
+  ControlCenterOptionItem,
+  ControlCenterPreferencePatch,
+  ControlCenterSettingsPreferences,
+  ControlCenterSettingsStateSnapshot,
+} from "../../../ipc/control-center-ipc-contract.js";
 
-export type SettingsPreferences = {
-  openDefaultPetOnLaunch: boolean;
-  speechBubblesEnabled: boolean;
-  appearanceTheme: AppearanceTheme;
-  locale?: "system" | string;
-  petScale: number;
-  hudScale: number;
-  bubbleScale: number;
-  bubbleDurationScale: number;
-  motionPlaybackSpeed: number;
-  bubbleTheme: "light" | "dark" | "system";
-  idleCursorGazeEnabled: boolean;
-  petPoolEnabled: boolean;
-  petPoolOrder?: readonly string[];
-  petConfinementEnabled: boolean;
-  petCrossDisplayEnabled: boolean;
-  petGravityEnabled: boolean;
-  petBounciness: number;
-  petFloorFriction: number;
-  personality: PetAssistantPersonality;
-  voiceAssistantShortcut?: string;
-  chatShortcut?: string;
-  petToggleShortcut?: string;
-  showChatButton: boolean;
-  showTalkButton: boolean;
-  petButtonsPosition: "left" | "right";
-  petButtonsSize: "small" | "medium" | "large";
-  autoUpdateApp: boolean;
-  autoUpdatePlugins: boolean;
-  autoUpdatePets: boolean;
-  appUpdateChannel: AppUpdateChannel;
-};
+export type PetScaleOption = ControlCenterOptionItem;
+export type PetPoolCandidate = ControlCenterSettingsStateSnapshot["petPoolCandidates"][number];
+export type AppearanceTheme = ControlCenterSettingsPreferences["appearanceTheme"];
+export type AppUpdateChannel = ControlCenterSettingsPreferences["appUpdateChannel"];
+export type PetAssistantPersonality = ControlCenterSettingsPreferences["personality"];
+export type PetAssistantResponseLength = PetAssistantPersonality["responseLength"];
+export type VoiceAssistantShortcutSnapshot = ControlCenterGlobalShortcutSnapshot;
+export type VoiceAssistantShortcutStatus = ControlCenterGlobalShortcutSnapshot["status"];
+export type SettingsPreferences = ControlCenterSettingsPreferences;
+export type SettingsState = ControlCenterSettingsStateSnapshot;
+export type PreferencePatch = ControlCenterPreferencePatch;
+export type LaunchAtLoginState = ControlCenterLaunchAtLoginState;
 
-export type SettingsState = {
-  preferences: SettingsPreferences;
-  petScaleOptions: PetScaleOption[];
-  hudScaleOptions: PetScaleOption[];
-  bubbleScaleOptions: PetScaleOption[];
-  bubbleDurationScaleOptions: PetScaleOption[];
-  motionPlaybackSpeedOptions: PetScaleOption[];
-  petPoolCandidates: ReadonlyArray<PetPoolCandidate>;
-  voiceAssistantShortcutStatus?: VoiceAssistantShortcutSnapshot;
-  chatShortcutStatus?: VoiceAssistantShortcutSnapshot;
-  petToggleShortcutStatus?: VoiceAssistantShortcutSnapshot;
-};
+export type { UpdateStatus } from "../../../updates/update-contract.js";
 
-export type PreferencePatch = Omit<Partial<SettingsPreferences>, "personality"> & {
-  personality?: Partial<PetAssistantPersonality>;
-};
-
-export type LaunchAtLoginState = { supported: boolean; enabled: boolean };
-
-export type { UpdateStatus } from "../../../update-contract.js";
-
-export type { PetUpdateLaneSnapshot, PluginUpdateLaneSnapshot, UnifiedUpdateSnapshot } from "../../../update-coordinator-core.js";
+export type { PetUpdateLaneSnapshot, PluginUpdateLaneSnapshot, UnifiedUpdateSnapshot } from "../../../updates/update-coordinator-core.js";

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/app/bootstrap.ts",
+    "src/app/main.ts",
+    "src/preload/control-center-preload.ts",
+    "src/preload/pet-preload.ts",
+    "src/preload/plugin-sdk-preload.ts",
+    "src/preload/panel-preload.ts",
+    "src/preload/pet-fetch-ball-preload.ts",
+    "src/preload/plugin-command-form-preload.ts",
+    "src/preload/voice-realtime-preload.ts",
+    "src/preload/plugin-delivery-preload.ts",
+    "src/renderer/src/main.tsx",
+    "checks/**/*.ts",
+    "contracts/**/*.contract.ts",
+    "tests/**/*.test.ts",
+    "scripts/**/*.{mjs,cjs}",
+    "vite.config.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "checks/**/*.ts",
+    "contracts/**/*.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.{mjs,cjs}"
+  ],
+  "ignore": [
+    "dist/**",
+    "dist-electron/**",
+    ".test-dist/**",
+    ".checks-dist/**",
+    "**/*.d.ts"
+  ]
+}

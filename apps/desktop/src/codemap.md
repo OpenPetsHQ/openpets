@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-Core TypeScript source for the OpenPets desktop application. Organized into: lifecycle management, state persistence, Control Center and pet windows, IPC server, agent integrations, pet installation/management, and declarative plus JavaScript plugin runtimes.
+Core TypeScript source for the OpenPets desktop application. Organized into domain directories (`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, `preload/`, and `renderer/`, with layer boundaries enforced by `scripts/check-architecture.mjs`): lifecycle management, state persistence, Control Center and pet windows, IPC server, agent integrations, pet installation/management, and declarative plus JavaScript plugin runtimes. Module names below omit their enclosing domain subdirectory unless disambiguation is helpful.
 
 ## Design/Patterns
 
@@ -24,9 +24,9 @@ Core TypeScript source for the OpenPets desktop application. Organized into: lif
 
 **Main Process Flow**:
 ```
-bootstrap.ts (Electron package entry)
-├── startup-backend-policy.ts (pre-main platform/argv/environment plan; selects launch or replacement-process argv)
-└── main.ts (application bootstrap after backend selection)
+app/bootstrap.ts (Electron package entry → dist/app/bootstrap.js)
+├── platform/startup-backend-policy.ts (pre-main platform/argv/environment plan; selects launch or replacement-process argv)
+└── app/main.ts (application bootstrap after backend selection)
     ├── lifecycle.ts (app events, cleanup)
     ├── logger.ts (structured logging init)
     ├── app-state.ts (state init)
@@ -44,7 +44,7 @@ bootstrap.ts (Electron package entry)
 ```
 local-ipc.ts → local-ipc-request-handler.ts → parseIpcRequest() → handleRequest()
 ├── hello/status/pets.list/pets.install
-├── claude.permissionRequest → claude-permission-prompt.ts → targeted pet bubble controller
+├── claude.permissionRequest → ipc/claude-permission-prompt.ts → targeted pet bubble
 └── lease.acquire/heartbeat/release
     └── lease-manager.ts
         ├── resolveTarget() (default vs explicit pet)
@@ -53,15 +53,6 @@ local-ipc.ts → local-ipc-request-handler.ts → parseIpcRequest() → handleRe
     └── local-ipc-confinement.ts → confinement-poller.ts → window-tracker.ts
 └── Logging via logger.ts (ipc, lease scopes)
 ```
-
-Claude permission requests use `claude-permission-prompt-controller.ts` to own
-one bounded, explicit-answer prompt per pet through the existing bubble arbiter.
-Allow is shown and accepted only when `allowAvailable` is true; the local
-protocol also requires a safe Bash summary with no question payload. Other
-requests offer deny or handoff to Claude Code. Dismissal or timeout resolves
-without a decision. The Agents UI enables the
-feature only after Claude hooks are installed and only when Claude supports
-synchronous hooks; its preference is opt-in.
 
 **Pet Display Flow**:
 ```
@@ -83,19 +74,19 @@ Registration also issues a random per-host session credential:
 mutations, while `lan-http-controller.ts` rejects shared-token peers that claim
 another active host identity.
 pet-window.ts
-├── createPersistentPetWindow() / createAgentPetWindow()
+├── createPersistentPetWindow() / createEphemeralPetWindow()
 ├── loadPersistentPetContent() / loadExplicitPetContent()
 │   ├── HTML generation with CSS sprite animation
 │   ├── @open-pets/pet-format/animation (resolveReactionSpriteState)
 │   ├── reaction-messages.ts (pickReactionMessage for bubbles)
 │   ├── i18n/reactions (localized reaction speech pools)
 │   └── Speech bubbles, alert indicators, pinned HUDs, status reactions, and Linux compact/expanded input shapes
-├── pet-preload.cjs (source renderer IPC entry; Vite bundles it with pet-chat-markdown.ts, pet-chat-view-state.ts, and ../pet-session/*.cjs into dist/pet-preload.cjs)
-├── ../pet-session/session-overlay-view.cjs (ui:session renderer shell: card on top with the orb around the resting pet below it, card chrome, header practice picker, run states + lead-in countdown, frame loop, cue audio, geometry, descriptor intake; practices may override primary/secondary buttons and opt out of pausing)
-├── ../pet-session/breathing-practice.cjs / pmr-practice.cjs / grounding-practice.cjs (per-kind practice views: clock, own card rows, shared-row content, orb target; guided breathing's pattern chips live in the breathing view; grounding is self-paced with a sense checklist and a finished summary)
-├── ../pet-session/player-practice.cjs (compact media player for narrated tracks: cover, captions, progress, controls, host-cached audio)
-├── ../pet-session/soundscape-practice.cjs (Web Audio soundscape mixer: crossfaded loops, randomized accents, volume, sleep timer)
-├── ../pet-session/orb-renderer.cjs (WebGL night-sky orb)
+├── ../preload/pet-preload.ts (source renderer IPC entry; bundled with ../preload/pet/*.ts, pet-chat-markdown.ts, pet-chat-view-state.ts, and ../preload/pet-session/*.ts into dist/preloads/pet-preload.cjs)
+├── ../preload/pet-session/session-overlay-view.ts / session-overlay-chrome.ts / session-types.ts (ui:session renderer shell: card on top with the orb around the resting pet below it, card chrome, header practice picker, run states + lead-in countdown, frame loop, cue audio, geometry, descriptor intake; practices may override primary/secondary buttons and opt out of pausing)
+├── ../preload/pet-session/breathing-practice.ts / pmr-practice.ts / grounding-practice.ts (per-kind practice views: clock, own card rows, shared-row content, orb target; guided breathing's pattern chips live in the breathing view; grounding is self-paced with a sense checklist and a finished summary)
+├── ../preload/pet-session/player-practice.ts (compact media player for narrated tracks: cover, captions, progress, controls, host-cached audio)
+├── ../preload/pet-session/soundscape-practice.ts (Web Audio soundscape mixer: crossfaded loops, randomized accents, volume, sleep timer)
+├── ../preload/pet-session/orb-renderer.ts (WebGL night-sky orb)
 ├── pet-chat-markdown.ts (Electron-free chat escaping and supported markdown subset)
 └── pet-chat-view-state.ts (Electron-free Talk, snapshot ordering, naming, draft derivation, and empty-conversation-only prompt suggestions)
 pet-window-interaction.ts
@@ -119,8 +110,8 @@ proof of compositor UI behavior or no visible flash.
 team-api-client.ts → manager-check-in-service.ts → manager-check-in-state.ts
 ├── syncs organization settings, employee history, visibility disclosure, and device-private pause state
 ├── computes the enrolled desktop's local-week due/pending state
-├── due weekly offer → default-pet-controller.ts → private pet bubble and local action circle beside Chat/Talk
-└── default-pet-chat.ts / pet-preload.cjs → in-pet card
+├── due weekly offer → companion-carriers.ts → private pet bubble and local action circle beside Chat/Talk
+└── default-pet-chat.ts / ../preload/pet/chat-panel-view.ts / ../preload/pet/pet-checkin-overlay.ts → in-pet card
     ├── five fixed feelings, optional 500-character note, visible organization disclosure
     ├── explicit submission only; close/cancel has no submission or telemetry
     └── client-generated ID makes ambiguous retries idempotent; success clears the local action for the week
@@ -190,23 +181,22 @@ catalog.ts
 
 **Control Center Flow**:
 ```
-tray.ts → openControlCenterWindow(route) → windows.ts
+tray.ts → openControlCenterWindow(route) → control-center-window.ts
 ├── hardened BrowserWindow loads Vite renderer or packaged dist/renderer/index.html
-├── control-center-preload.cjs exposes page-specific APIs
+├── dist/preloads/control-center-preload.cjs (from src/preload/control-center-preload.ts) exposes typed ControlCenterApi
 ├── Teams Manager Check-ins: sync, immutable history, and device-private pause/resume controls (no submission form)
-└── renderer/src/main.tsx routes Pets/Assistant/Integrations/Plugins/Settings/Teams
+└── renderer/src/main.tsx routes Pets/Assistant/Integrations/Plugins/Settings/Teams via shared ControlCenterRouteTarget
 ```
 
 Control Center pet-management IPC:
 ```
-windows.ts → control-center-pet-management-ipc.ts
-└── injected Electron-free catalog, pet-state, installation, import, pool, and
-    default-position handlers with sender authorization supplied by the window host
+control-center-ipc.ts → createTypedControlCenterRegistrar() → control-center-*-ipc.ts
+└── centralized sender authorization + typed ControlCenterInvokeMap channels across all 18 domain IPC registrars
 ```
 
 **Plugin Flow**:
 ```
-main.ts → initializePluginService(userData, defaultPluginPetApi, appVersion, ElectronPluginJsHost).start()
+main.ts → initializePluginService(options).start()
 ├── plugin-state.ts reads/writes userData/openpets-plugin-state.json
 ├── plugin-install-transaction.ts recovers interrupted catalog package/state replacements before plugin discovery or runtime startup
 ├── provider-contract.ts provides the pure canonical adapter and preset catalogs, typed profile union, role support, and credential policy
@@ -233,7 +223,7 @@ main.ts → initializePluginService(userData, defaultPluginPetApi, appVersion, E
 │       ├── plugin-sdk-config.ts/plugin-sdk-storage.ts/plugin-sdk-state.ts → config, persistent plugin data, and subscriptions
 │       ├── plugin-sdk-ui.ts/plugin-panels.ts/plugin-toast.ts → bubbles, alerts, commands, panels, and toasts
 │       ├── plugin-oauth.ts/plugin-secrets.ts/plugin-ai-gateway.ts → host-mediated auth, encrypted secrets, and AI gateway
-│       └── plugin-pet-api.ts/plugin-pet-registry.ts/default-pet-controller → default, pinned, and plugin-spawned pet handles/actions
+│       └── plugin-pet-api.ts/plugin-pet-registry.ts/companion-carriers.ts → default, pinned, and plugin-spawned pet handles/actions
 ├── plugin-service.ts orchestrates UI actions, permission confirmation, config validation, install/update/uninstall/load-local, and runtime reloads
 └── lifecycle.ts → stopPluginService() on quit
 
@@ -268,13 +258,13 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 ## Integration Points
 
 - **Within src/**:
-  - `main.ts` → all modules (orchestrator), including `ElectronPluginJsHost` for JavaScript plugins
-  - `local-ipc.ts` ↔ `lease-manager.ts` ↔ `agent-pet-controller.ts`
-  - `windows.ts` ↔ `app-state.ts`, `agent-setup.ts`, `catalog.ts`, `codex-pets.ts`, `update-checker.ts` for Control Center route snapshots/actions
+  - `main.ts` → all modules (orchestrator), including `ElectronPluginJsHost` for JavaScript plugins and startup wiring of host/domain ports (`pet-motion-engine`, `pet-roaming-controller`, `pet-window`, `pet-window-refresh`, `shell-ui-port`, `companion-carrier`, `preferences-coordinator`, `agent-setup`, `pet-session-overlay`, `default-pet-chat`) plus reverse-order port teardown in `lifecycle.ts`
+  - `local-ipc.ts` ↔ `lease-manager.ts` ↔ `agent-pet-controller.ts` (with UI notifications routed through `shell-ui-port.ts` and `companion-mutations.ts`, never `windows.ts`)
+  - `windows.ts` ↔ `app-state.ts`, `agent-setup.ts`, `catalog.ts`, `codex-pets.ts`, `update-checker.ts`, `companion-mutations.ts` for Control Center route snapshots/actions
    - `windows.ts` ↔ `plugin-service.ts` for Control Center plugin UI IPC, plugin commands,
-   - `manager-check-in-service.ts` ↔ `team-api-client.ts`, `manager-check-in-state.ts`, `default-pet-controller.ts`, and `default-pet-chat.ts` for weekly sync, local offer state, private pet-card submission, and bounded retry
-  - `pet-window.ts` ↔ `pet-window-interaction.ts`, `default-pet-controller.ts`, `agent-pet-controller.ts`
-  - `default-pet-chat.ts` ↔ `pet-window.ts` for main-owned compact/expanded carrier focus and Linux input-shape transitions
+   - `manager-check-in-service.ts` ↔ `team-api-client.ts`, `manager-check-in-state.ts`, `companion-carriers.ts`, and `default-pet-chat.ts` for weekly sync, local offer state, private pet-card submission, and bounded retry
+  - `pet-window.ts` ↔ `pet-window-interaction.ts`, `companion-carriers.ts`, `agent-pet-controller.ts`
+  - `pet-window.ts` → injected `PetWindowSurfacePort` (`default-pet-chat.ts`) and `PetWindowContextMenuInstaller` (`pet-window-context-menu.ts`); `default-pet-chat.ts` depends downward on `pet-window.ts` for carrier focus and Linux input-shape transitions
   - `pet-window.ts` ↔ `plugin-bubble-arbiter.ts`, `plugin-pet-registry.ts`, `pet-motion-engine.ts` for plugin-driven bubbles, spawned pets, and movement updates
   - `pet-installation.ts` ↔ `app-state.ts`, `catalog.ts`, shared archive and atlas validation
   - `pet-install-transaction-protocol.ts` ↔ `pet-install-transaction.ts`; owns the stable durable journal/schema, managed naming, topology classifiers, and recovery policy
@@ -293,7 +283,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 
 - **To System**:
   - File system: `app.getPath("userData")`, `userData/plugins/`, `userData/plugins-dev/`, plugin storage JSON, `~/.codex/pets/`, `~/.claude/`, `~/.opencode/`, platform-specific Zed settings, platform-specific Devin `mcp_config.json` and `config.json`, `~/.codeium/windsurf/hooks.json`
-  - Network: `fetch()` to openpets.dev, GitHub API, plugin catalog at `https://openpets.dev/plugins/catalog.v1.json`, plugin ZIPs restricted to `https://zip.openpets.dev/plugins/`
+  - Network: `fetch()` to openpets.dev, GitHub API, plugin catalog at `https://studio-api.openpets.dev/api/marketplace/catalog.v2.json`, plugin ZIPs restricted to `https://zip.openpets.dev/plugins/`
   - Processes: `spawn()` for `claude`, `opencode`, `openclaw`, `node`
 
 ## Key Modules
@@ -302,6 +292,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `v5-domain.ts`: Locked, staged, self-healing one-time app-state/history import into `userData/domain-v5`. Salvages compatible state with backups or quarantines corrupt `domain-v5` directories (`domain-v5.corrupt-*`) so startup never locks out the user; legacy files remain untouched.
 - `companion-state.ts`: Pure durable companion records, identity uniqueness, import mapping for saved monitor positions, and bounded patches.
 - `companion-runtime.ts`: Canonical snapshot subscription, reentrant reconciliation and teardown of the shared carrier owner; no role-promotion sequence.
+- `companion-mutations.ts`: Companion-domain mutation coordinator owning `primaryCompanionSelection`, `reconcileAfterCompanionMutation`, `setPrimaryCompanionWithRuntime`, and `setDefaultPetWithRuntime`; notifies tray and Control Center via `shell-ui-port.ts`.
+- `shell-ui-port.ts`: Dependency-light shell UI notification and route-request port (`ShellUiPort`) wired by `main.ts` so pet, companion, preference, and local-IPC domain coordinators never import `windows.ts` or `tray.ts`.
 - `primary-companion-selection.ts`: One shared transaction queue for companion and catalog selection, covering assistant preparation, canonical commit and current-primary failure recovery.
 - `pet-carrier-surface.ts`: Window-bound panel/session state, geometry transitions and disposal through injected native operations; assistant subscriptions and IPC remain outside this owner.
 - `companion-carrier.ts`: Instance-owned native window, bubble/transient presentation, voice feedback, movement and terminal cleanup through explicit identity/lifecycle ports.
@@ -316,7 +308,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `v5-conversation-store.ts`: UUID-safe per-companion archive paths and cached identity-bound archive access.
 - `bootstrap.ts`: Package-entry pre-main backend bootstrap; uses `startup-backend-policy.ts` and starts a normalized replacement with Node `child_process.spawn` when needed, waits up to 15 seconds for a bounded ready/failure IPC handoff, supervises unpackaged replacements with signal/exit propagation, and detaches packaged replacements
 - `startup-backend-policy.ts`: Pure platform/argv/environment policy for normal X11, Wayland opt-out, and native layer-shell startup selection
-- `main.ts`: Application bootstrap after backend selection, single-instance lock, JavaScript plugin host construction, and dev-only Control Center route opening
+- `main.ts` / `main-host-ports.ts` / `main-update-wiring.ts`: Application bootstrap after backend selection, single-instance lock, host-port / voice bridge registration (`main-host-ports.ts`), app/plugin/pet update wiring (`main-update-wiring.ts`), JavaScript plugin host construction, and dev-only Control Center route opening
 - `lifecycle.ts`: App event handlers (quit, window-all-closed, second-instance, open-url routing of Teams enrollment and pet install links) with logging; stops plugin service, IPC, and pet windows on quit
 - `state.ts`: Simple shell pause state
 - `app-state.ts`: Canonical V5 JSON state, atomic writes, companion mutations/subscriptions, derived internal default/pinned projections, salvage-first V4/V5 normalization, and on-disk pet rediscovery during recovery.
@@ -330,18 +322,23 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-assistant-conversation.ts`: Host-owned current-session presentation projection, stable typed-chat controller, cancellation seam, and normalized voice-transcript seam
 - `pet-assistant-personality.ts`: Pure personality defaults, bounds, patch validation, and safe deterministic serialization
 - `pet-assistant-feedback.ts`: Reducer mapping assistant activity and terminal events to pet reactions, suppressing duplicate text during expanded chat while preserving sprite activity/reaction animations
-- `team-service.ts`: Teams enrollment preview lifecycle, authoritative identity/expiry snapshots, serialized enrollment/sync/leave operations, and preview-change subscriptions used to refresh an already-running Control Center route
+- `team-service.ts` / `team-pack-applier.ts`: Teams enrollment preview lifecycle, authoritative identity/expiry snapshots, serialized enrollment/sync/leave operations, and preview-change subscriptions; `team-pack-applier.ts` owns artifact staging, activation rollback, and local team cleanup
 - `manager-check-in-service.ts`: Bundled weekly Manager Check-ins lifecycle; synchronizes organization settings/history, computes local-week due state, presents a history-free pet snapshot, owns explicit submission and idempotent retry behavior, and keeps pause state device-private
 - `manager-check-in-state.ts`: Atomic local Manager Check-ins state with bounded history, pending client-generated submission identity, local-week offer/submission markers, and scheduled-offer pause
-- `team-api-client.ts`: Teams enrollment, Team Pack, and Manager Check-ins API adapter; validates fixed feelings and bounded submissions, while the pet card enforces its 500-character note limit and client-generated IDs provide idempotent immutable retries
-- `logger.ts`: Structured logging with scopes (app, ipc, lease, pet.default, pet.agent, pet.window, state, tray, ui, voice, provider), redaction, ordered writes with a bounded queue, live rotation, and shutdown drain
-- `bundled-plugins.ts`: Canonical official plugin IDs shared by plugin seeding and packaged-output validation
-- `packaging-contract.ts`: Packaged bundled-plugin manifest/asset/locale and unpacked integration-runtime contract helpers, including the OpenCode package-root V2 `setup` export smoke
-- `packaging-output-contract.ts`: Pure packaged-output tree validation that rejects unowned app collateral and sensitive files without rejecting ordinary dependency paths
-- `appimage-payload.ts`: Pure ELF64 parser that locates the Type-2 AppImage SquashFS payload immediately after its section-header table without executing the Linux artifact
-- `artifact-payload.ts`: Cross-platform distributable extraction for target-aware packaged payload validation
+- `team-api-client.ts` / `manager-check-in-contract.ts`: Teams enrollment, Team Pack, and Manager Check-ins API adapter; `manager-check-in-contract.ts` owns pure Manager Check-ins types, recurrence/feeling validators, and submission/sync response contracts
+- `atomic-json-store.ts`: Shared atomic filesystem primitive (`writeAtomicBytes`, `writeAtomicJson`, `readBoundedFile`, `readBoundedJson`, `createAtomicJsonStore`) with unique temp filenames, `0o600` default mode, symlink/`O_NOFOLLOW` + `fstat` dev/ino verification, bounded reads, orphan temp cleanup, and Windows `EPERM`/`EBUSY` rename retries.
+- `bounded-http.ts`: Shared host HTTP client (`fetchBoundedResponse`, `fetchBoundedBytes`, `fetchBoundedText`, `fetchBoundedJson`, `redactHttpErrorText`) enforcing wall-clock `timeoutMs`, optional sliding `stallTimeoutMs`, streaming `maxBytes` caps, `redirect: "error"` and `credentials: "omit"` defaults, and redacted error messages.
+- `lifecycle-registry.ts`: Owner-scoped `LifecycleScope` registry tracking intervals (`.unref()` by default), timeouts, OS listeners, and custom disposers with reverse LIFO fault-isolated teardown.
+- `global-shortcut-service.ts`: Unified Electron global shortcut manager (`GlobalShortcutService`, `GlobalShortcutManager`) owning `voiceAssistant`, `chat`, and `petToggle` accelerators, canonical validation, conflict rollback, and `shutdownAllGlobalShortcuts()` on quit.
+- `window-factory-core.ts` / `window-factory.ts`: Hardened `BrowserWindow` factory (`createHardenedBrowserWindow`, `createHardenedWindowWithCtor`) enforcing `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, `webSecurity: true`, default-deny navigation/redirect/popup handlers, and crash/unresponsive logging across all host windows.
+- `html-document.ts`: Pure Electron-/Node-free HTML document and SVG hygiene helpers (`escapeHtml`, `sanitizeSvgText`, `serializeJsonForHtmlScript`, `buildHtmlDocument`, `buildHtmlDataUrl`) enforcing non-empty CSP metadata across internal host pages.
+- `logger.ts`: Structured logging with scopes (app, ipc, lease, pet.default, pet.agent, pet.window, state, tray, ui, voice, provider), redaction, ordered writes with a bounded queue, async runtime log rotation, shutdown drain, encapsulated `LoggerState`, and `resetLoggerForTesting()`
+- `bundled-plugins.ts`: Canonical official plugin IDs shared by plugin seeding and packaged-output validation (used by `checks/packaging-contract.ts`)
 
-**UI**:
+**UI & IPC Contracts**:
+- `control-center-ipc-contract.ts`: Pure zero-Electron/zero-Node contract mapping every active Control Center `ipcMain.handle` invoke channel (`ControlCenterInvokeMap`) and push event (`ControlCenterEventMap`), deriving `ControlCenterApi` shared across main, preload, and renderer
+- `control-center-ipc-registrar.ts`: Centralized `createTypedControlCenterRegistrar` enforcing sender authorization before dispatching typed handlers
+- `src/preload/control-center-preload.ts`: Typed Electron preload script exposing `window.openPetsControlCenter` backed by `ControlCenterApi` (built to `dist/preloads/control-center-preload.cjs`); companion preload entries in `src/preload/` (`plugin-sdk-preload.ts`, `panel-preload.ts`, `pet-fetch-ball-preload.ts`, `plugin-command-form-preload.ts`, `voice-realtime-preload.ts`, `plugin-delivery-preload.ts`) compile to self-contained `dist/preloads/*.cjs` bundles
 - `control-center-companions-ipc.ts`: Authorized companion snapshots/mutations with async pre-primary-switch cancellation and canonical boundary validation.
 - `tray.ts`: Tray icon (nativeImage), context menu builder, update status integration, route-targeted Control Center entries, logs folder
 - `external-url-opener.ts`: Shared ordinary external-browser opener; uses Linux `xdg-open` with `GDK_BACKEND` removed from a copied environment, force-terminates only the owned launcher after a 10-second timeout, and preserves caller URL policy
@@ -355,6 +352,13 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-feedback-ipc.ts`: Injected Control Center Feedback IPC registrations (`openpets:feedback-*`) owning anonymous `deviceId` lookup, locally saved `feedbackDisplayName`, and main-assembled allowlisted bug diagnostics
 - `feedback-contract.ts`: Pure Feedback & Requests domain types, bounds, diagnostics allowlist, and strict response parsers
 - `feedback-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` (`/api/feedback/*`) with `X-OpenPets-Device` forwarding, timeouts, byte caps, and error classification
+- `control-center-feed-ipc.ts` / `control-center-feed-helpers.ts`: Authorized Control Center Community Feed & Studio Auth IPC (`openpets:studio-*`, `openpets:feed-*`) owning staged image upload handles (bounded regular-file reads + magic-byte checks; `control-center-feed-helpers.ts`), origin-locked community pet ZIP installs, canonical share links, and PKCE desktop OAuth handoff completion
+- `studio-contract.ts` / `studio-contract-types.ts`: Pure Studio Feed, Pet Choice, Challenges, Comments, and Auth contract types (`studio-contract-types.ts`), strict runtime parsers, Studio media URL allowlist, and canonical `openpets.dev` share-link builders
+- `studio-auth-link-protocol.ts`: Pure parser for `openpets://studio-auth?code=...&nonce=...` deep links
+- `studio-session.ts`: Encrypted OS-keychain (`safeStorage`) Studio bearer token store (`openpets-studio-session.bin`), token-matched invalidation/updates, and 10-minute PKCE verifier/nonce state
+- `studio-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` social/auth/upload/motion-unlock endpoints with aborted stalled-stream cancellation, response byte caps, and structured error classification
+- `motion-unlocks-service.ts`: Single desktop coordinator for Motion pet and outfit rarity/unlock state — startup warmup, local Fetch progress tracking, account-isolated offline provenance records (`app-state.ts`), generation-guarded Studio unlock refresh and concurrent drop claims, install gating, wardrobe outfit unlock lookups, companion celebration triggers, and change notifications
+- `feed-timeline.ts`: Pure unified Feed timeline composer enforcing the max-1 top hero rule (open Pet Choice ballot vs pinned announcement), chronological interleaving of official updates and community items, Motion Drops / Challenge card weaving, and deterministic ballot candidate ordering
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
 - `announcements-contract.ts`: Versioned v2 remote feed, category, media (`image`, `video`, `gallery`), deep-link action, locale, and Control Center snapshot types (`modal`, `banner`, `feed`, `unreadIds`).
 - `announcements-core.ts`: Dependency-light v2 feed validation (per-item resilient, HTTPS-only URLs, no artificial text/count caps), locale resolution (including media alts), active/version/platform-compatible priority selection, and pinned-first chronological feed sorting.
@@ -362,7 +366,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-announcements-ipc.ts`: Authorized Control Center feed/campaign snapshots, manual refresh, targeted modal/banner dismissal, `markFeedSeen`, and host-owned primary/secondary external CTA opening.
 - `update-contract.ts`: Pure remote `updates/v1.json` release manifest validation, platform download selection, effective urgency targeting, and snooze/skip state application.
 - `update-checker.ts`: Release-manifest retrieval, dev preview, and Control Center/tray projection of the coordinated app lane with version-scoped actions and atomic notification preferences.
-- `notification-feed.ts`: Shared JSON transport for announcement and update feeds, including GitHub fallback, with optional `maxBytes` cap, redirect following, wall-clock deadline, and response cancellation.
+- `notification-feed.ts`: Shared JSON transport for announcement and update feeds, including GitHub fallback, with required `maxBytes` cap, redirect policy (`"error"` default or explicit validated opt-in), `credentials: "omit"`, wall-clock deadline, and response cancellation via `bounded-http.ts`.
 - `control-center-updates-ipc.ts`: Authorized Control Center update status, manual check, release/notes opening, snooze, and skip IPC handlers.
 - `control-center-plugin-ipc.ts`: Validated plugin actions and inspected plugin ID; `windows.ts` clears the inspector on document replacement, renderer loss, or window close.
 - `control-center-pet-management-ipc.ts`: Injected Electron-free Control Center pet/catalog management IPC registrations, state/layout snapshots, installation/import mutations, pool ordering, and position reset
@@ -378,21 +382,26 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-session-overlay.ts`: Practice session overlay coordinator for the `ui:session` plugin surface — captures the admitted window and carrier surface for the single active session, renderer authorization and lifecycle, without activating the window.
 - `session-media-cache.ts`: Host-owned cache for player-session media — downloads each approved-host https segment once via `safeHttpFetchBytes`, keeps it under userData (LRU cap), and serves it on the privileged `openpets-session-media:` scheme
 - `session-icons.ts`: Stroke-only SVG paths for the allowlisted session icon names, shared by the Info window and (via the coordinator's renderer payload) the pet overlay's practice picker and grounding senses
-- `pet-session-info-window.ts`: Host-rendered, script-free session Info window (logo header, mechanism/science cards with allowlisted study links, checklists, citations, disclaimer, site attribution) built from the validated descriptor
-- `plugin-session-descriptor.ts`: Pure validation and types for the practice session overlay descriptor union (breathing patterns/phases vs PMR 10s tense/release steps and cues vs self-paced grounding senses with items, practice-switching options, Info content with sections/items/cards, https-only links, manifest logo ref)
+- `pet-session-info-window.ts`: Host-rendered, script-free session Info window (async SVG-sanitized logo header, mechanism/science cards with allowlisted study links, checklists, citations, disclaimer, site attribution) built via `buildHtmlDocument` from the validated descriptor
+- `plugin-session-descriptor.ts` / `plugin-session-descriptor-types.ts`: Pure validation (`plugin-session-descriptor.ts`) and dependency-free type/icon contracts (`plugin-session-descriptor-types.ts`) for the practice session overlay descriptor union (breathing patterns/phases vs PMR 10s tense/release steps and cues vs self-paced grounding senses with items, practice-switching options, Info content with sections/items/cards, https-only links, manifest logo ref)
 - `window-tracker-latch.ts`: Re-entrancy latch helper (`createLatchedTick`) that prevents overlapping async ticks from stacking; used by the window-tracking poller
 - `renderer/`: Vite React/Tailwind Control Center shell for Pets (home), Assistant, Integrations, Plugins, and Settings.
 
 **Pets**:
 - `local-ipc-transport.ts`: Single-request socket framing with separate bounded read-idle and in-flight processing deadlines and close-time timer cleanup.
-- `pet-window.ts`: Pet-window lifecycle facade: primary and secondary persistent companions share an explicit-content document path and window-local surface geometry; temporary agent windows retain their separate presentation. Also owns sprite presentation, gaze, context menus, and Linux show/hide gating.
+- `pet-window.ts`: Pet-window factory and public re-export facade: primary and secondary persistent companions share an explicit-content document path and window-local surface geometry; temporary ephemeral windows retain their separate presentation. Delegates state/media/body/loader/Linux shape to:
+  - `pet-window-registry.ts`: Single `WeakMap<BrowserWindow, PetWindowRecord>` window state store, surface/menu ports, and Wayland/layer-shell predicates.
+  - `pet-window-shape-linux.ts`: Pinned HUD layout listener and shared Linux `setShape` DIP-to-physical scaling.
+  - `pet-window-media.ts`: Reaction/sprite overrides, per-window scale overrides, WebAudio playback, and TTS speech.
+  - `pet-window-body-bridge.ts`: Body state/visibility bridge, companion presentation engine adapter, finite/fetch actions, and wardrobe snapshot coordination.
+  - `pet-window-loader.ts`: Document sequence allocation, per-window HTML storage, focus policy, and persistent/explicit content loading.
 - `pet-activities.ts`: Native activity runtime adapter: exact rendered-outfit carrier registration, raw busy/interruption signals, outfit-specific validated assets and previews, saved logical opt-ins, Control Center snapshots, and dedicated generation-guarded playback IPC.
 - `pet-activity-service.ts` / `pet-activity-policy.ts`: Artwork-neutral logical activity reservations, the single timed quiet-opportunity owner (120–240s), and the independent calm idle-variation cadence (30–75s); first-frame history, per-pet cooldowns, cancellation/watchdog policy and injectable time/random.
 - `pet-activity-contract.ts`: Format-discriminated play/cancel/variation commands and activity-only results; Motion targets include epoch, immutable snapshot, presentation and outfit identities.
 - `pet-animation-catalog.ts` / `pet-animation-catalog-types.ts`: Pure description of everything an installed pet can show in one outfit (idle variants, movement, core actions, companion states, tricks, fetch), including subjects without artwork, for the Control Center pet page; served by `openpets:get-pet-animations`, with clip bytes for speed-aware previews served by `openpets:get-pet-animation-clip`.
 - `pet-motion-activity-assets.ts`: Exact committed-outfit activity options, verified finite duration and static first-phase previews from retained immutable Motion snapshots.
 - `pet-activity-asset-cache.ts`: Snapshot-only outfit-specific asset validation cache, keyed by activity and outfit with filesystem freshness checks and bounded installed-pet ownership.
-- `pet-activity-player.cjs`: Dedicated finite rectangular-strip preload player, with image-load/completion generations, cleanup, baseline/scale preservation, and isolation from plugin overrides.
+- `../preload/pet/pet-activity-player.ts`: Dedicated finite rectangular-strip preload player, with image-load/completion generations, cleanup, baseline/scale preservation, and isolation from plugin overrides.
 - `pet-body-contract.ts` / `pet-body-state.ts`: Clone-safe semantic body snapshots and results, window-local raw context/event identity independent of bubble expiration, and validated playback commitment.
 - `pet-window-body-cleanup.ts`: Captured-WebContents teardown for the per-window body bridge, listener/state removal and unconditional snapshot release without destroyed-window getters.
 - `pet-wardrobe-types.ts` / `pet-wardrobe-render-state.ts`: Canonical clone-safe wardrobe snapshots and pure per-window requested/committed outfit projections with narrow change notifications.
@@ -400,28 +409,28 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-document-storage.ts`: Per-carrier document file ownership, stable for reloads and disposed after window teardown; serialized writes and generation checks remain in `pet-window.ts`.
 - `pet-motion-layout.ts`: Pure foot-anchored containment and CSS variables shared by initial Motion presentation, remembered scale overrides and committed native input geometry; fits logical display bounds without resizing source artwork.
 - `pet-motion-snapshot.ts`: Installed-revision header/timing validation and immutable hard-linked (copy-fallback) clip/ball snapshots under the existing install lock, per-window pending/current ownership, byte authorization, and cleanup.
-- `pet-body-coordinator.cjs`: Arbitrates renderer body playback for direct manipulation, plugin overrides, events, activities and context. Owns phase completion, event settlement, non-repeating one-pass idle variations returning to base idle, and the authored wake-up when resting returns to idle.
-- `pet-motion-player.cjs`: Named animated WebP clip decoding and canvas playback with native durations, authored clip pace and the user Motion speed multiplier (`setSpeed`, read from the document's `data-motion-speed`; `clipDurationMs` for coordinator deadline checks), first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
+- `../preload/pet/pet-body-coordinator.ts` / `pet-body-coordinator-types.ts`: Arbitrates renderer body playback for direct manipulation, plugin overrides, events, activities and context. Owns phase completion, event settlement, non-repeating one-pass idle variations returning to base idle, and the authored wake-up when resting returns to idle.
+- `../preload/pet/pet-motion-player.ts`: Named animated WebP clip decoding and canvas playback with native durations, authored clip pace and the user Motion speed multiplier (`setSpeed`, read from the document's `data-motion-speed`; `clipDurationMs` for coordinator deadline checks), first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
 - `pet-activities-types.ts` / `control-center-pet-activities-ipc.ts`: Clone-safe activity UI snapshot and authorized narrow get/enable/play IPC contracts.
-- `pet-window-styles.ts`: Pet-window CSS generation for reaction/movement sprite states, V2 cursor-glance atlas overrides, pinned HUD lift variables (`--pinned-hud-lift`), light/dark bubble/HUD themes, and reviewable urgent prompts with scrollable text and keyboard focus indicators; V2 idle keeps its animated row-zero loop outside an active glance, and paused V2 idle holds the static neutral cell.
-- `pet-content-stage.cjs`: Pet-preload DOM stage replacement, live pinned-HUD height measurement (`ResizeObserver` → `--pinned-hud-lift` and Motion `hitboxBottomInset`), and renderer-side retention/application of the host-owned scale override; Motion stages use their own serialized layout input and shared fitted CSS variables rather than a raw sprite transform.
+- `pet-window-styles.ts`: Pet-window CSS variable injection and sprite/gaze rule generation, loading static stylesheets from `assets/pet-window.css`, `assets/pet-session-overlay.css`, and `assets/pet-bubble-dark.css` (inlined in `<style>`); V2 idle keeps its animated row-zero loop outside an active glance, and paused V2 idle holds the static neutral cell.
+- `../preload/pet/pet-content-stage.ts`: Pet-preload DOM stage replacement, live pinned-HUD height measurement (`ResizeObserver` → `--pinned-hud-lift` and Motion `hitboxBottomInset`), and renderer-side retention/application of the host-owned scale override; Motion stages use their own serialized layout input and shared fitted CSS variables rather than a raw sprite transform.
 - `x11-pet-window-state.ts`: X11 client adapter that subscribes to StructureNotify before show, waits for matching MapNotify, sends post-map EWMH state additions, and observes `_NET_WM_STATE` until standard exclusion atoms and the KDE switcher atom when advertised by root `_NET_SUPPORTED` are present
 - `x11-pet-window-state-core.ts`: Electron-free EWMH atom/property helpers for merging existing state and checking required atoms
 - `pet-window-x11-map-core.ts`: Electron-free matching/cancellation state for the target window's MapNotify transition
 - `pet-window-show-coordinator.ts`: Generation-based readiness gate that prevents stale asynchronous completion from showing a pet after a later hide
 - `pet-window-interaction.ts`: Per-window interaction controller owning mouse passthrough, drag and renderer lifecycle IPC, recovery/watchdog timers, dragging state, and process-wide speech-completion subscriptions
 - `wayland-layer-backend.ts`: Electron adapter that owns the native helper process/socket, reconnect generations, timers, frame scheduling, `NativeImage` conversion, renderer pointer replay, drag/menu behavior, and patched pet-window methods
-- `wayland-backend.ts`: Electron-free Ozone/Wayland detection and pet focusability rules, including keyboard controls in transient and pinned bubble slots.
 - `wayland-layer-protocol.ts`: Electron-free layer-shell wire encoders, incremental helper-message decoder, transparent BGRA cropping, and pointer button/coordinate mapping
 - `pet-click-greeting.ts`: Built-in click response — one cooldown-limited `greet` through the companion presentation engine.
 - `menu-icons.ts`: Cached 16×16 @2x monochrome Tabler stroke and SVG data-URL color-emoji `NativeImage` renderer (using `sharp`, with macOS template-image tinting for monochrome icons) for native Electron context menus.
-- `pet-window-context-menu.ts`: Native/layer-shell pet context-menu lifecycle; persistent companions use companion-first grouping (live controls, `Play fetch` + `Tricks ▸`, look & behavior, enabled plugins with per-plugin color emoji icons + `App launcher ▸` when configured, and `Customize {name}…` / `Open Control Center` / `Hide {name}`). Temporary agent windows keep a minimal menu. Owns scale and flip actions, the Outfit submenu and deep link, grouped plugin commands, and plugin command forms.
+- `pet-window-context-menu.ts` / `pet-command-form-window.ts`: Native/layer-shell pet context-menu lifecycle (`pet-window-context-menu.ts`) and hardened command-form window (`pet-command-form-window.ts`, deriving authenticated IPC channels from `src/preload/plugin-command-form-channels.ts` and `dist/preloads/plugin-command-form-preload.cjs`) serving persistent companions with companion-first grouping (`Play fetch` + `Tricks ▸`, look & behavior, enabled plugins with per-plugin color emoji icons + `App launcher ▸`, and customize/Control Center/hide actions) while keeping temporary agent windows minimal
 - `pet-window-gaze.ts`: Shared preference-gated, movement-driven V2 idle cursor-glance controller; active glances select static gaze cells while expiration, dead-zone, and disable reset the sprite to animated idle, including custom manifest gaze-anchor geometry and flipped gaze IPC updates
 - `default-pet-chat.ts`: Host-side in-pet chat and Manager Check-in coordinator managing expanded/collapsed carrier states, IPC authorization, conversation transcript streams, Talk subscriptions, and the private check-in card lifecycle
 - `pet-transient-duration.ts`: Pure display duration for transient bubbles/reactions: reading time from message length, scaled by the speech bubble duration preference; explicit caller and media durations unchanged
 - `pet-transient-presentation.ts`: Reusable per-pet owner for transient display/badge state, transition-unique opaque render-composition tokens, independent display/badge timer guards, timer cleanup, and deterministic transition callbacks; default/agent controllers retain window/voice/lease role ownership
 - `pet-display-coordinator.ts`: Electron-free display/power listener lifecycle, independent topology debounce lanes, cache invalidation, ordered reclamp fanout, and resume recovery
-- `default-pet-controller.ts`: Default pet visibility, position persistence, persisted explicit Hide vs temporary window-manager-close hiding, transient reactions, status badges, and the private weekly Manager Check-in offer/action-circle presentation
+- `companion-carriers.ts` / `companion-carrier.ts` / `companion-movement.ts` / `companion-presentation-bridge.ts`: Unified persistent companion carrier pool and primary/secondary visibility, position persistence, reclamping, bubble/transient display, and private Manager Check-in offer presentation (replacing the former separate `default-pet-controller.ts` and `pinned-pet-controller.ts` facades).
+- `catalog.ts` / `catalog-remote.ts`: V3-only remote pet catalog and optional Motion catalog loader (`catalog.v2.fixture.json` fallback strictly gated behind `OPENPETS_ALLOW_CATALOG_FIXTURE=1`).
 - `agent-pet-controller.ts`: Lease-triggered pet windows, dismissal tracking, transient displays, status badges, logging
 - `pet-fullscreen-hiding.ts`: Makes every pet window transparent and click-through while `window-tracker.ts` reports another app fullscreen (macOS only); unknown observations keep the current state for up to 3 s, pointer handling is restored on return, and visibility owners are untouched.
 - `macos-desktop-windows.ts`: Reads on-screen Finder desktop windows from the CoreGraphics window list via `osascript` (no permission prompt); `window-tracker.ts` uses their absence on a display as evidence of a fullscreen Space.
@@ -431,7 +440,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-fetch-playback.ts`: Snapshot-pinned user-play stage adapter over the existing body arbiter, actual first-frame/completion receipts and measured/flipped contact geometry.
 - `pet-fetch-session.ts`: Ball gesture/flight and repeatable fetch-round orchestration through injected movement, body playback and ball resources.
 - `pet-fetch.ts`: One captured companion game, admission, replacement, fullscreen cancellation and shutdown.
-- `pet-fetch-ball-window.ts`: Inactive ball window, sender-bound input and temporary document lifecycle; `pet-fetch-ball-document.ts` owns its visual document.
+- `pet-fetch-ball-window.ts`: Inactive ball window, sender-bound input (`dist/preloads/pet-fetch-ball-preload.cjs`) and temporary document lifecycle; `pet-fetch-ball-document.ts` owns its visual document.
 - `pet-throw-core.ts` / `pet-throw.ts`: Ball-like throw after a drag release — pure velocity tracking and bounce/gravity stepping, plus the shared-timer adapter
 - `built-in-pet.ts`: The protected built-in pet identity (`hoodie-cat-motion`), its bundled asset folder and the reserved v4 id `builtin` that app-state migrates.
 - `reaction-messages.ts`: Message pools for each reaction type
@@ -441,10 +450,10 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 **IPC**:
 - `local-ipc.ts`: net.Server implementation, socket transport facade, discovery file management, network security (loopback/private address filtering), logging, and request-handler/confinement composition
 - `local-ipc-request-handler.ts`: Electron-free injected local IPC parsing, validation, request routing, side-effect ordering, and protocol response handling
-- `local-ipc-management.ts`: Local-only management IPC handlers (`app.guide/context/diagnostics`, `pets.catalog/remove`, `companions.*`, `plugins.*`, `settings.*`, `providers.*`) delegating to host coordinators and broadcasting Control Center live refreshes
+- `local-ipc-management.ts` / `local-ipc-management-shared.ts` / `local-ipc-pets.ts` / `local-ipc-plugins.ts` / `local-ipc-providers.ts`: Local-only management IPC facade (`guide`, `context`, `diagnostics`, `settings.*`) composing focused handlers for pets/companions (`local-ipc-pets.ts`), plugins (`local-ipc-plugins.ts`), providers (`local-ipc-providers.ts`), and shared target/mutation helpers (`local-ipc-management-shared.ts`)
 - `local-ipc-confinement.ts`: Electron-free module-lifetime coordination between explicit leases, terminal tracking, confinement state updates, and tracker cancellation
 - `local-ipc-protocol.ts`: Protocol constants, request/response types, validation functions
-- `local-ipc-paths.ts`: Platform-specific socket paths and discovery file locations
+- `local-ipc-paths.ts` / `platform/runtime-paths.ts`: Platform-specific socket paths and discovery file locations, backed by shared XDG/private runtime directory helpers in `platform/runtime-paths.ts`
 - `preferences-coordinator.ts`: Single owner of desktop preference and unified settings mutations (shared by Control Center IPC and local management IPC) with refresh broadcasts
 
 **Capture (dev only)**:
@@ -461,8 +470,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-paths.ts`: Safe path resolution for pet directories
 - `pet-atlas-validation.ts`: Sharp decoder adapter for shared package atlas and activity validation.
 - `@open-pets/pet-format/activities` and `/wardrobe`: Pure activity metadata and wardrobe/schedule contracts shared with other hosts.
-- `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role, minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot, and validated preference updates (always-wear choice, user schedule, reset)
-- `pet-window-refresh.ts`: Re-renders every window showing one pet id across default, agent, plugin, LAN, and pinned roles after a per-pet presentation change (flip, outfit), or every pet window after global speech bubble changes (visibility, size, theme)
+- `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role (with locked-outfit fallback to `default`), minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot enriched with Motion outfit rarity/unlock metadata, and validated preference updates (rejecting manual equip or newly scheduled locked outfits)
+- `pet-window-refresh.ts`: Acyclic `PetRefreshRegistry` (`registerPetRefresher` / `refreshPetWindowsForPetId` / `refreshAllPetWindows`) invoked for per-pet presentation changes (flip, outfit) or global changes (speech bubble style, motion speed, scale); controllers register at startup in `main.ts`.
 - `codex-pets.ts`: Import from `~/.codex/pets/` with validation
 - `codex-pets-core.ts`: Desktop gaze geometry and Codex enumeration limits; metadata, layout, and atlas policy belong to `@open-pets/pet-format`.
 - `codex-pet-migration.ts`: Idempotent startup repair for legacy Codex V2 imports gated by canonical source, exact local atlas validation, and byte hash equality
@@ -474,19 +483,30 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `@open-pets/pet-format/node/archive` and `/node/paths`: ZIP extraction and entry path validation for root or single-wrapper pet packages.
 
 **Plugins**:
-- `plugin-manifest.ts`: Manifest V1/V2/V3 schema/types and validation for declarative and JavaScript runtimes, permissions (`timer`/`schedule`, `pet:*`, `pets:*`, `audio`, `events`, `ui:*`, `notify`, `bus`, `ai`, `secrets`, `voice:*`, `auth`, `files`, `system:*`, `clipboard`, `network:*`), config schema, timer triggers, assets, panels, entry files, and pet actions.
+- `plugin-manifest.ts` / `plugin-manifest-types.ts`: Manifest V1/V2/V3 schema/types (`plugin-manifest-types.ts`) and validation for declarative and JavaScript runtimes, permissions (`timer`/`schedule`, `pet:*`, `pets:*`, `audio`, `events`, `ui:*`, `notify`, `bus`, `ai`, `secrets`, `voice:*`, `auth`, `files`, `system:*`, `clipboard`, `network:*`), config schema, timer triggers, assets, panels, entry files, and pet actions.
 - `plugin-manifest-reader.ts`: Safe manifest reader with realpath/allowed-root checks, root filename enforcement, size limit, and expected id/version matching.
 - `plugin-config.ts`: Config defaulting, replacement validation, and runtime resolution for string/number config references.
 - `plugin-state.ts`: Persistent plugin state store (`openpets-plugin-state.json`) with atomic temp+rename writes, normalized records, approved permissions, config, source, and broken reason.
 - `plugin-runtime.ts`: Runtime that compiles enabled declarative timer triggers, starts/stops JavaScript plugin hosts, verifies approved permissions, exposes public command/status state, validates actions, schedules cancellable timers, and marks broken plugins on validation/action failure.
 - `plugin-pet-api.ts`: Narrow adapter from plugin actions to default pet external `say`/`react` controller calls.
-- `plugin-service.ts`: Application-facing plugin orchestrator for safe snapshots, enable/disable, config save, command execution, reload, catalog install/update, local load, uninstall, permission prompts, compatibility checks, JavaScript host/SDK bridge integration, and runtime reloads.
+- `plugin-service.ts`: Application-facing plugin orchestrator for safe snapshots, enable/disable, config save, command execution, reload, catalog install/update, local load, uninstall, permission prompts, compatibility checks, JavaScript host/SDK bridge integration, and runtime reloads; delegates to `plugin-service-helpers.ts`, `plugin-bundled-seeder.ts`, `plugin-catalog-updater.ts`, `plugin-local-installer.ts`, with Electron dialogs injected from `plugin-dialogs.ts`.
+- `plugin-service-helpers.ts`: Electron-free snapshot builder, error sanitizers, locale/text/icon/sprite resolution, and filesystem install-directory helpers shared across plugin service coordinators.
+- `plugin-dialogs.ts`: Electron native file/folder picker and permission confirmation dialog adapters injected into `PluginService` by `main.ts`.
+- `plugin-bundled-seeder.ts`: Official bundled plugin seeding, overlay verification, and startup/disable recovery coordinator.
+- `plugin-catalog-updater.ts`: Marketplace catalog install, manual/background update coordinator, metadata disable/withdrawal reconciliation, permission-expansion tracking, and staged rollback-safe swaps.
+- `plugin-local-installer.ts`: Local development plugin loader, dev-root watcher reconciliation, stale dev pruning, and catalog-override restoration coordinator.
+- `plugin-delivery-core.ts` / `plugin-delivery.ts`: Electron-free courier airmail queue manager (`AirmailQueueManager`) and pure display bounds math (`plugin-delivery-core.ts`) paired with hardened transparent Electron delivery window animation (`plugin-delivery.ts`).
 - `plugin-catalog.ts`: Remote plugin catalog fetch with timeout, redirect rejection, response size cap, cache, and refresh support.
-- `plugin-catalog-validation.ts`: Catalog V1 schema validation, duplicate id checks, semver/SHA fields, permissions canonicalization, and optional minimum OpenPets version.
+- `plugin-catalog-validation.ts`: Catalog V2/V1 schema validation, duplicate id checks, semver/SHA fields, permissions canonicalization, and optional minimum OpenPets version.
 - `plugin-package.ts`: Catalog plugin package download/install with HTTPS host/path allowlist, SHA-256 verification, ZIP size/entry restrictions, manifest/catalog consistency checks, and safe uninstall path resolution.
 - `plugin-local-loader.ts`: Developer loader that validates a selected local folder and snapshots only the manifest into `plugins-dev` with symlink/path/size protections.
 - `plugin-js-host.ts`: Sandboxed hidden BrowserWindow host for JavaScript plugin entry modules with per-plugin session partitioning, navigation/window-open hardening, SDK IPC tokening, registration handshake, config listener cleanup, and teardown.
-- `plugin-sdk-bridge.ts`: Permission-checked JavaScript plugin SDK bridge that validates routes, creates plugin contexts, enforces approved permissions/quotas, and delegates namespace behavior to focused SDK modules.
+- `plugin-sdk-bridge.ts` / `plugin-sdk-lifecycle.ts`: Permission-checked JavaScript plugin SDK bridge that validates routes, creates plugin contexts, enforces approved permissions/quotas, and delegates lifecycle/namespace behavior to focused SDK modules (`plugin-sdk-lifecycle.ts`, `plugin-storage-store.ts`, `plugin-sdk-schedule-core.ts`, `plugin-sdk-validators-core.ts`, `plugin-sdk-bubble-validators-core.ts`, `plugin-sdk-default-capabilities.ts`).
+- `plugin-storage-store.ts`: `PluginStorageStore` interface plus quota-enforced JSON-on-disk and in-memory storage stores.
+- `plugin-sdk-schedule-core.ts`: Pure schedule delay and 5-field cron parser/next-run calculator (`parseCronExpression`, `nextCronRunMs`, `nextScheduleDelayMs`).
+- `plugin-sdk-validators-core.ts`: Pure SDK payload, form, command, status, OAuth, and movement validators plus quota constants.
+- `plugin-sdk-bubble-validators-core.ts`: Pure bubble descriptor, indicator, and HUD validator factory.
+- `plugin-sdk-default-capabilities.ts`: Headless/contract-test fallback implementation of `PluginHostCapabilities`.
 - `plugin-sdk-network.ts`: Guarded DNS and agent transport, bounded dispatch/response limits, and bounded agent cleanup; the bridge tracks, aborts, and drains requests by API generation.
 - `plugin-sdk-audio.ts`: Audio SDK facade that checks global audio settings, resolves plugin/user sound refs, and reports blocked playback through diagnostics.
 - `plugin-sdk-bus.ts`: Inter-plugin publish/subscribe namespace with clone-safe payload routing and plugin-scoped topic handling.
@@ -499,7 +519,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-sdk-types.ts`: Internal host-side SDK interfaces mirroring the published `@open-pets/plugin-sdk` contract.
 - `plugin-sdk-ui.ts`: Host-rendered UI namespace for bubbles, alerts, menu items, panels, practice session overlays, and dynamic interaction callbacks.
 - `plugin-assets.ts`: Declared asset resolution and validation for icon/image/svg/sprite/sound references used by plugin SDK calls and catalog cards.
-- `plugin-bubble-arbiter.ts`: Priority/coalescing arbiter for transient and pinned plugin bubble slots; dispatches only actions present on the active bubble.
+- `plugin-bubble-arbiter.ts`: Priority/coalescing arbiter for transient and pinned plugin bubble slots.
 - `system-metrics-core.ts`: Electron-independent metric/counter types, pure parsers/calculations, network throughput sampler, and stale-while-revalidate cache.
 - `system-metrics.ts`: Best-effort OS command/filesystem adapters for GPU, disk, battery, and aggregate network throughput; optional fields carry extended-sample freshness metadata.
 - `plugin-failure-throttle-core.ts`: Pure log wrapper collapsing repeated identical plugin network failures
@@ -517,7 +537,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-secrets.ts`: Plugin-scoped encrypted secret storage backed by Electron safe storage primitives.
 - `plugin-toast.ts`: Host toast/notification routing for plugin UI events.
 - `plugin-user-sound-store.ts`: Plugin-scoped imported user sound registry that stores opaque sound refs instead of raw filesystem paths.
- - `plugin-voice.ts`: Voice/TTS and one-shot listen facade gated by settings and permissions; owns host cancellation hooks, shared operation reservations, and the private realtime conversation entry points.
+- `plugin-voice.ts`: Voice/TTS and one-shot listen facade gated by settings and permissions; delegates shared microphone arbiter, capture, privacy indicator, and operation reservation ownership to `voice-shared-resources.ts`.
+- `voice-shared-resources.ts`: Host-owned singleton lifecycle for shared microphone capture (`VoiceResourceOwner`), `VoiceMicrophoneArbiter`, `VoicePrivacyIndicator`, and `VoiceOperationState` shared downward by `plugin-voice.ts`, `voice-assistant-host.ts`, and `provider-configuration-test-session.ts`.
 - `provider-configuration-test-session.ts` / `voice-media-player.ts`: Bounded provider transcription session with ownership reserved before initialization, and a serialized trusted persistent-partition player for generated audio, with explicit sink-routing fallback and trusted output capability probing.
 - `provider-test-lifecycle.ts`: Shared per-sender cancellation and replacement-lane helpers ensuring rapid provider tests serialize teardown, renderer loss reaches queued/initializing work, and only the latest replacement starts capture.
 - `voice-assistant-session-contract.ts`: Pure exported generic/Realtime voice-session contracts shared by the host, Realtime adapter, feedback reducer, tray, and session implementation.
@@ -545,9 +566,9 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `update-version.ts`: SemVer 2.0.0 version parsing, prerelease precedence, and GitHub release selection
 
 **Tests** (excluded from detailed codemap coverage per repository conventions):
-- Behavior tests live in `tests/*.test.ts` (compiled to `.test-dist/tests/`); provider foundation persistence, migration, credential ownership, preset/role behavior, routing, TTS voice precedence, and realtime boundaries are covered by `provider-profiles.test.ts`, `provider-presets-and-roles.test.ts`, `provider-migration.test.ts`, `provider-credential-deletion.test.ts`, `provider-service.test.ts`, `voice-assistant-host-core.test.ts`, `voice-realtime-assistant.test.ts`, `voice-device-state.test.ts`, `voice-device-selection.test.ts`, `pet-assistant-feedback.test.ts`, `text-model-client.test.ts`, and `plugin-ai-gateway.test.ts`; Talk tests cover atomic recording submission, non-destructive repeated toggles, immediate response feedback, one-shot terminal cleanup, explicit next-turn activation, and Realtime response completion; voice device tests cover durable preference normalization, device resolution, operation snapshots, and selected-input propagation without OS hardware; `codex-pets.test.ts` asserts released V1/V2 metadata fixtures, strict V2 atlas contracts, and gaze-anchor geometry; `pet-gaze-anchor-installation.test.ts` covers folder, Codex, and catalog ZIP metadata preservation; `pet-install-transaction.test.ts` covers staged promotion, rollback, conservative recovery, and path/marker safety
+- Behavior tests live under domain subdirectories `tests/<domain>/*.test.ts` (and `tests/pets/*.test.cjs`, compiled to `.test-dist/tests/<domain>/`); provider foundation persistence, migration, credential ownership, preset/role behavior, routing, TTS voice precedence, and realtime boundaries are covered in `tests/providers/`, `tests/voice/`, `tests/assistant/`, and `tests/plugins/`; Codex/gaze/install-transaction tests live in `tests/pets/`
 - Contract tests live in `contracts/*.contract.ts` (compiled to `.test-dist/contracts/`)
-- Runtime checks (`check-*.ts`) remain in `src/` for packaging/validation (compiled to `dist/`)
+- Packaging & conformance checks (`checks/check-*.ts` and packaging validators) live outside `src/` under `checks/` (compiled via `tsconfig.checks.json` to `.checks-dist/`)
 
 ## Data Flow Summary
 
@@ -562,7 +583,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 | CLI via IPC | `local-ipc.ts` | `pet.react`, `pet.say`, `lease.*` |
 | `lease-manager.ts` | `agent-pet-controller.ts` | Show/close agent pets |
 | `windows.ts` | Renderer | State snapshots via IPC invoke |
-| `team-api-client.ts` / `manager-check-in-service.ts` | `default-pet-controller.ts` / `default-pet-chat.ts` / `pet-preload.cjs` | Local-week due state, private pet action circle, five-feeling card, explicit submission, and success state |
+| `team-api-client.ts` / `manager-check-in-service.ts` | `companion-carriers.ts` / `default-pet-chat.ts` / `../preload/pet/pet-checkin-overlay.ts` | Local-week due state, private pet action circle, five-feeling card, explicit submission, and success state |
 | `manager-check-in-service.ts` | `windows.ts` / Teams renderer | Sync, immutable history, and device-private scheduled-offer pause controls; no Control Center submission surface |
 | `manager-check-in-state.ts` | `userData/openpets-manager-check-in-state.json` | Atomic bounded local history, pending idempotent submission payload, local-week markers, and private pause preference |
 | `agent-setup.ts` | Claude/OpenCode/Cursor CLI | MCP add/remove, config writes |
@@ -570,7 +591,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 | Plugin catalog | `plugin-catalog.ts`/`plugin-service.ts` | Discoverable plugin metadata filtered by app version and install state |
 | Plugin ZIP/local folder | `plugin-package.ts`/`plugin-local-loader.ts` | Validated manifest snapshot installed under `userData/plugins*` |
 | `plugin-state.ts` | `userData/openpets-plugin-state.json` | Installed plugins, enabled flag, approved permissions, config, broken status |
-| Control Center renderer | `control-center-preload.cjs`/`windows.ts` | Narrow Dashboard/Pets/Integrations/Plugins/Settings snapshots and route-targeted actions |
+| Control Center renderer | `dist/preloads/control-center-preload.cjs` / `windows.ts` | Narrow Dashboard/Pets/Integrations/Plugins/Settings snapshots and route-targeted actions |
 | `plugin-runtime.ts` | `plugin-pet-api.ts`/`plugin-js-host.ts`/`plugin-sdk-bridge.ts` | Declarative timers and JavaScript SDK actions on default/spawned pets, schedules, storage, commands, status, logs, network, UI, audio, events, bus, AI, OAuth, secrets, voice, and panels |
 | Plugins renderer | `windows.ts`/`plugin-service.ts` | Snapshot, enable, config, command, reload, install/update/uninstall, local-load operations |
 | Locale preference | `i18n/`/`plugin-i18n.ts` | Host UI dictionaries, localized reaction pools, manifest `$t:` values, and runtime `ctx.t()` strings |

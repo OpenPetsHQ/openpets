@@ -20,6 +20,10 @@ Docs here are the *narrative* layer on top of those maps.
 
 - **[desktop.md](desktop.md)** - the Electron app: process model, tray-first UX,
   Control Center, windows, app state, lifecycle, security model, logging, CSP.
+- **[desktop-core-restructuring.md](desktop-core-restructuring.md)** - living
+  structural audit, dependency DAG, multi-round restructuring plan, and
+  `R0`–`R6` review gates for `apps/desktop/src`, preloads, the renderer, i18n,
+  and tests.
 - **[auto-updates.md](auto-updates.md)** - v5 unified auto-updates architecture:
   in-place desktop app updates, plugin auto-updates (including bundled official
   overlays), and hash-verified pet updates.
@@ -29,6 +33,8 @@ Docs here are the *narrative* layer on top of those maps.
   reaction→animation mapping, installation, Codex pets, motion.
 - **[motion-pets.md](motion-pets.md)** - Motion package direction, current
   contract boundary, ownership and acceptance evidence.
+- **[motion-rarity.md](motion-rarity.md)** - Motion pet and outfit rarity tiers,
+  unlock rules, provenance, Studio unlock endpoints, and desktop enforcement.
 - **[pet-animations.md](pet-animations.md)** - living registry of pet animation
   bindings, runtime triggers across host and official plugins, arbitration
   priority, and alignment backlog.
@@ -39,6 +45,9 @@ Docs here are the *narrative* layer on top of those maps.
   shared default pet moves between PCs on the same network.
 - **[notifications.md](notifications.md)** - v5.0.0 plan and contracts for
   remote announcements and update notifications.
+- **[feed.md](feed.md)** - v5.0.0 unified Community Feed architecture: global
+  feed + official updates consolidation, Pet Choice ballot, Motion drops,
+  reusable Studio auth, and Quick Post.
 - **[feedback.md](feedback.md)** - v5.0.0 plan and contracts for the in-app
   Feedback & Requests board (Pets, Plugins, Features, Bugs), anonymous device
   identity, moderation, and Studio Admin workflow.

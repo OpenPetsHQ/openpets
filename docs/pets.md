@@ -727,7 +727,7 @@ images silently fall back to the default pet. This is the single most common
 | How a reaction looks | `packages/pet-format/src/animation.ts` |
 | What a pet says | `reaction-messages.ts` + `i18n/reactions/` |
 | Window behavior (drag, click-through, horizontal flip) | `pet-window.ts`, `pet-window-interaction.ts`, `pet-preload.cjs` |
-| Default vs agent visibility | `default-pet-controller.ts`, `agent-pet-controller.ts` |
+| Default vs agent visibility | `companion-carriers.ts`, `agent-pet-controller.ts` |
 | Installing / extracting | `pet-installation.ts`, `packages/pet-format/src/node/archive.ts` |
 | Standalone install | `packages/install-pet/` |
 | Local pet authoring | `codex-pets.ts` |

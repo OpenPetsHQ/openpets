@@ -43,8 +43,46 @@ function isAllowedDataUrl(value: string | undefined): value is string {
   return typeof value === "string" && /^data:image\/(?:png|webp|jpeg|jpg);base64,[a-z0-9+/=]+$/iu.test(value);
 }
 
+const allowedStudioMediaPrefixes = [
+  "/api/community/",
+  "/api/creators/",
+  "/api/uploads/",
+  "/api/moments/",
+  "/api/pet-choice/",
+  "/api/marketplace/media/",
+];
+
+function isAllowedStudioMediaUrl(value: string | undefined): value is string {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    if (url.username !== "" || url.password !== "") return false;
+    if (url.pathname.includes("..") || url.pathname.includes("//")) return false;
+    const isProductionStudio = url.protocol === "https:" && url.hostname === "studio-api.openpets.dev" && url.port === "";
+    const isDevLoopback =
+      import.meta.env.DEV
+      && url.protocol === "http:"
+      && (url.hostname === "127.0.0.1" || url.hostname === "localhost");
+    if (!isProductionStudio && !isDevLoopback) return false;
+    return allowedStudioMediaPrefixes.some((prefix) => url.pathname.startsWith(prefix));
+  } catch {
+    return false;
+  }
+}
+
+export function safeStudioMediaUrl(value: string | undefined): string | undefined {
+  return isAllowedStudioMediaUrl(value) ? value : undefined;
+}
+
 export function safePetImage(value: string | undefined): string | undefined {
-  return isAllowedCatalogPreview(value) || isAllowedCodexPreview(value) || isAllowedInstalledPetPreview(value) || isAllowedDefaultPetPreview(value) || isAllowedDataUrl(value) ? value : undefined;
+  return isAllowedCatalogPreview(value)
+    || isAllowedStudioMediaUrl(value)
+    || isAllowedCodexPreview(value)
+    || isAllowedInstalledPetPreview(value)
+    || isAllowedDefaultPetPreview(value)
+    || isAllowedDataUrl(value)
+    ? value
+    : undefined;
 }
 
 export function installedPetSpritesheetUrl(petId: string, outfitId?: string): string {

@@ -59,6 +59,7 @@ Check preload syntax → Compile tests to .test-dist → Run behavior tests → 
 
 ## Key Scripts
 
+- `build-preloads.mjs`: Isolated per-entry Vite CJS bundler compiling TypeScript preload entries (`src/preload/control-center-preload.ts`, etc.) to `dist/preloads/*.cjs` and rejecting any emitted relative `require()` calls (Electron sandbox compatibility)
 - `clean-package-output.cjs`: Removes `dist-electron` directory with path safety checks
 - `prune-sharp-binaries.cjs`: electron-builder `afterPack` hook that removes Sharp/libvips binaries of other platforms and CPUs from `app.asar.unpacked`
 - `release-local.mjs`: Full release orchestration with preflight validation, per-platform/architecture unpacked package validation, multi-platform builds, and GitHub draft creation

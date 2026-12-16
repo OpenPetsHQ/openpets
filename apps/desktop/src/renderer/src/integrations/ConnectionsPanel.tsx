@@ -4,6 +4,7 @@ import { IconAlertTriangle, IconRefresh, IconShieldCheck } from "@tabler/icons-r
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
+import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
 import { PageNotice, SettingRow, SettingsGroup, Switch } from "../shell/page-kit.js";
 import type {
@@ -29,20 +30,19 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 export function ConnectionsPanel({ onTokenHandoff }: {
   readonly onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void;
 }) {
-  const [message, setMessage] = useState("");
+  const { toast: message, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => setMessage(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
+  const handleMessage = (next: string) => {
+    if (next) showMessage(next);
+    else clearMessage();
+  };
 
   return (
     <div className="cc-stack">
       {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
       {message && <PageNotice tone="success">{message}</PageNotice>}
-      <RemoteControlPanel onMessage={setMessage} onError={setError} onTokenHandoff={onTokenHandoff} />
+      <RemoteControlPanel onMessage={handleMessage} onError={setError} onTokenHandoff={onTokenHandoff} />
       <LanPanel onError={setError} />
     </div>
   );

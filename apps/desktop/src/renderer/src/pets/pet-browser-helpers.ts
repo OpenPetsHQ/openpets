@@ -3,12 +3,14 @@
  * Control Center Get Pets browser and uninstalled pet detail view.
  */
 
-import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pet-catalog-insights.js";
-import type { PetInstallProgress } from "../../../pet-installation.js";
+import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
+import { rarityRank } from "@open-pets/pet-format/motion-unlocks";
+import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 
 export type GetPetsFormatTab = "all" | "motion" | "classic";
 export type GetPetsFilter = "all" | "favorites" | "featured" | "originals";
-export type GetPetsSort = "recommended" | "downloads" | "loved" | "popular" | "newest";
+export type GetPetsSort = "recommended" | "rarity" | "downloads" | "loved" | "popular" | "newest";
 
 export type ExploreAnimationGroup = "idle" | "movement" | "reactions" | "busy";
 export type ExploreSpriteState =
@@ -149,6 +151,7 @@ export function sortCatalogPets<T>(
   sort: GetPetsSort,
   getStats: (pet: T) => CatalogPetInsights | null,
   getCreatedAt: (pet: T) => string | undefined,
+  getRarity?: (pet: T) => CatalogPetRarity | undefined,
 ): readonly T[] {
   if (sort === "recommended") {
     return pets;
@@ -156,6 +159,7 @@ export function sortCatalogPets<T>(
   const indexed = pets.map((pet, index) => ({ pet, index }));
   indexed.sort((left, right) => {
     const score = (item: T): number => {
+      if (sort === "rarity") return rarityRank(getRarity?.(item));
       if (sort === "downloads") return downloadsScore(getStats(item));
       if (sort === "popular") return popularityScore(getStats(item));
       if (sort === "loved") return lovedScore(getStats(item));

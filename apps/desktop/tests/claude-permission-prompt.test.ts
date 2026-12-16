@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { ClaudePermissionPromptController, type ClaudePermissionPromptArbiter } from "../src/claude-permission-prompt-controller.js";
+import { ClaudePermissionPromptController, type ClaudePermissionPromptArbiter } from "../src/integrations/claude-permission-prompt-controller.js";
 
 const labels = {
   allow: "Allow", deny: "Deny", review: "Review in Claude", continueInClaude: "Continue in Claude",

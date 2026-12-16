@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { IconLogout, IconRefresh } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
+import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, PageNotice, PageTabs } from "../shell/page-kit.js";
 import { TeamEnrollmentSection } from "./TeamEnrollmentSection.js";
@@ -38,7 +39,7 @@ export function TeamsView({ api }: TeamsViewProps) {
   const [approvingPluginId, setApprovingPluginId] = useState<string | null>(null);
   const [togglingPluginId, setTogglingPluginId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const { toast: successMessage, showToast: showSuccessMessage, clearToast: clearSuccessMessage } = useTransientToast(3500);
   const [displayNameInput, setDisplayNameInput] = useState("");
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [expandedPluginDetails, setExpandedPluginDetails] = useState<Record<string, boolean>>({});
@@ -75,26 +76,21 @@ export function TeamsView({ api }: TeamsViewProps) {
   }, [loadSnapshot]);
 
   useEffect(() => {
-    if (!api.onRouteChange) return undefined;
-    return api.onRouteChange((route) => {
-      if (route === "teams") void loadSnapshot();
+    return api.onRouteChange((target) => {
+      if (target.route === "teams") {
+        void loadSnapshot();
+      }
     });
   }, [api, loadSnapshot]);
-
-  useEffect(() => {
-    if (!successMessage) return;
-    const timer = window.setTimeout(() => setSuccessMessage(""), 3500);
-    return () => window.clearTimeout(timer);
-  }, [successMessage]);
 
   /** Runs one Teams action with shared busy, error and success handling. */
   async function runAction(kind: TeamsBusy, action: () => Promise<string | null>, fallbackError: string) {
     setBusy(kind);
     setActionError("");
-    setSuccessMessage("");
+    clearSuccessMessage();
     try {
       const success = await action();
-      if (success) setSuccessMessage(success);
+      if (success) showSuccessMessage(success);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : fallbackError);
     } finally {
@@ -146,7 +142,7 @@ export function TeamsView({ api }: TeamsViewProps) {
   const handleApprovePluginPermissions = async (pluginId: string, approvalToken?: string) => {
     setApprovingPluginId(pluginId);
     await runAction("approving", async () => {
-      if (!api.approveTeamPluginPermissions) {
+      if (!approvalToken) {
         throw new Error(t("cc.teams.error.approveUnavailable"));
       }
       const next = await api.approveTeamPluginPermissions(pluginId, approvalToken);
@@ -164,9 +160,6 @@ export function TeamsView({ api }: TeamsViewProps) {
   const handleSetPluginEnabled = async (pluginId: string, enabled: boolean) => {
     setTogglingPluginId(pluginId);
     await runAction("toggling", async () => {
-      if (!api.setTeamPluginEnabled) {
-        throw new Error(t("cc.teams.error.toggleUnavailable"));
-      }
       const next = await api.setTeamPluginEnabled(pluginId, enabled);
       if (isTeamsSnapshot(next)) {
         setSnapshot(next);
@@ -217,7 +210,7 @@ export function TeamsView({ api }: TeamsViewProps) {
       />
 
       {successMessage && (
-        <PageNotice tone="success" onDismiss={() => setSuccessMessage("")}>{successMessage}</PageNotice>
+        <PageNotice tone="success" onDismiss={clearSuccessMessage}>{successMessage}</PageNotice>
       )}
       {actionError && !snapshot.lastError && (
         <PageNotice tone="error" onDismiss={() => setActionError("")}>{actionError}</PageNotice>
@@ -281,11 +274,7 @@ export function TeamsView({ api }: TeamsViewProps) {
               togglingPluginId={togglingPluginId}
               expandedPluginDetails={expandedPluginDetails}
               onApprovePluginPermissions={(id, token) => void handleApprovePluginPermissions(id, token)}
-              onSetPluginEnabled={
-                api.setTeamPluginEnabled
-                  ? (id, enabled) => void handleSetPluginEnabled(id, enabled)
-                  : undefined
-              }
+              onSetPluginEnabled={(id, enabled) => void handleSetPluginEnabled(id, enabled)}
               onTogglePluginDetails={togglePluginDetails}
             />
           )}

@@ -13,7 +13,7 @@ export type CatalogSearchStatus = "idle" | "loading" | "success" | "error";
 
 export interface CatalogSearchState {
   readonly status: CatalogSearchStatus;
-  readonly pets: SearchPetEntry[] | null;
+  readonly pets: readonly SearchPetEntry[] | null;
   readonly error: string | null;
 }
 
@@ -23,7 +23,7 @@ export const initialCatalogSearchState: CatalogSearchState = {
   error: null,
 };
 
-function processCatalogSearchResult(result: { pets?: SearchPetEntry[]; error?: string }): CatalogSearchState {
+function processCatalogSearchResult(result: { pets?: readonly SearchPetEntry[]; error?: string }): CatalogSearchState {
   if (result.error) {
     return {
       status: "error",
@@ -65,7 +65,7 @@ function handleRouteTransition(state: CatalogSearchState, nextRoute: string): Ca
 export interface CatalogSearchFetchController {
   getState(): CatalogSearchState;
   shouldFetch(currentRoute: string): boolean;
-  startFetch(currentRoute: string, fetcher: () => Promise<{ pets?: SearchPetEntry[]; error?: string }>): Promise<CatalogSearchState | null>;
+  startFetch(currentRoute: string, fetcher: () => Promise<{ pets?: readonly SearchPetEntry[]; error?: string }>): Promise<CatalogSearchState | null>;
   cancelPending(): void;
   retry(): CatalogSearchState;
   onRouteTransition(nextRoute: string): CatalogSearchState;

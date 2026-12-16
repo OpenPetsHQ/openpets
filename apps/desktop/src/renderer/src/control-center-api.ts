@@ -1,9 +1,11 @@
-import type { ControlCenterApi } from "./main.js";
+import type { ControlCenterApi } from "../../ipc/control-center-ipc-contract.js";
+
+export type { ControlCenterApi };
 
 /**
- * The preload bridge (control-center-preload.cjs) for components that load
+ * The preload bridge (`control-center-preload.ts`) for components that load
  * their own data instead of receiving it from the ControlCenter root.
  */
 export function controlCenterApi(): ControlCenterApi {
-  return (window as unknown as { openPetsControlCenter: ControlCenterApi }).openPetsControlCenter;
+  return window.openPetsControlCenter;
 }

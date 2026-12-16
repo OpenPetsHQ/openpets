@@ -30,7 +30,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 ## Flow
 
-**Startup**: `main.ts` → `installAppLifecycle()` → `initializeLogger()` → `initializeAppState()` → safely repair eligible legacy Codex V2 import markers → `createAppTray()` → start `PetDisplayCoordinator` → `startLocalIpcServer()` → initialize plugin service with JavaScript host/SDK bridge → start bundled `ManagerCheckInService` and subscribe the default pet → construct Pet Assistant host and local conversation archive → optionally open a validated `OPENPETS_DEV_ROUTE` Control Center route in unpackaged development → optionally `showDefaultPet()`
+**Startup**: `app/bootstrap.ts` → `platform/startup-backend-policy.ts` → `app/main.ts` → `installAppLifecycle()` → `initializeLogger()` → `initializeAppState()` → safely repair eligible legacy Codex V2 import markers → `createAppTray()` → start `PetDisplayCoordinator` → `startLocalIpcServer()` → initialize plugin service with JavaScript host/SDK bridge → start bundled `ManagerCheckInService` and subscribe the default pet → construct Pet Assistant host and local conversation archive → optionally open a validated `OPENPETS_DEV_ROUTE` Control Center route in unpackaged development → optionally `showDefaultPet()`
 
 **Pet Display**: IPC Request → `local-ipc.ts` → `LeaseManager.acquire()` → `agent-pet-controller.ts` → `pet-window.ts` → HTML/CSS spritesheet animation with reaction-to-animation mapping; topology and resume recovery are coordinated by `pet-display-coordinator.ts`
 
@@ -38,7 +38,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 **Agent Setup**: UI → `agent-setup.ts` → Claude/OpenCode/Cursor/Zed/Devin setup or OpenClaw version/list/inspect discovery → MCP/config/hooks changes or native OpenClaw install/update/enable/remove → post-action status refresh
 
-**Control Center**: Tray route → `openControlCenterWindow(route)` → `windows.ts` loads Vite renderer and sends route events → `control-center-preload.cjs` exposes narrow page APIs → React Dashboard/Pets/Integrations/Plugins/Settings/Teams routes render snapshots and invoke actions, including host-owned personality preferences, conversation archive management (list, single-delete, clear), atomic provider configuration saves, local app launcher management, and Manager Check-ins sync/history/pause controls. Launcher targets stay in the main process; the renderer can open the native picker, rename/reorder/remove entries, but cannot select an arbitrary path or request a launch. Manager Check-in submission is owned by the private pet card, not Control Center.
+**Control Center**: Tray route → `openControlCenterWindow(route)` → `control-center-window.ts` loads Vite renderer and sends typed route events → `dist/preloads/control-center-preload.cjs` (built from `src/preload/control-center-preload.ts`) exposes narrow page APIs typed by `src/ipc/control-center-ipc-contract.ts` → React Dashboard/Pets/Integrations/Plugins/Settings/Teams routes render snapshots and invoke actions, including host-owned personality preferences, conversation archive management (list, single-delete, clear), atomic provider configuration saves, local app launcher management, and Manager Check-ins sync/history/pause controls. Launcher targets stay in the main process; the renderer can open the native picker, rename/reorder/remove entries, but cannot select an arbitrary path or request a launch. Manager Check-in submission is owned by the private pet card, not Control Center.
 
 **Plugins**: Control Center plugins route → `plugin-service.ts` → catalog or local manifest/entry loader → permission approval/state update → `plugin-runtime.ts` schedules declarative timers or starts `plugin-js-host.ts` → `plugin-sdk-bridge.ts` applies approved SDK calls to pet/schedule/storage/command/status/network APIs
 
@@ -46,9 +46,8 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 - **Workspace Packages**: `@open-pets/agent-events`, `@open-pets/claude`, `@open-pets/cli`, `@open-pets/mcp`, `@open-pets/opencode`, `@open-pets/openclaw`, `@open-pets/zed`, `@open-pets/devin`
 - **External Services**: 
-  - `https://openpets.dev/pets/catalog.v2.json` (pet catalog V2)
   - `https://openpets.dev/pets/catalog.v3.json` (pet catalog V3 with pagination)
-  - `https://openpets.dev/plugins/catalog.v1.json` (plugin catalog V1)
+  - `https://studio-api.openpets.dev/api/marketplace/catalog.v2.json` (plugin catalog V2)
   - `https://zip.openpets.dev/pets/{id}.zip` (pet downloads)
   - `https://zip.openpets.dev/plugins/{id}.zip` (plugin downloads)
   - GitHub API (release checks)
@@ -62,7 +61,12 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
   - Codex: `~/.codex/pets/` (local pet development)
   - IPC: Discovery file at platform-specific path, Unix socket/Windows named pipe/TCP
   - Logs: `userData/logs/openpets.log`
-- **Build**: `electron-builder` with ASAR, cross-platform (macOS/Windows/Linux)
+- **Build**: `electron-builder` with ASAR (`dist/app/bootstrap.js` main entry), cross-platform (macOS/Windows/Linux)
+
+## Source Layout
+
+`apps/desktop/src/` is organized into domain subdirectories (names below omit the enclosing domain folder for brevity):
+`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, `preload/`, and `renderer/` (`0` flat feature `.ts` files in `src/`). Cross-domain imports are guarded by `scripts/check-architecture.mjs`.
 
 ## Key Files
 
@@ -73,9 +77,9 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 - `renderer/`: React/Tailwind Control Center for Dashboard, Pets, Integrations, Plugins, Settings, and Teams; Manager Check-in submission remains in the default pet card
 - `local-ipc.ts`: TCP/Unix socket server for CLI communication
 - `lease-manager.ts`: Pet routing lease lifecycle
-- `pet-window.ts`: Pet-window lifecycle facade and rendering (transparent frameless windows, CSS sprite animation, V2 idle cursor gaze with optional per-pet normalized frame anchors and plugin scale override geometry, speech bubbles, status badges, compact default-pet launcher, bottom-anchored upward-growing attached chat panel styles, floating bubble suppression during full chat, and Linux focus/input-shape transitions for interactive prompts)
+- `pet-window.ts`: Pet-window factory/facade (delegating per-window state to `pet-window-registry.ts`, Linux shape to `pet-window-shape-linux.ts`, body/presentation bridge to `pet-window-body-bridge.ts`, audio/TTS/scale to `pet-window-media.ts`, and HTML loading to `pet-window-loader.ts`)
 - `pet-window-interaction.ts`: Pet-window mouse passthrough, manual/native drag bridge, renderer lifecycle recovery/watchdog, IPC event bridge, dragging state, and speech-completion subscriptions
-- `pet-alpha-hit-test.ts`: Pixel-accurate pet hit testing for `pet-preload.cjs` — samples sprite sheet alpha at the cursor (frame offset, scale, and flip aware), with bounded browser `Image` fallback when `createImageBitmap` rejects SVG; fails open so a broken test never makes the pet ungrabbable
+- `pet-alpha-hit-test.ts`: Pixel-accurate pet hit testing for `src/preload/pet/pet-hit-test-and-drag.ts` — samples sprite sheet alpha at the cursor (frame offset, scale, and flip aware), with bounded browser `Image` fallback when `createImageBitmap` rejects SVG; fails open so a broken test never makes the pet ungrabbable
 - `pet-sprite-bytes.ts`: Main-process `openpets:pet-sprite-bytes` IPC that serves sprite sheet bytes to tracked pet renderers (path- and size-validated) for alpha hit-test decoding
 - `wayland-layer-backend.ts`/`wayland-layer-protocol.ts`: Native layer-shell Electron adapter plus its Electron-free length-prefixed protocol, incremental decoding, cropped BGRA frame handling, and pointer replay mapping
 - `default-pet-chat.ts`: Host-side in-pet chat coordinator, handling main-owned compact/attached chat expansion, dynamic panel height synchronization, IPC dispatch, conversation transcript streams, talk status, and prompt suggestions
@@ -86,9 +90,8 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 - `pet-assistant-feedback.ts`: Reducer mapping canonical assistant turns and active voice sessions to pet reactions, suppressing duplicate text when chat is open while keeping sprite activity/reaction animations
 - `pet-transient-presentation.ts`: Reusable per-pet owner for transient display/badge state, transition-unique opaque render-composition tokens, independent display/badge timer guards, timer cleanup, and deterministic transition callbacks; default/agent controllers retain window/voice/lease role ownership
 - `pet-display-coordinator.ts`: Electron-free display/power event coordinator; owns listener lifecycle, per-reason debounce, cache invalidation, and ordered live-pet reclamping/recovery fanout
-- `default-pet-controller.ts`/`agent-pet-controller.ts`: Pet visibility/state management with transient displays; `reclampDefaultPetWindow()` and the agent reclamp leaf retain window-specific geometry work
-- `pinned-pet-controller.ts`: User-owned persistent pet windows — `syncPinnedPets()` reconciles the `preferences.pinnedPets` list with open windows (spawn/close), clamps a remembered position to a connected display, `reclampPinnedPetWindows()` is wired into the display coordinator, `refreshPinnedPetContent()` reloads scale/flip changes, flushes the pending position save before a window is destroyed, and unpins a pet when its window is closed
-- `pinned-pets.ts`: Pure pinned-pet decisions — `planPinnedPets()` spawn/close diff, `normalizePinnedPetIds()` (dedup, safe-id check, 8-pet cap), `normalizePinnedPetPositions()` and `prunePinnedPetPositions()` (positions of unpinned pets never survive a write)
+- `companion-carriers.ts` / `companion-carrier.ts` / `agent-pet-controller.ts`: Unified persistent companion carrier pool and primary/secondary visibility/state management (split into `companion-carrier.ts`, `companion-movement.ts`, and `companion-presentation-bridge.ts`), plus transient agent pet windows; `lan-pet-controller.ts` uses `createEphemeralPetWindow` + `createPetTransientPresentation`
+- `pinned-pets.ts`: Pure pinned-pet normalization — `normalizePinnedPetIds()` (dedup, safe-id check, 8-pet cap), `normalizePinnedPetPositions()` and `prunePinnedPetPositions()` (positions of unpinned pets never survive a write)
 - `pet-roaming-controller.ts`: Host-side roaming orchestrator — registers every live pet (default + agent) with the motion engine and applies the active physics configuration (gravity + bounce). Unregisters before window destroy to prevent the shared ticker from touching closed windows.
 - `pet-throw-core.ts` / `pet-throw.ts`: Thrown-pet physics. Core is pure (release-velocity tracker, `stepThrow` with edge reflection, optional gravity, floor bounce/skid); the adapter owns the shared throw timer and per-display bounds and makes the motion engine yield while a throw is active. Driven by `petGravityEnabled`, `petBounciness`, `petFloorFriction`.
 - `pet-motion-engine.ts`: Shared-ticker motion engine (~60 fps while moving, 10 Hz at rest) — `Map<petHandleId, MotionState>`, single `setInterval` for all pets, sub-pixel fractional accumulators, bottom-center gravity-floor anchor, `registerPet`/`unregisterPet` seams, sole continuous position writer.
@@ -122,7 +125,8 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 - `logger.ts`: Structured logging with scopes (app, ipc, lease, pet, state, tray, ui)
 - `reaction-animation-mapping.ts`: Reaction-to-animation state mapping with user overrides and the bundled V2 Hoodie Cat atlas metadata
 - `reaction-messages.ts`: Message pools for each reaction type
-- `control-center-preload.cjs`/`pet-preload.cjs`/`plugin-sdk-preload.cjs`: Narrow contextBridge and DOM controller APIs for the Control Center, pet windows (hit-testing, launcher affordance, attached chat panel, private Manager Check-in card, and renderer retention/application of host-owned scale overrides), and plugin SDK host; the legacy `preload.cjs` task-window bridge, `companion-chat-window.ts`, and `plugins-window.ts` UI have been removed
+- `control-center-ipc-contract.ts` / `control-center-ipc-registrar.ts`: Pure Node/Electron-free Control Center IPC invoke/event contract (`ControlCenterInvokeMap`, `ControlCenterEventMap`, `ControlCenterApi`) plus centralized sender-authorized typed handler registrar (`createTypedControlCenterRegistrar`)
+- `src/preload/` → `dist/preloads/*.cjs` (all 8 preload entries compiled as self-contained single-file CJS bundles by `scripts/build-preloads.mjs` and typechecked via `tsconfig.preload.json`, with `0` flat `src/*.cjs` files or runtime `.cjs` preloads remaining): `control-center-preload.ts`, `pet-preload.ts` (`src/preload/pet/*` + `src/preload/pet-session/*`), `plugin-sdk-preload.ts`, `panel-preload.ts`, `pet-fetch-ball-preload.ts`, `plugin-command-form-preload.ts` (token-derived IPC channels via `plugin-command-form-channels.ts`), `voice-realtime-preload.ts`, and `plugin-delivery-preload.ts` (zero relative `require()` in any bundle; legacy `preload.cjs` removed)
 - `electron-builder.yml`: Packaging configuration
 - `scripts/release-local.mjs`: macOS-local release automation as resumable checkpointed stages, with target-aware temporary and actual-artifact payload validation, SHA-256 checkpoint output digests, and GitHub draft creation
 - `contracts/catalog-fixture.contract.ts`: Catalog V2 validation contract tests against fixture data
@@ -131,8 +135,8 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 ## Test Structure
 
-- **Behavior tests** (`tests/*.test.ts`): Unit tests for lease manager (incl. PID liveness + pool toggle), state management, version checking, ZIP safety, Codex pets, Claude memory, reaction animation mapping, catalog V2/fixture fallback visibility and lookup (`catalog-fallback.test.ts`), host Pet Assistant/archive retention and prompt boundaries, plugin bridge/gateway guards, bounded voice capture lifecycle (`voice-lifecycle.test.ts`), private realtime conversation lifecycle (`voice-conversation.test.ts`), display geometry helpers (`display.test.ts`), pet motion-engine clamping and shared-ticker (`pet-motion-engine-clamp.test.ts`, `pet-motion-engine-shared-ticker.test.ts`), gravity seam (`pet-motion-engine-gravity-seam.test.ts`), single-writer invariant (`pet-motion-engine-single-writer.test.ts`), roaming controller (`pet-roaming-controller.test.ts`), and pool toggle (`pool-toggle.test.ts`). Compiled to `.test-dist/tests/`.
+- **Behavior tests** (`tests/<domain>/*.test.ts` + `.test.cjs`, mirroring `src/` domains): Unit tests for lease manager (incl. PID liveness + pool toggle), state management, version checking, ZIP safety, Codex pets, Claude memory, reaction animation mapping, catalog V2/fixture fallback visibility and lookup (`tests/pets/catalog-fallback.test.ts`), host Pet Assistant/archive retention and prompt boundaries, plugin bridge/gateway guards, bounded voice capture lifecycle (`tests/voice/voice-lifecycle.test.ts`), private realtime conversation lifecycle (`tests/voice/voice-conversation.test.ts`), display geometry helpers (`tests/platform/display.test.ts`), pet motion-engine clamping and shared-ticker (`tests/pets/pet-motion-engine-clamp.test.ts`, `tests/pets/pet-motion-engine-shared-ticker.test.ts`), gravity seam (`tests/pets/pet-motion-engine-gravity-seam.test.ts`), single-writer invariant (`tests/pets/pet-motion-engine-single-writer.test.ts`), roaming controller (`tests/pets/pet-roaming-controller.test.ts`), and pool toggle (`tests/state/pool-toggle.test.ts`). Compiled to `.test-dist/tests/<domain>/`.
 - **Contract tests** (`contracts/*.contract.ts`): Public API boundary validation for catalog fixtures, IPC protocol, and plugin manifest schema. Compiled to `.test-dist/contracts/`.
-- **Runtime checks** (`src/check-*.ts`): Remaining runtime validation checks compiled to `dist/`.
-- `packaging-contract.ts` centralizes the canonical bundled-plugin and unpacked integration-runtime checks used by the packaged-output validator and its artifact fixtures.
-- **Test runner** (`scripts/run-tests.mjs`): Orchestrates preload syntax checks → test compilation → behavior tests → contract tests → dist checks.
+- **Runtime checks** (`checks/check-*.ts` + packaging validators): Packaging, SDK conformance, OpenCode/Zed setup validation checks compiled via `tsconfig.checks.json` to `.checks-dist/` (excluded from `src/`, `dist/`, and `app.asar`).
+- `checks/packaging-contract.ts` centralizes the canonical bundled-plugin and unpacked integration-runtime checks used by the packaged-output validator and its artifact fixtures.
+- **Test runner** (`scripts/run-tests.mjs`): Orchestrates preload syntax checks → test compilation → parallel behavior & contract tests → desktop checks.

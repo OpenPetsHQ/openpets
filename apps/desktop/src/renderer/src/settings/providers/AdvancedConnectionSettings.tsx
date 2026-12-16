@@ -5,17 +5,12 @@ import { ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "./icons.
 import {
   getDefaultAuthHeader,
   getDefaultAuthStrategy,
+  type HeaderDraft,
   type ProviderAdapter,
   type ProviderAuth,
 } from "./types.js";
 
-export type HeaderDraft = {
-  readonly key: string;
-  readonly originalName?: string;
-  readonly name: string;
-  readonly value: string;
-  readonly deleted?: boolean;
-};
+export type { HeaderDraft } from "./types.js";
 
 export type AdvancedConnectionSettingsProps = {
   readonly profileId: string;

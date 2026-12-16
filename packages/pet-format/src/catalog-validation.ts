@@ -1,3 +1,10 @@
+import {
+  automaticOutfitChoice,
+  defaultOutfitId,
+  isSafeOutfitId,
+  maxPetOutfits,
+} from "./wardrobe.js";
+
 export interface CatalogV2 {
   readonly version: 2;
   readonly generatedAt: string;
@@ -18,6 +25,21 @@ export interface CatalogMotionPreviewClip {
   readonly url: string;
 }
 
+export type CatalogPetRarity = "common" | "rare" | "epic" | "legendary";
+
+export type CatalogUnlockRule =
+  | { readonly kind: "fetch_count"; readonly target: number }
+  | { readonly kind: "pet_choice_vote"; readonly roundId?: string }
+  | { readonly kind: "challenge_won"; readonly challengeSlug?: string }
+  | { readonly kind: "limited_claim"; readonly startsAt?: string; readonly endsAt: string };
+
+export interface CatalogMotionOutfitMeta {
+  readonly id: string;
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlock?: CatalogUnlockRule;
+}
+
 export interface CatalogPetV2 {
   readonly id: string;
   readonly displayName: string;
@@ -32,6 +54,10 @@ export interface CatalogPetV2 {
   readonly previewWidth?: number;
   readonly previewHeight?: number;
   readonly motionCapabilities?: CatalogMotionCapabilities;
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlock?: CatalogUnlockRule;
+  readonly outfits?: readonly CatalogMotionOutfitMeta[];
   readonly category?: "western" | "asian";
   readonly subcategory?: string;
   readonly original?: boolean;
@@ -97,6 +123,10 @@ export interface CatalogMotionPetV1 {
   readonly featured?: boolean;
   readonly createdAt?: string;
   readonly capabilities?: CatalogMotionCapabilities;
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlock?: CatalogUnlockRule;
+  readonly outfits?: readonly CatalogMotionOutfitMeta[];
 }
 
 export interface CatalogV3Index {
@@ -390,9 +420,145 @@ function validateCatalogMotionPet(value: unknown, ids: Set<string>): CatalogMoti
       ...(value.zipSha256 === undefined ? {} : { zipSha256: validateSha256(value.zipSha256, "zipSha256") }),
       ...(value.createdAt === undefined ? {} : { createdAt: validateIsoDate(value.createdAt, "createdAt") }),
       ...(value.capabilities === undefined ? {} : { capabilities: validateMotionCapabilities(value.capabilities) }),
+      ...(value.rarity === undefined ? {} : { rarity: validateCatalogPetRarity(value.rarity) }),
+      ...(value.edition === undefined ? {} : { edition: validateEdition(value.edition) }),
+      ...(value.unlock === undefined ? {} : { unlock: validateCatalogUnlockRule(value.unlock, "unlock") }),
+      ...(value.outfits === undefined ? {} : { outfits: validateMotionOutfitMetaList(value.outfits) }),
     },
     value,
   );
+}
+
+const validCatalogPetRarities: ReadonlySet<string> = new Set<CatalogPetRarity>([
+  "common",
+  "rare",
+  "epic",
+  "legendary",
+]);
+
+function validateCatalogPetRarity(value: unknown): CatalogPetRarity {
+  if (typeof value === "string" && validCatalogPetRarities.has(value)) {
+    return value as CatalogPetRarity;
+  }
+  throw new Error(`Invalid catalog pet rarity: ${String(value)}`);
+}
+
+function validateEdition(value: unknown): string {
+  const raw = validateString(value, "edition", 40).trim();
+  if (raw.length === 0) {
+    throw new Error("Catalog pet edition must be a non-empty string.");
+  }
+  if (/[\u0000-\u001f\u007f]/.test(raw)) {
+    throw new Error("Catalog pet edition contains invalid control characters.");
+  }
+  return raw;
+}
+
+function validateUnlockSlug(value: unknown, field: string): string {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(value)) {
+    throw new Error(`Catalog pet ${field} is invalid.`);
+  }
+  return value;
+}
+
+function validateCatalogUnlockRule(value: unknown, field: string): CatalogUnlockRule {
+  if (!isRecord(value)) {
+    throw new Error(`Catalog pet ${field} must be an object.`);
+  }
+  const kind = value.kind;
+  if (kind === "fetch_count") {
+    const target = validateInteger(value.target, `Catalog pet ${field}.target`, 1, 1000);
+    return { kind: "fetch_count", target };
+  }
+  if (kind === "pet_choice_vote") {
+    const roundId = value.roundId === undefined ? undefined : validateUnlockSlug(value.roundId, `${field}.roundId`);
+    return {
+      kind: "pet_choice_vote",
+      ...(roundId === undefined ? {} : { roundId }),
+    };
+  }
+  if (kind === "challenge_won") {
+    const challengeSlug = value.challengeSlug === undefined
+      ? undefined
+      : validateUnlockSlug(value.challengeSlug, `${field}.challengeSlug`);
+    return {
+      kind: "challenge_won",
+      ...(challengeSlug === undefined ? {} : { challengeSlug }),
+    };
+  }
+  if (kind === "limited_claim") {
+    const startsAt = value.startsAt === undefined
+      ? undefined
+      : validateTimezoneQualifiedIsoDate(value.startsAt, `${field}.startsAt`);
+    const endsAt = validateTimezoneQualifiedIsoDate(value.endsAt, `${field}.endsAt`);
+    if (startsAt !== undefined && Date.parse(startsAt) > Date.parse(endsAt)) {
+      throw new Error(`Catalog pet ${field}.startsAt must be on or before endsAt.`);
+    }
+    return {
+      kind: "limited_claim",
+      ...(startsAt === undefined ? {} : { startsAt }),
+      endsAt,
+    };
+  }
+  throw new Error(`Invalid catalog pet ${field} kind: ${String(kind)}`);
+}
+
+const isoTimestampWithTimezone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function validateTimezoneQualifiedIsoDate(value: unknown, field: string): string {
+  if (
+    typeof value !== "string"
+    || value.length > 64
+    || !isoTimestampWithTimezone.test(value)
+    || Number.isNaN(Date.parse(value))
+  ) {
+    throw new Error(`Catalog pet ${field} must be an ISO-8601 timestamp with an explicit timezone.`);
+  }
+  return value;
+}
+
+function validateMotionOutfitId(value: unknown): string {
+  if (!isSafeOutfitId(value)) {
+    throw new Error(`Invalid motion catalog outfit id: ${String(value)}`);
+  }
+  if (value === automaticOutfitChoice) {
+    throw new Error(`Motion catalog outfit id '${automaticOutfitChoice}' is reserved.`);
+  }
+  return value;
+}
+
+function validateMotionOutfitMetaList(value: unknown): readonly CatalogMotionOutfitMeta[] {
+  if (!Array.isArray(value) || value.length > maxPetOutfits + 1) {
+    throw new Error(`Motion catalog outfits must be an array of at most ${maxPetOutfits} named outfits plus default.`);
+  }
+  const seen = new Set<string>();
+  let namedCount = 0;
+  return value.map((item) => {
+    if (!isRecord(item)) {
+      throw new Error("Motion catalog outfit metadata must be an object.");
+    }
+    const id = validateMotionOutfitId(item.id);
+    if (seen.has(id)) {
+      throw new Error(`Duplicate motion catalog outfit id: ${id}`);
+    }
+    seen.add(id);
+    if (id === defaultOutfitId) {
+      if (item.unlock !== undefined) {
+        throw new Error("The default outfit cannot declare an unlock rule.");
+      }
+    } else {
+      namedCount += 1;
+      if (namedCount > maxPetOutfits) {
+        throw new Error(`Motion catalog outfits can declare at most ${maxPetOutfits} named outfits.`);
+      }
+    }
+    return {
+      id,
+      ...(item.rarity === undefined ? {} : { rarity: validateCatalogPetRarity(item.rarity) }),
+      ...(item.edition === undefined ? {} : { edition: validateEdition(item.edition) }),
+      ...(item.unlock === undefined ? {} : { unlock: validateCatalogUnlockRule(item.unlock, `outfits[${id}].unlock`) }),
+    };
+  });
 }
 
 function validateMotionCapabilities(value: unknown): CatalogMotionCapabilities {
@@ -447,6 +613,10 @@ export function toMotionCatalogPetCompat(pet: CatalogMotionPetV1): CatalogPetV2 
     ...(pet.previewWidth === undefined ? {} : { previewWidth: pet.previewWidth }),
     ...(pet.previewHeight === undefined ? {} : { previewHeight: pet.previewHeight }),
     ...(pet.capabilities === undefined ? {} : { motionCapabilities: pet.capabilities }),
+    ...(pet.rarity === undefined ? {} : { rarity: pet.rarity }),
+    ...(pet.edition === undefined ? {} : { edition: pet.edition }),
+    ...(pet.unlock === undefined ? {} : { unlock: pet.unlock }),
+    ...(pet.outfits === undefined ? {} : { outfits: pet.outfits }),
     zip: pet.zip,
     zipBytes: pet.zipBytes,
     ...(pet.original === undefined ? {} : { original: pet.original }),

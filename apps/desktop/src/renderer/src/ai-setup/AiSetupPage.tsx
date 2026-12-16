@@ -12,27 +12,25 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type {
   AgentProvisioningActivityItem,
-  AiSetupCliInfo,
   AiSetupSnapshot,
-} from "../../../agent-provisioning-service.js";
+} from "../../../integrations/agent-provisioning-service.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import { IntegrationIcon } from "../integrations/IntegrationIcon.js";
 import { PageHeader, PageNotice, SettingsGroup } from "../shell/page-kit.js";
 import "./ai-setup-page.css";
 
-export type AiSetupPageApi = {
-  getAiSetupSnapshot(): Promise<AiSetupSnapshot>;
-  getAiSetupPrompt(): Promise<{
-    readonly prompt: string;
-    readonly cli: AiSetupCliInfo;
-  }>;
-  getAiSetupSkill(): Promise<{ readonly skillMarkdown: string; readonly cli: AiSetupCliInfo }>;
-  clearAiSetupActivity(): Promise<AiSetupSnapshot>;
-  onAiSetupActivity?(callback: (items: readonly AgentProvisioningActivityItem[]) => void): () => void;
-};
+export type AiSetupPageApi = Pick<
+  ControlCenterApi,
+  | "getAiSetupSnapshot"
+  | "getAiSetupPrompt"
+  | "getAiSetupSkill"
+  | "clearAiSetupActivity"
+  | "onAiSetupActivity"
+>;
 
 type AgentBadge =
   | { readonly id: string; readonly label: string; readonly integrationId: string }

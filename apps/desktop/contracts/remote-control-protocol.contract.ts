@@ -9,8 +9,8 @@ import {
   validateRemoteScopeList,
   validateRemoteReactParams,
   validateRemoteSayParams,
-} from "../src/remote-control-protocol.js";
-import { validateRemoteControlConfig } from "../src/remote-control-service.js";
+} from "../src/ipc/remote-control-protocol.js";
+import { validateRemoteControlConfig } from "../src/ipc/remote-control-service.js";
 
 const token = "x".repeat(43);
 const valid = {

@@ -1,8 +1,8 @@
+import { ClaudePermissionPromptController } from "../src/integrations/claude-permission-prompt-controller.js";
+import { PetBubbleArbiter } from "../src/pets/plugin-bubble-arbiter.js";
 import assert from "node:assert/strict";
 
-import { errorResponse, parseIpcRequest, validateClaudePermissionRequest, validateReaction, validateSayMessage, validateInstallLocalKind, validateInstallLocalPath, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath } from "../src/local-ipc-protocol.js";
-import { ClaudePermissionPromptController } from "../src/claude-permission-prompt-controller.js";
-import { PetBubbleArbiter } from "../src/plugin-bubble-arbiter.js";
+import { errorResponse, parseIpcRequest, validateClaudePermissionRequest, validateReaction, validateSayMessage, validateInstallLocalKind, validateInstallLocalPath, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath } from "../src/ipc/local-ipc-protocol.js";
 
 const token = "test-token";
 const valid = {
@@ -40,6 +40,38 @@ for (const unsafe of [
   assert.throws(() => validateSayMessage(unsafe));
 }
 
+parseIpcRequest(JSON.stringify({ ...valid, method: "pet.showMedia" }), token);
+validateMediaPath("/tmp/generation.png");
+validateMediaPath("/tmp/generation.WEBP");
+for (const badMediaPath of ["", "./relative.png", "/tmp/no-extension", "/tmp/script.js", "/tmp/movie.mp4", "\x00"]) {
+  assert.throws(() => validateMediaPath(badMediaPath));
+}
+assert.equal(validateMediaDurationMs(undefined), undefined);
+assert.equal(validateMediaDurationMs(8_000), 8_000);
+for (const badDuration of [0, 999, 30_001, Number.NaN, "5000"]) {
+  assert.throws(() => validateMediaDurationMs(badDuration));
+}
+
+assert.equal(validateMediaClickUrl(undefined), undefined);
+validateMediaClickUrl("https://example.com/result?id=1");
+validateMediaClickUrl("myapp://focus-something");
+for (const badClickUrl of [
+  "",
+  "not-a-url",
+  "http://example.com",
+  "file:///C:/secret.txt",
+  "javascript:alert(1)",
+  "data:text/html,x",
+  "https://example.com/with space",
+  "shell:startup",
+]) {
+  assert.throws(() => validateMediaClickUrl(badClickUrl));
+}
+
+validateInstallLocalPath("/tmp/my-pet.zip");
+assert.throws(() => validateInstallLocalPath(""));
+assert.throws(() => validateInstallLocalPath("./my-pet"));
+assert.throws(() => validateInstallLocalPath("\x00"));
 const safeClaudeRequest = {
   toolName: "Bash",
   summary: "Run pnpm test.",
@@ -134,38 +166,6 @@ promptArbiter.handleSubmit(secondQuestionBubble.token, { answer: "option-1-0" })
 assert.deepEqual(await questionPrompt, { answers: { "question-0": "option-0-1", "question-1": "option-1-0" } });
 promptArbiter.dispose();
 
-parseIpcRequest(JSON.stringify({ ...valid, method: "pet.showMedia" }), token);
-validateMediaPath("/tmp/generation.png");
-validateMediaPath("/tmp/generation.WEBP");
-for (const badMediaPath of ["", "./relative.png", "/tmp/no-extension", "/tmp/script.js", "/tmp/movie.mp4", "\x00"]) {
-  assert.throws(() => validateMediaPath(badMediaPath));
-}
-assert.equal(validateMediaDurationMs(undefined), undefined);
-assert.equal(validateMediaDurationMs(8_000), 8_000);
-for (const badDuration of [0, 999, 30_001, Number.NaN, "5000"]) {
-  assert.throws(() => validateMediaDurationMs(badDuration));
-}
-
-assert.equal(validateMediaClickUrl(undefined), undefined);
-validateMediaClickUrl("https://example.com/result?id=1");
-validateMediaClickUrl("myapp://focus-something");
-for (const badClickUrl of [
-  "",
-  "not-a-url",
-  "http://example.com",
-  "file:///C:/secret.txt",
-  "javascript:alert(1)",
-  "data:text/html,x",
-  "https://example.com/with space",
-  "shell:startup",
-]) {
-  assert.throws(() => validateMediaClickUrl(badClickUrl));
-}
-
-validateInstallLocalPath("/tmp/my-pet.zip");
-assert.throws(() => validateInstallLocalPath(""));
-assert.throws(() => validateInstallLocalPath("./my-pet"));
-assert.throws(() => validateInstallLocalPath("\x00"));
 assert.throws(() => validateInstallLocalPath("a".repeat(2049)));
 assert.equal(validateInstallLocalKind("zip"), "zip");
 assert.equal(validateInstallLocalKind("folder"), "folder");

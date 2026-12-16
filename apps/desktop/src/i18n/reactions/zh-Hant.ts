@@ -1,4 +1,4 @@
-import type { OpenPetsReaction } from "../../local-ipc-protocol.js";
+import type { OpenPetsReaction } from "../../ipc/local-ipc-protocol.js";
 
 // 繁體中文 (Traditional Chinese) pet speech-bubble pools.
 export const zhHant: Record<OpenPetsReaction, readonly string[]> = {

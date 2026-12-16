@@ -1,9 +1,9 @@
 import React from "react";
 import { useI18n } from "../i18n.js";
-import { IconArrowUpCircle, IconMessageHeart, IconNews, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
+import { IconArrowUpCircle, IconFlame, IconMessageHeart, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
 
 /** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
-export type ShellRoute = "pets" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "whats-new" | "feedback" | "settings";
+export type ShellRoute = "pets" | "feed" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "feedback" | "settings";
 
 type NavItem = {
   readonly id: ShellRoute;
@@ -13,6 +13,7 @@ type NavItem = {
 
 const primaryNav: readonly NavItem[] = [
   { id: "pets", labelKey: "cc.nav.companions", icon: <IconPaw /> },
+  { id: "feed", labelKey: "cc.nav.feed", icon: <IconFlame /> },
   { id: "get-pets", labelKey: "cc.nav.getPets", icon: <IconShoppingBag /> },
   { id: "plugins", labelKey: "cc.nav.plugins", icon: <IconPuzzle /> },
   { id: "assistant", labelKey: "cc.nav.assistant", icon: <IconSparkles /> },
@@ -22,7 +23,6 @@ const secondaryNav: readonly NavItem[] = [
   { id: "ai-setup", labelKey: "cc.nav.aiSetup", icon: <IconWand /> },
   { id: "integrations", labelKey: "cc.nav.agents", icon: <IconTerminal2 /> },
   { id: "teams", labelKey: "cc.nav.teams", icon: <IconUsers /> },
-  { id: "whats-new", labelKey: "cc.nav.whatsNew", icon: <IconNews /> },
   { id: "feedback", labelKey: "cc.nav.feedback", icon: <IconMessageHeart /> },
   { id: "settings", labelKey: "cc.nav.settings", icon: <IconSettings /> },
 ];
@@ -53,7 +53,7 @@ export function AppShell({
   const { t } = useI18n();
   const renderItem = (item: NavItem, quiet: boolean) => {
     const active = item.id === route;
-    const showUnreadDot = item.id === "whats-new" && whatsNewUnreadCount > 0 && !active;
+    const showUnreadDot = item.id === "feed" && whatsNewUnreadCount > 0 && !active;
     return (
       <button
         key={item.id}

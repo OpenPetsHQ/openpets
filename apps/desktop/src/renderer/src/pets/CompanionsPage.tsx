@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 
-import type { CompanionRecord } from "../../../companion-state.js";
+import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
+import type { CompanionRecord } from "../../../state/companion-state.js";
 import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { IllustratedEmpty, PageHeader } from "../shell/page-kit.js";
+import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import { IconBrush, IconCrown, IconDeviceDesktop, IconEyeOff, IconFileZip, IconHeart, IconHeartFilled, IconKeyframes, IconLayoutGrid, IconPlus, IconShoppingBag, IconTrash, IconX } from "@tabler/icons-react";
 
 /** One installed pet and its companion identity, as the Companions page shows it. */
@@ -17,6 +19,8 @@ export type CompanionCardPet = {
   readonly spritesheet?: string;
   readonly spriteLayout?: PetSpriteLayout;
   readonly format?: "classic" | "motion";
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
   readonly previewFormat?: "image" | "atlas";
   readonly previewWidth?: number;
   readonly previewHeight?: number;
@@ -160,8 +164,10 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible, onToggleFa
   const canRemoveOnCard = Boolean(pet.broken && pet.canRemove);
   const showFooter = usable || canRemoveOnCard;
 
+  const rarityClass = pet.format === "motion" ? rarityCardClass(pet.rarity) : "";
+
   return (
-    <article className={`cc-card ${primary ? "primary" : ""} ${visible ? "" : "is-hidden"}`}>
+    <article className={`cc-card ${primary ? "primary" : ""} ${visible ? "" : "is-hidden"} ${rarityClass}`}>
       {onToggleFavorite && (
         <button
           type="button"
@@ -194,6 +200,7 @@ function CompanionCard({ pet, primary, busy, onOpen, onToggleVisible, onToggleFa
             {pet.format === "motion" ? <IconKeyframes /> : <IconLayoutGrid />}
             {pet.format === "motion" ? t("pets.badge.motion") : t("pets.badge.classic")}
           </span>
+          {pet.format === "motion" && <RarityBadge rarity={pet.rarity} compact />}
           {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
         </span>
       </button>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 
+import type { ControlCenterApi, ControlCenterPendingWhatsNew } from "../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../i18n.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
@@ -10,40 +11,15 @@ import { builtInPetThumbnailUrl } from "../components/PetSprite.js";
 // (see src/whats-new.ts); this view only renders what it is given and reports
 // dismissal. Links are opened by id so the renderer never chooses a URL.
 
-export type WhatsNewItem = {
-  readonly titleKey: string;
-  readonly bodyKey: string;
-  readonly image?: string;
-};
+export type PendingWhatsNew = ControlCenterPendingWhatsNew;
+export type WhatsNewEntry = PendingWhatsNew["entries"][number];
+export type WhatsNewItem = WhatsNewEntry["items"][number];
+export type WhatsNewLink = WhatsNewEntry["links"][number];
 
-export type WhatsNewLink = {
-  readonly id: string;
-  readonly labelKey: string;
-  readonly emphasis: "primary" | "secondary";
-};
-
-export type WhatsNewEntry = {
-  readonly version: string;
-  readonly headlineKey: string;
-  readonly summaryKey: string;
-  readonly items: readonly WhatsNewItem[];
-  readonly chipKeys?: readonly string[];
-  readonly showcase?: "built-in-pet";
-  readonly art?: string;
-  readonly artAltKey?: string;
-  readonly links: readonly WhatsNewLink[];
-};
-
-export type PendingWhatsNew = {
-  readonly currentVersion: string;
-  readonly entries: readonly WhatsNewEntry[];
-};
-
-export type WhatsNewApi = {
-  getWhatsNew(): Promise<PendingWhatsNew | null>;
-  markWhatsNewSeen(): Promise<void>;
-  openWhatsNewLink(version: string, linkId: string): Promise<void>;
-};
+export type WhatsNewApi = Pick<
+  ControlCenterApi,
+  "getWhatsNew" | "markWhatsNewSeen" | "openWhatsNewLink"
+>;
 
 // Let Control Center paint its first view before the dialog pops in.
 const showDelayMs = 350;

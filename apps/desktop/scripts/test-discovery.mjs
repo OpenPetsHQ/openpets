@@ -49,11 +49,11 @@ function mapSourceToArtifact(rootDir, sourcePath, sourceDirectory, artifactDirec
 export async function discoverArtifacts(rootDir) {
   const behaviorSources = await discoverSourceFiles(rootDir, "tests", (name) => name.endsWith(".test.ts"));
   const contractSources = await discoverSourceFiles(rootDir, "contracts", (name) => name.endsWith(".contract.ts"));
-  const distCheckSources = await discoverSourceFiles(rootDir, "src", (name) => /^check-.*\.ts$/.test(name));
+  const distCheckSources = await discoverSourceFiles(rootDir, "checks", (name) => /^check-.*\.ts$/.test(name));
 
   return {
     behaviorTests: behaviorSources.map((sourcePath) => mapSourceToArtifact(rootDir, sourcePath, "tests", ".test-dist/tests")),
     contractTests: contractSources.map((sourcePath) => mapSourceToArtifact(rootDir, sourcePath, "contracts", ".test-dist/contracts")),
-    distChecks: distCheckSources.map((sourcePath) => mapSourceToArtifact(rootDir, sourcePath, "src", "dist")),
+    distChecks: distCheckSources.map((sourcePath) => mapSourceToArtifact(rootDir, sourcePath, "checks", ".checks-dist/checks")),
   };
 }

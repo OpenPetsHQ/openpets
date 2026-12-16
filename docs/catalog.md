@@ -134,8 +134,13 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
   `previewClips` (up to 24 labeled preview clips for interactive animation
   switching on the uninstalled detail page), `previewWidth`, `previewHeight`,
   `minOpenPetsVersion`, `revision`, `zipSha256`, `original`, `featured`,
-  `createdAt`, and `capabilities` (`outfitsCount`, `fetch`, `tricksCount`,
-  `care`).
+  `createdAt`, `capabilities` (`outfitsCount`, `fetch`, `tricksCount`,
+  `care`), `rarity` (`"common" | "rare" | "epic" | "legendary"`), `edition`
+  (short display label such as `"v5 Launch"`), `unlock` (`fetch_count`,
+  `pet_choice_vote`, `challenge_won`, or timezone-qualified `limited_claim`),
+  and `outfits[]` (per-outfit `id`, optional `rarity`, `edition`, and `unlock`;
+  up to 16 named outfits plus `default`, with `unlock` forbidden on `default`).
+  See [Motion Rarity & Unlocks](/motion-rarity).
 - When `motion/catalog.v1.json` is unavailable or returns 404, desktop degrades
   cleanly to an empty Motion list without blocking Classic catalog browsing.
 - `openFreshCatalogV3LookupSession()` also loads the Motion catalog so installed

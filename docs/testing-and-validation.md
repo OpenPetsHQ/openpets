@@ -136,7 +136,7 @@ dist checks. The dist-check step wipes `dist/` and rebuilds the full app
     configuration boundary.
   - `plugin-manifest.contract.ts` - manifest v1 schema, config refs, permissions,
     deferred features, action validation ([Plugin platform](/plugins)).
-- **Runtime checks** (`apps/desktop/src/check-*.ts`): notably
+- **Packaging & conformance checks** (`apps/desktop/checks/check-*.ts`): notably
   - `check-packaging-contract.ts` - asserts the packaged app includes every
     canonical bundled official plugin as extra resources, each plugin's
     manifest, entry, declared assets, and locales exist, every unpacked

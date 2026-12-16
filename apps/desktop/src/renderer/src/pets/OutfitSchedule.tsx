@@ -47,15 +47,23 @@ export function OutfitSchedule({ petName, state }: {
   }
 
   const outfitName = (id: string): string => outfitDisplayName(wardrobe, id, t);
-  const outfitIds = [defaultOutfitId, ...wardrobe.outfits.map((outfit) => outfit.id)];
+  const lockedOutfitIds = new Set(
+    wardrobe.outfits
+      .filter((outfit) => outfit.unlockState && !outfit.unlockState.unlocked)
+      .map((outfit) => outfit.id),
+  );
+  const unlockedOutfitIds = [
+    defaultOutfitId,
+    ...wardrobe.outfits.filter((outfit) => !lockedOutfitIds.has(outfit.id)).map((outfit) => outfit.id),
+  ];
   const schedule = wardrobe.schedule;
   const saving = state.saving;
   const rowsLocked = saving || editing !== null;
   const following = wardrobe.choice === "auto";
 
   function startNewRule(overrides?: Partial<OutfitRuleDraft>): void {
-    const firstOutfit = wardrobe?.outfits[0]?.id ?? defaultOutfitId;
-    setEditing({ index: schedule.length, draft: { ...emptyRuleDraft(firstOutfit), ...overrides } });
+    const firstUnlockedOutfit = wardrobe?.outfits.find((outfit) => !lockedOutfitIds.has(outfit.id))?.id ?? defaultOutfitId;
+    setEditing({ index: schedule.length, draft: { ...emptyRuleDraft(firstUnlockedOutfit), ...overrides } });
   }
 
   function saveSchedule(next: readonly WardrobeRule[], enableAuto = false): Promise<boolean> {
@@ -157,7 +165,7 @@ export function OutfitSchedule({ petName, state }: {
             <li key={`edit-${index}`}>
               <RuleEditor
                 draft={editing.draft}
-                outfitIds={outfitIds}
+                outfitIds={lockedOutfitIds.has(rule.outfit) ? [rule.outfit, ...unlockedOutfitIds] : unlockedOutfitIds}
                 outfitName={outfitName}
                 saving={saving}
                 locale={locale}
@@ -193,7 +201,12 @@ export function OutfitSchedule({ petName, state }: {
                 <strong>{outfitName(rule.outfit)}</strong>
                 <small>{describeOutfitRule(rule, locale, t)}</small>
               </div>
-              {wardrobe.activeRuleIndex === index && <span className="cc-chip-static active">{t("cc.schedule.activeNow")}</span>}
+              {lockedOutfitIds.has(rule.outfit) && (
+                <span className="cc-chip-static">{t("cc.schedule.lockedFallback")}</span>
+              )}
+              {wardrobe.activeRuleIndex === index && !lockedOutfitIds.has(rule.outfit) && (
+                <span className="cc-chip-static active">{t("cc.schedule.activeNow")}</span>
+              )}
               <div className="cc-rule-actions">
                 <IconButton label={t("cc.schedule.moveUp")} disabled={rowsLocked || index === 0} onClick={() => void saveSchedule(move(schedule, index, -1))}>
                   <IconChevronUp />
@@ -214,7 +227,7 @@ export function OutfitSchedule({ petName, state }: {
             <li>
               <RuleEditor
                 draft={editing.draft}
-                outfitIds={outfitIds}
+                outfitIds={unlockedOutfitIds}
                 outfitName={outfitName}
                 saving={saving}
                 locale={locale}

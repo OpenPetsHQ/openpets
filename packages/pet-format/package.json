@@ -64,6 +64,10 @@
       "types": "./dist/catalog-v3.d.ts",
       "default": "./dist/catalog-v3.js"
     },
+    "./motion-unlocks": {
+      "types": "./dist/motion-unlocks.d.ts",
+      "default": "./dist/motion-unlocks.js"
+    },
     "./node/archive": {
       "types": "./dist/node/archive.d.ts",
       "default": "./dist/node/archive.js"

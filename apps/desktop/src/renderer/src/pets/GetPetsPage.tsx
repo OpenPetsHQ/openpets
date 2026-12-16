@@ -2,10 +2,8 @@ import React from "react";
 import {
   IconArrowsSort,
   IconBrush,
-  IconCheck,
   IconChevronLeft,
   IconChevronRight,
-  IconDownload,
   IconExternalLink,
   IconFileZip,
   IconHeart,
@@ -14,24 +12,23 @@ import {
   IconLayoutGrid,
   IconPaw,
   IconSearch,
-  IconShirt,
   IconSparkles,
   IconStar,
 } from "@tabler/icons-react";
 
-import type { CatalogMotionCapabilities } from "@open-pets/pet-format/catalog-validation";
-import type { CatalogPetInsights } from "../../../pet-catalog-insights.js";
-import type { PetInstallProgress } from "../../../pet-installation.js";
-import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
+import type {
+  CatalogMotionCapabilities,
+  CatalogPetRarity,
+} from "@open-pets/pet-format/catalog-validation";
+import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
+import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { IllustratedEmpty, PageHeader, PageTabs, Select, type PageTab } from "../shell/page-kit.js";
+import { GalleryCard } from "./GetPetsGalleryCard.js";
 import {
-  formatCompactCount,
-  formatPackageSize,
-  getInstallProgressForPet,
-  shouldShowPackageSize,
   type GetPetsFilter,
   type GetPetsFormatTab,
   type GetPetsSort,
@@ -55,6 +52,9 @@ export type GetPetsCardPet = {
   readonly zipBytes?: number;
   readonly wardrobeZip?: string;
   readonly motionCapabilities?: CatalogMotionCapabilities;
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlockState?: MotionUnlockState;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
   readonly createdAt?: string;
@@ -98,6 +98,8 @@ export function GetPetsPage({
   onPageChange,
   onOpen,
   onInstall,
+  onClaim,
+  claimingTargetKey,
   onToggleFavorite,
   onOpenMyPets,
   onOpenStudio,
@@ -125,6 +127,8 @@ export function GetPetsPage({
   readonly onPageChange: (page: number) => void;
   readonly onOpen: (petId: string) => void;
   readonly onInstall: (petId: string) => void;
+  readonly onClaim?: (targetKey: string) => void;
+  readonly claimingTargetKey?: string | null;
   readonly onToggleFavorite: (petId: string, favorited: boolean) => void;
   readonly onOpenMyPets: () => void;
   readonly onOpenStudio: () => void;
@@ -190,8 +194,12 @@ export function GetPetsPage({
         },
       ];
 
+  const hasMotionRarities = motionPets.some((pet) => pet.rarity && pet.rarity !== "common");
   const sortOptions: ReadonlyArray<{ readonly value: GetPetsSort; readonly label: string }> = [
     { value: "recommended", label: t("cc.getPets.sort.recommended") },
+    ...(showMotionSection && (hasMotionRarities || sort === "rarity")
+      ? [{ value: "rarity" as const, label: t("cc.getPets.sort.rarity") }]
+      : []),
     ...(insightsAvailable || sort === "downloads"
       ? [{ value: "downloads" as const, label: t("cc.getPets.sort.downloads") }]
       : []),
@@ -333,8 +341,10 @@ export function GetPetsPage({
                   pet={pet}
                   busy={busy}
                   installProgress={installProgress}
+                  claimingTargetKey={claimingTargetKey ?? null}
                   onOpen={() => onOpen(pet.id)}
                   onInstall={() => onInstall(pet.id)}
+                  onClaim={onClaim}
                   onToggleFavorite={() => onToggleFavorite(pet.id, !pet.favorited)}
                 />
               ))}
@@ -444,192 +454,6 @@ export function GetPetsPage({
           </Button>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Uniform gallery card for both Motion and Classic pets on the Get pets index. */
-function GalleryCard({
-  pet,
-  busy,
-  installProgress,
-  onOpen,
-  onInstall,
-  onToggleFavorite,
-}: {
-  readonly pet: GetPetsCardPet;
-  readonly busy: boolean;
-  readonly installProgress: PetInstallProgress | null;
-  readonly onOpen: () => void;
-  readonly onInstall: () => void;
-  readonly onToggleFavorite: () => void;
-}) {
-  const { t } = useI18n();
-  const isMotion = pet.format === "motion";
-  const progress = getInstallProgressForPet(installProgress, pet.id);
-  const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
-  const canInstall = !pet.installed && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
-  const hasWardrobe = isMotion
-    ? Boolean(pet.motionCapabilities?.outfitsCount && pet.motionCapabilities.outfitsCount > 1)
-    : Boolean(pet.wardrobeZip);
-  const previewSrc = isMotion
-    ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
-    : pet.spritesheet || pet.preview;
-
-  return (
-    <article className="cc-card cc-gallery-card">
-      <button
-        type="button"
-        className="cc-card-open"
-        aria-label={t("pets.aria.view", { name: pet.displayName })}
-        onClick={onOpen}
-      >
-        <span className={`cc-card-art ${isMotion ? "is-motion" : ""}`}>
-          {hasWardrobe && (
-            <span className="cc-card-corner-badge" title={t("cc.getPets.card.wardrobe")}>
-              <IconShirt aria-hidden="true" />
-            </span>
-          )}
-          <PetPreviewCard
-            src={previewSrc}
-            label={pet.displayName}
-            spriteLayout={isMotion ? undefined : pet.spriteLayout}
-            previewFormat={isMotion ? "image" : pet.previewFormat}
-            previewWidth={pet.previewWidth}
-            previewHeight={pet.previewHeight}
-            playing={false}
-            size="thumb"
-          />
-        </span>
-        <span className="cc-card-name">{pet.displayName}</span>
-        {pet.stats?.creator && (
-          <span className="cc-card-creator">{pet.stats.creator.name}</span>
-        )}
-        <CardStatsRow stats={pet.stats} sizeLabel={sizeLabel} />
-      </button>
-
-      <CardInstallFooter
-        pet={pet}
-        canInstall={canInstall}
-        busy={busy}
-        progress={progress}
-        onInstall={onInstall}
-        onToggleFavorite={onToggleFavorite}
-      />
-    </article>
-  );
-}
-
-/** Downloads and package-size strip shown on gallery cards; hearts live in the interactive footer button. */
-function CardStatsRow({
-  stats,
-  sizeLabel,
-}: {
-  readonly stats?: CatalogPetInsights | null;
-  readonly sizeLabel: string | null;
-}) {
-  const { t } = useI18n();
-  const hasDownloads = Boolean(stats && stats.downloads > 0);
-  if (!hasDownloads && !sizeLabel) {
-    return null;
-  }
-
-  return (
-    <span className="cc-card-stats">
-      {hasDownloads && stats && (
-        <span className="cc-card-stat" title={t("cc.getPets.stats.downloads", { count: stats.downloads.toLocaleString() })}>
-          <IconDownload aria-hidden="true" />
-          {formatCompactCount(stats.downloads)}
-        </span>
-      )}
-      {sizeLabel && (
-        <span className="cc-card-stat">
-          {sizeLabel}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function CardInstallFooter({
-  pet,
-  canInstall,
-  busy,
-  progress,
-  onInstall,
-  onToggleFavorite,
-}: {
-  readonly pet: GetPetsCardPet;
-  readonly canInstall: boolean;
-  readonly busy: boolean;
-  readonly progress: ReturnType<typeof getInstallProgressForPet>;
-  readonly onInstall: () => void;
-  readonly onToggleFavorite: () => void;
-}) {
-  const { t } = useI18n();
-  const heartCount = pet.stats?.hearts;
-  const favorited = Boolean(pet.favorited);
-
-  if (progress.active) {
-    let label = t("cc.getPets.install.downloading");
-    if (progress.phase === "verifying") {
-      label = t("cc.getPets.install.verifying");
-    } else if (progress.phase === "extracting") {
-      label = t("cc.getPets.install.extracting");
-    } else if (progress.percent !== undefined) {
-      label = t("cc.getPets.install.downloadingProgress", { percent: progress.percent });
-    }
-
-    return (
-      <div className="cc-card-foot cc-card-foot-progress">
-        <span className="cc-progress-label">{label}</span>
-        <div className="cc-progress-track" aria-hidden="true">
-          <div
-            className={`cc-progress-fill ${progress.percent === undefined ? "is-indeterminate" : ""}`}
-            style={progress.percent !== undefined ? { width: `${progress.percent}%` } : undefined}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="cc-card-foot">
-      <button
-        type="button"
-        className={`cc-heart-btn ${favorited ? "is-hearted" : ""}`}
-        aria-pressed={favorited}
-        aria-label={t(favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name: pet.displayName })}
-        title={t(favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name: pet.displayName })}
-        onClick={onToggleFavorite}
-      >
-        {favorited ? <IconHeartFilled aria-hidden="true" /> : <IconHeart aria-hidden="true" />}
-        {typeof heartCount === "number" && (heartCount > 0 || favorited) && (
-          <span>{formatCompactCount(heartCount)}</span>
-        )}
-      </button>
-      <span className="cc-spacer" />
-      {pet.installed ? (
-        <span className="cc-foot-note">
-          <IconCheck />
-          {t("cc.getPets.card.added")}
-        </span>
-      ) : pet.requiresOpenPetsVersion ? (
-        <span className="cc-foot-note">
-          {t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}
-        </span>
-      ) : canInstall ? (
-        <Button
-          variant="secondary"
-          size="compact"
-          icon={<IconDownload />}
-          disabled={busy}
-          ariaLabel={t("pets.aria.install", { name: pet.displayName })}
-          onClick={onInstall}
-        >
-          {t("cc.getPets.card.add")}
-        </Button>
-      ) : null}
     </div>
   );
 }
