@@ -54,7 +54,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     bindDefaultPetChatWindow: noop, collapseDefaultPetChat: noop,
     unbindDefaultPetChatWindow: noop, openDefaultPetCheckIn: noop,
   });
-  stub("display", {
+  stub("platform/display", {
     defaultPetWindowSize: { width: 200, height: 200 }, getAllDisplayKeys: () => [],
     getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }), getDisplayKey: () => "display",
     getDisplayKeyForPosition: () => "display",
@@ -90,17 +90,17 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     recoverPetMouseInterop: noop, setPetReactionState: noop,
     showPetWindowInactive: (window: FakeWindow) => { window.visible = true; },
   });
-  stub("window-position", {
+  stub("platform/window-position", {
     setWindowPosition: (window: FakeWindow, x: number, y: number) => { window.position = { x, y }; },
   });
-  stub("external-url-opener", { openExternalUrl: noop });
-  stub("confinement-manager", {
+  stub("platform/external-url-opener", { openExternalUrl: noop });
+  stub("platform/confinement-manager", {
     clampToTerminalBounds: (point: unknown) => point,
     getEffectiveConfinementBounds: () => null,
     getConfinementState: () => ({ terminalOwnerPid: 42 }),
   });
   let focused = 0;
-  stub("terminal-focus", { focusTerminalWindow: () => { focused += 1; return Promise.resolve(); } });
+  stub("platform/terminal-focus", { focusTerminalWindow: () => { focused += 1; return Promise.resolve(); } });
 
   const carriers = await import("../src/companion-carriers.js");
   const agent = await import("../src/agent-pet-controller.js");

@@ -6,7 +6,7 @@ import { getAppStateSnapshot, type BubbleTheme, type HudScaleValue, type PetScal
 import { getCodexPetSpritePosition, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { getCodexV2GazeSpritePosition } from "./codex-pets-core.js";
 import { compactComposerGeometry, getEffectiveBubbleScale, getPetWindowPinnedLift, petBottom, petWindowHitPadding } from "./pet-window-shape.js";
-import { defaultPetWindowSize } from "./display.js";
+import { defaultPetWindowSize } from "./platform/display.js";
 import {
   calculateChatPanelBottom,
   calculateSessionOrbRadius,

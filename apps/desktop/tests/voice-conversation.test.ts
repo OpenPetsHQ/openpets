@@ -6,15 +6,15 @@ import {
   type VoiceConversationEvent,
   type VoiceConversationTransport,
   type VoiceConversationTransportContext,
-} from "../src/voice-conversation.js";
+} from "../src/voice/voice-conversation.js";
 import {
   VoiceCaptureService,
   type VoiceCaptureAttempt,
   type VoiceCaptureRecording,
   type VoiceCaptureResult,
-} from "../src/voice-capture.js";
-import { VoiceMicrophoneArbiter } from "../src/voice-microphone-arbiter.js";
-import { VoicePrivacyIndicator } from "../src/voice-privacy-indicator.js";
+} from "../src/voice/voice-capture.js";
+import { VoiceMicrophoneArbiter } from "../src/voice/voice-microphone-arbiter.js";
+import { VoicePrivacyIndicator } from "../src/voice/voice-privacy-indicator.js";
 
 class FakeTransport implements VoiceConversationTransport {
   readonly resources = { micTracks: 1, peerOpen: true, channelOpen: true, audioAttached: true, windowAlive: true };

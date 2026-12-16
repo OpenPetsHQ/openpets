@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import type { Rectangle } from "electron";
 
-import { deriveDisplayKey } from "./app-state-core.js";
+import { deriveDisplayKey } from "../app-state-core.js";
 
 // `electron` is loaded lazily (via createRequire, inside getScreen()) rather
 // than imported at module scope: this module is pulled into the plugin runtime

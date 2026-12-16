@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 
-import { createLatchedTick } from "../src/window-tracker-latch.js";
+import { createLatchedTick } from "../src/platform/window-tracker-latch.js";
 
 // ---------------------------------------------------------------------------
 // T1: second tick skipped while first is in-flight

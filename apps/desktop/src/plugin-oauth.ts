@@ -104,7 +104,7 @@ export class PluginOauthBroker {
         authUrl.searchParams.set("code_challenge_method", "S256");
         for (const [key, value] of Object.entries(provider.authorizationParams)) authUrl.searchParams.set(key, value);
         info("plugin", "oauth flow starting", { pluginId, provider: config.provider, scopeCount: config.scopes.length });
-        const openUrl = this.#openUrl ?? (await import("./external-url-opener.js")).openExternalUrl;
+        const openUrl = this.#openUrl ?? (await import("./platform/external-url-opener.js")).openExternalUrl;
         await openUrl(authUrl.toString());
         const code = await codePromise;
         const tokens = await exchangeCode(config, code, redirectUri, verifier, this.#fetchImpl);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { isCurrentLayerShellMenuSelection } from "../src/layer-shell-menu-selection.js";
+import { isCurrentLayerShellMenuSelection } from "../src/platform/layer-shell-menu-selection.js";
 
 assert.equal(isCurrentLayerShellMenuSelection({ menuId: 3, index: 0 }, 3), true);
 assert.equal(isCurrentLayerShellMenuSelection({ menuId: 2, index: 0 }, 3), false, "a previous menu cannot select from the current callback table");

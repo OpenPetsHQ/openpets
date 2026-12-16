@@ -39,7 +39,7 @@ import {
   _setScreenForTesting as setDisplayScreen,
   invalidateDisplayCache,
   setCrossDisplayRoamingEnabled,
-} from "../src/display.js";
+} from "../src/platform/display.js";
 
 // ---------------------------------------------------------------------------
 // Shared mock screen (identical to other motion-engine tests)

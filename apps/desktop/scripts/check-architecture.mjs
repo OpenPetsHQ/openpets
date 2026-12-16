@@ -60,7 +60,7 @@ function isDomainUiProtectedModule(rel) {
 }
 
 function checkCrossDomainBoundary(rel, targetRel, violations) {
-  if (rel.startsWith("src/voice-") && targetRel.startsWith("src/plugin-")) {
+  if ((rel.startsWith("src/voice-") || rel.startsWith("src/voice/")) && targetRel.startsWith("src/plugin-")) {
     violations.push(`${rel} -> ${targetRel} (voice modules must not depend on plugins)`);
   }
   if ((rel.startsWith("src/agent-setup") || rel.startsWith("src/integrations/agent-setup")) && isPetOrCompanionModule(targetRel)) {

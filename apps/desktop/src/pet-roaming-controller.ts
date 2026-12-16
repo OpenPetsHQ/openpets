@@ -6,7 +6,7 @@
 
 import { defaultPetBounciness } from "./app-state-core.js";
 import { motionSetFullscreenStatus, motionSetPhysics, motionStop, registerPet, unregisterPet, type WindowAccessor } from "./pet-motion-engine.js";
-import { subscribeFullscreenStatus } from "./window-tracker.js";
+import { subscribeFullscreenStatus } from "./platform/window-tracker.js";
 
 export interface RoamingPhysicsPreferencesPort {
   readonly getGravityEnabled: () => boolean;

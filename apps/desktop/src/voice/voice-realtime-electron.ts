@@ -13,7 +13,7 @@ import type {
 import { createOpenAIRealtimeToolResultEvents, parseStrictJsonObject, VOICE_REALTIME_MAX_CALL_ID_BYTES, VOICE_REALTIME_MAX_EVENT_BYTES, VOICE_REALTIME_MAX_TOOL_NAME_BYTES } from "./voice-realtime-protocol.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
-import { createHardenedBrowserWindow } from "./window-factory.js";
+import { createHardenedBrowserWindow } from "../window-factory.js";
 
 const VOICE_REALTIME_COMMAND_CHANNEL = "openpets:voice-realtime-command";
 const VOICE_REALTIME_EVENT_CHANNEL = "openpets:voice-realtime-event";

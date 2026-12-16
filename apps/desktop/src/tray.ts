@@ -11,8 +11,8 @@ import { downloadAvailableAppUpdate, getUpdateStatus, openUpdateReleasePage, res
 import { getPluginVoiceOperation, subscribePluginVoiceOperation } from "./plugin-voice.js";
 import { createVoiceAssistantTalkMenuLabel, createVoiceMenuItems } from "./tray-voice-menu.js";
 import { openControlCenterWindow } from "./windows.js";
-import { getVoiceAssistantSnapshot, onVoiceAssistantEvent, toggleVoiceAssistant } from "./voice-assistant-host.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { getVoiceAssistantSnapshot, onVoiceAssistantEvent, toggleVoiceAssistant } from "./voice/voice-assistant-host.js";
+import { openExternalUrl } from "./platform/external-url-opener.js";
 import { loadMenuIcons, type MenuIconName } from "./menu-icons.js";
 
 let tray: Tray | null = null;

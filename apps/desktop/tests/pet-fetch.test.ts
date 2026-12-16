@@ -30,11 +30,11 @@ const mocks: Record<string, string> = {
     export const getCompanionSnapshot = () => ({companions:[{id:"a",petId:"a",visible:true},{id:"b",petId:"b",visible:true}]});
   `,
   "./companion-carriers.js": `export const getCompanionCarrier = id => ({getDefaultPetWindowForPlugins: () => globalThis.__fetchHost.windows[id]});`,
-  "./confinement-manager.js": `export const getEffectiveConfinementBounds = () => globalThis.__fetchHost.confinement;`,
+  "./platform/confinement-manager.js": `export const getEffectiveConfinementBounds = () => globalThis.__fetchHost.confinement;`,
   "./pet-window.js": `export const getPetFetchBody = () => ({assets:{metadata:{version:2},ballUrls:{"ball.webp":"file:///ball.webp"}},outfitId:"default"}); export const getCompanionPresentation = () => ({ perform: async () => ({ status: "completed" }) });`,
   "./logger.js": `export const debug = () => {}; export const info = () => {}; export const warn = () => {};`,
   "../logger.js": `export const debug = () => {}; export const info = () => {}; export const warn = () => {};`,
-  "./window-tracker.js": `
+  "./platform/window-tracker.js": `
     export const getFullscreenStatus = () => globalThis.__fetchHost.fullscreen;
     export const subscribeFullscreenStatus = callback => { globalThis.__fetchHost.observer = callback; callback(globalThis.__fetchHost.fullscreen); return () => { if (globalThis.__fetchHost.observer === callback) globalThis.__fetchHost.observer = undefined; }; };
   `,

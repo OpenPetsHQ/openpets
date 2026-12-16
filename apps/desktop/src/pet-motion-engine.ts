@@ -2,8 +2,8 @@ import { createRequire } from "node:module";
 
 import type { BrowserWindow } from "electron";
 
-import { clampToTerminalBounds, getEffectiveConfinementBounds } from "./confinement-manager.js";
-import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, isCrossDisplayRoamingEnabled, type Point, type WindowSize } from "./display.js";
+import { clampToTerminalBounds, getEffectiveConfinementBounds } from "./platform/confinement-manager.js";
+import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, isCrossDisplayRoamingEnabled, type Point, type WindowSize } from "./platform/display.js";
 // isPetWindowDragging is lazily loaded via _setIsPetWindowDraggingForTesting seam
 
 // ---------------------------------------------------------------------------

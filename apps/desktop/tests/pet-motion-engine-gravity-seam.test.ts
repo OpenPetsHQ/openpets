@@ -22,8 +22,8 @@ import assert from "node:assert/strict";
 import { describe, it, after, afterEach } from "node:test";
 
 import { computeGravityFloor, _setScreenForTesting, _setIsPetWindowDraggingForTesting, _resetMotionStatesForTesting, registerPet, motionSetPhysics } from "../src/pet-motion-engine.js";
-import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled, defaultPetWindowSize } from "../src/display.js";
-import { setConfinementEnabled } from "../src/confinement-manager.js";
+import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled, defaultPetWindowSize } from "../src/platform/display.js";
+import { setConfinementEnabled } from "../src/platform/confinement-manager.js";
 
 const petH = defaultPetWindowSize.height; // 420
 

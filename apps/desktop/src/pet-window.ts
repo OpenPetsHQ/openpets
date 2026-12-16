@@ -5,12 +5,12 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 import { getAppStateSnapshot, getPetThrowPhysics, type HudScaleValue, type PetScaleValue } from "./app-state.js";
-import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition, isCrossDisplayRoamingEnabled, type Point, type WindowSize } from "./display.js";
+import { clampToNearestDisplayIfOffscreen, clampToVisibleWorkArea, defaultPetWindowSize, getDefaultPetInitialPosition, isCrossDisplayRoamingEnabled, type Point, type WindowSize } from "./platform/display.js";
 import { t } from "./i18n/index.js";
 import { debug, error as logError, info, warn } from "./logger.js";
 import { defaultPetSprite, type PetMotionState, type UniversalSpriteState } from "@open-pets/pet-format/animation";
-import { computeEffectiveWaylandBackend, isLayerShellBackendRequested, shouldPetWindowBeFocusable } from "./wayland-backend.js";
-import { adoptPetWindowForLayerShell, isLayerShellHelperAvailable } from "./wayland-layer-backend.js";
+import { computeEffectiveWaylandBackend, isLayerShellBackendRequested, shouldPetWindowBeFocusable } from "./platform/wayland-backend.js";
+import { adoptPetWindowForLayerShell, isLayerShellHelperAvailable } from "./platform/wayland-layer-backend.js";
 import { isLatestPetRenderSequence } from "./pet-render-lifecycle.js";
 import { calculatePetInteractiveShape } from "./pet-window-shape.js";
 import { toCollapsedPosition } from "./default-pet-chat-geometry.js";
@@ -21,7 +21,7 @@ import { bubbleHasMediaPreview, createBubbleMarkup, createDefaultPetRenderConten
 import { registerPetGazeWindow, resetPetGazeWindow, setPetGazeDragging, setPetGazeMotionState, setPetGazePluginOverride, setPetGazeReactionState, setPetGazeRendererReady, setPetGazeScale, suspendPetGazeForMovement, updatePetGazeConfiguration } from "./pet-window-gaze.js";
 import { installPetWindowInteraction, recoverPetMouseInterop } from "./pet-window-interaction.js";
 import { isPetHiddenForFullscreen, registerPetWindowForFullscreenHiding } from "./pet-fullscreen-hiding.js";
-import { beginPetWindowX11MapLifecycle, type PetWindowX11MapLifecycle } from "./x11-pet-window-state.js";
+import { beginPetWindowX11MapLifecycle, type PetWindowX11MapLifecycle } from "./platform/x11-pet-window-state.js";
 import { createPetWindowShowCoordinator, type PetWindowShowCoordinator } from "./pet-window-show-coordinator.js";
 import { finishPetActivitySpeech, movePetActivityWindow, preparePetActivityRender, registerPetActivityWindow, setPetActivityPluginOverride, setPetActivityReactionOverride, setPetActivityReducedMotion, setPetActivityScale, startPetActivitySpeech, updatePetActivityBody, updatePetActivityRender } from "./pet-activities.js";
 import { getPetWindowScaleOverride, rememberPetWindowScaleOverride, restorePetWindowScaleOverride } from "./pet-window-scale-override.js";

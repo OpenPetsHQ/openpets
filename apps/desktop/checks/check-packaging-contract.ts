@@ -88,7 +88,7 @@ assert.ok(existsSync(join(appDir, "scripts", "clean-package-output.cjs")), "pack
 assert.ok(existsSync(join(appDir, "scripts", "check-windows-symlink-privilege.cjs")), "Windows package symlink preflight helper must exist.");
 assert.ok(existsSync(join(distDir, "main.js")), "desktop main build output must exist before packaging checks run.");
 assert.ok(existsSync(join(distDir, "bootstrap.js")), "desktop startup bootstrap build output must exist before packaging checks run.");
-assert.ok(existsSync(join(distDir, "startup-backend-policy.js")), "pure startup backend policy build output must exist before packaging checks run.");
+assert.ok(existsSync(join(distDir, "platform", "startup-backend-policy.js")), "pure startup backend policy build output must exist before packaging checks run.");
 assert.ok(existsSync(join(repoRoot, "packages", "claude", "dist", "index.js")), "@open-pets/claude must be built before packaging.");
 assert.ok(existsSync(join(repoRoot, "packages", "client", "dist", "index.js")), "@open-pets/client must be built before packaging.");
 assert.ok(existsSync(join(repoRoot, "packages", "mcp", "dist", "index.js")), "@open-pets/mcp must be built before packaging.");
@@ -115,7 +115,7 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   assert.ok(existsSync(join(appResourceDir, "app-update.yml")), "packaged app-update.yml is missing.");
   const packagedEntries = listPackagedEntries(join(appResourceDir, "app.asar"));
   assert.ok(packagedEntries.includes("/dist/bootstrap.js"), "packaged app.asar is missing the Electron bootstrap entry.");
-  assert.ok(packagedEntries.includes("/dist/startup-backend-policy.js"), "packaged app.asar is missing the early backend policy module.");
+  assert.ok(packagedEntries.includes("/dist/platform/startup-backend-policy.js"), "packaged app.asar is missing the early backend policy module.");
   assert.equal(
     packagedEntries.some((entry) => /^\/dist\/check-.*\.js$/u.test(entry)),
     false,

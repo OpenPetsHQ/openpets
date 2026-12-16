@@ -26,7 +26,7 @@ import {
   type ProviderProfileInput,
   type ProviderConfigurationSaveInput,
 } from "./plugin-platform-settings.js";
-import { getSharedVoiceMediaPlayer, type VoiceMediaPlayer } from "./voice-media-player.js";
+import { getSharedVoiceMediaPlayer, type VoiceMediaPlayer } from "./voice/voice-media-player.js";
 import { cancelProviderTestsForSender, ProviderTestReplacementLanes, registerProviderTestRequest } from "./provider-test-lifecycle.js";
 
 export type ControlCenterProviderIpcChannel =

@@ -46,7 +46,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
       pets: { installed: [{ id: "a", displayName: "A" }, { id: "b", displayName: "B" }] },
     }),
   });
-  stub("display", {
+  stub("platform/display", {
     defaultPetWindowSize: { width: 340, height: 420 }, getAllDisplayKeys: () => [],
     getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }),
     getDisplayKey: () => "display", getDisplayKeyForPosition: () => "display",
@@ -92,13 +92,13 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     recoverPetMouseInterop: noop, setPetReactionState: noop,
     showPetWindowInactive: (window: FakeWindow) => { window.visible = true; },
   });
-  stub("window-position", {
+  stub("platform/window-position", {
     setWindowPosition: (window: FakeWindow, x: number, y: number) => {
       movedPositions.push({ window, x, y });
       window.position = { x, y };
     },
   });
-  stub("external-url-opener", { openExternalUrl: noop });
+  stub("platform/external-url-opener", { openExternalUrl: noop });
 
   const { createPetController } = await import("../src/companion-carrier.js");
   const saved: Record<string, Array<{ x: number; y: number }>> = { a: [], b: [] };

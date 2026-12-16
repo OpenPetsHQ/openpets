@@ -19,7 +19,7 @@ import {
   resolveAndSubscribe,
   _resetScreenPermissionNotificationGuard,
   type ConfinementPollerDeps,
-} from "../src/confinement-poller.js";
+} from "../src/platform/confinement-poller.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

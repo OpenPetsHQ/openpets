@@ -8,8 +8,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { BrowserWindow } from "electron";
 
-import { clearConfinementState, setConfinementEnabled, setConfinementState } from "../src/confinement-manager.js";
-import { _setScreenForTesting as setDisplayScreen, defaultPetWindowSize, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/display.js";
+import { clearConfinementState, setConfinementEnabled, setConfinementState } from "../src/platform/confinement-manager.js";
+import { _setScreenForTesting as setDisplayScreen, defaultPetWindowSize, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/platform/display.js";
 import {
   _resetMotionStatesForTesting,
   _setIsPetWindowDraggingForTesting,

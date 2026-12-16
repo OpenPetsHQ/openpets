@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { createExternalUrlOpener, ExternalUrlLaunchTimeoutError } from "../src/external-url-opener-core.js";
+import { createExternalUrlOpener, ExternalUrlLaunchTimeoutError } from "../src/platform/external-url-opener-core.js";
 
 const targetUrl = "https://example.test/path?query=exact";
 const parentEnvironment = {

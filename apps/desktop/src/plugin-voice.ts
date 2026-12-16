@@ -1,8 +1,8 @@
 import type { PluginAiGateway } from "./plugin-ai-gateway.js";
-import { VoiceListeningService } from "./voice-listening-service.js";
-import type { VoiceOperationSnapshot } from "./voice-operation-state.js";
-import { getSharedVoiceDeviceService } from "./voice-device-service.js";
-import { shutdownSharedVoiceMediaPlayer } from "./voice-media-player.js";
+import { VoiceListeningService } from "./voice/voice-listening-service.js";
+import type { VoiceOperationSnapshot } from "./voice/voice-operation-state.js";
+import { getSharedVoiceDeviceService } from "./voice/voice-device-service.js";
+import { shutdownSharedVoiceMediaPlayer } from "./voice/voice-media-player.js";
 import {
   cancelSharedVoiceOperationReservation,
   getSharedVoiceCaptureService,
@@ -13,7 +13,7 @@ import {
   shutdownSharedVoiceResources,
   subscribeSharedVoiceOperation,
   type SharedVoiceOperationReservation,
-} from "./voice-shared-resources.js";
+} from "./voice/voice-shared-resources.js";
 
 /**
  * Plugin voice (§13.5). TTS uses configured MiniMax speech synthesis when

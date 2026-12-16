@@ -22,7 +22,7 @@ import type {
   PluginSessionUpdate,
   SessionStopReason,
 } from "./plugin-session-descriptor.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { openExternalUrl } from "./platform/external-url-opener.js";
 
 export interface SessionOverlayAudioPolicy {
   readonly isAudioAllowed: () => boolean;

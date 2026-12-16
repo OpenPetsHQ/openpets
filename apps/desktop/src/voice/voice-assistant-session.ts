@@ -1,5 +1,5 @@
 import type { VoiceMicrophoneArbiter, VoiceMicrophoneReservation } from "./voice-microphone-arbiter.js";
-import type { PetAssistantModalityCoordinator, PetAssistantModalityLease } from "./pet-assistant-modality.js";
+import type { PetAssistantModalityCoordinator, PetAssistantModalityLease } from "../pet-assistant-modality.js";
 import type {
   VoiceAssistantErrorScope,
   VoiceAssistantInput,
@@ -16,7 +16,7 @@ import type {
   VoiceAssistantTurnAdapter,
   VoiceAssistantTurnResult,
 } from "./voice-assistant-session-contract.js";
-import { info, warn } from "./logger.js";
+import { info, warn } from "../logger.js";
 
 export type VoiceAssistantSessionOptions = {
   readonly conversationId?: string;

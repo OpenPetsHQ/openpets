@@ -34,8 +34,8 @@ const pluginUrl = `data:text/javascript,${encodeURIComponent(pluginMock)}`;
 const deviceUrl = `data:text/javascript,${encodeURIComponent(deviceMock)}`;
 register(`data:text/javascript,${encodeURIComponent(`
   export async function resolve(specifier, context, nextResolve) {
-    if (specifier === "./voice-shared-resources.js" && context.parentURL.includes("provider-configuration-test-session")) return { url: ${JSON.stringify(pluginUrl)}, shortCircuit: true };
-    if (specifier === "./voice-device-service.js" && context.parentURL.includes("provider-configuration-test-session")) return { url: ${JSON.stringify(deviceUrl)}, shortCircuit: true };
+    if (specifier.includes("voice-shared-resources") && context.parentURL.includes("provider-configuration-test-session")) return { url: ${JSON.stringify(pluginUrl)}, shortCircuit: true };
+    if (specifier.includes("voice-device-service") && context.parentURL.includes("provider-configuration-test-session")) return { url: ${JSON.stringify(deviceUrl)}, shortCircuit: true };
     return nextResolve(specifier, context);
   }
 `)}`, import.meta.url);

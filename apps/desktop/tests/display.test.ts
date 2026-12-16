@@ -17,7 +17,7 @@ import {
   clampToVisibleWorkArea,
   invalidateDisplayCache,
   isOnAnyDisplay,
-} from "../src/display.js";
+} from "../src/platform/display.js";
 
 // ---------------------------------------------------------------------------
 // Helper — build a ScreenImpl from plain work-area rectangles.

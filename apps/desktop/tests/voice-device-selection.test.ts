@@ -7,13 +7,13 @@ import {
   resolveVoiceOutputDevice,
   normalizeEnumeratedVoiceDevices,
   type VoiceDeviceDescription,
-} from "../src/voice-device-resolver.js";
-import { VoiceDeviceService } from "../src/voice-device-service.js";
-import { VoiceCaptureService } from "../src/voice-capture.js";
-import { VoiceMicrophoneArbiter } from "../src/voice-microphone-arbiter.js";
-import { VoicePrivacyIndicator } from "../src/voice-privacy-indicator.js";
-import { VoiceConversationService } from "../src/voice-conversation.js";
-import { isVoiceMediaPermissionAllowed } from "../src/voice-device-permissions.js";
+} from "../src/voice/voice-device-resolver.js";
+import { VoiceDeviceService } from "../src/voice/voice-device-service.js";
+import { VoiceCaptureService } from "../src/voice/voice-capture.js";
+import { VoiceMicrophoneArbiter } from "../src/voice/voice-microphone-arbiter.js";
+import { VoicePrivacyIndicator } from "../src/voice/voice-privacy-indicator.js";
+import { VoiceConversationService } from "../src/voice/voice-conversation.js";
+import { isVoiceMediaPermissionAllowed } from "../src/voice/voice-device-permissions.js";
 
 const devices: readonly VoiceDeviceDescription[] = [
   { deviceId: "mic-1", kind: "audioinput", label: "Desk microphone" },

@@ -14,7 +14,7 @@
 import type { BrowserWindow } from "electron";
 
 import { info } from "./logger.js";
-import { subscribeFullscreenStatus, type FullscreenStatus } from "./window-tracker.js";
+import { subscribeFullscreenStatus, type FullscreenStatus } from "./platform/window-tracker.js";
 
 type RegisteredPetWindow = {
   readonly window: BrowserWindow;

@@ -1,6 +1,6 @@
 import type { BrowserWindow } from "electron";
 import { speakPetWindowTts, stopPetWindowTts, subscribePetWindowSpeechCompletion, subscribePetWindowSpeechStart } from "./pet-window.js";
-import { acquireVoiceOutput } from "./voice-output-owner.js";
+import { acquireVoiceOutput } from "./voice/voice-output-owner.js";
 
 /** A request-scoped system voice; completion and loss retire all listeners. */
 export function playPluginSystemSpeech(window: BrowserWindow, id: string, text: string, opts: { voice?: string; rate?: number }, signal: AbortSignal, started: () => void): Promise<void> {

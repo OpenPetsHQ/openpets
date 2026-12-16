@@ -10,6 +10,6 @@
     "sourceMap": false,
     "lib": ["ES2022"]
   },
-  "include": ["checks/**/*.ts", "src/x11.d.ts"],
+  "include": ["checks/**/*.ts", "src/platform/x11.d.ts"],
   "exclude": ["dist", ".test-dist", ".checks-dist", "node_modules", "src/renderer/**"]
 }

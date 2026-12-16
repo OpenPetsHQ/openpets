@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { createVoiceAssistantTalkMenuLabel, createVoiceMenuItems } from "../src/tray-voice-menu.js";
-import { VoiceOperationState } from "../src/voice-operation-state.js";
+import { VoiceOperationState } from "../src/voice/voice-operation-state.js";
 
 const state = new VoiceOperationState();
 const menu = () => createVoiceMenuItems(state.snapshot());

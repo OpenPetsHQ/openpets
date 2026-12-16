@@ -18,15 +18,15 @@ import {
   type AgentProvisioningActivityItem,
 } from "./integrations/agent-provisioning-service.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
-import { getFullscreenStatus } from "./window-tracker.js";
+import { getFullscreenStatus } from "./platform/window-tracker.js";
 import { createAppIcon } from "./assets.js";
 import { createHardenedBrowserWindow } from "./window-factory.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "./catalog.js";
 import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart } from "./pet-catalog-insights.js";
 import { getCodexPetsUiState, importCodexPet, readCodexPetSpritesheet } from "./codex-pets.js";
 import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
-import { setConfinementEnabled } from "./confinement-manager.js";
-import { setCrossDisplayRoamingEnabled } from "./display.js";
+import { setConfinementEnabled } from "./platform/confinement-manager.js";
+import { setCrossDisplayRoamingEnabled } from "./platform/display.js";
 import { getActiveLocale, getActiveMessages, LOCALE_LABELS, SUPPORTED_LOCALES, t, type Locale, type LocalePreference } from "./i18n/index.js";
 import { applyExternalPetSay, getDefaultPetPluginBubbles, recoverDefaultPetMouseInterop, refreshDefaultPetContent, resetDefaultPetToInitialPosition } from "./default-pet-controller.js";
 import { readInstalledMotionClip, readInstalledPetPackage, readInstalledPetPresentation, readInstalledPetPreview } from "./installed-pet-layout.js";
@@ -67,7 +67,7 @@ import { registerSessionMediaProtocol } from "./session-media-cache.js";
 import { registerPluginAssetProtocol } from "./plugin-asset-protocol.js";
 import { installControlCenterPluginIpcHandlers } from "./control-center-plugin-ipc.js";
 import { installControlCenterAgentSetupIpcHandlers } from "./control-center-agent-setup-ipc.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { openExternalUrl } from "./platform/external-url-opener.js";
 import { installControlCenterRemoteIpcHandlers } from "./control-center-remote-ipc.js";
 import { installControlCenterWhatsNewIpcHandlers } from "./control-center-whats-new-ipc.js";
 import { installControlCenterFeedbackIpcHandlers } from "./control-center-feedback-ipc.js";
@@ -104,8 +104,8 @@ import { getGlobalShortcutSnapshot, type GlobalShortcutSnapshot } from "./global
 import { getTeamService } from "./teams/team-service.js";
 import { getManagerCheckInService } from "./teams/manager-check-in-service.js";
 import { normalizeControlCenterRoute, normalizeControlCenterRouteTarget, type ControlCenterRoute, type ControlCenterRouteTarget } from "./control-center-route.js";
-import { getSharedVoiceDeviceService } from "./voice-device-service.js";
-import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
+import { getSharedVoiceDeviceService } from "./voice/voice-device-service.js";
+import { normalizeVoiceDeviceId } from "./voice/voice-device-resolver.js";
 import { installControlCenterProviderIpcHandlers, type ControlCenterProviderIpcLifecycle } from "./control-center-provider-ipc.js";
 import { installControlCenterPetManagementIpcHandlers } from "./control-center-pet-management-ipc.js";
 import { installPet, installPetFromFolder, installPetFromZipFile, installPetFromZipUrlWithResult, installPetWardrobe, removePet, type PetInstallProgress } from "./pet-installation.js";

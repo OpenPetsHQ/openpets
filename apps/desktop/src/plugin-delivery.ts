@@ -1,8 +1,8 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions, Event, HandlerDetails, WindowOpenHandlerResponse } from "electron";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { getDisplayKey } from "./display.js";
-import { setWindowPosition } from "./window-position.js";
+import { getDisplayKey } from "./platform/display.js";
+import { setWindowPosition } from "./platform/window-position.js";
 import { createHardenedWindowWithCtor } from "./window-factory-core.js";
 
 const require = createRequire(import.meta.url);

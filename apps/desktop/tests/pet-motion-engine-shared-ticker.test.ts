@@ -20,7 +20,7 @@ import {
   motionSetPhysics,
   motionStop,
 } from "../src/pet-motion-engine.js";
-import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/display.js";
+import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/platform/display.js";
 
 // ---------------------------------------------------------------------------
 // Shared mocks

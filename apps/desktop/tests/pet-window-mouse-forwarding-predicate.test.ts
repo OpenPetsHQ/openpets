@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { canForwardMouseEvents, shouldWatchForwardedMouseEvents } from "../src/mouse-forwarding.js";
+import { canForwardMouseEvents, shouldWatchForwardedMouseEvents } from "../src/platform/mouse-forwarding.js";
 
 // ─── real-function predicate tests ───────────────────────────────────────────
 // These exercise the REAL production predicates — the pure, Electron-free core

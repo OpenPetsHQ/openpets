@@ -29,7 +29,7 @@ import {
   _resetMotionStatesForTesting,
   _getPhysicsForTesting,
 } from "../src/pet-motion-engine.js";
-import { _setScreenForTesting as setDisplayScreen } from "../src/display.js";
+import { _setScreenForTesting as setDisplayScreen } from "../src/platform/display.js";
 import {
   registerRoamingPet,
   unregisterRoamingPet,

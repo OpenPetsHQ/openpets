@@ -27,7 +27,7 @@ import {
   getParentPidWin32,
   _setExecFnForTesting,
   _clearWin32CacheForTesting,
-} from "../src/window-tracker-ppid.js";
+} from "../src/platform/window-tracker-ppid.js";
 
 // ---------------------------------------------------------------------------
 // (1) Empty stdout → empty map

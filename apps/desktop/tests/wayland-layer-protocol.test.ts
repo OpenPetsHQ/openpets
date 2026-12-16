@@ -11,7 +11,7 @@ import {
   encodeShow,
   mapPointerButton,
   mapPointerCoordinates,
-} from "../src/wayland-layer-protocol.js";
+} from "../src/platform/wayland-layer-protocol.js";
 
 function message(body: Buffer): Buffer {
   const header = Buffer.alloc(4);

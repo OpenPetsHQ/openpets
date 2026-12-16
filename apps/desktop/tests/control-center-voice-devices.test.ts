@@ -3,8 +3,8 @@ import {
   resolveVoiceInputDevice,
   resolveVoiceOutputDevice,
   type VoiceDeviceDescription,
-} from "../src/voice-device-resolver.js";
-import { VoiceDeviceService, type VoiceDevicesSnapshot } from "../src/voice-device-service.js";
+} from "../src/voice/voice-device-resolver.js";
+import { VoiceDeviceService, type VoiceDevicesSnapshot } from "../src/voice/voice-device-service.js";
 
 const devices: readonly VoiceDeviceDescription[] = [
   { deviceId: "mic-built-in", kind: "audioinput", label: "MacBook Pro Microphone" },

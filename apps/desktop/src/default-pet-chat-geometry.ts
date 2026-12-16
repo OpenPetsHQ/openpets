@@ -1,4 +1,4 @@
-import { defaultPetWindowSize, type Point, type WindowSize } from "./display.js";
+import { defaultPetWindowSize, type Point, type WindowSize } from "./platform/display.js";
 
 export const expandedPetWindowSize: WindowSize = {
   width: 420,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { VoiceAssistantSession } from "../src/voice-assistant-session.js";
+import { VoiceAssistantSession } from "../src/voice/voice-assistant-session.js";
 import type {
   VoiceAssistantActivityEvent,
   VoiceAssistantInput,
@@ -12,15 +12,15 @@ import type {
   VoiceAssistantSynthesizer,
   VoiceAssistantTurnAdapter,
   VoiceAssistantTurnResult,
-} from "../src/voice-assistant-session-contract.js";
+} from "../src/voice/voice-assistant-session-contract.js";
 import {
   VoiceCaptureService,
   type VoiceCaptureAttempt,
   type VoiceCaptureRecording,
   type VoiceCaptureResult,
-} from "../src/voice-capture.js";
-import { VoiceMicrophoneArbiter, type VoiceMicrophoneReservation } from "../src/voice-microphone-arbiter.js";
-import { VoicePrivacyIndicator } from "../src/voice-privacy-indicator.js";
+} from "../src/voice/voice-capture.js";
+import { VoiceMicrophoneArbiter, type VoiceMicrophoneReservation } from "../src/voice/voice-microphone-arbiter.js";
+import { VoicePrivacyIndicator } from "../src/voice/voice-privacy-indicator.js";
 
 type Deferred<T> = { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void };
 

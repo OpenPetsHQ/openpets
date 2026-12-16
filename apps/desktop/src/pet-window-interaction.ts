@@ -1,8 +1,8 @@
 import { ipcMain, screen, type BrowserWindow, type IpcMainEvent } from "electron";
 
-import type { Point } from "./display.js";
+import type { Point } from "./platform/display.js";
 import { debug } from "./logger.js";
-import { canForwardMouseEvents as platformCanForwardMouseEvents, shouldWatchForwardedMouseEvents } from "./mouse-forwarding.js";
+import { canForwardMouseEvents as platformCanForwardMouseEvents, shouldWatchForwardedMouseEvents } from "./platform/mouse-forwarding.js";
 import { trackPetSpriteBytesWebContents } from "./pet-sprite-bytes.js";
 import { createVelocityTracker, resolveDragThrowVelocity } from "./pet-throw-core.js";
 import { cancelPetThrow, startPetThrow, type PetThrowPhysics } from "./pet-throw.js";

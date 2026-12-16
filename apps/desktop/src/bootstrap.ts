@@ -6,7 +6,7 @@ import {
   selectReplacementProcessMode,
   superviseReplacement,
   waitForReplacementBootstrap,
-} from "./startup-backend-policy.js";
+} from "./platform/startup-backend-policy.js";
 
 async function bootstrap(): Promise<void> {
   const plan = planLinuxBackendBootstrap(process.platform, process.argv, process.env);

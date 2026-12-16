@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { debug, error as logError, warn } from "./logger.js";
 import { sessionIconPaths } from "./session-icons.js";
 import type { PluginSessionDescriptor, SessionInfo, SessionInfoSection } from "./plugin-session-descriptor.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { openExternalUrl } from "./platform/external-url-opener.js";
 import { createHardenedBrowserWindow } from "./window-factory.js";
 
 /**

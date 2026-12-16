@@ -30,21 +30,21 @@ import { showPluginToast } from "./plugin-toast.js";
 import { cancelPluginVoiceListen, pluginVoiceListen, shutdownPluginVoice } from "./plugin-voice.js";
 import { createPluginMediaProvider } from "./plugin-media-provider.js";
 import { playPluginSystemSpeech } from "./plugin-system-speech.js";
-import { getSharedVoiceMediaPlayer } from "./voice-media-player.js";
+import { getSharedVoiceMediaPlayer } from "./voice/voice-media-player.js";
 import { registerDelivery, stopDeliverySystem, teardownPluginDeliveries } from "./plugin-delivery.js";
 import { closePluginSessionOverlaysForPlugin, installSessionOverlayIpcHandlers, openPluginSessionOverlay } from "./pet-session-overlay.js";
 import type { PluginHostCapabilities, PluginPickedFileHost } from "./plugin-sdk-bridge.js";
 import { maxUserSoundBytes, UserSoundStore, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
 import { classifyPluginError } from "./plugin-diagnostics.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { openExternalUrl } from "./platform/external-url-opener.js";
 import { getAppStateSnapshot, subscribeCompanions } from "./app-state.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
 import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "./pet-window.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { resolveTrustedPluginSprite } from "./plugin-assets.js";
 import { getPluginService } from "./plugin-service.js";
-import { createNetworkRateSampler, createStaleWhileRevalidateCache } from "./system-metrics-core.js";
-import { readExtendedSystemMetrics, readNetworkCountersForPlatform } from "./system-metrics.js";
+import { createNetworkRateSampler, createStaleWhileRevalidateCache } from "./platform/system-metrics-core.js";
+import { readExtendedSystemMetrics, readNetworkCountersForPlatform } from "./platform/system-metrics.js";
 
 /**
  * The Electron implementation of every SDK v3 host capability. Built once at

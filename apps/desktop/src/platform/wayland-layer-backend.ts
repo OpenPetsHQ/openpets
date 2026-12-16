@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as net from "node:net";
 
-import { debug, error as logError, info } from "./logger.js";
+import { debug, error as logError, info } from "../logger.js";
 import type { Point } from "./display.js";
 import {
   createWaylandMessageDecoder,

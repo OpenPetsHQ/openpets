@@ -3,7 +3,7 @@ import { screen, type BrowserWindow } from "electron";
 import { getMotionOutfitBindings } from "@open-pets/pet-format/motion";
 import { getAppStateSnapshot, getCompanionSnapshot } from "./app-state.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
-import { getEffectiveConfinementBounds } from "./confinement-manager.js";
+import { getEffectiveConfinementBounds } from "./platform/confinement-manager.js";
 import { t } from "./i18n/index.js";
 import { info, warn } from "./logger.js";
 import { motionAcquirePlay, motionMovePlay, motionReleasePlay, type PlayOwner } from "./pet-motion-engine.js";
@@ -12,7 +12,7 @@ import { createPetFetchPlayback, type FetchPlayback } from "./pet-fetch-playback
 import { clampWindow, createFetchSession, intersectFetchArea, type FetchBall } from "./pet-fetch-session.js";
 import { getCompanionPresentation, getPetFetchBody } from "./pet-window.js";
 import { recordMotionFetchRoundCompleted } from "./studio/motion-unlocks-service.js";
-import { getFullscreenStatus, subscribeFullscreenStatus } from "./window-tracker.js";
+import { getFullscreenStatus, subscribeFullscreenStatus } from "./platform/window-tracker.js";
 
 interface Game {
   readonly petId: string;

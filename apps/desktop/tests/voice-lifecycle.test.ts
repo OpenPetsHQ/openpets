@@ -8,8 +8,8 @@ import {
   type VoiceCaptureAttempt,
   type VoiceCaptureRecording,
   type VoiceCaptureResult,
-} from "../src/voice-capture.js";
-import { createVoiceCaptureCancellation } from "../src/voice-capture-cancellation.js";
+} from "../src/voice/voice-capture.js";
+import { createVoiceCaptureCancellation } from "../src/voice/voice-capture-cancellation.js";
 import {
   VOICE_CAPTURE_CANCELLED_ERROR,
   VOICE_EMPTY_TRANSCRIPT_ERROR,
@@ -17,10 +17,10 @@ import {
   VOICE_TRANSCRIPTION_TIMEOUT_ERROR,
   VOICE_TRANSCRIPTION_TIMEOUT_MS,
   VoiceListeningService,
-} from "../src/voice-listening-service.js";
-import { VoicePrivacyIndicator, type VoicePrivacyIndicatorSurface } from "../src/voice-privacy-indicator.js";
-import { VoiceOperationState } from "../src/voice-operation-state.js";
-import { VoiceMicrophoneArbiter } from "../src/voice-microphone-arbiter.js";
+} from "../src/voice/voice-listening-service.js";
+import { VoicePrivacyIndicator, type VoicePrivacyIndicatorSurface } from "../src/voice/voice-privacy-indicator.js";
+import { VoiceOperationState } from "../src/voice/voice-operation-state.js";
+import { VoiceMicrophoneArbiter } from "../src/voice/voice-microphone-arbiter.js";
 
 class FakeRecording implements VoiceCaptureRecording {
   readonly result: Promise<VoiceCaptureResult>;

@@ -8,7 +8,7 @@ import {
   selectReplacementProcessMode,
   superviseReplacement,
   waitForReplacementBootstrap,
-} from "../src/startup-backend-policy.js";
+} from "../src/platform/startup-backend-policy.js";
 
 const executable = "/Applications/OpenPets App/electron";
 const appPath = "/Applications/OpenPets App/resources/app.asar";

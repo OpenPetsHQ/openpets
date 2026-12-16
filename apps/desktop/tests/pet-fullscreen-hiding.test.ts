@@ -9,7 +9,7 @@ import {
   startPetFullscreenHiding,
   stopPetFullscreenHiding,
 } from "../src/pet-fullscreen-hiding.js";
-import { _pollFullscreenForTesting, _setFullscreenObserverForTesting, type FullscreenStatus } from "../src/window-tracker.js";
+import { _pollFullscreenForTesting, _setFullscreenObserverForTesting, type FullscreenStatus } from "../src/platform/window-tracker.js";
 
 type FakePetWindow = {
   opacity: number;

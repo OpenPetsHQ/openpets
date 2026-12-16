@@ -8,7 +8,7 @@ import {
   sessionPetWindowWidth,
   toCollapsedPosition,
 } from "./default-pet-chat-geometry.js";
-import type { Point, WindowSize } from "./display.js";
+import type { Point, WindowSize } from "./platform/display.js";
 
 export type PetCarrierMode = "collapsed" | "compact-chat" | "expanded-chat" | "expanded-check-in" | "expanded-session";
 type Bounds = Point & WindowSize;

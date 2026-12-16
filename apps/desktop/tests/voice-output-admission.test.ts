@@ -29,20 +29,20 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
       subscribePetWindowSpeechStart: (fn: typeof starts extends Set<infer F> ? F : never) => { starts.add(fn); return () => starts.delete(fn); },
       subscribePetWindowSpeechCompletion: (fn: typeof ends extends Set<infer F> ? F : never) => { ends.add(fn); return () => ends.delete(fn); },
     },
-    "voice-assistant-session": { VoiceAssistantSession: class {} },
-    "voice-assistant-host-core": { HostVoiceInput: class {}, PetAssistantVoiceAdapter: class {}, ProviderVoiceSynthesizer: class {}, VoiceAssistantHostController: class {} },
-    "voice-shared-resources": { getSharedVoiceCaptureService() {}, getSharedVoiceMicrophoneArbiter() {}, getSharedVoicePrivacyIndicator() {} },
+    "voice/voice-assistant-session": { VoiceAssistantSession: class {} },
+    "voice/voice-assistant-host-core": { HostVoiceInput: class {}, PetAssistantVoiceAdapter: class {}, ProviderVoiceSynthesizer: class {}, VoiceAssistantHostController: class {} },
+    "voice/voice-shared-resources": { getSharedVoiceCaptureService() {}, getSharedVoiceMicrophoneArbiter() {}, getSharedVoicePrivacyIndicator() {} },
     "global-shortcut-service": { getGlobalShortcutSnapshot() {} },
-    "voice-assistant-host-cleanup": { shutdownVoiceAssistantResources() {}, shutdownVoiceAssistantWithCleanup() {} },
-    "voice-realtime-electron": { createElectronVoiceRealtimeTransportFactory() {} },
-    "voice-realtime-assistant": { OpenAIRealtimeVoiceAssistantSession: class {} },
-    "voice-device-service": { getSharedVoiceDeviceService() {} },
-    "voice-media-player": { getSharedVoiceMediaPlayer: () => ({ stop: async () => {} }) },
+    "voice/voice-assistant-host-cleanup": { shutdownVoiceAssistantResources() {}, shutdownVoiceAssistantWithCleanup() {} },
+    "voice/voice-realtime-electron": { createElectronVoiceRealtimeTransportFactory() {} },
+    "voice/voice-realtime-assistant": { OpenAIRealtimeVoiceAssistantSession: class {} },
+    "voice/voice-device-service": { getSharedVoiceDeviceService() {} },
+    "voice/voice-media-player": { getSharedVoiceMediaPlayer: () => ({ stop: async () => {} }) },
   };
   for (const [name, namedExports] of Object.entries(modules)) {
     mock.module(new URL(`../src/${name}.js`, import.meta.url), { namedExports });
   }
-  const { PetWindowVoicePlayer } = await import("../src/voice-assistant-host.js");
+  const { PetWindowVoicePlayer } = await import("../src/voice/voice-assistant-host.js");
   const { playPluginSystemSpeech } = await import("../src/plugin-system-speech.js");
   const player = new PetWindowVoicePlayer();
   const plugin = playPluginSystemSpeech(window, "plugin", "prior", {}, new AbortController().signal, () => {});

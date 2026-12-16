@@ -6,7 +6,7 @@ import {
   isConfinementEnabled,
   setConfinementEnabled,
   setConfinementState,
-} from "../src/confinement-manager.js";
+} from "../src/platform/confinement-manager.js";
 
 // Reset to known state before each logical block (module is a singleton).
 // Re-enable after each block that disables.

@@ -16,7 +16,7 @@
  */
 import assert from "node:assert/strict";
 
-import { isWindowOccluded, type OcclusionWindow } from "../src/window-occlusion.js";
+import { isWindowOccluded, type OcclusionWindow } from "../src/platform/window-occlusion.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { computeEffectiveWaylandBackend, shouldPetWindowBeFocusable } from "../src/wayland-backend.js";
+import { computeEffectiveWaylandBackend, shouldPetWindowBeFocusable } from "../src/platform/wayland-backend.js";
 
 // ─── real-function predicate tests ───────────────────────────────────────────
 // These exercise the REAL production predicate — the pure, Electron-free core
@@ -68,7 +68,7 @@ describe("shouldPetWindowBeFocusable", () => {
 
 describe("isLayerShellBackendRequested (production predicate)", () => {
   it("requires Linux and the exact native layer-shell opt-in value", async () => {
-    const { isLayerShellBackendRequested } = await import("../src/wayland-backend.js");
+    const { isLayerShellBackendRequested } = await import("../src/platform/wayland-backend.js");
     assert.equal(isLayerShellBackendRequested("linux", { OPENPETS_NATIVE_WAYLAND: "1" }), true);
     assert.equal(isLayerShellBackendRequested("linux", { OPENPETS_NATIVE_WAYLAND: "0" }), false);
     assert.equal(isLayerShellBackendRequested("linux", { OPENPETS_NATIVE_WAYLAND: "true" }), false);

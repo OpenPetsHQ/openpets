@@ -1,6 +1,6 @@
 import type { VoiceMicrophoneArbiter, VoiceMicrophoneLease } from "./voice-microphone-arbiter.js";
 import type { VoicePrivacyIndicator } from "./voice-privacy-indicator.js";
-import type { PetAssistantToolResult } from "./pet-assistant-types.js";
+import type { PetAssistantToolResult } from "../pet-assistant-types.js";
 
 export const VOICE_REALTIME_MODEL = "gpt-realtime-2.1";
 

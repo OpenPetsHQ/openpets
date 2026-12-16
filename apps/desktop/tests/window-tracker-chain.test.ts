@@ -15,7 +15,7 @@
  */
 import assert from "node:assert/strict";
 
-import { findTerminalPidInChain, type ChainWindow } from "../src/window-chain.js";
+import { findTerminalPidInChain, type ChainWindow } from "../src/platform/window-chain.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

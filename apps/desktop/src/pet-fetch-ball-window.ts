@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createFetchBallDocument } from "./pet-fetch-ball-document.js";
 import { createPetWindowDocumentStorage } from "./pet-window-document-storage.js";
 import { createHardenedBrowserWindow } from "./window-factory.js";
-import { setWindowPosition } from "./window-position.js";
+import { setWindowPosition } from "./platform/window-position.js";
 import type { FetchBall, FetchPoint } from "./pet-fetch-session.js";
 
 const padding = 12;

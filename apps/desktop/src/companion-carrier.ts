@@ -1,7 +1,7 @@
 import { BrowserWindow, type Display } from "electron";
 
 import { getAppStateSnapshot, type PetScaleValue } from "./app-state.js";
-import { defaultPetWindowSize, getAllDisplayKeys, getDefaultPetInitialPosition, getDisplayKey, getDisplayKeyForPosition, type Point } from "./display.js";
+import { defaultPetWindowSize, getAllDisplayKeys, getDefaultPetInitialPosition, getDisplayKey, getDisplayKeyForPosition, type Point } from "./platform/display.js";
 import { toWindowPositionForBounds } from "./default-pet-chat-geometry.js";
 import { motionCancelExplicitMove, motionHasPlay, motionMoveTo, motionSetRoaming, motionStop } from "./pet-motion-engine.js";
 import { beginDefaultPetMove, cancelDefaultPetMove, finishDefaultPetMove, isDefaultPetMoveCurrent, type DefaultPetMoveCancellationState } from "./default-pet-move-cancellation.js";
@@ -16,8 +16,8 @@ import { createClickGreeter } from "./pet-click-greeting.js";
 import { createPetTransientPresentation, type PetTransientPresentation } from "./pet-transient-presentation.js";
 import type { ManagerCheckInOffer } from "./teams/manager-check-in-service.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
-import { setWindowPosition } from "./window-position.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { setWindowPosition } from "./platform/window-position.js";
+import { openExternalUrl } from "./platform/external-url-opener.js";
 import { petBodyContext } from "./pet-body-state.js";
 import type { MotionContextReaction } from "@open-pets/pet-format/motion";
 import type { CompanionRecord } from "./companion-state.js";

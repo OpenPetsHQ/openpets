@@ -11,8 +11,8 @@ import {
   networkCountersFromWindowsJson,
   type ExtendedSystemMetrics,
   type NetworkCounters,
-} from "../src/system-metrics-core.js";
-import { readExtendedSystemMetrics, readNetworkCountersForPlatform } from "../src/system-metrics.js";
+} from "../src/platform/system-metrics-core.js";
+import { readExtendedSystemMetrics, readNetworkCountersForPlatform } from "../src/platform/system-metrics.js";
 
 // The SDK exposes aggregate, bounded values only: unavailable hardware omits a metric.
 assert.equal(diskUsedPercentFromStatFs({ blocks: 100, bfree: 25 }), 75);

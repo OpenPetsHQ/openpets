@@ -23,7 +23,7 @@ import {
   motionSetPhysics,
   motionMoveTo,
 } from "../src/pet-motion-engine.js";
-import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/display.js";
+import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/platform/display.js";
 
 // ---------------------------------------------------------------------------
 // Helper: make a mock BrowserWindow with configurable getPosition return value

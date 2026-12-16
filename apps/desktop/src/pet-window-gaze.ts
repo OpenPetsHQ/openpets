@@ -5,7 +5,7 @@ import { defaultPetScale } from "./app-state-core.js";
 import { codexV2SpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { type CodexPetGazeAnchor } from "@open-pets/pet-format/metadata";
 import { getCodexV2GazeAnchorPoint, getCodexV2GazeSpritePosition, isCodexV2GazeActive, mirrorCodexV2GazeIndex, quantizeCodexV2GazeDirection, shouldTrackCodexV2Gaze } from "./codex-pets-core.js";
-import type { Point } from "./display.js";
+import type { Point } from "./platform/display.js";
 import { getPetWindowSpriteBottomInset } from "./pet-window-shape.js";
 import type { PetContentRender } from "./pet-window-types.js";
 import type { PetMotionState, UniversalSpriteState } from "@open-pets/pet-format/animation";

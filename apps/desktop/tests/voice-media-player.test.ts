@@ -58,10 +58,10 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const { getSharedVoiceDeviceService } = await import("../src/voice-device-service.js");
+const { getSharedVoiceDeviceService } = await import("../src/voice/voice-device-service.js");
 let enumerate: (signal?: AbortSignal) => Promise<readonly never[]>;
 getSharedVoiceDeviceService({ enumerate: (signal) => enumerate(signal) });
-const { VoiceMediaPlayer } = await import("../src/voice-media-player.js");
+const { VoiceMediaPlayer } = await import("../src/voice/voice-media-player.js");
 
 let resolveEnumeration: (() => void) | null = null;
 let enumerationBlocked = false;

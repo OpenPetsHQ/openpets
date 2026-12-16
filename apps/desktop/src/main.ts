@@ -14,7 +14,7 @@ import { setMotionWindowHooks } from "./pet-motion-engine.js";
 import { startRoamingFullscreenTracking, setRoamingPhysicsPreferencesPort, stopRoamingFullscreenTracking } from "./pet-roaming-controller.js";
 import { isPetWindowThrown } from "./pet-throw.js";
 import { startPetFullscreenHiding, stopPetFullscreenHiding } from "./pet-fullscreen-hiding.js";
-import { subscribeFullscreenStatus } from "./window-tracker.js";
+import { subscribeFullscreenStatus } from "./platform/window-tracker.js";
 import { shutdownPetFetch } from "./pet-fetch.js";
 import { setLocaleFromPreference } from "./i18n/index.js";
 import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, hideDefaultPet, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch, showDefaultPet } from "./default-pet-controller.js";
@@ -45,7 +45,7 @@ import {
   startVoiceAssistantHost,
   toggleVoiceAssistant,
   unmuteVoiceAssistant,
-} from "./voice-assistant-host.js";
+} from "./voice/voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { initializeAppUpdater } from "./updates/app-updater.js";
 import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./updates/update-checker.js";
@@ -72,7 +72,7 @@ import { createDeferredPetRefreshQueue } from "./updates/pet-update-policy.js";
 import { checkAndApplyPetUpdates } from "./updates/pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./updates/update-coordinator.js";
 import { UpdateStateStore } from "./updates/update-state-store.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { openExternalUrl } from "./platform/external-url-opener.js";
 import {
   broadcastCompanionsRefresh,
   broadcastDashboardRefresh,
@@ -106,15 +106,15 @@ import { findStudioAuthLink, type StudioAuthLinkParseResult } from "./studio/stu
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "./pet-install-link-handler.js";
 import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler, updateCatalogPet } from "./pet-installation.js";
 import { resolveDevControlCenterRoute } from "./control-center-route.js";
-import { getSharedVoiceDeviceService } from "./voice-device-service.js";
-import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "./voice-device-electron.js";
-import { invalidateDisplayCache } from "./display.js";
+import { getSharedVoiceDeviceService } from "./voice/voice-device-service.js";
+import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "./voice/voice-device-electron.js";
+import { invalidateDisplayCache } from "./platform/display.js";
 import { reclampAgentPetWindows, refreshAgentPetContent } from "./agent-pet-controller.js";
 import { reclampLanVisitingPetWindows, refreshAllLanVisitingPets, refreshLanVisitingPetsForPetId } from "./lan/lan-pet-controller.js";
 import { reclampPinnedPetWindows, refreshPinnedPetContent, syncPinnedPets } from "./pinned-pet-controller.js";
 import { PetDisplayCoordinator } from "./pet-display-coordinator.js";
 import { prepareCaptureSessionBeforeReady, resolveCaptureSessionDir, startCaptureSession } from "./capture-session.js";
-import { readOzonePlatformSwitch } from "./startup-backend-policy.js";
+import { readOzonePlatformSwitch } from "./platform/startup-backend-policy.js";
 import { removePetActivitiesForPet, resetPetActivitiesForPet, startPetActivities, stopPetActivities, suspendPetActivities } from "./pet-activities.js";
 import { markOutfitRefresh, setPetWindowContextMenuInstaller, setPetWindowSurfacePort, suspendPetBodies } from "./pet-window.js";
 import { setPetWardrobeChangeHandler } from "./pet-wardrobe.js";

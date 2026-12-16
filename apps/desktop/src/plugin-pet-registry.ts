@@ -1,7 +1,7 @@
 import type { BrowserWindow } from "electron";
 import { getAppStateSnapshot } from "./app-state.js";
 import { getCompanionCarrier, listCompanionCarriers } from "./companion-carriers.js";
-import { defaultPetWindowSize, getDefaultPetInitialPosition, type Point } from "./display.js";
+import { defaultPetWindowSize, getDefaultPetInitialPosition, type Point } from "./platform/display.js";
 import { motionCancelMove, motionClearOwner, motionClearAutomaticMovementForOwner, motionMoveTo, motionSetAutomaticMovement, motionSetFollowCursor, motionSetPhysics, type MotionOwner, type WindowAccessor } from "./pet-motion-engine.js";
 import { isPetWindowDragging, setPetWindowScale } from "./pet-window.js";
 import type { PluginPetState } from "./plugin-sdk-bridge.js";

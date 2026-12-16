@@ -20,7 +20,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     subscribePetWindowSpeechCompletion: (fn: typeof ends extends Set<infer F> ? F : never) => { ends.add(fn); return () => ends.delete(fn); },
   } });
   const { playPluginSystemSpeech } = await import("../src/plugin-system-speech.js");
-  const { acquireVoiceOutput } = await import("../src/voice-output-owner.js");
+  const { acquireVoiceOutput } = await import("../src/voice/voice-output-owner.js");
   const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false });
   const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: contents }) as unknown as BrowserWindow;
   const controller = new AbortController();

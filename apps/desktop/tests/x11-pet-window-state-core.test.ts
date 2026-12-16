@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canCompletePetWindowStateApplication, isAtomProperty, mergePetWindowStateAtoms, missingAtoms, optionalPetWindowStateAtoms, petWindowStateAtoms, requiredPetWindowStateAtoms } from "../src/x11-pet-window-state-core.js";
+import { canCompletePetWindowStateApplication, isAtomProperty, mergePetWindowStateAtoms, missingAtoms, optionalPetWindowStateAtoms, petWindowStateAtoms, requiredPetWindowStateAtoms } from "../src/platform/x11-pet-window-state-core.js";
 import { createPetWindowShowCoordinator } from "../src/pet-window-show-coordinator.js";
-import { createPetWindowX11MapTransition } from "../src/pet-window-x11-map-core.js";
+import { createPetWindowX11MapTransition } from "../src/platform/pet-window-x11-map-core.js";
 
 test("pet shell state atoms merge without removing existing window-manager state", () => {
   assert.deepEqual(mergePetWindowStateAtoms([4, 8], [8, 12, 16]), [4, 8, 12, 16]);

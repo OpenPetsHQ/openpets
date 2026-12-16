@@ -47,7 +47,7 @@ import {
   type MotionUnlockedRecord,
 } from "@open-pets/pet-format/motion-unlocks";
 import { normalizePetActivityPreferences } from "./pet-activity-policy.js";
-import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
+import { normalizeVoiceDeviceId } from "./voice/voice-device-resolver.js";
 import { publishPluginAgentActivity } from "./plugin-events-source.js";
 import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, petAssistantPersonalityLimits, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
 import { isCanonicalGlobalShortcut } from "./global-shortcut-service.js";

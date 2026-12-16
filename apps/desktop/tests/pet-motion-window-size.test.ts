@@ -15,7 +15,7 @@ import {
   motionSetPhysics,
   motionSetWindowSize,
 } from "../src/pet-motion-engine.js";
-import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache } from "../src/display.js";
+import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache } from "../src/platform/display.js";
 
 const display = {
   bounds: { x: 0, y: 0, width: 1920, height: 1080 },

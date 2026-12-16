@@ -1,7 +1,7 @@
-import { resolveAndSubscribe, type ConfinementPollerDeps } from "./confinement-poller.js";
-import type { ConfinementState } from "./confinement-manager.js";
+import { resolveAndSubscribe, type ConfinementPollerDeps } from "./platform/confinement-poller.js";
+import type { ConfinementState } from "./platform/confinement-manager.js";
 import type { PetLease } from "./lease-manager.js";
-import type { TerminalWindowInfo } from "./window-tracker.js";
+import type { TerminalWindowInfo } from "./platform/window-tracker.js";
 
 export interface LocalIpcConfinementCoordinatorDeps {
   readonly getRawLease: (leaseId: string) => PetLease | null;

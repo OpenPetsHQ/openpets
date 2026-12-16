@@ -4,8 +4,8 @@ import { PetAssistantConversationController } from "../src/pet-assistant-convers
 import { PET_ASSISTANT_CONVERSATION_ID } from "../src/pet-assistant-archive.js";
 import { PetAssistantModalityCoordinator } from "../src/pet-assistant-modality.js";
 import { PetAssistantService } from "../src/pet-assistant-service.js";
-import { VoiceAssistantSession } from "../src/voice-assistant-session.js";
-import { VoiceMicrophoneArbiter } from "../src/voice-microphone-arbiter.js";
+import { VoiceAssistantSession } from "../src/voice/voice-assistant-session.js";
+import { VoiceMicrophoneArbiter } from "../src/voice/voice-microphone-arbiter.js";
 
 const coordinator = new PetAssistantModalityCoordinator();
 const typedService = new PetAssistantService({ generate: async () => ({ type: "text", text: "done" }) }, { snapshot: () => ({ capabilities: [] }), execute: async () => ({ ok: true, result: {} }) });

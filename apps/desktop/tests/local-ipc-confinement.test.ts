@@ -1,9 +1,9 @@
 /** Executable confinement subscription and lease-authorization regression tests. */
 import assert from "node:assert/strict";
 
-import { resolveAndSubscribe, type ConfinementPollerDeps } from "../src/confinement-poller.js";
+import { resolveAndSubscribe, type ConfinementPollerDeps } from "../src/platform/confinement-poller.js";
 import { LeaseManager } from "../src/lease-manager.js";
-import type { TerminalWindowInfo } from "../src/window-tracker.js";
+import type { TerminalWindowInfo } from "../src/platform/window-tracker.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

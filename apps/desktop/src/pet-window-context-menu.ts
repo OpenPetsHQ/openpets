@@ -18,7 +18,7 @@ import {
   updatePreferences,
   type PetScaleValue,
 } from "./app-state.js";
-import { isFocusActionAvailable } from "./capabilities.js";
+import { isFocusActionAvailable } from "./platform/capabilities.js";
 import { t } from "./i18n/index.js";
 import { error as logError, info } from "./logger.js";
 import {
@@ -35,10 +35,10 @@ import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
 import { getPetActivities, playPetActivity } from "./pet-activities.js";
 import { getPetFetchMenuState, startPetFetch, endPetFetch } from "./pet-fetch.js";
-import { setWindowPosition } from "./window-position.js";
+import { setWindowPosition } from "./platform/window-position.js";
 import { getAppLauncherService } from "./app-launcher/app-launcher-runtime.js";
 import type { AppLauncherMenuEntry } from "./app-launcher/app-launcher-service.js";
-import { isCurrentLayerShellMenuSelection } from "./layer-shell-menu-selection.js";
+import { isCurrentLayerShellMenuSelection } from "./platform/layer-shell-menu-selection.js";
 import { getMenuIconFromDataUrl, loadMenuIcons } from "./menu-icons.js";
 import { setPluginInvokedCompanion } from "./plugin-companion-target.js";
 import { createHardenedBrowserWindow } from "./window-factory.js";

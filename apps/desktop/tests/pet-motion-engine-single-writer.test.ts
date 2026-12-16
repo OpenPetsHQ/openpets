@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { _setScreenForTesting, _setIsPetWindowDraggingForTesting, motionCancelMove, motionClearOwner, motionSetFollowCursor, motionSetFullscreenStatus, motionSetPhysics, motionStop, motionMoveTo } from "../src/pet-motion-engine.js";
-import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/display.js";
+import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, setCrossDisplayRoamingEnabled } from "../src/platform/display.js";
 
 let currentPos = { x: 500, y: 500 };
 const positions: Array<{ x: number; y: number }> = [];

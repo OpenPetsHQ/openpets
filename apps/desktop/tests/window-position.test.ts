@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { setWindowPosition, toWindowCoordinate } from "../src/window-position.js";
+import { setWindowPosition, toWindowCoordinate } from "../src/platform/window-position.js";
 
 function recorder() {
   const calls: unknown[][] = [];

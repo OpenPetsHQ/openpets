@@ -3,7 +3,7 @@ import { createServer, request, type Server } from "node:http";
 import { hostname } from "node:os";
 import { URL } from "node:url";
 
-import { defaultPetWindowSize } from "../display.js";
+import { defaultPetWindowSize } from "../platform/display.js";
 import { getAppStateSnapshot } from "../app-state.js";
 import { getDefaultPetLanPosition, hideDefaultPetForLan, showDefaultPetForLan } from "../default-pet-controller.js";
 import { resolveLanAuthConfig, type LanAuthSource } from "./lan-auth.js";

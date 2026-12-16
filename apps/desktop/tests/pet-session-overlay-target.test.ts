@@ -38,7 +38,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   stub("logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: (key: string) => key });
   stub("pet-session-info-window", { closeSessionInfoWindow: noop, refreshSessionInfoWindowIfOpen: noop, showSessionInfoWindow: noop });
-  stub("external-url-opener", { openExternalUrl: async () => {} });
+  stub("platform/external-url-opener", { openExternalUrl: async () => {} });
   let resolveMedia: (value: string) => void = noop;
   stub("session-media-cache", { resolveSessionMedia: () => new Promise<string>((resolve) => { resolveMedia = resolve; }) });
   const { openPluginSessionOverlay } = await import("../src/pet-session-overlay.js");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { shutdownVoiceAssistantResources } from "../src/voice-assistant-host-cleanup.js";
+import { shutdownVoiceAssistantResources } from "../src/voice/voice-assistant-host-cleanup.js";
 
 let unsubscribed = false;
 let playerShutdown = false;

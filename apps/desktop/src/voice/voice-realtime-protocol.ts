@@ -1,4 +1,4 @@
-import type { PetAssistantToolResult } from "./pet-assistant-types.js";
+import type { PetAssistantToolResult } from "../pet-assistant-types.js";
 
 export const VOICE_REALTIME_MAX_EVENT_BYTES = 64 * 1024;
 export const VOICE_REALTIME_MAX_CALL_ID_BYTES = 256;

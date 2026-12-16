@@ -2,7 +2,7 @@ import type { CompanionActionId, CompanionState, CompanionStateHandle } from "@o
 import type { PresentationOwnerToken } from "./companion-presentation.js";
 import { unresolvedCapabilityOutcomes } from "./pet-assistant-tools.js";
 import type { PetAssistantEvent } from "./pet-assistant-types.js";
-import type { VoiceAssistantSessionEvent } from "./voice-assistant-session-contract.js";
+import type { VoiceAssistantSessionEvent } from "./voice/voice-assistant-session-contract.js";
 
 export type PetAssistantFeedbackState = "listening" | "thinking" | "acting" | "speaking" | "missing-information" | "success" | "failure";
 

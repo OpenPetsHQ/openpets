@@ -9,7 +9,7 @@ import {
   createMacFullscreenClassifier,
   getFullscreenStatus,
   subscribeFullscreenStatus,
-} from "../src/window-tracker.js";
+} from "../src/platform/window-tracker.js";
 
 test("foreground classification fails closed on missing or invalid evidence", () => {
   const display = { x: 0, y: 0, width: 1920, height: 1080 };

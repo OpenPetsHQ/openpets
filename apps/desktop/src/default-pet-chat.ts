@@ -3,11 +3,11 @@ import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from "electro
 import { debug, error as logError, warn } from "./logger.js";
 import { getPetAssistantConversationController, getPetAssistantConversationId, isPetAssistantConversationSwitching, onPetAssistantConversationControllerChange } from "./pet-assistant-host.js";
 import { createEmptyPetAssistantConversationSnapshot, validateConversationMessageInput, type PetAssistantConversationSnapshot } from "./pet-assistant-conversation.js";
-import type { VoiceAssistantTalkEvent, VoiceAssistantTalkSnapshot } from "./voice-assistant-host.js";
+import type { VoiceAssistantTalkEvent, VoiceAssistantTalkSnapshot } from "./voice/voice-assistant-host.js";
 import { createPetCarrierSurface, isExpandedCarrierState, type PetCarrierMode } from "./pet-carrier-surface.js";
 import { getAppStateSnapshot } from "./app-state.js";
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
-import { defaultPetWindowSize } from "./display.js";
+import { defaultPetWindowSize } from "./platform/display.js";
 import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "./teams/manager-check-in-service.js";
 import { interruptPetActivity } from "./pet-activities.js";
 import { motionSetWindowSize } from "./pet-motion-engine.js";

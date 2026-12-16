@@ -4,14 +4,14 @@ import { PetAssistantService } from "../src/pet-assistant-service.js";
 import { petAssistantToolName } from "../src/pet-assistant-tools.js";
 import { TextModelClient } from "../src/text-model-client.js";
 import type { HostProviderOperations, ProviderOperationSnapshot } from "../src/provider-service.js";
-import { HostVoiceInput, PetAssistantVoiceAdapter, ProviderVoiceSynthesizer } from "../src/voice-assistant-host-core.js";
-import { VoiceAssistantHostController } from "../src/voice-assistant-host-core.js";
-import { VoiceAssistantSession } from "../src/voice-assistant-session.js";
-import { VoiceConversationService } from "../src/voice-conversation.js";
-import { VoiceResourceOwner } from "../src/voice-resource-owner.js";
-import { VoiceMicrophoneArbiter } from "../src/voice-microphone-arbiter.js";
-import { VoiceCaptureService, type VoiceCaptureResult, type VoiceCaptureRecording } from "../src/voice-capture.js";
-import { VoicePrivacyIndicator } from "../src/voice-privacy-indicator.js";
+import { HostVoiceInput, PetAssistantVoiceAdapter, ProviderVoiceSynthesizer } from "../src/voice/voice-assistant-host-core.js";
+import { VoiceAssistantHostController } from "../src/voice/voice-assistant-host-core.js";
+import { VoiceAssistantSession } from "../src/voice/voice-assistant-session.js";
+import { VoiceConversationService } from "../src/voice/voice-conversation.js";
+import { VoiceResourceOwner } from "../src/voice/voice-resource-owner.js";
+import { VoiceMicrophoneArbiter } from "../src/voice/voice-microphone-arbiter.js";
+import { VoiceCaptureService, type VoiceCaptureResult, type VoiceCaptureRecording } from "../src/voice/voice-capture.js";
+import { VoicePrivacyIndicator } from "../src/voice/voice-privacy-indicator.js";
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 async function waitFor(predicate: () => boolean): Promise<void> {

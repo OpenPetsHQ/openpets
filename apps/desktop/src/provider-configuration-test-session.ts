@@ -1,7 +1,7 @@
-import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter, reserveSharedVoiceOperation } from "./voice-shared-resources.js";
-import { VoiceListeningService, type VoiceTranscriber } from "./voice-listening-service.js";
-import { getSharedVoiceDeviceService } from "./voice-device-service.js";
-import type { VoiceMicrophoneReservation } from "./voice-microphone-arbiter.js";
+import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter, reserveSharedVoiceOperation } from "./voice/voice-shared-resources.js";
+import { VoiceListeningService, type VoiceTranscriber } from "./voice/voice-listening-service.js";
+import { getSharedVoiceDeviceService } from "./voice/voice-device-service.js";
+import type { VoiceMicrophoneReservation } from "./voice/voice-microphone-arbiter.js";
 
 export const PROVIDER_TEST_RECORDING_DURATION_MS = 30_000;
 

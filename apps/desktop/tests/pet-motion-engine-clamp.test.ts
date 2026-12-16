@@ -21,8 +21,8 @@ import type { BrowserWindow } from "electron";
 // requires, so that the lazy getters return our mocks instead of trying to load
 // the real Electron binary.
 import { _setScreenForTesting as setMotionScreen, _setIsPetWindowDraggingForTesting, _clampPositionForTesting, _tickMotionForTesting, motionMoveTo, registerPet, unregisterPet } from "../src/pet-motion-engine.js";
-import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, isCrossDisplayRoamingEnabled, setCrossDisplayRoamingEnabled } from "../src/display.js";
-import { setConfinementEnabled, setConfinementState, clearConfinementState } from "../src/confinement-manager.js";
+import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache, isCrossDisplayRoamingEnabled, setCrossDisplayRoamingEnabled } from "../src/platform/display.js";
+import { setConfinementEnabled, setConfinementState, clearConfinementState } from "../src/platform/confinement-manager.js";
 
 // ---------------------------------------------------------------------------
 // Shared mock screen: two 1920×1080 displays side-by-side (total 3840 wide).
@@ -68,7 +68,7 @@ assert.equal(isCrossDisplayRoamingEnabled(), true, "flag can be restored to true
 // 3. clampToNearestDisplayIfOffscreen: straddling seam (flag ON) — position unchanged
 // Straddling: pet at x=1860 straddles both displays with width=340; overlaps both.
 // ---------------------------------------------------------------------------
-import { clampToNearestDisplayIfOffscreen } from "../src/display.js";
+import { clampToNearestDisplayIfOffscreen } from "../src/platform/display.js";
 const { width: petW, height: petH } = { width: 340, height: 420 };
 
 // A lease tracks the package ID while its carrier moves under a companion UUID.

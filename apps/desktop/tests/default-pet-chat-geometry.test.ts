@@ -11,7 +11,7 @@ import {
   toExpandedPosition,
   toWindowPositionForBounds,
 } from "../src/default-pet-chat-geometry.js";
-import { defaultPetWindowSize } from "../src/display.js";
+import { defaultPetWindowSize } from "../src/platform/display.js";
 
 // --- Bijective anchor coordinate transformation tests -------------------------
 

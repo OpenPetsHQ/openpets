@@ -6,10 +6,10 @@ import {
   updatePreferences,
   type OpenPetsStateV1,
 } from "./app-state.js";
-import { setConfinementEnabled } from "./confinement-manager.js";
+import { setConfinementEnabled } from "./platform/confinement-manager.js";
 import { configureGlobalShortcut, resolveGlobalShortcutPreference } from "./global-shortcut-service.js";
 import { refreshDefaultPetContent } from "./default-pet-controller.js";
-import { setCrossDisplayRoamingEnabled } from "./display.js";
+import { setCrossDisplayRoamingEnabled } from "./platform/display.js";
 import { getActiveLocale, setLocaleFromPreference } from "./i18n/index.js";
 import { debug } from "./logger.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";

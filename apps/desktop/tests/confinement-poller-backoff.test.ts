@@ -19,8 +19,8 @@ import {
   BACKOFF_FACTOR,
   _resetScreenPermissionNotificationGuard,
   type ConfinementPollerDeps,
-} from "../src/confinement-poller.js";
-import type { TerminalWindowInfo } from "../src/window-tracker.js";
+} from "../src/platform/confinement-poller.js";
+import type { TerminalWindowInfo } from "../src/platform/window-tracker.js";
 
 // ---------------------------------------------------------------------------
 // Helpers

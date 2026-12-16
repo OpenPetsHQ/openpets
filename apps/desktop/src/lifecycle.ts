@@ -13,7 +13,7 @@ import { stopPluginService } from "./plugin-service.js";
 import { stopPluginEventSources } from "./plugin-events-source.js";
 import { stopDeliverySystem } from "./plugin-delivery.js";
 import { stopPetAssistantHost } from "./pet-assistant-host.js";
-import { stopVoiceAssistantHost } from "./voice-assistant-host.js";
+import { stopVoiceAssistantHost } from "./voice/voice-assistant-host.js";
 import { shutdownPluginVoice } from "./plugin-voice.js";
 import { parseTeamEnrollmentLink, type TeamEnrollmentLink } from "./teams/team-protocol.js";
 import { findPetInstallLink, parsePetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";

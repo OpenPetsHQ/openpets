@@ -29,7 +29,7 @@ import type { PluginBubbleIndicator, PluginCommandForm, PluginBubbleHud, PluginB
 import { getConfiguredSpriteCacheKey, getConfiguredSpriteStates, resolveEffectiveSpriteState, resolveReactionSpriteState, type UniversalSpriteState } from "@open-pets/pet-format/animation";
 import { createPetWindowCss, createInstalledSpriteStateCss, escapeCssUrl } from "./pet-window-styles.js";
 import { getPetWindowPinnedLift, getPetWindowSpriteBottomInset, petBottom, petWindowHitPadding } from "./pet-window-shape.js";
-import { defaultPetWindowSize } from "./display.js";
+import { defaultPetWindowSize } from "./platform/display.js";
 import type { PetContentRender, PetPluginBubbles, PetStatusBadgeReaction, PetTransientDisplay } from "./pet-window-types.js";
 import { resolvePetActivityAnimation } from "@open-pets/pet-format/activities";
 import { readAssetVersion, readPackageVersion } from "./pet-activity-asset-cache.js";

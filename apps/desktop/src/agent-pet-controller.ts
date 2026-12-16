@@ -2,14 +2,14 @@ import type { BrowserWindow } from "electron";
 
 import { borrowCompanionForPet } from "./companion-carriers.js";
 import type { AgentPresentationToken } from "./companion-carrier.js";
-import { clampToTerminalBounds, getConfinementState, getEffectiveConfinementBounds } from "./confinement-manager.js";
-import { defaultPetWindowSize } from "./display.js";
+import { clampToTerminalBounds, getConfinementState, getEffectiveConfinementBounds } from "./platform/confinement-manager.js";
+import { defaultPetWindowSize } from "./platform/display.js";
 import { debug, info } from "./logger.js";
 import type { OpenPetsReaction } from "./local-ipc-protocol.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
 import type { PetShowMediaOptions } from "./pet-window.js";
-import { focusTerminalWindow } from "./terminal-focus.js";
-import { setWindowPosition } from "./window-position.js";
+import { focusTerminalWindow } from "./platform/terminal-focus.js";
+import { setWindowPosition } from "./platform/window-position.js";
 
 type Borrow = NonNullable<ReturnType<typeof borrowCompanionForPet>>;
 type AgentHandle = {

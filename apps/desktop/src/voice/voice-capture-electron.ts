@@ -2,8 +2,8 @@ import { join } from "node:path";
 
 import { app } from "electron";
 
-import { debug } from "./logger.js";
-import { createHardenedBrowserWindow } from "./window-factory.js";
+import { debug } from "../logger.js";
+import { createHardenedBrowserWindow } from "../window-factory.js";
 import { createVoiceCaptureCancellation } from "./voice-capture-cancellation.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
