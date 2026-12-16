@@ -37,8 +37,6 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const noop = () => {};
   stub("logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: (key: string) => key });
-  stub("plugin-platform-settings", { getPluginPlatformSettings: () => ({}), isInQuietHours: () => false });
-  stub("plugin-user-sound-store", { maxUserSoundBytes: 100, userSoundMimeByExtension: {} });
   stub("pet-session-info-window", { closeSessionInfoWindow: noop, refreshSessionInfoWindowIfOpen: noop, showSessionInfoWindow: noop });
   stub("external-url-opener", { openExternalUrl: async () => {} });
   let resolveMedia: (value: string) => void = noop;

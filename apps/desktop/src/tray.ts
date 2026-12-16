@@ -11,7 +11,7 @@ import { downloadAvailableAppUpdate, getUpdateStatus, openUpdateReleasePage, res
 import { getPluginVoiceOperation, subscribePluginVoiceOperation } from "./plugin-voice.js";
 import { createVoiceAssistantTalkMenuLabel, createVoiceMenuItems } from "./tray-voice-menu.js";
 import { openControlCenterWindow } from "./windows.js";
-import { getVoiceAssistantSnapshot, onVoiceAssistantEvent } from "./voice-assistant-host.js";
+import { getVoiceAssistantSnapshot, onVoiceAssistantEvent, toggleVoiceAssistant } from "./voice-assistant-host.js";
 import { openExternalUrl } from "./external-url-opener.js";
 import { loadMenuIcons, type MenuIconName } from "./menu-icons.js";
 
@@ -101,7 +101,7 @@ function applyTrayMenu(
         label: createVoiceAssistantTalkMenuLabel(voiceStatus),
         ...iconFor("microphone"),
         click: () => {
-          void import("./voice-assistant-host.js").then(({ toggleVoiceAssistant }) => toggleVoiceAssistant()).catch((error: unknown) => warn("tray", "Talk toggle failed", { reason: error instanceof Error ? error.message : String(error) }));
+          void toggleVoiceAssistant().catch((error: unknown) => warn("tray", "Talk toggle failed", { reason: error instanceof Error ? error.message : String(error) }));
         },
       }]
     : [];

@@ -11,7 +11,7 @@ import { t } from "./i18n/index.js";
 import { transientDisplayMs, type OpenPetsReaction } from "./local-ipc-protocol.js";
 import { applyPetBodyReaction, clearTransientReaction, createPersistentPetWindow, getCompanionPresentation, getSafeDefaultPetPosition, getTransientDisplayDurationMs, getTransientReactionAnimationMs, hidePetWindow, isPetWindowDragging, loadPersistentPetContent, mergePetTransientDisplay, readWindowPosition, recoverPetMouseInterop, setPetReactionState, showPetWindowInactive, type PetPluginBubbles, type PetShowMediaOptions, type PetStatusBadgeReaction, type PetTransientDisplay } from "./pet-window.js";
 import { PetBubbleArbiter, type ActiveBubble, type PetBubbleSink } from "./plugin-bubble-arbiter.js";
-import { publishPluginPetEvent } from "./plugin-events-source.js";
+import { notifyTrayMenuRefresh } from "./shell-ui-port.js";
 import { createClickGreeter } from "./pet-click-greeting.js";
 import { createPetTransientPresentation, type PetTransientPresentation } from "./pet-transient-presentation.js";
 import type { ManagerCheckInOffer } from "./manager-check-in-service.js";
@@ -43,6 +43,20 @@ export interface PetControllerPort {
   readonly collapseChatWindow: (window: BrowserWindow) => void;
   readonly unbindChatWindow: (window: BrowserWindow) => void;
   readonly openManagerCheckIn: () => void;
+}
+
+export type CompanionPetEventPublisher = (petId: string, name: string, payload: Record<string, unknown>) => void;
+
+let companionPetEventPublisher: CompanionPetEventPublisher | null = null;
+
+/** Wire plugin pet-event publishing without making companion carriers import plugins. */
+export function setCompanionPetEventPublisher(publisher: CompanionPetEventPublisher | null): () => void {
+  companionPetEventPublisher = publisher;
+  return () => {
+    if (companionPetEventPublisher === publisher) {
+      companionPetEventPublisher = null;
+    }
+  };
 }
 
 export function createPetController(port: PetControllerPort) {
@@ -224,13 +238,7 @@ export function createPetController(port: PetControllerPort) {
   }
 
   function refreshTrayMenuAfterVisibilityChange(): void {
-    void import("./tray.js")
-      .then(({ refreshTrayMenu }) => refreshTrayMenu())
-      .catch((error: unknown) => {
-        warn("pet.default", "tray menu refresh after pet visibility change failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
+    notifyTrayMenuRefresh();
   }
 
   function watchDefaultPetVisibility(window: BrowserWindow): void {
@@ -591,7 +599,7 @@ export function createPetController(port: PetControllerPort) {
       onBubbleSubmit: (token, values) => defaultPetBubbleArbiter.handleSubmit(token, values),
       onPetEvent: (name, payload) => {
         if (name === "pet:clicked") greetOnClick();
-        publishPluginPetEvent(port.motionHandleId, name, payload);
+        companionPetEventPublisher?.(port.motionHandleId, name, payload);
       },
       onWindowReplaced: (replacement) => {
         if (generation !== windowGeneration || !expectedWindow || defaultPetWindow !== expectedWindow) {

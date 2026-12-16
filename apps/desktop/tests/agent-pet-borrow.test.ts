@@ -90,7 +90,6 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     recoverPetMouseInterop: noop, setPetReactionState: noop,
     showPetWindowInactive: (window: FakeWindow) => { window.visible = true; },
   });
-  stub("plugin-events-source", { publishPluginPetEvent: noop });
   stub("window-position", {
     setWindowPosition: (window: FakeWindow, x: number, y: number) => { window.position = { x, y }; },
   });

@@ -25,7 +25,7 @@ import { IpcProtocolError } from "./local-ipc-protocol.js";
 import { handleLocalIpcSocket } from "./local-ipc-transport.js";
 import { createLocalIpcConfinementCoordinator, type LocalIpcConfinementCoordinator } from "./local-ipc-confinement.js";
 import { getPluginService } from "./plugin-service.js";
-import { broadcastPluginRecordsRefresh } from "./windows.js";
+import { notifyPluginRecordsRefresh } from "./shell-ui-port.js";
 
 let ipcServer: net.Server | null = null;
 let ipcDiscovery: OpenPetsDiscoveryFile | null = null;
@@ -137,7 +137,7 @@ const handleRawRequest = createLocalIpcRequestHandler({
     loadLocalPlugin: async (localPath) => {
       const service = getPluginService();
       const result = await service.loadLocalPath(localPath, { autoApprove: true });
-      broadcastPluginRecordsRefresh();
+      notifyPluginRecordsRefresh();
       if (!result.ok) throw new IpcProtocolError("plugin_load_failed", result.error);
       const pluginId = result.pluginId;
       const loaded = pluginId ? result.snapshot.plugins.find((plugin) => plugin.id === pluginId) : undefined;
@@ -157,7 +157,7 @@ const handleRawRequest = createLocalIpcRequestHandler({
       const result = record.source === "local" && record.sourcePath
         ? await service.loadLocalPath(record.sourcePath, { autoApprove: true })
         : await service.reload(pluginId);
-      broadcastPluginRecordsRefresh();
+      notifyPluginRecordsRefresh();
       if (!result.ok) throw new IpcProtocolError("plugin_reload_failed", result.error);
       const updated = result.snapshot.plugins.find((plugin) => plugin.id === pluginId);
       return {
@@ -177,7 +177,7 @@ const handleRawRequest = createLocalIpcRequestHandler({
       }
       const restored = Boolean(record.localOverrideOf);
       const result = restored ? await service.stopLocalOverride(pluginId) : await service.uninstall(pluginId);
-      broadcastPluginRecordsRefresh();
+      notifyPluginRecordsRefresh();
       if (!result.ok) throw new IpcProtocolError("plugin_unload_failed", result.error);
       return { ok: true, pluginId, restored };
     },

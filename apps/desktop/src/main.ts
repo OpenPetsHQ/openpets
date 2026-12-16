@@ -21,13 +21,15 @@ import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, isD
 import { installAppLifecycle, prepareForAppUpdateRestart, setHasDownloadedAppUpdate } from "./lifecycle.js";
 import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "./logger.js";
-import { startLocalIpcServer } from "./local-ipc.js";
+import { dispatchPoolToggle, startLocalIpcServer } from "./local-ipc.js";
 import { initializeRemoteControlService } from "./remote-control-service.js";
 import { openPetsRemoteVersion, type RemoteStatusSnapshot } from "./remote-control-protocol.js";
 import { startDevPluginWatcher } from "./plugin-dev-watcher.js";
 import { createElectronPluginHostCapabilities } from "./plugin-host-capabilities.js";
 import { defaultPluginPetApi } from "./plugin-pet-api.js";
-import { getPluginPlatformSettings, initializePluginPlatformSettings } from "./plugin-platform-settings.js";
+import { publishPluginPetEvent } from "./plugin-events-source.js";
+import { getPluginPlatformSettings, initializePluginPlatformSettings, isInQuietHours } from "./plugin-platform-settings.js";
+import { maxUserSoundBytes, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
 import { ElectronPluginJsHost } from "./plugin-js-host.js";
 import { initializePluginService } from "./plugin-service.js";
 import { selectPetAssistantConversation, startPetAssistantHost } from "./pet-assistant-host.js";
@@ -47,7 +49,7 @@ import {
 import { createAppTray, refreshTrayMenu } from "./tray.js";
 import { initializeAppUpdater } from "./app-updater.js";
 import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./update-checker.js";
-import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, subscribeSessionOverlayClosed } from "./pet-session-overlay.js";
+import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, setSessionOverlayAudioPolicy, subscribeSessionOverlayClosed } from "./pet-session-overlay.js";
 import { isPluginVoiceActive } from "./plugin-voice.js";
 import { hasOpenPluginCommandForm, installPetContextMenu } from "./pet-window-context-menu.js";
 import {
@@ -60,14 +62,35 @@ import {
   subscribeDefaultPetPanelCollapse,
 } from "./default-pet-chat.js";
 import { isPetWindowDragging, subscribePetWindowDragEnd } from "./pet-window-interaction.js";
-import { getCompanionCarrierWindowForPetId } from "./companion-carriers.js";
+import { borrowCompanionForPet, getCompanionCarrierWindowForPetId } from "./companion-carriers.js";
+import { setCompanionPetEventPublisher } from "./companion-carrier.js";
 import { openFreshCatalogV3LookupSession, resetCatalogRemoteCache } from "./catalog.js";
 import { createDeferredPetRefreshQueue } from "./pet-update-policy.js";
 import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
 import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
 import { UpdateStateStore } from "./update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
-import { broadcastDashboardRefresh, broadcastManagerCheckInsRefresh, broadcastPetInstallProgress, broadcastPluginOverviewChanged, broadcastPluginRecordsRefresh, broadcastUpdateSnapshot, broadcastUpdateStatusChanged, handleStudioAuthDeepLink, installInternalUiHandlers, installInternalUiProtocol, isPluginInspectedInControlCenter, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
+import {
+  broadcastCompanionsRefresh,
+  broadcastDashboardRefresh,
+  broadcastManagerCheckInsRefresh,
+  broadcastPetInstallProgress,
+  broadcastPetsRefresh,
+  broadcastPluginOverviewChanged,
+  broadcastPluginRecordsRefresh,
+  broadcastProvidersRefresh,
+  broadcastUpdateSnapshot,
+  broadcastUpdateStatusChanged,
+  handleStudioAuthDeepLink,
+  installInternalUiHandlers,
+  installInternalUiProtocol,
+  isPluginInspectedInControlCenter,
+  openControlCenterWindow,
+  openControlCenterWindowTarget,
+} from "./windows.js";
+import { setAgentSetupTestReactionHandler } from "./agent-setup.js";
+import { setPetPoolToggleHandler } from "./preferences-coordinator.js";
+import { registerShellUiPort } from "./shell-ui-port.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
 import { initializeChatShortcut } from "./chat-shortcut.js";
@@ -290,6 +313,73 @@ if (!gotSingleInstanceLock) {
       getCarrierChatPanelHeight,
     });
     setPetWindowContextMenuInstaller(installPetContextMenu);
+    registerShellUiPort({
+      refreshTrayMenu,
+      broadcastDashboardRefresh,
+      broadcastPetsRefresh,
+      broadcastCompanionsRefresh,
+      broadcastPluginRecordsRefresh,
+      broadcastProvidersRefresh,
+      openControlCenterWindow,
+      openControlCenterWindowTarget,
+    });
+    setPetPoolToggleHandler(dispatchPoolToggle);
+    setCompanionPetEventPublisher(publishPluginPetEvent);
+    setSessionOverlayAudioPolicy({
+      isAudioAllowed: () => getPluginPlatformSettings().allowPluginAudio && !isInQuietHours(),
+      maxSoundBytes: maxUserSoundBytes,
+      soundMimeByExtension: userSoundMimeByExtension,
+    });
+    let activeAgentSetupTestBorrow: { readonly release: () => void; readonly timer: NodeJS.Timeout } | null = null;
+    const clearAgentSetupTestBorrow = (): void => {
+      if (!activeAgentSetupTestBorrow) return;
+      const previous = activeAgentSetupTestBorrow;
+      activeAgentSetupTestBorrow = null;
+      clearTimeout(previous.timer);
+      previous.release();
+    };
+    setAgentSetupTestReactionHandler(async (selectedPetId) => {
+      const state = getAppStateSnapshot();
+      const message = "Ready to react while your coding agent works!";
+      if (!selectedPetId || selectedPetId === state.preferences.defaultPetId) {
+        const result = applyExternalPetSay(message, "waving");
+        if (result.shown || result.reason === "disabled") {
+          return { ok: true, action: "test-reaction", message: "Sent a test reaction to your pet.", changed: false };
+        }
+        return {
+          ok: false,
+          action: "test-reaction",
+          message: result.reason === "paused"
+            ? "Your pet is paused. Resume it from the tray or Companions page, then try again."
+            : "Your pet is currently hidden. Show a pet on your desktop, then try again.",
+          changed: false,
+        };
+      }
+
+      clearAgentSetupTestBorrow();
+      const borrow = borrowCompanionForPet(selectedPetId);
+      if (!borrow) {
+        return { ok: false, action: "test-reaction", message: "Selected pet is unavailable on the desktop.", changed: false };
+      }
+      const result = borrow.carrier.applyExternalPetSay(message, "waving");
+      if (!result.shown && result.reason !== "disabled") {
+        borrow.release();
+        return {
+          ok: false,
+          action: "test-reaction",
+          message: result.reason === "paused"
+            ? "Selected pet is paused. Resume it first, then try again."
+            : "Selected pet could not be shown.",
+          changed: false,
+        };
+      }
+      const timer = setTimeout(() => {
+        clearAgentSetupTestBorrow();
+      }, 4_500);
+      timer.unref?.();
+      activeAgentSetupTestBorrow = { release: borrow.release, timer };
+      return { ok: true, action: "test-reaction", message: "Sent a test reaction to the selected pet.", changed: false };
+    });
     const conversationStore = createV5ConversationStore({
       rootPath: getV5DomainRootPath(),
       onDiagnostic: (message, fields) => warn("app", message, fields),

@@ -30,6 +30,7 @@ import {
 import type { PluginCommandForm } from "./plugin-sdk-bridge.js";
 import { escapeHtml } from "./pet-window-render.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
+import { notifyDashboardRefresh, requestOpenControlCenterPet, requestOpenControlCenterRoute } from "./shell-ui-port.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
 import { getPetActivities, playPetActivity } from "./pet-activities.js";
@@ -238,9 +239,7 @@ async function buildOutfitMenuItem(
       {
         label: t("pet.menu.editWardrobe"),
         click: () => {
-          import("./windows.js")
-            .then(({ openControlCenterWindowTarget }) => openControlCenterWindowTarget({ route: "pets", petId }))
-            .catch((error: unknown) => logError("pet.window", "open wardrobe failed", error instanceof Error ? error : { error }));
+          requestOpenControlCenterPet(petId);
         },
       },
     ],
@@ -536,29 +535,17 @@ function buildWanderMenuItem(
         logError("pet.window", "wander toggle failed", error instanceof Error ? error : { error });
         return;
       }
-      import("./windows.js")
-        .then(({ broadcastDashboardRefresh }) => broadcastDashboardRefresh())
-        .catch((error: unknown) => {
-          logError("pet.window", "refresh after wander toggle failed", error instanceof Error ? error : { error });
-        });
+      notifyDashboardRefresh();
     },
   };
 }
 
 function openControlCenterRoute(route: "pets" | "plugins" | "settings"): void {
-  import("./windows.js")
-    .then(({ openControlCenterWindow }) => openControlCenterWindow(route))
-    .catch((error) => {
-      logError("pet.window", "open control center failed", error);
-    });
+  requestOpenControlCenterRoute(route);
 }
 
 function openControlCenterPet(petId: string): void {
-  import("./windows.js")
-    .then(({ openControlCenterWindowTarget }) => openControlCenterWindowTarget({ route: "pets", petId }))
-    .catch((error: unknown) => {
-      logError("pet.window", "open pet in control center failed", error instanceof Error ? error : { error });
-    });
+  requestOpenControlCenterPet(petId);
 }
 
 /**

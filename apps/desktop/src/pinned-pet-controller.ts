@@ -5,7 +5,7 @@ import {
   reconcileCompanionCarriers,
 } from "./companion-carriers.js";
 import { isDefaultPetAwayForLan } from "./lan-controller.js";
-import { error as logError } from "./logger.js";
+import { notifyDashboardRefresh } from "./shell-ui-port.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
 
 function secondaryCarriers() {
@@ -47,9 +47,5 @@ export function unpinPinnedPet(petId: string): void {
   if (!companion) return;
   if (companion.visible) updateCompanion(companion.id, { visible: false });
   syncPinnedPets();
-  void import("./windows.js")
-    .then(({ broadcastDashboardRefresh }) => broadcastDashboardRefresh())
-    .catch((error: unknown) => {
-      logError("pet.pinned", "broadcast pin change failed", error instanceof Error ? error : { error });
-    });
+  notifyDashboardRefresh();
 }

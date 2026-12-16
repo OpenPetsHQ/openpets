@@ -42,15 +42,14 @@ import { testProviderConfiguration, transcribeProviderConfigurationAudio } from 
 import { hostSecretsOwner, providerSecretKey } from "./provider-service.js";
 import { getUpdateCoordinator } from "./update-coordinator.js";
 import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
+import { reconcileAfterCompanionMutation, setPrimaryCompanionWithRuntime } from "./companion-mutations.js";
 import {
-  broadcastCompanionsRefresh,
-  broadcastDashboardRefresh,
-  broadcastPetsRefresh,
-  broadcastPluginRecordsRefresh,
-  broadcastProvidersRefresh,
-  reconcileAfterCompanionMutation,
-  setPrimaryCompanionWithRuntime,
-} from "./windows.js";
+  notifyCompanionsRefresh,
+  notifyDashboardRefresh,
+  notifyPetsRefresh,
+  notifyPluginRecordsRefresh,
+  notifyProvidersRefresh,
+} from "./shell-ui-port.js";
 import { patchCompanion, type CompanionPatch, type CompanionRecord } from "./companion-state.js";
 
 export interface LocalIpcPetCatalogQuery {
@@ -706,7 +705,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
         } else {
           throw new IpcProtocolError("invalid_params", "Provide either activityId + enabled or enabledIds.");
         }
-        broadcastPetsRefresh();
+        notifyPetsRefresh();
         return { ok: true, petId: companion.petId, companionId: companion.id, activities };
       });
     },
@@ -822,7 +821,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
 
     installPlugin: async (pluginId) => runTrackedMutation("plugins.install", `Installed plugin ${pluginId}`, async () => {
       const result = await getPluginService().installCatalog(pluginId, { autoApprove: true });
-      broadcastPluginRecordsRefresh();
+      notifyPluginRecordsRefresh();
       if (!result.ok) throw new IpcProtocolError("plugin_install_failed", result.error);
       const installed = result.snapshot.plugins.find((item) => item.id === pluginId);
       return {
@@ -836,7 +835,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
 
     updatePlugin: async (pluginId) => runTrackedMutation("plugins.update", `Updated plugin ${pluginId}`, async () => {
       const result = await getPluginService().updateCatalog(pluginId, { autoApprove: true });
-      broadcastPluginRecordsRefresh();
+      notifyPluginRecordsRefresh();
       if (!result.ok) throw new IpcProtocolError("plugin_update_failed", result.error);
       const updated = result.snapshot.plugins.find((item) => item.id === pluginId);
       return {
@@ -850,7 +849,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
 
     uninstallPlugin: async (pluginId) => runTrackedMutation("plugins.uninstall", `Uninstalled plugin ${pluginId}`, async () => {
       const result = await getPluginService().uninstall(pluginId);
-      broadcastPluginRecordsRefresh();
+      notifyPluginRecordsRefresh();
       if (!result.ok) throw new IpcProtocolError("plugin_uninstall_failed", result.error);
       return { ok: true, pluginId, uninstalled: true };
     }),
@@ -860,7 +859,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       `${enabled ? "Enabled" : "Disabled"} plugin ${pluginId}`,
       async () => {
         const result = await getPluginService().setEnabled(pluginId, enabled);
-        broadcastPluginRecordsRefresh();
+        notifyPluginRecordsRefresh();
         if (!result.ok) throw new IpcProtocolError("plugin_toggle_failed", result.error);
         const updated = result.snapshot.plugins.find((item) => item.id === pluginId);
         return { ok: true, pluginId, enabled: updated?.enabled ?? enabled };
@@ -875,7 +874,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
         const result = mode === "merge"
           ? await service.mergeConfig(pluginId, config)
           : await service.saveConfig(pluginId, config);
-        broadcastPluginRecordsRefresh();
+        notifyPluginRecordsRefresh();
         if (!result.ok) throw new IpcProtocolError("plugin_config_failed", result.error);
         const updated = result.snapshot.plugins.find((item) => item.id === pluginId);
         return {
@@ -899,9 +898,9 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
         : `Assigned ${pluginId} to primary pet`;
       return runTrackedMutation("plugins.presenter.set", summary, async () => {
         const snapshot = setPluginPresenter(pluginId, companion?.id ?? null);
-        broadcastCompanionsRefresh();
-        broadcastPluginRecordsRefresh();
-        broadcastDashboardRefresh();
+        notifyCompanionsRefresh();
+        notifyPluginRecordsRefresh();
+        notifyDashboardRefresh();
         return {
           ok: true,
           pluginId,
@@ -918,7 +917,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           throw new IpcProtocolError("invalid_params", "Invalid plugin command id.");
         }
         const result = await getPluginService().executeCommand(pluginId, commandId, args);
-        broadcastPluginRecordsRefresh();
+        notifyPluginRecordsRefresh();
         if (!result.ok) throw new IpcProtocolError("plugin_command_failed", result.error);
         return { ok: true, pluginId, commandId, executed: true };
       },
@@ -929,7 +928,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       `Reset storage data for ${pluginId}`,
       async () => {
         const result = await getPluginService().resetPluginData(pluginId);
-        broadcastPluginRecordsRefresh();
+        notifyPluginRecordsRefresh();
         if (!result.ok) throw new IpcProtocolError("plugin_reset_failed", result.error);
         return { ok: true, pluginId, reset: true };
       },
@@ -957,7 +956,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       const save = parseProviderSaveInput(input);
       return runTrackedMutation("providers.save", `Saved provider ${save.profileId}`, async () => {
         await saveProviderConfiguration(save, createCredentialStore());
-        broadcastProvidersRefresh();
+        notifyProvidersRefresh();
         const snapshot = await getRedactedProvidersSnapshot();
         return { ok: true, ...snapshot };
       });
@@ -974,7 +973,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
         await queueProviderSettingsMutation(() => {
           selectProviderProfile(role, profileId);
         });
-        broadcastProvidersRefresh();
+        notifyProvidersRefresh();
         const snapshot = await getRedactedProvidersSnapshot();
         return { ok: true, ...snapshot };
       });
@@ -1020,7 +1019,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
             await getProviderCapabilitiesOrThrow().secretsStore.delete(hostSecretsOwner, providerSecretKey(ref));
           }
         });
-        broadcastProvidersRefresh();
+        notifyProvidersRefresh();
         const snapshot = await getRedactedProvidersSnapshot();
         return { ok: true, ...snapshot };
       },

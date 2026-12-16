@@ -102,7 +102,20 @@ const maxOutputBytes = 16_384;
 const require = createRequire(import.meta.url);
 let operationRunning = false;
 let lastAction: AgentSetupActionResult | undefined;
-let activeTestBorrow: { readonly release: () => void; readonly timer: NodeJS.Timeout } | null = null;
+
+export type AgentSetupTestReactionHandler = (selectedPetId: string | undefined) => Promise<AgentSetupActionResult>;
+
+let testReactionHandler: AgentSetupTestReactionHandler | null = null;
+
+/** Wire the host desktop reaction runner so agent-setup stays decoupled from pet controllers. */
+export function setAgentSetupTestReactionHandler(handler: AgentSetupTestReactionHandler | null): () => void {
+  testReactionHandler = handler;
+  return () => {
+    if (testReactionHandler === handler) {
+      testReactionHandler = null;
+    }
+  };
+}
 
 export async function getAgentSetupSnapshot(selectedPetId?: unknown, commandModeInput?: unknown): Promise<AgentSetupSnapshot> {
   const petId = validateSelectedPetId(selectedPetId);
@@ -512,57 +525,16 @@ function getMcpPackageVersion(): string {
   return getWorkspacePackageVersion("@open-pets/mcp");
 }
 
-function clearActiveTestBorrow(): void {
-  if (!activeTestBorrow) return;
-  const previous = activeTestBorrow;
-  activeTestBorrow = null;
-  clearTimeout(previous.timer);
-  previous.release();
-}
-
 async function runTestReaction(selectedPetId: string | undefined): Promise<AgentSetupActionResult> {
-  const state = getAppStateSnapshot();
-  const message = "Ready to react while your coding agent works!";
-  if (!selectedPetId || selectedPetId === state.preferences.defaultPetId) {
-    const { applyExternalPetSay } = await import("./default-pet-controller.js");
-    const result = applyExternalPetSay(message, "waving");
-    if (result.shown || result.reason === "disabled") {
-      return { ok: true, action: "test-reaction", message: "Sent a test reaction to your pet.", changed: false };
-    }
+  if (!testReactionHandler) {
     return {
       ok: false,
       action: "test-reaction",
-      message: result.reason === "paused"
-        ? "Your pet is paused. Resume it from the tray or Companions page, then try again."
-        : "Your pet is currently hidden. Show a pet on your desktop, then try again.",
+      message: "Desktop pet preview is unavailable.",
       changed: false,
     };
   }
-
-  clearActiveTestBorrow();
-  const { borrowCompanionForPet } = await import("./companion-carriers.js");
-  const borrow = borrowCompanionForPet(selectedPetId);
-  if (!borrow) {
-    return { ok: false, action: "test-reaction", message: "Selected pet is unavailable on the desktop.", changed: false };
-  }
-  const result = borrow.carrier.applyExternalPetSay(message, "waving");
-  if (!result.shown && result.reason !== "disabled") {
-    borrow.release();
-    return {
-      ok: false,
-      action: "test-reaction",
-      message: result.reason === "paused"
-        ? "Selected pet is paused. Resume it first, then try again."
-        : "Selected pet could not be shown.",
-      changed: false,
-    };
-  }
-  const timer = setTimeout(() => {
-    clearActiveTestBorrow();
-  }, 4_500);
-  timer.unref?.();
-  activeTestBorrow = { release: borrow.release, timer };
-  return { ok: true, action: "test-reaction", message: "Sent a test reaction to the selected pet.", changed: false };
+  return testReactionHandler(selectedPetId);
 }
 
 function validateSelectedPetId(value: unknown): string | undefined {

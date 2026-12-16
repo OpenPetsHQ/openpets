@@ -25,7 +25,22 @@ import {
   type ProviderGatesPatch,
 } from "./plugin-platform-settings.js";
 import { validatePreferencePatch } from "./preference-patch.js";
+import { notifyTrayMenuRefresh } from "./shell-ui-port.js";
 import { configureVoiceAssistantShortcut, resolveVoiceAssistantShortcutPreference } from "./voice-assistant-shortcut.js";
+
+export type PetPoolToggleHandler = (enabled: boolean) => void;
+
+let petPoolToggleHandler: PetPoolToggleHandler | null = null;
+
+/** Inject the IPC pool-toggle handler so preferences remain independent of local-ipc. */
+export function setPetPoolToggleHandler(handler: PetPoolToggleHandler | null): () => void {
+  petPoolToggleHandler = handler;
+  return () => {
+    if (petPoolToggleHandler === handler) {
+      petPoolToggleHandler = null;
+    }
+  };
+}
 
 export type SettingsChangeEvent = {
   readonly preferencesChanged: boolean;
@@ -221,7 +236,7 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
 
   const localeChanged = setLocaleFromPreference(state.preferences.locale) !== previousLocale;
   if (localeChanged) {
-    void import("./tray.js").then(({ refreshTrayMenu }) => refreshTrayMenu());
+    notifyTrayMenuRefresh();
   }
 
   setConfinementEnabled(state.preferences.petConfinementEnabled);
@@ -229,7 +244,7 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
   applyRoamingToAllPets();
 
   if (state.preferences.petPoolEnabled !== previous.petPoolEnabled) {
-    void import("./local-ipc.js").then(({ dispatchPoolToggle }) => dispatchPoolToggle(state.preferences.petPoolEnabled));
+    petPoolToggleHandler?.(state.preferences.petPoolEnabled);
   }
 
   notifySettingsChanged({

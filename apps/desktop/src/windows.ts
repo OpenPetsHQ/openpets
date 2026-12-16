@@ -45,8 +45,8 @@ import { getRenderedOutfits, subscribeRenderedOutfits } from "./pet-wardrobe-ren
 import { getPetActivities, playPetActivity, readPetActivityPreview, setPetActivityEnabled } from "./pet-activities.js";
 import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-pet-activities-ipc.js";
 import { installControlCenterCompanionsIpcHandlers } from "./control-center-companions-ipc.js";
-import { ensureCompanion, getCompanionSnapshot, setPrimaryCompanion, updateCompanion, setPluginPresenter } from "./app-state.js";
-import { reconcileCompanionRuntime } from "./companion-runtime.js";
+import { updateCompanion, setPluginPresenter, getCompanionSnapshot } from "./app-state.js";
+import { primaryCompanionSelection, reconcileAfterCompanionMutation, setDefaultPetWithRuntime } from "./companion-mutations.js";
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
 import { getAppLauncherService, pickAppLauncherTarget } from "./app-launcher-runtime.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
@@ -79,9 +79,7 @@ import type { StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./announcements-service.js";
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./whats-new.js";
-import { getPetAssistantConversationController, getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "./pet-assistant-host.js";
-import { companionConversationId } from "./v5-conversation-store.js";
-import { PrimaryCompanionSelection } from "./primary-companion-selection.js";
+import { getPetAssistantConversationController } from "./pet-assistant-host.js";
 import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
 import {
   checkForAppUpdate,
@@ -111,7 +109,7 @@ import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { installControlCenterProviderIpcHandlers, type ControlCenterProviderIpcLifecycle } from "./control-center-provider-ipc.js";
 import { installControlCenterPetManagementIpcHandlers } from "./control-center-pet-management-ipc.js";
-import { installPet, installPetFromFolder, installPetFromZipFile, installPetFromZipUrlWithResult, installPetWardrobe, removePet, setDefaultInstalledPet, type PetInstallProgress } from "./pet-installation.js";
+import { installPet, installPetFromFolder, installPetFromZipFile, installPetFromZipUrlWithResult, installPetWardrobe, removePet, type PetInstallProgress } from "./pet-installation.js";
 
 type InternalUiWindowKind = "control-center";
 export type { ControlCenterRoute } from "./control-center-route.js";
@@ -228,52 +226,6 @@ export async function handleStudioAuthDeepLink(link: StudioAuthLinkParseResult):
   broadcastStudioSessionChanged();
 }
 let announcementsService: AnnouncementsService | null = null;
-
-async function preparePrimaryConversation(companionId: string): Promise<void> {
-  const companion = getCompanionSnapshot().companions.find((item) => item.id === companionId);
-  if (!companion || !getAppStateSnapshot().pets.installed.some((pet) => pet.id === companion.petId && !pet.broken)) {
-    throw new Error(`Companion is not available: ${companionId}`);
-  }
-  if (getPetAssistantService()) {
-    await selectPetAssistantConversation(companionConversationId(companionId));
-  }
-}
-
-const primaryCompanionSelection = new PrimaryCompanionSelection({
-  getSnapshot: getCompanionSnapshot,
-  getCompanionIdForPet: (petId) => ensureCompanion(petId).id,
-  prepare: preparePrimaryConversation,
-  setPrimary: setPrimaryCompanion,
-  setDefaultPet: setDefaultInstalledPet,
-  hold: holdPetAssistantConversationSwitch,
-});
-
-export function reconcileAfterCompanionMutation(): void {
-  reconcileCompanionRuntime();
-  broadcastCompanionsRefresh();
-  broadcastPetsRefresh();
-  broadcastDashboardRefresh();
-  // The tray names the primary pet; renames and primary changes must show there.
-  void import("./tray.js")
-    .then(({ refreshTrayMenu }) => refreshTrayMenu())
-    .catch((error: unknown) => warn("ui", "tray refresh after companion change failed", { error: error instanceof Error ? error.message : String(error) }));
-}
-
-export async function setPrimaryCompanionWithRuntime(companionId: string): Promise<ReturnType<typeof getCompanionSnapshot>> {
-  const snapshot = await primaryCompanionSelection.setPrimary(companionId);
-  reconcileAfterCompanionMutation();
-  return snapshot;
-}
-
-export async function setDefaultPetWithRuntime(petId: string): Promise<ReturnType<typeof getAppStateSnapshot>> {
-  await primaryCompanionSelection.setDefaultPet(petId);
-  refreshDefaultPetContent();
-  recoverDefaultPetMouseInterop("default-pet-changed");
-  setTimeout(() => recoverDefaultPetMouseInterop("default-pet-changed+500ms"), 500).unref?.();
-  syncPinnedPets();
-  reconcileAfterCompanionMutation();
-  return getAppStateSnapshot();
-}
 
 function hasOpenInternalUiWindows(): boolean {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) return true;

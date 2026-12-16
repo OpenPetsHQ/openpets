@@ -3,8 +3,6 @@ import { readFileSync, statSync } from "node:fs";
 import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { getPluginPlatformSettings, isInQuietHours } from "./plugin-platform-settings.js";
-import { maxUserSoundBytes, userSoundMimeByExtension } from "./plugin-user-sound-store.js";
 import type { PetCarrierMode } from "./pet-carrier-surface.js";
 import {
   sessionBreathingCardEstimatedHeight,
@@ -25,6 +23,31 @@ import type {
   SessionStopReason,
 } from "./plugin-session-descriptor.js";
 import { openExternalUrl } from "./external-url-opener.js";
+
+export interface SessionOverlayAudioPolicy {
+  readonly isAudioAllowed: () => boolean;
+  readonly maxSoundBytes: number;
+  readonly soundMimeByExtension: Readonly<Record<string, string>>;
+}
+
+const defaultSessionOverlayAudioPolicy: SessionOverlayAudioPolicy = {
+  isAudioAllowed: () => false,
+  maxSoundBytes: 0,
+  soundMimeByExtension: {},
+};
+
+let sessionOverlayAudioPolicy: SessionOverlayAudioPolicy = defaultSessionOverlayAudioPolicy;
+
+/** Inject audio/quiet-hours policy so pet overlays stay decoupled from plugin stores. */
+export function setSessionOverlayAudioPolicy(policy: SessionOverlayAudioPolicy | null): () => void {
+  const nextPolicy = policy ?? defaultSessionOverlayAudioPolicy;
+  sessionOverlayAudioPolicy = nextPolicy;
+  return () => {
+    if (sessionOverlayAudioPolicy === nextPolicy) {
+      sessionOverlayAudioPolicy = defaultSessionOverlayAudioPolicy;
+    }
+  };
+}
 
 /**
  * Host-localized strings for the overlay chrome (buttons, tiles, footers).
@@ -422,9 +445,9 @@ function soundDataUrl(path: string | undefined): string | undefined {
   if (cached !== undefined) return cached ?? undefined;
   let result: string | null = null;
   try {
-    const mime = userSoundMimeByExtension[extname(path).toLowerCase()];
+    const mime = sessionOverlayAudioPolicy.soundMimeByExtension[extname(path).toLowerCase()];
     const stat = statSync(path);
-    if (mime && stat.isFile() && stat.size > 0 && stat.size <= maxUserSoundBytes) {
+    if (mime && stat.isFile() && stat.size > 0 && stat.size <= sessionOverlayAudioPolicy.maxSoundBytes) {
       result = `data:${mime};base64,${readFileSync(path).toString("base64")}`;
     } else {
       warn("pet.session", "session cue sound rejected", { sizeBytes: stat.size, hasMime: Boolean(mime) });
@@ -440,7 +463,6 @@ function currentAudioPayload(session: ActiveSessionOverlay): SessionAudioPayload
   if (session.descriptor.kind !== "breathing") return null;
   const audio = session.descriptor.audio;
   if (!audio) return null;
-  const settings = getPluginPlatformSettings();
   const patterns: Record<string, SessionCuePairPayload> = {};
   for (const pattern of session.descriptor.patterns) {
     if (!pattern.cues?.inhaleSoundPath && !pattern.cues?.exhaleSoundPath) continue;
@@ -451,7 +473,7 @@ function currentAudioPayload(session: ActiveSessionOverlay): SessionAudioPayload
   }
   return {
     enabled: session.audioEnabled,
-    allowed: settings.allowPluginAudio && !isInQuietHours(),
+    allowed: sessionOverlayAudioPolicy.isAudioAllowed(),
     inhaleDataUrl: soundDataUrl(audio.inhaleSoundPath),
     exhaleDataUrl: soundDataUrl(audio.exhaleSoundPath),
     ...(Object.keys(patterns).length > 0 ? { patterns } : {}),
