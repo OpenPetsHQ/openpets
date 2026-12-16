@@ -64,6 +64,9 @@ export class ClaudePermissionPromptController {
         onSubmit: (values: Record<string, string | number>) => {
           const question = request.questions?.[questionIndex];
           const selectedOptionId = values.answer;
+          if (typeof selectedOptionId === "string" && questions?.slice(0, questionIndex).some(
+            (previous) => previous.options.some((option) => option.id === selectedOptionId),
+          )) return;
           if (!question || typeof selectedOptionId !== "string" || !question.options.some((option) => option.id === selectedOptionId)) {
             finish(null);
             return;

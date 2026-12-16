@@ -32,3 +32,15 @@ assert.deepEqual(shownOptions.map((option) => option.value), ["option-0-0", "opt
 assert.ok(submit);
 submit({ answer: "option-0-1" });
 assert.deepEqual(await result, { answers: { "question-0": "option-0-1" } });
+
+const multiple = new ClaudePermissionPromptController().present({
+  toolName: "AskUserQuestion", summary: "Choose", questions: [
+    { id: "question-0", question: "First?", options: [{ id: "option-0-0", label: "A" }] },
+    { id: "question-1", question: "Second?", options: [{ id: "option-1-0", label: "B" }] },
+  ],
+}, "fixer", arbiter, labels);
+assert.ok(submit);
+submit({ answer: "option-0-0" });
+submit({ answer: "option-0-0" });
+submit({ answer: "option-1-0" });
+assert.deepEqual(await multiple, { answers: { "question-0": "option-0-0", "question-1": "option-1-0" } });

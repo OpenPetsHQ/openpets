@@ -43,7 +43,7 @@ export function ensurePinnedHudLayoutListener(): void {
     }
     const shapeState = record.shapeState;
     if (shapeState && process.platform === "linux") {
-      applyLinuxPetWindowShape(senderWindow, shapeState.scale, shapeState.hasBubble, shapeState.hasPinned, shapeState.hasMediaBubble);
+      applyLinuxPetWindowShape(senderWindow, shapeState.scale, shapeState.hasBubble, shapeState.hasPinned, shapeState.hasMediaBubble, shapeState.hasReviewableBubble);
     }
   });
 }
@@ -98,9 +98,10 @@ export function applyLinuxPetWindowShape(
   hasBubble: boolean,
   hasPinned = false,
   hasMediaBubble = false,
+  hasReviewableBubble = false,
 ): void {
   const record = ensurePetWindowRecord(window);
-  record.shapeState = { scale, hasBubble, hasPinned, hasMediaBubble };
+  record.shapeState = { scale, hasBubble, hasPinned, hasMediaBubble, hasReviewableBubble };
   if (!hasPinned) record.measuredPinnedHud = undefined;
   if (process.platform !== "linux" || window.isDestroyed()) return;
 
@@ -125,6 +126,7 @@ export function applyLinuxPetWindowShape(
     measuredPinnedHudHeight: measuredPinned?.hudHeight,
     bubbleScale: getAppStateSnapshot().preferences.bubbleScale,
     bubbleHasMedia: hasMediaBubble,
+    bubbleIsReviewable: hasReviewableBubble,
     isExpanded,
     isCompactOpen: !isExpanded && panelState === "compact-chat",
     isSessionOpen: panelState === "expanded-session",

@@ -467,6 +467,11 @@ export function bubbleHasMediaPreview(display: PetTransientDisplay | null, pause
   return speechBubblesEnabled && !pluginBubbles?.transient && !paused && Boolean(display?.mediaPath);
 }
 
+export function bubbleIsReviewable(pluginBubbles: PetPluginBubbles | null): boolean {
+  const bubble = pluginBubbles?.transient?.bubble;
+  return bubble?.priority === "urgent" && Boolean(bubble.actions?.length || bubble.input);
+}
+
 export function createBubbleMarkup(display: PetTransientDisplay | null, paused: boolean, badgeReaction: PetStatusBadgeReaction | null, dismissToken: string | undefined, pluginBubbles: PetPluginBubbles | null, speechBubblesEnabled: boolean): string {
   if (pluginBubbles?.transient) return createPluginBubbleMarkup(pluginBubbles.transient, false);
   if (!speechBubblesEnabled) return "";

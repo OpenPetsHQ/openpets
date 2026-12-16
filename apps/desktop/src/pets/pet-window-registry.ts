@@ -86,6 +86,7 @@ export type PetWindowShapeState = {
   hasBubble: boolean;
   hasPinned: boolean;
   hasMediaBubble: boolean;
+  hasReviewableBubble?: boolean;
 };
 
 export interface PetWindowRecord {

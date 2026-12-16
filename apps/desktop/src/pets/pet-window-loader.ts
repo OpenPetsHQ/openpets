@@ -32,6 +32,7 @@ import {
 } from "./pet-window-registry.js";
 import {
   bubbleHasMediaPreview,
+  bubbleIsReviewable,
   createBubbleMarkup,
   createDefaultPetRenderContent,
   createInstalledPetRender,
@@ -94,7 +95,7 @@ export async function loadPersistentPetContent(
     rememberPetRenderGeometry(window, render);
     updatePetGazeConfiguration(window, render, render.flipped);
     if (!render.motion) updatePetActivityRender(window, render);
-    applyLinuxPetWindowShape(window, render.petScale, hasBubble, hasPinned, hasMediaBubble);
+    applyLinuxPetWindowShape(window, render.petScale, hasBubble, hasPinned, hasMediaBubble, bubbleIsReviewable(pluginBubbles));
   };
   if (record.loadSequence !== sequence || window.isDestroyed()) return;
   const appearance = preparePetAppearance(window, render);
@@ -164,7 +165,7 @@ export async function loadExplicitPetContent(
       rememberPetRenderGeometry(window, render);
       updatePetGazeConfiguration(window, render, render.flipped);
       if (!render.motion) updatePetActivityRender(window, render);
-      applyLinuxPetWindowShape(window, scale, hasBubble, hasPinned, hasMediaBubble);
+      applyLinuxPetWindowShape(window, scale, hasBubble, hasPinned, hasMediaBubble, bubbleIsReviewable(pluginBubbles));
     };
     if (record.loadSequence !== sequence || window.isDestroyed()) return;
     const appearance = preparePetAppearance(window, render);
