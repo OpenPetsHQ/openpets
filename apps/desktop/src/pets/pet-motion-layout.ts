@@ -78,12 +78,10 @@ export function calculateMotionLayout(input: MotionLayoutInput): MotionLayout {
   const anchorY = geometry.footAnchor.y / geometry.pixelsPerUnit;
   const hitboxBottom = windowHeight - hitboxBottomInset;
   const footX = windowWidth / 2;
-  const footY = hitboxBottom - hitPadding;
+  const bodyBottom = hitboxBottom - hitPadding;
   const maxFit = Math.min(
     ratio(footX, anchorX),
     ratio(windowWidth - footX, logicalWidth - anchorX),
-    ratio(footY, anchorY),
-    ratio(hitboxBottom - footY, logicalHeight - anchorY),
     ratio(windowWidth - 2 * hitPadding, logicalWidth),
     ratio(hitboxBottom - 2 * hitPadding, logicalHeight),
   );
@@ -91,6 +89,8 @@ export function calculateMotionLayout(input: MotionLayoutInput): MotionLayout {
     throw new Error("Motion carrier has no usable envelope.");
   }
   const effectiveScale = Math.min(requestedScale, maxFit);
+  const bodyTop = bodyBottom - logicalHeight * effectiveScale;
+  const footY = bodyTop + anchorY * effectiveScale;
   return {
     input,
     logicalWidth,
@@ -99,7 +99,7 @@ export function calculateMotionLayout(input: MotionLayoutInput): MotionLayout {
     foot: { x: footX, y: footY },
     bodyBounds: {
       x: flipped ? footX - (logicalWidth - anchorX) * effectiveScale : footX - anchorX * effectiveScale,
-      y: footY - anchorY * effectiveScale,
+      y: bodyTop,
       width: logicalWidth * effectiveScale,
       height: logicalHeight * effectiveScale,
     },
@@ -111,7 +111,7 @@ export function calculateMotionLayout(input: MotionLayoutInput): MotionLayout {
     },
     shellOffset: {
       x: (logicalWidth / 2 - anchorX) * effectiveScale,
-      y: (logicalHeight - anchorY) * effectiveScale,
+      y: 0,
     },
     shellTransformOrigin: {
       x: anchorX * effectiveScale,
