@@ -29,6 +29,8 @@ Docs here are the *narrative* layer on top of those maps.
   reaction→animation mapping, installation, Codex pets, motion.
 - **[motion-pets.md](motion-pets.md)** - Motion package direction, current
   contract boundary, ownership and acceptance evidence.
+- **[motion-rarity.md](motion-rarity.md)** - Motion pet and outfit rarity tiers,
+  unlock rules, provenance, Studio unlock endpoints, and desktop enforcement.
 - **[pet-animations.md](pet-animations.md)** - living registry of pet animation
   bindings, runtime triggers across host and official plugins, arbitration
   priority, and alignment backlog.
