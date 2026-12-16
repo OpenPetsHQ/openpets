@@ -119,7 +119,7 @@ html[data-pet-alpha-transparent="true"] .pet-shell { -webkit-app-region: no-drag
 .bubble.has-actions { min-width: min(176px, calc(100vw - 18px)); }
 .stage { --reviewable-lift: 0px; }
 .stage.has-pinned { --reviewable-lift: var(--pinned-hud-lift); }
-.bubble.is-reviewable { max-width: min(340px, calc(100vw - 18px)); max-height: min(72vh, 520px, calc((100vh - var(--pet-bubble-bottom) - var(--reviewable-lift) - 8px) / var(--bubble-scale))); overflow-y: auto; }
+.bubble.is-reviewable { max-width: min(340px, calc((100vw - 18px) / var(--bubble-scale))); max-height: min(72vh, 520px, calc((100vh - var(--pet-bubble-bottom) - var(--reviewable-lift) - 8px) / var(--bubble-scale))); transform-origin: 50% 100%; overflow-y: auto; }
 .bubble.is-reviewable .bubble-body { min-height: 0; flex: 0 1 auto; max-height: min(30vh, 300px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.55) transparent; }
 .bubble.is-reviewable .bubble-text { display: block; overflow: visible; white-space: pre-wrap; -webkit-line-clamp: unset; -webkit-box-orient: initial; font: 620 13px/18px Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Malgun Gothic", "Apple SD Gothic Neo", "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif; }
 .bubble.is-reviewable .bubble-actions { flex-wrap: wrap; }
