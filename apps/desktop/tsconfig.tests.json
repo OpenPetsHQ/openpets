@@ -3,6 +3,8 @@
   "compilerOptions": {
     "rootDir": ".",
     "outDir": ".test-dist",
+    "incremental": true,
+    "tsBuildInfoFile": ".tsbuildinfo/tests.tsbuildinfo",
     "declaration": false,
     "declarationMap": false,
     "sourceMap": false,

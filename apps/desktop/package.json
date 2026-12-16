@@ -23,7 +23,7 @@
     "test": "node scripts/run-tests.mjs",
     "build:deps": "pnpm --filter \"@open-pets/desktop^...\" build",
     "test:build": "pnpm build:deps && tsc -p tsconfig.tests.json",
-    "check": "pnpm typecheck && pnpm build && pnpm test",
+    "check": "pnpm build:deps && tsc && tsc -p tsconfig.renderer.json --noEmit && pnpm build:preload && pnpm build:renderer && node scripts/run-tests.mjs --reuse-dist",
     "typecheck": "pnpm build:deps && tsc --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "build:main": "pnpm build:deps && tsc && pnpm build:preload",
     "build:preload": "vite build --config vite.pet-preload.config.ts",
