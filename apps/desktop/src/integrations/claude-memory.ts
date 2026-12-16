@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { writeAtomicBytes } from "./atomic-json-store.js";
+import { writeAtomicBytes } from "../atomic-json-store.js";
 
 export interface ClaudeOpenPetsMemoryResult {
   readonly changed: boolean;

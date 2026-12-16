@@ -55,7 +55,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     reconcileCompanionCarriers: () => { active = true; reconciles += 1; },
     disposeCompanionCarriers: () => { if (active) disposals += 1; active = false; },
   });
-  stub("lan-controller", { isDefaultPetAwayForLan: () => false });
+  stub("lan/lan-controller", { isDefaultPetAwayForLan: () => false });
   stub("logger", { error: () => {} });
   stub("windows", { broadcastDashboardRefresh: () => {} });
 

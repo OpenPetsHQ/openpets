@@ -76,7 +76,7 @@ import type {
   MotionUnlockNotification,
   MotionUnlocksChangeEvent,
   MotionUnlocksUiSnapshot,
-} from "../../motion-unlocks-service.js";
+} from "../../studio/motion-unlocks-service.js";
 import { IconSparkles, IconX } from "@tabler/icons-react";
 import type { MotionUnlockActionHandlers } from "./pets/motion-rarity.js";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../pet-catalog-insights.js";
@@ -105,7 +105,7 @@ import type {
   StudioReportTargetKind,
   StudioResult,
   StudioSessionSnapshot,
-} from "../../studio-contract.js";
+} from "../../studio/studio-contract.js";
 import { FeedbackPage, type FeedbackDeepLink } from "./feedback/FeedbackPage.js";
 import type {
   FeedbackCategoryFilter,
@@ -123,14 +123,14 @@ import type {
   FeedbackResult,
   FeedbackSimilarItem,
   FeedbackVoteResult,
-} from "../../feedback-contract.js";
+} from "../../updates/feedback-contract.js";
 import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
 import type {
   AnnouncementAction,
   AnnouncementActionSlot,
   AnnouncementSnapshot,
   ResolvedAnnouncement,
-} from "../../announcements-contract.js";
+} from "../../updates/announcements-contract.js";
 import { UpdateHost, type UpdateNotificationsApi } from "./updates/UpdateHost.js";
 import { hasCatalogPetExtrasUpdate, type PetWardrobeSnapshot, type PetWardrobeUpdate } from "./pets/wardrobe-state.js";
 import type { PetWardrobeApi } from "./pets/use-pet-wardrobe.js";
@@ -163,7 +163,7 @@ import type {
   AgentProvisioningActivityItem,
   AiSetupCliInfo,
   AiSetupSnapshot,
-} from "../../agent-provisioning-service.js";
+} from "../../integrations/agent-provisioning-service.js";
 
 type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; rarity?: CatalogPetRarity; edition?: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } | { kind: "team"; organizationId: string; itemId: string; artifactVersionId: string; releaseId: string } };
 type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; previewClip?: string; previewClips?: readonly CatalogMotionPreviewClip[]; thumbnail?: string; spritesheet?: string; zip?: string; zipBytes?: number; wardrobeZipBytes?: number; createdAt?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; rarity?: CatalogPetRarity; edition?: string; unlock?: CatalogUnlockRule; outfits?: readonly CatalogMotionOutfitMeta[]; unlockState?: MotionUnlockState; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; motionCapabilities?: CatalogMotionCapabilities; stats?: CatalogPetInsights | null; favorited?: boolean; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };

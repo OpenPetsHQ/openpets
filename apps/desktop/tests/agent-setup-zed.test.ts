@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { getZedSetup, installZedGlobal, removeZedGlobal, replaceZedGlobal, type ZedSetupAction, type ZedSetupActionResult } from "../src/agent-setup-zed.js";
+import { getZedSetup, installZedGlobal, removeZedGlobal, replaceZedGlobal, type ZedSetupAction, type ZedSetupActionResult } from "../src/integrations/agent-setup-zed.js";
 
 // This protects the global Zed settings preview/install/replace/remove lifecycle.
 const rootDir = mkdtempSync(join(realpathSync(tmpdir()), "openpets-agent-setup-zed-"));

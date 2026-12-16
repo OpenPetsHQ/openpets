@@ -5,7 +5,7 @@ import type {
   AnnouncementDismissTarget,
   AnnouncementSnapshot,
   ResolvedAnnouncement,
-} from "../../../announcements-contract.js";
+} from "../../../updates/announcements-contract.js";
 import { useI18n } from "../i18n.js";
 import { AnnouncementsModal } from "./AnnouncementsModal.js";
 

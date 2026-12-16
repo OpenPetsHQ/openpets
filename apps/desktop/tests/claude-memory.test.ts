@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { doctorClaudeOpenPetsMemory, installClaudeOpenPetsMemory, openPetsClaudeImportLine, uninstallClaudeOpenPetsMemory } from "../src/claude-memory.js";
+import { doctorClaudeOpenPetsMemory, installClaudeOpenPetsMemory, openPetsClaudeImportLine, uninstallClaudeOpenPetsMemory } from "../src/integrations/claude-memory.js";
 
 const dir = mkdtempSync(join(tmpdir(), "openpets-claude-memory-"));
 try {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, it } from "node:test";
 
-import { buildExtraCommandPaths, isAppImageEnvironment, resolveCommandMode } from "../src/agent-command-env.js";
+import { buildExtraCommandPaths, isAppImageEnvironment, resolveCommandMode } from "../src/integrations/agent-command-env.js";
 
 // Regression coverage for https://github.com/OpenPetsHQ/openpets/issues/57.
 //

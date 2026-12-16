@@ -4,7 +4,7 @@ import {
   listCompanionCarriers,
   reconcileCompanionCarriers,
 } from "./companion-carriers.js";
-import { isDefaultPetAwayForLan } from "./lan-controller.js";
+import { isDefaultPetAwayForLan } from "./lan/lan-controller.js";
 import { notifyDashboardRefresh } from "./shell-ui-port.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
 

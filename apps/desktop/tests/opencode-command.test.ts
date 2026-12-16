@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { getDefaultOpenCodeCommand, getOpenCodeCommandCandidates } from "../src/opencode-command.js";
+import { getDefaultOpenCodeCommand, getOpenCodeCommandCandidates } from "../src/integrations/opencode-command.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-opencode-command-"));
 

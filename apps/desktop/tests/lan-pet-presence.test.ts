@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { planLanPetPresence, resolveRenderableLanPetId } from "../src/lan-pet-presence.js";
+import { planLanPetPresence, resolveRenderableLanPetId } from "../src/lan/lan-pet-presence.js";
 
 const pets = [
   { ownerHost: "alpha", petId: "cat", currentHost: "beta" },

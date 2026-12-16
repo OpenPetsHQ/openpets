@@ -34,7 +34,7 @@ import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutco
 import { PluginRuntime, type PluginRuntimeOptions, type PluginRuntimeScheduler } from "./plugin-runtime.js";
 import { PluginStateStore, type PluginSource, type PluginStateRecord, type PluginUpdateMetadata } from "./plugin-state.js";
 import { diffPluginApprovals, resolveBundledSeedAction } from "./plugin-update-policy.js";
-import type { PluginUpdateLaneSnapshot } from "./update-coordinator-core.js";
+import type { PluginUpdateLaneSnapshot } from "./updates/update-coordinator-core.js";
 import { bundledOfficialPluginIds } from "./bundled-plugins.js";
 
 export { bundledOfficialPluginIds } from "./bundled-plugins.js";

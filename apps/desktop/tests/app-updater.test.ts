@@ -10,10 +10,10 @@ import {
   classifyAppUpdateCapability,
   parseMacCodesignAuthority,
   validateAppUpdateFeedUrl,
-} from "../src/app-update-capability.js";
-import { AppUpdaterService, type ElectronAutoUpdaterLike } from "../src/app-updater.js";
-import { UpdateCoordinator, type LaneCheckContext } from "../src/update-coordinator.js";
-import { UpdateStateStore } from "../src/update-state-store.js";
+} from "../src/updates/app-update-capability.js";
+import { AppUpdaterService, type ElectronAutoUpdaterLike } from "../src/updates/app-updater.js";
+import { UpdateCoordinator, type LaneCheckContext } from "../src/updates/update-coordinator.js";
+import { UpdateStateStore } from "../src/updates/update-state-store.js";
 
 // 1. Platform & install capability matrix.
 assert.equal(

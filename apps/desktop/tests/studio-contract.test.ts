@@ -9,7 +9,7 @@ import {
   parseStudioCommentThread,
   resolveCatalogOrStudioMediaUrl,
   resolveStudioMediaUrl,
-} from "../src/studio-contract.js";
+} from "../src/studio/studio-contract.js";
 
 const ORIGIN = "https://studio-api.openpets.dev";
 

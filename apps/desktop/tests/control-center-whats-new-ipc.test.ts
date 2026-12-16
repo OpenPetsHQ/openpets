@@ -5,7 +5,7 @@ import {
   type ControlCenterWhatsNewIpcEvent,
   type ControlCenterWhatsNewIpcHandler,
 } from "../src/control-center-whats-new-ipc.js";
-import type { PendingWhatsNew, WhatsNewEntry } from "../src/whats-new.js";
+import type { PendingWhatsNew, WhatsNewEntry } from "../src/updates/whats-new.js";
 
 const event: ControlCenterWhatsNewIpcEvent = { sender: { id: 3 } };
 const entries: readonly WhatsNewEntry[] = [{

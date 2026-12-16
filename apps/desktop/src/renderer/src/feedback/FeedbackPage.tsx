@@ -31,7 +31,7 @@ import {
   type FeedbackResult,
   type FeedbackSort,
   type FeedbackVoteResult,
-} from "../../../feedback-contract.js";
+} from "../../../updates/feedback-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useI18n } from "../i18n.js";

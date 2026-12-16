@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { createAppLauncherService, type AppLauncherStoredEntry } from "../src/app-launcher-service.js";
+import { createAppLauncherService, type AppLauncherStoredEntry } from "../src/app-launcher/app-launcher-service.js";
 
 const availableTargets = new Set<string>(["/applications/editor", "/applications/calendar", "/applications/editor-v2"]);
 const launches: string[] = [];

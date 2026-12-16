@@ -8,8 +8,8 @@ import {
   listFeedAnnouncements,
   parseAnnouncementsFeed,
   resolveAnnouncementForLocale,
-} from "../src/announcements-core.js";
-import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "../src/announcements-service.js";
+} from "../src/updates/announcements-core.js";
+import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "../src/updates/announcements-service.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "../src/control-center-announcements-ipc.js";
 
 const baseAnnouncement = {

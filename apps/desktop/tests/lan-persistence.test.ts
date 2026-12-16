@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { getPersistedLanStatePath, readPersistedLanState, writePersistedLanState } from "../src/lan-persistence.js";
-import type { LanState } from "../src/lan-contract.js";
+import { getPersistedLanStatePath, readPersistedLanState, writePersistedLanState } from "../src/lan/lan-persistence.js";
+import type { LanState } from "../src/lan/lan-contract.js";
 
 const root = mkdtempSync(join(tmpdir(), "openpets-lan-persist-"));
 try {

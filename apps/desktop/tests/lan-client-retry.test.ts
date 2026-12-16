@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { getLanRetryDelayMs, shouldHideLanPetAfterMisses, shouldLogLanPollFailure } from "../src/lan-client-retry.js";
+import { getLanRetryDelayMs, shouldHideLanPetAfterMisses, shouldLogLanPollFailure } from "../src/lan/lan-client-retry.js";
 
 assert.equal(getLanRetryDelayMs(0), 2_500, "healthy LAN polling should use the base interval");
 assert.equal(getLanRetryDelayMs(1), 5_000, "first missed poll should back off once");

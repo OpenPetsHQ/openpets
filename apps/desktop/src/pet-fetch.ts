@@ -11,7 +11,7 @@ import { createFetchBallWindow } from "./pet-fetch-ball-window.js";
 import { createPetFetchPlayback, type FetchPlayback } from "./pet-fetch-playback.js";
 import { clampWindow, createFetchSession, intersectFetchArea, type FetchBall } from "./pet-fetch-session.js";
 import { getCompanionPresentation, getPetFetchBody } from "./pet-window.js";
-import { recordMotionFetchRoundCompleted } from "./motion-unlocks-service.js";
+import { recordMotionFetchRoundCompleted } from "./studio/motion-unlocks-service.js";
 import { getFullscreenStatus, subscribeFullscreenStatus } from "./window-tracker.js";
 
 interface Game {

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { getOpenCodeSetup, installOpenCodeGlobal, removeOpenCodeGlobal } from "../src/agent-setup-opencode.js";
+import { getOpenCodeSetup, installOpenCodeGlobal, removeOpenCodeGlobal } from "../src/integrations/agent-setup-opencode.js";
 
 // This protects the global OpenCode configuration preview/install/remove lifecycle.
 const configDir = mkdtempSync(join(realpathSync(tmpdir()), "openpets-agent-setup-opencode-"));

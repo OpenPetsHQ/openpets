@@ -8,7 +8,7 @@ import {
   selectPendingWhatsNew,
   whatsNewEntries,
   type WhatsNewEntry,
-} from "../src/whats-new.js";
+} from "../src/updates/whats-new.js";
 
 function entry(version: string): WhatsNewEntry {
   return {

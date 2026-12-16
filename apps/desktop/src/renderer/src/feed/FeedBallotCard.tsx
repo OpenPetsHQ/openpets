@@ -9,8 +9,8 @@ import {
   IconTrophy,
 } from "@tabler/icons-react";
 
-import { isPetChoiceRoundOpen, orderPetChoiceCandidates } from "../../../feed-timeline.js";
-import type { PetChoiceRound } from "../../../studio-contract.js";
+import { isPetChoiceRoundOpen, orderPetChoiceCandidates } from "../../../studio/feed-timeline.js";
+import type { PetChoiceRound } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";

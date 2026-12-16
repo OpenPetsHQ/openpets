@@ -3,7 +3,7 @@
  * Contains no Electron, filesystem, or network dependencies.
  */
 
-import { type AppUpdateChannel, normalizeAppUpdateChannel } from "./app-state-core.js";
+import { type AppUpdateChannel, normalizeAppUpdateChannel } from "../app-state-core.js";
 import type { AppUpdateCapabilityMode, UpdateStatus } from "./update-contract.js";
 
 export type { AppUpdateCapabilityMode } from "./update-contract.js";

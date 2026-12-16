@@ -2,7 +2,7 @@ import type {
   AgentSetupAction,
   AgentSetupCommandPaths,
   AgentSetupSnapshot,
-} from "./agent-setup.js";
+} from "./integrations/agent-setup.js";
 
 export type ControlCenterAgentSetupIpcChannel =
   | "openpets:agent-setup-snapshot"

@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { isRecurrenceDueOnDate } from "../src/manager-check-in-schedule.js";
-import { ManagerCheckInService } from "../src/manager-check-in-service.js";
-import { ManagerCheckInStateStore } from "../src/manager-check-in-state.js";
-import type { ManagerCheckInSchedule, ManagerCheckInSubmission, ManagerCheckInSyncResponse } from "../src/team-api-client.js";
-import type { SecureCredentialStore } from "../src/team-state.js";
+import { isRecurrenceDueOnDate } from "../src/teams/manager-check-in-schedule.js";
+import { ManagerCheckInService } from "../src/teams/manager-check-in-service.js";
+import { ManagerCheckInStateStore } from "../src/teams/manager-check-in-state.js";
+import type { ManagerCheckInSchedule, ManagerCheckInSubmission, ManagerCheckInSyncResponse } from "../src/teams/team-api-client.js";
+import type { SecureCredentialStore } from "../src/teams/team-state.js";
 
 const notice = { version: 1 as const, text: "Submitted check-ins are visible to your organization's Teams dashboard." };
 const labels = { good: "Good", steady: "Steady", stretched: "Stretched", struggling: "Struggling", need_support: "Need support" } as const;

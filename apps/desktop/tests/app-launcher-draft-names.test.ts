@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { reconcileAppLauncherDraftNames } from "../src/app-launcher-draft-names.js";
-import type { AppLauncherSnapshotEntry } from "../src/app-launcher-types.js";
+import { reconcileAppLauncherDraftNames } from "../src/app-launcher/app-launcher-draft-names.js";
+import type { AppLauncherSnapshotEntry } from "../src/app-launcher/app-launcher-types.js";
 
 const entries: readonly AppLauncherSnapshotEntry[] = [
   { id: "editor", name: "Editor", available: true },

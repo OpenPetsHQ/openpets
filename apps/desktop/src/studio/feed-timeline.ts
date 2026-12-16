@@ -10,7 +10,7 @@
  *   cards instead of stacking above the fold.
  */
 
-import type { ResolvedAnnouncement } from "./announcements-contract.js";
+import type { ResolvedAnnouncement } from "../updates/announcements-contract.js";
 import type {
   FeedItem,
   PetChoiceCandidate,

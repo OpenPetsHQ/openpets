@@ -14,7 +14,7 @@ import { PetBubbleArbiter, type ActiveBubble, type PetBubbleSink } from "./plugi
 import { notifyTrayMenuRefresh } from "./shell-ui-port.js";
 import { createClickGreeter } from "./pet-click-greeting.js";
 import { createPetTransientPresentation, type PetTransientPresentation } from "./pet-transient-presentation.js";
-import type { ManagerCheckInOffer } from "./manager-check-in-service.js";
+import type { ManagerCheckInOffer } from "./teams/manager-check-in-service.js";
 import type { DisplayChangeReason } from "./pet-display-coordinator.js";
 import { setWindowPosition } from "./window-position.js";
 import { openExternalUrl } from "./external-url-opener.js";

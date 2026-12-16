@@ -7,7 +7,7 @@ import {
   createPkceChallenge,
   ElectronStudioSessionStore,
   type StudioSessionCrypto,
-} from "../src/studio-session.js";
+} from "../src/studio/studio-session.js";
 
 const mockCrypto: StudioSessionCrypto = {
   isEncryptionAvailable: () => true,

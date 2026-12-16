@@ -16,7 +16,7 @@ import type {
   AgentProvisioningActivityItem,
   AiSetupCliInfo,
   AiSetupSnapshot,
-} from "../../../agent-provisioning-service.js";
+} from "../../../integrations/agent-provisioning-service.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import { IntegrationIcon } from "../integrations/IntegrationIcon.js";

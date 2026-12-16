@@ -8,7 +8,7 @@
  */
 
 import { isVersionNewer, normalizeVersion } from "./update-version.js";
-import type { MessageKey } from "./i18n/catalog.js";
+import type { MessageKey } from "../i18n/catalog.js";
 
 export interface WhatsNewItem {
   readonly titleKey: MessageKey;

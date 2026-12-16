@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { writeAtomicBytes as writeAtomicBytesShared } from "./atomic-json-store.js";
+import { writeAtomicBytes as writeAtomicBytesShared } from "../atomic-json-store.js";
 
 import type { StudioAccountSummary } from "./studio-contract.js";
 

@@ -1,4 +1,4 @@
-import type { AppLauncherService } from "./app-launcher-service.js";
+import type { AppLauncherService } from "./app-launcher/app-launcher-service.js";
 
 export interface ControlCenterAppLauncherIpcEvent {
   readonly sender: { readonly id: number };

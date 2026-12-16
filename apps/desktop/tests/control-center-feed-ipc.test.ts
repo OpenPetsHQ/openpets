@@ -7,9 +7,9 @@ import {
   type ControlCenterFeedIpcEvent,
   type ControlCenterFeedIpcHandler,
 } from "../src/control-center-feed-ipc.js";
-import { createStudioClient } from "../src/studio-client.js";
-import type { StudioSessionSnapshot } from "../src/studio-contract.js";
-import { MemoryStudioSessionStore } from "../src/studio-session.js";
+import { createStudioClient } from "../src/studio/studio-client.js";
+import type { StudioSessionSnapshot } from "../src/studio/studio-contract.js";
+import { MemoryStudioSessionStore } from "../src/studio/studio-session.js";
 
 const allowedEvent: ControlCenterFeedIpcEvent = { sender: { id: 1 } };
 const unauthorizedEvent: ControlCenterFeedIpcEvent = { sender: { id: 99 } };

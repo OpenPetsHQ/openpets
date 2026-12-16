@@ -7,7 +7,7 @@ import {
   buildProvisioningSkill,
   formatBundledCliCommand,
   type AiSetupCliInfo,
-} from "../src/agent-provisioning-core.js";
+} from "../src/integrations/agent-provisioning-core.js";
 
 const sampleCli: AiSetupCliInfo = {
   mode: "bundled",

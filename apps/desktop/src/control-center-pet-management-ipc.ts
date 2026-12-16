@@ -1,8 +1,8 @@
 import type { getAppStateSnapshot } from "./app-state.js";
 import type { InstalledPetPresentation } from "./installed-pet-layout.js";
-import type { MotionUnlocksUiSnapshot } from "./motion-unlocks-service.js";
+import type { MotionUnlocksUiSnapshot } from "./studio/motion-unlocks-service.js";
 import { buildCreatorProfileUrl, type CatalogInsightsSnapshot } from "./pet-catalog-insights.js";
-import type { StudioResult } from "./studio-contract.js";
+import type { StudioResult } from "./studio/studio-contract.js";
 
 export type ControlCenterPetManagementIpcChannel =
   | "openpets:get-pets-state"

@@ -5,15 +5,15 @@ import yauzl from "yauzl";
 import type { Entry, ZipFile } from "yauzl";
 
 import { validateCodexPetMetadata } from "@open-pets/pet-format/metadata";
-import { validateCodexPetSpritesheet } from "./pet-atlas-validation.js";
+import { validateCodexPetSpritesheet } from "../pet-atlas-validation.js";
 import { assertPetPackageFiles } from "install-pet/spritesheet";
-import { readPluginManifestFromZip } from "./plugin-package.js";
-import { validatePluginConfigReplacement } from "./plugin-config.js";
+import { readPluginManifestFromZip } from "../plugin-package.js";
+import { validatePluginConfigReplacement } from "../plugin-config.js";
 import {
   validatePluginManifest,
   pluginCompatibilityReason,
   type OpenPetsPluginManifest,
-} from "./plugin-manifest.js";
+} from "../plugin-manifest.js";
 import type { TeamPackItem } from "./team-protocol.js";
 
 const maxZipBytes = 50 * 1024 * 1024;

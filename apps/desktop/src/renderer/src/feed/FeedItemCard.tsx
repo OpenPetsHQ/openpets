@@ -23,7 +23,7 @@ import type {
   StudioCommentTargetKind,
   StudioHeartTargetKind,
   StudioReportTargetKind,
-} from "../../../studio-contract.js";
+} from "../../../studio/studio-contract.js";
 import { PetPreviewCard, safePetImage, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { RarityBadge } from "../pets/motion-rarity.js";

@@ -74,6 +74,6 @@ export type PreferencePatch = Omit<Partial<SettingsPreferences>, "personality"> 
 
 export type LaunchAtLoginState = { supported: boolean; enabled: boolean };
 
-export type { UpdateStatus } from "../../../update-contract.js";
+export type { UpdateStatus } from "../../../updates/update-contract.js";
 
-export type { PetUpdateLaneSnapshot, PluginUpdateLaneSnapshot, UnifiedUpdateSnapshot } from "../../../update-coordinator-core.js";
+export type { PetUpdateLaneSnapshot, PluginUpdateLaneSnapshot, UnifiedUpdateSnapshot } from "../../../updates/update-coordinator-core.js";

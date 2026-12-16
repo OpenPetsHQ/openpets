@@ -5,8 +5,8 @@ import {
   type ControlCenterFeedbackIpcEvent,
   type ControlCenterFeedbackIpcHandler,
 } from "../src/control-center-feedback-ipc.js";
-import { createFeedbackClient } from "../src/feedback-client.js";
-import type { FeedbackDiagnostics, FeedbackPost, FeedbackProfileSnapshot, FeedbackResult } from "../src/feedback-contract.js";
+import { createFeedbackClient } from "../src/updates/feedback-client.js";
+import type { FeedbackDiagnostics, FeedbackPost, FeedbackProfileSnapshot, FeedbackResult } from "../src/updates/feedback-contract.js";
 import { normalizeControlCenterRouteTarget } from "../src/control-center-route.js";
 
 const event: ControlCenterFeedbackIpcEvent = { sender: { id: 7 } };

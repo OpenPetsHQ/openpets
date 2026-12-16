@@ -11,9 +11,9 @@ import {
   parseUpdatePreferencesState,
   parseUpdatesFeed,
   resolvePlatformDownloadUrl,
-} from "../src/update-contract.js";
+} from "../src/updates/update-contract.js";
 import { installControlCenterUpdatesIpcHandlers } from "../src/control-center-updates-ipc.js";
-import { createParsedUpdateStatus } from "../src/update-version.js";
+import { createParsedUpdateStatus } from "../src/updates/update-version.js";
 
 const validFeed = {
   schemaVersion: 1,
@@ -201,10 +201,10 @@ test("snooze and skip persist across a background check for the displayed releas
     await backgroundResponse;
     return Response.json({ ...validFeed, latest: { ...validFeed.latest, version } });
   });
-  const updater = await import("../src/update-checker.js");
-  const { AppUpdaterService } = await import("../src/app-updater.js");
-  const { initializeUpdateCoordinator, stopUpdateCoordinator } = await import("../src/update-coordinator.js");
-  const { UpdateStateStore } = await import("../src/update-state-store.js");
+  const updater = await import("../src/updates/update-checker.js");
+  const { AppUpdaterService } = await import("../src/updates/app-updater.js");
+  const { initializeUpdateCoordinator, stopUpdateCoordinator } = await import("../src/updates/update-coordinator.js");
+  const { UpdateStateStore } = await import("../src/updates/update-state-store.js");
   const appUpdater = new AppUpdaterService({
     currentVersion: "5.0.0",
     isPackaged: true,

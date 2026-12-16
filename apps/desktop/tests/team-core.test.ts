@@ -10,33 +10,33 @@ import {
   parseTeamEnrollmentLink,
   validateTeamPack,
   type TeamPack,
-} from "../src/team-protocol.js";
+} from "../src/teams/team-protocol.js";
 import {
   reconcileTeamPack,
   resolveTeamPluginPolicy,
   TeamOperationQueue,
-} from "../src/team-reconciler.js";
+} from "../src/teams/team-reconciler.js";
 import { PluginStateStore } from "../src/plugin-state.js";
 import {
   ElectronTeamCredentialStore,
   TeamStateStore,
   teamCredentialFileName,
-} from "../src/team-state.js";
+} from "../src/teams/team-state.js";
 import { existsSync } from "node:fs";
-import { TeamApiClient, TeamApiError } from "../src/team-api-client.js";
+import { TeamApiClient, TeamApiError } from "../src/teams/team-api-client.js";
 import {
   activateTeamArtifact,
   removeTeamArtifact,
   stageTeamArtifact,
-} from "../src/team-package.js";
+} from "../src/teams/team-package.js";
 import {
   isEnrollmentActionable,
   isTeamsSnapshot,
   validateDisplayName,
 } from "../src/renderer/src/teams/teams-state.js";
-import { TeamService, type TeamServiceOptions } from "../src/team-service.js";
+import { TeamService, type TeamServiceOptions } from "../src/teams/team-service.js";
 import type { OpenPetsStateV1 } from "../src/app-state.js";
-import type { SecureCredentialStore } from "../src/team-state.js";
+import type { SecureCredentialStore } from "../src/teams/team-state.js";
 
 const item = (overrides: Record<string, unknown> = {}) => ({
   id: "team-pet",

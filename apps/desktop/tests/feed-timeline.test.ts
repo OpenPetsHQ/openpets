@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
-import type { ResolvedAnnouncement } from "../src/announcements-contract.js";
-import { composeFeedTimeline, orderPetChoiceCandidates } from "../src/feed-timeline.js";
-import type { FeedItem, PetChoiceRound, StudioChallengeSummary } from "../src/studio-contract.js";
+import type { ResolvedAnnouncement } from "../src/updates/announcements-contract.js";
+import { composeFeedTimeline, orderPetChoiceCandidates } from "../src/studio/feed-timeline.js";
+import type { FeedItem, PetChoiceRound, StudioChallengeSummary } from "../src/studio/studio-contract.js";
 
 function sampleAnnouncement(id: string, publishedAt: string, pinned = false): ResolvedAnnouncement {
   return {

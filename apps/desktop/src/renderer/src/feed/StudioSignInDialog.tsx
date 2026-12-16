@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from "react";
 import { IconBrandGoogle, IconKey, IconMail, IconX } from "@tabler/icons-react";
 
-import type { StudioSessionSnapshot } from "../../../studio-contract.js";
+import type { StudioSessionSnapshot } from "../../../studio/studio-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";

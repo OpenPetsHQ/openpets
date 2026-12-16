@@ -12,10 +12,10 @@ import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetWindowForPl
 import { isRecord, validateReaction, validateSayMessage } from "./local-ipc-protocol.js";
 import { debug, info, warn } from "./logger.js";
 import { getPetAssistantConversationController } from "./pet-assistant-host.js";
-import { getManagerCheckInService } from "./manager-check-in-service.js";
+import { getManagerCheckInService } from "./teams/manager-check-in-service.js";
 import { setDefaultInstalledPet } from "./pet-installation.js";
 import { getPluginPlatformSettings, profileSupportsRole, selectProviderProfile, type ProviderRole } from "./plugin-platform-settings.js";
-import { getTeamService, type TeamServiceSnapshot } from "./team-service.js";
+import { getTeamService, type TeamServiceSnapshot } from "./teams/team-service.js";
 import { getControlCenterWindow, openControlCenterWindow, openControlCenterWindowTarget } from "./windows.js";
 import { refreshPetGazePreference } from "./pet-window-gaze.js";
 import { getActiveDeliveryWindows } from "./plugin-delivery.js";

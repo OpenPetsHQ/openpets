@@ -11,8 +11,8 @@ import { basename } from "node:path";
 import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 
 import { marketplaceOrigin } from "./plugin-marketplace.js";
-import type { StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
-import type { StudioClient } from "./studio-client.js";
+import type { StudioAuthLinkParseResult } from "./studio/studio-auth-link-protocol.js";
+import type { StudioClient } from "./studio/studio-client.js";
 import {
   buildSafeStudioWebUrl,
   buildShareUrl,
@@ -29,8 +29,8 @@ import {
   type StudioReportTargetKind,
   type StudioResult,
   type StudioSessionSnapshot,
-} from "./studio-contract.js";
-import type { StudioSessionStore } from "./studio-session.js";
+} from "./studio/studio-contract.js";
+import type { StudioSessionStore } from "./studio/studio-session.js";
 
 export type ControlCenterFeedIpcChannel =
   | "openpets:studio-session-get"

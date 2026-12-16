@@ -22,9 +22,9 @@ import type {
   AnnouncementCategory,
   AnnouncementSnapshot,
   ResolvedAnnouncement,
-} from "../../../announcements-contract.js";
+} from "../../../updates/announcements-contract.js";
 import type { ControlCenterFeedFilter } from "../../../control-center-route.js";
-import { composeFeedTimeline } from "../../../feed-timeline.js";
+import { composeFeedTimeline } from "../../../studio/feed-timeline.js";
 import type { PetInstallProgress } from "../../../pet-installation.js";
 import type {
   FeedItem,
@@ -38,8 +38,8 @@ import type {
   StudioHeartTargetKind,
   StudioReportTargetKind,
   StudioSessionSnapshot,
-} from "../../../studio-contract.js";
-import type { UpdateStatus } from "../../../update-contract.js";
+} from "../../../studio/studio-contract.js";
+import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";

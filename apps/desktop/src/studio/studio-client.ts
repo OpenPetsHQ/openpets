@@ -5,8 +5,8 @@
  * HTTP/network failures into structured `StudioResult<T>` values.
  */
 
-import { BoundedHttpError, fetchBoundedResponse } from "./bounded-http.js";
-import { marketplaceOrigin } from "./plugin-marketplace.js";
+import { BoundedHttpError, fetchBoundedResponse } from "../bounded-http.js";
+import { marketplaceOrigin } from "../plugin-marketplace.js";
 import {
   parseChallengesSnapshot,
   parseFeedMoment,

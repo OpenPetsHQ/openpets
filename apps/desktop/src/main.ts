@@ -19,7 +19,7 @@ import { shutdownPetFetch } from "./pet-fetch.js";
 import { setLocaleFromPreference } from "./i18n/index.js";
 import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetPaused, hideDefaultPet, isDefaultPetVisible, openDefaultPetManagerCheckIn, presentManagerCheckInOffer, reclampDefaultPetWindow, recoverDefaultPetMouseInterop, refreshDefaultPetContent, shouldOpenDefaultPetOnLaunch, showDefaultPet } from "./default-pet-controller.js";
 import { installAppLifecycle, prepareForAppUpdateRestart, setHasDownloadedAppUpdate } from "./lifecycle.js";
-import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan-controller.js";
+import { initializeLanController, isDefaultPetAwayForLan, startLanController } from "./lan/lan-controller.js";
 import { debug, error as logError, getLogFilePath, info, initializeLogger, warn } from "./logger.js";
 import { dispatchPoolToggle, startLocalIpcServer } from "./local-ipc.js";
 import { initializeRemoteControlService } from "./remote-control-service.js";
@@ -47,8 +47,8 @@ import {
   unmuteVoiceAssistant,
 } from "./voice-assistant-host.js";
 import { createAppTray, refreshTrayMenu } from "./tray.js";
-import { initializeAppUpdater } from "./app-updater.js";
-import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./update-checker.js";
+import { initializeAppUpdater } from "./updates/app-updater.js";
+import { getPreviewUpdateStatus, getUpdateStatus, loadUpdateReleaseManifest } from "./updates/update-checker.js";
 import { getActiveSessionOverlayWebContentsId, isPluginSessionOverlayActive, setSessionOverlayAudioPolicy, subscribeSessionOverlayClosed } from "./pet-session-overlay.js";
 import { isPluginVoiceActive } from "./plugin-voice.js";
 import { hasOpenPluginCommandForm, installPetContextMenu } from "./pet-window-context-menu.js";
@@ -68,10 +68,10 @@ import { isPetWindowDragging, subscribePetWindowDragEnd } from "./pet-window-int
 import { borrowCompanionForPet, getCompanionCarrierWindowForPetId } from "./companion-carriers.js";
 import { setCompanionPetEventPublisher } from "./companion-carrier.js";
 import { openFreshCatalogV3LookupSession, resetCatalogRemoteCache } from "./catalog.js";
-import { createDeferredPetRefreshQueue } from "./pet-update-policy.js";
-import { checkAndApplyPetUpdates } from "./pet-auto-updater.js";
-import { getUpdateCoordinator, initializeUpdateCoordinator } from "./update-coordinator.js";
-import { UpdateStateStore } from "./update-state-store.js";
+import { createDeferredPetRefreshQueue } from "./updates/pet-update-policy.js";
+import { checkAndApplyPetUpdates } from "./updates/pet-auto-updater.js";
+import { getUpdateCoordinator, initializeUpdateCoordinator } from "./updates/update-coordinator.js";
+import { UpdateStateStore } from "./updates/update-state-store.js";
 import { openExternalUrl } from "./external-url-opener.js";
 import {
   broadcastCompanionsRefresh,
@@ -91,18 +91,18 @@ import {
   openControlCenterWindow,
   openControlCenterWindowTarget,
 } from "./windows.js";
-import { setAgentSetupTestReactionHandler } from "./agent-setup.js";
+import { setAgentSetupTestReactionHandler } from "./integrations/agent-setup.js";
 import { setPetPoolToggleHandler } from "./preferences-coordinator.js";
 import { registerShellUiPort } from "./shell-ui-port.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
 import { initializeGlobalShortcut } from "./global-shortcut-service.js";
 import { createLifecycleScope } from "./lifecycle-registry.js";
-import { initializeTeamService, type TeamService } from "./team-service.js";
-import { TeamApiClient } from "./team-api-client.js";
-import { initializeManagerCheckInService, type ManagerCheckInService } from "./manager-check-in-service.js";
-import { findTeamEnrollmentLink } from "./team-protocol.js";
+import { initializeTeamService, type TeamService } from "./teams/team-service.js";
+import { TeamApiClient } from "./teams/team-api-client.js";
+import { initializeManagerCheckInService, type ManagerCheckInService } from "./teams/manager-check-in-service.js";
+import { findTeamEnrollmentLink } from "./teams/team-protocol.js";
 import { assertPetInstallZipUrl, findPetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";
-import { findStudioAuthLink, type StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
+import { findStudioAuthLink, type StudioAuthLinkParseResult } from "./studio/studio-auth-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "./pet-install-link-handler.js";
 import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler, updateCatalogPet } from "./pet-installation.js";
 import { resolveDevControlCenterRoute } from "./control-center-route.js";
@@ -110,7 +110,7 @@ import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { enumerateTrustedVoiceDevices, probeTrustedVoiceOutput } from "./voice-device-electron.js";
 import { invalidateDisplayCache } from "./display.js";
 import { reclampAgentPetWindows, refreshAgentPetContent } from "./agent-pet-controller.js";
-import { reclampLanVisitingPetWindows, refreshAllLanVisitingPets, refreshLanVisitingPetsForPetId } from "./lan-pet-controller.js";
+import { reclampLanVisitingPetWindows, refreshAllLanVisitingPets, refreshLanVisitingPetsForPetId } from "./lan/lan-pet-controller.js";
 import { reclampPinnedPetWindows, refreshPinnedPetContent, syncPinnedPets } from "./pinned-pet-controller.js";
 import { PetDisplayCoordinator } from "./pet-display-coordinator.js";
 import { prepareCaptureSessionBeforeReady, resolveCaptureSessionDir, startCaptureSession } from "./capture-session.js";

@@ -9,10 +9,10 @@ import {
 } from "@open-pets/pet-format/motion-unlocks";
 
 import type { CachedMotionCatalogMeta, InstalledPetState, PersistedMotionUnlockedRecord } from "../src/app-state.js";
-import { createMotionUnlocksService, type MotionUnlocksChangeEvent } from "../src/motion-unlocks-service.js";
-import { createStudioClient } from "../src/studio-client.js";
-import { parseFeedMoment, parseStudioMotionUnlocksSnapshot } from "../src/studio-contract.js";
-import type { StudioSessionStore } from "../src/studio-session.js";
+import { createMotionUnlocksService, type MotionUnlocksChangeEvent } from "../src/studio/motion-unlocks-service.js";
+import { createStudioClient } from "../src/studio/studio-client.js";
+import { parseFeedMoment, parseStudioMotionUnlocksSnapshot } from "../src/studio/studio-contract.js";
+import type { StudioSessionStore } from "../src/studio/studio-session.js";
 
 function createFakeSession(initial: { readonly token: string | null; readonly userId: string | null }): {
   readonly store: StudioSessionStore;

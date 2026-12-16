@@ -7,7 +7,7 @@ import {
 import {
   buildAgentGuideData,
   recordAgentProvisioningActivity,
-} from "./agent-provisioning-service.js";
+} from "./integrations/agent-provisioning-service.js";
 import { getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "./catalog.js";
 import { getGlobalShortcutSnapshot } from "./global-shortcut-service.js";
 import {
@@ -39,7 +39,7 @@ import { getPluginService } from "./plugin-service.js";
 import { applyUnifiedSettingsPatch, getUnifiedSettingsSnapshot } from "./preferences-coordinator.js";
 import { testProviderConfiguration, transcribeProviderConfigurationAudio } from "./provider-configuration-test.js";
 import { hostSecretsOwner, providerSecretKey } from "./provider-service.js";
-import { getUpdateCoordinator } from "./update-coordinator.js";
+import { getUpdateCoordinator } from "./updates/update-coordinator.js";
 import { reconcileAfterCompanionMutation, setPrimaryCompanionWithRuntime } from "./companion-mutations.js";
 import {
   notifyCompanionsRefresh,

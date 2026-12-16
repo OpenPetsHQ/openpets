@@ -21,7 +21,7 @@ import {
   type FeedbackPost,
   type FeedbackReportReason,
   type FeedbackResult,
-} from "../../../feedback-contract.js";
+} from "../../../updates/feedback-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";

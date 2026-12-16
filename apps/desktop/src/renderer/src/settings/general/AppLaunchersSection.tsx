@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 
-import { reconcileAppLauncherDraftNames } from "../../../../app-launcher-draft-names.js";
-import type { AppLauncherSnapshotEntry } from "../../../../app-launcher-types.js";
+import { reconcileAppLauncherDraftNames } from "../../../../app-launcher/app-launcher-draft-names.js";
+import type { AppLauncherSnapshotEntry } from "../../../../app-launcher/app-launcher-types.js";
 import { useI18n } from "../../i18n.js";
 import { Button } from "../../components/ui/Button.js";
 import { PageNotice, SettingRow, SettingsGroup } from "../../shell/page-kit.js";

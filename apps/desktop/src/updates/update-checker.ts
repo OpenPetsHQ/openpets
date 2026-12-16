@@ -1,12 +1,12 @@
 import { app } from "electron";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { writeAtomicJson } from "./atomic-json-store.js";
+import { writeAtomicJson } from "../atomic-json-store.js";
 
 import { normalizeVersion } from "./update-version.js";
-import { openExternalUrl } from "./external-url-opener.js";
+import { openExternalUrl } from "../external-url-opener.js";
 import { getAppUpdater } from "./app-updater.js";
-import { debug } from "./logger.js";
+import { debug } from "../logger.js";
 import { getUpdateCoordinator } from "./update-coordinator.js";
 import type { AppUpdateLaneSnapshot } from "./update-coordinator-core.js";
 import { fetchNotificationJson } from "./notification-feed.js";

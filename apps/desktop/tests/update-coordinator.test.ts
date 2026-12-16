@@ -12,9 +12,9 @@ import {
   recordBackoffFailure,
   shouldCheckAfterPowerResume,
   shouldSkipDueToBackoff,
-} from "../src/update-coordinator-core.js";
-import { UpdateCoordinator } from "../src/update-coordinator.js";
-import { UpdateStateStore } from "../src/update-state-store.js";
+} from "../src/updates/update-coordinator-core.js";
+import { UpdateCoordinator } from "../src/updates/update-coordinator.js";
+import { UpdateStateStore } from "../src/updates/update-state-store.js";
 
 // 1. Exponential backoff escalation, target reset, and manual bypass.
 {

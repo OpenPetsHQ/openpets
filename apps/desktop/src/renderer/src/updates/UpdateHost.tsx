@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { UpdateStatus } from "../../../update-contract.js";
+import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { useI18n } from "../i18n.js";
 import { UpdateModal } from "./UpdateModal.js";
 

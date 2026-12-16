@@ -18,7 +18,7 @@ import { findTerminalWindowForPid, subscribeWindowTracking } from "./window-trac
 import { warnPetFallback } from "./pet-fallback-notify.js";
 import { getEligiblePoolPetIds, resolvePoolAssignment } from "./pet-pool.js";
 import { t } from "./i18n/index.js";
-import { broadcastLanPetActivity } from "./lan-controller.js";
+import { broadcastLanPetActivity } from "./lan/lan-controller.js";
 import { createLocalIpcRequestHandler } from "./local-ipc-request-handler.js";
 import { createLocalIpcManagementHandlers } from "./local-ipc-management.js";
 import { IpcProtocolError } from "./local-ipc-protocol.js";

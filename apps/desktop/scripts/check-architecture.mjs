@@ -46,6 +46,7 @@ function isPetOrCompanionModule(rel) {
     || rel.startsWith("src/agent-pet-")
     || rel.startsWith("src/pinned-pet-")
     || rel.startsWith("src/lan-pet-")
+    || rel.startsWith("src/lan/lan-pet-")
     || rel.startsWith("src/companion-")
     || rel.startsWith("src/pet-window");
 }
@@ -62,7 +63,7 @@ function checkCrossDomainBoundary(rel, targetRel, violations) {
   if (rel.startsWith("src/voice-") && targetRel.startsWith("src/plugin-")) {
     violations.push(`${rel} -> ${targetRel} (voice modules must not depend on plugins)`);
   }
-  if (rel.startsWith("src/agent-setup") && isPetOrCompanionModule(targetRel)) {
+  if ((rel.startsWith("src/agent-setup") || rel.startsWith("src/integrations/agent-setup")) && isPetOrCompanionModule(targetRel)) {
     violations.push(`${rel} -> ${targetRel} (agent-setup modules must not depend on pet/companion modules)`);
   }
   if (rel.startsWith("src/local-ipc") && (targetRel === "src/windows.ts" || targetRel === "src/tray.ts")) {

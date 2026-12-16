@@ -58,7 +58,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     createEmptyPetAssistantConversationSnapshot: (id: string) => ({ conversationId: id }),
     validateConversationMessageInput: (value: unknown) => value,
   });
-  stub("manager-check-in-service", { getManagerCheckInService: () => ({ getPetSnapshot: () => ({}) }) });
+  stub("teams/manager-check-in-service", { getManagerCheckInService: () => ({ getPetSnapshot: () => ({}) }) });
   stub("pet-activities", { interruptPetActivity: noop });
   stub("pet-window", { applyLinuxPetWindowShapeWithExpansion: noop, refreshDefaultPetFocusPolicy: noop });
   stub("pet-wardrobe", { resolveRenderedPetOutfit: () => "default" });

@@ -2,8 +2,8 @@ import {
   isAnnouncementActionSlot,
   isAnnouncementDismissTarget,
   isAnnouncementId,
-} from "./announcements-core.js";
-import type { AnnouncementsService } from "./announcements-service.js";
+} from "./updates/announcements-core.js";
+import type { AnnouncementsService } from "./updates/announcements-service.js";
 
 type Event = { readonly sender: { readonly id: number } };
 type Channel =

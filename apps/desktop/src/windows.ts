@@ -6,7 +6,7 @@ import sharp from "sharp";
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
-import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
+import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./integrations/agent-setup.js";
 import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getFeedbackDisplayName, getInstalledPetCatalogMeta, getLastSeenWhatsNewVersion, getMotionLocalProgress, getOrCreateInsightsDeviceId, hudScaleOptions, incrementMotionFetchRounds, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, recordUnlockedMotionRecords, setFeedbackDisplayName, setInstalledPetCatalogMeta, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
 import { applyPreferencesPatch, subscribeSettingsChanged } from "./preferences-coordinator.js";
 import {
@@ -16,7 +16,7 @@ import {
   getAiSetupSnapshot,
   subscribeAgentProvisioningActivity,
   type AgentProvisioningActivityItem,
-} from "./agent-provisioning-service.js";
+} from "./integrations/agent-provisioning-service.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
@@ -41,7 +41,7 @@ import {
   createMotionUnlocksService,
   getSharedMotionUnlocksService,
   type MotionUnlocksChangeEvent,
-} from "./motion-unlocks-service.js";
+} from "./studio/motion-unlocks-service.js";
 import { getRenderedOutfits, subscribeRenderedOutfits } from "./pet-wardrobe-render-state.js";
 import { getPetActivities, playPetActivity, readPetActivityPreview, setPetActivityEnabled } from "./pet-activities.js";
 import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-pet-activities-ipc.js";
@@ -49,10 +49,10 @@ import { installControlCenterCompanionsIpcHandlers } from "./control-center-comp
 import { updateCompanion, setPluginPresenter, getCompanionSnapshot } from "./app-state.js";
 import { primaryCompanionSelection, reconcileAfterCompanionMutation, setDefaultPetWithRuntime } from "./companion-mutations.js";
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
-import { getAppLauncherService, pickAppLauncherTarget } from "./app-launcher-runtime.js";
+import { getAppLauncherService, pickAppLauncherTarget } from "./app-launcher/app-launcher-runtime.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { getCompanionPresentation, setPetWindowOverlaySuppressed } from "./pet-window.js";
-import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan-controller.js";
+import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan/lan-controller.js";
 import { syncPinnedPets } from "./pinned-pet-controller.js";
 import { assertSafePetId, getPetDir } from "./pet-paths.js";
 import { debug, error as logError, info, warn } from "./logger.js";
@@ -72,14 +72,14 @@ import { installControlCenterRemoteIpcHandlers } from "./control-center-remote-i
 import { installControlCenterWhatsNewIpcHandlers } from "./control-center-whats-new-ipc.js";
 import { installControlCenterFeedbackIpcHandlers } from "./control-center-feedback-ipc.js";
 import { installControlCenterFeedIpcHandlers, type ControlCenterFeedIpcController } from "./control-center-feed-ipc.js";
-import { createFeedbackClient } from "./feedback-client.js";
-import type { FeedbackDiagnostics } from "./feedback-contract.js";
-import { createStudioClient } from "./studio-client.js";
-import { ElectronStudioSessionStore } from "./studio-session.js";
-import type { StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
+import { createFeedbackClient } from "./updates/feedback-client.js";
+import type { FeedbackDiagnostics } from "./updates/feedback-contract.js";
+import { createStudioClient } from "./studio/studio-client.js";
+import { ElectronStudioSessionStore } from "./studio/studio-session.js";
+import type { StudioAuthLinkParseResult } from "./studio/studio-auth-link-protocol.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
-import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./announcements-service.js";
-import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./whats-new.js";
+import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "./updates/announcements-service.js";
+import { isWhatsNewPreviewEnabled, whatsNewEntries } from "./updates/whats-new.js";
 import { getPetAssistantConversationController } from "./pet-assistant-host.js";
 import { clearConversationHistory, deleteConversationHistoryMessage, getConversationHistory } from "./pet-assistant-history-ipc.js";
 import {
@@ -94,15 +94,15 @@ import {
   skipCurrentUpdateVersion,
   snoozeCurrentUpdate,
   type UpdateStatus,
-} from "./update-checker.js";
-import { isUpdateVersion } from "./update-contract.js";
+} from "./updates/update-checker.js";
+import { isUpdateVersion } from "./updates/update-contract.js";
 import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
-import { getUpdateCoordinator } from "./update-coordinator.js";
-import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./update-coordinator-core.js";
+import { getUpdateCoordinator } from "./updates/update-coordinator.js";
+import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./updates/update-coordinator-core.js";
 import { getRemoteControlService } from "./remote-control-service.js";
 import { getGlobalShortcutSnapshot, type GlobalShortcutSnapshot } from "./global-shortcut-service.js";
-import { getTeamService } from "./team-service.js";
-import { getManagerCheckInService } from "./manager-check-in-service.js";
+import { getTeamService } from "./teams/team-service.js";
+import { getManagerCheckInService } from "./teams/manager-check-in-service.js";
 import { normalizeControlCenterRoute, normalizeControlCenterRouteTarget, type ControlCenterRoute, type ControlCenterRouteTarget } from "./control-center-route.js";
 import { getSharedVoiceDeviceService } from "./voice-device-service.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";

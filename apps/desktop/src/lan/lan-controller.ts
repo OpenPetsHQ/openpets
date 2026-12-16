@@ -3,9 +3,9 @@ import { createServer, request, type Server } from "node:http";
 import { hostname } from "node:os";
 import { URL } from "node:url";
 
-import { defaultPetWindowSize } from "./display.js";
-import { getAppStateSnapshot } from "./app-state.js";
-import { getDefaultPetLanPosition, hideDefaultPetForLan, showDefaultPetForLan } from "./default-pet-controller.js";
+import { defaultPetWindowSize } from "../display.js";
+import { getAppStateSnapshot } from "../app-state.js";
+import { getDefaultPetLanPosition, hideDefaultPetForLan, showDefaultPetForLan } from "../default-pet-controller.js";
 import { resolveLanAuthConfig, type LanAuthSource } from "./lan-auth.js";
 import { defaultLanRetryOptions, getLanRetryDelayMs, shouldHideLanPetAfterMisses, shouldLogLanPollFailure } from "./lan-client-retry.js";
 import { createLanRequestHandler } from "./lan-http-controller.js";
@@ -14,8 +14,8 @@ import { planLanWorkActivities, shouldPublishLanWorkSignal, shouldRetryLanWorkRe
 import { applyLanVisitingPetSay, getLanVisitingPetPosition, syncLanVisitingPets } from "./lan-pet-controller.js";
 import { isLanPetAwayForLocalHost, LanCoordinator } from "./lan-state.js";
 import { countLanTopologyLinks, normalizeLanHost, normalizeLanTopology, validateLanTopology, type LanEdge, type LanMode, type LanPoint, type LanState, type LanTopology, type LanTopologyIssue } from "./lan-contract.js";
-import { info, warn, error as logError } from "./logger.js";
-import type { OpenPetsReaction } from "./local-ipc-protocol.js";
+import { info, warn, error as logError } from "../logger.js";
+import type { OpenPetsReaction } from "../local-ipc-protocol.js";
 
 export type LanStatusSnapshot = {
   readonly mode: LanMode;

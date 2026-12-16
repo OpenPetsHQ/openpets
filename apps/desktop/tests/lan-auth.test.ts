@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { getPersistedLanAuthPath, normalizeLanToken, resolveLanAuthConfig } from "../src/lan-auth.js";
+import { getPersistedLanAuthPath, normalizeLanToken, resolveLanAuthConfig } from "../src/lan/lan-auth.js";
 
 const envToken = "env-shared-secret-123";
 const envAuth = resolveLanAuthConfig(tempDir(), { OPENPETS_LAN_TOKEN: envToken }, { serverMode: true });

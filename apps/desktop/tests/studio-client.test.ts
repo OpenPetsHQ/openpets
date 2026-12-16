@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { createStudioClient } from "../src/studio-client.js";
+import { createStudioClient } from "../src/studio/studio-client.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

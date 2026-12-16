@@ -9,7 +9,7 @@ import {
   startAppLauncherTarget,
   type AppLauncherSpawnOptions,
   type AppLauncherTargetFileSystem,
-} from "../src/app-launcher-platform.js";
+} from "../src/app-launcher/app-launcher-platform.js";
 
 const files = new Map<string, { isFile: boolean; isDirectory: boolean }>([
   ["C:\\Apps\\Editor.exe", { isFile: true, isDirectory: false }],

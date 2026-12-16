@@ -7,14 +7,14 @@ import { join } from "node:path";
 import type { CatalogPetV2, CatalogV3Index } from "@open-pets/pet-format/catalog-validation";
 
 import type { InstalledPetState } from "../src/app-state.js";
-import { checkAndApplyPetUpdates } from "../src/pet-auto-updater.js";
+import { checkAndApplyPetUpdates } from "../src/updates/pet-auto-updater.js";
 import {
   createDeferredPetRefreshQueue,
   evaluateCatalogPetUpdate,
   verifyBufferSha256,
-} from "../src/pet-update-policy.js";
-import type { LaneCheckContext } from "../src/update-coordinator.js";
-import { UpdateStateStore } from "../src/update-state-store.js";
+} from "../src/updates/pet-update-policy.js";
+import type { LaneCheckContext } from "../src/updates/update-coordinator.js";
+import { UpdateStateStore } from "../src/updates/update-state-store.js";
 
 const sha1 = "1".repeat(64);
 const sha2 = "2".repeat(64);

@@ -24,12 +24,12 @@ import {
   hudScaleOptions,
   petScaleOptions,
   waitingAnimationDurationOptions,
-} from "./app-state-core.js";
-import { getAppStateSnapshot } from "./app-state.js";
+} from "../app-state-core.js";
+import { getAppStateSnapshot } from "../app-state.js";
 import { buildExtraCommandPaths, isAppImageEnvironment } from "./agent-command-env.js";
-import { SUPPORTED_LOCALES } from "./i18n/index.js";
-import { petAssistantResponseLengthOptions } from "./pet-assistant-personality.js";
-import { providerCatalog, providerPresets } from "./provider-contract.js";
+import { SUPPORTED_LOCALES } from "../i18n/index.js";
+import { petAssistantResponseLengthOptions } from "../pet-assistant-personality.js";
+import { providerCatalog, providerPresets } from "../provider-contract.js";
 
 export type { AgentProvisioningActivityItem, AiSetupCliInfo, AiSetupCliMode } from "./agent-provisioning-core.js";
 

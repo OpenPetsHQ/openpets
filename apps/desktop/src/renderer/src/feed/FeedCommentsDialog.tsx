@@ -6,7 +6,7 @@ import type {
   StudioCommentTargetKind,
   StudioCommentThread,
   StudioResult,
-} from "../../../studio-contract.js";
+} from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";

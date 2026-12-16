@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { installControlCenterAppLauncherIpcHandlers, type ControlCenterAppLauncherIpcHandler } from "../src/control-center-app-launcher-ipc.js";
-import { createAppLauncherService, type AppLauncherStoredEntry } from "../src/app-launcher-service.js";
+import { createAppLauncherService, type AppLauncherStoredEntry } from "../src/app-launcher/app-launcher-service.js";
 
 const event = { sender: { id: 1 } };
 const handlers = new Map<string, ControlCenterAppLauncherIpcHandler>();

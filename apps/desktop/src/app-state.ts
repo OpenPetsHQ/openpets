@@ -51,7 +51,7 @@ import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { publishPluginAgentActivity } from "./plugin-events-source.js";
 import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, petAssistantPersonalityLimits, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
 import { isCanonicalGlobalShortcut } from "./global-shortcut-service.js";
-import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
+import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./updates/whats-new.js";
 import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
 import { encodeV5State, isFileAccessError, pendingPetRediscoveryMarkerName, prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
 import { transactionPattern, transactionRootName } from "./pet-install-transaction-protocol.js";

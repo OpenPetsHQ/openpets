@@ -23,7 +23,7 @@ const makeWindow = (): MockWindow => ({
 globals.__fetchHost = { windows: { a: makeWindow(), b: makeWindow() }, fullscreen: "unknown", released: [], disposed: [], displayQueries: 0, confinement: null };
 
 const mocks: Record<string, string> = {
-  electron: `export const screen = { getCursorScreenPoint: () => ({x:200,y:0}), getDisplayNearestPoint: point => { globalThis.__fetchHost.displayQueries++; return {workArea:point.x < 0 ? {x:-1000,y:0,width:1000,height:800} : {x:0,y:0,width:1200,height:800}}; } };`,
+  electron: `export const screen = { getCursorScreenPoint: () => ({x:200,y:0}), getDisplayNearestPoint: point => { globalThis.__fetchHost.displayQueries++; return {workArea:point.x < 0 ? {x:-1000,y:0,width:1000,height:800} : {x:0,y:0,width:1200,height:800}}; } }; export default { screen };`,
   "@open-pets/pet-format/motion": `export const getMotionOutfitBindings = () => ({fetch:{ball:{file:"ball.webp"}}});`,
   "./app-state.js": `
     export const getAppStateSnapshot = () => ({pets:{installed:[{id:"a"},{id:"b"}]}});
@@ -33,6 +33,7 @@ const mocks: Record<string, string> = {
   "./confinement-manager.js": `export const getEffectiveConfinementBounds = () => globalThis.__fetchHost.confinement;`,
   "./pet-window.js": `export const getPetFetchBody = () => ({assets:{metadata:{version:2},ballUrls:{"ball.webp":"file:///ball.webp"}},outfitId:"default"}); export const getCompanionPresentation = () => ({ perform: async () => ({ status: "completed" }) });`,
   "./logger.js": `export const debug = () => {}; export const info = () => {}; export const warn = () => {};`,
+  "../logger.js": `export const debug = () => {}; export const info = () => {}; export const warn = () => {};`,
   "./window-tracker.js": `
     export const getFullscreenStatus = () => globalThis.__fetchHost.fullscreen;
     export const subscribeFullscreenStatus = callback => { globalThis.__fetchHost.observer = callback; callback(globalThis.__fetchHost.fullscreen); return () => { if (globalThis.__fetchHost.observer === callback) globalThis.__fetchHost.observer = undefined; }; };

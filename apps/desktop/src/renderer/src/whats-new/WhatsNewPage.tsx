@@ -18,8 +18,8 @@ import type {
   AnnouncementCategory,
   AnnouncementSnapshot,
   ResolvedAnnouncement,
-} from "../../../announcements-contract.js";
-import type { UpdateStatus } from "../../../update-contract.js";
+} from "../../../updates/announcements-contract.js";
+import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, PageNotice, PageTabs, type PageTab } from "../shell/page-kit.js";

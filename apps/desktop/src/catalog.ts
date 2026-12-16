@@ -6,7 +6,7 @@ import { isCuratedCatalogPet } from "@open-pets/pet-format/catalog-v3";
 
 import { createCatalogRemoteClient } from "./catalog-remote.js";
 import { validateCatalogV2, type CatalogPetPackageMeta, type CatalogPetV2, type CatalogV2, type CatalogV3Index, type CatalogV3SearchPet } from "@open-pets/pet-format/catalog-validation";
-import { isVersionNewer } from "./update-version.js";
+import { isVersionNewer } from "./updates/update-version.js";
 
 export const catalogUrl = "https://openpets.dev/pets/catalog.v2.json";
 export const catalogV3Url = "https://openpets.dev/pets/catalog.v3.json";

@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { getClaudeSetup, runClaudeAction, type ClaudeCommandResult, type ClaudeSetupDependencies, type ClaudeSetupJournalEntry } from "../src/agent-setup-claude.js";
+import { getClaudeSetup, runClaudeAction, type ClaudeCommandResult, type ClaudeSetupDependencies, type ClaudeSetupJournalEntry } from "../src/integrations/agent-setup-claude.js";
 
 // This protects the Claude Code MCP status, configure action, custom-entry guard, and memory lifecycle.
 const homeDir = mkdtempSync(join(realpathSync(tmpdir()), "openpets-agent-setup-claude-"));

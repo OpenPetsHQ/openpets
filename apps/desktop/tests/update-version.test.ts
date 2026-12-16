@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { compareSemver, createParsedUpdateStatus, isVersionNewer, normalizeVersion, selectBestGitHubRelease } from "../src/update-version.js";
+import { compareSemver, createParsedUpdateStatus, isVersionNewer, normalizeVersion, selectBestGitHubRelease } from "../src/updates/update-version.js";
 
 assert.equal(normalizeVersion("v1.2.3"), "1.2.3");
 assert.equal(normalizeVersion("1.2.3"), "1.2.3");

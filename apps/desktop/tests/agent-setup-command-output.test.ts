@@ -76,7 +76,7 @@ try {
       opencodeCommandPath: failingCliPath,
       openclawCommandPath: failingCliPath,
     });
-    const { getAgentSetupSnapshot } = await import("../src/agent-setup.js");
+    const { getAgentSetupSnapshot } = await import("../src/integrations/agent-setup.js");
 
     // An expected entry contains a path-like package name or script path.
     const missing: FakeResponse = { stderr: 'No MCP server named "openpets".', exitCode: 1 };

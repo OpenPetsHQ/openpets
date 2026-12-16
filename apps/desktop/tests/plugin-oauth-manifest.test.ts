@@ -15,7 +15,7 @@ import {
 import { PluginOauthBroker, PluginOauthError } from "../src/plugin-oauth.js";
 import type { PluginSecretsStore } from "../src/plugin-secrets.js";
 import { PluginStateStore } from "../src/plugin-state.js";
-import { resolveTeamPluginPolicy } from "../src/team-reconciler.js";
+import { resolveTeamPluginPolicy } from "../src/teams/team-reconciler.js";
 
 function baseManifest(patch: Record<string, unknown> = {}): Record<string, unknown> {
   return {

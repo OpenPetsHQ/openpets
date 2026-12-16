@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { getOpenClawSetup, mutateOpenClaw, type OpenClawCommandResult, type OpenClawSetupDependencies } from "../src/agent-setup-openclaw.js";
+import { getOpenClawSetup, mutateOpenClaw, type OpenClawCommandResult, type OpenClawSetupDependencies } from "../src/integrations/agent-setup-openclaw.js";
 
 // This protects the OpenClaw global management status and postcondition-checked install lifecycle.
 type Phase = "not-installed" | "installed-disabled" | "installed-enabled";

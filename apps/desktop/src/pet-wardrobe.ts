@@ -1,7 +1,7 @@
 import { getAppStateSnapshot, getPetWardrobePreference, setPetWardrobePreference } from "./app-state.js";
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
 import { info } from "./logger.js";
-import { getMotionOutfitDisplayMeta, isMotionOutfitUnlocked } from "./motion-unlocks-service.js";
+import { getMotionOutfitDisplayMeta, isMotionOutfitUnlocked } from "./studio/motion-unlocks-service.js";
 import { assertSafePetId } from "./pet-paths.js";
 import { getRenderedOutfits } from "./pet-wardrobe-render-state.js";
 import type { PetWardrobeSnapshot } from "./pet-wardrobe-types.js";

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { getDevinSetup, installDevinGlobal, installDevinHooks, removeDevinGlobal, removeDevinHooks, replaceDevinGlobal, type DevinSetupAction, type DevinSetupDependencies } from "../src/agent-setup-devin.js";
+import { getDevinSetup, installDevinGlobal, installDevinHooks, removeDevinGlobal, removeDevinHooks, replaceDevinGlobal, type DevinSetupAction, type DevinSetupDependencies } from "../src/integrations/agent-setup-devin.js";
 
 // Protects the Control Center lifecycle for the user-scope MCP config shared by
 // Devin Desktop and Devin CLI, including the Node.js preflight for local modes.

@@ -3,7 +3,7 @@ import {
   selectPendingWhatsNew,
   type PendingWhatsNew,
   type WhatsNewEntry,
-} from "./whats-new.js";
+} from "./updates/whats-new.js";
 
 export type ControlCenterWhatsNewIpcChannel =
   | "openpets:whats-new-get"

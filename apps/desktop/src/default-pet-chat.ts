@@ -8,7 +8,7 @@ import { createPetCarrierSurface, isExpandedCarrierState, type PetCarrierMode } 
 import { getAppStateSnapshot } from "./app-state.js";
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
 import { defaultPetWindowSize } from "./display.js";
-import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "./manager-check-in-service.js";
+import { getManagerCheckInService, type ManagerCheckInPetSnapshot } from "./teams/manager-check-in-service.js";
 import { interruptPetActivity } from "./pet-activities.js";
 import { motionSetWindowSize } from "./pet-motion-engine.js";
 import { applyLinuxPetWindowShapeWithExpansion, refreshDefaultPetFocusPolicy } from "./pet-window.js";

@@ -1,4 +1,4 @@
-import { isUpdateVersion, type UpdateStatus } from "./update-contract.js";
+import { isUpdateVersion, type UpdateStatus } from "./updates/update-contract.js";
 
 type Event = { readonly sender: { readonly id: number } };
 type Channel =

@@ -18,8 +18,8 @@ import {
   type FeedbackListQuery,
   type FeedbackProfileSnapshot,
   type FeedbackResult,
-} from "./feedback-contract.js";
-import type { FeedbackClient } from "./feedback-client.js";
+} from "./updates/feedback-contract.js";
+import type { FeedbackClient } from "./updates/feedback-client.js";
 
 export type ControlCenterFeedbackIpcChannel =
   | "openpets:feedback-profile-get"

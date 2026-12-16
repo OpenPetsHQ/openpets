@@ -8,7 +8,7 @@ import {
 import type {
   AgentSetupCommandPaths,
   AgentSetupSnapshot,
-} from "../src/agent-setup.js";
+} from "../src/integrations/agent-setup.js";
 
 // Contract: authorized Control Center agent-setup IPC delegates validated payloads.
 

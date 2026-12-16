@@ -5,7 +5,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { writeAtomicBytes as writeAtomicBytesShared, writeAtomicJson } from "./atomic-json-store.js";
+import { writeAtomicBytes as writeAtomicBytesShared, writeAtomicJson } from "../atomic-json-store.js";
 
 import {
   validateTeamPack,

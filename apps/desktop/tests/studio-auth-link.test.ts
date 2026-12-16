@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { findStudioAuthLink, parseStudioAuthLink } from "../src/studio-auth-link-protocol.js";
+import { findStudioAuthLink, parseStudioAuthLink } from "../src/studio/studio-auth-link-protocol.js";
 
 // Non-studio-auth links return null so other deep-link handlers keep routing
 assert.equal(parseStudioAuthLink("openpets://install?url=https%3A%2F%2Fexample.com%2Fp.zip"), null);

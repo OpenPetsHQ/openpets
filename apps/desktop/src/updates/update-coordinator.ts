@@ -4,7 +4,7 @@
  * power-resume catch-up, and throttled UI snapshot broadcasts.
  */
 
-import type { AppUpdateChannel } from "./app-state-core.js";
+import type { AppUpdateChannel } from "../app-state-core.js";
 import {
   clearBackoffFailure,
   computeLatestCheckedAt,

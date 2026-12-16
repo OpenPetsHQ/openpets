@@ -5,7 +5,7 @@
 
 import { join } from "node:path";
 
-import { readBoundedJson, writeAtomicJson } from "./atomic-json-store.js";
+import { readBoundedJson, writeAtomicJson } from "../atomic-json-store.js";
 import {
   createEmptyPersistedUpdateState,
   normalizePersistedUpdateState,
