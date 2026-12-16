@@ -21,7 +21,7 @@ export async function createFetchBallWindow(options: {
   const width = Math.max(1, Math.round(options.size.width));
   const height = Math.max(1, Math.round(options.size.height));
   const storage = createPetWindowDocumentStorage(app.getPath("userData"));
-  const preload = join(app.getAppPath(), "pet-fetch-ball-preload.cjs");
+  const preload = join(app.getAppPath(), "dist", "preloads", "pet-fetch-ball-preload.cjs");
   const window = createHardenedBrowserWindow({
     width: width + padding * 2,
     height: height + padding * 2,

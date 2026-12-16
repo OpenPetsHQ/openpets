@@ -458,7 +458,7 @@ export function createDeliverySystem<W extends DeliveryBrowserWindow = BrowserWi
           hasShadow: false,
           backgroundColor: "#00000000",
           webPreferences: {
-            preload: join(app.getAppPath(), "assets", "plugin-delivery-preload.cjs"),
+            preload: join(app.getAppPath(), "dist", "preloads", "plugin-delivery-preload.cjs"),
           },
         }, {
           label: "plugin-delivery",

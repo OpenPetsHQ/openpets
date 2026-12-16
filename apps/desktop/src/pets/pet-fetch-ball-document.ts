@@ -2,7 +2,7 @@ import { buildHtmlDocument, escapeHtml } from "../shared/html-document.js";
 
 /**
  * Pure HTML/CSS document generator for the fetch ball interactive window.
- * Renders a glossy 62x62 ball (asset URL); pointer events are wired in pet-fetch-ball-preload.cjs.
+ * Renders a glossy 62x62 ball (asset URL); pointer events are wired in src/preload/pet-fetch-ball-preload.ts.
  */
 function normalizeBallDimension(value: number | undefined): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 62;

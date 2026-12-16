@@ -18,18 +18,17 @@ const rootDir = join(__dirname, "..");
 const preloadChecks = [
   "dist/preloads/control-center-preload.cjs",
   "dist/preloads/pet-preload.cjs",
-  "plugin-sdk-preload.cjs",
-  "panel-preload.cjs",
-  "voice-realtime-preload.cjs",
-  "pet-fetch-ball-preload.cjs",
-  "plugin-command-form-preload.cjs",
-  "assets/plugin-delivery-preload.cjs",
+  "dist/preloads/plugin-sdk-preload.cjs",
+  "dist/preloads/panel-preload.cjs",
+  "dist/preloads/voice-realtime-preload.cjs",
+  "dist/preloads/pet-fetch-ball-preload.cjs",
+  "dist/preloads/plugin-command-form-preload.cjs",
+  "dist/preloads/plugin-delivery-preload.cjs",
 ];
 
 const requiredReusedDistArtifacts = [
   join(rootDir, "dist", "app", "bootstrap.js"),
-  join(rootDir, "dist", "preloads", "control-center-preload.cjs"),
-  join(rootDir, "dist", "preloads", "pet-preload.cjs"),
+  ...preloadChecks.map((preload) => join(rootDir, preload)),
   join(rootDir, "dist", "renderer", "index.html"),
 ];
 
@@ -214,10 +213,7 @@ async function main() {
   if (reuseDist) {
     await assertArtifactsExist(
       "preload",
-      [
-        join(rootDir, "dist", "preloads", "control-center-preload.cjs"),
-        join(rootDir, "dist", "preloads", "pet-preload.cjs"),
-      ],
+      preloadChecks.map((preload) => join(rootDir, preload)),
       { requireNonEmpty: true },
     );
   } else {

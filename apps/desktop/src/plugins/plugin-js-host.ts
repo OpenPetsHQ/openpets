@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { app, ipcMain, session, type Event, type IpcMainEvent, type IpcMainInvokeEvent, type RenderProcessGoneDetails, type Session, type WebContents } from "electron";
@@ -154,7 +155,7 @@ export class ElectronPluginJsHost implements PluginJsHost {
 }
 
 function getPluginSdkPreloadPath(): string {
-  return `${app.getAppPath()}/plugin-sdk-preload.cjs`;
+  return join(app.getAppPath(), "dist", "preloads", "plugin-sdk-preload.cjs");
 }
 
 /** Host only: plugin URLs can carry secrets in their path or query. */

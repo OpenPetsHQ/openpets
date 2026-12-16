@@ -41,7 +41,7 @@ type TransportRecord = { readonly channel: string; readonly path: string; readon
 type PreloadSdk = OpenPetsContext;
 type CallbackRunner = (id: string, args?: unknown[]) => Promise<unknown>;
 
-const preloadPath = join(resolve(dirname(fileURLToPath(import.meta.url)), "../.."), "plugin-sdk-preload.cjs");
+const preloadPath = join(resolve(dirname(fileURLToPath(import.meta.url)), "../.."), "dist", "preloads", "plugin-sdk-preload.cjs");
 const preloadSource = readFileSync(preloadPath, "utf8");
 const harness = executePreload(preloadSource);
 const { sdk, asyncCalls, syncCalls, runCallback } = harness;

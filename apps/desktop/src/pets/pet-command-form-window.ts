@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
 
 import { t } from "../i18n/index.js";
@@ -5,6 +7,10 @@ import { setWindowPosition } from "../platform/window-position.js";
 import { setPluginInvokedCompanion } from "../plugins/plugin-companion-target.js";
 import type { PluginCommandForm } from "../plugins/plugin-sdk-bridge.js";
 import { executeDefaultPetPluginCommand } from "../plugins/plugin-service.js";
+import {
+  buildPluginCommandFormChannels,
+  COMMAND_FORM_TOKEN_ARG_PREFIX,
+} from "../preload/plugin-command-form-channels.js";
 import { buildHtmlDataUrl, escapeHtml, serializeJsonForHtmlScript } from "../shared/html-document.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
@@ -32,6 +38,8 @@ export async function openPluginCommandForm(
   const maxHeight = Math.max(360, display.workArea.height - 48);
   const width = Math.min(620, maxWidth);
   const height = Math.min(Math.max(380, estimatePluginCommandFormHeight(command.form)), maxHeight);
+  const formToken = randomUUID();
+  const { submitChannel, resizeChannel } = buildPluginCommandFormChannels(formToken);
   const window = createHardenedBrowserWindow({
     title: command.commandTitle,
     width,
@@ -46,16 +54,15 @@ export async function openPluginCommandForm(
     modal: false,
     show: false,
     webPreferences: {
-      preload: `${app.getAppPath()}/plugin-command-form-preload.cjs`,
+      preload: join(app.getAppPath(), "dist", "preloads", "plugin-command-form-preload.cjs"),
+      additionalArguments: [`${COMMAND_FORM_TOKEN_ARG_PREFIX}${formToken}`],
     },
   }, {
     label: "plugin-command-form",
     logScope: "ui",
     hideMenu: true,
   });
-  const token = `plugin-command-form-${window.id}`;
-  const resizeToken = `plugin-command-form-resize-${window.id}`;
-  ipcMain.handle(token, async (event, values: unknown) => {
+  ipcMain.handle(submitChannel, async (event, values: unknown) => {
     if (event.sender !== window.webContents) {
       throw new Error("Invalid command form sender.");
     }
@@ -72,7 +79,7 @@ export async function openPluginCommandForm(
     }
     return result;
   });
-  ipcMain.on(resizeToken, (event, size: unknown) => {
+  ipcMain.on(resizeChannel, (event, size: unknown) => {
     if (event.sender !== window.webContents || window.isDestroyed() || !isRecord(size)) {
       return;
     }
@@ -110,11 +117,11 @@ export async function openPluginCommandForm(
   };
   window.once("closed", () => {
     releaseFormCount();
-    ipcMain.removeHandler(token);
-    ipcMain.removeAllListeners(resizeToken);
+    ipcMain.removeHandler(submitChannel);
+    ipcMain.removeAllListeners(resizeChannel);
   });
   try {
-    await window.loadURL(buildPluginCommandFormUrl(command.commandTitle, command.form, token, resizeToken));
+    await window.loadURL(buildPluginCommandFormUrl(command.commandTitle, command.form));
     window.show();
   } catch (error) {
     releaseFormCount();
@@ -148,11 +155,9 @@ function clampNumber(value: number, min: number, max: number): number {
 function buildPluginCommandFormUrl(
   title: string,
   form: PluginCommandForm,
-  channel: string,
-  resizeChannel: string,
 ): string {
   const csp = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'";
-  const dataJson = serializeJsonForHtmlScript({ title, form, channel, resizeChannel });
+  const dataJson = serializeJsonForHtmlScript({ title, form });
   const styles = '*{box-sizing:border-box}html,body{margin:0;min-width:0}body{font:14px system-ui,"Hiragino Sans","Yu Gothic","Malgun Gothic","Apple SD Gothic Neo","PingFang SC","PingFang TC","Microsoft YaHei","Microsoft JhengHei","Noto Sans CJK JP","Noto Sans CJK KR","Noto Sans CJK SC","Noto Sans CJK TC",sans-serif;background:#fff;color:#161616;overflow:hidden}.wrap{padding:24px}h1{font-size:20px;line-height:1.2;margin:0 0 18px}.field{margin-top:14px}label{display:block;font-weight:700;margin:0 0 7px}.hint{display:block;color:#64748b;font-size:12px;line-height:1.35;margin-top:5px}input,textarea,select{width:100%;border:1px solid #aeb8c8;border-radius:10px;padding:11px 12px;font:inherit;outline:none;background:white;color:#161616}input:focus,textarea:focus,select:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.16)}textarea{min-height:148px;resize:vertical}.check{display:flex;align-items:center;gap:10px;font-weight:700}.check input{width:auto}.error{color:#b00020;min-height:20px;margin-top:10px}.buttons{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}button{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700}button.primary{background:#2563eb;color:white}';
   const body = `<form class="wrap"><h1></h1><div id="fields"></div><div class="error" role="alert"></div><div class="buttons"><button type="button" id="cancel">${escapeHtml(t("common.cancel"))}</button><button class="primary" type="submit"></button></div></form><script id="openpets-command-form-data" type="application/json">${dataJson}</script>`;
   return buildHtmlDataUrl({

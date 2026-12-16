@@ -57,7 +57,7 @@ class ElectronVoiceRealtimeTransport implements VoiceConversationTransport {
     this.#context = context;
     this.#options = options;
     const htmlPath = join(app.getAppPath(), "assets", "voice-realtime.html");
-    const preloadPath = join(app.getAppPath(), "voice-realtime-preload.cjs");
+    const preloadPath = join(app.getAppPath(), "dist", "preloads", "voice-realtime-preload.cjs");
     const partition = VOICE_MEDIA_PARTITION;
     getVoiceMediaSession();
     this.#window = createHardenedBrowserWindow({

@@ -1198,7 +1198,7 @@ eliminate all `17` duplicated renderer `*Api` interfaces, and convert `pet-prelo
 (`2,642` LOC) plus all other `.cjs` preloads and pet runtime scripts into
 modular, self-contained TypeScript bundles.
 
-- [ ] **Round 5.1 — Shared `ControlCenterIpcContract` & Typed Control Center Preload**
+- [x] **Round 5.1 — Shared `ControlCenterIpcContract` & Typed Control Center Preload** (*completed on `main` at `21decd03`*)
   - **Targets**: New `src/ipc/control-center-ipc-contract.ts` (zero Node/Electron
     imports); `apps/desktop/tsconfig.json`, `apps/desktop/tsconfig.renderer.json`,
     `apps/desktop/tsconfig.preload.json` (new), `apps/desktop/package.json`;
@@ -1255,7 +1255,7 @@ modular, self-contained TypeScript bundles.
     `pnpm typecheck` in renderer; `0` duplicated `*Api` interfaces or `window as unknown`
     casts remain; `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 5.2 — Migrate `pet-preload.cjs` (2,642 LOC), `src/*.cjs` & `pet-session/*.cjs` to TypeScript**
+- [x] **Round 5.2 — Migrate `pet-preload.cjs` (2,642 LOC), `src/*.cjs` & `pet-session/*.cjs` to TypeScript** (*completed on `main` at `e8c142dd`: decomposed into `src/preload/pet-preload.ts`, `src/preload/pet/*`, and `src/preload/pet-session/*`, all `< 1,000` LOC; `0` flat `src/*.cjs` files; all 7 coupled tests migrated to TS imports*)
   - **Targets**: `apps/desktop/pet-preload.cjs` (2,642 LOC), `4` `src/*.cjs`
     (`pet-body-coordinator.cjs` 718, `pet-content-stage.cjs` 274,
     `pet-motion-player.cjs` 269, `pet-activity-player.cjs` 94), `7`
@@ -1299,7 +1299,7 @@ modular, self-contained TypeScript bundles.
     `pet-session/`, or root `pet-preload.cjs`; all `7` migrated tests pass;
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 5.3 — Consolidate, Type & Harden Remaining 6 Preloads**
+- [x] **Round 5.3 — Consolidate, Type & Harden Remaining 6 Preloads** (*completed: all 8 preloads in `src/preload/` compile to self-contained `dist/preloads/*.cjs` bundles with zero relative `require()`; `plugin-command-form-preload` hardened with `additionalArguments` token channel derivation; `0` untyped runtime `.cjs` files remain*)
   - **Targets**: `plugin-sdk-preload.cjs` (358 LOC), `panel-preload.cjs` (17),
     `pet-fetch-ball-preload.cjs` (7), `plugin-command-form-preload.cjs` (7),
     `voice-realtime-preload.cjs` (27), `assets/plugin-delivery-preload.cjs` (46);
@@ -1336,7 +1336,7 @@ modular, self-contained TypeScript bundles.
     `check-plugin-sdk-conformance`, `check-packaging-contract`, `package:dir`,
     and `pnpm --filter @open-pets/desktop check`.
 
-- [ ] **Review Gate R5 — IPC Boundary & Preload Smoke Review**
+- [x] **Review Gate R5 — IPC Boundary & Preload Smoke Review** (*verified clean across full desktop `check` [274 behavior + 4 contract + 4 desktop checks including `check-plugin-sdk-conformance` VM execution against `dist/preloads/plugin-sdk-preload.cjs`], `typecheck`, `metrics` [`0` untyped runtime `.cjs` files, `0` flat `src/*.ts/*.cjs`], `docs:build`, and `electron-builder --dir` `app.asar` inspection confirming all 8 `/dist/preloads/*.cjs` bundles with zero root `/*.cjs` files; ad-hoc macOS `--dir` omits `app-update.yml` outside signed release builds*)
   - **Exit criteria**: Verify compile-time IPC breakage detection (`Main → Preload → Renderer`);
     confirm zero relative `require("./...")` calls inside any emitted
     `dist/preloads/*.cjs`; run `pnpm --filter @open-pets/desktop package:dir`;

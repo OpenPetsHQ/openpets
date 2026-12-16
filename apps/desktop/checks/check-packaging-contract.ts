@@ -49,23 +49,26 @@ assert.match(builderConfig, /asar:\s*true/);
 assert.match(builderConfig, /asarUnpack:/);
 assert.match(builderConfig, /node_modules\/\*\*/);
 assert.match(builderConfig, /dist\/\*\*/);
-assert.match(builderConfig, /plugin-sdk-preload\.cjs/);
-assert.match(builderConfig, /plugin-command-form-preload\.cjs/);
-assert.match(builderConfig, /voice-realtime-preload\.cjs/);
 assert.match(builderConfig, /assets\/\*\*/);
 assert.match(builderConfig, /extraResources:[\s\S]*from:\s*\.\.\/\.\.\/plugins\/official[\s\S]*to:\s*plugins\/official/, "desktop packages must include bundled official plugins as extra resources.");
 assert.match(builderConfig, /icon:\s*assets\/app-icon\.icns/);
 
-assertNonEmptyFile(join(appDir, "dist", "preloads", "control-center-preload.cjs"), "generated dist/preloads/control-center-preload.cjs must exist for Control Center IPC.");
-assertNonEmptyFile(join(appDir, "pet-fetch-ball-preload.cjs"), "fetch ball input preload must exist for packaging.");
+const expectedPreloadNames = [
+  "control-center-preload.cjs",
+  "pet-preload.cjs",
+  "plugin-sdk-preload.cjs",
+  "panel-preload.cjs",
+  "pet-fetch-ball-preload.cjs",
+  "plugin-command-form-preload.cjs",
+  "voice-realtime-preload.cjs",
+  "plugin-delivery-preload.cjs",
+];
+for (const file of expectedPreloadNames) {
+  assertNonEmptyFile(join(appDir, "dist", "preloads", file), `generated dist/preloads/${file} must exist for packaging.`);
+}
 for (const file of ["pet.json", "ball.webp", "thumbnail.webp"]) {
   assertNonEmptyFile(join(appDir, "assets", "built-in-pet", file), `built-in pet asset must exist: ${file}`);
 }
-const generatedPetPreloadPath = join(distDir, "preloads", "pet-preload.cjs");
-assert.ok(existsSync(generatedPetPreloadPath), "generated dist/preloads/pet-preload.cjs must exist for pet window motion state updates.");
-assert.ok(existsSync(join(appDir, "plugin-sdk-preload.cjs")), "plugin-sdk-preload.cjs must exist for JavaScript plugin SDK hosting.");
-assert.ok(existsSync(join(appDir, "plugin-command-form-preload.cjs")), "plugin-command-form-preload.cjs must exist for plugin command forms.");
-assert.ok(existsSync(join(appDir, "voice-realtime-preload.cjs")), "voice-realtime-preload.cjs must exist for the private realtime voice renderer.");
 assert.ok(existsSync(join(appDir, "assets", "tray-icon.png")), "tray icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.icns")), "app icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.ico")), "Windows app icon must exist for packaging.");
@@ -124,9 +127,7 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
     "packaged app.asar must not ship non-runtime check scripts under dist/.",
   );
   for (const entry of [
-    "/dist/preloads/control-center-preload.cjs",
-    "/dist/preloads/pet-preload.cjs",
-    "/pet-fetch-ball-preload.cjs",
+    ...expectedPreloadNames.map((file) => `/dist/preloads/${file}`),
     "/assets/pet-window.css",
     "/assets/pet-session-overlay.css",
     "/assets/pet-bubble-dark.css",

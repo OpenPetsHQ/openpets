@@ -11,6 +11,6 @@ Non-runtime packaging validation scripts, SDK conformance checks, and agent inte
 - `packaging-output-contract.ts`: Pure packaged-output tree validator rejecting unowned collateral and sensitive files without blocking dependency directories.
 - `appimage-payload.ts`: Pure ELF64 parser locating the Type-2 AppImage SquashFS payload offset.
 - `artifact-payload.ts`: Cross-platform release artifact extractor (`dmg`, `deb`, `rpm`, `AppImage`, `tar.gz`, `zip`, `exe`) used by local release verification scripts and tests.
-- `check-plugin-sdk-conformance.ts`: Type- and VM-level drift guard verifying `plugin-sdk-preload.cjs` routes and `@open-pets/plugin-sdk` contract alignment.
+- `check-plugin-sdk-conformance.ts`: Type- and VM-level drift guard verifying `dist/preloads/plugin-sdk-preload.cjs` routes and `@open-pets/plugin-sdk` contract alignment.
 - `check-opencode-desktop-setup.ts`: Bundled OpenCode desktop setup preview and JSONC preservation check.
 - `check-zed-desktop.ts`: Desktop Zed settings path, preview entry, targeted write, and removal preservation check.

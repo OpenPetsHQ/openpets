@@ -1,17 +1,23 @@
-const { ipcRenderer } = require("electron");
+import { ipcRenderer } from "electron";
 
-let lastInteractiveHit = null;
+let lastInteractiveHit: boolean | null = null;
 
-const getInteractiveTarget = (clientX, clientY) => {
+function getInteractiveTarget(clientX: number, clientY: number): Element | null {
   const target = document.elementFromPoint(clientX, clientY);
-  return target && target.closest(".pet-hitbox, .pet-shell");
-};
+  return target ? target.closest(".pet-hitbox, .pet-shell") : null;
+}
 
-const reportInteractiveHit = (interactive, source) => {
+function reportInteractiveHit(interactive: boolean, source: string): void {
   if (lastInteractiveHit === interactive) return;
   lastInteractiveHit = interactive;
   ipcRenderer.send("openpets:delivery-hit-test", interactive, source);
-};
+}
+
+function isPointPayload(value: unknown): value is { readonly clientX: number; readonly clientY: number } {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.clientX === "number" && typeof candidate.clientY === "number";
+}
 
 document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("mousemove", (event) => {
@@ -27,17 +33,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  ipcRenderer.on("openpets:pet-reaction-state", (_event, state) => {
-    document.documentElement.dataset.reactionState = state;
+  ipcRenderer.on("openpets:pet-reaction-state", (_event, state: unknown) => {
+    if (typeof state === "string") {
+      document.documentElement.dataset.reactionState = state;
+    }
   });
 
   document.addEventListener("mouseleave", () => {
     reportInteractiveHit(false, "mouseleave");
   }, { passive: true });
 
-  // Probe hit test requested by main process (Windows compatibility)
-  ipcRenderer.on("openpets:delivery-probe-hit-test", (_event, point) => {
-    if (!point || typeof point.clientX !== "number" || typeof point.clientY !== "number") return;
+  // Probe hit test requested by main process (Windows compatibility).
+  ipcRenderer.on("openpets:delivery-probe-hit-test", (_event, point: unknown) => {
+    if (!isPointPayload(point)) return;
     const isInteractive = Boolean(getInteractiveTarget(point.clientX, point.clientY));
     reportInteractiveHit(isInteractive, "probe");
   });

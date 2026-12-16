@@ -95,8 +95,9 @@ function main() {
     ? walkFiles(join(desktopDir, "checks"), { extensions: [".ts"] })
     : mainTsFiles.filter((f) => /\/check-[^/]+\.ts$/.test(toPosix(f)));
 
+  const rootBuildConfigs = new Set(["postcss.config.cjs", "tailwind.config.cjs"]);
   const preloadCjsCount =
-    readdirSync(desktopDir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(".cjs")).length +
+    readdirSync(desktopDir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(".cjs") && !rootBuildConfigs.has(e.name)).length +
     (existsSync(join(desktopDir, "assets", "plugin-delivery-preload.cjs")) ? 1 : 0) +
     walkFiles(join(desktopDir, "pet-session"), { extensions: [".cjs"] }).length +
     walkFiles(srcDir, { excludeDirs: new Set([join(srcDir, "renderer")]), extensions: [".cjs"] }).length;

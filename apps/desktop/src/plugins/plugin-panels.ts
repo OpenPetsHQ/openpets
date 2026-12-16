@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { app, ipcMain, session, type IpcMainEvent } from "electron";
@@ -17,7 +17,7 @@ import { createHardenedBrowserWindow } from "../shared/window-factory.js";
  * contextIsolation, sandbox, no node, a unique non-persistent session, and a
  * request filter restricted to files inside the plugin's install directory.
  * The page talks to its plugin only through the clone-safe message channel
- * exposed by `panel-preload.cjs`.
+ * exposed by `dist/preloads/panel-preload.cjs`.
  */
 
 export type OpenPluginPanelOptions = {
@@ -63,7 +63,7 @@ export async function openPluginPanel(options: OpenPluginPanelOptions): Promise<
     webPreferences: {
       allowRunningInsecureContent: false,
       partition,
-      preload: `${app.getAppPath()}/panel-preload.cjs`,
+      preload: join(app.getAppPath(), "dist", "preloads", "panel-preload.cjs"),
       additionalArguments: [`--openpets-panel-token=${token}`],
     },
   }, {
