@@ -146,6 +146,8 @@ export function FeedPage({
   onAnnouncementAction,
   onOpenUpdate,
   onInstallCatalogPet,
+  onClaimCatalogPet,
+  claimingTargetKey,
   onOpenPet,
   onBrowseAllPets,
   onInstallPlugin,
@@ -170,6 +172,8 @@ export function FeedPage({
   ) => Promise<void> | void;
   readonly onOpenUpdate: () => void;
   readonly onInstallCatalogPet: (petId: string) => void;
+  readonly onClaimCatalogPet?: (targetKey: string) => void;
+  readonly claimingTargetKey?: string | null;
   readonly onOpenPet: (petId: string) => void;
   readonly onBrowseAllPets: () => void;
   readonly onInstallPlugin: (
@@ -1010,7 +1014,9 @@ export function FeedPage({
                     pets={entry.pets}
                     busy={petInstallBusy}
                     installProgress={installProgress}
+                    claimingTargetKey={claimingTargetKey ?? null}
                     onInstallPet={onInstallCatalogPet}
+                    onClaimPet={onClaimCatalogPet}
                     onOpenPet={onOpenPet}
                     onCopyShareLink={(petId) => void handleCopyShareLink({ kind: "catalog-pet", id: petId })}
                     onBrowseAll={onBrowseAllPets}

@@ -600,6 +600,22 @@
   color: #6d28d9;
 }
 
+.cc-feed-motion-item.is-rarity-rare {
+  border-color: color-mix(in srgb, #0284c7 34%, var(--cc-line));
+}
+.cc-feed-motion-item.is-rarity-epic {
+  border-color: color-mix(in srgb, #7c3aed 38%, var(--cc-line));
+}
+.cc-feed-motion-item.is-rarity-legendary {
+  border-color: color-mix(in srgb, #d97706 46%, var(--cc-line));
+}
+.cc-feed-motion-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
 /* Moment content */
 .cc-feed-moment-body {
   display: flex;

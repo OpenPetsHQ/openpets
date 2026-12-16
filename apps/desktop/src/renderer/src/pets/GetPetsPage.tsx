@@ -8,10 +8,12 @@ import {
   IconDownload,
   IconExternalLink,
   IconFileZip,
+  IconGift,
   IconHeart,
   IconHeartFilled,
   IconKeyframes,
   IconLayoutGrid,
+  IconLock,
   IconPaw,
   IconSearch,
   IconShirt,
@@ -19,7 +21,11 @@ import {
   IconStar,
 } from "@tabler/icons-react";
 
-import type { CatalogMotionCapabilities } from "@open-pets/pet-format/catalog-validation";
+import type {
+  CatalogMotionCapabilities,
+  CatalogPetRarity,
+} from "@open-pets/pet-format/catalog-validation";
+import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
 import type { CatalogPetInsights } from "../../../pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pet-installation.js";
 import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
@@ -27,6 +33,7 @@ import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { IllustratedEmpty, PageHeader, PageTabs, Select, type PageTab } from "../shell/page-kit.js";
+import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import {
   formatCompactCount,
   formatPackageSize,
@@ -55,6 +62,9 @@ export type GetPetsCardPet = {
   readonly zipBytes?: number;
   readonly wardrobeZip?: string;
   readonly motionCapabilities?: CatalogMotionCapabilities;
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlockState?: MotionUnlockState;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
   readonly createdAt?: string;
@@ -98,6 +108,8 @@ export function GetPetsPage({
   onPageChange,
   onOpen,
   onInstall,
+  onClaim,
+  claimingTargetKey,
   onToggleFavorite,
   onOpenMyPets,
   onOpenStudio,
@@ -125,6 +137,8 @@ export function GetPetsPage({
   readonly onPageChange: (page: number) => void;
   readonly onOpen: (petId: string) => void;
   readonly onInstall: (petId: string) => void;
+  readonly onClaim?: (targetKey: string) => void;
+  readonly claimingTargetKey?: string | null;
   readonly onToggleFavorite: (petId: string, favorited: boolean) => void;
   readonly onOpenMyPets: () => void;
   readonly onOpenStudio: () => void;
@@ -190,8 +204,12 @@ export function GetPetsPage({
         },
       ];
 
+  const hasMotionRarities = motionPets.some((pet) => pet.rarity && pet.rarity !== "common");
   const sortOptions: ReadonlyArray<{ readonly value: GetPetsSort; readonly label: string }> = [
     { value: "recommended", label: t("cc.getPets.sort.recommended") },
+    ...(showMotionSection && (hasMotionRarities || sort === "rarity")
+      ? [{ value: "rarity" as const, label: t("cc.getPets.sort.rarity") }]
+      : []),
     ...(insightsAvailable || sort === "downloads"
       ? [{ value: "downloads" as const, label: t("cc.getPets.sort.downloads") }]
       : []),
@@ -333,8 +351,10 @@ export function GetPetsPage({
                   pet={pet}
                   busy={busy}
                   installProgress={installProgress}
+                  claimingTargetKey={claimingTargetKey ?? null}
                   onOpen={() => onOpen(pet.id)}
                   onInstall={() => onInstall(pet.id)}
+                  onClaim={onClaim}
                   onToggleFavorite={() => onToggleFavorite(pet.id, !pet.favorited)}
                 />
               ))}
@@ -453,31 +473,37 @@ function GalleryCard({
   pet,
   busy,
   installProgress,
+  claimingTargetKey = null,
   onOpen,
   onInstall,
+  onClaim,
   onToggleFavorite,
 }: {
   readonly pet: GetPetsCardPet;
   readonly busy: boolean;
   readonly installProgress: PetInstallProgress | null;
+  readonly claimingTargetKey?: string | null;
   readonly onOpen: () => void;
   readonly onInstall: () => void;
+  readonly onClaim?: (targetKey: string) => void;
   readonly onToggleFavorite: () => void;
 }) {
   const { t } = useI18n();
   const isMotion = pet.format === "motion";
   const progress = getInstallProgressForPet(installProgress, pet.id);
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
-  const canInstall = !pet.installed && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
+  const locked = Boolean(isMotion && pet.unlockState && !pet.unlockState.unlocked);
+  const canInstall = !pet.installed && !locked && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
   const hasWardrobe = isMotion
     ? Boolean(pet.motionCapabilities?.outfitsCount && pet.motionCapabilities.outfitsCount > 1)
     : Boolean(pet.wardrobeZip);
   const previewSrc = isMotion
     ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
     : pet.spritesheet || pet.preview;
+  const rarityClass = isMotion ? rarityCardClass(pet.rarity) : "";
 
   return (
-    <article className="cc-card cc-gallery-card">
+    <article className={`cc-card cc-gallery-card ${rarityClass}`}>
       <button
         type="button"
         className="cc-card-open"
@@ -485,6 +511,11 @@ function GalleryCard({
         onClick={onOpen}
       >
         <span className={`cc-card-art ${isMotion ? "is-motion" : ""}`}>
+          {isMotion && pet.rarity && pet.rarity !== "common" && (
+            <span className="cc-card-rarity-corner">
+              <RarityBadge rarity={pet.rarity} compact />
+            </span>
+          )}
           {hasWardrobe && (
             <span className="cc-card-corner-badge" title={t("cc.getPets.card.wardrobe")}>
               <IconShirt aria-hidden="true" />
@@ -511,9 +542,13 @@ function GalleryCard({
       <CardInstallFooter
         pet={pet}
         canInstall={canInstall}
+        locked={locked}
         busy={busy}
+        claiming={Boolean(locked && pet.unlockState && claimingTargetKey === pet.unlockState.targetKey)}
         progress={progress}
+        onOpen={onOpen}
         onInstall={onInstall}
+        onClaim={onClaim}
         onToggleFavorite={onToggleFavorite}
       />
     </article>
@@ -554,16 +589,24 @@ function CardStatsRow({
 function CardInstallFooter({
   pet,
   canInstall,
+  locked,
   busy,
+  claiming,
   progress,
+  onOpen,
   onInstall,
+  onClaim,
   onToggleFavorite,
 }: {
   readonly pet: GetPetsCardPet;
   readonly canInstall: boolean;
+  readonly locked: boolean;
   readonly busy: boolean;
+  readonly claiming: boolean;
   readonly progress: ReturnType<typeof getInstallProgressForPet>;
+  readonly onOpen: () => void;
   readonly onInstall: () => void;
+  readonly onClaim?: (targetKey: string) => void;
   readonly onToggleFavorite: () => void;
 }) {
   const { t } = useI18n();
@@ -618,6 +661,29 @@ function CardInstallFooter({
         <span className="cc-foot-note">
           {t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}
         </span>
+      ) : locked && pet.unlockState ? (
+        pet.unlockState.status === "claimable" && onClaim ? (
+          <Button
+            variant="primary"
+            size="compact"
+            icon={<IconGift />}
+            disabled={busy || claiming}
+            onClick={() => onClaim(pet.unlockState!.targetKey)}
+          >
+            {claiming ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconLock />}
+            onClick={onOpen}
+          >
+            {pet.unlockState.progress
+              ? `${pet.unlockState.progress.current}/${pet.unlockState.progress.target}`
+              : t("cc.unlock.locked")}
+          </Button>
+        )
       ) : canInstall ? (
         <Button
           variant="secondary"

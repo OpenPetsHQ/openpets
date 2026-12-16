@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import type { CatalogMotionCapabilities, CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
+import type {
+  CatalogMotionCapabilities,
+  CatalogMotionPreviewClip,
+  CatalogPetRarity,
+} from "@open-pets/pet-format/catalog-validation";
+import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
 import type { CompanionRecord, CompanionSnapshot } from "../../../companion-state.js";
 import type { CatalogPetInsights } from "../../../pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pet-installation.js";
@@ -27,8 +32,14 @@ import { petAnimationGroupOrder, petAnimationLabel, petAnimationWhen } from "./p
 import { usePetActivities, type PetActivitiesApi, type PetActivitiesState } from "./use-pet-activities.js";
 import { usePetWardrobe, type PetWardrobeApi, type PetWardrobeState } from "./use-pet-wardrobe.js";
 import { defaultOutfitId } from "./wardrobe-state.js";
+import {
+  describeUnlockProvenance,
+  RarityBadge,
+  UnlockRequirementCallout,
+  type MotionUnlockActionHandlers,
+} from "./motion-rarity.js";
 import type { ProviderControlCenterSnapshot } from "../settings/providers/types.js";
-import { IconAdjustmentsHorizontal, IconBallTennis, IconCalendarEvent, IconCheck, IconChevronLeft, IconCrown, IconDownload, IconExternalLink, IconEye, IconHeart, IconHeartFilled, IconKeyframes, IconLayoutGrid, IconMoodSmile, IconMovie, IconPaw, IconPencil, IconPlayerPause, IconPlayerPlay, IconShirt, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconBallTennis, IconCalendarEvent, IconCheck, IconChevronLeft, IconCrown, IconDownload, IconExternalLink, IconEye, IconGift, IconHeart, IconHeartFilled, IconKeyframes, IconLayoutGrid, IconLock, IconMoodSmile, IconMovie, IconPaw, IconPencil, IconPlayerPause, IconPlayerPlay, IconShirt, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 type PetTab = "animations" | "personality" | "behavior";
@@ -50,6 +61,9 @@ export interface PetDetailPet {
   readonly zipBytes?: number;
   readonly wardrobeZip?: string;
   readonly motionCapabilities?: CatalogMotionCapabilities;
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlockState?: MotionUnlockState;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
   readonly sourceKind?: "installed" | "catalog" | "codex";
@@ -103,6 +117,8 @@ export function PetDetailPage({
   onOpenCreator,
   onToggleFavorite,
   installProgress,
+  claimingTargetKey = null,
+  unlockHandlers,
 }: {
   readonly pet: PetDetailPet;
   readonly companion: CompanionRecord | null;
@@ -122,11 +138,17 @@ export function PetDetailPage({
   readonly onOpenCreator?: (creatorId: string) => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
   readonly installProgress?: PetInstallProgress | null;
+  readonly claimingTargetKey?: string | null;
+  readonly unlockHandlers?: MotionUnlockActionHandlers;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const usable = Boolean(pet.installed && !pet.broken);
   const canRemove = Boolean(pet.installed && !pet.builtIn && !pet.protected);
   const isMotion = pet.format === "motion";
+  const petLocked = Boolean(isMotion && !pet.installed && pet.unlockState && !pet.unlockState.unlocked);
+  const provenanceLine = isMotion
+    ? describeUnlockProvenance(pet.unlockState?.provenance, pet.edition, locale, t)
+    : null;
   const name = companion?.displayName ?? pet.displayName;
 
   const wardrobe = usePetWardrobe(usable ? pet.id : null, wardrobeApi);
@@ -397,9 +419,13 @@ export function PetDetailPage({
             <div className="cc-badges">
               {isPrimary && <span className="cc-badge cc-badge-accent"><IconCrown />{t("pets.badge.primary")}</span>}
               <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>{isMotion ? <IconKeyframes /> : <IconLayoutGrid />}{isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}</span>
+              {isMotion && <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition />}
               {companion && companion.displayName !== pet.displayName && <span className="cc-badge"><IconPaw />{pet.displayName}</span>}
               {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
             </div>
+            {usable && provenanceLine && (
+              <span className="cc-provenance-line">{provenanceLine}</span>
+            )}
           </div>
           <span className="cc-spacer" />
           {onToggleFavorite && (
@@ -464,13 +490,26 @@ export function PetDetailPage({
             )
           )}
           {!pet.installed && pet.sourceKind === "catalog" && (
-            <CatalogInstallButton
-              pet={pet}
-              busy={busy}
-              installProgress={installProgress ?? null}
-              onInstall={onInstall}
-              t={t}
-            />
+            petLocked && pet.unlockState ? (
+              pet.unlockState.status === "claimable" && unlockHandlers?.onClaim ? (
+                <Button
+                  variant="primary"
+                  icon={<IconGift />}
+                  disabled={busy || claimingTargetKey === pet.unlockState.targetKey}
+                  onClick={() => unlockHandlers.onClaim?.(pet.unlockState!.targetKey)}
+                >
+                  {claimingTargetKey === pet.unlockState.targetKey ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
+                </Button>
+              ) : null
+            ) : (
+              <CatalogInstallButton
+                pet={pet}
+                busy={busy}
+                installProgress={installProgress ?? null}
+                onInstall={onInstall}
+                t={t}
+              />
+            )
           )}
         </header>
 
@@ -504,12 +543,21 @@ export function PetDetailPage({
                 previewWidth={pet.previewWidth}
                 previewHeight={pet.previewHeight}
                 state={wardrobe}
+                claimingTargetKey={claimingTargetKey}
+                unlockHandlers={unlockHandlers}
                 onOpenSchedule={() => setScheduleOpen(true)}
                 t={t}
               />
             )
           ) : (
-            <AboutPanel pet={pet} onOpenCreator={onOpenCreator} t={t} />
+            <AboutPanel
+              pet={pet}
+              claimingTargetKey={claimingTargetKey}
+              unlockHandlers={unlockHandlers}
+              provenanceLine={provenanceLine}
+              onOpenCreator={onOpenCreator}
+              t={t}
+            />
           )}
         </section>
 
@@ -901,7 +949,19 @@ function TrickAutoToggle({ activityId, activities }: {
   );
 }
 
-function OutfitPanel({ petId, petName, spriteLayout, previewFormat, previewWidth, previewHeight, state, onOpenSchedule, t }: {
+function OutfitPanel({
+  petId,
+  petName,
+  spriteLayout,
+  previewFormat,
+  previewWidth,
+  previewHeight,
+  state,
+  claimingTargetKey = null,
+  unlockHandlers,
+  onOpenSchedule,
+  t,
+}: {
   readonly petId: string;
   readonly petName: string;
   readonly spriteLayout?: PetSpriteLayout;
@@ -909,15 +969,32 @@ function OutfitPanel({ petId, petName, spriteLayout, previewFormat, previewWidth
   readonly previewWidth?: number;
   readonly previewHeight?: number;
   readonly state: PetWardrobeState;
+  readonly claimingTargetKey?: string | null;
+  readonly unlockHandlers?: MotionUnlockActionHandlers;
   readonly onOpenSchedule: () => void;
   readonly t: Translate;
 }) {
+  const [inspectedLockedId, setInspectedLockedId] = useState<string | null>(null);
   const wardrobe = state.wardrobe;
+  const outfitById = useMemo(
+    () => new Map((wardrobe?.outfits ?? []).map((outfit) => [outfit.id, outfit])),
+    [wardrobe?.outfits],
+  );
   const outfitIds = wardrobe ? [defaultOutfitId, ...wardrobe.outfits.map((outfit) => outfit.id)] : [defaultOutfitId];
   const wearing = wardrobe?.wearing ?? wardrobe?.requested ?? defaultOutfitId;
   const outfitName = (id: string): string => (wardrobe ? outfitDisplayName(wardrobe, id, t) : t("pets.wardrobe.defaultOutfit"));
   const hasFailedWindow = wardrobe?.rendered.some((rendered) => rendered.status === "failed" && rendered.requestedOutfitId === wardrobe.requested) ?? false;
   const scheduleActive = wardrobe?.choice === "auto";
+  const inspectedOutfit = inspectedLockedId ? outfitById.get(inspectedLockedId) : undefined;
+  const inspectedUnlockState = inspectedOutfit?.unlockState && !inspectedOutfit.unlockState.unlocked
+    ? inspectedOutfit.unlockState
+    : null;
+
+  useEffect(() => {
+    if (inspectedLockedId && !inspectedUnlockState) {
+      setInspectedLockedId(null);
+    }
+  }, [inspectedLockedId, inspectedUnlockState]);
 
   let summary = t("cc.pet.outfit.single", { name: petName });
   if (wardrobe && wardrobe.outfits.length > 0) {
@@ -949,20 +1026,32 @@ function OutfitPanel({ petId, petName, spriteLayout, previewFormat, previewWidth
       <div className="cc-outfit-grid" role="radiogroup" aria-label={t("cc.pet.outfit.label", { name: petName })}>
         {outfitIds.map((id) => {
           const active = id === wearing;
+          const outfitMeta = outfitById.get(id);
+          const locked = Boolean(outfitMeta?.unlockState && !outfitMeta.unlockState.unlocked);
           return (
             <button
               key={id}
               type="button"
               role="radio"
               aria-checked={active}
-              className={`cc-outfit ${active ? "active" : ""}`}
+              className={`cc-outfit ${active ? "active" : ""} ${locked ? "is-locked" : ""}`}
               disabled={!wardrobe || state.saving}
               onClick={() => {
                 if (!wardrobe) return;
+                if (locked) {
+                  setInspectedLockedId((current) => (current === id ? null : id));
+                  return;
+                }
+                setInspectedLockedId(null);
                 if (active && wardrobe.choice !== "auto") return;
                 void state.apply({ outfit: id });
               }}
             >
+              {locked && (
+                <span className="cc-outfit-lock-badge" title={t("cc.unlock.locked")} aria-hidden="true">
+                  <IconLock size={12} />
+                </span>
+              )}
               <span className="cc-outfit-art">
                 <PetPreviewCard
                   src={installedPetSpritesheetUrl(petId, id)}
@@ -975,10 +1064,24 @@ function OutfitPanel({ petId, petName, spriteLayout, previewFormat, previewWidth
                 />
               </span>
               <span className="cc-outfit-name">{outfitName(id)}</span>
+              {outfitMeta && ((outfitMeta.rarity && outfitMeta.rarity !== "common") || outfitMeta.edition) && (
+                <span className="cc-outfit-badges">
+                  <RarityBadge rarity={outfitMeta.rarity} edition={outfitMeta.edition} showEdition compact />
+                </span>
+              )}
             </button>
           );
         })}
       </div>
+
+      {inspectedOutfit && inspectedUnlockState && unlockHandlers && (
+        <UnlockRequirementCallout
+          state={inspectedUnlockState}
+          title={inspectedOutfit.displayName}
+          claiming={claimingTargetKey === inspectedUnlockState.targetKey}
+          handlers={unlockHandlers}
+        />
+      )}
 
       <div className="cc-panel-foot">
         <span className="cc-foot-note"><IconShirt /><span>{summary}</span></span>
@@ -1053,10 +1156,16 @@ function CatalogInstallButton({
 /** Second panel for a pet that is not a companion yet: description, stats, creator, size, and capabilities. */
 function AboutPanel({
   pet,
+  claimingTargetKey = null,
+  unlockHandlers,
+  provenanceLine,
   onOpenCreator,
   t,
 }: {
   readonly pet: PetDetailPet;
+  readonly claimingTargetKey?: string | null;
+  readonly unlockHandlers?: MotionUnlockActionHandlers;
+  readonly provenanceLine?: string | null;
   readonly onOpenCreator?: (creatorId: string) => void;
   readonly t: Translate;
 }) {
@@ -1116,6 +1225,16 @@ function AboutPanel({
       </div>
 
       <div className="cc-about-body">
+        {pet.format === "motion" && pet.unlockState && !pet.unlockState.unlocked && unlockHandlers && (
+          <UnlockRequirementCallout
+            state={pet.unlockState}
+            claiming={claimingTargetKey === pet.unlockState.targetKey}
+            handlers={unlockHandlers}
+          />
+        )}
+        {provenanceLine && (!pet.unlockState || pet.unlockState.unlocked) && (
+          <span className="cc-provenance-line">{provenanceLine}</span>
+        )}
         <p className="cc-body">{pet.description || t("cc.pet.about.empty")}</p>
 
         {stats && (

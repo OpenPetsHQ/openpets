@@ -11,6 +11,9 @@ const channels = [
   "openpets:get-pets-state",
   "openpets:get-catalog",
   "openpets:get-motion-catalog",
+  "openpets:get-motion-unlocks",
+  "openpets:claim-motion-unlock",
+  "openpets:start-primary-fetch",
   "openpets:get-catalog-page",
   "openpets:get-catalog-search",
   "openpets:get-catalog-insights",
@@ -218,6 +221,8 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   await assert.rejects(async () => getHandler(harness, "openpets:get-catalog-page")(event, 1.5), /Invalid catalog page\./);
   assert.deepEqual(await getHandler(harness, "openpets:get-catalog-search")(event), { search: true });
   assert.deepEqual(await getHandler(harness, "openpets:get-codex-pets")(event), { codex: true });
+  const badClaim = await getHandler(harness, "openpets:claim-motion-unlock")(event, "   ") as { readonly ok: boolean };
+  assert.equal(badClaim.ok, false);
   const snapshot = await getHandler(harness, "openpets:get-pets-state")(event) as { readonly pets: { readonly installed: readonly { readonly id: string; readonly spriteLayout?: unknown }[] } };
   assert.equal(harness.calls.filter(({ method }) => method === "getAppStateSnapshot").length, 1);
   assert.equal(harness.getMaxActiveLayouts() > 1, true, "installed pet layout enrichment runs in parallel");

@@ -3,9 +3,11 @@ import {
   IconArrowRight,
   IconCheck,
   IconDownload,
+  IconGift,
   IconHeartFilled,
   IconKeyframes,
   IconLink,
+  IconLock,
 } from "@tabler/icons-react";
 
 import type { PetInstallProgress } from "../../../pet-installation.js";
@@ -13,6 +15,7 @@ import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
+import { RarityBadge, rarityCardClass } from "../pets/motion-rarity.js";
 import {
   formatCompactCount,
   formatPackageSize,
@@ -24,7 +27,9 @@ export function MotionDropsCard({
   pets,
   busy,
   installProgress,
+  claimingTargetKey = null,
   onInstallPet,
+  onClaimPet,
   onOpenPet,
   onCopyShareLink,
   onBrowseAll,
@@ -32,7 +37,9 @@ export function MotionDropsCard({
   readonly pets: readonly GetPetsCardPet[];
   readonly busy: boolean;
   readonly installProgress: PetInstallProgress | null;
+  readonly claimingTargetKey?: string | null;
   readonly onInstallPet: (petId: string) => void;
+  readonly onClaimPet?: (targetKey: string) => void;
   readonly onOpenPet: (petId: string) => void;
   readonly onCopyShareLink: (petId: string) => void;
   readonly onBrowseAll: () => void;
@@ -61,11 +68,14 @@ export function MotionDropsCard({
       <div className="cc-feed-motion-grid">
         {pets.slice(0, 4).map((pet) => {
           const progress = getInstallProgressForPet(installProgress, pet.id);
-          const installing = progress !== null;
+          const installing = progress.active;
           const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
           const previewSrc = pet.previewClip ?? pet.preview ?? pet.spritesheet;
+          const locked = Boolean(pet.unlockState && !pet.unlockState.unlocked);
+          const claiming = Boolean(locked && pet.unlockState && claimingTargetKey === pet.unlockState.targetKey);
+          const rarityClass = rarityCardClass(pet.rarity);
           return (
-            <article key={pet.id} className="cc-feed-motion-item">
+            <article key={pet.id} className={`cc-feed-motion-item ${rarityClass}`}>
               <button
                 type="button"
                 className="cc-feed-motion-preview"
@@ -88,6 +98,11 @@ export function MotionDropsCard({
                   <strong className="cc-feed-motion-name">{pet.displayName}</strong>
                   {sizeLabel && <span className="cc-feed-pill-subtle">{sizeLabel}</span>}
                 </div>
+                {((pet.rarity && pet.rarity !== "common") || pet.edition) && (
+                  <div className="cc-feed-motion-badges">
+                    <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition compact />
+                  </div>
+                )}
                 {pet.stats && (
                   <div className="cc-feed-stat-row">
                     <span>
@@ -112,6 +127,27 @@ export function MotionDropsCard({
                   >
                     {t("cc.feed.installed")}
                   </Button>
+                ) : locked && pet.unlockState ? (
+                  pet.unlockState.status === "claimable" && onClaimPet ? (
+                    <Button
+                      variant="primary"
+                      size="compact"
+                      icon={<IconGift size={14} />}
+                      disabled={busy || claiming}
+                      onClick={() => onClaimPet(pet.unlockState!.targetKey)}
+                    >
+                      {claiming ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="compact"
+                      icon={<IconLock size={14} />}
+                      onClick={() => onOpenPet(pet.id)}
+                    >
+                      {t("cc.unlock.locked")}
+                    </Button>
+                  )
                 ) : (
                   <Button
                     variant="primary"

@@ -60,7 +60,25 @@ import {
   resolveCatalogSlug,
   sortCatalogPets,
 } from "./pets/pet-browser-helpers.js";
-import type { CatalogMotionCapabilities, CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
+import type {
+  CatalogMotionCapabilities,
+  CatalogMotionOutfitMeta,
+  CatalogMotionPreviewClip,
+  CatalogPetRarity,
+  CatalogUnlockRule,
+} from "@open-pets/pet-format/catalog-validation";
+import {
+  isExpiredUnclaimedDrop,
+  motionPetUnlockKey,
+  type MotionUnlockState,
+} from "@open-pets/pet-format/motion-unlocks";
+import type {
+  MotionUnlockNotification,
+  MotionUnlocksChangeEvent,
+  MotionUnlocksUiSnapshot,
+} from "../../motion-unlocks-service.js";
+import { IconSparkles, IconX } from "@tabler/icons-react";
+import type { MotionUnlockActionHandlers } from "./pets/motion-rarity.js";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../pet-installation.js";
 import { AppShell, type ShellRoute } from "./shell/AppShell.js";
@@ -147,8 +165,8 @@ import type {
   AiSetupSnapshot,
 } from "../../agent-provisioning-service.js";
 
-type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } | { kind: "team"; organizationId: string; itemId: string; artifactVersionId: string; releaseId: string } };
-type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; previewClip?: string; previewClips?: readonly CatalogMotionPreviewClip[]; thumbnail?: string; spritesheet?: string; zip?: string; zipBytes?: number; wardrobeZipBytes?: number; createdAt?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; motionCapabilities?: CatalogMotionCapabilities; stats?: CatalogPetInsights | null; favorited?: boolean; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
+type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; rarity?: CatalogPetRarity; edition?: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } | { kind: "team"; organizationId: string; itemId: string; artifactVersionId: string; releaseId: string } };
+type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; previewClip?: string; previewClips?: readonly CatalogMotionPreviewClip[]; thumbnail?: string; spritesheet?: string; zip?: string; zipBytes?: number; wardrobeZipBytes?: number; createdAt?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; rarity?: CatalogPetRarity; edition?: string; unlock?: CatalogUnlockRule; outfits?: readonly CatalogMotionOutfitMeta[]; unlockState?: MotionUnlockState; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; motionCapabilities?: CatalogMotionCapabilities; stats?: CatalogPetInsights | null; favorited?: boolean; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
 type StateSnapshot = { preferences: { defaultPetId: string; favoritePetIds?: readonly string[] }; pets: { installed: InstalledPet[] } };
 type CatalogState = { pets: PetEntry[]; motionPets?: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
 type ManagerCheckInFeelingCode = "good" | "steady" | "stretched" | "struggling" | "need_support";
@@ -330,6 +348,10 @@ export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherContr
   deleteProviderProfileCredential(id: string): Promise<ProviderControlCenterSnapshot>;
   getCatalog(): Promise<CatalogState>;
   getMotionCatalog?(): Promise<PetEntry[]>;
+  getMotionUnlocks?(options?: { readonly refreshStudio?: boolean }): Promise<MotionUnlocksUiSnapshot>;
+  claimMotionUnlock?(targetKey: string): Promise<StudioResult<MotionUnlocksUiSnapshot>>;
+  startPrimaryFetch?(): Promise<{ readonly started: boolean; readonly petId?: string; readonly reason?: string }>;
+  onMotionUnlocksChanged?(callback: (event: MotionUnlocksChangeEvent) => void): () => void;
   getCatalogPage(page: number): Promise<CatalogState>;
   getCatalogSearch(): Promise<{ pets: SearchPetEntry[]; error?: string }>;
   getCatalogInsights?(): Promise<CatalogInsightsSnapshot>;
@@ -780,6 +802,76 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const petOperationPendingRef = useRef(false);
   const favoriteQueueRef = useRef<Promise<void>>(Promise.resolve());
   const favoriteRequestSeqRef = useRef(0);
+  const [motionUnlocks, setMotionUnlocks] = useState<MotionUnlocksUiSnapshot | null>(null);
+  const [claimingTargetKey, setClaimingTargetKey] = useState<string | null>(null);
+  const [unlockNotice, setUnlockNotice] = useState<MotionUnlockNotification | null>(null);
+
+  const loadMotionUnlocks = useCallback((refreshStudio = false) => {
+    if (!api.getMotionUnlocks) return;
+    void api.getMotionUnlocks({ refreshStudio })
+      .then((snapshot) => {
+        setMotionUnlocks(snapshot);
+        if (snapshot.newlyUnlocked.length > 0) {
+          setUnlockNotice(snapshot.newlyUnlocked[0]!);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadMotionUnlocks(false);
+    const unsubUnlocks = api.onMotionUnlocksChanged?.((event) => {
+      if (event.newlyUnlocked.length > 0) {
+        setUnlockNotice(event.newlyUnlocked[0]!);
+      }
+      loadMotionUnlocks(false);
+    });
+    const unsubSession = api.onStudioSessionChanged?.(() => {
+      loadMotionUnlocks(true);
+    });
+    return () => {
+      unsubUnlocks?.();
+      unsubSession?.();
+    };
+  }, [loadMotionUnlocks]);
+
+  const handleClaimMotionUnlock = useCallback((targetKey: string) => {
+    if (!api.claimMotionUnlock || claimingTargetKey) return;
+    setClaimingTargetKey(targetKey);
+    setError("");
+    void api.claimMotionUnlock(targetKey)
+      .then((result) => {
+        if (result.ok) {
+          setMotionUnlocks(result.data);
+          if (result.data.newlyUnlocked.length > 0) {
+            setUnlockNotice(result.data.newlyUnlocked[0]!);
+          }
+        } else {
+          setError(result.message);
+        }
+      })
+      .catch((err) => setError(String((err as Error)?.message ?? err)))
+      .finally(() => setClaimingTargetKey(null));
+  }, [claimingTargetKey]);
+
+  const handleStartPrimaryFetch = useCallback(() => {
+    if (!api.startPrimaryFetch) return;
+    setError("");
+    void api.startPrimaryFetch()
+      .then((result) => {
+        if (!result.started && result.reason) {
+          setError(result.reason);
+        }
+      })
+      .catch((err) => setError(String((err as Error)?.message ?? err)));
+  }, []);
+
+  const motionUnlockHandlers = useMemo<MotionUnlockActionHandlers>(() => ({
+    onClaim: handleClaimMotionUnlock,
+    onStartFetch: handleStartPrimaryFetch,
+    onOpenFeed: () => navigateToRoute("feed"),
+    onSignIn: () => navigateToRoute("feed"),
+  }), [handleClaimMotionUnlock, handleStartPrimaryFetch]);
 
   useEffect(() => {
     const owner = { mounted: true, generation: 0 };
@@ -1124,6 +1216,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       const zip = catalogPet?.zip ?? (p.source && "zip" in p.source ? p.source.zip : undefined);
       const baseStats = catalogPet ? lookupCatalogPetInsights({ id: p.id, zip, preview, spritesheet }, catalogInsights) : null;
       const stats = withLocalHeartDelta(p.id, baseStats);
+      const isCatalogBacked = p.builtIn || (p.source && p.source.kind !== "codex" && p.source.kind !== "team");
+      const rarity = isCatalogBacked ? (catalogPet?.rarity ?? p.rarity) : undefined;
+      const edition = isCatalogBacked ? (catalogPet?.edition ?? p.edition) : undefined;
+      const unlockState = format === "motion" && isCatalogBacked
+        ? motionUnlocks?.targets[motionPetUnlockKey(p.id)]
+        : undefined;
       return {
         ...p,
         spritesheet,
@@ -1139,6 +1237,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         original,
         featured,
         format,
+        rarity,
+        edition,
+        unlock: catalogPet?.unlock,
+        outfits: catalogPet?.outfits,
+        unlockState,
         previewFormat,
         previewWidth,
         previewHeight,
@@ -1161,6 +1264,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         const previewClip = safePetImage(p.previewClip);
         const baseStats = lookupCatalogPetInsights({ id: p.id, zip: p.zip, preview, spritesheet }, catalogInsights);
         const stats = withLocalHeartDelta(p.id, baseStats);
+        const unlockState = p.format === "motion"
+          ? motionUnlocks?.targets[motionPetUnlockKey(p.id)]
+          : undefined;
         rows.push({
           ...p,
           preview,
@@ -1169,6 +1275,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           spritesheet,
           spriteLayout: getCatalogPetSpriteLayout(p.spriteVersionNumber),
           format: p.format,
+          rarity: p.rarity,
+          edition: p.edition,
+          unlock: p.unlock,
+          outfits: p.outfits,
+          unlockState,
           previewFormat: p.previewFormat,
           previewWidth: p.previewWidth,
           previewHeight: p.previewHeight,
@@ -1183,7 +1294,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
 
     return rows;
-  }, [state, catalog, catalogPages, catalogInsights, favoriteSet, localHeartDeltas]);
+  }, [state, catalog, catalogPages, catalogInsights, favoriteSet, localHeartDeltas, motionUnlocks]);
 
   const galleryPets = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1195,8 +1306,12 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         .includes(q);
     };
 
-    const motionCandidates = allPets.filter((pet) => {
+    const visibleMotionPets = allPets.filter((pet) => {
       if (pet.format !== "motion" || pet.builtIn) return false;
+      if (!pet.installed && isExpiredUnclaimedDrop(pet.unlockState)) return false;
+      return true;
+    });
+    const motionCandidates = visibleMotionPets.filter((pet) => {
       if (filter === "favorites" && !pet.favorited) return false;
       return matchesSearch(pet);
     });
@@ -1209,9 +1324,9 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     });
 
     return {
-      motion: sortCatalogPets(motionCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt),
-      classic: sortCatalogPets(classicCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt),
-      totalMotionCount: allPets.filter((pet) => pet.format === "motion" && !pet.builtIn).length,
+      motion: sortCatalogPets(motionCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
+      classic: sortCatalogPets(classicCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
+      totalMotionCount: visibleMotionPets.length,
       favoritesCount: favoritePetIds.length,
     };
   }, [allPets, filter, query, sort, favoritePetIds]);
@@ -1219,10 +1334,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const feedMotionPets = useMemo(
     () =>
       sortCatalogPets(
-        allPets.filter((pet) => pet.format === "motion" && !pet.builtIn),
+        allPets.filter((pet) => pet.format === "motion" && !pet.builtIn && (pet.installed || !isExpiredUnclaimedDrop(pet.unlockState))),
         "recommended",
         (pet) => pet.stats ?? null,
         (pet) => pet.createdAt,
+        (pet) => pet.rarity,
       ),
     [allPets],
   );
@@ -1516,6 +1632,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       spritesheet: entry?.spritesheet,
       spriteLayout: entry?.spriteLayout,
       format: entry?.format ?? installed.format,
+      rarity: entry?.rarity ?? installed.rarity,
+      edition: entry?.edition ?? installed.edition,
       previewFormat: entry?.previewFormat,
       previewWidth: entry?.previewWidth,
       previewHeight: entry?.previewHeight,
@@ -1581,6 +1699,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onOpenCreator={api.openCreatorPage ? (creatorId) => void api.openCreatorPage?.(creatorId).catch((err) => setError(String((err as Error)?.message ?? err))) : undefined}
           onToggleFavorite={(favorited) => void handleToggleFavorite(selected.id, favorited)}
           installProgress={installProgress}
+          claimingTargetKey={claimingTargetKey}
+          unlockHandlers={motionUnlockHandlers}
         />
       );
     }
@@ -1636,6 +1756,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         onPageChange={(page) => void loadCatalogPage(page)}
         onOpen={(petId) => setSelectedId(petId)}
         onInstall={(petId) => void act(t("pets.busy.installing"), () => api.installPet(petId))}
+        onClaim={handleClaimMotionUnlock}
+        claimingTargetKey={claimingTargetKey}
         onToggleFavorite={(petId, favorited) => void handleToggleFavorite(petId, favorited)}
         onOpenMyPets={() => navigateToRoute("pets")}
         onOpenStudio={openStudio}
@@ -1722,6 +1844,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onAnnouncementAction={handleAnnouncementAction}
           onOpenUpdate={handleOpenUpdateModal}
           onInstallCatalogPet={(petId) => void act(t("pets.busy.installing"), () => api.installPet(petId))}
+          onClaimCatalogPet={handleClaimMotionUnlock}
+          claimingTargetKey={claimingTargetKey}
           onOpenPet={(petId) => openDeepLinkedPet(installedPetIdSet.has(petId) ? "pets" : "get-pets", petId)}
           onBrowseAllPets={() => navigateToRoute("get-pets")}
           onInstallPlugin={async (pluginId) => {
@@ -1764,6 +1888,36 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       onNavigate={navigateToRoute}
     >
       {error && <div className="error cc-banner">{error}</div>}
+      {unlockNotice && (
+        <div className="cc-unlock-banner" role="status" aria-live="polite">
+          <IconSparkles className="cc-unlock-banner-icon" size={18} aria-hidden="true" />
+          <span className="cc-unlock-banner-text">
+            {unlockNotice.kind === "outfit"
+              ? t("cc.unlock.banner.outfit", { name: unlockNotice.displayName })
+              : t("cc.unlock.banner.pet", { name: unlockNotice.displayName })}
+          </span>
+          <button
+            type="button"
+            className="cc-feed-link-btn"
+            onClick={() => {
+              const targetPetId = unlockNotice.petId;
+              const isInstalled = (state?.pets.installed ?? []).some((pet) => pet.id === targetPetId);
+              setUnlockNotice(null);
+              openDeepLinkedPet(isInstalled ? "pets" : "get-pets", targetPetId);
+            }}
+          >
+            {t("cc.unlock.banner.open")}
+          </button>
+          <button
+            type="button"
+            className="cc-icon-button"
+            aria-label={t("common.close")}
+            onClick={() => setUnlockNotice(null)}
+          >
+            <IconX size={15} />
+          </button>
+        </div>
+      )}
 
       {petsRouteActive && catalogSearchState.status === "error" && catalogSearchState.error && (
         <div className="error cc-banner flex items-center justify-between gap-3">

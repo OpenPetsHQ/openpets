@@ -26,6 +26,7 @@ import type {
 } from "../../../studio-contract.js";
 import { PetPreviewCard, safePetImage, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
+import { RarityBadge } from "../pets/motion-rarity.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
@@ -194,6 +195,9 @@ function MomentBody({
                   <span className="cc-feed-moment-pet-pill">
                     {pet.name}
                     {pet.format === "motion" && <span className="cc-feed-pill-motion">Motion</span>}
+                    {pet.format === "motion" && (
+                      <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition compact />
+                    )}
                   </span>
                 </div>
               );
