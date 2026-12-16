@@ -2,16 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface CopyFeedbackState {
   readonly copied: boolean;
-  copy(text: string): Promise<void>;
+  readonly copiedKey: string | null;
+  copy(text: string, key?: string): Promise<boolean>;
   reset(): void;
 }
 
 /**
- * Tracks transient clipboard copy confirmation with automatic timeout cleanup
- * on repeated copies and component unmount.
+ * Tracks transient clipboard copy confirmation (for single or keyed copy
+ * controls) with automatic timeout cleanup on repeat copies and unmount.
  */
 export function useCopyFeedback(resetDelayMs = 2000): CopyFeedbackState {
-  const [copied, setCopied] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   const clearResetTimer = useCallback(() => {
@@ -23,25 +24,32 @@ export function useCopyFeedback(resetDelayMs = 2000): CopyFeedbackState {
 
   const reset = useCallback(() => {
     clearResetTimer();
-    setCopied(false);
+    setCopiedKey(null);
   }, [clearResetTimer]);
 
-  const copy = useCallback(async (text: string) => {
-    if (!text) return;
+  const copy = useCallback(async (text: string, key = "default"): Promise<boolean> => {
+    if (!text) return false;
     clearResetTimer();
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
+      setCopiedKey(key);
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
-        setCopied(false);
+        setCopiedKey(null);
       }, resetDelayMs);
+      return true;
     } catch {
-      setCopied(false);
+      setCopiedKey(null);
+      return false;
     }
   }, [clearResetTimer, resetDelayMs]);
 
   useEffect(() => clearResetTimer, [clearResetTimer]);
 
-  return { copied, copy, reset };
+  return {
+    copied: copiedKey !== null,
+    copiedKey,
+    copy,
+    reset,
+  };
 }

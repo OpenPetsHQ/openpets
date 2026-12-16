@@ -12,6 +12,7 @@ export function FeedModalDialog({
   descriptionId,
   ariaLabel,
   isBusy = false,
+  preventEscapeClose = false,
   closeOnBackdropClick = true,
   className = "",
   children,
@@ -22,6 +23,7 @@ export function FeedModalDialog({
   readonly descriptionId?: string;
   readonly ariaLabel?: string;
   readonly isBusy?: boolean;
+  readonly preventEscapeClose?: boolean;
   readonly closeOnBackdropClick?: boolean;
   readonly className?: string;
   readonly children: React.ReactNode;
@@ -47,7 +49,7 @@ export function FeedModalDialog({
       return;
     }
     const handleCancel = (event: Event) => {
-      if (isBusy) {
+      if (isBusy || preventEscapeClose) {
         event.preventDefault();
       }
     };
@@ -63,7 +65,7 @@ export function FeedModalDialog({
       dialog.removeEventListener("cancel", handleCancel);
       dialog.removeEventListener("close", handleClose);
     };
-  }, [isBusy, isOpen, onClose]);
+  }, [isBusy, preventEscapeClose, isOpen, onClose]);
 
   const isPointerOutside = (event: React.PointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement): boolean => {
     const rect = dialog.getBoundingClientRect();

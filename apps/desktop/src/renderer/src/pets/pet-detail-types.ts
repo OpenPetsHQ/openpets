@@ -1,0 +1,69 @@
+import type {
+  CatalogMotionCapabilities,
+  CatalogMotionPreviewClip,
+  CatalogPetRarity,
+} from "@open-pets/pet-format/catalog-validation";
+import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
+import type {
+  ControlCenterApi,
+  ControlCenterSettingsStateSnapshot,
+} from "../../../ipc/control-center-ipc-contract.js";
+import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
+import type { PetSpriteLayout } from "../pet-preview-state.js";
+
+export type PetDetailTranslate = (key: string, vars?: Record<string, string | number>) => string;
+export type PetTab = "animations" | "personality" | "behavior";
+
+/** The pet facts this page shows; a subset of the Pets view's entry. */
+export interface PetDetailPet {
+  readonly id: string;
+  readonly displayName: string;
+  readonly description?: string;
+  readonly preview?: string;
+  readonly previewClip?: string;
+  readonly previewClips?: readonly CatalogMotionPreviewClip[];
+  readonly spritesheet?: string;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly format?: "classic" | "motion";
+  readonly previewFormat?: "image" | "atlas";
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
+  readonly zipBytes?: number;
+  readonly wardrobeZip?: string;
+  readonly motionCapabilities?: CatalogMotionCapabilities;
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlockState?: MotionUnlockState;
+  readonly stats?: CatalogPetInsights | null;
+  readonly favorited?: boolean;
+  readonly sourceKind?: "installed" | "catalog" | "codex";
+  readonly installed?: boolean;
+  readonly builtIn?: boolean;
+  readonly protected?: boolean;
+  readonly broken?: boolean;
+  readonly brokenReason?: string;
+  readonly requiresOpenPetsVersion?: string;
+}
+
+/** The slice of Control Center settings read to match Motion preview speed. */
+export type MotionSpeedSettings = Pick<
+  ControlCenterSettingsStateSnapshot,
+  "preferences" | "motionPlaybackSpeedOptions"
+>;
+
+export type PetDetailApi = Pick<
+  ControlCenterApi,
+  | "getPetAnimations"
+  | "getPetAnimationClip"
+  | "getSettingsState"
+  | "getPetActivities"
+  | "setPetActivityEnabled"
+  | "playPetActivity"
+  | "getProviderProfiles"
+> & {
+  readonly updatePersonality: (
+    companionId: string,
+    personality: Omit<CompanionRecord["personality"], "petName">,
+  ) => Promise<CompanionSnapshot>;
+};
