@@ -70,6 +70,7 @@ export interface MotionUnlocksService {
   getSnapshot(options?: { readonly refreshStudio?: boolean }): Promise<MotionUnlocksUiSnapshot>;
   claimUnlock(targetKey: string): Promise<StudioResult<MotionUnlocksUiSnapshot>>;
   assertMotionPetUnlocked(catalogPet: CatalogPetV2): Promise<void>;
+  syncCatalogPet(catalogPet: CatalogPetV2): void;
   recordFetchRoundCompleted(): Promise<MotionUnlocksUiSnapshot>;
   onStudioSessionChanged(): void;
   refreshAfterStudioActivity(): Promise<void>;
@@ -522,6 +523,25 @@ export function createMotionUnlocksService(
       throw new Error(`Complete the unlock requirement to install ${catalogPet.displayName}.`);
     },
 
+    syncCatalogPet(catalogPet) {
+      if (catalogPet.format !== "motion") return;
+      cachedCatalogById.set(catalogPet.id, catalogPet);
+      const existingIndex = cachedCatalogPets.findIndex((pet) => pet.id === catalogPet.id);
+      if (existingIndex >= 0) {
+        cachedCatalogPets = cachedCatalogPets.map((pet, index) => (index === existingIndex ? catalogPet : pet));
+      } else {
+        cachedCatalogPets = [...cachedCatalogPets, catalogPet];
+      }
+      const snapshot = evaluateAllAndPersistNewUnlocks();
+      if (snapshot.newlyUnlocked.length === 0) {
+        const installed = deps.getInstalledPets().some((pet) => pet.id === catalogPet.id);
+        notifyListeners({
+          affectedInstalledPetIds: installed ? [catalogPet.id] : [],
+          newlyUnlocked: [],
+        });
+      }
+    },
+
     async recordFetchRoundCompleted() {
       deps.incrementMotionFetchRounds();
       await loadCatalogBestEffort();
@@ -608,6 +628,15 @@ export function getSharedMotionUnlocksService(): MotionUnlocksService | null {
 export async function assertMotionPetUnlocked(catalogPet: CatalogPetV2): Promise<void> {
   if (!sharedService) return;
   await sharedService.assertMotionPetUnlocked(catalogPet);
+}
+
+export function syncInstalledMotionPetCatalog(catalogPet: CatalogPetV2): void {
+  if (!sharedService) return;
+  try {
+    sharedService.syncCatalogPet(catalogPet);
+  } catch (error) {
+    warn("pet.install", "motion unlock catalog sync failed", { petId: catalogPet.id, error: String(error) });
+  }
 }
 
 export async function recordMotionFetchRoundCompleted(): Promise<void> {

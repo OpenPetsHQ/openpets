@@ -1456,6 +1456,8 @@ function normalizeCachedUnlockRule(value: unknown): CatalogUnlockRule | undefine
   return undefined;
 }
 
+const maxPersistedUnlockRecords = 10_000;
+
 function normalizeUnlockRecordMap(
   rawRecords: unknown,
   allowedReasons: ReadonlySet<string>,
@@ -1466,7 +1468,7 @@ function normalizeUnlockRecordMap(
   }
   let count = 0;
   for (const [key, item] of Object.entries(rawRecords as Record<string, unknown>)) {
-    if (count >= 500) break;
+    if (count >= maxPersistedUnlockRecords) break;
     if (!parseMotionUnlockTargetKey(key)) continue;
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const entry = item as Record<string, unknown>;

@@ -972,7 +972,7 @@ export function parseStudioMotionUnlocksSnapshot(raw: unknown): StudioMotionUnlo
   if (obj.claimedKeys && typeof obj.claimedKeys === "object" && !Array.isArray(obj.claimedKeys)) {
     let count = 0;
     for (const [key, value] of Object.entries(obj.claimedKeys as Record<string, unknown>)) {
-      if (count >= 500) break;
+      if (count >= 10_000) break;
       if (typeof value === "string" && !Number.isNaN(Date.parse(value))) {
         claimedKeys[key] = value;
         count += 1;

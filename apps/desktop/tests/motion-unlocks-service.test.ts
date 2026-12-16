@@ -411,6 +411,19 @@ async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks()
   // Warmup populates catalog outfit locks for upgraded pets without cached meta.
   await service.warmUp();
   assert.ok(events.some((event) => event.affectedInstalledPetIds.includes("drop-cat-motion")));
+
+  // Updating an installed pet's catalog metadata refreshes outfit locks immediately
+  // (e.g., when a pet update removes an outfit's unlock rule).
+  const updatedPet: CatalogPetV2 = {
+    ...dropPet,
+    outfits: [
+      { id: "secret-cape", rarity: "legendary" },
+      { id: "new-locked-hat", rarity: "epic", unlock: { kind: "fetch_count", target: 9 } },
+    ],
+  };
+  service.syncCatalogPet(updatedPet);
+  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "secret-cape"), true);
+  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "new-locked-hat"), false);
 }
 
 async function testCustomPetsNeverLockedAndContractParsing(): Promise<void> {
