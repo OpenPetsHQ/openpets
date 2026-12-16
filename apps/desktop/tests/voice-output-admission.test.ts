@@ -32,7 +32,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
     "voice-assistant-session": { VoiceAssistantSession: class {} },
     "voice-assistant-host-core": { HostVoiceInput: class {}, PetAssistantVoiceAdapter: class {}, ProviderVoiceSynthesizer: class {}, VoiceAssistantHostController: class {} },
     "voice-shared-resources": { getSharedVoiceCaptureService() {}, getSharedVoiceMicrophoneArbiter() {}, getSharedVoicePrivacyIndicator() {} },
-    "voice-assistant-shortcut": { getVoiceAssistantShortcutSnapshot() {} },
+    "global-shortcut-service": { getGlobalShortcutSnapshot() {} },
     "voice-assistant-host-cleanup": { shutdownVoiceAssistantResources() {}, shutdownVoiceAssistantWithCleanup() {} },
     "voice-realtime-electron": { createElectronVoiceRealtimeTransportFactory() {} },
     "voice-realtime-assistant": { OpenAIRealtimeVoiceAssistantSession: class {} },

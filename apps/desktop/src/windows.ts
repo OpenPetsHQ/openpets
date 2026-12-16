@@ -100,9 +100,7 @@ import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates
 import { getUpdateCoordinator } from "./update-coordinator.js";
 import { createInitialUnifiedUpdateSnapshot, type UnifiedUpdateSnapshot } from "./update-coordinator-core.js";
 import { getRemoteControlService } from "./remote-control-service.js";
-import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
-import { getChatShortcutSnapshot } from "./chat-shortcut.js";
-import { getPetToggleShortcutSnapshot } from "./pet-toggle-shortcut.js";
+import { getGlobalShortcutSnapshot, type GlobalShortcutSnapshot } from "./global-shortcut-service.js";
 import { getTeamService } from "./team-service.js";
 import { getManagerCheckInService } from "./manager-check-in-service.js";
 import { normalizeControlCenterRoute, normalizeControlCenterRouteTarget, type ControlCenterRoute, type ControlCenterRouteTarget } from "./control-center-route.js";
@@ -291,9 +289,9 @@ function getSettingsStateSnapshot(): {
   motionPlaybackSpeedOptions: typeof motionPlaybackSpeedOptions;
   /** Non-broken, non-built-in installed pets available for pool selection. */
   petPoolCandidates: ReadonlyArray<{ readonly id: string; readonly displayName: string }>;
-  voiceAssistantShortcutStatus: ReturnType<typeof getVoiceAssistantShortcutSnapshot>;
-  chatShortcutStatus: ReturnType<typeof getChatShortcutSnapshot>;
-  petToggleShortcutStatus: ReturnType<typeof getPetToggleShortcutSnapshot>;
+  voiceAssistantShortcutStatus: GlobalShortcutSnapshot;
+  chatShortcutStatus: GlobalShortcutSnapshot;
+  petToggleShortcutStatus: GlobalShortcutSnapshot;
 } {
   const state = getAppStateSnapshot();
   return {
@@ -337,9 +335,9 @@ function getSettingsStateSnapshot(): {
     petPoolCandidates: state.pets.installed
       .filter((p) => !p.builtIn && !p.broken && p.id !== state.preferences.defaultPetId)
       .map(({ id, displayName }) => ({ id, displayName })),
-    voiceAssistantShortcutStatus: getVoiceAssistantShortcutSnapshot(),
-    chatShortcutStatus: getChatShortcutSnapshot(),
-    petToggleShortcutStatus: getPetToggleShortcutSnapshot(),
+    voiceAssistantShortcutStatus: getGlobalShortcutSnapshot("voiceAssistant"),
+    chatShortcutStatus: getGlobalShortcutSnapshot("chat"),
+    petToggleShortcutStatus: getGlobalShortcutSnapshot("petToggle"),
   };
 }
 

@@ -30,9 +30,9 @@ const electronMock = `data:text/javascript,${encodeURIComponent(`
 const serviceNames = [
   "closeAllAgentPets", "destroyDefaultPet", "cleanupAllMotionSnapshots", "stopLocalIpcServer",
   "stopRemoteControlService", "closeAllLanVisitingPets", "closeAllPinnedPets", "stopPluginService",
-  "stopPetAssistantHost", "stopVoiceAssistantHost", "shutdownPluginVoice", "parseTeamEnrollmentLink",
+  "stopPluginEventSources", "stopPetAssistantHost", "stopVoiceAssistantHost", "shutdownPluginVoice", "parseTeamEnrollmentLink",
   "findPetInstallLink", "parsePetInstallLink", "findStudioAuthLink", "parseStudioAuthLink",
-  "focusOpenTaskWindows", "shutdownVoiceAssistantShortcut",
+  "focusOpenTaskWindows", "shutdownAllGlobalShortcuts", "stopLanController",
   "stopUpdateCoordinator", "stopDeliverySystem", "flushPendingAppStateSync",
 ];
 const servicesMock = `data:text/javascript,${encodeURIComponent(

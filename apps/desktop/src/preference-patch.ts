@@ -8,7 +8,7 @@
 import { type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, type MotionPlaybackSpeedValue, normalizeMotionPlaybackSpeed, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
 import { isSupportedLocale, type LocalePreference } from "./i18n/index.js";
 import { validatePetAssistantPersonalityPatch, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
-import { validateVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
+import { validateGlobalShortcut } from "./global-shortcut-service.js";
 
 export type PreferencePatch = {
   openDefaultPetOnLaunch?: boolean;
@@ -166,21 +166,21 @@ export function validatePreferencePatch(value: unknown): PreferencePatch {
     // Clearable: an empty accelerator disables the Talk shortcut.
     patch.voiceAssistantShortcut = value.voiceAssistantShortcut === ""
       ? ""
-      : validateVoiceAssistantShortcut(value.voiceAssistantShortcut);
+      : validateGlobalShortcut(value.voiceAssistantShortcut, "voice assistant shortcut");
   }
 
   if ("chatShortcut" in value) {
     // Unlike the Talk shortcut, the chat shortcut can be cleared entirely.
     patch.chatShortcut = value.chatShortcut === ""
       ? ""
-      : validateVoiceAssistantShortcut(value.chatShortcut);
+      : validateGlobalShortcut(value.chatShortcut, "voice assistant shortcut");
   }
 
   if ("petToggleShortcut" in value) {
     // Clearable like the chat shortcut.
     patch.petToggleShortcut = value.petToggleShortcut === ""
       ? ""
-      : validateVoiceAssistantShortcut(value.petToggleShortcut);
+      : validateGlobalShortcut(value.petToggleShortcut, "voice assistant shortcut");
   }
 
   if ("showChatButton" in value) {

@@ -5,10 +5,12 @@ import { destroyDefaultPet } from "./default-pet-controller.js";
 import { drainLogs, info, warn } from "./logger.js";
 import { cleanupAllMotionSnapshots } from "./pet-motion-snapshot.js";
 import { stopLocalIpcServer } from "./local-ipc.js";
+import { stopLanController } from "./lan-controller.js";
 import { stopRemoteControlService } from "./remote-control-service.js";
 import { closeAllLanVisitingPets } from "./lan-pet-controller.js";
 import { closeAllPinnedPets } from "./pinned-pet-controller.js";
 import { stopPluginService } from "./plugin-service.js";
+import { stopPluginEventSources } from "./plugin-events-source.js";
 import { stopDeliverySystem } from "./plugin-delivery.js";
 import { stopPetAssistantHost } from "./pet-assistant-host.js";
 import { stopVoiceAssistantHost } from "./voice-assistant-host.js";
@@ -17,7 +19,7 @@ import { parseTeamEnrollmentLink, type TeamEnrollmentLink } from "./team-protoco
 import { findPetInstallLink, parsePetInstallLink, type PetInstallLinkParseResult } from "./pet-install-link-protocol.js";
 import { findStudioAuthLink, parseStudioAuthLink, type StudioAuthLinkParseResult } from "./studio-auth-link-protocol.js";
 import { focusOpenTaskWindows } from "./windows.js";
-import { shutdownVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
+import { shutdownAllGlobalShortcuts } from "./global-shortcut-service.js";
 import { stopUpdateCoordinator } from "./update-coordinator.js";
 
 let intentionalQuit = false;
@@ -173,16 +175,18 @@ function runShutdownCleanup(options: AppLifecycleOptions): Promise<void> {
   cleanupPromise = (async () => {
     options.stopPetDisplayCoordinator?.();
     stopUpdateCoordinator();
-    shutdownVoiceAssistantShortcut();
+    shutdownAllGlobalShortcuts();
     await stopVoiceAssistantHost().catch(() => undefined);
     await stopPetAssistantHost().catch(() => undefined);
     await shutdownPluginVoice().catch(() => undefined);
     await options.stopManagerCheckIns?.().catch(() => undefined);
     await options.stopTeams?.().catch(() => undefined);
     await stopPluginService().catch(() => undefined);
+    stopPluginEventSources();
     stopDeliverySystem();
     await stopRemoteControlService().catch(() => undefined);
     stopLocalIpcServer();
+    stopLanController();
     closeAllLanVisitingPets();
     closeAllAgentPets();
     closeAllPinnedPets();

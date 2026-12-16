@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { net, powerMonitor, screen } from "electron";
 
 import { buildAgentActivityPayload } from "./agent-activity-payload.js";
+import { createLifecycleScope } from "./lifecycle-registry.js";
 import { debug } from "./logger.js";
 
 /**
@@ -17,9 +18,9 @@ const emitter = new EventEmitter();
 emitter.setMaxListeners(0);
 
 let started = false;
-let idleTimer: NodeJS.Timeout | null = null;
-let dayPartTimer: NodeJS.Timeout | null = null;
-let onlineTimer: NodeJS.Timeout | null = null;
+const eventSourcesScope = createLifecycleScope({
+  onError: (error) => debug("plugin", "event source teardown failed", { error: String(error) }),
+});
 let userIsIdle = false;
 let lastOnline: boolean | null = null;
 let lastDayPart: string | null = null;
@@ -98,19 +99,20 @@ export function startPluginEventSources(): void {
   started = true;
   debug("plugin", "event sources starting");
 
-  powerMonitor.on("lock-screen", () => emitPluginEvent("screen:locked", {}));
-  powerMonitor.on("unlock-screen", () => emitPluginEvent("screen:unlocked", {}));
-  powerMonitor.on("on-battery", () => emitPluginEvent("power:charging", { charging: false }));
-  powerMonitor.on("on-ac", () => emitPluginEvent("power:charging", { charging: true }));
-  powerMonitor.on("suspend", () => { userIsIdle = true; });
-  powerMonitor.on("resume", () => { userIsIdle = false; });
+  eventSourcesScope.dispose();
+  eventSourcesScope.addListener(powerMonitor, "lock-screen", () => emitPluginEvent("screen:locked", {}));
+  eventSourcesScope.addListener(powerMonitor, "unlock-screen", () => emitPluginEvent("screen:unlocked", {}));
+  eventSourcesScope.addListener(powerMonitor, "on-battery", () => emitPluginEvent("power:charging", { charging: false }));
+  eventSourcesScope.addListener(powerMonitor, "on-ac", () => emitPluginEvent("power:charging", { charging: true }));
+  eventSourcesScope.addListener(powerMonitor, "suspend", () => { userIsIdle = true; });
+  eventSourcesScope.addListener(powerMonitor, "resume", () => { userIsIdle = false; });
 
   const displayChanged = () => emitPluginEvent("display:changed", { displays: screen.getAllDisplays().length });
-  screen.on("display-added", displayChanged);
-  screen.on("display-removed", displayChanged);
-  screen.on("display-metrics-changed", displayChanged);
+  eventSourcesScope.addListener(screen, "display-added", displayChanged);
+  eventSourcesScope.addListener(screen, "display-removed", displayChanged);
+  eventSourcesScope.addListener(screen, "display-metrics-changed", displayChanged);
 
-  idleTimer = setInterval(() => {
+  eventSourcesScope.addInterval(() => {
     try {
       const idleSeconds = powerMonitor.getSystemIdleTime();
       if (!userIsIdle && idleSeconds >= idleThresholdSeconds) {
@@ -124,32 +126,30 @@ export function startPluginEventSources(): void {
       debug("plugin", "idle polling failed", { error: String(error) });
     }
   }, idlePollMs);
-  idleTimer.unref?.();
 
   lastDayPart = currentDayPart();
-  dayPartTimer = setInterval(() => {
+  eventSourcesScope.addInterval(() => {
     const part = currentDayPart();
     if (part !== lastDayPart) {
       lastDayPart = part;
       emitPluginEvent("day:partChanged", { part });
     }
   }, 60_000);
-  dayPartTimer.unref?.();
 
   lastOnline = net.online;
-  onlineTimer = setInterval(() => {
+  eventSourcesScope.addInterval(() => {
     const online = net.online;
     if (lastOnline !== null && online !== lastOnline) emitPluginEvent(online ? "online" : "offline", {});
     lastOnline = online;
   }, onlinePollMs);
-  onlineTimer.unref?.();
 }
 
 export function stopPluginEventSources(): void {
-  if (idleTimer) clearInterval(idleTimer);
-  if (dayPartTimer) clearInterval(dayPartTimer);
-  if (onlineTimer) clearInterval(onlineTimer);
-  idleTimer = dayPartTimer = onlineTimer = null;
+  eventSourcesScope.dispose();
+  droppedFileTexts.clear();
+  userIsIdle = false;
+  lastOnline = null;
+  lastDayPart = null;
   started = false;
 }
 

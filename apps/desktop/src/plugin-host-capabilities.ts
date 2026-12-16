@@ -16,7 +16,7 @@ import { debug, warn } from "./logger.js";
 import { playPetWindowAudio, stopPetWindowAudio } from "./pet-window.js";
 import { PluginAiGateway } from "./plugin-ai-gateway.js";
 import { HostProviderService } from "./provider-service.js";
-import { readDroppedFileText, startPluginEventSources, subscribePluginEvent } from "./plugin-events-source.js";
+import { readDroppedFileText, startPluginEventSources, stopPluginEventSources, subscribePluginEvent } from "./plugin-events-source.js";
 import { PluginOauthBroker } from "./plugin-oauth.js";
 import { openPluginPanel } from "./plugin-panels.js";
 import { getPluginPlatformSettings, isInQuietHours } from "./plugin-platform-settings.js";
@@ -163,6 +163,7 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
     if (didShutdown) return;
     didShutdown = true;
     media.shutdown();
+    stopPluginEventSources();
     app.off("before-quit", shutdown);
     stopDeliverySystem();
     if (activeCapabilities === capabilities) activeCapabilities = null;

@@ -9,7 +9,7 @@ import {
   recordAgentProvisioningActivity,
 } from "./agent-provisioning-service.js";
 import { getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "./catalog.js";
-import { getChatShortcutSnapshot } from "./chat-shortcut.js";
+import { getGlobalShortcutSnapshot } from "./global-shortcut-service.js";
 import {
   getDefaultPetPaused,
   isDefaultPetVisible,
@@ -21,7 +21,6 @@ import { IpcProtocolError, isRecord, validatePetActivityIdSelection } from "./lo
 import { getPetActivities, playPetActivity, setPetActivityEnabled } from "./pet-activities.js";
 import { extractCatalogInsightsSlug, getCatalogInsightsSummary, type CatalogPetInsights } from "./pet-catalog-insights.js";
 import { removePet } from "./pet-installation.js";
-import { getPetToggleShortcutSnapshot } from "./pet-toggle-shortcut.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { syncPinnedPets } from "./pinned-pet-controller.js";
 import { getPluginHostCapabilitiesForUi } from "./plugin-host-capabilities.js";
@@ -41,7 +40,6 @@ import { applyUnifiedSettingsPatch, getUnifiedSettingsSnapshot } from "./prefere
 import { testProviderConfiguration, transcribeProviderConfigurationAudio } from "./provider-configuration-test.js";
 import { hostSecretsOwner, providerSecretKey } from "./provider-service.js";
 import { getUpdateCoordinator } from "./update-coordinator.js";
-import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
 import { reconcileAfterCompanionMutation, setPrimaryCompanionWithRuntime } from "./companion-mutations.js";
 import {
   notifyCompanionsRefresh,
@@ -404,9 +402,9 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
         .filter((item): item is NonNullable<typeof item> => item !== null);
 
       const shortcuts = {
-        voiceAssistant: getVoiceAssistantShortcutSnapshot(),
-        chat: getChatShortcutSnapshot(),
-        petToggle: getPetToggleShortcutSnapshot(),
+        voiceAssistant: getGlobalShortcutSnapshot("voiceAssistant"),
+        chat: getGlobalShortcutSnapshot("chat"),
+        petToggle: getGlobalShortcutSnapshot("petToggle"),
       };
 
       let updates: unknown = null;

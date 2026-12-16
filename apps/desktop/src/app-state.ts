@@ -50,7 +50,7 @@ import { normalizePetActivityPreferences } from "./pet-activity-policy.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { publishPluginAgentActivity } from "./plugin-events-source.js";
 import { defaultPetAssistantPersonality, mergePetAssistantPersonality, normalizePetAssistantPersonality, petAssistantPersonalityLimits, validatePetAssistantPersonalityPatch, type PetAssistantPersonality, type PetAssistantPersonalityPatch } from "./pet-assistant-personality.js";
-import { isCanonicalVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
+import { isCanonicalGlobalShortcut } from "./global-shortcut-service.js";
 import { normalizeLastSeenWhatsNewVersion, resolveMarkedSeenWhatsNewVersion, resolveStartupLastSeenWhatsNewVersion } from "./whats-new.js";
 import { normalizeCompanions, patchCompanion, type CompanionPatch, type CompanionRecord, type CompanionSnapshot } from "./companion-state.js";
 import { encodeV5State, isFileAccessError, pendingPetRediscoveryMarkerName, prepareV5Domain, type V5DomainOrigin } from "./v5-domain.js";
@@ -1362,11 +1362,11 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
     petBounciness: normalizePetPhysicsFraction(value.petBounciness, defaultState.preferences.petBounciness),
     petFloorFriction: normalizePetPhysicsFraction(value.petFloorFriction, defaultState.preferences.petFloorFriction),
     personality: normalizePetAssistantPersonality(value.personality),
-     voiceAssistantShortcut: value.voiceAssistantShortcut === "" ? "" : isCanonicalVoiceAssistantShortcut(value.voiceAssistantShortcut) ? value.voiceAssistantShortcut : defaultState.preferences.voiceAssistantShortcut,
+     voiceAssistantShortcut: value.voiceAssistantShortcut === "" ? "" : isCanonicalGlobalShortcut(value.voiceAssistantShortcut) ? value.voiceAssistantShortcut : defaultState.preferences.voiceAssistantShortcut,
      preferredVoiceInputDeviceId: normalizeVoiceDeviceId(value.preferredVoiceInputDeviceId),
      preferredVoiceOutputDeviceId: normalizeVoiceDeviceId(value.preferredVoiceOutputDeviceId),
-    chatShortcut: isCanonicalVoiceAssistantShortcut(value.chatShortcut) ? value.chatShortcut : "",
-    petToggleShortcut: isCanonicalVoiceAssistantShortcut(value.petToggleShortcut) ? value.petToggleShortcut : "",
+    chatShortcut: isCanonicalGlobalShortcut(value.chatShortcut) ? value.chatShortcut : "",
+    petToggleShortcut: isCanonicalGlobalShortcut(value.petToggleShortcut) ? value.petToggleShortcut : "",
     showChatButton: typeof value.showChatButton === "boolean" ? value.showChatButton : defaultState.preferences.showChatButton,
     showTalkButton: typeof value.showTalkButton === "boolean" ? value.showTalkButton : defaultState.preferences.showTalkButton,
     petButtonsPosition: normalizePetButtonsPosition(value.petButtonsPosition),

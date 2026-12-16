@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 
 import {
   DEFAULT_VOICE_ASSISTANT_SHORTCUT,
-  VoiceAssistantShortcutManager,
-  configureVoiceAssistantShortcut,
-  getVoiceAssistantShortcutSnapshot,
-  initializeVoiceAssistantShortcut,
-  isCanonicalVoiceAssistantShortcut,
-  resolveVoiceAssistantShortcutPreference,
-  shutdownVoiceAssistantShortcut,
-} from "../src/voice-assistant-shortcut.js";
+  GlobalShortcutManager,
+  configureGlobalShortcut,
+  getGlobalShortcutSnapshot,
+  initializeGlobalShortcut,
+  isCanonicalGlobalShortcut,
+  resolveGlobalShortcutPreference,
+  shutdownAllGlobalShortcuts,
+  shutdownGlobalShortcut,
+} from "../src/global-shortcut-service.js";
 
 const registrations: string[] = [];
 const unregistrations: string[] = [];
@@ -26,12 +27,12 @@ const registry = {
   unregister(accelerator: string): void { unregistrations.push(accelerator); if (unregisterResult) throw unregisterResult; },
 };
 
-assert.equal(isCanonicalVoiceAssistantShortcut(DEFAULT_VOICE_ASSISTANT_SHORTCUT), true);
-assert.equal(isCanonicalVoiceAssistantShortcut("Ctrl+Shift+Space"), false);
-assert.equal(isCanonicalVoiceAssistantShortcut("Shift+space"), false);
-assert.equal(isCanonicalVoiceAssistantShortcut("Space"), false);
+assert.equal(isCanonicalGlobalShortcut(DEFAULT_VOICE_ASSISTANT_SHORTCUT), true);
+assert.equal(isCanonicalGlobalShortcut("Ctrl+Shift+Space"), false);
+assert.equal(isCanonicalGlobalShortcut("Shift+space"), false);
+assert.equal(isCanonicalGlobalShortcut("Space"), false);
 
-const manager = new VoiceAssistantShortcutManager(registry, () => {});
+const manager = new GlobalShortcutManager(registry, () => {});
 assert.equal(manager.configure(DEFAULT_VOICE_ASSISTANT_SHORTCUT).status, "registered");
 result = false;
 assert.equal(manager.configure("CommandOrControl+Alt+Space").status, "registered");
@@ -48,22 +49,22 @@ manager.configure("CommandOrControl+Shift+T");
 assert.deepEqual(unregistrations, [DEFAULT_VOICE_ASSISTANT_SHORTCUT], "successful replacement releases the exact previous accelerator");
 manager.shutdown();
 assert.deepEqual(unregistrations, [DEFAULT_VOICE_ASSISTANT_SHORTCUT, "CommandOrControl+Shift+T"]);
-const shutdownManager = new VoiceAssistantShortcutManager(registry, () => {});
+const shutdownManager = new GlobalShortcutManager(registry, () => {});
 shutdownManager.configure("CommandOrControl+Shift+T");
 shutdownManager.shutdown();
 assert.deepEqual(unregistrations, [DEFAULT_VOICE_ASSISTANT_SHORTCUT, "CommandOrControl+Shift+T", "CommandOrControl+Shift+T"], "shutdown unregisters the exact active accelerator");
 
-assert.equal(resolveVoiceAssistantShortcutPreference("CommandOrControl+Shift+T", "CommandOrControl+Alt+Space", {
+assert.equal(resolveGlobalShortcutPreference("CommandOrControl+Shift+T", "CommandOrControl+Alt+Space", {
   accelerator: "CommandOrControl+Shift+T",
   status: "registered",
   reason: "The requested shortcut is already in use; the previous shortcut remains active.",
 }), "CommandOrControl+Shift+T", "rejected replacements do not persist the requested shortcut");
-assert.equal(resolveVoiceAssistantShortcutPreference("CommandOrControl+Shift+T", "CommandOrControl+Alt+Space", {
+assert.equal(resolveGlobalShortcutPreference("CommandOrControl+Shift+T", "CommandOrControl+Alt+Space", {
   accelerator: "CommandOrControl+Alt+Space",
   status: "registered",
 }), "CommandOrControl+Alt+Space", "registered replacements persist the accelerator that is active");
 
-const retainedManager = new VoiceAssistantShortcutManager(registry, () => {});
+const retainedManager = new GlobalShortcutManager(registry, () => {});
 assert.equal(retainedManager.configure("CommandOrControl+Shift+R").status, "registered");
 unregisterResult = new Error("release failed");
 assert.equal(retainedManager.configure("CommandOrControl+Shift+Y").status, "registered");
@@ -72,7 +73,7 @@ unregisterResult = null;
 assert.equal(retainedManager.shutdown().status, "unavailable");
 
 let toggleCalls = 0;
-const toggleManager = new VoiceAssistantShortcutManager(registry, () => { toggleCalls += 1; });
+const toggleManager = new GlobalShortcutManager(registry, () => { toggleCalls += 1; });
 toggleManager.configure("CommandOrControl+Shift+K");
 registeredCallback!();
 assert.equal(toggleCalls, 1, "the registered shortcut callback invokes the authoritative toggle action");
@@ -88,24 +89,44 @@ const singletonRegistry = {
     if (unregisterResult) throw unregisterResult;
   },
 };
-initializeVoiceAssistantShortcut(singletonRegistry, () => {}, "CommandOrControl+Shift+L");
+initializeGlobalShortcut("voiceAssistant", singletonRegistry, () => {}, "CommandOrControl+Shift+L");
 unregisterResult = new Error("singleton release failed");
-assert.match(shutdownVoiceAssistantShortcut().reason ?? "", /singleton release failed/);
-assert.match(getVoiceAssistantShortcutSnapshot().reason ?? "", /singleton release failed/);
-assert.equal(configureVoiceAssistantShortcut("CommandOrControl+Shift+M").status, "unavailable", "failed singleton cleanup remains authoritative");
+assert.match(shutdownGlobalShortcut("voiceAssistant").reason ?? "", /singleton release failed/);
+assert.match(getGlobalShortcutSnapshot("voiceAssistant").reason ?? "", /singleton release failed/);
+assert.equal(configureGlobalShortcut("voiceAssistant", "CommandOrControl+Shift+M").status, "unavailable", "failed singleton cleanup remains authoritative");
 unregisterResult = null;
-assert.equal(shutdownVoiceAssistantShortcut().reason, "Shortcut registration is stopped.");
+assert.equal(shutdownGlobalShortcut("voiceAssistant").reason, "Shortcut registration is stopped.");
 
 // Clearing: an empty accelerator releases the registration and persists as "".
-initializeVoiceAssistantShortcut(singletonRegistry, () => {}, "CommandOrControl+Shift+L");
-assert.equal(getVoiceAssistantShortcutSnapshot().status, "registered");
-const clearedSnapshot = configureVoiceAssistantShortcut("");
+initializeGlobalShortcut("voiceAssistant", singletonRegistry, () => {}, "CommandOrControl+Shift+L");
+assert.equal(getGlobalShortcutSnapshot("voiceAssistant").status, "registered");
+const clearedSnapshot = configureGlobalShortcut("voiceAssistant", "");
 assert.equal(clearedSnapshot.accelerator, "");
 assert.equal(clearedSnapshot.status, "unavailable");
-assert.equal(getVoiceAssistantShortcutSnapshot().accelerator, "");
-assert.equal(resolveVoiceAssistantShortcutPreference("CommandOrControl+Shift+L", "", clearedSnapshot), "");
+assert.equal(getGlobalShortcutSnapshot("voiceAssistant").accelerator, "");
+assert.equal(resolveGlobalShortcutPreference("CommandOrControl+Shift+L", "", clearedSnapshot), "");
 // Re-arming after a clear registers again.
-assert.equal(configureVoiceAssistantShortcut("CommandOrControl+Shift+L").status, "registered");
-shutdownVoiceAssistantShortcut();
+assert.equal(configureGlobalShortcut("voiceAssistant", "CommandOrControl+Shift+L").status, "registered");
+
+// Multi-slot isolation and shutdownAllGlobalShortcuts():
+const releasedOnShutdownAll: string[] = [];
+const multiRegistry = {
+  register: () => true,
+  unregister: (accelerator: string) => { releasedOnShutdownAll.push(accelerator); },
+};
+initializeGlobalShortcut("voiceAssistant", multiRegistry, () => {}, "CommandOrControl+Shift+L");
+initializeGlobalShortcut("chat", multiRegistry, () => {}, "CommandOrControl+Shift+C");
+initializeGlobalShortcut("petToggle", multiRegistry, () => {}, "CommandOrControl+Shift+P");
+assert.equal(getGlobalShortcutSnapshot("chat").status, "registered");
+assert.equal(getGlobalShortcutSnapshot("petToggle").status, "registered");
+shutdownAllGlobalShortcuts();
+assert.deepEqual(releasedOnShutdownAll, [
+  "CommandOrControl+Shift+L",
+  "CommandOrControl+Shift+C",
+  "CommandOrControl+Shift+P",
+]);
+assert.equal(getGlobalShortcutSnapshot("voiceAssistant").status, "unavailable");
+assert.equal(getGlobalShortcutSnapshot("chat").status, "unavailable");
+assert.equal(getGlobalShortcutSnapshot("petToggle").status, "unavailable");
 
 console.log("Voice assistant shortcut lifecycle and persistence verified.");

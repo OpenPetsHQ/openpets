@@ -42,32 +42,57 @@ const rotationRetryDelayMs = 1_000;
 /** Plugin log arguments have no size limit of their own. */
 const maxLogLineChars = 16 * 1024;
 
-let configuredLevel: LogLevel = normalizeLogLevel(process.env.OPENPETS_LOG_LEVEL) ?? "debug";
-let logFilePath: string | null = null;
-let previousLogFilePath: string | null = null;
-let currentLogBytes = 0;
-let pendingLines: Buffer[] = [];
-let pendingBytes = 0;
-let droppedPendingLines = 0;
-let nextRotationAttempt = 0;
-let flushing = false;
-let currentFlush: Promise<void> = Promise.resolve();
-let mirrorToConsole = isDevRun() || process.env.OPENPETS_LOG_CONSOLE === "1";
+type LoggerState = {
+  configuredLevel: LogLevel;
+  logFilePath: string | null;
+  previousLogFilePath: string | null;
+  currentLogBytes: number;
+  pendingLines: Buffer[];
+  pendingBytes: number;
+  droppedPendingLines: number;
+  nextRotationAttempt: number;
+  flushing: boolean;
+  currentFlush: Promise<void>;
+  mirrorToConsole: boolean;
+};
+
+function createInitialLoggerState(): LoggerState {
+  return {
+    configuredLevel: normalizeLogLevel(process.env.OPENPETS_LOG_LEVEL) ?? "debug",
+    logFilePath: null,
+    previousLogFilePath: null,
+    currentLogBytes: 0,
+    pendingLines: [],
+    pendingBytes: 0,
+    droppedPendingLines: 0,
+    nextRotationAttempt: 0,
+    flushing: false,
+    currentFlush: Promise.resolve(),
+    mirrorToConsole: isDevRun() || process.env.OPENPETS_LOG_CONSOLE === "1",
+  };
+}
+
+let state = createInitialLoggerState();
+
+/** Reset logger module state between isolated test runs. */
+export function resetLoggerForTesting(): void {
+  state = createInitialLoggerState();
+}
 
 export function initializeLogger(): void {
   try {
     const logsDir = getLogsDir();
     mkdirSync(logsDir, { recursive: true });
-    logFilePath = join(logsDir, "openpets.log");
-    previousLogFilePath = join(logsDir, "openpets.previous.log");
-    rotateCurrentLog(logFilePath, previousLogFilePath);
-    writeFileSync(logFilePath, "", { flag: "a" });
-    currentLogBytes = statSync(logFilePath).size;
-    info("app", "logger initialized", { logFile: logFilePath, previousLogFile: previousLogFilePath, level: configuredLevel, console: mirrorToConsole });
+    state.logFilePath = join(logsDir, "openpets.log");
+    state.previousLogFilePath = join(logsDir, "openpets.previous.log");
+    rotateCurrentLog(state.logFilePath, state.previousLogFilePath);
+    writeFileSync(state.logFilePath, "", { flag: "a" });
+    state.currentLogBytes = statSync(state.logFilePath).size;
+    info("app", "logger initialized", { logFile: state.logFilePath, previousLogFile: state.previousLogFilePath, level: state.configuredLevel, console: state.mirrorToConsole });
   } catch (initError: unknown) {
     const message = initError instanceof Error ? initError.message : String(initError);
-    logFilePath = null;
-    previousLogFilePath = null;
+    state.logFilePath = null;
+    state.previousLogFilePath = null;
     console.error("OpenPets file logger unavailable; continuing without log file.", redactLogText(message));
   }
 }
@@ -77,7 +102,7 @@ export function getLogsDir(): string {
 }
 
 export function getLogFilePath(): string | null {
-  return logFilePath;
+  return state.logFilePath;
 }
 
 export async function openLogsFolder(): Promise<void> {
@@ -116,7 +141,7 @@ export function redactLogText(value: string): string {
 }
 
 function writeLog(level: LogLevel, scope: LogScope, message: string, fields: LogFields | undefined): void {
-  if (levelPriority[level] < levelPriority[configuredLevel]) return;
+  if (levelPriority[level] < levelPriority[state.configuredLevel]) return;
   let line: string;
   try {
     line = `${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} ${scope.padEnd(12)} ${redactLogText(message)}${formatFields(fields)}\n`;
@@ -126,40 +151,40 @@ function writeLog(level: LogLevel, scope: LogScope, message: string, fields: Log
 
   line = truncateLogLine(line);
 
-  if (mirrorToConsole) {
+  if (state.mirrorToConsole) {
     try {
       const writer = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
       writer(line.trimEnd());
     } catch {
       // Disable console mirroring if the stdio pipe fails so logging never affects app behavior.
-      mirrorToConsole = false;
+      state.mirrorToConsole = false;
     }
   }
 
-  if (!logFilePath) return;
-  if (performance.now() < nextRotationAttempt) {
-    droppedPendingLines += 1;
+  if (!state.logFilePath) return;
+  if (performance.now() < state.nextRotationAttempt) {
+    state.droppedPendingLines += 1;
     return;
   }
   const buffer = Buffer.from(line, "utf8");
-  pendingLines.push(buffer);
-  pendingBytes += buffer.length;
+  state.pendingLines.push(buffer);
+  state.pendingBytes += buffer.length;
   // Keep the most recent diagnostics if producers outpace the disk.
   let dropped = 0;
-  while (pendingBytes > maxPendingLogBytes) {
-    pendingBytes -= pendingLines[dropped].length;
+  while (state.pendingBytes > maxPendingLogBytes) {
+    state.pendingBytes -= state.pendingLines[dropped].length;
     dropped += 1;
   }
   if (dropped > 0) {
-    pendingLines.splice(0, dropped);
-    droppedPendingLines += dropped;
+    state.pendingLines.splice(0, dropped);
+    state.droppedPendingLines += dropped;
   }
-  if (!flushing) currentFlush = flushPendingLines();
+  if (!state.flushing) state.currentFlush = flushPendingLines(state);
 }
 
 /** Resolves once every line logged so far is written. Wait for it, with a limit, before the process may end. */
 export function drainLogs(): Promise<void> {
-  return currentFlush;
+  return state.currentFlush;
 }
 
 /** Runs after redaction, so a cut can never expose part of a secret. */
@@ -169,64 +194,64 @@ function truncateLogLine(line: string): string {
 }
 
 /** Single writer: keeps lines ordered and never rotates under an in-flight append. */
-async function flushPendingLines(): Promise<void> {
-  flushing = true;
+async function flushPendingLines(target: LoggerState): Promise<void> {
+  target.flushing = true;
   try {
-    while (logFilePath && previousLogFilePath && pendingLines.length > 0) {
-      const previouslyDropped = droppedPendingLines;
+    while (target.logFilePath && target.previousLogFilePath && target.pendingLines.length > 0 && state === target) {
+      const previouslyDropped = target.droppedPendingLines;
       if (previouslyDropped > 0) {
         const notice = Buffer.from(`${new Date().toISOString()} WARN  app          Dropped ${previouslyDropped} queued log lines while log storage was full.\n`);
-        pendingLines.unshift(notice);
-        pendingBytes += notice.length;
-        droppedPendingLines = 0;
+        target.pendingLines.unshift(notice);
+        target.pendingBytes += notice.length;
+        target.droppedPendingLines = 0;
       }
 
-      if (currentLogBytes > 0 && currentLogBytes + pendingLines[0].length > maxLogBytes) {
-        if (!(await rotateCurrentLogAsync(logFilePath, previousLogFilePath))) {
+      if (target.currentLogBytes > 0 && target.currentLogBytes + target.pendingLines[0].length > maxLogBytes) {
+        if (!(await rotateCurrentLogAsync(target.logFilePath, target.previousLogFilePath))) {
           // A locked log must stay bounded. Retry later without queuing a backlog.
           const noticeCount = previouslyDropped > 0 ? 1 : 0;
-          droppedPendingLines = previouslyDropped + pendingLines.length - noticeCount;
-          pendingLines = [];
-          pendingBytes = 0;
-          nextRotationAttempt = performance.now() + rotationRetryDelayMs;
+          target.droppedPendingLines = previouslyDropped + target.pendingLines.length - noticeCount;
+          target.pendingLines = [];
+          target.pendingBytes = 0;
+          target.nextRotationAttempt = performance.now() + rotationRetryDelayMs;
           return;
         }
-        currentLogBytes = 0;
+        target.currentLogBytes = 0;
       }
 
-      const chunk = takePendingChunk(maxLogBytes - currentLogBytes);
+      const chunk = takePendingChunk(target, maxLogBytes - target.currentLogBytes);
       try {
-        await appendFile(logFilePath, chunk);
-        currentLogBytes += chunk.length;
+        await appendFile(target.logFilePath, chunk);
+        target.currentLogBytes += chunk.length;
       } catch (appendError: unknown) {
         reportLogFileFailure("Failed to write OpenPets log file.", appendError);
       }
     }
   } finally {
-    flushing = false;
+    target.flushing = false;
   }
 }
 
 function reportLogFileFailure(message: string, failure: unknown): void {
-  if (!mirrorToConsole) return;
+  if (!state.mirrorToConsole) return;
   try {
     console.error(message, failure instanceof Error ? formatError(failure) : redactLogText(String(failure)));
   } catch {
-    mirrorToConsole = false;
+    state.mirrorToConsole = false;
   }
 }
 
 /** Takes as many whole lines as fit, and always at least one. */
-function takePendingChunk(availableBytes: number): Buffer {
+function takePendingChunk(target: LoggerState, availableBytes: number): Buffer {
   let count = 1;
-  let bytes = pendingLines[0].length;
-  while (count < pendingLines.length && bytes + pendingLines[count].length <= availableBytes) {
-    bytes += pendingLines[count].length;
+  let bytes = target.pendingLines[0].length;
+  while (count < target.pendingLines.length && bytes + target.pendingLines[count].length <= availableBytes) {
+    bytes += target.pendingLines[count].length;
     count += 1;
   }
-  const chunk = Buffer.concat(pendingLines.slice(0, count), bytes);
-  pendingLines = pendingLines.slice(count);
-  pendingBytes -= bytes;
+  const chunk = Buffer.concat(target.pendingLines.slice(0, count), bytes);
+  target.pendingLines = target.pendingLines.slice(count);
+  target.pendingBytes -= bytes;
   return chunk;
 }
 

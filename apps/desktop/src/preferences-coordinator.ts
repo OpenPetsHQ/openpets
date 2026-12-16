@@ -6,14 +6,13 @@ import {
   updatePreferences,
   type OpenPetsStateV1,
 } from "./app-state.js";
-import { configureChatShortcut, resolveChatShortcutPreference } from "./chat-shortcut.js";
 import { setConfinementEnabled } from "./confinement-manager.js";
+import { configureGlobalShortcut, resolveGlobalShortcutPreference } from "./global-shortcut-service.js";
 import { refreshDefaultPetContent } from "./default-pet-controller.js";
 import { setCrossDisplayRoamingEnabled } from "./display.js";
 import { getActiveLocale, setLocaleFromPreference } from "./i18n/index.js";
 import { debug } from "./logger.js";
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
-import { configurePetToggleShortcut, resolvePetToggleShortcutPreference } from "./pet-toggle-shortcut.js";
 import { refreshPetGazePreference } from "./pet-window.js";
 import { refreshAllPetWindows } from "./pet-window-refresh.js";
 import { refreshPinnedPetContent } from "./pinned-pet-controller.js";
@@ -26,7 +25,6 @@ import {
 } from "./plugin-platform-settings.js";
 import { validatePreferencePatch } from "./preference-patch.js";
 import { notifyTrayMenuRefresh } from "./shell-ui-port.js";
-import { configureVoiceAssistantShortcut, resolveVoiceAssistantShortcutPreference } from "./voice-assistant-shortcut.js";
 
 export type PetPoolToggleHandler = (enabled: boolean) => void;
 
@@ -157,10 +155,10 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
 
   let effectivePatch = { ...validatedPatch };
   if (validatedPatch.voiceAssistantShortcut !== undefined) {
-    const shortcutSnapshot = configureVoiceAssistantShortcut(validatedPatch.voiceAssistantShortcut);
+    const shortcutSnapshot = configureGlobalShortcut("voiceAssistant", validatedPatch.voiceAssistantShortcut);
     effectivePatch = {
       ...effectivePatch,
-      voiceAssistantShortcut: resolveVoiceAssistantShortcutPreference(
+      voiceAssistantShortcut: resolveGlobalShortcutPreference(
         previous.voiceAssistantShortcut,
         validatedPatch.voiceAssistantShortcut,
         shortcutSnapshot,
@@ -168,10 +166,10 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
     };
   }
   if (validatedPatch.chatShortcut !== undefined) {
-    const chatSnapshot = configureChatShortcut(validatedPatch.chatShortcut);
+    const chatSnapshot = configureGlobalShortcut("chat", validatedPatch.chatShortcut);
     effectivePatch = {
       ...effectivePatch,
-      chatShortcut: resolveChatShortcutPreference(
+      chatShortcut: resolveGlobalShortcutPreference(
         previous.chatShortcut,
         validatedPatch.chatShortcut,
         chatSnapshot,
@@ -179,10 +177,10 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
     };
   }
   if (validatedPatch.petToggleShortcut !== undefined) {
-    const petToggleSnapshot = configurePetToggleShortcut(validatedPatch.petToggleShortcut);
+    const petToggleSnapshot = configureGlobalShortcut("petToggle", validatedPatch.petToggleShortcut);
     effectivePatch = {
       ...effectivePatch,
-      petToggleShortcut: resolvePetToggleShortcutPreference(
+      petToggleShortcut: resolveGlobalShortcutPreference(
         previous.petToggleShortcut,
         validatedPatch.petToggleShortcut,
         petToggleSnapshot,

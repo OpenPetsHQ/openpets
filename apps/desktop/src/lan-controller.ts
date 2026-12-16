@@ -1,5 +1,5 @@
 import { app, screen as ElectronScreen } from "electron";
-import { createServer, request } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { hostname } from "node:os";
 import { URL } from "node:url";
 
@@ -46,106 +46,184 @@ const maxLanActivityAgeMs = 15_000;
 const lanWorkReturnDelayMs = 1_500;
 const lanWorkDepartureMessage = "Oh, I've got to get back to work!";
 
-let coordinator = new LanCoordinator({ staleClientMs });
-let pollTimer: NodeJS.Timeout | null = null;
-let serverStarted = false;
-let serverStarting = false;
-let missedPolls = 0;
-let lastPollWarningAt = 0;
-let multiPetEnabled = false;
-let lastLanState: LanState | null = null;
-let activeMode: LanMode = "off";
-let activeServerUrl = "";
-let activeLocalHost = "";
-let activeToken: string | null = null;
-let activeSessionToken: string | null = null;
-let lanControllerInitialized = false;
-let lanControllerStarted = false;
-const seenActivitySequences = new Map<string, number>();
-const pendingWorkReturns = new Map<string, NodeJS.Timeout>();
+type LanControllerState = {
+  coordinator: LanCoordinator;
+  pollTimer: NodeJS.Timeout | null;
+  server: Server | null;
+  serverStarted: boolean;
+  serverStarting: boolean;
+  missedPolls: number;
+  lastPollWarningAt: number;
+  multiPetEnabled: boolean;
+  lastLanState: LanState | null;
+  activeMode: LanMode;
+  activeServerUrl: string;
+  activeLocalHost: string;
+  activeToken: string | null;
+  activeSessionToken: string | null;
+  initialized: boolean;
+  started: boolean;
+  stopped: boolean;
+  readonly seenActivitySequences: Map<string, number>;
+  readonly pendingWorkReturns: Map<string, NodeJS.Timeout>;
+};
+
+function createInitialLanState(): LanControllerState {
+  return {
+    coordinator: new LanCoordinator({ staleClientMs }),
+    pollTimer: null,
+    server: null,
+    serverStarted: false,
+    serverStarting: false,
+    missedPolls: 0,
+    lastPollWarningAt: 0,
+    multiPetEnabled: false,
+    lastLanState: null,
+    activeMode: "off",
+    activeServerUrl: "",
+    activeLocalHost: "",
+    activeToken: null,
+    activeSessionToken: null,
+    initialized: false,
+    started: false,
+    stopped: false,
+    seenActivitySequences: new Map(),
+    pendingWorkReturns: new Map(),
+  };
+}
+
+let state = createInitialLanState();
 
 /** Establish LAN mode before any service or UI can make ownership decisions. */
 export function initializeLanController(): void {
-  if (lanControllerInitialized) return;
-  lanControllerInitialized = true;
-  activeMode = normalizeMode(process.env.OPENPETS_LAN_MODE);
-  activeLocalHost = activeMode === "off" ? "" : normalizeLanHost(process.env.OPENPETS_LAN_HOSTNAME) || hostname();
-  activeServerUrl = "";
-  activeToken = null;
-  activeSessionToken = null;
-  lastLanState = null;
+  if (state.initialized) return;
+  state.initialized = true;
+  state.activeMode = normalizeMode(process.env.OPENPETS_LAN_MODE);
+  state.activeLocalHost = state.activeMode === "off" ? "" : normalizeLanHost(process.env.OPENPETS_LAN_HOSTNAME) || hostname();
+  state.activeServerUrl = "";
+  state.activeToken = null;
+  state.activeSessionToken = null;
+  state.lastLanState = null;
 }
 
 export function startLanController(): void {
   initializeLanController();
-  if (lanControllerStarted) return;
-  lanControllerStarted = true;
+  const current = state;
+  if (current.started) return;
+  current.started = true;
+  current.stopped = false;
 
-  const mode = activeMode;
+  const mode = current.activeMode;
   if (mode === "off") return;
 
-  const localHost = activeLocalHost;
+  const localHost = current.activeLocalHost;
   const port = normalizePort(process.env.OPENPETS_LAN_PORT) ?? defaultPort;
   const serverUrl = normalizeServerUrl(process.env.OPENPETS_LAN_SERVER, port);
   const auth = resolveLanAuthConfig(app.getPath("userData"), process.env, { serverMode: mode === "server" });
   const token = auth.token;
   const topology = parseLanTopology(process.env.OPENPETS_LAN_TOPOLOGY);
-  multiPetEnabled = process.env.OPENPETS_LAN_PETS === "multi";
-  activeServerUrl = serverUrl;
-  activeToken = token;
+  current.multiPetEnabled = process.env.OPENPETS_LAN_PETS === "multi";
+  current.activeServerUrl = serverUrl;
+  current.activeToken = token;
   const topologyIssues = validateLanTopology(topology);
-  coordinator = new LanCoordinator({ staleClientMs, topology });
+  current.coordinator = new LanCoordinator({ staleClientMs, topology });
   for (const issue of topologyIssues) warn("app", "lan topology issue", issue);
 
   if (mode === "server") {
     if (auth.insecure) warn("app", "lan server started with explicit insecure auth", { risk: "local_network_hosts_can_control_pet" });
     if (auth.source === "generated") info("app", "lan token generated", { tokenHint: auth.tokenHint });
-    void startLanServer(port, token).then((started) => {
-      if (started) startLanClient(serverUrl, localHost, token);
+    void startLanServer(current, port, token).then((started) => {
+      if (started && !current.stopped && state === current) {
+        startLanClient(current, serverUrl, localHost, token);
+      }
     });
   } else if (!token && !auth.insecure) {
     warn("app", "lan client has no token", { hint: "set_OPENPETS_LAN_TOKEN_to_match_server" });
   } else {
-    startLanClient(serverUrl, localHost, token);
+    startLanClient(current, serverUrl, localHost, token);
   }
-  info("app", "lan controller started", { mode, serverUrl, localHost, port, auth: token ? "token" : "none", authSource: auth.source, topologyHosts: Object.keys(topology).length, topologyLinks: countLanTopologyLinks(topology), topologyIssues: topologyIssues.length });
+  info("app", "lan controller started", {
+    mode,
+    serverUrl,
+    localHost,
+    port,
+    auth: token ? "token" : "none",
+    authSource: auth.source,
+    topologyHosts: Object.keys(topology).length,
+    topologyLinks: countLanTopologyLinks(topology),
+    topologyIssues: topologyIssues.length,
+  });
 }
 
-function startLanServer(port: number, token: string | null): Promise<boolean> {
-  if (serverStarted) return Promise.resolve(true);
-  if (serverStarting) return Promise.resolve(false);
-  serverStarting = true;
+export function stopLanController(): void {
+  const current = state;
+  current.stopped = true;
+  if (current.pollTimer) {
+    clearTimeout(current.pollTimer);
+    current.pollTimer = null;
+  }
+  for (const timer of current.pendingWorkReturns.values()) {
+    clearTimeout(timer);
+  }
+  current.pendingWorkReturns.clear();
+  current.seenActivitySequences.clear();
+  if (current.server) {
+    try {
+      current.server.close();
+    } catch (closeError) {
+      warn("app", "lan server close failed", {
+        error: closeError instanceof Error ? closeError.message : String(closeError),
+      });
+    }
+    current.server = null;
+  }
+  state = createInitialLanState();
+}
+
+function startLanServer(current: LanControllerState, port: number, token: string | null): Promise<boolean> {
+  if (current.serverStarted) return Promise.resolve(true);
+  if (current.serverStarting || current.stopped) return Promise.resolve(false);
+  current.serverStarting = true;
 
   const userDataPath = app.getPath("userData");
   const persistedState = readPersistedLanState(userDataPath);
   if (persistedState?.currentHost) {
-    coordinator.setPreferredHost(persistedState.currentHost);
+    current.coordinator.setPreferredHost(persistedState.currentHost);
     info("app", "lan restored persisted owner", { currentHost: persistedState.currentHost, updatedAt: persistedState.updatedAt });
   }
 
-  const server = createServer(createLanRequestHandler(coordinator, token, {
+  const server = createServer(createLanRequestHandler(current.coordinator, token, {
     onError: (requestError) => logError("app", "lan request failed", requestError),
-    onStateChange: (state) => {
+    onStateChange: (lanState) => {
+      if (current.stopped) return;
       try {
-        writePersistedLanState(userDataPath, state);
+        writePersistedLanState(userDataPath, lanState);
       } catch (persistError) {
         logError("app", "lan persistence failed", persistError);
       }
     },
   }));
+  current.server = server;
   server.requestTimeout = requestTimeoutMs;
   server.headersTimeout = requestTimeoutMs + 1_000;
 
   return new Promise((resolve) => {
     server.once("listening", () => {
-      serverStarting = false;
-      serverStarted = true;
+      current.serverStarting = false;
+      if (current.stopped || state !== current) {
+        server.close();
+        if (current.server === server) current.server = null;
+        resolve(false);
+        return;
+      }
+      current.serverStarted = true;
       info("app", "lan server listening", { port });
       resolve(true);
     });
     server.once("error", (serverError) => {
-      serverStarting = false;
-      serverStarted = false;
+      current.serverStarting = false;
+      current.serverStarted = false;
+      if (current.server === server) current.server = null;
       logError("app", "lan server error", serverError);
       resolve(false);
     });
@@ -153,118 +231,135 @@ function startLanServer(port: number, token: string | null): Promise<boolean> {
   });
 }
 
-function startLanClient(serverUrl: string, localHost: string, token: string | null): void {
-  void registerLanClient(serverUrl, localHost, token).finally(() => {
-    scheduleLanPoll(serverUrl, localHost, token, pollMs);
+function startLanClient(current: LanControllerState, serverUrl: string, localHost: string, token: string | null): void {
+  void registerLanClient(current, serverUrl, localHost, token).finally(() => {
+    if (!current.stopped && state === current) {
+      scheduleLanPoll(current, serverUrl, localHost, token, pollMs);
+    }
   });
 }
 
-async function registerLanClient(serverUrl: string, localHost: string, token: string | null): Promise<void> {
+async function registerLanClient(current: LanControllerState, serverUrl: string, localHost: string, token: string | null): Promise<void> {
+  if (current.stopped || state !== current) return;
   try {
     const position = getDefaultPetLanPosition();
-    const state = await postJson<LanState>(`${serverUrl}/register`, {
+    const lanState = await postJson<LanState>(current, `${serverUrl}/register`, {
       host: localHost,
       position,
-      ...(multiPetEnabled ? { petId: getAppStateSnapshot().preferences.defaultPetId } : {}),
-    }, token, activeSessionToken, (headers) => {
+      ...(current.multiPetEnabled ? { petId: getAppStateSnapshot().preferences.defaultPetId } : {}),
+    }, token, current.activeSessionToken, (headers) => {
       const session = headers["x-openpets-lan-session"];
-      activeSessionToken = typeof session === "string" ? session : activeSessionToken;
+      current.activeSessionToken = typeof session === "string" ? session : current.activeSessionToken;
     });
-    missedPolls = 0;
-    applyLanState(state, localHost);
+    if (current.stopped || state !== current) return;
+    current.missedPolls = 0;
+    applyLanState(current, lanState, localHost);
   } catch (registerError) {
-    lastLanState = null;
-    missedPolls += 1;
-    warn("app", "lan register failed", { error: registerError instanceof Error ? registerError.message : String(registerError), missedPolls });
-    if (shouldHideLanPetAfterMisses(missedPolls)) {
+    if (current.stopped || state !== current) return;
+    current.lastLanState = null;
+    current.missedPolls += 1;
+    warn("app", "lan register failed", { error: registerError instanceof Error ? registerError.message : String(registerError), missedPolls: current.missedPolls });
+    if (shouldHideLanPetAfterMisses(current.missedPolls)) {
       hideDefaultPetForLan();
-      if (multiPetEnabled) syncLanVisitingPets(localHost, []);
+      if (current.multiPetEnabled) syncLanVisitingPets(localHost, []);
     }
   }
 }
 
-function scheduleLanPoll(serverUrl: string, localHost: string, token: string | null, delayMs: number): void {
-  pollTimer = setTimeout(() => {
-    pollTimer = null;
-    void pollLanServer(serverUrl, localHost, token).finally(() => {
-      scheduleLanPoll(serverUrl, localHost, token, getLanRetryDelayMs(missedPolls));
+function scheduleLanPoll(current: LanControllerState, serverUrl: string, localHost: string, token: string | null, delayMs: number): void {
+  if (current.stopped || state !== current) return;
+  current.pollTimer = setTimeout(() => {
+    current.pollTimer = null;
+    if (current.stopped || state !== current) return;
+    void pollLanServer(current, serverUrl, localHost, token).finally(() => {
+      if (!current.stopped && state === current) {
+        scheduleLanPoll(current, serverUrl, localHost, token, getLanRetryDelayMs(current.missedPolls));
+      }
     });
   }, delayMs);
-  pollTimer.unref?.();
+  current.pollTimer.unref?.();
 }
-async function pollLanServer(serverUrl: string, localHost: string, token: string | null): Promise<void> {
+
+async function pollLanServer(current: LanControllerState, serverUrl: string, localHost: string, token: string | null): Promise<void> {
+  if (current.stopped || state !== current) return;
   try {
-    if (!activeSessionToken) {
-      await registerLanClient(serverUrl, localHost, token);
+    if (!current.activeSessionToken) {
+      await registerLanClient(current, serverUrl, localHost, token);
       return;
     }
-    let state: LanState;
-    if (multiPetEnabled && lastLanState?.pets) {
-      state = await postJson<LanState>(`${serverUrl}/position`, {
+    let lanState: LanState;
+    if (current.multiPetEnabled && current.lastLanState?.pets) {
+      lanState = await postJson<LanState>(current, `${serverUrl}/position`, {
         host: localHost,
         position: getDefaultPetLanPosition(),
         edge: null,
-      }, token, activeSessionToken);
-      for (const pet of lastLanState.pets) {
+      }, token, current.activeSessionToken);
+      for (const pet of current.lastLanState.pets) {
+        if (current.stopped || state !== current) return;
         if (pet.currentHost !== localHost) continue;
         const position = pet.ownerHost === localHost ? getDefaultPetLanPosition() : getLanVisitingPetPosition(pet.ownerHost);
         if (!position) continue;
-        state = await postJson<LanState>(`${serverUrl}/position`, {
+        lanState = await postJson<LanState>(current, `${serverUrl}/position`, {
           host: localHost,
           ownerHost: pet.ownerHost,
           position,
           edge: detectEdge(position),
-        }, token, activeSessionToken);
+        }, token, current.activeSessionToken);
       }
     } else {
       const position = getDefaultPetLanPosition();
       const edge = position ? detectEdge(position) : null;
-      state = await postJson<LanState>(`${serverUrl}/position`, { host: localHost, position, edge }, token, activeSessionToken);
+      lanState = await postJson<LanState>(current, `${serverUrl}/position`, { host: localHost, position, edge }, token, current.activeSessionToken);
     }
-    missedPolls = 0;
-    applyLanState(state, localHost);
+    if (current.stopped || state !== current) return;
+    current.missedPolls = 0;
+    applyLanState(current, lanState, localHost);
   } catch (pollError) {
-    lastLanState = null;
-    missedPolls += 1;
+    if (current.stopped || state !== current) return;
+    current.lastLanState = null;
+    current.missedPolls += 1;
     const now = Date.now();
-    if (shouldLogLanPollFailure(now, lastPollWarningAt)) {
-      lastPollWarningAt = now;
-      warn("app", "lan poll failed", { error: pollError instanceof Error ? pollError.message : String(pollError), missedPolls, nextPollMs: getLanRetryDelayMs(missedPolls) });
+    if (shouldLogLanPollFailure(now, current.lastPollWarningAt)) {
+      current.lastPollWarningAt = now;
+      warn("app", "lan poll failed", { error: pollError instanceof Error ? pollError.message : String(pollError), missedPolls: current.missedPolls, nextPollMs: getLanRetryDelayMs(current.missedPolls) });
     }
-    if (shouldHideLanPetAfterMisses(missedPolls)) {
+    if (shouldHideLanPetAfterMisses(current.missedPolls)) {
       hideDefaultPetForLan();
-      if (multiPetEnabled) syncLanVisitingPets(localHost, []);
+      if (current.multiPetEnabled) syncLanVisitingPets(localHost, []);
     }
   }
 }
 
-function applyLanState(state: LanState, localHost: string): void {
-  lastLanState = state;
-  if (multiPetEnabled && state.pets) {
-    const localPet = state.pets.find((pet) => pet.ownerHost === localHost);
+function applyLanState(current: LanControllerState, lanState: LanState, localHost: string): void {
+  if (current.stopped || state !== current) return;
+  current.lastLanState = lanState;
+  if (current.multiPetEnabled && lanState.pets) {
+    const localPet = lanState.pets.find((pet) => pet.ownerHost === localHost);
     if (localPet?.currentHost === localHost) showDefaultPetForLan();
     else hideDefaultPetForLan();
-    syncLanVisitingPets(localHost, state.pets);
-    applyLanWorkActivities(state, localHost);
+    syncLanVisitingPets(localHost, lanState.pets);
+    applyLanWorkActivities(current, lanState, localHost);
     return;
   }
-  if (state.currentHost === localHost) showDefaultPetForLan();
+  if (lanState.currentHost === localHost) showDefaultPetForLan();
   else hideDefaultPetForLan();
 }
 
 export function broadcastLanPetActivity(reaction: OpenPetsReaction): void {
+  const current = state;
   if (
-    activeMode === "off"
-    || !multiPetEnabled
-    || !activeServerUrl
-    || !activeLocalHost
-    || !shouldPublishLanWorkSignal(activeLocalHost, lastLanState, reaction)
+    current.stopped
+    || current.activeMode === "off"
+    || !current.multiPetEnabled
+    || !current.activeServerUrl
+    || !current.activeLocalHost
+    || !shouldPublishLanWorkSignal(current.activeLocalHost, current.lastLanState, reaction)
   ) return;
-  void postJson<LanState>(`${activeServerUrl}/activity`, {
-    ownerHost: activeLocalHost,
+  void postJson<LanState>(current, `${current.activeServerUrl}/activity`, {
+    ownerHost: current.activeLocalHost,
     kind: "work",
-  }, activeToken, activeSessionToken)
-    .then((state) => applyLanState(state, activeLocalHost))
+  }, current.activeToken, current.activeSessionToken)
+    .then((lanState) => applyLanState(current, lanState, current.activeLocalHost))
     .catch((activityError) => warn("app", "lan work activity publish failed", {
       error: activityError instanceof Error ? activityError.message : String(activityError),
     }));
@@ -272,52 +367,67 @@ export function broadcastLanPetActivity(reaction: OpenPetsReaction): void {
 
 /** Remote control must not wake or forward a default pet that LAN mode owns elsewhere. */
 export function isDefaultPetAwayForLan(): boolean {
-  return isLanPetAwayForLocalHost(activeMode, lastLanState, activeLocalHost || null, multiPetEnabled);
+  return isLanPetAwayForLocalHost(state.activeMode, state.lastLanState, state.activeLocalHost || null, state.multiPetEnabled);
 }
 
-function applyLanWorkActivities(state: LanState, localHost: string): void {
-  const hostedOwners = new Set((state.pets ?? []).filter((pet) => pet.currentHost === localHost).map((pet) => pet.ownerHost));
-  for (const [ownerHost, timer] of pendingWorkReturns) {
+function applyLanWorkActivities(current: LanControllerState, lanState: LanState, localHost: string): void {
+  const hostedOwners = new Set((lanState.pets ?? []).filter((pet) => pet.currentHost === localHost).map((pet) => pet.ownerHost));
+  for (const [ownerHost, timer] of current.pendingWorkReturns) {
     if (hostedOwners.has(ownerHost)) continue;
     clearTimeout(timer);
-    pendingWorkReturns.delete(ownerHost);
+    current.pendingWorkReturns.delete(ownerHost);
   }
 
-  const plan = planLanWorkActivities(localHost, state.pets ?? [], seenActivitySequences, state.updatedAt, maxLanActivityAgeMs);
-  for (const observed of plan.observed) seenActivitySequences.set(observed.ownerHost, observed.sequence);
+  const plan = planLanWorkActivities(localHost, lanState.pets ?? [], current.seenActivitySequences, lanState.updatedAt, maxLanActivityAgeMs);
+  for (const observed of plan.observed) current.seenActivitySequences.set(observed.ownerHost, observed.sequence);
   for (const departure of plan.departures) {
-    if (pendingWorkReturns.has(departure.ownerHost)) continue;
+    if (current.pendingWorkReturns.has(departure.ownerHost)) continue;
     const shown = applyLanVisitingPetSay(departure.ownerHost, lanWorkDepartureMessage, "running", departure.sequence);
     if (!shown) continue;
     info("app", "lan visiting pet preparing work return", { ownerHost: departure.ownerHost, host: localHost, sequence: departure.sequence });
-    scheduleLanWorkReturn(localHost, departure.ownerHost, departure.sequence, lanWorkReturnDelayMs);
+    scheduleLanWorkReturn(current, localHost, departure.ownerHost, departure.sequence, lanWorkReturnDelayMs);
   }
 }
 
-function scheduleLanWorkReturn(localHost: string, ownerHost: string, sequence: number, delayMs: number): void {
+function scheduleLanWorkReturn(
+  current: LanControllerState,
+  localHost: string,
+  ownerHost: string,
+  sequence: number,
+  delayMs: number,
+): void {
+  if (current.stopped || state !== current) return;
   const timer = setTimeout(() => {
-    void postJson<LanState>(`${activeServerUrl}/return`, {
+    if (current.stopped || state !== current) {
+      current.pendingWorkReturns.delete(ownerHost);
+      return;
+    }
+    void postJson<LanState>(current, `${current.activeServerUrl}/return`, {
       host: localHost,
       ownerHost,
-    }, activeToken, activeSessionToken)
+    }, current.activeToken, current.activeSessionToken)
       .then((nextState) => {
-        pendingWorkReturns.delete(ownerHost);
-        applyLanState(nextState, localHost);
+        current.pendingWorkReturns.delete(ownerHost);
+        applyLanState(current, nextState, localHost);
       })
       .catch((returnError) => {
+        if (current.stopped || state !== current) {
+          current.pendingWorkReturns.delete(ownerHost);
+          return;
+        }
         warn("app", "lan work return failed", {
           ownerHost,
           error: returnError instanceof Error ? returnError.message : String(returnError),
         });
-        if (shouldRetryLanWorkReturn(localHost, ownerHost, sequence, lastLanState)) {
-          scheduleLanWorkReturn(localHost, ownerHost, sequence, pollMs);
+        if (shouldRetryLanWorkReturn(localHost, ownerHost, sequence, current.lastLanState)) {
+          scheduleLanWorkReturn(current, localHost, ownerHost, sequence, pollMs);
         } else {
-          pendingWorkReturns.delete(ownerHost);
+          current.pendingWorkReturns.delete(ownerHost);
         }
       });
   }, delayMs);
   timer.unref?.();
-  pendingWorkReturns.set(ownerHost, timer);
+  current.pendingWorkReturns.set(ownerHost, timer);
 }
 
 function detectEdge(position: LanPoint): LanEdge | null {
@@ -331,6 +441,7 @@ function detectEdge(position: LanPoint): LanEdge | null {
 }
 
 function postJson<T>(
+  current: LanControllerState,
   target: string,
   body: Record<string, unknown>,
   token: string | null,
@@ -369,7 +480,7 @@ function postJson<T>(
       });
       res.on("end", () => {
         if ((res.statusCode ?? 500) >= 400) {
-          if (res.statusCode === 403 && sessionToken) activeSessionToken = null;
+          if (res.statusCode === 403 && sessionToken) current.activeSessionToken = null;
           reject(new Error(`HTTP ${res.statusCode}`));
           return;
         }
@@ -412,7 +523,6 @@ function normalizeServerUrl(value: string | undefined, port: number): string {
   }
 }
 
-
 function parseLanTopology(value: string | undefined): LanTopology {
   if (!value) return {};
   try {
@@ -432,7 +542,7 @@ export function getLanStatusSnapshot(): LanStatusSnapshot {
   const token = auth.token;
   const topology = parseLanTopology(process.env.OPENPETS_LAN_TOPOLOGY);
   const topologyIssues = validateLanTopology(topology);
-  const state = coordinator.snapshot(Date.now());
+  const lanSnapshot = state.coordinator.snapshot(Date.now());
   const persistedState = mode === "server" ? readPersistedLanState(app.getPath("userData")) : null;
   return {
     mode,
@@ -446,9 +556,9 @@ export function getLanStatusSnapshot(): LanStatusSnapshot {
     topologyHosts: Object.keys(topology).length,
     topologyLinks: countLanTopologyLinks(topology),
     topologyIssues,
-    currentHost: state.currentHost,
-    clients: state.clients,
-    updatedAt: state.updatedAt,
+    currentHost: lanSnapshot.currentHost,
+    clients: lanSnapshot.clients,
+    updatedAt: lanSnapshot.updatedAt,
     persistedCurrentHost: persistedState?.currentHost ?? null,
     persistedUpdatedAt: persistedState?.updatedAt ?? null,
   };

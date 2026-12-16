@@ -17,8 +17,7 @@ import type { VoiceCaptureService } from "./voice-capture.js";
 import { getSharedVoiceCaptureService, getSharedVoiceMicrophoneArbiter, getSharedVoicePrivacyIndicator } from "./voice-shared-resources.js";
 import type { VoiceMicrophoneArbiter } from "./voice-microphone-arbiter.js";
 import type { PetAssistantModalityCoordinator } from "./pet-assistant-modality.js";
-import { getVoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
-import type { VoiceAssistantShortcutSnapshot } from "./voice-assistant-shortcut.js";
+import { getGlobalShortcutSnapshot, type GlobalShortcutSnapshot } from "./global-shortcut-service.js";
 import { shutdownVoiceAssistantResources, shutdownVoiceAssistantWithCleanup } from "./voice-assistant-host-cleanup.js";
 import { createElectronVoiceRealtimeTransportFactory } from "./voice-realtime-electron.js";
 import { OpenAIRealtimeVoiceAssistantSession } from "./voice-realtime-assistant.js";
@@ -45,8 +44,8 @@ export type VoiceAssistantHostOptions = {
 /** Single main-process Talk contract used by IPC, preload, and host controls. */
 export type VoiceAssistantTalkSnapshot = VoiceAssistantSessionSnapshot & {
   readonly sessionId: number;
-  readonly shortcut: VoiceAssistantShortcutSnapshot["accelerator"];
-  readonly shortcutStatus: VoiceAssistantShortcutSnapshot["status"];
+  readonly shortcut: GlobalShortcutSnapshot["accelerator"];
+  readonly shortcutStatus: GlobalShortcutSnapshot["status"];
   readonly shortcutReason: string | null;
 };
 export type VoiceAssistantTalkEvent = (Exclude<VoiceAssistantHostEvent, { readonly type: "snapshot" }> & { readonly sessionId: number }) | {
@@ -288,7 +287,7 @@ function createIdleVoiceAssistantSnapshot(): VoiceAssistantSessionSnapshot {
 }
 
 function addShortcutSnapshot(snapshot: VoiceAssistantSessionSnapshot, sessionId: number): VoiceAssistantTalkSnapshot {
-  const shortcut = getVoiceAssistantShortcutSnapshot();
+  const shortcut = getGlobalShortcutSnapshot("voiceAssistant");
   return Object.freeze({ ...snapshot, canSubmitRecording: snapshot.canSubmitRecording ?? false, sessionId, shortcut: shortcut.accelerator, shortcutStatus: shortcut.status, shortcutReason: shortcut.reason ?? null });
 }
 

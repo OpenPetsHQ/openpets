@@ -95,9 +95,8 @@ import { setAgentSetupTestReactionHandler } from "./agent-setup.js";
 import { setPetPoolToggleHandler } from "./preferences-coordinator.js";
 import { registerShellUiPort } from "./shell-ui-port.js";
 import { sessionMediaScheme } from "./session-media-cache.js";
-import { initializeVoiceAssistantShortcut } from "./voice-assistant-shortcut.js";
-import { initializeChatShortcut } from "./chat-shortcut.js";
-import { initializePetToggleShortcut } from "./pet-toggle-shortcut.js";
+import { initializeGlobalShortcut } from "./global-shortcut-service.js";
+import { createLifecycleScope } from "./lifecycle-registry.js";
 import { initializeTeamService, type TeamService } from "./team-service.js";
 import { TeamApiClient } from "./team-api-client.js";
 import { initializeManagerCheckInService, type ManagerCheckInService } from "./manager-check-in-service.js";
@@ -138,6 +137,7 @@ let stopCompanionAssistantSelection: (() => void) | null = null;
 let stopFullscreenUiRefresh: (() => void) | null = null;
 let stopDeferredPetRefreshListeners: (() => void) | null = null;
 let disposeRegisteredHostPorts: (() => void) | null = null;
+const powerMonitorScope = createLifecycleScope();
 
 // OpenPets stores plugin secrets via Electron safeStorage, which requires a
 // real encryption backend. On Linux use the keyring so safeStorage can
@@ -253,8 +253,7 @@ if (!gotSingleInstanceLock) {
       stopCompanionAssistantSelection = null;
       stopCompanionRuntime?.();
       stopCompanionRuntime = null;
-      powerMonitor.off("suspend", onPetSystemSuspend);
-      powerMonitor.off("resume", onPetSystemResume);
+      powerMonitorScope.dispose();
       petDisplayCoordinator?.stop();
       stopPetActivities();
       stopDeferredPetRefreshListeners?.();
@@ -485,8 +484,9 @@ if (!gotSingleInstanceLock) {
       }
       deferredPetRefreshQueue.requestRefresh(petId, "install");
     });
-    powerMonitor.on("suspend", onPetSystemSuspend);
-    powerMonitor.on("resume", onPetSystemResume);
+    powerMonitorScope.dispose();
+    powerMonitorScope.addListener(powerMonitor, "suspend", onPetSystemSuspend);
+    powerMonitorScope.addListener(powerMonitor, "resume", onPetSystemResume);
     getSharedVoiceDeviceService({
       enumerate: enumerateTrustedVoiceDevices,
       probeOutputSelection: probeTrustedVoiceOutput,
@@ -531,10 +531,10 @@ if (!gotSingleInstanceLock) {
         error: migrationError instanceof Error ? migrationError.message : String(migrationError),
       });
     }
-    initializeVoiceAssistantShortcut(globalShortcut, () => {
+    initializeGlobalShortcut("voiceAssistant", globalShortcut, () => {
       void toggleVoiceAssistant().catch((error: unknown) => logError("app", "voice shortcut toggle failed", error));
     }, getAppStateSnapshot().preferences.voiceAssistantShortcut);
-    initializeChatShortcut(globalShortcut, () => {
+    initializeGlobalShortcut("chat", globalShortcut, () => {
       try {
         // With full chat history open the composer is already available.
         if (isDefaultPetChatExpanded()) return;
@@ -543,7 +543,7 @@ if (!gotSingleInstanceLock) {
         logError("app", "chat shortcut toggle failed", error);
       }
     }, getAppStateSnapshot().preferences.chatShortcut);
-    initializePetToggleShortcut(globalShortcut, () => {
+    initializeGlobalShortcut("petToggle", globalShortcut, () => {
       try {
         if (isDefaultPetVisible()) hideDefaultPet();
         else showDefaultPet();
@@ -671,7 +671,7 @@ if (!gotSingleInstanceLock) {
       broadcastDefaultPetManagerCheckInSnapshot(snapshot);
       broadcastManagerCheckInsRefresh();
     });
-    powerMonitor.on("resume", () => {
+    powerMonitorScope.addListener(powerMonitor, "resume", () => {
       void teamService?.syncNow().catch(() => undefined);
       void managerCheckInService?.syncNow().catch(() => undefined);
     });
@@ -700,7 +700,7 @@ if (!gotSingleInstanceLock) {
       void handleStudioAuthDeepLink(startupStudioAuthLink);
     }
     // Wall-clock schedules (daily/cron/at) re-arm deterministically after sleep.
-    powerMonitor.on("resume", () => pluginService.runtime.resyncSchedules());
+    powerMonitorScope.addListener(powerMonitor, "resume", () => pluginService.runtime.resyncSchedules());
     stopCompanionRuntime = startCompanionRuntime({
       getSnapshot: getCompanionSnapshot,
       subscribe: subscribeCompanions,

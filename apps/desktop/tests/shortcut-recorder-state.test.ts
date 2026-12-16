@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { acceleratorDisplayParts, acceleratorFromKeyboardEvent, isModifierOnlyKeyEvent } from "../src/renderer/src/settings-shortcut-state.js";
-import { isCanonicalVoiceAssistantShortcut } from "../src/voice-assistant-shortcut.js";
+import { isCanonicalGlobalShortcut } from "../src/global-shortcut-service.js";
 
 type RecordedEvent = Parameters<typeof acceleratorFromKeyboardEvent>[0];
 const press = (code: string, key: string, mods: Partial<Pick<RecordedEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">> = {}): RecordedEvent =>
@@ -32,7 +32,7 @@ const captured: ReadonlyArray<readonly [RecordedEvent, string]> = [
 for (const [event, expected] of captured) {
   const accelerator = acceleratorFromKeyboardEvent(event);
   assert.equal(accelerator, expected);
-  assert.equal(isCanonicalVoiceAssistantShortcut(accelerator), true, `recorder output ${accelerator} must pass main-process validation`);
+  assert.equal(isCanonicalGlobalShortcut(accelerator), true, `recorder output ${accelerator} must pass main-process validation`);
 }
 
 // Printable keys without a modifier would swallow typing system-wide; rejected.
