@@ -56,29 +56,9 @@ export function collectDeclaredPluginFiles(manifest: OpenPetsJavascriptPluginMan
   return files;
 }
 
-/**
- * Install-time SVG sanitization (§6): strip script, foreignObject, event
- * handler attributes, and external/javascript references. The output is the
- * only SVG ever handed to a pet window.
- */
-export function sanitizeSvgText(svg: string): string {
-  let out = svg;
-  // Drop processing risks wholesale.
-  out = out.replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, "");
-  out = out.replace(/<foreignObject\b[\s\S]*?(?:<\/foreignObject\s*>|$)/gi, "");
-  out = out.replace(/<!ENTITY[\s\S]*?>/gi, "");
-  // Strip on* event handler attributes.
-  out = out.replace(/\son[a-z]+\s*=\s*"[^"]*"/gi, "");
-  out = out.replace(/\son[a-z]+\s*=\s*'[^']*'/gi, "");
-  out = out.replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, "");
-  // Strip external or javascript hrefs; keep same-document fragment refs.
-  out = out.replace(/\s(href|xlink:href)\s*=\s*"(?!#)[^"]*"/gi, "");
-  out = out.replace(/\s(href|xlink:href)\s*=\s*'(?!#)[^']*'/gi, "");
-  // No external style imports or url() loads.
-  out = out.replace(/@import[^;]*;/gi, "");
-  out = out.replace(/url\(\s*(?!['"]?#)[^)]*\)/gi, "none");
-  return out;
-}
+import { sanitizeSvgText } from "../shared/html-document.js";
+
+export { sanitizeSvgText };
 
 const panelCsp = "default-src 'none'; script-src 'unsafe-inline' file:; style-src 'unsafe-inline' file:; img-src file: data:; media-src file: data:; font-src file: data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'";
 

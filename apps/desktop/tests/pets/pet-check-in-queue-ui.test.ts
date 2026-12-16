@@ -182,6 +182,7 @@ try {
   assert.equal(braceDepth, 0, "pet window CSS leaves a block open");
   const badge = ruleBlock(css, ".openpets-check-in-badge");
   assert.match(badge, /display:\s*none/, "count badge stays hidden for a single due check-in");
+  assert.equal(declaration(badge, "font-size"), "var(--pet-check-in-badge-font-size)", "count badge reads scaled font-size variable");
   const visibleBadge = ruleBlock(css, ".openpets-check-in-badge.is-visible");
   assert.match(visibleBadge, /display:\s*flex/, "count badge appears only when marked visible");
 
@@ -189,11 +190,9 @@ try {
   const smallCss = createPetWindowCss(false, 1, 1.1, "no-drag");
   updatePreferences({ petButtonsSize: "large" });
   const largeCss = createPetWindowCss(false, 1, 1.1, "no-drag");
-  const smallBadge = ruleBlock(smallCss, ".openpets-check-in-badge");
-  const largeBadge = ruleBlock(largeCss, ".openpets-check-in-badge");
-  const smallFont = Number(smallBadge.match(/font-size:\s*(\d+)px/)?.[1]);
-  const largeFont = Number(largeBadge.match(/font-size:\s*(\d+)px/)?.[1]);
-  assert.ok(Number.isFinite(smallFont) && Number.isFinite(largeFont), "badge font size is present");
+  const smallFont = Number(smallCss.match(/--pet-check-in-badge-font-size:\s*(\d+)px/)?.[1]);
+  const largeFont = Number(largeCss.match(/--pet-check-in-badge-font-size:\s*(\d+)px/)?.[1]);
+  assert.ok(Number.isFinite(smallFont) && Number.isFinite(largeFont), "badge font size variable is present");
   assert.ok(largeFont > smallFont, "count badge scales with pet button size");
   assertV2IdleSpriteRules();
 

@@ -1,13 +1,6 @@
-/** Escape text before applying the deliberately small chat markdown subset. */
-export function escapeHtml(value: unknown): string {
-  if (typeof value !== "string") return "";
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
+import { escapeHtml } from "../shared/html-document.js";
+
+export { escapeHtml };
 
 /**
  * Render the markdown understood by the in-pet chat transcript.

@@ -1,5 +1,6 @@
 import { screen } from "electron";
 
+import { buildHtmlDataUrl, escapeHtml } from "../shared/html-document.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 /**
@@ -43,23 +44,24 @@ export async function showPluginToast(spec: { text: string; tone?: "info" | "suc
   });
   const accent = toneColors[spec.tone ?? "info"] ?? toneColors.info;
   const csp = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>
+  const styles = `
     html,body{margin:0;background:transparent;overflow:hidden}
     .toast{box-sizing:border-box;display:flex;align-items:center;gap:9px;height:${height - 8}px;margin:4px;padding:0 14px;border-radius:13px;background:rgba(23,32,51,0.94);color:#f1f5f9;font:600 12px/16px Inter,ui-sans-serif,system-ui,sans-serif;border:1px solid rgba(255,255,255,0.12);box-shadow:0 10px 24px rgba(15,23,42,0.35);animation:toast-in 180ms cubic-bezier(0.2,0,0,1)}
     .dot{flex:0 0 8px;width:8px;height:8px;border-radius:999px;background:${accent}}
     .text{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
     @keyframes toast-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-  </style></head><body><div class="toast"><span class="dot"></span><span class="text">${escapeHtml(spec.text)}</span></div></body></html>`;
+  `;
+  const url = buildHtmlDataUrl({
+    csp,
+    styles,
+    body: `<div class="toast"><span class="dot"></span><span class="text">${escapeHtml(spec.text)}</span></div>`,
+  });
   try {
-    await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    await window.loadURL(url);
     window.showInactive();
     setTimeout(() => { if (!window.isDestroyed()) window.destroy(); activeToasts = Math.max(0, activeToasts - 1); }, durationMs).unref?.();
   } catch {
     activeToasts = Math.max(0, activeToasts - 1);
     if (!window.isDestroyed()) window.destroy();
   }
-}
-
-function escapeHtml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }

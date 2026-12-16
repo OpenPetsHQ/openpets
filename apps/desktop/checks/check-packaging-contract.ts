@@ -71,6 +71,9 @@ assert.ok(existsSync(join(appDir, "assets", "tray-icon.png")), "tray icon must e
 assert.ok(existsSync(join(appDir, "assets", "app-icon.icns")), "app icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.ico")), "Windows app icon must exist for packaging.");
 assertNonEmptyFile(join(appDir, "assets", "NotoColorEmoji.ttf"), "pet windows must bundle an emoji font so fresh Linux installs render plugin emoji icons.");
+for (const file of ["pet-window.css", "pet-session-overlay.css", "pet-bubble-dark.css"]) {
+  assertNonEmptyFile(join(appDir, "assets", file), `pet stylesheet asset must exist for packaging: ${file}`);
+}
 for (const icon of ["claude.svg", "opencode.svg", "pi.svg", "devin.svg", "zed.svg"]) {
   assertSafeBundledSvg(join(appDir, "assets", "integrations", icon), `integration icon must be safe and packaged: ${icon}`);
 }
@@ -121,7 +124,15 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
     false,
     "packaged app.asar must not ship non-runtime check scripts under dist/.",
   );
-  for (const entry of ["/pet-fetch-ball-preload.cjs", "/assets/built-in-pet/pet.json", "/assets/built-in-pet/ball.webp", "/assets/built-in-pet/thumbnail.webp"]) {
+  for (const entry of [
+    "/pet-fetch-ball-preload.cjs",
+    "/assets/pet-window.css",
+    "/assets/pet-session-overlay.css",
+    "/assets/pet-bubble-dark.css",
+    "/assets/built-in-pet/pet.json",
+    "/assets/built-in-pet/ball.webp",
+    "/assets/built-in-pet/thumbnail.webp",
+  ]) {
     assert.ok(packagedEntries.includes(entry), `packaged app.asar is missing a required built-in pet resource: ${entry}`);
   }
   assertRendererBundled(join(appResourceDir, "app.asar"));

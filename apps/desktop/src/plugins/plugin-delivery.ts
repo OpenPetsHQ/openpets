@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { getDisplayKey } from "../platform/display.js";
 import { setWindowPosition } from "../platform/window-position.js";
 import { createHardenedWindowWithCtor, type HardenedWindowGuardTarget } from "../shared/window-factory-core.js";
+import { buildHtmlDocument, escapeHtml } from "../shared/html-document.js";
 import {
   AirmailQueueManager,
   getDisplayBoundsFromKey,
@@ -111,15 +112,6 @@ export interface DeliverySystemController<W extends DeliveryBrowserWindow = Brow
   teardownPluginDeliveries(pluginId: string): void;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 function buildAirmailHtml(
   spriteUrl: string,
   title: string,
@@ -131,13 +123,7 @@ function buildAirmailHtml(
   const escapedDetail = escapeHtml(detail);
 
   const csp = "default-src 'none'; img-src openpets-plugin-asset: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'";
-
-  return `<!doctype html>
-<html lang="en" data-reaction-state="loading" data-motion-state="idle">
-<head>
-  <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="${csp}">
-  <style>
+  const styles = `
     html, body {
       margin: 0;
       padding: 0;
@@ -279,9 +265,8 @@ function buildAirmailHtml(
     .postmark span {
       font-weight: bold;
     }
-  </style>
-</head>
-<body class="pet-shell">
+  `;
+  const body = `
   <div class="stage">
     <div class="airmail-card pet-hitbox">
       <div class="envelope-card">
@@ -298,9 +283,16 @@ function buildAirmailHtml(
         <div class="installed-sprite"></div>
       </div>
     </div>
-  </div>
-</body>
-</html>`;
+  </div>`;
+
+  return buildHtmlDocument({
+    csp,
+    lang: "en",
+    htmlAttributes: 'data-reaction-state="loading" data-motion-state="idle"',
+    styles,
+    bodyAttributes: 'class="pet-shell"',
+    body,
+  });
 }
 
 export function createDeliverySystem<W extends DeliveryBrowserWindow = BrowserWindow>(

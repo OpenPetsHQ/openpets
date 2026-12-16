@@ -3,9 +3,14 @@ import type { BrowserWindow } from "electron";
 import { createAppIcon } from "../app/assets.js";
 import { debug } from "../shared/logger.js";
 import { VoicePrivacyIndicator, type VoicePrivacyIndicatorSurface } from "./voice-privacy-indicator.js";
+import { buildHtmlDataUrl } from "../shared/html-document.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
-const indicatorHtml = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>html,body{margin:0;background:transparent;font:600 13px system-ui;color:white}.badge{margin:4px;padding:9px 13px;border-radius:18px;background:rgba(153,27,27,.94);box-shadow:0 4px 18px rgba(0,0,0,.25)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#fecaca;margin-right:8px}</style><div class="badge"><span class="dot"></span>OpenPets is listening</div>`;
+const indicatorUrl = buildHtmlDataUrl({
+  csp: "default-src 'none'; style-src 'unsafe-inline'",
+  styles: "html,body{margin:0;background:transparent;font:600 13px system-ui;color:white}.badge{margin:4px;padding:9px 13px;border-radius:18px;background:rgba(153,27,27,.94);box-shadow:0 4px 18px rgba(0,0,0,.25)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#fecaca;margin-right:8px}",
+  body: '<div class="badge"><span class="dot"></span>OpenPets is listening</div>',
+});
 
 class ElectronVoicePrivacyIndicatorSurface implements VoicePrivacyIndicatorSurface {
   #window: BrowserWindow | null = null;
@@ -44,7 +49,7 @@ class ElectronVoicePrivacyIndicatorSurface implements VoicePrivacyIndicatorSurfa
       });
       this.#window = created;
       window = created;
-      void created.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(indicatorHtml)}`).then(() => {
+      void created.loadURL(indicatorUrl).then(() => {
         if (this.#visible && this.#window === created && !created.isDestroyed()) created.showInactive();
       }).catch(() => {
         if (this.#window === created && !created.isDestroyed()) created.destroy();

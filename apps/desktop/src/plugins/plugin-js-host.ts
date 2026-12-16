@@ -8,6 +8,7 @@ import { classifyPluginError, logPluginDiagnostic, truncatePluginConsoleMessage 
 import type { PluginRuntimeLogger, PluginSdkApi } from "./plugin-sdk-bridge.js";
 import { isPluginSdkRoute, pluginSdkSyncRoutes, type PluginSdkRoute } from "./plugin-sdk-routes.js";
 import type { PluginStateRecord } from "./plugin-state.js";
+import { buildHtmlDataUrl } from "../shared/html-document.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 export type PluginJsHostStartOptions = {
@@ -387,9 +388,8 @@ function cleanupSession(pluginSession: Session): void {
 
 export function buildPluginHtmlUrl(entryUrl: string): string {
   void entryUrl;
-  const csp = `default-src 'none'; script-src data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; img-src 'none'; media-src 'none'; font-src 'none'; style-src 'none'; form-action 'none'; base-uri 'none'`;
-  const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content=${JSON.stringify(csp)}>`;
-  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  const csp = "default-src 'none'; script-src data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; img-src 'none'; media-src 'none'; font-src 'none'; style-src 'none'; form-action 'none'; base-uri 'none'";
+  return buildHtmlDataUrl({ csp, body: "" });
 }
 
 export function buildPluginModuleUrl(source: string, sourceUrl: string): string {

@@ -1,8 +1,8 @@
 import { app, type BrowserWindow } from "electron";
-import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { buildHtmlDocument, escapeHtml, sanitizeSvgText } from "../shared/html-document.js";
 import { debug, error as logError, warn } from "../shared/logger.js";
 import { sessionIconPaths } from "./session-icons.js";
 import type { PluginSessionDescriptor, SessionInfo, SessionInfoSection } from "../shared/plugin-session-descriptor.js";
@@ -113,7 +113,7 @@ function collectAllowedUrls(info: SessionInfo): Set<string> {
 
 async function renderInfoWindow(window: BrowserWindow, descriptor: PluginSessionDescriptor, chrome: Record<string, string>): Promise<void> {
   try {
-    const html = buildInfoWindowHtml(descriptor, chrome);
+    const html = await buildInfoWindowHtml(descriptor, chrome);
     const dir = join(app.getPath("userData"), "rendered-pets");
     await mkdir(dir, { recursive: true });
     const filePath = join(dir, "session-info.html");
@@ -125,14 +125,18 @@ async function renderInfoWindow(window: BrowserWindow, descriptor: PluginSession
   }
 }
 
-function buildInfoWindowHtml(descriptor: PluginSessionDescriptor, chrome: Record<string, string>): string {
+const infoWindowCsp = "default-src 'none'; img-src file: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'";
+
+export async function buildInfoWindowHtml(descriptor: PluginSessionDescriptor, chrome: Record<string, string>): Promise<string> {
   const info = descriptor.info;
-  if (!info) return "<!doctype html><html><body></body></html>";
+  if (!info) {
+    return buildHtmlDocument({ csp: infoWindowCsp, body: "" });
+  }
   const pattern = descriptor.kind === "breathing"
     ? (descriptor.patterns.find((candidate) => candidate.id === descriptor.patternId) ?? descriptor.patterns[0])
     : null;
 
-  const logoMarkup = readLogoSvg(info.logoSvgPath) ?? fallbackLogoMarkup();
+  const logoMarkup = (await readLogoSvg(info.logoSvgPath)) ?? fallbackLogoMarkup();
   const introMarkup = info.intro ? `<p class="intro">${escapeHtml(info.intro)}</p>` : "";
   const sectionsMarkup = info.sections.map((section, index) => buildSectionMarkup(section, index, chrome)).join("");
   const citationsMarkup = buildCitationsMarkup(info, chrome);
@@ -141,14 +145,7 @@ function buildInfoWindowHtml(descriptor: PluginSessionDescriptor, chrome: Record
     ? `<div class="site"><a class="site-link" href="${escapeHtml(info.site.url)}">${escapeHtml(info.site.label)}</a><span class="site-url">${escapeHtml(info.site.url.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span></div>`
     : "";
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(descriptor.title)}</title>
-  <style>
+  const styles = `
     :root { color-scheme: light; }
     * { box-sizing: border-box; }
     html, body {
@@ -450,9 +447,8 @@ function buildInfoWindowHtml(descriptor: PluginSessionDescriptor, chrome: Record
       font-weight: 600;
       color: #94a3b8;
     }
-  </style>
-</head>
-<body>
+  `;
+  const body = `
   <div class="page">
     <header class="hero">
       <span class="hero-logo" aria-hidden="true">${logoMarkup}</span>
@@ -465,9 +461,16 @@ function buildInfoWindowHtml(descriptor: PluginSessionDescriptor, chrome: Record
     ${citationsMarkup}
     ${disclaimerMarkup}
     ${siteMarkup}
-  </div>
-</body>
-</html>`;
+  </div>`;
+
+  return buildHtmlDocument({
+    csp: infoWindowCsp,
+    lang: "en",
+    viewport: "width=device-width, initial-scale=1",
+    title: descriptor.title,
+    styles,
+    body,
+  });
 }
 
 const tickSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
@@ -497,8 +500,9 @@ function buildSectionMarkup(section: SessionInfoSection, index: number, chrome: 
       const detail = card.detail ? `<p class="card-detail">${escapeHtml(card.detail)}</p>` : "";
       // The highlight alone marks the current choice; a badge would crowd
       // the title and wrap badly in longer languages.
-      const highlight = card.highlighted ? ' is-highlighted" aria-current="true' : "";
-      return `<div class="card${highlight}">${head}<p class="card-body">${escapeHtml(card.body)}</p>${detail}${link}</div>`;
+      const cardClass = card.highlighted ? "card is-highlighted" : "card";
+      const ariaCurrent = card.highlighted ? ' aria-current="true"' : "";
+      return `<div class="${cardClass}"${ariaCurrent}>${head}<p class="card-body">${escapeHtml(card.body)}</p>${detail}${link}</div>`;
     }).join("");
     parts.push(`<div class="cards">${cards}</div>`);
   }
@@ -516,13 +520,14 @@ function buildCitationsMarkup(info: SessionInfo, chrome: Record<string, string>)
   return `<div class="citations"><h2 class="citations-title">${escapeHtml(chrome.references ?? "References")}</h2>${rows}</div>`;
 }
 
-function readLogoSvg(logoSvgPath: string | undefined): string | null {
+async function readLogoSvg(logoSvgPath: string | undefined): Promise<string | null> {
   if (!logoSvgPath) return null;
   try {
-    const source = readFileSync(logoSvgPath, "utf8");
+    const source = await readFile(logoSvgPath, "utf8");
     if (source.length > maxLogoBytes) return null;
-    if (!source.trimStart().startsWith("<svg")) return null;
-    return source;
+    const sanitized = sanitizeSvgText(source).trim();
+    if (!sanitized.startsWith("<svg") || !sanitized.endsWith("</svg>")) return null;
+    return sanitized;
   } catch {
     return null;
   }
@@ -530,13 +535,4 @@ function readLogoSvg(logoSvgPath: string | undefined): string | null {
 
 function fallbackLogoMarkup(): string {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M11 20a10 10 0 0 0 10-10a25.9 25.9 0 0 0-1.04-7.281a1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20"/><path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13"/></svg>';
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }

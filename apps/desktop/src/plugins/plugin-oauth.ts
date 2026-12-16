@@ -9,6 +9,7 @@ import {
   type PluginOauthProvider,
 } from "./plugin-manifest.js";
 import { fetchBoundedResponse } from "../shared/bounded-http.js";
+import { buildHtmlDocument } from "../shared/html-document.js";
 import type { PluginSecretsStore } from "../state/plugin-secrets.js";
 import type { PluginOauthTokens } from "./plugin-sdk-bridge.js";
 
@@ -200,12 +201,13 @@ async function startLoopbackListener(stateToken: string): Promise<{ server: Serv
       const code = url.searchParams.get("code");
       const state = url.searchParams.get("state");
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      const callbackCsp = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'";
       if (error || !code || state !== stateToken) {
-        response.end("<html><body><p>OpenPets sign-in failed. You can close this tab.</p></body></html>");
+        response.end(buildHtmlDocument({ csp: callbackCsp, body: "<p>OpenPets sign-in failed. You can close this tab.</p>" }));
         rejectCode(new Error(error ? `OAuth authorization failed: ${error}` : "OAuth authorization response was invalid."));
         return;
       }
-      response.end("<html><body><p>OpenPets is connected. You can close this tab.</p></body></html>");
+      response.end(buildHtmlDocument({ csp: callbackCsp, body: "<p>OpenPets is connected. You can close this tab.</p>" }));
       clearTimeout(timeout);
       resolveCode(code);
     } catch {

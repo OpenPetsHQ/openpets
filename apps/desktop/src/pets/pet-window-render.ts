@@ -39,7 +39,10 @@ import type { PetContentRender, PetPluginBubbles, PetStatusBadgeReaction, PetTra
 import { resolvePetActivityAnimation } from "@open-pets/pet-format/activities";
 import { readAssetVersion, readPackageVersion } from "./pet-activity-asset-cache.js";
 
+import { escapeHtml } from "../shared/html-document.js";
+
 export { escapeCssUrl } from "./pet-window-styles.js";
+export { escapeHtml };
 
 export async function createDefaultPetRenderContent(paused: boolean, display: PetTransientDisplay | null, badge: PetStatusBadgeReaction | null, dismissToken?: string, pluginBubbles: PetPluginBubbles | null = null, petDragRegion: "drag" | "no-drag" = "no-drag"): Promise<PetContentRender> {
   return createPersistentPetRenderContent(getAppStateSnapshot().preferences.defaultPetId, paused, display, badge, dismissToken, pluginBubbles, petDragRegion);
@@ -498,13 +501,4 @@ function getBubbleClassName(text: string, isExplicitMessage: boolean, statusClas
 
 function getBubbleLengthClass(text: string): string {
   return text.length > 95 ? " is-very-long-message" : text.length > 56 ? " is-long-message" : "";
-}
-
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }

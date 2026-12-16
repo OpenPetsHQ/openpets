@@ -23,7 +23,7 @@ assert.equal(
   "escaped imageUrl attribute must keep quotes entity-encoded",
 );
 
-// 2. Includes a strict CSP meta header allowing local/data ball artwork only.
+// 2. Includes a strict CSP meta header allowing local/data ball artwork only, with no inline scripts.
 assert.equal(
   hostileHtml.includes('http-equiv="Content-Security-Policy"'),
   true,
@@ -34,6 +34,8 @@ assert.equal(
   true,
   "fetch ball CSP must restrict default-src and img-src",
 );
+assert.equal(hostileHtml.includes("script-src 'unsafe-inline'"), false, "fetch ball CSP must not allow inline scripts");
+assert.equal(/<script\b/i.test(hostileHtml), false, "fetch ball document must not embed script elements");
 
 // 3. Sanitizes non-finite or non-positive dimensions back to safe defaults.
 const invalidSizeHtml = createFetchBallDocument({
