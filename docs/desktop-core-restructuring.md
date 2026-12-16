@@ -499,7 +499,7 @@ Goal: drive static, dynamic `import()`, and `createRequire` runtime cycles from
 domain imports (`voice → plugins`, `pets → plugins`, `integrations → pets`,
 `ipc → control-center`) before moving a single file into domain folders.
 
-- [ ] **Round 1.1 — Break Direct Mutual Loops & Hidden `createRequire` Cycles**
+- [x] **Round 1.1 — Break Direct Mutual Loops & Hidden `createRequire` Cycles**
   - **Targets**: `pet-motion-engine.ts` (`L37, L46`), `pet-window.ts`,
     `pet-throw.ts`, `default-pet-chat.ts` (`L97`), `voice-assistant-host.ts`,
     `pet-roaming-controller.ts` (`L23, L34`), `display.ts` (`L94`),
@@ -537,7 +537,7 @@ domain imports (`voice → plugins`, `pets → plugins`, `integrations → pets`
     `pet-window.ts ↔ default-pet-chat.ts / pet-window-context-menu.ts`, and
     `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 1.2 — Break Upward `domain → shell/ui` & Cross-Domain Back-Edges**
+- [x] **Round 1.2 — Break Upward `domain → shell/ui` & Cross-Domain Back-Edges**
   - **Targets**: `companion-carrier.ts` (`L227`), `pinned-pet-controller.ts`
     (`L50`), `pet-window-context-menu.ts` (`L241, L539, L549, L557`),
     `preferences-coordinator.ts` (`L224, L232`), `local-ipc-management.ts`
@@ -576,7 +576,7 @@ domain imports (`voice → plugins`, `pets → plugins`, `integrations → pets`
     import `tray.ts` or `windows.ts`; `0` `pets → plugins` runtime imports
     outside pure descriptors; `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Round 1.3 — Eliminate Cycle-Dodging Dynamic `import()`s, Extract Shared Voice Resources & Lock 0 Cycles**
+- [x] **Round 1.3 — Eliminate Cycle-Dodging Dynamic `import()`s, Extract Shared Voice Resources & Lock 0 Cycles**
   - **Targets**: `pet-window-refresh.ts` (`8` dynamic imports),
     `pet-window-context-menu.ts` (`L167, L176, L185`), `main.ts` (`L371, L374, L381, L385`),
     `plugin-voice.ts` & `voice-assistant-host.ts`, `plugin-companion-target.ts`,
@@ -611,7 +611,7 @@ domain imports (`voice → plugins`, `pets → plugins`, `integrations → pets`
     `createRequire` runtime cycles enforced in CI; `voice-assistant-host.ts` has
     `0` imports from `plugin-*.ts`; `pnpm --filter @open-pets/desktop check` passes.
 
-- [ ] **Review Gate R1 — Dependency Graph & Cycle Audit**
+- [x] **Review Gate R1 — Dependency Graph & Cycle Audit**
   - **Exit criteria**: `scripts/check-architecture.mjs` reports `0` runtime SCCs
     (static, dynamic, and `createRequire`); review all newly added port
     interfaces to ensure each is minimal (no god-service locators); inspect
@@ -1555,3 +1555,4 @@ two lightweight Node scripts using the already-installed `typescript` AST API:
 | 2026-12-16 | Baseline (Deep Audit) | Completed 3-track deep audit (architecture/infra, domains/legacy debt, IPC/preloads/renderer/i18n); finalized dependency DAG, `providers/`/`studio/`/`app-launcher/` folder-map edge cases, concrete bug assignments, and `R0`–`R6` review gate rubric. | 337 flat main files (85.7k LOC); 102 renderer files (27.8k LOC, 678.7 KB single JS chunk); 10-file static / 26-file combined SCC + 2 `createRequire` cycles; 58 dynamic `import()`s; 26 atomic writers; 497 sync FS (422 runtime); 13 host fetch modules (4 gapped); 15 `BrowserWindow`s (5 nav/open + 8 crash gaps); 185 Control Center IPC methods (34 inline in `windows.ts`, 17 partial `*Api` types); 8 `.cjs` preloads + 13 helper `.cjs`; 274 sequential checks (4× `build:deps`/2× renderer build); 2,176 `en.ts` keys (1,730 live / 446 dead; 892–1,009 live missing per locale); 0 lint/cycle guardrails. |
 | 2026-12-16 | Test Audit | Deleted source-regex test `windows-control-center-closed-handler.test.ts`; trimmed brittle PR-diff CSS/copy/metadata string pins in `pet-check-in-queue-ui.test.ts`, `pet-talk-button-active.test.ts`, and `check-packaging-contract.ts`; added ban on `readFileSync` against `src/` in `tests/` to Round 0.2. | -1 source-regex test file; removed brittle CSS/copy/metadata pins while preserving behavioral assertions. |
 | 2026-12-16 | Phase 0 / Gate R0 | Fixed pre-existing test flakes (`local-ipc-transport`, `announcements`, clock-injected `manager-check-ins`, `built-in-pet-installation`), parallelized `run-tests.mjs` (`concurrency = 6`) with `--reuse-dist` & incremental TS, installed Oxlint + AST `check-architecture.mjs` + `report-restructuring-metrics.mjs` + `knip.json`, eliminated all explicit `any`s across `src/` (`_setMockElectron` removed from `plugin-delivery.ts`, `stopDeliverySystem()` wired in `lifecycle.ts`), relocated 8 non-runtime check/packaging files to `checks/` (`tsconfig.checks.json` → `.checks-dist/`), fixed `team-state.ts:L195` bare `require("node:fs").rmSync` + regression test, and resolved all AST empty `catch` blocks across `src/`. Note: `electron-builder --dir --publish never` builds `app.asar` with 0 desktop `dist/check-*.js` entries, while `check-packaging-contract --output` hits a pre-existing failure on missing `app-update.yml` introduced in `1c0b6ad` under `--dir`. | `pnpm check` wall time `~3m32s+` → `39.4s`; `329` flat `src/` files (`84,975` LOC); `0` `: any` in main/renderer TS; `0` AST empty `catch` (`112 → 0`); `0` bare `require()` in ESM; `0` Oxlint overrides; AST SCC ratchet `10` static / `29` combined / `1` `createRequire` cycle (`6` local edges); `230` sync FS calls; `knip` baseline: `1` unused file, `1` unused dep, `300` unused exports, `276` unused types, `3` duplicate exports. |
+| 2026-12-16 | Phase 1 / Gate R1 | Broke all runtime static, dynamic `import()`, and `createRequire` cycles across Rounds `1.1`–`1.3` (`629805c`, `b968e15`, `c14f605`): injected `MotionWindowHooks` (`pet-motion-engine.ts`), `RoamingPhysicsPreferencesPort` (`pet-roaming-controller.ts`), `PetWindowSurfacePort` + `PetWindowContextMenuInstaller` (`pet-window.ts`), `VoiceChatBridgePort` (`default-pet-chat.ts`), and `VoiceAssistantHostRuntimeOptions` (`voice-assistant-host.ts`); added `shell-ui-port.ts`, `companion-mutations.ts`, and `voice-shared-resources.ts`; decoupled `companion-carrier.ts`, `pinned-pet-controller.ts`, `pet-window-context-menu.ts`, `preferences-coordinator.ts`, `local-ipc-management.ts`, `local-ipc.ts`, `tray.ts`, `agent-setup.ts`, `pet-session-overlay.ts`, and `provider-configuration-test-session.ts`; converted `pet-window-refresh.ts` to acyclic `PetRefreshRegistry`; removed shortcut dynamic imports in `main.ts` and wired reverse-order `disposeHostPorts()` teardown in `lifecycle.ts`; ratcheted `check-architecture.mjs` to strict `0` runtime cycles and enforced cross-domain boundaries (`voice → plugin`, `agent-setup → pet`, `ipc/domain → windows/tray`). Verified 2 `import type`-only SCCs remain (`i18n/catalog.ts ↔ locales/*.ts` and 31-file pet/plugin interface SCC). | Static runtime SCC `10 → 0` (`0` components); combined runtime SCC `29 → 0` (`0` components); `createRequire` cycle edges `1 → 0` (`6 → 3` local edges); dynamic `import()` in non-renderer `src/` `60 → 32`; `boundaryViolations`: `0`; `332` flat `src/` files (`85,378` LOC); `pnpm check` passed (`40s`, 263/4/4 checks); `knip` delta: `301` unused exports, `276` unused types. |

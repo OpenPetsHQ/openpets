@@ -258,13 +258,13 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 ## Integration Points
 
 - **Within src/**:
-  - `main.ts` → all modules (orchestrator), including `ElectronPluginJsHost` for JavaScript plugins
-  - `local-ipc.ts` ↔ `lease-manager.ts` ↔ `agent-pet-controller.ts`
-  - `windows.ts` ↔ `app-state.ts`, `agent-setup.ts`, `catalog.ts`, `codex-pets.ts`, `update-checker.ts` for Control Center route snapshots/actions
+  - `main.ts` → all modules (orchestrator), including `ElectronPluginJsHost` for JavaScript plugins and startup wiring of host/domain ports (`pet-motion-engine`, `pet-roaming-controller`, `pet-window`, `pet-window-refresh`, `shell-ui-port`, `companion-carrier`, `preferences-coordinator`, `agent-setup`, `pet-session-overlay`, `default-pet-chat`) plus reverse-order port teardown in `lifecycle.ts`
+  - `local-ipc.ts` ↔ `lease-manager.ts` ↔ `agent-pet-controller.ts` (with UI notifications routed through `shell-ui-port.ts` and `companion-mutations.ts`, never `windows.ts`)
+  - `windows.ts` ↔ `app-state.ts`, `agent-setup.ts`, `catalog.ts`, `codex-pets.ts`, `update-checker.ts`, `companion-mutations.ts` for Control Center route snapshots/actions
    - `windows.ts` ↔ `plugin-service.ts` for Control Center plugin UI IPC, plugin commands,
    - `manager-check-in-service.ts` ↔ `team-api-client.ts`, `manager-check-in-state.ts`, `default-pet-controller.ts`, and `default-pet-chat.ts` for weekly sync, local offer state, private pet-card submission, and bounded retry
   - `pet-window.ts` ↔ `pet-window-interaction.ts`, `default-pet-controller.ts`, `agent-pet-controller.ts`
-  - `default-pet-chat.ts` ↔ `pet-window.ts` for main-owned compact/expanded carrier focus and Linux input-shape transitions
+  - `pet-window.ts` → injected `PetWindowSurfacePort` (`default-pet-chat.ts`) and `PetWindowContextMenuInstaller` (`pet-window-context-menu.ts`); `default-pet-chat.ts` depends downward on `pet-window.ts` for carrier focus and Linux input-shape transitions
   - `pet-window.ts` ↔ `plugin-bubble-arbiter.ts`, `plugin-pet-registry.ts`, `pet-motion-engine.ts` for plugin-driven bubbles, spawned pets, and movement updates
   - `pet-installation.ts` ↔ `app-state.ts`, `catalog.ts`, shared archive and atlas validation
   - `pet-install-transaction-protocol.ts` ↔ `pet-install-transaction.ts`; owns the stable durable journal/schema, managed naming, topology classifiers, and recovery policy
@@ -292,6 +292,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `v5-domain.ts`: Locked, staged, self-healing one-time app-state/history import into `userData/domain-v5`. Salvages compatible state with backups or quarantines corrupt `domain-v5` directories (`domain-v5.corrupt-*`) so startup never locks out the user; legacy files remain untouched.
 - `companion-state.ts`: Pure durable companion records, identity uniqueness, import mapping for saved monitor positions, and bounded patches.
 - `companion-runtime.ts`: Canonical snapshot subscription, reentrant reconciliation and teardown of the shared carrier owner; no role-promotion sequence.
+- `companion-mutations.ts`: Companion-domain mutation coordinator owning `primaryCompanionSelection`, `reconcileAfterCompanionMutation`, `setPrimaryCompanionWithRuntime`, and `setDefaultPetWithRuntime`; notifies tray and Control Center via `shell-ui-port.ts`.
+- `shell-ui-port.ts`: Dependency-light shell UI notification and route-request port (`ShellUiPort`) wired by `main.ts` so pet, companion, preference, and local-IPC domain coordinators never import `windows.ts` or `tray.ts`.
 - `primary-companion-selection.ts`: One shared transaction queue for companion and catalog selection, covering assistant preparation, canonical commit and current-primary failure recovery.
 - `pet-carrier-surface.ts`: Window-bound panel/session state, geometry transitions and disposal through injected native operations; assistant subscriptions and IPC remain outside this owner.
 - `companion-carrier.ts`: Instance-owned native window, bubble/transient presentation, voice feedback, movement and terminal cleanup through explicit identity/lifecycle ports.
@@ -454,7 +456,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-atlas-validation.ts`: Sharp decoder adapter for shared package atlas and activity validation.
 - `@open-pets/pet-format/activities` and `/wardrobe`: Pure activity metadata and wardrobe/schedule contracts shared with other hosts.
 - `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role (with locked-outfit fallback to `default`), minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot enriched with Motion outfit rarity/unlock metadata, and validated preference updates (rejecting manual equip or newly scheduled locked outfits)
-- `pet-window-refresh.ts`: Re-renders every window showing one pet id across default, agent, plugin, LAN, and pinned roles after a per-pet presentation change (flip, outfit), or every pet window after global speech bubble changes (visibility, size, theme)
+- `pet-window-refresh.ts`: Acyclic `PetRefreshRegistry` (`registerPetRefresher` / `refreshPetWindowsForPetId` / `refreshAllPetWindows`) invoked for per-pet presentation changes (flip, outfit) or global changes (speech bubble style, motion speed, scale); controllers register at startup in `main.ts`.
 - `codex-pets.ts`: Import from `~/.codex/pets/` with validation
 - `codex-pets-core.ts`: Desktop gaze geometry and Codex enumeration limits; metadata, layout, and atlas policy belong to `@open-pets/pet-format`.
 - `codex-pet-migration.ts`: Idempotent startup repair for legacy Codex V2 imports gated by canonical source, exact local atlas validation, and byte hash equality
@@ -509,7 +511,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-secrets.ts`: Plugin-scoped encrypted secret storage backed by Electron safe storage primitives.
 - `plugin-toast.ts`: Host toast/notification routing for plugin UI events.
 - `plugin-user-sound-store.ts`: Plugin-scoped imported user sound registry that stores opaque sound refs instead of raw filesystem paths.
- - `plugin-voice.ts`: Voice/TTS and one-shot listen facade gated by settings and permissions; owns host cancellation hooks, shared operation reservations, and the private realtime conversation entry points.
+- `plugin-voice.ts`: Voice/TTS and one-shot listen facade gated by settings and permissions; delegates shared microphone arbiter, capture, privacy indicator, and operation reservation ownership to `voice-shared-resources.ts`.
+- `voice-shared-resources.ts`: Host-owned singleton lifecycle for shared microphone capture (`VoiceResourceOwner`), `VoiceMicrophoneArbiter`, `VoicePrivacyIndicator`, and `VoiceOperationState` shared downward by `plugin-voice.ts`, `voice-assistant-host.ts`, and `provider-configuration-test-session.ts`.
 - `provider-configuration-test-session.ts` / `voice-media-player.ts`: Bounded provider transcription session with ownership reserved before initialization, and a serialized trusted persistent-partition player for generated audio, with explicit sink-routing fallback and trusted output capability probing.
 - `provider-test-lifecycle.ts`: Shared per-sender cancellation and replacement-lane helpers ensuring rapid provider tests serialize teardown, renderer loss reaches queued/initializing work, and only the latest replacement starts capture.
 - `voice-assistant-session-contract.ts`: Pure exported generic/Realtime voice-session contracts shared by the host, Realtime adapter, feedback reducer, tray, and session implementation.
