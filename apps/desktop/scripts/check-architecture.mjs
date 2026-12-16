@@ -1,0 +1,401 @@
+#!/usr/bin/env node
+/**
+ * AST-based desktop architecture & guardrail checker.
+ *
+ * Enforces:
+ * - Static, dynamic import(), and createRequire cycle ratchets (no new cycles)
+ * - Ban on bare require() in ESM modules (with explicit temporary baseline)
+ * - Pure-module boundary checks (*-core, *-protocol, *-contract, *-geometry)
+ * - Ban on source-text reading (readFileSync/readFile targeting src/) in tests/
+ * - Empty catch-block count ratchet in non-renderer src/
+ */
+
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const desktopDir = resolve(__dirname, "..");
+const srcDir = join(desktopDir, "src");
+const testsDir = join(desktopDir, "tests");
+
+// Baseline ratchets — ratchet strictly downward and lock at 0 in Phases 0–3.
+const RATCHET = {
+  maxStaticSccFiles: 10,
+  maxCombinedSccFiles: 29,
+  maxCreateRequireCycles: 1,
+  maxCreateRequireLocalEdges: 7,
+  maxEmptyCatches: 114,
+  bareRequireAllowlist: new Set(["src/team-state.ts"]),
+  pureModuleRuntimeAllowlist: new Set([
+    // Relocated out of src/ in Round 0.4a:
+    "src/check-packaging-contract.ts",
+    "src/packaging-contract.ts",
+    "src/packaging-output-contract.ts",
+    // Protocol handler misnamed *-protocol.ts; renamed in Phase 3/4:
+    "src/plugin-asset-protocol.ts",
+  ]),
+};
+
+const PURE_SUFFIXES = ["-core.ts", "-protocol.ts", "-contract.ts", "-geometry.ts"];
+const FORBIDDEN_PURE_MODULES = new Set(["electron", "node:fs", "node:fs/promises", "fs", "fs/promises"]);
+
+function toPosix(filePath) {
+  return filePath.split(sep).join("/");
+}
+
+function relFromDesktop(filePath) {
+  return toPosix(relative(desktopDir, filePath));
+}
+
+function walkTsFiles(dir, { excludeDirs = new Set() } = {}) {
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (excludeDirs.has(fullPath)) continue;
+      results.push(...walkTsFiles(fullPath, { excludeDirs }));
+    } else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+      results.push(fullPath);
+    }
+  }
+  return results.sort();
+}
+
+function resolveRelativeSource(fromFile, specifier, knownFiles) {
+  if (!specifier.startsWith(".")) return null;
+  const rawTarget = resolve(dirname(fromFile), specifier);
+  const candidates = [];
+  if (rawTarget.endsWith(".js") || rawTarget.endsWith(".mjs") || rawTarget.endsWith(".cjs")) {
+    candidates.push(rawTarget.replace(/\.(?:js|mjs|cjs)$/, ".ts"));
+  }
+  candidates.push(rawTarget, `${rawTarget}.ts`, join(rawTarget, "index.ts"));
+  for (const candidate of candidates) {
+    if (knownFiles.has(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function analyzeSourceFile(filePath, knownFiles) {
+  const content = readFileSync(filePath, "utf8");
+  const sf = ts.createSourceFile(filePath, content, ts.ScriptTarget.ES2022, true);
+
+  const staticTargets = new Set();
+  const dynamicTargets = new Set();
+  const createRequireTargets = new Set();
+  const importedModules = [];
+  const createRequireFnNames = new Set();
+  const bareRequireLines = [];
+  const emptyCatchLines = [];
+
+  // Track local `createRequire(...)` bindings first.
+  function collectCreateRequireBindings(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (isCreateRequireCall(node.initializer)) {
+        createRequireFnNames.add(node.name.text);
+      }
+    }
+    ts.forEachChild(node, collectCreateRequireBindings);
+  }
+
+  function isCreateRequireCall(expr) {
+    if (!ts.isCallExpression(expr)) return false;
+    if (ts.isIdentifier(expr.expression) && expr.expression.text === "createRequire") return true;
+    if (ts.isPropertyAccessExpression(expr.expression) && expr.expression.name.text === "createRequire") return true;
+    return false;
+  }
+
+  collectCreateRequireBindings(sf);
+
+  function addStaticEdge(specifier, kind) {
+    importedModules.push({ specifier, kind });
+    const target = resolveRelativeSource(filePath, specifier, knownFiles);
+    if (target) staticTargets.add(target);
+  }
+
+  function visit(node) {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      const clause = node.importClause;
+      const isTypeOnly = Boolean(
+        clause?.isTypeOnly
+          || (clause?.namedBindings
+            && ts.isNamedImports(clause.namedBindings)
+            && !clause.name
+            && clause.namedBindings.elements.length > 0
+            && clause.namedBindings.elements.every((el) => el.isTypeOnly)),
+      );
+      if (!isTypeOnly) {
+        addStaticEdge(node.moduleSpecifier.text, "static");
+      }
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      const isTypeOnly = Boolean(
+        node.isTypeOnly
+          || (node.exportClause
+            && ts.isNamedExports(node.exportClause)
+            && node.exportClause.elements.length > 0
+            && node.exportClause.elements.every((el) => el.isTypeOnly)),
+      );
+      if (!isTypeOnly) {
+        addStaticEdge(node.moduleSpecifier.text, "reexport");
+      }
+    } else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length >= 1) {
+        const arg = node.arguments[0];
+        if (ts.isStringLiteralLike(arg)) {
+          importedModules.push({ specifier: arg.text, kind: "dynamic" });
+          const target = resolveRelativeSource(filePath, arg.text, knownFiles);
+          if (target) dynamicTargets.add(target);
+        }
+      } else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
+        const arg = node.arguments[0];
+        if (!createRequireFnNames.has("require")) {
+          const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+          bareRequireLines.push(line + 1);
+        } else if (arg && ts.isStringLiteralLike(arg)) {
+          importedModules.push({ specifier: arg.text, kind: "createRequire" });
+          const target = resolveRelativeSource(filePath, arg.text, knownFiles);
+          if (target) createRequireTargets.add(target);
+        }
+      } else if (
+        (ts.isIdentifier(node.expression) && createRequireFnNames.has(node.expression.text))
+        || isCreateRequireCall(node.expression)
+      ) {
+        const arg = node.arguments[0];
+        if (arg && ts.isStringLiteralLike(arg)) {
+          importedModules.push({ specifier: arg.text, kind: "createRequire" });
+          const target = resolveRelativeSource(filePath, arg.text, knownFiles);
+          if (target) createRequireTargets.add(target);
+        }
+      }
+    } else if (ts.isCatchClause(node) && node.block.statements.length === 0) {
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+      emptyCatchLines.push(line + 1);
+    }
+
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sf);
+
+  return {
+    file: filePath,
+    staticTargets: [...staticTargets],
+    dynamicTargets: [...dynamicTargets],
+    createRequireTargets: [...createRequireTargets],
+    importedModules,
+    bareRequireLines,
+    emptyCatchLines,
+  };
+}
+
+function tarjanSccs(nodes, adjMap) {
+  let index = 0;
+  const indices = new Map();
+  const lowlink = new Map();
+  const onStack = new Set();
+  const stack = [];
+  const components = [];
+
+  function strongConnect(v) {
+    indices.set(v, index);
+    lowlink.set(v, index);
+    index += 1;
+    stack.push(v);
+    onStack.add(v);
+
+    for (const w of adjMap.get(v) ?? []) {
+      if (!indices.has(w)) {
+        strongConnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v), lowlink.get(w)));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v), indices.get(w)));
+      }
+    }
+
+    if (lowlink.get(v) === indices.get(v)) {
+      const component = [];
+      let w;
+      do {
+        w = stack.pop();
+        onStack.delete(w);
+        component.push(w);
+      } while (w !== v);
+      if (component.length > 1) {
+        components.push(component.sort());
+      }
+    }
+  }
+
+  for (const node of nodes) {
+    if (!indices.has(node)) {
+      strongConnect(node);
+    }
+  }
+  return components;
+}
+
+function checkTestSourceReading(testFiles) {
+  const violations = [];
+  const fsReadNames = new Set(["readFileSync", "readFile"]);
+
+  for (const filePath of testFiles) {
+    const content = readFileSync(filePath, "utf8");
+    const sf = ts.createSourceFile(filePath, content, ts.ScriptTarget.ES2022, true);
+
+    function containsSrcRef(node) {
+      let matched = false;
+      function walk(n) {
+        if (matched) return;
+        if (ts.isStringLiteralLike(n)) {
+          const val = n.text.replace(/\\/g, "/");
+          if (val === "src" || val.startsWith("src/") || val.includes("/src/") || val.endsWith("/src")) {
+            matched = true;
+            return;
+          }
+        }
+        ts.forEachChild(n, walk);
+      }
+      walk(node);
+      return matched;
+    }
+
+    function visit(node) {
+      if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+        const calleeName = ts.isIdentifier(node.expression)
+          ? node.expression.text
+          : ts.isPropertyAccessExpression(node.expression)
+            ? node.expression.name.text
+            : null;
+        if (calleeName && fsReadNames.has(calleeName) && containsSrcRef(node.arguments[0])) {
+          const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+          violations.push(`${relFromDesktop(filePath)}:${line + 1}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+
+    visit(sf);
+  }
+  return violations;
+}
+
+function main() {
+  const jsonOutput = process.argv.includes("--json");
+  const mainFiles = walkTsFiles(srcDir, { excludeDirs: new Set([join(srcDir, "renderer")]) });
+  const knownFiles = new Set(mainFiles);
+  const analyzed = mainFiles.map((file) => analyzeSourceFile(file, knownFiles));
+
+  const staticAdj = new Map();
+  const combinedAdj = new Map();
+  const createRequireEdges = [];
+  const bareRequireViolations = [];
+  const pureModuleViolations = [];
+  let totalEmptyCatches = 0;
+
+  for (const item of analyzed) {
+    const rel = relFromDesktop(item.file);
+    staticAdj.set(item.file, new Set(item.staticTargets));
+    const combined = new Set([...item.staticTargets, ...item.dynamicTargets, ...item.createRequireTargets]);
+    combinedAdj.set(item.file, combined);
+
+    for (const target of item.createRequireTargets) {
+      createRequireEdges.push({ from: item.file, to: target });
+    }
+
+    if (item.bareRequireLines.length > 0 && !RATCHET.bareRequireAllowlist.has(rel)) {
+      bareRequireViolations.push(`${rel}:${item.bareRequireLines.join(",")}`);
+    }
+
+    totalEmptyCatches += item.emptyCatchLines.length;
+
+    const isPureFile = PURE_SUFFIXES.some((suffix) => rel.endsWith(suffix));
+    if (isPureFile && !RATCHET.pureModuleRuntimeAllowlist.has(rel)) {
+      for (const imp of item.importedModules) {
+        if (FORBIDDEN_PURE_MODULES.has(imp.specifier)) {
+          pureModuleViolations.push(`${rel} imports "${imp.specifier}" (${imp.kind})`);
+        }
+      }
+    }
+  }
+
+  const staticSccs = tarjanSccs(mainFiles, staticAdj);
+  const combinedSccs = tarjanSccs(mainFiles, combinedAdj);
+
+  const combinedSccLookup = new Map();
+  for (const comp of combinedSccs) {
+    for (const node of comp) combinedSccLookup.set(node, comp);
+  }
+  const createRequireCycleEdges = createRequireEdges.filter(
+    (edge) => combinedSccLookup.get(edge.from) && combinedSccLookup.get(edge.from) === combinedSccLookup.get(edge.to),
+  );
+
+  const staticSccFiles = staticSccs.reduce((acc, comp) => acc + comp.length, 0);
+  const combinedSccFiles = combinedSccs.reduce((acc, comp) => acc + comp.length, 0);
+
+  const testFiles = walkTsFiles(testsDir);
+  const testSrcReadViolations = checkTestSourceReading(testFiles);
+
+  const report = {
+    mainFileCount: mainFiles.length,
+    staticSccCount: staticSccs.length,
+    staticSccFiles,
+    staticSccs: staticSccs.map((comp) => comp.map(relFromDesktop)),
+    combinedSccCount: combinedSccs.length,
+    combinedSccFiles,
+    combinedSccs: combinedSccs.map((comp) => comp.map(relFromDesktop)),
+    createRequireCycleCount: createRequireCycleEdges.length,
+    createRequireCycleEdges: createRequireCycleEdges.map((e) => `${relFromDesktop(e.from)} -> ${relFromDesktop(e.to)}`),
+    createRequireLocalEdgeCount: createRequireEdges.length,
+    totalEmptyCatches,
+    bareRequireViolations,
+    pureModuleViolations,
+    testSrcReadViolations,
+  };
+
+  if (jsonOutput) {
+    console.log(JSON.stringify(report, null, 2));
+  }
+
+  const failures = [];
+  if (staticSccFiles > RATCHET.maxStaticSccFiles) {
+    failures.push(`Static runtime SCC files (${staticSccFiles}) exceed ratchet (${RATCHET.maxStaticSccFiles}).`);
+  }
+  if (combinedSccFiles > RATCHET.maxCombinedSccFiles) {
+    failures.push(`Combined runtime SCC files (${combinedSccFiles}) exceed ratchet (${RATCHET.maxCombinedSccFiles}).`);
+  }
+  if (createRequireCycleEdges.length > RATCHET.maxCreateRequireCycles) {
+    failures.push(`createRequire runtime cycle edges (${createRequireCycleEdges.length}) exceed ratchet (${RATCHET.maxCreateRequireCycles}).`);
+  }
+  if (createRequireEdges.length > RATCHET.maxCreateRequireLocalEdges) {
+    failures.push(`createRequire local edges (${createRequireEdges.length}) exceed ratchet (${RATCHET.maxCreateRequireLocalEdges}).`);
+  }
+  if (totalEmptyCatches > RATCHET.maxEmptyCatches) {
+    failures.push(`Empty catch blocks in src/ (${totalEmptyCatches}) exceed ratchet (${RATCHET.maxEmptyCatches}).`);
+  }
+  if (bareRequireViolations.length > 0) {
+    failures.push(`Unexpected bare require() in ESM module(s): ${bareRequireViolations.join(", ")}`);
+  }
+  if (pureModuleViolations.length > 0) {
+    failures.push(`Pure module boundary violation(s):\n  - ${pureModuleViolations.join("\n  - ")}`);
+  }
+  if (testSrcReadViolations.length > 0) {
+    failures.push(`Forbidden test source-text reads on src/:\n  - ${testSrcReadViolations.join("\n  - ")}`);
+  }
+
+  if (failures.length > 0) {
+    console.error(`Architecture check failed:\n- ${failures.join("\n- ")}`);
+    process.exit(1);
+  }
+
+  if (!jsonOutput) {
+    console.log(
+      `Architecture check passed (${mainFiles.length} main files | static SCC: ${staticSccFiles}/${RATCHET.maxStaticSccFiles}, combined SCC: ${combinedSccFiles}/${RATCHET.maxCombinedSccFiles}, createRequire cycles: ${createRequireCycleEdges.length}/${RATCHET.maxCreateRequireCycles}, empty catches: ${totalEmptyCatches}/${RATCHET.maxEmptyCatches}).`,
+    );
+  }
+}
+
+main();
