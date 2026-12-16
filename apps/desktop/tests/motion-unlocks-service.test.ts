@@ -69,7 +69,8 @@ function makeHarness(options: {
   };
 }) {
   let fetchRounds = 0;
-  let records: Record<string, PersistedMotionUnlockedRecord> = {};
+  const localRecords: Record<string, PersistedMotionUnlockedRecord> = {};
+  const accountRecords: Record<string, Record<string, PersistedMotionUnlockedRecord>> = {};
   const cachedMeta = new Map<string, CachedMotionCatalogMeta>();
   const events: MotionUnlocksChangeEvent[] = [];
   let celebrated = 0;
@@ -108,11 +109,15 @@ function makeHarness(options: {
   });
 
   const getLocalProgress = (activeAccountId?: string | null): MotionLocalProgress => {
-    const filtered: MotionLocalProgress["unlockedRecords"] = Object.fromEntries(
-      Object.entries(records)
-        .filter(([, rec]) => rec.reason === "fetch_count" || (activeAccountId && rec.accountId === activeAccountId))
-        .map(([key, rec]) => [key, { targetKey: rec.targetKey, unlockedAt: rec.unlockedAt, reason: rec.reason }]),
-    );
+    const filtered: Record<string, { readonly targetKey: string; readonly unlockedAt: string; readonly reason: PersistedMotionUnlockedRecord["reason"] }> = {};
+    for (const [key, rec] of Object.entries(localRecords)) {
+      filtered[key] = { targetKey: rec.targetKey, unlockedAt: rec.unlockedAt, reason: rec.reason };
+    }
+    if (activeAccountId) {
+      for (const [key, rec] of Object.entries(accountRecords[activeAccountId] ?? {})) {
+        filtered[key] = { targetKey: rec.targetKey, unlockedAt: rec.unlockedAt, reason: rec.reason };
+      }
+    }
     return { fetchRounds, unlockedRecords: filtered };
   };
 
@@ -123,7 +128,13 @@ function makeHarness(options: {
     incrementMotionFetchRounds: () => { fetchRounds += 1; },
     recordUnlockedMotionRecords: (next) => {
       for (const rec of next) {
-        records = { ...records, [rec.targetKey]: rec };
+        if (rec.reason === "fetch_count") {
+          if (!localRecords[rec.targetKey]) localRecords[rec.targetKey] = rec;
+        } else if (rec.accountId) {
+          const bucket = accountRecords[rec.accountId] ?? {};
+          if (!bucket[rec.targetKey]) bucket[rec.targetKey] = rec;
+          accountRecords[rec.accountId] = bucket;
+        }
       }
     },
     getInstalledPetCatalogMeta: (petId) => cachedMeta.get(petId),
@@ -267,6 +278,133 @@ async function testStudioClaimAndAccountIsolation(): Promise<void> {
   const userBSnap = await harness.service.getSnapshot({ refreshStudio: true });
   assert.equal(userBSnap.targets[claimKey]?.unlocked, false);
   assert.equal(userBSnap.targets[claimKey]?.status, "claimable");
+
+  // User B claiming the same target must NOT overwrite User A's offline saved record.
+  const userBClaim = await harness.service.claimUnlock(claimKey);
+  assert.equal(userBClaim.ok, true);
+
+  // Returning to User A offline still remembers User A's saved unlock.
+  harness.session.setAccount("tok-a", "user-a");
+  harness.service.onStudioSessionChanged();
+  assert.equal(harness.service.isOutfitUnlocked("launch-fox-motion", "default"), true);
+  const userASnap = await harness.service.getSnapshot({ refreshStudio: false });
+  assert.equal(userASnap.targets[claimKey]?.unlocked, true);
+}
+
+async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks(): Promise<void> {
+  const dropPet: CatalogPetV2 = {
+    id: "drop-cat-motion",
+    displayName: "Drop Cat",
+    description: "Timed drop.",
+    preview: "https://openpets.dev/pets/drop-cat-motion/thumb.webp",
+    zip: "https://zip.openpets.dev/pets/drop-cat-motion/drop-cat-motion.zip",
+    format: "motion",
+    rarity: "epic",
+    unlock: { kind: "limited_claim", endsAt: "2026-12-31T23:59:59Z" },
+    outfits: [
+      { id: "secret-cape", rarity: "legendary", unlock: { kind: "limited_claim", endsAt: "2026-12-31T23:59:59Z" } },
+    ],
+  };
+  const claimKey = motionPetUnlockKey(dropPet.id);
+  const staleGetGate: { resolve?: (res: Response) => void } = {};
+  let getCount = 0;
+
+  let fetchRounds = 0;
+  const localRecords: Record<string, PersistedMotionUnlockedRecord> = {};
+  const byAccount: Record<string, Record<string, PersistedMotionUnlockedRecord>> = {};
+  const cachedMeta = new Map<string, CachedMotionCatalogMeta>();
+  const events: MotionUnlocksChangeEvent[] = [];
+  const session = createFakeSession({ token: "tok-a", userId: "user-a" });
+
+  const client = createStudioClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/motion-unlocks") && (init?.method ?? "GET") === "GET") {
+        getCount += 1;
+        if (getCount === 1) {
+          return await new Promise<Response>((resolve) => { staleGetGate.resolve = resolve; });
+        }
+        return new Response(JSON.stringify({
+          signedIn: true,
+          votedRoundIds: [],
+          voteCount: 0,
+          challengeWonSlugs: [],
+          claimedKeys: { [claimKey]: "2026-12-16T10:00:00Z" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.endsWith("/api/motion-unlocks/claim") && init?.method === "POST") {
+        return new Response(JSON.stringify({
+          signedIn: true,
+          votedRoundIds: [],
+          voteCount: 0,
+          challengeWonSlugs: [],
+          claimedKeys: { [claimKey]: "2026-12-16T10:00:00Z" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
+    },
+  });
+
+  const service = createMotionUnlocksService({
+    getMotionCatalog: async () => [dropPet],
+    getInstalledPets: () => [{
+      id: "drop-cat-motion",
+      displayName: "Drop Cat",
+      builtIn: false,
+      protected: false,
+      installed: true,
+      source: { kind: "catalog", catalogVersion: 2, zip: dropPet.zip, preview: dropPet.preview },
+    }],
+    getMotionLocalProgress: (accountId) => ({
+      fetchRounds,
+      unlockedRecords: {
+        ...localRecords,
+        ...(accountId ? (byAccount[accountId] ?? {}) : {}),
+      },
+    }),
+    incrementMotionFetchRounds: () => { fetchRounds += 1; },
+    recordUnlockedMotionRecords: (recs) => {
+      for (const rec of recs) {
+        if (rec.reason === "fetch_count") localRecords[rec.targetKey] = rec;
+        else if (rec.accountId) {
+          byAccount[rec.accountId] = { ...(byAccount[rec.accountId] ?? {}), [rec.targetKey]: rec };
+        }
+      }
+    },
+    getInstalledPetCatalogMeta: (petId) => cachedMeta.get(petId),
+    setInstalledPetCatalogMeta: (petId, meta) => {
+      if (meta) cachedMeta.set(petId, meta);
+      else cachedMeta.delete(petId);
+    },
+    getStudioSession: () => session.store,
+    getStudioClient: () => client,
+    now: () => Date.parse("2026-12-16T10:00:00Z"),
+  });
+  service.subscribe((event) => events.push(event));
+
+  // Start a slow pre-claim GET, then claim before it finishes.
+  const slowGet = service.getSnapshot({ refreshStudio: true });
+  const claimPromise = service.claimUnlock(claimKey);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  staleGetGate.resolve?.(new Response(JSON.stringify({
+    signedIn: true,
+    votedRoundIds: [],
+    voteCount: 0,
+    challengeWonSlugs: [],
+    claimedKeys: {},
+  }), { status: 200, headers: { "Content-Type": "application/json" } }));
+
+  const [claimed] = await Promise.all([claimPromise, slowGet]);
+  assert.equal(claimed.ok, true);
+  if (claimed.ok) {
+    assert.equal(claimed.data.targets[claimKey]?.unlocked, true);
+    assert.equal(claimed.data.newlyUnlocked.length, 1);
+  }
+  // Warmup populates catalog outfit locks for upgraded pets without cached meta.
+  await service.warmUp();
+  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "secret-cape"), false);
+  assert.ok(events.some((event) => event.affectedInstalledPetIds.includes("drop-cat-motion")));
 }
 
 async function testCustomPetsNeverLockedAndContractParsing(): Promise<void> {
@@ -341,6 +479,7 @@ async function testCustomPetsNeverLockedAndContractParsing(): Promise<void> {
 async function main(): Promise<void> {
   await testFetchUnlocksAndCelebration();
   await testStudioClaimAndAccountIsolation();
+  await testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks();
   await testCustomPetsNeverLockedAndContractParsing();
   console.log("motion-unlocks-service tests passed");
 }

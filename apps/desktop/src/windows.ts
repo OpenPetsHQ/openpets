@@ -796,6 +796,9 @@ export function installInternalUiHandlers(): void {
     broadcastStudioSessionChanged();
     motionUnlocksService.onStudioSessionChanged();
   });
+  void motionUnlocksService.warmUp().catch((error: unknown) => {
+    warn("ui", "motion unlocks startup warmup failed", { error: String(error) });
+  });
   controlCenterFeedIpc = installControlCenterFeedIpcHandlers({
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
     authorizeSender: (event) => assertAllowedSender(event, ["control-center"]),

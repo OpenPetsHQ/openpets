@@ -66,6 +66,7 @@ export interface MotionUnlocksServiceDependencies {
 }
 
 export interface MotionUnlocksService {
+  warmUp(): Promise<void>;
   getSnapshot(options?: { readonly refreshStudio?: boolean }): Promise<MotionUnlocksUiSnapshot>;
   claimUnlock(targetKey: string): Promise<StudioResult<MotionUnlocksUiSnapshot>>;
   assertMotionPetUnlocked(catalogPet: CatalogPetV2): Promise<void>;
@@ -361,6 +362,20 @@ export function createMotionUnlocksService(
   }
 
   return {
+    async warmUp() {
+      await Promise.all([
+        loadCatalogBestEffort(),
+        refreshStudioSnapshot(false),
+      ]);
+      const snapshot = evaluateAllAndPersistNewUnlocks();
+      const installedMotionPetIds = deps.getInstalledPets()
+        .filter((pet) => isCatalogBackedInstalledPet(pet))
+        .map((pet) => pet.id);
+      if (snapshot.newlyUnlocked.length === 0 && installedMotionPetIds.length > 0) {
+        notifyListeners({ affectedInstalledPetIds: installedMotionPetIds, newlyUnlocked: [] });
+      }
+    },
+
     async getSnapshot(options = {}) {
       await Promise.all([
         loadCatalogBestEffort(),
@@ -389,11 +404,63 @@ export function createMotionUnlocksService(
       if (generation !== studioGeneration || deps.getStudioSession()?.getToken() !== token) {
         return { ok: false, kind: "unauthorized", message: "Studio session changed while claiming." };
       }
+      // Advance generation and drop any older in-flight GET so stale pre-claim
+      // responses cannot overwrite this confirmed claim while we load the catalog.
+      studioGeneration += 1;
+      inFlightStudio = null;
       cachedStudio = claimResult.data;
       cachedStudioAccountId = accountId;
       cachedStudioFetchedAt = now();
+      const claimedAt = claimResult.data.claimedKeys[targetKey] ?? new Date(now()).toISOString();
+      const alreadyRecorded = Boolean(deps.getMotionLocalProgress(accountId).unlockedRecords[targetKey]);
+      if (accountId && !alreadyRecorded) {
+        deps.recordUnlockedMotionRecords([{
+          targetKey,
+          unlockedAt: claimedAt,
+          reason: "limited_claim",
+          accountId,
+        }]);
+      }
       await loadCatalogBestEffort();
       const snapshot = evaluateAllAndPersistNewUnlocks();
+      if (!alreadyRecorded && snapshot.newlyUnlocked.length === 0) {
+        const catalogPet = cachedCatalogById.get(parsed.petId);
+        const outfitMeta = parsed.kind === "outfit"
+          ? catalogPet?.outfits?.find((item) => item.id === parsed.outfitId)
+          : undefined;
+        const notification: MotionUnlockNotification = parsed.kind === "outfit"
+          ? {
+              targetKey,
+              kind: "outfit",
+              petId: parsed.petId,
+              outfitId: parsed.outfitId,
+              displayName: catalogPet?.displayName ?? parsed.petId,
+              ...(outfitMeta?.rarity ? { rarity: outfitMeta.rarity } : {}),
+              ...(outfitMeta?.edition ? { edition: outfitMeta.edition } : {}),
+            }
+          : {
+              targetKey,
+              kind: "pet",
+              petId: parsed.petId,
+              displayName: catalogPet?.displayName ?? parsed.petId,
+              ...(catalogPet?.rarity ? { rarity: catalogPet.rarity } : {}),
+              ...(catalogPet?.edition ? { edition: catalogPet.edition } : {}),
+            };
+        try {
+          deps.celebrateActiveCompanion?.();
+        } catch {
+          // Celebration is advisory.
+        }
+        const affected = deps.getInstalledPets().some((pet) => pet.id === parsed.petId) ? [parsed.petId] : [];
+        notifyListeners({ affectedInstalledPetIds: affected, newlyUnlocked: [notification] });
+        return {
+          ok: true,
+          data: {
+            ...snapshot,
+            newlyUnlocked: [notification],
+          },
+        };
+      }
       if (snapshot.newlyUnlocked.length === 0) {
         const affected = deps.getInstalledPets().some((pet) => pet.id === parsed.petId) ? [parsed.petId] : [];
         notifyListeners({ affectedInstalledPetIds: affected, newlyUnlocked: [] });

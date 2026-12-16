@@ -92,7 +92,9 @@ export interface PersistedMotionUnlockedRecord extends MotionUnlockedRecord {
 
 export interface PersistedMotionProgress {
   readonly fetchRounds: number;
-  readonly unlockedRecords?: Readonly<Record<string, PersistedMotionUnlockedRecord>>;
+  readonly unlockedRecords?: Readonly<Record<string, MotionUnlockedRecord>>;
+  /** Per-Studio-account unlock records keyed by accountId -> targetKey so accounts never overwrite each other. */
+  readonly accountUnlockedRecords?: Readonly<Record<string, Readonly<Record<string, MotionUnlockedRecord>>>>;
 }
 
 export interface CachedMotionCatalogMeta {
@@ -508,24 +510,18 @@ export function getPersistedMotionProgress(): PersistedMotionProgress {
  */
 export function getMotionLocalProgress(activeAccountId?: string | null): MotionLocalProgress {
   const persisted = getPersistedMotionProgress();
-  const rawRecords = persisted.unlockedRecords;
-  if (!rawRecords) {
-    return {
-      fetchRounds: persisted.fetchRounds,
-      unlockedRecords: emptyMotionLocalProgress.unlockedRecords,
-    };
-  }
   const filtered: Record<string, MotionUnlockedRecord> = {};
-  for (const [key, record] of Object.entries(rawRecords)) {
+  for (const [key, record] of Object.entries(persisted.unlockedRecords ?? {})) {
     if (record.reason === "fetch_count") {
       filtered[key] = {
         targetKey: record.targetKey,
         unlockedAt: record.unlockedAt,
         reason: record.reason,
       };
-      continue;
     }
-    if (activeAccountId && record.accountId === activeAccountId) {
+  }
+  if (activeAccountId) {
+    for (const [key, record] of Object.entries(persisted.accountUnlockedRecords?.[activeAccountId] ?? {})) {
       filtered[key] = {
         targetKey: record.targetKey,
         unlockedAt: record.unlockedAt,
@@ -535,7 +531,7 @@ export function getMotionLocalProgress(activeAccountId?: string | null): MotionL
   }
   return {
     fetchRounds: persisted.fetchRounds,
-    unlockedRecords: filtered,
+    unlockedRecords: Object.keys(filtered).length > 0 ? filtered : emptyMotionLocalProgress.unlockedRecords,
   };
 }
 
@@ -547,12 +543,13 @@ export function incrementMotionFetchRounds(): PersistedMotionProgress {
     motionProgress: {
       fetchRounds: nextRounds,
       ...(current.unlockedRecords ? { unlockedRecords: current.unlockedRecords } : {}),
+      ...(current.accountUnlockedRecords ? { accountUnlockedRecords: current.accountUnlockedRecords } : {}),
     },
   });
   return getPersistedMotionProgress();
 }
 
-/** Persist newly unlocked target provenance records (preserving earliest unlock timestamp). */
+/** Persist newly unlocked target provenance records (preserving earliest unlock timestamp per scope). */
 export function recordUnlockedMotionRecords(
   records: readonly PersistedMotionUnlockedRecord[],
 ): PersistedMotionProgress {
@@ -560,24 +557,34 @@ export function recordUnlockedMotionRecords(
     return getPersistedMotionProgress();
   }
   const current = getPersistedMotionProgress();
-  const nextRecords: Record<string, PersistedMotionUnlockedRecord> = {
+  const nextLocal: Record<string, MotionUnlockedRecord> = {
     ...(current.unlockedRecords ?? {}),
   };
+  const nextByAccount: Record<string, Record<string, MotionUnlockedRecord>> = {};
+  for (const [accountId, map] of Object.entries(current.accountUnlockedRecords ?? {})) {
+    nextByAccount[accountId] = { ...map };
+  }
   let changed = false;
   for (const record of records) {
-    const existing = nextRecords[record.targetKey];
-    if (
-      existing
-      && existing.reason === record.reason
-      && existing.accountId === record.accountId
-    ) {
+    const cleanRecord: MotionUnlockedRecord = {
+      targetKey: record.targetKey,
+      unlockedAt: record.unlockedAt,
+      reason: record.reason,
+    };
+    if (record.reason === "fetch_count") {
+      if (!nextLocal[record.targetKey]) {
+        nextLocal[record.targetKey] = cleanRecord;
+        changed = true;
+      }
       continue;
     }
-    if (!existing) {
-      nextRecords[record.targetKey] = record;
-      changed = true;
-    } else if (record.accountId && existing.accountId !== record.accountId && record.reason !== "fetch_count") {
-      nextRecords[record.targetKey] = record;
+    if (!record.accountId) {
+      continue;
+    }
+    const accountBucket = nextByAccount[record.accountId] ?? {};
+    if (!accountBucket[record.targetKey]) {
+      accountBucket[record.targetKey] = cleanRecord;
+      nextByAccount[record.accountId] = accountBucket;
       changed = true;
     }
   }
@@ -587,7 +594,8 @@ export function recordUnlockedMotionRecords(
   updatePreferences({
     motionProgress: {
       fetchRounds: current.fetchRounds,
-      unlockedRecords: nextRecords,
+      ...(Object.keys(nextLocal).length > 0 ? { unlockedRecords: nextLocal } : {}),
+      ...(Object.keys(nextByAccount).length > 0 ? { accountUnlockedRecords: nextByAccount } : {}),
     },
   });
   return getPersistedMotionProgress();
@@ -792,7 +800,31 @@ export function recordOpenPetsActivity(activity: OpenPetsActivityRecord, now: nu
   return getAppStateSnapshot();
 }
 
-export function installPetState(pet: Omit<InstalledPetState, "builtIn" | "protected" | "installed">): OpenPetsStateV1 {
+function applyCatalogMetaToPreferences(
+  current: Readonly<Record<string, CachedMotionCatalogMeta>> | undefined,
+  petId: string,
+  catalogMeta: CachedMotionCatalogMeta | null | undefined,
+): Readonly<Record<string, CachedMotionCatalogMeta>> | undefined {
+  if (catalogMeta === undefined) return current;
+  const next = { ...(current ?? {}) };
+  const hasContent = Boolean(
+    catalogMeta
+    && (catalogMeta.rarity !== undefined
+      || catalogMeta.edition !== undefined
+      || (catalogMeta.outfits && catalogMeta.outfits.length > 0)),
+  );
+  if (hasContent && catalogMeta) {
+    next[petId] = catalogMeta;
+  } else {
+    delete next[petId];
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+export function installPetState(
+  pet: Omit<InstalledPetState, "builtIn" | "protected" | "installed">,
+  options?: { readonly catalogMeta?: CachedMotionCatalogMeta | null },
+): OpenPetsStateV1 {
   const state = getInitializedState();
 
   if (state.pets.installed.some((installedPet) => installedPet.id === pet.id)) {
@@ -801,6 +833,14 @@ export function installPetState(pet: Omit<InstalledPetState, "builtIn" | "protec
 
   const nextState = normalizeState({
     ...state,
+    preferences: {
+      ...state.preferences,
+      installedPetCatalogMeta: applyCatalogMetaToPreferences(
+        state.preferences.installedPetCatalogMeta,
+        pet.id,
+        options?.catalogMeta,
+      ),
+    },
     pets: {
       installed: [
         ...state.pets.installed,
@@ -818,7 +858,10 @@ export function installPetState(pet: Omit<InstalledPetState, "builtIn" | "protec
   return getAppStateSnapshot();
 }
 
-export function upsertPetState(pet: Omit<InstalledPetState, "builtIn" | "protected" | "installed">): OpenPetsStateV1 {
+export function upsertPetState(
+  pet: Omit<InstalledPetState, "builtIn" | "protected" | "installed">,
+  options?: { readonly catalogMeta?: CachedMotionCatalogMeta | null },
+): OpenPetsStateV1 {
   const state = getInitializedState();
   const nextPet: InstalledPetState = {
     ...pet,
@@ -829,6 +872,14 @@ export function upsertPetState(pet: Omit<InstalledPetState, "builtIn" | "protect
   const exists = state.pets.installed.some((installedPet) => installedPet.id === pet.id);
   const nextState = normalizeState({
     ...state,
+    preferences: {
+      ...state.preferences,
+      installedPetCatalogMeta: applyCatalogMetaToPreferences(
+        state.preferences.installedPetCatalogMeta,
+        pet.id,
+        options?.catalogMeta,
+      ),
+    },
     pets: {
       installed: exists
         ? state.pets.installed.map((installedPet) => installedPet.id === pet.id ? nextPet : installedPet)
@@ -1345,13 +1396,6 @@ const validPersistedRarities: ReadonlySet<string> = new Set<CatalogPetRarity>([
   "legendary",
 ]);
 
-const validUnlockReasons: ReadonlySet<string> = new Set<MotionUnlockReason>([
-  "fetch_count",
-  "pet_choice_vote",
-  "challenge_won",
-  "limited_claim",
-]);
-
 const isoTimestampWithTimezone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function normalizeCachedRarity(value: unknown): CatalogPetRarity | undefined {
@@ -1412,45 +1456,93 @@ function normalizeCachedUnlockRule(value: unknown): CatalogUnlockRule | undefine
   return undefined;
 }
 
+function normalizeUnlockRecordMap(
+  rawRecords: unknown,
+  allowedReasons: ReadonlySet<string>,
+): Record<string, MotionUnlockedRecord> {
+  const normalized: Record<string, MotionUnlockedRecord> = {};
+  if (!rawRecords || typeof rawRecords !== "object" || Array.isArray(rawRecords)) {
+    return normalized;
+  }
+  let count = 0;
+  for (const [key, item] of Object.entries(rawRecords as Record<string, unknown>)) {
+    if (count >= 500) break;
+    if (!parseMotionUnlockTargetKey(key)) continue;
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const unlockedAt = typeof entry.unlockedAt === "string" && !Number.isNaN(Date.parse(entry.unlockedAt))
+      ? entry.unlockedAt
+      : undefined;
+    const reason = typeof entry.reason === "string" && allowedReasons.has(entry.reason)
+      ? (entry.reason as MotionUnlockReason)
+      : undefined;
+    if (!unlockedAt || !reason) continue;
+    normalized[key] = { targetKey: key, unlockedAt, reason };
+    count += 1;
+  }
+  return normalized;
+}
+
+const localOnlyUnlockReasons: ReadonlySet<string> = new Set<MotionUnlockReason>(["fetch_count"]);
+const studioOnlyUnlockReasons: ReadonlySet<string> = new Set<MotionUnlockReason>([
+  "pet_choice_vote",
+  "challenge_won",
+  "limited_claim",
+]);
+
 function normalizeMotionProgress(value: unknown): PersistedMotionProgress | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const rec = value as Record<string, unknown>;
   const fetchRounds = typeof rec.fetchRounds === "number" && Number.isInteger(rec.fetchRounds) && rec.fetchRounds >= 0
     ? Math.min(1_000_000, rec.fetchRounds)
     : 0;
-  const rawRecords = rec.unlockedRecords;
-  const normalizedRecords: Record<string, PersistedMotionUnlockedRecord> = {};
-  if (rawRecords && typeof rawRecords === "object" && !Array.isArray(rawRecords)) {
-    let count = 0;
-    for (const [key, item] of Object.entries(rawRecords as Record<string, unknown>)) {
-      if (count >= 500) break;
-      if (!parseMotionUnlockTargetKey(key)) continue;
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+  const normalizedLocal = normalizeUnlockRecordMap(rec.unlockedRecords, localOnlyUnlockReasons);
+  const normalizedByAccount: Record<string, Record<string, MotionUnlockedRecord>> = {};
+
+  // Migrate any earlier flat account-scoped records cleanly into accountUnlockedRecords.
+  if (rec.unlockedRecords && typeof rec.unlockedRecords === "object" && !Array.isArray(rec.unlockedRecords)) {
+    for (const [key, item] of Object.entries(rec.unlockedRecords as Record<string, unknown>)) {
+      if (!parseMotionUnlockTargetKey(key) || !item || typeof item !== "object" || Array.isArray(item)) continue;
       const entry = item as Record<string, unknown>;
+      const reason = typeof entry.reason === "string" && studioOnlyUnlockReasons.has(entry.reason)
+        ? (entry.reason as MotionUnlockReason)
+        : undefined;
       const unlockedAt = typeof entry.unlockedAt === "string" && !Number.isNaN(Date.parse(entry.unlockedAt))
         ? entry.unlockedAt
         : undefined;
-      const reason = typeof entry.reason === "string" && validUnlockReasons.has(entry.reason)
-        ? (entry.reason as MotionUnlockReason)
-        : undefined;
-      if (!unlockedAt || !reason) continue;
       const accountId = typeof entry.accountId === "string" && entry.accountId.trim().length > 0 && entry.accountId.length <= 128
         ? entry.accountId.trim()
         : undefined;
-      normalizedRecords[key] = {
-        targetKey: key,
-        unlockedAt,
-        reason,
-        ...(accountId ? { accountId } : {}),
-      };
-      count += 1;
+      if (!reason || !unlockedAt || !accountId) continue;
+      const bucket = normalizedByAccount[accountId] ?? {};
+      bucket[key] = { targetKey: key, unlockedAt, reason };
+      normalizedByAccount[accountId] = bucket;
     }
   }
-  const hasRecords = Object.keys(normalizedRecords).length > 0;
-  if (fetchRounds === 0 && !hasRecords) return undefined;
+
+  if (rec.accountUnlockedRecords && typeof rec.accountUnlockedRecords === "object" && !Array.isArray(rec.accountUnlockedRecords)) {
+    let accountsCount = 0;
+    for (const [rawAccountId, rawMap] of Object.entries(rec.accountUnlockedRecords as Record<string, unknown>)) {
+      if (accountsCount >= 32) break;
+      const accountId = rawAccountId.trim();
+      if (!accountId || accountId.length > 128) continue;
+      const parsedMap = normalizeUnlockRecordMap(rawMap, studioOnlyUnlockReasons);
+      if (Object.keys(parsedMap).length === 0) continue;
+      normalizedByAccount[accountId] = {
+        ...(normalizedByAccount[accountId] ?? {}),
+        ...parsedMap,
+      };
+      accountsCount += 1;
+    }
+  }
+
+  const hasLocal = Object.keys(normalizedLocal).length > 0;
+  const hasAccounts = Object.keys(normalizedByAccount).length > 0;
+  if (fetchRounds === 0 && !hasLocal && !hasAccounts) return undefined;
   return {
     fetchRounds,
-    ...(hasRecords ? { unlockedRecords: normalizedRecords } : {}),
+    ...(hasLocal ? { unlockedRecords: normalizedLocal } : {}),
+    ...(hasAccounts ? { accountUnlockedRecords: normalizedByAccount } : {}),
   };
 }
 

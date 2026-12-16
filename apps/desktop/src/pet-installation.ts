@@ -2,7 +2,7 @@ import { lstat, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import { assertPetPackageFiles } from "install-pet/spritesheet";
-import { getAppStateSnapshot, installPetState, removePetState, setDefaultPet, setInstalledPetCatalogMeta, upsertPetState, type OpenPetsStateV1 } from "./app-state.js";
+import { getAppStateSnapshot, installPetState, removePetState, setDefaultPet, upsertPetState, type OpenPetsStateV1 } from "./app-state.js";
 import { getCatalogPet } from "./catalog.js";
 import { assertMotionPetUnlocked, toCachedMotionCatalogMeta } from "./motion-unlocks-service.js";
 import type { CatalogPetV2 } from "@open-pets/pet-format/catalog-validation";
@@ -122,25 +122,27 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
             const { metadata: validated } = await validateExtractedPet(directory);
             if (validated.id !== catalogPet.id) throw new Error("Catalog pet package id does not match the requested pet.");
           },
-          mutateState: () => installPetState({
-            id: catalogPet.id,
-            displayName: catalogPet.displayName,
-            description: catalogPet.description,
-            source: {
-              kind: "catalog",
-              catalogVersion: 2,
-              zip: zipUrl,
-              preview: catalogPet.preview,
-              ...(effectivePackage.revision === undefined ? {} : { revision: effectivePackage.revision }),
-              ...(effectivePackage.sha256 === undefined ? {} : { zipSha256: effectivePackage.sha256 }),
+          mutateState: () => installPetState(
+            {
+              id: catalogPet.id,
+              displayName: catalogPet.displayName,
+              description: catalogPet.description,
+              source: {
+                kind: "catalog",
+                catalogVersion: 2,
+                zip: zipUrl,
+                preview: catalogPet.preview,
+                ...(effectivePackage.revision === undefined ? {} : { revision: effectivePackage.revision }),
+                ...(effectivePackage.sha256 === undefined ? {} : { zipSha256: effectivePackage.sha256 }),
+              },
             },
-          }),
+            catalogPet.format === "motion"
+              ? { catalogMeta: toCachedMotionCatalogMeta(catalogPet) ?? null }
+              : undefined,
+          ),
         });
-        if (catalogPet.format === "motion") {
-          setInstalledPetCatalogMeta(catalogPet.id, toCachedMotionCatalogMeta(catalogPet));
-        }
         notifyPetInstallationChanged(petId, false, "install");
-        return getAppStateSnapshot();
+        return state;
       } catch (error) {
         await rm(candidate, { recursive: true, force: true });
         throw error;
@@ -257,25 +259,27 @@ export async function updateCatalogPet(
             throw new Error("Catalog pet update package changed during installation.");
           }
         },
-        mutateState: () => upsertPetState({
-          id: petId,
-          displayName: installed.displayName,
-          description: installed.description,
-          source: {
-            kind: "catalog",
-            catalogVersion: 2,
-            zip: effective.zipUrl,
-            preview: catalogPet.preview,
-            ...(effective.revision === undefined ? {} : { revision: effective.revision }),
-            ...(effective.sha256 === undefined ? {} : { zipSha256: effective.sha256 }),
+        mutateState: () => upsertPetState(
+          {
+            id: petId,
+            displayName: installed.displayName,
+            description: installed.description,
+            source: {
+              kind: "catalog",
+              catalogVersion: 2,
+              zip: effective.zipUrl,
+              preview: catalogPet.preview,
+              ...(effective.revision === undefined ? {} : { revision: effective.revision }),
+              ...(effective.sha256 === undefined ? {} : { zipSha256: effective.sha256 }),
+            },
           },
-        }),
+          catalogPet.format === "motion"
+            ? { catalogMeta: toCachedMotionCatalogMeta(catalogPet) ?? null }
+            : undefined,
+        ),
       });
-      if (catalogPet.format === "motion") {
-        setInstalledPetCatalogMeta(petId, toCachedMotionCatalogMeta(catalogPet));
-      }
       notifyPetInstallationChanged(petId, false, options.reason ?? "install");
-      return getAppStateSnapshot();
+      return state;
     } catch (error) {
       await rm(candidate, { recursive: true, force: true });
       throw error;
