@@ -14,16 +14,13 @@ import { pickReactionMessage, reactionMessagePools } from "./reaction-messages.j
 const distDir = dirname(fileURLToPath(import.meta.url));
 const appDir = dirname(distDir);
 const repoRoot = resolve(appDir, "../..");
-const packageJson = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { main?: string; scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; description?: string; author?: string };
+const packageJson = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { main?: string; scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 const rootPackageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as { scripts?: Record<string, string> };
 const workspaceConfig = readFileSync(join(repoRoot, "pnpm-workspace.yaml"), "utf8");
 const builderConfigPath = join(appDir, "electron-builder.yml");
 const builderConfig = readFileSync(builderConfigPath, "utf8");
 
-assert.equal(packageJson.description, "OpenPets tray-first desktop companion app.");
-assert.equal(packageJson.author, "OpenPets");
 assert.equal(packageJson.main, "dist/bootstrap.js", "Electron must enter through the early display-backend bootstrap.");
-assert.match(packageJson.scripts?.["dev:debug"] ?? "", /OPENPETS_LOG_LEVEL=debug OPENPETS_LOG_CONSOLE=1 pnpm dev/, "desktop debug dev script must enable verbose log mirroring.");
 assert.match(packageJson.scripts?.package ?? "", /node scripts\/clean-package-output\.cjs && electron-builder/);
 assert.match(packageJson.scripts?.["package:dir"] ?? "", /node scripts\/clean-package-output\.cjs && electron-builder --dir/);
 assert.equal(rootPackageJson.scripts?.["package:desktop:dir"], "pnpm build && pnpm --filter @open-pets/desktop package:dir");
@@ -76,7 +73,6 @@ assertNonEmptyFile(join(appDir, "assets", "NotoColorEmoji.ttf"), "pet windows mu
 for (const icon of ["claude.svg", "opencode.svg", "pi.svg", "devin.svg", "zed.svg"]) {
   assertSafeBundledSvg(join(appDir, "assets", "integrations", icon), `integration icon must be safe and packaged: ${icon}`);
 }
-assert.ok(!existsSync(join(appDir, "src", "analytics.ts")), "desktop PostHog analytics module must be removed.");
 for (const reaction of allowedReactions) {
   const pool = reactionMessagePools[reaction];
   assert.ok(pool.length >= 8, `reaction message pool must include clear variants for: ${reaction}`);

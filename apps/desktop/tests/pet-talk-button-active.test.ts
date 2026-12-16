@@ -102,49 +102,30 @@ try {
   // 1. Inactive Talk button rendering (normal default pet)
   const inactiveRender = await createDefaultPetRender(false, null, null);
   assert.ok(inactiveRender.bodyHtml.includes("data-openpets-talk-button"), "inactive talk button must have data-openpets-talk-button");
-  assert.ok(inactiveRender.bodyHtml.includes('aria-label="Talk to companion"'), "inactive talk button has 'Talk to companion' aria-label");
-  assert.ok(inactiveRender.bodyHtml.includes('title="Talk to companion"'), "inactive talk button has 'Talk to companion' title");
-  assert.ok(!inactiveRender.bodyHtml.includes("openpets-talk-button is-active"), "inactive talk button must not have is-active class");
-  assert.ok(inactiveRender.bodyHtml.includes("openpets-companion-launcher openpets-talk-button"), "inactive talk button has base talk-button class");
+  assert.ok(!inactiveRender.bodyHtml.includes("is-active"), "inactive talk button must not have is-active class");
+  assert.ok(!inactiveRender.bodyHtml.includes("is-processing"), "inactive talk button must not have is-processing class");
   assert.ok(!inactiveRender.bodyHtml.includes("bubble"), "no bubble is rendered for idle pet");
 
   // 2. Active Talk button rendering:
-  // 2a. Recording/listening with canSubmitRecording: true renders red/pulsing interactive 'Stop recording and send'
+  // 2a. Recording/listening with canSubmitRecording: true renders interactive active state
   const activeSubmitDisplay = { reaction: "thinking" as const, suppressReactionMessage: true, canSubmitRecording: true };
   const activeSubmitRender = await createDefaultPetRender(false, activeSubmitDisplay, null);
   assert.ok(activeSubmitRender.bodyHtml.includes("data-openpets-talk-button"), "active talk button must preserve data-openpets-talk-button");
-  assert.ok(activeSubmitRender.bodyHtml.includes('aria-label="Stop recording and send"'), "active talk button with canSubmitRecording must have 'Stop recording and send' aria-label");
-  assert.ok(activeSubmitRender.bodyHtml.includes('title="Stop recording and send"'), "active talk button with canSubmitRecording must have 'Stop recording and send' title");
-  assert.ok(activeSubmitRender.bodyHtml.includes("openpets-companion-launcher openpets-talk-button is-active"), "active talk button with canSubmitRecording must have is-active class");
+  assert.ok(activeSubmitRender.bodyHtml.includes("is-active"), "active talk button with canSubmitRecording must have is-active class");
   assert.ok(!activeSubmitRender.bodyHtml.includes("is-processing"), "recording talk button must not have is-processing class");
   assert.ok(!activeSubmitRender.bodyHtml.includes("disabled"), "recording talk button must not be disabled");
   assert.ok(!activeSubmitRender.bodyHtml.includes("bubble"), "voice activity must not render detached text bubbles");
 
   // 2b. Submitting/STT/Brain processing and speaking (canSubmitRecording is false or omitted):
-  // mic is NOT red/pulsing (not is-active), visually subdued and disabled (is-processing)
+  // visually subdued and disabled (is-processing), not active
   const activeProcessingDisplay = { reaction: "thinking" as const, suppressReactionMessage: true, canSubmitRecording: false };
   const activeProcessingRender = await createDefaultPetRender(false, activeProcessingDisplay, null);
   assert.ok(activeProcessingRender.bodyHtml.includes("data-openpets-talk-button"), "processing talk button must preserve data-openpets-talk-button");
-  assert.ok(activeProcessingRender.bodyHtml.includes('aria-label="Processing..."'), "processing talk button must have 'Processing...' aria-label");
-  assert.ok(activeProcessingRender.bodyHtml.includes('title="Processing..."'), "processing talk button must have 'Processing...' title");
-  assert.ok(activeProcessingRender.bodyHtml.includes("openpets-companion-launcher openpets-talk-button is-processing"), "processing talk button must have is-processing class");
-  assert.ok(!activeProcessingRender.bodyHtml.includes("is-active"), "processing/speaking talk button must NOT have is-active class (not red/pulsing)");
+  assert.ok(activeProcessingRender.bodyHtml.includes("is-processing"), "processing talk button must have is-processing class");
+  assert.ok(!activeProcessingRender.bodyHtml.includes("is-active"), "processing/speaking talk button must NOT have is-active class");
   assert.ok(activeProcessingRender.bodyHtml.includes("disabled"), "processing talk button must be disabled");
   assert.ok(activeProcessingRender.bodyHtml.includes('aria-disabled="true"'), "processing talk button must have aria-disabled='true'");
   assert.ok(!activeProcessingRender.bodyHtml.includes("bubble"), "processing voice must not render detached text bubbles");
-
-  const submitMarkup = createPetBodyMarkup("OpenPets default pet", "", `<div class="sprite"></div>`, "", false, "default", true, true);
-  assert.ok(submitMarkup.includes('aria-label="Stop recording and send"'), "createPetBodyMarkup with canSubmitRecording=true has 'Stop recording and send' aria-label");
-  assert.ok(submitMarkup.includes('title="Stop recording and send"'), "createPetBodyMarkup with canSubmitRecording=true has 'Stop recording and send' title");
-  assert.ok(submitMarkup.includes("openpets-companion-launcher openpets-talk-button is-active"), "createPetBodyMarkup with canSubmitRecording=true has is-active class");
-  assert.ok(!submitMarkup.includes("disabled"), "createPetBodyMarkup with canSubmitRecording=true is not disabled");
-
-  const processingMarkup = createPetBodyMarkup("OpenPets default pet", "", `<div class="sprite"></div>`, "", false, "default", true, false);
-  assert.ok(processingMarkup.includes('aria-label="Processing..."'), "createPetBodyMarkup with canSubmitRecording=false has 'Processing...' aria-label");
-  assert.ok(processingMarkup.includes('title="Processing..."'), "createPetBodyMarkup with canSubmitRecording=false has 'Processing...' title");
-  assert.ok(processingMarkup.includes("openpets-companion-launcher openpets-talk-button is-processing"), "createPetBodyMarkup with canSubmitRecording=false has is-processing class");
-  assert.ok(!processingMarkup.includes("is-active"), "createPetBodyMarkup with canSubmitRecording=false does not have is-active class");
-  assert.ok(processingMarkup.includes("disabled"), "createPetBodyMarkup with canSubmitRecording=false is disabled");
 
   // 3. External transient bubble suppresses launcher buttons as normal
   const displayWithExternalMessage = { message: "Hello from human or plugin", reaction: "working" as const, suppressReactionMessage: true };

@@ -20,6 +20,10 @@ Docs here are the *narrative* layer on top of those maps.
 
 - **[desktop.md](desktop.md)** - the Electron app: process model, tray-first UX,
   Control Center, windows, app state, lifecycle, security model, logging, CSP.
+- **[desktop-core-restructuring.md](desktop-core-restructuring.md)** - living
+  structural audit, dependency DAG, multi-round restructuring plan, and
+  `R0`–`R6` review gates for `apps/desktop/src`, preloads, the renderer, i18n,
+  and tests.
 - **[auto-updates.md](auto-updates.md)** - v5 unified auto-updates architecture:
   in-place desktop app updates, plugin auto-updates (including bundled official
   overlays), and hash-verified pet updates.

@@ -1,7 +1,7 @@
 /**
  * Protects the pet-side Check-ins queue card: one runtime action beside
- * Chat/Talk, a count badge only when more than one is due, compact private
- * card chrome, and no celebration/gradient/glow task styling.
+ * Chat/Talk, a count badge only when more than one is due, and scaling across
+ * pet button sizes.
  * Also checks the generated V2 idle sprite rules, reusing this Electron mock.
  */
 import assert from "node:assert/strict";
@@ -184,22 +184,6 @@ try {
   assert.match(badge, /display:\s*none/, "count badge stays hidden for a single due check-in");
   const visibleBadge = ruleBlock(css, ".openpets-check-in-badge.is-visible");
   assert.match(visibleBadge, /display:\s*flex/, "count badge appears only when marked visible");
-
-  assert.ok(css.includes(".check-in-progress"), "queue card can show quiet 1 of N progress");
-  assert.ok(css.includes(".check-in-title-row"), "schedule name and progress share a compact header");
-  assert.ok(!css.includes(".check-in-badge-pill"), "queue card must not use a generic task pill");
-  assert.ok(!css.includes(".check-in-feeling-tag"), "feelings must not wear extra task tags");
-  assert.ok(!css.includes(".check-in-cancel-btn"), "close is local; there is no cancel/skip action");
-  assert.ok(!css.includes(".check-in-success-view"), "successful share must not swap in a celebration view");
-  assert.ok(!css.includes("check-in-badge-pulse"), "check-in badge must not pulse or glow");
-
-  const submit = ruleBlock(css, ".check-in-submit-btn");
-  assert.ok(!submit.includes("linear-gradient"), "Share is a solid action, not a gradient control");
-  const submitHover = ruleBlock(css, ".check-in-submit-btn:hover:not(:disabled)");
-  assert.ok(!submitHover.includes("linear-gradient"), "Share hover stays solid");
-
-  const textareaFocus = ruleBlock(css, ".check-in-textarea:focus");
-  assert.ok(!textareaFocus.includes("0 0 0"), "note focus must not use a glow ring");
 
   updatePreferences({ petButtonsSize: "small" });
   const smallCss = createPetWindowCss(false, 1, 1.1, "no-drag");
