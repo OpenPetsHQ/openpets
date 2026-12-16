@@ -12,7 +12,7 @@ import { zhHant } from "../../src/i18n/locales/zh-Hant.js";
 
 // These renderer labels must be supplied by each locale, not silently fall back.
 for (const [locale, messages] of Object.entries({ en, es419, fr, ja, ko, ptBR, ru, zhHans, zhHant })) {
-  for (const key of ["nav.plugins", "route.plugins.title", "plugins.tab.browse", "plugins.filter.installed", "settings.general.checkForUpdates"] as const) {
+  for (const key of ["cc.nav.plugins", "cc.plugins.title", "plugins.tab.browse", "plugins.filter.installed", "cc.settings.updates.check"] as const) {
     assert.ok(messages[key]?.trim(), `${locale} is missing ${key}`);
   }
   for (const [key, english] of Object.entries(en)) {

@@ -160,6 +160,9 @@ export const reactionMessagePools = {
 } as const satisfies Record<OpenPetsReaction, readonly string[]>;
 
 export function pickReactionMessage(reaction: OpenPetsReaction, random: () => number = Math.random, locale: Locale = "en"): string {
-  const pool = localizedReactionMessagePools[locale]?.[reaction] ?? reactionMessagePools[reaction];
+  const pool =
+    locale === "en"
+      ? reactionMessagePools[reaction]
+      : (localizedReactionMessagePools[locale]?.[reaction] ?? reactionMessagePools[reaction]);
   return pool[Math.floor(random() * pool.length) % pool.length] ?? reaction;
 }

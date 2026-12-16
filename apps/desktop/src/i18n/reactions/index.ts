@@ -16,7 +16,7 @@ import { ru } from "./ru.js";
 
 export type ReactionMessagePool = Record<OpenPetsReaction, readonly string[]>;
 
-export const localizedReactionMessagePools: Partial<Record<Locale, ReactionMessagePool>> = {
+export const localizedReactionMessagePools: Record<Exclude<Locale, "en">, ReactionMessagePool> = {
   ja,
   ko,
   "zh-Hans": zhHans,

@@ -35,7 +35,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   ru: "Русский",
 };
 
-const catalogs: Record<Locale, Partial<Messages>> = {
+const catalogs: Record<Locale, Messages> = {
   en,
   ja,
   ko,

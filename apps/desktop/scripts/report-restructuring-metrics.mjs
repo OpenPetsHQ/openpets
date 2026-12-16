@@ -147,6 +147,7 @@ function main() {
     ["Untyped runtime `.cjs` files (preloads + helpers + `pet-session/`)", `${preloadCjsCount}`],
     ["Explicit `: any` / `as any` (main / renderer)", `${anyMainCount} / ${anyRendererCount}`],
     ["AST empty `catch` blocks in non-renderer `src/`", `${arch.totalEmptyCatches}`],
+    ["i18n `en.ts` live / dead keys", `${arch.enI18nKeyCount ?? 0} / ${arch.deadI18nKeyCount ?? 0}`],
     ["Sync FS calls in non-renderer `src/`", `${syncFsCount}`],
     ["`process.platform` refs in non-renderer `src/`", `${platformBranchCount}`],
     ["Relocated `checks/*.ts` / `tests/` / `contracts/`", `${checkFiles.length} / ${testFiles.length} / ${contractFiles.length}`],

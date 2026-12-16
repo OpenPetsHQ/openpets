@@ -6,7 +6,7 @@ Orchestrates internationalization (i18n) for the desktop client. Resolves langua
 
 ## Design/Patterns
 
-- **Decoupled Catalog**: Isolates pure, dependency-free locale definition mapping and interpolation helpers (`catalog.ts`) from Electron main-process infrastructure (`index.ts`). This ensures translations can be resolved in standalone environments (e.g., node testing).
+- **Decoupled Catalog**: Isolates pure, dependency-free locale definition mapping and interpolation helpers (`catalog.ts`) from Electron main-process infrastructure (`index.ts`). `catalog.ts` enforces strict `Record<Locale, Messages>` parity across all 9 locales while retaining runtime English fallback inside `translate()`. Dead keys and locale/placeholder parity are gated by `scripts/check-architecture.mjs` and `tests/i18n/i18n-contract.test.ts`.
 - **Graceful Fallback**: Maps BCP-47 locale strings to supported locales (defaulting to English for missing files/keys) so that unresolved templates degrade cleanly to English matches instead of failing.
 - **Lazy Runtime Loading**: Electron modules are loaded dynamically at runtime to prevent side-effects during startup or automated main-process unit testing.
 

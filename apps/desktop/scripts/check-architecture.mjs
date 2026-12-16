@@ -27,6 +27,7 @@ const RATCHET = {
   maxCreateRequireCycles: 0,
   maxCreateRequireLocalEdges: 3,
   maxEmptyCatches: 0,
+  maxDeadI18nKeys: 0,
   bareRequireAllowlist: new Set(),
   rawBrowserWindowAllowlist: new Set([
     "src/shared/window-factory.ts",
@@ -132,15 +133,19 @@ function relFromDesktop(filePath) {
   return toPosix(relative(desktopDir, filePath));
 }
 
-function walkTsFiles(dir, { excludeDirs = new Set() } = {}) {
+function walkTsFiles(dir, { excludeDirs = new Set(), extensions = [".ts"] } = {}) {
   const results = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
       if (excludeDirs.has(fullPath)) continue;
-      results.push(...walkTsFiles(fullPath, { excludeDirs }));
-    } else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+      results.push(...walkTsFiles(fullPath, { excludeDirs, extensions }));
+    } else if (
+      entry.isFile()
+      && extensions.some((ext) => entry.name.endsWith(ext))
+      && !entry.name.endsWith(".d.ts")
+    ) {
       results.push(fullPath);
     }
   }
@@ -376,6 +381,69 @@ function checkTestSourceReading(testFiles) {
   return violations;
 }
 
+const I18N_DYNAMIC_KEY_PREFIXES = [
+  "cc.feedback.category.",
+  "cc.feedback.compose.bodyPlaceholder.",
+  "cc.feedback.compose.titlePlaceholder.",
+  "cc.feedback.report.reason.",
+  "integrations.openclaw.source.",
+  "pets.anim.group.",
+  "pets.anim.name.",
+  "pets.anim.when.",
+  "plugins.permission.",
+  "settings.providers.adapter.",
+  "settings.providers.adapterHint.",
+  "settings.providers.role.",
+];
+
+function checkI18nDeadKeys() {
+  const localesDir = join(srcDir, "i18n", "locales");
+  const enPath = join(localesDir, "en.ts");
+  const enContent = readFileSync(enPath, "utf8");
+  const enSf = ts.createSourceFile(enPath, enContent, ts.ScriptTarget.ES2022, true);
+  const enKeys = [];
+  const enKeySet = new Set();
+
+  function collectEnKeys(node) {
+    if (
+      ts.isPropertyAssignment(node)
+      && (ts.isStringLiteral(node.name) || ts.isNoSubstitutionTemplateLiteral(node.name))
+      && (ts.isStringLiteral(node.initializer) || ts.isNoSubstitutionTemplateLiteral(node.initializer))
+    ) {
+      if (!enKeySet.has(node.name.text)) {
+        enKeySet.add(node.name.text);
+        enKeys.push(node.name.text);
+      }
+    }
+    ts.forEachChild(node, collectEnKeys);
+  }
+  collectEnKeys(enSf);
+
+  const usedLiterals = new Set();
+  const allSrcFiles = walkTsFiles(srcDir, {
+    excludeDirs: new Set([localesDir]),
+    extensions: [".ts", ".tsx"],
+  });
+
+  for (const filePath of allSrcFiles) {
+    const content = readFileSync(filePath, "utf8");
+    const kind = filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+    const sf = ts.createSourceFile(filePath, content, ts.ScriptTarget.ES2022, false, kind);
+    function visit(node) {
+      if (ts.isStringLiteralLike(node) && enKeySet.has(node.text)) {
+        usedLiterals.add(node.text);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(sf);
+  }
+
+  const deadKeys = enKeys.filter(
+    (key) => !usedLiterals.has(key) && !I18N_DYNAMIC_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)),
+  );
+  return { enKeyCount: enKeys.length, deadKeys };
+}
+
 function main() {
   const jsonOutput = process.argv.includes("--json");
   const mainFiles = walkTsFiles(srcDir, { excludeDirs: new Set([join(srcDir, "renderer")]) });
@@ -445,6 +513,7 @@ function main() {
 
   const testFiles = walkTsFiles(testsDir);
   const testSrcReadViolations = checkTestSourceReading(testFiles);
+  const i18nAudit = checkI18nDeadKeys();
 
   const report = {
     mainFileCount: mainFiles.length,
@@ -458,6 +527,9 @@ function main() {
     createRequireCycleEdges: createRequireCycleEdges.map((e) => `${relFromDesktop(e.from)} -> ${relFromDesktop(e.to)}`),
     createRequireLocalEdgeCount: createRequireEdges.length,
     totalEmptyCatches,
+    enI18nKeyCount: i18nAudit.enKeyCount,
+    deadI18nKeyCount: i18nAudit.deadKeys.length,
+    deadI18nKeys: i18nAudit.deadKeys,
     bareRequireViolations,
     rawBrowserWindowViolations,
     pureModuleViolations,
@@ -503,6 +575,11 @@ function main() {
   }
   if (testSrcReadViolations.length > 0) {
     failures.push(`Forbidden test source-text reads on src/:\n  - ${testSrcReadViolations.join("\n  - ")}`);
+  }
+  if (i18nAudit.deadKeys.length > RATCHET.maxDeadI18nKeys) {
+    failures.push(
+      `Dead i18n keys in src/i18n/locales/en.ts (${i18nAudit.deadKeys.length}) exceed ratchet (${RATCHET.maxDeadI18nKeys}): ${i18nAudit.deadKeys.slice(0, 10).join(", ")}`,
+    );
   }
 
   if (failures.length > 0) {
