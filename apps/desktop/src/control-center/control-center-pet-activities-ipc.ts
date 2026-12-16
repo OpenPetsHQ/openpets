@@ -1,28 +1,22 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import type { PetActivitiesSnapshot } from "../pets/pet-activities-types.js";
 
-type Event = { readonly sender: { readonly id: number } };
-type Channel = "openpets:get-pet-activities" | "openpets:set-pet-activity-enabled" | "openpets:play-pet-activity";
-
 export function installControlCenterPetActivitiesIpcHandlers(options: {
-  readonly registerHandle: (channel: Channel, handler: (event: Event, payload: unknown) => Promise<PetActivitiesSnapshot>) => void;
-  readonly authorizeSender: (event: Event) => void;
-  readonly getPetActivities: (petId: string) => Promise<PetActivitiesSnapshot>;
-  readonly setPetActivityEnabled: (petId: string, activityId: string, enabled: boolean) => Promise<PetActivitiesSnapshot>;
-  readonly playPetActivity: (petId: string, activityId: string) => Promise<PetActivitiesSnapshot>;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
+  readonly getPetActivities: (petId: string) => Promise<PetActivitiesSnapshot | null>;
+  readonly setPetActivityEnabled: (petId: string, activityId: string, enabled: boolean) => Promise<PetActivitiesSnapshot | null>;
+  readonly playPetActivity: (petId: string, activityId: string) => Promise<PetActivitiesSnapshot | null>;
 }): void {
-  options.registerHandle("openpets:get-pet-activities", async (event, petId) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:get-pet-activities", async (_event, petId: unknown) => {
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
     return options.getPetActivities(petId);
   });
-  options.registerHandle("openpets:set-pet-activity-enabled", async (event, payload) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:set-pet-activity-enabled", async (_event, payload: unknown) => {
     const { petId, activityId, enabled } = parseActivityRequest(payload);
     if (typeof enabled !== "boolean") throw new Error("Invalid activity preference.");
     return options.setPetActivityEnabled(petId, activityId, enabled);
   });
-  options.registerHandle("openpets:play-pet-activity", async (event, payload) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:play-pet-activity", async (_event, payload: unknown) => {
     const { petId, activityId } = parseActivityRequest(payload);
     return options.playPetActivity(petId, activityId);
   });

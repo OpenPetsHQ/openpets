@@ -1,20 +1,6 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import { isUpdateVersion, type UpdateStatus } from "../updates/update-contract.js";
 import type { UnifiedUpdateSnapshot } from "../updates/update-coordinator-core.js";
-
-type Event = { readonly sender: { readonly id: number } };
-type Channel =
-  | "openpets:get-update-status"
-  | "openpets:check-for-updates"
-  | "openpets:open-update-release-page"
-  | "openpets:open-update-release-notes"
-  | "openpets:snooze-update"
-  | "openpets:skip-update-version"
-  | "openpets:get-unified-update-snapshot"
-  | "openpets:check-all-updates"
-  | "openpets:download-app-update"
-  | "openpets:restart-to-install-update"
-  | "openpets:apply-pet-updates";
-type Handler = (event: Event, ...args: unknown[]) => unknown | Promise<unknown>;
 
 function requireVersion(value: unknown): string {
   if (!isUpdateVersion(value)) {
@@ -24,72 +10,48 @@ function requireVersion(value: unknown): string {
 }
 
 export function installControlCenterUpdatesIpcHandlers(options: {
-  registerHandle: (channel: Channel, handler: Handler) => void;
-  authorizeSender: (event: Event) => void;
-  getStatus: () => UpdateStatus | Promise<UpdateStatus>;
-  checkForUpdates: () => Promise<UpdateStatus>;
-  openReleasePage: (version?: string) => Promise<void>;
-  openReleaseNotes: (version: string) => Promise<void>;
-  snoozeUpdate: (version: string) => UpdateStatus;
-  skipUpdateVersion: (version: string) => UpdateStatus;
-  getUnifiedSnapshot: () => UnifiedUpdateSnapshot;
-  checkAllUpdates: () => Promise<UnifiedUpdateSnapshot>;
-  downloadAppUpdate: (version: string) => unknown | Promise<unknown>;
-  restartToInstallAppUpdate: () => Promise<void>;
-  applyAvailablePetUpdates: () => Promise<UnifiedUpdateSnapshot>;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
+  readonly getStatus: () => UpdateStatus | Promise<UpdateStatus>;
+  readonly checkForUpdates: () => Promise<UpdateStatus>;
+  readonly openReleasePage: (version?: string) => Promise<void>;
+  readonly openReleaseNotes: (version: string) => Promise<void>;
+  readonly snoozeUpdate: (version: string) => UpdateStatus;
+  readonly skipUpdateVersion: (version: string) => UpdateStatus;
+  readonly getUnifiedSnapshot: () => UnifiedUpdateSnapshot;
+  readonly checkAllUpdates: () => Promise<UnifiedUpdateSnapshot>;
+  readonly downloadAppUpdate: (version: string) => UpdateStatus | Promise<UpdateStatus>;
+  readonly restartToInstallAppUpdate: () => Promise<void>;
+  readonly applyAvailablePetUpdates: () => Promise<UnifiedUpdateSnapshot>;
 }): void {
-  options.registerHandle("openpets:get-update-status", (event) => {
-    options.authorizeSender(event);
-    return options.getStatus();
-  });
+  options.registerHandle("openpets:get-update-status", () => options.getStatus());
+  options.registerHandle("openpets:check-for-updates", () => options.checkForUpdates());
 
-  options.registerHandle("openpets:check-for-updates", async (event) => {
-    options.authorizeSender(event);
-    return options.checkForUpdates();
-  });
-
-  options.registerHandle("openpets:open-update-release-page", async (event, version) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:open-update-release-page", async (_event, version: unknown) => {
     await options.openReleasePage(version === undefined ? undefined : requireVersion(version));
   });
 
-  options.registerHandle("openpets:open-update-release-notes", async (event, version) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:open-update-release-notes", async (_event, version: unknown) => {
     await options.openReleaseNotes(requireVersion(version));
   });
 
-  options.registerHandle("openpets:snooze-update", (event, version) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:snooze-update", (_event, version: unknown) => {
     return options.snoozeUpdate(requireVersion(version));
   });
 
-  options.registerHandle("openpets:skip-update-version", (event, version) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:skip-update-version", (_event, version: unknown) => {
     return options.skipUpdateVersion(requireVersion(version));
   });
 
-  options.registerHandle("openpets:get-unified-update-snapshot", (event) => {
-    options.authorizeSender(event);
-    return options.getUnifiedSnapshot();
-  });
+  options.registerHandle("openpets:get-unified-update-snapshot", () => options.getUnifiedSnapshot());
+  options.registerHandle("openpets:check-all-updates", () => options.checkAllUpdates());
 
-  options.registerHandle("openpets:check-all-updates", async (event) => {
-    options.authorizeSender(event);
-    return options.checkAllUpdates();
-  });
-
-  options.registerHandle("openpets:download-app-update", (event, version) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:download-app-update", (_event, version: unknown) => {
     return options.downloadAppUpdate(requireVersion(version));
   });
 
-  options.registerHandle("openpets:restart-to-install-update", async (event) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:restart-to-install-update", async () => {
     await options.restartToInstallAppUpdate();
   });
 
-  options.registerHandle("openpets:apply-pet-updates", async (event) => {
-    options.authorizeSender(event);
-    return options.applyAvailablePetUpdates();
-  });
+  options.registerHandle("openpets:apply-pet-updates", () => options.applyAvailablePetUpdates());
 }

@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { app, BrowserWindow, screen } from "electron";
 
 import { createAppIcon } from "../app/assets.js";
+import type {
+  ControlCenterEventChannel,
+  ControlCenterEventMap,
+} from "../ipc/control-center-ipc-contract.js";
 import type { AgentProvisioningActivityItem } from "../integrations/agent-provisioning-service.js";
 import type { PetInstallProgress } from "../pets/pet-installation.js";
 import { subscribeRenderedOutfits } from "../pets/pet-wardrobe-render-state.js";
@@ -60,10 +64,6 @@ function getInternalUiWindowKindForWebContents(webContentsId: number): InternalU
     return "control-center";
   }
   return null;
-}
-
-export function isCurrentControlCenterSender(event: { readonly sender: { readonly id: number } }): boolean {
-  return getInternalUiWindowKindForWebContents(event.sender.id) === "control-center";
 }
 
 export function assertAllowedControlCenterSender(
@@ -128,7 +128,7 @@ function bringControlCenterToFront(window: BrowserWindow): void {
 }
 
 function getControlCenterPreloadPath(): string {
-  return join(app.getAppPath(), "control-center-preload.cjs");
+  return join(app.getAppPath(), "dist", "preloads", "control-center-preload.cjs");
 }
 
 function getSafeControlCenterDevUrl(): string | null {
@@ -146,9 +146,16 @@ function getSafeControlCenterDevUrl(): string | null {
   return null;
 }
 
-function sendControlCenterRoute(window: BrowserWindow, target: ControlCenterRouteTarget): void {
-  if (window.isDestroyed()) return;
-  window.webContents.send("openpets:control-center-route", target);
+function sendControlCenterEvent<C extends ControlCenterEventChannel>(
+  channel: C,
+  ...args: ControlCenterEventMap[C]
+): void {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
+  controlCenterWindow.webContents.send(channel, ...args);
+}
+
+function sendControlCenterRoute(target: ControlCenterRouteTarget): void {
+  sendControlCenterEvent("openpets:control-center-route", target);
 }
 
 function routeControlCenterWindow(window: BrowserWindow, target: ControlCenterRouteTarget): void {
@@ -161,7 +168,7 @@ function flushPendingControlCenterRoute(window: BrowserWindow): void {
   if (window.isDestroyed() || !pendingControlCenterRouteTarget) return;
   const target = pendingControlCenterRouteTarget;
   pendingControlCenterRouteTarget = null;
-  sendControlCenterRoute(window, target);
+  sendControlCenterRoute(target);
 }
 
 function controlCenterRouteQuery(
@@ -304,37 +311,29 @@ export function focusOpenTaskWindows(): void {
 }
 
 export function broadcastWardrobeChanged(petId: string): void {
-  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
-  controlCenterWindow.webContents.send("openpets:pet-wardrobe-changed", petId);
+  sendControlCenterEvent("openpets:pet-wardrobe-changed", petId);
 }
 
 export function broadcastStudioSessionChanged(): void {
-  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
-  controlCenterWindow.webContents.send("openpets:studio-session-changed");
+  sendControlCenterEvent("openpets:studio-session-changed");
 }
 
 export function broadcastStudioAuthError(message: string): void {
-  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
-  controlCenterWindow.webContents.send("openpets:studio-auth-error", message);
+  sendControlCenterEvent("openpets:studio-auth-error", message);
 }
 
 export function broadcastMotionUnlocksChanged(event: MotionUnlocksChangeEvent): void {
-  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
-  controlCenterWindow.webContents.send("openpets:motion-unlocks-changed", event);
+  sendControlCenterEvent("openpets:motion-unlocks-changed", event);
 }
 
 /** Tells an open Control Center that Manager Check-in data changed (sync, submission, pause). */
 export function broadcastManagerCheckInsRefresh(): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:manager-check-ins-refresh");
-  }
+  sendControlCenterEvent("openpets:manager-check-ins-refresh");
 }
 
 /** Tell the open Control Center to re-fetch the plugin snapshot (e.g. after a locale change). */
 export function broadcastPluginRecordsRefresh(): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:plugins-refresh");
-  }
+  sendControlCenterEvent("openpets:plugins-refresh");
 }
 
 export function broadcastPluginOverviewChanged(pluginId: string): void {
@@ -346,9 +345,7 @@ export function broadcastPluginOverviewChanged(pluginId: string): void {
   }
   const timer = setTimeout(() => {
     pendingOverviewBroadcasts.delete(pluginId);
-    if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-      controlCenterWindow.webContents.send("openpets:plugin-overview-changed", pluginId);
-    }
+    sendControlCenterEvent("openpets:plugin-overview-changed", pluginId);
   }, 50);
   timer.unref?.();
   pendingOverviewBroadcasts.set(pluginId, timer);
@@ -356,58 +353,40 @@ export function broadcastPluginOverviewChanged(pluginId: string): void {
 
 /** Tell the open Control Center that update status changed (e.g. background check, snooze, or skip). */
 export function broadcastUpdateStatusChanged(status: UpdateStatus): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:update-status-changed", status);
-  }
+  sendControlCenterEvent("openpets:update-status-changed", status);
 }
 
 /** Tell the open Control Center to re-fetch the dashboard snapshot (e.g. after personality or default pet changes). */
 export function broadcastDashboardRefresh(): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:dashboard-refresh");
-  }
+  sendControlCenterEvent("openpets:dashboard-refresh");
 }
 
 export function broadcastSettingsRefresh(): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:settings-refresh");
-  }
+  sendControlCenterEvent("openpets:settings-refresh");
 }
 
 export function broadcastCompanionsRefresh(): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:companions-refresh");
-  }
+  sendControlCenterEvent("openpets:companions-refresh");
 }
 
 export function broadcastPetsRefresh(): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:pets-refresh");
-  }
+  sendControlCenterEvent("openpets:pets-refresh");
 }
 
 export function broadcastProvidersRefresh(): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:providers-refresh");
-  }
+  sendControlCenterEvent("openpets:providers-refresh");
 }
 
 export function broadcastAiSetupActivity(items: readonly AgentProvisioningActivityItem[]): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:ai-setup-activity", items);
-  }
+  sendControlCenterEvent("openpets:ai-setup-activity", items);
 }
 
 /** Push throttled unified update snapshots only while Control Center is open. */
 export function broadcastUpdateSnapshot(snapshot: UnifiedUpdateSnapshot): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:update-snapshot-changed", snapshot);
-  }
+  sendControlCenterEvent("openpets:update-snapshot-changed", snapshot);
 }
 
 /** Push catalog pet download/extraction progress to Control Center while open. */
 export function broadcastPetInstallProgress(progress: PetInstallProgress | null): void {
-  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    controlCenterWindow.webContents.send("openpets:pet-install-progress", progress);
-  }
+  sendControlCenterEvent("openpets:pet-install-progress", progress);
 }

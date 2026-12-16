@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
 import {
   installControlCenterRemoteIpcHandlers,
-  type ControlCenterRemoteIpcEvent,
-  type ControlCenterRemoteIpcHandler,
   type ControlCenterRemoteIpcService,
 } from "../../src/control-center/control-center-remote-ipc.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 import type {
   RemoteControlClientSummary,
   RemoteControlConfigSnapshot,
@@ -20,7 +20,9 @@ const channels = [
   "openpets:remote-revoke-client",
 ] as const;
 
-const event: ControlCenterRemoteIpcEvent = { sender: { id: 7 } };
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const event: ControlCenterIpcSenderEvent = { sender: { id: 7 } };
 const config: RemoteControlConfigSnapshot = {
   enabled: false,
   address: null,
@@ -40,16 +42,16 @@ const rotated: RemotePairingResult = { clientId: "client-1", token: "rotated-tok
 const revoked = { revoked: true };
 
 type Harness = {
-  readonly handlers: Map<string, ControlCenterRemoteIpcHandler>;
+  readonly handlers: Map<string, Handler>;
   readonly authorizationCalls: number;
   readonly serviceLookups: number;
   readonly delegated: Array<{ readonly operation: string; readonly args: readonly unknown[] }>;
 };
 
 function createHarness(options?: {
-  readonly authorize?: (event: ControlCenterRemoteIpcEvent) => void;
+  readonly authorize?: (event: ControlCenterIpcSenderEvent) => void;
 }): Harness {
-  const handlers = new Map<string, ControlCenterRemoteIpcHandler>();
+  const handlers = new Map<string, Handler>();
   const delegated: Array<{ readonly operation: string; readonly args: readonly unknown[] }> = [];
   let authorizationCalls = 0;
   let serviceLookups = 0;
@@ -81,11 +83,13 @@ function createHarness(options?: {
   };
 
   installControlCenterRemoteIpcHandlers({
-    registerHandle: (channel, handler) => handlers.set(channel, handler),
-    authorizeSender: (authorizedEvent) => {
-      authorizationCalls += 1;
-      options?.authorize?.(authorizedEvent);
-    },
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => handlers.set(channel, handler),
+      authorizeSender: (authorizedEvent) => {
+        authorizationCalls += 1;
+        options?.authorize?.(authorizedEvent);
+      },
+    }),
     getRemoteControlService: () => {
       serviceLookups += 1;
       return service;
@@ -101,9 +105,9 @@ function createHarness(options?: {
 }
 
 function getHandler(
-  handlers: Map<string, ControlCenterRemoteIpcHandler>,
+  handlers: Map<string, Handler>,
   channel: (typeof channels)[number],
-): ControlCenterRemoteIpcHandler {
+): Handler {
   const handler = handlers.get(channel);
   assert.ok(handler, `missing handler ${channel}`);
   return handler;

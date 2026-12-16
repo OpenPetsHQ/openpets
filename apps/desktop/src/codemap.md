@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-Core TypeScript source for the OpenPets desktop application. Organized into domain directories (`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, and `renderer/`, with layer boundaries enforced by `scripts/check-architecture.mjs`): lifecycle management, state persistence, Control Center and pet windows, IPC server, agent integrations, pet installation/management, and declarative plus JavaScript plugin runtimes. Module names below omit their enclosing domain subdirectory unless disambiguation is helpful.
+Core TypeScript source for the OpenPets desktop application. Organized into domain directories (`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, `preload/`, and `renderer/`, with layer boundaries enforced by `scripts/check-architecture.mjs`): lifecycle management, state persistence, Control Center and pet windows, IPC server, agent integrations, pet installation/management, and declarative plus JavaScript plugin runtimes. Module names below omit their enclosing domain subdirectory unless disambiguation is helpful.
 
 ## Design/Patterns
 
@@ -180,18 +180,17 @@ catalog.ts
 
 **Control Center Flow**:
 ```
-tray.ts → openControlCenterWindow(route) → windows.ts
+tray.ts → openControlCenterWindow(route) → control-center-window.ts
 ├── hardened BrowserWindow loads Vite renderer or packaged dist/renderer/index.html
-├── control-center-preload.cjs exposes page-specific APIs
+├── dist/preloads/control-center-preload.cjs (from src/preload/control-center-preload.ts) exposes typed ControlCenterApi
 ├── Teams Manager Check-ins: sync, immutable history, and device-private pause/resume controls (no submission form)
-└── renderer/src/main.tsx routes Pets/Assistant/Integrations/Plugins/Settings/Teams
+└── renderer/src/main.tsx routes Pets/Assistant/Integrations/Plugins/Settings/Teams via shared ControlCenterRouteTarget
 ```
 
 Control Center pet-management IPC:
 ```
-windows.ts → control-center-pet-management-ipc.ts
-└── injected Electron-free catalog, pet-state, installation, import, pool, and
-    default-position handlers with sender authorization supplied by the window host
+control-center-ipc.ts → createTypedControlCenterRegistrar() → control-center-*-ipc.ts
+└── centralized sender authorization + typed ControlCenterInvokeMap channels across all 18 domain IPC registrars
 ```
 
 **Plugin Flow**:
@@ -335,7 +334,10 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `logger.ts`: Structured logging with scopes (app, ipc, lease, pet.default, pet.agent, pet.window, state, tray, ui, voice, provider), redaction, ordered writes with a bounded queue, async runtime log rotation, shutdown drain, encapsulated `LoggerState`, and `resetLoggerForTesting()`
 - `bundled-plugins.ts`: Canonical official plugin IDs shared by plugin seeding and packaged-output validation (used by `checks/packaging-contract.ts`)
 
-**UI**:
+**UI & IPC Contracts**:
+- `control-center-ipc-contract.ts`: Pure zero-Electron/zero-Node contract mapping every active Control Center `ipcMain.handle` invoke channel (`ControlCenterInvokeMap`) and push event (`ControlCenterEventMap`), deriving `ControlCenterApi` shared across main, preload, and renderer
+- `control-center-ipc-registrar.ts`: Centralized `createTypedControlCenterRegistrar` enforcing sender authorization before dispatching typed handlers
+- `src/preload/control-center-preload.ts`: Typed Electron preload script exposing `window.openPetsControlCenter` backed by `ControlCenterApi` (built to `dist/preloads/control-center-preload.cjs`)
 - `control-center-companions-ipc.ts`: Authorized companion snapshots/mutations with async pre-primary-switch cancellation and canonical boundary validation.
 - `tray.ts`: Tray icon (nativeImage), context menu builder, update status integration, route-targeted Control Center entries, logs folder
 - `external-url-opener.ts`: Shared ordinary external-browser opener; uses Linux `xdg-open` with `GDK_BACKEND` removed from a copied environment, force-terminates only the owned launcher after a 10-second timeout, and preserves caller URL policy

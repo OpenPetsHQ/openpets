@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { logPetsEvent } from "../components/PetSprite.js";
 import { WardrobeRequests } from "./wardrobe-requests.js";
 import type { PetWardrobeSnapshot, PetWardrobeUpdate } from "./wardrobe-state.js";
 
 export interface PetWardrobeApi {
-  readonly load: (petId: string) => Promise<PetWardrobeSnapshot | null>;
-  readonly update: (petId: string, patch: PetWardrobeUpdate) => Promise<PetWardrobeSnapshot | null>;
-  readonly retryOutfit: (petId: string, outfitId: string) => Promise<PetWardrobeSnapshot | null>;
-  readonly onWardrobeChanged: (listener: (petId: string) => void) => () => void;
+  readonly load: ControlCenterApi["getPetWardrobe"];
+  readonly update: ControlCenterApi["updatePetWardrobe"];
+  readonly retryOutfit: ControlCenterApi["retryPetOutfit"];
+  readonly onWardrobeChanged: ControlCenterApi["onPetWardrobeChanged"];
   /** Present when the catalog has a newer package with more outfits than the installed one. */
   readonly installCatalogOutfits?: () => Promise<unknown>;
 }

@@ -3,6 +3,7 @@
   "entry": [
     "src/app/bootstrap.ts",
     "src/app/main.ts",
+    "src/preload/control-center-preload.ts",
     "src/renderer/src/main.tsx",
     "checks/**/*.ts",
     "contracts/**/*.contract.ts",

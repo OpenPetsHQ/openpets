@@ -3,11 +3,13 @@ import { test } from "node:test";
 
 import { installControlCenterAiSetupIpcHandlers } from "../../src/control-center/control-center-ai-setup-ipc.js";
 import { installControlCenterHistoryIpcHandlers } from "../../src/control-center/control-center-history-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
 import { installControlCenterSettingsIpcHandlers } from "../../src/control-center/control-center-settings-ipc.js";
 import { installControlCenterTeamsIpcHandlers, isValidManagerCheckInHistoryCursor } from "../../src/control-center/control-center-teams-ipc.js";
 import { installControlCenterVoiceDevicesIpcHandlers } from "../../src/control-center/control-center-voice-devices-ipc.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 
-type Event = { readonly sender: { readonly id: number } };
+type Event = ControlCenterIpcSenderEvent;
 type Handler = (event: Event, ...args: unknown[]) => unknown | Promise<unknown>;
 
 function authorizeOnlyIdSeven(event: Event): void {
@@ -18,17 +20,19 @@ function authorizeOnlyIdSeven(event: Event): void {
 
 test("extracted Control Center IPC routes enforce sender authorization and boundary validation", async () => {
   const handlers = new Map<string, Handler>();
-  const registerHandle = (channel: string, handler: Handler): void => {
-    handlers.set(channel, handler);
-  };
+  const registerHandle = createTypedControlCenterRegistrar({
+    handle: (channel, handler) => {
+      handlers.set(channel, handler);
+    },
+    authorizeSender: authorizeOnlyIdSeven,
+  });
 
   let clearedActivity = false;
   installControlCenterAiSetupIpcHandlers({
     registerHandle,
-    authorizeSender: authorizeOnlyIdSeven,
-    getAiSetupSnapshot: () => ({ activity: clearedActivity ? [] : ["item"] }),
-    getAiSetupPrompt: () => "prompt",
-    getAiSetupSkill: () => "skill",
+    getAiSetupSnapshot: () => ({ activity: clearedActivity ? [] : ["item"] }) as never,
+    getAiSetupPrompt: () => ({ prompt: "prompt", cli: {} }) as never,
+    getAiSetupSkill: () => ({ skillMarkdown: "skill", cli: {} }) as never,
     clearAgentProvisioningActivity: () => {
       clearedActivity = true;
     },
@@ -36,7 +40,6 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
 
   installControlCenterHistoryIpcHandlers({
     registerHandle,
-    authorizeSender: authorizeOnlyIdSeven,
     getConversationHistory: () => [],
     deleteConversationHistoryMessage: () => ({ deleted: true }),
     clearConversationHistory: () => ({ cleared: true }),
@@ -44,22 +47,19 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
 
   installControlCenterVoiceDevicesIpcHandlers({
     registerHandle,
-    authorizeSender: authorizeOnlyIdSeven,
-    refreshVoiceDevices: async () => ({ inputDevices: [], outputDevices: [] }),
-    saveVoiceDevicePreferences: (patch) => patch,
+    refreshVoiceDevices: async () => ({}) as never,
+    saveVoiceDevicePreferences: (patch) => patch as never,
   });
 
   let away = false;
   installControlCenterSettingsIpcHandlers({
     registerHandle,
-    authorizeSender: authorizeOnlyIdSeven,
-    isCurrentControlCenterSender: (event) => event.sender.id === 7,
     getSettingsStateSnapshot: () => ({}) as never,
     getI18nSnapshot: () => ({}) as never,
     getAppStateSnapshot: () => ({ preferences: { speechBubblesEnabled: true } }) as never,
     applyPreferencesPatch: () => ({}) as never,
-    getLanStatusSnapshot: () => ({}),
-    getFullscreenStatus: () => ({}),
+    getLanStatusSnapshot: () => ({}) as never,
+    getFullscreenStatus: () => "clear",
     getLaunchAtLoginState: () => ({ supported: true, enabled: false }),
     setLaunchAtLoginEnabled: (enabled) => ({ supported: true, enabled }),
     isDefaultPetAwayForLan: () => away,
@@ -71,20 +71,19 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
   let enrolledWith = "";
   installControlCenterTeamsIpcHandlers({
     registerHandle,
-    authorizeSender: authorizeOnlyIdSeven,
-    getTeamsSnapshot: () => ({}),
+    getTeamsSnapshot: () => ({}) as never,
     enrollTeam: async (displayName) => {
       enrolledWith = displayName;
-      return { ok: true };
+      return { ok: true } as never;
     },
-    syncTeamsNow: async () => ({}),
-    approveTeamPluginPermissions: async () => ({}),
-    setTeamPluginEnabled: async () => ({}),
-    leaveTeam: async () => ({}),
-    getManagerCheckInsSnapshot: () => ({}),
-    syncManagerCheckInsNow: async () => ({}),
-    getManagerCheckInsHistory: async () => ({ items: [] }),
-    setManagerCheckInsDevicePaused: async () => ({}),
+    syncTeamsNow: async () => ({}) as never,
+    approveTeamPluginPermissions: async () => ({}) as never,
+    setTeamPluginEnabled: async () => ({}) as never,
+    leaveTeam: async () => ({}) as never,
+    getManagerCheckInsSnapshot: () => ({}) as never,
+    syncManagerCheckInsNow: async () => ({}) as never,
+    getManagerCheckInsHistory: async () => ({ submissions: [], nextCursor: null }),
+    setManagerCheckInsDevicePaused: async () => ({}) as never,
     openOrganizationsPage: async () => {},
   });
 

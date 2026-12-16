@@ -1,53 +1,22 @@
+import type {
+  ControlCenterCatalogInsightsSnapshot,
+  ControlCenterCatalogSearchState,
+  ControlCenterCatalogState,
+  ControlCenterCatalogUiPet,
+  ControlCenterIpcSenderEvent,
+  ControlCenterMotionUnlocksSnapshot,
+  ControlCenterPetsStateSnapshot,
+  ControlCenterPrimaryFetchResult,
+  ControlCenterSettingsStateSnapshot,
+  TypedControlCenterRegisterHandle,
+} from "../ipc/control-center-ipc-contract.js";
 import type { getAppStateSnapshot } from "../state/state-store.js";
+import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import type { InstalledPetPresentation } from "../pets/installed-pet-layout.js";
-import type { MotionUnlocksUiSnapshot } from "../studio/motion-unlocks-service.js";
-import { buildCreatorProfileUrl, type CatalogInsightsSnapshot } from "../pets/pet-catalog-insights.js";
+import type { PetAnimationCatalog } from "../pets/pet-animation-catalog-types.js";
+import type { PetWardrobeSnapshot } from "../pets/pet-wardrobe-types.js";
+import { buildCreatorProfileUrl } from "../pets/pet-catalog-insights.js";
 import type { StudioResult } from "../studio/studio-contract.js";
-
-export type ControlCenterPetManagementIpcChannel =
-  | "openpets:get-pets-state"
-  | "openpets:get-catalog"
-  | "openpets:get-motion-catalog"
-  | "openpets:get-motion-unlocks"
-  | "openpets:claim-motion-unlock"
-  | "openpets:start-primary-fetch"
-  | "openpets:get-catalog-page"
-  | "openpets:get-catalog-search"
-  | "openpets:get-catalog-insights"
-  | "openpets:record-catalog-pet-view"
-  | "openpets:set-pet-favorite"
-  | "openpets:get-codex-pets"
-  | "openpets:set-default-pet"
-  | "openpets:set-pet-pool-order"
-  | "openpets:get-pet-wardrobe"
-  | "openpets:get-pet-animations"
-  | "openpets:get-pet-animation-clip"
-  | "openpets:update-pet-wardrobe"
-  | "openpets:retry-pet-outfit"
-  | "openpets:install-pet-wardrobe"
-  | "openpets:install-pet"
-  | "openpets:install-local-pet"
-  | "openpets:open-gallery"
-  | "openpets:open-studio"
-  | "openpets:open-creator-page"
-  | "openpets:open-marketplace-page"
-  | "openpets:import-codex-pet"
-  | "openpets:remove-pet"
-  | "openpets:reset-default-pet-position";
-
-export type ControlCenterPetManagementIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterPetManagementIpcHandler = (
-  event: ControlCenterPetManagementIpcEvent,
-  ...args: unknown[]
-) => unknown | Promise<unknown>;
-
-export type ControlCenterPetManagementIpcHandleRegistrar = (
-  channel: ControlCenterPetManagementIpcChannel,
-  handler: ControlCenterPetManagementIpcHandler,
-) => void;
 
 type AppStateSnapshot = ReturnType<typeof getAppStateSnapshot>;
 type InstalledPet = AppStateSnapshot["pets"]["installed"][number];
@@ -81,66 +50,61 @@ type ControlCenterPetManagementIpcLogger = {
 };
 
 export type ControlCenterPetManagementIpcDependencies = {
-  readonly registerHandle: ControlCenterPetManagementIpcHandleRegistrar;
-  readonly authorizeSender: (event: ControlCenterPetManagementIpcEvent) => void;
-  readonly isCurrentControlCenterSender: (event: ControlCenterPetManagementIpcEvent) => boolean;
-  readonly getOwnerForSender: (event: ControlCenterPetManagementIpcEvent) => unknown;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
+  readonly getOwnerForSender: (event: ControlCenterIpcSenderEvent) => unknown;
   readonly showMessageBox: (owner: unknown, options: MessageBoxOptions) => Promise<{ readonly response: number }>;
   readonly showOpenDialog: (owner: unknown, options: OpenDialogOptions) => Promise<OpenDialogResult>;
   readonly stat: (path: string) => Promise<{ readonly isDirectory: () => boolean }>;
   readonly openExternal: (url: string) => Promise<void>;
   readonly setTimeout: (callback: () => void, delayMs: number) => { readonly unref?: () => void };
   readonly getAppStateSnapshot: () => AppStateSnapshot;
-  readonly getSettingsStateSnapshot: () => unknown;
+  readonly getSettingsStateSnapshot: () => ControlCenterSettingsStateSnapshot;
   readonly readInstalledPetPresentation: (petId: string, source: "personal" | "team") => Promise<InstalledPetPresentation>;
-  readonly getCatalogUiState: () => unknown | Promise<unknown>;
-  readonly getMotionCatalogUiState?: () => unknown | Promise<unknown>;
-  readonly getMotionUnlocks?: (options?: { readonly refreshStudio?: boolean }) => Promise<MotionUnlocksUiSnapshot>;
-  readonly claimMotionUnlock?: (targetKey: string) => Promise<StudioResult<MotionUnlocksUiSnapshot>>;
-  readonly startPrimaryFetch?: () => Promise<{ readonly started: boolean; readonly petId?: string; readonly reason?: string }>;
-  readonly getCatalogPageUiState: (page: number) => unknown | Promise<unknown>;
-  readonly getCatalogSearchUiState: () => unknown | Promise<unknown>;
-  readonly getCatalogInsightsSummary?: () => Promise<CatalogInsightsSnapshot>;
+  readonly getCatalogUiState: () => Promise<ControlCenterCatalogState>;
+  readonly getMotionCatalogUiState?: () => Promise<readonly ControlCenterCatalogUiPet[]>;
+  readonly getMotionUnlocks?: (options?: { readonly refreshStudio?: boolean }) => Promise<ControlCenterMotionUnlocksSnapshot>;
+  readonly claimMotionUnlock?: (targetKey: string) => Promise<StudioResult<ControlCenterMotionUnlocksSnapshot>>;
+  readonly startPrimaryFetch?: () => Promise<ControlCenterPrimaryFetchResult>;
+  readonly getCatalogPageUiState: (page: number) => Promise<ControlCenterCatalogState>;
+  readonly getCatalogSearchUiState: () => Promise<ControlCenterCatalogSearchState>;
+  readonly getCatalogInsightsSummary?: () => Promise<ControlCenterCatalogInsightsSnapshot>;
   readonly recordCatalogPetView?: (slug: string) => Promise<boolean>;
   readonly setPetFavorite?: (
     petId: string,
     favorited: boolean,
     insightsSlug?: string,
   ) => Promise<{ readonly favoritePetIds: readonly string[]; readonly synced?: boolean; readonly hearts?: number }>;
-  readonly getCodexPetsUiState: () => unknown | Promise<unknown>;
   readonly setDefaultInstalledPet: (petId: string) => unknown | Promise<unknown>;
   readonly refreshDefaultPetContent: () => void;
   readonly recoverDefaultPetMouseInterop: (reason: string) => void;
   readonly broadcastDashboardRefresh: () => void;
   readonly normalizePetPoolOrder: (ids: unknown) => readonly string[] | undefined;
-  readonly setPetPoolOrder: (ids: readonly string[]) => unknown;
+  readonly setPetPoolOrder: (ids: readonly string[]) => OpenPetsStateV1;
   /** Reconcile the pinned pet windows with the updated installed-pet set. */
   readonly syncPinnedPets: () => void;
   /** Wardrobe view for one installed pet, or null when it has no outfits. */
-  readonly getPetWardrobeSnapshot: (petId: string) => Promise<unknown>;
+  readonly getPetWardrobeSnapshot: (petId: string) => Promise<PetWardrobeSnapshot | null>;
   /** Everything one installed pet can show in one outfit, for the pet detail page. */
-  readonly getPetAnimations: (petId: string, outfitId: string) => Promise<unknown>;
+  readonly getPetAnimations: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
   /** Encoded bytes of one declared Motion clip, for speed-aware previews. */
   readonly getPetAnimationClip: (petId: string, clipId: string) => Promise<Uint8Array>;
   /** Validate and apply a wardrobe change; returns the updated wardrobe view. */
-  readonly updatePetWardrobe: (petId: string, patch: unknown) => Promise<unknown>;
-  readonly retryPetOutfit: (petId: string, outfitId: string) => Promise<unknown>;
+  readonly updatePetWardrobe: (petId: string, patch: unknown) => Promise<PetWardrobeSnapshot | null>;
+  readonly retryPetOutfit: (petId: string, outfitId: string) => Promise<PetWardrobeSnapshot | null>;
   /** Replace an installed catalog pet with its catalog wardrobe package. */
-  readonly installPetWardrobe: (petId: string) => unknown | Promise<unknown>;
+  readonly installPetWardrobe: (petId: string) => Promise<OpenPetsStateV1>;
   /** Re-render every window showing this pet after its files changed. */
   readonly refreshPetWindowsForPetId: (petId: string, reason: string) => void;
-  readonly installPet: (petId: string) => unknown | Promise<unknown>;
-  readonly installPetFromFolder: (path: string) => unknown | Promise<unknown>;
-  readonly installPetFromZipFile: (path: string) => unknown | Promise<unknown>;
-  readonly importCodexPet: (petId: string) => unknown | Promise<unknown>;
-  readonly removePet: (petId: string) => unknown | Promise<unknown>;
+  readonly installPet: (petId: string) => Promise<OpenPetsStateV1>;
+  readonly installPetFromFolder: (path: string) => Promise<OpenPetsStateV1>;
+  readonly installPetFromZipFile: (path: string) => Promise<OpenPetsStateV1>;
+  readonly removePet: (petId: string) => Promise<OpenPetsStateV1>;
   readonly resetDefaultPetToInitialPosition: () => void;
   readonly logger: ControlCenterPetManagementIpcLogger;
 };
 
-export function installMarketplacePageIpcHandler({ registerHandle, authorizeSender, openExternal, logger }: Pick<ControlCenterPetManagementIpcDependencies, "registerHandle" | "authorizeSender" | "openExternal" | "logger">): void {
-  registerHandle("openpets:open-marketplace-page", async (event, pluginId: unknown) => {
-    authorizeSender(event);
+export function installMarketplacePageIpcHandler({ registerHandle, openExternal, logger }: Pick<ControlCenterPetManagementIpcDependencies, "registerHandle" | "openExternal" | "logger">): void {
+  registerHandle("openpets:open-marketplace-page", async (_event, pluginId: unknown) => {
     if (pluginId !== undefined && (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(pluginId))) {
       throw new Error("Invalid plugin id.");
     }
@@ -152,8 +116,6 @@ export function installMarketplacePageIpcHandler({ registerHandle, authorizeSend
 
 export function installControlCenterPetManagementIpcHandlers({
   registerHandle,
-  authorizeSender,
-  isCurrentControlCenterSender,
   getOwnerForSender,
   showMessageBox,
   showOpenDialog,
@@ -173,7 +135,6 @@ export function installControlCenterPetManagementIpcHandlers({
   getCatalogInsightsSummary,
   recordCatalogPetView,
   setPetFavorite,
-  getCodexPetsUiState,
   setDefaultInstalledPet,
   refreshDefaultPetContent,
   recoverDefaultPetMouseInterop,
@@ -192,31 +153,22 @@ export function installControlCenterPetManagementIpcHandlers({
   installPet,
   installPetFromFolder,
   installPetFromZipFile,
-  importCodexPet,
   removePet,
   resetDefaultPetToInitialPosition,
   logger,
 }: ControlCenterPetManagementIpcDependencies): void {
-  registerHandle("openpets:get-pets-state", (event) => {
-    authorizeSender(event);
-    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
-  });
+  registerHandle("openpets:get-pets-state", () => getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation));
 
-  registerHandle("openpets:get-catalog", async (event) => {
-    authorizeSender(event);
-    return getCatalogUiState();
-  });
+  registerHandle("openpets:get-catalog", () => getCatalogUiState());
 
-  registerHandle("openpets:get-motion-catalog", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:get-motion-catalog", async () => {
     if (!getMotionCatalogUiState) {
       return [];
     }
     return getMotionCatalogUiState();
   });
 
-  registerHandle("openpets:get-motion-unlocks", async (event, rawOptions?: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:get-motion-unlocks", async (_event, rawOptions?: unknown) => {
     if (!getMotionUnlocks) {
       return {
         localProgress: { fetchRounds: 0, unlockedRecords: {} },
@@ -234,8 +186,7 @@ export function installControlCenterPetManagementIpcHandlers({
     return getMotionUnlocks({ refreshStudio });
   });
 
-  registerHandle("openpets:claim-motion-unlock", async (event, rawTargetKey: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:claim-motion-unlock", async (_event, rawTargetKey: unknown) => {
     if (typeof rawTargetKey !== "string" || !rawTargetKey.trim()) {
       return { ok: false, kind: "validation", message: "Invalid unlock target." } as const;
     }
@@ -245,35 +196,28 @@ export function installControlCenterPetManagementIpcHandlers({
     return claimMotionUnlock(rawTargetKey.trim());
   });
 
-  registerHandle("openpets:start-primary-fetch", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:start-primary-fetch", async () => {
     if (!startPrimaryFetch) {
       return { started: false, reason: "Fetch is unavailable." };
     }
     return startPrimaryFetch();
   });
 
-  registerHandle("openpets:get-catalog-page", async (event, page: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:get-catalog-page", async (_event, page: unknown) => {
     if (typeof page !== "number" || !Number.isInteger(page) || page < 0) throw new Error("Invalid catalog page.");
     return getCatalogPageUiState(page);
   });
 
-  registerHandle("openpets:get-catalog-search", async (event) => {
-    authorizeSender(event);
-    return getCatalogSearchUiState();
-  });
+  registerHandle("openpets:get-catalog-search", () => getCatalogSearchUiState());
 
-  registerHandle("openpets:get-catalog-insights", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:get-catalog-insights", async () => {
     if (!getCatalogInsightsSummary) {
       return { available: false, items: {} };
     }
     return getCatalogInsightsSummary();
   });
 
-  registerHandle("openpets:record-catalog-pet-view", async (event, slug: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:record-catalog-pet-view", async (_event, slug: unknown) => {
     if (typeof slug !== "string" || !slug.trim()) {
       return { counted: false };
     }
@@ -284,8 +228,7 @@ export function installControlCenterPetManagementIpcHandlers({
     return { counted };
   });
 
-  registerHandle("openpets:set-pet-favorite", async (event, payload: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:set-pet-favorite", async (_event, payload: unknown) => {
     if (
       typeof payload !== "object"
       || payload === null
@@ -302,19 +245,13 @@ export function installControlCenterPetManagementIpcHandlers({
     if (!setPetFavorite) {
       return { favoritePetIds: [] };
     }
-    return await setPetFavorite(payload.petId, payload.favorited, insightsSlug);
+    return setPetFavorite(payload.petId, payload.favorited, insightsSlug);
   });
 
-  registerHandle("openpets:get-codex-pets", async (event) => {
-    authorizeSender(event);
-    return getCodexPetsUiState();
-  });
-
-  registerHandle("openpets:set-default-pet", async (event, petId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:set-default-pet", async (_event, petId: unknown) => {
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
 
-    const state = await setDefaultInstalledPet(petId);
+    await setDefaultInstalledPet(petId);
     refreshDefaultPetContent();
     recoverDefaultPetMouseInterop("default-pet-changed");
     setTimeout(() => recoverDefaultPetMouseInterop("default-pet-changed+500ms"), 500).unref?.();
@@ -322,27 +259,22 @@ export function installControlCenterPetManagementIpcHandlers({
     // The default pet is not eligible to be pinned, so a pinned pet that becomes the
     // default must lose its pinned window.
     syncPinnedPets();
-    return isCurrentControlCenterSender(event)
-      ? getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation)
-      : state;
+    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
   });
 
-  registerHandle("openpets:set-pet-pool-order", (event, ids: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:set-pet-pool-order", (_event, ids: unknown) => {
     if (!Array.isArray(ids)) throw new Error("Invalid pet pool order: expected an array.");
     const normalized = normalizePetPoolOrder(ids);
     setPetPoolOrder(normalized ?? []);
     return getSettingsStateSnapshot();
   });
 
-  registerHandle("openpets:get-pet-wardrobe", async (event, petId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:get-pet-wardrobe", async (_event, petId: unknown) => {
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
     return getPetWardrobeSnapshot(petId);
   });
 
-  registerHandle("openpets:get-pet-animations", async (event, payload: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:get-pet-animations", async (_event, payload: unknown) => {
     if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("outfitId" in payload)
       || typeof payload.petId !== "string" || typeof payload.outfitId !== "string") {
       throw new Error("Invalid pet animations request.");
@@ -350,8 +282,7 @@ export function installControlCenterPetManagementIpcHandlers({
     return getPetAnimations(payload.petId, payload.outfitId);
   });
 
-  registerHandle("openpets:get-pet-animation-clip", async (event, payload: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:get-pet-animation-clip", async (_event, payload: unknown) => {
     if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("clipId" in payload)
       || typeof payload.petId !== "string" || typeof payload.clipId !== "string") {
       throw new Error("Invalid pet animation clip request.");
@@ -359,16 +290,14 @@ export function installControlCenterPetManagementIpcHandlers({
     return getPetAnimationClip(payload.petId, payload.clipId);
   });
 
-  registerHandle("openpets:update-pet-wardrobe", async (event, payload: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:update-pet-wardrobe", async (_event, payload: unknown) => {
     if (typeof payload !== "object" || payload === null) throw new Error("Invalid wardrobe update: expected an object.");
     const { petId, patch } = payload as { readonly petId?: unknown; readonly patch?: unknown };
     if (typeof petId !== "string") throw new Error("Invalid wardrobe update: expected a pet id.");
     return updatePetWardrobe(petId, patch);
   });
 
-  registerHandle("openpets:retry-pet-outfit", async (event, payload: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:retry-pet-outfit", async (_event, payload: unknown) => {
     if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("outfitId" in payload)
       || typeof payload.petId !== "string" || typeof payload.outfitId !== "string") {
       throw new Error("Invalid outfit retry request.");
@@ -376,30 +305,23 @@ export function installControlCenterPetManagementIpcHandlers({
     return retryPetOutfit(payload.petId, payload.outfitId);
   });
 
-  registerHandle("openpets:install-pet-wardrobe", async (event, petId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:install-pet-wardrobe", async (_event, petId: unknown) => {
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
 
-    const state = await installPetWardrobe(petId);
+    await installPetWardrobe(petId);
     refreshPetWindowsForPetId(petId, "wardrobe-install");
-    return isCurrentControlCenterSender(event)
-      ? getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation)
-      : state;
+    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
   });
 
-  registerHandle("openpets:install-pet", async (event, petId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:install-pet", async (_event, petId: unknown) => {
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
 
-    const state = await installPet(petId);
+    await installPet(petId);
     syncPinnedPets();
-    return isCurrentControlCenterSender(event)
-      ? getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation)
-      : state;
+    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
   });
 
   registerHandle("openpets:install-local-pet", async (event) => {
-    authorizeSender(event);
     const owner = getOwnerForSender(event);
     const importKind = await chooseLocalPetImportKind(owner, showMessageBox);
     if (!importKind) return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
@@ -419,35 +341,32 @@ export function installControlCenterPetManagementIpcHandlers({
     const selectedPath = result.filePaths[0];
     try {
       const selectedStats = await stat(selectedPath);
-      const state = selectedStats.isDirectory()
-        ? await installPetFromFolder(selectedPath)
-        : await installPetFromZipFile(selectedPath);
+      if (selectedStats.isDirectory()) {
+        await installPetFromFolder(selectedPath);
+      } else {
+        await installPetFromZipFile(selectedPath);
+      }
       logger.debug("local pet import succeeded", { kind: selectedStats.isDirectory() ? "folder" : "zip" });
       refreshDefaultPetContent();
       // A freshly imported pet that is already pinned gets its window back.
       syncPinnedPets();
-      return isCurrentControlCenterSender(event)
-        ? getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation)
-        : state;
+      return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
     } catch (error) {
       logger.error("local pet import failed", { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   });
 
-  registerHandle("openpets:open-gallery", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:open-gallery", async () => {
     await openExternal("https://openpets.dev/gallery");
   });
 
-  registerHandle("openpets:open-studio", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:open-studio", async () => {
     logger.debug("pet studio opened from pets page");
     await openExternal("https://openpets.dev/studio?utm_source=openpets-desktop&utm_medium=app&utm_campaign=pets-page");
   });
 
-  registerHandle("openpets:open-creator-page", async (event, creatorId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:open-creator-page", async (_event, creatorId: unknown) => {
     if (typeof creatorId !== "string") {
       throw new Error("Invalid creator id.");
     }
@@ -456,45 +375,27 @@ export function installControlCenterPetManagementIpcHandlers({
     await openExternal(url);
   });
 
-  installMarketplacePageIpcHandler({ registerHandle, authorizeSender, openExternal, logger });
+  installMarketplacePageIpcHandler({ registerHandle, openExternal, logger });
 
-  registerHandle("openpets:import-codex-pet", async (event, petId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:remove-pet", async (_event, petId: unknown) => {
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
 
-    const state = await importCodexPet(petId);
-    syncPinnedPets();
-    return isCurrentControlCenterSender(event)
-      ? getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation)
-      : state;
-  });
-
-  registerHandle("openpets:remove-pet", async (event, petId: unknown) => {
-    authorizeSender(event);
-    if (typeof petId !== "string") throw new Error("Invalid pet id.");
-
-    const state = await removePet(petId);
+    await removePet(petId);
     syncPinnedPets();
     refreshDefaultPetContent();
-    return isCurrentControlCenterSender(event)
-      ? getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation)
-      : state;
+    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
   });
 
-  registerHandle("openpets:reset-default-pet-position", (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:reset-default-pet-position", () => {
     resetDefaultPetToInitialPosition();
-    return isCurrentControlCenterSender(event) ? getSettingsStateSnapshot() : getAppStateSnapshot();
+    return getSettingsStateSnapshot();
   });
 }
 
 async function getPetsStateSnapshot(
   getAppStateSnapshot: () => AppStateSnapshot,
   readInstalledPetPresentation: (petId: string, source: "personal" | "team") => Promise<InstalledPetPresentation>,
-): Promise<{
-  readonly preferences: { readonly defaultPetId: string; readonly favoritePetIds: readonly string[] };
-  readonly pets: { readonly installed: ReadonlyArray<InstalledPet & Partial<InstalledPetPresentation>> };
-}> {
+): Promise<ControlCenterPetsStateSnapshot> {
   const state = getAppStateSnapshot();
   const cachedMeta = state.preferences.installedPetCatalogMeta;
   const installed = await Promise.all(state.pets.installed.map(async (pet) => {

@@ -3,16 +3,20 @@ import assert from "node:assert/strict";
 import {
   detectImageFormat,
   installControlCenterFeedIpcHandlers,
-  type ControlCenterFeedIpcChannel,
-  type ControlCenterFeedIpcEvent,
-  type ControlCenterFeedIpcHandler,
 } from "../../src/control-center/control-center-feed-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
+import type {
+  ControlCenterInvokeChannel,
+  ControlCenterIpcSenderEvent,
+} from "../../src/ipc/control-center-ipc-contract.js";
 import { createStudioClient } from "../../src/studio/studio-client.js";
 import type { StudioSessionSnapshot } from "../../src/studio/studio-contract.js";
 import { MemoryStudioSessionStore } from "../../src/studio/studio-session.js";
 
-const allowedEvent: ControlCenterFeedIpcEvent = { sender: { id: 1 } };
-const unauthorizedEvent: ControlCenterFeedIpcEvent = { sender: { id: 99 } };
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const allowedEvent: ControlCenterIpcSenderEvent = { sender: { id: 1 } };
+const unauthorizedEvent: ControlCenterIpcSenderEvent = { sender: { id: 99 } };
 
 const validPngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 
@@ -28,7 +32,7 @@ async function main(): Promise<void> {
   assert.deepEqual(detectImageFormat(validPngBytes), { mimeType: "image/png", ext: "png" });
   assert.equal(detectImageFormat(new TextEncoder().encode("<html>not an image</html>")), null);
 
-  const handlers = new Map<ControlCenterFeedIpcChannel, ControlCenterFeedIpcHandler>();
+  const handlers = new Map<ControlCenterInvokeChannel, Handler>();
   const sessionStore = new MemoryStudioSessionStore();
   let clipboardText = "";
   let openedUrl = "";
@@ -93,12 +97,14 @@ async function main(): Promise<void> {
   });
 
   const controller = installControlCenterFeedIpcHandlers({
-    registerHandle: (channel, handler) => {
-      handlers.set(channel, handler);
-    },
-    authorizeSender: (event) => {
-      if (event.sender.id !== 1) throw new Error("Unauthorized sender");
-    },
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => {
+        handlers.set(channel, handler);
+      },
+      authorizeSender: (event) => {
+        if (event.sender.id !== 1) throw new Error("Unauthorized sender");
+      },
+    }),
     getOwnerForSender: () => undefined,
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
     writeClipboardText: (text) => {
@@ -122,14 +128,14 @@ async function main(): Promise<void> {
     logger: { debug: () => {}, warn: () => {} },
   });
 
-  const invoke = (channel: ControlCenterFeedIpcChannel, event: ControlCenterFeedIpcEvent, ...args: unknown[]) => {
+  const invoke = (channel: ControlCenterInvokeChannel, event: ControlCenterIpcSenderEvent, ...args: unknown[]) => {
     const handler = handlers.get(channel);
     assert.ok(handler, `Missing handler for ${channel}`);
     return handler(event, ...args);
   };
 
   // 2. Unauthorized sender rejected
-  await assert.rejects(() => Promise.resolve(invoke("openpets:studio-session-get", unauthorizedEvent)), /Unauthorized/);
+  await assert.rejects(async () => invoke("openpets:studio-session-get", unauthorizedEvent), /Unauthorized/);
 
   // 3. Google PKCE start + deep-link completion never exposes raw bearer token
   const googleStart = (await invoke("openpets:studio-auth-google-start", allowedEvent)) as { ok: boolean };
@@ -221,12 +227,14 @@ async function main(): Promise<void> {
         return jsonResponse({ detail: "unexpected" }, 500);
       },
     });
-    const raceHandlers = new Map<ControlCenterFeedIpcChannel, ControlCenterFeedIpcHandler>();
+    const raceHandlers = new Map<ControlCenterInvokeChannel, Handler>();
     installControlCenterFeedIpcHandlers({
-      registerHandle: (channel, handler) => {
-        raceHandlers.set(channel, handler);
-      },
-      authorizeSender: () => {},
+      registerHandle: createTypedControlCenterRegistrar({
+        handle: (channel, handler) => {
+          raceHandlers.set(channel, handler);
+        },
+        authorizeSender: () => {},
+      }),
       getOwnerForSender: () => undefined,
       showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
       writeClipboardText: () => {},
@@ -280,12 +288,14 @@ async function main(): Promise<void> {
       return jsonResponse({ detail: "unexpected" }, 500);
     },
   });
-  const logoutHandlers = new Map<ControlCenterFeedIpcChannel, ControlCenterFeedIpcHandler>();
+  const logoutHandlers = new Map<ControlCenterInvokeChannel, Handler>();
   const logoutController = installControlCenterFeedIpcHandlers({
-    registerHandle: (channel, handler) => {
-      logoutHandlers.set(channel, handler);
-    },
-    authorizeSender: () => {},
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => {
+        logoutHandlers.set(channel, handler);
+      },
+      authorizeSender: () => {},
+    }),
     getOwnerForSender: () => undefined,
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
     writeClipboardText: () => {},

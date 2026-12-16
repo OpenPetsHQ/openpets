@@ -11,6 +11,7 @@ import {
 } from "../../src/updates/announcements-core.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "../../src/updates/announcements-service.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "../../src/control-center/control-center-announcements-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
 
 const baseAnnouncement = {
   id: "first",
@@ -488,14 +489,16 @@ test("IPC checks sender and validates IDs, targets, feed-seen lists, and action 
       openExternal: async () => {},
     });
     installControlCenterAnnouncementsIpcHandlers({
-      registerHandle: (channel, handler) => {
-        handlers.set(channel, handler);
-      },
-      authorizeSender: (event) => {
-        if (event.sender.id !== 1) {
-          throw new Error("unauthorized");
-        }
-      },
+      registerHandle: createTypedControlCenterRegistrar({
+        handle: (channel, handler) => {
+          handlers.set(channel, handler);
+        },
+        authorizeSender: (event) => {
+          if (event.sender.id !== 1) {
+            throw new Error("unauthorized");
+          }
+        },
+      }),
       getService: () => service,
     });
     const open = handlers.get("openpets:announcements-open-link")!;

@@ -7,10 +7,13 @@ import type {
 } from "@open-pets/pet-format/catalog-validation";
 import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
+import type {
+  ControlCenterApi,
+  ControlCenterSettingsStateSnapshot,
+} from "../../../ipc/control-center-ipc-contract.js";
 import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
-import type { PetActivitiesSnapshot } from "../../../pets/pet-activities-types.js";
-import type { PetAnimationCatalog, PetAnimationEntry, PetAnimationGroup } from "../../../pets/pet-animation-catalog-types.js";
+import type { PetAnimationCatalog } from "../../../pets/pet-animation-catalog-types.js";
 import { PetPreviewCard, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
@@ -27,7 +30,7 @@ import {
   type ExploreAnimationGroup,
   type ExploreClassicAnimation,
 } from "./pet-browser-helpers.js";
-import { MotionPreviewPlaybackContext, PetAnimationPreview, type LoadMotionClip, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
+import { MotionPreviewPlaybackContext, PetAnimationPreview, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
 import { petAnimationGroupOrder, petAnimationLabel, petAnimationWhen } from "./pet-animation-labels.js";
 import { usePetActivities, type PetActivitiesApi, type PetActivitiesState } from "./use-pet-activities.js";
 import { usePetWardrobe, type PetWardrobeApi, type PetWardrobeState } from "./use-pet-wardrobe.js";
@@ -38,7 +41,7 @@ import {
   UnlockRequirementCallout,
   type MotionUnlockActionHandlers,
 } from "./motion-rarity.js";
-import type { ProviderControlCenterSnapshot } from "../settings/providers/types.js";
+import type { PetAnimationEntry, PetAnimationGroup } from "../../../pets/pet-animation-catalog-types.js";
 import { IconAdjustmentsHorizontal, IconBallTennis, IconCalendarEvent, IconCheck, IconChevronLeft, IconCrown, IconDownload, IconExternalLink, IconEye, IconGift, IconHeart, IconHeartFilled, IconKeyframes, IconLayoutGrid, IconLock, IconMoodSmile, IconMovie, IconPaw, IconPencil, IconPlayerPause, IconPlayerPlay, IconShirt, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -76,22 +79,26 @@ export interface PetDetailPet {
 }
 
 /** The slice of Control Center settings read to match Motion preview speed. */
-export interface MotionSpeedSettings {
-  readonly preferences: { readonly motionPlaybackSpeed: number };
-  readonly motionPlaybackSpeedOptions?: ReadonlyArray<{ readonly label: string; readonly value: number }>;
-}
+export type MotionSpeedSettings = Pick<
+  ControlCenterSettingsStateSnapshot,
+  "preferences" | "motionPlaybackSpeedOptions"
+>;
 
-export interface PetDetailApi {
-  readonly getPetAnimations: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
-  readonly getPetAnimationClip: LoadMotionClip;
-  readonly getSettingsState: () => Promise<MotionSpeedSettings>;
-  readonly updatePreferences?: (patch: { readonly motionPlaybackSpeed: number }) => Promise<MotionSpeedSettings>;
-  readonly getPetActivities: (petId: string) => Promise<PetActivitiesSnapshot | null>;
-  readonly setPetActivityEnabled: (petId: string, activityId: string, enabled: boolean) => Promise<PetActivitiesSnapshot | null>;
-  readonly playPetActivity: (petId: string, activityId: string) => Promise<PetActivitiesSnapshot | null>;
-  readonly updatePersonality: (companionId: string, personality: Omit<CompanionRecord["personality"], "petName">) => Promise<CompanionSnapshot>;
-  readonly getProviderProfiles?: () => Promise<ProviderControlCenterSnapshot>;
-}
+export type PetDetailApi = Pick<
+  ControlCenterApi,
+  | "getPetAnimations"
+  | "getPetAnimationClip"
+  | "getSettingsState"
+  | "getPetActivities"
+  | "setPetActivityEnabled"
+  | "playPetActivity"
+  | "getProviderProfiles"
+> & {
+  readonly updatePersonality: (
+    companionId: string,
+    personality: Omit<CompanionRecord["personality"], "petName">,
+  ) => Promise<CompanionSnapshot>;
+};
 
 /**
  * One pet's page. A header names the pet and toggles desktop visibility; top

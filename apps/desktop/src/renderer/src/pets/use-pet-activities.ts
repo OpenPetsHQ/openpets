@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { PetActivitiesSnapshot } from "../../../pets/pet-activities-types.js";
 
 export interface PetActivitiesApi {
-  readonly load: (petId: string) => Promise<PetActivitiesSnapshot | null>;
-  readonly setEnabled: (petId: string, activityId: string, enabled: boolean) => Promise<PetActivitiesSnapshot | null>;
-  readonly play: (petId: string, activityId: string) => Promise<PetActivitiesSnapshot | null>;
+  readonly load: ControlCenterApi["getPetActivities"];
+  readonly setEnabled: ControlCenterApi["setPetActivityEnabled"];
+  readonly play: ControlCenterApi["playPetActivity"];
 }
 
 interface RequestOwner {

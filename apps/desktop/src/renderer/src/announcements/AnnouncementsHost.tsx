@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type {
   AnnouncementAction,
   AnnouncementActionSlot,
@@ -9,13 +10,14 @@ import type {
 import { useI18n } from "../i18n.js";
 import { AnnouncementsModal } from "./AnnouncementsModal.js";
 
-export type AnnouncementsApi = {
-  getAnnouncements(openDialogId?: string): Promise<AnnouncementSnapshot>;
-  refreshAnnouncements?(openDialogId?: string): Promise<AnnouncementSnapshot>;
-  dismissAnnouncement(id: string, target?: AnnouncementDismissTarget): Promise<AnnouncementSnapshot>;
-  markAnnouncementsFeedSeen?(ids: readonly string[]): Promise<AnnouncementSnapshot>;
-  openAnnouncementLink(id: string, slot?: AnnouncementActionSlot): Promise<void>;
-};
+export type AnnouncementsApi = Pick<
+  ControlCenterApi,
+  | "getAnnouncements"
+  | "refreshAnnouncements"
+  | "dismissAnnouncement"
+  | "markAnnouncementsFeedSeen"
+  | "openAnnouncementLink"
+>;
 
 const pollIntervalMs = 60 * 1000;
 const showDelayMs = 600;

@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { IconChevronRight, IconFolderOpen, IconRotateClockwise } from "@tabler/icons-react";
 
-import type { CompanionSnapshot } from "../../../state/companion-state.js";
-import type { MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugins/plugin-marketplace-types.js";
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { MarketplaceBrowser, type MarketplaceBrowseFilters } from "../components/MarketplaceBrowser.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
@@ -16,11 +15,6 @@ import {
   pluginName,
 } from "./plugin-display.js";
 import type {
-  PluginConfig,
-  PluginConfigSoundPickResult,
-  PluginInspectorState,
-  PluginOverview,
-  PluginOverviewActionResult,
   PluginServiceResult,
   PluginServiceSnapshot,
   SafePluginRecord,
@@ -29,34 +23,35 @@ import { PluginPermissionsPanel } from "./PluginPermissionsPanel.js";
 import "./plugins-page.css";
 
 /** The slice of the Control Center bridge the Plugins page uses. */
-export type PluginsPageApi = {
-  getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
-  setInspectedPluginId(id: string | null): Promise<void>;
-  onPluginsRefresh(callback: () => void): () => void;
-  onPluginOverviewChanged?(callback: (pluginId: string) => void): () => void;
-  setPluginEnabled(id: string, enabled: boolean): Promise<PluginServiceResult>;
-  savePluginConfig(id: string, config: PluginConfig): Promise<PluginServiceResult>;
-  pickPluginConfigSound(id: string): Promise<PluginConfigSoundPickResult>;
-  reloadPlugin(id: string): Promise<PluginServiceResult>;
-  refreshLocalPlugin(id: string): Promise<PluginServiceResult>;
-  executePluginCommand(id: string, commandId: string, args?: Record<string, unknown>): Promise<PluginServiceResult>;
-  getPluginOverview?(id: string): Promise<PluginOverview | null>;
-  executePluginOverviewAction?(id: string, actionId: string): Promise<PluginOverviewActionResult>;
-  loadLocalPlugin(): Promise<PluginServiceResult>;
-  installCatalogPlugin(id: string): Promise<PluginServiceResult>;
-  updateCatalogPlugin(id: string): Promise<PluginServiceResult>;
-  uninstallPlugin(id: string): Promise<PluginServiceResult>;
-  stopLocalOverride?(id: string): Promise<PluginServiceResult>;
-  resetPluginData?(id: string): Promise<PluginServiceResult>;
-  revealPluginFolder?(id: string): Promise<void>;
-  getPluginInspector?(id: string): Promise<PluginInspectorState>;
-  getMarketplacePlugins(query?: MarketplaceQuery): Promise<MarketplacePage>;
-  getMarketplacePlugin(id: string): Promise<MarketplaceDetail>;
-  openMarketplacePage(pluginId?: string): Promise<void>;
-  getCompanions(): Promise<CompanionSnapshot>;
-  getPetsState(): Promise<{ pets: { installed: readonly { id: string; broken?: boolean }[] } }>;
-  setPluginPresenter(pluginId: string, id: string | null): Promise<CompanionSnapshot>;
-};
+export type PluginsPageApi = Pick<
+  ControlCenterApi,
+  | "getPluginsSnapshot"
+  | "setInspectedPluginId"
+  | "onPluginsRefresh"
+  | "onPluginOverviewChanged"
+  | "setPluginEnabled"
+  | "savePluginConfig"
+  | "pickPluginConfigSound"
+  | "reloadPlugin"
+  | "refreshLocalPlugin"
+  | "executePluginCommand"
+  | "getPluginOverview"
+  | "executePluginOverviewAction"
+  | "loadLocalPlugin"
+  | "installCatalogPlugin"
+  | "updateCatalogPlugin"
+  | "uninstallPlugin"
+  | "stopLocalOverride"
+  | "resetPluginData"
+  | "revealPluginFolder"
+  | "getPluginInspector"
+  | "getMarketplacePlugins"
+  | "getMarketplacePlugin"
+  | "openMarketplacePage"
+  | "getCompanions"
+  | "getPetsState"
+  | "setPluginPresenter"
+>;
 
 type PluginsTab = "installed" | "browse" | "permissions";
 type SelectedPlugin = {

@@ -4,6 +4,7 @@
  * diagnostics assembly so the renderer never handles raw device IDs.
  */
 
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import {
   isFeedbackCategory,
   isFeedbackLanguageMode,
@@ -21,31 +22,8 @@ import {
 } from "../updates/feedback-contract.js";
 import type { FeedbackClient } from "../updates/feedback-client.js";
 
-export type ControlCenterFeedbackIpcChannel =
-  | "openpets:feedback-profile-get"
-  | "openpets:feedback-list"
-  | "openpets:feedback-similar"
-  | "openpets:feedback-detail"
-  | "openpets:feedback-create"
-  | "openpets:feedback-edit"
-  | "openpets:feedback-delete"
-  | "openpets:feedback-vote"
-  | "openpets:feedback-comment-add"
-  | "openpets:feedback-comment-delete"
-  | "openpets:feedback-report";
-
-export type ControlCenterFeedbackIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterFeedbackIpcHandler = (
-  event: ControlCenterFeedbackIpcEvent,
-  ...args: unknown[]
-) => unknown | Promise<unknown>;
-
 export interface ControlCenterFeedbackIpcDependencies {
-  readonly registerHandle: (channel: ControlCenterFeedbackIpcChannel, handler: ControlCenterFeedbackIpcHandler) => void;
-  readonly authorizeSender: (event: ControlCenterFeedbackIpcEvent) => void;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly client: FeedbackClient;
   readonly getDeviceId: () => string;
   readonly getDisplayName: () => string | undefined;
@@ -105,7 +83,6 @@ function logFailure<T>(
 
 export function installControlCenterFeedbackIpcHandlers({
   registerHandle,
-  authorizeSender,
   client,
   getDeviceId,
   getDisplayName,
@@ -114,24 +91,21 @@ export function installControlCenterFeedbackIpcHandlers({
   collectDiagnostics,
   logger,
 }: ControlCenterFeedbackIpcDependencies): void {
-  registerHandle("openpets:feedback-profile-get", async (event): Promise<FeedbackProfileSnapshot> => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-profile-get", async (): Promise<FeedbackProfileSnapshot> => {
     return {
       displayName: getDisplayName() ?? "",
       diagnosticsPreview: await collectDiagnostics(),
     };
   });
 
-  registerHandle("openpets:feedback-list", async (event, rawQuery: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-list", async (_event, rawQuery: unknown) => {
     const parsed = normalizeListQuery(rawQuery);
     const locale = parsed.locale ?? resolveRequestedLocale(undefined, getLocale);
     const result = await client.list(getDeviceId(), { ...parsed, ...(locale ? { locale } : {}) });
     return logFailure(logger, "list", result);
   });
 
-  registerHandle("openpets:feedback-similar", async (event, rawQuery: unknown, rawCategory: unknown, rawLocale: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-similar", async (_event, rawQuery: unknown, rawCategory: unknown, rawLocale: unknown) => {
     const query = typeof rawQuery === "string" ? rawQuery.slice(0, 120) : "";
     const category: FeedbackCategoryFilter | undefined =
       rawCategory === "all" || isFeedbackCategory(rawCategory) ? rawCategory : undefined;
@@ -143,16 +117,14 @@ export function installControlCenterFeedbackIpcHandlers({
     return logFailure(logger, "similar", result);
   });
 
-  registerHandle("openpets:feedback-detail", async (event, rawPostId: unknown, rawLocale: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-detail", async (_event, rawPostId: unknown, rawLocale: unknown) => {
     const postId = assertSafeId(rawPostId, "postId");
     const locale = resolveRequestedLocale(rawLocale, getLocale);
     const result = await client.detail(getDeviceId(), postId, locale);
     return logFailure(logger, "detail", result);
   });
 
-  registerHandle("openpets:feedback-create", async (event, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-create", async (_event, rawInput: unknown) => {
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
       return { ok: false, kind: "validation", message: "Invalid feedback submission." } as const;
     }
@@ -190,8 +162,7 @@ export function installControlCenterFeedbackIpcHandlers({
     return logFailure(logger, "create", result);
   });
 
-  registerHandle("openpets:feedback-edit", async (event, rawPostId: unknown, rawPatch: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-edit", async (_event, rawPostId: unknown, rawPatch: unknown) => {
     const postId = assertSafeId(rawPostId, "postId");
     if (!rawPatch || typeof rawPatch !== "object" || Array.isArray(rawPatch)) {
       return { ok: false, kind: "validation", message: "Invalid edit payload." } as const;
@@ -203,15 +174,13 @@ export function installControlCenterFeedbackIpcHandlers({
     return logFailure(logger, "edit", result);
   });
 
-  registerHandle("openpets:feedback-delete", async (event, rawPostId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-delete", async (_event, rawPostId: unknown) => {
     const postId = assertSafeId(rawPostId, "postId");
     const result = await client.remove(getDeviceId(), postId);
     return logFailure(logger, "delete", result);
   });
 
-  registerHandle("openpets:feedback-vote", async (event, rawPostId: unknown, rawOn: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-vote", async (_event, rawPostId: unknown, rawOn: unknown) => {
     const postId = assertSafeId(rawPostId, "postId");
     if (typeof rawOn !== "boolean") {
       return { ok: false, kind: "validation", message: "Invalid vote state." } as const;
@@ -220,8 +189,7 @@ export function installControlCenterFeedbackIpcHandlers({
     return logFailure(logger, "vote", result);
   });
 
-  registerHandle("openpets:feedback-comment-add", async (event, rawPostId: unknown, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-comment-add", async (_event, rawPostId: unknown, rawInput: unknown) => {
     const postId = assertSafeId(rawPostId, "postId");
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
       return { ok: false, kind: "validation", message: "Invalid comment payload." } as const;
@@ -237,15 +205,13 @@ export function installControlCenterFeedbackIpcHandlers({
     return logFailure(logger, "comment-add", result);
   });
 
-  registerHandle("openpets:feedback-comment-delete", async (event, rawCommentId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-comment-delete", async (_event, rawCommentId: unknown) => {
     const commentId = assertSafeId(rawCommentId, "commentId");
     const result = await client.deleteComment(getDeviceId(), commentId);
     return logFailure(logger, "comment-delete", result);
   });
 
-  registerHandle("openpets:feedback-report", async (event, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feedback-report", async (_event, rawInput: unknown) => {
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
       return { ok: false, kind: "validation", message: "Invalid report payload." } as const;
     }

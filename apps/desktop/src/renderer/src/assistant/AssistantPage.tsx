@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { IconArrowsHorizontal, IconHistory, IconKeyboard, IconMessageCircle, IconMicrophone, IconResize, IconWaveform } from "@tabler/icons-react";
 
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { CompanionSnapshot } from "../../../state/companion-state.js";
 import { useI18n } from "../i18n";
 import { resolveShortcutSaveOutcome } from "../settings-shortcut-state.js";
@@ -14,16 +15,17 @@ import "./assistant-page.css";
 /** Assistant tabs. "providers" is also a host deep-link target. */
 export type AssistantTab = "chat" | "providers" | "history";
 
-export type AssistantPageApi = {
-  getSettingsState(): Promise<SettingsState>;
-  updatePreferences(patch: PreferencePatch): Promise<SettingsState>;
-  getProviderProfiles(): Promise<ProviderControlCenterSnapshot>;
-  getCompanions(): Promise<CompanionSnapshot>;
-  onDashboardRefresh?(callback: () => void): () => void;
-  onSettingsRefresh?(callback: () => void): () => void;
-  onCompanionsRefresh?(callback: () => void): () => void;
-  onProvidersRefresh?(callback: () => void): () => void;
-};
+export type AssistantPageApi = Pick<
+  ControlCenterApi,
+  | "getSettingsState"
+  | "updatePreferences"
+  | "getProviderProfiles"
+  | "getCompanions"
+  | "onDashboardRefresh"
+  | "onSettingsRefresh"
+  | "onCompanionsRefresh"
+  | "onProvidersRefresh"
+>;
 
 type ShortcutField = "voiceAssistantShortcut" | "chatShortcut";
 

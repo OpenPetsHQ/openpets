@@ -10,6 +10,10 @@ import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 
+import type {
+  ControlCenterIpcSenderEvent,
+  TypedControlCenterRegisterHandle,
+} from "../ipc/control-center-ipc-contract.js";
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import type { StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
 import type { StudioClient } from "../studio/studio-client.js";
@@ -40,39 +44,6 @@ import {
 
 export { detectImageFormat };
 
-export type ControlCenterFeedIpcChannel =
-  | "openpets:studio-session-get"
-  | "openpets:studio-auth-email-start"
-  | "openpets:studio-auth-email-verify"
-  | "openpets:studio-auth-google-start"
-  | "openpets:studio-auth-logout"
-  | "openpets:feed-list"
-  | "openpets:feed-pet-choice-get"
-  | "openpets:feed-pet-choice-vote"
-  | "openpets:feed-challenges-get"
-  | "openpets:feed-heart"
-  | "openpets:feed-comments-list"
-  | "openpets:feed-comment-add"
-  | "openpets:feed-comment-delete"
-  | "openpets:feed-report"
-  | "openpets:feed-pick-images"
-  | "openpets:feed-stage-image-bytes"
-  | "openpets:feed-unstage-image"
-  | "openpets:feed-moment-create"
-  | "openpets:feed-moment-delete"
-  | "openpets:feed-install-community-pet"
-  | "openpets:feed-copy-share-link"
-  | "openpets:feed-open-studio-path";
-
-export type ControlCenterFeedIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterFeedIpcHandler = (
-  event: ControlCenterFeedIpcEvent,
-  ...args: unknown[]
-) => unknown | Promise<unknown>;
-
 export interface StagedFeedImageSummary {
   readonly handle: string;
   readonly name: string;
@@ -95,9 +66,8 @@ export interface ControlCenterFeedOpenDialogOptions {
 }
 
 export interface ControlCenterFeedIpcDependencies {
-  readonly registerHandle: (channel: ControlCenterFeedIpcChannel, handler: ControlCenterFeedIpcHandler) => void;
-  readonly authorizeSender: (event: ControlCenterFeedIpcEvent) => void;
-  readonly getOwnerForSender: (event: ControlCenterFeedIpcEvent) => unknown;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
+  readonly getOwnerForSender: (event: ControlCenterIpcSenderEvent) => unknown;
   readonly showOpenDialog: (
     owner: unknown,
     options: ControlCenterFeedOpenDialogOptions,
@@ -131,7 +101,6 @@ const defaultProviders: StudioAuthProviders = { email: true, google: false };
 
 export function installControlCenterFeedIpcHandlers({
   registerHandle,
-  authorizeSender,
   getOwnerForSender,
   showOpenDialog,
   readImageFile = async (filePath) =>
@@ -261,13 +230,11 @@ export function installControlCenterFeedIpcHandlers({
   // Auth & session handlers
   // -------------------------------------------------------------------------
 
-  registerHandle("openpets:studio-session-get", async (event, rawRefresh?: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:studio-session-get", async (_event, rawRefresh?: unknown) => {
     return buildSessionSnapshot(rawRefresh === true);
   });
 
-  registerHandle("openpets:studio-auth-email-start", async (event, rawEmail: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:studio-auth-email-start", async (_event, rawEmail: unknown) => {
     if (!sessionStore.isEncryptionAvailable()) {
       return {
         ok: false,
@@ -285,8 +252,7 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("auth-email-start", await client.startEmailAuth(email));
   });
 
-  registerHandle("openpets:studio-auth-email-verify", async (event, rawChallengeId: unknown, rawCode: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:studio-auth-email-verify", async (_event, rawChallengeId: unknown, rawCode: unknown) => {
     if (!sessionStore.isEncryptionAvailable()) {
       return {
         ok: false,
@@ -324,8 +290,7 @@ export function installControlCenterFeedIpcHandlers({
     return { ok: true, data: await buildSessionSnapshot(true) } as const;
   });
 
-  registerHandle("openpets:studio-auth-google-start", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:studio-auth-google-start", async () => {
     if (!sessionStore.isEncryptionAvailable()) {
       return {
         ok: false,
@@ -360,8 +325,7 @@ export function installControlCenterFeedIpcHandlers({
     return { ok: true, data: { started: true as const } } as const;
   });
 
-  registerHandle("openpets:studio-auth-logout", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:studio-auth-logout", async () => {
     authGeneration += 1;
     pendingGoogleAuthGeneration = null;
     const token = sessionStore.getToken();
@@ -377,8 +341,7 @@ export function installControlCenterFeedIpcHandlers({
   // Feed, Pet Choice & Challenges
   // -------------------------------------------------------------------------
 
-  registerHandle("openpets:feed-list", async (event, rawQuery?: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-list", async (_event, rawQuery?: unknown) => {
     const before =
       rawQuery && typeof rawQuery === "object" && !Array.isArray(rawQuery)
         ? (rawQuery as Record<string, unknown>).before
@@ -388,13 +351,11 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("feed-list", result);
   });
 
-  registerHandle("openpets:feed-pet-choice-get", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-pet-choice-get", async () => {
     return logFailure("pet-choice-get", await client.getPetChoice(sessionStore.getToken()));
   });
 
-  registerHandle("openpets:feed-pet-choice-vote", async (event, rawRoundId: unknown, rawCandidate: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-pet-choice-vote", async (_event, rawRoundId: unknown, rawCandidate: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     if (typeof rawRoundId !== "string" || !STUDIO_ROUND_ID_PATTERN.test(rawRoundId)) {
@@ -410,8 +371,7 @@ export function installControlCenterFeedIpcHandlers({
     return result;
   });
 
-  registerHandle("openpets:feed-challenges-get", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-challenges-get", async () => {
     return logFailure("challenges-get", await client.getChallenges(sessionStore.getToken()));
   });
 
@@ -419,8 +379,7 @@ export function installControlCenterFeedIpcHandlers({
   // Hearts, Comments & Reports
   // -------------------------------------------------------------------------
 
-  registerHandle("openpets:feed-heart", async (event, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-heart", async (_event, rawInput: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
@@ -433,8 +392,7 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("heart", await client.setHeart(auth.data, input.kind, input.id, input.on));
   });
 
-  registerHandle("openpets:feed-comments-list", async (event, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-comments-list", async (_event, rawInput: unknown) => {
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
       return { ok: false, kind: "validation", message: "Invalid comments request." } as const;
     }
@@ -445,8 +403,7 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("comments-list", await client.getComments(input.kind, input.id, sessionStore.getToken()));
   });
 
-  registerHandle("openpets:feed-comment-add", async (event, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-comment-add", async (_event, rawInput: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
@@ -467,8 +424,7 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("comment-add", await client.addComment(auth.data, { kind: input.kind, id: input.id, body, parentId }));
   });
 
-  registerHandle("openpets:feed-comment-delete", async (event, rawCommentId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-comment-delete", async (_event, rawCommentId: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     if (typeof rawCommentId !== "string" || !STUDIO_PROJECT_ID_PATTERN.test(rawCommentId)) {
@@ -477,8 +433,7 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("comment-delete", await client.deleteComment(auth.data, rawCommentId));
   });
 
-  registerHandle("openpets:feed-report", async (event, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-report", async (_event, rawInput: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
@@ -497,7 +452,6 @@ export function installControlCenterFeedIpcHandlers({
   // -------------------------------------------------------------------------
 
   registerHandle("openpets:feed-pick-images", async (event, rawRemaining?: unknown) => {
-    authorizeSender(event);
     const remaining =
       typeof rawRemaining === "number" && Number.isInteger(rawRemaining)
         ? Math.min(STUDIO_FEED_LIMITS.maxImagesPerMoment, Math.max(1, rawRemaining))
@@ -540,8 +494,7 @@ export function installControlCenterFeedIpcHandlers({
     return { ok: true, data: staged } as const;
   });
 
-  registerHandle("openpets:feed-stage-image-bytes", async (event, rawInput: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-stage-image-bytes", async (_event, rawInput: unknown) => {
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
       return { ok: false, kind: "validation", message: "Invalid image payload." } as const;
     }
@@ -553,16 +506,14 @@ export function installControlCenterFeedIpcHandlers({
     return stageBytes(bytes, input.name);
   });
 
-  registerHandle("openpets:feed-unstage-image", (event, rawHandle: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-unstage-image", (_event, rawHandle: unknown) => {
     if (typeof rawHandle === "string") {
       stagedImages.delete(rawHandle);
     }
     return { ok: true as const };
   });
 
-  registerHandle("openpets:feed-moment-create", async (event, rawInput: unknown): Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>> => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-moment-create", async (_event, rawInput: unknown): Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>> => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
@@ -635,8 +586,7 @@ export function installControlCenterFeedIpcHandlers({
     };
   });
 
-  registerHandle("openpets:feed-moment-delete", async (event, rawMomentId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-moment-delete", async (_event, rawMomentId: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     if (typeof rawMomentId !== "string" || !STUDIO_PROJECT_ID_PATTERN.test(rawMomentId)) {
@@ -649,8 +599,7 @@ export function installControlCenterFeedIpcHandlers({
   // 1-click Community Pet Install, Share Links & Studio Web Links
   // -------------------------------------------------------------------------
 
-  registerHandle("openpets:feed-install-community-pet", async (event, rawProjectId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-install-community-pet", async (_event, rawProjectId: unknown) => {
     if (typeof rawProjectId !== "string" || !STUDIO_PROJECT_ID_PATTERN.test(rawProjectId)) {
       return { ok: false, kind: "validation", message: "Invalid community pet id." } as const;
     }
@@ -683,8 +632,7 @@ export function installControlCenterFeedIpcHandlers({
     }
   });
 
-  registerHandle("openpets:feed-copy-share-link", (event, rawTarget: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-copy-share-link", (_event, rawTarget: unknown) => {
     const target = parseShareTarget(rawTarget);
     if (!target) {
       return { ok: false, kind: "validation", message: "Invalid share target." } as const;
@@ -702,8 +650,7 @@ export function installControlCenterFeedIpcHandlers({
     }
   });
 
-  registerHandle("openpets:feed-open-studio-path", async (event, rawPath: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:feed-open-studio-path", async (_event, rawPath: unknown) => {
     const url = buildSafeStudioWebUrl(rawPath);
     logger.debug("studio web path opened", { url });
     await openExternal(url);

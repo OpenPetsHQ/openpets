@@ -3,6 +3,7 @@ import { IconRefresh, IconSearch, IconShieldCheck, IconTrash, IconX } from "@tab
 
 import { AccessibleDialog } from "../../components/ui/AccessibleDialog.js";
 import { Button } from "../../components/ui/Button.js";
+import { controlCenterApi } from "../../control-center-api.js";
 import { useI18n } from "../../i18n.js";
 import { IllustratedEmpty } from "../../shell/page-kit.js";
 import type {
@@ -51,7 +52,7 @@ export function ConversationArchiveSection({
 
   const getApi = (): ConversationArchiveSectionApi => {
     if (injectedApi) return injectedApi;
-    return (window as unknown as { openPetsControlCenter: ConversationArchiveSectionApi }).openPetsControlCenter;
+    return controlCenterApi();
   };
 
   function reportError(err: unknown, fallbackKey: string) {

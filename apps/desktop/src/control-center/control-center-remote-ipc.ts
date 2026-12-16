@@ -1,3 +1,4 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import {
   validateRemoteScopeList,
   type RemoteControlScope,
@@ -8,51 +9,26 @@ import type {
   RemoteControlService,
 } from "../ipc/remote-control-service.js";
 
-export type ControlCenterRemoteIpcChannel =
-  | "openpets:remote-get-snapshot"
-  | "openpets:remote-configure"
-  | "openpets:remote-pair-client"
-  | "openpets:remote-rotate-client"
-  | "openpets:remote-revoke-client";
-
-export type ControlCenterRemoteIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterRemoteIpcHandler = (
-  event: ControlCenterRemoteIpcEvent,
-  ...args: unknown[]
-) => unknown | Promise<unknown>;
-
-export type ControlCenterRemoteIpcHandleRegistrar = (
-  channel: ControlCenterRemoteIpcChannel,
-  handler: ControlCenterRemoteIpcHandler,
-) => void;
-
 export type ControlCenterRemoteIpcService = Pick<
   RemoteControlService,
   "getConfiguration" | "listClients" | "configure" | "pairClient" | "rotateClient" | "revokeClient"
 >;
 
 export type ControlCenterRemoteIpcDependencies = {
-  readonly registerHandle: ControlCenterRemoteIpcHandleRegistrar;
-  readonly authorizeSender: (event: ControlCenterRemoteIpcEvent) => void;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly getRemoteControlService: () => ControlCenterRemoteIpcService;
 };
 
 export function installControlCenterRemoteIpcHandlers({
   registerHandle,
-  authorizeSender,
   getRemoteControlService,
 }: ControlCenterRemoteIpcDependencies): void {
-  registerHandle("openpets:remote-get-snapshot", async (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:remote-get-snapshot", async () => {
     const service = getRemoteControlService();
     return composeRemoteSnapshot(service.getConfiguration(), service.listClients());
   });
 
-  registerHandle("openpets:remote-configure", async (event, input: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:remote-configure", async (_event, input: unknown) => {
     if (!isPlainObject(input) || typeof input.enabled !== "boolean") {
       throw new Error("Invalid remote control configuration request.");
     }
@@ -72,8 +48,7 @@ export function installControlCenterRemoteIpcHandlers({
     return composeRemoteSnapshot(config, service.listClients());
   });
 
-  registerHandle("openpets:remote-pair-client", async (event, input: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:remote-pair-client", async (_event, input: unknown) => {
     if (!isPlainObject(input) || typeof input.name !== "string" || !Array.isArray(input.scopes)) {
       throw new Error("Invalid remote client pair request.");
     }
@@ -88,8 +63,7 @@ export function installControlCenterRemoteIpcHandlers({
     return service.pairClient({ name, scopes: normalizedScopes });
   });
 
-  registerHandle("openpets:remote-rotate-client", async (event, clientId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:remote-rotate-client", async (_event, clientId: unknown) => {
     if (typeof clientId !== "string" || !clientId) {
       throw new Error("Invalid remote client rotate request.");
     }
@@ -97,8 +71,7 @@ export function installControlCenterRemoteIpcHandlers({
     return service.rotateClient(clientId);
   });
 
-  registerHandle("openpets:remote-revoke-client", async (event, clientId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:remote-revoke-client", async (_event, clientId: unknown) => {
     if (typeof clientId !== "string" || !clientId) {
       throw new Error("Invalid remote client revoke request.");
     }

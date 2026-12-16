@@ -1,3 +1,4 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import type {
   PluginConfigSoundPickResult,
   PluginOverviewActionResult,
@@ -5,36 +6,6 @@ import type {
   PluginServiceResult,
 } from "../plugins/plugin-service.js";
 import { isValidOverviewActionId } from "../plugins/plugin-sdk-overview.js";
-
-export type ControlCenterPluginIpcChannel =
-  | "openpets:plugins-snapshot"
-  | "openpets:plugins-set-enabled"
-  | "openpets:plugins-save-config"
-  | "openpets:plugins-pick-config-sound"
-  | "openpets:plugins-reload"
-  | "openpets:plugins-refresh-local"
-  | "openpets:plugins-execute-command"
-  | "openpets:plugins-load-local"
-  | "openpets:plugins-catalog-snapshot"
-  | "openpets:plugins-marketplace-list"
-  | "openpets:plugins-marketplace-detail"
-  | "openpets:plugins-install-catalog"
-  | "openpets:plugins-update-catalog"
-  | "openpets:plugins-uninstall"
-  | "openpets:plugins-stop-local-override"
-  | "openpets:plugins-reset-data"
-  | "openpets:plugins-reveal-folder"
-  | "openpets:plugins-inspector"
-  | "openpets:plugins-inspected-id"
-  | "openpets:plugins-overview"
-  | "openpets:plugins-overview-action";
-
-export type ControlCenterPluginIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterPluginIpcHandler = (event: ControlCenterPluginIpcEvent, ...args: unknown[]) => Promise<unknown>;
-export type ControlCenterPluginIpcHandleRegistrar = (channel: ControlCenterPluginIpcChannel, handler: ControlCenterPluginIpcHandler) => void;
 
 export type ControlCenterPluginService = Pick<
   PluginService,
@@ -46,7 +17,6 @@ export type ControlCenterPluginService = Pick<
   | "refreshLocal"
   | "executeCommand"
   | "loadLocal"
-  | "getCatalogSnapshot"
   | "getMarketplacePlugins"
   | "getMarketplacePlugin"
   | "installCatalog"
@@ -68,8 +38,7 @@ export type ControlCenterPluginIpcLogger = {
 };
 
 export type ControlCenterPluginIpcDependencies = {
-  readonly registerHandle: ControlCenterPluginIpcHandleRegistrar;
-  readonly authorizeSender: (event: ControlCenterPluginIpcEvent) => void;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly getPluginService: () => ControlCenterPluginService;
   readonly setInspectedPluginId: (id: string | null) => void;
   readonly revealPathInFolder?: (folderPath: string) => Promise<void> | void;
@@ -78,31 +47,24 @@ export type ControlCenterPluginIpcDependencies = {
 
 export function installControlCenterPluginIpcHandlers({
   registerHandle,
-  authorizeSender,
   getPluginService,
   setInspectedPluginId,
   revealPathInFolder,
   logger,
 }: ControlCenterPluginIpcDependencies): void {
-  registerHandle("openpets:plugins-snapshot", async (event) => {
-    authorizeSender(event);
-    return getPluginService().getSnapshot();
-  });
+  registerHandle("openpets:plugins-snapshot", () => getPluginService().getSnapshot());
 
-  registerHandle("openpets:plugins-set-enabled", async (event, id: unknown, enabled: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-set-enabled", async (_event, id: unknown, enabled: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id) || typeof enabled !== "boolean") return pluginUiError("Invalid plugin enable request.");
     return getPluginService().setEnabled(id, enabled);
   });
 
-  registerHandle("openpets:plugins-save-config", async (event, id: unknown, config: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-save-config", async (_event, id: unknown, config: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id) || !isPlainObject(config)) return pluginUiError("Invalid plugin config request.");
     return getPluginService().saveConfig(id, config);
   });
 
-  registerHandle("openpets:plugins-pick-config-sound", async (event, id: unknown): Promise<PluginConfigSoundPickResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-pick-config-sound", async (_event, id: unknown): Promise<PluginConfigSoundPickResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) {
       logger.warn("Plugin sound pick invalid request.", { ok: false, reason: "invalid-plugin-id" });
       return pluginUiSoundError("Invalid plugin sound request.");
@@ -120,78 +82,59 @@ export function installControlCenterPluginIpcHandlers({
     }
   });
 
-  registerHandle("openpets:plugins-reload", async (event, id: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-reload", async (_event, id: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin reload request.");
     return getPluginService().reload(id);
   });
 
-  registerHandle("openpets:plugins-refresh-local", async (event, id: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-refresh-local", async (_event, id: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin refresh request.");
     return getPluginService().refreshLocal(id);
   });
 
-  registerHandle("openpets:plugins-execute-command", async (event, id: unknown, commandId: unknown, args: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-execute-command", async (_event, id: unknown, commandId: unknown, args: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id) || typeof commandId !== "string" || !/^[A-Za-z0-9._:-]{1,64}$/.test(commandId) || (args !== undefined && !isPlainObject(args))) return pluginUiError("Invalid plugin command request.");
     return getPluginService().executeCommand(id, commandId, isPlainObject(args) ? args as Record<string, unknown> : undefined);
   });
 
-  registerHandle("openpets:plugins-load-local", async (event): Promise<PluginServiceResult> => {
-    authorizeSender(event);
-    return getPluginService().loadLocal();
-  });
+  registerHandle("openpets:plugins-load-local", (): Promise<PluginServiceResult> => getPluginService().loadLocal());
 
-  registerHandle("openpets:plugins-catalog-snapshot", async (event, refresh: unknown) => {
-    authorizeSender(event);
-    return getPluginService().getCatalogSnapshot(refresh === true);
-  });
-
-  registerHandle("openpets:plugins-marketplace-list", async (event, query: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-marketplace-list", async (_event, query: unknown) => {
     if (query !== undefined && !isPlainObject(query)) throw new Error("Invalid marketplace query.");
     return getPluginService().getMarketplacePlugins(query as Parameters<PluginService["getMarketplacePlugins"]>[0]);
   });
 
-  registerHandle("openpets:plugins-marketplace-detail", async (event, id: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-marketplace-detail", async (_event, id: unknown) => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) throw new Error("Invalid marketplace plugin id.");
     return getPluginService().getMarketplacePlugin(id);
   });
 
-  registerHandle("openpets:plugins-install-catalog", async (event, id: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-install-catalog", async (_event, id: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin install request.");
     return getPluginService().installCatalog(id);
   });
 
-  registerHandle("openpets:plugins-update-catalog", async (event, id: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-update-catalog", async (_event, id: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin update request.");
     return getPluginService().updateCatalog(id);
   });
 
-  registerHandle("openpets:plugins-uninstall", async (event, id: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-uninstall", async (_event, id: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin uninstall request.");
     return getPluginService().uninstall(id);
   });
 
-  registerHandle("openpets:plugins-stop-local-override", async (event, id: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-stop-local-override", async (_event, id: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin override request.");
     return getPluginService().stopLocalOverride(id);
   });
 
-  registerHandle("openpets:plugins-reset-data", async (event, id: unknown): Promise<PluginServiceResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-reset-data", async (_event, id: unknown): Promise<PluginServiceResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) return pluginUiError("Invalid plugin reset request.");
     return getPluginService().resetPluginData(id);
   });
 
-  registerHandle("openpets:plugins-reveal-folder", async (event, id: unknown): Promise<void> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-reveal-folder", async (_event, id: unknown): Promise<void> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) throw new Error("Invalid plugin folder request.");
     const record = getPluginService().stateStore?.getRecord(id);
     if (!record || record.source !== "local" || !record.sourcePath) {
@@ -203,29 +146,25 @@ export function installControlCenterPluginIpcHandlers({
     await revealPathInFolder(record.sourcePath);
   });
 
-  registerHandle("openpets:plugins-inspector", async (event, id: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-inspector", async (_event, id: unknown) => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) throw new Error("Invalid plugin inspector request.");
     return getPluginService().runtime.getInspectorState(id);
   });
-  registerHandle("openpets:plugins-inspected-id", async (event, id) => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-inspected-id", async (_event, id: unknown) => {
     if (id !== null && (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id))) {
       throw new Error("Invalid inspected plugin ID.");
     }
     setInspectedPluginId(id);
   });
 
-  registerHandle("openpets:plugins-overview", async (event, id: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-overview", async (_event, id: unknown) => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)) {
       throw new Error("Invalid plugin overview request.");
     }
     return getPluginService().getPluginOverview?.(id) ?? null;
   });
 
-  registerHandle("openpets:plugins-overview-action", async (event, id: unknown, actionId: unknown): Promise<PluginOverviewActionResult> => {
-    authorizeSender(event);
+  registerHandle("openpets:plugins-overview-action", async (_event, id: unknown, actionId: unknown): Promise<PluginOverviewActionResult> => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id) || !isValidOverviewActionId(actionId)) {
       return { ok: false, error: "Invalid plugin overview action request.", overview: null, snapshot: { plugins: [] } };
     }

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
 import {
   installControlCenterPetManagementIpcHandlers,
   type ControlCenterPetManagementIpcDependencies,
-  type ControlCenterPetManagementIpcEvent,
-  type ControlCenterPetManagementIpcHandler,
 } from "../../src/control-center/control-center-pet-management-ipc.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 
 const channels = [
   "openpets:get-pets-state",
@@ -19,7 +19,6 @@ const channels = [
   "openpets:get-catalog-insights",
   "openpets:record-catalog-pet-view",
   "openpets:set-pet-favorite",
-  "openpets:get-codex-pets",
   "openpets:set-default-pet",
   "openpets:set-pet-pool-order",
   "openpets:get-pet-wardrobe",
@@ -34,17 +33,18 @@ const channels = [
   "openpets:open-studio",
   "openpets:open-creator-page",
   "openpets:open-marketplace-page",
-  "openpets:import-codex-pet",
   "openpets:remove-pet",
   "openpets:reset-default-pet-position",
 ] as const;
 
-const event: ControlCenterPetManagementIpcEvent = { sender: { id: 7 } };
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const event: ControlCenterIpcSenderEvent = { sender: { id: 7 } };
 
 type Call = { readonly method: string; readonly args: readonly unknown[] };
 
 function createHarness() {
-  const handlers = new Map<string, ControlCenterPetManagementIpcHandler>();
+  const handlers = new Map<string, Handler>();
   const calls: Call[] = [];
   const logs: Array<{ readonly level: string; readonly message: string; readonly fields?: Record<string, unknown> }> = [];
   const state = {
@@ -59,7 +59,6 @@ function createHarness() {
     },
   };
   const settings = { settings: true };
-  let currentControlCenter = true;
   let messageResponse = 2;
   let openDialogResult = { canceled: true, filePaths: [] as string[] };
   let selectedIsDirectory = false;
@@ -80,9 +79,10 @@ function createHarness() {
   };
 
   const dependencies: ControlCenterPetManagementIpcDependencies = {
-    registerHandle: (channel, handler) => handlers.set(channel, handler),
-    authorizeSender: () => record("authorize"),
-    isCurrentControlCenterSender: () => currentControlCenter,
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => handlers.set(channel, handler),
+      authorizeSender: () => record("authorize"),
+    }),
     getOwnerForSender: () => { record("getOwnerForSender"); owners.push(owner); return owner; },
     showMessageBox: async (dialogOwner, options) => {
       record("showMessageBox", dialogOwner, options);
@@ -105,7 +105,7 @@ function createHarness() {
       return { unref: () => record("unref") };
     },
     getAppStateSnapshot: () => { record("getAppStateSnapshot"); return state as never; },
-    getSettingsStateSnapshot: () => { record("getSettingsStateSnapshot"); return settings; },
+    getSettingsStateSnapshot: () => { record("getSettingsStateSnapshot"); return settings as never; },
     readInstalledPetPresentation: async (petId, source) => {
       record("readInstalledPetPresentation", petId, source);
       layoutPaths.push(`${petId}:${source}`);
@@ -117,29 +117,27 @@ function createHarness() {
       if (petId === "motion") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: false, activities: false, gaze: false } };
       return { format: "classic", previewFormat: "atlas", spriteLayout: { petId, source } as never, capabilities: { outfits: false, activities: false, gaze: false } };
     },
-    getCatalogUiState: async () => { record("getCatalogUiState"); return { catalog: true }; },
-    getCatalogPageUiState: async (page) => { record("getCatalogPageUiState", page); return { page }; },
-    getCatalogSearchUiState: async () => { record("getCatalogSearchUiState"); return { search: true }; },
-    getCodexPetsUiState: async () => { record("getCodexPetsUiState"); return { codex: true }; },
+    getCatalogUiState: async () => { record("getCatalogUiState"); return { catalog: true } as never; },
+    getCatalogPageUiState: async (page) => { record("getCatalogPageUiState", page); return { page } as never; },
+    getCatalogSearchUiState: async () => { record("getCatalogSearchUiState"); return { search: true } as never; },
     setDefaultInstalledPet: (petId) => mutate("setDefaultInstalledPet", petId),
     refreshDefaultPetContent: () => record("refreshDefaultPetContent"),
     recoverDefaultPetMouseInterop: (reason) => record("recoverDefaultPetMouseInterop", reason),
     broadcastDashboardRefresh: () => record("broadcastDashboardRefresh"),
     normalizePetPoolOrder: (ids) => { record("normalizePetPoolOrder", ids); return undefined; },
-    setPetPoolOrder: (ids) => record("setPetPoolOrder", ids),
+    setPetPoolOrder: (ids) => { record("setPetPoolOrder", ids); return state as never; },
     syncPinnedPets: () => record("syncPinnedPets"),
     getPetWardrobeSnapshot: async (petId) => { record("getPetWardrobeSnapshot", petId); return null; },
-    getPetAnimations: async (petId, outfitId) => { record("getPetAnimations", petId, outfitId); return null; },
+    getPetAnimations: async (petId, outfitId) => { record("getPetAnimations", petId, outfitId); return null as never; },
     getPetAnimationClip: async () => new Uint8Array(),
     updatePetWardrobe: async (petId, patch) => { record("updatePetWardrobe", petId, patch); return null; },
     retryPetOutfit: async (petId, outfitId) => { record("retryPetOutfit", petId, outfitId); return null; },
-    installPetWardrobe: (petId) => mutate("installPetWardrobe", petId),
+    installPetWardrobe: (petId) => mutate("installPetWardrobe", petId) as never,
     refreshPetWindowsForPetId: (petId, reason) => record("refreshPetWindowsForPetId", petId, reason),
-    installPet: (petId) => mutate("installPet", petId),
-    installPetFromFolder: (path) => mutate("installPetFromFolder", path),
-    installPetFromZipFile: (path) => mutate("installPetFromZipFile", path),
-    importCodexPet: (petId) => mutate("importCodexPet", petId),
-    removePet: (petId) => mutate("removePet", petId),
+    installPet: (petId) => mutate("installPet", petId) as never,
+    installPetFromFolder: (path) => mutate("installPetFromFolder", path) as never,
+    installPetFromZipFile: (path) => mutate("installPetFromZipFile", path) as never,
+    removePet: (petId) => mutate("removePet", petId) as never,
     resetDefaultPetToInitialPosition: () => record("resetDefaultPetToInitialPosition"),
     logger: {
       debug: (message, fields) => logs.push({ level: "debug", message, fields }),
@@ -160,7 +158,6 @@ function createHarness() {
     dialogOptions,
     delayedCallbacks,
     owner,
-    setCurrent: (value: boolean) => { currentControlCenter = value; },
     setMessageResponse: (value: number) => { messageResponse = value; },
     setOpenDialogResult: (value: typeof openDialogResult) => { openDialogResult = value; },
     setSelectedIsDirectory: (value: boolean) => { selectedIsDirectory = value; },
@@ -168,7 +165,7 @@ function createHarness() {
   };
 }
 
-function getHandler(harness: ReturnType<typeof createHarness>, channel: (typeof channels)[number]): ControlCenterPetManagementIpcHandler {
+function getHandler(harness: ReturnType<typeof createHarness>, channel: (typeof channels)[number]): Handler {
   const handler = harness.handlers.get(channel);
   assert.ok(handler, `missing handler ${channel}`);
   return handler;
@@ -182,8 +179,10 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   harness.handlers.clear();
   installControlCenterPetManagementIpcHandlers({
     ...({} as ControlCenterPetManagementIpcDependencies),
-    registerHandle: (channel, handler) => harness.handlers.set(channel, handler),
-    authorizeSender: () => { throw new Error("unauthorized"); },
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => harness.handlers.set(channel, handler),
+      authorizeSender: () => { throw new Error("unauthorized"); },
+    }),
   });
   for (const channel of channels) {
     const args = channel === "openpets:set-pet-pool-order"
@@ -220,7 +219,6 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   await assert.rejects(async () => getHandler(harness, "openpets:get-catalog-page")(event, -1), /Invalid catalog page\./);
   await assert.rejects(async () => getHandler(harness, "openpets:get-catalog-page")(event, 1.5), /Invalid catalog page\./);
   assert.deepEqual(await getHandler(harness, "openpets:get-catalog-search")(event), { search: true });
-  assert.deepEqual(await getHandler(harness, "openpets:get-codex-pets")(event), { codex: true });
   const badClaim = await getHandler(harness, "openpets:claim-motion-unlock")(event, "   ") as { readonly ok: boolean };
   assert.equal(badClaim.ok, false);
   const snapshot = await getHandler(harness, "openpets:get-pets-state")(event) as { readonly pets: { readonly installed: readonly { readonly id: string; readonly spriteLayout?: unknown }[] } };
@@ -291,21 +289,15 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
 
 {
   const harness = createHarness();
-  harness.setCurrent(false);
-  const installed = await getHandler(harness, "openpets:install-pet")(event, "personal");
-  assert.deepEqual(installed, { from: "installPet" });
-  assert.equal(harness.calls.some(({ method }) => method === "getAppStateSnapshot"), false);
-  assert.equal(harness.calls.some(({ method }) => method === "refreshDefaultPetContent"), false);
+  const installed = await getHandler(harness, "openpets:install-pet")(event, "personal") as { readonly pets: { readonly installed: readonly unknown[] } };
+  assert.equal(installed.pets.installed.length, harness.state.pets.installed.length);
   assert.equal(
     harness.calls.some(({ method }) => method === "syncPinnedPets"),
     true,
     "installing a pet reconciles the pinned pet windows",
   );
-  const imported = await getHandler(harness, "openpets:import-codex-pet")(event, "personal");
-  assert.deepEqual(imported, { from: "importCodexPet" });
-  assert.equal(harness.calls.some(({ method }) => method === "refreshDefaultPetContent"), false);
-  const removed = await getHandler(harness, "openpets:remove-pet")(event, "personal");
-  assert.deepEqual(removed, { from: "removePet" });
+  const removed = await getHandler(harness, "openpets:remove-pet")(event, "personal") as { readonly pets: { readonly installed: readonly unknown[] } };
+  assert.equal(removed.pets.installed.length, harness.state.pets.installed.length);
   assert.equal(harness.calls.some(({ method }) => method === "refreshDefaultPetContent"), true);
   assert.equal(
     harness.calls.some(({ method }) => method === "syncPinnedPets"),
@@ -323,8 +315,6 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   await assert.rejects(async () => getHandler(harness, "openpets:set-pet-pool-order")(event, "not-array"), /Invalid pet pool order/);
   await getHandler(harness, "openpets:reset-default-pet-position")(event);
   assert.deepEqual(harness.calls.slice(-2).map(({ method }) => method), ["resetDefaultPetToInitialPosition", "getSettingsStateSnapshot"]);
-  harness.setCurrent(false);
-  assert.deepEqual(await getHandler(harness, "openpets:reset-default-pet-position")(event), harness.state);
   await getHandler(harness, "openpets:open-gallery")(event);
   assert.deepEqual(harness.calls.at(-1), { method: "openExternal", args: ["https://openpets.dev/gallery"] });
   await getHandler(harness, "openpets:open-creator-page")(event, "x:openpets_dev");

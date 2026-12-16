@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
 import {
   installControlCenterPluginIpcHandlers,
-  type ControlCenterPluginIpcEvent,
-  type ControlCenterPluginIpcHandler,
   type ControlCenterPluginIpcLogger,
   type ControlCenterPluginService,
 } from "../../src/control-center/control-center-plugin-ipc.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 
 const channels = [
   "openpets:plugins-snapshot",
@@ -17,7 +17,6 @@ const channels = [
   "openpets:plugins-refresh-local",
   "openpets:plugins-execute-command",
   "openpets:plugins-load-local",
-  "openpets:plugins-catalog-snapshot",
   "openpets:plugins-marketplace-list",
   "openpets:plugins-marketplace-detail",
   "openpets:plugins-install-catalog",
@@ -32,20 +31,22 @@ const channels = [
   "openpets:plugins-overview-action",
 ] as const;
 
-const event: ControlCenterPluginIpcEvent = { sender: { id: 7 } };
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const event: ControlCenterIpcSenderEvent = { sender: { id: 7 } };
 const snapshot = { plugins: [] } as const;
 
 type Call = { readonly method: string; readonly args: readonly unknown[] };
 
 function createHarness(): {
-  readonly handlers: Map<string, ControlCenterPluginIpcHandler>;
+  readonly handlers: Map<string, Handler>;
   readonly getInspectedPluginId: () => string | null;
   readonly calls: Call[];
   readonly loggerCalls: Array<{ readonly level: string; readonly message: string; readonly fields?: Record<string, unknown> }>;
   readonly service: ControlCenterPluginService;
   readonly setPickConfigSound: (implementation: ControlCenterPluginService["pickConfigSound"]) => void;
 } {
-  const handlers = new Map<string, ControlCenterPluginIpcHandler>();
+  const handlers = new Map<string, Handler>();
   const calls: Call[] = [];
   const loggerCalls: Array<{ readonly level: string; readonly message: string; readonly fields?: Record<string, unknown> }> = [];
   const record = (method: string, ...args: unknown[]) => { calls.push({ method, args }); };
@@ -62,7 +63,6 @@ function createHarness(): {
     refreshLocal: async (...args) => { record("refreshLocal", ...args); return { ok: true, snapshot }; },
     executeCommand: async (...args) => { record("executeCommand", ...args); return { ok: true, snapshot }; },
     loadLocal: async () => { record("loadLocal"); return { ok: true, snapshot }; },
-    getCatalogSnapshot: async (...args) => { record("getCatalogSnapshot", ...args); return { plugins: [] }; },
     getMarketplacePlugins: async (...args) => { record("getMarketplacePlugins", ...args); return { plugins: [], total: 0, offset: 0, limit: 24 }; },
     getMarketplacePlugin: async (...args) => { record("getMarketplacePlugin", ...args); return { id: "plugin", pluginId: "plugin", releaseId: "release", status: "approved", name: "Plugin", description: "", version: "1.0.0", runtime: "declarative", permissions: [], downloadUrl: "https://studio-api.openpets.dev/file", sha256: "a".repeat(64), category: "tools", tags: [], publisher: { id: "author", username: "author", displayName: "Author", publisherType: "community" }, iconUrl: null, heartCount: 0, ratingAverage: null, ratingCount: 0, downloadCount: 0, hearted: false, myRating: null, readme: "", screenshots: [], sourceUrl: null, homepageUrl: null, license: null, changelog: "", createdAt: null, reviewedAt: null, releases: [] }; },
     installCatalog: async (...args) => { record("installCatalog", ...args); return { ok: true, snapshot }; },
@@ -84,8 +84,10 @@ function createHarness(): {
   };
   let inspectedPluginId: string | null = null;
   installControlCenterPluginIpcHandlers({
-    registerHandle: (channel, handler) => handlers.set(channel, handler),
-    authorizeSender: () => undefined,
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => handlers.set(channel, handler),
+      authorizeSender: () => undefined,
+    }),
     getPluginService: () => service,
     setInspectedPluginId: (id) => { inspectedPluginId = id; },
     revealPathInFolder: (folderPath) => { record("revealPathInFolder", folderPath); },
@@ -107,7 +109,6 @@ const validArgs: Record<(typeof channels)[number], readonly unknown[]> = {
   "openpets:plugins-refresh-local": ["plugin"],
   "openpets:plugins-execute-command": ["plugin", "command:run", { value: 1 }],
   "openpets:plugins-load-local": [],
-  "openpets:plugins-catalog-snapshot": [true],
   "openpets:plugins-marketplace-list": [{}],
   "openpets:plugins-marketplace-detail": ["plugin"],
   "openpets:plugins-install-catalog": ["plugin"],
@@ -122,7 +123,7 @@ const validArgs: Record<(typeof channels)[number], readonly unknown[]> = {
   "openpets:plugins-overview-action": ["plugin", "drink"],
 };
 
-function getHandler(handlers: Map<string, ControlCenterPluginIpcHandler>, channel: (typeof channels)[number]): ControlCenterPluginIpcHandler {
+function getHandler(handlers: Map<string, Handler>, channel: (typeof channels)[number]): Handler {
   const handler = handlers.get(channel);
   assert.ok(handler, `missing handler ${channel}`);
   return handler;
@@ -135,13 +136,15 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
   let authorized = false;
   let serviceAccesses = 0;
   installControlCenterPluginIpcHandlers({
-    registerHandle: (channel, handler) => harness.handlers.set(channel, handler),
-    authorizeSender: () => { authorized = true; throw new Error("unauthorized"); },
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => harness.handlers.set(channel, handler),
+      authorizeSender: () => { authorized = true; throw new Error("unauthorized"); },
+    }),
     getPluginService: () => { serviceAccesses += 1; return harness.service; },
     setInspectedPluginId: () => { assert.fail("unauthorized renderer claimed the inspector"); },
     logger: { debug() {}, warn() {}, error() {} },
   });
-  for (const channel of channels) await assert.rejects(() => getHandler(harness.handlers, channel)(event, ...validArgs[channel]), /unauthorized/);
+  for (const channel of channels) await assert.rejects(async () => getHandler(harness.handlers, channel)(event, ...validArgs[channel]), /unauthorized/);
   assert.equal(authorized, true);
   assert.equal(serviceAccesses, 0, "authorization precedes plugin-service access for every handler");
   assert.deepEqual(harness.calls, []);
@@ -168,8 +171,8 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
     assert.equal(result.ok, false);
     assert.equal(result.error, request.error);
   }
-  await assert.rejects(() => getHandler(harness.handlers, "openpets:plugins-inspector")(event, "Bad"), /Invalid plugin inspector request\./);
-  await assert.rejects(() => getHandler(harness.handlers, "openpets:plugins-overview")(event, "Bad"), /Invalid plugin overview request\./);
+  await assert.rejects(async () => getHandler(harness.handlers, "openpets:plugins-inspector")(event, "Bad"), /Invalid plugin inspector request\./);
+  await assert.rejects(async () => getHandler(harness.handlers, "openpets:plugins-overview")(event, "Bad"), /Invalid plugin overview request\./);
   assert.deepEqual(harness.calls, [], "invalid ids, config, and command args do not call the service");
   assert.equal(harness.loggerCalls.some((entry) => entry.message === "Plugin sound pick invalid request."), true);
 }
@@ -183,20 +186,12 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
     if (channel === "openpets:plugins-inspector") assert.deepEqual(result, { id: "plugin" }, "inspector returns the current runtime inspector result unchanged");
   }
   assert.deepEqual(harness.calls.map(({ method }) => method), [
-    "getSnapshot", "setEnabled", "saveConfig", "pickConfigSound", "reload", "refreshLocal", "executeCommand", "loadLocal", "getCatalogSnapshot", "getMarketplacePlugins", "getMarketplacePlugin", "installCatalog", "updateCatalog", "uninstall", "stopLocalOverride", "resetPluginData", "revealPathInFolder", "getInspectorState", "getPluginOverview", "executeOverviewAction",
+    "getSnapshot", "setEnabled", "saveConfig", "pickConfigSound", "reload", "refreshLocal", "executeCommand", "loadLocal", "getMarketplacePlugins", "getMarketplacePlugin", "installCatalog", "updateCatalog", "uninstall", "stopLocalOverride", "resetPluginData", "revealPathInFolder", "getInspectorState", "getPluginOverview", "executeOverviewAction",
   ]);
   assert.deepEqual(harness.calls[1]?.args, ["plugin", true]);
   assert.equal(harness.calls[2]?.args[1], config);
   assert.equal(harness.calls[6]?.args[2], commandArgs);
-  assert.deepEqual(harness.calls[17]?.args, ["plugin"]);
-}
-
-{
-  const harness = createHarness();
-  for (const refresh of [true, false, 1, "true", undefined, null]) {
-    await getHandler(harness.handlers, "openpets:plugins-catalog-snapshot")(event, refresh);
-  }
-  assert.deepEqual(harness.calls.map(({ args }) => args[0]), [true, false, false, false, false, false], "only literal true enables catalog refresh");
+  assert.deepEqual(harness.calls[16]?.args, ["plugin"]);
 }
 
 {
@@ -212,7 +207,7 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
   await picker(event, "plugin");
   assert.equal(harness.loggerCalls.some((entry) => entry.message === "Plugin sound pick failed." && entry.fields?.reason === "picker failed"), true);
   harness.setPickConfigSound(async () => { throw new Error("picker exploded"); });
-  await assert.rejects(() => picker(event, "plugin"), /picker exploded/);
+  await assert.rejects(async () => picker(event, "plugin"), /picker exploded/);
   assert.equal(harness.loggerCalls.some((entry) => entry.message === "Plugin sound pick errored." && entry.fields?.reason === "picker exploded"), true);
 }
 
@@ -221,7 +216,7 @@ assert.deepEqual([...createHarness().handlers.keys()], channels, "only the fixed
   const inspect = getHandler(harness.handlers, "openpets:plugins-inspected-id");
   await inspect(event, "plugin");
   assert.equal(harness.getInspectedPluginId(), "plugin");
-  await assert.rejects(() => inspect(event, "bad ID"));
+  await assert.rejects(async () => inspect(event, "bad ID"));
   assert.equal(harness.getInspectedPluginId(), "plugin");
   await inspect(event, null);
   assert.equal(harness.getInspectedPluginId(), null);

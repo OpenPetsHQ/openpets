@@ -1,17 +1,9 @@
-type Event = { readonly sender: { readonly id: number } };
-type Channel =
-  | "openpets:teams-snapshot"
-  | "openpets:teams-enroll"
-  | "openpets:teams-sync"
-  | "openpets:teams-approve-plugin-permissions"
-  | "openpets:teams-set-plugin-enabled"
-  | "openpets:teams-leave"
-  | "openpets:manager-check-ins-snapshot"
-  | "openpets:manager-check-ins-sync"
-  | "openpets:manager-check-ins-history"
-  | "openpets:manager-check-ins-set-device-paused"
-  | "openpets:open-organizations-page";
-type Handler = (event: Event, ...args: unknown[]) => unknown | Promise<unknown>;
+import type {
+  ControlCenterManagerCheckInHistoryPage,
+  ControlCenterManagerCheckInSnapshot,
+  ControlCenterTeamsSnapshot,
+  TypedControlCenterRegisterHandle,
+} from "../ipc/control-center-ipc-contract.js";
 
 export function isValidManagerCheckInHistoryCursor(value: unknown): boolean {
   return value === undefined
@@ -19,27 +11,22 @@ export function isValidManagerCheckInHistoryCursor(value: unknown): boolean {
 }
 
 export function installControlCenterTeamsIpcHandlers(options: {
-  registerHandle: (channel: Channel, handler: Handler) => void;
-  authorizeSender: (event: Event) => void;
-  getTeamsSnapshot: () => unknown;
-  enrollTeam: (displayName: string) => Promise<unknown>;
-  syncTeamsNow: () => Promise<unknown>;
-  approveTeamPluginPermissions: (id: string, approvalToken: string) => Promise<unknown>;
-  setTeamPluginEnabled: (id: string, enabled: boolean) => Promise<unknown>;
-  leaveTeam: () => Promise<unknown>;
-  getManagerCheckInsSnapshot: () => Promise<unknown> | unknown;
-  syncManagerCheckInsNow: () => Promise<unknown>;
-  getManagerCheckInsHistory: (cursor: string | undefined) => Promise<unknown>;
-  setManagerCheckInsDevicePaused: (paused: boolean) => Promise<unknown>;
-  openOrganizationsPage: () => Promise<void>;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
+  readonly getTeamsSnapshot: () => ControlCenterTeamsSnapshot;
+  readonly enrollTeam: (displayName: string) => Promise<ControlCenterTeamsSnapshot>;
+  readonly syncTeamsNow: () => Promise<ControlCenterTeamsSnapshot>;
+  readonly approveTeamPluginPermissions: (id: string, approvalToken: string) => Promise<ControlCenterTeamsSnapshot>;
+  readonly setTeamPluginEnabled: (id: string, enabled: boolean) => Promise<ControlCenterTeamsSnapshot>;
+  readonly leaveTeam: () => Promise<ControlCenterTeamsSnapshot>;
+  readonly getManagerCheckInsSnapshot: () => Promise<ControlCenterManagerCheckInSnapshot> | ControlCenterManagerCheckInSnapshot;
+  readonly syncManagerCheckInsNow: () => Promise<ControlCenterManagerCheckInSnapshot>;
+  readonly getManagerCheckInsHistory: (cursor: string | undefined) => Promise<ControlCenterManagerCheckInHistoryPage>;
+  readonly setManagerCheckInsDevicePaused: (paused: boolean) => Promise<ControlCenterManagerCheckInSnapshot>;
+  readonly openOrganizationsPage: () => Promise<void>;
 }): void {
-  options.registerHandle("openpets:teams-snapshot", (event) => {
-    options.authorizeSender(event);
-    return options.getTeamsSnapshot();
-  });
+  options.registerHandle("openpets:teams-snapshot", () => options.getTeamsSnapshot());
 
-  options.registerHandle("openpets:teams-enroll", async (event, displayName: unknown) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:teams-enroll", async (_event, displayName: unknown) => {
     if (
       typeof displayName !== "string"
       || displayName.length > 120
@@ -52,13 +39,9 @@ export function installControlCenterTeamsIpcHandlers(options: {
     return result;
   });
 
-  options.registerHandle("openpets:teams-sync", async (event) => {
-    options.authorizeSender(event);
-    return options.syncTeamsNow();
-  });
+  options.registerHandle("openpets:teams-sync", () => options.syncTeamsNow());
 
-  options.registerHandle("openpets:teams-approve-plugin-permissions", async (event, id: unknown, approvalToken: unknown) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:teams-approve-plugin-permissions", async (_event, id: unknown, approvalToken: unknown) => {
     if (
       typeof id !== "string"
       || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)
@@ -70,8 +53,7 @@ export function installControlCenterTeamsIpcHandlers(options: {
     return options.approveTeamPluginPermissions(id, approvalToken);
   });
 
-  options.registerHandle("openpets:teams-set-plugin-enabled", async (event, id: unknown, enabled: unknown) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:teams-set-plugin-enabled", async (_event, id: unknown, enabled: unknown) => {
     if (
       typeof id !== "string"
       || !/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(id)
@@ -82,39 +64,25 @@ export function installControlCenterTeamsIpcHandlers(options: {
     return options.setTeamPluginEnabled(id, enabled);
   });
 
-  options.registerHandle("openpets:teams-leave", async (event) => {
-    options.authorizeSender(event);
-    return options.leaveTeam();
-  });
+  options.registerHandle("openpets:teams-leave", () => options.leaveTeam());
+  options.registerHandle("openpets:manager-check-ins-snapshot", () => options.getManagerCheckInsSnapshot());
+  options.registerHandle("openpets:manager-check-ins-sync", () => options.syncManagerCheckInsNow());
 
-  options.registerHandle("openpets:manager-check-ins-snapshot", async (event) => {
-    options.authorizeSender(event);
-    return options.getManagerCheckInsSnapshot();
-  });
-
-  options.registerHandle("openpets:manager-check-ins-sync", async (event) => {
-    options.authorizeSender(event);
-    return options.syncManagerCheckInsNow();
-  });
-
-  options.registerHandle("openpets:manager-check-ins-history", async (event, cursor: unknown) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:manager-check-ins-history", async (_event, cursor: unknown) => {
     if (!isValidManagerCheckInHistoryCursor(cursor)) {
       throw new Error("Invalid manager check-in history cursor.");
     }
     return options.getManagerCheckInsHistory(cursor as string | undefined);
   });
 
-  options.registerHandle("openpets:manager-check-ins-set-device-paused", async (event, paused: unknown) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:manager-check-ins-set-device-paused", async (_event, paused: unknown) => {
     if (typeof paused !== "boolean") {
       throw new Error("Invalid manager check-in pause request.");
     }
     return options.setManagerCheckInsDevicePaused(paused);
   });
 
-  options.registerHandle("openpets:open-organizations-page", async (event) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:open-organizations-page", async () => {
     await options.openOrganizationsPage();
   });
 }

@@ -1,13 +1,9 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import { patchCompanion, type CompanionPatch, type CompanionSnapshot } from "../state/companion-state.js";
 import { validatePetAssistantPersonalityPatch } from "../assistant/pet-assistant-personality.js";
 
-type Event = { readonly sender: { readonly id: number } };
-type Channel = "openpets:get-companions" | "openpets:set-primary-companion" | "openpets:update-companion" | "openpets:set-plugin-presenter";
-type Handler = (event: Event, ...args: unknown[]) => CompanionSnapshot | Promise<CompanionSnapshot>;
-
 export function installControlCenterCompanionsIpcHandlers(options: {
-  readonly registerHandle: (channel: Channel, handler: Handler) => void;
-  readonly authorizeSender: (event: Event) => void;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly getCompanionSnapshot: () => CompanionSnapshot;
   readonly setPrimaryCompanion: (id: string) => Promise<CompanionSnapshot>;
   readonly updateCompanion: (id: string, patch: CompanionPatch) => CompanionSnapshot;
@@ -21,24 +17,18 @@ export function installControlCenterCompanionsIpcHandlers(options: {
     return snapshot;
   }
 
-  options.registerHandle("openpets:get-companions", (event) => {
-    options.authorizeSender(event);
-    return options.getCompanionSnapshot();
-  });
-  options.registerHandle("openpets:set-primary-companion", async (event, id) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:get-companions", () => options.getCompanionSnapshot());
+  options.registerHandle("openpets:set-primary-companion", async (_event, id: unknown) => {
     return refresh(await options.setPrimaryCompanion(requireId(id)));
   });
-  options.registerHandle("openpets:update-companion", (event, id, value) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:update-companion", (_event, id: unknown, value: unknown) => {
     const companionId = requireId(id);
     const patch = parsePatch(value);
     // Use the canonical state validator for field values and companion existence.
     patchCompanion(options.getCompanionSnapshot(), companionId, patch);
     return refresh(options.updateCompanion(companionId, patch));
   });
-  options.registerHandle("openpets:set-plugin-presenter", async (event, pluginId, id) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:set-plugin-presenter", async (_event, pluginId: unknown, id: unknown) => {
     const validatedPluginId = requireId(pluginId);
     const companionId = id === null ? null : requireId(id);
     if (!(await options.isPluginInstalled(validatedPluginId))) {

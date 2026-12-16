@@ -1,33 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import type {
+  ControlCenterApi,
+  ControlCenterCatalogState,
+  ControlCenterCatalogUiPet,
+  ControlCenterInstalledPet,
+  ControlCenterPetsStateSnapshot,
+} from "../../ipc/control-center-ipc-contract.js";
+import {
+  normalizeControlCenterRouteTarget,
+  type ControlCenterRouteTarget,
+} from "../../control-center/control-center-route.js";
+import { controlCenterApi } from "./control-center-api.js";
 import { I18nProvider, useI18n, type I18nSnapshot } from "./i18n";
 import "./styles.css";
 import "./shell/control-center.css";
 import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
 import defaultThumbUrl from "../../../assets/built-in-pet/thumbnail.webp";
 import { TeamsView } from "./teams/TeamsView.js";
-import {
-  type ProviderRole,
-  type ProviderAdapter,
-  type ProviderHeader,
-  type ProviderAuth,
-  type ProviderProfileSummary,
-  type ProviderSelections,
-  type ProviderStatusState,
-  type ProviderStatus,
-  type ProviderPreset,
-  type ProviderGates,
-  type ProviderGatesPatch,
-  type ProviderControlCenterSnapshot,
-  type ProviderProfileInput,
-  type ProviderProfilePatch,
-  type ProviderConfigurationSaveInput,
-  type ProviderConfigurationTestResult,
-} from "./settings/providers/index.js";
-import type { AppLauncherControlCenterApi, VoiceDevicesSnapshot } from "./settings/general/index.js";
-import { ShortcutRecorder } from "./settings/ShortcutRecorder.js";
 import { SettingsPage } from "./settings/SettingsPage.js";
-import { type PetAssistantArchivedMessage } from "./settings/history/index.js";
 import { AssistantPage } from "./assistant/AssistantPage.js";
 import { getCatalogPetSpriteLayout, type PetSpriteLayout } from "./pet-preview-state.js";
 import {
@@ -38,18 +29,11 @@ import {
   type SearchPetEntry,
 } from "./catalog-search-state.js";
 
-import {
-  AgentsPage,
-  type AgentSetupAction,
-  type AgentSetupCommandPaths,
-  type AgentSetupSnapshot,
-} from "./integrations/index.js";
+import { AgentsPage } from "./integrations/index.js";
 import { AccessibleDialog } from "./components/ui/AccessibleDialog.js";
 import { Button } from "./components/ui/Button.js";
-import { PetImage, SpriteFrame, PetPreviewCard, imageDebug, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "./components/PetSprite.js";
-import { StatusPill } from "./components/ui/StatusPill.js";
+import { PetPreviewCard, imageDebug, installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "./components/PetSprite.js";
 import { PetDetailPage } from "./pets/PetDetailPage.js";
-import type { PetAnimationCatalog } from "../../pets/pet-animation-catalog-types.js";
 import { CompanionsPage, type CompanionCardPet } from "./pets/CompanionsPage.js";
 import { GetPetsPage, type GetPetsFilter, type GetPetsFormatTab, type GetPetsSort } from "./pets/GetPetsPage.js";
 import {
@@ -60,13 +44,6 @@ import {
   resolveCatalogSlug,
   sortCatalogPets,
 } from "./pets/pet-browser-helpers.js";
-import type {
-  CatalogMotionCapabilities,
-  CatalogMotionOutfitMeta,
-  CatalogMotionPreviewClip,
-  CatalogPetRarity,
-  CatalogUnlockRule,
-} from "@open-pets/pet-format/catalog-validation";
 import {
   isExpiredUnclaimedDrop,
   motionPetUnlockKey,
@@ -74,7 +51,6 @@ import {
 } from "@open-pets/pet-format/motion-unlocks";
 import type {
   MotionUnlockNotification,
-  MotionUnlocksChangeEvent,
   MotionUnlocksUiSnapshot,
 } from "../../studio/motion-unlocks-service.js";
 import { IconSparkles, IconX } from "@tabler/icons-react";
@@ -82,319 +58,58 @@ import type { MotionUnlockActionHandlers } from "./pets/motion-rarity.js";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../pets/pet-installation.js";
 import { AppShell, type ShellRoute } from "./shell/AppShell.js";
-import type { CompanionPatch, CompanionRecord, CompanionSnapshot } from "../../state/companion-state.js";
-import type { PetActivitiesSnapshot } from "../../pets/pet-activities-types.js";
-import { WhatsNewHost, type WhatsNewApi } from "./whats-new/WhatsNewDialog.js";
+import type { CompanionRecord, CompanionSnapshot } from "../../state/companion-state.js";
+import { WhatsNewHost } from "./whats-new/WhatsNewDialog.js";
 import { FeedPage, type FeedDeepLink } from "./feed/FeedPage.js";
 import type { ComposerPetOption } from "./feed/MomentComposerDialog.js";
-import type { StagedFeedImageSummary } from "../../control-center/control-center-feed-ipc.js";
-import type { ControlCenterFeedFilter } from "../../control-center/control-center-route.js";
-import type {
-  FeedMoment,
-  FeedPage as StudioFeedPage,
-  PetChoiceRound,
-  PetChoiceSnapshot,
-  ShareLinkTarget,
-  StudioChallengesSnapshot,
-  StudioComment,
-  StudioCommentTargetKind,
-  StudioCommentThread,
-  StudioEmailStartResult,
-  StudioHeartResult,
-  StudioHeartTargetKind,
-  StudioReportTargetKind,
-  StudioResult,
-  StudioSessionSnapshot,
-} from "../../studio/studio-contract.js";
 import { FeedbackPage, type FeedbackDeepLink } from "./feedback/FeedbackPage.js";
-import type {
-  FeedbackCategoryFilter,
-  FeedbackComment,
-  FeedbackCommentInput,
-  FeedbackCreateInput,
-  FeedbackDetailResult,
-  FeedbackEditInput,
-  FeedbackLanguageMode,
-  FeedbackListQuery,
-  FeedbackListResult,
-  FeedbackPost,
-  FeedbackProfileSnapshot,
-  FeedbackReportInput,
-  FeedbackResult,
-  FeedbackSimilarItem,
-  FeedbackVoteResult,
-} from "../../updates/feedback-contract.js";
-import { AnnouncementsHost, type AnnouncementsApi } from "./announcements/AnnouncementsHost.js";
+import { AnnouncementsHost } from "./announcements/AnnouncementsHost.js";
 import type {
   AnnouncementAction,
   AnnouncementActionSlot,
   AnnouncementSnapshot,
   ResolvedAnnouncement,
 } from "../../updates/announcements-contract.js";
-import { UpdateHost, type UpdateNotificationsApi } from "./updates/UpdateHost.js";
-import { hasCatalogPetExtrasUpdate, type PetWardrobeSnapshot, type PetWardrobeUpdate } from "./pets/wardrobe-state.js";
+import { UpdateHost } from "./updates/UpdateHost.js";
+import { hasCatalogPetExtrasUpdate } from "./pets/wardrobe-state.js";
 import type { PetWardrobeApi } from "./pets/use-pet-wardrobe.js";
 import type {
   AppearanceTheme,
-  LaunchAtLoginState,
-  PreferencePatch,
-  SettingsState,
-  UnifiedUpdateSnapshot,
   UpdateStatus,
 } from "./settings/settings-types.js";
-import type {
-  LanStatusSnapshot,
-  RemoteControlScope,
-  RemoteControlSnapshot,
-  RemotePairingResult,
-} from "./integrations/connections-types.js";
-import type {
-  PluginConfig,
-  PluginConfigSoundPickResult,
-  PluginInspectorState,
-  PluginOverview,
-  PluginOverviewActionResult,
-  PluginServiceResult,
-  PluginServiceSnapshot,
-} from "./plugins/plugin-types.js";
+import type { RemotePairingResult } from "./integrations/connections-types.js";
 import { PluginsPage, type PluginsDeepLink } from "./plugins/PluginsPage.js";
 import { AiSetupPage } from "./ai-setup/AiSetupPage.js";
-import type {
-  AgentProvisioningActivityItem,
-  AiSetupCliInfo,
-  AiSetupSnapshot,
-} from "../../integrations/agent-provisioning-service.js";
 
-type InstalledPet = { id: string; displayName: string; description?: string; builtIn: boolean; protected: boolean; installed: boolean; broken?: boolean; brokenReason?: string; format?: "classic" | "motion"; rarity?: CatalogPetRarity; edition?: string; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; spriteLayout?: PetSpriteLayout; source?: { kind?: "catalog"; preview?: string; zip?: string } | { kind: "codex"; path: string } | { kind: "team"; organizationId: string; itemId: string; artifactVersionId: string; releaseId: string } };
-type PetEntry = { id: string; displayName: string; description?: string; searchText?: string; preview?: string; previewClip?: string; previewClips?: readonly CatalogMotionPreviewClip[]; thumbnail?: string; spritesheet?: string; zip?: string; zipBytes?: number; wardrobeZipBytes?: number; createdAt?: string; spriteLayout?: PetSpriteLayout; spriteVersionNumber?: 2; format?: "classic" | "motion"; rarity?: CatalogPetRarity; edition?: string; unlock?: CatalogUnlockRule; outfits?: readonly CatalogMotionOutfitMeta[]; unlockState?: MotionUnlockState; previewFormat?: "image" | "atlas"; previewWidth?: number; previewHeight?: number; capabilities?: { outfits: boolean; activities: boolean; gaze: boolean }; motionCapabilities?: CatalogMotionCapabilities; stats?: CatalogPetInsights | null; favorited?: boolean; category?: "western" | "asian"; original?: boolean; featured?: boolean; catalogPage?: number; sourceKind?: "installed" | "catalog" | "codex"; installed?: boolean; builtIn?: boolean; protected?: boolean; broken?: boolean; brokenReason?: string; wardrobeZip?: string; requiresOpenPetsVersion?: string; installedZip?: string };
-type StateSnapshot = { preferences: { defaultPetId: string; favoritePetIds?: readonly string[] }; pets: { installed: InstalledPet[] } };
-type CatalogState = { pets: PetEntry[]; motionPets?: PetEntry[]; source: string; error?: string; page?: number; pageCount?: number; total?: number; categories?: { id: "western" | "asian"; label: string; count: number }[]; originalsCount?: number; featuredCount?: number };
-type ManagerCheckInFeelingCode = "good" | "steady" | "stretched" | "struggling" | "need_support";
-type ManagerCheckInRecurrence =
-  | { readonly kind: "daily"; readonly intervalDays: number; readonly startsOn: string }
-  | { readonly kind: "weekly"; readonly intervalWeeks: number; readonly startsOn: string; readonly weekdays: readonly number[] }
-  | { readonly kind: "monthly"; readonly intervalMonths: number; readonly startsOn: string; readonly dates: readonly number[] }
-  | { readonly kind: "monthly"; readonly intervalMonths: number; readonly startsOn: string; readonly lastDay: true }
-  | { readonly kind: "quarterly"; readonly startsOn: string; readonly quarterMonths: readonly number[]; readonly dates: readonly number[] }
-  | { readonly kind: "quarterly"; readonly startsOn: string; readonly quarterMonths: readonly number[]; readonly lastDay: true };
-type ManagerCheckInSchedule = {
-  readonly id: string;
-  readonly revision: number;
-  readonly name: string;
-  readonly enabled: boolean;
-  readonly recurrence: ManagerCheckInRecurrence;
-  readonly title: string;
-  readonly introduction: string;
-  readonly acknowledgement: string;
-  readonly notePlaceholder: string;
-  readonly labels: Record<ManagerCheckInFeelingCode, string>;
+export type { ControlCenterApi };
+
+type InstalledPet = ControlCenterInstalledPet;
+type PetEntry = Omit<ControlCenterCatalogUiPet, "description" | "zip"> & {
+  description?: string;
+  zip?: string;
+  searchText?: string;
+  thumbnail?: string;
+  capabilities?: { outfits: boolean; activities: boolean; gaze: boolean };
+  unlockState?: MotionUnlockState;
+  spriteLayout?: PetSpriteLayout;
+  stats?: CatalogPetInsights | null;
+  favorited?: boolean;
+  catalogPage?: number;
+  sourceKind?: "installed" | "catalog" | "codex";
+  installed?: boolean;
+  builtIn?: boolean;
+  protected?: boolean;
+  broken?: boolean;
+  brokenReason?: string;
+  installedZip?: string;
 };
-type ManagerCheckInScheduleSnapshot = {
-  readonly scheduleId: string;
-  readonly scheduleName: string;
-  readonly scheduleRevision: number;
-  readonly recurrence: ManagerCheckInRecurrence;
-  readonly title: string;
-  readonly introduction: string;
-  readonly acknowledgement: string;
-  readonly notePlaceholder: string;
-  readonly labels: Record<ManagerCheckInFeelingCode, string>;
-  readonly visibilityNotice: { readonly version: 1; readonly text: string };
-};
-type ManagerCheckInSubmission = {
-  readonly id: string;
-  readonly clientGeneratedId: string;
-  readonly scheduleId: string;
-  readonly scheduleRevision: number;
-  readonly cycleId: string;
-  readonly cycleLocalDate: string;
-  readonly feelingCode: ManagerCheckInFeelingCode;
-  readonly note: string | null;
-  readonly submittedAt: string;
-  readonly scheduleSnapshot: ManagerCheckInScheduleSnapshot;
-};
-type ManagerCheckInSnapshot = {
-  readonly availability: "unavailable" | "unenrolled" | "available";
-  readonly unavailableReason?: "secure_storage_unavailable" | "employee_identity_required";
-  readonly organization: { readonly id: string; readonly name: string } | null;
-  readonly visibilityNotice: { readonly version: 1; readonly text: string } | null;
-  readonly schedules: readonly ManagerCheckInSchedule[];
-  readonly submissions: readonly ManagerCheckInSubmission[];
-  readonly devicePaused: boolean;
-  readonly lastSyncAt?: string;
-  readonly lastError?: string;
-};
-type ManagerCheckInHistoryPage = { submissions: readonly ManagerCheckInSubmission[]; nextCursor: string | null };
-export type ControlCenterApi = WhatsNewApi & AnnouncementsApi & AppLauncherControlCenterApi & UpdateNotificationsApi & {
-  getPetsState(): Promise<StateSnapshot>;
-  getCompanions(): Promise<CompanionSnapshot>;
-  getFullscreenStatus(): Promise<"clear" | "fullscreen" | "unknown" | "unsupported">;
-  setPrimaryCompanion(id: string): Promise<CompanionSnapshot>;
-  updateCompanion(id: string, patch: CompanionPatch): Promise<CompanionSnapshot>;
-  setPluginPresenter(pluginId: string, id: string | null): Promise<CompanionSnapshot>;
-  getTeamsSnapshot(): Promise<TeamsSnapshot>;
-  submitTeamsEnrollment(displayName: string): Promise<TeamsSnapshot>;
-  syncTeamsNow(): Promise<TeamsSnapshot>;
-  leaveTeams(): Promise<TeamsSnapshot>;
-  getManagerCheckInsSnapshot(): Promise<ManagerCheckInSnapshot>;
-  syncManagerCheckIns(): Promise<ManagerCheckInSnapshot>;
-  getManagerCheckInsHistory(cursor?: string): Promise<ManagerCheckInHistoryPage>;
-  setManagerCheckInDevicePaused(paused: boolean): Promise<ManagerCheckInSnapshot>;
-  getSettingsState(): Promise<SettingsState>;
-  getVoiceDevices(): Promise<VoiceDevicesSnapshot>;
-  refreshVoiceDevices(): Promise<VoiceDevicesSnapshot>;
-  saveVoiceDevicePreferences(preferences: { preferredInputDeviceId?: string | null; preferredOutputDeviceId?: string | null }): Promise<VoiceDevicesSnapshot>;
-  getConversationHistory(): Promise<readonly PetAssistantArchivedMessage[]>;
-  deleteConversationHistoryMessage(id: string): Promise<{ deleted: boolean }>;
-  clearConversationHistory(): Promise<{ cleared: true }>;
-  getLanStatus(): Promise<LanStatusSnapshot>;
-  getI18n(): Promise<I18nSnapshot>;
-  updatePreferences(patch: PreferencePatch): Promise<SettingsState>;
-  getLaunchAtLogin(): Promise<LaunchAtLoginState>;
-  setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLoginState>;
-  showTestSpeechBubble(): Promise<{ shown: boolean; reason?: string }>;
-  checkForUpdates(): Promise<UpdateStatus>;
-  getUnifiedUpdateSnapshot(): Promise<UnifiedUpdateSnapshot>;
-  checkAllUpdates(): Promise<UnifiedUpdateSnapshot>;
-  restartToInstallUpdate(): Promise<void>;
-  applyPetUpdates(): Promise<UnifiedUpdateSnapshot>;
-  onUpdateSnapshotChanged(listener: (snapshot: UnifiedUpdateSnapshot) => void): () => void;
-  resetDefaultPetPosition(): Promise<SettingsState>;
-  setPetPoolOrder(ids: string[]): Promise<SettingsState>;
-  getPetWardrobe(petId: string): Promise<PetWardrobeSnapshot | null>;
-  retryPetOutfit?: (petId: string, outfitId: string) => Promise<PetWardrobeSnapshot | null>;
-  onPetWardrobeChanged?: (listener: (petId: string) => void) => () => void;
-  getPetAnimations(petId: string, outfitId: string): Promise<PetAnimationCatalog>;
-  getPetAnimationClip(petId: string, clipId: string): Promise<Uint8Array>;
-  getPetActivities(petId: string): Promise<PetActivitiesSnapshot | null>;
-  setPetActivityEnabled(petId: string, activityId: string, enabled: boolean): Promise<PetActivitiesSnapshot | null>;
-  playPetActivity(petId: string, activityId: string): Promise<PetActivitiesSnapshot | null>;
-  updatePetWardrobe(petId: string, patch: PetWardrobeUpdate): Promise<PetWardrobeSnapshot | null>;
-  installPetWardrobe(petId: string): Promise<unknown>;
-  getFeedbackProfile(): Promise<FeedbackProfileSnapshot>;
-  listFeedback(query?: FeedbackListQuery): Promise<FeedbackResult<FeedbackListResult>>;
-  findSimilarFeedback(query: string, category?: FeedbackCategoryFilter, locale?: FeedbackLanguageMode): Promise<FeedbackResult<readonly FeedbackSimilarItem[]>>;
-  getFeedbackDetail(postId: string, locale?: FeedbackLanguageMode): Promise<FeedbackResult<FeedbackDetailResult>>;
-  createFeedbackPost(input: FeedbackCreateInput): Promise<FeedbackResult<FeedbackPost>>;
-  editFeedbackPost(postId: string, patch: FeedbackEditInput): Promise<FeedbackResult<FeedbackPost>>;
-  deleteFeedbackPost(postId: string): Promise<FeedbackResult<{ readonly ok: true }>>;
-  voteFeedbackPost(postId: string, on: boolean): Promise<FeedbackResult<FeedbackVoteResult>>;
-  addFeedbackComment(postId: string, input: FeedbackCommentInput): Promise<FeedbackResult<FeedbackComment>>;
-  deleteFeedbackComment(commentId: string): Promise<FeedbackResult<{ readonly ok: true }>>;
-  reportFeedback(input: FeedbackReportInput): Promise<FeedbackResult<{ readonly reported: true }>>;
-  getStudioSession?(refresh?: boolean): Promise<StudioSessionSnapshot>;
-  startStudioEmailAuth?(email: string): Promise<StudioResult<StudioEmailStartResult>>;
-  verifyStudioEmailAuth?(challengeId: string, code: string): Promise<StudioResult<StudioSessionSnapshot>>;
-  startStudioGoogleAuth?(): Promise<StudioResult<{ readonly started: true }>>;
-  logoutStudio?(): Promise<StudioSessionSnapshot>;
-  listFeed?(query?: { readonly before?: number }): Promise<StudioResult<StudioFeedPage>>;
-  getPetChoice?(): Promise<StudioResult<PetChoiceSnapshot>>;
-  votePetChoice?(roundId: string, candidate: number): Promise<StudioResult<PetChoiceRound>>;
-  getFeedChallenges?(): Promise<StudioResult<StudioChallengesSnapshot>>;
-  heartFeedItem?(input: { readonly kind: StudioHeartTargetKind; readonly id: string; readonly on: boolean }): Promise<StudioResult<StudioHeartResult>>;
-  listFeedComments?(input: { readonly kind: StudioCommentTargetKind; readonly id: string }): Promise<StudioResult<StudioCommentThread>>;
-  addFeedComment?(input: { readonly kind: StudioCommentTargetKind; readonly id: string; readonly body: string; readonly parentId?: string }): Promise<StudioResult<StudioComment>>;
-  deleteFeedComment?(commentId: string): Promise<StudioResult<{ readonly ok: true }>>;
-  reportFeedItem?(input: { readonly kind: StudioReportTargetKind; readonly id: string; readonly reason: string }): Promise<StudioResult<{ readonly ok: true }>>;
-  pickFeedImages?(remaining?: number): Promise<StudioResult<readonly StagedFeedImageSummary[]>>;
-  stageFeedImageBytes?(input: { readonly bytes: Uint8Array; readonly name: string }): Promise<StudioResult<StagedFeedImageSummary>>;
-  unstageFeedImage?(handle: string): Promise<{ readonly ok: true }>;
-  createFeedMoment?(input: {
-    readonly caption: string;
-    readonly attachmentHandles: readonly string[];
-    readonly petRef?: { readonly source: "catalog" | "community"; readonly id: string };
-  }): Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>>;
-  deleteFeedMoment?(momentId: string): Promise<StudioResult<{ readonly ok: true }>>;
-  installFeedCommunityPet?(projectId: string): Promise<StudioResult<{ readonly petId: string; readonly displayName: string }>>;
-  copyFeedShareLink?(target: ShareLinkTarget): Promise<StudioResult<{ readonly url: string }>>;
-  openStudioWebPath?(path: string): Promise<{ readonly ok: true }>;
-  onStudioSessionChanged?(callback: () => void): () => void;
-  onStudioAuthError?(callback: (message: string) => void): () => void;
-  getPluginsSnapshot(): Promise<PluginServiceSnapshot>;
-  setInspectedPluginId(id: string | null): Promise<void>;
-  getMarketplacePlugins(options?: { q?: string; sort?: string; category?: string; offset?: number; limit?: number }): Promise<import("../../plugins/plugin-marketplace-types.js").MarketplacePage>;
-  getMarketplacePlugin(id: string): Promise<import("../../plugins/plugin-marketplace-types.js").MarketplaceDetail>;
-  setPluginEnabled(id: string, enabled: boolean): Promise<PluginServiceResult>;
-  savePluginConfig(id: string, config: PluginConfig): Promise<PluginServiceResult>;
-  pickPluginConfigSound(id: string): Promise<PluginConfigSoundPickResult>;
-  reloadPlugin(id: string): Promise<PluginServiceResult>;
-  refreshLocalPlugin(id: string): Promise<PluginServiceResult>;
-  executePluginCommand(id: string, commandId: string, args?: Record<string, unknown>): Promise<PluginServiceResult>;
-  loadLocalPlugin(): Promise<PluginServiceResult>;
-  installCatalogPlugin(id: string): Promise<PluginServiceResult>;
-  updateCatalogPlugin(id: string): Promise<PluginServiceResult>;
-  uninstallPlugin(id: string): Promise<PluginServiceResult>;
-  stopLocalOverride(id: string): Promise<PluginServiceResult>;
-  resetPluginData(id: string): Promise<PluginServiceResult>;
-  revealPluginFolder(id: string): Promise<void>;
-  getPluginInspector(id: string): Promise<PluginInspectorState>;
-  getPluginOverview?(id: string): Promise<PluginOverview | null>;
-  executePluginOverviewAction?(id: string, actionId: string): Promise<PluginOverviewActionResult>;
-  getProviderProfiles(): Promise<ProviderControlCenterSnapshot>;
-  createProviderProfile(profile: ProviderProfileInput): Promise<ProviderControlCenterSnapshot>;
-  updateProviderProfile(id: string, patch: ProviderProfilePatch): Promise<ProviderControlCenterSnapshot>;
-  saveProviderConfiguration(input: ProviderConfigurationSaveInput): Promise<ProviderControlCenterSnapshot>;
-   testProviderConfiguration(input: ProviderConfigurationSaveInput): Promise<ProviderConfigurationTestResult>;
-   beginProviderTranscriptionTest(input: ProviderConfigurationSaveInput): Promise<{ readonly sessionId: string }>;
-   finishProviderTranscriptionTest(sessionId: string): Promise<ProviderConfigurationTestResult>;
-   cancelProviderTranscriptionTest(sessionId?: string): Promise<{ readonly cancelled: boolean }>;
-   playProviderPreview(bytes: Uint8Array, mimeType: string): Promise<{ readonly output: "selected" | "system-default"; readonly reason?: string }>;
-   stopProviderPreview(): Promise<void>;
-  deleteProviderProfile(id: string): Promise<ProviderControlCenterSnapshot>;
-  selectProviderProfile(role: ProviderRole, id: string | null): Promise<ProviderControlCenterSnapshot>;
-  updateProviderGates(patch: ProviderGatesPatch): Promise<ProviderControlCenterSnapshot>;
-  setProviderProfileCredential(id: string, value: string): Promise<ProviderControlCenterSnapshot>;
-  getProviderProfileCredentialStatus(id: string): Promise<{ hasCredential: boolean }>;
-  deleteProviderProfileCredential(id: string): Promise<ProviderControlCenterSnapshot>;
-  getCatalog(): Promise<CatalogState>;
-  getMotionCatalog?(): Promise<PetEntry[]>;
-  getMotionUnlocks?(options?: { readonly refreshStudio?: boolean }): Promise<MotionUnlocksUiSnapshot>;
-  claimMotionUnlock?(targetKey: string): Promise<StudioResult<MotionUnlocksUiSnapshot>>;
-  startPrimaryFetch?(): Promise<{ readonly started: boolean; readonly petId?: string; readonly reason?: string }>;
-  onMotionUnlocksChanged?(callback: (event: MotionUnlocksChangeEvent) => void): () => void;
-  getCatalogPage(page: number): Promise<CatalogState>;
-  getCatalogSearch(): Promise<{ pets: SearchPetEntry[]; error?: string }>;
-  getCatalogInsights?(): Promise<CatalogInsightsSnapshot>;
-  recordCatalogPetView?(slug: string): Promise<{ counted: boolean }>;
-  setPetFavorite?(petId: string, favorited: boolean, insightsSlug?: string): Promise<{ favoritePetIds: readonly string[]; synced?: boolean; hearts?: number }>;
-  setDefaultPet(petId: string): Promise<StateSnapshot>;
-  installPet(petId: string): Promise<unknown>;
-  onPetInstallProgress?(callback: (progress: PetInstallProgress | null) => void): () => void;
-  installLocalPet(): Promise<unknown>;
-  openGallery(): Promise<void>;
-  openStudio(): Promise<void>;
-  openCreatorPage?(creatorId: string): Promise<void>;
-  openMarketplacePage(pluginId?: string): Promise<void>;
-  openOrganizationsPage?(): Promise<void>;
-  removePet(petId: string): Promise<StateSnapshot>;
-  onRouteChange(callback: (target: ControlCenterRouteTarget) => void): () => void;
-  onPluginsRefresh(callback: () => void): () => void;
-  onPluginOverviewChanged?(callback: (pluginId: string) => void): () => void;
-  onManagerCheckInsRefresh(callback: () => void): () => void;
-  onDashboardRefresh?(callback: () => void): () => void;
-  onSettingsRefresh?(callback: () => void): () => void;
-  onCompanionsRefresh?(callback: () => void): () => void;
-  onPetsRefresh?(callback: () => void): () => void;
-  onProvidersRefresh?(callback: () => void): () => void;
-  getAiSetupSnapshot(): Promise<AiSetupSnapshot>;
-  getAiSetupPrompt(): Promise<{
-    readonly prompt: string;
-    readonly cli: AiSetupCliInfo;
-  }>;
-  getAiSetupSkill(): Promise<{ readonly skillMarkdown: string; readonly cli: AiSetupCliInfo }>;
-  clearAiSetupActivity(): Promise<AiSetupSnapshot>;
-  onAiSetupActivity?(callback: (items: readonly AgentProvisioningActivityItem[]) => void): () => void;
-  getIntegrationsState(selectedPetId?: string, commandMode?: "published" | "local" | "bundled"): Promise<AgentSetupSnapshot>;
-  runIntegrationAction(action: AgentSetupAction, selectedPetId?: string, commandMode?: "published" | "local" | "bundled"): Promise<AgentSetupSnapshot>;
-  updateIntegrationCommandPaths(patch: Partial<AgentSetupCommandPaths>): Promise<AgentSetupCommandPaths>;
-  getRemoteSnapshot(): Promise<RemoteControlSnapshot>;
-  configureRemote(input: { enabled: boolean; address?: string; port?: number }): Promise<RemoteControlSnapshot>;
-  pairRemoteClient(input: { name: string; scopes: RemoteControlScope[] }): Promise<RemotePairingResult>;
-  rotateRemoteClient(clientId: string): Promise<RemotePairingResult>;
-  revokeRemoteClient(clientId: string): Promise<{ revoked: boolean }>;
+type StateSnapshot = ControlCenterPetsStateSnapshot;
+type CatalogState = Omit<ControlCenterCatalogState, "pets" | "motionPets"> & {
+  pets: readonly PetEntry[];
+  motionPets?: readonly PetEntry[];
 };
 
-const api = (window as unknown as { openPetsControlCenter: ControlCenterApi }).openPetsControlCenter;
+const api = controlCenterApi();
 
 function resolveAppearanceTheme(theme: AppearanceTheme): "light" | "dark" {
   if (theme === "dark" || theme === "light") return theme;
@@ -432,97 +147,26 @@ const ShieldIcon = () => (
   </svg>
 );
 
-// Navigation Shell Types and Icons
-type TeamsSnapshot = {
-  enrolled: boolean;
-  organizationId: string | null;
-  organizationName: string | null;
-  pendingEnrollment: boolean;
-  installationId: string | null;
-  pendingRevision: number;
-  appliedRevision: number;
-  lastSyncAt?: string;
-  lastError?: string;
-  teamPets: Array<{ id: string; displayName: string; source: "team" }>;
-  teamPlugins: Array<{
-    id: string;
-    version: string;
-    enabled: boolean;
-    policy: "required" | "optional";
-    source: "team";
-  }>;
-};
-type Route = "pets" | "feed" | "assistant" | "settings" | "plugins" | "ai-setup" | "integrations" | "teams" | "feedback";
-type ControlCenterRouteTarget =
-  | { readonly route: "assistant"; readonly assistantTab?: "providers"; readonly petId?: never }
-  | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
-  | {
-      readonly route: "feed";
-      readonly feedFilter?: ControlCenterFeedFilter;
-      readonly feedCompose?: boolean;
-      readonly assistantTab?: never;
-      readonly petId?: never;
-    }
-  | {
-      readonly route: "feedback";
-      readonly feedbackCategory?: FeedbackCategoryFilter;
-      readonly feedbackCompose?: boolean;
-      readonly feedbackPostId?: string;
-      readonly assistantTab?: never;
-      readonly petId?: never;
-    }
-  | { readonly route: Exclude<Route, "assistant" | "pets" | "feed" | "feedback">; readonly assistantTab?: never; readonly petId?: never };
-
-const SparklesIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z" />
-  </svg>
-);
-
 /** Routes whose pages read the pets state and catalog. */
 function isPetsRoute(route: ShellRoute): boolean {
   return route === "pets" || route === "get-pets";
 }
 
-function isRoute(value: string | null | undefined): value is Route {
-  return value === "pets" || value === "feed" || value === "assistant" || value === "settings" || value === "plugins" || value === "ai-setup" || value === "integrations" || value === "teams" || value === "feedback";
-}
-
-function isControlCenterRouteTarget(value: unknown): value is ControlCenterRouteTarget {
-  if (!value || typeof value !== "object") return false;
-  const target = value as { readonly route?: unknown; readonly assistantTab?: unknown; readonly petId?: unknown };
-  if (!isRoute(typeof target.route === "string" ? target.route : undefined)) return false;
-  if (target.petId !== undefined && (target.route !== "pets" || !isTargetPetId(target.petId))) return false;
-  return target.assistantTab === undefined || (target.route === "assistant" && target.assistantTab === "providers");
-}
-
-function isTargetPetId(value: unknown): value is string {
-  return typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
-}
-
 function initialControlCenterRoute(): ControlCenterRouteTarget {
   try {
     const params = new URLSearchParams(window.location.search);
-    const rawRoute = params.get("route");
-    if (rawRoute === "whats-new") {
-      return { route: "feed", feedFilter: "updates" };
-    }
-    const route = isRoute(rawRoute) ? rawRoute : null;
-    const assistantTab = params.get("assistantTab");
-    const petId = params.get("petId");
-    const feedFilter = params.get("feedFilter");
     const rawFeedCompose = params.get("feedCompose");
-    const feedCompose = rawFeedCompose === "1" || rawFeedCompose === "true";
-    if (!route) return { route: "pets" };
-    if (route === "feed") {
-      return {
-        route,
-        ...(feedFilter === "updates" || feedFilter === "all" ? { feedFilter } : {}),
-        ...(feedCompose ? { feedCompose: true } : {}),
-      };
-    }
-    if (route === "pets" && isTargetPetId(petId)) return { route, petId };
-    return route === "assistant" && assistantTab === "providers" ? { route, assistantTab } : { route };
+    const rawFeedbackCompose = params.get("feedbackCompose");
+    return normalizeControlCenterRouteTarget({
+      route: params.get("route"),
+      assistantTab: params.get("assistantTab"),
+      petId: params.get("petId"),
+      feedFilter: params.get("feedFilter"),
+      feedCompose: rawFeedCompose === "1" || rawFeedCompose === "true",
+      feedbackCategory: params.get("feedbackCategory"),
+      feedbackCompose: rawFeedbackCompose === "1" || rawFeedbackCompose === "true",
+      feedbackPostId: params.get("feedbackPostId"),
+    });
   } catch {
     return { route: "pets" };
   }
@@ -716,7 +360,9 @@ $env:OPENPETS_REMOTE_TOKEN="${result.token}"` : "";
 function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (theme: AppearanceTheme) => void }) {
   const { t } = useI18n();
   const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
-  const [currentRoute, setCurrentRoute] = useState<ShellRoute>(initialTarget.route);
+  const [currentRoute, setCurrentRoute] = useState<ShellRoute>(() => (
+    initialTarget.route === "whats-new" ? "feed" : initialTarget.route
+  ));
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [feedbackDeepLink, setFeedbackDeepLink] = useState<FeedbackDeepLink | null>(() => (
     initialTarget.route === "feedback"
@@ -731,7 +377,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   const [state, setState] = useState<StateSnapshot | null>(null);
   const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
-  const [catalogPages, setCatalogPages] = useState<Record<number, PetEntry[]>>({});
+  const [catalogPages, setCatalogPages] = useState<Record<number, readonly PetEntry[]>>({});
   const [catalogSearchState, setCatalogSearchState] = useState<CatalogSearchState>(initialCatalogSearchState);
   const catalogSearchControllerRef = useRef<CatalogSearchFetchController | null>(null);
   if (!catalogSearchControllerRef.current) {
@@ -828,13 +474,13 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
   useEffect(() => {
     loadMotionUnlocks(false);
-    const unsubUnlocks = api.onMotionUnlocksChanged?.((event) => {
+    const unsubUnlocks = api.onMotionUnlocksChanged((event) => {
       if (event.newlyUnlocked.length > 0) {
         setUnlockNotice(event.newlyUnlocked[0]!);
       }
       loadMotionUnlocks(false);
     });
-    const unsubSession = api.onStudioSessionChanged?.(() => {
+    const unsubSession = api.onStudioSessionChanged(() => {
       loadMotionUnlocks(true);
     });
     const handleWindowFocus = () => {
@@ -842,8 +488,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     };
     window.addEventListener("focus", handleWindowFocus);
     return () => {
-      unsubUnlocks?.();
-      unsubSession?.();
+      unsubUnlocks();
+      unsubSession();
       window.removeEventListener("focus", handleWindowFocus);
     };
   }, [loadMotionUnlocks]);
@@ -1053,35 +699,31 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
   }, []);
 
   useEffect(() => api.onRouteChange((target) => {
-    if (target && typeof target === "object" && (target as { readonly route?: unknown }).route === "whats-new") {
-      setFeedDeepLink({ filter: "updates", seq: ++deepLinkSeqRef.current });
-      setCurrentRoute("feed");
-      setAssistantTab(undefined);
+    const normalized = normalizeControlCenterRouteTarget(target);
+    if (normalized.route === "whats-new") {
       return;
     }
-    if (isControlCenterRouteTarget(target)) {
-      setCurrentRoute(target.route);
-      setAssistantTab(target.route === "assistant" ? target.assistantTab : undefined);
-      if (target.route === "feed" && (target.feedFilter || target.feedCompose)) {
-        setFeedDeepLink({
-          ...(target.feedFilter ? { filter: target.feedFilter } : {}),
-          ...(target.feedCompose ? { compose: target.feedCompose } : {}),
-          seq: ++deepLinkSeqRef.current,
-        });
-      }
-      if (target.route === "feedback") {
-        setFeedbackDeepLink({
-          category: target.feedbackCategory,
-          compose: target.feedbackCompose,
-          postId: target.feedbackPostId,
-        });
-      }
-      if (target.route === "pets" && target.petId) {
-        // A pet link must open even if the current search or filter hides it.
-        setFilter("all");
-        setQuery("");
-        setSelectedId(target.petId);
-      }
+    setCurrentRoute(normalized.route);
+    setAssistantTab(normalized.route === "assistant" ? normalized.assistantTab : undefined);
+    if (normalized.route === "feed" && (normalized.feedFilter || normalized.feedCompose)) {
+      setFeedDeepLink({
+        ...(normalized.feedFilter ? { filter: normalized.feedFilter } : {}),
+        ...(normalized.feedCompose ? { compose: normalized.feedCompose } : {}),
+        seq: ++deepLinkSeqRef.current,
+      });
+    }
+    if (normalized.route === "feedback") {
+      setFeedbackDeepLink({
+        category: normalized.feedbackCategory,
+        compose: normalized.feedbackCompose,
+        postId: normalized.feedbackPostId,
+      });
+    }
+    if (normalized.route === "pets" && normalized.petId) {
+      // A pet link must open even if the current search or filter hides it.
+      setFilter("all");
+      setQuery("");
+      setSelectedId(normalized.petId);
     }
   }), []);
 
@@ -1095,7 +737,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
       api.getCompanions(),
     ]);
     if (!owner.mounted || owner.generation !== generation) return;
-    logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, companions: nextCompanions.companions.length, catalogError: nextCatalog.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), thumbnail: imageDebug(nextCatalog.pets[0].thumbnail), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
+    logPetsEvent("load-complete", { installed: nextState.pets.installed.length, defaultPetId: nextState.preferences.defaultPetId, catalogSource: nextCatalog.source, catalogPets: nextCatalog.pets.length, catalogPage: nextCatalog.page, catalogPageCount: nextCatalog.pageCount, companions: nextCompanions.companions.length, catalogError: nextCatalog.error, firstCatalogPet: nextCatalog.pets[0] ? { id: nextCatalog.pets[0].id, preview: imageDebug(nextCatalog.pets[0].preview), spritesheet: imageDebug(nextCatalog.pets[0].spritesheet) } : null });
     setState(nextState);
     setCatalog((current) => ({
       ...nextCatalog,
@@ -1148,11 +790,11 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
 
   useEffect(() => {
     if (!petsDataNeeded) return;
-    const unsubscribe = api.onPetInstallProgress?.((progress) => {
+    const unsubscribe = api.onPetInstallProgress((progress) => {
       setInstallProgress(progress);
     });
     return () => {
-      unsubscribe?.();
+      unsubscribe();
       setInstallProgress(null);
     };
   }, [petsDataNeeded]);
@@ -1191,13 +833,13 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
         logPetsEvent("pets-refresh-failed", { error: String((err as Error)?.message ?? err) });
       });
     };
-    const unsubDashboard = api.onDashboardRefresh?.(refreshCompanions);
-    const unsubCompanions = api.onCompanionsRefresh?.(refreshCompanions);
-    const unsubPets = api.onPetsRefresh?.(refreshInstalledPets);
+    const unsubDashboard = api.onDashboardRefresh(refreshCompanions);
+    const unsubCompanions = api.onCompanionsRefresh(refreshCompanions);
+    const unsubPets = api.onPetsRefresh(refreshInstalledPets);
     return () => {
-      unsubDashboard?.();
-      unsubCompanions?.();
-      unsubPets?.();
+      unsubDashboard();
+      unsubCompanions();
+      unsubPets();
     };
   }, [petsDataNeeded]);
 
@@ -1707,8 +1349,8 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     return {
       load: api.getPetWardrobe,
       update: api.updatePetWardrobe,
-      retryOutfit: api.retryPetOutfit!,
-      onWardrobeChanged: api.onPetWardrobeChanged!,
+      retryOutfit: api.retryPetOutfit,
+      onWardrobeChanged: api.onPetWardrobeChanged,
       installCatalogOutfits: canGetCatalogOutfits
         ? async () => {
           await api.installPetWardrobe(pet.id);
@@ -1741,7 +1383,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
           onRename={(displayName) => void handleRename(selected, displayName)}
           onRoaming={(enabled) => void handleRoaming(selected, enabled)}
           onOpenAssistantProviders={openAssistantProviders}
-          onOpenCreator={api.openCreatorPage ? (creatorId) => void api.openCreatorPage?.(creatorId).catch((err) => setError(String((err as Error)?.message ?? err))) : undefined}
+          onOpenCreator={(creatorId) => void api.openCreatorPage(creatorId).catch((err) => setError(String((err as Error)?.message ?? err)))}
           onToggleFavorite={(favorited) => void handleToggleFavorite(selected.id, favorited)}
           installProgress={installProgress}
           claimingTargetKey={claimingTargetKey}
@@ -1913,10 +1555,7 @@ function ControlCenter({ onAppearanceThemeChange }: { onAppearanceThemeChange: (
     }
     return (
       <TeamsView
-        api={{
-          ...api,
-          onRouteChange: (callback: (route: string) => void) => api.onRouteChange((target) => callback(target.route)),
-        }}
+        api={api}
         onNavigate={navigateToRoute}
       />
     );
@@ -2028,7 +1667,7 @@ function App() {
   useEffect(() => { reloadI18n(); }, [reloadI18n]);
   useEffect(() => {
     void api.getSettingsState().then((snapshot) => setAppearanceTheme(snapshot.preferences.appearanceTheme)).catch(() => undefined);
-    return api.onSettingsRefresh?.(() => {
+    return api.onSettingsRefresh(() => {
       reloadI18n();
       void api.getSettingsState().then((snapshot) => setAppearanceTheme(snapshot.preferences.appearanceTheme)).catch(() => undefined);
     });

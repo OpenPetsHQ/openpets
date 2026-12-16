@@ -1,3 +1,4 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import type { ElectronPluginHostCapabilities } from "../plugins/plugin-host-capabilities.js";
 import { getPluginHostCapabilitiesForUi } from "../plugins/plugin-host-capabilities.js";
 import {
@@ -29,38 +30,12 @@ import {
 import { getSharedVoiceMediaPlayer, type VoiceMediaPlayer } from "../voice/voice-media-player.js";
 import { cancelProviderTestsForSender, ProviderTestReplacementLanes, registerProviderTestRequest } from "../providers/provider-test-lifecycle.js";
 
-export type ControlCenterProviderIpcChannel =
-  | "openpets:provider-profiles-get"
-  | "openpets:provider-profile-create"
-  | "openpets:provider-profile-update"
-  | "openpets:provider-profile-save"
-  | "openpets:provider-profile-test"
-  | "openpets:provider-profile-test-begin"
-  | "openpets:provider-profile-test-finish"
-  | "openpets:provider-profile-test-cancel"
-  | "openpets:provider-preview-play"
-  | "openpets:provider-preview-stop"
-  | "openpets:provider-profile-delete"
-  | "openpets:provider-gates-update"
-  | "openpets:provider-profile-select"
-  | "openpets:provider-profile-credential-set"
-  | "openpets:provider-profile-credential-status"
-  | "openpets:provider-profile-credential-delete";
-
-export type ControlCenterProviderIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterProviderIpcHandler = (event: ControlCenterProviderIpcEvent, ...args: unknown[]) => unknown | Promise<unknown>;
-export type ControlCenterProviderIpcHandleRegistrar = (channel: ControlCenterProviderIpcChannel, handler: ControlCenterProviderIpcHandler) => void;
-
 export type ControlCenterProviderIpcLogger = {
   readonly debug: (message: string, fields?: Record<string, unknown>) => void;
 };
 
 export type ControlCenterProviderIpcDependencies = {
-  readonly registerHandle: ControlCenterProviderIpcHandleRegistrar;
-  readonly authorizeSender: (event: ControlCenterProviderIpcEvent) => void;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly registerBeforeQuit: (listener: () => void) => void;
   readonly logger: ControlCenterProviderIpcLogger;
   readonly getProviderCapabilities?: () => ElectronPluginHostCapabilities;
@@ -73,7 +48,6 @@ export type ControlCenterProviderIpcLifecycle = {
 
 export function installControlCenterProviderIpcHandlers({
   registerHandle,
-  authorizeSender,
   registerBeforeQuit,
   logger,
   getProviderCapabilities: getProviderCapabilitiesDependency,
@@ -91,20 +65,15 @@ export function installControlCenterProviderIpcHandlers({
 
   registerBeforeQuit(() => { void cancelAllProviderTests("OpenPets is shutting down."); });
 
-  registerHandle("openpets:provider-profiles-get", async (event) => {
-    authorizeSender(event);
-    return getProviderControlCenterSnapshot();
-  });
-  registerHandle("openpets:provider-profile-create", async (event, input: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profiles-get", () => getProviderControlCenterSnapshot());
+  registerHandle("openpets:provider-profile-create", async (_event, input: unknown) => {
     const profile = validateProviderProfile(input) as ProviderProfileInput;
     await queueProviderSettingsMutation(() => {
       createProviderProfile(profile);
     });
     return getProviderControlCenterSnapshot();
   });
-  registerHandle("openpets:provider-profile-update", async (event, id: unknown, patch: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profile-update", async (_event, id: unknown, patch: unknown) => {
     if (typeof id !== "string" || !isPlainObject(patch)) throw new Error("Invalid provider profile update.");
     const validatedPatch = validateProviderProfilePatch(patch);
     await queueProviderSettingsMutation(async () => {
@@ -117,14 +86,12 @@ export function installControlCenterProviderIpcHandlers({
     });
     return getProviderControlCenterSnapshot();
   });
-  registerHandle("openpets:provider-profile-save", async (event, input: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profile-save", async (_event, input: unknown) => {
     const save = validateProviderConfigurationSaveInput(input);
     await saveProviderConfiguration(save, createCredentialStore());
     return getProviderControlCenterSnapshot();
   });
   registerHandle("openpets:provider-profile-test", async (event, input: unknown) => {
-    authorizeSender(event);
     const controller = new AbortController();
     const unregister = registerProviderTestRequest(providerTestRequests, event.sender.id, controller);
     const preemption = cancelProviderTestsForSender(event.sender.id, "Provider configuration test was preempted.", providerTestRequests, providerTestSessions, controller);
@@ -151,7 +118,6 @@ export function installControlCenterProviderIpcHandlers({
     }
   });
   registerHandle("openpets:provider-profile-test-begin", async (event, input: unknown) => {
-    authorizeSender(event);
     const initializationController = new AbortController();
     const unregisterInitialization = registerProviderTestRequest(providerTestRequests, event.sender.id, initializationController);
     const preemption = cancelProviderTestsForSender(event.sender.id, "Provider transcription test was preempted.", providerTestRequests, providerTestSessions, initializationController);
@@ -188,16 +154,14 @@ export function installControlCenterProviderIpcHandlers({
     }
   });
   registerHandle("openpets:provider-profile-test-finish", async (event, sessionId: unknown) => {
-    authorizeSender(event);
     const entry = getProviderTestSession(event.sender.id, sessionId);
     const result = await entry.session.finish();
     providerTestSessions.delete(sessionId as string);
     return { kind: "stt", detail: result.text || "Transcription completed (no speech detected)." } as const;
   });
   registerHandle("openpets:provider-profile-test-cancel", async (event, sessionId: unknown) => {
-    authorizeSender(event);
     if (sessionId === undefined || sessionId === null) {
-      await cancelProviderTestsForSender(event.sender.id, "Provider transcription test was cancelled.", providerTestRequests, providerTestSessions);
+      await cancelProviderTestsForSender(event.sender.id, "Provider transcription test was preempted.", providerTestRequests, providerTestSessions);
       return { cancelled: true } as const;
     }
     if (typeof sessionId !== "string") return { cancelled: false } as const;
@@ -207,8 +171,7 @@ export function installControlCenterProviderIpcHandlers({
     await entry.session.cancel("Provider transcription test was cancelled.");
     return { cancelled: true } as const;
   });
-  registerHandle("openpets:provider-preview-play", async (event, bytes: unknown, mimeType: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-preview-play", async (_event, bytes: unknown, mimeType: unknown) => {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > 10 * 1024 * 1024 || typeof mimeType !== "string" || mimeType.length === 0) {
       throw new Error("Invalid provider preview audio.");
     }
@@ -220,14 +183,12 @@ export function installControlCenterProviderIpcHandlers({
       if (providerPreviewRequestId === requestId) providerPreviewRequestId = null;
     }
   });
-  registerHandle("openpets:provider-preview-stop", (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-preview-stop", async () => {
     const requestId = providerPreviewRequestId;
     providerPreviewRequestId = null;
-    return requestId ? getMediaPlayer().stop(requestId) : undefined;
+    if (requestId) await getMediaPlayer().stop(requestId);
   });
-  registerHandle("openpets:provider-profile-delete", async (event, id: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profile-delete", async (_event, id: unknown) => {
     if (typeof id !== "string") throw new Error("Invalid provider profile id.");
     await queueProviderSettingsMutation(async () => {
       const existing = getPluginPlatformSettings().profiles[id];
@@ -240,24 +201,21 @@ export function installControlCenterProviderIpcHandlers({
     });
     return getProviderControlCenterSnapshot();
   });
-  registerHandle("openpets:provider-gates-update", async (event, patch: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-gates-update", async (_event, patch: unknown) => {
     const validated = validateProviderGatesPatch(patch);
     await queueProviderSettingsMutation(() => {
       updatePluginPlatformSettings(validated);
     });
     return getProviderControlCenterSnapshot();
   });
-  registerHandle("openpets:provider-profile-select", async (event, role: unknown, id: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profile-select", async (_event, role: unknown, id: unknown) => {
     if (!isProviderRole(role) || (id !== null && typeof id !== "string")) throw new Error("Invalid provider profile selection.");
     await queueProviderSettingsMutation(() => {
       selectProviderProfile(role, id as string | null);
     });
     return getProviderControlCenterSnapshot();
   });
-  registerHandle("openpets:provider-profile-credential-set", async (event, id: unknown, value: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profile-credential-set", async (_event, id: unknown, value: unknown) => {
     if (typeof id !== "string" || typeof value !== "string" || Buffer.byteLength(value, "utf8") > 16 * 1024 || value.length === 0) throw new Error("Invalid provider credential.");
     await saveProviderConfiguration({
       isEditing: true,
@@ -269,14 +227,12 @@ export function installControlCenterProviderIpcHandlers({
     }, createCredentialStore());
     return getProviderControlCenterSnapshot();
   });
-  registerHandle("openpets:provider-profile-credential-status", async (event, id: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profile-credential-status", async (_event, id: unknown) => {
     if (typeof id !== "string") throw new Error("Invalid provider profile id.");
     const profile = getPluginPlatformSettings().profiles[id];
     return { hasCredential: Boolean(profile?.secretRef && await getProviderCapabilities().secretsStore.has(hostSecretsOwner, providerSecretKey(profile.secretRef))) };
   });
-  registerHandle("openpets:provider-profile-credential-delete", async (event, id: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:provider-profile-credential-delete", async (_event, id: unknown) => {
     if (typeof id !== "string") throw new Error("Invalid provider profile id.");
     await queueProviderSettingsMutation(async () => {
       const profile = getPluginPlatformSettings().profiles[id];

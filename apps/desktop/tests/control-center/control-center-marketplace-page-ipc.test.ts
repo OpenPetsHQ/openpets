@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
-import { installMarketplacePageIpcHandler, type ControlCenterPetManagementIpcHandler } from "../../src/control-center/control-center-pet-management-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
+import { installMarketplacePageIpcHandler } from "../../src/control-center/control-center-pet-management-ipc.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 
-let handler: ControlCenterPetManagementIpcHandler | undefined;
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+let handler: Handler | undefined;
 const opened: string[] = [];
 let authorized = true;
 installMarketplacePageIpcHandler({
-  registerHandle: (_channel, registered) => { handler = registered; },
-  authorizeSender: () => { if (!authorized) throw new Error("Unauthorized"); },
+  registerHandle: createTypedControlCenterRegistrar({
+    handle: (_channel, registered) => { handler = registered; },
+    authorizeSender: () => { if (!authorized) throw new Error("Unauthorized"); },
+  }),
   openExternal: async (url) => { opened.push(url); },
   logger: { debug: () => {}, error: () => {} },
 });

@@ -49,7 +49,6 @@ assert.match(builderConfig, /asar:\s*true/);
 assert.match(builderConfig, /asarUnpack:/);
 assert.match(builderConfig, /node_modules\/\*\*/);
 assert.match(builderConfig, /dist\/\*\*/);
-assert.match(builderConfig, /control-center-preload\.cjs/);
 assert.match(builderConfig, /plugin-sdk-preload\.cjs/);
 assert.match(builderConfig, /plugin-command-form-preload\.cjs/);
 assert.match(builderConfig, /voice-realtime-preload\.cjs/);
@@ -57,7 +56,7 @@ assert.match(builderConfig, /assets\/\*\*/);
 assert.match(builderConfig, /extraResources:[\s\S]*from:\s*\.\.\/\.\.\/plugins\/official[\s\S]*to:\s*plugins\/official/, "desktop packages must include bundled official plugins as extra resources.");
 assert.match(builderConfig, /icon:\s*assets\/app-icon\.icns/);
 
-assert.ok(existsSync(join(appDir, "control-center-preload.cjs")), "control-center-preload.cjs must exist for Control Center IPC.");
+assertNonEmptyFile(join(appDir, "dist", "preloads", "control-center-preload.cjs"), "generated dist/preloads/control-center-preload.cjs must exist for Control Center IPC.");
 assertNonEmptyFile(join(appDir, "pet-fetch-ball-preload.cjs"), "fetch ball input preload must exist for packaging.");
 for (const file of ["pet.json", "ball.webp", "thumbnail.webp"]) {
   assertNonEmptyFile(join(appDir, "assets", "built-in-pet", file), `built-in pet asset must exist: ${file}`);
@@ -125,6 +124,7 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
     "packaged app.asar must not ship non-runtime check scripts under dist/.",
   );
   for (const entry of [
+    "/dist/preloads/control-center-preload.cjs",
     "/pet-fetch-ball-preload.cjs",
     "/assets/pet-window.css",
     "/assets/pet-session-overlay.css",
@@ -133,7 +133,7 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
     "/assets/built-in-pet/ball.webp",
     "/assets/built-in-pet/thumbnail.webp",
   ]) {
-    assert.ok(packagedEntries.includes(entry), `packaged app.asar is missing a required built-in pet resource: ${entry}`);
+    assert.ok(packagedEntries.includes(entry), `packaged app.asar is missing a required resource: ${entry}`);
   }
   assertRendererBundled(join(appResourceDir, "app.asar"));
   assertBundledOfficialPlugins(appResourceDir, join(repoRoot, "plugins", "official"));

@@ -4,11 +4,13 @@ import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installControlCenterCompanionsIpcHandlers } from "../../src/control-center/control-center-companions-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 import { defaultPetAssistantPersonality } from "../../src/assistant/pet-assistant-personality.js";
 import type { CompanionSnapshot } from "../../src/state/companion-state.js";
 
-type Event = { readonly sender: { readonly id: number } };
-type Handler = (event: Event, ...args: unknown[]) => CompanionSnapshot | Promise<CompanionSnapshot>;
+type Event = ControlCenterIpcSenderEvent;
+type Handler = (event: Event, ...args: unknown[]) => unknown | Promise<unknown>;
 const handlers = new Map<string, Handler>();
 const calls: unknown[][] = [];
 const snapshot: CompanionSnapshot = {
@@ -26,8 +28,10 @@ const snapshot: CompanionSnapshot = {
 };
 
 installControlCenterCompanionsIpcHandlers({
-  registerHandle: (channel, handler) => { handlers.set(channel, handler); },
-  authorizeSender: (event) => { if (event.sender.id !== 1) throw new Error("Not authorized"); },
+  registerHandle: createTypedControlCenterRegistrar({
+    handle: (channel, handler) => { handlers.set(channel, handler); },
+    authorizeSender: (event) => { if (event.sender.id !== 1) throw new Error("Not authorized"); },
+  }),
   getCompanionSnapshot: () => snapshot,
   setPrimaryCompanion: async (id) => { calls.push(["primary", id]); return snapshot; },
   updateCompanion: (id, patch) => { calls.push(["update", id, patch]); return snapshot; },
@@ -112,8 +116,10 @@ try {
   const realHandlers = new Map<string, Handler>();
   let refreshes = 0;
   installControlCenterCompanionsIpcHandlers({
-    registerHandle: (channel, handler) => { realHandlers.set(channel, handler); },
-    authorizeSender: (event) => { if (event.sender.id !== 1) throw new Error("Not authorized"); },
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => { realHandlers.set(channel, handler); },
+      authorizeSender: (event) => { if (event.sender.id !== 1) throw new Error("Not authorized"); },
+    }),
     getCompanionSnapshot: state.getCompanionSnapshot,
     setPrimaryCompanion: async (id) => state.setPrimaryCompanion(id),
     updateCompanion: state.updateCompanion,
@@ -123,7 +129,7 @@ try {
     afterPresenterMutation: () => { refreshes += 1; },
   });
   const assign = realHandlers.get("openpets:set-plugin-presenter")!;
-  const assigned = await assign(allowed, "example.plugin", identity);
+  const assigned = await assign(allowed, "example.plugin", identity) as CompanionSnapshot;
   assert.equal(assigned.pluginPresenters["example.plugin"], identity);
   assert.equal(assigned.companions.find((companion) => companion.id === identity)?.visible, false);
   assert.equal(JSON.parse(readFileSync(statePath, "utf8")).companions.pluginPresenters["example.plugin"], identity);
@@ -134,7 +140,7 @@ try {
   await assert.rejects(async () => assign(allowed, "example.plugin", "unknown"));
   assert.equal(readFileSync(statePath, "utf8"), persisted);
   assert.equal(refreshes, 1);
-  const cleared = await assign(allowed, "example.plugin", null);
+  const cleared = await assign(allowed, "example.plugin", null) as CompanionSnapshot;
   assert.equal(cleared.pluginPresenters["example.plugin"], undefined);
   assert.equal(JSON.parse(readFileSync(statePath, "utf8")).companions.pluginPresenters["example.plugin"], undefined);
   assert.equal(refreshes, 2);

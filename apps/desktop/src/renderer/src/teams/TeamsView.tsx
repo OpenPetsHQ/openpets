@@ -75,9 +75,10 @@ export function TeamsView({ api }: TeamsViewProps) {
   }, [loadSnapshot]);
 
   useEffect(() => {
-    if (!api.onRouteChange) return undefined;
-    return api.onRouteChange((route) => {
-      if (route === "teams") void loadSnapshot();
+    return api.onRouteChange((target) => {
+      if (target.route === "teams") {
+        void loadSnapshot();
+      }
     });
   }, [api, loadSnapshot]);
 
@@ -146,7 +147,7 @@ export function TeamsView({ api }: TeamsViewProps) {
   const handleApprovePluginPermissions = async (pluginId: string, approvalToken?: string) => {
     setApprovingPluginId(pluginId);
     await runAction("approving", async () => {
-      if (!api.approveTeamPluginPermissions) {
+      if (!approvalToken) {
         throw new Error(t("cc.teams.error.approveUnavailable"));
       }
       const next = await api.approveTeamPluginPermissions(pluginId, approvalToken);
@@ -164,9 +165,6 @@ export function TeamsView({ api }: TeamsViewProps) {
   const handleSetPluginEnabled = async (pluginId: string, enabled: boolean) => {
     setTogglingPluginId(pluginId);
     await runAction("toggling", async () => {
-      if (!api.setTeamPluginEnabled) {
-        throw new Error(t("cc.teams.error.toggleUnavailable"));
-      }
       const next = await api.setTeamPluginEnabled(pluginId, enabled);
       if (isTeamsSnapshot(next)) {
         setSnapshot(next);
@@ -281,11 +279,7 @@ export function TeamsView({ api }: TeamsViewProps) {
               togglingPluginId={togglingPluginId}
               expandedPluginDetails={expandedPluginDetails}
               onApprovePluginPermissions={(id, token) => void handleApprovePluginPermissions(id, token)}
-              onSetPluginEnabled={
-                api.setTeamPluginEnabled
-                  ? (id, enabled) => void handleSetPluginEnabled(id, enabled)
-                  : undefined
-              }
+              onSetPluginEnabled={(id, enabled) => void handleSetPluginEnabled(id, enabled)}
               onTogglePluginDetails={togglePluginDetails}
             />
           )}

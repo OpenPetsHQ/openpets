@@ -1,3 +1,4 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import {
   findWhatsNewLink,
   selectPendingWhatsNew,
@@ -5,23 +6,8 @@ import {
   type WhatsNewEntry,
 } from "../updates/whats-new.js";
 
-export type ControlCenterWhatsNewIpcChannel =
-  | "openpets:whats-new-get"
-  | "openpets:whats-new-mark-seen"
-  | "openpets:whats-new-open-link";
-
-export type ControlCenterWhatsNewIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterWhatsNewIpcHandler = (
-  event: ControlCenterWhatsNewIpcEvent,
-  ...args: unknown[]
-) => unknown | Promise<unknown>;
-
 export type ControlCenterWhatsNewIpcDependencies = {
-  readonly registerHandle: (channel: ControlCenterWhatsNewIpcChannel, handler: ControlCenterWhatsNewIpcHandler) => void;
-  readonly authorizeSender: (event: ControlCenterWhatsNewIpcEvent) => void;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly entries: readonly WhatsNewEntry[];
   readonly getCurrentVersion: () => string;
   readonly getLastSeenVersion: () => string | undefined;
@@ -35,7 +21,6 @@ export type ControlCenterWhatsNewIpcDependencies = {
 
 export function installControlCenterWhatsNewIpcHandlers({
   registerHandle,
-  authorizeSender,
   entries,
   getCurrentVersion,
   getLastSeenVersion,
@@ -44,8 +29,7 @@ export function installControlCenterWhatsNewIpcHandlers({
   openExternal,
   logger,
 }: ControlCenterWhatsNewIpcDependencies): void {
-  registerHandle("openpets:whats-new-get", (event): PendingWhatsNew | null => {
-    authorizeSender(event);
+  registerHandle("openpets:whats-new-get", (): PendingWhatsNew | null => {
     const currentVersion = getCurrentVersion();
     const lastSeenVersion = getLastSeenVersion();
     const preview = isPreviewEnabled();
@@ -64,15 +48,13 @@ export function installControlCenterWhatsNewIpcHandlers({
     return pending;
   });
 
-  registerHandle("openpets:whats-new-mark-seen", (event) => {
-    authorizeSender(event);
+  registerHandle("openpets:whats-new-mark-seen", () => {
     const currentVersion = getCurrentVersion();
     markSeen(currentVersion);
     logger.debug("what's new marked seen", { currentVersion });
   });
 
-  registerHandle("openpets:whats-new-open-link", async (event, version: unknown, linkId: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:whats-new-open-link", async (_event, version: unknown, linkId: unknown) => {
     if (typeof version !== "string" || typeof linkId !== "string") {
       throw new Error("Invalid what's new link request.");
     }

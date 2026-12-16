@@ -20,8 +20,7 @@ import { getRemoteControlService } from "../ipc/remote-control-service.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "../lan/lan-controller.js";
 import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart } from "../pets/pet-catalog-insights.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../pets/catalog.js";
-import { getCodexPetsUiState, importCodexPet } from "../pets/codex-pets.js";
-import { primaryCompanionSelection, reconcileAfterCompanionMutation, setDefaultPetWithRuntime } from "../pets/companion-mutations.js";
+import { primaryCompanionSelection, reconcileAfterCompanionMutation } from "../pets/companion-mutations.js";
 import {
   applyExternalPetSay,
   getCompanionCarrier,
@@ -88,6 +87,7 @@ import { createInitialUnifiedUpdateSnapshot } from "../updates/update-coordinato
 import { isWhatsNewPreviewEnabled, whatsNewEntries } from "../updates/whats-new.js";
 import { getSharedVoiceDeviceService } from "../voice/voice-device-service.js";
 import { installControlCenterAgentSetupIpcHandlers } from "./control-center-agent-setup-ipc.js";
+import { createTypedControlCenterRegistrar } from "./control-center-ipc-registrar.js";
 import { installControlCenterAiSetupIpcHandlers } from "./control-center-ai-setup-ipc.js";
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
@@ -121,7 +121,6 @@ import {
   broadcastStudioAuthError,
   broadcastStudioSessionChanged,
   broadcastUpdateStatusChanged,
-  isCurrentControlCenterSender,
   openControlCenterWindowTarget,
   registerControlCenterWindowCleanup,
   setInspectedPluginId,
@@ -349,17 +348,15 @@ export function installInternalUiHandlers(): void {
     },
   });
 
-  const registerHandle = (
-    channel: string,
-    handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown | Promise<unknown>,
-  ) => ipcMain.handle(channel, handler);
   const authorizeSender = (event: { readonly sender: { readonly id: number } }) =>
     assertAllowedControlCenterSender(event, ["control-center"]);
+  const registerHandle = createTypedControlCenterRegistrar<IpcMainInvokeEvent>({
+    handle: (channel, handler) => ipcMain.handle(channel, handler),
+    authorizeSender,
+  });
 
   installControlCenterPetManagementIpcHandlers({
     registerHandle,
-    authorizeSender,
-    isCurrentControlCenterSender,
     getOwnerForSender: (event) => BrowserWindow.fromWebContents(event.sender as WebContents) ?? undefined,
     showMessageBox: (owner, options) => owner
       ? dialog.showMessageBox(owner as BrowserWindow, options)
@@ -412,7 +409,6 @@ export function installInternalUiHandlers(): void {
         ...(result.hearts === undefined ? {} : { hearts: result.hearts }),
       };
     },
-    getCodexPetsUiState,
     setDefaultInstalledPet: (petId) => primaryCompanionSelection.setDefaultPet(petId),
     refreshDefaultPetContent,
     recoverDefaultPetMouseInterop,
@@ -430,7 +426,6 @@ export function installInternalUiHandlers(): void {
     installPet,
     installPetFromFolder,
     installPetFromZipFile,
-    importCodexPet,
     removePet,
     resetDefaultPetToInitialPosition,
     logger: {
@@ -441,7 +436,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterPetActivitiesIpcHandlers({
     registerHandle,
-    authorizeSender,
     getPetActivities,
     setPetActivityEnabled,
     playPetActivity,
@@ -449,7 +443,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterCompanionsIpcHandlers({
     registerHandle,
-    authorizeSender,
     getCompanionSnapshot,
     setPrimaryCompanion: (id) => primaryCompanionSelection.setPrimary(id),
     updateCompanion,
@@ -466,15 +459,12 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterAppLauncherIpcHandlers<IpcMainInvokeEvent>({
     registerHandle,
-    authorizeSender,
     service: getAppLauncherService(),
     pickTarget: (event) => pickAppLauncherTarget(event.sender, t("settings.launchers.pickerTitle")),
   });
 
   installControlCenterSettingsIpcHandlers({
     registerHandle,
-    authorizeSender,
-    isCurrentControlCenterSender,
     getSettingsStateSnapshot,
     getI18nSnapshot,
     getAppStateSnapshot,
@@ -495,14 +485,12 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterVoiceDevicesIpcHandlers({
     registerHandle,
-    authorizeSender,
     refreshVoiceDevices: () => getSharedVoiceDeviceService().refresh(),
     saveVoiceDevicePreferences: (patch) => getSharedVoiceDeviceService().savePreferences(patch),
   });
 
   installControlCenterHistoryIpcHandlers({
     registerHandle,
-    authorizeSender,
     getConversationHistory: () => getConversationHistory(getPetAssistantConversationController()),
     deleteConversationHistoryMessage: (id) => deleteConversationHistoryMessage(getPetAssistantConversationController(), id),
     clearConversationHistory: () => clearConversationHistory(getPetAssistantConversationController()),
@@ -510,7 +498,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterTeamsIpcHandlers({
     registerHandle,
-    authorizeSender,
     getTeamsSnapshot: () => getTeamService().getSnapshot(),
     enrollTeam: (displayName) => getTeamService().submitEnrollment(displayName),
     syncTeamsNow: () => getTeamService().syncNow(),
@@ -533,7 +520,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterPluginIpcHandlers({
     registerHandle,
-    authorizeSender,
     getPluginService,
     setInspectedPluginId,
     revealPathInFolder: async (folderPath) => {
@@ -551,7 +537,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterAgentSetupIpcHandlers({
     registerHandle,
-    authorizeSender,
     getAgentSetupSnapshot,
     runAgentSetupAction,
     updateAgentSetupCommandPaths,
@@ -559,13 +544,11 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterRemoteIpcHandlers({
     registerHandle,
-    authorizeSender,
     getRemoteControlService,
   });
 
   installControlCenterWhatsNewIpcHandlers({
     registerHandle,
-    authorizeSender,
     entries: whatsNewEntries,
     getCurrentVersion: getCurrentAppVersion,
     getLastSeenVersion: getLastSeenWhatsNewVersion,
@@ -579,7 +562,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterFeedbackIpcHandlers({
     registerHandle,
-    authorizeSender,
     client: createFeedbackClient(),
     getDeviceId: getOrCreateInsightsDeviceId,
     getDisplayName: getFeedbackDisplayName,
@@ -663,7 +645,6 @@ export function installInternalUiHandlers(): void {
   });
   controlCenterFeedIpc = installControlCenterFeedIpcHandlers({
     registerHandle,
-    authorizeSender,
     getOwnerForSender: (event) => BrowserWindow.fromWebContents(event.sender as WebContents) ?? undefined,
     showOpenDialog: (owner, options) => owner
       ? dialog.showOpenDialog(owner as BrowserWindow, options)
@@ -696,7 +677,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterAnnouncementsIpcHandlers({
     registerHandle,
-    authorizeSender,
     getService: () => {
       announcementsService ??= new AnnouncementsService({
         userData: app.getPath("userData"),
@@ -712,7 +692,6 @@ export function installInternalUiHandlers(): void {
 
   controlCenterProviderIpc = installControlCenterProviderIpcHandlers({
     registerHandle,
-    authorizeSender,
     registerBeforeQuit: (listener) => app.on("before-quit", () => listener()),
     logger: { debug: (message, fields) => debug("plugin", message, fields) },
   });
@@ -738,7 +717,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterAiSetupIpcHandlers({
     registerHandle,
-    authorizeSender,
     getAiSetupSnapshot,
     getAiSetupPrompt,
     getAiSetupSkill,
@@ -747,7 +725,6 @@ export function installInternalUiHandlers(): void {
 
   installControlCenterUpdatesIpcHandlers({
     registerHandle,
-    authorizeSender,
     getStatus: () => {
       refreshUpdateStatusIfStale();
       return getUpdateStatus();

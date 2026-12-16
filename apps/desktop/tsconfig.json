@@ -7,5 +7,5 @@
     "tsBuildInfoFile": ".tsbuildinfo/main.tsbuildinfo"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/renderer/**"]
+  "exclude": ["src/renderer/**", "src/preload/**"]
 }

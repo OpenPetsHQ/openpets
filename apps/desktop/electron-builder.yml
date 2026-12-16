@@ -15,7 +15,6 @@ artifactName: OpenPets-${version}-${os}-${arch}.${ext}
 files:
   - dist/**
   - "!dist/check-*.js"
-  - control-center-preload.cjs
   - pet-fetch-ball-preload.cjs
   - pet-tts-helper.cjs
   - plugin-sdk-preload.cjs

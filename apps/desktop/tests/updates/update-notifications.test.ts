@@ -12,6 +12,7 @@ import {
   parseUpdatesFeed,
   resolvePlatformDownloadUrl,
 } from "../../src/updates/update-contract.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
 import { installControlCenterUpdatesIpcHandlers } from "../../src/control-center/control-center-updates-ipc.js";
 import { createInitialUnifiedUpdateSnapshot } from "../../src/updates/update-coordinator-core.js";
 import { createParsedUpdateStatus } from "../../src/updates/update-version.js";
@@ -157,10 +158,12 @@ test("updates IPC handlers enforce sender authorization", async () => {
   const handlers = new Map<string, (event: { sender: { id: number } }, ...args: unknown[]) => unknown>();
   let snoozed = 0;
   installControlCenterUpdatesIpcHandlers({
-    registerHandle: (channel, handler) => handlers.set(channel, handler),
-    authorizeSender: (event) => {
-      if (event.sender.id !== 7) throw new Error("unauthorized");
-    },
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => handlers.set(channel, handler),
+      authorizeSender: (event) => {
+        if (event.sender.id !== 7) throw new Error("unauthorized");
+      },
+    }),
     getStatus: () => ({ state: "idle", currentVersion: "5.0.0" }),
     checkForUpdates: async () => ({ state: "current", currentVersion: "5.0.0" }),
     openReleasePage: async () => {},
@@ -172,7 +175,7 @@ test("updates IPC handlers enforce sender authorization", async () => {
     skipUpdateVersion: () => ({ state: "available", currentVersion: "5.0.0" }),
     getUnifiedSnapshot: () => createInitialUnifiedUpdateSnapshot("5.0.0"),
     checkAllUpdates: async () => createInitialUnifiedUpdateSnapshot("5.0.0"),
-    downloadAppUpdate: async () => ({ started: false }),
+    downloadAppUpdate: async () => ({ state: "idle", currentVersion: "5.0.0" }),
     restartToInstallAppUpdate: async () => {},
     applyAvailablePetUpdates: async () => createInitialUnifiedUpdateSnapshot("5.0.0"),
   });

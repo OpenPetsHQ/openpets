@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 
-import { installControlCenterAppLauncherIpcHandlers, type ControlCenterAppLauncherIpcHandler } from "../../src/control-center/control-center-app-launcher-ipc.js";
+import { installControlCenterAppLauncherIpcHandlers } from "../../src/control-center/control-center-app-launcher-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 import { createAppLauncherService, type AppLauncherStoredEntry } from "../../src/app-launcher/app-launcher-service.js";
 
-const event = { sender: { id: 1 } };
-const handlers = new Map<string, ControlCenterAppLauncherIpcHandler>();
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const event: ControlCenterIpcSenderEvent = { sender: { id: 1 } };
+const handlers = new Map<string, Handler>();
 let persisted: unknown = { version: 1, entries: [] };
 let pickedPath = "C:/Approved/Editor.exe";
 let pickerCalls = 0;
@@ -21,8 +25,10 @@ const service = createAppLauncherService({
 });
 
 installControlCenterAppLauncherIpcHandlers({
-  registerHandle: (channel, handler) => { handlers.set(channel, handler); },
-  authorizeSender: () => undefined,
+  registerHandle: createTypedControlCenterRegistrar({
+    handle: (channel, handler) => { handlers.set(channel, handler); },
+    authorizeSender: () => undefined,
+  }),
   service,
   pickTarget: async () => {
     pickerCalls += 1;
@@ -50,11 +56,13 @@ await invoke("openpets:app-launcher-change-target", added[0]?.id, "C:/Untrusted/
 assert.equal(JSON.stringify(persisted).includes("Editor-v2.exe"), true);
 assert.equal(JSON.stringify(persisted).includes("Untrusted"), false);
 
-const unauthorizedHandlers = new Map<string, ControlCenterAppLauncherIpcHandler>();
+const unauthorizedHandlers = new Map<string, Handler>();
 let unauthorizedPickerCalls = 0;
 installControlCenterAppLauncherIpcHandlers({
-  registerHandle: (channel, handler) => { unauthorizedHandlers.set(channel, handler); },
-  authorizeSender: () => { throw new Error("Unauthorized sender."); },
+  registerHandle: createTypedControlCenterRegistrar({
+    handle: (channel, handler) => { unauthorizedHandlers.set(channel, handler); },
+    authorizeSender: () => { throw new Error("Unauthorized sender."); },
+  }),
   service,
   pickTarget: async () => {
     unauthorizedPickerCalls += 1;

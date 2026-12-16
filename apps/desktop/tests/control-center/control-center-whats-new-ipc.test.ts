@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 
-import {
-  installControlCenterWhatsNewIpcHandlers,
-  type ControlCenterWhatsNewIpcEvent,
-  type ControlCenterWhatsNewIpcHandler,
-} from "../../src/control-center/control-center-whats-new-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
+import { installControlCenterWhatsNewIpcHandlers } from "../../src/control-center/control-center-whats-new-ipc.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 import type { PendingWhatsNew, WhatsNewEntry } from "../../src/updates/whats-new.js";
 
-const event: ControlCenterWhatsNewIpcEvent = { sender: { id: 3 } };
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const event: ControlCenterIpcSenderEvent = { sender: { id: 3 } };
 const entries: readonly WhatsNewEntry[] = [{
   version: "4.1.0",
   headlineKey: "whatsNew.v4_1_0.headline",
@@ -27,15 +27,17 @@ function createHarness(options: {
   readonly preview?: boolean;
   readonly authorize?: () => void;
 } = {}) {
-  const handlers = new Map<string, ControlCenterWhatsNewIpcHandler>();
+  const handlers = new Map<string, Handler>();
   const opened: string[] = [];
   const state = { lastSeenVersion: options.lastSeenVersion };
 
   installControlCenterWhatsNewIpcHandlers({
-    registerHandle: (channel, handler) => {
-      handlers.set(channel, handler);
-    },
-    authorizeSender: () => options.authorize?.(),
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => {
+        handlers.set(channel, handler);
+      },
+      authorizeSender: () => options.authorize?.(),
+    }),
     entries,
     getCurrentVersion: () => options.currentVersion ?? "4.1.0",
     getLastSeenVersion: () => state.lastSeenVersion,

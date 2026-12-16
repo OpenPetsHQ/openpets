@@ -1,20 +1,17 @@
 import React, { createContext, useContext } from "react";
 
+import type { ControlCenterI18nSnapshot } from "../../ipc/control-center-ipc-contract.js";
+
 // Renderer-side i18n. The renderer never imports the catalog source (it lives
 // under the main-process rootDir); instead it receives a fully-resolved message
 // map over IPC (`openpets:get-i18n`) and looks strings up here. Missing keys
 // fall back to the key itself so a partial wiring is visible, not blank.
-export type I18nSnapshot = {
-  locale: string;
-  localePreference: string;
-  availableLocales: { value: string; label: string }[];
-  messages: Record<string, string>;
-};
+export type I18nSnapshot = ControlCenterI18nSnapshot;
 
 export type I18nContextValue = {
   locale: string;
   localePreference: string;
-  availableLocales: { value: string; label: string }[];
+  availableLocales: readonly { readonly value: string; readonly label: string }[];
   t: (key: string, vars?: Record<string, string | number>) => string;
   reload: () => void;
 };
@@ -42,7 +39,7 @@ export function I18nProvider({ snapshot, onReload, children }: { snapshot: I18nS
         locale: snapshot.locale,
         localePreference: snapshot.localePreference,
         availableLocales: snapshot.availableLocales,
-        t: (key, vars) => interpolate(snapshot.messages[key] ?? key, vars),
+        t: (key, vars) => interpolate((snapshot.messages as Record<string, string | undefined>)[key] ?? key, vars),
         reload: onReload,
       }
     : { ...fallback, reload: onReload };

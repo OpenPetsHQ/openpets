@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconExternalLink, IconHeart, IconPuzzle, IconRefresh, IconRosetteDiscountCheck, IconSearch } from "@tabler/icons-react";
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../i18n.js";
 import { Select } from "../shell/page-kit.js";
 import { Button } from "./ui/Button.js";
 import type { MarketplacePlugin, MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugins/plugin-marketplace-types.js";
 
-export type MarketplaceBrowserApi = {
-  readonly getMarketplacePlugins: (query?: MarketplaceQuery) => Promise<MarketplacePage>;
-  readonly getMarketplacePlugin: (id: string) => Promise<MarketplaceDetail>;
-};
+export type MarketplaceBrowserApi = Pick<
+  ControlCenterApi,
+  "getMarketplacePlugins" | "getMarketplacePlugin"
+>;
 
 export type MarketplaceBrowseFilters = {
   readonly query: string;

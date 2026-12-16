@@ -1,55 +1,43 @@
 import type { AppLauncherService } from "../app-launcher/app-launcher-service.js";
+import type {
+  ControlCenterIpcSenderEvent,
+  TypedControlCenterRegisterHandle,
+} from "../ipc/control-center-ipc-contract.js";
 
-export interface ControlCenterAppLauncherIpcEvent {
-  readonly sender: { readonly id: number };
-}
+export type ControlCenterAppLauncherIpcEvent = ControlCenterIpcSenderEvent;
 
-export type ControlCenterAppLauncherIpcHandler<Event extends ControlCenterAppLauncherIpcEvent = ControlCenterAppLauncherIpcEvent> = (
-  event: Event,
-  ...args: unknown[]
-) => unknown | Promise<unknown>;
-
-export interface ControlCenterAppLauncherIpcOptions<Event extends ControlCenterAppLauncherIpcEvent> {
-  readonly registerHandle: (channel: string, handler: ControlCenterAppLauncherIpcHandler<Event>) => void;
-  readonly authorizeSender: (event: Event) => void;
+export interface ControlCenterAppLauncherIpcOptions<Event extends ControlCenterIpcSenderEvent> {
+  readonly registerHandle: TypedControlCenterRegisterHandle<Event>;
   readonly service: AppLauncherService;
   readonly pickTarget: (event: Event) => Promise<string | undefined>;
 }
 
-export function installControlCenterAppLauncherIpcHandlers<Event extends ControlCenterAppLauncherIpcEvent>(
+export function installControlCenterAppLauncherIpcHandlers<Event extends ControlCenterIpcSenderEvent>(
   options: ControlCenterAppLauncherIpcOptions<Event>,
 ): void {
-  options.registerHandle("openpets:app-launchers-get", (event) => {
-    options.authorizeSender(event);
-    return options.service.list();
-  });
+  options.registerHandle("openpets:app-launchers-get", () => options.service.list());
 
-  options.registerHandle("openpets:app-launcher-add", async (event, name) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:app-launcher-add", async (event, name: unknown) => {
     const targetPath = await options.pickTarget(event);
     if (targetPath !== undefined) await options.service.add(name, targetPath);
     return options.service.list();
   });
 
-  options.registerHandle("openpets:app-launcher-rename", (event, id, name) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:app-launcher-rename", (_event, id: unknown, name: unknown) => {
     return options.service.rename(id, name);
   });
 
-  options.registerHandle("openpets:app-launcher-change-target", async (event, id) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:app-launcher-change-target", async (event, id: unknown) => {
     const targetPath = await options.pickTarget(event);
     if (targetPath !== undefined) await options.service.replaceTarget(id, targetPath);
     return options.service.list();
   });
 
-  options.registerHandle("openpets:app-launcher-move", (event, id, direction) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:app-launcher-move", (_event, id: unknown, direction: unknown) => {
     return options.service.move(id, direction);
   });
 
-  options.registerHandle("openpets:app-launcher-remove", (event, id) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:app-launcher-remove", (_event, id: unknown) => {
     return options.service.remove(id);
   });
 }

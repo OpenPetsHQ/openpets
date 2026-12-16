@@ -1,31 +1,12 @@
+import type { TypedControlCenterRegisterHandle } from "../ipc/control-center-ipc-contract.js";
 import type {
   AgentSetupAction,
   AgentSetupCommandPaths,
   AgentSetupSnapshot,
 } from "../integrations/agent-setup.js";
 
-export type ControlCenterAgentSetupIpcChannel =
-  | "openpets:agent-setup-snapshot"
-  | "openpets:agent-setup-action"
-  | "openpets:agent-setup-command-paths";
-
-export type ControlCenterAgentSetupIpcEvent = {
-  readonly sender: { readonly id: number };
-};
-
-export type ControlCenterAgentSetupIpcHandler = (
-  event: ControlCenterAgentSetupIpcEvent,
-  ...args: unknown[]
-) => unknown | Promise<unknown>;
-
-export type ControlCenterAgentSetupIpcHandleRegistrar = (
-  channel: ControlCenterAgentSetupIpcChannel,
-  handler: ControlCenterAgentSetupIpcHandler,
-) => void;
-
 export type ControlCenterAgentSetupIpcDependencies = {
-  readonly registerHandle: ControlCenterAgentSetupIpcHandleRegistrar;
-  readonly authorizeSender: (event: ControlCenterAgentSetupIpcEvent) => void;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly getAgentSetupSnapshot: (
     selectedPetId?: unknown,
     commandModeInput?: unknown,
@@ -64,18 +45,15 @@ const supportedAgentSetupActions: readonly AgentSetupAction[] = [
 
 export function installControlCenterAgentSetupIpcHandlers({
   registerHandle,
-  authorizeSender,
   getAgentSetupSnapshot,
   runAgentSetupAction,
   updateAgentSetupCommandPaths,
 }: ControlCenterAgentSetupIpcDependencies): void {
-  registerHandle("openpets:agent-setup-snapshot", async (event, selectedPetId: unknown, commandMode: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:agent-setup-snapshot", async (_event, selectedPetId: unknown, commandMode: unknown) => {
     return getAgentSetupSnapshot(selectedPetId, commandMode);
   });
 
-  registerHandle("openpets:agent-setup-action", async (event, action: unknown, selectedPetId: unknown, commandMode: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:agent-setup-action", async (_event, action: unknown, selectedPetId: unknown, commandMode: unknown) => {
     if (!isSupportedAgentSetupAction(action)) {
       throw new Error("Invalid agent setup action.");
     }
@@ -83,8 +61,7 @@ export function installControlCenterAgentSetupIpcHandlers({
     return runAgentSetupAction(action, selectedPetId, commandMode);
   });
 
-  registerHandle("openpets:agent-setup-command-paths", (event, patch: unknown) => {
-    authorizeSender(event);
+  registerHandle("openpets:agent-setup-command-paths", (_event, patch: unknown) => {
     return updateAgentSetupCommandPaths(patch);
   });
 }

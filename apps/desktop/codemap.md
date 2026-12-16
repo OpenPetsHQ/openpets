@@ -38,7 +38,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 
 **Agent Setup**: UI → `agent-setup.ts` → Claude/OpenCode/Cursor/Zed/Devin setup or OpenClaw version/list/inspect discovery → MCP/config/hooks changes or native OpenClaw install/update/enable/remove → post-action status refresh
 
-**Control Center**: Tray route → `openControlCenterWindow(route)` → `windows.ts` loads Vite renderer and sends route events → `control-center-preload.cjs` exposes narrow page APIs → React Dashboard/Pets/Integrations/Plugins/Settings/Teams routes render snapshots and invoke actions, including host-owned personality preferences, conversation archive management (list, single-delete, clear), atomic provider configuration saves, local app launcher management, and Manager Check-ins sync/history/pause controls. Launcher targets stay in the main process; the renderer can open the native picker, rename/reorder/remove entries, but cannot select an arbitrary path or request a launch. Manager Check-in submission is owned by the private pet card, not Control Center.
+**Control Center**: Tray route → `openControlCenterWindow(route)` → `control-center-window.ts` loads Vite renderer and sends typed route events → `dist/preloads/control-center-preload.cjs` (built from `src/preload/control-center-preload.ts`) exposes narrow page APIs typed by `src/ipc/control-center-ipc-contract.ts` → React Dashboard/Pets/Integrations/Plugins/Settings/Teams routes render snapshots and invoke actions, including host-owned personality preferences, conversation archive management (list, single-delete, clear), atomic provider configuration saves, local app launcher management, and Manager Check-ins sync/history/pause controls. Launcher targets stay in the main process; the renderer can open the native picker, rename/reorder/remove entries, but cannot select an arbitrary path or request a launch. Manager Check-in submission is owned by the private pet card, not Control Center.
 
 **Plugins**: Control Center plugins route → `plugin-service.ts` → catalog or local manifest/entry loader → permission approval/state update → `plugin-runtime.ts` schedules declarative timers or starts `plugin-js-host.ts` → `plugin-sdk-bridge.ts` applies approved SDK calls to pet/schedule/storage/command/status/network APIs
 
@@ -66,7 +66,7 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 ## Source Layout
 
 `apps/desktop/src/` is organized into domain subdirectories (names below omit the enclosing domain folder for brevity):
-`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, and `renderer/` (`0` flat feature `.ts` files in `src/`). Cross-domain imports are guarded by `scripts/check-architecture.mjs`.
+`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, `preload/`, and `renderer/` (`0` flat feature `.ts` files in `src/`). Cross-domain imports are guarded by `scripts/check-architecture.mjs`.
 
 ## Key Files
 
@@ -125,7 +125,8 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 - `logger.ts`: Structured logging with scopes (app, ipc, lease, pet, state, tray, ui)
 - `reaction-animation-mapping.ts`: Reaction-to-animation state mapping with user overrides and the bundled V2 Hoodie Cat atlas metadata
 - `reaction-messages.ts`: Message pools for each reaction type
-- `control-center-preload.cjs`/`pet-preload.cjs`/`plugin-sdk-preload.cjs`: Narrow contextBridge and DOM controller APIs for the Control Center, pet windows (hit-testing, launcher affordance, attached chat panel, private Manager Check-in card, and renderer retention/application of host-owned scale overrides), and plugin SDK host; the legacy `preload.cjs` task-window bridge, `companion-chat-window.ts`, and `plugins-window.ts` UI have been removed
+- `control-center-ipc-contract.ts` / `control-center-ipc-registrar.ts`: Pure Node/Electron-free Control Center IPC invoke/event contract (`ControlCenterInvokeMap`, `ControlCenterEventMap`, `ControlCenterApi`) plus centralized sender-authorized typed handler registrar (`createTypedControlCenterRegistrar`)
+- `src/preload/control-center-preload.ts` → `dist/preloads/control-center-preload.cjs` (built by `scripts/build-preloads.mjs`, checked via `tsconfig.preload.json`), plus `pet-preload.cjs` / `plugin-sdk-preload.cjs`: Narrow contextBridge and DOM controller APIs for the Control Center, pet windows (hit-testing, launcher affordance, attached chat panel, private Manager Check-in card, and renderer retention/application of host-owned scale overrides), and plugin SDK host; the legacy `preload.cjs` task-window bridge, `companion-chat-window.ts`, and `plugins-window.ts` UI have been removed
 - `electron-builder.yml`: Packaging configuration
 - `scripts/release-local.mjs`: macOS-local release automation as resumable checkpointed stages, with target-aware temporary and actual-artifact payload validation, SHA-256 checkpoint output digests, and GitHub draft creation
 - `contracts/catalog-fixture.contract.ts`: Catalog V2 validation contract tests against fixture data

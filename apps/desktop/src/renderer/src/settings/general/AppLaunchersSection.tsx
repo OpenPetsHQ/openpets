@@ -2,18 +2,20 @@ import React, { useEffect, useState } from "react";
 
 import { reconcileAppLauncherDraftNames } from "../../../../app-launcher/app-launcher-draft-names.js";
 import type { AppLauncherSnapshotEntry } from "../../../../app-launcher/app-launcher-types.js";
+import type { ControlCenterApi } from "../../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../../i18n.js";
 import { Button } from "../../components/ui/Button.js";
 import { PageNotice, SettingRow, SettingsGroup } from "../../shell/page-kit.js";
 
-export interface AppLauncherControlCenterApi {
-  getAppLaunchers(): Promise<readonly AppLauncherSnapshotEntry[]>;
-  addAppLauncher(name: string): Promise<readonly AppLauncherSnapshotEntry[]>;
-  renameAppLauncher(id: string, name: string): Promise<readonly AppLauncherSnapshotEntry[]>;
-  changeAppLauncherTarget(id: string): Promise<readonly AppLauncherSnapshotEntry[]>;
-  moveAppLauncher(id: string, direction: -1 | 1): Promise<readonly AppLauncherSnapshotEntry[]>;
-  removeAppLauncher(id: string): Promise<readonly AppLauncherSnapshotEntry[]>;
-}
+export type AppLauncherControlCenterApi = Pick<
+  ControlCenterApi,
+  | "getAppLaunchers"
+  | "addAppLauncher"
+  | "renameAppLauncher"
+  | "changeAppLauncherTarget"
+  | "moveAppLauncher"
+  | "removeAppLauncher"
+>;
 
 export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlCenterApi }) {
   const { t } = useI18n();

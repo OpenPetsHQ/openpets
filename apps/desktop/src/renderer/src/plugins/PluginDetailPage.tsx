@@ -266,6 +266,9 @@ export function PluginDetailPage({
         onError(result.error);
         return;
       }
+      if (!("sound" in result)) {
+        return;
+      }
       if (!result.sound.id) return;
       setConfigEdits((current) => ({ ...current, [key]: result.sound }));
       onMessage(t("plugins.toast.soundImported"));
@@ -827,11 +830,9 @@ export function PluginDetailPage({
                           <Button variant="secondary" size="compact" disabled={isBusy} onClick={() => void refreshInspector()}>
                             {t("cc.plugins.detail.inspectorRefresh")}
                           </Button>
-                          {api.resetPluginData && (
-                            <Button variant="secondary" size="compact" disabled={isBusy} onClick={confirmResetData}>
-                              {t("cc.plugins.detail.resetData")}
-                            </Button>
-                          )}
+                          <Button variant="secondary" size="compact" disabled={isBusy} onClick={confirmResetData}>
+                            {t("cc.plugins.detail.resetData")}
+                          </Button>
                         </div>
                       </div>
                       {inspectorOpen && (
@@ -843,7 +844,7 @@ export function PluginDetailPage({
                                 commands: inspectorState.commands.length,
                                 capabilities: inspectorState.assistantCapabilities?.length ?? 0,
                                 bubbles: inspectorState.activeBubbles,
-                                panels: inspectorState.activePanels,
+                                panels: inspectorState.activePanels ?? 0,
                                 listeners: inspectorState.eventSubscriptions,
                               })}
                             </p>
@@ -947,7 +948,7 @@ export function PluginDetailPage({
 
                     <span className="cc-spacer" />
 
-                    {installedPlugin.source === "local" && installedPlugin.localOverride && api.stopLocalOverride ? (
+                    {installedPlugin.source === "local" && installedPlugin.localOverride ? (
                       <Button variant="secondary" size="compact" disabled={isBusy} onClick={confirmStopLocalOverride}>
                         {t("cc.plugins.detail.stopLocalOverride")}
                       </Button>

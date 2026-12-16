@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 
-import {
-  installControlCenterAgentSetupIpcHandlers,
-  type ControlCenterAgentSetupIpcEvent,
-  type ControlCenterAgentSetupIpcHandler,
-} from "../../src/control-center/control-center-agent-setup-ipc.js";
+import { installControlCenterAgentSetupIpcHandlers } from "../../src/control-center/control-center-agent-setup-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 import type {
   AgentSetupCommandPaths,
   AgentSetupSnapshot,
@@ -18,29 +16,33 @@ const channels = [
   "openpets:agent-setup-command-paths",
 ] as const;
 
-const event: ControlCenterAgentSetupIpcEvent = { sender: { id: 7 } };
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const event: ControlCenterIpcSenderEvent = { sender: { id: 7 } };
 const snapshot = { source: "fake-snapshot" } as unknown as AgentSetupSnapshot;
 const commandPaths = { source: "fake-command-paths" } as unknown as AgentSetupCommandPaths;
 
 type Harness = {
-  readonly handlers: Map<string, ControlCenterAgentSetupIpcHandler>;
+  readonly handlers: Map<string, Handler>;
   readonly authorizationCalls: number;
   readonly delegated: Array<{ readonly operation: string; readonly args: readonly unknown[] }>;
 };
 
 function createHarness(options?: {
-  readonly authorize?: (event: ControlCenterAgentSetupIpcEvent) => void;
+  readonly authorize?: (event: ControlCenterIpcSenderEvent) => void;
 }): Harness {
-  const handlers = new Map<string, ControlCenterAgentSetupIpcHandler>();
+  const handlers = new Map<string, Handler>();
   const delegated: Array<{ readonly operation: string; readonly args: readonly unknown[] }> = [];
   let authorizationCalls = 0;
 
   installControlCenterAgentSetupIpcHandlers({
-    registerHandle: (channel, handler) => handlers.set(channel, handler),
-    authorizeSender: (authorizedEvent) => {
-      authorizationCalls += 1;
-      options?.authorize?.(authorizedEvent);
-    },
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => handlers.set(channel, handler),
+      authorizeSender: (authorizedEvent) => {
+        authorizationCalls += 1;
+        options?.authorize?.(authorizedEvent);
+      },
+    }),
     getAgentSetupSnapshot: async (...args) => {
       delegated.push({ operation: "snapshot", args });
       return snapshot;
@@ -63,9 +65,9 @@ function createHarness(options?: {
 }
 
 function getHandler(
-  handlers: Map<string, ControlCenterAgentSetupIpcHandler>,
+  handlers: Map<string, Handler>,
   channel: (typeof channels)[number],
-): ControlCenterAgentSetupIpcHandler {
+): Handler {
   const handler = handlers.get(channel);
   assert.ok(handler, `missing handler ${channel}`);
   return handler;

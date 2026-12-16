@@ -26,88 +26,32 @@ export {
   type ProviderRole,
 } from "../../../../providers/provider-contract.js";
 
+import type {
+  ControlCenterProviderConfigurationSaveInput,
+  ControlCenterProviderConfigurationTestResult,
+  ControlCenterProviderControlCenterSnapshot,
+  ControlCenterProviderGates,
+  ControlCenterProviderGatesPatch,
+  ControlCenterProviderProfileInput,
+  ControlCenterProviderProfilePatch,
+  ControlCenterProviderProfileSummary,
+  ControlCenterProviderSelections,
+  ControlCenterProviderStatus,
+  ControlCenterProviderStatusState,
+} from "../../../../ipc/control-center-ipc-contract.js";
+
 export type CredentialPolicy = ProviderCredentialPolicy;
-
-type PublicProviderProfile<T> = T extends ProviderProfile
-  ? Omit<T, "headers" | "secretRef">
-  : never;
-
-export type ProviderProfileSummary = PublicProviderProfile<ProviderProfile> & {
-  readonly realtimeModel?: string;
-  readonly voice?: string;
-  readonly headerNames: readonly string[];
-  readonly hasCredential: boolean;
-};
-
-export type ProviderSelections = {
-  readonly text: string | null;
-  readonly stt: string | null;
-  readonly tts: string | null;
-};
-
-export type ProviderStatusState = "ready" | "disabled" | "invalid" | "missing-secret" | "unsupported";
-
-export type ProviderStatus = {
-  readonly role: ProviderRole | "realtime";
-  readonly state: ProviderStatusState;
-  readonly code: string;
-  readonly message: string;
-  readonly profileId?: string;
-};
-
-export type ProviderGates = {
-  readonly allowPluginAudio: boolean;
-  readonly allowDynamicSpeech: boolean;
-  readonly allowPluginVoice: boolean;
-  readonly allowMicrophone: boolean;
-  readonly quietHours: {
-    readonly enabled: boolean;
-    readonly start: string;
-    readonly end: string;
-  };
-};
-
-export type ProviderGatesPatch = Partial<Omit<ProviderGates, "quietHours">> & {
-  readonly quietHours?: Partial<ProviderGates["quietHours"]>;
-};
-
-export type ProviderControlCenterSnapshot = {
-  readonly gates: ProviderGates;
-  readonly profiles: readonly ProviderProfileSummary[];
-  readonly selections: ProviderSelections;
-  readonly statuses: Readonly<Record<ProviderRole | "realtime", ProviderStatus>>;
-  readonly presets: readonly ProviderPreset[];
-};
-
-export type ProviderProfileInput = ProviderProfile;
-export type ProviderProfilePatch = {
-  id?: ProviderProfile["id"];
-  label?: ProviderProfile["label"];
-  adapter?: ProviderAdapter;
-  model?: ProviderProfile["model"];
-  realtimeModel?: string | null;
-  voice?: string | null;
-  baseUrl?: string | null;
-  auth?: ProviderAuth | null;
-  headers?: readonly ProviderHeader[];
-  headerPatch?: readonly ProviderHeaderPatch[];
-};
-
-export type ProviderConfigurationSaveInput = {
-  readonly isEditing: boolean;
-  readonly profileId: string;
-  readonly payload: ProviderProfileInput | ProviderProfilePatch;
-  readonly credentialValue?: string;
-  readonly activatedRoles: readonly ProviderRole[];
-  readonly deactivatedRoles: readonly ProviderRole[];
-};
-
-export type ProviderConfigurationTestResult =
-  | { readonly kind: "text"; readonly detail: string }
-  | { readonly kind: "stt"; readonly detail: string }
-  | { readonly kind: "tts"; readonly bytes: Uint8Array; readonly mimeType: "audio/mpeg" }
-  | { readonly kind: "realtime"; readonly detail: string }
-  | { readonly kind: "system-tts" };
+export type ProviderProfileSummary = ControlCenterProviderProfileSummary;
+export type ProviderSelections = ControlCenterProviderSelections;
+export type ProviderStatusState = ControlCenterProviderStatusState;
+export type ProviderStatus = ControlCenterProviderStatus;
+export type ProviderGates = ControlCenterProviderGates;
+export type ProviderGatesPatch = ControlCenterProviderGatesPatch;
+export type ProviderControlCenterSnapshot = ControlCenterProviderControlCenterSnapshot;
+export type ProviderProfileInput = ControlCenterProviderProfileInput;
+export type ProviderProfilePatch = ControlCenterProviderProfilePatch;
+export type ProviderConfigurationSaveInput = ControlCenterProviderConfigurationSaveInput;
+export type ProviderConfigurationTestResult = ControlCenterProviderConfigurationTestResult;
 
 export function profileSupportsRole(
   profile: { adapter: ProviderAdapter },

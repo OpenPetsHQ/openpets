@@ -599,7 +599,7 @@ function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProp
               <Button
                 variant="secondary"
                 size="compact"
-                disabled={isBusy || snapshot.hookStatus.status === "needs_setup"}
+                disabled={isBusy || snapshot.hookStatus.status === "not_installed"}
                 onClick={() => run(t("integrations.busy.removingHooks"), "uninstall-hooks")}
               >
                 {t("integrations.removeHooks")}
@@ -609,8 +609,8 @@ function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProp
           <div className="cc-agent-extra">
             <div>
               <strong>{t("integrations.instructions")}</strong>
-              <span className={`cc-status cc-status-${snapshot.memoryStatus.state === "installed" ? "green" : "blue"}`}>
-                {snapshot.memoryStatus.label}
+              <span className={`cc-status cc-status-${snapshot.memoryStatus.status === "installed" ? "green" : "blue"}`}>
+                {snapshot.memoryStatus.status === "installed" ? t("cc.agents.state.installed") : t("cc.agents.state.notInstalled")}
               </span>
             </div>
             <div className="cc-actions">

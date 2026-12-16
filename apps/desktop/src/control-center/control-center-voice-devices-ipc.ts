@@ -1,33 +1,21 @@
+import type {
+  ControlCenterVoiceDevicePreferencesPatch,
+  ControlCenterVoiceDevicesSnapshot,
+  TypedControlCenterRegisterHandle,
+} from "../ipc/control-center-ipc-contract.js";
 import { normalizeVoiceDeviceId } from "../voice/voice-device-resolver.js";
 
-type Event = { readonly sender: { readonly id: number } };
-type Channel =
-  | "openpets:voice-devices-get"
-  | "openpets:voice-devices-refresh"
-  | "openpets:voice-devices-save-preferences";
-type Handler = (event: Event, ...args: unknown[]) => unknown | Promise<unknown>;
-
 export function installControlCenterVoiceDevicesIpcHandlers(options: {
-  registerHandle: (channel: Channel, handler: Handler) => void;
-  authorizeSender: (event: Event) => void;
-  refreshVoiceDevices: () => Promise<unknown>;
-  saveVoiceDevicePreferences: (patch: {
-    readonly preferredInputDeviceId?: string | null;
-    readonly preferredOutputDeviceId?: string | null;
-  }) => unknown;
+  readonly registerHandle: TypedControlCenterRegisterHandle;
+  readonly refreshVoiceDevices: () => Promise<ControlCenterVoiceDevicesSnapshot>;
+  readonly saveVoiceDevicePreferences: (
+    patch: ControlCenterVoiceDevicePreferencesPatch,
+  ) => Promise<ControlCenterVoiceDevicesSnapshot> | ControlCenterVoiceDevicesSnapshot;
 }): void {
-  options.registerHandle("openpets:voice-devices-get", async (event) => {
-    options.authorizeSender(event);
-    return options.refreshVoiceDevices();
-  });
+  options.registerHandle("openpets:voice-devices-get", () => options.refreshVoiceDevices());
+  options.registerHandle("openpets:voice-devices-refresh", () => options.refreshVoiceDevices());
 
-  options.registerHandle("openpets:voice-devices-refresh", async (event) => {
-    options.authorizeSender(event);
-    return options.refreshVoiceDevices();
-  });
-
-  options.registerHandle("openpets:voice-devices-save-preferences", (event, input: unknown) => {
-    options.authorizeSender(event);
+  options.registerHandle("openpets:voice-devices-save-preferences", (_event, input: unknown) => {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       throw new Error("Voice device preferences must be an object.");
     }

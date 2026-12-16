@@ -16,7 +16,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(__dirname, "..");
 
 const preloadChecks = [
-  "control-center-preload.cjs",
+  "dist/preloads/control-center-preload.cjs",
   "dist/pet-preload.cjs",
   "pet-tts-helper.cjs",
   "plugin-sdk-preload.cjs",
@@ -29,6 +29,7 @@ const preloadChecks = [
 
 const requiredReusedDistArtifacts = [
   join(rootDir, "dist", "app", "bootstrap.js"),
+  join(rootDir, "dist", "preloads", "control-center-preload.cjs"),
   join(rootDir, "dist", "pet-preload.cjs"),
   join(rootDir, "dist", "renderer", "index.html"),
 ];
@@ -212,7 +213,14 @@ async function main() {
   // 1. Preload syntax checks
   console.log("\n[1/5] Checking preload syntax...");
   if (reuseDist) {
-    await assertArtifactsExist("preload", [join(rootDir, "dist", "pet-preload.cjs")], { requireNonEmpty: true });
+    await assertArtifactsExist(
+      "preload",
+      [
+        join(rootDir, "dist", "preloads", "control-center-preload.cjs"),
+        join(rootDir, "dist", "pet-preload.cjs"),
+      ],
+      { requireNonEmpty: true },
+    );
   } else {
     await run("pnpm", ["build:preload"]);
   }

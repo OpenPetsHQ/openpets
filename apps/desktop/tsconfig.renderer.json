@@ -16,6 +16,8 @@
     "src/renderer/**/*.ts",
     "src/renderer/**/*.tsx",
     "src/renderer/**/*.d.ts",
-    "src/providers/provider-contract.ts"
+    "src/providers/provider-contract.ts",
+    "src/ipc/control-center-ipc-contract.ts",
+    "src/control-center/control-center-route.ts"
   ]
 }

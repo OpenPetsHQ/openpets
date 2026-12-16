@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 
-import {
-  installControlCenterFeedbackIpcHandlers,
-  type ControlCenterFeedbackIpcEvent,
-  type ControlCenterFeedbackIpcHandler,
-} from "../../src/control-center/control-center-feedback-ipc.js";
+import { installControlCenterFeedbackIpcHandlers } from "../../src/control-center/control-center-feedback-ipc.js";
+import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 import { createFeedbackClient } from "../../src/updates/feedback-client.js";
 import type { FeedbackDiagnostics, FeedbackPost, FeedbackProfileSnapshot, FeedbackResult } from "../../src/updates/feedback-contract.js";
 import { normalizeControlCenterRouteTarget } from "../../src/control-center/control-center-route.js";
 
-const event: ControlCenterFeedbackIpcEvent = { sender: { id: 7 } };
+type Handler = (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown | Promise<unknown>;
+
+const event: ControlCenterIpcSenderEvent = { sender: { id: 7 } };
 const sampleDiagnostics: FeedbackDiagnostics = {
   appVersion: "5.0.0",
   platform: "darwin",
@@ -101,7 +101,7 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
 
 // IPC handler attaches diagnostics only for opt-in bugs, persists display name, and enforces auth & ID validation.
 {
-  const handlers = new Map<string, ControlCenterFeedbackIpcHandler>();
+  const handlers = new Map<string, Handler>();
   const createPayloads: unknown[] = [];
   const seenUrls: string[] = [];
   let savedName: string | undefined;
@@ -138,10 +138,12 @@ function samplePost(overrides: Partial<FeedbackPost> = {}): FeedbackPost {
   });
 
   installControlCenterFeedbackIpcHandlers({
-    registerHandle: (channel, handler) => {
-      handlers.set(channel, handler);
-    },
-    authorizeSender: () => undefined,
+    registerHandle: createTypedControlCenterRegistrar({
+      handle: (channel, handler) => {
+        handlers.set(channel, handler);
+      },
+      authorizeSender: () => undefined,
+    }),
     client,
     getDeviceId: () => "device-token-1234567890",
     getDisplayName: () => savedName,
