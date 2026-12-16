@@ -1,5 +1,6 @@
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTransientToast } from "../../hooks/useTransientToast.js";
 import { useI18n } from "../../i18n.js";
 import {
   AlertCircleIcon,
@@ -47,7 +48,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [historyError, setHistoryError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const { toast: successMessage, showToast: showSuccessMessage, clearToast: clearSuccessMessage } = useTransientToast(4000);
 
   // Pagination state for historical submissions
   const [historicalSubmissions, setHistoricalSubmissions] = useState<
@@ -59,13 +60,6 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
   // Request token/generation to prevent out-of-order / stale async history responses
   const historyRequestIdRef = useRef(0);
   const hasLoadedInitialSnapshotRef = useRef(false);
-
-  // Auto-clear transient success messages
-  useEffect(() => {
-    if (!successMessage) return;
-    const timer = window.setTimeout(() => setSuccessMessage(""), 4000);
-    return () => window.clearTimeout(timer);
-  }, [successMessage]);
 
   // Helper to fetch page zero of history, reread authoritative snapshot, and atomically commit
   const fetchPageZero = useCallback(
@@ -191,7 +185,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
     try {
       const next = await api.setManagerCheckInDevicePaused(paused);
       setSnapshot(next);
-      setSuccessMessage(
+      showSuccessMessage(
         paused
           ? t("teams.checkIn.toast.paused")
           : t("teams.checkIn.toast.resumed"),
@@ -244,7 +238,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
   };
 
   const handleDismissToast = () => {
-    setSuccessMessage("");
+    clearSuccessMessage();
   };
 
   const handleDismissError = () => {

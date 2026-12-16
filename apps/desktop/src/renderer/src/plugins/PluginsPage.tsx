@@ -4,6 +4,7 @@ import { IconChevronRight, IconFolderOpen, IconRotateClockwise } from "@tabler/i
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { MarketplaceBrowser, type MarketplaceBrowseFilters } from "../components/MarketplaceBrowser.js";
 import { Button } from "../components/ui/Button.js";
+import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
 import { PageHeader, PageNotice, PageTabs, Switch } from "../shell/page-kit.js";
 import { PluginDetailPage } from "./PluginDetailPage.js";
@@ -104,7 +105,12 @@ export function PluginsPage({
     offset: 0,
   });
   const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState("");
+  const { toast: rawMessage, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
+  const message = rawMessage ?? "";
+  const setMessage = (next: string) => {
+    if (next) showMessage(next);
+    else clearMessage();
+  };
   const [error, setError] = useState("");
   const tabChosen = useRef(false);
   const handledDeepLinkSeq = useRef(0);
@@ -156,12 +162,6 @@ export function PluginsPage({
   useEffect(() => api.onPluginsRefresh(() => {
     void load(false).catch((err: unknown) => setError(errorText(err)));
   }), []);
-
-  useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => setMessage(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
 
   const plugins = useMemo(() => {
     const list = (snapshot?.plugins ?? []).filter((plugin) => plugin.source !== "team");

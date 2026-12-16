@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 import { controlCenterApi } from "../control-center-api.js";
+import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
 import { PageNotice, SettingRow, SettingsGroup, Switch } from "../shell/page-kit.js";
 import type { ProviderControlCenterSnapshot, ProviderGates, ProviderGatesPatch } from "../settings/providers/index.js";
@@ -52,7 +53,7 @@ export function PluginPermissionsPanel() {
   const api = controlCenterApi();
   const [snapshot, setSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
+  const { toast: message, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -74,19 +75,13 @@ export function PluginPermissionsPanel() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => setMessage(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
-
   async function patchGates(patch: ProviderGatesPatch, successKey: string) {
     setSaving(true);
     setError("");
-    setMessage("");
+    clearMessage();
     try {
       setSnapshot(await api.updateProviderGates(patch));
-      setMessage(t(successKey));
+      showMessage(t(successKey));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

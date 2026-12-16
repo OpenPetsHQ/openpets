@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const desktopDir = resolve(__dirname, "..");
@@ -46,6 +47,23 @@ function measureMainGodFiles(files, minLines) {
     .map((f) => ({ rel: toPosix(relative(desktopDir, f)), lines: countLines(f) }))
     .filter((item) => item.lines >= minLines)
     .sort((a, b) => b.lines - a.lines);
+}
+
+function countAnyKeywords(files) {
+  let total = 0;
+  for (const filePath of files) {
+    const content = readFileSync(filePath, "utf8");
+    const kind = filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+    const sourceFile = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, false, kind);
+    const visit = (node) => {
+      if (node.kind === ts.SyntaxKind.AnyKeyword) {
+        total += 1;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  return total;
 }
 
 function countRegexMatches(files, regex) {
@@ -107,8 +125,8 @@ function main() {
   const mainGodFiles = measureMainGodFiles(mainDomainFiles, 1000);
   const rendererGodFiles = measureMainGodFiles(rendererFiles, 800);
 
-  const anyMainCount = countRegexMatches(mainTsFiles, /:\s*any\b|\bas\s+any\b|<any>|,\s*any\b/g);
-  const anyRendererCount = countRegexMatches(rendererFiles, /:\s*any\b|\bas\s+any\b|<any>|,\s*any\b/g);
+  const anyMainCount = countAnyKeywords(mainTsFiles);
+  const anyRendererCount = countAnyKeywords(rendererFiles);
   const dynamicImportCount = countRegexMatches(mainTsFiles, /\bimport\s*\(/g);
   const syncFsCount = countRegexMatches(
     mainTsFiles,

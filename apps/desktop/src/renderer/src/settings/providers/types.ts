@@ -119,3 +119,11 @@ export function getDefaultAuthHeader(adapter: ProviderAdapter): string {
 export function getDefaultAuthStrategy(adapter: ProviderAdapter): "bearer" | "raw" {
   return defaultProviderAuth(adapter).strategy;
 }
+
+export type HeaderDraft = {
+  readonly key: string;
+  readonly originalName?: string;
+  readonly name: string;
+  readonly value: string;
+  readonly deleted?: boolean;
+};

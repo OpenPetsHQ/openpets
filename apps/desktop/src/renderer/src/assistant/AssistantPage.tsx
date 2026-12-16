@@ -3,6 +3,7 @@ import { IconArrowsHorizontal, IconHistory, IconKeyboard, IconMessageCircle, Ico
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { CompanionSnapshot } from "../../../state/companion-state.js";
+import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
 import { resolveShortcutSaveOutcome } from "../settings-shortcut-state.js";
 import { ShortcutRecorder } from "../settings/ShortcutRecorder.js";
@@ -49,7 +50,12 @@ export function AssistantPage({ api, initialTab = "chat" }: {
   const [providerSnapshot, setProviderSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
   const [shortcutErrors, setShortcutErrors] = useState<Record<ShortcutField, string>>({ voiceAssistantShortcut: "", chatShortcut: "" });
   const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState("");
+  const { toast: rawMessage, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
+  const message = rawMessage ?? "";
+  const setMessage = (next: string) => {
+    if (next) showMessage(next);
+    else clearMessage();
+  };
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -98,19 +104,13 @@ export function AssistantPage({ api, initialTab = "chat" }: {
     };
   }, [api]);
 
-  useEffect(() => {
-    if (!message) return;
-    const timeout = window.setTimeout(() => setMessage(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [message]);
-
   const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
 
   async function run(label: string, fn: () => Promise<void>) {
     try {
       setBusy(label);
       setError("");
-      setMessage("");
+      clearMessage();
       await fn();
     } catch (err) {
       setError(errorText(err));
@@ -123,7 +123,7 @@ export function AssistantPage({ api, initialTab = "chat" }: {
     void run(t("settings.busy.saving"), async () => {
       const next = await api.updatePreferences(patch);
       setSettings(next);
-      setMessage(t("settings.toast.assistantButtonsSaved"));
+      showMessage(t("settings.toast.assistantButtonsSaved"));
     });
   }
 
@@ -146,7 +146,7 @@ export function AssistantPage({ api, initialTab = "chat" }: {
         setSettings(next);
         const rejection = shortcutRejection(field, value, next);
         if (rejection === null) {
-          setMessage(t(savedKey));
+          showMessage(t(savedKey));
           return;
         }
         const reason = rejection || t(failedKey);
