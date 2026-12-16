@@ -334,12 +334,13 @@ async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks()
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.endsWith("/api/motion-unlocks/claim") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}")) as { targetKey: string };
         return new Response(JSON.stringify({
           signedIn: true,
           votedRoundIds: [],
           voteCount: 0,
           challengeWonSlugs: [],
-          claimedKeys: { [claimKey]: "2026-12-16T10:00:00Z" },
+          claimedKeys: { [body.targetKey]: "2026-12-16T10:00:00Z" },
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
@@ -383,9 +384,11 @@ async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks()
   });
   service.subscribe((event) => events.push(event));
 
-  // Start a slow pre-claim GET, then claim before it finishes.
+  // Start a slow pre-claim GET, then claim two targets concurrently before it finishes.
+  const outfitClaimKey = motionOutfitUnlockKey(dropPet.id, "secret-cape");
   const slowGet = service.getSnapshot({ refreshStudio: true });
-  const claimPromise = service.claimUnlock(claimKey);
+  const claimPetPromise = service.claimUnlock(claimKey);
+  const claimOutfitPromise = service.claimUnlock(outfitClaimKey);
   await new Promise((resolve) => setTimeout(resolve, 10));
   staleGetGate.resolve?.(new Response(JSON.stringify({
     signedIn: true,
@@ -395,15 +398,18 @@ async function testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks()
     claimedKeys: {},
   }), { status: 200, headers: { "Content-Type": "application/json" } }));
 
-  const [claimed] = await Promise.all([claimPromise, slowGet]);
-  assert.equal(claimed.ok, true);
-  if (claimed.ok) {
-    assert.equal(claimed.data.targets[claimKey]?.unlocked, true);
-    assert.equal(claimed.data.newlyUnlocked.length, 1);
+  const [claimedPet, claimedOutfit] = await Promise.all([claimPetPromise, claimOutfitPromise, slowGet]);
+  assert.equal(claimedPet.ok, true);
+  assert.equal(claimedOutfit.ok, true);
+  if (claimedPet.ok) {
+    assert.equal(claimedPet.data.targets[claimKey]?.unlocked, true);
   }
+  if (claimedOutfit.ok) {
+    assert.equal(claimedOutfit.data.targets[outfitClaimKey]?.unlocked, true);
+  }
+  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "secret-cape"), true);
   // Warmup populates catalog outfit locks for upgraded pets without cached meta.
   await service.warmUp();
-  assert.equal(service.isOutfitUnlocked("drop-cat-motion", "secret-cape"), false);
   assert.ok(events.some((event) => event.affectedInstalledPetIds.includes("drop-cat-motion")));
 }
 

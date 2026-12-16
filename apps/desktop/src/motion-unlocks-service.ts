@@ -111,7 +111,8 @@ export function createMotionUnlocksService(
   let cachedStudio: StudioMotionUnlocksSnapshot | null = null;
   let cachedStudioAccountId: string | null = null;
   let cachedStudioFetchedAt = 0;
-  let studioGeneration = 0;
+  let sessionGeneration = 0;
+  let fetchGeneration = 0;
   let inFlightStudio: Promise<StudioMotionUnlocksSnapshot | null> | null = null;
   const listeners = new Set<(event: MotionUnlocksChangeEvent) => void>();
 
@@ -200,9 +201,14 @@ export function createMotionUnlocksService(
       return await inFlightStudio;
     }
 
-    const generation = studioGeneration;
+    const capturedFetchGen = fetchGeneration;
+    const capturedSessionGen = sessionGeneration;
     const request = client.getMotionUnlocks(token).then((result) => {
-      if (generation !== studioGeneration || deps.getStudioSession()?.getToken() !== token) {
+      if (
+        capturedFetchGen !== fetchGeneration
+        || capturedSessionGen !== sessionGeneration
+        || deps.getStudioSession()?.getToken() !== token
+      ) {
         return cachedStudio;
       }
       if (result.ok) {
@@ -396,19 +402,27 @@ export function createMotionUnlocksService(
         return { ok: false, kind: "unauthorized", message: "Sign in to OpenPets Studio to claim this drop." };
       }
       const accountId = session?.getCachedUser()?.id ?? null;
-      const generation = studioGeneration;
+      const capturedSessionGen = sessionGeneration;
       const claimResult = await client.claimMotionUnlock(token, targetKey);
       if (!claimResult.ok) {
         return claimResult;
       }
-      if (generation !== studioGeneration || deps.getStudioSession()?.getToken() !== token) {
+      if (capturedSessionGen !== sessionGeneration || deps.getStudioSession()?.getToken() !== token) {
         return { ok: false, kind: "unauthorized", message: "Studio session changed while claiming." };
       }
-      // Advance generation and drop any older in-flight GET so stale pre-claim
-      // responses cannot overwrite this confirmed claim while we load the catalog.
-      studioGeneration += 1;
+      // Advance fetchGeneration and drop any older in-flight GET so stale pre-claim
+      // responses cannot overwrite this confirmed claim without invalidating
+      // overlapping claims on the same session.
+      fetchGeneration += 1;
       inFlightStudio = null;
-      cachedStudio = claimResult.data;
+      const existingClaims = cachedStudio && cachedStudioAccountId === accountId ? cachedStudio.claimedKeys : {};
+      cachedStudio = {
+        ...claimResult.data,
+        claimedKeys: {
+          ...existingClaims,
+          ...claimResult.data.claimedKeys,
+        },
+      };
       cachedStudioAccountId = accountId;
       cachedStudioFetchedAt = now();
       const claimedAt = claimResult.data.claimedKeys[targetKey] ?? new Date(now()).toISOString();
@@ -519,7 +533,8 @@ export function createMotionUnlocksService(
     },
 
     onStudioSessionChanged() {
-      studioGeneration += 1;
+      sessionGeneration += 1;
+      fetchGeneration += 1;
       cachedStudio = null;
       cachedStudioAccountId = null;
       cachedStudioFetchedAt = 0;
