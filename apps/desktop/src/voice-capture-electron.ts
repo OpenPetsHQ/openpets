@@ -1,8 +1,9 @@
 import { join } from "node:path";
 
-import { app, BrowserWindow } from "electron";
+import { app } from "electron";
 
 import { debug } from "./logger.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 import { createVoiceCaptureCancellation } from "./voice-capture-cancellation.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
@@ -82,14 +83,15 @@ export function createElectronVoiceCaptureFactory(): VoiceCaptureFactory {
   return (durationMs, onLive, inputDeviceId) => {
     const captureHtmlPath = join(app.getAppPath(), "assets", "voice-capture.html");
     getVoiceMediaSession();
-    const window = new BrowserWindow({
+    const window = createHardenedBrowserWindow({
       show: false,
       width: 1,
       height: 1,
-      webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: VOICE_MEDIA_PARTITION },
+      webPreferences: { partition: VOICE_MEDIA_PARTITION },
+    }, {
+      label: "voice-capture",
+      logScope: "voice",
     });
-    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    window.webContents.on("will-navigate", (event) => event.preventDefault());
     let cancelled = false;
     let disposed = false;
     let recording: VoiceCaptureRecording | null = null;

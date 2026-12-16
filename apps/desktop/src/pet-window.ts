@@ -40,6 +40,7 @@ import { PetActivityAssetCache } from "./pet-activity-asset-cache.js";
 import { createWindowCompanionPresentation } from "./pet-window-companion-presentation.js";
 import type { PresentationClock, PresentationOwnerToken } from "./companion-presentation.js";
 import { motionSetWindowResting } from "./pet-motion-engine.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 export type { AgentPetWindowOptions, PetContentRender, PetPluginBubbles, PetShowMediaOptions, PetStatusBadgeReaction, PetTransientDisplay, PetWindowAudioPayload, PetWindowInteractionHooks, PetWindowSpeechCompletion } from "./pet-window-types.js";
 export { createPetBodyMarkup, pluginBubblesCacheKey } from "./pet-window-render.js";
@@ -782,7 +783,7 @@ function shouldSetX11PetWindowState(window: BrowserWindow): boolean {
 function createBasePetWindowWithMode(title: string, position: Point, focusOptions: { readonly hasInteractiveInput?: boolean }, useLayerShell: boolean, onLayerShellFatal?: (position: Point, wasVisible: boolean) => void): BrowserWindow {
   const effectiveWaylandBackend = isEffectiveWaylandBackend();
   const focusable = shouldPetWindowBeFocusable(process.platform, effectiveWaylandBackend, focusOptions.hasInteractiveInput === true);
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     title,
     width: defaultPetWindowSize.width,
     height: defaultPetWindowSize.height,
@@ -809,13 +810,15 @@ function createBasePetWindowWithMode(title: string, position: Point, focusOption
     // `backgroundThrottling` belong in webPreferences.
     ...(useLayerShell ? { paintWhenInitiallyHidden: true } : {}),
     webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
       preload: join(app.getAppPath(), "dist", "pet-preload.cjs"),
       zoomFactor: 1,
       ...(useLayerShell ? { offscreen: true, backgroundThrottling: false } : {}),
     },
+  }, {
+    label: "pet",
+    logScope: "pet.window",
+    hideMenu: true,
+    allowNavigation: isAllowedPetDocumentUrl,
   });
   petWindowLayerShellBackends.set(window, useLayerShell);
   trackedPetWindows.add(window);
@@ -831,7 +834,6 @@ function createBasePetWindowWithMode(title: string, position: Point, focusOption
   pinPetWindowZoom(window);
 
   petWindowFocusPolicy.set(window, focusable);
-  window.setMenu(null);
   applyPetAlwaysOnTop(window);
   window.on("show", () => reassertAllPetWindows());
   window.on("restore", () => reassertAllPetWindows());
@@ -852,14 +854,6 @@ function createBasePetWindowWithMode(title: string, position: Point, focusOption
     window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   }
 
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event, url) => {
-    if (isAllowedPetDocumentUrl(url)) return;
-    event.preventDefault();
-  });
-  window.webContents.on("will-redirect", (event) => {
-    event.preventDefault();
-  });
   window.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => {
     logError("pet.window", "renderer load failed", { windowId: window.id, errorCode, errorDescription });
     console.error("Failed to load default pet window.", { errorCode, errorDescription });

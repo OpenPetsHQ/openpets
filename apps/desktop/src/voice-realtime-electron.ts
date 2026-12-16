@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { app, BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
+import { app, ipcMain, type BrowserWindow, type IpcMainEvent } from "electron";
 
 import type {
   VoiceConversationEvent,
@@ -13,6 +13,7 @@ import type {
 import { createOpenAIRealtimeToolResultEvents, parseStrictJsonObject, VOICE_REALTIME_MAX_CALL_ID_BYTES, VOICE_REALTIME_MAX_EVENT_BYTES, VOICE_REALTIME_MAX_TOOL_NAME_BYTES } from "./voice-realtime-protocol.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 const VOICE_REALTIME_COMMAND_CHANNEL = "openpets:voice-realtime-command";
 const VOICE_REALTIME_EVENT_CHANNEL = "openpets:voice-realtime-event";
@@ -59,7 +60,7 @@ class ElectronVoiceRealtimeTransport implements VoiceConversationTransport {
     const preloadPath = join(app.getAppPath(), "voice-realtime-preload.cjs");
     const partition = VOICE_MEDIA_PARTITION;
     getVoiceMediaSession();
-    this.#window = new BrowserWindow({
+    this.#window = createHardenedBrowserWindow({
       show: false,
       width: 1,
       height: 1,
@@ -67,17 +68,13 @@ class ElectronVoiceRealtimeTransport implements VoiceConversationTransport {
       focusable: false,
       skipTaskbar: true,
       webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true,
-        webSecurity: true,
         preload: preloadPath,
         partition,
       },
+    }, {
+      label: "voice-realtime",
+      logScope: "voice",
     });
-    this.#window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    this.#window.webContents.on("will-navigate", (event) => event.preventDefault());
-    this.#window.webContents.on("will-redirect", (event) => event.preventDefault());
 
     let resolveRendererClosed!: () => void;
     this.#rendererClosed = new Promise<void>((resolve) => { resolveRendererClosed = resolve; });

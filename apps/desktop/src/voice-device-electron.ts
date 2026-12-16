@@ -1,11 +1,12 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow, session, type Session } from "electron";
+import { app, session, type Session } from "electron";
 
 import { VOICE_DEVICE_ENUMERATION_TIMEOUT_MS, VOICE_MEDIA_PARTITION, VOICE_OUTPUT_PROBE_TIMEOUT_MS, type VoiceOutputSelectionStatus } from "./voice-device-service.js";
 import type { VoiceDeviceDescription } from "./voice-device-resolver.js";
 import { isVoiceMediaPermissionAllowed } from "./voice-device-permissions.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 let configuredSession: Session | null = null;
 let captureUrls: readonly string[] | null = null;
@@ -44,11 +45,14 @@ export function getVoiceMediaSession(): Session {
 export async function probeTrustedVoiceOutput(signal?: AbortSignal): Promise<VoiceOutputSelectionStatus> {
   getVoiceMediaSession();
   const htmlPath = join(app.getAppPath(), "assets", "voice-media-player.html");
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     show: false,
     width: 1,
     height: 1,
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: VOICE_MEDIA_PARTITION },
+    webPreferences: { partition: VOICE_MEDIA_PARTITION },
+  }, {
+    label: "voice-output-probe",
+    logScope: "voice",
   });
   try {
     const operation = (async (): Promise<VoiceOutputSelectionStatus> => {
@@ -71,11 +75,14 @@ export async function probeTrustedVoiceOutput(signal?: AbortSignal): Promise<Voi
 export async function enumerateTrustedVoiceDevices(signal?: AbortSignal): Promise<readonly VoiceDeviceDescription[]> {
   getVoiceMediaSession();
   const htmlPath = join(app.getAppPath(), "assets", "voice-capture.html");
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     show: false,
     width: 1,
     height: 1,
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: VOICE_MEDIA_PARTITION },
+    webPreferences: { partition: VOICE_MEDIA_PARTITION },
+  }, {
+    label: "voice-device-enum",
+    logScope: "voice",
   });
   try {
     const operation = (async () => {

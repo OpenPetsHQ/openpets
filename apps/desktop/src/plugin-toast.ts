@@ -1,4 +1,6 @@
-import { BrowserWindow, screen } from "electron";
+import { screen } from "electron";
+
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 /**
  * Lightweight host toast (§7.1): a small frameless always-on-top window in
@@ -16,7 +18,7 @@ export async function showPluginToast(spec: { text: string; tone?: "info" | "suc
   const height = 64;
   const slot = activeToasts;
   activeToasts += 1;
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     width,
     height,
     x: Math.round(display.workArea.x + display.workArea.width - width - 16),
@@ -34,10 +36,11 @@ export async function showPluginToast(spec: { text: string; tone?: "info" | "suc
     show: false,
     hasShadow: false,
     backgroundColor: "#00000000",
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  }, {
+    label: "plugin-toast",
+    logScope: "plugin",
+    hideMenu: true,
   });
-  window.setMenu(null);
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   const accent = toneColors[spec.tone ?? "info"] ?? toneColors.info;
   const csp = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>

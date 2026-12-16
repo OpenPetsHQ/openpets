@@ -1,7 +1,8 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, ipcMain } from "electron";
 import { join } from "node:path";
 import { createFetchBallDocument } from "./pet-fetch-ball-document.js";
 import { createPetWindowDocumentStorage } from "./pet-window-document-storage.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 import { setWindowPosition } from "./window-position.js";
 import type { FetchBall, FetchPoint } from "./pet-fetch-session.js";
 
@@ -21,7 +22,7 @@ export async function createFetchBallWindow(options: {
   const height = Math.max(1, Math.round(options.size.height));
   const storage = createPetWindowDocumentStorage(app.getPath("userData"));
   const preload = join(app.getAppPath(), "pet-fetch-ball-preload.cjs");
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     width: width + padding * 2,
     height: height + padding * 2,
     show: false,
@@ -32,7 +33,10 @@ export async function createFetchBallWindow(options: {
     resizable: false,
     hasShadow: false,
     alwaysOnTop: true,
-    webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload },
+  }, {
+    label: "pet-fetch-ball",
+    logScope: "pet.window",
   });
   let disposed = false;
   const contents = window.webContents;

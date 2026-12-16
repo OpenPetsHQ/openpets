@@ -28,6 +28,10 @@ const RATCHET = {
   maxCreateRequireLocalEdges: 3,
   maxEmptyCatches: 0,
   bareRequireAllowlist: new Set(),
+  rawBrowserWindowAllowlist: new Set([
+    "src/window-factory.ts",
+    "src/window-factory-core.ts",
+  ]),
   pureModuleRuntimeAllowlist: new Set([
     // Protocol handler misnamed *-protocol.ts; renamed in Phase 3/4:
     "src/plugin-asset-protocol.ts",
@@ -118,6 +122,7 @@ function analyzeSourceFile(filePath, knownFiles) {
   const importedModules = [];
   const createRequireFnNames = new Set();
   const bareRequireLines = [];
+  const rawBrowserWindowLines = [];
   const emptyCatchLines = [];
 
   // Track local `createRequire(...)` bindings first.
@@ -199,6 +204,14 @@ function analyzeSourceFile(filePath, knownFiles) {
           if (target) createRequireTargets.add(target);
         }
       }
+    } else if (ts.isNewExpression(node)) {
+      const expr = node.expression;
+      const isDirectBrowserWindow = ts.isIdentifier(expr) && expr.text === "BrowserWindow";
+      const isMemberBrowserWindow = ts.isPropertyAccessExpression(expr) && expr.name.text === "BrowserWindow";
+      if (isDirectBrowserWindow || isMemberBrowserWindow) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        rawBrowserWindowLines.push(line + 1);
+      }
     } else if (ts.isCatchClause(node) && node.block.statements.length === 0) {
       const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
       emptyCatchLines.push(line + 1);
@@ -216,6 +229,7 @@ function analyzeSourceFile(filePath, knownFiles) {
     createRequireTargets: [...createRequireTargets],
     importedModules,
     bareRequireLines,
+    rawBrowserWindowLines,
     emptyCatchLines,
   };
 }
@@ -321,6 +335,7 @@ function main() {
   const combinedAdj = new Map();
   const createRequireEdges = [];
   const bareRequireViolations = [];
+  const rawBrowserWindowViolations = [];
   const pureModuleViolations = [];
   const boundaryViolations = [];
   let totalEmptyCatches = 0;
@@ -341,6 +356,10 @@ function main() {
 
     if (item.bareRequireLines.length > 0 && !RATCHET.bareRequireAllowlist.has(rel)) {
       bareRequireViolations.push(`${rel}:${item.bareRequireLines.join(",")}`);
+    }
+
+    if (item.rawBrowserWindowLines.length > 0 && !RATCHET.rawBrowserWindowAllowlist.has(rel)) {
+      rawBrowserWindowViolations.push(`${rel}:${item.rawBrowserWindowLines.join(",")}`);
     }
 
     totalEmptyCatches += item.emptyCatchLines.length;
@@ -385,6 +404,7 @@ function main() {
     createRequireLocalEdgeCount: createRequireEdges.length,
     totalEmptyCatches,
     bareRequireViolations,
+    rawBrowserWindowViolations,
     pureModuleViolations,
     boundaryViolations,
     testSrcReadViolations,
@@ -412,6 +432,9 @@ function main() {
   }
   if (bareRequireViolations.length > 0) {
     failures.push(`Unexpected bare require() in ESM module(s): ${bareRequireViolations.join(", ")}`);
+  }
+  if (rawBrowserWindowViolations.length > 0) {
+    failures.push(`Raw new BrowserWindow() outside window-factory: ${rawBrowserWindowViolations.join(", ")}`);
   }
   if (pureModuleViolations.length > 0) {
     failures.push(`Pure module boundary violation(s):\n  - ${pureModuleViolations.join("\n  - ")}`);

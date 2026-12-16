@@ -39,6 +39,7 @@ const electronMock = `
     destroy() { this.destroyed = true; this.resolveLoad?.(); this.resolveWait?.(); }
   }
   export const session = { fromPartition: (partition) => sessions.get(partition) ?? (() => { const value = { setPermissionRequestHandler: () => {}, setPermissionCheckHandler: () => {} }; sessions.set(partition, value); return value; })() };
+  export default { app, BrowserWindow, session, shell: {} };
 `;
 const electronUrl = `data:text/javascript,${encodeURIComponent(electronMock)}`;
 const petWindowUrl = `data:text/javascript,${encodeURIComponent(`

@@ -2,16 +2,32 @@
  * Pure HTML/CSS document generator for the fetch ball interactive window.
  * Renders a glossy 62x62 ball (asset URL) with pointer events for dragging and throwing.
  */
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function normalizeBallDimension(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 62;
+  return Math.max(1, Math.round(value));
+}
+
 export function createFetchBallDocument(options: { imageUrl: string; label: string; width?: number; height?: number }): string {
-  const imageUrl = options.imageUrl;
-  const label = options.label;
-  const width = options.width ?? 62;
-  const height = options.height ?? 62;
+  const imageUrl = escapeHtml(options.imageUrl);
+  const label = escapeHtml(options.label);
+  const width = normalizeBallDimension(options.width);
+  const height = normalizeBallDimension(options.height);
+  const csp = "default-src 'none'; img-src file: data: openpets-installed:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'";
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <title>${label}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }

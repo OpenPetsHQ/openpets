@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron";
+import { app, type BrowserWindow } from "electron";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { debug, error as logError, warn } from "./logger.js";
 import { sessionIconPaths } from "./session-icons.js";
 import type { PluginSessionDescriptor, SessionInfo, SessionInfoSection } from "./plugin-session-descriptor.js";
 import { openExternalUrl } from "./external-url-opener.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 /**
  * The practice session Info window: a host-rendered, script-free page built
@@ -37,7 +38,7 @@ export function showSessionInfoWindow(descriptor: PluginSessionDescriptor, chrom
     return;
   }
 
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     title: descriptor.title,
     width: infoWindowSize.width,
     height: infoWindowSize.height,
@@ -48,25 +49,18 @@ export function showSessionInfoWindow(descriptor: PluginSessionDescriptor, chrom
     fullscreenable: false,
     show: false,
     backgroundColor: "#f6f8ff",
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
+  }, {
+    label: "pet-session-info",
+    logScope: "pet.session",
+    hideMenu: true,
+    allowNavigation: (url) => url.startsWith("file://"),
+    onNavigationBlocked: openAllowedUrl,
+    onWindowOpen: ({ url }) => {
+      openAllowedUrl(url);
+      return { action: "deny" };
     },
   });
   infoWindow = window;
-  window.setMenu(null);
-
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    openAllowedUrl(url);
-    return { action: "deny" };
-  });
-  window.webContents.on("will-navigate", (event, url) => {
-    if (url.startsWith("file://")) return;
-    event.preventDefault();
-    openAllowedUrl(url);
-  });
-  window.webContents.on("will-redirect", (event) => event.preventDefault());
   window.on("closed", () => {
     if (infoWindow === window) infoWindow = null;
   });

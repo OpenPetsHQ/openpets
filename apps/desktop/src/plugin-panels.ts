@@ -3,12 +3,13 @@ import { promises as fs } from "node:fs";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow, ipcMain, session, type IpcMainEvent } from "electron";
+import { app, ipcMain, session, type IpcMainEvent } from "electron";
 
 import { debug, info, warn } from "./logger.js";
 import { logPluginDiagnostic, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { isUnderPath } from "./plugin-manifest-reader.js";
 import type { PluginPanelHostHandle } from "./plugin-sdk-bridge.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 /**
  * Sandboxed plugin panels (§7.2): the plugin ships its own HTML/CSS/JS, loaded
@@ -53,30 +54,28 @@ export async function openPluginPanel(options: OpenPluginPanelOptions): Promise<
     callback({ cancel: !allowed });
   });
 
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     title: options.title ?? "OpenPets plugin",
     width: options.width ?? 420,
     height: options.height ?? 480,
     show: false,
     fullscreenable: false,
     webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      webSecurity: true,
       allowRunningInsecureContent: false,
       partition,
       preload: `${app.getAppPath()}/panel-preload.cjs`,
       additionalArguments: [`--openpets-panel-token=${token}`],
     },
+  }, {
+    label: "plugin-panel",
+    logScope: "plugin",
+    hideMenu: true,
+    onNavigationBlocked: (url) => logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel navigation blocked", { pluginId: options.pluginId, panelId: token, host: safeHost(url) }),
+    onRedirectBlocked: (url) => logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel redirect blocked", { pluginId: options.pluginId, panelId: token, host: safeHost(url) }),
+    onRenderProcessGone: (_event, details) => logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel renderer gone", { pluginId: options.pluginId, panelId: token, reason: details.reason }),
   });
-  window.setMenu(null);
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event, url) => { logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel navigation blocked", { pluginId: options.pluginId, panelId: token, host: safeHost(url) }); event.preventDefault(); });
-  window.webContents.on("will-redirect", (event, url) => { logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel redirect blocked", { pluginId: options.pluginId, panelId: token, host: safeHost(url) }); event.preventDefault(); });
   window.webContents.on("did-fail-load", (_event, _code, description) => logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel load failed", { pluginId: options.pluginId, panelId: token, source: panelLabel, reason: description }));
   window.webContents.on("console-message", (_event, level, message, line, sourceId) => logPluginDiagnostic(panelDiagnosticLogger, level >= 2 ? "warn" : "debug", "plugin panel console", { pluginId: options.pluginId, panelId: token, level, line, source: sourceId, reason: truncatePluginConsoleMessage(message) }));
-  window.webContents.on("render-process-gone", (_event, details) => logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel renderer gone", { pluginId: options.pluginId, panelId: token, reason: details.reason }));
   panelSession.on("will-download", (event) => { logPluginDiagnostic(panelDiagnosticLogger, "warn", "plugin panel download blocked", { pluginId: options.pluginId, panelId: token }); event.preventDefault(); });
 
   const handleToPlugin = (event: IpcMainEvent, msg: unknown): void => {

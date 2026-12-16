@@ -1,8 +1,9 @@
-import type { BrowserWindow, BrowserWindowConstructorOptions, Event } from "electron";
+import type { BrowserWindow, BrowserWindowConstructorOptions, Event, HandlerDetails, WindowOpenHandlerResponse } from "electron";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { getDisplayKey } from "./display.js";
 import { setWindowPosition } from "./window-position.js";
+import { createHardenedWindowWithCtor } from "./window-factory-core.js";
 
 const require = createRequire(import.meta.url);
 
@@ -23,7 +24,7 @@ export interface DeliveryDisplay {
 export interface DeliveryWebContents {
   isDestroyed(): boolean;
   send(channel: string, ...args: unknown[]): void;
-  setWindowOpenHandler(handler: () => { action: "deny" }): void;
+  setWindowOpenHandler(handler: (details: HandlerDetails) => WindowOpenHandlerResponse): void;
   on(event: "will-navigate", listener: (event: { preventDefault(): void }) => void): unknown;
   on(event: "did-fail-load", listener: (event: Event, errorCode: number, errorDescription: string, validatedURL: string) => void): unknown;
   on(event: "render-process-gone", listener: (event: Event, details: { reason?: string }) => void): unknown;
@@ -801,7 +802,7 @@ export function createDeliverySystem<W extends DeliveryBrowserWindow = BrowserWi
       if (!win || win.isDestroyed()) {
         stopWindowAnimation(displayKey);
 
-        win = new WindowCtor({
+        win = createHardenedWindowWithCtor(WindowCtor, {
           width,
           height,
           x: x_start,
@@ -816,16 +817,14 @@ export function createDeliverySystem<W extends DeliveryBrowserWindow = BrowserWi
           hasShadow: false,
           backgroundColor: "#00000000",
           webPreferences: {
-            nodeIntegration: false,
-            contextIsolation: true,
-            sandbox: true,
             preload: join(app.getAppPath(), "assets", "plugin-delivery-preload.cjs"),
           },
+        }, {
+          label: "plugin-delivery",
+          logScope: "ui",
+          hideMenu: true,
+          onLog: (level, scope, message, fields) => logger()[level](scope, message, fields),
         });
-
-        win.setMenu(null);
-        win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-        win.webContents.on("will-navigate", (event) => event.preventDefault());
 
         if (process.platform === "darwin" && typeof win.setVisibleOnAllWorkspaces === "function") {
           // Skip Electron's Dock-hiding process transform; windows.ts owns Dock visibility.

@@ -20,6 +20,7 @@ import {
 import { applyRoamingToAllPets } from "./pet-roaming-controller.js";
 import { getFullscreenStatus } from "./window-tracker.js";
 import { createAppIcon } from "./assets.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "./catalog.js";
 import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart } from "./pet-catalog-insights.js";
 import { getCodexPetsUiState, importCodexPet, readCodexPetSpritesheet } from "./codex-pets.js";
@@ -1135,7 +1136,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   // Wide enough for the sidebar plus the pet page's two side-by-side panels;
   // clamp to the work area so it never spawns larger than small laptop screens.
   const { workAreaSize } = screen.getPrimaryDisplay();
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     title: "OpenPets — Control Center",
     width: Math.min(1020, Math.floor(workAreaSize.width * 0.85)),
     height: Math.min(720, Math.floor(workAreaSize.height * 0.85)),
@@ -1145,12 +1146,13 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     icon: createAppIcon(),
     backgroundColor: "#f8fbff",
     webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
       preload: getControlCenterPreloadPath(),
       zoomFactor: controlCenterZoomFactor,
     },
+  }, {
+    label: "control-center",
+    logScope: "ui",
+    hideMenu: true,
   });
 
   controlCenterWindow = window;
@@ -1163,10 +1165,6 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   // in #179, recurring here at a different call site introduced later).
   const webContentsId = window.webContents.id;
   syncDockVisibilityForInternalUi();
-  window.setMenu(null);
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event) => event.preventDefault());
-  window.webContents.on("will-redirect", (event) => event.preventDefault());
   window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
     if (isMainFrame && !isSameDocument) {
       inspectedPluginId = null;

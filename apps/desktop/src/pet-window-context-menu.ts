@@ -41,6 +41,7 @@ import type { AppLauncherMenuEntry } from "./app-launcher-service.js";
 import { isCurrentLayerShellMenuSelection } from "./layer-shell-menu-selection.js";
 import { getMenuIconFromDataUrl, loadMenuIcons } from "./menu-icons.js";
 import { setPluginInvokedCompanion } from "./plugin-companion-target.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 export function installPetContextMenu(
   window: BrowserWindow,
@@ -698,7 +699,7 @@ async function openPluginCommandForm(
   const maxHeight = Math.max(360, display.workArea.height - 48);
   const width = Math.min(620, maxWidth);
   const height = Math.min(Math.max(380, estimatePluginCommandFormHeight(command.form)), maxHeight);
-  const window = new BrowserWindow({
+  const window = createHardenedBrowserWindow({
     title: command.commandTitle,
     width,
     height,
@@ -712,19 +713,12 @@ async function openPluginCommandForm(
     modal: false,
     show: false,
     webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      webSecurity: true,
       preload: `${app.getAppPath()}/plugin-command-form-preload.cjs`,
     },
-  });
-  window.setMenu(null);
-  window.webContents.setWindowOpenHandler(() => {
-    return { action: "deny" };
-  });
-  window.webContents.on("will-navigate", (event) => {
-    event.preventDefault();
+  }, {
+    label: "plugin-command-form",
+    logScope: "ui",
+    hideMenu: true,
   });
   const token = `plugin-command-form-${window.id}`;
   const resizeToken = `plugin-command-form-resize-${window.id}`;

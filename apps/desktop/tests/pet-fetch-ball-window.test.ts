@@ -34,6 +34,7 @@ const electronMock = `data:text/javascript,${encodeURIComponent(`
   export const app = { getPath: () => globalThis.__fetchRoot, getAppPath: () => globalThis.__fetchRoot };
   export const ipcMain = globalThis.__fetchIpc;
   export const BrowserWindow = globalThis.__fetchWindowClass;
+  export default { app, ipcMain, BrowserWindow, shell: {} };
 `)}`;
 (globals as typeof globals & { __fetchWindowClass?: typeof MockWindow }).__fetchWindowClass = MockWindow;
 register(`data:text/javascript,${encodeURIComponent(`

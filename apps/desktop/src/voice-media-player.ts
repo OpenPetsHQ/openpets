@@ -1,8 +1,9 @@
 import { join } from "node:path";
-import { app, BrowserWindow } from "electron";
+import { app, type BrowserWindow } from "electron";
 import { getSharedVoiceDeviceService, VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { acquireVoiceOutput } from "./voice-output-owner.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 export type VoiceMediaPlaybackOutcome = {
   readonly output: "selected" | "system-default";
@@ -212,14 +213,15 @@ export class VoiceMediaPlayer {
       return this.#window;
     }
     getVoiceMediaSession();
-    const window = new BrowserWindow({
+    const window = createHardenedBrowserWindow({
       show: false,
       width: 1,
       height: 1,
-      webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: VOICE_MEDIA_PARTITION },
+      webPreferences: { partition: VOICE_MEDIA_PARTITION },
+    }, {
+      label: "voice-media-player",
+      logScope: "voice",
     });
-    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    window.webContents.on("will-navigate", (event) => event.preventDefault());
     this.#window = window;
     this.#loadPromise = window.loadFile(join(app.getAppPath(), "assets", "voice-media-player.html")).then(() => undefined);
     try {

@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow, ipcMain, session, type Event, type IpcMainEvent, type IpcMainInvokeEvent, type RenderProcessGoneDetails, type Session, type WebContents } from "electron";
+import { app, ipcMain, session, type Event, type IpcMainEvent, type IpcMainInvokeEvent, type RenderProcessGoneDetails, type Session, type WebContents } from "electron";
 
 import type { OpenPetsJavascriptPluginManifest } from "./plugin-manifest.js";
 import { classifyPluginError, logPluginDiagnostic, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import type { PluginRuntimeLogger, PluginSdkApi } from "./plugin-sdk-bridge.js";
 import { isPluginSdkRoute, pluginSdkSyncRoutes, type PluginSdkRoute } from "./plugin-sdk-routes.js";
 import type { PluginStateRecord } from "./plugin-state.js";
+import { createHardenedBrowserWindow } from "./window-factory.js";
 
 export type PluginJsHostStartOptions = {
   readonly record: PluginStateRecord;
@@ -68,30 +69,36 @@ export class ElectronPluginJsHost implements PluginJsHost {
     const sdkChannel = `openpets:plugin-sdk:${token}`;
     hardenSession(pluginSession, { entryUrl: moduleUrl, htmlUrl });
 
-    const window = new BrowserWindow({
+    const window = createHardenedBrowserWindow({
       show: false,
       width: 1,
       height: 1,
       webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true,
-        webSecurity: true,
         allowRunningInsecureContent: false,
         partition,
         preload: getPluginSdkPreloadPath(),
         additionalArguments: [`--openpets-plugin-token=${token}`],
       },
+    }, {
+      label: "plugin-js-host",
+      logScope: "plugin",
+      onRenderProcessGone: (_event, details) => {
+        logPluginDiagnostic(logger, "warn", "plugin renderer gone", { pluginId: options.record.id, runtime: "javascript", reason: details.reason });
+        options.onBroken(`JavaScript plugin renderer exited: ${details.reason}`);
+      },
+      onUnresponsive: () => {
+        logPluginDiagnostic(logger, "warn", "plugin renderer unresponsive", { pluginId: options.record.id, runtime: "javascript" });
+        options.onBroken("JavaScript plugin renderer became unresponsive.");
+      },
     });
 
     const recordLog = (options.sdk as SdkWithLogger | undefined)?.__recordLog;
-    hardenWebContents(window.webContents, options.onBroken);
+    window.webContents.session.on("will-download", (event) => event.preventDefault());
     window.webContents.on("console-message", (_event, level, message, line, sourceId) => {
       const logLevel = level >= 3 ? "error" : level === 2 ? "warn" : level === 1 ? "info" : "debug";
       recordLog?.(logLevel, "console", line > 0 ? `${message} (line ${line})` : message);
       logPluginDiagnostic(logger, level >= 2 ? "warn" : "debug", "plugin renderer console", { pluginId: options.record.id, runtime: "javascript", level, reason: truncatePluginConsoleMessage(message), line, source: sourceId });
     });
-    window.webContents.on("render-process-gone", (_event, details) => logPluginDiagnostic(logger, "warn", "plugin renderer gone", { pluginId: options.record.id, runtime: "javascript", reason: details.reason }));
     window.webContents.on("unresponsive", () => logPluginDiagnostic(logger, "warn", "plugin renderer unresponsive", { pluginId: options.record.id, runtime: "javascript" }));
     const removeSdkHandler = installSdkHandler(sdkChannel, window.webContents, options.sdk, options.record.id);
 
@@ -352,15 +359,6 @@ function hardenSession(pluginSession: Session, policy: PluginJsRequestPolicy): v
 function cleanupSession(pluginSession: Session): void {
   void pluginSession.clearStorageData().catch(() => undefined);
   void pluginSession.clearCache().catch(() => undefined);
-}
-
-function hardenWebContents(contents: WebContents, onBroken: (reason: string) => void): void {
-  contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  contents.on("will-navigate", (event) => event.preventDefault());
-  contents.on("will-redirect", (event) => event.preventDefault());
-  contents.session.on("will-download", (event) => event.preventDefault());
-  contents.on("render-process-gone", (_event, details) => onBroken(`JavaScript plugin renderer exited: ${details.reason}`));
-  contents.on("unresponsive", () => onBroken("JavaScript plugin renderer became unresponsive."));
 }
 
 export function buildPluginHtmlUrl(entryUrl: string): string {
