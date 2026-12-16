@@ -1,0 +1,31 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/bootstrap.ts",
+    "src/main.ts",
+    "src/renderer/src/main.tsx",
+    "src/check-*.ts",
+    "checks/**/*.ts",
+    "contracts/**/*.contract.ts",
+    "tests/**/*.test.ts",
+    "scripts/**/*.{mjs,cjs}",
+    "vite.config.ts",
+    "vite.pet-preload.config.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "checks/**/*.ts",
+    "contracts/**/*.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.{mjs,cjs}"
+  ],
+  "ignore": [
+    "dist/**",
+    "dist-electron/**",
+    ".test-dist/**",
+    ".checks-dist/**",
+    "src/*.cjs",
+    "pet-session/**",
+    "**/*.d.ts"
+  ]
+}

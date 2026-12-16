@@ -8,6 +8,7 @@ import { stopRemoteControlService } from "./remote-control-service.js";
 import { closeAllLanVisitingPets } from "./lan-pet-controller.js";
 import { closeAllPinnedPets } from "./pinned-pet-controller.js";
 import { stopPluginService } from "./plugin-service.js";
+import { stopDeliverySystem } from "./plugin-delivery.js";
 import { stopPetAssistantHost } from "./pet-assistant-host.js";
 import { stopVoiceAssistantHost } from "./voice-assistant-host.js";
 import { shutdownPluginVoice } from "./plugin-voice.js";
@@ -177,6 +178,7 @@ function runShutdownCleanup(options: AppLifecycleOptions): Promise<void> {
     await options.stopManagerCheckIns?.().catch(() => undefined);
     await options.stopTeams?.().catch(() => undefined);
     await stopPluginService().catch(() => undefined);
+    stopDeliverySystem();
     await stopRemoteControlService().catch(() => undefined);
     stopLocalIpcServer();
     closeAllLanVisitingPets();

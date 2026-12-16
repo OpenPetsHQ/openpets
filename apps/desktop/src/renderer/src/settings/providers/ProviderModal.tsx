@@ -588,7 +588,7 @@ export function ProviderModal({
                       <SpeakerIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     )}
                     <span className="cc-provider-modal-group">
-                      {t(group.titleKey as any)}
+                      {t(group.titleKey)}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">

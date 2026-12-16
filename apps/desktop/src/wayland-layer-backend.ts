@@ -698,35 +698,36 @@ function patchWindowSurface(window: BrowserWindow, surface: LayerShellSurface, o
   // Capture the original destroy so we can also tear down the helper.
   const originalDestroy = window.destroy.bind(window);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const w = window as any;
-
-  w.show = () => { surface.show(); onVisibilityChange?.(true); };
-  w.showInactive = () => { surface.show(); onVisibilityChange?.(true); };
-  w.hide = () => { surface.hide(); onVisibilityChange?.(false); };
-  w.isVisible = () => surface.isVisible();
-  w.isMinimized = () => false;
-  w.restore = () => {};
-  w.setPosition = (x: number, y: number) => surface.move(x, y);
-  w.getPosition = () => {
+  window.show = () => { surface.show(); onVisibilityChange?.(true); };
+  window.showInactive = () => { surface.show(); onVisibilityChange?.(true); };
+  window.hide = () => { surface.hide(); onVisibilityChange?.(false); };
+  window.isVisible = () => surface.isVisible();
+  window.isMinimized = () => false;
+  window.restore = () => {};
+  window.setPosition = (x: number, y: number) => surface.move(x, y);
+  window.getPosition = () => {
     const p = surface.getPosition();
     return [p.x, p.y];
   };
-  w.setBounds = (bounds: Electron.Rectangle) => surface.move(bounds.x, bounds.y);
-  w.getBounds = () => {
+  window.setBounds = (bounds: Partial<Electron.Rectangle>) => {
+    if (bounds.x !== undefined && bounds.y !== undefined) {
+      surface.move(bounds.x, bounds.y);
+    }
+  };
+  window.getBounds = () => {
     const p = surface.getPosition();
     return { x: p.x, y: p.y, width: surface.width, height: surface.height };
   };
-  w.getContentBounds = () => {
+  window.getContentBounds = () => {
     const p = surface.getPosition();
     return { x: p.x, y: p.y, width: surface.width, height: surface.height };
   };
-  w.setContentSize = () => {};
-  w.setIgnoreMouseEvents = () => {};
-  w.setAlwaysOnTop = () => {};
-  w.setVisibleOnAllWorkspaces = () => {};
-  w.setFocusable = () => {};
-  w.destroy = () => {
+  window.setContentSize = () => {};
+  window.setIgnoreMouseEvents = () => {};
+  window.setAlwaysOnTop = () => {};
+  window.setVisibleOnAllWorkspaces = () => {};
+  window.setFocusable = () => {};
+  window.destroy = () => {
     surface.destroy();
     originalDestroy();
   };

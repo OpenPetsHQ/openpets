@@ -33,7 +33,7 @@ const serviceNames = [
   "stopPetAssistantHost", "stopVoiceAssistantHost", "shutdownPluginVoice", "parseTeamEnrollmentLink",
   "findPetInstallLink", "parsePetInstallLink", "findStudioAuthLink", "parseStudioAuthLink",
   "focusOpenTaskWindows", "shutdownVoiceAssistantShortcut",
-  "stopUpdateCoordinator",
+  "stopUpdateCoordinator", "stopDeliverySystem",
 ];
 const servicesMock = `data:text/javascript,${encodeURIComponent(
   serviceNames.map((name) => `export async function ${name}() {}`).join("\n"),

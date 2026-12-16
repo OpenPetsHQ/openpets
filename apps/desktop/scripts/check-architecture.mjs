@@ -25,8 +25,8 @@ const RATCHET = {
   maxStaticSccFiles: 10,
   maxCombinedSccFiles: 29,
   maxCreateRequireCycles: 1,
-  maxCreateRequireLocalEdges: 7,
-  maxEmptyCatches: 114,
+  maxCreateRequireLocalEdges: 6,
+  maxEmptyCatches: 112,
   bareRequireAllowlist: new Set(["src/team-state.ts"]),
   pureModuleRuntimeAllowlist: new Set([
     // Relocated out of src/ in Round 0.4a:

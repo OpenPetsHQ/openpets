@@ -157,6 +157,6 @@ export function recoveryAction(journal: Journal, topology: PetInstallTopology): 
   throw new Error("ambiguous asset topology");
 }
 
-export function isRecord(value: unknown): value is Record<string, any> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 
-import { AirmailQueueManager, manager, _setMockElectron, testActiveWindows, stopDeliverySystem } from "../src/plugin-delivery.js";
+import {
+  AirmailQueueManager,
+  createDeliverySystem,
+  type DeliveryBrowserWindow,
+  type DeliveryElectronRuntime,
+} from "../src/plugin-delivery.js";
 
 const rendered: unknown[] = [];
 const destroyed: string[] = [];
@@ -147,19 +152,93 @@ async function testAnimationTiming() {
     }
   }
 
-  // Clear global manager state
-  manager.queues.clear();
-  manager.rateLimits.clear();
-  manager.dismissCallbacks.clear();
-
-  // Setup mock electron
   const loadedUrls: string[] = [];
-  const sentMessages: { channel: string; args: any[] }[] = [];
+  const sentMessages: { channel: string; args: unknown[] }[] = [];
   const positionHistory: { x: number; y: number }[] = [];
-  const createdWindows: any[] = [];
+  const createdWindows: MockBrowserWindow[] = [];
   const mockIpcListeners: Record<string, Function[]> = {};
 
-  const mockElectron = {
+  class MockBrowserWindow implements DeliveryBrowserWindow {
+    public x: number;
+    public y: number;
+    public options: { x?: number; y?: number; width?: number; height?: number };
+    public isDestroyedFlag = false;
+    public webContents: DeliveryBrowserWindow["webContents"];
+    public menu: null = null;
+    public visibleOnAllWorkspaces = false;
+    public listeners: Record<string, Function[]> = {};
+
+    constructor(options: { x?: number; y?: number; width?: number; height?: number }) {
+      this.options = options;
+      this.x = options.x ?? 0;
+      this.y = options.y ?? 0;
+      createdWindows.push(this);
+
+      this.webContents = {
+        isDestroyed: () => this.isDestroyedFlag,
+        send: (channel: string, ...args: unknown[]) => {
+          sentMessages.push({ channel, args });
+        },
+        setWindowOpenHandler: () => ({ action: "deny" as const }),
+        on: () => {},
+        loadURL: async (url: string) => {
+          loadedUrls.push(url);
+        },
+      };
+    }
+
+    isDestroyed() {
+      return this.isDestroyedFlag;
+    }
+
+    async loadURL(url: string) {
+      loadedUrls.push(url);
+    }
+
+    setMenu(menu: null) {
+      this.menu = menu;
+    }
+
+    setVisibleOnAllWorkspaces(val: boolean) {
+      this.visibleOnAllWorkspaces = val;
+    }
+
+    getPosition() {
+      return [this.x, this.y];
+    }
+
+    setPosition(x: number, y: number) {
+      this.x = x;
+      this.y = y;
+      positionHistory.push({ x, y });
+    }
+
+    showInactive() {}
+
+    setIgnoreMouseEvents() {}
+
+    getContentBounds() {
+      return { x: this.x, y: this.y, width: this.options.width ?? 480, height: this.options.height ?? 155 };
+    }
+
+    destroy() {
+      this.isDestroyedFlag = true;
+      if (this.listeners["closed"]) {
+        for (const cb of this.listeners["closed"]) {
+          cb();
+        }
+      }
+    }
+
+    once(event: string, callback: Function) {
+      if (!this.listeners[event]) {
+        this.listeners[event] = [];
+      }
+      this.listeners[event].push(callback);
+    }
+  }
+
+  const mockElectron: DeliveryElectronRuntime<MockBrowserWindow> = {
     screen: {
       getAllDisplays: () => [
         { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, id: 1 }
@@ -172,7 +251,6 @@ async function testAnimationTiming() {
     },
     app: {
       getAppPath: () => "/mock-app-path",
-      on: () => {},
     },
     ipcMain: {
       on: (channel: string, listener: Function) => {
@@ -187,86 +265,10 @@ async function testAnimationTiming() {
         }
       }
     },
-    BrowserWindow: class MockBrowserWindow {
-      public x: number;
-      public y: number;
-      public options: any;
-      public isDestroyedFlag = false;
-      public webContents: any;
-      public menu: any = null;
-      public visibleOnAllWorkspaces = false;
-      public listeners: Record<string, Function[]> = {};
-
-      constructor(options: any) {
-        this.options = options;
-        this.x = options.x;
-        this.y = options.y;
-        createdWindows.push(this);
-
-        this.webContents = {
-          isDestroyed: () => this.isDestroyedFlag,
-          send: (channel: string, ...args: any[]) => {
-            sentMessages.push({ channel, args });
-          },
-          setWindowOpenHandler: () => {},
-          on: () => {},
-          loadURL: async (url: string) => {
-            loadedUrls.push(url);
-          }
-        };
-      }
-
-      isDestroyed() {
-        return this.isDestroyedFlag;
-      }
-
-      async loadURL(url: string) {
-        loadedUrls.push(url);
-      }
-
-      setMenu(menu: any) {
-        this.menu = menu;
-      }
-
-      setVisibleOnAllWorkspaces(val: boolean, options: any) {
-        this.visibleOnAllWorkspaces = val;
-      }
-
-      getPosition() {
-        return [this.x, this.y];
-      }
-
-      setPosition(x: number, y: number) {
-        this.x = x;
-        this.y = y;
-        positionHistory.push({ x, y });
-      }
-
-      showInactive() {}
-
-      getContentBounds() {
-        return { x: this.x, y: this.y, width: this.options.width, height: this.options.height };
-      }
-
-      destroy() {
-        this.isDestroyedFlag = true;
-        if (this.listeners["closed"]) {
-          for (const cb of this.listeners["closed"]) {
-            cb();
-          }
-        }
-      }
-
-      once(event: string, callback: Function) {
-        if (!this.listeners[event]) {
-          this.listeners[event] = [];
-        }
-        this.listeners[event].push(callback);
-      }
-    }
+    BrowserWindow: MockBrowserWindow,
   };
 
-  _setMockElectron(mockElectron);
+  const deliverySystem = createDeliverySystem({ electron: mockElectron });
 
   const testCourier = {
     pluginId: "local.alpha",
@@ -274,7 +276,7 @@ async function testAnimationTiming() {
     layout: { frameWidth: 256, frameHeight: 256, frames: 6, durationMs: 720 },
     version: "1.2.3"
   };
-  manager.register(
+  deliverySystem.manager.register(
     "local.alpha",
     { key: "delivery-timing", courier: { kind: "sprite", name: "courier" }, title: "Mail", detail: "Arriving", expiresAt: Date.now() + 100_000 },
     testCourier
@@ -284,8 +286,8 @@ async function testAnimationTiming() {
   await new Promise(resolve => setImmediate(resolve));
 
   // Assert window was created
-  assert.equal(testActiveWindows.size, 1, "Should create 1 window on display 0,0,1920x1080");
-  const win = testActiveWindows.get("0,0,1920x1080");
+  assert.equal(deliverySystem.activeWindows.size, 1, "Should create 1 window on display 0,0,1920x1080");
+  const win = deliverySystem.activeWindows.get("0,0,1920x1080");
   assert.ok(win, "Active window should be mapped under display key");
 
   // WebContents should have received 'running-left' at start
@@ -325,7 +327,7 @@ async function testAnimationTiming() {
   assert.ok(!intervals.has(2), "Animation interval should be cleared after arrival");
 
   // Clean up
-  stopDeliverySystem();
+  deliverySystem.stopDeliverySystem();
   // Process the setTimeout on destroy
   tick(200);
 
@@ -335,7 +337,6 @@ async function testAnimationTiming() {
   global.setTimeout = originalSetTimeout;
   global.clearTimeout = originalClearTimeout;
   Date.now = originalDateNow;
-  _setMockElectron(null);
 
   console.log("Animation timing and state regression tests passed!");
 }

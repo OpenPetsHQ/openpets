@@ -22,6 +22,7 @@
     "package:dir": "pnpm package:preflight && pnpm build && node scripts/clean-package-output.cjs && electron-builder --dir --publish never && node dist/check-packaging-contract.js --output",
     "test": "node scripts/run-tests.mjs",
     "lint": "oxlint -c .oxlintrc.json src",
+    "knip": "knip --config knip.json",
     "check:arch": "node scripts/check-architecture.mjs",
     "metrics": "node scripts/report-restructuring-metrics.mjs",
     "build:deps": "pnpm --filter \"@open-pets/desktop^...\" build",

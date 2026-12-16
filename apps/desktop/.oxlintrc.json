@@ -30,18 +30,6 @@
   "overrides": [
     {
       "files": [
-        "src/pet-install-transaction-protocol.ts",
-        "src/plugin-delivery.ts",
-        "src/plugin-platform-settings.ts",
-        "src/wayland-layer-backend.ts",
-        "src/renderer/src/settings/providers/ProviderModal.tsx"
-      ],
-      "rules": {
-        "typescript/no-explicit-any": "off"
-      }
-    },
-    {
-      "files": [
         "src/default-pet-chat.ts",
         "src/plugin-delivery.ts",
         "src/renderer/src/main.tsx"

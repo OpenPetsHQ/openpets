@@ -1,4 +1,4 @@
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow, BrowserWindowConstructorOptions, Event } from "electron";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { getDisplayKey } from "./display.js";
@@ -6,67 +6,119 @@ import { setWindowPosition } from "./window-position.js";
 
 const require = createRequire(import.meta.url);
 
-let mockElectron: any = null;
-export function _setMockElectron(mock: any) {
-  mockElectron = mock;
+export type DeliveryLogFields = Readonly<Record<string, unknown>>;
+
+export interface DeliveryLogger {
+  warn(scope: string, message: string, fields?: DeliveryLogFields): void;
+  info(scope: string, message: string, fields?: DeliveryLogFields): void;
+  debug(scope: string, message: string, fields?: DeliveryLogFields): void;
+  error(scope: string, message: string, errorOrFields?: unknown, fields?: DeliveryLogFields): void;
 }
 
-function getElectron() {
-  if (mockElectron) return mockElectron;
+export interface DeliveryDisplay {
+  readonly bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  readonly id?: number;
+}
+
+export interface DeliveryWebContents {
+  isDestroyed(): boolean;
+  send(channel: string, ...args: unknown[]): void;
+  setWindowOpenHandler(handler: () => { action: "deny" }): void;
+  on(event: "will-navigate", listener: (event: { preventDefault(): void }) => void): unknown;
+  on(event: "did-fail-load", listener: (event: Event, errorCode: number, errorDescription: string, validatedURL: string) => void): unknown;
+  on(event: "render-process-gone", listener: (event: Event, details: { reason?: string }) => void): unknown;
+  loadURL(url: string): Promise<void>;
+}
+
+export interface DeliveryBrowserWindow {
+  readonly webContents: DeliveryWebContents;
+  isDestroyed(): boolean;
+  destroy(): void;
+  setMenu(menu: null): void;
+  setVisibleOnAllWorkspaces(visible: boolean, options: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean }): void;
+  getPosition(): number[];
+  setPosition(x: number, y: number): void;
+  showInactive(): void;
+  getContentBounds(): { x: number; y: number; width: number; height: number };
+  setIgnoreMouseEvents(ignore: boolean, options?: { forward: boolean }): void;
+  loadURL(url: string): Promise<void>;
+  once(event: "closed", listener: () => void): unknown;
+}
+
+type DeliveryClickListener = (event: { sender: unknown }) => void;
+type DeliveryHitTestListener = (event: { sender: unknown }, interactive: boolean) => void;
+
+export interface DeliveryElectronRuntime<W extends DeliveryBrowserWindow = BrowserWindow> {
+  readonly app: {
+    getAppPath(): string;
+  };
+  readonly screen: {
+    getAllDisplays(): DeliveryDisplay[];
+    getCursorScreenPoint(): { x: number; y: number };
+    getDisplayNearestPoint(point: { x: number; y: number }): DeliveryDisplay;
+    getPrimaryDisplay(): DeliveryDisplay;
+    on(event: "display-removed", listener: (event: Event, oldDisplay: DeliveryDisplay) => void): unknown;
+    off(event: "display-removed", listener: (event: Event, oldDisplay: DeliveryDisplay) => void): unknown;
+  };
+  readonly ipcMain: {
+    on(channel: "openpets:delivery-clicked", listener: DeliveryClickListener): unknown;
+    on(channel: "openpets:delivery-hit-test", listener: DeliveryHitTestListener): unknown;
+    removeListener(channel: "openpets:delivery-clicked", listener: DeliveryClickListener): unknown;
+    removeListener(channel: "openpets:delivery-hit-test", listener: DeliveryHitTestListener): unknown;
+  };
+  readonly BrowserWindow: new (options: BrowserWindowConstructorOptions) => W;
+}
+
+export interface DeliveryRuntimeDependencies<W extends DeliveryBrowserWindow = BrowserWindow> {
+  readonly electron?: DeliveryElectronRuntime<W> | null;
+  readonly logger?: DeliveryLogger;
+}
+
+const consoleLogger: DeliveryLogger = {
+  warn: (scope, message, fields) => console.warn(`[WARN] [${scope}] ${message}`, fields ?? ""),
+  info: (scope, message, fields) => console.log(`[INFO] [${scope}] ${message}`, fields ?? ""),
+  debug: (scope, message, fields) => console.debug(`[DEBUG] [${scope}] ${message}`, fields ?? ""),
+  error: (scope, message, errorOrFields, fields) => console.error(`[ERROR] [${scope}] ${message}`, errorOrFields, fields ?? ""),
+};
+
+function loadElectronRuntime(): DeliveryElectronRuntime<BrowserWindow> | null {
   try {
-    return require("electron");
+    const mod = require("electron") as Partial<typeof import("electron")>;
+    if (!mod || !mod.app || !mod.screen || !mod.ipcMain || !mod.BrowserWindow) return null;
+    return mod as DeliveryElectronRuntime<BrowserWindow>;
   } catch {
     return null;
   }
 }
 
-// Lazy logger and appState loader to prevent execution of Electron imports under Node.js unit tests
-let loggerModule: any = null;
-function getLogger() {
-  if (loggerModule) return loggerModule;
-  if (getElectron()) {
+let cachedLogger: DeliveryLogger | null = null;
+function resolveDefaultLogger(): DeliveryLogger {
+  if (cachedLogger) return cachedLogger;
+  if (process.versions.electron) {
     try {
-      loggerModule = require("./logger.js");
-      return loggerModule;
-    } catch {}
+      cachedLogger = require("./logger.js") as typeof import("./logger.js");
+      return cachedLogger;
+    } catch (error) {
+      console.warn("[WARN] [ui] failed to load desktop logger for delivery system; falling back to console", error);
+    }
   }
-  return null;
+  return consoleLogger;
 }
 
-function logWarn(scope: string, message: string, fields?: any) {
-  const logger = getLogger();
-  if (logger) logger.warn(scope, message, fields);
-  else console.warn(`[WARN] [${scope}] ${message}`, fields || "");
+function logWarn(scope: string, message: string, fields?: DeliveryLogFields): void {
+  resolveDefaultLogger().warn(scope, message, fields);
 }
 
-function logInfo(scope: string, message: string, fields?: any) {
-  const logger = getLogger();
-  if (logger) logger.info(scope, message, fields);
-  else console.log(`[INFO] [${scope}] ${message}`, fields || "");
+function logInfo(scope: string, message: string, fields?: DeliveryLogFields): void {
+  resolveDefaultLogger().info(scope, message, fields);
 }
 
-function logDebug(scope: string, message: string, fields?: any) {
-  const logger = getLogger();
-  if (logger) logger.debug(scope, message, fields);
-  else console.debug(`[DEBUG] [${scope}] ${message}`, fields || "");
+function logDebug(scope: string, message: string, fields?: DeliveryLogFields): void {
+  resolveDefaultLogger().debug(scope, message, fields);
 }
 
-function logError(scope: string, message: string, errorOrFields?: any, fields?: any) {
-  const logger = getLogger();
-  if (logger) logger.error(scope, message, errorOrFields, fields);
-  else console.error(`[ERROR] [${scope}] ${message}`, errorOrFields, fields || "");
-}
-
-let appStateModule: any = null;
-function getAppState() {
-  if (appStateModule) return appStateModule;
-  if (getElectron()) {
-    try {
-      appStateModule = require("./app-state.js");
-      return appStateModule;
-    } catch {}
-  }
-  return null;
+function logError(scope: string, message: string, errorOrFields?: unknown, fields?: DeliveryLogFields): void {
+  resolveDefaultLogger().error(scope, message, errorOrFields, fields);
 }
 
 export interface DeliveryDescriptor {
@@ -370,97 +422,19 @@ export class AirmailQueueManager {
 // Electron Integration Implementation
 // ---------------------------------------------------------------------------
 
-let activeWindows = new Map<string, any>();
-export const testActiveWindows = activeWindows;
-
-/** Courier windows currently on screen (one per display); used by the dev capture session. */
-export function getActiveDeliveryWindows(): BrowserWindow[] {
-  return [...activeWindows.values()].filter((window) => window && !window.isDestroyed());
-}
-const windowGenerations = new WeakMap<any, { generationId: string; pluginId: string; key: string }>();
-let activeWindowAnimations = new Map<string, NodeJS.Timeout>();
-let expiryInterval: NodeJS.Timeout | null = null;
-
-function stopWindowAnimation(displayKey: string): void {
-  const animation = activeWindowAnimations.get(displayKey);
-  if (!animation) return;
-  clearInterval(animation);
-  activeWindowAnimations.delete(displayKey);
-}
-
-function getSafeInt(val: any, fallback: number): number {
-  if (val === undefined || val === null) return fallback;
-  const num = Math.floor(Number(val));
-  return Number.isNaN(num) ? fallback : num;
-}
-
-export const manager = new AirmailQueueManager({
-  now: () => Date.now(),
-  getActiveDisplays: () => {
-    const electron = getElectron();
-    if (!electron) return [];
-    return electron.screen.getAllDisplays();
-  },
-  getCursorDisplayKey: () => {
-    const electron = getElectron();
-    if (!electron) return "0,0,1920x1080";
-    const cursor = electron.screen.getCursorScreenPoint();
-    const display = electron.screen.getDisplayNearestPoint(cursor) ?? electron.screen.getPrimaryDisplay();
-    return getDisplayKey(display.bounds);
-  },
-  getDisplayKey: (bounds) => getDisplayKey(bounds),
-  createOrUpdateWindow: (displayKey, activeItem) => {
-    createOrUpdateAirmailWindow(displayKey, activeItem).catch((err) => {
-      logError("ui", "observed unhandled window construction failure", err);
-      const item = manager.queues.get(displayKey)?.[0];
-      if (item) {
-        manager.dismiss(item.pluginId, item.key, "expired", false, activeItem.generationId);
-      }
-    });
-  },
-  destroyWindow: (displayKey) => {
-    destroyAirmailWindow(displayKey);
-  },
-});
-
-function startExpiryMonitor() {
-  if (expiryInterval) return;
-  expiryInterval = setInterval(() => {
-    manager.cleanupExpired();
-  }, 1000);
-  if (expiryInterval.unref) {
-    expiryInterval.unref();
-  }
-}
-
-function stopExpiryMonitor() {
-  if (expiryInterval) {
-    clearInterval(expiryInterval);
-    expiryInterval = null;
-  }
-}
-
-function getDisplayBoundsFromKey(displayKey: string): { x: number; y: number; width: number; height: number } {
-  // Format: "x,y,widthxheight"
-  return parseDisplayKeyBounds(displayKey);
-}
-
-function parseDisplayKeyBounds(displayKey: string): { x: number; y: number; width: number; height: number } {
-  const match = displayKey.match(/^(-?\d+),(-?\d+),(\d+)x(\d+)$/);
-  if (match) {
-    return {
-      x: parseInt(match[1], 10),
-      y: parseInt(match[2], 10),
-      width: parseInt(match[3], 10),
-      height: parseInt(match[4], 10),
-    };
-  }
-  return { x: 0, y: 0, width: 1920, height: 1080 };
+export interface DeliverySystemController<W extends DeliveryBrowserWindow = BrowserWindow> {
+  readonly manager: AirmailQueueManager;
+  readonly activeWindows: Map<string, W>;
+  getActiveDeliveryWindows(): W[];
+  startDeliverySystem(): void;
+  stopDeliverySystem(): void;
+  registerDelivery(courier: QueuedDelivery["courier"], descriptor: DeliveryDescriptor): Promise<DeliveryHandle>;
+  teardownPluginDeliveries(pluginId: string): void;
 }
 
 function findNearestDisplay(
   removedBounds: { x: number; y: number; width: number; height: number },
-  surviving: { bounds: { x: number; y: number; width: number; height: number } }[]
+  surviving: readonly { bounds: { x: number; y: number; width: number; height: number } }[]
 ) {
   let closest = surviving[0];
   let minDistance = Infinity;
@@ -476,6 +450,23 @@ function findNearestDisplay(
     }
   }
   return closest;
+}
+
+function getDisplayBoundsFromKey(displayKey: string): { x: number; y: number; width: number; height: number } {
+  return parseDisplayKeyBounds(displayKey);
+}
+
+function parseDisplayKeyBounds(displayKey: string): { x: number; y: number; width: number; height: number } {
+  const match = displayKey.match(/^(-?\d+),(-?\d+),(\d+)x(\d+)$/);
+  if (match) {
+    return {
+      x: parseInt(match[1], 10),
+      y: parseInt(match[2], 10),
+      width: parseInt(match[3], 10),
+      height: parseInt(match[4], 10),
+    };
+  }
+  return { x: 0, y: 0, width: 1920, height: 1080 };
 }
 
 function escapeHtml(value: string): string {
@@ -670,326 +661,398 @@ function buildAirmailHtml(
 </html>`;
 }
 
-async function createOrUpdateAirmailWindow(displayKey: string, activeItem: QueuedDelivery): Promise<void> {
-  try {
+export function createDeliverySystem<W extends DeliveryBrowserWindow = BrowserWindow>(
+  deps: DeliveryRuntimeDependencies<W> = {},
+): DeliverySystemController<W> {
+  const activeWindows = new Map<string, W>();
+  const windowGenerations = new WeakMap<W, { generationId: string; pluginId: string; key: string }>();
+  const activeWindowAnimations = new Map<string, NodeJS.Timeout>();
+  let expiryInterval: NodeJS.Timeout | null = null;
+  let isScreenListenerRegistered = false;
+  let displayRemovedHandler: ((event: Event, oldDisplay: DeliveryDisplay) => void) | null = null;
+
+  const getElectron = (): DeliveryElectronRuntime<W> | null => {
+    if (deps.electron !== undefined) return deps.electron;
+    return loadElectronRuntime() as DeliveryElectronRuntime<W> | null;
+  };
+  const logger = (): DeliveryLogger => deps.logger ?? resolveDefaultLogger();
+
+  const stopWindowAnimation = (displayKey: string): void => {
+    const animation = activeWindowAnimations.get(displayKey);
+    if (!animation) return;
+    clearInterval(animation);
+    activeWindowAnimations.delete(displayKey);
+  };
+
+  const stopExpiryMonitor = (): void => {
+    if (expiryInterval) {
+      clearInterval(expiryInterval);
+      expiryInterval = null;
+    }
+  };
+
+  const manager: AirmailQueueManager = new AirmailQueueManager({
+    now: () => Date.now(),
+    getActiveDisplays: () => {
+      const electron = getElectron();
+      return electron ? electron.screen.getAllDisplays() : [];
+    },
+    getCursorDisplayKey: () => {
+      const electron = getElectron();
+      if (!electron) return "0,0,1920x1080";
+      const cursor = electron.screen.getCursorScreenPoint();
+      const display = electron.screen.getDisplayNearestPoint(cursor) ?? electron.screen.getPrimaryDisplay();
+      return getDisplayKey(display.bounds);
+    },
+    getDisplayKey: (bounds) => getDisplayKey(bounds),
+    createOrUpdateWindow: (displayKey, activeItem) => {
+      createOrUpdateAirmailWindow(displayKey, activeItem).catch((err: unknown) => {
+        logger().error("ui", "observed unhandled window construction failure", err);
+        const item = manager.queues.get(displayKey)?.[0];
+        if (item) {
+          manager.dismiss(item.pluginId, item.key, "expired", false, activeItem.generationId);
+        }
+      });
+    },
+    destroyWindow: (displayKey) => {
+      destroyAirmailWindow(displayKey);
+    },
+  });
+
+  const startExpiryMonitor = (): void => {
+    if (expiryInterval) return;
+    expiryInterval = setInterval(() => {
+      manager.cleanupExpired();
+    }, 1000);
+    expiryInterval.unref?.();
+  };
+
+  const requestCursorHitTestProbe = (win: W): void => {
     const electron = getElectron();
-    if (!electron) return;
+    if (!electron || win.isDestroyed() || win.webContents.isDestroyed()) return;
+    const cursor = electron.screen.getCursorScreenPoint();
+    const bounds = win.getContentBounds();
+    const clientX = cursor.x - bounds.x;
+    const clientY = cursor.y - bounds.y;
+    const inside = clientX >= 0 && clientX < bounds.width && clientY >= 0 && clientY < bounds.height;
+    if (!inside) return;
+    win.webContents.send("openpets:delivery-probe-hit-test", { clientX, clientY });
+  };
 
-    const { BrowserWindow, ipcMain, app } = electron;
-    startExpiryMonitor();
+  const setPassthrough = (win: W, passthrough: boolean): void => {
+    if (win.isDestroyed()) return;
+    if (process.platform === "linux") {
+      // Keep Linux delivery window interactive to ensure mouse events work on Linux compositors
+      win.setIgnoreMouseEvents(false);
+      return;
+    }
+    const canForwardMouseEvents = process.platform === "darwin" || process.platform === "win32";
+    if (passthrough && canForwardMouseEvents) {
+      win.setIgnoreMouseEvents(true, { forward: true });
+    } else if (passthrough) {
+      win.setIgnoreMouseEvents(true);
+    } else {
+      win.setIgnoreMouseEvents(false);
+    }
+  };
 
-    const bounds = getDisplayBoundsFromKey(displayKey);
-    const width = 480;
-    const height = 155;
+  const destroyAirmailWindow = (displayKey: string): void => {
+    stopWindowAnimation(displayKey);
 
-    // Upper portion coordinates (Y = 15% down display)
-    const y_pos = Math.round(bounds.y + bounds.height * 0.15);
-    const x_start = Math.round(bounds.x - width); // starts offscreen left
-    const x_end = Math.round(bounds.x + bounds.width - width - 16); // parked 16px from right display edge
-
-    let window = activeWindows.get(displayKey);
-
-    const { courier } = activeItem;
-    const spriteUrl = `openpets-plugin-asset://${encodeURIComponent(courier.pluginId)}/sprites/${encodeURIComponent(courier.assetName)}?v=${encodeURIComponent(courier.version)}`;
-    const htmlContent = buildAirmailHtml(spriteUrl, activeItem.title, activeItem.detail, courier.layout);
-
-    const getActiveItem = () => manager.queues.get(displayKey)?.[0];
-
-    if (!window || window.isDestroyed()) {
-      // Stop any running animations for this slot
-      stopWindowAnimation(displayKey);
-
-      window = new BrowserWindow({
-        width,
-        height,
-        x: x_start,
-        y: y_pos,
-        frame: false,
-        transparent: true,
-        resizable: false,
-        focusable: false,
-        skipTaskbar: true,
-        alwaysOnTop: true,
-        show: false,
-        hasShadow: false,
-        backgroundColor: "#00000000",
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true,
-          sandbox: true,
-          preload: join(app.getAppPath(), "assets", "plugin-delivery-preload.cjs"),
-        },
-      });
-
-      window.setMenu(null);
-      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-      window.webContents.on("will-navigate", (event: any) => event.preventDefault());
-
-      // Show on all workspaces for macOS Spaces compatibility
-      if (process.platform === "darwin" && typeof window.setVisibleOnAllWorkspaces === "function") {
-        // Skip Electron's Dock-hiding process transform; windows.ts owns Dock visibility.
-        window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-      }
-
-      activeWindows.set(displayKey, window);
-
-      // Track active generation on the newly constructed window
-      windowGenerations.set(window, {
-        generationId: activeItem.generationId,
-        pluginId: activeItem.pluginId,
-        key: activeItem.key,
-      });
-
-      // Click dismissed handler (resolves mutable window generation to handle reused windows)
-      const handleClickEvent = (event: any) => {
-        if (window.isDestroyed()) return;
-        if (event.sender === window.webContents) {
-          logDebug("ui", "delivery window click detected, dismissing handle", { displayKey });
-          const currentGen = windowGenerations.get(window);
-          const item = getActiveItem();
-          if (item && currentGen && item.generationId === currentGen.generationId) {
-            manager.dismiss(item.pluginId, item.key, "click", false, item.generationId);
-          }
+    const win = activeWindows.get(displayKey);
+    if (win) {
+      activeWindows.delete(displayKey);
+      // Lazy window destroy wrap in setTimeout to handle load-vs-dismiss races & transition safety
+      setTimeout(() => {
+        if (!win.isDestroyed()) {
+          win.destroy();
         }
-      };
-
-      const handleHitTestEvent = (event: any, interactive: boolean) => {
-        if (window.isDestroyed()) return;
-        if (event.sender === window.webContents) {
-          setPassthrough(window, !interactive);
-        }
-      };
-
-      ipcMain.on("openpets:delivery-clicked", handleClickEvent);
-      ipcMain.on("openpets:delivery-hit-test", handleHitTestEvent);
-
-      // Load failure / crash handlers, did-fail-load is strictly bound to the generation that began that load request
-      window.webContents.on("did-fail-load", (event: any, errorCode: number, errorDescription: string, validatedURL: string) => {
-        logError("ui", "delivery window webContents did-fail-load", { displayKey, validatedURL });
-        const hashMatch = validatedURL.match(/#([^#]+)$/);
-        const failedGenId = hashMatch ? hashMatch[1] : null;
-        if (failedGenId) {
-          const item = getActiveItem();
-          if (item && item.generationId === failedGenId) {
-            manager.dismiss(item.pluginId, item.key, "expired", false, failedGenId);
-          }
-        }
-      });
-
-      window.webContents.on("render-process-gone", (event: any, details: any) => {
-        logError("ui", "delivery window renderer crashed", { displayKey, reason: details?.reason });
-        const currentGen = windowGenerations.get(window);
-        const item = getActiveItem();
-        if (item && currentGen && item.generationId === currentGen.generationId) {
-          manager.dismiss(item.pluginId, item.key, "expired", false, item.generationId);
-        }
-      });
-
-      window.once("closed", () => {
-        ipcMain.removeListener("openpets:delivery-clicked", handleClickEvent);
-        ipcMain.removeListener("openpets:delivery-hit-test", handleHitTestEvent);
-        if (activeWindows.get(displayKey) === window) {
-          activeWindows.delete(displayKey);
-        }
-        stopWindowAnimation(displayKey);
-
-        // Native closure: clean active queues safes (uses mutable window generation)
-        const currentGen = windowGenerations.get(window);
-        const item = getActiveItem();
-        if (item && currentGen && item.generationId === currentGen.generationId) {
-          manager.dismiss(item.pluginId, item.key, "manual", false, item.generationId);
-        }
-
         if (activeWindows.size === 0) {
           stopExpiryMonitor();
         }
-      });
+      }, 100);
+    }
+  };
 
-      const targetUrl = `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}#${activeItem.generationId}`;
-      await window.loadURL(targetUrl);
+  const createOrUpdateAirmailWindow = async (displayKey: string, activeItem: QueuedDelivery): Promise<void> => {
+    try {
+      const electron = getElectron();
+      if (!electron) return;
 
-      if (window.isDestroyed() || getActiveItem()?.generationId !== activeItem.generationId) return;
-      setWindowPosition(window, x_start, y_pos);
-      window.showInactive();
-      const [visibleXStart, visibleYStart] = window.getPosition();
-      logDebug("ui", "delivery flight starts from visible window position", { displayKey, requestedXStart: x_start, requestedYStart: y_pos, visibleXStart, visibleYStart, xEnd: x_end });
-      if (!window.webContents.isDestroyed()) {
-        window.webContents.send("openpets:pet-reaction-state", "running-left");
-      }
+      const { BrowserWindow: WindowCtor, ipcMain, app } = electron;
+      startExpiryMonitor();
 
-      // Probe cursor hit test initially to solve Windows composite latency
-      if (process.platform === "win32") {
-        requestCursorHitTestProbe(window);
-      }
+      const bounds = getDisplayBoundsFromKey(displayKey);
+      const width = 480;
+      const height = 155;
 
-      // Start from the position the window manager actually displayed; some platforms clamp off-screen windows on show.
-      const animationDuration = 15_000; // 15 seconds sliding
-      const animationStart = Date.now();
+      const y_pos = Math.round(bounds.y + bounds.height * 0.15);
+      const x_start = Math.round(bounds.x - width);
+      const x_end = Math.round(bounds.x + bounds.width - width - 16);
 
-      const easeLinear = (t: number) => t;
+      let win = activeWindows.get(displayKey);
 
-      const animTimer = setInterval(() => {
-        if (window.isDestroyed()) {
-          clearInterval(animTimer);
-          return;
+      const { courier } = activeItem;
+      const spriteUrl = `openpets-plugin-asset://${encodeURIComponent(courier.pluginId)}/sprites/${encodeURIComponent(courier.assetName)}?v=${encodeURIComponent(courier.version)}`;
+      const htmlContent = buildAirmailHtml(spriteUrl, activeItem.title, activeItem.detail, courier.layout);
+
+      const getActiveItem = () => manager.queues.get(displayKey)?.[0];
+
+      if (!win || win.isDestroyed()) {
+        stopWindowAnimation(displayKey);
+
+        win = new WindowCtor({
+          width,
+          height,
+          x: x_start,
+          y: y_pos,
+          frame: false,
+          transparent: true,
+          resizable: false,
+          focusable: false,
+          skipTaskbar: true,
+          alwaysOnTop: true,
+          show: false,
+          hasShadow: false,
+          backgroundColor: "#00000000",
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+            preload: join(app.getAppPath(), "assets", "plugin-delivery-preload.cjs"),
+          },
+        });
+
+        win.setMenu(null);
+        win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+        win.webContents.on("will-navigate", (event) => event.preventDefault());
+
+        if (process.platform === "darwin" && typeof win.setVisibleOnAllWorkspaces === "function") {
+          // Skip Electron's Dock-hiding process transform; windows.ts owns Dock visibility.
+          win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
         }
 
-        const elapsed = Date.now() - animationStart;
-        const progress = Math.min(elapsed / animationDuration, 1);
-        const t = easeLinear(progress);
-        const x = Math.round(visibleXStart + (x_end - visibleXStart) * t);
+        activeWindows.set(displayKey, win);
 
-        setWindowPosition(window, x, visibleYStart);
+        windowGenerations.set(win, {
+          generationId: activeItem.generationId,
+          pluginId: activeItem.pluginId,
+          key: activeItem.key,
+        });
 
-        if (progress >= 1) {
-          clearInterval(animTimer);
-          if (activeWindowAnimations.get(displayKey) === animTimer) {
-            activeWindowAnimations.delete(displayKey);
+        const constructedWindow = win;
+        const handleClickEvent: DeliveryClickListener = (event) => {
+          if (constructedWindow.isDestroyed()) return;
+          if (event.sender === constructedWindow.webContents) {
+            logger().debug("ui", "delivery window click detected, dismissing handle", { displayKey });
+            const currentGen = windowGenerations.get(constructedWindow);
+            const item = getActiveItem();
+            if (item && currentGen && item.generationId === currentGen.generationId) {
+              manager.dismiss(item.pluginId, item.key, "click", false, item.generationId);
+            }
           }
-          // Set to waiting state when parked
-          if (!window.webContents.isDestroyed()) {
-            window.webContents.send("openpets:pet-reaction-state", "waiting");
+        };
+
+        const handleHitTestEvent: DeliveryHitTestListener = (event, interactive) => {
+          if (constructedWindow.isDestroyed()) return;
+          if (event.sender === constructedWindow.webContents) {
+            setPassthrough(constructedWindow, !interactive);
           }
+        };
+
+        ipcMain.on("openpets:delivery-clicked", handleClickEvent);
+        ipcMain.on("openpets:delivery-hit-test", handleHitTestEvent);
+
+        win.webContents.on("did-fail-load", (_event, _errorCode, _errorDescription, validatedURL) => {
+          logger().error("ui", "delivery window webContents did-fail-load", { displayKey, validatedURL });
+          const hashMatch = validatedURL.match(/#([^#]+)$/);
+          const failedGenId = hashMatch ? hashMatch[1] : null;
+          if (failedGenId) {
+            const item = getActiveItem();
+            if (item && item.generationId === failedGenId) {
+              manager.dismiss(item.pluginId, item.key, "expired", false, failedGenId);
+            }
+          }
+        });
+
+        win.webContents.on("render-process-gone", (_event, details) => {
+          logger().error("ui", "delivery window renderer crashed", { displayKey, reason: details?.reason });
+          const currentGen = windowGenerations.get(constructedWindow);
+          const item = getActiveItem();
+          if (item && currentGen && item.generationId === currentGen.generationId) {
+            manager.dismiss(item.pluginId, item.key, "expired", false, item.generationId);
+          }
+        });
+
+        win.once("closed", () => {
+          ipcMain.removeListener("openpets:delivery-clicked", handleClickEvent);
+          ipcMain.removeListener("openpets:delivery-hit-test", handleHitTestEvent);
+          if (activeWindows.get(displayKey) === constructedWindow) {
+            activeWindows.delete(displayKey);
+          }
+          stopWindowAnimation(displayKey);
+
+          const currentGen = windowGenerations.get(constructedWindow);
+          const item = getActiveItem();
+          if (item && currentGen && item.generationId === currentGen.generationId) {
+            manager.dismiss(item.pluginId, item.key, "manual", false, item.generationId);
+          }
+
+          if (activeWindows.size === 0) {
+            stopExpiryMonitor();
+          }
+        });
+
+        const targetUrl = `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}#${activeItem.generationId}`;
+        await win.loadURL(targetUrl);
+
+        if (win.isDestroyed() || getActiveItem()?.generationId !== activeItem.generationId) return;
+        setWindowPosition(win, x_start, y_pos);
+        win.showInactive();
+        const [visibleXStart, visibleYStart] = win.getPosition();
+        logger().debug("ui", "delivery flight starts from visible window position", { displayKey, requestedXStart: x_start, requestedYStart: y_pos, visibleXStart, visibleYStart, xEnd: x_end });
+        if (!win.webContents.isDestroyed()) {
+          win.webContents.send("openpets:pet-reaction-state", "running-left");
         }
-      }, 16);
 
-      activeWindowAnimations.set(displayKey, animTimer);
-    } else {
-      // Reused window case: Update mutable current generation mapping
-      stopWindowAnimation(displayKey);
-      windowGenerations.set(window, {
-        generationId: activeItem.generationId,
-        pluginId: activeItem.pluginId,
-        key: activeItem.key,
-      });
+        if (process.platform === "win32") {
+          requestCursorHitTestProbe(win);
+        }
 
-      // If window already exists, update content in place
-      const targetUrl = `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}#${activeItem.generationId}`;
-      await window.loadURL(targetUrl);
-      if (window.isDestroyed() || getActiveItem()?.generationId !== activeItem.generationId) return;
-      // Set straight to parked/waiting if we did an in-place update
-      setWindowPosition(window, x_end, y_pos);
-      window.webContents.send("openpets:pet-reaction-state", "waiting");
-    }
-  } catch (err) {
-    logError("ui", "failed to construct/load/update airmail window", err);
-    // Async load attempt failed: dismiss the generation that began that load!
-    const item = manager.queues.get(displayKey)?.[0];
-    if (item && item.generationId === activeItem.generationId) {
-      manager.dismiss(activeItem.pluginId, activeItem.key, "expired", false, activeItem.generationId);
-    }
-  }
-}
+        const animationDuration = 15_000;
+        const animationStart = Date.now();
+        const movingWindow = win;
 
-function requestCursorHitTestProbe(window: any) {
-  const electron = getElectron();
-  if (!electron || window.isDestroyed() || window.webContents.isDestroyed()) return;
-  const cursor = electron.screen.getCursorScreenPoint();
-  const bounds = window.getContentBounds();
-  const clientX = cursor.x - bounds.x;
-  const clientY = cursor.y - bounds.y;
-  const inside = clientX >= 0 && clientX < bounds.width && clientY >= 0 && clientY < bounds.height;
-  if (!inside) return;
-  window.webContents.send("openpets:delivery-probe-hit-test", { clientX, clientY });
-}
+        const animTimer = setInterval(() => {
+          if (movingWindow.isDestroyed()) {
+            clearInterval(animTimer);
+            return;
+          }
 
-function setPassthrough(window: any, passthrough: boolean): void {
-  if (window.isDestroyed()) return;
-  if (process.platform === "linux") {
-    // Keep Linux delivery window interactive to ensure mouse events work on Linux compositors
-    window.setIgnoreMouseEvents(false);
-    return;
-  }
-  const canForwardMouseEvents = process.platform === "darwin" || process.platform === "win32";
-  if (passthrough && canForwardMouseEvents) {
-    window.setIgnoreMouseEvents(true, { forward: true });
-  } else if (passthrough) {
-    window.setIgnoreMouseEvents(true);
-  } else {
-    window.setIgnoreMouseEvents(false);
-  }
-}
+          const elapsed = Date.now() - animationStart;
+          const progress = Math.min(elapsed / animationDuration, 1);
+          const x = Math.round(visibleXStart + (x_end - visibleXStart) * progress);
 
-function destroyAirmailWindow(displayKey: string): void {
-  // Clear any active sliding flight animation timer first
-  if (activeWindowAnimations.has(displayKey)) {
-    clearInterval(activeWindowAnimations.get(displayKey)!);
-    activeWindowAnimations.delete(displayKey);
-  }
+          setWindowPosition(movingWindow, x, visibleYStart);
 
-  const window = activeWindows.get(displayKey);
-  if (window) {
-    activeWindows.delete(displayKey);
-    // Lazy window destroy wrap in setTimeout to handles load-vs-dismiss races & transition safety
-    setTimeout(() => {
-      if (!window.isDestroyed()) {
-        window.destroy();
+          if (progress >= 1) {
+            clearInterval(animTimer);
+            if (activeWindowAnimations.get(displayKey) === animTimer) {
+              activeWindowAnimations.delete(displayKey);
+            }
+            if (!movingWindow.webContents.isDestroyed()) {
+              movingWindow.webContents.send("openpets:pet-reaction-state", "waiting");
+            }
+          }
+        }, 16);
+
+        activeWindowAnimations.set(displayKey, animTimer);
+      } else {
+        stopWindowAnimation(displayKey);
+        windowGenerations.set(win, {
+          generationId: activeItem.generationId,
+          pluginId: activeItem.pluginId,
+          key: activeItem.key,
+        });
+
+        const targetUrl = `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}#${activeItem.generationId}`;
+        await win.loadURL(targetUrl);
+        if (win.isDestroyed() || getActiveItem()?.generationId !== activeItem.generationId) return;
+        setWindowPosition(win, x_end, y_pos);
+        win.webContents.send("openpets:pet-reaction-state", "waiting");
       }
-      if (activeWindows.size === 0) {
-        stopExpiryMonitor();
+    } catch (err: unknown) {
+      logger().error("ui", "failed to construct/load/update airmail window", err);
+      const item = manager.queues.get(displayKey)?.[0];
+      if (item && item.generationId === activeItem.generationId) {
+        manager.dismiss(activeItem.pluginId, activeItem.key, "expired", false, activeItem.generationId);
       }
-    }, 100);
-  }
-}
+    }
+  };
 
-let isScreenListenerRegistered = false;
-let displayRemovedHandler: any = null;
+  const startDeliverySystem = (): void => {
+    const electron = getElectron();
+    if (electron && electron.screen && !isScreenListenerRegistered) {
+      displayRemovedHandler = (_event, oldDisplay) => {
+        const oldKey = getDisplayKey(oldDisplay.bounds);
+        const surviving = electron.screen.getAllDisplays();
+        manager.handleDisplayRemoved(oldKey, surviving);
+      };
+      electron.screen.on("display-removed", displayRemovedHandler);
+      isScreenListenerRegistered = true;
+    }
+  };
 
-export function startDeliverySystem(): void {
-  const electron = getElectron();
-  if (electron && electron.screen && !isScreenListenerRegistered) {
-    displayRemovedHandler = (event: any, oldDisplay: any) => {
-      const oldKey = getDisplayKey(oldDisplay.bounds);
-      const surviving = electron.screen.getAllDisplays();
-      manager.handleDisplayRemoved(oldKey, surviving);
+  const stopDeliverySystem = (): void => {
+    const electron = getElectron();
+    if (electron && electron.screen && isScreenListenerRegistered && displayRemovedHandler) {
+      electron.screen.off("display-removed", displayRemovedHandler);
+      displayRemovedHandler = null;
+      isScreenListenerRegistered = false;
+    }
+    stopExpiryMonitor();
+    for (const displayKey of [...activeWindows.keys()]) {
+      destroyAirmailWindow(displayKey);
+    }
+  };
+
+  const registerDelivery = async (
+    courier: QueuedDelivery["courier"],
+    descriptor: DeliveryDescriptor
+  ): Promise<DeliveryHandle> => {
+    startDeliverySystem();
+    manager.register(courier.pluginId, descriptor, courier);
+
+    return {
+      dismiss: () => {
+        manager.dismiss(courier.pluginId, descriptor.key, "manual");
+      },
+      onDismiss: (handler) => {
+        manager.registerDismissHandler(courier.pluginId, descriptor.key, handler);
+      },
     };
-    electron.screen.on("display-removed", displayRemovedHandler);
-    isScreenListenerRegistered = true;
-  }
-}
+  };
 
-export function stopDeliverySystem(): void {
-  const electron = getElectron();
-  if (electron && electron.screen && isScreenListenerRegistered && displayRemovedHandler) {
-    electron.screen.off("display-removed", displayRemovedHandler);
-    displayRemovedHandler = null;
-    isScreenListenerRegistered = false;
-  }
-  stopExpiryMonitor();
-  for (const displayKey of [...activeWindows.keys()]) {
-    destroyAirmailWindow(displayKey);
-  }
-}
+  const teardownPluginDeliveries = (pluginId: string): void => {
+    manager.teardownPlugin(pluginId);
+  };
 
-// ---------------------------------------------------------------------------
-// narrow host API wiring exported for plugin-host-capabilities
-// ---------------------------------------------------------------------------
-
-export async function registerDelivery(
-  courier: QueuedDelivery["courier"],
-  descriptor: DeliveryDescriptor
-): Promise<DeliveryHandle> {
-  startDeliverySystem();
-  manager.register(courier.pluginId, descriptor, courier);
+  const getActiveDeliveryWindows = (): W[] =>
+    [...activeWindows.values()].filter((win) => win && !win.isDestroyed());
 
   return {
-    dismiss: () => {
-      manager.dismiss(courier.pluginId, descriptor.key, "manual");
-    },
-    onDismiss: (handler) => {
-      manager.registerDismissHandler(courier.pluginId, descriptor.key, handler);
-    },
+    manager,
+    activeWindows,
+    getActiveDeliveryWindows,
+    startDeliverySystem,
+    stopDeliverySystem,
+    registerDelivery,
+    teardownPluginDeliveries,
   };
 }
 
-export function teardownPluginDeliveries(pluginId: string): void {
-  manager.teardownPlugin(pluginId);
+const defaultDeliverySystem = createDeliverySystem();
+
+/** Courier windows currently on screen (one per display); used by the dev capture session. */
+export function getActiveDeliveryWindows(): BrowserWindow[] {
+  return defaultDeliverySystem.getActiveDeliveryWindows();
 }
 
-// Hook desktop lifecycle will-quit event to cleanly trigger stopDeliverySystem on shutdown
-const mainElectron = getElectron();
-if (mainElectron && mainElectron.app) {
-  mainElectron.app.on("will-quit", () => {
-    stopDeliverySystem();
-  });
+export function startDeliverySystem(): void {
+  defaultDeliverySystem.startDeliverySystem();
+}
+
+export function stopDeliverySystem(): void {
+  defaultDeliverySystem.stopDeliverySystem();
+}
+
+export function registerDelivery(
+  courier: QueuedDelivery["courier"],
+  descriptor: DeliveryDescriptor
+): Promise<DeliveryHandle> {
+  return defaultDeliverySystem.registerDelivery(courier, descriptor);
+}
+
+export function teardownPluginDeliveries(pluginId: string): void {
+  defaultDeliverySystem.teardownPluginDeliveries(pluginId);
 }
