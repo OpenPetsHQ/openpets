@@ -23,9 +23,9 @@ const artifactNames = [
   `OpenPets-${version}-linux-x86_64.rpm`,
   `OpenPets-${version}-linux-x64.tar.gz`,
 ];
-const extractModuleUrl = pathToFileURL(join(desktopDir, "dist", "artifact-payload.js"));
+const extractModuleUrl = pathToFileURL(join(desktopDir, ".checks-dist", "checks", "artifact-payload.js"));
 const { extractArtifactPayload } = await import(extractModuleUrl.href);
-const packagingContract = join(desktopDir, "dist", "check-packaging-contract.js");
+const packagingContract = join(desktopDir, ".checks-dist", "checks", "check-packaging-contract.js");
 
 for (const artifactName of artifactNames) {
   const artifactPath = join(artifactDir, artifactName);

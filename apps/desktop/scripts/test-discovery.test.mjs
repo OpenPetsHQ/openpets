@@ -16,10 +16,10 @@ async function main() {
   try {
     await mkdir(join(fixtureRoot, "tests", "nested"), { recursive: true });
     await mkdir(join(fixtureRoot, "contracts", "nested"), { recursive: true });
-    await mkdir(join(fixtureRoot, "src", "nested"), { recursive: true });
+    await mkdir(join(fixtureRoot, "checks", "nested"), { recursive: true });
     await mkdir(join(fixtureRoot, ".test-dist", "tests", "nested"), { recursive: true });
     await mkdir(join(fixtureRoot, ".test-dist", "contracts"), { recursive: true });
-    await mkdir(join(fixtureRoot, "dist"), { recursive: true });
+    await mkdir(join(fixtureRoot, ".checks-dist", "checks"), { recursive: true });
 
     const files = [
       "tests/zeta.test.ts",
@@ -30,14 +30,14 @@ async function main() {
       "contracts/nested/alpha.contract.ts",
       "contracts/ignored.ts",
       "contracts/nested/ignored.contract.js",
-      "src/check-zed.ts",
-      "src/check-alpha.ts",
-      "src/not-a-check.ts",
-      "src/nested/check-nested.ts",
+      "checks/check-zed.ts",
+      "checks/check-alpha.ts",
+      "checks/not-a-check.ts",
+      "checks/nested/check-nested.ts",
       ".test-dist/tests/stale.test.js",
       ".test-dist/tests/nested/stale.test.js",
       ".test-dist/contracts/stale.contract.js",
-      "dist/check-stale.js",
+      ".checks-dist/checks/check-stale.js",
     ];
     for (const file of files) await writeFile(join(fixtureRoot, file), "");
 
@@ -52,10 +52,10 @@ async function main() {
       ".test-dist/contracts/zeta.contract.js",
     ], "contract artifacts");
     assertEqual(toRelative(discovered.distChecks), [
-      "dist/check-alpha.js",
-      "dist/check-zed.js",
-      "dist/nested/check-nested.js",
-    ], "dist artifacts");
+      ".checks-dist/checks/check-alpha.js",
+      ".checks-dist/checks/check-zed.js",
+      ".checks-dist/checks/nested/check-nested.js",
+    ], "check artifacts");
     console.log("Test discovery invariants passed.");
   } finally {
     await rm(fixtureRoot, { force: true, recursive: true });

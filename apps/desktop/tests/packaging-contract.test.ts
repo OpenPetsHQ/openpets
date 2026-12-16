@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 import { bundledOfficialPluginIds } from "../src/bundled-plugins.js";
-import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames } from "../src/packaging-contract.js";
-import { extractArtifactPayload } from "../src/artifact-payload.js";
+import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames } from "../checks/packaging-contract.js";
+import { extractArtifactPayload } from "../checks/artifact-payload.js";
 
 const desktopDir = process.env.OPENPETS_DESKTOP_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "../..");
 const repoRoot = join(desktopDir, "../..");

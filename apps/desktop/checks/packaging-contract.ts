@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { bundledOfficialPluginIds } from "./bundled-plugins.js";
+import { bundledOfficialPluginIds } from "../src/bundled-plugins.js";
 
 type JsonRecord = Record<string, unknown>;
 

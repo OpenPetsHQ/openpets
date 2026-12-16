@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": ".checks-dist",
+    "incremental": true,
+    "tsBuildInfoFile": ".tsbuildinfo/checks.tsbuildinfo",
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "lib": ["ES2022"]
+  },
+  "include": ["checks/**/*.ts", "src/x11.d.ts"],
+  "exclude": ["dist", ".test-dist", ".checks-dist", "node_modules", "src/renderer/**"]
+}

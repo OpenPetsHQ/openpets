@@ -10,6 +10,6 @@
     "sourceMap": false,
     "lib": ["ES2022"]
   },
-  "include": ["tests/**/*.ts", "contracts/**/*.ts", "src/**/*.ts"],
-  "exclude": ["dist", ".test-dist", "node_modules", "src/renderer/**"]
+  "include": ["tests/**/*.ts", "contracts/**/*.ts", "checks/**/*.ts", "src/**/*.ts"],
+  "exclude": ["dist", ".test-dist", ".checks-dist", "node_modules", "src/renderer/**"]
 }

@@ -162,7 +162,7 @@ packaged installers.
 > blockmap, if shipped) against the **final SignPath-signed installer** before
 > publishing.
 
-> **Packaging contract (`apps/desktop/src/check-packaging-contract.ts`):**
+> **Packaging contract (`apps/desktop/checks/check-packaging-contract.ts`):**
 > `check-packaging-contract.ts` currently asserts `publish: null` in
 > `electron-builder.yml`. Switching to a real `publish` config requires
 > updating that contract assertion and adding a `--output` check that
@@ -570,7 +570,7 @@ to unsigned/store/package-manager installs or quit cleanup.
     async teardown finishes cleanly before `autoUpdater.quitAndInstall()`
     without racing the 250 ms hard-exit timer.
   - Configure `publish` in `apps/desktop/electron-builder.yml`, update
-    `apps/desktop/src/check-packaging-contract.ts` (assert `publish` config and
+    `apps/desktop/checks/check-packaging-contract.ts` (assert `publish` config and
     bundled `app-update.yml`), and update
     `.github/workflows/signpath-windows.yml` to regenerate `latest.yml` against
     the final SignPath-signed NSIS installer.

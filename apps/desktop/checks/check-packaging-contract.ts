@@ -6,13 +6,14 @@ import { fileURLToPath } from "node:url";
 
 import { listPackage } from "@electron/asar";
 
-import { allowedReactions } from "./local-ipc-protocol.js";
+import { allowedReactions } from "../src/local-ipc-protocol.js";
 import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames, type PackagingTarget, type PackagingPlatform } from "./packaging-contract.js";
 import { assertNoEscapingPackageOutputSymlinks, assertNoForbiddenPackageOutput } from "./packaging-output-contract.js";
-import { pickReactionMessage, reactionMessagePools } from "./reaction-messages.js";
+import { pickReactionMessage, reactionMessagePools } from "../src/reaction-messages.js";
 
-const distDir = dirname(fileURLToPath(import.meta.url));
-const appDir = dirname(distDir);
+const checksDistDir = dirname(fileURLToPath(import.meta.url));
+const appDir = resolve(checksDistDir, "../..");
+const distDir = join(appDir, "dist");
 const repoRoot = resolve(appDir, "../..");
 const packageJson = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { main?: string; scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 const rootPackageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as { scripts?: Record<string, string> };
@@ -115,6 +116,11 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   const packagedEntries = listPackagedEntries(join(appResourceDir, "app.asar"));
   assert.ok(packagedEntries.includes("/dist/bootstrap.js"), "packaged app.asar is missing the Electron bootstrap entry.");
   assert.ok(packagedEntries.includes("/dist/startup-backend-policy.js"), "packaged app.asar is missing the early backend policy module.");
+  assert.equal(
+    packagedEntries.some((entry) => /^\/dist\/check-.*\.js$/u.test(entry)),
+    false,
+    "packaged app.asar must not ship non-runtime check scripts under dist/.",
+  );
   for (const entry of ["/pet-fetch-ball-preload.cjs", "/assets/built-in-pet/pet.json", "/assets/built-in-pet/ball.webp", "/assets/built-in-pet/thumbnail.webp"]) {
     assert.ok(packagedEntries.includes(entry), `packaged app.asar is missing a required built-in pet resource: ${entry}`);
   }

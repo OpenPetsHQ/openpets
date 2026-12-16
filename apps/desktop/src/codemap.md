@@ -325,11 +325,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `manager-check-in-state.ts`: Atomic local Manager Check-ins state with bounded history, pending client-generated submission identity, local-week offer/submission markers, and scheduled-offer pause
 - `team-api-client.ts`: Teams enrollment, Team Pack, and Manager Check-ins API adapter; validates fixed feelings and bounded submissions, while the pet card enforces its 500-character note limit and client-generated IDs provide idempotent immutable retries
 - `logger.ts`: Structured logging with scopes (app, ipc, lease, pet.default, pet.agent, pet.window, state, tray, ui, voice, provider), redaction, ordered writes with a bounded queue, live rotation, and shutdown drain
-- `bundled-plugins.ts`: Canonical official plugin IDs shared by plugin seeding and packaged-output validation
-- `packaging-contract.ts`: Packaged bundled-plugin manifest/asset/locale and unpacked integration-runtime contract helpers, including the OpenCode package-root V2 `setup` export smoke
-- `packaging-output-contract.ts`: Pure packaged-output tree validation that rejects unowned app collateral and sensitive files without rejecting ordinary dependency paths
-- `appimage-payload.ts`: Pure ELF64 parser that locates the Type-2 AppImage SquashFS payload immediately after its section-header table without executing the Linux artifact
-- `artifact-payload.ts`: Cross-platform distributable extraction for target-aware packaged payload validation
+- `bundled-plugins.ts`: Canonical official plugin IDs shared by plugin seeding and packaged-output validation (used by `checks/packaging-contract.ts`)
 
 **UI**:
 - `control-center-companions-ipc.ts`: Authorized companion snapshots/mutations with async pre-primary-switch cancellation and canonical boundary validation.
@@ -543,7 +539,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 **Tests** (excluded from detailed codemap coverage per repository conventions):
 - Behavior tests live in `tests/*.test.ts` (compiled to `.test-dist/tests/`); provider foundation persistence, migration, credential ownership, preset/role behavior, routing, TTS voice precedence, and realtime boundaries are covered by `provider-profiles.test.ts`, `provider-presets-and-roles.test.ts`, `provider-migration.test.ts`, `provider-credential-deletion.test.ts`, `provider-service.test.ts`, `voice-assistant-host-core.test.ts`, `voice-realtime-assistant.test.ts`, `voice-device-state.test.ts`, `voice-device-selection.test.ts`, `pet-assistant-feedback.test.ts`, `text-model-client.test.ts`, and `plugin-ai-gateway.test.ts`; Talk tests cover atomic recording submission, non-destructive repeated toggles, immediate response feedback, one-shot terminal cleanup, explicit next-turn activation, and Realtime response completion; voice device tests cover durable preference normalization, device resolution, operation snapshots, and selected-input propagation without OS hardware; `codex-pets.test.ts` asserts released V1/V2 metadata fixtures, strict V2 atlas contracts, and gaze-anchor geometry; `pet-gaze-anchor-installation.test.ts` covers folder, Codex, and catalog ZIP metadata preservation; `pet-install-transaction.test.ts` covers staged promotion, rollback, conservative recovery, and path/marker safety
 - Contract tests live in `contracts/*.contract.ts` (compiled to `.test-dist/contracts/`)
-- Runtime checks (`check-*.ts`) remain in `src/` for packaging/validation (compiled to `dist/`)
+- Packaging & conformance checks (`checks/check-*.ts` and packaging validators) live outside `src/` under `checks/` (compiled via `tsconfig.checks.json` to `.checks-dist/`)
 
 ## Data Flow Summary
 

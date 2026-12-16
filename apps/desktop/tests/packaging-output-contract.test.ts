@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { assertNoForbiddenPackageOutput, isExpectedMacDmgApplicationsAlias } from "../src/packaging-output-contract.js";
+import { assertNoForbiddenPackageOutput, isExpectedMacDmgApplicationsAlias } from "../checks/packaging-output-contract.js";
 
 const fixtureRoot = mkdtempSync(join(tmpdir(), "openpets-packaging-output-"));
 

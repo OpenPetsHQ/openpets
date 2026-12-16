@@ -900,7 +900,7 @@ function validatePackagedOutput(build) {
     const validationDir = mkdtempSync(join(tmpdir(), `openpets-package-${version}-`));
     try {
       run("pnpm", ["exec", "electron-builder", ...validationTarget.args, "--dir", "--publish", "never", `--config.directories.output=${validationDir}`], { cwd: desktopDir });
-      run("node", ["dist/check-packaging-contract.js", "--output", "--output-dir", validationDir, "--platform", validationTarget.platform, "--arch", validationTarget.arch], { cwd: desktopDir });
+      run("node", [".checks-dist/checks/check-packaging-contract.js", "--output", "--output-dir", validationDir, "--platform", validationTarget.platform, "--arch", validationTarget.arch], { cwd: desktopDir });
       console.log(`Temporary packaged-output validation passed for ${build.name} target ${index + 1}/${build.validationTargets.length}.`);
     } finally {
       rmSync(validationDir, { recursive: true, force: true });
@@ -918,7 +918,7 @@ function validatePackagedArtifact(artifact, target) {
   let extracted;
   try {
     extracted = extractArtifactPayload(artifact, extractionDir);
-    run("node", ["dist/check-packaging-contract.js", "--output", "--output-dir", extracted.payloadDir, "--platform", target.platform, "--arch", target.arch], { cwd: desktopDir });
+    run("node", [".checks-dist/checks/check-packaging-contract.js", "--output", "--output-dir", extracted.payloadDir, "--platform", target.platform, "--arch", target.arch], { cwd: desktopDir });
     console.log(`Actual artifact payload validation passed for ${basename(artifact)} (${target.platform}/${target.arch}).`);
   } finally {
     extracted?.cleanup();

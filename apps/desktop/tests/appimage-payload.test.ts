@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { resolveAppImageSquashfsOffset } from "../src/appimage-payload.js";
+import { resolveAppImageSquashfsOffset } from "../checks/appimage-payload.js";
 
 const validArtifact = createElfArtifact({ sectionOffset: 256, sectionSize: 64 });
 assert.equal(resolveAppImageSquashfsOffset(validArtifact), 192, "uses the end of the ELF section header table as the Type-2 payload offset");

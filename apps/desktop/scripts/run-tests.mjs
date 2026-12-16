@@ -238,8 +238,8 @@ async function main() {
   console.log(`\n[4/5] Running ${contractTests.length} contract tests...`);
   await runPool("contract tests", contractTests, concurrency);
 
-  // 5. Run remaining dist checks
-  console.log("\n[5/5] Running dist checks...");
+  // 5. Run remaining packaging & conformance checks
+  console.log("\n[5/5] Running desktop checks...");
   if (reuseDist) {
     await assertArtifactsExist("reused app dist", requiredReusedDistArtifacts, { requireNonEmpty: true });
   } else {
@@ -247,9 +247,12 @@ async function main() {
     // packages dist/ right after `check`, and v4.0.0 shipped without dist/renderer.
     await rm(join(rootDir, "dist"), { force: true, recursive: true });
     await rm(join(rootDir, ".tsbuildinfo", "main.tsbuildinfo"), { force: true });
+    await rm(join(rootDir, ".checks-dist"), { force: true, recursive: true });
+    await rm(join(rootDir, ".tsbuildinfo", "checks.tsbuildinfo"), { force: true });
     await run("pnpm", ["build"]);
+    await run("pnpm", ["build:checks"]);
   }
-  await assertArtifactsExist("dist check", distChecks);
+  await assertArtifactsExist("desktop check", distChecks);
   for (const check of distChecks) {
     console.log(`- ${relativePath(rootDir, check)}`);
     await run("node", [check]);

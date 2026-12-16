@@ -29,10 +29,6 @@ const RATCHET = {
   maxEmptyCatches: 112,
   bareRequireAllowlist: new Set(["src/team-state.ts"]),
   pureModuleRuntimeAllowlist: new Set([
-    // Relocated out of src/ in Round 0.4a:
-    "src/check-packaging-contract.ts",
-    "src/packaging-contract.ts",
-    "src/packaging-output-contract.ts",
     // Protocol handler misnamed *-protocol.ts; renamed in Phase 3/4:
     "src/plugin-asset-protocol.ts",
   ]),
