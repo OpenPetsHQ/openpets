@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { EventEmitter } from "node:events";
 
 import { getVoicePlaybackTimeoutMs, VOICE_PLAYBACK_MAX_TIMEOUT_MS, VoiceAssistantPlaybackCoordinator } from "../../src/voice/voice-assistant-playback.js";
 import { installWindowLossHandlers } from "../../src/voice/voice-playback-window.js";
-
-const require = createRequire(import.meta.url);
-const { splitSystemSpeech } = require("../../../pet-tts-helper.cjs") as { splitSystemSpeech(text: string, maxChars?: number): string[] };
+import { splitSystemSpeech } from "../../src/preload/pet/pet-tts-helper.js";
 
 async function main(): Promise<void> {
   const owner = { id: "pet-window" };

@@ -4,7 +4,26 @@
 // value that drives the orb, and — when the descriptor carries more than one
 // pattern (guided breathing) — the pattern chips under the card header.
 
-const PHASE_STYLE = {
+import type {
+  BreathingDescriptor,
+  BreathingPattern,
+  BreathingPhase,
+  SessionPhaseKind,
+  SessionPracticeUi,
+  SessionPracticeView,
+} from "./session-types.js";
+
+const PHASE_STYLE: Readonly<
+  Record<
+    SessionPhaseKind,
+    {
+      readonly nameKey: string;
+      readonly guidanceKey: string;
+      readonly color: readonly [number, number, number];
+      readonly css: string;
+    }
+  >
+> = {
   in: { nameKey: "inhale", guidanceKey: "inhaleGuidance", color: [0.42, 0.68, 1.0], css: "#7ab3ff" },
   hold: { nameKey: "hold", guidanceKey: "holdGuidance", color: [0.72, 0.62, 1.0], css: "#b7a4ff" },
   out: { nameKey: "exhale", guidanceKey: "exhaleGuidance", color: [0.30, 0.86, 0.78], css: "#4fdcc5" },
@@ -15,10 +34,10 @@ const leafIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 
 const maxCycleDots = 16;
 
-function createBreathingPractice(ui) {
+export function createBreathingPractice(ui: SessionPracticeUi): SessionPracticeView<BreathingDescriptor> {
   const { widgets } = ui;
 
-  let selectedPatternId = null;
+  let selectedPatternId: string | null = null;
   let phaseIndex = 0;
   let cycleIndex = 0;
   let phaseElapsedMs = 0;
@@ -28,24 +47,26 @@ function createBreathingPractice(ui) {
   const chipsRow = document.createElement("div");
   chipsRow.className = "session-pattern-chips";
   chipsRow.setAttribute("role", "group");
-  let chipsRenderedFor = null;
+  let chipsRenderedFor: readonly BreathingPattern[] | null = null;
 
-  const selectedPattern = () => {
+  const selectedPattern = (): BreathingPattern | null => {
     const descriptor = ui.descriptor();
     if (!descriptor || descriptor.kind !== "breathing") return null;
-    return descriptor.patterns.find((pattern) => pattern.id === selectedPatternId) ?? descriptor.patterns[0];
+    return descriptor.patterns.find((pattern) => pattern.id === selectedPatternId) ?? descriptor.patterns[0] ?? null;
   };
 
-  const formatCount = (seconds) => {
+  const formatCount = (seconds: number): string => {
     return Number.isInteger(seconds) ? String(seconds) : seconds.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
   };
 
-  const patternTiming = (pattern) => pattern.phases.map((phase) => formatCount(phase.seconds)).join("-");
+  const patternTiming = (pattern: BreathingPattern): string => {
+    return pattern.phases.map((phase) => formatCount(phase.seconds)).join("-");
+  };
 
   // Patterns switch at any time: a live run restarts on the new pattern, a
   // paused run moves to its start (still paused), and a finished run goes
   // back to the idle card.
-  const handleChipClick = (patternId) => {
+  const handleChipClick = (patternId: string): void => {
     if (ui.runState() === "complete") {
       ui.returnToIdle();
     } else if (patternId === selectedPatternId) {
@@ -54,7 +75,7 @@ function createBreathingPractice(ui) {
     selectPattern(patternId);
   };
 
-  const renderChips = () => {
+  const renderChips = (): void => {
     const descriptor = ui.descriptor();
     const patterns = descriptor && descriptor.kind === "breathing" ? descriptor.patterns : [];
     if (patterns.length <= 1) {
@@ -90,27 +111,28 @@ function createBreathingPractice(ui) {
     }
 
     const current = selectedPattern();
-    for (const chip of chipsRow.children) {
-      const isSelected = Boolean(current && chip.dataset.patternId === current.id);
-      chip.classList.toggle("is-selected", isSelected);
-      chip.setAttribute("aria-pressed", isSelected ? "true" : "false");
+    for (const chip of Array.from(chipsRow.children)) {
+      const chipEl = chip as HTMLElement;
+      const isSelected = Boolean(current && chipEl.dataset.patternId === current.id);
+      chipEl.classList.toggle("is-selected", isSelected);
+      chipEl.setAttribute("aria-pressed", isSelected ? "true" : "false");
     }
   };
 
   // --- Clock ----------------------------------------------------------------
 
-  const phasePresentation = (phase) => {
+  const phasePresentation = (phase: BreathingPhase) => {
     const base = PHASE_STYLE[phase.kind] ?? PHASE_STYLE.in;
     const hasLabel = typeof phase.label === "string" && phase.label;
     return {
       name: ui.chromeText(base.nameKey),
-      guidance: hasLabel ? phase.label : ui.chromeText(base.guidanceKey),
+      guidance: hasLabel ? phase.label! : ui.chromeText(base.guidanceKey),
       color: base.color,
       css: base.css,
     };
   };
 
-  const breathTargetFor = (phase, progress) => {
+  const breathTargetFor = (phase: BreathingPhase | null, progress: number): number => {
     if (!phase) return 0.25;
     if (phase.kind === "in") return ui.easeInOutSine(progress);
     if (phase.kind === "out") return 1 - ui.easeInOutSine(progress);
@@ -121,19 +143,23 @@ function createBreathingPractice(ui) {
     return previous && previous.kind === "out" ? 0.06 : 1;
   };
 
-  const cycleSeconds = (pattern) => pattern.phases.reduce((sum, phase) => sum + phase.seconds, 0);
+  const cycleSeconds = (pattern: BreathingPattern): number => {
+    return pattern.phases.reduce((sum, phase) => sum + phase.seconds, 0);
+  };
 
-  const cycleProgressWithinCycle = (pattern, phaseProgress) => {
+  const cycleProgressWithinCycle = (pattern: BreathingPattern | null, phaseProgress: number): number => {
     if (!pattern) return 0;
     const total = cycleSeconds(pattern);
     let elapsed = 0;
-    for (let index = 0; index < phaseIndex; index += 1) elapsed += pattern.phases[index].seconds;
+    for (let index = 0; index < phaseIndex; index += 1) {
+      elapsed += pattern.phases[index]?.seconds ?? 0;
+    }
     const current = pattern.phases[phaseIndex];
     elapsed += (current ? current.seconds : 0) * phaseProgress;
     return total > 0 ? Math.min(1, elapsed / total) : 0;
   };
 
-  const formatPace = (pattern) => {
+  const formatPace = (pattern: BreathingPattern): string => {
     const seconds = cycleSeconds(pattern);
     if (seconds <= 0) return "";
     const perMinute = 60 / seconds;
@@ -141,21 +167,22 @@ function createBreathingPractice(ui) {
     return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} / min`;
   };
 
-  const runningPhase = () => {
+  const currentRunningPhase = (): BreathingPhase | null => {
     const runState = ui.runState();
     const pattern = selectedPattern();
     if (!pattern || (runState !== "active" && runState !== "paused")) return null;
-    return pattern.phases[phaseIndex];
+    return pattern.phases[phaseIndex] ?? null;
   };
 
-  const selectPattern = (patternId) => {
+  const selectPattern = (patternId: string): void => {
     selectedPatternId = patternId;
     ui.resetClock();
     const pattern = selectedPattern();
     if (ui.runState() === "active") {
       ui.triggerPulse(performance.now() / 1000);
       ui.stopCuePlayback();
-      if (pattern && pattern.phases[0]) ui.playPhaseCue(pattern.phases[0].kind, pattern.id);
+      const firstPhase = pattern?.phases[0];
+      if (pattern && firstPhase) ui.playPhaseCue(firstPhase.kind, pattern.id);
     }
     ui.renderStatics();
     ui.send({ type: "patternChanged", patternId: pattern ? pattern.id : patternId });
@@ -163,7 +190,7 @@ function createBreathingPractice(ui) {
 
   // --- Rendering ------------------------------------------------------------
 
-  const renderStepTrack = () => {
+  const renderStepTrack = (): void => {
     widgets.steps.textContent = "";
     const pattern = selectedPattern();
     if (!pattern) return;
@@ -172,12 +199,13 @@ function createBreathingPractice(ui) {
     }
   };
 
-  const updateStepStates = () => {
+  const updateStepStates = (): void => {
     const runState = ui.runState();
     const stepElements = widgets.steps.children;
     const running = runState === "active" || runState === "paused";
     for (let index = 0; index < stepElements.length; index += 1) {
       const step = stepElements[index];
+      if (!step) continue;
       step.classList.toggle("is-active", running && index === phaseIndex);
       step.classList.toggle("is-done", (running && index < phaseIndex) || runState === "complete");
     }
@@ -217,7 +245,8 @@ function createBreathingPractice(ui) {
 
     onBegin() {
       const pattern = selectedPattern();
-      if (pattern) ui.playPhaseCue(pattern.phases[0].kind, pattern.id);
+      const firstPhase = pattern?.phases[0];
+      if (pattern && firstPhase) ui.playPhaseCue(firstPhase.kind, pattern.id);
     },
 
     /** Advance the phase clock; returns the completion payload when the run ends. */
@@ -229,6 +258,7 @@ function createBreathingPractice(ui) {
       while (guard < 16) {
         guard += 1;
         const phase = pattern.phases[phaseIndex];
+        if (!phase) break;
         const phaseMs = phase.seconds * 1000;
         if (phaseElapsedMs < phaseMs) break;
         phaseElapsedMs -= phaseMs;
@@ -243,7 +273,8 @@ function createBreathingPractice(ui) {
           }
           ui.renderProgressMeta();
         }
-        ui.playPhaseCue(pattern.phases[phaseIndex].kind, pattern.id);
+        const nextPhase = pattern.phases[phaseIndex];
+        if (nextPhase) ui.playPhaseCue(nextPhase.kind, pattern.id);
         ui.renderPhaseText();
       }
       return null;
@@ -261,12 +292,13 @@ function createBreathingPractice(ui) {
 
       // Cycle dots for short finite runs; a slim bar otherwise.
       const pattern = selectedPattern();
-      const useDots = Boolean(pattern && pattern.cycles !== null && pattern.cycles <= maxCycleDots);
+      const cycles = pattern?.cycles ?? null;
+      const useDots = Boolean(pattern && cycles !== null && cycles <= maxCycleDots);
       widgets.dotsBox.style.display = useDots ? "" : "none";
       widgets.dotsBar.style.display = useDots ? "none" : "";
-      if (useDots) {
+      if (useDots && cycles !== null) {
         widgets.dotsBox.textContent = "";
-        for (let index = 0; index < pattern.cycles; index += 1) {
+        for (let index = 0; index < cycles; index += 1) {
           const dot = document.createElement("span");
           dot.className = "session-dot";
           widgets.dotsBox.appendChild(dot);
@@ -305,10 +337,12 @@ function createBreathingPractice(ui) {
       const running = runState === "active" || runState === "paused";
       const dots = dotsBox.children;
       for (let index = 0; index < dots.length; index += 1) {
+        const dot = dots[index];
+        if (!dot) continue;
         const done = runState === "complete" || (running && index < cycleIndex);
         const isCurrent = running && index === cycleIndex;
-        dots[index].classList.toggle("is-done", done);
-        dots[index].classList.toggle("is-current", isCurrent);
+        dot.classList.toggle("is-done", done);
+        dot.classList.toggle("is-current", isCurrent);
       }
     },
 
@@ -317,8 +351,8 @@ function createBreathingPractice(ui) {
     /** Phase name/guidance for the header during a run; also sets the phase color. */
     runningPhase() {
       const pattern = selectedPattern();
-      if (!pattern) return null;
-      const phase = pattern.phases[phaseIndex];
+      const phase = pattern?.phases[phaseIndex];
+      if (!phase) return null;
       const presentation = phasePresentation(phase);
       ui.setPhaseColor(presentation.color, presentation.css);
       return { name: presentation.name, guidance: presentation.guidance };
@@ -333,7 +367,7 @@ function createBreathingPractice(ui) {
       if (runState === "complete") return 0.3;
       if (settlingToStart) return 0.02;
       if (runState === "idle" || runState === "countdown") return 0.22 + 0.06 * Math.sin(nowSeconds * 0.8);
-      const phase = runningPhase();
+      const phase = currentRunningPhase();
       const phaseProgress = phase ? Math.min(1, phaseElapsedMs / (phase.seconds * 1000)) : 0;
       return breathTargetFor(phase, phaseProgress);
     },
@@ -343,7 +377,7 @@ function createBreathingPractice(ui) {
       const runState = ui.runState();
       const pattern = selectedPattern();
       if (!pattern) return;
-      const phase = runningPhase();
+      const phase = currentRunningPhase();
       const phaseProgress = phase ? Math.min(1, phaseElapsedMs / (phase.seconds * 1000)) : 0;
 
       if (phase && runState === "active") {
@@ -356,7 +390,7 @@ function createBreathingPractice(ui) {
       const secondsPerCycle = cycleSeconds(pattern);
       const withinCycleSeconds = runState === "idle" ? 0 : cycleProgressWithinCycle(pattern, phaseProgress) * secondsPerCycle;
       const elapsedSeconds = cycleIndex * secondsPerCycle + withinCycleSeconds;
-      let timerText;
+      let timerText: string;
       if (pattern.cycles !== null) {
         const totalSeconds = pattern.cycles * secondsPerCycle;
         timerText = ui.formatClock(runState === "complete" ? 0 : totalSeconds - elapsedSeconds);
@@ -374,7 +408,7 @@ function createBreathingPractice(ui) {
       widgets.lungsIcon.style.color = runState === "active" ? phaseCss : "";
 
       if (phase) {
-        const fills = widgets.steps.querySelectorAll(".session-step-fill");
+        const fills = widgets.steps.querySelectorAll<HTMLElement>(".session-step-fill");
         const activeFill = fills[phaseIndex];
         if (activeFill) activeFill.style.width = `${phaseProgress * 100}%`;
       }
@@ -386,5 +420,3 @@ function createBreathingPractice(ui) {
     },
   };
 }
-
-module.exports = { createBreathingPractice };

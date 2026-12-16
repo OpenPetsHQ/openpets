@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import { test } from "node:test";
 import { calculateMotionLayout, motionLayoutCssVariables } from "../../src/pets/pet-motion-layout.js";
-const require = createRequire(import.meta.url);
-const root = process.env.OPENPETS_DESKTOP_ROOT ?? process.cwd();
-const { createPetContentStageController } = require(join(root, "src/pet-content-stage.cjs"));
+import { createPetContentStageController, type PetContentStageOptions } from "../../src/preload/pet/pet-content-stage.js";
+const createStage = (doc: unknown, options?: Record<string, unknown>) =>
+  createPetContentStageController(
+    doc as Parameters<typeof createPetContentStageController>[0],
+    options as PetContentStageOptions | undefined,
+  );
 type Stage = { motion?: boolean; name?: string; replaceWith(next: Stage): void };
 function fixture(initialMotion = false) {
   const commits: Array<{ token: string; presentationId: string | null; outfitId: string | null }> = [];
@@ -33,7 +34,7 @@ function fixture(initialMotion = false) {
       return next;
     },
   };
-  const controller = createPetContentStageController(document, {
+  const controller = createStage(document, {
     parseDocument(html: string) { return { documentElement: { lang: "en", dataset: { paused: "true", flipX: "true" } }, head: { querySelectorAll: () => [{ textContent: `css-${html}` }] }, querySelector: () => ({ motion: html.startsWith("motion"), name: html }) }; },
     createStyleSheet() { return { replaceSync() {}, cssRules: [{ selectorText: ".sprite", style: { backgroundImage: 'url("file:///pet.webp")' } }] }; },
     createImage() { const image = { onload: null, onerror: null, src: "", decode: () => Promise.resolve() }; images.push(image); return image; },
@@ -115,7 +116,7 @@ test("a remembered scale is fitted to candidate geometry before presentation", (
     importNode: () => stage,
   };
   let applied = false;
-  const controller = createPetContentStageController(document, {
+  const controller = createStage(document, {
     parseDocument: () => ({ documentElement: { dataset: {}, lang: "en" }, head: { querySelectorAll: () => [] }, querySelector: () => stage }),
   });
   controller.setScaleOverride(2);
@@ -192,7 +193,7 @@ test("pinned HUD height lifts pet feet above the card and tracks resize until di
     importNode: () => stage,
   };
 
-  const controller = createPetContentStageController(document, {
+  const controller = createStage(document, {
     ResizeObserver: FakeResizeObserver,
     onPinnedHudLayout: (payload: { lift: number | null; hudHeight: number | null }) => {
       reportedHudLayouts.push(payload);

@@ -80,12 +80,12 @@ pet-window.ts
 │   ├── reaction-messages.ts (pickReactionMessage for bubbles)
 │   ├── i18n/reactions (localized reaction speech pools)
 │   └── Speech bubbles, alert indicators, pinned HUDs, status reactions, and Linux compact/expanded input shapes
-├── pet-preload.cjs (source renderer IPC entry; Vite bundles it with pet-chat-markdown.ts, pet-chat-view-state.ts, and ../pet-session/*.cjs into dist/pet-preload.cjs)
-├── ../pet-session/session-overlay-view.cjs (ui:session renderer shell: card on top with the orb around the resting pet below it, card chrome, header practice picker, run states + lead-in countdown, frame loop, cue audio, geometry, descriptor intake; practices may override primary/secondary buttons and opt out of pausing)
-├── ../pet-session/breathing-practice.cjs / pmr-practice.cjs / grounding-practice.cjs (per-kind practice views: clock, own card rows, shared-row content, orb target; guided breathing's pattern chips live in the breathing view; grounding is self-paced with a sense checklist and a finished summary)
-├── ../pet-session/player-practice.cjs (compact media player for narrated tracks: cover, captions, progress, controls, host-cached audio)
-├── ../pet-session/soundscape-practice.cjs (Web Audio soundscape mixer: crossfaded loops, randomized accents, volume, sleep timer)
-├── ../pet-session/orb-renderer.cjs (WebGL night-sky orb)
+├── ../preload/pet-preload.ts (source renderer IPC entry; bundled with ../preload/pet/*.ts, pet-chat-markdown.ts, pet-chat-view-state.ts, and ../preload/pet-session/*.ts into dist/preloads/pet-preload.cjs)
+├── ../preload/pet-session/session-overlay-view.ts / session-overlay-chrome.ts / session-types.ts (ui:session renderer shell: card on top with the orb around the resting pet below it, card chrome, header practice picker, run states + lead-in countdown, frame loop, cue audio, geometry, descriptor intake; practices may override primary/secondary buttons and opt out of pausing)
+├── ../preload/pet-session/breathing-practice.ts / pmr-practice.ts / grounding-practice.ts (per-kind practice views: clock, own card rows, shared-row content, orb target; guided breathing's pattern chips live in the breathing view; grounding is self-paced with a sense checklist and a finished summary)
+├── ../preload/pet-session/player-practice.ts (compact media player for narrated tracks: cover, captions, progress, controls, host-cached audio)
+├── ../preload/pet-session/soundscape-practice.ts (Web Audio soundscape mixer: crossfaded loops, randomized accents, volume, sleep timer)
+├── ../preload/pet-session/orb-renderer.ts (WebGL night-sky orb)
 ├── pet-chat-markdown.ts (Electron-free chat escaping and supported markdown subset)
 └── pet-chat-view-state.ts (Electron-free Talk, snapshot ordering, naming, draft derivation, and empty-conversation-only prompt suggestions)
 pet-window-interaction.ts
@@ -110,7 +110,7 @@ team-api-client.ts → manager-check-in-service.ts → manager-check-in-state.ts
 ├── syncs organization settings, employee history, visibility disclosure, and device-private pause state
 ├── computes the enrolled desktop's local-week due/pending state
 ├── due weekly offer → companion-carriers.ts → private pet bubble and local action circle beside Chat/Talk
-└── default-pet-chat.ts / pet-preload.cjs → in-pet card
+└── default-pet-chat.ts / ../preload/pet/chat-panel-view.ts / ../preload/pet/pet-checkin-overlay.ts → in-pet card
     ├── five fixed feelings, optional 500-character note, visible organization disclosure
     ├── explicit submission only; close/cancel has no submission or telemetry
     └── client-generated ID makes ambiguous retries idempotent; success clears the local action for the week
@@ -400,7 +400,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-animation-catalog.ts` / `pet-animation-catalog-types.ts`: Pure description of everything an installed pet can show in one outfit (idle variants, movement, core actions, companion states, tricks, fetch), including subjects without artwork, for the Control Center pet page; served by `openpets:get-pet-animations`, with clip bytes for speed-aware previews served by `openpets:get-pet-animation-clip`.
 - `pet-motion-activity-assets.ts`: Exact committed-outfit activity options, verified finite duration and static first-phase previews from retained immutable Motion snapshots.
 - `pet-activity-asset-cache.ts`: Snapshot-only outfit-specific asset validation cache, keyed by activity and outfit with filesystem freshness checks and bounded installed-pet ownership.
-- `pet-activity-player.cjs`: Dedicated finite rectangular-strip preload player, with image-load/completion generations, cleanup, baseline/scale preservation, and isolation from plugin overrides.
+- `../preload/pet/pet-activity-player.ts`: Dedicated finite rectangular-strip preload player, with image-load/completion generations, cleanup, baseline/scale preservation, and isolation from plugin overrides.
 - `pet-body-contract.ts` / `pet-body-state.ts`: Clone-safe semantic body snapshots and results, window-local raw context/event identity independent of bubble expiration, and validated playback commitment.
 - `pet-window-body-cleanup.ts`: Captured-WebContents teardown for the per-window body bridge, listener/state removal and unconditional snapshot release without destroyed-window getters.
 - `pet-wardrobe-types.ts` / `pet-wardrobe-render-state.ts`: Canonical clone-safe wardrobe snapshots and pure per-window requested/committed outfit projections with narrow change notifications.
@@ -408,11 +408,11 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-document-storage.ts`: Per-carrier document file ownership, stable for reloads and disposed after window teardown; serialized writes and generation checks remain in `pet-window.ts`.
 - `pet-motion-layout.ts`: Pure foot-anchored containment and CSS variables shared by initial Motion presentation, remembered scale overrides and committed native input geometry; fits logical display bounds without resizing source artwork.
 - `pet-motion-snapshot.ts`: Installed-revision header/timing validation and immutable hard-linked (copy-fallback) clip/ball snapshots under the existing install lock, per-window pending/current ownership, byte authorization, and cleanup.
-- `pet-body-coordinator.cjs`: Arbitrates renderer body playback for direct manipulation, plugin overrides, events, activities and context. Owns phase completion, event settlement, non-repeating one-pass idle variations returning to base idle, and the authored wake-up when resting returns to idle.
-- `pet-motion-player.cjs`: Named animated WebP clip decoding and canvas playback with native durations, authored clip pace and the user Motion speed multiplier (`setSpeed`, read from the document's `data-motion-speed`; `clipDurationMs` for coordinator deadline checks), first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
+- `../preload/pet/pet-body-coordinator.ts` / `pet-body-coordinator-types.ts`: Arbitrates renderer body playback for direct manipulation, plugin overrides, events, activities and context. Owns phase completion, event settlement, non-repeating one-pass idle variations returning to base idle, and the authored wake-up when resting returns to idle.
+- `../preload/pet/pet-motion-player.ts`: Named animated WebP clip decoding and canvas playback with native durations, authored clip pace and the user Motion speed multiplier (`setSpeed`, read from the document's `data-motion-speed`; `clipDurationMs` for coordinator deadline checks), first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
 - `pet-activities-types.ts` / `control-center-pet-activities-ipc.ts`: Clone-safe activity UI snapshot and authorized narrow get/enable/play IPC contracts.
 - `pet-window-styles.ts`: Pet-window CSS variable injection and sprite/gaze rule generation, loading static stylesheets from `assets/pet-window.css`, `assets/pet-session-overlay.css`, and `assets/pet-bubble-dark.css` (inlined in `<style>`); V2 idle keeps its animated row-zero loop outside an active glance, and paused V2 idle holds the static neutral cell.
-- `pet-content-stage.cjs`: Pet-preload DOM stage replacement, live pinned-HUD height measurement (`ResizeObserver` → `--pinned-hud-lift` and Motion `hitboxBottomInset`), and renderer-side retention/application of the host-owned scale override; Motion stages use their own serialized layout input and shared fitted CSS variables rather than a raw sprite transform.
+- `../preload/pet/pet-content-stage.ts`: Pet-preload DOM stage replacement, live pinned-HUD height measurement (`ResizeObserver` → `--pinned-hud-lift` and Motion `hitboxBottomInset`), and renderer-side retention/application of the host-owned scale override; Motion stages use their own serialized layout input and shared fitted CSS variables rather than a raw sprite transform.
 - `x11-pet-window-state.ts`: X11 client adapter that subscribes to StructureNotify before show, waits for matching MapNotify, sends post-map EWMH state additions, and observes `_NET_WM_STATE` until standard exclusion atoms and the KDE switcher atom when advertised by root `_NET_SUPPORTED` are present
 - `x11-pet-window-state-core.ts`: Electron-free EWMH atom/property helpers for merging existing state and checking required atoms
 - `pet-window-x11-map-core.ts`: Electron-free matching/cancellation state for the target window's MapNotify transition
@@ -582,7 +582,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 | CLI via IPC | `local-ipc.ts` | `pet.react`, `pet.say`, `lease.*` |
 | `lease-manager.ts` | `agent-pet-controller.ts` | Show/close agent pets |
 | `windows.ts` | Renderer | State snapshots via IPC invoke |
-| `team-api-client.ts` / `manager-check-in-service.ts` | `companion-carriers.ts` / `default-pet-chat.ts` / `pet-preload.cjs` | Local-week due state, private pet action circle, five-feeling card, explicit submission, and success state |
+| `team-api-client.ts` / `manager-check-in-service.ts` | `companion-carriers.ts` / `default-pet-chat.ts` / `../preload/pet/pet-checkin-overlay.ts` | Local-week due state, private pet action circle, five-feeling card, explicit submission, and success state |
 | `manager-check-in-service.ts` | `windows.ts` / Teams renderer | Sync, immutable history, and device-private scheduled-offer pause controls; no Control Center submission surface |
 | `manager-check-in-state.ts` | `userData/openpets-manager-check-in-state.json` | Atomic bounded local history, pending idempotent submission payload, local-week markers, and private pause preference |
 | `agent-setup.ts` | Claude/OpenCode/Cursor CLI | MCP add/remove, config writes |
@@ -590,7 +590,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 | Plugin catalog | `plugin-catalog.ts`/`plugin-service.ts` | Discoverable plugin metadata filtered by app version and install state |
 | Plugin ZIP/local folder | `plugin-package.ts`/`plugin-local-loader.ts` | Validated manifest snapshot installed under `userData/plugins*` |
 | `plugin-state.ts` | `userData/openpets-plugin-state.json` | Installed plugins, enabled flag, approved permissions, config, broken status |
-| Control Center renderer | `control-center-preload.cjs`/`windows.ts` | Narrow Dashboard/Pets/Integrations/Plugins/Settings snapshots and route-targeted actions |
+| Control Center renderer | `dist/preloads/control-center-preload.cjs` / `windows.ts` | Narrow Dashboard/Pets/Integrations/Plugins/Settings snapshots and route-targeted actions |
 | `plugin-runtime.ts` | `plugin-pet-api.ts`/`plugin-js-host.ts`/`plugin-sdk-bridge.ts` | Declarative timers and JavaScript SDK actions on default/spawned pets, schedules, storage, commands, status, logs, network, UI, audio, events, bus, AI, OAuth, secrets, voice, and panels |
 | Plugins renderer | `windows.ts`/`plugin-service.ts` | Snapshot, enable, config, command, reload, install/update/uninstall, local-load operations |
 | Locale preference | `i18n/`/`plugin-i18n.ts` | Host UI dictionaries, localized reaction pools, manifest `$t:` values, and runtime `ctx.t()` strings |

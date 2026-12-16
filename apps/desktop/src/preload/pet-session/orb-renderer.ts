@@ -2,7 +2,34 @@
 // Pure presentation — the session shell feeds it the breath value, tint,
 // energy, and phase-change pulse every frame.
 
-function createOrbRenderer(canvas) {
+interface OrbRenderer {
+  readonly gl: WebGLRenderingContext;
+  readonly uniforms: {
+    readonly resolution: WebGLUniformLocation | null;
+    readonly radius: WebGLUniformLocation | null;
+    readonly haloReach: WebGLUniformLocation | null;
+    readonly time: WebGLUniformLocation | null;
+    readonly breath: WebGLUniformLocation | null;
+    readonly energy: WebGLUniformLocation | null;
+    readonly pulse: WebGLUniformLocation | null;
+    readonly tint: WebGLUniformLocation | null;
+  };
+}
+
+export interface SessionOrbFrame {
+  readonly radius: number;
+  readonly time: number;
+  readonly breath: number;
+  readonly energy: number;
+  readonly pulse: number;
+  readonly tint: readonly [number, number, number];
+}
+
+export interface SessionOrb {
+  draw(frame: SessionOrbFrame): void;
+}
+
+function createOrbRenderer(canvas: HTMLCanvasElement): OrbRenderer | null {
   const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true });
   if (!gl) {
     // Graceful fallback: a layered radial gradient still reads as an orb.
@@ -161,8 +188,9 @@ function createOrbRenderer(canvas) {
     }
   `;
 
-  const compile = (type, source) => {
+  const compile = (type: number, source: string): WebGLShader | null => {
     const shader = gl.createShader(type);
+    if (!shader) return null;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
@@ -175,6 +203,7 @@ function createOrbRenderer(canvas) {
   const fragmentShader = compile(gl.FRAGMENT_SHADER, fragmentSource);
   if (!vertexShader || !fragmentShader) return null;
   const program = gl.createProgram();
+  if (!program) return null;
   gl.attachShader(program, vertexShader);
   gl.attachShader(program, fragmentShader);
   gl.linkProgram(program);
@@ -206,18 +235,18 @@ function createOrbRenderer(canvas) {
   };
 }
 
+/** How far the halo extends beyond the rim, in CSS pixels. */
+export const ORB_GLOW_REACH = 40;
+
 /**
  * Wrap the orb canvas. `draw` resizes the backing store to the CSS size at
  * the current device pixel ratio and paints one frame; without WebGL the
  * canvas keeps a static gradient fallback and `draw` is a no-op.
  */
-/** How far the halo extends beyond the rim, in CSS pixels. */
-const ORB_GLOW_REACH = 40;
-
-function createSessionOrb(canvas) {
+export function createSessionOrb(canvas: HTMLCanvasElement): SessionOrb {
   const renderer = createOrbRenderer(canvas);
 
-  const resizeCanvas = () => {
+  const resizeCanvas = (): number => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const width = canvas.clientWidth || 1;
     const height = canvas.clientHeight || 1;
@@ -229,7 +258,7 @@ function createSessionOrb(canvas) {
     return dpr;
   };
 
-  const draw = (frame) => {
+  const draw = (frame: SessionOrbFrame): void => {
     if (!renderer) return;
     const dpr = resizeCanvas();
     const { gl, uniforms } = renderer;
@@ -248,5 +277,3 @@ function createSessionOrb(canvas) {
 
   return { draw };
 }
-
-module.exports = { ORB_GLOW_REACH, createSessionOrb };

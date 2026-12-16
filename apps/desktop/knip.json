@@ -4,13 +4,13 @@
     "src/app/bootstrap.ts",
     "src/app/main.ts",
     "src/preload/control-center-preload.ts",
+    "src/preload/pet-preload.ts",
     "src/renderer/src/main.tsx",
     "checks/**/*.ts",
     "contracts/**/*.contract.ts",
     "tests/**/*.test.ts",
     "scripts/**/*.{mjs,cjs}",
-    "vite.config.ts",
-    "vite.pet-preload.config.ts"
+    "vite.config.ts"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
@@ -24,8 +24,6 @@
     "dist-electron/**",
     ".test-dist/**",
     ".checks-dist/**",
-    "src/*.cjs",
-    "pet-session/**",
     "**/*.d.ts"
   ]
 }

@@ -1,19 +1,59 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import { test } from "node:test";
-const require = createRequire(import.meta.url);
-const root = process.env.OPENPETS_DESKTOP_ROOT ?? process.cwd();
-const { createPetBodyCoordinator: createCoordinator } = require(join(root, "src/pet-body-coordinator.cjs"));
-const { createPetMotionPlayer } = require(join(root, "src/pet-motion-player.cjs"));
-const { getMotionOutfitBindings } = require(join(root, "../../packages/pet-format/dist/motion.js"));
-const createPetBodyCoordinator = (options: Record<string, unknown>) => createCoordinator({ ...options, getBindings: getMotionOutfitBindings });
-const { motionMaxClipBytes } = require(join(root, "../../packages/pet-format/dist/motion.js"));
+import { getMotionOutfitBindings, motionMaxClipBytes, type MotionPetMetadata } from "@open-pets/pet-format/motion";
+import {
+  createPetBodyCoordinator as createCoordinator,
+  type PetBodyCoordinatorOptions,
+  type PetBodyStateSnapshot,
+} from "../../src/preload/pet/pet-body-coordinator.js";
+import {
+  createPetMotionPlayer as createMotionPlayer,
+  type MotionAppearance,
+  type PetMotionPlayerOptions,
+} from "../../src/preload/pet/pet-motion-player.js";
+
+const createPetMotionPlayer = <TTimer = unknown>(options: {
+  readonly document: unknown;
+  readonly loadBytes: PetMotionPlayerOptions<TTimer>["loadBytes"];
+  readonly createDecoder: (init: { readonly data: Uint8Array; readonly type: string; readonly preferAnimation?: boolean }) => unknown;
+  readonly now: PetMotionPlayerOptions<TTimer>["now"];
+  readonly setTimeout: PetMotionPlayerOptions<TTimer>["setTimeout"];
+  readonly clearTimeout: PetMotionPlayerOptions<TTimer>["clearTimeout"];
+  readonly onError?: PetMotionPlayerOptions<TTimer>["onError"];
+  readonly onWillPresent?: PetMotionPlayerOptions<TTimer>["onWillPresent"];
+  readonly onPresented?: PetMotionPlayerOptions<TTimer>["onPresented"];
+}) => createMotionPlayer(options as unknown as PetMotionPlayerOptions<TTimer>);
+
+const createPetBodyCoordinator = (options: {
+  readonly player: unknown;
+  readonly now: PetBodyCoordinatorOptions<number>["now"];
+  readonly random: PetBodyCoordinatorOptions<number>["random"];
+  readonly onResult: (result: {
+    outcome: string;
+    presentationId: string;
+    outfitId: string;
+    playbackId: number;
+    intentId?: string;
+  }) => void;
+  readonly setTimeout?: PetBodyCoordinatorOptions<number>["setTimeout"];
+  readonly clearTimeout?: PetBodyCoordinatorOptions<number>["clearTimeout"];
+}) => {
+  const coordinator = createCoordinator({
+    ...(options as unknown as Omit<PetBodyCoordinatorOptions<number>, "getBindings">),
+    getBindings: (metadata, outfitId) => getMotionOutfitBindings(metadata as unknown as MotionPetMetadata, outfitId),
+  });
+  return {
+    ...coordinator,
+    update: (next: unknown) => coordinator.update(next as PetBodyStateSnapshot | null | undefined),
+  };
+};
 function descriptor(id = "one") {
   const clips = Object.fromEntries(["idle", "run", "intro", "wave", "outro", "work"].map((name) => [name, { file: name, frames: 1, playbackRate: name === "work" ? 2 : 1 }]));
   return { snapshotId: id, metadata: { geometry: { width: 10, height: 10, pixelsPerUnit: 1, footAnchor: { x: 5, y: 9 } }, clips, animations: { idle: { play: "loop", loop: "idle" }, run: { play: "loop", loop: "run" }, work: { play: "loop", loop: "work" }, wave: { play: "once", intro: "intro", clip: "wave", outro: "outro" } }, bindings: { idle: [{ animation: "idle" }], movement: { left: "run", right: "run" }, contexts: { working: [{ animation: "work" }] }, events: { waving: [{ animation: "wave" }] } } }, urls: Object.fromEntries(Object.keys(clips).map((name) => [name, `${id}-${name}`])), verifiedClips: Object.fromEntries(Object.keys(clips).map((name) => [name, { frameDurationsMs: [100], durationMs: 100 }])) };
 }
-function appearance(assets = descriptor(), outfitId = "default", presentationId = assets.snapshotId, reason = "initial") { return { assets, outfitId, presentationId, reason }; }
+function appearance(assets = descriptor(), outfitId = "default", presentationId = assets.snapshotId, reason = "initial") {
+  return { assets, outfitId, presentationId, reason } as unknown as MotionAppearance;
+}
 function state(revision: number, extra: Record<string, unknown> = {}) { return { input: { epoch: "epoch", revision, context: "idle", paused: false, suspended: false, ...extra }, motion: appearance() }; }
 
 test("loop cycles reuse one decoder at authored frame times until the appearance changes", async () => {
@@ -665,7 +705,9 @@ test("context arriving during candidate decoding is applied after its first fram
   Object.assign(f.assets.metadata.clips, { coatWork: { file: "coatWork", frames: 1 } });
   Object.assign(f.assets.verifiedClips, { coatWork: { frameDurationsMs: [100], durationMs: 100 } });
   Object.assign(f.assets.urls, { coatWork: "coatWork" });
-  const coatBindings = getMotionOutfitBindings(f.assets.metadata, "coat");
+  const coatBindings = getMotionOutfitBindings(f.assets.metadata as unknown as MotionPetMetadata, "coat") as {
+    contexts?: Record<string, readonly { readonly animation: string }[]>;
+  };
   coatBindings.contexts = { working: [{ animation: "coatWork" }] };
   f.update(2, f.b); const pending = f.calls.at(-1)!;
   f.update(3, f.b, { context: "working" }); pending.callbacks.onStarted();

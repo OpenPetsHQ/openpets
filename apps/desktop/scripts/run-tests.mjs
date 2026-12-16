@@ -17,8 +17,7 @@ const rootDir = join(__dirname, "..");
 
 const preloadChecks = [
   "dist/preloads/control-center-preload.cjs",
-  "dist/pet-preload.cjs",
-  "pet-tts-helper.cjs",
+  "dist/preloads/pet-preload.cjs",
   "plugin-sdk-preload.cjs",
   "panel-preload.cjs",
   "voice-realtime-preload.cjs",
@@ -30,7 +29,7 @@ const preloadChecks = [
 const requiredReusedDistArtifacts = [
   join(rootDir, "dist", "app", "bootstrap.js"),
   join(rootDir, "dist", "preloads", "control-center-preload.cjs"),
-  join(rootDir, "dist", "pet-preload.cjs"),
+  join(rootDir, "dist", "preloads", "pet-preload.cjs"),
   join(rootDir, "dist", "renderer", "index.html"),
 ];
 
@@ -217,7 +216,7 @@ async function main() {
       "preload",
       [
         join(rootDir, "dist", "preloads", "control-center-preload.cjs"),
-        join(rootDir, "dist", "pet-preload.cjs"),
+        join(rootDir, "dist", "preloads", "pet-preload.cjs"),
       ],
       { requireNonEmpty: true },
     );

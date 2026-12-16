@@ -79,7 +79,7 @@ React/Tailwind source for the Control Center management UI. This renderer presen
 ## Key Files
 
 - `main.tsx`: App root and `ControlCenter`: owns route state, the pets/catalog/companion data shared by Companions, Get pets and the pet page, the Remote token-handoff modal, and dispatches every other route to its page component (`plugins/PluginsPage.tsx`, `assistant/AssistantPage.tsx`, `integrations/AgentsPage.tsx`, `teams/TeamsView.tsx`, `settings/SettingsPage.tsx`). Pets catalog-search errors and action errors are displayed and cleared independently.
-- `teams/manager-check-ins/`: Control Center's read-only Manager Check-ins management lane. The private weekly action circle and five-feeling submission card live in the default pet renderer (`pet-preload.cjs`), outside this Control Center bundle.
+- `teams/manager-check-ins/`: Control Center's read-only Manager Check-ins management lane. The private weekly action circle and five-feeling submission card live in the default pet renderer (`src/preload/pet-preload.ts` / `src/preload/pet/pet-checkin-overlay.ts`), outside this Control Center bundle.
 - `pet-preview-state.ts`: Pure 8×9/8×11 preview models that preserve V1 frame animation, select V2's neutral frame, resolve catalog V2 sprite metadata, and retain the configured Classic reaction state/atlas/timing while keeping Motion reaction previews static.
 - `catalog-search-state.ts`: Pure search state transition and failure recovery helpers for Control Center catalog search index loading.
 - `styles.css`: Tailwind base/components/utilities plus glass-card layout, navigation, galleries, modals, status pills, previews, and notifications.

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { join } from "node:path";
+import {
+  createNativePetActivityPlayer,
+  type NativePetActivityPlayerOptions,
+} from "../../src/preload/pet/pet-activity-player.js";
 
 interface ImageProbe {
   src: string;
@@ -18,11 +20,6 @@ interface Player {
   dispose(): void;
   refreshStage(): void;
 }
-const require = createRequire(import.meta.url);
-const { createNativePetActivityPlayer } = require(join(process.env.OPENPETS_DESKTOP_ROOT ?? process.cwd(), "src/pet-activity-player.cjs")) as {
-  createNativePetActivityPlayer(options: Record<string, unknown>): Player;
-};
-
 function fixture() {
   let clock = 0;
   let plugin = false;
@@ -50,8 +47,8 @@ function fixture() {
       return element;
     },
   };
-  const player = createNativePetActivityPlayer({
-    document,
+  const player = createNativePetActivityPlayer<number>({
+    document: document as unknown as NativePetActivityPlayerOptions<number>["document"],
     createImage() {
       const probe: ImageProbe = { src: "", naturalWidth: 8 * 192, naturalHeight: 208, onload: null, onerror: null };
       probes.push(probe);

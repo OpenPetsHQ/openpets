@@ -5,7 +5,14 @@
 // senses are completed. Checking items is optional — Next always works, so
 // the practice never feels like a test.
 
-const SENSE_COLORS = [
+import type {
+  GroundingDescriptor,
+  GroundingStep,
+  SessionPracticeUi,
+  SessionPracticeView,
+} from "./session-types.js";
+
+const SENSE_COLORS: ReadonlyArray<{ readonly rgb: readonly [number, number, number]; readonly css: string }> = [
   { rgb: [0.42, 0.68, 1.0], css: "#7ab3ff" },
   { rgb: [0.30, 0.86, 0.78], css: "#4fdcc5" },
   { rgb: [0.72, 0.62, 1.0], css: "#b7a4ff" },
@@ -13,7 +20,7 @@ const SENSE_COLORS = [
   { rgb: [0.95, 0.56, 0.69], css: "#f28fb0" },
 ];
 
-const svgIcon = (paths, strokeWidth = 2) => {
+const svgIcon = (paths: string, strokeWidth = 2): string => {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${strokeWidth}" aria-hidden="true">${paths}</svg>`;
 };
 
@@ -24,35 +31,35 @@ const checkPaths = '<path d="M20 6L9 17l-5-5"/>';
 const arrowRightPaths = '<path d="M5 12h14m-7-7l7 7l-7 7"/>';
 const chevronLeftPaths = '<path d="m15 18l-6-6l6-6"/>';
 
-function createGroundingPractice(ui) {
+export function createGroundingPractice(ui: SessionPracticeUi): SessionPracticeView<GroundingDescriptor> {
   const { widgets } = ui;
 
   let stepIndex = 0;
-  let checked = [];
+  let checked: Set<number>[] = [];
   let elapsedMs = 0;
-  let renderedListFor = null;
+  let renderedListFor: GroundingStep | "summary" | null = null;
 
-  const steps = () => {
+  const steps = (): readonly GroundingStep[] => {
     const descriptor = ui.descriptor();
     return descriptor && descriptor.kind === "grounding" ? descriptor.steps : [];
   };
 
-  const senseColor = (index) => SENSE_COLORS[index % SENSE_COLORS.length];
+  const senseColor = (index: number) => SENSE_COLORS[index % SENSE_COLORS.length] ?? SENSE_COLORS[0]!;
 
-  const currentStep = () => {
+  const currentStep = (): GroundingStep | null => {
     const list = steps();
     if (ui.runState() === "complete") return list[list.length - 1] ?? null;
     return list[stepIndex] ?? list[0] ?? null;
   };
 
-  const displayedIndex = () => {
+  const displayedIndex = (): number => {
     const list = steps();
     return ui.runState() === "complete" ? Math.max(0, list.length - 1) : stepIndex;
   };
 
-  const checkedIn = (index) => checked[index] ?? new Set();
+  const checkedIn = (index: number): Set<number> => checked[index] ?? new Set<number>();
 
-  const totals = () => {
+  const totals = (): { readonly found: number; readonly total: number } => {
     const list = steps();
     let found = 0;
     let total = 0;
@@ -64,13 +71,13 @@ function createGroundingPractice(ui) {
   };
 
   /** 0…1 journey through the senses; a checked item nudges the current sense forward. */
-  const progressFraction = () => {
+  const progressFraction = (): number => {
     const list = steps();
     if (list.length === 0) return 0;
     if (ui.runState() === "complete") return 1;
     if (ui.runState() !== "active") return 0;
     const step = list[stepIndex];
-    const within = step ? checkedIn(stepIndex).size / step.items.length : 0;
+    const within = step && step.items.length > 0 ? checkedIn(stepIndex).size / step.items.length : 0;
     return Math.min(1, (stepIndex + within * 0.9) / list.length);
   };
 
@@ -79,7 +86,45 @@ function createGroundingPractice(ui) {
   const list = document.createElement("ul");
   list.className = "session-grounding-list";
 
-  const toggleItem = (itemIndex) => {
+  const renderChecklistState = (): void => {
+    const runState = ui.runState();
+    const set = runState === "complete" ? checkedIn(displayedIndex()) : checkedIn(stepIndex);
+    const interactive = runState === "active";
+    list.classList.toggle("is-inert", !interactive);
+    for (const button of Array.from(list.querySelectorAll<HTMLButtonElement>(".session-grounding-item"))) {
+      const isChecked = set.has(Number(button.dataset.itemIndex));
+      button.classList.toggle("is-checked", isChecked);
+      button.setAttribute("aria-pressed", isChecked ? "true" : "false");
+      button.tabIndex = interactive ? 0 : -1;
+    }
+  };
+
+  const renderTrackFill = (): void => {
+    const runState = ui.runState();
+    const allSteps = steps();
+    const fills = widgets.steps.querySelectorAll<HTMLElement>(".session-step-fill");
+    const segments = widgets.steps.children;
+    allSteps.forEach((step, index) => {
+      let fraction = 0;
+      if (runState === "complete" || (runState === "active" && index < stepIndex)) {
+        fraction = 1;
+      } else if (runState === "active" && index === stepIndex) {
+        fraction = step.items.length > 0 ? checkedIn(index).size / step.items.length : 0;
+      }
+      const fill = fills[index];
+      if (fill) {
+        fill.style.width = `${fraction * 100}%`;
+        fill.style.background = senseColor(index).css;
+      }
+      const segment = segments[index];
+      if (segment) {
+        segment.classList.toggle("is-active", runState === "active" && index === stepIndex);
+        segment.classList.toggle("is-sense-done", fraction >= 1);
+      }
+    });
+  };
+
+  const toggleItem = (itemIndex: number): void => {
     if (ui.runState() !== "active") return;
     const set = checkedIn(stepIndex);
     if (set.has(itemIndex)) set.delete(itemIndex);
@@ -92,7 +137,7 @@ function createGroundingPractice(ui) {
   };
 
   /** Finished card: one row per sense with how many things were noticed. */
-  const renderSummary = () => {
+  const renderSummary = (): void => {
     if (renderedListFor === "summary") return;
     renderedListFor = "summary";
     list.textContent = "";
@@ -118,7 +163,7 @@ function createGroundingPractice(ui) {
     ui.scheduleGeometry();
   };
 
-  const renderChecklist = () => {
+  const renderChecklist = (): void => {
     if (ui.runState() === "complete") {
       renderSummary();
       return;
@@ -168,22 +213,9 @@ function createGroundingPractice(ui) {
     renderChecklistState();
   };
 
-  const renderChecklistState = () => {
-    const runState = ui.runState();
-    const set = runState === "complete" ? checkedIn(displayedIndex()) : checkedIn(stepIndex);
-    const interactive = runState === "active";
-    list.classList.toggle("is-inert", !interactive);
-    for (const button of list.querySelectorAll(".session-grounding-item")) {
-      const isChecked = set.has(Number(button.dataset.itemIndex));
-      button.classList.toggle("is-checked", isChecked);
-      button.setAttribute("aria-pressed", isChecked ? "true" : "false");
-      button.tabIndex = interactive ? 0 : -1;
-    }
-  };
-
   // --- Shared rows ----------------------------------------------------------
 
-  const renderStepTrack = () => {
+  const renderStepTrack = (): void => {
     widgets.steps.textContent = "";
     for (const step of steps()) {
       ui.appendStepSegment(1, `${step.items.length} · ${step.label}`);
@@ -191,30 +223,7 @@ function createGroundingPractice(ui) {
     renderTrackFill();
   };
 
-  const renderTrackFill = () => {
-    const runState = ui.runState();
-    const list = steps();
-    const fills = widgets.steps.querySelectorAll(".session-step-fill");
-    const segments = widgets.steps.children;
-    list.forEach((step, index) => {
-      let fraction = 0;
-      if (runState === "complete" || (runState === "active" && index < stepIndex)) {
-        fraction = 1;
-      } else if (runState === "active" && index === stepIndex) {
-        fraction = checkedIn(index).size / step.items.length;
-      }
-      if (fills[index]) {
-        fills[index].style.width = `${fraction * 100}%`;
-        fills[index].style.background = senseColor(index).css;
-      }
-      if (segments[index]) {
-        segments[index].classList.toggle("is-active", runState === "active" && index === stepIndex);
-        segments[index].classList.toggle("is-sense-done", fraction >= 1);
-      }
-    });
-  };
-
-  const moveTo = (nextIndex) => {
+  const moveTo = (nextIndex: number): void => {
     stepIndex = nextIndex;
     ui.triggerPulse(performance.now() / 1000);
     ui.renderStatics();
@@ -238,7 +247,7 @@ function createGroundingPractice(ui) {
 
     reset() {
       stepIndex = 0;
-      checked = steps().map(() => new Set());
+      checked = steps().map(() => new Set<number>());
       elapsedMs = 0;
       renderedListFor = null;
     },
@@ -295,7 +304,7 @@ function createGroundingPractice(ui) {
       const runState = ui.runState();
       const step = currentStep();
       const showSense = runState === "active" && step?.iconPaths;
-      widgets.topbarIcon.innerHTML = svgIcon(showSense ? step.iconPaths : anchorPaths);
+      widgets.topbarIcon.innerHTML = svgIcon(showSense ? step.iconPaths! : anchorPaths);
 
       widgets.lungsTile.style.flex = "";
       widgets.lungsIcon.style.display = "none";
@@ -337,8 +346,10 @@ function createGroundingPractice(ui) {
 
       const dots = widgets.dotsBox.children;
       for (let index = 0; index < dots.length; index += 1) {
-        dots[index].classList.toggle("is-done", set.has(index));
-        dots[index].classList.remove("is-current");
+        const dot = dots[index];
+        if (!dot) continue;
+        dot.classList.toggle("is-done", set.has(index));
+        dot.classList.remove("is-current");
       }
 
       widgets.paceValue.textContent = `${found} / ${total}`;
@@ -386,5 +397,3 @@ function createGroundingPractice(ui) {
     },
   };
 }
-
-module.exports = { createGroundingPractice };

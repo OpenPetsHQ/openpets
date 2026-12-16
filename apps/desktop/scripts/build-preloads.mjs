@@ -8,8 +8,8 @@ const desktopRoot = resolve(__dirname, "..");
 
 const preloadTargets = [
   {
-    entry: resolve(desktopRoot, "pet-preload.cjs"),
-    outDir: resolve(desktopRoot, "dist"),
+    entry: resolve(desktopRoot, "src", "preload", "pet-preload.ts"),
+    outDir: resolve(desktopRoot, "dist", "preloads"),
     fileName: "pet-preload.cjs",
   },
   {

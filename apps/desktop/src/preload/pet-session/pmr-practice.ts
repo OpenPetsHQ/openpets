@@ -3,25 +3,32 @@
 // illustration well, the side-by-side tense/release cue lists, the two-segment
 // step track, and the orb target (tense gathers the orb, release opens it).
 
-const PMR_TENSE_COLOR = [0.90, 0.64, 0.42];
+import type {
+  PmrDescriptor,
+  PmrStep,
+  SessionPracticeUi,
+  SessionPracticeView,
+} from "./session-types.js";
+
+const PMR_TENSE_COLOR: readonly [number, number, number] = [0.90, 0.64, 0.42];
 const PMR_TENSE_CSS = "#e6a36b";
-const PMR_RELEASE_COLOR = [0.30, 0.86, 0.78];
+const PMR_RELEASE_COLOR: readonly [number, number, number] = [0.30, 0.86, 0.78];
 const PMR_RELEASE_CSS = "#4fdcc5";
 
 const personIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><circle cx="12" cy="5" r="1"/><path d="m9 20l3-6l3 6M6 8l6 2l6-2m-6 2v4"/></svg>';
 
-function createPmrPractice(ui) {
+export function createPmrPractice(ui: SessionPracticeUi): SessionPracticeView<PmrDescriptor> {
   const { widgets } = ui;
 
   let stepIndex = 0;
-  let stepPhase = "tense"; // "tense" | "release"
+  let stepPhase: "tense" | "release" = "tense";
   let phaseElapsedMs = 0;
   let currentIllustrationUrl = "";
   let illustrationVisible = false;
   let cuesVisible = false;
-  let lastRenderedCuesStep = null;
+  let lastRenderedCuesStep: PmrStep | null = null;
 
-  const steps = () => {
+  const steps = (): readonly PmrStep[] => {
     const descriptor = ui.descriptor();
     return descriptor && descriptor.kind === "pmr" && Array.isArray(descriptor.steps) ? descriptor.steps : [];
   };
@@ -37,7 +44,7 @@ function createPmrPractice(ui) {
   illustrationImg.alt = "";
   illustrationWell.appendChild(illustrationImg);
 
-  const hideIllustration = () => {
+  const hideIllustration = (): void => {
     illustrationWell.style.display = "none";
     if (!illustrationVisible) return;
     illustrationVisible = false;
@@ -54,7 +61,7 @@ function createPmrPractice(ui) {
   const cuesRow = document.createElement("div");
   cuesRow.className = "session-pmr-cues";
 
-  const makeCueColumn = (phaseClass) => {
+  const makeCueColumn = (phaseClass: string) => {
     const column = document.createElement("div");
     column.className = `session-cues-col ${phaseClass}`;
     const header = document.createElement("div");
@@ -74,7 +81,7 @@ function createPmrPractice(ui) {
   cuesRow.appendChild(tense.column);
   cuesRow.appendChild(release.column);
 
-  const hideCues = () => {
+  const hideCues = (): void => {
     cuesRow.style.display = "none";
     if (!cuesVisible) return;
     cuesVisible = false;
@@ -85,7 +92,7 @@ function createPmrPractice(ui) {
   // --- Clock ----------------------------------------------------------------
 
   /** The step the card shows: first before the run, last after it. */
-  const displayedStep = () => {
+  const displayedStep = (): PmrStep | null => {
     const runState = ui.runState();
     const list = steps();
     if (runState === "idle" || runState === "countdown") return list[0] ?? null;
@@ -93,17 +100,22 @@ function createPmrPractice(ui) {
     return list[stepIndex] ?? list[0] ?? null;
   };
 
-  const phaseSeconds = (step) => (stepPhase === "tense" ? step.tenseSeconds : step.releaseSeconds);
+  const phaseSeconds = (step: PmrStep): number => {
+    return stepPhase === "tense" ? step.tenseSeconds : step.releaseSeconds;
+  };
 
-  const hasCueLists = (step) => Boolean(
-    step &&
-    Array.isArray(step.tenseCues) &&
-    step.tenseCues.length > 0 &&
-    Array.isArray(step.releaseCues) &&
-    step.releaseCues.length > 0
+  const hasCueLists = (step: PmrStep | null): step is PmrStep & {
+    readonly tenseCues: readonly string[];
+    readonly releaseCues: readonly string[];
+  } => Boolean(
+    step
+    && Array.isArray(step.tenseCues)
+    && step.tenseCues.length > 0
+    && Array.isArray(step.releaseCues)
+    && step.releaseCues.length > 0,
   );
 
-  const phaseWordFor = (step) => {
+  const phaseWordFor = (step: PmrStep): string => {
     return stepPhase === "tense"
       ? (step.tenseLabel || ui.chromeText("tense"))
       : (step.releaseLabel || ui.chromeText("release"));
@@ -111,10 +123,10 @@ function createPmrPractice(ui) {
 
   // --- Rendering ------------------------------------------------------------
 
-  const renderIllustration = () => {
+  const renderIllustration = (): void => {
     const runState = ui.runState();
     const activeStep = displayedStep();
-    let targetUrl = null;
+    let targetUrl: string | null = null;
     if (runState === "idle" || runState === "countdown") {
       targetUrl = activeStep?.tenseImageUrl ?? null;
     } else if (runState === "complete") {
@@ -124,7 +136,7 @@ function createPmrPractice(ui) {
     }
 
     const hasUrl = typeof targetUrl === "string" && targetUrl.trim().length > 0;
-    if (!hasUrl) {
+    if (!hasUrl || targetUrl === null) {
       hideIllustration();
       return;
     }
@@ -142,7 +154,7 @@ function createPmrPractice(ui) {
     }
   };
 
-  const populateCueList = (listEl, items) => {
+  const populateCueList = (listEl: HTMLOListElement, items: readonly string[]): void => {
     listEl.textContent = "";
     for (let i = 0; i < items.length; i += 1) {
       const item = document.createElement("li");
@@ -159,7 +171,7 @@ function createPmrPractice(ui) {
     }
   };
 
-  const renderCues = () => {
+  const renderCues = (): void => {
     const runState = ui.runState();
     const activeStep = displayedStep();
     if (!hasCueLists(activeStep)) {
@@ -191,7 +203,7 @@ function createPmrPractice(ui) {
     cuesRow.classList.toggle("has-active", isTenseActive || isReleaseActive);
   };
 
-  const renderStepTrack = () => {
+  const renderStepTrack = (): void => {
     widgets.steps.textContent = "";
     const list = steps();
     const step = list[stepIndex] ?? list[0];
@@ -200,13 +212,14 @@ function createPmrPractice(ui) {
     ui.appendStepSegment(step.releaseSeconds, `${step.releaseLabel || ui.chromeText("release")} · ${ui.formatSeconds(step.releaseSeconds)}`);
   };
 
-  const updateStepStates = () => {
+  const updateStepStates = (): void => {
     const runState = ui.runState();
     const stepElements = widgets.steps.children;
     const running = runState === "active" || runState === "paused";
     const activeIdx = stepPhase === "tense" ? 0 : 1;
     for (let index = 0; index < stepElements.length; index += 1) {
       const step = stepElements[index];
+      if (!step) continue;
       step.classList.toggle("is-active", running && index === activeIdx);
       step.classList.toggle("is-done", (running && index < activeIdx) || runState === "complete");
     }
@@ -317,7 +330,7 @@ function createPmrPractice(ui) {
         ui.setPhaseColor(PMR_RELEASE_COLOR, PMR_RELEASE_CSS);
       }
       widgets.phaseWord.textContent = phaseWordText;
-      return { name: step.name, guidance: hasCueLists(step) ? phaseWordText : cue };
+      return { name: step.name ?? phaseWordText, guidance: hasCueLists(step) ? phaseWordText : (cue ?? phaseWordText) };
     },
 
     renderPhaseDetails() {
@@ -356,7 +369,8 @@ function createPmrPractice(ui) {
       const totalSeconds = list.reduce((sum, s) => sum + s.tenseSeconds + s.releaseSeconds, 0);
       let elapsedSeconds = 0;
       for (let i = 0; i < stepIndex && i < list.length; i += 1) {
-        elapsedSeconds += list[i].tenseSeconds + list[i].releaseSeconds;
+        const item = list[i];
+        if (item) elapsedSeconds += item.tenseSeconds + item.releaseSeconds;
       }
       if (step && running) {
         elapsedSeconds += stepPhase === "tense"
@@ -375,18 +389,20 @@ function createPmrPractice(ui) {
         widgets.dotsBarFill.style.width = `${Math.min(100, Math.max(0, progressFraction * 100))}%`;
       }
 
-      const fills = widgets.steps.querySelectorAll(".session-step-fill");
+      const fills = widgets.steps.querySelectorAll<HTMLElement>(".session-step-fill");
       if (!step || fills.length < 2) return;
+      const firstFill = fills[0]!;
+      const secondFill = fills[1]!;
       if (running) {
         const progress = Math.min(1, phaseElapsedMs / (phaseSeconds(step) * 1000));
-        fills[0].style.width = stepPhase === "tense" ? `${progress * 100}%` : "100%";
-        fills[1].style.width = stepPhase === "tense" ? "0%" : `${progress * 100}%`;
+        firstFill.style.width = stepPhase === "tense" ? `${progress * 100}%` : "100%";
+        secondFill.style.width = stepPhase === "tense" ? "0%" : `${progress * 100}%`;
       } else if (runState === "complete") {
-        fills[0].style.width = "100%";
-        fills[1].style.width = "100%";
+        firstFill.style.width = "100%";
+        secondFill.style.width = "100%";
       } else {
-        fills[0].style.width = "0%";
-        fills[1].style.width = "0%";
+        firstFill.style.width = "0%";
+        secondFill.style.width = "0%";
       }
     },
 
@@ -396,5 +412,3 @@ function createPmrPractice(ui) {
     },
   };
 }
-
-module.exports = { createPmrPractice };

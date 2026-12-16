@@ -8,12 +8,19 @@
 // cannot load (offline, first listen), its caption stays up for a reading
 // pause and the track moves on, so the practice still works as a guided text.
 
+import type {
+  PlayerDescriptor,
+  PlayerTrack,
+  SessionPracticeUi,
+  SessionPracticeView,
+} from "./session-types.js";
+
 const TEXT_ONLY_SEGMENT_MS = 9000;
 
-const svgIcon = (paths, strokeWidth = 2) => {
+const svgIcon = (paths: string, strokeWidth = 2): string => {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${strokeWidth}" aria-hidden="true">${paths}</svg>`;
 };
-const filledIcon = (paths) => {
+const filledIcon = (paths: string): string => {
   return `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">${paths}</svg>`;
 };
 
@@ -28,38 +35,38 @@ const pausePaths = '<rect width="5" height="18" x="14" y="3" rx="1"/><rect width
 const checkPaths = '<path d="M20 6L9 17l-5-5"/>';
 const restartPaths = '<path d="M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>';
 
-const el = (tag, className) => {
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): HTMLElementTagNameMap[K] => {
   const element = document.createElement(tag);
   if (className) element.className = className;
   return element;
 };
 
-function createPlayerPractice(ui) {
+export function createPlayerPractice(ui: SessionPracticeUi): SessionPracticeView<PlayerDescriptor> {
   const { widgets } = ui;
 
-  let selectedTrackId = null;
+  let selectedTrackId: string | null = null;
   let segmentIndex = 0;
   let listenedMs = 0;
-  let segmentDurations = [];
+  let segmentDurations: number[] = [];
   let muted = false;
   let generation = 0; // bumps on every reset/track change so stale loads are ignored
-  let gapTimer = null;
-  let textOnlyTimer = null;
-  let segmentState = "idle"; // idle | loading | playing | gap | text-only
+  let gapTimer: ReturnType<typeof setTimeout> | null = null;
+  let textOnlyTimer: ReturnType<typeof setTimeout> | null = null;
+  let segmentState: "idle" | "loading" | "playing" | "gap" | "text-only" = "idle";
   let pendingPlay = false; // resume a segment that was paused while loading
 
   const audio = new Audio();
   audio.preload = "auto";
 
-  const descriptor = () => {
+  const descriptor = (): PlayerDescriptor | null => {
     const current = ui.descriptor();
     return current && current.kind === "player" ? current : null;
   };
 
-  const selectedTrack = () => {
+  const selectedTrack = (): PlayerTrack | null => {
     const current = descriptor();
     if (!current) return null;
-    return current.tracks.find((track) => track.id === selectedTrackId) ?? current.tracks[0];
+    return current.tracks.find((track) => track.id === selectedTrackId) ?? current.tracks[0] ?? null;
   };
 
   // --- DOM ------------------------------------------------------------------
@@ -78,7 +85,7 @@ function createPlayerPractice(ui) {
   progress.appendChild(timeLabel);
 
   const extraControls = el("div", "session-player-controls");
-  const makeControl = (paths, labelKey, position, onClick) => {
+  const makeControl = (paths: string, labelKey: string, position: string, onClick: () => void): HTMLButtonElement => {
     const button = el("button", `session-player-btn is-${position}`);
     button.type = "button";
     button.innerHTML = svgIcon(paths, 2.2);
@@ -90,14 +97,14 @@ function createPlayerPractice(ui) {
 
   // --- Playback -------------------------------------------------------------
 
-  const clearTimers = () => {
+  const clearTimers = (): void => {
     if (gapTimer) clearTimeout(gapTimer);
     if (textOnlyTimer) clearTimeout(textOnlyTimer);
     gapTimer = null;
     textOnlyTimer = null;
   };
 
-  const stopAudio = () => {
+  const stopAudio = (): void => {
     clearTimers();
     audio.pause();
     audio.removeAttribute("src");
@@ -106,50 +113,43 @@ function createPlayerPractice(ui) {
     pendingPlay = false;
   };
 
-  const running = () => ui.runState() === "active";
+  const running = (): boolean => ui.runState() === "active";
 
-  const prefetch = (index) => {
+  const prefetch = (index: number): void => {
     const track = selectedTrack();
     const segment = track?.segments[index];
     if (segment) void ui.resolveMedia(segment.audioUrl);
   };
 
-  const finishSegment = () => {
+  const renderSegment = (): void => {
     const track = selectedTrack();
     if (!track) return;
-    const duration = Number.isFinite(audio.duration) ? audio.duration * 1000 : 0;
-    if (segmentState === "playing" && duration > 0) {
-      segmentDurations[segmentIndex] = duration;
-      listenedMs = segmentDurations.slice(0, segmentIndex + 1).reduce((sum, value) => sum + (value || 0), 0);
-    }
-    if (segmentIndex >= track.segments.length - 1) {
-      stopAudio();
-      ui.completeRun({ patternId: track.id, cycles: track.segments.length });
-      return;
-    }
-    segmentState = "gap";
-    const gapMs = Math.max(0, Number(descriptor()?.segmentGapSeconds ?? 2) * 1000);
-    gapTimer = setTimeout(() => {
-      gapTimer = null;
-      if (running()) playSegment(segmentIndex + 1);
-    }, gapMs);
+    const segment = track.segments[segmentIndex];
+    const runState = ui.runState();
+    let text = segment?.caption ?? "";
+    if (runState === "idle" || runState === "countdown") text = track.segments[0]?.caption ?? "";
+    caption.textContent = text;
+    caption.classList.toggle("is-loading", segmentState === "loading");
+    let status = "";
+    if (segmentState === "text-only") status = ui.chromeText("mediaUnavailable");
+    else if (segmentState === "loading") status = ui.chromeText("mediaLoading");
+    caption.dataset.status = status;
+    const shownPart = runState === "complete" ? track.segments.length : segmentIndex + 1;
+    partLabel.textContent = `${shownPart}/${track.segments.length}`;
+    partLabel.setAttribute("title", ui.chromeText("partOf", { n: shownPart, total: track.segments.length }));
   };
 
-  audio.addEventListener("ended", () => {
-    if (segmentState === "playing") finishSegment();
-  });
-
-  /** Load and play one segment; stale loads (after a reset or skip) are dropped. */
-  const playSegment = async (index) => {
+  const playSegment = async (index: number): Promise<void> => {
     const track = selectedTrack();
-    if (!track || !track.segments[index]) return;
+    const segment = track?.segments[index];
+    if (!track || !segment) return;
     clearTimers();
     segmentIndex = index;
     segmentState = "loading";
     pendingPlay = true;
     renderSegment();
     const loadGeneration = ++generation;
-    const localUrl = await ui.resolveMedia(track.segments[index].audioUrl);
+    const localUrl = await ui.resolveMedia(segment.audioUrl);
     if (loadGeneration !== generation) return;
     if (!localUrl) {
       // Offline or unavailable: keep the words on screen and move on.
@@ -173,7 +173,32 @@ function createPlayerPractice(ui) {
     prefetch(index + 1);
   };
 
-  const skipTo = (index) => {
+  const finishSegment = (): void => {
+    const track = selectedTrack();
+    if (!track) return;
+    const duration = Number.isFinite(audio.duration) ? audio.duration * 1000 : 0;
+    if (segmentState === "playing" && duration > 0) {
+      segmentDurations[segmentIndex] = duration;
+      listenedMs = segmentDurations.slice(0, segmentIndex + 1).reduce((sum, value) => sum + (value || 0), 0);
+    }
+    if (segmentIndex >= track.segments.length - 1) {
+      stopAudio();
+      ui.completeRun({ patternId: track.id, cycles: track.segments.length });
+      return;
+    }
+    segmentState = "gap";
+    const gapMs = Math.max(0, Number(descriptor()?.segmentGapSeconds ?? 2) * 1000);
+    gapTimer = setTimeout(() => {
+      gapTimer = null;
+      if (running()) void playSegment(segmentIndex + 1);
+    }, gapMs);
+  };
+
+  audio.addEventListener("ended", () => {
+    if (segmentState === "playing") finishSegment();
+  });
+
+  const skipTo = (index: number): void => {
     const track = selectedTrack();
     if (!track) return;
     const bounded = Math.max(0, Math.min(track.segments.length - 1, index));
@@ -204,13 +229,26 @@ function createPlayerPractice(ui) {
     }
     skipTo(segmentIndex + 1);
   });
+  const renderControls = (): void => {
+    const runState = ui.runState();
+    const live = runState === "active" || runState === "paused";
+    previousButton.disabled = !live;
+    nextButton.disabled = !live;
+    muteButton.innerHTML = svgIcon(muted ? volumeOffPaths : volumeOnPaths, 2.2);
+    for (const child of Array.from(extraControls.children)) {
+      const button = child as HTMLElement;
+      const key = button === muteButton ? (muted ? "unmuteAudio" : "muteAudio") : (button.dataset.labelKey ?? "");
+      button.setAttribute("aria-label", ui.chromeText(key));
+      button.setAttribute("title", ui.chromeText(key));
+    }
+  };
   const muteButton = makeControl(volumeOnPaths, "muteAudio", "mute", () => {
     muted = !muted;
     audio.muted = muted;
     renderControls();
   });
 
-  const selectTrack = (trackId) => {
+  const selectTrack = (trackId: string): void => {
     if (trackId === selectedTrackId && ui.runState() !== "complete") return;
     const wasRunning = running() || ui.runState() === "paused";
     selectedTrackId = trackId;
@@ -223,41 +261,10 @@ function createPlayerPractice(ui) {
 
   // --- Rendering ------------------------------------------------------------
 
-  const formatMs = (ms) => ui.formatClock(Math.max(0, ms) / 1000);
-
-  const renderSegment = () => {
-    const track = selectedTrack();
-    if (!track) return;
-    const segment = track.segments[segmentIndex];
-    const runState = ui.runState();
-    let text = segment?.caption ?? "";
-    if (runState === "idle" || runState === "countdown") text = track.segments[0]?.caption ?? "";
-    caption.textContent = text;
-    caption.classList.toggle("is-loading", segmentState === "loading");
-    let status = "";
-    if (segmentState === "text-only") status = ui.chromeText("mediaUnavailable");
-    else if (segmentState === "loading") status = ui.chromeText("mediaLoading");
-    caption.dataset.status = status;
-    const shownPart = runState === "complete" ? track.segments.length : segmentIndex + 1;
-    partLabel.textContent = `${shownPart}/${track.segments.length}`;
-    partLabel.setAttribute("title", ui.chromeText("partOf", { n: shownPart, total: track.segments.length }));
-  };
-
-  const renderControls = () => {
-    const runState = ui.runState();
-    const live = runState === "active" || runState === "paused";
-    previousButton.disabled = !live;
-    nextButton.disabled = !live;
-    muteButton.innerHTML = svgIcon(muted ? volumeOffPaths : volumeOnPaths, 2.2);
-    for (const button of extraControls.children) {
-      const key = button === muteButton ? (muted ? "unmuteAudio" : "muteAudio") : button.dataset.labelKey;
-      button.setAttribute("aria-label", ui.chromeText(key));
-      button.setAttribute("title", ui.chromeText(key));
-    }
-  };
+  const formatMs = (ms: number): string => ui.formatClock(Math.max(0, ms) / 1000);
 
   /** The header shows the track's cover (the practice icon when there is none). */
-  const renderCover = () => {
+  const renderCover = (): void => {
     const track = selectedTrack();
     if (track?.coverUrl) {
       widgets.topbarIcon.classList.add("has-cover");
@@ -434,5 +441,3 @@ function createPlayerPractice(ui) {
     },
   };
 }
-
-module.exports = { createPlayerPractice };

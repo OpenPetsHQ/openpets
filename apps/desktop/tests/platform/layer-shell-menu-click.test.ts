@@ -1,19 +1,5 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const require = createRequire(import.meta.url);
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const { dispatchTrustedLayerShellMenuClick } = require(resolve(root, "layer-shell-menu-click.cjs")) as {
-  dispatchTrustedLayerShellMenuClick: (
-    event: { readonly isTrusted: boolean; stopPropagation(): void },
-    menuId: number,
-    index: number,
-    closeMenu: () => void,
-    sendSelection: (selection: { readonly menuId: number; readonly index: number }) => void,
-  ) => boolean;
-};
+import { dispatchTrustedLayerShellMenuClick } from "../../src/preload/pet/layer-shell-menu-click.js";
 
 let stopped = false;
 let closed = false;

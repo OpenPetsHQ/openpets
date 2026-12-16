@@ -6,9 +6,18 @@
 // so pending crossfades keep their place. Offers a master volume, mute, a
 // scene picker, and a sleep timer that fades out and completes the run.
 
+import type {
+  SessionPracticeUi,
+  SessionPracticeView,
+  SoundscapeDescriptor,
+  SoundscapeLayer,
+  SoundscapeRange,
+  SoundscapeScene,
+} from "./session-types.js";
+
 const SLEEP_FADE_SECONDS = 8;
 
-const svgIcon = (paths, strokeWidth = 2) => {
+const svgIcon = (paths: string, strokeWidth = 2): string => {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${strokeWidth}" aria-hidden="true">${paths}</svg>`;
 };
 
@@ -24,60 +33,60 @@ const restartPaths = '<path d="M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8
 const checkPaths = '<path d="M20 6L9 17l-5-5"/>';
 const moonPaths = '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>';
 
-const filledIcon = (paths) => {
+const filledIcon = (paths: string): string => {
   return `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">${paths}</svg>`;
 };
 
-const el = (tag, className) => {
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): HTMLElementTagNameMap[K] => {
   const element = document.createElement(tag);
   if (className) element.className = className;
   return element;
 };
 
-const pick = (range) => {
+const pick = (range: SoundscapeRange | undefined): number => {
   if (typeof range === "number") return range;
   if (!range) return 0;
   return range.min + Math.random() * (range.max - range.min);
 };
 
-const toStereo = (pan) => (pan - 0.5) * 2;
+const toStereo = (pan: number): number => (pan - 0.5) * 2;
 
-function createSoundscapePractice(ui) {
+export function createSoundscapePractice(ui: SessionPracticeUi): SessionPracticeView<SoundscapeDescriptor> {
   const { widgets } = ui;
 
-  let selectedSceneId = null;
-  let timerMinutes = null; // null = no sleep timer
+  let selectedSceneId: string | null = null;
+  let timerMinutes: number | null = null; // null = no sleep timer
   let elapsedMs = 0;
   // Run time when the sleep timer was last chosen; it counts from there.
   let timerSetAtMs = 0;
   let volume = 0.8;
   let muted = false;
-  let status = "idle"; // idle | preparing | playing | unavailable | ending
+  let status: "idle" | "preparing" | "playing" | "unavailable" | "ending" = "idle";
   let preparedCount = 0;
   let loopCount = 0;
   let lastStatusSecond = -1;
 
   // Mixer state, rebuilt per run.
-  let context = null;
-  let master = null;
+  let context: AudioContext | null = null;
+  let master: GainNode | null = null;
   let generation = 0;
-  let timers = new Set();
-  const buffers = new Map(); // url -> Promise<AudioBuffer | null>
+  let timers = new Set<ReturnType<typeof setTimeout>>();
+  const buffers = new Map<string, Promise<AudioBuffer | null>>();
 
-  const descriptor = () => {
+  const descriptor = (): SoundscapeDescriptor | null => {
     const current = ui.descriptor();
     return current && current.kind === "soundscape" ? current : null;
   };
 
-  const selectedScene = () => {
+  const selectedScene = (): SoundscapeScene | null => {
     const current = descriptor();
     if (!current) return null;
-    return current.scenes.find((scene) => scene.id === selectedSceneId) ?? current.scenes[0];
+    return current.scenes.find((scene) => scene.id === selectedSceneId) ?? current.scenes[0] ?? null;
   };
 
   // --- Mixer ----------------------------------------------------------------
 
-  const later = (ms, fn) => {
+  const later = (ms: number, fn: () => void): void => {
     const handle = setTimeout(() => {
       timers.delete(handle);
       fn();
@@ -85,16 +94,23 @@ function createSoundscapePractice(ui) {
     timers.add(handle);
   };
 
-  const clearTimers = () => {
+  const clearTimers = (): void => {
     for (const handle of timers) clearTimeout(handle);
     timers = new Set();
   };
 
-  const effectiveVolume = () => (muted ? 0 : volume);
+  const effectiveVolume = (): number => (muted ? 0 : volume);
 
-  const ensureContext = () => {
+  const ensureContext = (): AudioContext => {
     if (context) return context;
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const win = window as unknown as {
+      readonly AudioContext?: typeof AudioContext;
+      readonly webkitAudioContext?: typeof AudioContext;
+    };
+    const AudioContextClass = win.AudioContext || win.webkitAudioContext;
+    if (!AudioContextClass) {
+      throw new Error("Web Audio AudioContext is unavailable.");
+    }
     context = new AudioContextClass();
     master = context.createGain();
     master.gain.value = effectiveVolume();
@@ -102,7 +118,7 @@ function createSoundscapePractice(ui) {
     return context;
   };
 
-  const closeContext = () => {
+  const closeContext = (): void => {
     clearTimers();
     buffers.clear();
     const closing = context;
@@ -111,7 +127,7 @@ function createSoundscapePractice(ui) {
     if (closing) void closing.close().catch(() => undefined); // closing a closed context is harmless
   };
 
-  const loadBuffer = (url) => {
+  const loadBuffer = (url: string): Promise<AudioBuffer | null> => {
     let pending = buffers.get(url);
     if (!pending) {
       pending = (async () => {
@@ -133,32 +149,38 @@ function createSoundscapePractice(ui) {
   };
 
   /** source → gain → panner → master; returns the nodes. */
-  const connectVoice = (buffer, panValue, rate) => {
-    const source = context.createBufferSource();
+  const connectVoice = (
+    activeContext: AudioContext,
+    activeMaster: GainNode,
+    buffer: AudioBuffer,
+    panValue: number | undefined,
+    rate?: number,
+  ): { readonly source: AudioBufferSourceNode; readonly gain: GainNode } => {
+    const source = activeContext.createBufferSource();
     source.buffer = buffer;
     if (rate) source.playbackRate.value = rate;
-    const gain = context.createGain();
+    const gain = activeContext.createGain();
     gain.gain.value = 0;
     source.connect(gain);
-    let tail = gain;
-    if (panValue !== undefined && context.createStereoPanner) {
-      const panner = context.createStereoPanner();
+    let tail: AudioNode = gain;
+    if (panValue !== undefined && activeContext.createStereoPanner) {
+      const panner = activeContext.createStereoPanner();
       panner.pan.value = toStereo(panValue);
       gain.connect(panner);
       tail = panner;
     }
-    tail.connect(master);
+    tail.connect(activeMaster);
     return { source, gain };
   };
 
-  const startLoop = (layer, buffer, runGeneration) => {
+  const startLoop = (layer: SoundscapeLayer, buffer: AudioBuffer, runGeneration: number): void => {
     const crossfade = Math.min(layer.crossfade ?? 0, buffer.duration / 3);
     const layerVolume = pick(layer.volume);
     const pan = layer.pan === undefined ? undefined : pick(layer.pan);
 
-    const playInstance = (fadeIn, previous) => {
-      if (runGeneration !== generation || !context) return;
-      const { source, gain } = connectVoice(buffer, pan);
+    const playInstance = (fadeIn: number, previous: { readonly source: AudioBufferSourceNode; readonly gain: GainNode } | null): void => {
+      if (runGeneration !== generation || !context || !master) return;
+      const { source, gain } = connectVoice(context, master, buffer, pan);
       const now = context.currentTime;
       gain.gain.setValueAtTime(0, now);
       gain.gain.linearRampToValueAtTime(layerVolume, now + Math.max(0.05, fadeIn));
@@ -176,7 +198,7 @@ function createSoundscapePractice(ui) {
       // Timers pause with the page, and the audio clock pauses on suspend,
       // so the hand-off stays aligned to this instance's end.
       const startedAt = now;
-      const scheduleNext = () => {
+      const scheduleNext = (): void => {
         if (runGeneration !== generation || !context) return;
         const remaining = startedAt + buffer.duration - crossfade - context.currentTime;
         if (remaining > 0.25) {
@@ -190,8 +212,13 @@ function createSoundscapePractice(ui) {
     playInstance(layer.fadeIn ?? 0.5, null);
   };
 
-  const scheduleAccent = (layer, runGeneration, state) => {
+  const scheduleAccent = (
+    layer: SoundscapeLayer,
+    runGeneration: number,
+    state: { current: number; direction: 1 | -1 },
+  ): void => {
     const interval = layer.interval;
+    if (!interval) return;
     let delay = pick({ min: interval.min, max: interval.max });
     if (interval.type === "wave") {
       delay = state.current;
@@ -207,20 +234,21 @@ function createSoundscapePractice(ui) {
         state.current = next;
       }
     }
-    const fire = async () => {
+    const fire = async (): Promise<void> => {
       if (runGeneration !== generation || !context) return;
       if (context.state !== "running") {
         // Paused: try again shortly instead of stacking accents on resume.
-        later(1000, fire);
+        later(1000, () => void fire());
         return;
       }
       const file = layer.files[Math.floor(Math.random() * layer.files.length)];
+      if (!file) return;
       const buffer = await loadBuffer(file);
-      if (buffer && runGeneration === generation && context) {
+      if (buffer && runGeneration === generation && context && master) {
         const rate = layer.pitch ? pick(layer.pitch) : 1;
         const gainValue = pick(layer.volume);
         const pan = layer.pan === undefined ? undefined : pick(layer.pan);
-        const { source, gain } = connectVoice(buffer, pan, rate);
+        const { source, gain } = connectVoice(context, master, buffer, pan, rate);
         const now = context.currentTime;
         const naturalLength = buffer.duration / rate;
         const length = Math.min(layer.duration ?? naturalLength, naturalLength);
@@ -235,26 +263,33 @@ function createSoundscapePractice(ui) {
       }
       scheduleAccent(layer, runGeneration, state);
     };
-    later(delay * 1000, fire);
+    later(delay * 1000, () => void fire());
   };
 
   const maxLoopRetries = 3;
 
   /** Retry a failed bed with a growing delay (5s, 10s, 20s) while its run lasts. */
-  const retryLoop = (layer, runGeneration, attempt) => {
-    later(5000 * 2 ** (attempt - 1), async () => {
-      if (runGeneration !== generation || !context) return;
-      const buffer = await loadBuffer(layer.files[0]);
-      if (runGeneration !== generation || !context) return;
-      if (buffer) {
-        startLoop(layer, buffer, runGeneration);
-        return;
-      }
-      if (attempt < maxLoopRetries) retryLoop(layer, runGeneration, attempt + 1);
+  const retryLoop = (layer: SoundscapeLayer, runGeneration: number, attempt: number): void => {
+    later(5000 * 2 ** (attempt - 1), () => {
+      void (async () => {
+        if (runGeneration !== generation || !context) return;
+        const firstFile = layer.files[0];
+        if (!firstFile) return;
+        const buffer = await loadBuffer(firstFile);
+        if (runGeneration !== generation || !context) return;
+        if (buffer) {
+          startLoop(layer, buffer, runGeneration);
+          return;
+        }
+        if (attempt < maxLoopRetries) retryLoop(layer, runGeneration, attempt + 1);
+      })();
     });
   };
 
-  const startScene = async () => {
+  // The mixer reports progress through the header.
+  const renderStatus = (): void => ui.renderPhaseText();
+
+  const startScene = async (): Promise<void> => {
     const scene = selectedScene();
     if (!scene) return;
     generation += 1;
@@ -270,9 +305,10 @@ function createSoundscapePractice(ui) {
 
     // Beds first; accents load lazily on their first turn.
     let started = 0;
-    const failedLoops = [];
+    const failedLoops: SoundscapeLayer[] = [];
     await Promise.all(loops.map(async (layer) => {
-      const buffer = await loadBuffer(layer.files[0]);
+      const firstFile = layer.files[0];
+      const buffer = firstFile ? await loadBuffer(firstFile) : null;
       if (runGeneration !== generation) return;
       preparedCount += 1;
       renderStatus();
@@ -294,14 +330,14 @@ function createSoundscapePractice(ui) {
     // The scene plays; a bed that failed to load gets a few more tries.
     for (const layer of failedLoops) retryLoop(layer, runGeneration, 1);
     for (const layer of accents) {
-      const state = { current: layer.interval?.min ?? 10, direction: 1 };
+      const state: { current: number; direction: 1 | -1 } = { current: layer.interval?.min ?? 10, direction: 1 };
       scheduleAccent(layer, runGeneration, state);
       for (const file of layer.files) void loadBuffer(file); // prefetch into the host cache
     }
     if (ui.runState() === "paused") void context?.suspend();
   };
 
-  const applyMasterVolume = () => {
+  const applyMasterVolume = (): void => {
     if (!master || !context) return;
     const now = context.currentTime;
     master.gain.cancelScheduledValues(now);
@@ -309,7 +345,7 @@ function createSoundscapePractice(ui) {
     master.gain.linearRampToValueAtTime(effectiveVolume(), now + 0.15);
   };
 
-  const beginSleepFade = () => {
+  const beginSleepFade = (): void => {
     const scene = selectedScene();
     status = "ending";
     renderStatus();
@@ -340,28 +376,14 @@ function createSoundscapePractice(ui) {
   volumeInput.min = "0";
   volumeInput.max = "100";
   volumeInput.value = String(Math.round(volume * 100));
-  volumeInput.addEventListener("input", () => {
-    volume = Number(volumeInput.value) / 100;
-    if (muted && volume > 0) muted = false;
-    applyMasterVolume();
-    renderControls();
-  });
   const timerButton = el("button", "session-sound-timer-btn");
   timerButton.type = "button";
-  timerButton.addEventListener("click", () => {
-    const choices = [null, ...(descriptor()?.timerMinutes ?? [])];
-    const index = choices.indexOf(timerMinutes);
-    timerMinutes = choices[(index + 1) % choices.length];
-    timerSetAtMs = elapsedMs;
-    renderTimer();
-    ui.renderPhaseText();
-  });
   mixRow.appendChild(volumeIcon);
   mixRow.appendChild(volumeInput);
   mixRow.appendChild(timerButton);
 
   const extraControls = el("div", "session-player-controls");
-  const makeControl = (paths, position, onClick) => {
+  const makeControl = (paths: string, position: string, onClick: () => void): HTMLButtonElement => {
     const button = el("button", `session-player-btn is-${position}`);
     button.type = "button";
     button.innerHTML = svgIcon(paths, 2.2);
@@ -372,7 +394,7 @@ function createSoundscapePractice(ui) {
 
   // --- Scenes -----------------------------------------------------------------
 
-  const selectScene = (sceneId) => {
+  const selectScene = (sceneId: string): void => {
     if (sceneId === selectedSceneId && ui.runState() !== "complete") return;
     const live = ui.runState() === "active" || ui.runState() === "paused";
     selectedSceneId = sceneId;
@@ -383,56 +405,17 @@ function createSoundscapePractice(ui) {
   };
 
   /** Previous / next step through the scenes, wrapping around. */
-  const stepScene = (direction) => {
+  const stepScene = (direction: number): void => {
     const scenes = descriptor()?.scenes ?? [];
     if (scenes.length < 2) return;
     const index = scenes.findIndex((scene) => scene.id === selectedScene()?.id);
     const next = scenes[(index + direction + scenes.length) % scenes.length];
-    selectScene(next.id);
+    if (next) selectScene(next.id);
   };
 
   const previousButton = makeControl(skipBackPaths, "prev", () => stepScene(-1));
   const nextButton = makeControl(skipForwardPaths, "next", () => stepScene(1));
-  const muteButton = makeControl(volumeOnPaths, "mute", () => {
-    muted = !muted;
-    applyMasterVolume();
-    renderControls();
-  });
-
-  // --- Rendering ------------------------------------------------------------
-
-  const remainingMs = () => {
-    if (timerMinutes === null) return null;
-    const timerElapsedMs = elapsedMs - timerSetAtMs;
-    return Math.max(0, timerMinutes * 60000 - timerElapsedMs);
-  };
-
-  const renderTimer = () => {
-    timerButton.innerHTML = `${svgIcon(moonPaths)}<span>${timerMinutes === null ? "∞" : ui.escapeChromeText("minutesShort", { n: timerMinutes })}</span>`;
-    timerButton.classList.toggle("is-set", timerMinutes !== null);
-    timerButton.setAttribute("aria-label", ui.chromeText("sleepTimer"));
-    timerButton.setAttribute("title", `${ui.chromeText("sleepTimer")}: ${timerMinutes === null ? ui.chromeText("noTimer") : ui.chromeText("minutesShort", { n: timerMinutes })}`);
-  };
-
-  /** The live status line, shown as the header subtitle during a run. */
-  const statusText = () => {
-    const runState = ui.runState();
-    if (status === "preparing") return ui.chromeText("preparingSounds", { n: preparedCount, total: loopCount });
-    if (status === "unavailable") return ui.chromeText("soundsUnavailable");
-    if (runState === "paused") return ui.chromeText("paused");
-    if (runState === "active") {
-      const remaining = remainingMs();
-      return remaining === null
-        ? ui.chromeText("playingFor", { time: ui.formatClock(elapsedMs / 1000) })
-        : ui.chromeText("stopsIn", { time: ui.formatClock(remaining / 1000) });
-    }
-    return null;
-  };
-
-  // The mixer reports progress through the header.
-  const renderStatus = () => ui.renderPhaseText();
-
-  const renderControls = () => {
+  const renderControls = (): void => {
     const multiple = (descriptor()?.scenes.length ?? 0) > 1;
     previousButton.disabled = !multiple;
     nextButton.disabled = !multiple;
@@ -446,8 +429,59 @@ function createSoundscapePractice(ui) {
     nextButton.setAttribute("aria-label", ui.chromeText("nextPart"));
     volumeInput.setAttribute("aria-label", ui.chromeText("volume"));
   };
+  const muteButton = makeControl(volumeOnPaths, "mute", () => {
+    muted = !muted;
+    applyMasterVolume();
+    renderControls();
+  });
 
-  const renderCover = () => {
+  volumeInput.addEventListener("input", () => {
+    volume = Number(volumeInput.value) / 100;
+    if (muted && volume > 0) muted = false;
+    applyMasterVolume();
+    renderControls();
+  });
+
+  const renderTimer = (): void => {
+    timerButton.innerHTML = `${svgIcon(moonPaths)}<span>${timerMinutes === null ? "∞" : ui.escapeChromeText("minutesShort", { n: timerMinutes })}</span>`;
+    timerButton.classList.toggle("is-set", timerMinutes !== null);
+    timerButton.setAttribute("aria-label", ui.chromeText("sleepTimer"));
+    timerButton.setAttribute("title", `${ui.chromeText("sleepTimer")}: ${timerMinutes === null ? ui.chromeText("noTimer") : ui.chromeText("minutesShort", { n: timerMinutes })}`);
+  };
+
+  timerButton.addEventListener("click", () => {
+    const choices: Array<number | null> = [null, ...(descriptor()?.timerMinutes ?? [])];
+    const index = choices.indexOf(timerMinutes);
+    timerMinutes = choices[(index + 1) % choices.length] ?? null;
+    timerSetAtMs = elapsedMs;
+    renderTimer();
+    ui.renderPhaseText();
+  });
+
+  // --- Rendering ------------------------------------------------------------
+
+  const remainingMs = (): number | null => {
+    if (timerMinutes === null) return null;
+    const timerElapsedMs = elapsedMs - timerSetAtMs;
+    return Math.max(0, timerMinutes * 60000 - timerElapsedMs);
+  };
+
+  /** The live status line, shown as the header subtitle during a run. */
+  const statusText = (): string | null => {
+    const runState = ui.runState();
+    if (status === "preparing") return ui.chromeText("preparingSounds", { n: preparedCount, total: loopCount });
+    if (status === "unavailable") return ui.chromeText("soundsUnavailable");
+    if (runState === "paused") return ui.chromeText("paused");
+    if (runState === "active") {
+      const remaining = remainingMs();
+      return remaining === null
+        ? ui.chromeText("playingFor", { time: ui.formatClock(elapsedMs / 1000) })
+        : ui.chromeText("stopsIn", { time: ui.formatClock(remaining / 1000) });
+    }
+    return null;
+  };
+
+  const renderCover = (): void => {
     const scene = selectedScene();
     if (scene?.coverUrl) {
       widgets.topbarIcon.classList.add("has-cover");
@@ -602,5 +636,3 @@ function createSoundscapePractice(ui) {
     },
   };
 }
-
-module.exports = { createSoundscapePractice };

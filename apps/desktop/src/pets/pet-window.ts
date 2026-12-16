@@ -322,7 +322,7 @@ function createBasePetWindowWithMode(
     // `backgroundThrottling` belong in webPreferences.
     ...(useLayerShell ? { paintWhenInitiallyHidden: true } : {}),
     webPreferences: {
-      preload: join(app.getAppPath(), "dist", "pet-preload.cjs"),
+      preload: join(app.getAppPath(), "dist", "preloads", "pet-preload.cjs"),
       zoomFactor: 1,
       ...(useLayerShell ? { offscreen: true, backgroundThrottling: false } : {}),
     },

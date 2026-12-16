@@ -61,8 +61,8 @@ assertNonEmptyFile(join(appDir, "pet-fetch-ball-preload.cjs"), "fetch ball input
 for (const file of ["pet.json", "ball.webp", "thumbnail.webp"]) {
   assertNonEmptyFile(join(appDir, "assets", "built-in-pet", file), `built-in pet asset must exist: ${file}`);
 }
-const generatedPetPreloadPath = join(distDir, "pet-preload.cjs");
-assert.ok(existsSync(generatedPetPreloadPath), "generated dist/pet-preload.cjs must exist for pet window motion state updates.");
+const generatedPetPreloadPath = join(distDir, "preloads", "pet-preload.cjs");
+assert.ok(existsSync(generatedPetPreloadPath), "generated dist/preloads/pet-preload.cjs must exist for pet window motion state updates.");
 assert.ok(existsSync(join(appDir, "plugin-sdk-preload.cjs")), "plugin-sdk-preload.cjs must exist for JavaScript plugin SDK hosting.");
 assert.ok(existsSync(join(appDir, "plugin-command-form-preload.cjs")), "plugin-command-form-preload.cjs must exist for plugin command forms.");
 assert.ok(existsSync(join(appDir, "voice-realtime-preload.cjs")), "voice-realtime-preload.cjs must exist for the private realtime voice renderer.");
@@ -125,6 +125,7 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   );
   for (const entry of [
     "/dist/preloads/control-center-preload.cjs",
+    "/dist/preloads/pet-preload.cjs",
     "/pet-fetch-ball-preload.cjs",
     "/assets/pet-window.css",
     "/assets/pet-session-overlay.css",
