@@ -87,13 +87,12 @@ import {
   broadcastProvidersRefresh,
   broadcastUpdateSnapshot,
   broadcastUpdateStatusChanged,
-  handleStudioAuthDeepLink,
-  installInternalUiHandlers,
-  installInternalUiProtocol,
   isPluginInspectedInControlCenter,
   openControlCenterWindow,
   openControlCenterWindowTarget,
-} from "../control-center/windows.js";
+} from "../control-center/control-center-window.js";
+import { handleStudioAuthDeepLink, installInternalUiHandlers } from "../control-center/control-center-ipc.js";
+import { installInternalUiProtocol } from "../control-center/control-center-protocols.js";
 import { setAgentSetupTestReactionHandler } from "../integrations/agent-setup.js";
 import { setPetPoolToggleHandler } from "./preferences-coordinator.js";
 import { registerShellUiPort } from "../shared/shell-ui-port.js";

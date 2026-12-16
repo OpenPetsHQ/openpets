@@ -16,7 +16,7 @@ import { getManagerCheckInService } from "../teams/manager-check-in-service.js";
 import { setDefaultInstalledPet } from "../pets/pet-installation.js";
 import { getPluginPlatformSettings, profileSupportsRole, selectProviderProfile, type ProviderRole } from "../state/plugin-platform-settings.js";
 import { getTeamService, type TeamServiceSnapshot } from "../teams/team-service.js";
-import { getControlCenterWindow, openControlCenterWindow, openControlCenterWindowTarget } from "../control-center/windows.js";
+import { getControlCenterWindow, openControlCenterWindow, openControlCenterWindowTarget } from "../control-center/control-center-window.js";
 import { refreshPetGazePreference } from "../pets/pet-window-gaze.js";
 import { getActiveDeliveryWindows } from "../plugins/plugin-delivery.js";
 import type { PluginHostCapabilities } from "../plugins/plugin-sdk-bridge.js";

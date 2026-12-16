@@ -18,7 +18,7 @@ import { shutdownPluginVoice } from "../plugins/plugin-voice.js";
 import { parseTeamEnrollmentLink, type TeamEnrollmentLink } from "../teams/team-protocol.js";
 import { findPetInstallLink, parsePetInstallLink, type PetInstallLinkParseResult } from "../pets/pet-install-link-protocol.js";
 import { findStudioAuthLink, parseStudioAuthLink, type StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
-import { focusOpenTaskWindows } from "../control-center/windows.js";
+import { focusOpenTaskWindows } from "../control-center/control-center-window.js";
 import { shutdownAllGlobalShortcuts } from "./global-shortcut-service.js";
 import { stopUpdateCoordinator } from "../updates/update-coordinator.js";
 

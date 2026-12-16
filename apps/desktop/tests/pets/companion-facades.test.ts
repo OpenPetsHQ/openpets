@@ -57,7 +57,6 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   });
   stub("lan/lan-controller", { isDefaultPetAwayForLan: () => false });
   stub("shared/logger", { error: () => {} });
-  stub("control-center/windows", { broadcastDashboardRefresh: () => {} });
 
   const primary = await import("../../src/pets/default-pet-controller.js");
   const secondary = await import("../../src/pets/pinned-pet-controller.js");

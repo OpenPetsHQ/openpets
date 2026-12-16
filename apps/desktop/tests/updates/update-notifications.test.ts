@@ -13,6 +13,7 @@ import {
   resolvePlatformDownloadUrl,
 } from "../../src/updates/update-contract.js";
 import { installControlCenterUpdatesIpcHandlers } from "../../src/control-center/control-center-updates-ipc.js";
+import { createInitialUnifiedUpdateSnapshot } from "../../src/updates/update-coordinator-core.js";
 import { createParsedUpdateStatus } from "../../src/updates/update-version.js";
 
 const validFeed = {
@@ -169,6 +170,11 @@ test("updates IPC handlers enforce sender authorization", async () => {
       return { state: "available", currentVersion: "5.0.0" };
     },
     skipUpdateVersion: () => ({ state: "available", currentVersion: "5.0.0" }),
+    getUnifiedSnapshot: () => createInitialUnifiedUpdateSnapshot("5.0.0"),
+    checkAllUpdates: async () => createInitialUnifiedUpdateSnapshot("5.0.0"),
+    downloadAppUpdate: async () => ({ started: false }),
+    restartToInstallAppUpdate: async () => {},
+    applyAvailablePetUpdates: async () => createInitialUnifiedUpdateSnapshot("5.0.0"),
   });
 
   const snooze = handlers.get("openpets:snooze-update")!;
@@ -176,6 +182,10 @@ test("updates IPC handlers enforce sender authorization", async () => {
   assert.throws(() => snooze({ sender: { id: 7 } }, "invalid"));
   snooze({ sender: { id: 7 } }, "5.1.0");
   assert.equal(snoozed, 1);
+
+  const download = handlers.get("openpets:download-app-update")!;
+  assert.throws(() => download({ sender: { id: 99 } }, "5.1.0"));
+  assert.throws(() => download({ sender: { id: 7 } }, "invalid"));
 });
 
 test("snooze and skip persist across a background check for the displayed release", async (t) => {
