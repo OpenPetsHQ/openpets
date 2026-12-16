@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 
 import { assertPetPackageFiles } from "install-pet/spritesheet";
 import { getAppStateSnapshot, installPetState, removePetState, setDefaultPet, upsertPetState, type OpenPetsStateV1 } from "./app-state.js";
+import { fetchBoundedResponse } from "./bounded-http.js";
 import { getCatalogPet } from "./catalog.js";
 import { assertMotionPetUnlocked, syncInstalledMotionPetCatalog, toCachedMotionCatalogMeta } from "./motion-unlocks-service.js";
 import type { CatalogPetV2 } from "@open-pets/pet-format/catalog-validation";
@@ -435,33 +436,33 @@ async function downloadZip(
   onProgress?: (receivedBytes: number, totalBytes?: number) => void,
 ): Promise<Buffer> {
   validateUrl(zipUrl);
-  const controller = new AbortController();
-  let timedOut = false;
-  let stallTimeout: ReturnType<typeof setTimeout> | null = null;
-
-  const armStallTimeout = (): void => {
-    if (stallTimeout !== null) clearTimeout(stallTimeout);
-    stallTimeout = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, downloadStallTimeoutMs);
-    stallTimeout.unref?.();
-  };
-
-  const overallTimeout = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, downloadMaxDurationMs);
-  overallTimeout.unref?.();
-  armStallTimeout();
+  let lastProgressAt = 0;
+  let lastLoadedBytes = 0;
+  let lastTotalBytes: number | undefined;
+  const lease = await fetchBoundedResponse(zipUrl, {
+    timeoutMs: downloadMaxDurationMs,
+    stallTimeoutMs: downloadStallTimeoutMs,
+    maxBytes,
+    redirect: "error",
+    credentials: "omit",
+    unrefTimeout: true,
+    requireBody: true,
+    timeoutMessage: "Zip download timed out.",
+    oversizedMessage: "Zip download is too large.",
+    missingBodyMessage: "Zip response body is unavailable for bounded reading.",
+    onProgress: (receivedBytes, totalBytes) => {
+      lastLoadedBytes = receivedBytes;
+      lastTotalBytes = totalBytes;
+      const now = Date.now();
+      if (now - lastProgressAt >= progressThrottleMs) {
+        lastProgressAt = now;
+        onProgress?.(receivedBytes, totalBytes);
+      }
+    },
+  });
 
   try {
-    const response = await fetch(zipUrl, {
-      signal: controller.signal,
-      redirect: "error",
-      credentials: "omit",
-    });
-
+    const response = lease.response;
     validateUrl(response.url);
     if (response.url !== zipUrl) throw new Error("Zip download final URL changed.");
     if (!response.ok) throw new Error(`Zip download failed with HTTP ${response.status}.`);
@@ -471,21 +472,14 @@ async function downloadZip(
     const headerTotalBytes = Number.isFinite(parsedLength) && parsedLength > 0 && parsedLength <= maxBytes
       ? parsedLength
       : undefined;
+    lastTotalBytes = headerTotalBytes;
 
-    const buffer = await readLimitedResponse(response, maxBytes, (receivedBytes) => {
-      armStallTimeout();
-      onProgress?.(receivedBytes, headerTotalBytes);
-    });
+    const buffer = await lease.readBytes();
+    onProgress?.(buffer.byteLength, lastTotalBytes ?? lastLoadedBytes);
     validateZipMagic(buffer);
     return buffer;
-  } catch (error) {
-    // Stop any partially read body (oversize, bad status) instead of leaving it streaming.
-    controller.abort();
-    if (timedOut) throw new Error("Zip download timed out.");
-    throw error;
   } finally {
-    if (stallTimeout !== null) clearTimeout(stallTimeout);
-    clearTimeout(overallTimeout);
+    await lease.release();
   }
 }
 
@@ -496,35 +490,6 @@ function validateZipUrl(value: string): void {
   if (!url.pathname.startsWith("/pets/")) throw new Error("Zip URL path is not allowed.");
   if (url.username || url.password) throw new Error("Zip URL cannot include credentials.");
   if (url.port) throw new Error("Zip URL cannot include a custom port.");
-}
-
-async function readLimitedResponse(
-  response: Response,
-  maxBytes: number,
-  onChunk?: (receivedBytes: number) => void,
-): Promise<Buffer> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Zip response body is unavailable for bounded reading.");
-
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let lastProgressAt = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) throw new Error("Zip download is too large.");
-    chunks.push(value);
-    const now = Date.now();
-    if (now - lastProgressAt >= progressThrottleMs) {
-      lastProgressAt = now;
-      onChunk?.(total);
-    }
-  }
-  onChunk?.(total);
-
-  return Buffer.concat(chunks, total);
 }
 
 function validateZipMagic(buffer: Buffer): void {

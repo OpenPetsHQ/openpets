@@ -8,6 +8,7 @@ import {
   maxPluginOauthScopesPerProvider,
   type PluginOauthProvider,
 } from "./plugin-manifest.js";
+import { fetchBoundedResponse } from "./bounded-http.js";
 import type { PluginSecretsStore } from "./plugin-secrets.js";
 import type { PluginOauthTokens } from "./plugin-sdk-bridge.js";
 
@@ -17,6 +18,9 @@ import type { PluginOauthTokens } from "./plugin-sdk-bridge.js";
  * code, persists tokens in the encrypted secrets store, and returns them to
  * the plugin. No client secret ever lives in plugin code.
  */
+
+const maxOauthTokenResponseBytes = 64 * 1024;
+const oauthTokenRequestTimeoutMs = 15_000;
 
 type OauthRequest = {
   provider: PluginOauthProvider;
@@ -132,18 +136,24 @@ export class PluginOauthBroker {
       );
     }
     if (!session.refreshToken) throw new Error(`The stored OAuth session for ${provider} has no refresh token.`);
-    const response = await this.#fetchImpl(oauthProviders[provider].tokenUrl, {
+    const lease = await fetchBoundedResponse(oauthProviders[provider].tokenUrl, {
+      fetchImpl: this.#fetchImpl,
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: session.refreshToken, client_id: session.clientId, ...(session.clientSecret ? { client_secret: session.clientSecret } : {}) }).toString(),
       redirect: "error",
+      credentials: "omit",
+      timeoutMs: oauthTokenRequestTimeoutMs,
+      maxBytes: maxOauthTokenResponseBytes,
     });
     let parsed: Awaited<ReturnType<typeof parseTokenResponse>>;
     try {
-      parsed = await parseTokenResponse(response, provider, "refresh");
+      parsed = parseTokenResponse(lease.response, await lease.readText(), provider, "refresh");
     } catch (error) {
       if (error instanceof PluginOauthError && error.code === "invalid_grant") await this.#secrets.delete(pluginId, `oauth:${provider}`);
       throw error;
+    } finally {
+      await lease.release();
     }
     if (!parsed.access_token) throw new Error("OAuth token refresh returned no access token.");
     const expiresAt = parsed.expires_in ? Date.now() + parsed.expires_in * 1000 : undefined;
@@ -221,13 +231,22 @@ async function exchangeCode(
   const body = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: config.clientId });
   if (config.clientSecret) body.set("client_secret", config.clientSecret);
   if (verifier) body.set("code_verifier", verifier);
-  const response = await fetchImpl(oauthProviders[config.provider].tokenUrl, {
+  const lease = await fetchBoundedResponse(oauthProviders[config.provider].tokenUrl, {
+    fetchImpl,
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: body.toString(),
     redirect: "error",
+    credentials: "omit",
+    timeoutMs: oauthTokenRequestTimeoutMs,
+    maxBytes: maxOauthTokenResponseBytes,
   });
-  const parsed = await parseTokenResponse(response, config.provider, "exchange");
+  let parsed: Awaited<ReturnType<typeof parseTokenResponse>>;
+  try {
+    parsed = parseTokenResponse(lease.response, await lease.readText(), config.provider, "exchange");
+  } finally {
+    await lease.release();
+  }
   if (!parsed.access_token) throw new Error("OAuth token exchange returned no access token.");
   return {
     accessToken: parsed.access_token,
@@ -267,9 +286,9 @@ function isStoredSessionWithinAllowedScopes(
   );
 }
 
-async function parseTokenResponse(response: Response, provider: "google" | "spotify", operation: "exchange" | "refresh"): Promise<{ access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string }> {
+function parseTokenResponse(response: Response, rawText: string, provider: "google" | "spotify", operation: "exchange" | "refresh"): { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string } {
   let parsed: { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string } = {};
-  try { parsed = await response.json() as typeof parsed; } catch { parsed = {}; }
+  try { parsed = JSON.parse(rawText) as typeof parsed; } catch { parsed = {}; }
   if (!response.ok) {
     const errorCode = sanitizeOauthErrorPart(parsed.error, 80);
     const errorDescription = sanitizeOauthErrorPart(parsed.error_description, 240);

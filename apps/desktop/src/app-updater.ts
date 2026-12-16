@@ -12,6 +12,7 @@ import { accessSync, constants, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { AppUpdateChannel } from "./app-state-core.js";
+import { BoundedHttpError, fetchBoundedResponse } from "./bounded-http.js";
 import {
   classifyAppUpdateCapability,
   parseMacCodesignAuthority,
@@ -408,11 +409,18 @@ export class AppUpdaterService {
       headers["If-None-Match"] = cached.etag;
     }
 
+    let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
     try {
-      const response = await this.#fetchImpl(endpoint, {
+      lease = await fetchBoundedResponse(endpoint, {
+        fetchImpl: this.#fetchImpl,
         headers,
-        signal: AbortSignal.timeout(fallbackTimeoutMs),
+        timeoutMs: fallbackTimeoutMs,
+        maxBytes: maxGitHubResponseBytes,
+        redirect: "error",
+        credentials: "omit",
+        oversizedMessage: "GitHub release response is too large.",
       });
+      const response = lease.response;
 
       if (response.status === 304 && cached?.latestVersion) {
         context.stateStore.update((current) => ({
@@ -453,7 +461,7 @@ export class AppUpdaterService {
         throw new Error(`GitHub release check failed with HTTP ${response.status}.`);
       }
 
-      const rawText = await readBoundedResponseText(response, maxGitHubResponseBytes);
+      const rawText = await lease.readText();
       let parsedJson: unknown;
       try {
         parsedJson = JSON.parse(rawText);
@@ -499,7 +507,11 @@ export class AppUpdaterService {
         checkedAt: now,
       });
     } catch (error) {
-      const reason = error instanceof Error ? error.message : "Update check failed.";
+      const reason = error instanceof BoundedHttpError && error.kind === "timeout"
+        ? "GitHub release check timed out."
+        : error instanceof Error
+          ? error.message
+          : "Update check failed.";
       return this.#commitSnapshot({
         state: "error",
         capability,
@@ -507,6 +519,8 @@ export class AppUpdaterService {
         checkedAt: now,
         error: reason,
       });
+    } finally {
+      await lease?.release();
     }
   }
 
@@ -682,34 +696,6 @@ function parseRateLimitResetMs(headers: Headers, now: number): number {
     }
   }
   return now + 15 * 60 * 1000;
-}
-
-async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    const text = await response.text();
-    if (Buffer.byteLength(text, "utf8") > maxBytes) {
-      throw new Error("GitHub release response is too large.");
-    }
-    return text;
-  }
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        throw new Error("GitHub release response is too large.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks).toString("utf8");
 }
 
 function isPathWritable(targetPath: string): boolean {

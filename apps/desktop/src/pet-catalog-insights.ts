@@ -8,6 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { fetchBoundedResponse } from "./bounded-http.js";
 import { marketplaceOrigin } from "./plugin-marketplace.js";
 
 export interface CatalogPetCreator {
@@ -97,24 +98,24 @@ export function createPetCatalogInsightsClient(options: {
   const recordedViews = new Set<string>();
 
   async function fetchSummary(): Promise<CatalogInsightsSnapshot> {
-    const origin = resolveOrigin();
-    const requestUrl = new URL("/api/insights/summary?period=all", origin);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), summaryTimeoutMs);
-    timeout.unref?.();
-
+    let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
     try {
-      const response = await fetchImpl(requestUrl, {
-        signal: controller.signal,
+      const origin = resolveOrigin();
+      const requestUrl = new URL("/api/insights/summary?period=all", origin);
+      lease = await fetchBoundedResponse(requestUrl, {
+        fetchImpl,
+        timeoutMs: summaryTimeoutMs,
+        maxBytes: maxSummaryBytes,
         redirect: "error",
         credentials: "omit",
+        unrefTimeout: true,
         headers: { Accept: "application/json" },
+        oversizedMessage: "Insights summary response is too large.",
       });
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
+      if (!lease.response.ok) {
         return { available: false, items: {} };
       }
-      const raw = await readBoundedJson(response, maxSummaryBytes);
+      const raw = await lease.readJson();
       const snapshot = parseInsightsSummary(raw);
       if (snapshot.available) {
         cached = { snapshot, expiresAt: now() + cacheTtlMs };
@@ -123,7 +124,7 @@ export function createPetCatalogInsightsClient(options: {
     } catch {
       return { available: false, items: {} };
     } finally {
-      clearTimeout(timeout);
+      await lease?.release();
     }
   }
 
@@ -153,17 +154,17 @@ export function createPetCatalogInsightsClient(options: {
       }
       recordedViews.add(trimmed);
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), viewTimeoutMs);
-      timeout.unref?.();
-
+      let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
       try {
         const origin = resolveOrigin();
-        const response = await fetchImpl(new URL("/api/insights/views", origin), {
+        lease = await fetchBoundedResponse(new URL("/api/insights/views", origin), {
+          fetchImpl,
           method: "POST",
-          signal: controller.signal,
+          timeoutMs: viewTimeoutMs,
+          maxBytes: 4_096,
           redirect: "error",
           credentials: "omit",
+          unrefTimeout: true,
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({
             source: "catalog",
@@ -171,12 +172,11 @@ export function createPetCatalogInsightsClient(options: {
             sessionId,
           }),
         });
-        await response.body?.cancel().catch(() => {});
-        return response.ok;
+        return lease.response.ok;
       } catch {
         return false;
       } finally {
-        clearTimeout(timeout);
+        await lease?.release();
       }
     },
 
@@ -193,26 +193,26 @@ export function createPetCatalogInsightsClient(options: {
         return { synced: false };
       }
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), viewTimeoutMs);
-      timeout.unref?.();
-
+      let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
       try {
         const origin = resolveOrigin();
         const url = new URL(`/api/insights/pets/catalog/${encodeURIComponent(trimmedSlug)}/device-heart`, origin);
-        const response = await fetchImpl(url, {
+        lease = await fetchBoundedResponse(url, {
+          fetchImpl,
           method: "PUT",
-          signal: controller.signal,
+          timeoutMs: viewTimeoutMs,
+          maxBytes: 8_192,
           redirect: "error",
           credentials: "omit",
+          unrefTimeout: true,
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ deviceId: trimmedDeviceId, on }),
+          oversizedMessage: "Insights summary response is too large.",
         });
-        if (!response.ok) {
-          await response.body?.cancel().catch(() => {});
+        if (!lease.response.ok) {
           return { synced: false };
         }
-        const raw = await readBoundedJson(response, 8_192);
+        const raw = await lease.readJson();
         const hearts = isRecord(raw) && typeof raw.hearts === "number" && Number.isFinite(raw.hearts) && raw.hearts >= 0
           ? Math.floor(raw.hearts)
           : undefined;
@@ -235,7 +235,7 @@ export function createPetCatalogInsightsClient(options: {
       } catch {
         return { synced: false };
       } finally {
-        clearTimeout(timeout);
+        await lease?.release();
       }
     },
 
@@ -284,30 +284,6 @@ function parseNonNegativeInt(value: unknown): number {
     return 0;
   }
   return Math.floor(value);
-}
-
-async function readBoundedJson(response: Response, maxBytes: number): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    return await response.json();
-  }
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        throw new Error("Insights summary response is too large.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const text = Buffer.concat(chunks, total).toString("utf8");
-  return JSON.parse(text) as unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

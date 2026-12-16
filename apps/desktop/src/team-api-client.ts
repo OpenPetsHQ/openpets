@@ -1,3 +1,4 @@
+import { BoundedHttpError, fetchBoundedResponse } from "./bounded-http.js";
 import {
   validateTeamPack,
   type TeamPack,
@@ -364,30 +365,31 @@ export class TeamApiClient {
     if (url.origin !== this.baseUrl.origin) {
       throw new Error("Teams API request escaped the configured origin.");
     }
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    if (options.signal?.aborted) {
-      controller.abort();
-    } else {
-      options.signal?.addEventListener("abort", abort, { once: true });
-    }
-    const timer = setTimeout(() => controller.abort(), this.#timeoutMs);
-    timer.unref?.();
+    let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
     try {
       const headers = new Headers(options.headers);
       if (options.credential) headers.set("Authorization", `Bearer ${options.credential}`);
       if (options.body !== undefined) {
         headers.set("Content-Type", "application/json");
       }
-      const response = await this.#fetch(url, {
+      lease = await fetchBoundedResponse(url, {
+        fetchImpl: this.#fetch,
         method: options.method ?? "GET",
         headers,
         body: options.body === undefined
           ? undefined
           : JSON.stringify(options.body),
+        timeoutMs: this.#timeoutMs,
+        maxBytes: options.maxBytes ?? maxResponseBytes,
         redirect: "error",
-        signal: controller.signal,
+        credentials: "omit",
+        unrefTimeout: true,
+        signal: options.signal,
+        requireBody: true,
+        missingBodyMessage: "Teams API response body is unavailable.",
+        oversizedMessage: "Teams API response is too large.",
       });
+      const response = lease.response;
       if (options.allowNotModified && response.status === 304) {
         return {
           status: response.status,
@@ -396,7 +398,7 @@ export class TeamApiClient {
         };
       }
       if (!response.ok) {
-        const errorBody = await readErrorBody(response);
+        const errorBody = await readErrorBody(lease);
         throw new TeamApiError(
           response.status,
           boundedApiErrorCode(errorBody?.error?.code) ?? `http_${response.status}`,
@@ -404,7 +406,7 @@ export class TeamApiClient {
           errorBody?.error?.details,
         );
       }
-      const bytes = await readBytes(response, options.maxBytes ?? maxResponseBytes);
+      const bytes = await lease.readBytes(options.maxBytes ?? maxResponseBytes);
       if (
         url.pathname.includes("/artifacts/")
         && !url.pathname.endsWith("/capability")
@@ -426,16 +428,18 @@ export class TeamApiClient {
       }
       return { status: response.status, headers: response.headers, body };
     } catch (error) {
-      if (options.signal?.aborted) {
+      if (options.signal?.aborted || (error instanceof BoundedHttpError && error.kind === "aborted")) {
         throw new Error("Teams enrollment was cancelled.");
+      }
+      if (error instanceof BoundedHttpError && error.kind === "timeout") {
+        throw new Error("Teams API request timed out.");
       }
       if (error instanceof Error && error.name === "AbortError") {
         throw new Error("Teams API request timed out.");
       }
       throw error;
     } finally {
-      clearTimeout(timer);
-      options.signal?.removeEventListener("abort", abort);
+      await lease?.release();
     }
   }
 }
@@ -567,11 +571,13 @@ function parseEnrollmentDeadline(expiresAt: string): number {
 }
 
 function isRetryableEnrollmentTransportError(error: unknown): boolean {
-  return error instanceof TypeError || error instanceof Error && (
-    /Teams API request timed out\./.test(error.message)
-    || /HTTP 5\d\d\./.test(error.message)
-    || /Teams API returned invalid JSON\./.test(error.message)
-  );
+  return error instanceof TypeError
+    || (error instanceof BoundedHttpError && (error.kind === "network" || error.kind === "timeout"))
+    || (error instanceof Error && (
+      /Teams API request timed out\./.test(error.message)
+      || /HTTP 5\d\d\./.test(error.message)
+      || /Teams API returned invalid JSON\./.test(error.message)
+    ));
 }
 
 function isRetryableEnrollmentCompletionError(error: unknown): boolean {
@@ -618,30 +624,6 @@ function enrollmentDeadlineError(error: unknown): Error {
     && /Teams enrollment window has expired\./.test(error.message)
     ? error
     : new Error("Teams enrollment completion timed out.");
-}
-
-async function readBytes(
-  response: Response,
-  max: number,
-): Promise<Uint8Array> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Teams API response body is unavailable.");
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const next = await reader.read();
-    if (next.done) break;
-    total += next.value.byteLength;
-    if (total > max) throw new Error("Teams API response is too large.");
-    chunks.push(next.value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
@@ -970,12 +952,12 @@ function onlyKeys(value: Record<string, unknown>, keys: readonly string[]): bool
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
-async function readErrorBody(response: Response): Promise<{
+async function readErrorBody(lease: Awaited<ReturnType<typeof fetchBoundedResponse>>): Promise<{
   readonly error?: { readonly code?: string; readonly details?: unknown };
 }> {
   try {
-    const bytes = await readBytes(response, maxResponseBytes);
-    const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const text = await lease.readText(maxResponseBytes, { fatalUtf8: true });
+    const parsed: unknown = JSON.parse(text);
     if (!isRecord(parsed) || !isRecord(parsed.error)) return {};
     return {
       error: {

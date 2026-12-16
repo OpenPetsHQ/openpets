@@ -313,6 +313,7 @@ export class AnnouncementsService {
     try {
       const feed = await fetchNotificationJson(feedUrl, {
         fetch: this.options.fetch,
+        maxBytes: 2 * 1024 * 1024,
         timeoutMs: this.options.timeoutMs ?? defaultTimeoutMs,
       });
       this.announcements = parseAnnouncementsFeed(feed, (reason, index) => {

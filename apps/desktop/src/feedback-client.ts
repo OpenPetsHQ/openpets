@@ -27,6 +27,7 @@ import {
   type FeedbackVisibility,
   type FeedbackVoteResult,
 } from "./feedback-contract.js";
+import { BoundedHttpError, fetchBoundedResponse } from "./bounded-http.js";
 import { marketplaceOrigin } from "./plugin-marketplace.js";
 
 const requestTimeoutMs = 8_000;
@@ -67,34 +68,6 @@ export interface FeedbackClient {
   report(deviceId: string, input: FeedbackReportInput): Promise<FeedbackResult<{ readonly reported: true }>>;
 }
 
-async function readBoundedText(response: Response, limitBytes: number): Promise<string> {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    const text = await response.text();
-    if (Buffer.byteLength(text, "utf8") > limitBytes) {
-      throw new Error("Feedback response exceeded size limit.");
-    }
-    return text;
-  }
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limitBytes) {
-        await reader.cancel();
-        throw new Error("Feedback response exceeded size limit.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 function classifyStatus(status: number): FeedbackErrorKind {
   if (status === 429) return "rate_limited";
   if (status === 403) return "banned";
@@ -133,8 +106,7 @@ export function createFeedbackClient(options: {
     parse: (raw: unknown) => T,
     body?: unknown,
   ): Promise<FeedbackResult<T>> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
     try {
       const url = new URL(path, resolveOrigin());
       const headers: Record<string, string> = {
@@ -146,13 +118,19 @@ export function createFeedbackClient(options: {
         headers["Content-Type"] = "application/json";
         serializedBody = JSON.stringify(body);
       }
-      const response = await fetchImpl(url, {
+      lease = await fetchBoundedResponse(url, {
+        fetchImpl,
         method,
         headers,
         body: serializedBody,
-        signal: controller.signal,
+        timeoutMs,
+        maxBytes: maxResponseBytes,
+        redirect: "error",
+        credentials: "omit",
+        oversizedMessage: "Feedback response exceeded size limit.",
       });
-      const text = await readBoundedText(response, maxResponseBytes);
+      const response = lease.response;
+      const text = await lease.readText();
       if (!response.ok) {
         return {
           ok: false,
@@ -163,8 +141,10 @@ export function createFeedbackClient(options: {
       const parsedJson: unknown = text.trim() ? JSON.parse(text) : {};
       return { ok: true, data: parse(parsedJson) };
     } catch (error) {
-      const isAbort = error instanceof Error && error.name === "AbortError";
-      const message = isAbort
+      const isTimeoutOrAbort =
+        (error instanceof BoundedHttpError && (error.kind === "timeout" || error.kind === "aborted"))
+        || (error instanceof Error && error.name === "AbortError");
+      const message = isTimeoutOrAbort
         ? "Request timed out. Check your connection and try again."
         : error instanceof Error && error.message.startsWith("Invalid feedback")
           ? error.message
@@ -174,7 +154,7 @@ export function createFeedbackClient(options: {
         : "offline";
       return { ok: false, kind, message };
     } finally {
-      clearTimeout(timer);
+      await lease?.release();
     }
   }
 

@@ -1,3 +1,4 @@
+import { fetchBoundedResponse } from "./bounded-http.js";
 import { validatePluginCatalog } from "./plugin-catalog-validation.js";
 
 import type {
@@ -157,33 +158,21 @@ function plugin(value: unknown, origin: string): MarketplacePlugin {
 }
 
 async function request(path: string, fetchImpl: typeof fetch): Promise<unknown> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
+  const lease = await fetchBoundedResponse(new URL(path, marketplaceOrigin()), {
+    fetchImpl,
+    timeoutMs: 15_000,
+    maxBytes: 2 * 1024 * 1024,
+    credentials: "omit",
+    redirect: "error",
+    requireBody: true,
+    missingBodyMessage: "Marketplace response body unavailable.",
+    oversizedMessage: "Marketplace response too large.",
+  });
   try {
-    const response = await fetchImpl(new URL(path, marketplaceOrigin()), {
-      signal: controller.signal,
-      credentials: "omit",
-      redirect: "error",
-    });
-    if (!response.ok) throw new Error(`Marketplace request failed with HTTP ${response.status}.`);
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Marketplace response body unavailable.");
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    try {
-      while (true) {
-        const part = await reader.read();
-        if (part.done) break;
-        size += part.value.length;
-        if (size > 2 * 1024 * 1024) throw new Error("Marketplace response too large.");
-        chunks.push(part.value);
-      }
-    } finally {
-      await reader.cancel();
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    if (!lease.response.ok) throw new Error(`Marketplace request failed with HTTP ${lease.response.status}.`);
+    return await lease.readJson();
   } finally {
-    clearTimeout(timeout);
+    await lease.release();
   }
 }
 

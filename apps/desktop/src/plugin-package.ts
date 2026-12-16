@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { dirname, join, posix } from "node:path";
 import yauzl from "yauzl";
 import type { Entry, ZipFile } from "yauzl";
+import { fetchBoundedResponse } from "./bounded-http.js";
 import { collectDeclaredPluginFiles, preparePluginFileBytes } from "./plugin-assets.js";
 import { SUPPORTED_LOCALES } from "./i18n/catalog.js";
 import { type PluginCatalogEntry, type PluginCatalogEntryV2 } from "./plugin-catalog-validation.js";
@@ -21,9 +22,22 @@ type AnyPluginCatalogEntry = PluginCatalogEntry | PluginCatalogEntryV2;
 
 export async function downloadCatalogPluginZip(entry: AnyPluginCatalogEntry, fetchImpl: typeof fetch = fetch): Promise<Buffer> {
   validatePluginZipUrl(entry.downloadUrl);
-  const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 30_000);
-  try { const response = await fetchImpl(entry.downloadUrl, { signal: controller.signal, credentials: "omit", redirect: "error" }); if (!response.ok) throw new Error(`Plugin ZIP download failed with HTTP ${response.status}.`); return await readLimitedResponse(response, maxZipBytes); }
-  finally { clearTimeout(timeout); }
+  const lease = await fetchBoundedResponse(entry.downloadUrl, {
+    fetchImpl,
+    timeoutMs: 30_000,
+    maxBytes: maxZipBytes,
+    credentials: "omit",
+    redirect: "error",
+    requireBody: true,
+    missingBodyMessage: "Plugin ZIP response body is unavailable.",
+    oversizedMessage: "Plugin ZIP is too large.",
+  });
+  try {
+    if (!lease.response.ok) throw new Error(`Plugin ZIP download failed with HTTP ${lease.response.status}.`);
+    return await lease.readBytes();
+  } finally {
+    await lease.release();
+  }
 }
 
 export function validatePluginZipUrl(value: string): void { const url = new URL(value); if (url.origin !== marketplaceOrigin() || url.username || url.password || url.hash) throw new Error("Plugin ZIP URL is not allowed."); }
@@ -101,18 +115,3 @@ function formatManifestValidationErrors(errors: readonly { readonly path: string
 async function readPluginZipFiles(zip: Buffer, maxManifestBytes: number, maxEntryBytes: number): Promise<Map<string, Buffer>> { const zipFile = await new Promise<ZipFile>((res, rej) => yauzl.fromBuffer(zip, { lazyEntries: true, validateEntrySizes: true }, (e, z) => e || !z ? rej(e ?? new Error("Unable to open plugin ZIP.")) : res(z))); const files = new Map<string, Buffer>(); let entryCount = 0; let totalUncompressed = 0; await new Promise<void>((resolve, reject) => { zipFile.on("error", reject); zipFile.on("end", resolve); zipFile.on("entry", (entry: Entry) => { try { if (entry.fileName.endsWith("/")) { zipFile.readEntry(); return; } entryCount += 1; if (entryCount > maxPluginZipEntries) throw new Error("Plugin ZIP contains too many entries."); totalUncompressed += entry.uncompressedSize; if (totalUncompressed > maxPluginZipUncompressedBytes) throw new Error("Plugin ZIP uncompressed size is too large."); const name = validateEntry(entry); if (files.has(name)) throw new Error("Plugin ZIP contains duplicate entry path."); const limit = name === OPENPETS_PLUGIN_MANIFEST_FILENAME ? maxManifestBytes : name.endsWith(".js") || name.endsWith(".mjs") ? maxEntryBytes : maxPluginZipFileBytes; if (entry.uncompressedSize > limit) throw new Error(name === OPENPETS_PLUGIN_MANIFEST_FILENAME ? "Plugin manifest is too large." : "Plugin entry file is too large."); zipFile.openReadStream(entry, (err, stream) => { if (err || !stream) return reject(err ?? new Error("Unable to read plugin ZIP entry.")); const chunks: Buffer[] = []; let total = 0; stream.on("data", (chunk: Buffer) => { total += chunk.length; if (total > limit) { stream.destroy(new Error("Plugin ZIP entry is too large.")); return; } chunks.push(chunk); }); stream.on("error", reject); stream.on("end", () => { files.set(name, Buffer.concat(chunks)); zipFile.readEntry(); }); }); } catch (e) { reject(e); } }); zipFile.readEntry(); }).finally(() => zipFile.close()); return files; }
 function validateEntry(entry: Entry): string { const normalized = posix.normalize(entry.fileName); if (entry.fileName.includes("\\") || entry.fileName.includes("\0") || entry.fileName.startsWith("/") || /^[A-Za-z]:/.test(entry.fileName) || normalized !== entry.fileName || normalized.startsWith("../") || normalized === "." || normalized.includes("/../")) throw new Error("Plugin ZIP entry path is invalid."); if (entry.compressionMethod !== 0 && entry.compressionMethod !== 8) throw new Error("Unsupported plugin ZIP entry compression method."); const type = (entry.externalFileAttributes >>> 16) & 0o170000; if (type === 0o120000 || (type !== 0 && type !== 0o100000)) throw new Error("Plugin ZIP entry type is unsupported."); if (entry.generalPurposeBitFlag & 0x1) throw new Error("Encrypted plugin ZIP entries are unsupported."); return normalized; }
 async function assertDir(path: string): Promise<void> { const stat = await fs.lstat(path); if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Plugin directory is invalid."); }
-async function readLimitedResponse(response: Response, maxBytes: number): Promise<Buffer> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Plugin ZIP response body is unavailable.");
-  const chunks: Uint8Array[] = []; let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) throw new Error("Plugin ZIP is too large.");
-      chunks.push(value);
-    }
-    return Buffer.concat(chunks, total);
-  } finally { await reader.cancel(); }
-}

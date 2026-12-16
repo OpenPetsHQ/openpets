@@ -5,6 +5,7 @@
  * HTTP/network failures into structured `StudioResult<T>` values.
  */
 
+import { BoundedHttpError, fetchBoundedResponse } from "./bounded-http.js";
 import { marketplaceOrigin } from "./plugin-marketplace.js";
 import {
   parseChallengesSnapshot,
@@ -89,64 +90,6 @@ export interface StudioClient {
   claimMotionUnlock(token: string, targetKey: string): Promise<StudioResult<StudioMotionUnlocksSnapshot>>;
 }
 
-function createAbortError(): Error {
-  const err = new Error("Studio request aborted.");
-  err.name = "AbortError";
-  return err;
-}
-
-async function readBoundedText(response: Response, limitBytes: number, signal?: AbortSignal): Promise<string> {
-  if (signal?.aborted) {
-    throw createAbortError();
-  }
-  const reader = response.body?.getReader();
-  if (!reader) {
-    const text = await response.text();
-    if (Buffer.byteLength(text, "utf8") > limitBytes) {
-      throw new Error("Studio response exceeded size limit.");
-    }
-    return text;
-  }
-
-  let aborted = false;
-  let onAbort: (() => void) | null = null;
-  const abortPromise = signal
-    ? new Promise<never>((_resolve, reject) => {
-        onAbort = () => {
-          aborted = true;
-          void reader.cancel().catch(() => {});
-          reject(createAbortError());
-        };
-        signal.addEventListener("abort", onAbort, { once: true });
-      })
-    : null;
-
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const readNext = reader.read();
-      const { done, value } = abortPromise ? await Promise.race([readNext, abortPromise]) : await readNext;
-      if (aborted) {
-        throw createAbortError();
-      }
-      if (done) break;
-      total += value.byteLength;
-      if (total > limitBytes) {
-        await reader.cancel();
-        throw new Error("Studio response exceeded size limit.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    if (signal && onAbort) {
-      signal.removeEventListener("abort", onAbort);
-    }
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 function classifyStatus(status: number): StudioErrorKind {
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
@@ -191,18 +134,14 @@ export function createStudioClient(options: {
     readonly timeoutMs?: number;
     readonly parse: (raw: unknown, origin: string) => T;
   }): Promise<StudioResult<T>> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), config.timeoutMs ?? requestTimeout);
-    timer.unref?.();
-
     let origin: string;
     try {
       origin = resolveOrigin();
     } catch {
-      clearTimeout(timer);
       return { ok: false, kind: "server", message: "Invalid Studio API origin configuration." };
     }
 
+    let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
     try {
       const url = new URL(config.path, origin);
       const headers: Record<string, string> = {
@@ -220,16 +159,20 @@ export function createStudioClient(options: {
         body = JSON.stringify(config.jsonBody);
       }
 
-      const response = await fetchImpl(url, {
+      lease = await fetchBoundedResponse(url, {
+        fetchImpl,
         method: config.method,
         headers,
         body,
+        timeoutMs: config.timeoutMs ?? requestTimeout,
+        maxBytes: maxResponseBytes,
         redirect: "error",
         credentials: "omit",
-        signal: controller.signal,
+        unrefTimeout: true,
+        oversizedMessage: "Studio response exceeded size limit.",
       });
-
-      const text = await readBoundedText(response, maxResponseBytes, controller.signal);
+      const response = lease.response;
+      const text = await lease.readText();
       if (!response.ok) {
         const kind = classifyStatus(response.status);
         if (kind === "unauthorized" && config.token) {
@@ -252,7 +195,9 @@ export function createStudioClient(options: {
       }
       return { ok: true, data: config.parse(parsedJson, origin) };
     } catch (error) {
-      const isAbort = error instanceof Error && error.name === "AbortError";
+      const isAbort =
+        (error instanceof BoundedHttpError && (error.kind === "timeout" || error.kind === "aborted"))
+        || (error instanceof Error && error.name === "AbortError");
       const isServerResponseError =
         error instanceof Error
         && (error.message.startsWith("Invalid studio") || error.message.startsWith("Studio response exceeded"));
@@ -264,7 +209,7 @@ export function createStudioClient(options: {
       const kind: StudioErrorKind = isServerResponseError ? "server" : "offline";
       return { ok: false, kind, message };
     } finally {
-      clearTimeout(timer);
+      await lease?.release();
     }
   }
 

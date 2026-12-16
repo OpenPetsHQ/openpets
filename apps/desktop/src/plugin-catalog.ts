@@ -1,3 +1,4 @@
+import { fetchBoundedResponse } from "./bounded-http.js";
 import { validatePluginCatalog, type PluginCatalog, type PluginCatalogEntry, type PluginCatalogEntryV2 } from "./plugin-catalog-validation.js";
 import { marketplaceOrigin } from "./plugin-marketplace.js";
 
@@ -35,19 +36,24 @@ export async function getPluginCatalog(options: PluginCatalogOptions = {}): Prom
   const cacheKey = url;
   const cachedCatalog = cached.get(cacheKey);
   if (cachedCatalog && !options.refresh) return cachedCatalog;
-  const fetcher = options.fetchImpl ?? fetch;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), catalogTimeoutMs);
+  const lease = await fetchBoundedResponse(url, {
+    fetchImpl: options.fetchImpl,
+    timeoutMs: catalogTimeoutMs,
+    maxBytes: maxCatalogBytes,
+    redirect: "error",
+    credentials: "omit",
+    requireBody: true,
+    missingBodyMessage: "Plugin catalog response body is unavailable.",
+    oversizedMessage: "Plugin catalog response is too large.",
+  });
   try {
-    const response = await fetcher(url, { signal: controller.signal, credentials: "omit", redirect: "error" });
-    if (!response.ok) throw new Error(`Plugin catalog fetch failed with HTTP ${response.status}.`);
-    const text = (await readLimitedResponse(response, maxCatalogBytes)).toString("utf8");
-    const catalog = validatePluginCatalog(JSON.parse(text) as unknown);
+    if (!lease.response.ok) throw new Error(`Plugin catalog fetch failed with HTTP ${lease.response.status}.`);
+    const catalog = validatePluginCatalog(await lease.readJson());
     if (catalog.version !== 2) throw new Error("Marketplace catalog must use version 2.");
     cached.set(cacheKey, catalog);
     return catalog;
   } finally {
-    clearTimeout(timeout);
+    await lease.release();
   }
 }
 
@@ -56,23 +62,4 @@ export async function getCatalogPlugin(id: string, options: PluginCatalogOptions
   const plugin = catalog.plugins.find((entry) => entry.id === id);
   if (!plugin) throw new Error("Plugin is not in the catalog.");
   return plugin;
-}
-
-async function readLimitedResponse(response: Response, maxBytes: number): Promise<Buffer> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Plugin catalog response body is unavailable.");
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) throw new Error("Plugin catalog response is too large.");
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel();
-  }
-  return Buffer.concat(chunks, total);
 }

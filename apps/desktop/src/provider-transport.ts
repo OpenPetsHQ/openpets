@@ -1,3 +1,5 @@
+import { BoundedHttpError, readBoundedBytes as readBoundedHttpBytes } from "./bounded-http.js";
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_JSON_MAX_BYTES = 2 * 1024 * 1024;
 const BINARY_MAX_BYTES = 64 * 1024 * 1024;
@@ -65,7 +67,7 @@ export class ProviderTransport {
 
     try {
       const response = await Promise.race([
-        this.#fetch(url, { ...init, redirect: "error", signal: controller.signal }),
+        this.#fetch(url, { ...init, redirect: "error", credentials: "omit", signal: controller.signal }),
         lifecyclePromise,
       ]);
       handedOff = true;
@@ -194,38 +196,26 @@ async function readBoundedBytes(
   lifecyclePromise: Promise<never>,
   message: string,
 ): Promise<Uint8Array> {
-  const length = Number(response.headers.get("content-length"));
-  if (Number.isFinite(length) && length > maxBytes) {
-    throw providerError(message, "provider.response.too_large");
-  }
-  if (!response.body) return new Uint8Array();
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  try {
-    for (;;) {
-      const result = await Promise.race([reader.read(), lifecyclePromise]);
-      if (result.done) break;
-      const value = result.value;
-      bytes += value.byteLength;
-      if (bytes > maxBytes) {
-        throw providerError(message, "provider.response.too_large");
-      }
-      chunks.push(value);
+  if (!response.body) {
+    const length = Number(response.headers.get("content-length"));
+    if (Number.isFinite(length) && length > maxBytes) {
+      throw providerError(message, "provider.response.too_large");
     }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
+    return new Uint8Array();
   }
-
-  const output = new Uint8Array(bytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.byteLength;
+  try {
+    return await readBoundedHttpBytes(response, {
+      maxBytes,
+      deadlinePromise: lifecyclePromise,
+      oversizedMessage: message,
+      requireBody: true,
+    });
+  } catch (error) {
+    if (error instanceof BoundedHttpError && error.kind === "oversized") {
+      throw providerError(error.message, "provider.response.too_large");
+    }
+    throw error;
   }
-  return output;
 }
 
 async function readSseStream(
