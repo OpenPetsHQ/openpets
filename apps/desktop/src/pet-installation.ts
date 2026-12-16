@@ -2,8 +2,9 @@ import { lstat, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import { assertPetPackageFiles } from "install-pet/spritesheet";
-import { getAppStateSnapshot, installPetState, removePetState, setDefaultPet, upsertPetState, type OpenPetsStateV1 } from "./app-state.js";
+import { getAppStateSnapshot, installPetState, removePetState, setDefaultPet, setInstalledPetCatalogMeta, upsertPetState, type OpenPetsStateV1 } from "./app-state.js";
 import { getCatalogPet } from "./catalog.js";
+import { assertMotionPetUnlocked, toCachedMotionCatalogMeta } from "./motion-unlocks-service.js";
 import type { CatalogPetV2 } from "@open-pets/pet-format/catalog-validation";
 import { resolveEffectiveCatalogPetPackage, verifyBufferSha256, type PetRefreshReason } from "./pet-update-policy.js";
 import { maxCodexPetJsonBytes } from "@open-pets/pet-format/metadata";
@@ -78,6 +79,7 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
     // The lock intentionally covers catalog lookup and download: an install
     // must not recreate a removed or duplicate ID after its preflight check.
     const catalogPet = await getCatalogPet(petId);
+    await assertMotionPetUnlocked(catalogPet);
     // The historical wardrobeZip field carries the full package, including activity-only extras.
     const effectivePackage = resolveEffectiveCatalogPetPackage(catalogPet);
     const zipUrl = effectivePackage.zipUrl;
@@ -134,8 +136,11 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
             },
           }),
         });
+        if (catalogPet.format === "motion") {
+          setInstalledPetCatalogMeta(catalogPet.id, toCachedMotionCatalogMeta(catalogPet));
+        }
         notifyPetInstallationChanged(petId, false, "install");
-        return state;
+        return getAppStateSnapshot();
       } catch (error) {
         await rm(candidate, { recursive: true, force: true });
         throw error;
@@ -266,8 +271,11 @@ export async function updateCatalogPet(
           },
         }),
       });
+      if (catalogPet.format === "motion") {
+        setInstalledPetCatalogMeta(petId, toCachedMotionCatalogMeta(catalogPet));
+      }
       notifyPetInstallationChanged(petId, false, options.reason ?? "install");
-      return state;
+      return getAppStateSnapshot();
     } catch (error) {
       await rm(candidate, { recursive: true, force: true });
       throw error;

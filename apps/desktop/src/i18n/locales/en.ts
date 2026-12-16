@@ -237,6 +237,7 @@ export const en = {
   "pet.menu.outfit": "Outfit",
   "pet.menu.outfitAuto": "Automatic · {outfit}",
   "pet.menu.outfitDefault": "Default",
+  "pet.menu.outfitLocked": "{outfit} (Locked)",
   "pet.menu.editWardrobe": "Edit Wardrobe…",
   "pet.menu.tricks": "Tricks",
   "pet.menu.manageTricks": "Manage tricks…",

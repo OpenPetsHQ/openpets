@@ -1,6 +1,7 @@
 import { getAppStateSnapshot, getPetWardrobePreference, setPetWardrobePreference } from "./app-state.js";
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
 import { info } from "./logger.js";
+import { getMotionOutfitDisplayMeta, isMotionOutfitUnlocked } from "./motion-unlocks-service.js";
 import { assertSafePetId } from "./pet-paths.js";
 import { getRenderedOutfits } from "./pet-wardrobe-render-state.js";
 import type { PetWardrobeSnapshot } from "./pet-wardrobe-types.js";
@@ -50,13 +51,45 @@ function notifyWardrobeChanged(petId: string): void {
   for (const listener of wardrobeListeners) listener(petId);
 }
 
+/**
+ * Notify open wardrobe views and re-check scheduled outfits when Motion unlock
+ * status changes for one or more installed pets.
+ */
+export function notifyMotionWardrobeUnlocksChanged(petIds: readonly string[]): void {
+  const now = new Date();
+  for (const petId of petIds) {
+    const worn = wornOutfits.get(petId);
+    if (worn) {
+      const next = resolveUnlockedOutfitId(petId, worn.wardrobe, getPetWardrobePreference(petId), now);
+      if (next !== worn.outfitId) {
+        wornOutfits.delete(petId);
+        wardrobeChangeHandler?.(petId, "scheduled", false);
+      }
+    }
+    notifyWardrobeChanged(petId);
+  }
+}
+
+function resolveUnlockedOutfitId(
+  petId: string,
+  wardrobe: WardrobeDefinition,
+  preference: PetWardrobePreference | undefined,
+  now: Date,
+): string {
+  const resolved = resolveWornOutfitId(wardrobe, preference, now);
+  if (resolved !== defaultOutfitId && !isMotionOutfitUnlocked(petId, resolved)) {
+    return defaultOutfitId;
+  }
+  return resolved;
+}
+
 /** Resolve the outfit a pet window renders now and keep it under schedule watch. */
 export function resolveRenderedPetOutfit(petId: string, wardrobe: WardrobeDefinition | undefined): string {
   if (!wardrobe) {
     wornOutfits.delete(petId);
     return defaultOutfitId;
   }
-  const outfitId = resolveWornOutfitId(wardrobe, getPetWardrobePreference(petId), new Date());
+  const outfitId = resolveUnlockedOutfitId(petId, wardrobe, getPetWardrobePreference(petId), new Date());
   wornOutfits.set(petId, { wardrobe, outfitId });
   armScheduleTimer();
   return outfitId;
@@ -74,7 +107,7 @@ function checkScheduledOutfits(): void {
   scheduleTimer = null;
   const now = new Date();
   for (const [petId, worn] of wornOutfits) {
-    const next = resolveWornOutfitId(worn.wardrobe, getPetWardrobePreference(petId), now);
+    const next = resolveUnlockedOutfitId(petId, worn.wardrobe, getPetWardrobePreference(petId), now);
     if (next === worn.outfitId) continue;
     info("pet.wardrobe", "scheduled outfit change", { petId, from: worn.outfitId, to: next });
     // The re-render records the pet again; a pet no longer on screen simply drops out.
@@ -98,20 +131,37 @@ export async function getPetWardrobeSnapshot(petId: string): Promise<PetWardrobe
   const activeRuleIndex = findActiveOutfitRuleIndex(wardrobe, schedule, now);
   const rendered = getRenderedOutfits(petId);
   const committed = new Set(rendered.flatMap((entry) => entry.outfitId === null ? [] : [entry.outfitId]));
+  const rawScheduled = schedule[activeRuleIndex]?.outfit ?? defaultOutfitId;
+  const effectiveScheduled = rawScheduled !== defaultOutfitId && !isMotionOutfitUnlocked(petId, rawScheduled)
+    ? defaultOutfitId
+    : rawScheduled;
+  const effectiveChoice = isWardrobeOutfit(wardrobe, preference?.outfit)
+    && (preference.outfit === defaultOutfitId || isMotionOutfitUnlocked(petId, preference.outfit))
+    ? preference.outfit
+    : automaticOutfitChoice;
   return {
     petId,
     format: appearance.format,
     previewFormat: appearance.format === "motion" ? "image" : "atlas",
     ...(appearance.format === "motion" ? { previewWidth: appearance.width, previewHeight: appearance.height } : {}),
-    outfits: wardrobe.outfits.map((outfit) => ({ id: outfit.id, displayName: outfit.displayName })),
+    outfits: wardrobe.outfits.map((outfit) => {
+      const meta = appearance.format === "motion" ? getMotionOutfitDisplayMeta(petId, outfit.id) : {};
+      return {
+        id: outfit.id,
+        displayName: outfit.displayName,
+        ...(meta.rarity ? { rarity: meta.rarity } : {}),
+        ...(meta.edition ? { edition: meta.edition } : {}),
+        ...(meta.unlockState ? { unlockState: meta.unlockState } : {}),
+      };
+    }),
     creatorSchedule: wardrobe.schedule,
     schedule,
     scheduleCustomized: preference?.schedule !== undefined,
-    choice: isWardrobeOutfit(wardrobe, preference?.outfit) ? preference.outfit : automaticOutfitChoice,
-    requested: resolveWornOutfitId(wardrobe, preference, now),
+    choice: effectiveChoice,
+    requested: resolveUnlockedOutfitId(petId, wardrobe, preference, now),
     wearing: committed.size === 1 && rendered.every((entry) => entry.outfitId !== null) ? [...committed][0]! : null,
     rendered,
-    scheduled: schedule[activeRuleIndex]?.outfit ?? defaultOutfitId,
+    scheduled: effectiveScheduled,
     activeRuleIndex,
   };
 }
@@ -133,18 +183,38 @@ export async function updatePetWardrobe(petId: string, patch: unknown): Promise<
   let nextSchedule = current?.schedule;
 
   if (outfit !== undefined) {
-    if (outfit === automaticOutfitChoice) nextOutfit = undefined;
-    else if (known(outfit)) nextOutfit = outfit;
-    else throw new Error("Unknown outfit.");
+    if (outfit === automaticOutfitChoice) {
+      nextOutfit = undefined;
+    } else if (known(outfit)) {
+      if (outfit !== defaultOutfitId && !isMotionOutfitUnlocked(petId, outfit)) {
+        throw new Error("Unlock this outfit before wearing it.");
+      }
+      nextOutfit = outfit;
+    } else {
+      throw new Error("Unknown outfit.");
+    }
   }
   if (schedule !== undefined) {
     if (schedule === null) {
       nextSchedule = undefined;
     } else {
       if (!Array.isArray(schedule) || schedule.length > maxOutfitScheduleRules) throw new Error("Invalid outfit schedule.");
+      const existingSchedule = getEffectiveOutfitSchedule(wardrobe, current);
+      const previouslyScheduledLockedOutfits = new Set(
+        existingSchedule
+          .map((rule) => rule.outfit)
+          .filter((outfitId) => outfitId !== defaultOutfitId && !isMotionOutfitUnlocked(petId, outfitId)),
+      );
       nextSchedule = schedule.map((entry: unknown) => {
         const rule = parseOutfitScheduleRule(entry);
         if (!known(rule.outfit)) throw new Error(`Outfit schedule references an unknown outfit: ${rule.outfit}`);
+        if (
+          rule.outfit !== defaultOutfitId
+          && !isMotionOutfitUnlocked(petId, rule.outfit)
+          && !previouslyScheduledLockedOutfits.has(rule.outfit)
+        ) {
+          throw new Error("Unlock this outfit before adding it to a schedule.");
+        }
         return rule;
       });
     }
@@ -165,7 +235,7 @@ export async function updatePetWardrobe(petId: string, patch: unknown): Promise<
 export async function retryPetOutfit(petId: string, outfitId: string): Promise<PetWardrobeSnapshot> {
   const appearance = await readInstalledPetWardrobe(petId);
   if (!appearance || !isWardrobeOutfit(appearance.wardrobe, outfitId)) throw new Error("Unknown outfit.");
-  const requested = resolveWornOutfitId(appearance.wardrobe, getPetWardrobePreference(petId), new Date());
+  const requested = resolveUnlockedOutfitId(petId, appearance.wardrobe, getPetWardrobePreference(petId), new Date());
   if (requested !== outfitId) throw new Error("Only the currently requested outfit can be retried.");
   wardrobeChangeHandler?.(petId, "manual", true);
   notifyWardrobeChanged(petId);

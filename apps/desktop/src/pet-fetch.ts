@@ -11,6 +11,7 @@ import { createFetchBallWindow } from "./pet-fetch-ball-window.js";
 import { createPetFetchPlayback, type FetchPlayback } from "./pet-fetch-playback.js";
 import { clampWindow, createFetchSession, intersectFetchArea, type FetchBall } from "./pet-fetch-session.js";
 import { getCompanionPresentation, getPetFetchBody } from "./pet-window.js";
+import { recordMotionFetchRoundCompleted } from "./motion-unlocks-service.js";
 import { getFullscreenStatus, subscribeFullscreenStatus } from "./window-tracker.js";
 
 interface Game {
@@ -157,6 +158,9 @@ export async function startPetFetch(petId: string): Promise<void> {
       onRoundComplete: () => {
         game.completedRounds += 1;
         info("pet.window", "fetch round completed", { sessionId: owner.sessionId, companionId: game.companionId, windowId: game.window.id });
+        void recordMotionFetchRoundCompleted().catch((error: unknown) => {
+          warn("pet.window", "motion unlock fetch tracking failed", { petId, error: String(error) });
+        });
       },
     });
     game.session = session;

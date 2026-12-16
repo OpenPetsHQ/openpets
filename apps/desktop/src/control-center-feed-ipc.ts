@@ -105,6 +105,7 @@ export interface ControlCenterFeedIpcDependencies {
     validateUrl: (value: string) => void,
   ) => Promise<{ readonly petId: string; readonly displayName: string }>;
   readonly afterCommunityPetInstalled: () => void;
+  readonly onVoteSucceeded?: () => void;
   readonly logger: {
     readonly debug: (message: string, fields?: Record<string, unknown>) => void;
     readonly warn: (message: string, fields?: Record<string, unknown>) => void;
@@ -248,6 +249,7 @@ export function installControlCenterFeedIpcHandlers({
   client,
   installCommunityPetFromZipUrl,
   afterCommunityPetInstalled,
+  onVoteSucceeded,
   logger,
 }: ControlCenterFeedIpcDependencies): ControlCenterFeedIpcController {
   const stagedImages = new Map<string, StagedFeedImageRecord>();
@@ -507,7 +509,11 @@ export function installControlCenterFeedIpcHandlers({
     if (typeof rawCandidate !== "number" || !Number.isInteger(rawCandidate) || rawCandidate < 0 || rawCandidate > 100) {
       return { ok: false, kind: "validation", message: "Choose one of this week's pets." } as const;
     }
-    return logFailure("pet-choice-vote", await client.votePetChoice(auth.data, rawRoundId, rawCandidate));
+    const result = logFailure("pet-choice-vote", await client.votePetChoice(auth.data, rawRoundId, rawCandidate));
+    if (result.ok) {
+      onVoteSucceeded?.();
+    }
+    return result;
   });
 
   registerHandle("openpets:feed-challenges-get", async (event) => {

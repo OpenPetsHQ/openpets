@@ -162,6 +162,14 @@ const api = {
   deleteProviderProfileCredential: (id) => ipcRenderer.invoke("openpets:provider-profile-credential-delete", id),
   getCatalog: () => ipcRenderer.invoke("openpets:get-catalog"),
   getMotionCatalog: () => ipcRenderer.invoke("openpets:get-motion-catalog"),
+  getMotionUnlocks: (options) => ipcRenderer.invoke("openpets:get-motion-unlocks", options),
+  claimMotionUnlock: (targetKey) => ipcRenderer.invoke("openpets:claim-motion-unlock", targetKey),
+  startPrimaryFetch: () => ipcRenderer.invoke("openpets:start-primary-fetch"),
+  onMotionUnlocksChanged: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("openpets:motion-unlocks-changed", listener);
+    return () => ipcRenderer.removeListener("openpets:motion-unlocks-changed", listener);
+  },
   getCatalogPage: (page) => ipcRenderer.invoke("openpets:get-catalog-page", page),
   getCatalogSearch: () => ipcRenderer.invoke("openpets:get-catalog-search"),
   getCatalogInsights: () => ipcRenderer.invoke("openpets:get-catalog-insights"),

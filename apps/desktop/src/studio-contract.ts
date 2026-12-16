@@ -5,6 +5,9 @@
  * No Electron, filesystem, or network dependencies.
  */
 
+import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
+import type { MotionStudioProgress } from "@open-pets/pet-format/motion-unlocks";
+
 export type StudioErrorKind =
   | "offline"
   | "unauthorized"
@@ -118,6 +121,8 @@ export interface FeedMomentPet {
   readonly format: "classic" | "motion";
   readonly atlasUrl: string | null;
   readonly previewClipUrl: string | null;
+  readonly rarity?: CatalogPetRarity | null;
+  readonly edition?: string | null;
   readonly rows: number;
   readonly creator: StudioCreator | null;
   readonly row: string;
@@ -242,6 +247,10 @@ export interface StudioUploadResult {
 export interface StudioHeartResult {
   readonly hearted: boolean;
   readonly hearts: number;
+}
+
+export interface StudioMotionUnlocksSnapshot extends MotionStudioProgress {
+  readonly serverTime?: string;
 }
 
 export type StudioHeartTargetKind = "moment" | "pet" | "plugin";
@@ -733,6 +742,11 @@ export function parseFeedMoment(raw: unknown, origin: string): FeedMoment {
     const format = rec.format === "motion" ? "motion" : "classic";
     const atlasUrl = resolveCatalogOrStudioMediaUrl(origin, rec.atlasPath ?? rec.atlasUrl);
     const previewClipUrl = resolveCatalogOrStudioMediaUrl(origin, rec.previewClip ?? rec.previewClipUrl);
+    const rarity =
+      rec.rarity === "common" || rec.rarity === "rare" || rec.rarity === "epic" || rec.rarity === "legendary"
+        ? rec.rarity
+        : null;
+    const edition = asOptionalString(rec.edition, 40);
     pets.push({
       source,
       id,
@@ -741,6 +755,8 @@ export function parseFeedMoment(raw: unknown, origin: string): FeedMoment {
       format,
       atlasUrl,
       previewClipUrl,
+      ...(rarity ? { rarity } : {}),
+      ...(edition ? { edition } : {}),
       rows: Math.max(1, asInt(rec.rows, 9)),
       creator: parseStudioCreator(rec.creator, origin),
       row: asOptionalString(rec.row, 32) ?? "idle",
@@ -931,5 +947,47 @@ export function parseStudioHeartResult(raw: unknown): StudioHeartResult {
   return {
     hearted: asBool(obj.hearted, false),
     hearts: Math.max(0, asInt(obj.hearts, 0)),
+  };
+}
+
+export function parseStudioMotionUnlocksSnapshot(raw: unknown): StudioMotionUnlocksSnapshot {
+  const obj = asRecord(raw, "motion unlocks snapshot");
+  const parseStringArray = (value: unknown, maxLen: number): string[] => {
+    if (!Array.isArray(value)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of value) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (!trimmed || trimmed.length > maxLen || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      out.push(trimmed);
+      if (out.length >= 500) break;
+    }
+    return out;
+  };
+  const votedRoundIds = parseStringArray(obj.votedRoundIds, 64);
+  const challengeWonSlugs = parseStringArray(obj.challengeWonSlugs, 80);
+  const claimedKeys: Record<string, string> = {};
+  if (obj.claimedKeys && typeof obj.claimedKeys === "object" && !Array.isArray(obj.claimedKeys)) {
+    let count = 0;
+    for (const [key, value] of Object.entries(obj.claimedKeys as Record<string, unknown>)) {
+      if (count >= 500) break;
+      if (typeof value === "string" && !Number.isNaN(Date.parse(value))) {
+        claimedKeys[key] = value;
+        count += 1;
+      }
+    }
+  }
+  const serverTime = typeof obj.serverTime === "string" && !Number.isNaN(Date.parse(obj.serverTime))
+    ? obj.serverTime
+    : undefined;
+  return {
+    signedIn: asBool(obj.signedIn, true),
+    votedRoundIds,
+    voteCount: Math.max(votedRoundIds.length, asInt(obj.voteCount, votedRoundIds.length)),
+    challengeWonSlugs,
+    claimedKeys,
+    ...(serverTime ? { serverTime } : {}),
   };
 }

@@ -1,11 +1,16 @@
 import type { getAppStateSnapshot } from "./app-state.js";
 import type { InstalledPetPresentation } from "./installed-pet-layout.js";
+import type { MotionUnlocksUiSnapshot } from "./motion-unlocks-service.js";
 import { buildCreatorProfileUrl, type CatalogInsightsSnapshot } from "./pet-catalog-insights.js";
+import type { StudioResult } from "./studio-contract.js";
 
 export type ControlCenterPetManagementIpcChannel =
   | "openpets:get-pets-state"
   | "openpets:get-catalog"
   | "openpets:get-motion-catalog"
+  | "openpets:get-motion-unlocks"
+  | "openpets:claim-motion-unlock"
+  | "openpets:start-primary-fetch"
   | "openpets:get-catalog-page"
   | "openpets:get-catalog-search"
   | "openpets:get-catalog-insights"
@@ -90,6 +95,9 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly readInstalledPetPresentation: (petId: string, source: "personal" | "team") => Promise<InstalledPetPresentation>;
   readonly getCatalogUiState: () => unknown | Promise<unknown>;
   readonly getMotionCatalogUiState?: () => unknown | Promise<unknown>;
+  readonly getMotionUnlocks?: (options?: { readonly refreshStudio?: boolean }) => Promise<MotionUnlocksUiSnapshot>;
+  readonly claimMotionUnlock?: (targetKey: string) => Promise<StudioResult<MotionUnlocksUiSnapshot>>;
+  readonly startPrimaryFetch?: () => Promise<{ readonly started: boolean; readonly petId?: string; readonly reason?: string }>;
   readonly getCatalogPageUiState: (page: number) => unknown | Promise<unknown>;
   readonly getCatalogSearchUiState: () => unknown | Promise<unknown>;
   readonly getCatalogInsightsSummary?: () => Promise<CatalogInsightsSnapshot>;
@@ -157,6 +165,9 @@ export function installControlCenterPetManagementIpcHandlers({
   readInstalledPetPresentation,
   getCatalogUiState,
   getMotionCatalogUiState,
+  getMotionUnlocks,
+  claimMotionUnlock,
+  startPrimaryFetch,
   getCatalogPageUiState,
   getCatalogSearchUiState,
   getCatalogInsightsSummary,
@@ -202,6 +213,44 @@ export function installControlCenterPetManagementIpcHandlers({
       return [];
     }
     return getMotionCatalogUiState();
+  });
+
+  registerHandle("openpets:get-motion-unlocks", async (event, rawOptions?: unknown) => {
+    authorizeSender(event);
+    if (!getMotionUnlocks) {
+      return {
+        localProgress: { fetchRounds: 0, unlockedRecords: {} },
+        studioProgress: { signedIn: false, votedRoundIds: [], voteCount: 0, challengeWonSlugs: [], claimedKeys: {} },
+        targets: {},
+        newlyUnlocked: [],
+      };
+    }
+    const refreshStudio = Boolean(
+      rawOptions
+      && typeof rawOptions === "object"
+      && !Array.isArray(rawOptions)
+      && (rawOptions as { readonly refreshStudio?: unknown }).refreshStudio === true,
+    );
+    return getMotionUnlocks({ refreshStudio });
+  });
+
+  registerHandle("openpets:claim-motion-unlock", async (event, rawTargetKey: unknown) => {
+    authorizeSender(event);
+    if (typeof rawTargetKey !== "string" || !rawTargetKey.trim()) {
+      return { ok: false, kind: "validation", message: "Invalid unlock target." } as const;
+    }
+    if (!claimMotionUnlock) {
+      return { ok: false, kind: "server", message: "Unlock claims are unavailable." } as const;
+    }
+    return claimMotionUnlock(rawTargetKey.trim());
+  });
+
+  registerHandle("openpets:start-primary-fetch", async (event) => {
+    authorizeSender(event);
+    if (!startPrimaryFetch) {
+      return { started: false, reason: "Fetch is unavailable." };
+    }
+    return startPrimaryFetch();
   });
 
   registerHandle("openpets:get-catalog-page", async (event, page: unknown) => {
@@ -447,14 +496,27 @@ async function getPetsStateSnapshot(
   readonly pets: { readonly installed: ReadonlyArray<InstalledPet & Partial<InstalledPetPresentation>> };
 }> {
   const state = getAppStateSnapshot();
+  const cachedMeta = state.preferences.installedPetCatalogMeta;
   const installed = await Promise.all(state.pets.installed.map(async (pet) => {
+    const isCatalogBacked = pet.builtIn || (pet.source && pet.source.kind !== "codex" && pet.source.kind !== "team");
+    const meta = isCatalogBacked ? cachedMeta?.[pet.id] : undefined;
+    const rarityFields = meta
+      ? {
+          ...(meta.rarity ? { rarity: meta.rarity } : {}),
+          ...(meta.edition ? { edition: meta.edition } : {}),
+        }
+      : {};
     try {
       return {
         ...pet,
         ...await readInstalledPetPresentation(pet.id, pet.source?.kind === "team" ? "team" : "personal"),
+        ...rarityFields,
       };
     } catch {
-      return pet;
+      return {
+        ...pet,
+        ...rarityFields,
+      };
     }
   }));
   return {

@@ -23,7 +23,28 @@ import {
 } from "./pet-paths.js";
 import { normalizePetPoolOrder } from "./pet-pool.js";
 import { normalizePinnedPetIds, normalizePinnedPetPositions, prunePinnedPetPositions } from "./pinned-pets.js";
-import { normalizePetWardrobePreference, normalizePetWardrobePreferences, type PetWardrobePreference, type PetWardrobePreferences } from "@open-pets/pet-format/wardrobe";
+import {
+  automaticOutfitChoice,
+  defaultOutfitId,
+  isSafeOutfitId,
+  maxPetOutfits,
+  normalizePetWardrobePreference,
+  normalizePetWardrobePreferences,
+  type PetWardrobePreference,
+  type PetWardrobePreferences,
+} from "@open-pets/pet-format/wardrobe";
+import type {
+  CatalogMotionOutfitMeta,
+  CatalogPetRarity,
+  CatalogUnlockRule,
+} from "@open-pets/pet-format/catalog-validation";
+import {
+  emptyMotionLocalProgress,
+  parseMotionUnlockTargetKey,
+  type MotionLocalProgress,
+  type MotionUnlockReason,
+  type MotionUnlockedRecord,
+} from "@open-pets/pet-format/motion-unlocks";
 import { normalizePetActivityPreferences } from "./pet-activity-policy.js";
 import { normalizeVoiceDeviceId } from "./voice-device-resolver.js";
 import { publishPluginAgentActivity } from "./plugin-events-source.js";
@@ -62,6 +83,22 @@ export interface InstalledPetState {
   };
   readonly broken?: boolean;
   readonly brokenReason?: string;
+}
+
+export interface PersistedMotionUnlockedRecord extends MotionUnlockedRecord {
+  /** Optional Studio account ID that earned/claimed a Studio-gated unlock. */
+  readonly accountId?: string;
+}
+
+export interface PersistedMotionProgress {
+  readonly fetchRounds: number;
+  readonly unlockedRecords?: Readonly<Record<string, PersistedMotionUnlockedRecord>>;
+}
+
+export interface CachedMotionCatalogMeta {
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly outfits?: readonly CatalogMotionOutfitMeta[];
 }
 
 export interface OpenPetsStateV1 {
@@ -153,6 +190,10 @@ export interface OpenPetsStateV1 {
     readonly enabledPetActivityIds?: Readonly<Record<string, readonly string[]>>;
     /** Pet IDs the user hearted / saved as favorites in Control Center. */
     readonly favoritePetIds?: readonly string[];
+    /** Local Motion unlock counters and provenance records (offline-safe). */
+    readonly motionProgress?: PersistedMotionProgress;
+    /** Cached catalog rarity/edition/outfit metadata per installed Motion pet for offline views. */
+    readonly installedPetCatalogMeta?: Readonly<Record<string, CachedMotionCatalogMeta>>;
     /** Stable random device token hashed server-side when syncing anonymous desktop hearts. */
     readonly insightsDeviceId?: string;
     /** Optional display name remembered locally for Control Center Feedback submissions. */
@@ -456,6 +497,126 @@ export function setPetFavorite(petId: string, favorited: boolean): readonly stri
   return getFavoritePetIds();
 }
 
+/** Return the raw persisted Motion unlock progress (including account-scoped records). */
+export function getPersistedMotionProgress(): PersistedMotionProgress {
+  return getInitializedState().preferences.motionProgress ?? { fetchRounds: 0 };
+}
+
+/**
+ * Return local Motion unlock progress scoped to the optional signed-in Studio
+ * account ID so Studio-earned records never leak across accounts on a shared machine.
+ */
+export function getMotionLocalProgress(activeAccountId?: string | null): MotionLocalProgress {
+  const persisted = getPersistedMotionProgress();
+  const rawRecords = persisted.unlockedRecords;
+  if (!rawRecords) {
+    return {
+      fetchRounds: persisted.fetchRounds,
+      unlockedRecords: emptyMotionLocalProgress.unlockedRecords,
+    };
+  }
+  const filtered: Record<string, MotionUnlockedRecord> = {};
+  for (const [key, record] of Object.entries(rawRecords)) {
+    if (record.reason === "fetch_count") {
+      filtered[key] = {
+        targetKey: record.targetKey,
+        unlockedAt: record.unlockedAt,
+        reason: record.reason,
+      };
+      continue;
+    }
+    if (activeAccountId && record.accountId === activeAccountId) {
+      filtered[key] = {
+        targetKey: record.targetKey,
+        unlockedAt: record.unlockedAt,
+        reason: record.reason,
+      };
+    }
+  }
+  return {
+    fetchRounds: persisted.fetchRounds,
+    unlockedRecords: filtered,
+  };
+}
+
+/** Increment the persisted local Fetch round counter and return the updated progress. */
+export function incrementMotionFetchRounds(): PersistedMotionProgress {
+  const current = getPersistedMotionProgress();
+  const nextRounds = Math.min(1_000_000, Math.max(0, current.fetchRounds) + 1);
+  updatePreferences({
+    motionProgress: {
+      fetchRounds: nextRounds,
+      ...(current.unlockedRecords ? { unlockedRecords: current.unlockedRecords } : {}),
+    },
+  });
+  return getPersistedMotionProgress();
+}
+
+/** Persist newly unlocked target provenance records (preserving earliest unlock timestamp). */
+export function recordUnlockedMotionRecords(
+  records: readonly PersistedMotionUnlockedRecord[],
+): PersistedMotionProgress {
+  if (records.length === 0) {
+    return getPersistedMotionProgress();
+  }
+  const current = getPersistedMotionProgress();
+  const nextRecords: Record<string, PersistedMotionUnlockedRecord> = {
+    ...(current.unlockedRecords ?? {}),
+  };
+  let changed = false;
+  for (const record of records) {
+    const existing = nextRecords[record.targetKey];
+    if (
+      existing
+      && existing.reason === record.reason
+      && existing.accountId === record.accountId
+    ) {
+      continue;
+    }
+    if (!existing) {
+      nextRecords[record.targetKey] = record;
+      changed = true;
+    } else if (record.accountId && existing.accountId !== record.accountId && record.reason !== "fetch_count") {
+      nextRecords[record.targetKey] = record;
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return current;
+  }
+  updatePreferences({
+    motionProgress: {
+      fetchRounds: current.fetchRounds,
+      unlockedRecords: nextRecords,
+    },
+  });
+  return getPersistedMotionProgress();
+}
+
+export function getInstalledPetCatalogMeta(petId: string): CachedMotionCatalogMeta | undefined {
+  return getInitializedState().preferences.installedPetCatalogMeta?.[petId];
+}
+
+export function setInstalledPetCatalogMeta(
+  petId: string,
+  meta: CachedMotionCatalogMeta | undefined,
+): void {
+  assertSafePetId(petId);
+  const current = getInitializedState().preferences.installedPetCatalogMeta ?? {};
+  const next = { ...current };
+  const hasContent = Boolean(
+    meta && (meta.rarity !== undefined || meta.edition !== undefined || (meta.outfits && meta.outfits.length > 0)),
+  );
+  if (hasContent && meta) {
+    next[petId] = meta;
+  } else {
+    delete next[petId];
+  }
+  updatePreferences({
+    installedPetCatalogMeta: Object.keys(next).length > 0 ? next : undefined,
+  });
+}
+
 /** Return the stable anonymous per-install device token used for desktop heart sync. */
 export function getOrCreateInsightsDeviceId(): string {
   const existing = getInitializedState().preferences.insightsDeviceId;
@@ -736,6 +897,9 @@ export function removePetState(petId: string, allowTeam = false): OpenPetsStateV
       defaultPetId: nextDefaultPetId,
       enabledPetActivityIds: Object.fromEntries(
         Object.entries(state.preferences.enabledPetActivityIds ?? {}).filter(([id]) => id !== petId),
+      ),
+      installedPetCatalogMeta: Object.fromEntries(
+        Object.entries(state.preferences.installedPetCatalogMeta ?? {}).filter(([id]) => id !== petId),
       ),
     },
     pets: {
@@ -1140,6 +1304,8 @@ function normalizePreferences(value: Partial<OpenPetsStateV1["preferences"]>): O
     petWardrobePreferences: normalizePetWardrobePreferences(value.petWardrobePreferences),
     enabledPetActivityIds: normalizePetActivityPreferences(value.enabledPetActivityIds),
     favoritePetIds: normalizeFavoritePetIds(value.favoritePetIds),
+    motionProgress: normalizeMotionProgress(value.motionProgress),
+    installedPetCatalogMeta: normalizeInstalledPetCatalogMeta(value.installedPetCatalogMeta),
     insightsDeviceId: normalizeInsightsDeviceId(value.insightsDeviceId),
     feedbackDisplayName: normalizeFeedbackDisplayNamePreference(value.feedbackDisplayName),
     lastSeenWhatsNewVersion: normalizeLastSeenWhatsNewVersion(value.lastSeenWhatsNewVersion),
@@ -1170,6 +1336,173 @@ function normalizeFavoritePetIds(value: unknown): readonly string[] | undefined 
     if (normalized.length >= 500) break;
   }
   return normalized.length > 0 ? normalized : undefined;
+}
+
+const validPersistedRarities: ReadonlySet<string> = new Set<CatalogPetRarity>([
+  "common",
+  "rare",
+  "epic",
+  "legendary",
+]);
+
+const validUnlockReasons: ReadonlySet<string> = new Set<MotionUnlockReason>([
+  "fetch_count",
+  "pet_choice_vote",
+  "challenge_won",
+  "limited_claim",
+]);
+
+const isoTimestampWithTimezone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function normalizeCachedRarity(value: unknown): CatalogPetRarity | undefined {
+  return typeof value === "string" && validPersistedRarities.has(value) ? (value as CatalogPetRarity) : undefined;
+}
+
+function normalizeCachedEdition(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 40 || /[\u0000-\u001f\u007f]/.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+function normalizeCachedUnlockRule(value: unknown): CatalogUnlockRule | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const rec = value as Record<string, unknown>;
+  if (rec.kind === "fetch_count") {
+    if (typeof rec.target === "number" && Number.isInteger(rec.target) && rec.target >= 1 && rec.target <= 1000) {
+      return { kind: "fetch_count", target: rec.target };
+    }
+    return undefined;
+  }
+  if (rec.kind === "pet_choice_vote") {
+    if (rec.roundId === undefined) return { kind: "pet_choice_vote" };
+    if (typeof rec.roundId === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(rec.roundId)) {
+      return { kind: "pet_choice_vote", roundId: rec.roundId };
+    }
+    return undefined;
+  }
+  if (rec.kind === "challenge_won") {
+    if (rec.challengeSlug === undefined) return { kind: "challenge_won" };
+    if (typeof rec.challengeSlug === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(rec.challengeSlug)) {
+      return { kind: "challenge_won", challengeSlug: rec.challengeSlug };
+    }
+    return undefined;
+  }
+  if (rec.kind === "limited_claim") {
+    if (
+      typeof rec.endsAt !== "string"
+      || !isoTimestampWithTimezone.test(rec.endsAt)
+      || Number.isNaN(Date.parse(rec.endsAt))
+    ) {
+      return undefined;
+    }
+    if (rec.startsAt !== undefined) {
+      if (
+        typeof rec.startsAt !== "string"
+        || !isoTimestampWithTimezone.test(rec.startsAt)
+        || Number.isNaN(Date.parse(rec.startsAt))
+        || Date.parse(rec.startsAt) > Date.parse(rec.endsAt)
+      ) {
+        return undefined;
+      }
+      return { kind: "limited_claim", startsAt: rec.startsAt, endsAt: rec.endsAt };
+    }
+    return { kind: "limited_claim", endsAt: rec.endsAt };
+  }
+  return undefined;
+}
+
+function normalizeMotionProgress(value: unknown): PersistedMotionProgress | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const rec = value as Record<string, unknown>;
+  const fetchRounds = typeof rec.fetchRounds === "number" && Number.isInteger(rec.fetchRounds) && rec.fetchRounds >= 0
+    ? Math.min(1_000_000, rec.fetchRounds)
+    : 0;
+  const rawRecords = rec.unlockedRecords;
+  const normalizedRecords: Record<string, PersistedMotionUnlockedRecord> = {};
+  if (rawRecords && typeof rawRecords === "object" && !Array.isArray(rawRecords)) {
+    let count = 0;
+    for (const [key, item] of Object.entries(rawRecords as Record<string, unknown>)) {
+      if (count >= 500) break;
+      if (!parseMotionUnlockTargetKey(key)) continue;
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const entry = item as Record<string, unknown>;
+      const unlockedAt = typeof entry.unlockedAt === "string" && !Number.isNaN(Date.parse(entry.unlockedAt))
+        ? entry.unlockedAt
+        : undefined;
+      const reason = typeof entry.reason === "string" && validUnlockReasons.has(entry.reason)
+        ? (entry.reason as MotionUnlockReason)
+        : undefined;
+      if (!unlockedAt || !reason) continue;
+      const accountId = typeof entry.accountId === "string" && entry.accountId.trim().length > 0 && entry.accountId.length <= 128
+        ? entry.accountId.trim()
+        : undefined;
+      normalizedRecords[key] = {
+        targetKey: key,
+        unlockedAt,
+        reason,
+        ...(accountId ? { accountId } : {}),
+      };
+      count += 1;
+    }
+  }
+  const hasRecords = Object.keys(normalizedRecords).length > 0;
+  if (fetchRounds === 0 && !hasRecords) return undefined;
+  return {
+    fetchRounds,
+    ...(hasRecords ? { unlockedRecords: normalizedRecords } : {}),
+  };
+}
+
+function normalizeInstalledPetCatalogMeta(
+  value: unknown,
+): Readonly<Record<string, CachedMotionCatalogMeta>> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const result: Record<string, CachedMotionCatalogMeta> = {};
+  let count = 0;
+  for (const [petId, rawMeta] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 500) break;
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(petId)) continue;
+    if (!rawMeta || typeof rawMeta !== "object" || Array.isArray(rawMeta)) continue;
+    const rec = rawMeta as Record<string, unknown>;
+    const rarity = normalizeCachedRarity(rec.rarity);
+    const edition = normalizeCachedEdition(rec.edition);
+    let outfits: CatalogMotionOutfitMeta[] | undefined;
+    if (Array.isArray(rec.outfits)) {
+      const seen = new Set<string>();
+      const parsed: CatalogMotionOutfitMeta[] = [];
+      let namedCount = 0;
+      for (const rawOutfit of rec.outfits) {
+        if (!rawOutfit || typeof rawOutfit !== "object" || Array.isArray(rawOutfit)) continue;
+        const o = rawOutfit as Record<string, unknown>;
+        if (!isSafeOutfitId(o.id) || o.id === automaticOutfitChoice || seen.has(o.id)) continue;
+        if (o.id !== defaultOutfitId) {
+          namedCount += 1;
+          if (namedCount > maxPetOutfits) continue;
+        }
+        seen.add(o.id);
+        const outfitRarity = normalizeCachedRarity(o.rarity);
+        const outfitEdition = normalizeCachedEdition(o.edition);
+        const outfitUnlock = o.id === defaultOutfitId ? undefined : normalizeCachedUnlockRule(o.unlock);
+        parsed.push({
+          id: o.id,
+          ...(outfitRarity ? { rarity: outfitRarity } : {}),
+          ...(outfitEdition ? { edition: outfitEdition } : {}),
+          ...(outfitUnlock ? { unlock: outfitUnlock } : {}),
+        });
+      }
+      if (parsed.length > 0) outfits = parsed;
+    }
+    if (rarity !== undefined || edition !== undefined || outfits !== undefined) {
+      result[petId] = {
+        ...(rarity ? { rarity } : {}),
+        ...(edition ? { edition } : {}),
+        ...(outfits ? { outfits } : {}),
+      };
+      count += 1;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 function normalizeInsightsDeviceId(value: unknown): string | undefined {
@@ -1562,6 +1895,8 @@ function createDefaultState(): OpenPetsStateV1 {
       pinnedPetPositions: undefined,
       petWardrobePreferences: undefined,
       favoritePetIds: undefined,
+      motionProgress: undefined,
+      installedPetCatalogMeta: undefined,
       insightsDeviceId: undefined,
       feedbackDisplayName: undefined,
       lastSeenWhatsNewVersion: undefined,

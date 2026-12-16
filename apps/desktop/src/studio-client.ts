@@ -18,6 +18,7 @@ import {
   parseStudioCommentThread,
   parseStudioEmailStart,
   parseStudioHeartResult,
+  parseStudioMotionUnlocksSnapshot,
   parseStudioSignInResult,
   parseStudioUploadResult,
   STUDIO_FEED_LIMITS,
@@ -36,6 +37,7 @@ import {
   type StudioErrorKind,
   type StudioHeartResult,
   type StudioHeartTargetKind,
+  type StudioMotionUnlocksSnapshot,
   type StudioReportTargetKind,
   type StudioResult,
   type StudioUploadResult,
@@ -82,6 +84,9 @@ export interface StudioClient {
   uploadImage(token: string, bytes: Uint8Array, filename: string, mimeType: string): Promise<StudioResult<StudioUploadResult>>;
   createMoment(token: string, input: StudioMomentCreateInput): Promise<StudioResult<FeedMoment>>;
   deleteMoment(token: string, momentId: string): Promise<StudioResult<{ readonly ok: true }>>;
+
+  getMotionUnlocks(token: string): Promise<StudioResult<StudioMotionUnlocksSnapshot>>;
+  claimMotionUnlock(token: string, targetKey: string): Promise<StudioResult<StudioMotionUnlocksSnapshot>>;
 }
 
 function createAbortError(): Error {
@@ -500,6 +505,25 @@ export function createStudioClient(options: {
         path: `/api/moments/${encodeURIComponent(momentId)}`,
         token,
         parse: () => ({ ok: true as const }),
+      });
+    },
+
+    getMotionUnlocks(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/motion-unlocks",
+        token,
+        parse: (raw) => parseStudioMotionUnlocksSnapshot(raw),
+      });
+    },
+
+    claimMotionUnlock(token, targetKey) {
+      return executeRequest({
+        method: "POST",
+        path: "/api/motion-unlocks/claim",
+        token,
+        jsonBody: { targetKey },
+        parse: (raw) => parseStudioMotionUnlocksSnapshot(raw),
       });
     },
   };

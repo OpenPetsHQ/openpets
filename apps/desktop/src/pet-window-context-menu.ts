@@ -225,7 +225,15 @@ async function buildOutfitMenuItem(
       { label: t("pet.menu.outfitAuto", { outfit: outfitName(wardrobe.scheduled) }), type: "checkbox", checked: wardrobe.choice === "auto", click: choose("auto") },
       { type: "separator" },
       outfitItem(defaultOutfitId, t("pet.menu.outfitDefault")),
-      ...wardrobe.outfits.map((outfit) => outfitItem(outfit.id, outfit.displayName)),
+      ...wardrobe.outfits.map((outfit) => {
+        if (outfit.unlockState && !outfit.unlockState.unlocked) {
+          return {
+            label: t("pet.menu.outfitLocked", { outfit: outfit.displayName }),
+            enabled: false,
+          } satisfies Electron.MenuItemConstructorOptions;
+        }
+        return outfitItem(outfit.id, outfit.displayName);
+      }),
       { type: "separator" },
       {
         label: t("pet.menu.editWardrobe"),

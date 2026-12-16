@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "./agent-setup.js";
-import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getFeedbackDisplayName, getLastSeenWhatsNewVersion, getOrCreateInsightsDeviceId, hudScaleOptions, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, setFeedbackDisplayName, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
+import { bubbleDurationScaleOptions, bubbleScaleOptions, motionPlaybackSpeedOptions, getAppStateSnapshot, getFeedbackDisplayName, getInstalledPetCatalogMeta, getLastSeenWhatsNewVersion, getMotionLocalProgress, getOrCreateInsightsDeviceId, hudScaleOptions, incrementMotionFetchRounds, markWhatsNewSeen, normalizePetPoolOrder, petScaleOptions, recordUnlockedMotionRecords, setFeedbackDisplayName, setInstalledPetCatalogMeta, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "./app-state.js";
 import { applyPreferencesPatch, subscribeSettingsChanged } from "./preferences-coordinator.js";
 import {
   clearAgentProvisioningActivity,
@@ -32,7 +32,15 @@ import { readInstalledMotionClip, readInstalledPetPackage, readInstalledPetPrese
 import { describePetAnimations } from "./pet-animation-catalog.js";
 import type { PetAnimationCatalog } from "./pet-animation-catalog-types.js";
 import { defaultOutfitId, isSafeOutfitId } from "@open-pets/pet-format/wardrobe";
-import { getPetWardrobeSnapshot, retryPetOutfit, subscribePetWardrobeChanges, updatePetWardrobe } from "./pet-wardrobe.js";
+import { getPetWardrobeSnapshot, notifyMotionWardrobeUnlocksChanged, retryPetOutfit, subscribePetWardrobeChanges, updatePetWardrobe } from "./pet-wardrobe.js";
+import { getCompanionCarrier } from "./companion-carriers.js";
+import { getPetFetchMenuState, startPetFetch } from "./pet-fetch.js";
+import {
+  configureMotionUnlocksService,
+  createMotionUnlocksService,
+  getSharedMotionUnlocksService,
+  type MotionUnlocksChangeEvent,
+} from "./motion-unlocks-service.js";
 import { getRenderedOutfits, subscribeRenderedOutfits } from "./pet-wardrobe-render-state.js";
 import { getPetActivities, playPetActivity, readPetActivityPreview, setPetActivityEnabled } from "./pet-activities.js";
 import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-pet-activities-ipc.js";
@@ -42,7 +50,7 @@ import { reconcileCompanionRuntime } from "./companion-runtime.js";
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
 import { getAppLauncherService, pickAppLauncherTarget } from "./app-launcher-runtime.js";
 import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
-import { setPetWindowOverlaySuppressed } from "./pet-window.js";
+import { getCompanionPresentation, setPetWindowOverlaySuppressed } from "./pet-window.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "./lan-controller.js";
 import { syncPinnedPets } from "./pinned-pet-controller.js";
 import { assertSafePetId, getPetDir } from "./pet-paths.js";
@@ -134,6 +142,75 @@ function broadcastStudioSessionChanged(): void {
 function broadcastStudioAuthError(message: string): void {
   if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
   controlCenterWindow.webContents.send("openpets:studio-auth-error", message);
+}
+
+function broadcastMotionUnlocksChanged(event: MotionUnlocksChangeEvent): void {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed()) return;
+  controlCenterWindow.webContents.send("openpets:motion-unlocks-changed", event);
+}
+
+const motionUnlockCelebrateOwner = { pluginId: "openpets.host.unlocks", generation: 1 } as const;
+
+function celebratePrimaryCompanionForUnlock(): void {
+  const snapshot = getCompanionSnapshot();
+  const candidates = [
+    ...snapshot.companions.filter((companion) => companion.id === snapshot.primaryCompanionId),
+    ...snapshot.companions.filter((companion) => companion.id !== snapshot.primaryCompanionId),
+  ];
+  for (const companion of candidates) {
+    if (!companion.visible) continue;
+    const window = getCompanionCarrier(companion.id)?.getDefaultPetWindowForPlugins();
+    if (!window || window.isDestroyed() || !window.isVisible()) continue;
+    try {
+      void getCompanionPresentation(window, companion.id)
+        .perform(motionUnlockCelebrateOwner, "celebrate", { expiresAt: Date.now() + 8_000 })
+        .catch(() => {});
+      return;
+    } catch {
+      // Try next visible companion if this one cannot celebrate.
+    }
+  }
+}
+
+async function startPrimaryFetchFromControlCenter(): Promise<{
+  readonly started: boolean;
+  readonly petId?: string;
+  readonly reason?: string;
+}> {
+  const snapshot = getCompanionSnapshot();
+  const candidates = [
+    ...snapshot.companions.filter((companion) => companion.id === snapshot.primaryCompanionId),
+    ...snapshot.companions.filter((companion) => companion.id !== snapshot.primaryCompanionId),
+  ];
+  let fullscreenBlocked = false;
+  for (const companion of candidates) {
+    if (!companion.visible) continue;
+    const menu = getPetFetchMenuState(companion.petId);
+    if (!menu.supported) continue;
+    if (menu.blockedReason === "fullscreen") {
+      fullscreenBlocked = true;
+      continue;
+    }
+    if (menu.active) {
+      return { started: true, petId: companion.petId };
+    }
+    try {
+      await startPetFetch(companion.petId);
+      return { started: true, petId: companion.petId };
+    } catch (error) {
+      return {
+        started: false,
+        petId: companion.petId,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+  return {
+    started: false,
+    reason: fullscreenBlocked
+      ? "Fetch is unavailable while a fullscreen app is active."
+      : "Show a fetch-ready Motion companion on your desktop to play Fetch.",
+  };
 }
 
 export async function handleStudioAuthDeepLink(link: StudioAuthLinkParseResult): Promise<void> {
@@ -359,6 +436,26 @@ export function installInternalUiHandlers(): void {
     readInstalledPetPresentation,
     getCatalogUiState,
     getMotionCatalogUiState,
+    getMotionUnlocks: async (options) => {
+      const service = getSharedMotionUnlocksService();
+      if (!service) {
+        return {
+          localProgress: getMotionLocalProgress(studioSessionStore?.getCachedUser()?.id ?? null),
+          studioProgress: { signedIn: false, votedRoundIds: [], voteCount: 0, challengeWonSlugs: [], claimedKeys: {} },
+          targets: {},
+          newlyUnlocked: [],
+        };
+      }
+      return service.getSnapshot(options);
+    },
+    claimMotionUnlock: async (targetKey) => {
+      const service = getSharedMotionUnlocksService();
+      if (!service) {
+        return { ok: false, kind: "server", message: "Unlock claims are unavailable." };
+      }
+      return service.claimUnlock(targetKey);
+    },
+    startPrimaryFetch: startPrimaryFetchFromControlCenter,
     getCatalogPageUiState,
     getCatalogSearchUiState,
     getCatalogInsightsSummary,
@@ -671,13 +768,33 @@ export function installInternalUiHandlers(): void {
   });
 
   studioSessionStore = new ElectronStudioSessionStore(app.getPath("userData"));
-  studioSessionStore.subscribe(() => {
-    broadcastStudioSessionChanged();
-  });
   const studioClient = createStudioClient({
     onUnauthorized: (failedToken) => {
       studioSessionStore?.clearIfTokenMatches(failedToken);
     },
+  });
+  const motionUnlocksService = createMotionUnlocksService({
+    getMotionCatalog: () => getMotionCatalogUiState(),
+    getInstalledPets: () => getAppStateSnapshot().pets.installed,
+    getMotionLocalProgress,
+    incrementMotionFetchRounds,
+    recordUnlockedMotionRecords,
+    getInstalledPetCatalogMeta,
+    setInstalledPetCatalogMeta,
+    getStudioSession: () => studioSessionStore,
+    getStudioClient: () => studioClient,
+    celebrateActiveCompanion: celebratePrimaryCompanionForUnlock,
+  });
+  configureMotionUnlocksService(motionUnlocksService);
+  motionUnlocksService.subscribe((event) => {
+    if (event.affectedInstalledPetIds.length > 0) {
+      notifyMotionWardrobeUnlocksChanged(event.affectedInstalledPetIds);
+    }
+    broadcastMotionUnlocksChanged(event);
+  });
+  studioSessionStore.subscribe(() => {
+    broadcastStudioSessionChanged();
+    motionUnlocksService.onStudioSessionChanged();
   });
   controlCenterFeedIpc = installControlCenterFeedIpcHandlers({
     registerHandle: (channel, handler) => ipcMain.handle(channel, handler),
@@ -700,6 +817,11 @@ export function installInternalUiHandlers(): void {
     afterCommunityPetInstalled: () => {
       syncPinnedPets();
       broadcastDashboardRefresh();
+    },
+    onVoteSucceeded: () => {
+      void motionUnlocksService.refreshAfterStudioActivity().catch((error: unknown) => {
+        warn("ui", "motion unlocks refresh after vote failed", { error: String(error) });
+      });
     },
     logger: {
       debug: (message, fields) => debug("ui", message, fields),

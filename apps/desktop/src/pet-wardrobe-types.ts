@@ -1,7 +1,15 @@
+import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
+import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
 import type {
   OutfitScheduleRule,
   PetOutfitIdentity,
 } from "@open-pets/pet-format/wardrobe";
+
+export interface PetWardrobeOutfitEntry extends PetOutfitIdentity {
+  readonly rarity?: CatalogPetRarity;
+  readonly edition?: string;
+  readonly unlockState?: MotionUnlockState;
+}
 
 export interface RenderedOutfitState {
   readonly windowId: number;
@@ -22,7 +30,7 @@ export interface PetWardrobeSnapshot {
   readonly previewFormat: "atlas" | "image";
   readonly previewWidth?: number;
   readonly previewHeight?: number;
-  readonly outfits: readonly PetOutfitIdentity[];
+  readonly outfits: readonly PetWardrobeOutfitEntry[];
   readonly creatorSchedule: readonly OutfitScheduleRule[];
   readonly schedule: readonly OutfitScheduleRule[];
   readonly scheduleCustomized: boolean;
