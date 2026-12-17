@@ -66,11 +66,14 @@ export function createPetWindowCss(
   scale: PetScaleValue,
   hudScale: HudScaleValue,
   petDragRegion: "drag" | "no-drag",
+  motionBodyHeight?: number,
 ): string {
   const opacity = paused ? "0.62" : "1";
   const playState = paused ? "paused" : "running";
   const scaledWidth = Math.ceil(defaultPetSprite.frameWidth * scale);
-  const scaledHeight = Math.ceil(defaultPetSprite.frameHeight * scale);
+  const scaledHeight = motionBodyHeight === undefined
+    ? Math.ceil(defaultPetSprite.frameHeight * scale)
+    : Math.ceil(motionBodyHeight);
   const bubbleBottom = Math.ceil(petBottom + scaledHeight + 8);
   const compactComposerBottom = Math.ceil(petBottom + scaledHeight + compactComposerGeometry.bottomGap);
   const chatPanelBottom = calculateChatPanelBottom(scaledHeight, petBottom, defaultPetChatPanelLayout.gap);

@@ -64,9 +64,19 @@ const { updatePreferences } = await import("../../src/state/preferences-state.js
 
 const { createPetBodyMarkup } = await import("../../src/pets/pet-window-render.js");
 const { createCodexV2GazeCss, createInstalledSpriteStateCss, createPetWindowCss, createSpriteStateCss } = await import("../../src/pets/pet-window-styles.js");
+const { createInstalledMotionRender } = await import("../../src/pets/pet-motion-render.js");
+const { compactComposerGeometry, petBottom, petWindowHitPadding } = await import("../../src/pets/pet-window-shape.js");
+const {
+  calculateChatPanelBottom,
+  calculateSessionOrbRadius,
+  calculateSessionWindowSize,
+  defaultPetChatPanelLayout,
+  sessionOrbGlowReach,
+} = await import("../../src/pets/default-pet-chat-geometry.js");
+const { defaultPetWindowSize } = await import("../../src/platform/display.js");
 const { codexV1SpriteLayout, codexV2SpriteLayout } = await import("@open-pets/pet-format/sprite-layout");
 const { getCodexV2GazeSpritePosition } = await import("../../src/pets/codex-pets-core.js");
-const { getConfiguredSpriteStates } = await import("@open-pets/pet-format/animation");
+const { defaultPetSprite, getConfiguredSpriteStates } = await import("@open-pets/pet-format/animation");
 
 function assertV2IdleSpriteRules(): void {
   const states = getConfiguredSpriteStates();
@@ -153,6 +163,121 @@ function ruleBlock(css: string, selector: string): string {
   return css.slice(start, end + 1);
 }
 
+function cssVariableValue(css: string, property: string): string {
+  const token = `${property}:`;
+  const start = css.lastIndexOf(token);
+  assert.ok(start >= 0, `missing ${property}`);
+  const valueStart = start + token.length;
+  const end = css.indexOf(";", valueStart);
+  assert.ok(end > valueStart, `unterminated ${property}`);
+  return css.slice(valueStart, end).trim();
+}
+
+function expectedPetCssGeometry(bodyHeight: number, scale = 1) {
+  const scaledWidth = Math.ceil(defaultPetSprite.frameWidth * scale);
+  const scaledHeight = Math.ceil(bodyHeight);
+  const bubbleBottom = Math.ceil(petBottom + scaledHeight + 8);
+  const compactComposerBottom = Math.ceil(petBottom + scaledHeight + compactComposerGeometry.bottomGap);
+  const chatPanelBottom = calculateChatPanelBottom(scaledHeight, petBottom, defaultPetChatPanelLayout.gap);
+  const sessionOrbRadius = calculateSessionOrbRadius(scaledHeight);
+  const sessionWindow = calculateSessionWindowSize(scaledHeight);
+  const petRestCenterFromBottom = petBottom + scaledHeight / 2;
+  const sessionOrbCenterBottom = Math.max(Math.round(petRestCenterFromBottom), sessionOrbGlowReach + sessionOrbRadius);
+  const sessionPetLift = Math.max(0, Math.round(sessionOrbCenterBottom - petRestCenterFromBottom));
+  return {
+    scaledWidth,
+    scaledHeight,
+    bubbleBottom,
+    compactComposerBottom,
+    chatPanelBottom,
+    sessionOrbRadius,
+    sessionWindow,
+    sessionOrbCenterBottom,
+    sessionPetLift,
+  };
+}
+
+function assertPetCssGeometry(css: string, bodyHeight: number, scale = 1) {
+  const expected = expectedPetCssGeometry(bodyHeight, scale);
+  assert.equal(cssVariableValue(css, "--pet-shell-width"), `${expected.scaledWidth}px`);
+  assert.equal(cssVariableValue(css, "--pet-shell-height"), `${expected.scaledHeight}px`);
+  assert.equal(cssVariableValue(css, "--pet-hitbox-width"), `${expected.scaledWidth + petWindowHitPadding * 2}px`);
+  assert.equal(cssVariableValue(css, "--pet-hitbox-height"), `${expected.scaledHeight + petWindowHitPadding * 2}px`);
+  assert.equal(cssVariableValue(css, "--pet-bubble-bottom"), `${expected.bubbleBottom}px`);
+  assert.equal(cssVariableValue(css, "--pet-compact-composer-bottom"), `${expected.compactComposerBottom}px`);
+  assert.equal(cssVariableValue(css, "--pet-chat-panel-bottom"), `${expected.chatPanelBottom}px`);
+  assert.equal(cssVariableValue(css, "--session-window-width"), `${expected.sessionWindow.width}px`);
+  assert.equal(cssVariableValue(css, "--session-orb-radius"), `${expected.sessionOrbRadius}`);
+  assert.equal(cssVariableValue(css, "--session-orb-center-bottom"), `${expected.sessionOrbCenterBottom}`);
+  assert.equal(cssVariableValue(css, "--session-pet-lift"), `${expected.sessionPetLift}px`);
+  return expected;
+}
+
+function assertPetWindowCssGeometry(): void {
+  const classicCss = createPetWindowCss(false, 1, 1.1, "no-drag");
+  assertPetCssGeometry(classicCss, defaultPetSprite.frameHeight);
+
+  const tallerHeight = 250.8;
+  const shorterHeight = 140.2;
+  const tallerCss = createPetWindowCss(false, 1, 1.1, "no-drag", tallerHeight);
+  const shorterCss = createPetWindowCss(false, 1, 1.1, "no-drag", shorterHeight);
+  const taller = assertPetCssGeometry(tallerCss, tallerHeight);
+  const shorter = assertPetCssGeometry(shorterCss, shorterHeight);
+  const heightDelta = taller.scaledHeight - shorter.scaledHeight;
+  assert.ok(heightDelta > 0);
+  assert.equal(taller.bubbleBottom - shorter.bubbleBottom, heightDelta);
+  assert.equal(taller.compactComposerBottom - shorter.compactComposerBottom, heightDelta);
+  assert.equal(taller.chatPanelBottom - shorter.chatPanelBottom, heightDelta);
+
+  const layoutInput = {
+    geometry: { width: 627, height: 627, pixelsPerUnit: 2.5, footAnchor: { x: 311, y: 510 } },
+    requestedScale: 1,
+    windowWidth: defaultPetWindowSize.width,
+    windowHeight: defaultPetWindowSize.height,
+    hitboxBottomInset: 0,
+    hitPadding: 8,
+    flipped: false,
+  };
+  const render = createInstalledMotionRender({
+    motion: {
+      snapshotId: "stark-snapshot",
+      metadata: {
+        format: "motion",
+        version: 2,
+        id: "stark-robot",
+        displayName: "STARK",
+        description: "Stationary test pet",
+        geometry: layoutInput.geometry,
+        clips: { idle: { file: "clips/idle.webp", frames: 2 } },
+        animations: { idle: { play: "loop", loop: "idle" } },
+        bindings: {
+          idle: [{ animation: "idle" }],
+          movement: { left: "idle", right: "idle" },
+        },
+      },
+      urls: {},
+      verifiedClips: {},
+    },
+    outfitId: "default",
+    displayName: "STARK",
+    assetName: "STARK",
+    bodyHtml: "<div class=\"sprite\" data-motion-body></div>",
+    reactionState: "idle",
+    paused: false,
+    scale: 1,
+    hudScale: 1.1,
+    motionSpeed: 1,
+    gazeSpriteBottomInset: petWindowHitPadding,
+    flipped: false,
+    cacheKey: "stark-css-regression",
+    language: "en",
+    role: "default",
+    dragRegion: "no-drag",
+    layoutInput,
+  });
+  assertPetCssGeometry(render.html, render.motionLayout!.bodyBounds.height);
+}
+
 try {
   initializeAppState();
   updatePreferences({ showChatButton: true, showTalkButton: true, petButtonsSize: "medium" });
@@ -195,6 +320,7 @@ try {
   assert.ok(Number.isFinite(smallFont) && Number.isFinite(largeFont), "badge font size variable is present");
   assert.ok(largeFont > smallFont, "count badge scales with pet button size");
   assertV2IdleSpriteRules();
+  assertPetWindowCssGeometry();
 
   console.log("pet-check-in-queue-ui tests passed.");
 } finally {
