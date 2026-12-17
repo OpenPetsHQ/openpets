@@ -26,6 +26,7 @@ import { registerPetWindowForFullscreenHiding } from "./pet-fullscreen-hiding.js
 import { beginPetWindowX11MapLifecycle } from "../platform/x11-pet-window-state.js";
 import { createPetWindowShowCoordinator, type PetWindowShowCoordinator } from "./pet-window-show-coordinator.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
+import { applyPetWindowTopmost } from "../pet-window-topmost.js";
 import {
   _resetEffectiveWaylandBackendCache,
   ensurePetWindowRecord,
@@ -347,7 +348,7 @@ function createBasePetWindowWithMode(
   pinPetWindowZoom(window);
 
   record.focusPolicy = focusable;
-  applyPetAlwaysOnTop(window);
+  applyPetAlwaysOnTop(window, { configureMacWorkspaces: true });
   window.on("show", () => reassertAllPetWindows());
   window.on("restore", () => reassertAllPetWindows());
   window.on("focus", () => {
@@ -357,15 +358,6 @@ function createBasePetWindowWithMode(
   });
   window.on("blur", () => reassertAllPetWindows());
 
-  // Show the pet window on all macOS Spaces (desktop workspaces).
-  // Without this, the window is bound to the Space where it was created
-  // and disappears when the user switches to another Space.
-  if (process.platform === "darwin") {
-    // skipTransformProcessType: without it Electron hides the Dock on every call,
-    // which drops OpenPets out of ⌘-Tab while Control Center is open. Dock
-    // visibility is owned by windows.ts (syncDockVisibilityForInternalUi).
-    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-  }
 
   window.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => {
     logError("pet.window", "renderer load failed", { windowId: window.id, errorCode, errorDescription });
@@ -420,38 +412,32 @@ function createBasePetWindowWithMode(
   return window;
 }
 
-function applyPetAlwaysOnTop(window: BrowserWindow): void {
+function applyPetAlwaysOnTop(
+  window: BrowserWindow,
+  options: { readonly configureMacWorkspaces?: boolean } = {},
+): void {
   if (window.isDestroyed()) return;
+
   const record = ensurePetWindowRecord(window);
 
-  if (petWindowOverlaySuppressed) {
-    if (!record.layerShellBackend && window.isAlwaysOnTop()) {
-      window.setAlwaysOnTop(false);
-    }
-    return;
-  }
+  try {
+    const outcome = applyPetWindowTopmost(window, {
+      platform: process.platform,
+      layerShell: record.layerShellBackend,
+      overlaySuppressed: petWindowOverlaySuppressed,
+      configureMacWorkspaces: options.configureMacWorkspaces === true,
+    });
 
-  // Layer-shell pets (Wayland) rely on the native helper for Z-order; Electron's
-  // setAlwaysOnTop is a no-op there. Degrade gracefully and record this instead of
-  // silently claiming success, so a helper failure is observable in the logs.
-  if (record.layerShellBackend) {
-    if (!record.loggedWaylandTopmost) {
+    if (outcome === "delegated" && !record.loggedWaylandTopmost) {
       record.loggedWaylandTopmost = true;
       info("pet.window", "always-on-top delegated to Wayland layer-shell helper", { windowId: window.id });
     }
-    return;
-  }
-
-  try {
-    if (process.platform === "win32" && window.isAlwaysOnTop()) {
-      window.setAlwaysOnTop(false);
-    }
-    window.setAlwaysOnTop(true, process.platform === "linux" ? "screen-saver" : "floating");
-    if (process.platform === "linux") {
-      window.setVisibleOnAllWorkspaces(true);
-    }
   } catch (error) {
-    logError("pet.window", "always-on-top could not be honored", { windowId: window.id, platform: process.platform, error: error instanceof Error ? error.message : String(error) });
+    logError("pet.window", "always-on-top could not be honored", {
+      windowId: window.id,
+      platform: process.platform,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 

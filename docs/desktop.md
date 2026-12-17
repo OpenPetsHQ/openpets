@@ -276,6 +276,13 @@ cache-bust the re-assert never reaches the OS
 flag is intact, so on Windows the pet stays above fullscreen content (only
 macOS hides pets for fullscreen apps; see `pet-fullscreen-hiding.ts` below).
 
+macOS also drops the cached flag before reapplying `"floating"` after the
+initial `setVisibleOnAllWorkspaces(..., { skipTransformProcessType: true })`
+configuration and on every visible re-assert. The initial workspace
+configuration therefore runs before the native always-on-top application, so
+macOS is not left behind normal application windows when Electron's cached
+state already reports topmost (`pet-window.ts` and `pet-window-topmost.ts`).
+
 Separately, Chromium's native window occlusion tracker considers every window
 on a display occluded while a fullscreen app is active there and stops
 painting it - a transparent pet window goes blank even with its z-order
