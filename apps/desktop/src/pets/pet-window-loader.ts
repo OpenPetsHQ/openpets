@@ -3,7 +3,7 @@ import { app, type BrowserWindow } from "electron";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import type { PetScaleValue } from "../state/app-state-core.js";
 import { debug, error as logError, warn } from "../shared/logger.js";
-import { shouldPetWindowBeFocusable } from "../platform/wayland-backend.js";
+import { petBubbleHasKeyboardControls, shouldPetWindowBeFocusable } from "../platform/wayland-backend.js";
 import { preparePetActivityRender, updatePetActivityRender } from "./pet-activities.js";
 import type { MotionAppearance } from "./pet-body-contract.js";
 import { updateLoadedPetDocument } from "./pet-body-state.js";
@@ -32,6 +32,7 @@ import {
 } from "./pet-window-registry.js";
 import {
   bubbleHasMediaPreview,
+  bubbleIsReviewable,
   createBubbleMarkup,
   createDefaultPetRenderContent,
   createInstalledPetRender,
@@ -75,7 +76,7 @@ export async function loadPersistentPetContent(
   const sequence = allocateWindowLoadSequence(window);
   debug("pet.window", "persistent content render begin", { windowId: window.id, sequence, paused, petId, hasDisplay: Boolean(display), reaction: display?.reaction, hasMessage: Boolean(display?.message), badge, hasPluginBubble: Boolean(pluginBubbles?.transient), hasPinned: Boolean(pluginBubbles?.pinned) });
   const panelState = getPetWindowSurfacePort().getCarrierPanelState(window);
-  applyPetWindowFocusPolicy(window, petPluginBubblesHaveInteractiveInput(pluginBubbles) || isExpandedCarrierState(panelState) || panelState === "compact-chat");
+  applyPetWindowFocusPolicy(window, petBubbleHasKeyboardControls(pluginBubbles) || isExpandedCarrierState(panelState) || panelState === "compact-chat");
   let render: PetContentRender;
   try {
     render = await createPersistentPetRenderContent(petId, paused, display, badge, dismissToken, pluginBubbles, shouldUseWaylandNativePetDrag() ? "drag" : "no-drag");
@@ -94,7 +95,7 @@ export async function loadPersistentPetContent(
     rememberPetRenderGeometry(window, render);
     updatePetGazeConfiguration(window, render, render.flipped);
     if (!render.motion) updatePetActivityRender(window, render);
-    applyLinuxPetWindowShape(window, render.petScale, hasBubble, hasPinned, hasMediaBubble);
+    applyLinuxPetWindowShape(window, render.petScale, hasBubble, hasPinned, hasMediaBubble, bubbleIsReviewable(pluginBubbles));
   };
   if (record.loadSequence !== sequence || window.isDestroyed()) return;
   const appearance = preparePetAppearance(window, render);
@@ -130,7 +131,7 @@ export async function loadExplicitPetContent(
   preparePetActivityRender(window, Boolean(display || badge || pluginBubbles?.transient || pluginBubbles?.pinned?.bubble.input));
   const sequence = allocateWindowLoadSequence(window);
   try {
-    applyPetWindowFocusPolicy(window, petPluginBubblesHaveInteractiveInput(pluginBubbles));
+    applyPetWindowFocusPolicy(window, petBubbleHasKeyboardControls(pluginBubbles));
     const state = getAppStateSnapshot();
     const pet = state.pets.installed.find((candidate) => candidate.id === petId);
     if (!pet || pet.broken) {
@@ -164,7 +165,7 @@ export async function loadExplicitPetContent(
       rememberPetRenderGeometry(window, render);
       updatePetGazeConfiguration(window, render, render.flipped);
       if (!render.motion) updatePetActivityRender(window, render);
-      applyLinuxPetWindowShape(window, scale, hasBubble, hasPinned, hasMediaBubble);
+      applyLinuxPetWindowShape(window, scale, hasBubble, hasPinned, hasMediaBubble, bubbleIsReviewable(pluginBubbles));
     };
     if (record.loadSequence !== sequence || window.isDestroyed()) return;
     const appearance = preparePetAppearance(window, render);
@@ -186,10 +187,6 @@ export async function loadExplicitPetContent(
     logError("pet.window", "explicit content load failed", error instanceof Error ? error : { petId, error });
     console.error(`Failed to load explicit pet ${petId} URL.`, error);
   }
-}
-
-function petPluginBubblesHaveInteractiveInput(pluginBubbles: PetPluginBubbles | null | undefined): boolean {
-  return Boolean(pluginBubbles?.transient?.bubble.input || pluginBubbles?.pinned?.bubble.input);
 }
 
 function applyPetWindowFocusPolicy(window: BrowserWindow, hasInteractiveInput: boolean): void {

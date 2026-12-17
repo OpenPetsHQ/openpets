@@ -1,6 +1,7 @@
 import { createStaleLeaseStatus, type LeaseSnapshot } from "./lease-manager.js";
+import type { ClaudePermissionPromptResult, ClaudePermissionRequest } from "@open-pets/client";
 import type { LocalIpcManagementHandlers } from "./local-ipc-management.js";
-import { errorResponse, IpcProtocolError, isRecord, maxMediaFileBytes, okResponse, parseIpcRequest, validateInstallLocalKind, validateInstallLocalPath, validateInstallPetId, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath, validateOptionalLeaseId, validateOptionalNonNegativeInt, validatePluginId, validateReaction, validateRequestedPetId, validateSayMessage, validateSessionNonce, type OpenPetsIpcRequest, type OpenPetsReaction, type OpenPetsIpcResponse } from "./local-ipc-protocol.js";
+import { errorResponse, IpcProtocolError, isRecord, maxMediaFileBytes, okResponse, parseIpcRequest, validateClaudePermissionRequest, validateInstallLocalKind, validateInstallLocalPath, validateInstallPetId, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath, validateOptionalLeaseId, validateOptionalNonNegativeInt, validatePluginId, validateReaction, validateRequestedPetId, validateSayMessage, validateSessionNonce, type OpenPetsIpcRequest, type OpenPetsReaction, type OpenPetsIpcResponse } from "./local-ipc-protocol.js";
 
 export interface LocalIpcPet {
   readonly id: string;
@@ -91,6 +92,10 @@ export interface LocalIpcRequestHandlerDeps {
   readonly applyExternalPetReaction: (reaction: OpenPetsReaction) => LocalIpcAppliedEffect;
   readonly applyExternalPetSay: (message: string, reaction?: OpenPetsReaction) => LocalIpcAppliedEffect;
   readonly applyExternalPetShowMedia: (options: LocalIpcMediaOptions) => LocalIpcAppliedEffect;
+  readonly requestClaudePermission?: (
+    request: ClaudePermissionRequest,
+    target: { readonly petId: string; readonly kind: "default" | "explicit" },
+  ) => Promise<ClaudePermissionPromptResult>;
   readonly broadcastLanPetActivity: (reaction: OpenPetsReaction) => void;
   readonly recordOpenPetsActivity: (activity: LocalIpcActivity) => void;
   readonly pluginDev?: LocalIpcPluginDevHandlers;
@@ -361,6 +366,17 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
     const applied = deps.applyExternalPetShowMedia(options);
     safeRecordOpenPetsActivity(deps, { kind: "say", reaction, petId, surface: "default" });
     return { ok: true, shown: applied.shown, reason: applied.reason, reaction };
+  }
+
+  if (request.method === "claude.permissionRequest") {
+    const prompt = validateClaudePermissionRequest(request.params);
+    if (!deps.requestClaudePermission) return null;
+    const lease = getLeaseTarget(prompt.leaseId, deps);
+    const petId = lease?.actualTargetPetId ?? getCurrentDefaultPet(deps).id;
+    return deps.requestClaudePermission(prompt, {
+      petId,
+      kind: lease?.targetKind ?? "default",
+    });
   }
 
   const params = isRecord(request.params) ? request.params : {};

@@ -138,6 +138,22 @@ The deepest integration, because Claude Code has a rich hook system.
   question speech instead of "Approval needed", since it asks, not approves),
   stop → success, stop-failure → error, and `PreToolUse` is classified by tool
   (Edit/Write/MultiEdit → editing, Bash test commands → testing).
+- **Interactive permission prompts** are opt-in in the Claude Code details on
+  Agents. When enabled, the managed `PermissionRequest` hook runs synchronously
+  with a 60-second limit. The pet offers Allow only for an exact, allow-listed
+  shell command with no extra execution options, and the summary shows the full
+  command. Requests with hidden or partially summarized inputs offer Deny and
+  “Answer in Claude Code”; they do not allow approval from the pet. That
+  handoff closes the bubble without making a decision, leaving Claude Code's
+  own prompt in place. Single-select
+  `AskUserQuestion` prompts can also be answered in the pet, one question at a
+  time, with the complete question text kept reviewable.
+  The hook returns the original question data with the selected answers. Prompt
+  actions can be reached by keyboard while the pet window has focus. This feature
+  defaults off. Closing the bubble, a
+  timeout, an unavailable or hidden pet, or an unsupported question leaves the
+  decision to Claude Code's own prompt. No raw shell command or file contents
+  are sent to the desktop.
 - **Project-local awareness**: if a project defines its own OpenPets hook
   (`.claude/settings.local.json` with `--project-local`), the global hook stands
   down to avoid double-firing.

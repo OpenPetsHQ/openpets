@@ -33,6 +33,7 @@ export type PetInteractiveShapeOptions = {
   readonly bubbleScale?: number;
   /** The transient bubble shows a media preview, which can be larger than a text bubble. */
   readonly bubbleHasMedia?: boolean;
+  readonly bubbleIsReviewable?: boolean;
   readonly isExpanded?: boolean;
   readonly isCompactOpen?: boolean;
   /** Practice session overlay: orb + card fill the carrier, so the whole window is interactive. */
@@ -217,7 +218,10 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
     const bubbleBottom = Math.ceil(petBottom + overlayHeight + 8) + pinnedLift;
     const hasMedia = options.bubbleHasMedia === true;
     const bubbleScale = getEffectiveBubbleScale(options.bubbleScale ?? 1, options.windowWidth, options.windowHeight, bubbleBottom, hasMedia);
-    const scaledBubbleHeight = Math.ceil(getBubbleMaxHeight(hasMedia) * bubbleScale);
+    const maxHeight = options.bubbleIsReviewable
+      ? Math.min(options.windowHeight * 0.72, 520)
+      : getBubbleMaxHeight(hasMedia);
+    const scaledBubbleHeight = Math.min(Math.max(0, options.windowHeight - bubbleBottom), Math.ceil(maxHeight * bubbleScale));
     shape.push({
       x: 0,
       y: Math.max(0, options.windowHeight - bubbleBottom - scaledBubbleHeight),

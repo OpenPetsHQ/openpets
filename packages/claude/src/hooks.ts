@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync,
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { homedir, tmpdir, userInfo } from "node:os";
 
-import { createOpenPetsClient, type OpenPetsClient, type OpenPetsReaction, OpenPetsClientError } from "@open-pets/client";
+import { createOpenPetsClient, isClaudePermissionRequestAllowEligible, type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type ClaudePermissionRequest, type OpenPetsClient, type OpenPetsLeaseResult, type OpenPetsReaction, OpenPetsClientError, summarizeSafeClaudePermissionBashCommand } from "@open-pets/client";
 import { validateHookSpeech as validateSharedHookSpeech } from "@open-pets/agent-events";
 
 import { pickHookSpeech, type HookSpeechCategory } from "./hook-messages.js";
@@ -13,16 +13,21 @@ export interface ClaudeHookDecision {
   readonly eventName?: string;
   readonly reaction?: OpenPetsReaction;
   readonly speechCategory?: HookSpeechCategory;
+  readonly permissionDecision?: "allow" | "deny";
+  readonly updatedInput?: Record<string, unknown>;
 }
 
 export interface ClaudeHookOptions {
   readonly client?: OpenPetsClient;
   readonly configuredPetId?: string;
   readonly projectLocal?: boolean;
+  readonly interactivePermissionRequests?: boolean;
+  readonly writeOutput?: (value: string) => void;
   readonly now?: () => number;
   readonly random?: () => number;
   readonly throttlePath?: string;
   readonly debug?: boolean;
+  readonly leaseHeartbeatIntervalMs?: number;
 }
 
 const maxHookInputBytes = 64 * 1024;
@@ -34,7 +39,10 @@ const reactionCooldownMs = 10_000;
 export async function runClaudeHookFromStdin(stdin: NodeJS.ReadStream = process.stdin, options: ClaudeHookOptions = {}): Promise<number> {
   try {
     const raw = await readLimitedStdin(stdin, maxHookInputBytes);
-    await handleClaudeHookPayload(raw, options);
+    const decision = await handleClaudeHookPayload(raw, options);
+    if (decision?.permissionDecision) {
+      (options.writeOutput ?? ((value) => process.stdout.write(value)))(formatClaudePermissionDecision(decision.permissionDecision, decision.updatedInput));
+    }
     return 0;
   } catch (error) {
     if (options.debug || process.env.OPENPETS_DEBUG === "1") {
@@ -55,8 +63,245 @@ export async function handleClaudeHookPayload(raw: string, options: ClaudeHookOp
   if (!decision?.reaction) return decision;
   if (!options.projectLocal && hasProjectLocalOpenPetsHook()) return decision;
 
+  if (decision.eventName === "PermissionRequest" && options.interactivePermissionRequests) {
+    const toolName = readPermissionToolName(parsed);
+    const questions = toolName === "AskUserQuestion" ? parseClaudeQuestions(parsed.tool_input) : undefined;
+    if (toolName && (toolName !== "AskUserQuestion" || questions)) {
+      return requestClaudePermission(toolName, parsed.tool_input, questions, decision, options);
+    }
+  }
+
   await dispatchHookDecision(decision, options);
   return decision;
+}
+
+async function requestClaudePermission(
+  toolName: string,
+  toolInput: unknown,
+  questions: ParsedClaudeQuestions | undefined,
+  decision: ClaudeHookDecision,
+  options: ClaudeHookOptions,
+): Promise<ClaudeHookDecision> {
+  const client = options.client ?? createOpenPetsClient({ connectTimeoutMs: 500, responseTimeoutMs: 55_000 });
+  if (!client.requestClaudePermission) return decision;
+
+  const lease = options.configuredPetId
+    ? await acquireHookLease(client, options.configuredPetId, options.debug)
+    : undefined;
+  // An explicitly targeted pet must not silently fall back to the default pet:
+  // that could send a permission request to the wrong pet and let it decide.
+  // Returning without a hook decision leaves Claude Code's native prompt in place.
+  if (options.configuredPetId && (!lease || !lease.leaseActive || lease.fallbackReason || lease.actualTargetPetId !== options.configuredPetId)) {
+    if (lease) await releaseHookLease(client, lease.leaseId, options.debug);
+    return decision;
+  }
+  try {
+    const allowAvailable = canAllowClaudePermissionRequest(toolName, toolInput);
+    const request: ClaudePermissionRequest = {
+      toolName,
+      summary: summarizeClaudePermissionRequest(toolName, toolInput),
+      allowAvailable,
+      leaseId: lease?.leaseId,
+      ...(questions ? { questions: questions.prompts } : {}),
+    };
+    const permissionDecision = lease
+      ? await requestWithLeaseHeartbeat(client, request, lease.leaseId, options.leaseHeartbeatIntervalMs ?? 5_000)
+      : await client.requestClaudePermission(request);
+    if (toolName === "AskUserQuestion" && questions && isQuestionAnswer(permissionDecision)) {
+      const answers = toClaudeQuestionAnswers(questions, permissionDecision.answers);
+      return answers
+        ? { ...decision, permissionDecision: "allow", updatedInput: { ...questions.originalInput, answers } }
+        : decision;
+    }
+    return toolName !== "AskUserQuestion"
+      && (permissionDecision === "deny" || (permissionDecision === "allow" && allowAvailable))
+      ? { ...decision, permissionDecision }
+      : decision;
+  } catch (error) {
+    if (options.debug) {
+      process.stderr.write(`OpenPets Claude permission request unavailable: ${sanitizeDebugError(error)}\n`);
+    }
+    return decision;
+  } finally {
+    if (lease) await releaseHookLease(client, lease.leaseId, options.debug);
+  }
+}
+
+async function requestWithLeaseHeartbeat(
+  client: OpenPetsClient, request: ClaudePermissionRequest, leaseId: string, intervalMs: number,
+): Promise<ClaudePermissionPromptResult> {
+  let lost = false;
+  let pending: Promise<void> | undefined;
+  let onLost: () => void = () => undefined;
+  const leaseLost = new Promise<null>((resolve) => { onLost = () => resolve(null); });
+  const timer = setInterval(() => {
+    if (pending) return;
+    pending = Promise.resolve().then(() => client.heartbeatLease(leaseId)).then(() => undefined, () => {
+      lost = true;
+      onLost();
+    }).finally(() => { pending = undefined; });
+  }, Math.max(1, Math.min(intervalMs, 5_000)));
+  try {
+    const result = await Promise.race([client.requestClaudePermission!(request), leaseLost]);
+    clearInterval(timer);
+    await pending;
+    return lost ? null : result;
+  } finally {
+    clearInterval(timer);
+    await pending;
+  }
+}
+
+async function releaseHookLease(client: OpenPetsClient, leaseId: string, debug = false): Promise<void> {
+  try {
+    await client.releaseLease(leaseId);
+  } catch (error) {
+    if (debug) process.stderr.write(`OpenPets Claude permission lease release failed: ${sanitizeDebugError(error)}\n`);
+  }
+}
+
+export function summarizeClaudePermissionRequest(toolName: string, toolInput: unknown): string {
+  if (toolName === "Bash" && isRecord(toolInput) && typeof toolInput.command === "string") {
+    return summarizeSafeBashCommand(toolInput.command)
+      ?? "Run a shell command; review it in Claude Code before allowing.";
+  }
+
+  if (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") {
+    return "Review the proposed file change in Claude Code before allowing.";
+  }
+  return "Review the full request in Claude Code before allowing.";
+}
+
+export function canAllowClaudePermissionRequest(toolName: string, toolInput: unknown): boolean {
+  if (
+    toolName !== "Bash"
+    || !isRecord(toolInput)
+    || Object.keys(toolInput).length !== 1
+    || typeof toolInput.command !== "string"
+  ) return false;
+  const summary = summarizeSafeClaudePermissionBashCommand(toolInput.command);
+  return summary !== undefined
+    && isClaudePermissionRequestAllowEligible({ toolName, summary });
+}
+
+function summarizeSafeBashCommand(command: string): string | undefined {
+  return summarizeSafeClaudePermissionBashCommand(command);
+}
+
+export function formatClaudePermissionDecision(
+  decision: "allow" | "deny",
+  updatedInput?: Record<string, unknown>,
+): string {
+  return `${JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PermissionRequest",
+      decision: {
+        behavior: decision,
+        ...(updatedInput ? { updatedInput } : {}),
+      },
+    },
+  })}\n`;
+}
+
+function readPermissionToolName(payload: Record<string, unknown>): string | undefined {
+  const toolName = payload.tool_name;
+  return typeof toolName === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(toolName)
+    ? toolName
+    : undefined;
+}
+
+interface ParsedClaudeQuestions {
+  readonly prompts: readonly ClaudePermissionQuestion[];
+  readonly originalInput: Record<string, unknown>;
+  readonly originals: readonly {
+    readonly question: string;
+    readonly options: readonly { readonly id: string; readonly label: string }[];
+  }[];
+}
+
+function parseClaudeQuestions(value: unknown): ParsedClaudeQuestions | undefined {
+  if (!isRecord(value) || !Array.isArray(value.questions) || value.questions.length < 1 || value.questions.length > 4) {
+    return undefined;
+  }
+
+  const prompts: ClaudePermissionQuestion[] = [];
+  const displayedQuestions = new Set<string>();
+  const originals: Array<{ readonly question: string; readonly options: readonly { readonly id: string; readonly label: string }[] }> = [];
+  for (const [questionIndex, item] of value.questions.entries()) {
+    if (!isRecord(item) || typeof item.question !== "string" || item.question.trim().length < 1 || item.question.length > 300) {
+      return undefined;
+    }
+    if (item.multiSelect !== undefined && typeof item.multiSelect !== "boolean") return undefined;
+    if (item.multiSelect === true) return undefined;
+    if (!Array.isArray(item.options) || item.options.length < 2 || item.options.length > 8) return undefined;
+    const question = sanitizeClaudeQuestionText(item.question);
+    if (!question || displayedQuestions.has(question)) return undefined;
+    displayedQuestions.add(question);
+
+    const options: Array<{ readonly id: string; readonly label: string }> = [];
+    const promptOptions: Array<{ readonly id: string; readonly label: string; readonly description?: string }> = [];
+    const displayedLabels = new Set<string>();
+    for (const [optionIndex, option] of item.options.entries()) {
+      if (!isRecord(option) || typeof option.label !== "string" || option.label.trim().length < 1 || option.label.length > 120) {
+        return undefined;
+      }
+      if (option.description !== undefined && (typeof option.description !== "string" || option.description.length > 300)) {
+        return undefined;
+      }
+      const id = `option-${questionIndex}-${optionIndex}`;
+      const label = sanitizeClaudeQuestionText(option.label);
+      if (!label || displayedLabels.has(label)) return undefined;
+      displayedLabels.add(label);
+      options.push({ id, label: option.label });
+      promptOptions.push({
+        id,
+        label,
+        ...(typeof option.description === "string" ? { description: sanitizeClaudeQuestionText(option.description) } : {}),
+      });
+    }
+
+    prompts.push({
+      id: `question-${questionIndex}`,
+      question,
+      ...(typeof item.header === "string" && item.header.length <= 80 ? { header: sanitizeClaudeQuestionText(item.header) } : {}),
+      options: promptOptions,
+    });
+    originals.push({ question: item.question, options });
+  }
+
+  return { prompts, originals, originalInput: value };
+}
+
+function toClaudeQuestionAnswers(
+  questions: ParsedClaudeQuestions,
+  submitted: Readonly<Record<string, string>>,
+): Record<string, string> | undefined {
+  const answers: Array<[string, string]> = [];
+  if (Object.keys(submitted).length !== questions.originals.length) return undefined;
+  for (const [index, question] of questions.originals.entries()) {
+    const optionId = submitted[`question-${index}`];
+    const option = question.options.find((candidate) => candidate.id === optionId);
+    if (!option) return undefined;
+    answers.push([question.question, option.label]);
+  }
+  return Object.fromEntries(answers);
+}
+
+function isQuestionAnswer(value: ClaudePermissionPromptResult): value is { readonly answers: Readonly<Record<string, string>> } {
+  if (!value || typeof value !== "object" || !isRecord(value.answers)) return false;
+  return Object.values(value.answers).every((answer) => typeof answer === "string");
+}
+
+function sanitizeClaudeQuestionText(value: string): string {
+  return value
+    .replace(/[\x00-\x1F\x7F]/g, " ")
+    .replace(/\b(api[_-]?key|token|password|secret|authorization)\b\s*[:=]\s*[^\s,;]+/gi, "$1: [redacted]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/https?:\/\/[^\s)\]}>,]+|www\.[^\s)\]}>,]+/gi, "[link]")
+    .replace(/\b[A-Za-z]:\\[^\s"'<>]+/g, "[path]")
+    .replace(/(^|[\s(])\/(?:[^\s"'<>]*)/g, "$1[path]")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -113,7 +358,7 @@ function containsProjectLocalOpenPetsHook(value: unknown): boolean {
   return false;
 }
 
-async function acquireHookLease(client: OpenPetsClient, requestedPetId: string, debug = false): Promise<{ readonly leaseId: string } | undefined> {
+async function acquireHookLease(client: OpenPetsClient, requestedPetId: string, debug = false): Promise<OpenPetsLeaseResult | undefined> {
   try {
     return await client.acquireLease({ requestedPetId });
   } catch (error) {

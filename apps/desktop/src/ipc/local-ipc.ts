@@ -1,3 +1,4 @@
+import { presentClaudePermissionPrompt } from "./claude-permission-prompt.js";
 import { randomBytes } from "node:crypto";
 import net from "node:net";
 
@@ -117,6 +118,7 @@ const handleRawRequest = createLocalIpcRequestHandler({
   applyExternalPetReaction,
   applyExternalPetSay,
   applyExternalPetShowMedia,
+  requestClaudePermission: presentClaudePermissionPrompt,
   broadcastLanPetActivity,
   recordOpenPetsActivity,
   management: createLocalIpcManagementHandlers(),

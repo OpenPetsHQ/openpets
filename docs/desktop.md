@@ -455,8 +455,9 @@ states. Focus semantics are handled separately by `shouldPetWindowBeFocusable()`
 `--ozone-platform=x11`, see above) are always created focusable, because some X11 window
 managers — KWin included, see #227 — never honor a later `setFocusable(true)` on a window
 that started `focusable: false`; native Wayland compositors keep the passive pet
-non-focusable until it hosts an interactive input, since treating an idle overlay as a
-normal focusable toplevel there causes tiling/activation issues (e.g. on Niri). For
+non-focusable until it hosts keyboard-interactive bubble controls (inputs,
+selects, or action buttons), since treating an idle overlay as a normal
+focusable toplevel there causes tiling/activation issues (e.g. on Niri). For
 expanded chat, the mask aligns with the bottom-anchored panel bounds, tracking dynamic
 panel height reported from the renderer via `ResizeObserver`. Compact open/close is owned
 by the main process alongside expansion: opening widens the input shape to include the
@@ -710,6 +711,19 @@ authority is introduced.
 TCP, routes a versioned JSON protocol, and writes a discovery file so clients
 can find it. The lease manager (`lease-manager.ts`) sits behind it. Full
 contract in [IPC and remote control](/ipc).
+
+When the Claude Code integration's **Interactive permission prompts** option is
+enabled, `claude.permissionRequest` routes an explicit tool permission or
+supported single-select question to the targeted pet's bubble arbiter. Prompts
+are urgent and expire after 40 seconds; only an explicit action or submitted
+answer is returned to the synchronous Claude hook. Dismissal, timeout, missing
+pet, and unsupported question shapes return no decision so Claude Code keeps its
+native prompt. The option is off by default and does not send raw shell commands
+or proposed file contents to the desktop. Both permission and question prompts
+keep their complete text available in a scrollable bubble. While the bubble has
+controls, its standard pet window can receive keyboard focus on native Wayland;
+the passive focus policy returns when the prompt closes. The experimental
+layer-shell backend remains non-focusable by design.
 
 #### Speech bubble size and duration
 

@@ -205,7 +205,12 @@ async function main(): Promise<void> {
     const hookAgent = readHookAgentArg(args);
     const code = hookAgent === "devin"
       ? await runDevinHookFromStdin(process.stdin, { configuredPetId: readPetArg(args), debug })
-      : await runClaudeHookFromStdin(process.stdin, { configuredPetId: readPetArg(args), projectLocal: hasProjectLocalArg(args), debug });
+      : await runClaudeHookFromStdin(process.stdin, {
+        configuredPetId: readPetArg(args),
+        projectLocal: hasProjectLocalArg(args),
+        interactivePermissionRequests: args.includes("--interactive-permissions"),
+        debug,
+      });
     process.exitCode = code;
     return;
   }

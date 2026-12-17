@@ -35,6 +35,9 @@ importers:
       '@open-pets/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@open-pets/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       '@open-pets/devin':
         specifier: workspace:*
         version: link:../../packages/devin

@@ -218,6 +218,13 @@ body.theme-dark .cc-agent-callout.warning {
   font-weight: 600;
 }
 
+.cc-agent-extra-description {
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .cc-agent-preview summary {
   display: inline-flex;
   align-items: center;
