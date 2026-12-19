@@ -54,6 +54,9 @@ Docs here are the *narrative* layer on top of those maps.
 - **[feedback.md](feedback.md)** - v5.0.0 plan and contracts for the in-app
   Feedback & Requests board (Pets, Plugins, Features, Bugs), anonymous device
   identity, moderation, and Studio Admin workflow.
+- **[studio.md](studio.md)** - v5.0.0 plan and contracts for Credits Wallet,
+  Stripe Checkout desktop flow, Motion `credit_unlock`, and the slim in-app
+  Classic Pet Creator (`Studio`).
 
 ## Product direction
 
