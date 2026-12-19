@@ -5,7 +5,20 @@ export type MotionUnlockReason =
   | "fetch_count"
   | "pet_choice_vote"
   | "challenge_won"
-  | "limited_claim";
+  | "limited_claim"
+  | "credit_unlock";
+
+const validMotionUnlockReasons: ReadonlySet<string> = new Set<MotionUnlockReason>([
+  "fetch_count",
+  "pet_choice_vote",
+  "challenge_won",
+  "limited_claim",
+  "credit_unlock",
+]);
+
+function isMotionUnlockReason(value: unknown): value is MotionUnlockReason {
+  return typeof value === "string" && validMotionUnlockReasons.has(value);
+}
 
 export interface MotionUnlockedRecord {
   readonly targetKey: string;
@@ -24,12 +37,14 @@ export interface MotionStudioProgress {
   readonly voteCount: number;
   readonly challengeWonSlugs: readonly string[];
   readonly claimedKeys: Readonly<Record<string, string>>;
+  readonly claimedReasons?: Readonly<Record<string, MotionUnlockReason>>;
 }
 
 export type MotionUnlockStatus =
   | "unlocked"
   | "locked"
   | "claimable"
+  | "purchasable"
   | "sign_in_required"
   | "expired"
   | "upcoming";
@@ -157,6 +172,12 @@ export function evaluateMotionUnlock(
   }
 
   if (claimedAt) {
+    const rawReason = context.studioProgress.claimedReasons?.[targetKey];
+    const reason: MotionUnlockReason = isMotionUnlockReason(rawReason)
+      ? rawReason
+      : rule.kind === "credit_unlock"
+        ? "credit_unlock"
+        : "limited_claim";
     return {
       targetKey,
       unlocked: true,
@@ -171,7 +192,7 @@ export function evaluateMotionUnlock(
       provenance: {
         targetKey,
         unlockedAt: claimedAt,
-        reason: "limited_claim",
+        reason,
       },
     };
   }
@@ -225,6 +246,15 @@ export function evaluateMotionUnlock(
       targetKey,
       unlocked,
       status: unlocked ? "unlocked" : "locked",
+      rule,
+    };
+  }
+
+  if (rule.kind === "credit_unlock") {
+    return {
+      targetKey,
+      unlocked: false,
+      status: context.studioProgress.signedIn ? "purchasable" : "sign_in_required",
       rule,
     };
   }

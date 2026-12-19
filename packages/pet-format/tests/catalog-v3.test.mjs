@@ -216,6 +216,11 @@ test("motion catalog v1 validates rarity, edition, unlock rules, and outfit unlo
         rarity: "legendary",
         unlock: { kind: "challenge_won", challengeSlug: "winter-desk" },
       },
+      {
+        id: "gilded-cape",
+        rarity: "epic",
+        unlock: { kind: "credit_unlock", credits: 25 },
+      },
     ],
   };
 
@@ -228,8 +233,48 @@ test("motion catalog v1 validates rarity, edition, unlock rules, and outfit unlo
   assert.equal(compat.rarity, "epic");
   assert.equal(compat.edition, "v5 Launch");
   assert.deepEqual(compat.unlock, basePet.unlock);
-  assert.equal(compat.outfits?.length, 4);
+  assert.equal(compat.outfits?.length, 5);
   assert.deepEqual(compat.outfits?.[1], basePet.outfits[1]);
+  assert.deepEqual(compat.outfits?.[4], basePet.outfits[4]);
+
+  // credit_unlock bounds: accept 1..10000, reject invalid values, extra keys, and default outfits.
+  const creditBoundsCatalog = validateCatalogMotionV1({
+    version: 1,
+    generatedAt: "2026-12-01T00:00:00Z",
+    pets: [
+      { ...basePet, id: "min-credit-pet", unlock: { kind: "credit_unlock", credits: 1 } },
+      { ...basePet, id: "max-credit-pet", unlock: { kind: "credit_unlock", credits: 10000 } },
+    ],
+  });
+  assert.deepEqual(creditBoundsCatalog.pets[0].unlock, { kind: "credit_unlock", credits: 1 });
+  assert.deepEqual(creditBoundsCatalog.pets[1].unlock, { kind: "credit_unlock", credits: 10000 });
+
+  for (const invalidCredits of [0, -5, 1.5, 10001, "10", true]) {
+    assert.throws(
+      () => validateCatalogMotionV1({
+        version: 1,
+        generatedAt: "2026-12-01T00:00:00Z",
+        pets: [{ ...basePet, unlock: { kind: "credit_unlock", credits: invalidCredits } }],
+      }),
+      /credits/,
+    );
+  }
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{ ...basePet, unlock: { kind: "credit_unlock", credits: 10, currency: "USD" } }],
+    }),
+    /unexpected fields/,
+  );
+  assert.throws(
+    () => validateCatalogMotionV1({
+      version: 1,
+      generatedAt: "2026-12-01T00:00:00Z",
+      pets: [{ ...basePet, outfits: [{ id: "default", unlock: { kind: "credit_unlock", credits: 10 } }] }],
+    }),
+    /default outfit cannot declare an unlock/,
+  );
 
   assert.throws(
     () => validateCatalogMotionV1({ version: 1, generatedAt: "2026-12-01T00:00:00Z", pets: [{ ...basePet, rarity: "mythic" }] }),

@@ -31,7 +31,8 @@ export type CatalogUnlockRule =
   | { readonly kind: "fetch_count"; readonly target: number }
   | { readonly kind: "pet_choice_vote"; readonly roundId?: string }
   | { readonly kind: "challenge_won"; readonly challengeSlug?: string }
-  | { readonly kind: "limited_claim"; readonly startsAt?: string; readonly endsAt: string };
+  | { readonly kind: "limited_claim"; readonly startsAt?: string; readonly endsAt: string }
+  | { readonly kind: "credit_unlock"; readonly credits: number };
 
 export interface CatalogMotionOutfitMeta {
   readonly id: string;
@@ -499,6 +500,14 @@ function validateCatalogUnlockRule(value: unknown, field: string): CatalogUnlock
       ...(startsAt === undefined ? {} : { startsAt }),
       endsAt,
     };
+  }
+  if (kind === "credit_unlock") {
+    const extraKeys = Object.keys(value).filter((key) => key !== "kind" && key !== "credits");
+    if (extraKeys.length > 0) {
+      throw new Error(`Catalog pet ${field} contains unexpected fields: ${extraKeys.join(", ")}.`);
+    }
+    const credits = validateInteger(value.credits, `Catalog pet ${field}.credits`, 1, 10000);
+    return { kind: "credit_unlock", credits };
   }
   throw new Error(`Invalid catalog pet ${field} kind: ${String(kind)}`);
 }
