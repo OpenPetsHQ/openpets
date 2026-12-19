@@ -36,14 +36,22 @@ export function useStudioProjects({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasUnseenCompletion, setHasUnseenCompletion] = useState(false);
+  const [sessionKey, setSessionKey] = useState(0);
 
   const listGenRef = useRef(0);
+  const sessionGenRef = useRef(0);
+  const inFlightRef = useRef(false);
   const previousStatusRef = useRef<Map<string, StudioProjectStatus>>(new Map());
   const isStudioRouteRef = useRef(isStudioRoute);
   isStudioRouteRef.current = isStudioRoute;
+  const signedInRef = useRef(signedIn);
+  signedInRef.current = signedIn;
 
   const resetProjects = useCallback(() => {
     listGenRef.current += 1;
+    sessionGenRef.current += 1;
+    inFlightRef.current = false;
+    setSessionKey(sessionGenRef.current);
     setProjects([]);
     previousStatusRef.current.clear();
     setHasUnseenCompletion(false);
@@ -58,6 +66,7 @@ export function useStudioProjects({
     }
     const requestId = listGenRef.current + 1;
     listGenRef.current = requestId;
+    inFlightRef.current = true;
     setLoading((current) => current || previousStatusRef.current.size === 0);
     try {
       const result = await api.listStudioProjects();
@@ -89,12 +98,19 @@ export function useStudioProjects({
       }
     } finally {
       if (requestId === listGenRef.current) {
+        inFlightRef.current = false;
         setLoading(false);
       }
     }
   }, [api, signedIn, resetProjects]);
 
-  const upsertProject = useCallback((updated: StudioProjectSummary) => {
+  const upsertProject = useCallback((updated: StudioProjectSummary, expectedSessionKey?: number) => {
+    if (!signedInRef.current) {
+      return;
+    }
+    if (expectedSessionKey !== undefined && expectedSessionKey !== sessionGenRef.current) {
+      return;
+    }
     const prev = previousStatusRef.current.get(updated.id);
     if (isCompletionTransition(prev, updated.status) && !isStudioRouteRef.current) {
       setHasUnseenCompletion(true);
@@ -111,7 +127,13 @@ export function useStudioProjects({
     });
   }, []);
 
-  const removeProject = useCallback((projectId: string) => {
+  const removeProject = useCallback((projectId: string, expectedSessionKey?: number) => {
+    if (!signedInRef.current) {
+      return;
+    }
+    if (expectedSessionKey !== undefined && expectedSessionKey !== sessionGenRef.current) {
+      return;
+    }
     previousStatusRef.current.delete(projectId);
     setProjects((current) => current.filter((item) => item.id !== projectId));
   }, []);
@@ -141,11 +163,24 @@ export function useStudioProjects({
     if (!signedIn || !hasActiveJobs) {
       return;
     }
-    const timer = window.setInterval(() => {
-      void refreshProjects();
-    }, pollIntervalMs);
+    let cancelled = false;
+    let timer: number | undefined;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        if (inFlightRef.current) {
+          scheduleNext();
+          return;
+        }
+        void refreshProjects().finally(scheduleNext);
+      }, pollIntervalMs);
+    };
+    scheduleNext();
     return () => {
-      window.clearInterval(timer);
+      cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
     };
   }, [signedIn, hasActiveJobs, refreshProjects]);
 
@@ -155,6 +190,7 @@ export function useStudioProjects({
     error,
     setError,
     hasUnseenCompletion,
+    sessionKey,
     refreshProjects,
     upsertProject,
     removeProject,

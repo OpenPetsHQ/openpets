@@ -51,6 +51,8 @@ export function StudioProjectDetailView({
   const projectRef = useRef(project);
   projectRef.current = project;
   const busyActionRef = useRef<string | null>(null);
+  const onProjectUpdatedRef = useRef(onProjectUpdated);
+  onProjectUpdatedRef.current = onProjectUpdated;
 
   const updateBusyAction = (next: string | null) => {
     busyActionRef.current = next;
@@ -73,20 +75,28 @@ export function StudioProjectDetailView({
       return;
     }
     let cancelled = false;
-    const timer = window.setInterval(() => {
-      void api.getStudioProject(project.id)
-        .then((result) => {
-          if (cancelled || !result.ok) return;
-          setProject(result.data);
-          onProjectUpdated(result.data);
-        })
-        .catch(() => undefined);
-    }, detailPollIntervalMs);
+    let timer: number | undefined;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        void api.getStudioProject(project.id)
+          .then((result) => {
+            if (cancelled || !result.ok) return;
+            setProject(result.data);
+            onProjectUpdatedRef.current(result.data);
+          })
+          .catch(() => undefined)
+          .finally(scheduleNext);
+      }, detailPollIntervalMs);
+    };
+    scheduleNext();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
     };
-  }, [api, project.id, project.status, onProjectUpdated]);
+  }, [api, project.id, project.status]);
 
   const applyUpdate = (next: StudioProjectSummary) => {
     setProject(next);
@@ -193,8 +203,8 @@ export function StudioProjectDetailView({
   };
 
   const handleInstall = async () => {
-    if (busyAction) return;
-    setBusyAction("install");
+    if (busyActionRef.current) return;
+    updateBusyAction("install");
     setError(null);
     try {
       const res = await api.installStudioProject(project.id);
@@ -204,13 +214,13 @@ export function StudioProjectDetailView({
       }
       onInstalled(res.data.petId);
     } finally {
-      setBusyAction(null);
+      updateBusyAction(null);
     }
   };
 
   const handleToggleSharing = async () => {
-    if (busyAction) return;
-    setBusyAction("share");
+    if (busyActionRef.current) return;
+    updateBusyAction("share");
     setError(null);
     try {
       const res = await api.setStudioProjectSharing(project.id, !project.sharing.public);
@@ -220,7 +230,7 @@ export function StudioProjectDetailView({
       }
       applyUpdate(res.data);
     } finally {
-      setBusyAction(null);
+      updateBusyAction(null);
     }
   };
 

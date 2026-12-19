@@ -201,19 +201,25 @@ export function ControlCenterRoutes(options: {
     }
     if (router.currentRoute === "ai-setup") return <AiSetupPage api={api} />;
     if (router.currentRoute === "studio") {
+      const studioSessionKey = studioProjects.sessionKey;
       return (
         <StudioPage
+          key={studioSessionKey}
           api={api}
           signedIn={credits.signedIn}
           balance={credits.balance}
           costs={credits.costs}
+          creditsError={credits.creditsError}
+          lastBillingEvent={credits.lastBillingEvent}
           projects={studioProjects.projects}
           loadingProjects={studioProjects.loading}
           projectsError={studioProjects.error}
           deepLink={router.studioDeepLink}
           onClearDeepLink={() => router.setStudioDeepLink(null)}
-          onProjectUpdated={studioProjects.upsertProject}
-          onProjectRemoved={studioProjects.removeProject}
+          onRetryCredits={() => void credits.refreshCredits()}
+          onDismissBillingEvent={credits.dismissBillingEvent}
+          onProjectUpdated={(project) => studioProjects.upsertProject(project, studioSessionKey)}
+          onProjectRemoved={(projectId) => studioProjects.removeProject(projectId, studioSessionKey)}
           onOpenBuyCredits={onOpenBuyCredits}
           onOpenGetPets={() => router.navigateToRoute("get-pets")}
           onPetInstalled={(petId) => {

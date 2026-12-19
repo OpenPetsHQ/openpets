@@ -338,8 +338,12 @@ export function broadcastStudioCreditsChanged(): void {
   sendControlCenterEvent("openpets:studio-credits-changed");
 }
 
-export function broadcastStudioBillingResult(event: StudioBillingLinkEvent): void {
-  sendControlCenterEvent("openpets:studio-billing-result", event);
+export function broadcastStudioBillingResult(event: StudioBillingLinkEvent): boolean {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed() || controlCenterWindow.webContents.isLoading()) {
+    return false;
+  }
+  controlCenterWindow.webContents.send("openpets:studio-billing-result", event);
+  return true;
 }
 
 export function broadcastStudioAuthError(message: string): void {

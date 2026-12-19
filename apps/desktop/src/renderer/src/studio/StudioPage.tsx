@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  IconCheck,
   IconCoins,
   IconDownload,
   IconExternalLink,
   IconLogin,
   IconPlus,
+  IconRefresh,
   IconSparkles,
   IconTrash,
+  IconX,
 } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type {
   StudioActionCosts,
+  StudioBillingLinkEvent,
   StudioProjectSummary,
 } from "../../../studio/studio-billing-contract.js";
 import type { StudioSessionSnapshot } from "../../../studio/studio-contract.js";
@@ -36,11 +40,15 @@ export function StudioPage({
   signedIn,
   balance,
   costs,
+  creditsError,
+  lastBillingEvent,
   projects,
   loadingProjects,
   projectsError,
   deepLink,
   onClearDeepLink,
+  onRetryCredits,
+  onDismissBillingEvent,
   onProjectUpdated,
   onProjectRemoved,
   onOpenBuyCredits,
@@ -51,11 +59,15 @@ export function StudioPage({
   readonly signedIn: boolean;
   readonly balance: number;
   readonly costs: StudioActionCosts;
+  readonly creditsError?: string | null;
+  readonly lastBillingEvent?: StudioBillingLinkEvent | null;
   readonly projects: readonly StudioProjectSummary[];
   readonly loadingProjects: boolean;
   readonly projectsError: string | null;
   readonly deepLink: StudioDeepLink | null;
   readonly onClearDeepLink: () => void;
+  readonly onRetryCredits?: () => void;
+  readonly onDismissBillingEvent?: () => void;
   readonly onProjectUpdated: (project: StudioProjectSummary) => void;
   readonly onProjectRemoved: (projectId: string) => void;
   readonly onOpenBuyCredits: (options?: OpenBuyCreditsOptions) => void;
@@ -186,6 +198,69 @@ export function StudioPage({
           )
         }
       />
+
+      {lastBillingEvent && (
+        <div
+          className={`cc-studio-callout ${
+            lastBillingEvent.status === "paid"
+              ? "is-success"
+              : lastBillingEvent.status === "error"
+                ? "is-error"
+                : ""
+          }`}
+          role={lastBillingEvent.status === "error" ? "alert" : "status"}
+        >
+          {lastBillingEvent.status === "paid" && <IconCheck size={16} aria-hidden="true" />}
+          {lastBillingEvent.status === "pending" && <IconRefresh size={16} aria-hidden="true" />}
+          <div>
+            {lastBillingEvent.status === "paid" && (
+              <>
+                <strong>
+                  {t("cc.credits.buy.added", { count: lastBillingEvent.purchased ?? 0 })}
+                </strong>
+                <span>{t("cc.credits.buy.newBalance", { balance })}</span>
+              </>
+            )}
+            {lastBillingEvent.status === "pending" && (
+              <span>{t("cc.credits.buy.pending")}</span>
+            )}
+            {lastBillingEvent.status === "cancelled" && (
+              <span>{t("cc.credits.buy.cancelled")}</span>
+            )}
+            {lastBillingEvent.status === "error" && (
+              <span>{lastBillingEvent.message ?? t("cc.credits.buy.unavailable")}</span>
+            )}
+          </div>
+          {onDismissBillingEvent && (
+            <button
+              type="button"
+              className="cc-icon-button"
+              aria-label={t("cc.credits.buy.close")}
+              onClick={onDismissBillingEvent}
+            >
+              <IconX size={14} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {signedIn && creditsError && (
+        <div className="cc-studio-callout is-error" role="alert">
+          <div>
+            <span>{creditsError}</span>
+          </div>
+          {onRetryCredits && (
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={<IconRefresh size={14} />}
+              onClick={onRetryCredits}
+            >
+              {t("cc.credits.buy.refresh")}
+            </Button>
+          )}
+        </div>
+      )}
 
       {(actionError || projectsError) && (
         <div className="error cc-banner">{actionError ?? projectsError}</div>

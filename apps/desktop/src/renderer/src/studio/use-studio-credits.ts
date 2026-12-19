@@ -30,6 +30,7 @@ export function useStudioCredits(api: ControlCenterApi) {
   const [loaded, setLoaded] = useState(false);
   const [balance, setBalance] = useState(0);
   const [costs, setCosts] = useState<StudioActionCosts>(defaultStudioActionCosts);
+  const [creditsError, setCreditsError] = useState<string | null>(null);
   const [buyOpen, setBuyOpen] = useState(false);
   const [buyOptions, setBuyOptions] = useState<OpenBuyCreditsOptions>({});
   const [lastBillingEvent, setLastBillingEvent] = useState<StudioBillingLinkEvent | null>(null);
@@ -38,12 +39,33 @@ export function useStudioCredits(api: ControlCenterApi) {
   const pendingCheckoutRef = useRef<PendingCheckoutState | null>(null);
   const lastFocusRefreshRef = useRef(0);
   const balanceRef = useRef(0);
+  const creditsErrorRef = useRef<string | null>(null);
   const requestGenRef = useRef(0);
+
+  const setCreditsErrorSynced = useCallback((next: string | null) => {
+    creditsErrorRef.current = next;
+    setCreditsError(next);
+  }, []);
 
   const clearPendingCheckout = useCallback(() => {
     pendingCheckoutRef.current = null;
     setCheckoutPending(false);
   }, []);
+
+  const syncSignedInFromSession = useCallback(async (requestId: number): Promise<boolean | null> => {
+    const session = await api.getStudioSession(false).catch(() => null);
+    if (!session || requestId !== requestGenRef.current) {
+      return null;
+    }
+    setSignedIn(session.signedIn);
+    if (!session.signedIn) {
+      setBalance(0);
+      balanceRef.current = 0;
+      setCreditsErrorSynced(null);
+      clearPendingCheckout();
+    }
+    return session.signedIn;
+  }, [api, clearPendingCheckout, setCreditsErrorSynced]);
 
   const refreshCredits = useCallback(async (): Promise<number | null> => {
     const requestId = requestGenRef.current + 1;
@@ -54,6 +76,13 @@ export function useStudioCredits(api: ControlCenterApi) {
         return null;
       }
       if (!result.ok) {
+        const sessionSignedIn = await syncSignedInFromSession(requestId);
+        if (requestId !== requestGenRef.current) {
+          return null;
+        }
+        if (sessionSignedIn !== false) {
+          setCreditsErrorSynced(result.message);
+        }
         setLoaded(true);
         return null;
       }
@@ -61,6 +90,7 @@ export function useStudioCredits(api: ControlCenterApi) {
         setSignedIn(false);
         setBalance(0);
         balanceRef.current = 0;
+        setCreditsErrorSynced(null);
         clearPendingCheckout();
         setLoaded(true);
         return 0;
@@ -80,15 +110,22 @@ export function useStudioCredits(api: ControlCenterApi) {
       setBalance(nextBalance);
       balanceRef.current = nextBalance;
       setCosts(result.data.costs);
+      setCreditsErrorSynced(null);
       setLoaded(true);
       return nextBalance;
-    } catch {
+    } catch (err) {
       if (requestId === requestGenRef.current) {
-        setLoaded(true);
+        const sessionSignedIn = await syncSignedInFromSession(requestId);
+        if (requestId === requestGenRef.current) {
+          if (sessionSignedIn !== false) {
+            setCreditsErrorSynced(String((err as Error)?.message ?? err));
+          }
+          setLoaded(true);
+        }
       }
       return null;
     }
-  }, [api, clearPendingCheckout]);
+  }, [api, clearPendingCheckout, setCreditsErrorSynced, syncSignedInFromSession]);
 
   const markCheckoutLaunched = useCallback(() => {
     pendingCheckoutRef.current = {
@@ -109,17 +146,12 @@ export function useStudioCredits(api: ControlCenterApi) {
     setBuyOpen(false);
   }, []);
 
+  const dismissBillingEvent = useCallback(() => {
+    setLastBillingEvent(null);
+  }, []);
+
   useEffect(() => {
-    void refreshCredits();
-    const unsubSession = api.onStudioSessionChanged(() => {
-      clearPendingCheckout();
-      setLastBillingEvent(null);
-      void refreshCredits();
-    });
-    const unsubCredits = api.onStudioCreditsChanged(() => {
-      void refreshCredits();
-    });
-    const unsubBilling = api.onStudioBillingResult((event) => {
+    const applyBillingEvent = (event: StudioBillingLinkEvent) => {
       setLastBillingEvent(event);
       if (event.status === "paid" || event.status === "cancelled" || event.status === "error") {
         clearPendingCheckout();
@@ -131,16 +163,43 @@ export function useStudioCredits(api: ControlCenterApi) {
       if (event.status === "paid") {
         void refreshCredits();
       }
+    };
+
+    let active = true;
+    let sessionEpoch = 0;
+    void refreshCredits();
+    void api.consumeStudioBillingResult()
+      .then((pending) => {
+        if (active && sessionEpoch === 0 && pending) {
+          applyBillingEvent(pending);
+        }
+      })
+      .catch(() => undefined);
+
+    const unsubSession = api.onStudioSessionChanged(() => {
+      sessionEpoch += 1;
+      clearPendingCheckout();
+      setLastBillingEvent(null);
+      setCreditsErrorSynced(null);
+      void refreshCredits();
     });
-    const handleFocus = () => {
+    const unsubCredits = api.onStudioCreditsChanged(() => {
+      void refreshCredits();
+    });
+    const unsubBilling = api.onStudioBillingResult(applyBillingEvent);
+
+    const retryIfNeeded = () => {
       const pending = pendingCheckoutRef.current;
-      if (!pending) {
+      const hasWalletError = creditsErrorRef.current !== null;
+      if (!pending && !hasWalletError) {
         return;
       }
       const now = Date.now();
-      if (now - pending.startedAt > pendingCheckoutTtlMs) {
+      if (pending && now - pending.startedAt > pendingCheckoutTtlMs) {
         clearPendingCheckout();
-        return;
+        if (!hasWalletError) {
+          return;
+        }
       }
       if (now - lastFocusRefreshRef.current < focusRefreshCooldownMs) {
         return;
@@ -148,20 +207,24 @@ export function useStudioCredits(api: ControlCenterApi) {
       lastFocusRefreshRef.current = now;
       void refreshCredits();
     };
-    window.addEventListener("focus", handleFocus);
+    window.addEventListener("focus", retryIfNeeded);
+    window.addEventListener("online", retryIfNeeded);
     return () => {
+      active = false;
       unsubSession();
       unsubCredits();
       unsubBilling();
-      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("focus", retryIfNeeded);
+      window.removeEventListener("online", retryIfNeeded);
     };
-  }, [api, clearPendingCheckout, refreshCredits]);
+  }, [api, clearPendingCheckout, refreshCredits, setCreditsErrorSynced]);
 
   return {
     signedIn,
     loaded,
     balance,
     costs,
+    creditsError,
     buyOpen,
     buyOptions,
     lastBillingEvent,
@@ -170,5 +233,6 @@ export function useStudioCredits(api: ControlCenterApi) {
     markCheckoutLaunched,
     openBuyCredits,
     closeBuyCredits,
+    dismissBillingEvent,
   };
 }

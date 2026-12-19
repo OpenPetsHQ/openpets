@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { IconCoins, IconPhotoPlus, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
@@ -43,6 +43,11 @@ export function QuickCreatePetDialog({
   const [photos, setPhotos] = useState<readonly StagedStudioPhotoSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const photosRef = useRef<readonly StagedStudioPhotoSummary[]>([]);
+  const isOpenRef = useRef(isOpen);
+  const mountedRef = useRef(true);
+  photosRef.current = photos;
+  isOpenRef.current = isOpen;
 
   const maxLooks = Math.min(STUDIO_PROJECT_LIMITS.maxLooks, Math.max(1, costs.maxLooks));
   const step1Cost = looks * costs.look;
@@ -50,19 +55,40 @@ export function QuickCreatePetDialog({
   const canAffordStep1 = balance >= step1Cost;
   const canSubmit = name.trim().length > 0 && (concept.trim().length > 0 || photos.length > 0);
 
+  const releaseAllPhotos = useCallback(() => {
+    const current = photosRef.current;
+    if (current.length > 0) {
+      photosRef.current = [];
+      void api.clearStudioProjectPhotos(current.map((photo) => photo.handle));
+    }
+    if (mountedRef.current) {
+      setPhotos([]);
+    }
+  }, [api]);
+
   useEffect(() => {
     if (!isOpen) {
       setError(null);
       setBusy(false);
+      releaseAllPhotos();
     }
-  }, [isOpen]);
+  }, [isOpen, releaseAllPhotos]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const current = photosRef.current;
+      if (current.length > 0) {
+        photosRef.current = [];
+        void api.clearStudioProjectPhotos(current.map((photo) => photo.handle));
+      }
+    };
+  }, [api]);
 
   const handleClose = () => {
     if (busy) return;
-    if (photos.length > 0) {
-      void api.clearStudioProjectPhotos(photos.map((photo) => photo.handle));
-      setPhotos([]);
-    }
+    releaseAllPhotos();
     onClose();
   };
 
@@ -70,16 +96,36 @@ export function QuickCreatePetDialog({
     setError(null);
     const result = await api.pickStudioProjectPhotos();
     if (!result.ok) {
-      setError(result.message);
+      if (mountedRef.current && isOpenRef.current) {
+        setError(result.message);
+      }
       return;
     }
-    if (result.data.length > 0) {
-      setPhotos((current) => [...current, ...result.data].slice(0, STUDIO_PROJECT_LIMITS.maxPhotos));
+    if (result.data.length === 0) {
+      return;
+    }
+    if (!mountedRef.current || !isOpenRef.current) {
+      void api.clearStudioProjectPhotos(result.data.map((photo) => photo.handle));
+      return;
+    }
+    const existing = photosRef.current;
+    const room = Math.max(0, STUDIO_PROJECT_LIMITS.maxPhotos - existing.length);
+    const accepted = result.data.slice(0, room);
+    const overflow = result.data.slice(room);
+    if (overflow.length > 0) {
+      void api.clearStudioProjectPhotos(overflow.map((photo) => photo.handle));
+    }
+    if (accepted.length > 0) {
+      const next = [...existing, ...accepted];
+      photosRef.current = next;
+      setPhotos(next);
     }
   };
 
   const handleRemovePhoto = (handle: string) => {
-    setPhotos((current) => current.filter((item) => item.handle !== handle));
+    const next = photosRef.current.filter((item) => item.handle !== handle);
+    photosRef.current = next;
+    setPhotos(next);
     void api.clearStudioProjectPhotos([handle]);
   };
 
@@ -87,16 +133,27 @@ export function QuickCreatePetDialog({
     event.preventDefault();
     const files = Array.from(event.dataTransfer.files ?? []).slice(
       0,
-      Math.max(0, STUDIO_PROJECT_LIMITS.maxPhotos - photos.length),
+      Math.max(0, STUDIO_PROJECT_LIMITS.maxPhotos - photosRef.current.length),
     );
     for (const file of files) {
       const buffer = new Uint8Array(await file.arrayBuffer());
+      if (!mountedRef.current || !isOpenRef.current) {
+        return;
+      }
       const staged = await api.stageStudioProjectPhoto(buffer, file.name);
       if (!staged.ok) {
-        setError(staged.message);
+        if (mountedRef.current && isOpenRef.current) {
+          setError(staged.message);
+        }
         break;
       }
-      setPhotos((current) => [...current, staged.data].slice(0, STUDIO_PROJECT_LIMITS.maxPhotos));
+      if (!mountedRef.current || !isOpenRef.current || photosRef.current.length >= STUDIO_PROJECT_LIMITS.maxPhotos) {
+        void api.clearStudioProjectPhotos([staged.data.handle]);
+        continue;
+      }
+      const next = [...photosRef.current, staged.data];
+      photosRef.current = next;
+      setPhotos(next);
     }
   };
 
@@ -129,6 +186,7 @@ export function QuickCreatePetDialog({
       setConcept("");
       setStyle("auto");
       setLooks(1);
+      photosRef.current = [];
       setPhotos([]);
       onCreated(result.data);
     } catch (err) {

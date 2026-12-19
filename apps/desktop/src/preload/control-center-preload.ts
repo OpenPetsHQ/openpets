@@ -180,6 +180,7 @@ const api: ControlCenterApi = {
   startStudioBillingCheckout: (priceId) => invoke("openpets:studio-billing-checkout", priceId),
   confirmStudioBillingCheckout: (sessionId) => invoke("openpets:studio-billing-confirm", sessionId),
   getStudioBillingPurchases: () => invoke("openpets:studio-billing-purchases"),
+  consumeStudioBillingResult: () => invoke("openpets:studio-billing-result-consume"),
   pickStudioProjectPhotos: () => invoke("openpets:studio-project-pick-photos"),
   stageStudioProjectPhoto: (bytes, name) => invoke("openpets:studio-project-stage-photo", bytes, name),
   clearStudioProjectPhotos: (handles) => invoke("openpets:studio-project-clear-photos", handles),

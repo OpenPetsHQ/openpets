@@ -82,6 +82,7 @@ async function main(): Promise<void> {
   const openedUrls: string[] = [];
   const installedUrls: string[] = [];
   const billingEvents: StudioBillingLinkEvent[] = [];
+  let deliverBillingLive = true;
   let creditsChangedCount = 0;
   let afterInstallCount = 0;
   let checkoutUrlToReturn = "https://evil.example/phish";
@@ -171,7 +172,11 @@ async function main(): Promise<void> {
       creditsChangedCount += 1;
     },
     notifyBillingResult: (event) => {
+      if (!deliverBillingLive) {
+        return false;
+      }
       billingEvents.push(event);
+      return true;
     },
     logger: { debug: () => {}, warn: () => {} },
   });
@@ -282,6 +287,21 @@ async function main(): Promise<void> {
   assert.equal(afterRollback1.ok, true);
   assert.equal(afterRollback2.ok, true);
   assert.equal(afterRollback3.ok, true);
+
+  // Undelivered billing result is buffered until consumed once and cleared on session change.
+  deliverBillingLive = false;
+  await controller.completeDesktopBillingLink({
+    ok: true,
+    link: { status: "success", sessionId: "cs_test_buffered_1234" },
+  });
+  const consumed = await invoke("openpets:studio-billing-result-consume") as StudioBillingLinkEvent | null;
+  assert.deepEqual(consumed, { status: "paid", purchased: 30, balance: 42 });
+  assert.equal(await invoke("openpets:studio-billing-result-consume"), null);
+
+  await controller.completeDesktopBillingLink({ ok: true, link: { status: "cancelled" } });
+  session.save("tok-d", { id: "user-d", username: "user-d", displayName: "User D", avatarUrl: null });
+  assert.equal(await invoke("openpets:studio-billing-result-consume"), null);
+  deliverBillingLive = true;
 
   console.log("control-center-studio-ipc tests passed");
 }

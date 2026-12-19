@@ -73,7 +73,7 @@ export interface ControlCenterStudioIpcDependencies {
   ) => Promise<{ readonly petId: string; readonly displayName: string }>;
   readonly afterCommunityPetInstalled: () => void;
   readonly notifyCreditsChanged: () => void;
-  readonly notifyBillingResult: (event: StudioBillingLinkEvent) => void;
+  readonly notifyBillingResult: (event: StudioBillingLinkEvent) => boolean;
   readonly logger: {
     readonly debug: (message: string, fields?: Record<string, unknown>) => void;
     readonly warn: (message: string, fields?: Record<string, unknown>) => void;
@@ -107,6 +107,7 @@ export function installControlCenterStudioIpcHandlers({
 }: ControlCenterStudioIpcDependencies): ControlCenterStudioIpcController {
   const stagedPhotos = new Map<string, StagedStudioPhotoRecord>();
   let pendingCheckoutAccountId: string | null = null;
+  let pendingBillingResult: StudioBillingLinkEvent | null = null;
   let lastKnownAccountId: string | null = sessionStore.getCachedUser()?.id ?? null;
   let lastKnownToken: string | null = sessionStore.getToken();
   let sessionGeneration = 0;
@@ -117,10 +118,16 @@ export function installControlCenterStudioIpcHandlers({
     if (nextToken !== lastKnownToken || nextAccountId !== lastKnownAccountId) {
       sessionGeneration += 1;
       pendingCheckoutAccountId = null;
+      pendingBillingResult = null;
       lastKnownToken = nextToken;
       lastKnownAccountId = nextAccountId;
     }
   });
+
+  function emitBillingResult(event: StudioBillingLinkEvent): void {
+    const delivered = notifyBillingResult(event);
+    pendingBillingResult = delivered ? null : event;
+  }
 
   function requireToken(): StudioResult<string> {
     const token = sessionStore.getToken();
@@ -179,13 +186,13 @@ export function installControlCenterStudioIpcHandlers({
   async function completeDesktopBillingLink(parsed: StudioBillingLinkParseResult): Promise<void> {
     if (!parsed.ok) {
       pendingCheckoutAccountId = null;
-      notifyBillingResult({ status: "error", message: parsed.reason });
+      emitBillingResult({ status: "error", message: parsed.reason });
       return;
     }
 
     if (parsed.link.status === "cancelled") {
       pendingCheckoutAccountId = null;
-      notifyBillingResult({ status: "cancelled" });
+      emitBillingResult({ status: "cancelled" });
       return;
     }
 
@@ -193,7 +200,7 @@ export function installControlCenterStudioIpcHandlers({
     const activeAccountId = sessionStore.getCachedUser()?.id ?? null;
     if (!token) {
       pendingCheckoutAccountId = null;
-      notifyBillingResult({
+      emitBillingResult({
         status: "error",
         message: "Sign in to OpenPets Studio to confirm your purchase.",
       });
@@ -213,12 +220,12 @@ export function installControlCenterStudioIpcHandlers({
       return;
     }
     if (!confirmResult.ok) {
-      notifyBillingResult({ status: "error", message: confirmResult.message });
+      emitBillingResult({ status: "error", message: confirmResult.message });
       return;
     }
 
     notifyCreditsChanged();
-    notifyBillingResult({
+    emitBillingResult({
       status: confirmResult.data.status,
       purchased: confirmResult.data.purchased,
       balance: confirmResult.data.credits.balance,
@@ -296,6 +303,12 @@ export function installControlCenterStudioIpcHandlers({
     const tokenResult = requireToken();
     if (!tokenResult.ok) return tokenResult;
     return await client.getBillingPurchases(tokenResult.data);
+  });
+
+  registerHandle("openpets:studio-billing-result-consume", async () => {
+    const pending = pendingBillingResult;
+    pendingBillingResult = null;
+    return pending;
   });
 
   registerHandle("openpets:purchase-motion-unlock", async (_event, rawTargetKey: unknown) => {

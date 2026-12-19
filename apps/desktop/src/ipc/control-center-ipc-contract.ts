@@ -1598,6 +1598,10 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [];
     readonly result: StudioResult<readonly StudioCreditPurchase[]>;
   };
+  "openpets:studio-billing-result-consume": {
+    readonly args: readonly [];
+    readonly result: StudioBillingLinkEvent | null;
+  };
   "openpets:studio-project-pick-photos": {
     readonly args: readonly [];
     readonly result: StudioResult<readonly StagedStudioPhotoSummary[]>;
@@ -2034,6 +2038,7 @@ export interface ControlCenterApi {
   readonly startStudioBillingCheckout: InvokeMethod<"openpets:studio-billing-checkout">;
   readonly confirmStudioBillingCheckout: InvokeMethod<"openpets:studio-billing-confirm">;
   readonly getStudioBillingPurchases: InvokeMethod<"openpets:studio-billing-purchases">;
+  readonly consumeStudioBillingResult: InvokeMethod<"openpets:studio-billing-result-consume">;
   readonly pickStudioProjectPhotos: InvokeMethod<"openpets:studio-project-pick-photos">;
   readonly stageStudioProjectPhoto: InvokeMethod<"openpets:studio-project-stage-photo">;
   readonly clearStudioProjectPhotos: InvokeMethod<"openpets:studio-project-clear-photos">;
