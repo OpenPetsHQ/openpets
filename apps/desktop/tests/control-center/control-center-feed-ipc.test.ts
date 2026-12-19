@@ -59,7 +59,7 @@ async function main(): Promise<void> {
         return jsonResponse({
           token: "tok_secret_never_leak",
           user: { id: "usr_42", username: "alvin", displayName: "Alvin" },
-          newAccount: false,
+          newAccount: true,
         });
       }
       if (url.endsWith("/api/auth/me")) {
@@ -195,7 +195,11 @@ async function main(): Promise<void> {
   const session = (await invoke("openpets:studio-session-get", allowedEvent)) as StudioSessionSnapshot;
   assert.equal(session.signedIn, true);
   assert.equal(session.user?.username, "alvin");
+  assert.equal(session.newAccount, true);
   assert.equal(JSON.stringify(session).includes("tok_secret_never_leak"), false);
+
+  const sessionSecondRead = (await invoke("openpets:studio-session-get", allowedEvent)) as StudioSessionSnapshot;
+  assert.equal(sessionSecondRead.newAccount, undefined);
 
   // 4. Staged image bytes reject non-images and upload valid PNG cleanly on Moment create
   const badStage = (await invoke("openpets:feed-stage-image-bytes", allowedEvent, {

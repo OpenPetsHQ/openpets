@@ -95,7 +95,7 @@ export function ChallengeDetailView({
   readonly onDetailLoaded?: (detail: StudioChallengeDetail) => void;
 }) {
   const { t } = useI18n();
-  const [detail, setDetail] = useState<StudioChallengeDetail | null>(null);
+  const [loadedDetail, setDetail] = useState<StudioChallengeDetail | null>(null);
   const [sort, setSort] = useState<StudioChallengeSort>("hearts");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -124,9 +124,15 @@ export function ChallengeDetailView({
   }, [api, requests, onDetailLoaded]);
 
   useEffect(() => {
+    setDetail(null);
     setExpiredRefreshed(false);
+  }, [slug]);
+
+  useEffect(() => {
     void loadDetail(slug, sort);
   }, [slug, sort, refreshSignal, loadDetail]);
+
+  const detail = loadedDetail && loadedDetail.slug === slug ? loadedDetail : null;
 
   useEffect(() => {
     if (!detail || detail.status !== "active") return;

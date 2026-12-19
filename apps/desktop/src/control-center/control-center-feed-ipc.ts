@@ -124,6 +124,7 @@ export function installControlCenterFeedIpcHandlers({
   let verifiedToken: string | null = null;
   let authGeneration = 0;
   let pendingGoogleAuthGeneration: number | null = null;
+  let pendingNewAccountToken: string | null = null;
 
   async function resolveProviders(): Promise<StudioAuthProviders> {
     if (cachedProviders && cachedProviders.expiresAt > Date.now()) {
@@ -137,11 +138,16 @@ export function installControlCenterFeedIpcHandlers({
     return cachedProviders?.value ?? defaultProviders;
   }
 
-  async function buildSessionSnapshot(verifyRemote = false, newAccount = false): Promise<StudioSessionSnapshot> {
+  async function buildSessionSnapshot(
+    verifyRemote = false,
+    newAccount = false,
+    consumePendingNewAccount = false,
+  ): Promise<StudioSessionSnapshot> {
     const providers = await resolveProviders();
     const token = sessionStore.getToken();
     if (!token) {
       verifiedToken = null;
+      pendingNewAccountToken = null;
       return {
         signedIn: false,
         encryptionAvailable: sessionStore.isEncryptionAvailable(),
@@ -164,12 +170,17 @@ export function installControlCenterFeedIpcHandlers({
     }
 
     const activeToken = sessionStore.getToken();
+    let emitNewAccount = newAccount;
+    if (consumePendingNewAccount && activeToken !== null && pendingNewAccountToken === activeToken) {
+      emitNewAccount = true;
+      pendingNewAccountToken = null;
+    }
     return {
       signedIn: activeToken !== null,
       encryptionAvailable: sessionStore.isEncryptionAvailable(),
       providers,
       user: activeToken !== null ? sessionStore.getCachedUser() : null,
-      ...(newAccount ? { newAccount: true } : {}),
+      ...(emitNewAccount ? { newAccount: true } : {}),
     };
   }
 
@@ -236,7 +247,7 @@ export function installControlCenterFeedIpcHandlers({
   // -------------------------------------------------------------------------
 
   registerHandle("openpets:studio-session-get", async (_event, rawRefresh?: unknown) => {
-    return buildSessionSnapshot(rawRefresh === true);
+    return buildSessionSnapshot(rawRefresh === true, false, true);
   });
 
   registerHandle("openpets:studio-auth-email-start", async (_event, rawEmail: unknown) => {
@@ -333,6 +344,7 @@ export function installControlCenterFeedIpcHandlers({
   registerHandle("openpets:studio-auth-logout", async () => {
     authGeneration += 1;
     pendingGoogleAuthGeneration = null;
+    pendingNewAccountToken = null;
     const token = sessionStore.getToken();
     verifiedToken = null;
     sessionStore.clear();
@@ -905,6 +917,7 @@ export function installControlCenterFeedIpcHandlers({
       try {
         sessionStore.save(exchanged.data.token, exchanged.data.user);
         verifiedToken = exchanged.data.token;
+        pendingNewAccountToken = exchanged.data.newAccount ? exchanged.data.token : null;
       } catch (error) {
         return {
           ok: false,

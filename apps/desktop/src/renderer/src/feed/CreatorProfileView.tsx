@@ -182,9 +182,12 @@ export function CreatorProfileView({
     setMoments([]);
     setMomentsNext(null);
     setReportOpen(false);
+  }, [username]);
+
+  useEffect(() => {
     void loadProfile(username);
     void loadMoments(username);
-  }, [username, refreshSignal]);
+  }, [username, refreshSignal, loadProfile, loadMoments]);
 
   const tabs = useMemo<readonly PageTab<ProfileTabId>[]>(() => {
     if (!profile) return [];
