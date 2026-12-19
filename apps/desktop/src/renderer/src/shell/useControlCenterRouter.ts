@@ -123,10 +123,27 @@ export function useControlCenterRouter(options: {
     });
   }, []);
 
-  const openFeedUpdatesDeepLink = useCallback((): void => {
-    setFeedDeepLink({ filter: "updates", seq: ++deepLinkSeqRef.current });
+  const openFeedDeepLink = useCallback((target: {
+    readonly filter?: FeedDeepLink["filter"];
+    readonly challengeSlug?: string;
+    readonly creatorUsername?: string;
+    readonly compose?: boolean;
+    readonly preTaggedPetId?: string;
+  }): void => {
+    setFeedDeepLink({
+      ...(target.filter ? { filter: target.filter } : {}),
+      ...(target.challengeSlug ? { challengeSlug: target.challengeSlug } : {}),
+      ...(target.creatorUsername ? { creatorUsername: target.creatorUsername } : {}),
+      ...(target.compose ? { compose: target.compose } : {}),
+      ...(target.preTaggedPetId ? { preTaggedPetId: target.preTaggedPetId } : {}),
+      seq: ++deepLinkSeqRef.current,
+    });
     navigateToRoute("feed");
   }, [navigateToRoute]);
+
+  const openFeedUpdatesDeepLink = useCallback((): void => {
+    openFeedDeepLink({ filter: "updates" });
+  }, [openFeedDeepLink]);
 
   const activatePetDeepLinkState = useCallback((route: "pets" | "get-pets", petId: string): number => {
     const generation = ++petDeepLinkGenRef.current;
@@ -203,6 +220,7 @@ export function useControlCenterRouter(options: {
     openAssistantProviders,
     closePetDetail,
     openPluginsDeepLink,
+    openFeedDeepLink,
     openFeedUpdatesDeepLink,
     activatePetDeepLinkState,
   };

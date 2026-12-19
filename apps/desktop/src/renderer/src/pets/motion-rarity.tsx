@@ -25,6 +25,8 @@ export interface MotionUnlockActionHandlers {
   readonly onClaim?: (targetKey: string) => void;
   readonly onStartFetch?: () => void;
   readonly onOpenFeed?: () => void;
+  readonly onOpenPetVote?: () => void;
+  readonly onOpenChallenges?: (challengeSlug?: string) => void;
   readonly onSignIn?: () => void;
 }
 
@@ -189,12 +191,14 @@ export function UnlockRequirementCallout({
   } else if (state.status === "locked" && rule?.kind === "pet_choice_vote") {
     actionLabel = t("cc.unlock.openBallot");
     actionIcon = <IconFlame aria-hidden="true" />;
-    onAction = handlers.onOpenFeed;
+    onAction = handlers.onOpenPetVote ?? handlers.onOpenFeed;
     variant = "primary";
   } else if (state.status === "locked" && rule?.kind === "challenge_won") {
     actionLabel = t("cc.unlock.viewChallenges");
     actionIcon = <IconTrophy aria-hidden="true" />;
-    onAction = handlers.onOpenFeed;
+    onAction = handlers.onOpenChallenges
+      ? () => handlers.onOpenChallenges?.(rule.challengeSlug)
+      : handlers.onOpenFeed;
     variant = "secondary";
   }
 

@@ -40,6 +40,10 @@ export function ControlCenterRoutes(options: {
     slot: AnnouncementActionSlot,
   ) => Promise<void>;
   readonly onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void;
+  readonly onCommunityAttentionChange?: (attention: {
+    readonly unreadNotifications: number;
+    readonly hasUnseenEvent: boolean;
+  }) => void;
 }) {
   const {
     api,
@@ -51,6 +55,7 @@ export function ControlCenterRoutes(options: {
     openDeepLinkedPet,
     onAnnouncementAction,
     onTokenHandoff,
+    onCommunityAttentionChange,
   } = options;
 
   function renderPetsPage(): React.ReactNode {
@@ -183,16 +188,28 @@ export function ControlCenterRoutes(options: {
       );
     }
     if (router.currentRoute === "feed") {
+      const limitedClaimMotionPets = pets.feedMotionPets.filter((pet) => {
+        const unlock = pet.unlockState;
+        return Boolean(
+          unlock
+          && !unlock.unlocked
+          && unlock.rule?.kind === "limited_claim"
+          && unlock.status === "claimable",
+        );
+      });
+      const primaryPetId = pets.defaultId || pets.companions?.primaryCompanionId || null;
+
       return (
         <FeedPage
           deepLink={router.feedDeepLink}
           onConsumeDeepLink={() => router.setFeedDeepLink(null)}
           announcementSnapshot={promo.announcementSnapshot}
           updateStatus={promo.updateStatus}
-          motionPets={pets.feedMotionPets}
+          motionPets={limitedClaimMotionPets}
           installedPetIds={pets.installedPetIdSet}
           installedPluginIds={pets.installedPluginIds}
           composerPetOptions={pets.composerPets}
+          primaryPetId={primaryPetId}
           installProgress={pets.installProgress}
           petInstallBusy={!!pets.busy}
           onRefreshAnnouncements={promo.handleRefreshAnnouncements}
@@ -204,6 +221,11 @@ export function ControlCenterRoutes(options: {
           claimingTargetKey={unlocks.claimingTargetKey}
           onOpenPet={(petId) => openDeepLinkedPet(pets.installedPetIdSet.has(petId) ? "pets" : "get-pets", petId)}
           onBrowseAllPets={() => router.navigateToRoute("get-pets")}
+          onOpenFeedbackPets={() => {
+            router.setFeedbackDeepLink({ category: "pet", compose: true });
+            router.navigateToRoute("feedback");
+          }}
+          onCommunityAttentionChange={onCommunityAttentionChange}
           onInstallPlugin={async (pluginId) => {
             const result = await api.installCatalogPlugin(pluginId);
             if (result.ok) {

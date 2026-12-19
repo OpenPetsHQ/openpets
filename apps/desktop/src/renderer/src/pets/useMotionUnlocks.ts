@@ -14,8 +14,10 @@ export function useMotionUnlocks(options: {
   readonly api: ControlCenterApi;
   readonly onError: (message: string) => void;
   readonly onOpenFeed: () => void;
+  readonly onOpenPetVote?: () => void;
+  readonly onOpenChallenges?: (challengeSlug?: string) => void;
 }) {
-  const { api, onError, onOpenFeed } = options;
+  const { api, onError, onOpenFeed, onOpenPetVote, onOpenChallenges } = options;
 
   const [motionUnlocks, setMotionUnlocks] = useState<MotionUnlocksUiSnapshot | null>(null);
   const [claimingTargetKey, setClaimingTargetKey] = useState<string | null>(null);
@@ -122,8 +124,10 @@ export function useMotionUnlocks(options: {
     onClaim: handleClaimMotionUnlock,
     onStartFetch: handleStartPrimaryFetch,
     onOpenFeed,
+    onOpenPetVote,
+    onOpenChallenges,
     onSignIn: onOpenFeed,
-  }), [handleClaimMotionUnlock, handleStartPrimaryFetch, onOpenFeed]);
+  }), [handleClaimMotionUnlock, handleStartPrimaryFetch, onOpenFeed, onOpenPetVote, onOpenChallenges]);
 
   return {
     motionUnlocks,

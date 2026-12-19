@@ -18,11 +18,13 @@ function CommentRow({
   isReply = false,
   deletingId,
   onDelete,
+  onOpenCreator,
 }: {
   readonly comment: StudioComment;
   readonly isReply?: boolean;
   readonly deletingId: string | null;
   readonly onDelete: (commentId: string) => void;
+  readonly onOpenCreator?: (username: string) => void;
 }) {
   const { t } = useI18n();
   const avatarUrl = safeStudioMediaUrl(comment.author?.avatarUrl ?? undefined);
@@ -37,7 +39,17 @@ function CommentRow({
       )}
       <div className="cc-feed-comment-content">
         <div className="cc-feed-comment-meta">
-          <strong>{comment.author?.name || comment.author?.username || t("cc.feed.deletedAuthor")}</strong>
+          {comment.author?.username && onOpenCreator ? (
+            <button
+              type="button"
+              className="cc-feed-inline-user"
+              onClick={() => onOpenCreator(comment.author!.username)}
+            >
+              {comment.author.name || comment.author.username}
+            </button>
+          ) : (
+            <strong>{comment.author?.name || comment.author?.username || t("cc.feed.deletedAuthor")}</strong>
+          )}
           {comment.canDelete && !comment.deleted && (
             <button
               type="button"
@@ -62,6 +74,7 @@ function CommentRow({
                 isReply
                 deletingId={deletingId}
                 onDelete={onDelete}
+                onOpenCreator={onOpenCreator}
               />
             ))}
           </div>
@@ -81,6 +94,7 @@ export function FeedCommentsDialog({
   onDeleteComment,
   onRequireSignIn,
   onThreadUpdated,
+  onOpenCreator,
 }: {
   readonly target: { readonly kind: StudioCommentTargetKind; readonly id: string; readonly title: string } | null;
   readonly suspended?: boolean;
@@ -91,6 +105,7 @@ export function FeedCommentsDialog({
   readonly onDeleteComment: (commentId: string) => Promise<StudioResult<{ readonly ok: true }>>;
   readonly onRequireSignIn: (reason: string) => void;
   readonly onThreadUpdated: (kind: StudioCommentTargetKind, id: string, thread: StudioCommentThread) => void;
+  readonly onOpenCreator?: (username: string) => void;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -231,6 +246,10 @@ export function FeedCommentsDialog({
                 comment={comment}
                 deletingId={deletingId}
                 onDelete={(id) => void handleDelete(id)}
+                onOpenCreator={onOpenCreator ? (username) => {
+                  onClose();
+                  onOpenCreator(username);
+                } : undefined}
               />
             ))}
           </div>

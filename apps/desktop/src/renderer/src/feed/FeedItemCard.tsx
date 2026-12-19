@@ -221,6 +221,8 @@ export function FeedItemCard({
   onInstallPlugin,
   onCopyShareLink,
   onOpenStudioPath,
+  onOpenCreator,
+  onOpenChallenge,
   onDeleteMoment,
   onReport,
 }: {
@@ -235,6 +237,8 @@ export function FeedItemCard({
   readonly onInstallPlugin: (pluginId: string) => void;
   readonly onCopyShareLink: (target: ShareLinkTarget) => void;
   readonly onOpenStudioPath: (path: string) => void;
+  readonly onOpenCreator?: (username: string) => void;
+  readonly onOpenChallenge?: (slug: string) => void;
   readonly onDeleteMoment: (momentId: string) => void;
   readonly onReport: (kind: StudioReportTargetKind, id: string) => void;
 }) {
@@ -262,7 +266,13 @@ export function FeedItemCard({
         <button
           type="button"
           className="cc-feed-actor"
-          onClick={() => onOpenStudioPath(`/studio/u/${encodeURIComponent(item.actor.username)}`)}
+          onClick={() => {
+            if (onOpenCreator) {
+              onOpenCreator(item.actor.username);
+            } else {
+              onOpenStudioPath(`/studio/u/${encodeURIComponent(item.actor.username)}`);
+            }
+          }}
         >
           {avatarUrl ? (
             <img src={avatarUrl} alt="" className="cc-feed-avatar" width={34} height={34} loading="lazy" />
@@ -449,7 +459,13 @@ export function FeedItemCard({
             <button
               type="button"
               className="cc-feed-challenge-tag"
-              onClick={() => onOpenStudioPath(`/studio/challenges/${encodeURIComponent(item.moment!.challenge!.slug)}`)}
+              onClick={() => {
+                if (onOpenChallenge) {
+                  onOpenChallenge(item.moment!.challenge!.slug);
+                } else {
+                  onOpenStudioPath(`/studio/challenges/${encodeURIComponent(item.moment!.challenge!.slug)}`);
+                }
+              }}
             >
               <IconSparkles size={12} aria-hidden="true" />
               {item.moment.challenge.title}

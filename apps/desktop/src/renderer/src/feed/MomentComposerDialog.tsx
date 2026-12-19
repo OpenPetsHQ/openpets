@@ -18,6 +18,9 @@ export function MomentComposerDialog({
   isOpen,
   suspended = false,
   petOptions,
+  preTaggedPetId = null,
+  activeMomentChallenge = null,
+  defaultEnterChallengeSlug = null,
   onClose,
   onPickImages,
   onStageBytes,
@@ -29,6 +32,9 @@ export function MomentComposerDialog({
   readonly isOpen: boolean;
   readonly suspended?: boolean;
   readonly petOptions: readonly ComposerPetOption[];
+  readonly preTaggedPetId?: string | null;
+  readonly activeMomentChallenge?: { readonly slug: string; readonly title: string } | null;
+  readonly defaultEnterChallengeSlug?: string | null;
   readonly onClose: () => void;
   readonly onPickImages: (remaining: number) => Promise<StudioResult<readonly StagedFeedImageSummary[]>>;
   readonly onStageBytes: (bytes: Uint8Array, name: string) => Promise<StudioResult<StagedFeedImageSummary>>;
@@ -37,6 +43,7 @@ export function MomentComposerDialog({
     readonly caption: string;
     readonly attachmentHandles: readonly string[];
     readonly petRef?: { readonly source: "catalog" | "community"; readonly id: string };
+    readonly enterChallengeSlug?: string;
   }) => Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>>;
   readonly onRequireSignIn?: (reason: string) => void;
   readonly onOpenStudioWeb: () => void;
@@ -47,6 +54,7 @@ export function MomentComposerDialog({
   const [caption, setCaption] = useState("");
   const [attachments, setAttachments] = useState<readonly StagedFeedImageSummary[]>([]);
   const [selectedPetKey, setSelectedPetKey] = useState("");
+  const [enterChallenge, setEnterChallenge] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [staging, setStaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,12 +78,23 @@ export function MomentComposerDialog({
       setCaption("");
       setAttachments([]);
       setSelectedPetKey("");
+      setEnterChallenge(false);
       setSubmitting(false);
       setStaging(false);
       setError(null);
       setDragActive(false);
+      return;
     }
-  }, [isOpen]);
+    if (preTaggedPetId) {
+      const match = petOptions.find((pet) => pet.id === preTaggedPetId);
+      if (match) {
+        setSelectedPetKey(`${match.source}:${match.id}`);
+      }
+    }
+    if (defaultEnterChallengeSlug) {
+      setEnterChallenge(true);
+    }
+  }, [isOpen, preTaggedPetId, defaultEnterChallengeSlug, petOptions]);
 
   useEffect(() => {
     return () => {
@@ -198,10 +217,14 @@ export function MomentComposerDialog({
 
     setSubmitting(true);
     setError(null);
+    const targetChallengeSlug = enterChallenge
+      ? (defaultEnterChallengeSlug || activeMomentChallenge?.slug || undefined)
+      : undefined;
     const result = await onCreateMoment({
       caption: trimmed,
       attachmentHandles: attachments.map((item) => item.handle),
       ...(chosenPet ? { petRef: { source: chosenPet.source, id: chosenPet.id } } : {}),
+      ...(targetChallengeSlug ? { enterChallengeSlug: targetChallengeSlug } : {}),
     });
     setSubmitting(false);
     if (!result.ok) {
@@ -276,6 +299,20 @@ export function MomentComposerDialog({
             {caption.length}/{STUDIO_FEED_LIMITS.captionMax}
           </span>
         </div>
+
+        <p className="cc-feed-composer-privacy-tip">{t("cc.feed.composer.privacyTip")}</p>
+
+        {activeMomentChallenge && (
+          <label className="cc-feed-challenge-toggle">
+            <input
+              type="checkbox"
+              checked={enterChallenge}
+              disabled={submitting}
+              onChange={(event) => setEnterChallenge(event.target.checked)}
+            />
+            <span>{t("cc.feed.composer.enterChallengeToggle", { title: activeMomentChallenge.title })}</span>
+          </label>
+        )}
 
         {attachments.length > 0 && (
           <div className="cc-feed-composer-thumbs">

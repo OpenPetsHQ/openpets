@@ -7,12 +7,16 @@ import { useLatestRequest } from "../hooks/useLatestRequest.js";
 export type PendingAuthAction =
   | { readonly type: "heart"; readonly kind: StudioHeartTargetKind; readonly id: string; readonly on: boolean }
   | { readonly type: "vote"; readonly roundId: string; readonly candidateId: number }
-  | { readonly type: "compose" };
+  | { readonly type: "compose"; readonly preTaggedPetId?: string; readonly enterChallengeSlug?: string }
+  | { readonly type: "enter-challenge"; readonly challengeSlug: string }
+  | { readonly type: "edit-profile" };
 
 export interface StudioSessionCallbacks {
   readonly onReplayHeart: (kind: StudioHeartTargetKind, id: string, nextOn: boolean) => Promise<void>;
   readonly onReplayVote: (roundId: string, candidateId: number) => Promise<void>;
-  readonly onOpenComposer: () => void;
+  readonly onOpenComposer: (options?: { readonly preTaggedPetId?: string; readonly enterChallengeSlug?: string }) => void;
+  readonly onOpenChallengeEnter?: (challengeSlug: string) => void;
+  readonly onOpenEditProfile?: () => void;
   readonly onSessionChangedReload: () => Promise<void>;
 }
 
@@ -34,6 +38,7 @@ export function useStudioSession({
   const [signInOpen, setSignInOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
   const [signInExternalError, setSignInExternalError] = useState<string | null>(null);
+  const [welcomeNewAccount, setWelcomeNewAccount] = useState(false);
 
   const pendingActionRef = useRef<PendingAuthAction | null>(null);
   const callbacksRef = useRef(callbacks);
@@ -79,7 +84,17 @@ export function useStudioSession({
           } else if (pending?.type === "vote") {
             await callbacksRef.current.onReplayVote(pending.roundId, pending.candidateId);
           } else if (pending?.type === "compose") {
-            callbacksRef.current.onOpenComposer();
+            callbacksRef.current.onOpenComposer({
+              preTaggedPetId: pending.preTaggedPetId,
+              enterChallengeSlug: pending.enterChallengeSlug,
+            });
+          } else if (pending?.type === "enter-challenge") {
+            callbacksRef.current.onOpenChallengeEnter?.(pending.challengeSlug);
+          } else if (pending?.type === "edit-profile") {
+            callbacksRef.current.onOpenEditProfile?.();
+          }
+          if (updated.newAccount) {
+            setWelcomeNewAccount(true);
           }
         }
         await callbacksRef.current.onSessionChangedReload();
@@ -145,9 +160,20 @@ export function useStudioSession({
     if (sessionRequests.isMounted()) {
       setSession(result.data);
       setSignInOpen(false);
+      if (result.data.newAccount) {
+        setWelcomeNewAccount(true);
+      }
     }
     return { ok: true as const };
   }, [api, sessionRequests, t]);
+
+  const applySessionSnapshot = useCallback((next: StudioSessionSnapshot) => {
+    setSession(next);
+  }, []);
+
+  const dismissWelcomeNewAccount = useCallback(() => {
+    setWelcomeNewAccount(false);
+  }, []);
 
   return {
     session,
@@ -155,7 +181,10 @@ export function useStudioSession({
     signInOpen,
     signInReason,
     signInExternalError,
+    welcomeNewAccount,
     loadSession,
+    applySessionSnapshot,
+    dismissWelcomeNewAccount,
     openSignIn,
     closeSignIn,
     requireSignIn,

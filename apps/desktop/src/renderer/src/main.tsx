@@ -42,6 +42,8 @@ const RefreshIcon = () => (
 function ControlCenter() {
   const { t } = useI18n();
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
+  const [communityUnreadNotifications, setCommunityUnreadNotifications] = useState(0);
+  const [communityHasUnseenEvent, setCommunityHasUnseenEvent] = useState(false);
 
   const promo = usePromoDialogs(api);
   const router = useControlCenterRouter({ api });
@@ -51,11 +53,21 @@ function ControlCenter() {
   const storeErrorRef = useRef<(message: string) => void>(() => undefined);
   const handleUnlockError = useCallback((message: string) => storeErrorRef.current(message), []);
   const handleNavigateFeed = useCallback(() => router.navigateToRoute("feed"), [router.navigateToRoute]);
+  const handleOpenPetVote = useCallback(
+    () => router.openFeedDeepLink({ filter: "pet-vote" }),
+    [router.openFeedDeepLink],
+  );
+  const handleOpenChallenges = useCallback(
+    (challengeSlug?: string) => router.openFeedDeepLink({ filter: "challenges", challengeSlug }),
+    [router.openFeedDeepLink],
+  );
 
   const unlocks = useMotionUnlocks({
     api,
     onError: handleUnlockError,
     onOpenFeed: handleNavigateFeed,
+    onOpenPetVote: handleOpenPetVote,
+    onOpenChallenges: handleOpenChallenges,
   });
 
   const pets = usePetsCatalogStore({
@@ -120,15 +132,40 @@ function ControlCenter() {
       router.openFeedUpdatesDeepLink();
       return;
     }
+    if (action.route === "feed") {
+      const feedTab =
+        action.tab === "feed" || action.tab === "challenges" || action.tab === "pet-vote" || action.tab === "updates"
+          ? action.tab
+          : undefined;
+      router.openFeedDeepLink({
+        filter: feedTab,
+        challengeSlug: action.challengeSlug,
+        creatorUsername: action.creatorUsername,
+      });
+      return;
+    }
     router.navigateToRoute(action.route);
   }
+
+  const handleCommunityAttentionChange = useCallback((attention: {
+    readonly unreadNotifications: number;
+    readonly hasUnseenEvent: boolean;
+  }) => {
+    setCommunityUnreadNotifications(attention.unreadNotifications);
+    setCommunityHasUnseenEvent(attention.hasUnseenEvent);
+  }, []);
+
+  const communityUnreadCount =
+    (promo.announcementSnapshot?.unreadIds.length ?? 0)
+    + communityUnreadNotifications
+    + (communityHasUnseenEvent ? 1 : 0);
 
   return (
     <AppShell
       route={router.currentRoute}
       logoUrl={openPetsLogoUrl}
       companionCount={pets.state ? pets.myPets.length : null}
-      whatsNewUnreadCount={promo.announcementSnapshot?.unreadIds.length ?? 0}
+      whatsNewUnreadCount={communityUnreadCount}
       updateAvailableVersion={promo.updateStatus?.state === "available" ? promo.updateStatus.latestVersion ?? null : null}
       onOpenUpdate={promo.handleOpenUpdateModal}
       onNavigate={router.navigateToRoute}
@@ -190,6 +227,7 @@ function ControlCenter() {
         openDeepLinkedPet={openDeepLinkedPet}
         onAnnouncementAction={handleAnnouncementAction}
         onTokenHandoff={handleTokenHandoff}
+        onCommunityAttentionChange={handleCommunityAttentionChange}
       />
 
       <WhatsNewHost api={api} onShown={promo.claimAutoModal} onSettled={promo.handleWhatsNewSettled} />
