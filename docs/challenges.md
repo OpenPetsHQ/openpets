@@ -4,6 +4,8 @@ description: "v5.0.0 cohesive Community Hub IA (Feed, Challenges, Pet Vote, Upda
 
 # Community Hub: Challenges, Pet Vote, Profiles & Activity (`v5.0.0`)
 
+> **Status: Shipped in `v5.0.0`.** All five implementation phases are complete across `web/studio`, `web/app`, `apps/desktop`, and `docs/`. Note: `/studio/**` routes run with `ssr: false` in `web/nuxt.config.js`, so non-JS link crawlers require an edge/worker OpenGraph HTML handler as a follow-up if full social unfurling is desired for dynamic routes.
+
 OpenPets `v5.0.0` turns Control Center's social home into a cozy, inclusive **Community** hub (**`Feed`** · **`Challenges`** · **`Pet Vote`** · **`Updates`**) paired with a lightweight **Notification Bell** and expressive **User Profiles** — backed by a unified contract shared across `web/studio`, `web/app`, and `apps/desktop`, while keeping all administration cleanly inside Web Studio Admin (`/studio/admin`).
 
 ---

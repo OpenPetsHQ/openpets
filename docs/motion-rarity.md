@@ -14,7 +14,8 @@ Motion pets and individual Motion outfits support an optional **4-tier rarity sy
   - `pet_choice_vote` — participating in Weekly Pet Choice ballots.
   - `challenge_won` — prestige trophy unlocks for Challenge winners.
 - **Visual restraint:** `common` pets and outfits stay clean and unbadged so `rare`, `epic`, and `legendary` stand out. Browse cards surface at most one compact rarity pill and subtle card framing; edition chips, unlock progress, and provenance live on Pet Detail, Outfit Panel, and Motion Drops cards.
-- **No dead FOMO cards:** Once a `limited_claim` drop window expires, unclaimed drops are hidden from the public Get Pets browser and Feed Motion Drops shelf while owners continue to see their badges in Companions, Pet Detail, and Feed Moments.
+- **No dead FOMO cards:** Once a `limited_claim` drop window expires, unclaimed drops are hidden from the public Get Pets browser and Feed Motion Drops shelf while owners continue to see their badges in Companions, Pet Detail, and Feed Moments. In `Community -> Feed`, `MotionDropsCard` only surfaces active unclaimed `limited_claim` drops (evergreen catalog Motion pets stay in `Get Pets`).
+- **Direct unlock deep links & trophy shelf:** `pet_choice_vote` unlock callouts jump straight to `Community -> Pet Vote`, `challenge_won` unlock callouts route directly to `Community -> Challenges` (with `challengeSlug`), and Creator Profiles surface server-verified keepsakes & Motion trophies (`claimedKeys`, `challengeWonSlugs`, `votedRoundIds`) on the `Trophies & Badges` tab.
 - **Keepsake provenance:** Unlocked pets and outfits persist `{ targetKey, unlockedAt, reason }` so Pet Detail can surface how and when the companion or outfit was earned.
 - **Safe defaults:** The `default` outfit of any pet is always unlocked. If a creator schedule points at a currently locked outfit, runtime rendering falls back cleanly to `default`, and the Outfit Schedule UI labels the locked rule honestly.
 

@@ -13,6 +13,7 @@ import { controlCenterApi } from "./control-center-api.js";
 import { useI18n } from "./i18n";
 import type { RemotePairingResult } from "./integrations/connections-types.js";
 import { RemoteTokenHandoffModal, type RemoteTokenHandoffState } from "./integrations/RemoteTokenHandoffModal.js";
+import { useCommunityAttention } from "./feed/use-community-attention.js";
 import { useMotionUnlocks } from "./pets/useMotionUnlocks.js";
 import { usePetsCatalogStore } from "./pets/usePetsCatalogStore.js";
 import { AppSettingsProvider } from "./settings/AppSettingsContext.js";
@@ -42,11 +43,12 @@ const RefreshIcon = () => (
 function ControlCenter() {
   const { t } = useI18n();
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
-  const [communityUnreadNotifications, setCommunityUnreadNotifications] = useState(0);
-  const [communityHasUnseenEvent, setCommunityHasUnseenEvent] = useState(false);
-
   const promo = usePromoDialogs(api);
   const router = useControlCenterRouter({ api });
+  const communityAttention = useCommunityAttention({
+    api,
+    isCommunityRoute: router.currentRoute === "feed",
+  });
 
   // Late binding lets `useMotionUnlocks` report errors into the pets store while
   // letting `usePetsCatalogStore` consume reactive `motionUnlocks` state.
@@ -147,18 +149,10 @@ function ControlCenter() {
     router.navigateToRoute(action.route);
   }
 
-  const handleCommunityAttentionChange = useCallback((attention: {
-    readonly unreadNotifications: number;
-    readonly hasUnseenEvent: boolean;
-  }) => {
-    setCommunityUnreadNotifications(attention.unreadNotifications);
-    setCommunityHasUnseenEvent(attention.hasUnseenEvent);
-  }, []);
-
   const communityUnreadCount =
     (promo.announcementSnapshot?.unreadIds.length ?? 0)
-    + communityUnreadNotifications
-    + (communityHasUnseenEvent ? 1 : 0);
+    + communityAttention.unreadNotifications
+    + (communityAttention.hasUnseenEvent ? 1 : 0);
 
   return (
     <AppShell
@@ -227,7 +221,7 @@ function ControlCenter() {
         openDeepLinkedPet={openDeepLinkedPet}
         onAnnouncementAction={handleAnnouncementAction}
         onTokenHandoff={handleTokenHandoff}
-        onCommunityAttentionChange={handleCommunityAttentionChange}
+        onCommunityAttentionChange={communityAttention.setAttentionFromFeed}
       />
 
       <WhatsNewHost api={api} onShown={promo.claimAutoModal} onSettled={promo.handleWhatsNewSettled} />

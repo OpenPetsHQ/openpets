@@ -128,12 +128,13 @@ Per-announcement fields:
 ### Action types (`AnnouncementAction`)
 
 - **External URL:** `{ type: "external", label: string, url: string }` — any `https:` URL (Studio, competitions, Discord, YouTube, X, GitHub, creator pages) opened via `external-url-opener.ts`.
-- **In-app navigation (with deep-linking):** `{ type: "navigate", label: string, route: AnnouncementRoute, petId?, pluginId?, tab? }`:
+- **In-app navigation (with deep-linking):** `{ type: "navigate", label: string, route: AnnouncementRoute, petId?, pluginId?, tab?, challengeSlug?, creatorUsername? }`:
+  - `route: "feed"` + optional `tab: "feed" | "challenges" | "pet-vote" | "updates"`, `challengeSlug`, and `creatorUsername` → opens the matching **Community** tab, in-app Challenge detail view, or Creator Profile directly (legacy `"whats-new"` and `feedFilter: "all"` remain accepted aliases).
   - `route: "get-pets"` + `petId` → opens `PetDetailPage` directly (resolving paginated Classic pages or refreshing the Motion catalog on demand if needed).
   - `route: "pets"` + `petId` → opens that pet's detail & Outfit panel directly (falling back to catalog preview if not installed yet).
   - `route: "plugins"` + `pluginId` (and optional `tab: "installed" | "browse"`) → opens the installed plugin dialog, or switches to Marketplace **Browse** and opens that plugin's detail modal directly.
   - `route: "assistant"` + `tab: "providers"` → opens Assistant → Providers.
-  - Any top-level Control Center route (`pets`, `get-pets`, `plugins`, `assistant`, `ai-setup`, `integrations`, `teams`, `whats-new`, `settings`).
+  - Any top-level Control Center route (`pets`, `get-pets`, `plugins`, `assistant`, `ai-setup`, `integrations`, `teams`, `feed`, `whats-new`, `feedback`, `settings`).
 - **Native Update:** `{ type: "update", label: string }` — opens the native `UpdateModal` right from a Release card.
 
 ### Control Center **What's New** page & read tracking

@@ -180,9 +180,10 @@ export function ChallengeDetailView({
   const isPhoto = detail.category === "photo";
   const showPodium = detail.entryCount >= 5 && detail.items.length >= 3 && sort === "hearts";
   const podiumEntries = showPodium ? detail.items.slice(0, 3) : [];
-  const gridEntries = showPodium ? detail.items.slice(3) : detail.items;
+  // Keep every entry in the interactive grid so leading entries retain heart/comment/report/install actions.
+  const gridEntries = detail.items;
 
-  const myEntryRank = detail.myEntry
+  const myEntryRank = sort === "hearts" && detail.myEntry
     ? detail.items.findIndex((item) => item.user.username === detail.myEntry!.user.username) + 1
     : 0;
 

@@ -26,7 +26,7 @@ import type {
   StudioHeartTargetKind,
   FeedMoment,
 } from "../../../studio/studio-contract.js";
-import { PetPreviewCard, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
+import { PetPreviewCard, safePetImage, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
@@ -52,7 +52,7 @@ function CompanionArt({
 }) {
   const isMotion = companion.format === "motion" && Boolean(companion.previewClipUrl);
   const src = isMotion ? companion.previewClipUrl ?? undefined : companion.atlasUrl ?? undefined;
-  const safeSrc = safeStudioMediaUrl(src);
+  const safeSrc = safePetImage(src);
   if (!safeSrc) {
     return null;
   }

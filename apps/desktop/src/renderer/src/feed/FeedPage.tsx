@@ -48,6 +48,11 @@ import { FeedUpdatesTab } from "./FeedUpdatesTab.js";
 import { MomentComposerDialog, type ComposerPetOption } from "./MomentComposerDialog.js";
 import { NotificationBellPopover } from "./NotificationBellPopover.js";
 import { StudioSignInDialog } from "./StudioSignInDialog.js";
+import {
+  readSeenCommunityEvents,
+  writeSeenCommunityEvents,
+  type SeenCommunityEvents,
+} from "./use-community-attention.js";
 import { useFeedTimeline } from "./use-feed-timeline.js";
 import { useStudioSession } from "./use-studio-session.js";
 import "../whats-new/whats-new-page.css";
@@ -68,36 +73,6 @@ interface FeedToastPayload {
 }
 
 type CommunityTabId = "feed" | "challenges" | "pet-vote" | "updates";
-
-const SEEN_EVENTS_STORAGE_KEY = "openpets:community-seen-events";
-
-interface SeenCommunityEvents {
-  readonly voteRoundId?: string;
-  readonly challengeSlug?: string;
-}
-
-function readSeenCommunityEvents(): SeenCommunityEvents {
-  try {
-    const raw = window.localStorage.getItem(SEEN_EVENTS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return {
-      voteRoundId: typeof parsed.voteRoundId === "string" ? parsed.voteRoundId : undefined,
-      challengeSlug: typeof parsed.challengeSlug === "string" ? parsed.challengeSlug : undefined,
-    };
-  } catch {
-    return {};
-  }
-}
-
-function writeSeenCommunityEvents(next: SeenCommunityEvents): void {
-  try {
-    window.localStorage.setItem(SEEN_EVENTS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Best-effort local persistence.
-  }
-}
 
 function normalizeTabId(raw?: ControlCenterFeedFilter): CommunityTabId {
   if (raw === "challenges" || raw === "pet-vote" || raw === "updates" || raw === "feed") {
@@ -260,7 +235,12 @@ export function FeedPage({
     onRefreshPetsState,
     showToast: showFeedToast,
     onOpenSignIn: (reason, pending) => studio.openSignIn(reason, pending),
-    onSelectAllTab: (filter) => setTab(normalizeTabId(filter)),
+    onSelectAllTab: (filter) => {
+      setActiveChallengeSlug(null);
+      setActiveCreatorUsername(null);
+      setSubviewRefreshSignal((n) => n + 1);
+      setTab(normalizeTabId(filter));
+    },
   });
 
   const allChallenges = useMemo<readonly StudioChallengeSummary[]>(() => {
@@ -286,11 +266,17 @@ export function FeedPage({
     () => pickFeaturedActiveChallenge(feed.challengesSnapshot?.active ?? []),
     [feed.challengesSnapshot],
   );
-  const activeMomentChallenge = useMemo(() => {
+  const composerTargetChallenge = useMemo(() => {
     const list = feed.challengesSnapshot?.active ?? [];
+    if (composerChallengeSlug) {
+      const explicit = list.find((item) => item.slug === composerChallengeSlug);
+      if (explicit) {
+        return { slug: explicit.slug, title: explicit.title };
+      }
+    }
     const match = list.find((item) => item.entryKinds.includes("moment") && item.category !== "photo") ?? null;
     return match ? { slug: match.slug, title: match.title } : null;
-  }, [feed.challengesSnapshot]);
+  }, [feed.challengesSnapshot, composerChallengeSlug]);
 
   useEffect(() => {
     const seen = readSeenCommunityEvents();
@@ -714,7 +700,7 @@ export function FeedPage({
         suspended={studio.signInOpen}
         petOptions={feed.effectiveComposerPetOptions}
         preTaggedPetId={composerPreTaggedPetId}
-        activeMomentChallenge={activeMomentChallenge}
+        activeMomentChallenge={composerTargetChallenge}
         defaultEnterChallengeSlug={composerChallengeSlug}
         onClose={() => {
           setComposerOpen(false);
