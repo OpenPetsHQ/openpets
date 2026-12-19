@@ -685,6 +685,42 @@ async function testPurchaseUnlockLifecycleParentGuardAndInsufficientCredits(): P
     harness.accountRecords["acct-a"]?.[motionPetUnlockKey("gilded-fox-motion")]?.reason,
     "credit_unlock",
   );
+
+  // Switching accounts while loading catalog for an outfit purchase aborts before charging.
+  let switchedPurchaseCalled = false;
+  let resolveCatalog!: (pets: readonly CatalogPetV2[]) => void;
+  const switchingSession = createFakeSession({ token: "tok-old", userId: "acct-old" });
+  const switchingClient = createStudioClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/motion-unlocks/purchase")) {
+        switchedPurchaseCalled = true;
+      }
+      return new Response(JSON.stringify({ detail: "should not be called" }), { status: 500 });
+    },
+  });
+  const switchingService = createMotionUnlocksService({
+    getMotionCatalog: () => new Promise<readonly CatalogPetV2[]>((resolve) => {
+      resolveCatalog = resolve;
+    }),
+    getInstalledPets: () => [],
+    getMotionLocalProgress: () => emptyMotionLocalProgress,
+    incrementMotionFetchRounds: () => {},
+    recordUnlockedMotionRecords: () => {},
+    getInstalledPetCatalogMeta: () => undefined,
+    setInstalledPetCatalogMeta: () => {},
+    getStudioSession: () => switchingSession.store,
+    getStudioClient: () => switchingClient,
+  });
+  const pendingPurchase = switchingService.purchaseUnlock(motionOutfitUnlockKey("gilded-fox-motion", "royal-cape"));
+  switchingSession.setAccount("tok-new", "acct-new");
+  switchingService.onStudioSessionChanged();
+  resolveCatalog([paidPet]);
+  const switchedResult = await pendingPurchase;
+  assert.equal(switchedResult.ok, false);
+  if (!switchedResult.ok) assert.equal(switchedResult.kind, "unauthorized");
+  assert.equal(switchedPurchaseCalled, false);
 }
 
 async function main(): Promise<void> {

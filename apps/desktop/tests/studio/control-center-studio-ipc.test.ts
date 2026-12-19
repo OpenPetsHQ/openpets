@@ -86,6 +86,12 @@ async function main(): Promise<void> {
   let afterInstallCount = 0;
   let checkoutUrlToReturn = "https://evil.example/phish";
   let projectStatusToReturn = "awaiting_approval";
+  const confirmGate: { onStarted: (() => void) | null; release: (() => void) | null } = {
+    onStarted: null,
+    release: null,
+  };
+  let pickDialogFiles: string[] = [];
+  let readFileImpl: (filePath: string) => Promise<Uint8Array> = async () => pngHeader;
   const session = createFakeSession("tok-a", "user-a");
 
   const client = createStudioClient({
@@ -99,6 +105,12 @@ async function main(): Promise<void> {
         });
       }
       if (url.includes("/api/billing/checkout/") && url.endsWith("/confirm")) {
+        if (confirmGate.onStarted) {
+          confirmGate.onStarted();
+          await new Promise<void>((resolve) => {
+            confirmGate.release = resolve;
+          });
+        }
         return new Response(JSON.stringify({
           status: "paid",
           purchased: 30,
@@ -133,7 +145,12 @@ async function main(): Promise<void> {
       handlers.set(channel, handler as (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown);
     }) as never,
     getOwnerForSender: () => undefined,
-    showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+    showOpenDialog: async () => (
+      pickDialogFiles.length > 0
+        ? { canceled: false, filePaths: pickDialogFiles }
+        : { canceled: true, filePaths: [] }
+    ),
+    readImageFile: (filePath) => readFileImpl(filePath),
     openExternal: async (url) => {
       openedUrls.push(url);
     },
@@ -230,6 +247,41 @@ async function main(): Promise<void> {
   const webUrl = openedUrls.at(-1) ?? "";
   assert.equal(webUrl, "https://openpets.dev/studio/proj_123");
   assert.equal(webUrl.includes("tok-b"), false);
+
+  // Account switch while billing confirmation is in-flight drops stale purchase events.
+  await invoke("openpets:studio-billing-checkout", "price_1");
+  const eventsBeforeRace = billingEvents.length;
+  const creditsBeforeRace = creditsChangedCount;
+  const confirmStartedPromise = new Promise<void>((resolve) => {
+    confirmGate.onStarted = resolve;
+  });
+  const inFlightConfirm = controller.completeDesktopBillingLink({
+    ok: true,
+    link: { status: "success", sessionId: "cs_test_race_123456" },
+  });
+  await confirmStartedPromise;
+  session.save("tok-c", { id: "user-c", username: "user-c", displayName: "User C", avatarUrl: null });
+  confirmGate.release?.();
+  await inFlightConfirm;
+  confirmGate.onStarted = null;
+  confirmGate.release = null;
+  assert.equal(billingEvents.length, eventsBeforeRace);
+  assert.equal(creditsChangedCount, creditsBeforeRace);
+
+  // Failed multi-file pick rolls back earlier photos so hidden slots do not consume the 3-photo limit.
+  await invoke("openpets:studio-project-clear-photos");
+  pickDialogFiles = ["/tmp/good1.png", "/tmp/bad2.txt"];
+  readFileImpl = async (filePath) => (
+    filePath.endsWith(".png") ? pngHeader : new Uint8Array([1, 2, 3, 4])
+  );
+  const failedPick = await invoke("openpets:studio-project-pick-photos") as { ok: boolean };
+  assert.equal(failedPick.ok, false);
+  const afterRollback1 = await invoke("openpets:studio-project-stage-photo", pngHeader, "r1.png") as { ok: boolean };
+  const afterRollback2 = await invoke("openpets:studio-project-stage-photo", pngHeader, "r2.png") as { ok: boolean };
+  const afterRollback3 = await invoke("openpets:studio-project-stage-photo", pngHeader, "r3.png") as { ok: boolean };
+  assert.equal(afterRollback1.ok, true);
+  assert.equal(afterRollback2.ok, true);
+  assert.equal(afterRollback3.ok, true);
 
   console.log("control-center-studio-ipc tests passed");
 }

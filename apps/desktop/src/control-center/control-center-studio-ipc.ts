@@ -108,11 +108,16 @@ export function installControlCenterStudioIpcHandlers({
   const stagedPhotos = new Map<string, StagedStudioPhotoRecord>();
   let pendingCheckoutAccountId: string | null = null;
   let lastKnownAccountId: string | null = sessionStore.getCachedUser()?.id ?? null;
+  let lastKnownToken: string | null = sessionStore.getToken();
+  let sessionGeneration = 0;
 
   sessionStore.subscribe(() => {
-    const nextAccountId = sessionStore.getToken() ? (sessionStore.getCachedUser()?.id ?? null) : null;
-    if (nextAccountId !== lastKnownAccountId) {
+    const nextToken = sessionStore.getToken();
+    const nextAccountId = nextToken ? (sessionStore.getCachedUser()?.id ?? null) : null;
+    if (nextToken !== lastKnownToken || nextAccountId !== lastKnownAccountId) {
+      sessionGeneration += 1;
       pendingCheckoutAccountId = null;
+      lastKnownToken = nextToken;
       lastKnownAccountId = nextAccountId;
     }
   });
@@ -199,9 +204,14 @@ export function installControlCenterStudioIpcHandlers({
       pendingCheckoutAccountId = null;
       return;
     }
+    const capturedSessionGen = sessionGeneration;
     pendingCheckoutAccountId = null;
 
     const confirmResult = await client.confirmBillingCheckout(token, parsed.link.sessionId);
+    if (capturedSessionGen !== sessionGeneration || sessionStore.getToken() !== token) {
+      logger.warn("ignored billing confirmation result after session change");
+      return;
+    }
     if (!confirmResult.ok) {
       notifyBillingResult({ status: "error", message: confirmResult.message });
       return;
@@ -267,8 +277,9 @@ export function installControlCenterStudioIpcHandlers({
     if (!stripeCheckoutSessionIdPattern.test(sessionId)) {
       return { ok: false, kind: "validation", message: "Invalid checkout session id." };
     }
+    const capturedSessionGen = sessionGeneration;
     const result = await client.confirmBillingCheckout(tokenResult.data, sessionId);
-    if (result.ok) {
+    if (result.ok && capturedSessionGen === sessionGeneration && sessionStore.getToken() === tokenResult.data) {
       pendingCheckoutAccountId = null;
       notifyCreditsChanged();
     }
@@ -311,11 +322,17 @@ export function installControlCenterStudioIpcHandlers({
       return { ok: true, data: [] as readonly StagedStudioPhotoSummary[] };
     }
     const added: StagedStudioPhotoSummary[] = [];
+    const rollbackAdded = (): void => {
+      for (const item of added) {
+        stagedPhotos.delete(item.handle);
+      }
+    };
     for (const filePath of result.filePaths.slice(0, remaining)) {
       let bytes: Uint8Array;
       try {
         bytes = await readImageFile(filePath);
       } catch (error) {
+        rollbackAdded();
         return {
           ok: false,
           kind: "validation",
@@ -324,6 +341,7 @@ export function installControlCenterStudioIpcHandlers({
       }
       const staged = stagePhotoBytes(bytes, basename(filePath));
       if (!staged.ok) {
+        rollbackAdded();
         return staged;
       }
       added.push(staged.data);

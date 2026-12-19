@@ -533,6 +533,9 @@ export function createMotionUnlocksService(
       // Desktop-side parent-pet prerequisite guard (covers local fetch_count parent pets too).
       if (parsed.kind === "outfit") {
         await loadCatalogBestEffort();
+        if (capturedSessionGen !== sessionGeneration || deps.getStudioSession()?.getToken() !== token) {
+          return { ok: false, kind: "unauthorized", message: "Studio session changed before unlocking." };
+        }
         const catalogPet = cachedCatalogById.get(parsed.petId);
         if (catalogPet?.unlock) {
           const parentKey = motionPetUnlockKey(parsed.petId);
