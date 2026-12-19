@@ -1,6 +1,7 @@
 import React from "react";
 import {
   IconBallTennis,
+  IconCoins,
   IconFlame,
   IconGift,
   IconLock,
@@ -23,6 +24,7 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 
 export interface MotionUnlockActionHandlers {
   readonly onClaim?: (targetKey: string) => void;
+  readonly onPurchaseWithCredits?: (targetKey: string, credits: number, title?: string) => void;
   readonly onStartFetch?: () => void;
   readonly onOpenFeed?: () => void;
   readonly onOpenPetVote?: () => void;
@@ -122,7 +124,7 @@ export function describeUnlockRequirement(
       : t("cc.unlock.req.challenge");
   }
   if (rule.kind === "credit_unlock") {
-    return t("cc.unlock.locked");
+    return t("cc.unlock.req.credit", { credits: rule.credits });
   }
   if (state.status === "upcoming") {
     return t("cc.unlock.req.claimStarts", { date: formatShortDate(rule.startsAt, locale) });
@@ -150,6 +152,8 @@ export function describeUnlockProvenance(
     detail = t("cc.unlock.provenance.vote", { date });
   } else if (provenance.reason === "challenge_won") {
     detail = t("cc.unlock.provenance.challenge", { date });
+  } else if (provenance.reason === "credit_unlock") {
+    detail = t("cc.unlock.provenance.credit", { date });
   } else {
     detail = t("cc.unlock.provenance.claim", { date });
   }
@@ -180,6 +184,13 @@ export function UnlockRequirementCallout({
     actionLabel = claiming ? t("cc.unlock.claiming") : t("cc.unlock.claim");
     actionIcon = <IconGift aria-hidden="true" />;
     onAction = handlers.onClaim ? () => handlers.onClaim?.(state.targetKey) : undefined;
+    variant = "primary";
+  } else if (state.status === "purchasable" && rule?.kind === "credit_unlock") {
+    actionLabel = t("cc.unlock.buyWithCredits", { credits: rule.credits });
+    actionIcon = <IconCoins aria-hidden="true" />;
+    onAction = handlers.onPurchaseWithCredits
+      ? () => handlers.onPurchaseWithCredits?.(state.targetKey, rule.credits, title)
+      : undefined;
     variant = "primary";
   } else if (state.status === "sign_in_required") {
     actionLabel = t("cc.unlock.signIn");

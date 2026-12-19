@@ -1,6 +1,7 @@
 import React from "react";
 import {
   IconDownload,
+  IconCoins,
   IconGift,
   IconHeart,
   IconHeartFilled,
@@ -226,6 +227,15 @@ function CardInstallFooter({
             onClick={() => onClaim(pet.unlockState!.targetKey)}
           >
             {claiming ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
+          </Button>
+        ) : pet.unlockState.status === "purchasable" && pet.unlockState.rule?.kind === "credit_unlock" ? (
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconCoins />}
+            onClick={onOpen}
+          >
+            {t("cc.unlock.creditPriceShort", { credits: pet.unlockState.rule.credits })}
           </Button>
         ) : (
           <Button

@@ -8,6 +8,8 @@ import type {
 import type { RemotePairingResult } from "../integrations/connections-types.js";
 import type { useMotionUnlocks } from "../pets/useMotionUnlocks.js";
 import type { usePetsCatalogStore } from "../pets/usePetsCatalogStore.js";
+import type { OpenBuyCreditsOptions, useStudioCredits } from "../studio/use-studio-credits.js";
+import type { useStudioProjects } from "../studio/use-studio-projects.js";
 import type { useControlCenterRouter } from "./useControlCenterRouter.js";
 import type { usePromoDialogs } from "./usePromoDialogs.js";
 
@@ -20,6 +22,7 @@ const PluginsPage = lazy(() => import("../plugins/PluginsPage.js").then((m) => (
 const AiSetupPage = lazy(() => import("../ai-setup/AiSetupPage.js").then((m) => ({ default: m.AiSetupPage })));
 const FeedbackPage = lazy(() => import("../feedback/FeedbackPage.js").then((m) => ({ default: m.FeedbackPage })));
 const FeedPage = lazy(() => import("../feed/FeedPage.js").then((m) => ({ default: m.FeedPage })));
+const StudioPage = lazy(() => import("../studio/StudioPage.js").then((m) => ({ default: m.StudioPage })));
 const AgentsPage = lazy(() => import("../integrations/index.js").then((m) => ({ default: m.AgentsPage })));
 const TeamsView = lazy(() => import("../teams/TeamsView.js").then((m) => ({ default: m.TeamsView })));
 
@@ -33,6 +36,9 @@ export function ControlCenterRoutes(options: {
   readonly promo: ReturnType<typeof usePromoDialogs>;
   readonly unlocks: ReturnType<typeof useMotionUnlocks>;
   readonly pets: ReturnType<typeof usePetsCatalogStore>;
+  readonly credits: ReturnType<typeof useStudioCredits>;
+  readonly studioProjects: ReturnType<typeof useStudioProjects>;
+  readonly onOpenBuyCredits: (options?: OpenBuyCreditsOptions) => void;
   readonly openDeepLinkedPet: (route: "pets" | "get-pets", petId: string) => void;
   readonly onAnnouncementAction: (
     announcement: ResolvedAnnouncement,
@@ -52,6 +58,9 @@ export function ControlCenterRoutes(options: {
     promo,
     unlocks,
     pets,
+    credits,
+    studioProjects,
+    onOpenBuyCredits,
     openDeepLinkedPet,
     onAnnouncementAction,
     onTokenHandoff,
@@ -146,8 +155,20 @@ export function ControlCenterRoutes(options: {
         claimingTargetKey={unlocks.claimingTargetKey}
         onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}
         onOpenMyPets={() => router.navigateToRoute("pets")}
-        onOpenStudio={pets.openStudio}
+        onOpenStudio={() => router.openStudioDeepLink({ create: true })}
         onImportFile={() => void pets.act(t("pets.busy.importing"), () => api.installLocalPet())}
+        creditsPill={
+          credits.signedIn
+          && (
+            credits.balance > 0
+            || pets.galleryPets.motion.some((pet) => pet.unlockState?.rule?.kind === "credit_unlock")
+          )
+            ? {
+                balance: credits.balance,
+                onOpenBuyCredits: () => onOpenBuyCredits(),
+              }
+            : undefined
+        }
         onOpenWebsiteGallery={() => void api.openGallery().catch((err) => pets.setError(String((err as Error)?.message ?? err)))}
         onRequestPet={() => {
           router.setFeedbackDeepLink({ category: "pet", compose: true });
@@ -179,6 +200,29 @@ export function ControlCenterRoutes(options: {
       );
     }
     if (router.currentRoute === "ai-setup") return <AiSetupPage api={api} />;
+    if (router.currentRoute === "studio") {
+      return (
+        <StudioPage
+          api={api}
+          signedIn={credits.signedIn}
+          balance={credits.balance}
+          costs={credits.costs}
+          projects={studioProjects.projects}
+          loadingProjects={studioProjects.loading}
+          projectsError={studioProjects.error}
+          deepLink={router.studioDeepLink}
+          onClearDeepLink={() => router.setStudioDeepLink(null)}
+          onProjectUpdated={studioProjects.upsertProject}
+          onProjectRemoved={studioProjects.removeProject}
+          onOpenBuyCredits={onOpenBuyCredits}
+          onOpenGetPets={() => router.navigateToRoute("get-pets")}
+          onPetInstalled={(petId) => {
+            void pets.loadPetsData();
+            openDeepLinkedPet("pets", petId);
+          }}
+        />
+      );
+    }
     if (router.currentRoute === "feedback") {
       return (
         <FeedbackPage

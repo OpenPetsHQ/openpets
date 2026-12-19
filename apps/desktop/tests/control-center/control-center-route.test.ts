@@ -84,4 +84,15 @@ assert.deepEqual(resolveDevControlCenterRoute("teams", true), null);
 assert.deepEqual(resolveDevControlCenterRoute("providers", true), null);
 assert.deepEqual(resolveDevControlCenterRoute("not-a-route", true), null);
 
+// Studio route normalization preserves safe project IDs & create flag, drops unsafe IDs.
+assert.deepEqual(normalizeControlCenterRouteTarget("studio"), { route: "studio" });
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({ route: "studio", studioProjectId: "proj_abc123", studioCreate: true }),
+  { route: "studio", studioProjectId: "proj_abc123", studioCreate: true },
+);
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({ route: "studio", studioProjectId: "../bad/id" }),
+  { route: "studio" },
+);
+
 console.error("Control Center development route validation passed.");

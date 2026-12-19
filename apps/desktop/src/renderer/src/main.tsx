@@ -16,6 +16,10 @@ import { RemoteTokenHandoffModal, type RemoteTokenHandoffState } from "./integra
 import { useCommunityAttention } from "./feed/use-community-attention.js";
 import { useMotionUnlocks } from "./pets/useMotionUnlocks.js";
 import { usePetsCatalogStore } from "./pets/usePetsCatalogStore.js";
+import { BuyCreditsDialog } from "./studio/BuyCreditsDialog.js";
+import { CreditUnlockConfirmDialog } from "./studio/CreditUnlockConfirmDialog.js";
+import { useStudioCredits } from "./studio/use-studio-credits.js";
+import { useStudioProjects } from "./studio/use-studio-projects.js";
 import { AppSettingsProvider } from "./settings/AppSettingsContext.js";
 import { AppShell } from "./shell/AppShell.js";
 import { ControlCenterRoutes } from "./shell/ControlCenterRoutes.js";
@@ -45,6 +49,20 @@ function ControlCenter() {
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
   const promo = usePromoDialogs(api);
   const router = useControlCenterRouter({ api });
+  const credits = useStudioCredits(api);
+  const studioProjects = useStudioProjects({
+    api,
+    signedIn: credits.signedIn,
+    isStudioRoute: router.currentRoute === "studio",
+  });
+  const [creditUnlockTarget, setCreditUnlockTarget] = useState<{
+    readonly targetKey: string;
+    readonly cost: number;
+    readonly title: string;
+    readonly busy: boolean;
+    readonly error: string | null;
+    readonly parentLocked: boolean;
+  } | null>(null);
   const communityAttention = useCommunityAttention({
     api,
     isCommunityRoute: router.currentRoute === "feed",
@@ -64,13 +82,60 @@ function ControlCenter() {
     [router.openFeedDeepLink],
   );
 
+  const handleRequestCreditUnlock = useCallback(
+    (targetKey: string, cost: number, title?: string) => {
+      let parentLocked = false;
+      if (targetKey.startsWith("outfit:")) {
+        const petId = targetKey.split(":")[1] ?? "";
+        const parentTarget = unlocksRef.current?.targets[`pet:${petId}`];
+        if (parentTarget && !parentTarget.unlocked) {
+          parentLocked = true;
+        }
+      }
+      setCreditUnlockTarget({
+        targetKey,
+        cost,
+        title: title ?? targetKey,
+        busy: false,
+        error: null,
+        parentLocked,
+      });
+    },
+    [],
+  );
+  const unlocksRef = useRef<{ readonly targets: Readonly<Record<string, { readonly unlocked: boolean }>> } | null>(null);
+
   const unlocks = useMotionUnlocks({
     api,
     onError: handleUnlockError,
     onOpenFeed: handleNavigateFeed,
     onOpenPetVote: handleOpenPetVote,
     onOpenChallenges: handleOpenChallenges,
+    onRequestCreditUnlock: handleRequestCreditUnlock,
   });
+  unlocksRef.current = unlocks.motionUnlocks;
+
+  const confirmCreditUnlock = useCallback(async () => {
+    if (!creditUnlockTarget || creditUnlockTarget.busy || creditUnlockTarget.parentLocked) return;
+    setCreditUnlockTarget((current) => (current ? { ...current, busy: true, error: null } : null));
+    const result = await unlocks.handlePurchaseMotionUnlock(creditUnlockTarget.targetKey);
+    if (result.ok) {
+      void credits.refreshCredits();
+      setCreditUnlockTarget(null);
+      return;
+    }
+    if (result.kind === "insufficient_credits") {
+      const target = creditUnlockTarget;
+      setCreditUnlockTarget(null);
+      credits.openBuyCredits({
+        need: target.cost,
+        resumeLabel: t("cc.unlock.buyWithCredits", { credits: target.cost }),
+        onResume: () => handleRequestCreditUnlock(target.targetKey, target.cost, target.title),
+      });
+      return;
+    }
+    setCreditUnlockTarget((current) => (current ? { ...current, busy: false, error: result.message } : null));
+  }, [creditUnlockTarget, unlocks, credits, t, handleRequestCreditUnlock]);
 
   const pets = usePetsCatalogStore({
     api,
@@ -160,6 +225,7 @@ function ControlCenter() {
       logoUrl={openPetsLogoUrl}
       companionCount={pets.state ? pets.myPets.length : null}
       whatsNewUnreadCount={communityUnreadCount}
+      studioAttentionDot={studioProjects.hasUnseenCompletion}
       updateAvailableVersion={promo.updateStatus?.state === "available" ? promo.updateStatus.latestVersion ?? null : null}
       onOpenUpdate={promo.handleOpenUpdateModal}
       onNavigate={router.navigateToRoute}
@@ -218,6 +284,9 @@ function ControlCenter() {
         promo={promo}
         unlocks={unlocks}
         pets={pets}
+        credits={credits}
+        studioProjects={studioProjects}
+        onOpenBuyCredits={credits.openBuyCredits}
         openDeepLinkedPet={openDeepLinkedPet}
         onAnnouncementAction={handleAnnouncementAction}
         onTokenHandoff={handleTokenHandoff}
@@ -247,6 +316,40 @@ function ControlCenter() {
         onSnapshotChange={promo.setAnnouncementSnapshot}
       />
       <RemoteTokenHandoffModal handoff={remoteTokenHandoff} onDismiss={() => setRemoteTokenHandoff(null)} />
+      <BuyCreditsDialog
+        isOpen={credits.buyOpen}
+        api={api}
+        balance={credits.balance}
+        costs={credits.costs}
+        options={credits.buyOptions}
+        lastBillingEvent={credits.lastBillingEvent}
+        checkoutPending={credits.checkoutPending}
+        onClose={credits.closeBuyCredits}
+        onCheckoutLaunched={credits.markCheckoutLaunched}
+        onRefreshCredits={credits.refreshCredits}
+      />
+      {creditUnlockTarget && (
+        <CreditUnlockConfirmDialog
+          isOpen
+          title={creditUnlockTarget.title}
+          cost={creditUnlockTarget.cost}
+          balance={credits.balance}
+          parentLocked={creditUnlockTarget.parentLocked}
+          busy={creditUnlockTarget.busy}
+          error={creditUnlockTarget.error}
+          onClose={() => setCreditUnlockTarget(null)}
+          onConfirm={() => void confirmCreditUnlock()}
+          onGetCredits={() => {
+            const target = creditUnlockTarget;
+            setCreditUnlockTarget(null);
+            credits.openBuyCredits({
+              need: target.cost,
+              resumeLabel: t("cc.unlock.buyWithCredits", { credits: target.cost }),
+              onResume: () => handleRequestCreditUnlock(target.targetKey, target.cost, target.title),
+            });
+          }}
+        />
+      )}
     </AppShell>
   );
 }

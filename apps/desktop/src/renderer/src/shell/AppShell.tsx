@@ -1,9 +1,9 @@
 import React from "react";
 import { useI18n } from "../i18n.js";
-import { IconArrowUpCircle, IconFlame, IconMessageHeart, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
+import { IconArrowUpCircle, IconFlame, IconMessageHeart, IconPalette, IconPaw, IconPuzzle, IconSettings, IconShoppingBag, IconSparkles, IconTerminal2, IconUsers, IconWand } from "@tabler/icons-react";
 
 /** Sidebar destinations. "get-pets" is renderer-only; the rest match host route targets. */
-export type ShellRoute = "pets" | "feed" | "get-pets" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "feedback" | "settings";
+export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "ai-setup" | "integrations" | "teams" | "feedback" | "settings";
 
 type NavItem = {
   readonly id: ShellRoute;
@@ -15,6 +15,7 @@ const primaryNav: readonly NavItem[] = [
   { id: "pets", labelKey: "cc.nav.companions", icon: <IconPaw /> },
   { id: "feed", labelKey: "cc.nav.feed", icon: <IconFlame /> },
   { id: "get-pets", labelKey: "cc.nav.getPets", icon: <IconShoppingBag /> },
+  { id: "studio", labelKey: "cc.nav.studio", icon: <IconPalette /> },
   { id: "plugins", labelKey: "cc.nav.plugins", icon: <IconPuzzle /> },
   { id: "assistant", labelKey: "cc.nav.assistant", icon: <IconSparkles /> },
 ];
@@ -36,6 +37,7 @@ export function AppShell({
   logoUrl,
   companionCount,
   whatsNewUnreadCount = 0,
+  studioAttentionDot = false,
   updateAvailableVersion,
   onOpenUpdate,
   onNavigate,
@@ -45,6 +47,7 @@ export function AppShell({
   readonly logoUrl: string;
   readonly companionCount: number | null;
   readonly whatsNewUnreadCount?: number;
+  readonly studioAttentionDot?: boolean;
   readonly updateAvailableVersion?: string | null;
   readonly onOpenUpdate?: () => void;
   readonly onNavigate: (route: ShellRoute) => void;
@@ -53,7 +56,8 @@ export function AppShell({
   const { t } = useI18n();
   const renderItem = (item: NavItem, quiet: boolean) => {
     const active = item.id === route;
-    const showUnreadDot = item.id === "feed" && whatsNewUnreadCount > 0 && !active;
+    const showUnreadDot = (item.id === "feed" && whatsNewUnreadCount > 0 && !active)
+      || (item.id === "studio" && studioAttentionDot && !active);
     return (
       <button
         key={item.id}

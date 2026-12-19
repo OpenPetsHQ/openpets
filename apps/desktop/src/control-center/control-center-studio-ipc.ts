@@ -257,15 +257,21 @@ export function installControlCenterStudioIpcHandlers({
     if (!priceId || priceId.length > maxPriceIdLength) {
       return { ok: false, kind: "validation", message: "Invalid credit pack." };
     }
+    const capturedSessionGen = sessionGeneration;
+    const capturedAccountId = sessionStore.getCachedUser()?.id ?? null;
     const checkout = await client.startBillingCheckout(tokenResult.data, priceId, "/studio/desktop-billing");
     if (!checkout.ok) {
       return checkout;
+    }
+    if (capturedSessionGen !== sessionGeneration || sessionStore.getToken() !== tokenResult.data) {
+      logger.warn("ignored checkout URL after session change");
+      return { ok: false, kind: "unauthorized", message: "Studio session changed while opening checkout." };
     }
     if (!isValidStripeCheckoutUrl(checkout.data.url)) {
       logger.warn("rejected non-stripe checkout URL");
       return { ok: false, kind: "server", message: "Checkout service returned an unsupported URL." };
     }
-    pendingCheckoutAccountId = sessionStore.getCachedUser()?.id ?? null;
+    pendingCheckoutAccountId = capturedAccountId;
     await openExternal(checkout.data.url);
     return { ok: true, data: { opened: true as const } };
   });

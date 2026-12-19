@@ -594,6 +594,9 @@ export function createMotionUnlocksService(
       }
 
       await loadCatalogBestEffort();
+      if (capturedSessionGen !== sessionGeneration || deps.getStudioSession()?.getToken() !== token) {
+        return { ok: false, kind: "unauthorized", message: "Studio session changed while finalizing unlock." };
+      }
       const snapshot = evaluateAllAndPersistNewUnlocks();
       if (!purchaseResult.data.alreadyOwned && !alreadyRecorded && snapshot.newlyUnlocked.length === 0) {
         const catalogPet = cachedCatalogById.get(parsed.petId);

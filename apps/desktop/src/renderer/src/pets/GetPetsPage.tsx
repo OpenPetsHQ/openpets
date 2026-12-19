@@ -4,6 +4,7 @@ import {
   IconBrush,
   IconChevronLeft,
   IconChevronRight,
+  IconCoins,
   IconExternalLink,
   IconFileZip,
   IconHeart,
@@ -11,6 +12,7 @@ import {
   IconKeyframes,
   IconLayoutGrid,
   IconPaw,
+  IconPlus,
   IconSearch,
   IconSparkles,
   IconStar,
@@ -106,6 +108,7 @@ export function GetPetsPage({
   onImportFile,
   onOpenWebsiteGallery,
   onRequestPet,
+  creditsPill,
 }: {
   readonly motionPets: readonly GetPetsCardPet[];
   readonly classicPets: readonly GetPetsCardPet[];
@@ -135,6 +138,7 @@ export function GetPetsPage({
   readonly onImportFile: () => void;
   readonly onOpenWebsiteGallery: () => void;
   readonly onRequestPet?: () => void;
+  readonly creditsPill?: { readonly balance: number; readonly onOpenBuyCredits: () => void };
 }) {
   const { t } = useI18n();
   const searching = query.trim().length > 0;
@@ -220,8 +224,19 @@ export function GetPetsPage({
         art="getpets"
         actions={(
           <>
+            {creditsPill && (
+              <button
+                type="button"
+                className="cc-credits-pill"
+                onClick={creditsPill.onOpenBuyCredits}
+              >
+                <IconCoins size={15} aria-hidden="true" />
+                <span>{t("cc.credits.pill", { count: creditsPill.balance })}</span>
+                <IconPlus size={13} aria-hidden="true" />
+              </button>
+            )}
             <Button variant="primary" size="compact" icon={<IconSparkles />} onClick={onOpenStudio}>
-              {t("pets.studio.action")}
+              {t("cc.studio.createCta")}
             </Button>
             <Button variant="secondary" size="compact" icon={<IconFileZip />} disabled={busy} onClick={onImportFile}>
               {t("cc.getPets.import.action")}

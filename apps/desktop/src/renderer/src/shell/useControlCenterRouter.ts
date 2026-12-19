@@ -7,6 +7,7 @@ import {
 import type { FeedDeepLink } from "../feed/FeedPage.js";
 import type { FeedbackDeepLink } from "../feedback/FeedbackPage.js";
 import type { PluginsDeepLink } from "../plugins/PluginsPage.js";
+import type { StudioDeepLink } from "../studio/StudioPage.js";
 import type { ShellRoute } from "./AppShell.js";
 
 /** Routes whose pages read the pets state and catalog. */
@@ -31,6 +32,8 @@ function initialControlCenterRoute(): ControlCenterRouteTarget {
       feedbackCategory: params.get("feedbackCategory"),
       feedbackCompose: rawFeedbackCompose === "1" || rawFeedbackCompose === "true",
       feedbackPostId: params.get("feedbackPostId"),
+      studioProjectId: params.get("studioProjectId"),
+      studioCreate: params.get("studioCreate") === "1" || params.get("studioCreate") === "true",
     });
   } catch {
     return { route: "pets" };
@@ -49,11 +52,16 @@ export function useControlCenterRouter(options: {
 
   const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
   const [currentRoute, setCurrentRoute] = useState<ShellRoute>(() => (
-    initialTarget.route === "whats-new"
-      ? "feed"
-      : initialTarget.route === "studio"
-        ? "get-pets"
-        : initialTarget.route
+    initialTarget.route === "whats-new" ? "feed" : initialTarget.route
+  ));
+  const [studioDeepLink, setStudioDeepLink] = useState<StudioDeepLink | null>(() => (
+    initialTarget.route === "studio" && (initialTarget.studioProjectId || initialTarget.studioCreate)
+      ? {
+          ...(initialTarget.studioProjectId ? { projectId: initialTarget.studioProjectId } : {}),
+          ...(initialTarget.studioCreate ? { create: true } : {}),
+          seq: 1,
+        }
+      : null
   ));
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
@@ -171,7 +179,14 @@ export function useControlCenterRouter(options: {
     if (normalized.route === "whats-new") {
       return;
     }
-    setCurrentRoute(normalized.route === "studio" ? "get-pets" : normalized.route);
+    setCurrentRoute(normalized.route);
+    if (normalized.route === "studio" && (normalized.studioProjectId || normalized.studioCreate)) {
+      setStudioDeepLink({
+        ...(normalized.studioProjectId ? { projectId: normalized.studioProjectId } : {}),
+        ...(normalized.studioCreate ? { create: true } : {}),
+        seq: ++deepLinkSeqRef.current,
+      });
+    }
     setAssistantTab(normalized.route === "assistant" ? normalized.assistantTab : undefined);
     if (
       normalized.route === "feed"
@@ -206,6 +221,21 @@ export function useControlCenterRouter(options: {
     }
   }), [api, onRouteResetPetFilters]);
 
+  const openStudioDeepLink = useCallback((options: { readonly projectId?: string; readonly create?: boolean } = {}): void => {
+    petDeepLinkGenRef.current += 1;
+    pendingDeepLinkPetIdRef.current = null;
+    setPluginsDeepLink(null);
+    setSelectedId("");
+    if (options.projectId || options.create) {
+      setStudioDeepLink({
+        ...(options.projectId ? { projectId: options.projectId } : {}),
+        ...(options.create ? { create: true } : {}),
+        seq: ++deepLinkSeqRef.current,
+      });
+    }
+    setCurrentRoute("studio");
+  }, []);
+
   return {
     currentRoute,
     petsRouteActive: isPetsRoute(currentRoute),
@@ -218,6 +248,8 @@ export function useControlCenterRouter(options: {
     setFeedbackDeepLink,
     feedDeepLink,
     setFeedDeepLink,
+    studioDeepLink,
+    setStudioDeepLink,
     petDeepLinkGenRef,
     pendingDeepLinkPetIdRef,
     navigateToRoute,
@@ -225,6 +257,7 @@ export function useControlCenterRouter(options: {
     closePetDetail,
     openPluginsDeepLink,
     openFeedDeepLink,
+    openStudioDeepLink,
     openFeedUpdatesDeepLink,
     activatePetDeepLinkState,
   };
