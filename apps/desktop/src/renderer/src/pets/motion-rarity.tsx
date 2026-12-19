@@ -121,6 +121,9 @@ export function describeUnlockRequirement(
       ? t("cc.unlock.req.challengeSlug", { slug: rule.challengeSlug })
       : t("cc.unlock.req.challenge");
   }
+  if (rule.kind === "credit_unlock") {
+    return t("cc.unlock.locked");
+  }
   if (state.status === "upcoming") {
     return t("cc.unlock.req.claimStarts", { date: formatShortDate(rule.startsAt, locale) });
   }

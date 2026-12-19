@@ -9,6 +9,7 @@ import {
 } from "@open-pets/pet-format/motion-unlocks";
 
 import type { CachedMotionCatalogMeta, InstalledPetState, PersistedMotionUnlockedRecord } from "../../src/state/app-state-types.js";
+import { normalizeInstalledPetCatalogMeta, normalizeMotionProgress } from "../../src/state/motion-progress-core.js";
 import { createMotionUnlocksService, type MotionUnlocksChangeEvent } from "../../src/studio/motion-unlocks-service.js";
 import { createStudioClient } from "../../src/studio/studio-client.js";
 import { parseFeedMoment, parseStudioMotionUnlocksSnapshot } from "../../src/studio/studio-contract.js";
@@ -515,11 +516,73 @@ async function testCustomPetsNeverLockedAndContractParsing(): Promise<void> {
   assert.equal(emptyMotionLocalProgress.fetchRounds, 0);
 }
 
+async function testCachedCreditUnlockRulesPersistAndStayLockedOffline(): Promise<void> {
+  const normalizedMeta = normalizeInstalledPetCatalogMeta({
+    "gilded-fox-motion": {
+      rarity: "epic",
+      outfits: [
+        { id: "default", rarity: "common" },
+        { id: "gilded-cape", rarity: "legendary", unlock: { kind: "credit_unlock", credits: 25 } },
+        { id: "invalid-extra", unlock: { kind: "credit_unlock", credits: 10, currency: "USD" } },
+        { id: "invalid-range", unlock: { kind: "credit_unlock", credits: 0 } },
+      ],
+    },
+  });
+  const capeOutfit = normalizedMeta?.["gilded-fox-motion"]?.outfits?.find((o) => o.id === "gilded-cape");
+  assert.deepEqual(capeOutfit?.unlock, { kind: "credit_unlock", credits: 25 });
+  assert.equal(
+    normalizedMeta?.["gilded-fox-motion"]?.outfits?.find((o) => o.id === "invalid-extra")?.unlock,
+    undefined,
+  );
+  assert.equal(
+    normalizedMeta?.["gilded-fox-motion"]?.outfits?.find((o) => o.id === "invalid-range")?.unlock,
+    undefined,
+  );
+
+  const normalizedProgress = normalizeMotionProgress({
+    fetchRounds: 0,
+    accountUnlockedRecords: {
+      "acct-1": {
+        "outfit:gilded-fox-motion:gilded-cape": {
+          targetKey: "outfit:gilded-fox-motion:gilded-cape",
+          unlockedAt: "2026-12-19T10:00:00Z",
+          reason: "credit_unlock",
+        },
+      },
+    },
+  });
+  assert.equal(
+    normalizedProgress?.accountUnlockedRecords?.["acct-1"]?.["outfit:gilded-fox-motion:gilded-cape"]?.reason,
+    "credit_unlock",
+  );
+
+  const harness = makeHarness({
+    catalog: [],
+    installed: [{
+      id: "gilded-fox-motion",
+      displayName: "Gilded Fox",
+      builtIn: false,
+      protected: false,
+      installed: true,
+      source: {
+        kind: "catalog",
+        catalogVersion: 2,
+        zip: "https://zip.openpets.dev/pets/gilded-fox-motion/gilded-fox-motion.zip",
+        preview: "https://openpets.dev/pets/gilded-fox-motion/thumb.webp",
+      },
+    }],
+  });
+  harness.cachedMeta.set("gilded-fox-motion", normalizedMeta!["gilded-fox-motion"]!);
+  assert.equal(harness.service.isOutfitUnlocked("gilded-fox-motion", "gilded-cape"), false);
+  assert.equal(harness.service.isOutfitUnlocked("gilded-fox-motion", "default"), true);
+}
+
 async function main(): Promise<void> {
   await testFetchUnlocksAndCelebration();
   await testStudioClaimAndAccountIsolation();
   await testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks();
   await testCustomPetsNeverLockedAndContractParsing();
+  await testCachedCreditUnlockRulesPersistAndStayLockedOffline();
   console.log("motion-unlocks-service tests passed");
 }
 
