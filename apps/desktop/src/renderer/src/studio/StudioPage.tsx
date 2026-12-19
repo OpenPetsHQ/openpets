@@ -24,7 +24,6 @@ import { QuickCreatePetDialog } from "./QuickCreatePetDialog.js";
 import { StudioProjectDetailView } from "./StudioProjectDetailView.js";
 import { studioStatusLabelKeys } from "./studio-labels.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
-import "./studio-page.css";
 
 export interface StudioDeepLink {
   readonly projectId?: string;

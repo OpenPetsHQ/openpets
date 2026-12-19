@@ -29,6 +29,7 @@ import { UpdateHost } from "./updates/UpdateHost.js";
 import { WhatsNewHost } from "./whats-new/WhatsNewDialog.js";
 import "./styles.css";
 import "./shell/control-center.css";
+import "./studio/studio-page.css";
 import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
 
 export type { ControlCenterApi };

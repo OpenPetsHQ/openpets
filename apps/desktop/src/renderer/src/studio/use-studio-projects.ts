@@ -42,12 +42,18 @@ export function useStudioProjects({
   const isStudioRouteRef = useRef(isStudioRoute);
   isStudioRouteRef.current = isStudioRoute;
 
+  const resetProjects = useCallback(() => {
+    listGenRef.current += 1;
+    setProjects([]);
+    previousStatusRef.current.clear();
+    setHasUnseenCompletion(false);
+    setError(null);
+    setLoading(false);
+  }, []);
+
   const refreshProjects = useCallback(async (): Promise<void> => {
     if (!signedIn) {
-      setProjects([]);
-      previousStatusRef.current.clear();
-      setHasUnseenCompletion(false);
-      setError(null);
+      resetProjects();
       return;
     }
     const requestId = listGenRef.current + 1;
@@ -86,7 +92,7 @@ export function useStudioProjects({
         setLoading(false);
       }
     }
-  }, [api, signedIn]);
+  }, [api, signedIn, resetProjects]);
 
   const upsertProject = useCallback((updated: StudioProjectSummary) => {
     const prev = previousStatusRef.current.get(updated.id);
@@ -119,6 +125,15 @@ export function useStudioProjects({
   useEffect(() => {
     void refreshProjects();
   }, [refreshProjects]);
+
+  useEffect(() => {
+    return api.onStudioSessionChanged(() => {
+      resetProjects();
+      if (signedIn) {
+        void refreshProjects();
+      }
+    });
+  }, [api, signedIn, resetProjects, refreshProjects]);
 
   const hasActiveJobs = projects.some((project) => isStudioProjectActive(project.status));
 

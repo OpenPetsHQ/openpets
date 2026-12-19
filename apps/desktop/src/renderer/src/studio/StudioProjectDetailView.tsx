@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   IconArrowLeft,
   IconCheck,
@@ -46,6 +46,17 @@ export function StudioProjectDetailView({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const balanceRef = useRef(balance);
+  balanceRef.current = balance;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const busyActionRef = useRef<string | null>(null);
+
+  const updateBusyAction = (next: string | null) => {
+    busyActionRef.current = next;
+    setBusyAction(next);
+  };
+
   useEffect(() => {
     setProject(initialProject);
   }, [initialProject.id]);
@@ -83,23 +94,24 @@ export function StudioProjectDetailView({
   };
 
   const handleRetryLook = async (index: number) => {
-    if (busyAction) return;
-    if (balance < project.costs.retryLook) {
+    if (busyActionRef.current) return;
+    const currentProject = projectRef.current;
+    if (balanceRef.current < currentProject.costs.retryLook) {
       onOpenBuyCredits(
-        project.costs.retryLook,
+        currentProject.costs.retryLook,
         t("cc.studio.detail.retryLook"),
         () => void handleRetryLook(index),
       );
       return;
     }
-    setBusyAction(`retry-${index}`);
+    updateBusyAction(`retry-${index}`);
     setError(null);
     try {
-      const res = await api.retryStudioProjectLook(project.id, index);
+      const res = await api.retryStudioProjectLook(currentProject.id, index);
       if (!res.ok) {
         if (res.kind === "insufficient_credits") {
           onOpenBuyCredits(
-            project.costs.retryLook,
+            currentProject.costs.retryLook,
             t("cc.studio.detail.retryLook"),
             () => void handleRetryLook(index),
           );
@@ -110,29 +122,30 @@ export function StudioProjectDetailView({
       }
       applyUpdate(res.data);
     } finally {
-      setBusyAction(null);
+      updateBusyAction(null);
     }
   };
 
   const handleMoreLooks = async () => {
-    if (busyAction) return;
-    if (balance < project.costs.look) {
+    if (busyActionRef.current) return;
+    const currentProject = projectRef.current;
+    if (balanceRef.current < currentProject.costs.look) {
       onOpenBuyCredits(
-        project.costs.look,
-        t("cc.studio.detail.moreLooks", { cost: project.costs.look }),
+        currentProject.costs.look,
+        t("cc.studio.detail.moreLooks", { cost: currentProject.costs.look }),
         () => void handleMoreLooks(),
       );
       return;
     }
-    setBusyAction("more-looks");
+    updateBusyAction("more-looks");
     setError(null);
     try {
-      const res = await api.moreStudioProjectLooks(project.id, { looks: 1 });
+      const res = await api.moreStudioProjectLooks(currentProject.id, { looks: 1 });
       if (!res.ok) {
         if (res.kind === "insufficient_credits") {
           onOpenBuyCredits(
-            project.costs.look,
-            t("cc.studio.detail.moreLooks", { cost: project.costs.look }),
+            currentProject.costs.look,
+            t("cc.studio.detail.moreLooks", { cost: currentProject.costs.look }),
             () => void handleMoreLooks(),
           );
           return;
@@ -142,30 +155,31 @@ export function StudioProjectDetailView({
       }
       applyUpdate(res.data);
     } finally {
-      setBusyAction(null);
+      updateBusyAction(null);
     }
   };
 
-  const handleApprove = async () => {
-    if (busyAction || selectedIndex === null) return;
-    if (balance < project.costs.animate) {
+  const handleApprove = async (candidateIndex: number | null = selectedIndex) => {
+    if (busyActionRef.current || candidateIndex === null) return;
+    const currentProject = projectRef.current;
+    if (balanceRef.current < currentProject.costs.animate) {
       onOpenBuyCredits(
-        project.costs.animate,
-        t("cc.studio.detail.approve", { cost: project.costs.animate }),
-        () => void handleApprove(),
+        currentProject.costs.animate,
+        t("cc.studio.detail.approve", { cost: currentProject.costs.animate }),
+        () => void handleApprove(candidateIndex),
       );
       return;
     }
-    setBusyAction("approve");
+    updateBusyAction("approve");
     setError(null);
     try {
-      const res = await api.approveStudioProjectLook(project.id, selectedIndex);
+      const res = await api.approveStudioProjectLook(currentProject.id, candidateIndex);
       if (!res.ok) {
         if (res.kind === "insufficient_credits") {
           onOpenBuyCredits(
-            project.costs.animate,
-            t("cc.studio.detail.approve", { cost: project.costs.animate }),
-            () => void handleApprove(),
+            currentProject.costs.animate,
+            t("cc.studio.detail.approve", { cost: currentProject.costs.animate }),
+            () => void handleApprove(candidateIndex),
           );
           return;
         }
@@ -174,7 +188,7 @@ export function StudioProjectDetailView({
       }
       applyUpdate(res.data);
     } finally {
-      setBusyAction(null);
+      updateBusyAction(null);
     }
   };
 
@@ -319,7 +333,7 @@ export function StudioProjectDetailView({
                 variant="primary"
                 disabled={selectedIndex === null || busyAction !== null}
                 icon={<IconSparkles size={15} />}
-                onClick={() => void handleApprove()}
+                onClick={() => void handleApprove(selectedIndex)}
               >
                 {busyAction === "approve"
                   ? t("cc.studio.detail.approving")

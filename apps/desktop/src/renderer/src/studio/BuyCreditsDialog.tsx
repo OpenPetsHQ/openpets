@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   IconCheck,
   IconChevronDown,
@@ -64,6 +64,19 @@ export function BuyCreditsDialog({
   const [error, setError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [purchases, setPurchases] = useState<readonly StudioCreditPurchase[] | null>(null);
+  const purchasesGenRef = useRef(0);
+
+  const resetPurchases = useCallback(() => {
+    purchasesGenRef.current += 1;
+    setPurchases(null);
+    setHistoryOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return api.onStudioSessionChanged(() => {
+      resetPurchases();
+    });
+  }, [api, resetPurchases]);
 
   const need = options.need ?? null;
   const isShort = need !== null && need > balance;
@@ -78,7 +91,7 @@ export function BuyCreditsDialog({
     if (!isOpen) {
       setError(null);
       setBuying(false);
-      setHistoryOpen(false);
+      resetPurchases();
       return;
     }
     let cancelled = false;
@@ -111,7 +124,12 @@ export function BuyCreditsDialog({
   }, [isOpen, api, balance, need]);
 
   const loadPurchases = useCallback(async () => {
+    const requestId = purchasesGenRef.current + 1;
+    purchasesGenRef.current = requestId;
     const result = await api.getStudioBillingPurchases().catch(() => null);
+    if (requestId !== purchasesGenRef.current) {
+      return;
+    }
     if (result && result.ok) {
       setPurchases(result.data);
     } else {
