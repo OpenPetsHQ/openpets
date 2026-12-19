@@ -103,9 +103,14 @@ routed, each to its own owner:
   always confirms with a native dialog before downloading and installs through
   the shared ZIP import path. See [Pets → From a website link](/pets#from-a-website-link).
 - `openpets://studio-auth?code=...&nonce=...` → `studio-auth-link-protocol.ts`
-  and `windows.ts` (`handleStudioAuthDeepLink`), completing PKCE one-time-code
+  and `control-center-ipc.ts` (`handleStudioAuthDeepLink`), completing PKCE one-time-code
   Google sign-in for the Control Center Feed and storing the resulting Studio
   bearer token only in Electron `safeStorage`. See [Community Feed](/feed).
+- `openpets://studio-billing?status=success&session_id=cs_...` (or `?status=cancelled`) →
+  `studio-billing-link-protocol.ts` and `control-center-ipc.ts`
+  (`handleStudioBillingDeepLink`), confirming Stripe Checkout sessions returned from
+  `openpets.dev/studio/desktop-billing`, refreshing the contextual Studio credit balance,
+  and focusing the `studio` Control Center route. See [Studio & Credits](/studio).
 
 Anything else is ignored.
 

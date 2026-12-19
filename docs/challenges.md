@@ -41,7 +41,7 @@ Challenges, Pet Voting, Activity Notifications, and User Profiles are not post-l
 
 ## 2. Cohesive Control Center IA (`Community` Hub & Cross-App Boundaries)
 
-Top-level Control Center navigation stays focused at five primary items (`Companions`, **`Community`**, `Get Pets`, `Plugins`, `Assistant`) in `apps/desktop/src/renderer/src/shell/AppShell.tsx` (preserving existing internal route IDs and the legacy `"whats-new"` route alias cleanly). Rather than adding sidebar bloat, **Community** becomes the living hub with four clear tabs plus a **Notification Bell** and **Your Profile** chip in the header:
+Top-level Control Center navigation stays focused at six primary items (`Companions`, **`Community`**, `Get Pets`, **`Studio`**, `Plugins`, `Assistant`) in `apps/desktop/src/renderer/src/shell/AppShell.tsx` (preserving existing internal route IDs and the legacy `"whats-new"` route alias cleanly; see [studio.md](studio.md) for the `v5.0.0` `Studio` addition). Rather than adding sidebar bloat, **Community** becomes the living hub with four clear tabs plus a **Notification Bell** and **Your Profile** chip in the header:
 
 | Community Tab | User Intent | Calm Indicator Rule |
 | :--- | :--- | :--- |

@@ -4,7 +4,7 @@ description: "v5.0.0 monetization & Studio plan: Credits Wallet, Stripe Checkout
 
 # Credits, Motion Unlocks & In-App Studio (`v5.0.0`)
 
-> **Status: Proposed & PO-tuned plan for `v5.0.0`.** Ready for phased implementation across `@open-pets/pet-format`, `web/studio`, `web/app`, and `apps/desktop`.
+> **Status: Shipped in `v5.0.0`.** Implemented across `@open-pets/pet-format` (`299295f6`, `d0e1cd2d`), nested `web/` (`b1b709e4`, `30ee778a`), and `apps/desktop` (`e2542b9a`, `298157f4`, `59f9b49a`, `1e9eefdc`). Note: `web/` is a separate nested repository not yet connected to the Greptile dashboard.
 
 OpenPets `v5.0.0` connects the already-shipped desktop Studio authentication (`apps/desktop/src/studio/studio-session.ts`) to the existing Stripe billing, credit ledger, Motion unlock gating, and Classic pet generation backend in `web/studio/` so monetization launches cleanly on day one without delaying `v5.0.0` with a duplicate full web editor.
 
