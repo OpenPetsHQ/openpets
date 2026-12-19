@@ -228,6 +228,7 @@ export const en = {
   "pet.menu.editWardrobe": "Edit Wardrobe…",
   "pet.menu.tricks": "Tricks",
   "pet.menu.manageTricks": "Manage tricks…",
+  "pet.menu.shareMoment": "Share a Moment…",
   "pet.menu.customizeNamed": "Customize {name}…",
   "pet.menu.openControlCenter": "Open Control Center",
   "pet.menu.appLauncher": "App launcher",

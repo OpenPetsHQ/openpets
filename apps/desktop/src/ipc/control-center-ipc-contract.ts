@@ -81,13 +81,20 @@ import type {
   PetChoiceRound,
   PetChoiceSnapshot,
   ShareLinkTarget,
+  StudioChallengeDetail,
+  StudioChallengeEntry,
+  StudioChallengeSort,
   StudioChallengesSnapshot,
   StudioComment,
   StudioCommentTargetKind,
   StudioCommentThread,
+  StudioCreatorMomentsPage,
+  StudioCreatorProfile,
   StudioEmailStartResult,
   StudioHeartResult,
   StudioHeartTargetKind,
+  StudioNotificationsPage,
+  StudioProfilePreferencesInput,
   StudioReportTargetKind,
   StudioResult,
   StudioSessionSnapshot,
@@ -1255,8 +1262,55 @@ export interface ControlCenterInvokeMap {
     readonly result: StudioResult<PetChoiceRound>;
   };
   "openpets:feed-challenges-get": {
-    readonly args: readonly [];
+    readonly args: readonly [options?: { readonly surface?: "community" | "plugins" }];
     readonly result: StudioResult<StudioChallengesSnapshot>;
+  };
+  "openpets:feed-challenge-get": {
+    readonly args: readonly [
+      slug: string,
+      options?: { readonly sort?: StudioChallengeSort; readonly offset?: number },
+    ];
+    readonly result: StudioResult<StudioChallengeDetail>;
+  };
+  "openpets:feed-challenge-enter": {
+    readonly args: readonly [slug: string, kind: "pet" | "moment", id: string];
+    readonly result: StudioResult<StudioChallengeEntry>;
+  };
+  "openpets:feed-challenge-photo": {
+    readonly args: readonly [slug: string, attachmentHandle: string, caption: string];
+    readonly result: StudioResult<FeedMoment>;
+  };
+  "openpets:feed-creator-profile-get": {
+    readonly args: readonly [username: string];
+    readonly result: StudioResult<StudioCreatorProfile>;
+  };
+  "openpets:feed-creator-moments-get": {
+    readonly args: readonly [username: string, options?: { readonly before?: number }];
+    readonly result: StudioResult<StudioCreatorMomentsPage>;
+  };
+  "openpets:studio-profile-update": {
+    readonly args: readonly [input: StudioProfilePreferencesInput];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:studio-cover-upload": {
+    readonly args: readonly [attachmentHandle: string];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:studio-cover-delete": {
+    readonly args: readonly [];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:feed-notifications-list": {
+    readonly args: readonly [options?: { readonly before?: number }];
+    readonly result: StudioResult<StudioNotificationsPage>;
+  };
+  "openpets:feed-notifications-unread": {
+    readonly args: readonly [];
+    readonly result: StudioResult<number>;
+  };
+  "openpets:feed-notifications-read": {
+    readonly args: readonly [upTo?: number];
+    readonly result: StudioResult<number>;
   };
   "openpets:feed-heart": {
     readonly args: readonly [
@@ -1804,6 +1858,17 @@ export interface ControlCenterApi {
   readonly getPetChoice: InvokeMethod<"openpets:feed-pet-choice-get">;
   readonly votePetChoice: InvokeMethod<"openpets:feed-pet-choice-vote">;
   readonly getFeedChallenges: InvokeMethod<"openpets:feed-challenges-get">;
+  readonly getFeedChallenge: InvokeMethod<"openpets:feed-challenge-get">;
+  readonly enterFeedChallenge: InvokeMethod<"openpets:feed-challenge-enter">;
+  readonly postFeedChallengePhoto: InvokeMethod<"openpets:feed-challenge-photo">;
+  readonly getCreatorProfile: InvokeMethod<"openpets:feed-creator-profile-get">;
+  readonly getCreatorMoments: InvokeMethod<"openpets:feed-creator-moments-get">;
+  readonly updateStudioProfile: InvokeMethod<"openpets:studio-profile-update">;
+  readonly uploadStudioCover: InvokeMethod<"openpets:studio-cover-upload">;
+  readonly deleteStudioCover: InvokeMethod<"openpets:studio-cover-delete">;
+  readonly listFeedNotifications: InvokeMethod<"openpets:feed-notifications-list">;
+  readonly getUnreadFeedNotificationCount: InvokeMethod<"openpets:feed-notifications-unread">;
+  readonly markFeedNotificationsRead: InvokeMethod<"openpets:feed-notifications-read">;
   readonly heartFeedItem: InvokeMethod<"openpets:feed-heart">;
   readonly listFeedComments: InvokeMethod<"openpets:feed-comments-list">;
   readonly addFeedComment: InvokeMethod<"openpets:feed-comment-add">;

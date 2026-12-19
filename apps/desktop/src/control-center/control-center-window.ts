@@ -173,13 +173,25 @@ function flushPendingControlCenterRoute(window: BrowserWindow): void {
 
 function controlCenterRouteQuery(
   target: ControlCenterRouteTarget,
-): { route: string; assistantTab?: string; petId?: string; feedFilter?: string; feedCompose?: string } {
+): {
+  route: string;
+  assistantTab?: string;
+  petId?: string;
+  feedFilter?: string;
+  feedCompose?: string;
+  challengeSlug?: string;
+  creatorUsername?: string;
+  preTaggedPetId?: string;
+} {
   return {
     route: target.route,
     ...(target.assistantTab ? { assistantTab: target.assistantTab } : {}),
     ...(target.petId ? { petId: target.petId } : {}),
     ...(target.route === "feed" && target.feedFilter ? { feedFilter: target.feedFilter } : {}),
     ...(target.route === "feed" && target.feedCompose ? { feedCompose: "1" } : {}),
+    ...(target.route === "feed" && target.challengeSlug ? { challengeSlug: target.challengeSlug } : {}),
+    ...(target.route === "feed" && target.creatorUsername ? { creatorUsername: target.creatorUsername } : {}),
+    ...(target.route === "feed" && target.preTaggedPetId ? { preTaggedPetId: target.preTaggedPetId } : {}),
   };
 }
 
@@ -190,6 +202,9 @@ function withControlCenterRoute(rawUrl: string, target: ControlCenterRouteTarget
   if (target.petId) url.searchParams.set("petId", target.petId);
   if (target.route === "feed" && target.feedFilter) url.searchParams.set("feedFilter", target.feedFilter);
   if (target.route === "feed" && target.feedCompose) url.searchParams.set("feedCompose", "1");
+  if (target.route === "feed" && target.challengeSlug) url.searchParams.set("challengeSlug", target.challengeSlug);
+  if (target.route === "feed" && target.creatorUsername) url.searchParams.set("creatorUsername", target.creatorUsername);
+  if (target.route === "feed" && target.preTaggedPetId) url.searchParams.set("preTaggedPetId", target.preTaggedPetId);
   return url.toString();
 }
 

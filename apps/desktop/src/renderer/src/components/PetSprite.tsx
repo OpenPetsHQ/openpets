@@ -13,7 +13,7 @@ function isAllowedCatalogPreview(value: string | undefined): value is string {
       url.port === "" &&
       url.username === "" &&
       url.password === "" &&
-      url.pathname.startsWith("/pets/") &&
+      (url.pathname.startsWith("/pets/") || url.pathname.startsWith("/studio/challenges/")) &&
       (url.pathname.endsWith(".webp") || url.pathname.endsWith(".svg"));
   } catch {
     return false;
@@ -46,6 +46,8 @@ function isAllowedDataUrl(value: string | undefined): value is string {
 const allowedStudioMediaPrefixes = [
   "/api/community/",
   "/api/creators/",
+  "/api/companions/",
+  "/api/challenges/covers/",
   "/api/uploads/",
   "/api/moments/",
   "/api/pet-choice/",

@@ -218,6 +218,7 @@ export const ptBR: Messages = {
   "pet.menu.editWardrobe": "Editar guarda-roupa…",
   "pet.menu.tricks": "Truques",
   "pet.menu.manageTricks": "Gerenciar truques…",
+  "pet.menu.shareMoment": "Compartilhar um momento…",
   "pet.menu.customizeNamed": "Personalizar {name}…",
   "pet.menu.openControlCenter": "Abrir Central de controle",
   "pet.menu.appLauncher": "Inicializador de aplicativos",

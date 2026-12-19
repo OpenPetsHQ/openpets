@@ -218,6 +218,7 @@ export const ru: Messages = {
   "pet.menu.editWardrobe": "Изменить гардероб…",
   "pet.menu.tricks": "Трюки",
   "pet.menu.manageTricks": "Управление трюками…",
+  "pet.menu.shareMoment": "Поделиться моментом…",
   "pet.menu.customizeNamed": "Настроить {name}…",
   "pet.menu.openControlCenter": "Открыть центр управления",
   "pet.menu.appLauncher": "Запуск приложений",

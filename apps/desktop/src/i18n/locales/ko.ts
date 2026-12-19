@@ -218,6 +218,7 @@ export const ko: Messages = {
   "pet.menu.editWardrobe": "옷장 편집…",
   "pet.menu.tricks": "재주",
   "pet.menu.manageTricks": "재주 관리…",
+  "pet.menu.shareMoment": "모멘트 공유하기…",
   "pet.menu.customizeNamed": "{name} 꾸미기…",
   "pet.menu.openControlCenter": "컨트롤 센터 열기",
   "pet.menu.appLauncher": "앱 실행기",

@@ -28,14 +28,31 @@ import {
   type StudioAccountSummary,
   type StudioAuthProviders,
   type StudioAuthSignInResult,
-  type StudioChallengeSummary,
+  type StudioChallengeCategory,
+  type StudioChallengeCoverFit,
+  type StudioChallengeDetail,
+  type StudioChallengeEntry,
+  type StudioChallengeEntryKind,
+  type StudioChallengePhotoPrize,
   type StudioChallengesSnapshot,
+  type StudioChallengeSummary,
+  type StudioChallengeTheme,
+  type StudioChallengeTopEntry,
   type StudioComment,
   type StudioCommentThread,
   type StudioCreator,
+  type StudioCreatorBadge,
+  type StudioCreatorChallengeEntry,
+  type StudioCreatorChallengeWin,
+  type StudioCreatorCompanion,
+  type StudioCreatorKeepsakes,
+  type StudioCreatorMomentsPage,
+  type StudioCreatorProfile,
   type StudioEmailStartResult,
   type StudioHeartResult,
   type StudioMotionUnlocksSnapshot,
+  type StudioNotification,
+  type StudioNotificationsPage,
   type StudioUploadResult,
 } from "./studio-contract-types.js";
 
@@ -44,6 +61,8 @@ export * from "./studio-contract-types.js";
 const ALLOWED_STUDIO_MEDIA_PREFIXES = [
   "/api/community/",
   "/api/creators/",
+  "/api/companions/",
+  "/api/challenges/covers/",
   "/api/uploads/",
   "/api/moments/",
   "/api/pet-choice/",
@@ -132,7 +151,7 @@ export function resolveCatalogOrStudioMediaUrl(origin: string, rawUrl: unknown):
       && !parsed.port
       && !parsed.username
       && !parsed.password
-      && parsed.pathname.startsWith("/pets/")
+      && (parsed.pathname.startsWith("/pets/") || parsed.pathname.startsWith("/studio/challenges/"))
       && (parsed.pathname.endsWith(".webp") || parsed.pathname.endsWith(".svg") || parsed.pathname.endsWith(".png"))
     ) {
       return parsed.href;
@@ -651,11 +670,107 @@ export function parsePetChoiceSnapshot(raw: unknown, origin: string): PetChoiceS
   };
 }
 
-function parseChallengeSummary(raw: unknown): StudioChallengeSummary {
+const CHALLENGE_THEMES = new Set<StudioChallengeTheme>(["launch", "amber", "mint", "violet", "blue", "rose"]);
+const CHALLENGE_CATEGORIES = new Set<StudioChallengeCategory>(["featured", "community", "photo", "hackathon"]);
+const BUILTIN_COVER_PATTERN = /^builtin:(?:launch|photo-contest|cozy|adventure|workday|dreamy|heroes|hackathon)$/;
+const CUSTOM_COVER_PATH_PATTERN = /^\/api\/challenges\/covers\/[a-f0-9]{12,32}\.webp$/;
+
+function parseChallengeTheme(value: unknown): StudioChallengeTheme {
+  return typeof value === "string" && CHALLENGE_THEMES.has(value as StudioChallengeTheme)
+    ? (value as StudioChallengeTheme)
+    : "amber";
+}
+
+function parseChallengeCategory(value: unknown): StudioChallengeCategory {
+  return typeof value === "string" && CHALLENGE_CATEGORIES.has(value as StudioChallengeCategory)
+    ? (value as StudioChallengeCategory)
+    : "community";
+}
+
+function parseChallengeCoverRef(raw: unknown, origin: string): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (BUILTIN_COVER_PATTERN.test(trimmed)) return trimmed;
+  if (CUSTOM_COVER_PATH_PATTERN.test(trimmed)) {
+    return resolveStudioMediaUrl(origin, trimmed);
+  }
+  return null;
+}
+
+export function parseChallengeEntry(raw: unknown, origin: string): StudioChallengeEntry | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const user = parseStudioCreator(obj.user, origin);
+  if (!user) return null;
+  const kindRaw = obj.kind;
+  const kind: StudioChallengeEntryKind =
+    kindRaw === "pet" || kindRaw === "plugin" || kindRaw === "moment" ? kindRaw : "moment";
+  let pet: FeedCommunityPet | undefined;
+  let moment: FeedMoment | undefined;
+  let plugin: FeedPlugin | undefined;
+  try {
+    if (kind === "pet" && obj.pet) pet = parseFeedCommunityPet(obj.pet, origin);
+    if (kind === "moment" && obj.moment) moment = parseFeedMoment(obj.moment, origin);
+    if (kind === "plugin" && obj.plugin) plugin = parseFeedPlugin(obj.plugin, origin);
+  } catch {
+    return null;
+  }
+  return {
+    user,
+    kind,
+    hearts: Math.max(0, asInt(obj.hearts, 0)),
+    createdAt: asFiniteNumber(obj.createdAt, 0),
+    ...(pet ? { pet } : {}),
+    ...(moment ? { moment } : {}),
+    ...(plugin ? { plugin } : {}),
+  };
+}
+
+function parseChallengeSummary(raw: unknown, origin: string): StudioChallengeSummary {
   const obj = asRecord(raw, "challenge");
   const entryKinds = Array.isArray(obj.entryKinds)
     ? obj.entryKinds.filter((value): value is string => typeof value === "string")
     : [];
+  const rules = Array.isArray(obj.rules)
+    ? obj.rules
+        .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+        .map((value) => value.trim().slice(0, 140))
+        .slice(0, 6)
+    : [];
+  const rawTop = Array.isArray(obj.topEntries) ? obj.topEntries : [];
+  const topEntries: StudioChallengeTopEntry[] = [];
+  for (const item of rawTop) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const user = parseStudioCreator(rec.user, origin);
+    if (!user) continue;
+    const thumbnailUrl = resolveCatalogOrStudioMediaUrl(origin, rec.thumbnailPath ?? rec.thumbnailUrl);
+    topEntries.push({
+      user,
+      kind: asOptionalString(rec.kind, 24) ?? "moment",
+      hearts: Math.max(0, asInt(rec.hearts, 0)),
+      thumbnailUrl,
+      label: asOptionalString(rec.label, 80) ?? user.name,
+    });
+    if (topEntries.length >= 3) break;
+  }
+  let photoPrize: StudioChallengePhotoPrize | null = null;
+  if (obj.photoPrize && typeof obj.photoPrize === "object" && !Array.isArray(obj.photoPrize)) {
+    const rec = obj.photoPrize as Record<string, unknown>;
+    const status = asOptionalString(rec.status, 32);
+    if (status) {
+      photoPrize = {
+        status,
+        projectId: asOptionalString(rec.projectId, 128),
+      };
+    }
+  }
+  const coverFit: StudioChallengeCoverFit = obj.coverFit === "contain" ? "contain" : "cover";
+  const judgingMode: "hearts" | "manual" = obj.judgingMode === "manual" ? "manual" : "hearts";
+  const settledAt =
+    typeof obj.settledAt === "number" && Number.isFinite(obj.settledAt) ? obj.settledAt : null;
+
   return {
     id: asString(obj.id, "challenge id", 128),
     slug: asString(obj.slug, "challenge slug", 80),
@@ -665,19 +780,37 @@ function parseChallengeSummary(raw: unknown): StudioChallengeSummary {
     endsAt: asFiniteNumber(obj.endsAt, 0),
     prizeCredits: Math.max(0, asInt(obj.prizeCredits, 0)),
     entryKinds,
+    judgingMode,
     status: asOptionalString(obj.status, 32) ?? "active",
-    entries: Math.max(0, asInt(obj.entries, 0)),
+    settledAt,
+    entries: Array.isArray(obj.entries) ? obj.entries.length : Math.max(0, asInt(obj.entries, 0)),
+    myEntry: parseChallengeEntry(obj.myEntry, origin),
+    winner: parseChallengeEntry(obj.winner, origin),
+    winnerNote: asOptionalString(obj.winnerNote, 600) ?? "",
+    photoPrize,
+    coverImage: parseChallengeCoverRef(obj.coverImage, origin),
+    coverFit,
+    theme: parseChallengeTheme(obj.theme),
+    category: parseChallengeCategory(obj.category),
+    featured: asBool(obj.featured, false),
+    tagline: asOptionalString(obj.tagline, 140) ?? "",
+    rules,
+    prizeLabel: asOptionalString(obj.prizeLabel, 100) ?? "",
+    rewardTargetKey: asOptionalString(obj.rewardTargetKey, 120),
+    participationBadge: asOptionalString(obj.participationBadge, 64),
+    participationLabel: asOptionalString(obj.participationLabel, 100) ?? "",
+    topEntries,
   };
 }
 
-export function parseChallengesSnapshot(raw: unknown): StudioChallengesSnapshot {
+export function parseChallengesSnapshot(raw: unknown, origin = "https://studio-api.openpets.dev"): StudioChallengesSnapshot {
   const obj = asRecord(raw, "challenges snapshot");
   const parseList = (list: unknown): StudioChallengeSummary[] => {
     if (!Array.isArray(list)) return [];
     const parsed: StudioChallengeSummary[] = [];
     for (const item of list) {
       try {
-        parsed.push(parseChallengeSummary(item));
+        parsed.push(parseChallengeSummary(item, origin));
       } catch {
         continue;
       }
@@ -687,7 +820,276 @@ export function parseChallengesSnapshot(raw: unknown): StudioChallengesSnapshot 
   return {
     active: parseList(obj.active),
     upcoming: parseList(obj.upcoming),
+    judging: parseList(obj.judging),
+    past: parseList(obj.past),
   };
+}
+
+export function parseChallengeDetail(raw: unknown, origin: string): StudioChallengeDetail {
+  const obj = asRecord(raw, "challenge detail");
+  const summary = parseChallengeSummary(raw, origin);
+  const rawEntries = Array.isArray(obj.entries) ? obj.entries : [];
+  const items: StudioChallengeEntry[] = [];
+  for (const item of rawEntries) {
+    const parsed = parseChallengeEntry(item, origin);
+    if (parsed) items.push(parsed);
+  }
+  const entryCount = Math.max(items.length, asInt(obj.entryCount, items.length));
+  return {
+    ...summary,
+    entries: entryCount,
+    entryCount,
+    items,
+  };
+}
+
+function parseCreatorCompanion(raw: unknown, origin: string): StudioCreatorCompanion | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const id = asOptionalString(obj.id, 128);
+  const name = asOptionalString(obj.name, 160);
+  if (!id || !name) return null;
+  const source = obj.source === "catalog" || obj.source === "own" ? obj.source : "community";
+  const format = obj.format === "motion" ? "motion" : "classic";
+  const rarity =
+    obj.rarity === "common" || obj.rarity === "rare" || obj.rarity === "epic" || obj.rarity === "legendary"
+      ? obj.rarity
+      : null;
+  return {
+    source,
+    id,
+    name,
+    format,
+    atlasUrl: resolveCatalogOrStudioMediaUrl(origin, obj.atlasPath ?? obj.atlasUrl),
+    previewClipUrl: resolveCatalogOrStudioMediaUrl(origin, obj.previewClip ?? obj.previewClipUrl),
+    ...(rarity ? { rarity } : {}),
+    edition: asOptionalString(obj.edition, 40),
+    rows: Math.max(1, asInt(obj.rows, 9)),
+    outfitId: asOptionalString(obj.outfitId, 64),
+  };
+}
+
+export function parseCreatorProfile(raw: unknown, origin: string): StudioCreatorProfile {
+  const obj = asRecord(raw, "creator profile");
+  const username = asString(obj.username, "creator username", 80);
+  const name = asOptionalString(obj.name, 120) || username;
+  const rawPets = Array.isArray(obj.pets) ? obj.pets : [];
+  const pets: FeedCommunityPet[] = [];
+  for (const item of rawPets) {
+    try {
+      pets.push(parseFeedCommunityPet(item, origin));
+    } catch {
+      continue;
+    }
+  }
+  const rawBadges = Array.isArray(obj.badges) ? obj.badges : [];
+  const badges: StudioCreatorBadge[] = [];
+  for (const item of rawBadges) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const id = asOptionalString(rec.id, 64);
+    if (!id) continue;
+    badges.push({ id, earnedAt: asFiniteNumber(rec.earnedAt, 0) });
+  }
+  const rawKeepsakes =
+    obj.keepsakes && typeof obj.keepsakes === "object" && !Array.isArray(obj.keepsakes)
+      ? (obj.keepsakes as Record<string, unknown>)
+      : {};
+  const claimedKeys: Record<string, string> = {};
+  if (rawKeepsakes.claimedKeys && typeof rawKeepsakes.claimedKeys === "object" && !Array.isArray(rawKeepsakes.claimedKeys)) {
+    for (const [key, value] of Object.entries(rawKeepsakes.claimedKeys as Record<string, unknown>)) {
+      if (typeof value === "string") claimedKeys[key] = value;
+    }
+  }
+  const votedRoundIds = Array.isArray(rawKeepsakes.votedRoundIds)
+    ? rawKeepsakes.votedRoundIds.filter((v): v is string => typeof v === "string")
+    : [];
+  const challengeWonSlugs = Array.isArray(rawKeepsakes.challengeWonSlugs)
+    ? rawKeepsakes.challengeWonSlugs.filter((v): v is string => typeof v === "string")
+    : [];
+  const keepsakes: StudioCreatorKeepsakes = {
+    claimedKeys,
+    challengeWonSlugs,
+    votedRoundIds,
+    voteCount: Math.max(votedRoundIds.length, asInt(rawKeepsakes.voteCount, votedRoundIds.length)),
+  };
+
+  const rawChallenges =
+    obj.challenges && typeof obj.challenges === "object" && !Array.isArray(obj.challenges)
+      ? (obj.challenges as Record<string, unknown>)
+      : {};
+  const challengeWins: StudioCreatorChallengeWin[] = [];
+  if (Array.isArray(rawChallenges.wins)) {
+    for (const item of rawChallenges.wins) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const rec = item as Record<string, unknown>;
+      const slug = asOptionalString(rec.slug, 80);
+      const title = asOptionalString(rec.title, 160);
+      if (!slug || !title) continue;
+      challengeWins.push({
+        slug,
+        title,
+        category: parseChallengeCategory(rec.category),
+        theme: parseChallengeTheme(rec.theme),
+        coverImage: parseChallengeCoverRef(rec.coverImage, origin),
+        prizeLabel: asOptionalString(rec.prizeLabel, 100) ?? "",
+        prizeCredits: Math.max(0, asInt(rec.prizeCredits, 0)),
+        settledAt: typeof rec.settledAt === "number" && Number.isFinite(rec.settledAt) ? rec.settledAt : null,
+      });
+    }
+  }
+  const challengeEntries: StudioCreatorChallengeEntry[] = [];
+  if (Array.isArray(rawChallenges.entries)) {
+    for (const item of rawChallenges.entries) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const rec = item as Record<string, unknown>;
+      const slug = asOptionalString(rec.slug, 80);
+      const title = asOptionalString(rec.title, 160);
+      const subjectId = asOptionalString(rec.subjectId, 128);
+      if (!slug || !title || !subjectId) continue;
+      challengeEntries.push({
+        slug,
+        title,
+        status: asOptionalString(rec.status, 32) ?? "active",
+        category: parseChallengeCategory(rec.category),
+        theme: parseChallengeTheme(rec.theme),
+        coverImage: parseChallengeCoverRef(rec.coverImage, origin),
+        kind: asOptionalString(rec.kind, 24) ?? "moment",
+        subjectId,
+        hearts: Math.max(0, asInt(rec.hearts, 0)),
+        won: asBool(rec.won, false),
+        enteredAt: asFiniteNumber(rec.enteredAt, 0),
+        endsAt: asFiniteNumber(rec.endsAt, 0),
+      });
+    }
+  }
+  const rawCounts =
+    obj.counts && typeof obj.counts === "object" && !Array.isArray(obj.counts)
+      ? (obj.counts as Record<string, unknown>)
+      : {};
+  return {
+    username,
+    name,
+    displayName: asOptionalString(obj.displayName, 120),
+    avatarUrl: resolveStudioMediaUrl(origin, obj.avatarPath),
+    avatarPet: parseCreatorCompanion(obj.avatarPet, origin),
+    mine: asBool(obj.mine, false),
+    bio: asOptionalString(obj.bio, 400) ?? "",
+    coverUrl: resolveStudioMediaUrl(origin, obj.coverPath),
+    companion: parseCreatorCompanion(obj.companion, origin),
+    hearts: Math.max(0, asInt(obj.hearts, 0)),
+    downloads: Math.max(0, asInt(obj.downloads, 0)),
+    views: Math.max(0, asInt(obj.views, 0)),
+    badges,
+    keepsakes,
+    challengeWins,
+    challengeEntries,
+    joinedAt: asFiniteNumber(obj.joinedAt, 0),
+    counts: {
+      pets: Math.max(0, asInt(rawCounts.pets, pets.length)),
+      moments: Math.max(0, asInt(rawCounts.moments, 0)),
+    },
+    pets,
+  };
+}
+
+export function parseCreatorMomentsPage(raw: unknown, origin: string): StudioCreatorMomentsPage {
+  const obj = asRecord(raw, "creator moments page");
+  const rawMoments = Array.isArray(obj.moments) ? obj.moments : [];
+  const moments: FeedMoment[] = [];
+  for (const item of rawMoments) {
+    try {
+      moments.push(parseFeedMoment(item, origin));
+    } catch {
+      continue;
+    }
+  }
+  const next = typeof obj.next === "number" && Number.isFinite(obj.next) ? obj.next : null;
+  return { moments, next };
+}
+
+export function parseNotificationsPage(raw: unknown, origin: string): StudioNotificationsPage {
+  const obj = asRecord(raw, "notifications page");
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const items: StudioNotification[] = [];
+  for (const item of rawItems) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const id = asInt(rec.id, -1);
+    const kind = asOptionalString(rec.kind, 48);
+    if (id < 0 || !kind) continue;
+    const data =
+      rec.data && typeof rec.data === "object" && !Array.isArray(rec.data)
+        ? (rec.data as Record<string, unknown>)
+        : {};
+    let pet: StudioNotification["pet"];
+    if (rec.pet && typeof rec.pet === "object" && !Array.isArray(rec.pet)) {
+      const p = rec.pet as Record<string, unknown>;
+      const petId = asOptionalString(p.id, 128);
+      const petName = asOptionalString(p.name, 160);
+      if (petId && petName) {
+        pet = { id: petId, name: petName, atlasUrl: resolveStudioMediaUrl(origin, p.atlasPath) };
+      }
+    }
+    let moment: StudioNotification["moment"];
+    if (rec.moment && typeof rec.moment === "object" && !Array.isArray(rec.moment)) {
+      const m = rec.moment as Record<string, unknown>;
+      const mId = asOptionalString(m.id, 128);
+      if (mId) {
+        moment = { id: mId, caption: asOptionalString(m.caption, 400) ?? "" };
+      }
+    }
+    let plugin: StudioNotification["plugin"];
+    if (rec.plugin && typeof rec.plugin === "object" && !Array.isArray(rec.plugin)) {
+      const pl = rec.plugin as Record<string, unknown>;
+      const plId = asOptionalString(pl.id, 128);
+      const plName = asOptionalString(pl.name, 160);
+      if (plId && plName) {
+        plugin = { id: plId, name: plName };
+      }
+    }
+    let comment: StudioNotification["comment"];
+    if (rec.comment && typeof rec.comment === "object" && !Array.isArray(rec.comment)) {
+      const c = rec.comment as Record<string, unknown>;
+      const cId = asOptionalString(c.id, 128);
+      if (cId) {
+        comment = { id: cId, body: asOptionalString(c.body, 500) ?? "" };
+      }
+    }
+    let challenge: StudioNotification["challenge"];
+    if (rec.challenge && typeof rec.challenge === "object" && !Array.isArray(rec.challenge)) {
+      const ch = rec.challenge as Record<string, unknown>;
+      const chSlug = asOptionalString(ch.slug, 80);
+      const chTitle = asOptionalString(ch.title, 160);
+      if (chSlug && chTitle) {
+        challenge = { slug: chSlug, title: chTitle };
+      }
+    }
+    items.push({
+      id,
+      kind,
+      read: asBool(rec.read, false),
+      createdAt: asFiniteNumber(rec.createdAt, 0),
+      actor: parseStudioCreator(rec.actor, origin),
+      data,
+      ...(pet ? { pet } : {}),
+      ...(moment ? { moment } : {}),
+      ...(plugin ? { plugin } : {}),
+      ...(comment ? { comment } : {}),
+      ...(challenge ? { challenge } : {}),
+    });
+  }
+  const next = typeof obj.next === "number" && Number.isFinite(obj.next) ? Math.floor(obj.next) : null;
+  return {
+    items,
+    unread: Math.max(0, asInt(obj.unread, 0)),
+    next,
+  };
+}
+
+export function parseUnreadNotificationCount(raw: unknown): number {
+  const obj = asRecord(raw, "unread notification count");
+  return Math.max(0, asInt(obj.unread, 0));
 }
 
 export function parseStudioUploadResult(raw: unknown, origin: string): StudioUploadResult {

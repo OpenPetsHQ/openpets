@@ -45,6 +45,7 @@ export interface StudioSessionSnapshot {
   readonly encryptionAvailable: boolean;
   readonly providers: StudioAuthProviders;
   readonly user: StudioAccountSummary | null;
+  readonly newAccount?: boolean;
 }
 
 export interface StudioEmailStartResult {
@@ -219,6 +220,35 @@ export interface PetChoiceSnapshot {
   readonly rounds: readonly PetChoiceRound[];
 }
 
+export type StudioChallengeTheme = "launch" | "amber" | "mint" | "violet" | "blue" | "rose";
+export type StudioChallengeCategory = "featured" | "community" | "photo" | "hackathon";
+export type StudioChallengeCoverFit = "cover" | "contain";
+export type StudioChallengeSort = "hearts" | "newest";
+export type StudioChallengeEntryKind = "pet" | "moment" | "plugin";
+
+export interface StudioChallengeTopEntry {
+  readonly user: StudioCreator;
+  readonly kind: string;
+  readonly hearts: number;
+  readonly thumbnailUrl: string | null;
+  readonly label: string;
+}
+
+export interface StudioChallengePhotoPrize {
+  readonly status: string;
+  readonly projectId: string | null;
+}
+
+export interface StudioChallengeEntry {
+  readonly user: StudioCreator;
+  readonly kind: StudioChallengeEntryKind;
+  readonly hearts: number;
+  readonly createdAt: number;
+  readonly pet?: FeedCommunityPet;
+  readonly moment?: FeedMoment;
+  readonly plugin?: FeedPlugin;
+}
+
 export interface StudioChallengeSummary {
   readonly id: string;
   readonly slug: string;
@@ -228,13 +258,154 @@ export interface StudioChallengeSummary {
   readonly endsAt: number;
   readonly prizeCredits: number;
   readonly entryKinds: readonly string[];
+  readonly judgingMode: "hearts" | "manual";
   readonly status: string;
+  readonly settledAt: number | null;
   readonly entries: number;
+  readonly myEntry: StudioChallengeEntry | null;
+  readonly winner: StudioChallengeEntry | null;
+  readonly winnerNote: string;
+  readonly photoPrize: StudioChallengePhotoPrize | null;
+  readonly coverImage: string | null;
+  readonly coverFit: StudioChallengeCoverFit;
+  readonly theme: StudioChallengeTheme;
+  readonly category: StudioChallengeCategory;
+  readonly featured: boolean;
+  readonly tagline: string;
+  readonly rules: readonly string[];
+  readonly prizeLabel: string;
+  readonly rewardTargetKey: string | null;
+  readonly participationBadge: string | null;
+  readonly participationLabel: string;
+  readonly topEntries: readonly StudioChallengeTopEntry[];
+}
+
+export interface StudioChallengeDetail extends StudioChallengeSummary {
+  readonly entryCount: number;
+  readonly items: readonly StudioChallengeEntry[];
 }
 
 export interface StudioChallengesSnapshot {
   readonly active: readonly StudioChallengeSummary[];
   readonly upcoming: readonly StudioChallengeSummary[];
+  readonly judging: readonly StudioChallengeSummary[];
+  readonly past: readonly StudioChallengeSummary[];
+}
+
+export interface StudioPetRef {
+  readonly source: "catalog" | "community" | "own";
+  readonly id: string;
+  readonly outfitId?: string | null;
+}
+
+export interface StudioCreatorBadge {
+  readonly id: string;
+  readonly earnedAt: number;
+}
+
+export interface StudioCreatorKeepsakes {
+  readonly claimedKeys: Readonly<Record<string, string>>;
+  readonly challengeWonSlugs: readonly string[];
+  readonly votedRoundIds: readonly string[];
+  readonly voteCount: number;
+}
+
+export interface StudioCreatorChallengeWin {
+  readonly slug: string;
+  readonly title: string;
+  readonly category: StudioChallengeCategory;
+  readonly theme: StudioChallengeTheme;
+  readonly coverImage: string | null;
+  readonly prizeLabel: string;
+  readonly prizeCredits: number;
+  readonly settledAt: number | null;
+}
+
+export interface StudioCreatorChallengeEntry {
+  readonly slug: string;
+  readonly title: string;
+  readonly status: string;
+  readonly category: StudioChallengeCategory;
+  readonly theme: StudioChallengeTheme;
+  readonly coverImage: string | null;
+  readonly kind: string;
+  readonly subjectId: string;
+  readonly hearts: number;
+  readonly won: boolean;
+  readonly enteredAt: number;
+  readonly endsAt: number;
+}
+
+export interface StudioCreatorCompanion {
+  readonly source: "catalog" | "community" | "own";
+  readonly id: string;
+  readonly name: string;
+  readonly format: "classic" | "motion";
+  readonly atlasUrl: string | null;
+  readonly previewClipUrl: string | null;
+  readonly rarity?: CatalogPetRarity | null;
+  readonly edition?: string | null;
+  readonly rows: number;
+  readonly outfitId: string | null;
+}
+
+export interface StudioCreatorProfile {
+  readonly username: string;
+  readonly name: string;
+  readonly displayName: string | null;
+  readonly avatarUrl: string | null;
+  readonly avatarPet: StudioCreatorCompanion | null;
+  readonly mine: boolean;
+  readonly bio: string;
+  readonly coverUrl: string | null;
+  readonly companion: StudioCreatorCompanion | null;
+  readonly hearts: number;
+  readonly downloads: number;
+  readonly views: number;
+  readonly badges: readonly StudioCreatorBadge[];
+  readonly keepsakes: StudioCreatorKeepsakes;
+  readonly challengeWins: readonly StudioCreatorChallengeWin[];
+  readonly challengeEntries: readonly StudioCreatorChallengeEntry[];
+  readonly joinedAt: number;
+  readonly counts: {
+    readonly pets: number;
+    readonly moments: number;
+  };
+  readonly pets: readonly FeedCommunityPet[];
+}
+
+export interface StudioCreatorMomentsPage {
+  readonly moments: readonly FeedMoment[];
+  readonly next: number | null;
+}
+
+export interface StudioProfilePreferencesInput {
+  readonly displayName?: string;
+  readonly username?: string;
+  readonly bio?: string;
+  readonly avatarPet?: StudioPetRef | null;
+  readonly companion?: StudioPetRef | null;
+  readonly cover?: "";
+}
+
+export interface StudioNotification {
+  readonly id: number;
+  readonly kind: string;
+  readonly read: boolean;
+  readonly createdAt: number;
+  readonly actor: StudioCreator | null;
+  readonly data: Readonly<Record<string, unknown>>;
+  readonly pet?: { readonly id: string; readonly name: string; readonly atlasUrl: string | null };
+  readonly moment?: { readonly id: string; readonly caption: string };
+  readonly plugin?: { readonly id: string; readonly name: string };
+  readonly comment?: { readonly id: string; readonly body: string };
+  readonly challenge?: { readonly slug: string; readonly title: string };
+}
+
+export interface StudioNotificationsPage {
+  readonly items: readonly StudioNotification[];
+  readonly unread: number;
+  readonly next: number | null;
 }
 
 export interface StudioUploadResult {
@@ -255,12 +426,14 @@ export interface StudioMotionUnlocksSnapshot extends MotionStudioProgress {
 
 export type StudioHeartTargetKind = "moment" | "pet" | "plugin";
 export type StudioCommentTargetKind = "moment" | "pet";
-export type StudioReportTargetKind = "moment" | "pet" | "comment";
+export type StudioReportTargetKind = "moment" | "pet" | "comment" | "creator";
 
 export const STUDIO_FEED_LIMITS = {
   captionMax: 1000,
   commentMin: 1,
   commentMax: 1500,
+  bioMax: 160,
+  displayNameMax: 30,
   maxImagesPerMoment: 4,
   maxUploadBytes: 10 * 1024 * 1024,
   maxReportReasonLength: 120,
@@ -270,6 +443,8 @@ export const STUDIO_SAFE_ID_PATTERN = /^[a-zA-Z0-9._-]{2,80}$/;
 export const STUDIO_PROJECT_ID_PATTERN = /^[a-zA-Z0-9_-]{3,64}$/;
 export const STUDIO_ROUND_ID_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export const STUDIO_PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/;
+export const STUDIO_CHALLENGE_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/;
+export const STUDIO_USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{1,22}[a-z0-9])$/;
 
 export type ShareLinkTarget =
   | { readonly kind: "moment"; readonly id: string }

@@ -218,6 +218,7 @@ export const fr: Messages = {
   "pet.menu.editWardrobe": "Modifier la garde-robe…",
   "pet.menu.tricks": "Tours",
   "pet.menu.manageTricks": "Gérer les tours…",
+  "pet.menu.shareMoment": "Partager un moment…",
   "pet.menu.customizeNamed": "Personnaliser {name}…",
   "pet.menu.openControlCenter": "Ouvrir le Centre de contrôle",
   "pet.menu.appLauncher": "Lanceur d’applications",

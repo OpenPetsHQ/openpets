@@ -218,6 +218,7 @@ export const ja: Messages = {
   "pet.menu.editWardrobe": "ワードローブを編集…",
   "pet.menu.tricks": "特技",
   "pet.menu.manageTricks": "特技を管理…",
+  "pet.menu.shareMoment": "モーメントをシェア…",
   "pet.menu.customizeNamed": "{name} をカスタマイズ…",
   "pet.menu.openControlCenter": "コントロールセンターを開く",
   "pet.menu.appLauncher": "アプリランチャー",

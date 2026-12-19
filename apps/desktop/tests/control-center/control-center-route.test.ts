@@ -28,6 +28,39 @@ assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: 
   feedFilter: "updates",
   feedCompose: true,
 });
+assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: "all" }), {
+  route: "feed",
+  feedFilter: "feed",
+});
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({
+    route: "feed",
+    feedFilter: "challenges",
+    challengeSlug: "v5-launch-event",
+    creatorUsername: "Mira_Cat",
+    preTaggedPetId: "hoodie-cat",
+  }),
+  {
+    route: "feed",
+    feedFilter: "challenges",
+    challengeSlug: "v5-launch-event",
+    creatorUsername: "mira_cat",
+    preTaggedPetId: "hoodie-cat",
+  },
+);
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({
+    route: "feed",
+    feedFilter: "pet-vote",
+    challengeSlug: "../bad",
+    creatorUsername: "bad handle!",
+    preTaggedPetId: "bad/id",
+  }),
+  {
+    route: "feed",
+    feedFilter: "pet-vote",
+  },
+);
 assert.deepEqual(resolveDevControlCenterRoute("providers", false), {
   kind: "target",
   target: { route: "assistant", assistantTab: "providers" },

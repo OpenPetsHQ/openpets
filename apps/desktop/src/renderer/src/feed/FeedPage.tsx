@@ -42,6 +42,9 @@ import "./feed-page.css";
 export interface FeedDeepLink {
   readonly filter?: ControlCenterFeedFilter;
   readonly compose?: boolean;
+  readonly challengeSlug?: string;
+  readonly creatorUsername?: string;
+  readonly preTaggedPetId?: string;
   readonly seq: number;
 }
 

@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import {
   buildSafeStudioWebUrl,
   buildShareUrl,
+  parseChallengeDetail,
   parseChallengesSnapshot,
+  parseCreatorProfile,
   parseFeedPage,
+  parseNotificationsPage,
   parsePetChoiceSnapshot,
   parseStudioCommentThread,
   resolveCatalogOrStudioMediaUrl,
@@ -263,5 +266,137 @@ const thread = parseStudioCommentThread(
 );
 assert.equal(thread.count, 2);
 assert.equal(thread.comments[0]?.replies.length, 1);
+
+// Phase 3: media allowlists for companions, challenge covers, and web starter art
+assert.equal(
+  resolveStudioMediaUrl(ORIGIN, "/api/companions/alvin/atlas.webp?v=1"),
+  "https://studio-api.openpets.dev/api/companions/alvin/atlas.webp?v=1",
+);
+assert.equal(
+  resolveStudioMediaUrl(ORIGIN, "/api/challenges/covers/0123456789abcdef.webp"),
+  "https://studio-api.openpets.dev/api/challenges/covers/0123456789abcdef.webp",
+);
+assert.equal(
+  resolveCatalogOrStudioMediaUrl(ORIGIN, "https://openpets.dev/studio/challenges/launch.webp"),
+  "https://openpets.dev/studio/challenges/launch.webp",
+);
+assert.equal(resolveStudioMediaUrl(ORIGIN, "/api/companions/../secrets"), null);
+
+const detail = parseChallengeDetail(
+  {
+    id: "ch_2",
+    slug: "v5-launch",
+    title: "v5 Launch",
+    description: "Celebrate launch",
+    startsAt: 1700000000,
+    endsAt: 1700900000,
+    prizeCredits: 0,
+    entryKinds: ["moment"],
+    judgingMode: "hearts",
+    status: "active",
+    settledAt: null,
+    entryCount: 1,
+    coverImage: "builtin:launch",
+    theme: "launch",
+    category: "featured",
+    featured: true,
+    tagline: "Show your desk buddy",
+    rules: ["One entry per person"],
+    prizeLabel: "Launch Crown",
+    participationBadge: "v5_launch",
+    participationLabel: "v5 Launch Keepsake",
+    topEntries: [
+      {
+        user: { username: "mira", name: "Mira", avatarPath: "/api/creators/mira/avatar.webp?v=cat-mochi" },
+        kind: "moment",
+        hearts: 7,
+        thumbnailPath: null,
+        label: "Desk cat!",
+      },
+    ],
+    entries: [
+      {
+        user: { username: "mira", name: "Mira", avatarPath: "/api/creators/mira/avatar.webp?v=cat-mochi" },
+        kind: "moment",
+        hearts: 7,
+        createdAt: 1700000100,
+        moment: {
+          id: "mom_1",
+          author: { username: "mira", name: "Mira", avatarPath: null },
+          caption: "Desk cat!",
+          scene: null,
+          pets: [],
+          images: [],
+          hearts: 7,
+          hearted: false,
+          comments: 0,
+          createdAt: 1700000100,
+          mine: false,
+          playdate: false,
+          challenge: { slug: "v5-launch", title: "v5 Launch" },
+        },
+      },
+    ],
+  },
+  ORIGIN,
+);
+assert.equal(detail.featured, true);
+assert.equal(detail.theme, "launch");
+assert.equal(detail.coverImage, "builtin:launch");
+assert.equal(detail.entryCount, 1);
+assert.equal(detail.items[0]?.hearts, 7);
+assert.equal(detail.topEntries[0]?.label, "Desk cat!");
+
+const profile = parseCreatorProfile(
+  {
+    username: "mira",
+    name: "Mira",
+    displayName: "Mira",
+    avatarPath: "/api/creators/mira/avatar.webp?v=cat-mochi",
+    avatarPet: { source: "catalog", id: "mochi", name: "Mochi", format: "motion", rows: 11 },
+    mine: true,
+    bio: "Cozy companion fan",
+    coverPath: "/api/creators/mira/cover.webp?v=abcd",
+    companion: { source: "own", id: "proj123", name: "Pip", atlasPath: "/api/companions/mira/atlas.webp?v=1", outfitId: "scarf" },
+    hearts: 12,
+    downloads: 4,
+    views: 30,
+    badges: [{ id: "v5_launch", earnedAt: 1700000100 }],
+    keepsakes: { claimedKeys: { "pet:star": "2026-12-19T00:00:00Z" }, challengeWonSlugs: ["v5-launch"], votedRoundIds: ["2026-12-14"], voteCount: 1 },
+    challenges: {
+      wins: [{ slug: "v5-launch", title: "v5 Launch", category: "featured", theme: "launch", coverImage: "builtin:launch", prizeLabel: "Crown", prizeCredits: 0, settledAt: 1700900000 }],
+      entries: [],
+    },
+    joinedAt: 1700000000,
+    counts: { pets: 0, moments: 2 },
+    pets: [],
+  },
+  ORIGIN,
+);
+assert.equal(profile.companion?.atlasUrl, "https://studio-api.openpets.dev/api/companions/mira/atlas.webp?v=1");
+assert.equal(profile.companion?.outfitId, "scarf");
+assert.equal(profile.keepsakes.voteCount, 1);
+assert.equal(profile.challengeWins[0]?.slug, "v5-launch");
+
+const notes = parseNotificationsPage(
+  {
+    unread: 1,
+    next: null,
+    items: [
+      {
+        id: 42,
+        kind: "challenge_won",
+        read: false,
+        createdAt: 1700000200,
+        actor: null,
+        data: { credits: 0 },
+        challenge: { slug: "v5-launch", title: "v5 Launch" },
+      },
+    ],
+  },
+  ORIGIN,
+);
+assert.equal(notes.unread, 1);
+assert.equal(notes.items[0]?.challenge?.slug, "v5-launch");
 
 console.log("studio-contract tests passed");

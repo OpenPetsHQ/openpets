@@ -34,7 +34,7 @@ export type AnnouncementRoute =
   | "feedback"
   | "settings";
 
-export type AnnouncementNavigateTab = "providers" | "installed" | "browse";
+export type AnnouncementNavigateTab = "providers" | "installed" | "browse" | "feed" | "challenges" | "pet-vote" | "updates";
 
 export type AnnouncementAction =
   | {
@@ -48,6 +48,8 @@ export type AnnouncementAction =
       readonly route: AnnouncementRoute;
       readonly petId?: string;
       readonly pluginId?: string;
+      readonly challengeSlug?: string;
+      readonly creatorUsername?: string;
       readonly tab?: AnnouncementNavigateTab;
     }
   | {

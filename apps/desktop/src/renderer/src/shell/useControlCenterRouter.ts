@@ -25,6 +25,9 @@ function initialControlCenterRoute(): ControlCenterRouteTarget {
       petId: params.get("petId"),
       feedFilter: params.get("feedFilter"),
       feedCompose: rawFeedCompose === "1" || rawFeedCompose === "true",
+      challengeSlug: params.get("challengeSlug"),
+      creatorUsername: params.get("creatorUsername"),
+      preTaggedPetId: params.get("preTaggedPetId"),
       feedbackCategory: params.get("feedbackCategory"),
       feedbackCompose: rawFeedbackCompose === "1" || rawFeedbackCompose === "true",
       feedbackPostId: params.get("feedbackPostId"),
@@ -61,10 +64,20 @@ export function useControlCenterRouter(options: {
       : null
   ));
   const [feedDeepLink, setFeedDeepLink] = useState<FeedDeepLink | null>(() => (
-    initialTarget.route === "feed" && (initialTarget.feedFilter || initialTarget.feedCompose)
+    initialTarget.route === "feed"
+      && (
+        initialTarget.feedFilter
+        || initialTarget.feedCompose
+        || initialTarget.challengeSlug
+        || initialTarget.creatorUsername
+        || initialTarget.preTaggedPetId
+      )
       ? {
           ...(initialTarget.feedFilter ? { filter: initialTarget.feedFilter } : {}),
           ...(initialTarget.feedCompose ? { compose: initialTarget.feedCompose } : {}),
+          ...(initialTarget.challengeSlug ? { challengeSlug: initialTarget.challengeSlug } : {}),
+          ...(initialTarget.creatorUsername ? { creatorUsername: initialTarget.creatorUsername } : {}),
+          ...(initialTarget.preTaggedPetId ? { preTaggedPetId: initialTarget.preTaggedPetId } : {}),
           seq: 1,
         }
       : null
@@ -139,10 +152,22 @@ export function useControlCenterRouter(options: {
     }
     setCurrentRoute(normalized.route);
     setAssistantTab(normalized.route === "assistant" ? normalized.assistantTab : undefined);
-    if (normalized.route === "feed" && (normalized.feedFilter || normalized.feedCompose)) {
+    if (
+      normalized.route === "feed"
+      && (
+        normalized.feedFilter
+        || normalized.feedCompose
+        || normalized.challengeSlug
+        || normalized.creatorUsername
+        || normalized.preTaggedPetId
+      )
+    ) {
       setFeedDeepLink({
         ...(normalized.feedFilter ? { filter: normalized.feedFilter } : {}),
         ...(normalized.feedCompose ? { compose: normalized.feedCompose } : {}),
+        ...(normalized.challengeSlug ? { challengeSlug: normalized.challengeSlug } : {}),
+        ...(normalized.creatorUsername ? { creatorUsername: normalized.creatorUsername } : {}),
+        ...(normalized.preTaggedPetId ? { preTaggedPetId: normalized.preTaggedPetId } : {}),
         seq: ++deepLinkSeqRef.current,
       });
     }

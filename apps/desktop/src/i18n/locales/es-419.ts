@@ -218,6 +218,7 @@ export const es419: Messages = {
   "pet.menu.editWardrobe": "Editar guardarropa…",
   "pet.menu.tricks": "Trucos",
   "pet.menu.manageTricks": "Administrar trucos…",
+  "pet.menu.shareMoment": "Compartir un momento…",
   "pet.menu.customizeNamed": "Personalizar a {name}…",
   "pet.menu.openControlCenter": "Abrir Centro de control",
   "pet.menu.appLauncher": "Lanzador de aplicaciones",

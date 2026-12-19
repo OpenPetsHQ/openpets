@@ -218,6 +218,7 @@ export const zhHans: Messages = {
   "pet.menu.editWardrobe": "编辑衣橱…",
   "pet.menu.tricks": "才艺",
   "pet.menu.manageTricks": "管理才艺…",
+  "pet.menu.shareMoment": "分享动态…",
   "pet.menu.customizeNamed": "自定义 {name}…",
   "pet.menu.openControlCenter": "打开控制中心",
   "pet.menu.appLauncher": "应用启动器",

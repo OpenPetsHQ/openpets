@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import {
   STUDIO_PLUGIN_ID_PATTERN,
   STUDIO_PROJECT_ID_PATTERN,
+  STUDIO_USERNAME_PATTERN,
   type ShareLinkTarget,
   type StudioCommentTargetKind,
   type StudioHeartTargetKind,
@@ -86,7 +87,14 @@ export function isCommentKind(value: unknown): value is StudioCommentTargetKind 
 }
 
 export function isReportKind(value: unknown): value is StudioReportTargetKind {
-  return value === "moment" || value === "pet" || value === "comment";
+  return value === "moment" || value === "pet" || value === "comment" || value === "creator";
+}
+
+export function isSafeIdForReport(kind: StudioReportTargetKind, id: string): boolean {
+  if (kind === "creator") {
+    return STUDIO_USERNAME_PATTERN.test(id.toLowerCase());
+  }
+  return STUDIO_PROJECT_ID_PATTERN.test(id);
 }
 
 export function parseShareTarget(raw: unknown): ShareLinkTarget | null {

@@ -92,6 +92,42 @@ async function main(): Promise<void> {
           challenge: null,
         });
       }
+      if (url.endsWith("/api/auth/preferences") && init?.method === "PUT") {
+        return jsonResponse({
+          user: {
+            id: "usr_42",
+            username: "alvin_v2",
+            displayName: "Alvin V2",
+            profile: { username: "alvin_v2", name: "Alvin V2", avatarPath: "/api/creators/alvin_v2/avatar.webp" },
+          },
+        });
+      }
+      if (url.endsWith("/api/challenges/cozy-desk/enter") && init?.method === "POST") {
+        return jsonResponse({
+          user: { username: "alvin_v2", name: "Alvin V2", avatarPath: null },
+          kind: "moment",
+          hearts: 0,
+          createdAt: 1700000000,
+          moment: {
+            id: "mom_77",
+            author: { username: "alvin_v2", name: "Alvin V2", avatarPath: null },
+            caption: "My desk buddy",
+            scene: null,
+            pets: [],
+            images: [],
+            hearts: 0,
+            hearted: false,
+            comments: 0,
+            createdAt: 1700000000,
+            mine: true,
+            playdate: false,
+            challenge: null,
+          },
+        });
+      }
+      if (url.endsWith("/api/creators/bad_actor/report") && init?.method === "POST") {
+        return jsonResponse({ ok: true });
+      }
       return jsonResponse({ detail: "unexpected" }, 500);
     },
   });
@@ -339,6 +375,45 @@ async function main(): Promise<void> {
   });
   assert.equal(overtaken.ok, false);
   assert.equal(logoutStore.getToken(), null);
+
+  // 10. Profile update refreshes cached @username; challenge enter & creator report validate inputs
+  const badHandle = (await invoke("openpets:studio-profile-update", allowedEvent, { username: "bad handle!" })) as {
+    ok: boolean;
+    kind?: string;
+  };
+  assert.equal(badHandle.ok, false);
+  assert.equal(badHandle.kind, "validation");
+
+  const updatedProfile = (await invoke("openpets:studio-profile-update", allowedEvent, {
+    username: "alvin_v2",
+    displayName: "Alvin V2",
+  })) as { ok: true; data: StudioSessionSnapshot };
+  assert.equal(updatedProfile.ok, true);
+  assert.equal(updatedProfile.data.user?.username, "alvin_v2");
+  assert.equal(sessionStore.getCachedUser()?.username, "alvin_v2");
+
+  const enteredChallenge = (await invoke("openpets:feed-challenge-enter", allowedEvent, "cozy-desk", "moment", "mom_77")) as {
+    ok: true;
+    data: { kind: string; moment?: { id: string } };
+  };
+  assert.equal(enteredChallenge.ok, true);
+  assert.equal(enteredChallenge.data.kind, "moment");
+  assert.equal(enteredChallenge.data.moment?.id, "mom_77");
+
+  const badCreatorReport = (await invoke("openpets:feed-report", allowedEvent, {
+    kind: "creator",
+    id: "../escape",
+    reason: "offensive",
+  })) as { ok: boolean; kind?: string };
+  assert.equal(badCreatorReport.ok, false);
+  assert.equal(badCreatorReport.kind, "validation");
+
+  const goodCreatorReport = (await invoke("openpets:feed-report", allowedEvent, {
+    kind: "creator",
+    id: "bad_actor",
+    reason: "offensive",
+  })) as { ok: boolean };
+  assert.equal(goodCreatorReport.ok, true);
 
   console.log("control-center-feed-ipc tests passed");
 }
