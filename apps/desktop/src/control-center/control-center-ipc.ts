@@ -63,6 +63,7 @@ import {
   getSharedMotionUnlocksService,
 } from "../studio/motion-unlocks-service.js";
 import type { StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
+import type { StudioBillingLinkParseResult } from "../studio/studio-billing-link-protocol.js";
 import { createStudioClient } from "../studio/studio-client.js";
 import { ElectronStudioSessionStore } from "../studio/studio-session.js";
 import { getManagerCheckInService } from "../teams/manager-check-in-service.js";
@@ -93,6 +94,7 @@ import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-a
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
 import { installControlCenterCompanionsIpcHandlers } from "./control-center-companions-ipc.js";
 import { installControlCenterFeedIpcHandlers, type ControlCenterFeedIpcController } from "./control-center-feed-ipc.js";
+import { installControlCenterStudioIpcHandlers, type ControlCenterStudioIpcController } from "./control-center-studio-ipc.js";
 import { installControlCenterFeedbackIpcHandlers } from "./control-center-feedback-ipc.js";
 import { installControlCenterHistoryIpcHandlers } from "./control-center-history-ipc.js";
 import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-pet-activities-ipc.js";
@@ -119,6 +121,8 @@ import {
   broadcastProvidersRefresh,
   broadcastSettingsRefresh,
   broadcastStudioAuthError,
+  broadcastStudioBillingResult,
+  broadcastStudioCreditsChanged,
   broadcastStudioSessionChanged,
   broadcastUpdateStatusChanged,
   openControlCenterWindowTarget,
@@ -132,6 +136,7 @@ const motionUnlockCelebrateOwner = { pluginId: "openpets.host.unlocks", generati
 let internalUiHandlersInstalled = false;
 let controlCenterProviderIpc: ControlCenterProviderIpcLifecycle | null = null;
 let controlCenterFeedIpc: ControlCenterFeedIpcController | null = null;
+let controlCenterStudioIpc: ControlCenterStudioIpcController | null = null;
 let studioSessionStore: ElectronStudioSessionStore | null = null;
 let announcementsService: AnnouncementsService | null = null;
 
@@ -324,6 +329,15 @@ export async function handleStudioAuthDeepLink(link: StudioAuthLinkParseResult):
   broadcastStudioSessionChanged();
 }
 
+export async function handleStudioBillingDeepLink(link: StudioBillingLinkParseResult): Promise<void> {
+  if (!controlCenterStudioIpc) {
+    warn("ui", "studio billing deep link arrived before studio IPC was initialized");
+    return;
+  }
+  await controlCenterStudioIpc.completeDesktopBillingLink(link);
+  openControlCenterWindowTarget({ route: "studio" });
+}
+
 export function installInternalUiHandlers(): void {
   if (internalUiHandlersInstalled) {
     return;
@@ -340,10 +354,12 @@ export function installInternalUiHandlers(): void {
   registerControlCenterWindowCleanup({
     onRenderProcessGone: (webContentsId) => {
       controlCenterFeedIpc?.clearStagedImages();
+      controlCenterStudioIpc?.clearStagedPhotos();
       void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center renderer was lost.");
     },
     onClosed: (webContentsId) => {
       controlCenterFeedIpc?.clearStagedImages();
+      controlCenterStudioIpc?.clearStagedPhotos();
       void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center window was closed.");
     },
   });
@@ -638,6 +654,7 @@ export function installInternalUiHandlers(): void {
   });
   studioSessionStore.subscribe(() => {
     broadcastStudioSessionChanged();
+    broadcastStudioCreditsChanged();
     motionUnlocksService.onStudioSessionChanged();
   });
   void motionUnlocksService.warmUp().catch((error: unknown) => {
@@ -669,6 +686,35 @@ export function installInternalUiHandlers(): void {
         warn("ui", "motion unlocks refresh after vote failed", { error: String(error) });
       });
     },
+    logger: {
+      debug: (message, fields) => debug("ui", message, fields),
+      warn: (message, fields) => warn("ui", message, fields),
+    },
+  });
+
+  controlCenterStudioIpc = installControlCenterStudioIpcHandlers({
+    registerHandle,
+    getOwnerForSender: (event) => BrowserWindow.fromWebContents(event.sender as WebContents) ?? undefined,
+    showOpenDialog: (owner, options) => owner
+      ? dialog.showOpenDialog(owner as BrowserWindow, options)
+      : dialog.showOpenDialog(options),
+    openExternal: (url) => openExternalUrl(url),
+    sessionStore: studioSessionStore,
+    client: studioClient,
+    motionUnlocksService,
+    installCommunityPetFromZipUrl: async (zipUrl, validateUrl) => {
+      const result = await installPetFromZipUrlWithResult(zipUrl, {
+        maxBytes: feedCommunityPetMaxZipBytes,
+        validateUrl,
+      });
+      return { petId: result.petId, displayName: result.displayName };
+    },
+    afterCommunityPetInstalled: () => {
+      syncPinnedPets();
+      broadcastDashboardRefresh();
+    },
+    notifyCreditsChanged: broadcastStudioCreditsChanged,
+    notifyBillingResult: broadcastStudioBillingResult,
     logger: {
       debug: (message, fields) => debug("ui", message, fields),
       warn: (message, fields) => warn("ui", message, fields),

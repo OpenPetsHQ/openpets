@@ -32,6 +32,7 @@ const serviceNames = [
   "stopRemoteControlService", "closeAllLanVisitingPets", "stopPluginService",
   "stopPluginEventSources", "stopPetAssistantHost", "stopVoiceAssistantHost", "shutdownPluginVoice", "parseTeamEnrollmentLink",
   "findPetInstallLink", "parsePetInstallLink", "findStudioAuthLink", "parseStudioAuthLink",
+  "findStudioBillingLink", "parseStudioBillingLink",
   "focusOpenTaskWindows", "shutdownAllGlobalShortcuts", "stopLanController",
   "stopUpdateCoordinator", "stopDeliverySystem", "flushPendingAppStateSync",
 ];

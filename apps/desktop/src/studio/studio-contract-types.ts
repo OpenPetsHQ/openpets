@@ -14,6 +14,7 @@ export type StudioErrorKind =
   | "forbidden"
   | "not_found"
   | "conflict"
+  | "insufficient_credits"
   | "rate_limited"
   | "validation"
   | "server";

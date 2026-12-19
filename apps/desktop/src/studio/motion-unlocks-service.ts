@@ -18,6 +18,7 @@ import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
 
 import type { CachedMotionCatalogMeta, InstalledPetState, PersistedMotionUnlockedRecord } from "../state/app-state-types.js";
 import { debug, warn } from "../shared/logger.js";
+import type { StudioCreditsSummary } from "./studio-billing-contract.js";
 import type { StudioClient } from "./studio-client.js";
 import type { StudioMotionUnlocksSnapshot, StudioResult } from "./studio-contract.js";
 import type { StudioSessionStore } from "./studio-session.js";
@@ -61,10 +62,17 @@ export interface MotionUnlocksServiceDependencies {
   readonly now?: () => number;
 }
 
+export interface MotionUnlockPurchaseOutcome {
+  readonly snapshot: MotionUnlocksUiSnapshot;
+  readonly credits: StudioCreditsSummary;
+  readonly alreadyOwned: boolean;
+}
+
 export interface MotionUnlocksService {
   warmUp(): Promise<void>;
   getSnapshot(options?: { readonly refreshStudio?: boolean }): Promise<MotionUnlocksUiSnapshot>;
   claimUnlock(targetKey: string): Promise<StudioResult<MotionUnlocksUiSnapshot>>;
+  purchaseUnlock(targetKey: string): Promise<StudioResult<MotionUnlockPurchaseOutcome>>;
   assertMotionPetUnlocked(catalogPet: CatalogPetV2): Promise<void>;
   syncCatalogPet(catalogPet: CatalogPetV2): void;
   recordFetchRoundCompleted(): Promise<MotionUnlocksUiSnapshot>;
@@ -435,11 +443,18 @@ export function createMotionUnlocksService(
       fetchGeneration += 1;
       inFlightStudio = null;
       const existingClaims = cachedStudio && cachedStudioAccountId === accountId ? cachedStudio.claimedKeys : {};
+      const existingReasons = cachedStudio && cachedStudioAccountId === accountId
+        ? (cachedStudio.claimedReasons ?? {})
+        : {};
       cachedStudio = {
         ...claimResult.data,
         claimedKeys: {
           ...existingClaims,
           ...claimResult.data.claimedKeys,
+        },
+        claimedReasons: {
+          ...existingReasons,
+          ...(claimResult.data.claimedReasons ?? {}),
         },
       };
       cachedStudioAccountId = accountId;
@@ -499,6 +514,131 @@ export function createMotionUnlocksService(
         notifyListeners({ affectedInstalledPetIds: affected, newlyUnlocked: [] });
       }
       return { ok: true, data: snapshot };
+    },
+
+    async purchaseUnlock(targetKey) {
+      const parsed = parseMotionUnlockTargetKey(targetKey);
+      if (!parsed) {
+        return { ok: false, kind: "validation", message: "Invalid unlock target." };
+      }
+      const session = deps.getStudioSession();
+      const client = deps.getStudioClient();
+      const token = session?.getToken() ?? null;
+      if (!token || !client) {
+        return { ok: false, kind: "unauthorized", message: "Sign in to OpenPets Studio to unlock this item." };
+      }
+      const accountId = session?.getCachedUser()?.id ?? null;
+      const capturedSessionGen = sessionGeneration;
+
+      // Desktop-side parent-pet prerequisite guard (covers local fetch_count parent pets too).
+      if (parsed.kind === "outfit") {
+        await loadCatalogBestEffort();
+        const catalogPet = cachedCatalogById.get(parsed.petId);
+        if (catalogPet?.unlock) {
+          const parentKey = motionPetUnlockKey(parsed.petId);
+          const parentState = evaluateMotionUnlock(parentKey, catalogPet.unlock, {
+            localProgress: deps.getMotionLocalProgress(accountId),
+            studioProgress: getCurrentStudioProgress(),
+            nowMs: now(),
+          });
+          if (!parentState.unlocked) {
+            return {
+              ok: false,
+              kind: "conflict",
+              message: "Unlock this pet before unlocking its outfits.",
+            };
+          }
+        }
+      }
+
+      const purchaseResult = await client.purchaseMotionUnlock(token, targetKey);
+      if (!purchaseResult.ok) {
+        return purchaseResult;
+      }
+      if (capturedSessionGen !== sessionGeneration || deps.getStudioSession()?.getToken() !== token) {
+        return { ok: false, kind: "unauthorized", message: "Studio session changed while unlocking." };
+      }
+
+      fetchGeneration += 1;
+      inFlightStudio = null;
+      const existingClaims = cachedStudio && cachedStudioAccountId === accountId ? cachedStudio.claimedKeys : {};
+      const existingReasons = cachedStudio && cachedStudioAccountId === accountId
+        ? (cachedStudio.claimedReasons ?? {})
+        : {};
+      cachedStudio = {
+        ...purchaseResult.data.unlocks,
+        claimedKeys: {
+          ...existingClaims,
+          ...purchaseResult.data.unlocks.claimedKeys,
+        },
+        claimedReasons: {
+          ...existingReasons,
+          ...(purchaseResult.data.unlocks.claimedReasons ?? {}),
+        },
+      };
+      cachedStudioAccountId = accountId;
+      cachedStudioFetchedAt = now();
+
+      const unlockedAt = purchaseResult.data.unlocks.claimedKeys[targetKey] ?? new Date(now()).toISOString();
+      const alreadyRecorded = Boolean(deps.getMotionLocalProgress(accountId).unlockedRecords[targetKey]);
+      if (accountId && !alreadyRecorded) {
+        deps.recordUnlockedMotionRecords([{
+          targetKey,
+          unlockedAt,
+          reason: "credit_unlock",
+          accountId,
+        }]);
+      }
+
+      await loadCatalogBestEffort();
+      const snapshot = evaluateAllAndPersistNewUnlocks();
+      if (!purchaseResult.data.alreadyOwned && !alreadyRecorded && snapshot.newlyUnlocked.length === 0) {
+        const catalogPet = cachedCatalogById.get(parsed.petId);
+        const outfitMeta = parsed.kind === "outfit"
+          ? catalogPet?.outfits?.find((item) => item.id === parsed.outfitId)
+          : undefined;
+        const notification: MotionUnlockNotification = parsed.kind === "outfit"
+          ? {
+              targetKey,
+              kind: "outfit",
+              petId: parsed.petId,
+              outfitId: parsed.outfitId,
+              displayName: catalogPet?.displayName ?? parsed.petId,
+              ...(outfitMeta?.rarity ? { rarity: outfitMeta.rarity } : {}),
+              ...(outfitMeta?.edition ? { edition: outfitMeta.edition } : {}),
+            }
+          : {
+              targetKey,
+              kind: "pet",
+              petId: parsed.petId,
+              displayName: catalogPet?.displayName ?? parsed.petId,
+              ...(catalogPet?.rarity ? { rarity: catalogPet.rarity } : {}),
+              ...(catalogPet?.edition ? { edition: catalogPet.edition } : {}),
+            };
+        try {
+          deps.celebrateActiveCompanion?.();
+        } catch (error) {
+          debug("pet.install", "purchase celebration skipped", { error: String(error) });
+        }
+        const affected = deps.getInstalledPets().some((pet) => pet.id === parsed.petId) ? [parsed.petId] : [];
+        notifyListeners({ affectedInstalledPetIds: affected, newlyUnlocked: [notification] });
+        return {
+          ok: true,
+          data: {
+            snapshot: { ...snapshot, newlyUnlocked: [notification] },
+            credits: purchaseResult.data.credits,
+            alreadyOwned: false,
+          },
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          snapshot,
+          credits: purchaseResult.data.credits,
+          alreadyOwned: purchaseResult.data.alreadyOwned,
+        },
+      };
     },
 
     async assertMotionPetUnlocked(catalogPet) {

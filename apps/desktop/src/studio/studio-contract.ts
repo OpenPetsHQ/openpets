@@ -5,6 +5,8 @@
  * No Electron, filesystem, or network dependencies.
  */
 
+import type { MotionUnlockReason } from "@open-pets/pet-format/motion-unlocks";
+
 import {
   STUDIO_PLUGIN_ID_PATTERN,
   STUDIO_PROJECT_ID_PATTERN,
@@ -1115,6 +1117,14 @@ export function parseStudioHeartResult(raw: unknown): StudioHeartResult {
   };
 }
 
+const validMotionUnlockReasons: ReadonlySet<string> = new Set<MotionUnlockReason>([
+  "fetch_count",
+  "pet_choice_vote",
+  "challenge_won",
+  "limited_claim",
+  "credit_unlock",
+]);
+
 export function parseStudioMotionUnlocksSnapshot(raw: unknown): StudioMotionUnlocksSnapshot {
   const obj = asRecord(raw, "motion unlocks snapshot");
   const parseStringArray = (value: unknown, maxLen: number): string[] => {
@@ -1144,6 +1154,17 @@ export function parseStudioMotionUnlocksSnapshot(raw: unknown): StudioMotionUnlo
       }
     }
   }
+  const claimedReasons: Record<string, MotionUnlockReason> = {};
+  if (obj.claimedReasons && typeof obj.claimedReasons === "object" && !Array.isArray(obj.claimedReasons)) {
+    let reasonCount = 0;
+    for (const [key, value] of Object.entries(obj.claimedReasons as Record<string, unknown>)) {
+      if (reasonCount >= 10_000) break;
+      if (typeof value === "string" && validMotionUnlockReasons.has(value)) {
+        claimedReasons[key] = value as MotionUnlockReason;
+        reasonCount += 1;
+      }
+    }
+  }
   const serverTime = typeof obj.serverTime === "string" && !Number.isNaN(Date.parse(obj.serverTime))
     ? obj.serverTime
     : undefined;
@@ -1153,6 +1174,7 @@ export function parseStudioMotionUnlocksSnapshot(raw: unknown): StudioMotionUnlo
     voteCount: Math.max(votedRoundIds.length, asInt(obj.voteCount, votedRoundIds.length)),
     challengeWonSlugs,
     claimedKeys,
+    ...(Object.keys(claimedReasons).length > 0 ? { claimedReasons } : {}),
     ...(serverTime ? { serverTime } : {}),
   };
 }

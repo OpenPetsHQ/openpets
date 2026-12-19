@@ -49,7 +49,11 @@ export function useControlCenterRouter(options: {
 
   const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
   const [currentRoute, setCurrentRoute] = useState<ShellRoute>(() => (
-    initialTarget.route === "whats-new" ? "feed" : initialTarget.route
+    initialTarget.route === "whats-new"
+      ? "feed"
+      : initialTarget.route === "studio"
+        ? "get-pets"
+        : initialTarget.route
   ));
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
@@ -167,7 +171,7 @@ export function useControlCenterRouter(options: {
     if (normalized.route === "whats-new") {
       return;
     }
-    setCurrentRoute(normalized.route);
+    setCurrentRoute(normalized.route === "studio" ? "get-pets" : normalized.route);
     setAssistantTab(normalized.route === "assistant" ? normalized.assistantTab : undefined);
     if (
       normalized.route === "feed"

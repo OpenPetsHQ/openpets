@@ -14,6 +14,7 @@ import { subscribePetWardrobeChanges } from "../pets/pet-wardrobe.js";
 import { setPetWindowOverlaySuppressed } from "../pets/pet-window.js";
 import { debug, error as logError, info, warn } from "../shared/logger.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
+import type { StudioBillingLinkEvent } from "../studio/studio-billing-contract.js";
 import type { MotionUnlocksChangeEvent } from "../studio/motion-unlocks-service.js";
 import type { UpdateStatus } from "../updates/update-contract.js";
 import type { UnifiedUpdateSnapshot } from "../updates/update-coordinator-core.js";
@@ -331,6 +332,14 @@ export function broadcastWardrobeChanged(petId: string): void {
 
 export function broadcastStudioSessionChanged(): void {
   sendControlCenterEvent("openpets:studio-session-changed");
+}
+
+export function broadcastStudioCreditsChanged(): void {
+  sendControlCenterEvent("openpets:studio-credits-changed");
+}
+
+export function broadcastStudioBillingResult(event: StudioBillingLinkEvent): void {
+  sendControlCenterEvent("openpets:studio-billing-result", event);
 }
 
 export function broadcastStudioAuthError(message: string): void {
