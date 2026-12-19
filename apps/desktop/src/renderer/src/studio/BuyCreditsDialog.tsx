@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  IconArrowRight,
   IconCheck,
   IconChevronDown,
   IconChevronUp,
-  IconCoins,
   IconExternalLink,
   IconRefresh,
-  IconSparkles,
   IconX,
 } from "@tabler/icons-react";
 
@@ -26,6 +25,7 @@ import {
   formatMinorCurrency,
   selectDefaultCreditPack,
 } from "./buy-credits-helpers.js";
+import { creditPackCoinArt, studioArtUrl } from "./studio-art.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
 
 export function BuyCreditsDialog({
@@ -190,28 +190,36 @@ export function BuyCreditsDialog({
       isBusy={buying}
       className="cc-studio-modal"
     >
-      <div className="cc-studio-modal-head">
-        <div className="cc-studio-modal-title-row">
-          <IconCoins size={20} aria-hidden="true" />
+      <div className="cc-studio-modal-hero is-warm">
+        <div className="cc-studio-modal-hero-art">
+          <div className="cc-studio-glow is-warm" aria-hidden="true" />
+          <img
+            src={studioArtUrl("cat-coin.webp")}
+            alt=""
+            width={72}
+            height={60}
+            draggable={false}
+          />
+        </div>
+        <div className="cc-studio-modal-hero-copy">
           <h2 id={titleId}>
             {isShort ? t("cc.credits.buy.shortTitle") : t("cc.credits.buy.title")}
           </h2>
+          <p id={descId} className="cc-studio-modal-intro">
+            {isShort
+              ? t("cc.credits.buy.shortIntro", { need, have: balance })
+              : t("cc.credits.buy.intro", { balance, petCost: fullPetCost })}
+          </p>
         </div>
         <button
           type="button"
-          className="cc-icon-button"
+          className="cc-icon-button cc-studio-modal-close"
           aria-label={t("cc.credits.buy.close")}
           onClick={onClose}
         >
           <IconX size={16} />
         </button>
       </div>
-
-      <p id={descId} className="cc-studio-modal-intro">
-        {isShort
-          ? t("cc.credits.buy.shortIntro", { need, have: balance })
-          : t("cc.credits.buy.intro", { balance, petCost: fullPetCost })}
-      </p>
 
       {lastBillingEvent?.status === "paid" && (
         <div className="cc-studio-callout is-success" role="status">
@@ -278,13 +286,17 @@ export function BuyCreditsDialog({
         </div>
       )}
 
-      {loading ? (
-        <div className="cc-studio-loading">{t("cc.credits.buy.loading")}</div>
+      {loading && packs.length === 0 ? (
+        <div className="cc-credit-pack-grid" aria-busy="true" aria-label={t("cc.credits.buy.loading")}>
+          <div className="cc-studio-skeleton-card" />
+          <div className="cc-studio-skeleton-card" />
+          <div className="cc-studio-skeleton-card" />
+        </div>
       ) : !enabled ? (
         <div className="cc-studio-empty-inline">{t("cc.credits.buy.unavailable")}</div>
       ) : (
         <div className="cc-credit-pack-grid" role="radiogroup" aria-label={t("cc.credits.buy.title")}>
-          {packs.map((pack) => {
+          {packs.map((pack, index) => {
             const isSelected = pack.id === selectedId;
             const isBest = pack.id === bestValueId;
             const estPets = estimatePetsForPack(pack.credits, fullPetCost);
@@ -303,6 +315,16 @@ export function BuyCreditsDialog({
                 <strong className="cc-credit-pack-count">
                   {t("cc.credits.pill", { count: pack.credits })}
                 </strong>
+                <div className="cc-credit-pack-art">
+                  <div className="cc-studio-glow is-warm" aria-hidden="true" />
+                  <img
+                    src={creditPackCoinArt(index, packs.length)}
+                    alt=""
+                    width={96}
+                    height={64}
+                    draggable={false}
+                  />
+                </div>
                 <span className="cc-credit-pack-price">
                   {formatMinorCurrency(pack.amount, pack.currency, locale)}
                 </span>
@@ -311,6 +333,11 @@ export function BuyCreditsDialog({
                     {t("cc.credits.buy.petsEstimate", { count: estPets })}
                   </span>
                 )}
+                <span className="cc-credit-pack-unit">
+                  {t("cc.credits.buy.perCredit", {
+                    price: formatMinorCurrency(pack.amount / pack.credits, pack.currency, locale),
+                  })}
+                </span>
               </button>
             );
           })}
@@ -318,7 +345,14 @@ export function BuyCreditsDialog({
       )}
 
       <div className="cc-studio-cost-note">
-        <IconSparkles size={14} aria-hidden="true" />
+        <img
+          src={studioArtUrl("coin.webp")}
+          alt=""
+          width={16}
+          height={16}
+          className="cc-coin-icon"
+          draggable={false}
+        />
         <span>
           {t("cc.credits.buy.breakdown", {
             look: costs.look,
@@ -328,14 +362,24 @@ export function BuyCreditsDialog({
         </span>
       </div>
 
+      <button
+        type="button"
+        className="cc-studio-earn-strip"
+        onClick={() => void api.openStudioProjectWeb("earn")}
+      >
+        <img
+          src={studioArtUrl("coin.webp")}
+          alt=""
+          width={18}
+          height={18}
+          className="cc-coin-icon is-lg"
+          draggable={false}
+        />
+        <span>{t("cc.credits.buy.earnFree")}</span>
+        <IconArrowRight size={15} aria-hidden="true" />
+      </button>
+
       <div className="cc-studio-modal-actions">
-        <button
-          type="button"
-          className="cc-link-button"
-          onClick={() => void api.openStudioProjectWeb("earn")}
-        >
-          {t("cc.credits.buy.earnFree")}
-        </button>
         <span className="cc-spacer" />
         <Button variant="secondary" onClick={onClose}>
           {t("cc.credits.buy.close")}
@@ -375,7 +419,17 @@ export function BuyCreditsDialog({
             ) : (
               purchases.map((purchase, idx) => (
                 <div key={`${purchase.createdAt}-${idx}`} className="cc-studio-history-row">
-                  <span>{t("cc.credits.pill", { count: purchase.credits })}</span>
+                  <span className="cc-studio-history-credits">
+                    <img
+                      src={studioArtUrl("coin.webp")}
+                      alt=""
+                      width={14}
+                      height={14}
+                      className="cc-coin-icon is-sm"
+                      draggable={false}
+                    />
+                    {t("cc.credits.pill", { count: purchase.credits })}
+                  </span>
                   <span className="cc-studio-muted">
                     {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
                       new Date(purchase.createdAt * 1000),

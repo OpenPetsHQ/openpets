@@ -22,10 +22,14 @@ export type PageIllustration =
   | "empty-companions"
   | "import"
   | "empty-search"
-  | "wardrobe";
+  | "wardrobe"
+  | "studio";
 
-/** Bundled art lives in renderer/public/illustrations and is decorative. */
+/** Bundled art lives in renderer/public/illustrations (and studio-hero in public/studio). */
 export function illustrationUrl(name: PageIllustration): string {
+  if (name === "studio") {
+    return "studio/studio-hero.webp";
+  }
   return `illustrations/${name}.webp`;
 }
 
@@ -43,7 +47,13 @@ export function PageHeader({ title, description, art, actions }: {
         {actions && <div className="cc-hero-actions">{actions}</div>}
       </div>
       {art && (
-        <img className="cc-hero-art" src={illustrationUrl(art)} alt="" draggable={false} />
+        <img
+          className="cc-hero-art"
+          src={illustrationUrl(art)}
+          alt=""
+          draggable={false}
+          fetchPriority="high"
+        />
       )}
     </header>
   );

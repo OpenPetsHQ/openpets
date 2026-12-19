@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   IconArrowLeft,
   IconCheck,
-  IconCoins,
   IconDownload,
   IconExternalLink,
   IconRefresh,
@@ -15,6 +14,7 @@ import type { StudioProjectSummary } from "../../../studio/studio-billing-contra
 import { SpriteFrame } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import { studioArtUrl } from "./studio-art.js";
 import { studioStatusLabelKeys } from "./studio-labels.js";
 import { isStudioProjectActive } from "./use-studio-projects.js";
 
@@ -326,7 +326,12 @@ export function StudioProjectDetailView({
                     </div>
                   ) : (
                     <div className="cc-studio-candidate-state">
-                      <IconRefresh size={18} className="cc-spin" aria-hidden="true" />
+                      <img
+                        src={studioArtUrl("egg-hatching.webp")}
+                        alt=""
+                        className="cc-studio-egg-art is-sm is-hatching"
+                        draggable={false}
+                      />
                       <span>{t("cc.studio.status.creating")}</span>
                     </div>
                   )}
@@ -338,7 +343,14 @@ export function StudioProjectDetailView({
           {project.candidates.some((candidate) => candidate.status === "done") && (
             <div className="cc-studio-approve-bar">
               <div className="cc-studio-approve-copy">
-                <IconCoins size={16} aria-hidden="true" />
+                <img
+                  src={studioArtUrl("coin.webp")}
+                  alt=""
+                  width={16}
+                  height={16}
+                  className="cc-coin-icon"
+                  draggable={false}
+                />
                 <span>
                   {t("cc.studio.detail.approveNote", {
                     cost: project.costs.animate,
@@ -363,18 +375,26 @@ export function StudioProjectDetailView({
 
       {(project.status === "generating" || project.status === "finishing") && (
         <section className="cc-studio-section">
-          <h3>{t("cc.studio.detail.animatingTitle", { done: doneRows, total: Math.max(totalRows, 1) })}</h3>
-          <progress
-            className="cc-studio-progress"
-            value={doneRows}
-            max={Math.max(totalRows, 1)}
-          />
-          <div className="cc-studio-row-pills">
-            {project.rows.map((row) => (
-              <span key={row.id} className={`cc-studio-row-pill is-${row.status}`}>
-                {row.label}
-              </span>
-            ))}
+          <div className="cc-studio-progress-stage">
+            <img
+              src={studioArtUrl("egg-hatching.webp")}
+              alt=""
+              className="cc-studio-egg-art is-hatching"
+              draggable={false}
+            />
+            <h3>{t("cc.studio.detail.animatingTitle", { done: doneRows, total: Math.max(totalRows, 1) })}</h3>
+            <progress
+              className="cc-studio-progress"
+              value={doneRows}
+              max={Math.max(totalRows, 1)}
+            />
+            <div className="cc-studio-row-pills">
+              {project.rows.map((row) => (
+                <span key={row.id} className={`cc-studio-row-pill is-${row.status}`}>
+                  {row.label}
+                </span>
+              ))}
+            </div>
           </div>
         </section>
       )}
@@ -400,10 +420,19 @@ export function StudioProjectDetailView({
 
       {project.status === "ready" && (
         <section className="cc-studio-section cc-studio-ready">
-          <div className="cc-studio-ready-preview">
-            {project.atlasUrl && (
-              <SpriteFrame src={project.atlasUrl} label={project.name} size="detail" playing />
-            )}
+          <div className="cc-studio-ready-stage">
+            <div className="cc-studio-ready-preview">
+              <div className="cc-studio-glow" aria-hidden="true" />
+              {project.atlasUrl && (
+                <SpriteFrame src={project.atlasUrl} label={project.name} size="detail" playing />
+              )}
+            </div>
+            <img
+              src={studioArtUrl("cat-wave.webp")}
+              alt=""
+              className="cc-studio-ready-mascot"
+              draggable={false}
+            />
           </div>
           <div className="cc-studio-ready-actions">
             <Button

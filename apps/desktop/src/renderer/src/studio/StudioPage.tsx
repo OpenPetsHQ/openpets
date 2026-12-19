@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   IconCheck,
-  IconCoins,
   IconDownload,
   IconExternalLink,
   IconLogin,
@@ -26,7 +25,9 @@ import { useI18n } from "../i18n.js";
 import { PageHeader } from "../shell/page-kit.js";
 import { QuickCreatePetDialog } from "./QuickCreatePetDialog.js";
 import { StudioProjectDetailView } from "./StudioProjectDetailView.js";
+import { studioArtUrl } from "./studio-art.js";
 import { studioStatusLabelKeys } from "./studio-labels.js";
+import { isStudioProjectActive } from "./use-studio-projects.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
 
 export interface StudioDeepLink {
@@ -80,6 +81,7 @@ export function StudioPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [hoveredProjectId, setHoveredProjectId] = useState<string | null>(null);
 
   const [session, setSession] = useState<StudioSessionSnapshot | null>(null);
   const [signInOpen, setSignInOpen] = useState(false);
@@ -164,7 +166,7 @@ export function StudioPage({
       <PageHeader
         title={t("cc.studio.title")}
         description={t("cc.studio.subtitle")}
-        art="getpets"
+        art="studio"
         actions={
           signedIn ? (
             <>
@@ -173,7 +175,14 @@ export function StudioPage({
                 className="cc-credits-pill"
                 onClick={() => onOpenBuyCredits()}
               >
-                <IconCoins size={15} aria-hidden="true" />
+                <img
+                  src={studioArtUrl("coin.webp")}
+                  alt=""
+                  width={18}
+                  height={18}
+                  className="cc-coin-icon is-lg"
+                  draggable={false}
+                />
                 <span>{t("cc.credits.pill", { count: balance })}</span>
                 <IconPlus size={13} aria-hidden="true" />
               </button>
@@ -267,19 +276,86 @@ export function StudioPage({
       )}
 
       {!signedIn ? (
-        <section className="cc-studio-empty">
-          <IconSparkles size={28} aria-hidden="true" />
-          <h3>{t("cc.studio.signedOut.title")}</h3>
-          <p>{t("cc.studio.signedOut.body", { look: costs.look, animate: costs.animate, total: fullPetCost })}</p>
-          <div className="cc-studio-empty-actions">
-            <Button variant="primary" icon={<IconLogin size={15} />} onClick={() => setSignInOpen(true)}>
-              {t("cc.unlock.signIn")}
-            </Button>
-            <Button variant="secondary" onClick={onOpenGetPets}>
-              {t("cc.studio.empty.browseFree")}
-            </Button>
+        <>
+          <section className="cc-studio-showcase">
+            <div className="cc-studio-showcase-art">
+              <div className="cc-studio-glow" aria-hidden="true" />
+              <img
+                src={studioArtUrl("studio-hero.webp")}
+                alt=""
+                width={560}
+                height={178}
+                draggable={false}
+                fetchPriority="high"
+              />
+            </div>
+            <h3>{t("cc.studio.signedOut.title")}</h3>
+            <p>{t("cc.studio.signedOut.body", { look: costs.look, animate: costs.animate, total: fullPetCost })}</p>
+            <div className="cc-studio-empty-actions">
+              <Button variant="primary" icon={<IconLogin size={15} />} onClick={() => setSignInOpen(true)}>
+                {t("cc.unlock.signIn")}
+              </Button>
+              <Button variant="secondary" onClick={onOpenGetPets}>
+                {t("cc.studio.empty.browseFree")}
+              </Button>
+            </div>
+          </section>
+
+          <div className="cc-studio-steps-grid">
+            <article className="cc-studio-step-card">
+              <div className="cc-studio-step-head">
+                <span className="cc-studio-step-num">1</span>
+                <strong>{t("cc.studio.steps.describe")}</strong>
+              </div>
+              <div className="cc-studio-step-art">
+                <img
+                  src={studioArtUrl("step-describe.webp")}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                />
+              </div>
+            </article>
+
+            <article className="cc-studio-step-card">
+              <div className="cc-studio-step-head">
+                <span className="cc-studio-step-num">2</span>
+                <strong>{t("cc.studio.steps.choose")}</strong>
+              </div>
+              <div className="cc-studio-step-art">
+                <div className="cc-studio-look-trio">
+                  <div className="cc-studio-look-tile">
+                    <img src={studioArtUrl("look-1.webp")} alt="" loading="lazy" draggable={false} />
+                  </div>
+                  <div className="cc-studio-look-tile is-picked">
+                    <img src={studioArtUrl("look-2.webp")} alt="" loading="lazy" draggable={false} />
+                    <span className="cc-studio-look-check" aria-hidden="true">
+                      <IconCheck size={11} />
+                    </span>
+                  </div>
+                  <div className="cc-studio-look-tile">
+                    <img src={studioArtUrl("look-3.webp")} alt="" loading="lazy" draggable={false} />
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article className="cc-studio-step-card">
+              <div className="cc-studio-step-head">
+                <span className="cc-studio-step-num">3</span>
+                <strong>{t("cc.studio.steps.install")}</strong>
+              </div>
+              <div className="cc-studio-step-art">
+                <img
+                  src={studioArtUrl("step-home.webp")}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                />
+              </div>
+            </article>
           </div>
-        </section>
+        </>
       ) : selectedProject ? (
         <StudioProjectDetailView
           api={api}
@@ -292,49 +368,101 @@ export function StudioPage({
             onOpenBuyCredits({ need, resumeLabel, onResume })}
         />
       ) : loadingProjects && projects.length === 0 ? (
-        <div className="cc-studio-loading">{t("cc.credits.buy.loading")}</div>
+        <div className="cc-studio-grid" aria-busy="true" aria-label={t("cc.credits.buy.loading")}>
+          <div className="cc-studio-skeleton-card" />
+          <div className="cc-studio-skeleton-card" />
+          <div className="cc-studio-skeleton-card" />
+        </div>
       ) : projects.length === 0 ? (
-        <section className="cc-studio-empty">
-          <IconSparkles size={28} aria-hidden="true" />
-          <h3>{t("cc.studio.empty.title")}</h3>
-          <p>
-            {t("cc.studio.empty.body", {
-              look: costs.look,
-              animate: costs.animate,
-              total: fullPetCost,
-            })}
-          </p>
-          <div className="cc-studio-empty-actions">
-            {balance === 0 ? (
-              <Button
-                variant="primary"
-                icon={<IconCoins size={15} />}
-                onClick={() => onOpenBuyCredits({ need: fullPetCost })}
-              >
-                {t("cc.studio.empty.getCredits")}
+        <>
+          <section className="cc-studio-empty-stage">
+            <div className="cc-studio-empty-art">
+              <div className="cc-studio-glow is-warm" aria-hidden="true" />
+              <img
+                src={studioArtUrl("egg-bed.webp")}
+                alt=""
+                width={175}
+                height={140}
+                draggable={false}
+                fetchPriority="high"
+              />
+            </div>
+            <h3>{t("cc.studio.empty.title")}</h3>
+            <p>
+              {t("cc.studio.empty.body", {
+                look: costs.look,
+                animate: costs.animate,
+                total: fullPetCost,
+              })}
+            </p>
+            <div className="cc-studio-empty-actions">
+              {balance === 0 ? (
+                <Button
+                  variant="primary"
+                  icon={(
+                    <img
+                      src={studioArtUrl("coin.webp")}
+                      alt=""
+                      width={15}
+                      height={15}
+                      className="cc-coin-icon is-sm"
+                      draggable={false}
+                    />
+                  )}
+                  onClick={() => onOpenBuyCredits({ need: fullPetCost })}
+                >
+                  {t("cc.studio.empty.getCredits")}
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  icon={<IconSparkles size={15} />}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  {t("cc.studio.createCta")}
+                </Button>
+              )}
+              <Button variant="secondary" onClick={onOpenGetPets}>
+                {t("cc.studio.empty.browseFree")}
               </Button>
-            ) : (
-              <Button
-                variant="primary"
-                icon={<IconSparkles size={15} />}
-                onClick={() => setCreateOpen(true)}
-              >
-                {t("cc.studio.createCta")}
-              </Button>
-            )}
-            <Button variant="secondary" onClick={onOpenGetPets}>
-              {t("cc.studio.empty.browseFree")}
+            </div>
+          </section>
+
+          <section className="cc-studio-earn-banner">
+            <div className="cc-studio-earn-banner-art">
+              <div className="cc-studio-glow is-emerald" aria-hidden="true" />
+              <img
+                src={studioArtUrl("earn-hero.webp")}
+                alt=""
+                width={140}
+                height={80}
+                loading="lazy"
+                draggable={false}
+              />
+            </div>
+            <div className="cc-studio-earn-banner-copy">
+              <h3>{t("cc.credits.buy.earnFree")}</h3>
+              <p>{t("cc.studio.earnBanner.body")}</p>
+            </div>
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={(
+                <img
+                  src={studioArtUrl("coin.webp")}
+                  alt=""
+                  width={15}
+                  height={15}
+                  className="cc-coin-icon is-sm"
+                  draggable={false}
+                />
+              )}
+              onClick={() => void api.openStudioProjectWeb("earn")}
+            >
+              {t("cc.credits.buy.earnFree")}
             </Button>
-          </div>
-          <button
-            type="button"
-            className="cc-link-button"
-            onClick={() => void api.openStudioProjectWeb("earn")}
-          >
-            {t("cc.credits.buy.earnFree")}
-            <IconExternalLink size={14} aria-hidden="true" />
-          </button>
-        </section>
+          </section>
+        </>
       ) : (
         <>
           <div className="cc-studio-toolbar">
@@ -353,19 +481,35 @@ export function StudioPage({
             {projects.map((project) => {
               const firstDonePreview = project.candidates.find((c) => c.status === "done" && c.previewUrl)?.previewUrl;
               const isConfirmingDelete = confirmDeleteId === project.id;
+              const isActiveJob = isStudioProjectActive(project.status);
               return (
-                <article key={project.id} className="cc-studio-card">
+                <article
+                  key={project.id}
+                  className="cc-studio-card"
+                  onPointerEnter={() => setHoveredProjectId(project.id)}
+                  onPointerLeave={() => setHoveredProjectId((current) => (current === project.id ? null : current))}
+                >
                   <button
                     type="button"
                     className="cc-studio-card-preview"
                     onClick={() => setSelectedProjectId(project.id)}
                   >
                     {project.status === "ready" && project.atlasUrl ? (
-                      <SpriteFrame src={project.atlasUrl} label={project.name} size="thumb" playing={false} />
+                      <SpriteFrame
+                        src={project.atlasUrl}
+                        label={project.name}
+                        size="thumb"
+                        playing={hoveredProjectId === project.id}
+                      />
                     ) : firstDonePreview ? (
                       <img src={firstDonePreview} alt={project.name} />
                     ) : (
-                      <IconSparkles size={24} aria-hidden="true" />
+                      <img
+                        src={studioArtUrl(isActiveJob ? "egg-hatching.webp" : "egg-bed.webp")}
+                        alt=""
+                        className={`cc-studio-egg-art ${isActiveJob ? "is-hatching" : ""}`}
+                        draggable={false}
+                      />
                     )}
                   </button>
                   <div className="cc-studio-card-body">
@@ -427,6 +571,51 @@ export function StudioPage({
                 </article>
               );
             })}
+          </div>
+
+          <section className="cc-studio-earn-banner">
+            <div className="cc-studio-earn-banner-art">
+              <div className="cc-studio-glow is-emerald" aria-hidden="true" />
+              <img
+                src={studioArtUrl("earn-hero.webp")}
+                alt=""
+                width={140}
+                height={80}
+                loading="lazy"
+                draggable={false}
+              />
+            </div>
+            <div className="cc-studio-earn-banner-copy">
+              <h3>{t("cc.credits.buy.earnFree")}</h3>
+              <p>{t("cc.studio.earnBanner.body")}</p>
+            </div>
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={(
+                <img
+                  src={studioArtUrl("coin.webp")}
+                  alt=""
+                  width={15}
+                  height={15}
+                  className="cc-coin-icon is-sm"
+                  draggable={false}
+                />
+              )}
+              onClick={() => void api.openStudioProjectWeb("earn")}
+            >
+              {t("cc.credits.buy.earnFree")}
+            </Button>
+          </section>
+
+          <div className="cc-studio-parade" aria-hidden="true">
+            <div className="cc-studio-glow" />
+            <img
+              src={studioArtUrl("mypets-parade.webp")}
+              alt=""
+              loading="lazy"
+              draggable={false}
+            />
           </div>
         </>
       )}

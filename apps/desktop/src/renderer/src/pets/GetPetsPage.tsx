@@ -4,7 +4,6 @@ import {
   IconBrush,
   IconChevronLeft,
   IconChevronRight,
-  IconCoins,
   IconExternalLink,
   IconFileZip,
   IconHeart,
@@ -29,6 +28,7 @@ import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { IllustratedEmpty, PageHeader, PageTabs, Select, type PageTab } from "../shell/page-kit.js";
+import { studioArtUrl } from "../studio/studio-art.js";
 import { GalleryCard } from "./GetPetsGalleryCard.js";
 import {
   type GetPetsFilter,
@@ -230,7 +230,14 @@ export function GetPetsPage({
                 className="cc-credits-pill"
                 onClick={creditsPill.onOpenBuyCredits}
               >
-                <IconCoins size={15} aria-hidden="true" />
+                <img
+                  src={studioArtUrl("coin.webp")}
+                  alt=""
+                  width={18}
+                  height={18}
+                  className="cc-coin-icon is-lg"
+                  draggable={false}
+                />
                 <span>{t("cc.credits.pill", { count: creditsPill.balance })}</span>
                 <IconPlus size={13} aria-hidden="true" />
               </button>
