@@ -111,6 +111,8 @@ export function useStudioProjects({
     if (expectedSessionKey !== undefined && expectedSessionKey !== sessionGenRef.current) {
       return;
     }
+    listGenRef.current += 1;
+    inFlightRef.current = false;
     const prev = previousStatusRef.current.get(updated.id);
     if (isCompletionTransition(prev, updated.status) && !isStudioRouteRef.current) {
       setHasUnseenCompletion(true);
@@ -134,6 +136,8 @@ export function useStudioProjects({
     if (expectedSessionKey !== undefined && expectedSessionKey !== sessionGenRef.current) {
       return;
     }
+    listGenRef.current += 1;
+    inFlightRef.current = false;
     previousStatusRef.current.delete(projectId);
     setProjects((current) => current.filter((item) => item.id !== projectId));
   }, []);

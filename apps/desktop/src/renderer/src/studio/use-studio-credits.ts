@@ -13,7 +13,7 @@ const focusRefreshCooldownMs = 2_000;
 export interface OpenBuyCreditsOptions {
   readonly need?: number;
   readonly resumeLabel?: string;
-  readonly onResume?: () => void;
+  readonly onResume?: (latestBalance: number) => void;
 }
 
 interface PendingCheckoutState {

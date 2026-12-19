@@ -35,7 +35,11 @@ export function StudioProjectDetailView({
   readonly onBack: () => void;
   readonly onProjectUpdated: (project: StudioProjectSummary) => void;
   readonly onInstalled: (petId: string) => void;
-  readonly onOpenBuyCredits: (need: number, resumeLabel: string, onResume: () => void) => void;
+  readonly onOpenBuyCredits: (
+    need: number,
+    resumeLabel: string,
+    onResume: (latestBalance: number) => void,
+  ) => void;
 }) {
   const { t } = useI18n();
   const [project, setProject] = useState<StudioProjectSummary>(initialProject);
@@ -103,14 +107,15 @@ export function StudioProjectDetailView({
     onProjectUpdated(next);
   };
 
-  const handleRetryLook = async (index: number) => {
+  const handleRetryLook = async (index: number, latestBalance?: number) => {
     if (busyActionRef.current) return;
     const currentProject = projectRef.current;
-    if (balanceRef.current < currentProject.costs.retryLook) {
+    const currentBalance = latestBalance ?? balanceRef.current;
+    if (currentBalance < currentProject.costs.retryLook) {
       onOpenBuyCredits(
         currentProject.costs.retryLook,
         t("cc.studio.detail.retryLook"),
-        () => void handleRetryLook(index),
+        (nextBalance) => void handleRetryLook(index, nextBalance),
       );
       return;
     }
@@ -123,7 +128,7 @@ export function StudioProjectDetailView({
           onOpenBuyCredits(
             currentProject.costs.retryLook,
             t("cc.studio.detail.retryLook"),
-            () => void handleRetryLook(index),
+            (nextBalance) => void handleRetryLook(index, nextBalance),
           );
           return;
         }
@@ -136,14 +141,15 @@ export function StudioProjectDetailView({
     }
   };
 
-  const handleMoreLooks = async () => {
+  const handleMoreLooks = async (latestBalance?: number) => {
     if (busyActionRef.current) return;
     const currentProject = projectRef.current;
-    if (balanceRef.current < currentProject.costs.look) {
+    const currentBalance = latestBalance ?? balanceRef.current;
+    if (currentBalance < currentProject.costs.look) {
       onOpenBuyCredits(
         currentProject.costs.look,
         t("cc.studio.detail.moreLooks", { cost: currentProject.costs.look }),
-        () => void handleMoreLooks(),
+        (nextBalance) => void handleMoreLooks(nextBalance),
       );
       return;
     }
@@ -156,7 +162,7 @@ export function StudioProjectDetailView({
           onOpenBuyCredits(
             currentProject.costs.look,
             t("cc.studio.detail.moreLooks", { cost: currentProject.costs.look }),
-            () => void handleMoreLooks(),
+            (nextBalance) => void handleMoreLooks(nextBalance),
           );
           return;
         }
@@ -169,14 +175,15 @@ export function StudioProjectDetailView({
     }
   };
 
-  const handleApprove = async (candidateIndex: number | null = selectedIndex) => {
+  const handleApprove = async (candidateIndex: number | null = selectedIndex, latestBalance?: number) => {
     if (busyActionRef.current || candidateIndex === null) return;
     const currentProject = projectRef.current;
-    if (balanceRef.current < currentProject.costs.animate) {
+    const currentBalance = latestBalance ?? balanceRef.current;
+    if (currentBalance < currentProject.costs.animate) {
       onOpenBuyCredits(
         currentProject.costs.animate,
         t("cc.studio.detail.approve", { cost: currentProject.costs.animate }),
-        () => void handleApprove(candidateIndex),
+        (nextBalance) => void handleApprove(candidateIndex, nextBalance),
       );
       return;
     }
@@ -189,7 +196,7 @@ export function StudioProjectDetailView({
           onOpenBuyCredits(
             currentProject.costs.animate,
             t("cc.studio.detail.approve", { cost: currentProject.costs.animate }),
-            () => void handleApprove(candidateIndex),
+            (nextBalance) => void handleApprove(candidateIndex, nextBalance),
           );
           return;
         }

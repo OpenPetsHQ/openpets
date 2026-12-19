@@ -228,7 +228,7 @@ export function BuyCreditsDialog({
               size="compact"
               onClick={() => {
                 onClose();
-                options.onResume?.();
+                options.onResume?.(balance);
               }}
             >
               {options.resumeLabel ?? t("cc.credits.buy.resume")}

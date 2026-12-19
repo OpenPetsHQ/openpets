@@ -45,9 +45,13 @@ export function QuickCreatePetDialog({
   const [error, setError] = useState<string | null>(null);
   const photosRef = useRef<readonly StagedStudioPhotoSummary[]>([]);
   const isOpenRef = useRef(isOpen);
+  const busyRef = useRef(busy);
+  const onCloseRef = useRef(onClose);
   const mountedRef = useRef(true);
   photosRef.current = photos;
   isOpenRef.current = isOpen;
+  busyRef.current = busy;
+  onCloseRef.current = onClose;
 
   const maxLooks = Math.min(STUDIO_PROJECT_LIMITS.maxLooks, Math.max(1, costs.maxLooks));
   const step1Cost = looks * costs.look;
@@ -86,11 +90,11 @@ export function QuickCreatePetDialog({
     };
   }, [api]);
 
-  const handleClose = () => {
-    if (busy) return;
+  const handleClose = useCallback(() => {
+    if (busyRef.current) return;
     releaseAllPhotos();
-    onClose();
-  };
+    onCloseRef.current();
+  }, [releaseAllPhotos]);
 
   const handlePickPhotos = async () => {
     setError(null);
