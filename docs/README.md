@@ -48,6 +48,9 @@ Docs here are the *narrative* layer on top of those maps.
 - **[feed.md](feed.md)** - v5.0.0 unified Community Feed architecture: global
   feed + official updates consolidation, Pet Choice ballot, Motion drops,
   reusable Studio auth, and Quick Post.
+- **[challenges.md](challenges.md)** - v5.0.0 cohesive Community Hub IA (`Feed`,
+  `Challenges`, `Pet Vote`, `Updates`), Notification Bell, art-directed
+  Challenges contract, native User Profiles, and Studio Admin authoring.
 - **[feedback.md](feedback.md)** - v5.0.0 plan and contracts for the in-app
   Feedback & Requests board (Pets, Plugins, Features, Bugs), anonymous device
   identity, moderation, and Studio Admin workflow.
