@@ -149,16 +149,23 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
 ## Public pet insights integration
 
 Desktop fetches `GET /api/insights/summary?period=all` via
-`apps/desktop/src/pet-catalog-insights.ts` (cached for 5 minutes) to display
-downloads, hearts, views, and creator attribution on **Get pets** cards and
-uninstalled pet detail panels, and to power **Popular** and **Most loved**
-sorting. Opening an uninstalled catalog pet detail view sends a deduplicated
-best-effort `POST /api/insights/views` ping keyed by the pet's catalog slug.
-Hearting a pet in Control Center saves it to local persisted `favoritePetIds`
-(`app-state.ts`) and syncs an anonymous per-install hashed heart via
-`PUT /api/insights/pets/catalog/{slug}/device-heart`, combining with account
-hearts in the global total (degrading cleanly to local-only offline). If the
-insights API is unreachable, browsing still loads immediately without stats.
+`apps/desktop/src/pets/pet-catalog-insights.ts` (cached for 5 minutes) to display
+downloads, hearts, views, paw ratings (1–5 paws + curated vibe tags), and
+creator attribution on **Get pets** cards and pet detail pages, and to power
+**Top rated** (Bayesian-smoothed), **Most downloaded**, **Most hearted**, and
+**Popular** sorting. Opening an uninstalled catalog pet detail view sends a
+deduplicated best-effort `POST /api/insights/views` ping keyed by the pet's
+catalog slug. Hearting a pet in Control Center saves it to local persisted
+`favoritePetIds` (`app-state.ts`) and syncs an anonymous per-install hashed
+heart via `PUT /api/insights/pets/catalog/{slug}/device-heart`, combining with
+account hearts in the global total (degrading cleanly to local-only offline).
+Rating a catalog pet (1–5 paws plus up to 3 curated vibe tags defined in
+`apps/desktop/src/pets/pet-rating-contract.ts`) saves locally in `petRatings`
+and syncs via `PUT /api/insights/pets/catalog/{slug}/device-rating` (passing
+`paws: null` to clear), combining with signed-in account ratings
+(`PUT/DELETE /api/insights/pets/{source}/{slug}/rating`). Public card paw badges
+appear once a pet reaches 3 ratings. If the insights API is unreachable,
+browsing still loads immediately without stats.
 
 ## Pet generated artifacts
 

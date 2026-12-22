@@ -10,6 +10,16 @@ import { randomUUID } from "node:crypto";
 
 import { fetchBoundedResponse } from "../shared/bounded-http.js";
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
+import {
+  isPetRatingTagId,
+  normalizePetRatingTags,
+  type PetRatingDistribution,
+  type PetRatingSummary,
+  type PetRatingTagCount,
+  type PetRatingTagId,
+} from "./pet-rating-contract.js";
+
+export type { PetRatingDistribution, PetRatingSummary, PetRatingTagCount, PetRatingTagId };
 
 export interface CatalogPetCreator {
   readonly id: string;
@@ -21,6 +31,10 @@ export interface CatalogPetInsights {
   readonly downloads: number;
   readonly views: number;
   readonly hearts: number;
+  readonly ratingAverage?: number | null;
+  readonly ratingCount?: number;
+  readonly ratingDistribution?: PetRatingDistribution;
+  readonly topTags?: readonly PetRatingTagCount[];
   readonly creator: CatalogPetCreator | null;
 }
 
@@ -40,10 +54,21 @@ export interface DeviceHeartResult {
   readonly hearts?: number;
 }
 
+export interface DeviceRatingResult {
+  readonly synced: boolean;
+  readonly summary?: PetRatingSummary;
+}
+
 export interface PetCatalogInsightsClient {
   getSummary(options?: { readonly refresh?: boolean }): Promise<CatalogInsightsSnapshot>;
   recordView(slug: string): Promise<boolean>;
   setDeviceHeart(slug: string, deviceId: string, on: boolean): Promise<DeviceHeartResult>;
+  setDeviceRating(
+    slug: string,
+    deviceId: string,
+    paws: number | null,
+    tags?: readonly PetRatingTagId[],
+  ): Promise<DeviceRatingResult>;
   resetCache(): void;
 }
 
@@ -239,6 +264,81 @@ export function createPetCatalogInsightsClient(options: {
       }
     },
 
+    async setDeviceRating(
+      slug: string,
+      deviceId: string,
+      paws: number | null,
+      tags: readonly PetRatingTagId[] = [],
+    ): Promise<DeviceRatingResult> {
+      const trimmedSlug = slug.trim();
+      const trimmedDeviceId = deviceId.trim();
+      const validPaws = paws === null || (typeof paws === "number" && Number.isInteger(paws) && paws >= 1 && paws <= 5);
+      if (
+        !trimmedSlug
+        || trimmedSlug.length > 128
+        || !/^[a-zA-Z0-9_-]+$/.test(trimmedSlug)
+        || trimmedDeviceId.length < 16
+        || trimmedDeviceId.length > 128
+        || !validPaws
+      ) {
+        return { synced: false };
+      }
+
+      const cleanTags = paws === null ? [] : normalizePetRatingTags(tags);
+      let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
+      try {
+        const origin = resolveOrigin();
+        const url = new URL(`/api/insights/pets/catalog/${encodeURIComponent(trimmedSlug)}/device-rating`, origin);
+        lease = await fetchBoundedResponse(url, {
+          fetchImpl,
+          method: "PUT",
+          timeoutMs: viewTimeoutMs,
+          maxBytes: 16_384,
+          redirect: "error",
+          credentials: "omit",
+          unrefTimeout: true,
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            deviceId: trimmedDeviceId,
+            paws,
+            tags: cleanTags,
+          }),
+          oversizedMessage: "Insights rating response is too large.",
+        });
+        if (!lease.response.ok) {
+          return { synced: false };
+        }
+        const raw = await lease.readJson();
+        const summary = isRecord(raw) ? parseRatingSummary(raw.summary) : undefined;
+        if (summary && cached?.snapshot.available) {
+          const existing = cached.snapshot.items[trimmedSlug];
+          if (existing) {
+            cached = {
+              ...cached,
+              snapshot: {
+                ...cached.snapshot,
+                items: {
+                  ...cached.snapshot.items,
+                  [trimmedSlug]: {
+                    ...existing,
+                    ratingAverage: summary.average,
+                    ratingCount: summary.count,
+                    ratingDistribution: summary.distribution,
+                    topTags: summary.topTags,
+                  },
+                },
+              },
+            };
+          }
+        }
+        return { synced: true, ...(summary ? { summary } : {}) };
+      } catch {
+        return { synced: false };
+      } finally {
+        await lease?.release();
+      }
+    },
+
     resetCache(): void {
       cached = null;
       inflight = null;
@@ -261,11 +361,73 @@ export function parseInsightsSummary(value: unknown): CatalogInsightsSnapshot {
     const downloads = parseNonNegativeInt(rawItem.downloads);
     const views = parseNonNegativeInt(rawItem.views);
     const hearts = parseNonNegativeInt(rawItem.hearts);
+    const ratingAverage = parseRatingAverage(rawItem.ratingAverage);
+    const ratingCount = parseNonNegativeInt(rawItem.ratingCount);
+    const ratingDistribution = parseRatingDistribution(rawItem.ratingDistribution);
+    const topTags = parseTopTags(rawItem.topTags);
     const creator = parseCreator(rawItem.creator);
-    items[petId] = { downloads, views, hearts, creator };
+    items[petId] = {
+      downloads,
+      views,
+      hearts,
+      ratingAverage,
+      ratingCount,
+      ratingDistribution,
+      topTags,
+      creator,
+    };
   }
 
   return { available: true, items };
+}
+
+function parseRatingAverage(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 1 || value > 5) {
+    return null;
+  }
+  return Math.round(value * 100) / 100;
+}
+
+function parseRatingDistribution(value: unknown): PetRatingDistribution {
+  if (!Array.isArray(value) || value.length !== 5) {
+    return [0, 0, 0, 0, 0];
+  }
+  return [
+    parseNonNegativeInt(value[0]),
+    parseNonNegativeInt(value[1]),
+    parseNonNegativeInt(value[2]),
+    parseNonNegativeInt(value[3]),
+    parseNonNegativeInt(value[4]),
+  ];
+}
+
+function parseTopTags(value: unknown): readonly PetRatingTagCount[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const result: PetRatingTagCount[] = [];
+  const seen = new Set<PetRatingTagId>();
+  for (const item of value) {
+    if (!isRecord(item) || !isPetRatingTagId(item.id) || seen.has(item.id)) continue;
+    const count = parseNonNegativeInt(item.count);
+    if (count <= 0) continue;
+    seen.add(item.id);
+    result.push({ id: item.id, count });
+  }
+  return result;
+}
+
+function parseRatingSummary(value: unknown): PetRatingSummary | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const count = parseNonNegativeInt(value.count);
+  return {
+    average: count > 0 ? parseRatingAverage(value.average) : null,
+    count,
+    distribution: parseRatingDistribution(value.distribution),
+    topTags: parseTopTags(value.topTags),
+  };
 }
 
 function parseCreator(value: unknown): CatalogPetCreator | null {
@@ -306,6 +468,15 @@ export function setCatalogPetDeviceHeart(
   on: boolean,
 ): Promise<DeviceHeartResult> {
   return defaultClient.setDeviceHeart(slug, deviceId, on);
+}
+
+export function setCatalogPetDeviceRating(
+  slug: string,
+  deviceId: string,
+  paws: number | null,
+  tags?: readonly PetRatingTagId[],
+): Promise<DeviceRatingResult> {
+  return defaultClient.setDeviceRating(slug, deviceId, paws, tags);
 }
 
 export function resetCatalogInsightsCache(): void {

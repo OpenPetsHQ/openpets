@@ -5,11 +5,13 @@ import type {
   ControlCenterCatalogUiPet,
   ControlCenterIpcSenderEvent,
   ControlCenterMotionUnlocksSnapshot,
+  ControlCenterPetRatingResult,
   ControlCenterPetsStateSnapshot,
   ControlCenterPrimaryFetchResult,
   ControlCenterSettingsStateSnapshot,
   TypedControlCenterRegisterHandle,
 } from "../ipc/control-center-ipc-contract.js";
+import { normalizePetRatingTags, type PetRatingTagId } from "../pets/pet-rating-contract.js";
 import type { getAppStateSnapshot } from "../state/state-store.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import type { InstalledPetPresentation } from "../pets/installed-pet-layout.js";
@@ -74,6 +76,12 @@ export type ControlCenterPetManagementIpcDependencies = {
     favorited: boolean,
     insightsSlug?: string,
   ) => Promise<{ readonly favoritePetIds: readonly string[]; readonly synced?: boolean; readonly hearts?: number }>;
+  readonly setPetRating?: (
+    petId: string,
+    paws: number | null,
+    tags: readonly PetRatingTagId[],
+    insightsSlug?: string,
+  ) => Promise<ControlCenterPetRatingResult>;
   readonly setDefaultInstalledPet: (petId: string) => unknown | Promise<unknown>;
   readonly refreshDefaultPetContent: () => void;
   readonly recoverDefaultPetMouseInterop: (reason: string) => void;
@@ -135,6 +143,7 @@ export function installControlCenterPetManagementIpcHandlers({
   getCatalogInsightsSummary,
   recordCatalogPetView,
   setPetFavorite,
+  setPetRating,
   setDefaultInstalledPet,
   refreshDefaultPetContent,
   recoverDefaultPetMouseInterop,
@@ -246,6 +255,35 @@ export function installControlCenterPetManagementIpcHandlers({
       return { favoritePetIds: [] };
     }
     return setPetFavorite(payload.petId, payload.favorited, insightsSlug);
+  });
+
+  registerHandle("openpets:set-pet-rating", async (_event, payload: unknown) => {
+    if (
+      typeof payload !== "object"
+      || payload === null
+      || !("petId" in payload)
+      || !("paws" in payload)
+      || typeof payload.petId !== "string"
+    ) {
+      throw new Error("Invalid pet rating request.");
+    }
+    const rawPaws = payload.paws;
+    const paws = rawPaws === null
+      ? null
+      : (typeof rawPaws === "number" && Number.isInteger(rawPaws) && rawPaws >= 1 && rawPaws <= 5 ? rawPaws : undefined);
+    if (paws === undefined) {
+      throw new Error("Invalid paw rating: expected null or an integer between 1 and 5.");
+    }
+    const tags = paws === null || !("tags" in payload)
+      ? []
+      : normalizePetRatingTags(payload.tags);
+    const insightsSlug = "insightsSlug" in payload && typeof payload.insightsSlug === "string"
+      ? payload.insightsSlug
+      : undefined;
+    if (!setPetRating) {
+      return { petRatings: {} };
+    }
+    return setPetRating(payload.petId, paws, tags, insightsSlug);
   });
 
   registerHandle("openpets:set-default-pet", async (_event, petId: unknown) => {
@@ -424,6 +462,7 @@ async function getPetsStateSnapshot(
     preferences: {
       defaultPetId: state.preferences.defaultPetId,
       favoritePetIds: state.preferences.favoritePetIds ?? [],
+      petRatings: state.preferences.petRatings ?? {},
     },
     pets: { installed },
   };

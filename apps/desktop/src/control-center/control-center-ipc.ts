@@ -18,7 +18,7 @@ import {
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "../integrations/agent-setup.js";
 import { getRemoteControlService } from "../ipc/remote-control-service.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "../lan/lan-controller.js";
-import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart } from "../pets/pet-catalog-insights.js";
+import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart, setCatalogPetDeviceRating } from "../pets/pet-catalog-insights.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../pets/catalog.js";
 import { primaryCompanionSelection, reconcileAfterCompanionMutation } from "../pets/companion-mutations.js";
 import {
@@ -55,7 +55,7 @@ import {
 } from "../state/app-state-core.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import { getFeedbackDisplayName, getInstalledPetCatalogMeta, getMotionLocalProgress, getOrCreateInsightsDeviceId, incrementMotionFetchRounds, recordUnlockedMotionRecords, setFeedbackDisplayName, setInstalledPetCatalogMeta } from "../state/motion-progress-state.js";
-import { getLastSeenWhatsNewVersion, markWhatsNewSeen, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "../state/preferences-state.js";
+import { getLastSeenWhatsNewVersion, markWhatsNewSeen, setPetFavorite as persistPetFavorite, setPetPoolOrder, setPetRating as persistPetRating } from "../state/preferences-state.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import {
   configureMotionUnlocksService,
@@ -423,6 +423,19 @@ export function installInternalUiHandlers(): void {
         favoritePetIds,
         synced: result.synced,
         ...(result.hearts === undefined ? {} : { hearts: result.hearts }),
+      };
+    },
+    setPetRating: async (petId, paws, tags, insightsSlug) => {
+      const petRatings = persistPetRating(petId, paws === null ? null : { paws, tags });
+      if (!insightsSlug) {
+        return { petRatings };
+      }
+      const deviceId = getOrCreateInsightsDeviceId();
+      const result = await setCatalogPetDeviceRating(insightsSlug, deviceId, paws, tags);
+      return {
+        petRatings,
+        synced: result.synced,
+        ...(result.summary ? { summary: result.summary } : {}),
       };
     },
     setDefaultInstalledPet: (petId) => primaryCompanionSelection.setDefaultPet(petId),

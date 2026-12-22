@@ -3,6 +3,7 @@ import { IconAdjustmentsHorizontal, IconChevronLeft, IconMoodSmile, IconMovie, I
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
+import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
@@ -17,6 +18,7 @@ import { BehaviorTab } from "./PetBehaviorTab.js";
 import { PetDetailHeader } from "./PetDetailHeader.js";
 import { OutfitPanel } from "./PetOutfitPanel.js";
 import { PreviewPanel, StickyPreviewBar } from "./PetPreviewPanel.js";
+import { PetRatingPanel } from "./PetRatingPanel.js";
 import { MotionPreviewPlaybackContext, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
 import {
   catalogClassicExploreAnimations,
@@ -59,6 +61,7 @@ export function PetDetailPage({
   onOpenAssistantProviders,
   onOpenCreator,
   onToggleFavorite,
+  onRatePet,
   installProgress,
   claimingTargetKey = null,
   unlockHandlers,
@@ -80,6 +83,7 @@ export function PetDetailPage({
   readonly onOpenAssistantProviders?: () => void;
   readonly onOpenCreator?: (creatorId: string) => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
+  readonly onRatePet?: (paws: number | null, tags: readonly PetRatingTagId[]) => void;
   readonly installProgress?: PetInstallProgress | null;
   readonly claimingTargetKey?: string | null;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
@@ -280,6 +284,11 @@ export function PetDetailPage({
     ),
   );
   const canRemoveInHeader = Boolean(pet.broken && canRemove);
+  const supportsCatalogRating = Boolean(
+    onRatePet
+    && !pet.builtIn
+    && (pet.sourceKind === "catalog" || pet.zip || pet.installedZip || pet.stats),
+  );
 
   return (
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>
@@ -363,10 +372,23 @@ export function PetDetailPage({
               unlockHandlers={unlockHandlers}
               provenanceLine={provenanceLine}
               onOpenCreator={onOpenCreator}
+              onRatePet={supportsCatalogRating ? onRatePet : undefined}
               t={t}
             />
           )}
         </section>
+
+        {usable && supportsCatalogRating && onRatePet && (
+          <PetRatingPanel
+            petName={name}
+            stats={pet.stats}
+            userRating={pet.userRating}
+            installed
+            variant="card"
+            onRate={onRatePet}
+            t={t}
+          />
+        )}
 
         {!usable && (
           <ExploreAnimationsSection

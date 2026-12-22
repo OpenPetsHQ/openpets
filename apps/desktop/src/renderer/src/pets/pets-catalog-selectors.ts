@@ -11,6 +11,7 @@ import {
   type MotionUnlockState,
 } from "@open-pets/pet-format/motion-unlocks";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
 import type { SearchPetEntry } from "../catalog-search-state.js";
@@ -24,6 +25,7 @@ import {
   lookupCatalogPetInsights,
   lovedScore,
   popularityScore,
+  ratedScore,
   sortCatalogPets,
 } from "./pet-browser-helpers.js";
 
@@ -38,6 +40,7 @@ export type PetEntry = Omit<ControlCenterCatalogUiPet, "description" | "zip"> & 
   spriteLayout?: PetSpriteLayout;
   stats?: CatalogPetInsights | null;
   favorited?: boolean;
+  userRating?: PersistedPetRating | null;
   catalogPage?: number;
   sourceKind?: "installed" | "catalog" | "codex";
   installed?: boolean;
@@ -59,6 +62,7 @@ export function buildAllPetsList(options: {
   readonly catalogPages: Record<number, readonly PetEntry[]>;
   readonly catalogInsights: CatalogInsightsSnapshot | null;
   readonly favoriteSet: ReadonlySet<string>;
+  readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
   readonly localHeartDeltas: Readonly<Record<string, number>>;
   readonly motionUnlocks: MotionUnlocksUiSnapshot | null;
 }): PetEntry[] {
@@ -68,6 +72,7 @@ export function buildAllPetsList(options: {
     catalogPages,
     catalogInsights,
     favoriteSet,
+    petRatings = {},
     localHeartDeltas,
     motionUnlocks,
   } = options;
@@ -128,6 +133,7 @@ export function buildAllPetsList(options: {
       motionCapabilities: catalogPet?.motionCapabilities,
       stats: withLocalHeartDelta(p.id, baseStats),
       favorited: favoriteSet.has(p.id),
+      userRating: petRatings[p.id] ?? null,
       spriteVersionNumber: catalogPet?.spriteVersionNumber ?? (p.spriteLayout?.version === 2 ? 2 : undefined),
       wardrobeZip: catalogPet?.wardrobeZip,
       installedZip: p.source && "zip" in p.source ? p.source.zip : undefined,
@@ -151,6 +157,7 @@ export function buildAllPetsList(options: {
       unlockState: p.format === "motion" ? motionUnlocks?.targets[motionPetUnlockKey(p.id)] : undefined,
       stats: withLocalHeartDelta(p.id, baseStats),
       favorited: favoriteSet.has(p.id),
+      userRating: petRatings[p.id] ?? null,
       sourceKind: "catalog",
       installed: false,
     });
@@ -281,7 +288,7 @@ export function collectRemotePagesToHydrate(options: {
   } = options;
 
   const q = query.trim().toLowerCase();
-  const needsRankingPages = sort === "downloads" || sort === "popular" || sort === "loved" || sort === "newest";
+  const needsRankingPages = sort === "rated" || sort === "downloads" || sort === "popular" || sort === "loved" || sort === "newest";
   const needsRemotePages = !!q || filter === "favorites" || filter === "featured" || filter === "originals" || needsRankingPages;
   const pages = new Set<number>();
 
@@ -324,10 +331,11 @@ export function collectRemotePagesToHydrate(options: {
       return typeof pet.catalogPage === "number";
     });
 
-    if ((sort === "downloads" || sort === "popular" || sort === "loved") && catalogInsights?.available) {
+    if ((sort === "rated" || sort === "downloads" || sort === "popular" || sort === "loved") && catalogInsights?.available) {
       candidates.sort((left, right) => {
         const scoreFor = (id: string): number => {
           const stats = catalogInsights.items[id] ?? null;
+          if (sort === "rated") return ratedScore(stats);
           if (sort === "downloads") return downloadsScore(stats);
           return sort === "popular" ? popularityScore(stats) : lovedScore(stats);
         };

@@ -15,6 +15,7 @@ import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
 import { normalizePetActivityPreferences } from "../pets/pet-activity-policy.js";
 import { assertSafePetId } from "../pets/pet-paths.js";
 import { normalizePetPoolOrder } from "../pets/pet-pool.js";
+import { normalizePetRatingTags, type PersistedPetRating } from "../pets/pet-rating-contract.js";
 import { normalizePinnedPetIds, normalizePinnedPetPositions, prunePinnedPetPositions } from "../pets/pinned-pets.js";
 import { normalizeLastSeenWhatsNewVersion } from "../updates/whats-new.js";
 import { normalizeVoiceDeviceId } from "../voice/voice-device-resolver.js";
@@ -126,6 +127,27 @@ export function normalizeFavoritePetIds(value: unknown): readonly string[] | und
   return normalized.length > 0 ? normalized : undefined;
 }
 
+export function normalizePetRatings(
+  value: unknown,
+): Readonly<Record<string, PersistedPetRating>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const normalized: Record<string, PersistedPetRating> = {};
+  let count = 0;
+  for (const [petId, rawEntry] of Object.entries(value)) {
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(petId) || !isRecord(rawEntry)) continue;
+    const paws = rawEntry.paws;
+    if (typeof paws !== "number" || !Number.isInteger(paws) || paws < 1 || paws > 5) continue;
+    const tags = normalizePetRatingTags(rawEntry.tags);
+    const updatedAt = typeof rawEntry.updatedAt === "number" && Number.isFinite(rawEntry.updatedAt) && rawEntry.updatedAt > 0
+      ? Math.floor(rawEntry.updatedAt)
+      : Date.now();
+    normalized[petId] = { paws, tags, updatedAt };
+    count += 1;
+    if (count >= 500) break;
+  }
+  return count > 0 ? normalized : undefined;
+}
+
 export function normalizeInsightsDeviceId(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
@@ -223,6 +245,7 @@ export function createDefaultState(): OpenPetsStateV1 {
       pinnedPetPositions: undefined,
       petWardrobePreferences: undefined,
       favoritePetIds: undefined,
+      petRatings: undefined,
       motionProgress: undefined,
       installedPetCatalogMeta: undefined,
       insightsDeviceId: undefined,
@@ -300,6 +323,7 @@ export function normalizePreferences(value: Partial<OpenPetsStateV1["preferences
     petWardrobePreferences: normalizePetWardrobePreferences(value.petWardrobePreferences),
     enabledPetActivityIds: normalizePetActivityPreferences(value.enabledPetActivityIds),
     favoritePetIds: normalizeFavoritePetIds(value.favoritePetIds),
+    petRatings: normalizePetRatings(value.petRatings),
     motionProgress: normalizeMotionProgress(value.motionProgress),
     installedPetCatalogMeta: normalizeInstalledPetCatalogMeta(value.installedPetCatalogMeta),
     insightsDeviceId: normalizeInsightsDeviceId(value.insightsDeviceId),

@@ -28,6 +28,13 @@ import type {
 import type { RemoteControlScope } from "../ipc/remote-control-protocol.js";
 import type { LanMode, LanTopologyIssue } from "../lan/lan-contract.js";
 import type { PetActivitiesSnapshot } from "../pets/pet-activities-types.js";
+import type {
+  PersistedPetRating,
+  PetRatingDistribution,
+  PetRatingSummary,
+  PetRatingTagCount,
+  PetRatingTagId,
+} from "../pets/pet-rating-contract.js";
 import type { PetAnimationCatalog } from "../pets/pet-animation-catalog-types.js";
 import type {
   PetWardrobeSnapshot,
@@ -186,6 +193,7 @@ export type ControlCenterPetsStateSnapshot = {
   readonly preferences: {
     readonly defaultPetId: string;
     readonly favoritePetIds: readonly string[];
+    readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
   };
   readonly pets: {
     readonly installed: readonly ControlCenterInstalledPet[];
@@ -229,6 +237,10 @@ export type ControlCenterCatalogPetInsights = {
   readonly downloads: number;
   readonly views: number;
   readonly hearts: number;
+  readonly ratingAverage?: number | null;
+  readonly ratingCount?: number;
+  readonly ratingDistribution?: PetRatingDistribution;
+  readonly topTags?: readonly PetRatingTagCount[];
   readonly creator: {
     readonly id: string;
     readonly name: string;
@@ -280,6 +292,12 @@ export type ControlCenterFavoriteResult = {
   readonly favoritePetIds: readonly string[];
   readonly synced?: boolean;
   readonly hearts?: number;
+};
+
+export type ControlCenterPetRatingResult = {
+  readonly petRatings: Readonly<Record<string, PersistedPetRating>>;
+  readonly synced?: boolean;
+  readonly summary?: PetRatingSummary;
 };
 
 export type ControlCenterSettingsPreferences = Pick<
@@ -1693,6 +1711,17 @@ export interface ControlCenterInvokeMap {
     ];
     readonly result: ControlCenterFavoriteResult;
   };
+  "openpets:set-pet-rating": {
+    readonly args: readonly [
+      payload: {
+        readonly petId: string;
+        readonly paws: number | null;
+        readonly tags?: readonly PetRatingTagId[];
+        readonly insightsSlug?: string;
+      },
+    ];
+    readonly result: ControlCenterPetRatingResult;
+  };
   "openpets:set-default-pet": {
     readonly args: readonly [petId: string];
     readonly result: ControlCenterPetsStateSnapshot;
@@ -2065,6 +2094,12 @@ export interface ControlCenterApi {
     favorited: boolean,
     insightsSlug?: string,
   ) => Promise<ControlCenterInvokeResult<"openpets:set-pet-favorite">>;
+  readonly setPetRating: (
+    petId: string,
+    paws: number | null,
+    tags?: readonly PetRatingTagId[],
+    insightsSlug?: string,
+  ) => Promise<ControlCenterInvokeResult<"openpets:set-pet-rating">>;
   readonly setDefaultPet: InvokeMethod<"openpets:set-default-pet">;
   readonly setPetPoolOrder: InvokeMethod<"openpets:set-pet-pool-order">;
   readonly getPetWardrobe: InvokeMethod<"openpets:get-pet-wardrobe">;

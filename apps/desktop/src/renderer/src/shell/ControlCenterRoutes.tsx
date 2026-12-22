@@ -93,6 +93,7 @@ export function ControlCenterRoutes(options: {
           onOpenAssistantProviders={router.openAssistantProviders}
           onOpenCreator={(creatorId) => void api.openCreatorPage(creatorId).catch((err) => pets.setError(String((err as Error)?.message ?? err)))}
           onToggleFavorite={(favorited) => void pets.handleToggleFavorite(selected.id, favorited)}
+          onRatePet={(paws, tags) => void pets.handleRatePet(selected.id, paws, tags)}
           installProgress={pets.installProgress}
           claimingTargetKey={unlocks.claimingTargetKey}
           unlockHandlers={unlocks.motionUnlockHandlers}

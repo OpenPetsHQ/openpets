@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { CatalogInsightsSnapshot } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
+import type { PersistedPetRating, PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
 import {
@@ -78,6 +79,7 @@ export function usePetsCatalogStore(options: {
   const catalogSearch = catalogSearchState.pets;
   const [catalogInsights, setCatalogInsights] = useState<CatalogInsightsSnapshot | null>(null);
   const [favoritePetIds, setFavoritePetIds] = useState<readonly string[]>([]);
+  const [petRatings, setPetRatings] = useState<Readonly<Record<string, PersistedPetRating>>>({});
   const [localHeartDeltas, setLocalHeartDeltas] = useState<Readonly<Record<string, number>>>({});
   const [installProgress, setInstallProgress] = useState<PetInstallProgress | null>(null);
   const [catalogPage, setCatalogPage] = useState(0);
@@ -93,6 +95,8 @@ export function usePetsCatalogStore(options: {
   const petOperationPendingRef = useRef(false);
   const favoriteQueueRef = useRef<Promise<void>>(Promise.resolve());
   const favoriteRequestSeqRef = useRef(0);
+  const ratingQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const ratingRequestSeqRef = useRef(0);
 
   useEffect(() => {
     const owner = { mounted: true, generation: 0 };
@@ -136,6 +140,7 @@ export function usePetsCatalogStore(options: {
       motionPets: nextCatalog.motionPets ?? current?.motionPets,
     }));
     setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
+    setPetRatings(nextState.preferences.petRatings ?? {});
     setCompanions(nextCompanions);
     const basePage = nextCatalog.page ?? 0;
     setCatalogPage(basePage);
@@ -250,6 +255,7 @@ export function usePetsCatalogStore(options: {
         if (!owner.mounted) return;
         setState(nextState);
         setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
+        setPetRatings(nextState.preferences.petRatings ?? {});
         setCompanions(nextCompanions);
       }).catch((err: unknown) => {
         logPetsEvent("pets-refresh-failed", { error: String((err as Error)?.message ?? err) });
@@ -290,9 +296,10 @@ export function usePetsCatalogStore(options: {
     catalogPages,
     catalogInsights,
     favoriteSet,
+    petRatings,
     localHeartDeltas,
     motionUnlocks,
-  }), [state, catalog, catalogPages, catalogInsights, favoriteSet, localHeartDeltas, motionUnlocks]);
+  }), [state, catalog, catalogPages, catalogInsights, favoriteSet, petRatings, localHeartDeltas, motionUnlocks]);
 
   const galleryPets = useMemo(() => buildGalleryPets({
     allPets,
@@ -460,6 +467,90 @@ export function usePetsCatalogStore(options: {
     await queued;
   }
 
+  async function handleRatePet(
+    petId: string,
+    paws: number | null,
+    tags: readonly PetRatingTagId[],
+  ): Promise<void> {
+    const entry = allPets.find((candidate) => candidate.id === petId);
+    const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip || entry.installedZip)
+      ? resolveCatalogSlug({
+          id: entry.id,
+          zip: entry.zip ?? entry.installedZip,
+          preview: entry.preview,
+          spritesheet: entry.spritesheet,
+        })
+      : undefined;
+    const requestSeq = ++ratingRequestSeqRef.current;
+    const previousRating = petRatings[petId] ?? null;
+
+    setPetRatings((current) => {
+      const next = { ...current };
+      if (paws === null) {
+        delete next[petId];
+      } else {
+        next[petId] = { paws, tags, updatedAt: Date.now() };
+      }
+      return next;
+    });
+
+    if (!api.setPetRating) return;
+    const setPetRatingApi = api.setPetRating;
+    const run = async () => {
+      try {
+        const result = await setPetRatingApi(petId, paws, tags, insightsSlug);
+        if (ratingRequestSeqRef.current === requestSeq) {
+          setPetRatings(result.petRatings);
+        }
+        if (result.synced && result.summary && insightsSlug) {
+          const syncedSummary = result.summary;
+          setCatalogInsights((current) => {
+            if (!current) return current;
+            const existing = current.items[insightsSlug];
+            return {
+              available: true,
+              items: {
+                ...current.items,
+                [insightsSlug]: existing
+                  ? {
+                      ...existing,
+                      ratingAverage: syncedSummary.average,
+                      ratingCount: syncedSummary.count,
+                      ratingDistribution: syncedSummary.distribution,
+                      topTags: syncedSummary.topTags,
+                    }
+                  : {
+                      downloads: 0,
+                      views: 0,
+                      hearts: 0,
+                      ratingAverage: syncedSummary.average,
+                      ratingCount: syncedSummary.count,
+                      ratingDistribution: syncedSummary.distribution,
+                      topTags: syncedSummary.topTags,
+                      creator: null,
+                    },
+              },
+            };
+          });
+        }
+      } catch (err) {
+        setPetRatings((current) => {
+          const next = { ...current };
+          if (previousRating) {
+            next[petId] = previousRating;
+          } else {
+            delete next[petId];
+          }
+          return next;
+        });
+        setError(String((err as Error)?.message ?? err));
+      }
+    };
+    const queued = ratingQueueRef.current.then(run, run);
+    ratingQueueRef.current = queued;
+    await queued;
+  }
+
   function retryCatalogSearch(): void {
     const controller = catalogSearchControllerRef.current;
     if (!controller) return;
@@ -616,6 +707,7 @@ export function usePetsCatalogStore(options: {
     handleRename,
     handleRoaming,
     handleToggleFavorite,
+    handleRatePet,
     handleDesktopVisibility,
     retryCatalogSearch,
     loadCatalogPage,

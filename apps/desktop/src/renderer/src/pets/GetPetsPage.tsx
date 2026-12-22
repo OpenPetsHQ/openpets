@@ -24,6 +24,7 @@ import type {
 import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
 import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
+import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
@@ -59,6 +60,7 @@ export type GetPetsCardPet = {
   readonly unlockState?: MotionUnlockState;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
+  readonly userRating?: PersistedPetRating | null;
   readonly createdAt?: string;
   readonly installed?: boolean;
   readonly builtIn?: boolean;
@@ -203,6 +205,9 @@ export function GetPetsPage({
     { value: "recommended", label: t("cc.getPets.sort.recommended") },
     ...(showMotionSection && (hasMotionRarities || sort === "rarity")
       ? [{ value: "rarity" as const, label: t("cc.getPets.sort.rarity") }]
+      : []),
+    ...(insightsAvailable || sort === "rated"
+      ? [{ value: "rated" as const, label: t("cc.getPets.sort.rated") }]
       : []),
     ...(insightsAvailable || sort === "downloads"
       ? [{ value: "downloads" as const, label: t("cc.getPets.sort.downloads") }]

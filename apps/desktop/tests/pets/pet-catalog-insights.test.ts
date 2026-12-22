@@ -13,9 +13,11 @@ import {
   formatPackageSize,
   getInstallProgressForPet,
   lookupCatalogPetInsights,
+  shouldShowCardPawRating,
   shouldShowPackageSize,
   sortCatalogPets,
 } from "../../src/renderer/src/pets/pet-browser-helpers.js";
+import { normalizePetRatingTags } from "../../src/pets/pet-rating-contract.js";
 
 test("parseInsightsSummary keeps valid catalog entries and degrades cleanly on malformed payloads", () => {
   assert.deepEqual(parseInsightsSummary(null), { available: false, items: {} });
@@ -57,6 +59,10 @@ test("parseInsightsSummary keeps valid catalog entries and degrades cleanly on m
     downloads: 1240,
     views: 8300,
     hearts: 94,
+    ratingAverage: null,
+    ratingCount: 0,
+    ratingDistribution: [0, 0, 0, 0, 0],
+    topTags: [],
     creator: { id: "x:openpets", name: "openpets", url: "https://x.com/openpets" },
   });
 });
@@ -203,4 +209,103 @@ test("insights client syncs device-keyed hearts and updates cached counts", asyn
 
   const rejectedShort = await client.setDeviceHeart("fox-openpets", "too-short", true);
   assert.deepEqual(rejectedShort, { synced: false });
+});
+
+test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via device-rating", async () => {
+  assert.deepEqual(
+    normalizePetRatingTags(["smooth_motion", "cozy_vibe", "smooth_motion", "bogus", "expressive", "coding_buddy"]),
+    ["smooth_motion", "cozy_vibe", "expressive"],
+  );
+
+  const insights = parseInsightsSummary({
+    available: true,
+    items: [
+      {
+        source: "catalog",
+        petId: "steady-openpets",
+        downloads: 100,
+        views: 200,
+        hearts: 10,
+        ratingAverage: 4.8,
+        ratingCount: 10,
+        ratingDistribution: [0, 0, 0, 2, 8],
+        topTags: [{ id: "smooth_motion", count: 6 }],
+        creator: null,
+      },
+      {
+        source: "catalog",
+        petId: "onevote-openpets",
+        downloads: 10,
+        views: 20,
+        hearts: 1,
+        ratingAverage: 5,
+        ratingCount: 1,
+        ratingDistribution: [0, 0, 0, 0, 1],
+        topTags: [{ id: "cozy_vibe", count: 1 }],
+        creator: null,
+      },
+    ],
+  });
+
+  assert.equal(shouldShowCardPawRating(insights.items["steady-openpets"]), true);
+  assert.equal(shouldShowCardPawRating(insights.items["onevote-openpets"]), false);
+
+  const pets = [
+    { id: "onevote", zip: "https://zip.openpets.dev/pets/onevote-openpets/onevote.zip" },
+    { id: "steady", zip: "https://zip.openpets.dev/pets/steady-openpets/steady.zip" },
+  ];
+  assert.deepEqual(
+    sortCatalogPets(pets, "rated", (pet) => lookupCatalogPetInsights(pet, insights), () => undefined).map((pet) => pet.id),
+    ["steady", "onevote"],
+  );
+
+  const client = createPetCatalogInsightsClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/insights/summary?period=all")) {
+        return new Response(JSON.stringify({
+          available: true,
+          items: [
+            {
+              source: "catalog",
+              petId: "fox-openpets",
+              downloads: 10,
+              views: 20,
+              hearts: 4,
+              ratingAverage: null,
+              ratingCount: 0,
+              ratingDistribution: [0, 0, 0, 0, 0],
+              topTags: [],
+              creator: null,
+            },
+          ],
+        }), { status: 200 });
+      }
+      if (url.endsWith("/api/insights/pets/catalog/fox-openpets/device-rating") && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        const cleared = body.paws === null;
+        return new Response(JSON.stringify({
+          rating: cleared ? null : { paws: body.paws, tags: body.tags },
+          summary: cleared
+            ? { average: null, count: 0, distribution: [0, 0, 0, 0, 0], topTags: [] }
+            : { average: body.paws, count: 1, distribution: [0, 0, 0, 0, 1], topTags: [{ id: "cozy_vibe", count: 1 }] },
+        }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    },
+  });
+
+  await client.getSummary();
+  const rated = await client.setDeviceRating("fox-openpets", "desktop-device-token-123456", 5, ["cozy_vibe"]);
+  assert.equal(rated.synced, true);
+  assert.equal(rated.summary?.average, 5);
+  assert.equal((await client.getSummary()).items["fox-openpets"]?.ratingCount, 1);
+
+  const cleared = await client.setDeviceRating("fox-openpets", "desktop-device-token-123456", null);
+  assert.equal(cleared.synced, true);
+  assert.equal((await client.getSummary()).items["fox-openpets"]?.ratingCount, 0);
+
+  const rejectedInvalid = await client.setDeviceRating("fox-openpets", "desktop-device-token-123456", 6, []);
+  assert.deepEqual(rejectedInvalid, { synced: false });
 });

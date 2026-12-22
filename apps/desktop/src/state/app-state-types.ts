@@ -5,6 +5,7 @@ import type {
 import type { LocalePreference } from "../i18n/catalog.js";
 import type { OpenPetsReaction } from "../ipc/local-ipc-protocol.js";
 import type { DefaultPetPosition } from "../pets/default-pet-position-state.js";
+import type { PersistedPetRating } from "../pets/pet-rating-contract.js";
 import type {
   AppUpdateChannel,
   AppearanceTheme,
@@ -165,6 +166,8 @@ export interface OpenPetsStateV1 {
     readonly enabledPetActivityIds?: Readonly<Record<string, readonly string[]>>;
     /** Pet IDs the user hearted / saved as favorites in Control Center. */
     readonly favoritePetIds?: readonly string[];
+    /** Per-pet paw ratings (1-5) and optional vibe tags submitted from Control Center. */
+    readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
     /** Local Motion unlock counters and provenance records (offline-safe). */
     readonly motionProgress?: PersistedMotionProgress;
     /** Cached catalog rarity/edition/outfit metadata per installed Motion pet for offline views. */

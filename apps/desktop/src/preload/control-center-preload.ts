@@ -204,6 +204,8 @@ const api: ControlCenterApi = {
   recordCatalogPetView: (slug) => invoke("openpets:record-catalog-pet-view", slug),
   setPetFavorite: (petId, favorited, insightsSlug) =>
     invoke("openpets:set-pet-favorite", { petId, favorited, insightsSlug }),
+  setPetRating: (petId, paws, tags, insightsSlug) =>
+    invoke("openpets:set-pet-rating", { petId, paws, tags, insightsSlug }),
   setDefaultPet: (petId) => invoke("openpets:set-default-pet", petId),
   setPetPoolOrder: (ids) => invoke("openpets:set-pet-pool-order", ids),
   getPetWardrobe: (petId) => invoke("openpets:get-pet-wardrobe", petId),
