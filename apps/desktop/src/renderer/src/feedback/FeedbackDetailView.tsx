@@ -22,7 +22,9 @@ import {
   type FeedbackReportReason,
   type FeedbackResult,
 } from "../../../updates/feedback-contract.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
 
@@ -44,6 +46,10 @@ function formatRelativeDate(unixSeconds: number, locale: string): string {
     return "";
   }
 }
+
+type PendingDelete =
+  | { readonly kind: "post"; readonly id: string }
+  | { readonly kind: "comment"; readonly id: string };
 
 export function FeedbackDetailView({
   detail,
@@ -84,7 +90,12 @@ export function FeedbackDetailView({
   const [commentAuthorDirty, setCommentAuthorDirty] = useState(false);
   const [commentBusy, setCommentBusy] = useState(false);
   const [reportingTarget, setReportingTarget] = useState<{ kind: "post" | "comment"; id: string } | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<{ tone: "error" | "success" | "warning"; text: string } | null>(null);
+
+  useEscapeBack(onBack, { disabled: editing });
 
   useEffect(() => {
     if (!commentAuthorDirty && savedDisplayName) {
@@ -114,9 +125,19 @@ export function FeedbackDetailView({
 
   async function handleSaveEdit(event: React.FormEvent) {
     event.preventDefault();
+    const trimmedTitle = editTitle.trim();
+    const trimmedBody = editBody.trim();
+    if (trimmedTitle.length < FEEDBACK_LIMITS.titleMin) {
+      setNotice({ tone: "error", text: t("cc.feedback.compose.errorTitleShort") });
+      return;
+    }
+    if (trimmedBody.length < FEEDBACK_LIMITS.bodyMin) {
+      setNotice({ tone: "error", text: t("cc.feedback.compose.errorBodyShort") });
+      return;
+    }
     setEditBusy(true);
     setNotice(null);
-    const result = await onEdit(post.id, { title: editTitle.trim(), body: editBody.trim() });
+    const result = await onEdit(post.id, { title: trimmedTitle, body: trimmedBody });
     setEditBusy(false);
     if (!result.ok) {
       setNotice({ tone: "error", text: result.message });
@@ -143,32 +164,55 @@ export function FeedbackDetailView({
   }
 
   async function handleReportReason(reason: FeedbackReportReason) {
-    if (!reportingTarget) return;
+    if (!reportingTarget || reportBusy) return;
+    setReportBusy(true);
     const ok = await onReport(reportingTarget.kind, reportingTarget.id, reason);
+    setReportBusy(false);
     setReportingTarget(null);
     if (ok) {
       setNotice({ tone: "success", text: t("cc.feedback.report.thanks") });
     }
   }
 
+  async function handleConfirmDelete() {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
+    const target = pendingDelete;
+    try {
+      if (target.kind === "post") {
+        await onDelete(target.id);
+      } else {
+        await onDeleteComment(target.id);
+      }
+      setPendingDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
-    <div>
+    <div className="cc-stack">
       <div className="fb-back-row">
-        <Button variant="secondary" size="compact" icon={<IconArrowLeft size={15} />} onClick={onBack}>
-          {t("cc.feedback.detail.back")}
-        </Button>
+        <button type="button" className="cc-back" onClick={onBack}>
+          <IconArrowLeft size={15} aria-hidden="true" />
+          <span>{t("cc.feedback.detail.back")}</span>
+        </button>
       </div>
 
-      {notice && <PageNotice tone={notice.tone}>{notice.text}</PageNotice>}
+      {notice && (
+        <PageNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.text}
+        </PageNotice>
+      )}
 
       {mergedInto && (
         <PageNotice tone="warning">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <span className="cc-banner-inline">
             <span>{t("cc.feedback.detail.mergedNotice", { title: mergedInto.title })}</span>
             <Button variant="secondary" size="compact" icon={<IconArrowRight size={14} />} iconPosition="right" onClick={() => onOpenPost(mergedInto.id)}>
               {t("cc.feedback.detail.openMergedTarget")}
             </Button>
-          </div>
+          </span>
         </PageNotice>
       )}
 
@@ -192,7 +236,7 @@ export function FeedbackDetailView({
             </button>
           )}
 
-          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="fb-detail-main">
             <div className="fb-card-head">
               <span className={`fb-chip fb-chip-${post.category}`}>{t(`cc.feedback.category.${post.category}`)}</span>
               {post.status === "building" && <span className="fb-chip fb-chip-building">{t("cc.feedback.status.building")}</span>}
@@ -215,21 +259,33 @@ export function FeedbackDetailView({
 
             {editing ? (
               <form onSubmit={(event) => void handleSaveEdit(event)} className="fb-list">
-                <input
-                  type="text"
-                  className="fb-input"
-                  value={editTitle}
-                  maxLength={FEEDBACK_LIMITS.titleMax}
-                  onChange={(event) => setEditTitle(event.target.value)}
-                />
-                <textarea
-                  className="fb-textarea"
-                  value={editBody}
-                  maxLength={FEEDBACK_LIMITS.bodyMax}
-                  onChange={(event) => setEditBody(event.target.value)}
-                />
-                <div className="fb-modal-footer">
-                  <Button variant="secondary" size="compact" disabled={editBusy} onClick={() => setEditing(false)}>
+                <div className="fb-field">
+                  <div className="fb-field-head">
+                    <span className="fb-label">{t("cc.feedback.compose.titleLabel")}</span>
+                    <span className="fb-char-count">{editTitle.length}/{FEEDBACK_LIMITS.titleMax}</span>
+                  </div>
+                  <input
+                    type="text"
+                    className="cc-input"
+                    value={editTitle}
+                    maxLength={FEEDBACK_LIMITS.titleMax}
+                    onChange={(event) => setEditTitle(event.target.value)}
+                  />
+                </div>
+                <div className="fb-field">
+                  <div className="fb-field-head">
+                    <span className="fb-label">{t("cc.feedback.compose.bodyLabel")}</span>
+                    <span className="fb-char-count">{editBody.length}/{FEEDBACK_LIMITS.bodyMax}</span>
+                  </div>
+                  <textarea
+                    className="cc-textarea"
+                    value={editBody}
+                    maxLength={FEEDBACK_LIMITS.bodyMax}
+                    onChange={(event) => setEditBody(event.target.value)}
+                  />
+                </div>
+                <div className="fb-inline-footer">
+                  <Button variant="secondary" size="compact" type="button" disabled={editBusy} onClick={() => setEditing(false)}>
                     {t("cc.feedback.cancel")}
                   </Button>
                   <Button variant="primary" size="compact" type="submit" disabled={editBusy}>
@@ -239,7 +295,7 @@ export function FeedbackDetailView({
               </form>
             ) : (
               <>
-                <h2 className="fb-detail-title">{displayedPostTitle}</h2>
+                <h1 className="fb-detail-title">{displayedPostTitle}</h1>
                 <div className="fb-card-meta">
                   <span>{displayAuthor}</span>
                   <span className="fb-meta-sep">·</span>
@@ -306,9 +362,8 @@ export function FeedbackDetailView({
               variant="danger"
               size="compact"
               icon={<IconTrash size={14} />}
-              onClick={() => {
-                void onDelete(post.id);
-              }}
+              disabled={deleting}
+              onClick={() => setPendingDelete({ kind: "post", id: post.id })}
             >
               {t("cc.feedback.detail.delete")}
             </Button>
@@ -318,6 +373,7 @@ export function FeedbackDetailView({
               variant="secondary"
               size="compact"
               icon={<IconFlag size={14} />}
+              disabled={reportBusy}
               onClick={() => setReportingTarget({ kind: "post", id: post.id })}
             >
               {t("cc.feedback.report.action")}
@@ -329,11 +385,17 @@ export function FeedbackDetailView({
           <div className="fb-report-bar">
             <span>{t("cc.feedback.report.prompt")}</span>
             {FEEDBACK_REPORT_REASONS.map((reason) => (
-              <Button key={reason} variant="secondary" size="compact" onClick={() => void handleReportReason(reason)}>
+              <Button
+                key={reason}
+                variant="secondary"
+                size="compact"
+                disabled={reportBusy}
+                onClick={() => void handleReportReason(reason)}
+              >
                 {t(`cc.feedback.report.reason.${reason}`)}
               </Button>
             ))}
-            <Button variant="secondary" size="compact" onClick={() => setReportingTarget(null)}>
+            <Button variant="secondary" size="compact" disabled={reportBusy} onClick={() => setReportingTarget(null)}>
               {t("cc.feedback.cancel")}
             </Button>
           </div>
@@ -347,7 +409,7 @@ export function FeedbackDetailView({
               <IconPin size={12} />
               {pinnedComment.authorName || t("cc.feedback.teamBadge")}
             </span>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="fb-comment-meta-group">
               {pinnedComment.translated && pinnedComment.originalBody && (
                 <button
                   type="button"
@@ -369,17 +431,17 @@ export function FeedbackDetailView({
       )}
 
       <section className="fb-comments-section">
-        <h3 className="fb-comments-heading">
+        <h2 className="fb-comments-heading">
           {t("cc.feedback.detail.commentsTitle", { count: comments.length })}
-        </h3>
+        </h2>
 
         {comments.length === 0 ? (
-          <p className="cc-muted" style={{ margin: 0 }}>{t("cc.feedback.detail.noComments")}</p>
+          <p className="cc-muted fb-no-comments">{t("cc.feedback.detail.noComments")}</p>
         ) : (
           comments.map((comment) => (
             <div key={comment.id} className={`fb-comment-card ${comment.isTeam ? "is-team" : ""}`}>
               <div className="fb-comment-head">
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div className="fb-comment-meta-group">
                   <strong>{comment.authorName || (comment.isTeam ? t("cc.feedback.teamBadge") : t("cc.feedback.anonymousAuthor"))}</strong>
                   {comment.isTeam && <span className="fb-chip fb-chip-team">{t("cc.feedback.teamBadge")}</span>}
                   <span>·</span>
@@ -397,21 +459,30 @@ export function FeedbackDetailView({
                     </>
                   )}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <div className="fb-comment-actions">
                   {comment.authoredByMe && (
-                    <Button variant="secondary" size="compact" ariaLabel={t("cc.feedback.detail.delete")} onClick={() => void onDeleteComment(comment.id)}>
+                    <button
+                      type="button"
+                      className="cc-icon-button"
+                      aria-label={t("cc.feedback.detail.delete")}
+                      title={t("cc.feedback.detail.delete")}
+                      disabled={deleting}
+                      onClick={() => setPendingDelete({ kind: "comment", id: comment.id })}
+                    >
                       <IconTrash size={14} />
-                    </Button>
+                    </button>
                   )}
                   {!comment.authoredByMe && !comment.isTeam && post.visibility === "public" && (
-                    <Button
-                      variant="secondary"
-                      size="compact"
-                      ariaLabel={t("cc.feedback.report.action")}
+                    <button
+                      type="button"
+                      className="cc-icon-button"
+                      aria-label={t("cc.feedback.report.action")}
+                      title={t("cc.feedback.report.action")}
+                      disabled={reportBusy}
                       onClick={() => setReportingTarget({ kind: "comment", id: comment.id })}
                     >
                       <IconFlag size={14} />
-                    </Button>
+                    </button>
                   )}
                 </div>
               </div>
@@ -422,11 +493,17 @@ export function FeedbackDetailView({
                 <div className="fb-report-bar">
                   <span>{t("cc.feedback.report.prompt")}</span>
                   {FEEDBACK_REPORT_REASONS.map((reason) => (
-                    <Button key={reason} variant="secondary" size="compact" onClick={() => void handleReportReason(reason)}>
+                    <Button
+                      key={reason}
+                      variant="secondary"
+                      size="compact"
+                      disabled={reportBusy}
+                      onClick={() => void handleReportReason(reason)}
+                    >
                       {t(`cc.feedback.report.reason.${reason}`)}
                     </Button>
                   ))}
-                  <Button variant="secondary" size="compact" onClick={() => setReportingTarget(null)}>
+                  <Button variant="secondary" size="compact" disabled={reportBusy} onClick={() => setReportingTarget(null)}>
                     {t("cc.feedback.cancel")}
                   </Button>
                 </div>
@@ -440,7 +517,7 @@ export function FeedbackDetailView({
         ) : (
           <form onSubmit={(event) => void handleSubmitComment(event)} className="fb-comment-form">
             <textarea
-              className="fb-textarea"
+              className="cc-textarea"
               value={commentBody}
               maxLength={FEEDBACK_LIMITS.commentMax}
               placeholder={t("cc.feedback.detail.commentPlaceholder")}
@@ -449,8 +526,7 @@ export function FeedbackDetailView({
             <div className="fb-comment-form-footer">
               <input
                 type="text"
-                className="fb-input"
-                style={{ maxWidth: 240 }}
+                className="cc-input fb-author-input"
                 value={commentAuthor}
                 maxLength={FEEDBACK_LIMITS.authorNameMax}
                 placeholder={t("cc.feedback.compose.namePlaceholder")}
@@ -459,6 +535,9 @@ export function FeedbackDetailView({
                   setCommentAuthor(event.target.value);
                 }}
               />
+              <span className="fb-char-count">
+                {commentBody.length}/{FEEDBACK_LIMITS.commentMax}
+              </span>
               <Button variant="primary" size="compact" type="submit" disabled={commentBusy || commentBody.trim().length < FEEDBACK_LIMITS.commentMin}>
                 {commentBusy ? t("cc.feedback.detail.postingComment") : t("cc.feedback.detail.postComment")}
               </Button>
@@ -466,6 +545,27 @@ export function FeedbackDetailView({
           </form>
         )}
       </section>
+
+      <ConfirmDialog
+        isOpen={pendingDelete !== null}
+        title={
+          pendingDelete?.kind === "comment"
+            ? t("cc.feedback.detail.deleteCommentTitle")
+            : t("cc.feedback.detail.deletePostTitle")
+        }
+        message={
+          pendingDelete?.kind === "comment"
+            ? t("cc.feedback.detail.deleteCommentBody")
+            : t("cc.feedback.detail.deletePostBody")
+        }
+        confirmLabel={t("cc.feedback.detail.delete")}
+        cancelLabel={t("cc.feedback.cancel")}
+        closeLabel={t("cc.feedback.close")}
+        danger
+        busy={deleting}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

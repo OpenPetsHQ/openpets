@@ -87,141 +87,145 @@ export function SettingsUpdatesSection({
 }) {
   const { t } = useI18n();
   const updateVersion = updateStatus?.latestVersion;
+  const petFailures = unifiedUpdates?.pets.failures;
 
   return (
-    <SettingsGroup title={t("cc.settings.group.updates")}>
-      <SettingRow
-        label={updateStatus ? t("cc.settings.updates.version", { version: updateStatus.currentVersion }) : "OpenPets"}
-        description={formatUpdateStatus(updateStatus, t)}
-        control={(
-          <>
-            {updateStatus?.state === "downloaded" && (
+    <div className="cc-stack">
+      <SettingsGroup title={t("cc.settings.group.updates")}>
+        <SettingRow
+          label={updateStatus ? t("cc.settings.updates.version", { version: updateStatus.currentVersion }) : "OpenPets"}
+          description={formatUpdateStatus(updateStatus, t)}
+          control={(
+            <>
+              {updateStatus?.state === "downloaded" && (
+                <Button
+                  variant="primary"
+                  size="compact"
+                  disabled={Boolean(busy)}
+                  onClick={() => void run(t("cc.settings.updates.restarting"), () => api.restartToInstallUpdate())}
+                >
+                  {t("cc.settings.updates.restart")}
+                </Button>
+              )}
+              {updateStatus?.state === "available" && updateStatus.capability === "in-place" && updateVersion && (
+                <Button
+                  variant="primary"
+                  size="compact"
+                  disabled={Boolean(busy)}
+                  onClick={() => void run(t("cc.settings.updates.downloadingBusy"), async () => {
+                    await api.downloadAppUpdate(updateVersion);
+                  })}
+                >
+                  {t("cc.settings.updates.download")}
+                </Button>
+              )}
+              {updateStatus?.state === "available" && updateStatus.capability !== "in-place" && (
+                <Button
+                  variant="primary"
+                  size="compact"
+                  disabled={Boolean(busy)}
+                  onClick={() => void run(t("settings.busy.opening"), () => api.openUpdateReleasePage(updateStatus.latestVersion))}
+                >
+                  {t("cc.settings.updates.get")}
+                </Button>
+              )}
               <Button
-                variant="primary"
+                variant="secondary"
                 size="compact"
-                disabled={!!busy}
-                onClick={() => void run(t("cc.settings.updates.restarting"), () => api.restartToInstallUpdate())}
-              >
-                {t("cc.settings.updates.restart")}
-              </Button>
-            )}
-            {updateStatus?.state === "available" && updateStatus.capability === "in-place" && updateVersion && (
-              <Button
-                variant="primary"
-                size="compact"
-                disabled={!!busy}
-                onClick={() => void run(t("cc.settings.updates.downloadingBusy"), async () => {
-                  await api.downloadAppUpdate(updateVersion);
+                disabled={Boolean(busy) || updateStatus?.state === "checking" || unifiedUpdates?.checking}
+                onClick={() => void run(t("settings.busy.checking"), async () => {
+                  await api.checkAllUpdates();
                 })}
               >
-                {t("cc.settings.updates.download")}
+                {busy === t("settings.busy.checking") || unifiedUpdates?.checking
+                  ? t("settings.general.checking")
+                  : t("cc.settings.updates.check")}
               </Button>
-            )}
-            {updateStatus?.state === "available" && updateStatus.capability !== "in-place" && (
-              <Button
-                variant="primary"
-                size="compact"
-                disabled={!!busy}
-                onClick={() => void run(t("settings.busy.opening"), () => api.openUpdateReleasePage(updateStatus.latestVersion))}
-              >
-                {t("cc.settings.updates.get")}
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="compact"
-              disabled={!!busy || updateStatus?.state === "checking" || unifiedUpdates?.checking}
-              onClick={() => void run(t("settings.busy.checking"), async () => {
-                await api.checkAllUpdates();
-              })}
-            >
-              {busy === t("settings.busy.checking") || unifiedUpdates?.checking
-                ? t("settings.general.checking")
-                : t("cc.settings.updates.check")}
-            </Button>
+            </>
+          )}
+        />
+        <SettingRow
+          label={t("cc.settings.updates.autoApp")}
+          description={t("cc.settings.updates.autoAppDescription")}
+          control={(
+            <Switch
+              label={t("cc.settings.updates.autoApp")}
+              checked={preferences?.autoUpdateApp ?? true}
+              disabled={locked}
+              onChange={(autoUpdateApp) => patchPreferences({ autoUpdateApp }, "cc.settings.updates.saved")}
+            />
+          )}
+        />
+        {unifiedUpdates && (
+          <>
+            <SettingRow
+              label={t("cc.settings.updates.pluginsTitle")}
+              description={formatPluginUpdateStatus(unifiedUpdates.plugins, t)}
+              control={(
+                <Switch
+                  label={t("cc.settings.updates.autoPlugins")}
+                  checked={preferences?.autoUpdatePlugins ?? true}
+                  disabled={locked}
+                  onChange={(autoUpdatePlugins) => patchPreferences({ autoUpdatePlugins }, "cc.settings.updates.saved")}
+                />
+              )}
+            />
+            <SettingRow
+              label={t("cc.settings.updates.petsTitle")}
+              description={formatPetUpdateStatus(unifiedUpdates.pets, t)}
+              control={(
+                <>
+                  {unifiedUpdates.pets.availableIds.length > 0 && (
+                    <Button
+                      variant="primary"
+                      size="compact"
+                      disabled={Boolean(busy) || unifiedUpdates.checking}
+                      onClick={() => void run(t("cc.settings.updates.updatingPets"), async () => {
+                        await api.applyPetUpdates();
+                      })}
+                    >
+                      {t("cc.settings.updates.updatePets")}
+                    </Button>
+                  )}
+                  <Switch
+                    label={t("cc.settings.updates.autoPets")}
+                    checked={preferences?.autoUpdatePets ?? true}
+                    disabled={locked}
+                    onChange={(autoUpdatePets) => patchPreferences({ autoUpdatePets }, "cc.settings.updates.saved")}
+                  />
+                </>
+              )}
+            />
           </>
         )}
-      />
-      {unifiedUpdates && (
-        <>
-          <SettingRow
-            label={t("cc.settings.updates.pluginsTitle")}
-            description={formatPluginUpdateStatus(unifiedUpdates.plugins, t)}
-            control={(
-              <Switch
-                label={t("cc.settings.updates.autoPlugins")}
-                checked={preferences?.autoUpdatePlugins ?? true}
-                disabled={locked}
-                onChange={(autoUpdatePlugins) => patchPreferences({ autoUpdatePlugins }, "cc.settings.updates.saved")}
-              />
-            )}
-          />
-          <SettingRow
-            label={t("cc.settings.updates.petsTitle")}
-            description={formatPetUpdateStatus(unifiedUpdates.pets, t)}
-            control={(
-              <>
-                {unifiedUpdates.pets.availableIds.length > 0 && (
-                  <Button
-                    variant="primary"
-                    size="compact"
-                    disabled={!!busy || unifiedUpdates.checking}
-                    onClick={() => void run(t("cc.settings.updates.updatingPets"), async () => {
-                      await api.applyPetUpdates();
-                    })}
-                  >
-                    {t("cc.settings.updates.updatePets")}
-                  </Button>
-                )}
-                <Switch
-                  label={t("cc.settings.updates.autoPets")}
-                  checked={preferences?.autoUpdatePets ?? true}
-                  disabled={locked}
-                  onChange={(autoUpdatePets) => patchPreferences({ autoUpdatePets }, "cc.settings.updates.saved")}
-                />
-              </>
-            )}
-          />
-          {unifiedUpdates.pets.failures && (
-            <PageNotice tone="error">
-              <ul>
-                {unifiedUpdates.pets.failures.map(({ petId, reason }) => (
-                  <li key={petId}>{t("cc.settings.updates.petFailure", { petId, reason })}</li>
-                ))}
-              </ul>
-            </PageNotice>
+        <SettingRow
+          label={t("cc.settings.updates.channel")}
+          description={t("cc.settings.updates.channelDescription")}
+          control={(
+            <Segmented<AppUpdateChannel>
+              label={t("cc.settings.updates.channel")}
+              options={[
+                { value: "stable", label: t("cc.settings.updates.channelStable") },
+                { value: "beta", label: t("cc.settings.updates.channelBeta") },
+              ]}
+              value={preferences?.appUpdateChannel ?? "stable"}
+              disabled={locked}
+              onChange={(appUpdateChannel) => patchPreferences({ appUpdateChannel }, "cc.settings.updates.saved")}
+              small
+            />
           )}
-        </>
+        />
+      </SettingsGroup>
+
+      {petFailures && petFailures.length > 0 && (
+        <PageNotice tone="error">
+          <ul className="cc-updates-failures">
+            {petFailures.map(({ petId, reason }) => (
+              <li key={petId}>{t("cc.settings.updates.petFailure", { petId, reason })}</li>
+            ))}
+          </ul>
+        </PageNotice>
       )}
-      <SettingRow
-        label={t("cc.settings.updates.autoApp")}
-        description={t("cc.settings.updates.autoAppDescription")}
-        control={(
-          <Switch
-            label={t("cc.settings.updates.autoApp")}
-            checked={preferences?.autoUpdateApp ?? true}
-            disabled={locked}
-            onChange={(autoUpdateApp) => patchPreferences({ autoUpdateApp }, "cc.settings.updates.saved")}
-          />
-        )}
-      />
-      <SettingRow
-        label={t("cc.settings.updates.channel")}
-        description={t("cc.settings.updates.channelDescription")}
-        control={(
-          <Segmented<AppUpdateChannel>
-            label={t("cc.settings.updates.channel")}
-            options={[
-              { value: "stable", label: t("cc.settings.updates.channelStable") },
-              { value: "beta", label: t("cc.settings.updates.channelBeta") },
-            ]}
-            value={preferences?.appUpdateChannel ?? "stable"}
-            disabled={locked}
-            onChange={(appUpdateChannel) => patchPreferences({ appUpdateChannel }, "cc.settings.updates.saved")}
-            small
-          />
-        )}
-      />
-    </SettingsGroup>
+    </div>
   );
 }

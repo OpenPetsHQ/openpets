@@ -899,14 +899,14 @@ off legacy Tailwind/CSS and Tabs 8–9 are complete:
 
 | Pass | Scope | Status | Visual Check (1180 / 900, Light / Dark) | `desktop check` | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Phase 0 | Shell, `212px` 10-item Sidebar + Account popover footer (lifted session + lazy migrated SignIn/EditProfile), `108px` `PageHeader`, `.cc-bounded`, in-tree top-layer popover + `Select`, native `<dialog>`, `useEscapeBack`, `petDetailReturnTarget`, `darkMode`, `main.tsx`, `My Pets` polish | Planned | — | — | Foundation unblocking all passes |
-| Tab 1 | Get Pets (`get-pets`) | Planned | — | — | Block A — unified grid (Motion first on Recommended `<=10`), 2-row toolbar |
-| Tab 2 | Studio (`studio`) | Planned | — | — | Block A — 52/48 signed-out hero (no double art/CTA), detail header |
-| Tab 3 | Community (`feed`) | Planned | — | — | Block A — `1040px` container, `720px` Feed stream, wrap-grid Pet Vote, 5 `<select>`s |
-| Tab 4 | Plugins (`plugins`) | Planned | — | — | Block B — full-width header + bounded Installed/Permissions, 1-row Browse |
-| Tab 5 | Assistant (`assistant`) | Planned | — | — | Block B — `48px` primary-pet bar, bounded Chat/Voice, `ProviderModal` + 16 SVGs |
-| Tab 6 | Agents & AI Setup (`integrations` + `ai-setup`) | Planned | — | — | Block B — 3-tab hub, secondary agent CTAs, `2×2` AI Setup, `RemoteTokenHandoffModal` |
-| Tab 7 | Teams (`teams`) | Planned | — | — | Block B — calm 1-card onboarding, `manager-check-ins` migration, pet click-through |
-| Tab 8 | Settings (`settings`) | Planned | — | — | Block C — bounded rails, copy fixes, path-free Launchers, real `disabled` |
-| Tab 9 | Feedback (`feedback`) | Planned | — | — | Block C — single CTA, flat chips + `Mine`, dark badges, detail header |
-| Cleanup | Prune dead v3/v4 CSS in `styles.css` + final sweep | Planned | — | — | All 10 routes + `PetDetailPage` |
+| Phase 0 | Shell, `212px` 10-item Sidebar + Account popover footer (lifted session + lazy migrated SignIn/EditProfile), `108px` `PageHeader`, `.cc-bounded`, in-tree top-layer popover + `Select`, native `<dialog>`, `useEscapeBack`, `petDetailReturnTarget`, `darkMode`, `main.tsx`, `My Pets` polish | Done | Pending final sweep | Pass | Commits `7e1aa02d`, `554d3bd0`, `30ed81b2`; Greptile clean |
+| Tab 1 | Get Pets (`get-pets`) | Done | Pending final sweep | Pass | Commit `bffc678f` + cross-phase fix (Classic sort reset) |
+| Tab 2 | Studio (`studio`) | Done | Pending final sweep | Pass | Commit `bffc678f` + cross-phase fixes (`globalSession.signedIn`, terminal credit refresh) |
+| Tab 3 | Community (`feed`) | Done | Pending final sweep | Pass | Commit `bffc678f` + cross-phase fixes (podium report, separate `petChoiceError`) |
+| Tab 4 | Plugins (`plugins`) | Done | Pending final sweep | Pass | Commits `01b373c8`, `e418ce3a`; Greptile clean |
+| Tab 5 | Assistant (`assistant`) | Done | Pending final sweep | Pass | Commits `01b373c8`, `e418ce3a` + cross-phase fixes (`keyDraft` clear, preview cancel); `providers/icons.tsx` deleted |
+| Tab 6 | Agents & AI Setup (`integrations` + `ai-setup`) | Done | Pending final sweep | Pass | Commits `ba6b86ee`, `67f9c6f7`; Greptile clean |
+| Tab 7 | Teams (`teams`) | Done | Pending final sweep | Pass | Commits `ba6b86ee`, `67f9c6f7`; `teams-icons.tsx` deleted; Greptile clean |
+| Tab 8 | Settings (`settings`) | Done | Pending final sweep | Pass | Bounded rails, copy fixes across 9 locales, path-free Launchers, real `disabled`, per-section busy |
+| Tab 9 | Feedback (`feedback`) | Done | Pending final sweep | Pass | Single CTA, flat chips + `Mine`/`Shipped`, dark badges, `.cc-back` detail, native dialog |
+| Cleanup | Prune dead v3/v4 CSS in `styles.css` + final sweep | In progress | Pending final sweep | Pass | Pruned 198 dead CSS lines; running final visual sweep & Greptile full-branch review |

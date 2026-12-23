@@ -256,6 +256,7 @@ export function ControlCenterRoutes(options: {
     if (router.currentRoute === "feedback") {
       return (
         <FeedbackPage
+          signedIn={globalSession.signedIn}
           deepLink={router.feedbackDeepLink}
           onConsumeDeepLink={() => router.setFeedbackDeepLink(null)}
         />

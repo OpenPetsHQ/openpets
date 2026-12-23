@@ -36,6 +36,15 @@
   box-shadow: 0 0 0 3px var(--cc-accent-soft);
 }
 
+.cc-shortcut-recorder.is-invalid {
+  border-color: var(--cc-danger);
+  box-shadow: 0 0 0 3px var(--cc-danger-soft);
+}
+
+.cc-shortcut-recorder.is-invalid .cc-shortcut-hint {
+  color: var(--cc-danger);
+}
+
 .cc-shortcut-recorder:disabled {
   cursor: default;
   opacity: 0.6;

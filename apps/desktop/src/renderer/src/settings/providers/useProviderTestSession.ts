@@ -151,6 +151,11 @@ export function useProviderTestSession({
               }),
             );
           }
+        } catch (playError: unknown) {
+          if (previewGeneration !== previewGenerationRef.current) {
+            return;
+          }
+          throw playError;
         } finally {
           if (previewGeneration === previewGenerationRef.current) {
             previewActiveRef.current = false;

@@ -599,7 +599,7 @@ export function FeedPage({
           rounds={feed.petChoiceRounds}
           pastChallenges={feed.challengesSnapshot?.past ?? []}
           loading={feed.loading}
-          error={feed.communityError}
+          error={feed.petChoiceError}
           viewerId={studio.session?.user?.id ?? null}
           votingCandidateId={feed.votingCandidateId}
           installedPetIds={feed.effectiveInstalledPetIds}

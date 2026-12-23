@@ -23,14 +23,23 @@ function isCompletionTransition(previous: StudioProjectStatus | undefined, next:
  * Owns the user's Studio project list, generation-guarded active-job polling,
  * and the calm sidebar completion dot when a job finishes while away.
  */
+function isTerminalTransition(previous: StudioProjectStatus | undefined, next: StudioProjectStatus): boolean {
+  if (!previous || !isStudioProjectActive(previous)) {
+    return false;
+  }
+  return next === "awaiting_approval" || next === "ready" || next === "needs_attention" || next === "failed";
+}
+
 export function useStudioProjects({
   api,
   signedIn,
   isStudioRoute,
+  onCreditsMayHaveChanged,
 }: {
   readonly api: ControlCenterApi;
   readonly signedIn: boolean;
   readonly isStudioRoute: boolean;
+  readonly onCreditsMayHaveChanged?: () => void;
 }) {
   const [projects, setProjects] = useState<readonly StudioProjectSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,6 +55,8 @@ export function useStudioProjects({
   isStudioRouteRef.current = isStudioRoute;
   const signedInRef = useRef(signedIn);
   signedInRef.current = signedIn;
+  const onCreditsMayHaveChangedRef = useRef(onCreditsMayHaveChanged);
+  onCreditsMayHaveChangedRef.current = onCreditsMayHaveChanged;
 
   const resetProjects = useCallback(() => {
     listGenRef.current += 1;
@@ -80,16 +91,23 @@ export function useStudioProjects({
       setError(null);
       const nextStatuses = new Map<string, StudioProjectStatus>();
       let sawCompletion = false;
+      let sawTerminal = false;
       for (const project of result.data) {
         const prev = previousStatusRef.current.get(project.id);
         if (isCompletionTransition(prev, project.status)) {
           sawCompletion = true;
+        }
+        if (isTerminalTransition(prev, project.status)) {
+          sawTerminal = true;
         }
         nextStatuses.set(project.id, project.status);
       }
       previousStatusRef.current = nextStatuses;
       if (sawCompletion && !isStudioRouteRef.current) {
         setHasUnseenCompletion(true);
+      }
+      if (sawTerminal) {
+        onCreditsMayHaveChangedRef.current?.();
       }
       setProjects(result.data);
     } catch (err) {
@@ -116,6 +134,9 @@ export function useStudioProjects({
     const prev = previousStatusRef.current.get(updated.id);
     if (isCompletionTransition(prev, updated.status) && !isStudioRouteRef.current) {
       setHasUnseenCompletion(true);
+    }
+    if (isTerminalTransition(prev, updated.status)) {
+      onCreditsMayHaveChangedRef.current?.();
     }
     previousStatusRef.current.set(updated.id, updated.status);
     setProjects((current) => {

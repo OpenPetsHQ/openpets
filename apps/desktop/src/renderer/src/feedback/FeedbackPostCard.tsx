@@ -26,11 +26,15 @@ function formatRelativeDate(unixSeconds: number, locale: string): string {
 /** Summary card for one feedback post on FeedbackPage. */
 export function FeedbackPostCard({
   post,
+  hideCategoryChip = false,
+  opening = false,
   voting,
   onVote,
   onOpen,
 }: {
   readonly post: FeedbackPost;
+  readonly hideCategoryChip?: boolean;
+  readonly opening?: boolean;
   readonly voting: boolean;
   readonly onVote: (postId: string, nextVoted: boolean) => void;
   readonly onOpen: (postId: string) => void;
@@ -40,7 +44,7 @@ export function FeedbackPostCard({
     voting || post.visibility === "private" || post.locked || post.status === "closed" || !post.approved;
 
   return (
-    <article className="fb-card">
+    <article className={`fb-card ${opening ? "is-opening" : ""}`} aria-busy={opening || undefined}>
       {post.visibility === "private" ? (
         <div className="fb-private-slot" title={t("cc.feedback.badge.private")}>
           <IconLock size={17} />
@@ -59,10 +63,12 @@ export function FeedbackPostCard({
         </button>
       )}
 
-      <button type="button" className="fb-card-main" onClick={() => onOpen(post.id)}>
+      <button type="button" className="fb-card-main" disabled={opening} onClick={() => onOpen(post.id)}>
         <div className="fb-card-head">
           <h3 className="fb-card-title">{post.title}</h3>
-          <span className={`fb-chip fb-chip-${post.category}`}>{t(`cc.feedback.category.${post.category}`)}</span>
+          {!hideCategoryChip && (
+            <span className={`fb-chip fb-chip-${post.category}`}>{t(`cc.feedback.category.${post.category}`)}</span>
+          )}
           {post.status === "building" && (
             <span className="fb-chip fb-chip-building">{t("cc.feedback.status.building")}</span>
           )}

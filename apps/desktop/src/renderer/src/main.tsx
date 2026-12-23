@@ -62,6 +62,7 @@ function ControlCenter() {
     api,
     signedIn: credits.signedIn,
     isStudioRoute: router.currentRoute === "studio",
+    onCreditsMayHaveChanged: () => void credits.refreshCredits(),
   });
   const [creditUnlockTarget, setCreditUnlockTarget] = useState<{
     readonly targetKey: string;

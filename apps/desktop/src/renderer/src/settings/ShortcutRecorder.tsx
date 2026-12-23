@@ -1,16 +1,15 @@
 import React, { useState } from "react";
+import { IconX } from "@tabler/icons-react";
 
 import { useI18n } from "../i18n";
-import "./shortcut-recorder.css";
 import { acceleratorDisplayParts, acceleratorFromKeyboardEvent, isModifierOnlyKeyEvent } from "../settings-shortcut-state.js";
+import "./shortcut-recorder.css";
 
 const isMacPlatform = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 
 /**
- * Click-to-record shortcut capture. There is deliberately no free-text entry:
- * the button arms recording and the next key combination the canonical
- * validator accepts becomes the accelerator. Bare Escape cancels;
- * modifier-only presses keep waiting.
+ * Click-to-record shortcut capture. Bare Escape cancels; modifier-only presses
+ * keep waiting; invalid non-modifier keys show an inline hint.
  */
 export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCapture, onClear }: {
   readonly accelerator: string;
@@ -23,6 +22,7 @@ export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCa
 }) {
   const { t } = useI18n();
   const [recording, setRecording] = useState(false);
+  const [invalidCombo, setInvalidCombo] = useState(false);
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
     if (!recording) return;
@@ -36,10 +36,15 @@ export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCa
       && !event.shiftKey;
     if (bareEscape) {
       setRecording(false);
+      setInvalidCombo(false);
       return;
     }
     const captured = acceleratorFromKeyboardEvent(event.nativeEvent);
-    if (!captured) return;
+    if (!captured) {
+      setInvalidCombo(true);
+      return;
+    }
+    setInvalidCombo(false);
     setRecording(false);
     onCapture(captured);
   }
@@ -48,7 +53,11 @@ export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCa
 
   function renderContent(): React.ReactNode {
     if (recording) {
-      return <span className="cc-shortcut-hint">{t("settings.shortcut.recording")}</span>;
+      return (
+        <span className="cc-shortcut-hint">
+          {invalidCombo ? t("settings.shortcut.invalidCombo") : t("settings.shortcut.recording")}
+        </span>
+      );
     }
     if (displayParts.length === 0) {
       return <span className="cc-shortcut-hint">{t("settings.shortcut.record")}</span>;
@@ -62,17 +71,23 @@ export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCa
     <span className="cc-shortcut">
       <button
         type="button"
-        className={`cc-shortcut-recorder ${recording ? "armed" : ""}`}
+        className={`cc-shortcut-recorder ${recording ? "armed" : ""} ${invalidCombo ? "is-invalid" : ""}`}
         disabled={disabled}
         aria-pressed={recording}
         aria-label={label}
-        onClick={() => setRecording((current) => !current)}
+        onClick={() => {
+          setRecording((current) => !current);
+          setInvalidCombo(false);
+        }}
         onKeyDown={handleKeyDown}
-        onBlur={() => setRecording(false)}
+        onBlur={() => {
+          setRecording(false);
+          setInvalidCombo(false);
+        }}
       >
         {renderContent()}
       </button>
-      {clearable && !!accelerator && !recording && (
+      {clearable && Boolean(accelerator) && !recording && (
         <button
           type="button"
           className="cc-icon-button cc-shortcut-clear"
@@ -81,7 +96,7 @@ export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCa
           aria-label={t("settings.shortcut.clear")}
           title={t("settings.shortcut.clear")}
         >
-          ×
+          <IconX size={14} aria-hidden="true" />
         </button>
       )}
     </span>

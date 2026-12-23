@@ -95,6 +95,14 @@ export function AccessibleDialog({
     };
   }, [isBusy, preventEscapeClose, isOpen]);
 
+  // Restore focus via native dialog.close() when a parent unmounts an open dialog directly.
+  useEffect(() => () => {
+    const dialog = dialogRef.current;
+    if (dialog?.open) {
+      dialog.close();
+    }
+  }, []);
+
   return (
     <dialog
       ref={dialogRef}

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   IconArrowsSort,
   IconBrush,
@@ -230,6 +230,12 @@ export function GetPetsPage({
       ];
 
   const activeFilter: GetPetsFilter = filters.some((item) => item.id === filter) ? filter : "all";
+
+  useEffect(() => {
+    if (showClassicTab && sort === "rarity") {
+      onSortChange("recommended");
+    }
+  }, [showClassicTab, sort, onSortChange]);
 
   const hasMotionRarities = motionPets.some((pet) => pet.rarity && pet.rarity !== "common");
   const sortOptions: ReadonlyArray<{ readonly value: GetPetsSort; readonly label: string }> = [

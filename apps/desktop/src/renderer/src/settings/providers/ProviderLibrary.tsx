@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   IconAlertTriangle,
   IconCloud,
@@ -126,6 +126,11 @@ export function ProviderLibrary({
   const [keyDraft, setKeyDraft] = useState("");
   const [keySaving, setKeySaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ProviderProfileSummary | null>(null);
+
+  // Clear unsaved API-key drafts whenever the active key drawer switches to another provider.
+  useEffect(() => {
+    setKeyDraft("");
+  }, [activeKeyDrawerId]);
 
   const isBusy = Boolean(busy) || keySaving;
 
