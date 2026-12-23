@@ -142,11 +142,17 @@ export function useStudioProjects({
     setProjects((current) => current.filter((item) => item.id !== projectId));
   }, []);
 
+  const wasStudioRouteRef = useRef(isStudioRoute);
+
   useEffect(() => {
     if (isStudioRoute) {
       setHasUnseenCompletion(false);
+      if (!wasStudioRouteRef.current && signedIn) {
+        void refreshProjects();
+      }
     }
-  }, [isStudioRoute]);
+    wasStudioRouteRef.current = isStudioRoute;
+  }, [isStudioRoute, signedIn, refreshProjects]);
 
   useEffect(() => {
     void refreshProjects();
@@ -162,6 +168,25 @@ export function useStudioProjects({
   }, [api, signedIn, resetProjects, refreshProjects]);
 
   const hasActiveJobs = projects.some((project) => isStudioProjectActive(project.status));
+  const hasNeedsAttention = projects.some((project) => project.status === "needs_attention");
+
+  // Re-check projects repaired in Web Studio when the user returns to Control Center.
+  useEffect(() => {
+    if (!signedIn || !isStudioRoute || !hasNeedsAttention) {
+      return;
+    }
+    const handleFocus = () => {
+      if (document.visibilityState === "visible" && !inFlightRef.current) {
+        void refreshProjects();
+      }
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
+  }, [signedIn, isStudioRoute, hasNeedsAttention, refreshProjects]);
 
   useEffect(() => {
     if (!signedIn || !hasActiveJobs) {

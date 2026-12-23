@@ -1,20 +1,24 @@
 import React, { useMemo } from "react";
-import { IconArrowRight, IconCheck, IconDownload, IconSparkles, IconTrophy } from "@tabler/icons-react";
+import { IconArrowRight, IconCheck, IconDownload, IconRefresh, IconSparkles, IconTrophy } from "@tabler/icons-react";
 
 import { isPetChoiceRoundOpen } from "../../../studio/feed-timeline.js";
 import type { PetChoiceRound, StudioChallengeSummary } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import { PageNotice } from "../shell/page-kit.js";
 import { FeedBallotCard } from "./FeedBallotCard.js";
 
 export function FeedPetVoteTab({
   rounds,
   pastChallenges,
+  loading = false,
+  error = null,
   viewerId,
   votingCandidateId,
   installedPetIds,
   installingId,
+  onRetry,
   onVote,
   onCopyShareLink,
   onOpenRoundDetails,
@@ -23,10 +27,13 @@ export function FeedPetVoteTab({
 }: {
   readonly rounds: readonly PetChoiceRound[];
   readonly pastChallenges: readonly StudioChallengeSummary[];
+  readonly loading?: boolean;
+  readonly error?: string | null;
   readonly viewerId: string | null;
   readonly votingCandidateId: number | null;
   readonly installedPetIds: ReadonlySet<string>;
   readonly installingId: string | null;
+  readonly onRetry?: () => void;
   readonly onVote: (roundId: string, candidateId: number) => void;
   readonly onCopyShareLink: (roundId: string) => void;
   readonly onOpenRoundDetails: (roundId: string) => void;
@@ -48,6 +55,9 @@ export function FeedPetVoteTab({
     [rounds, activeRound],
   );
 
+  const latestWinnerRound = pastRounds[0] ?? null;
+  const remainingPastRounds = latestWinnerRound ? pastRounds.slice(1) : [];
+
   const payoffPhoto = useMemo(
     () =>
       pastChallenges.find(
@@ -56,8 +66,30 @@ export function FeedPetVoteTab({
     [pastChallenges],
   );
 
+  if (loading && rounds.length === 0) {
+    return (
+      <div className="cc-pet-vote-tab" aria-busy="true" aria-label={t("cc.feed.loading")}>
+        <div className="cc-feed-skeleton-card" />
+        <div className="cc-feed-skeleton-card is-short" />
+      </div>
+    );
+  }
+
   return (
     <div className="cc-pet-vote-tab">
+      {error && (
+        <PageNotice tone="warning">
+          <div className="cc-feed-offline-notice">
+            <span>{error}</span>
+            {onRetry && (
+              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetry}>
+                {t("cc.feed.retry")}
+              </Button>
+            )}
+          </div>
+        </PageNotice>
+      )}
+
       {activeRound ? (
         <FeedBallotCard
           round={activeRound}
@@ -75,7 +107,59 @@ export function FeedPetVoteTab({
         </div>
       )}
 
-      {/* Payoff celebration when a community-voted pet or photo prize ships */}
+      {/* Latest Winner spotlight */}
+      {latestWinnerRound && (() => {
+        const winner = latestWinnerRound.candidates.find((c) => c.id === latestWinnerRound.winner) ?? null;
+        const winnerImg = safeStudioMediaUrl(winner?.imageUrl ?? undefined);
+        const projectId = latestWinnerRound.projectId;
+        const isInstalled = projectId ? installedPetIds.has(projectId) : false;
+        const winnerName = winner?.name || t("cc.feed.ballot.candidateName", { number: String(latestWinnerRound.winner ?? 0) });
+        return (
+          <section className="cc-payoff-banner">
+            <div className="cc-pet-vote-spotlight-main">
+              <div className="cc-pet-vote-winner-thumb">
+                {winnerImg ? (
+                  <img src={winnerImg} alt={winnerName} width={64} height={64} loading="lazy" />
+                ) : (
+                  <IconTrophy size={24} aria-hidden="true" />
+                )}
+              </div>
+              <div className="cc-payoff-copy">
+                <span className="cc-feed-eyebrow is-challenge">
+                  <IconTrophy size={12} aria-hidden="true" />
+                  {t("cc.feed.ballot.winner")}
+                </span>
+                <h3>{winnerName}</h3>
+                <p>
+                  {latestWinnerRound.theme} · {t("cc.feed.ballot.totalVotes", { count: String(latestWinnerRound.totalVotes) })}
+                </p>
+              </div>
+            </div>
+            {projectId ? (
+              isInstalled ? (
+                <span className="cc-feed-installed-chip">
+                  <IconCheck size={14} aria-hidden="true" />
+                  {t("cc.feed.installed")}
+                </span>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  icon={<IconDownload size={14} />}
+                  disabled={installingId !== null}
+                  onClick={() => onInstallCommunityPet(projectId, winnerName)}
+                >
+                  {t("cc.feed.installPet")}
+                </Button>
+              )
+            ) : (
+              <span className="cc-feed-pill-subtle">{t("cc.feed.petVote.generating")}</span>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* Payoff celebration when a community-voted photo prize ships */}
       {payoffPhoto && payoffPhoto.photoPrize?.projectId && (
         <section className="cc-payoff-banner">
           <div className="cc-payoff-copy">
@@ -97,7 +181,7 @@ export function FeedPetVoteTab({
             </span>
           ) : (
             <Button
-              variant="primary"
+              variant="secondary"
               size="compact"
               icon={<IconDownload size={14} />}
               disabled={installingId !== null}
@@ -114,11 +198,11 @@ export function FeedPetVoteTab({
         </section>
       )}
 
-      {pastRounds.length > 0 && (
+      {remainingPastRounds.length > 0 && (
         <section className="cc-challenges-lane">
           <h3 className="cc-challenges-lane-title">{t("cc.feed.petVote.pastWinners")}</h3>
           <div className="cc-pet-vote-winners-grid">
-            {pastRounds.map((round) => {
+            {remainingPastRounds.map((round) => {
               const winner = round.candidates.find((c) => c.id === round.winner) ?? null;
               const winnerImg = safeStudioMediaUrl(winner?.imageUrl ?? undefined);
               const projectId = round.projectId;
@@ -149,7 +233,7 @@ export function FeedPetVoteTab({
                         </span>
                       ) : (
                         <Button
-                          variant="primary"
+                          variant="secondary"
                           size="compact"
                           icon={<IconDownload size={13} />}
                           disabled={installingId !== null}

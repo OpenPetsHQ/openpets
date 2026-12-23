@@ -1,31 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   IconArrowRight,
-  IconArrowUpCircle,
   IconCalendarEvent,
   IconCheck,
   IconDownload,
   IconExternalLink,
-  IconGift,
   IconPin,
-  IconRefresh,
-  IconSparkles,
 } from "@tabler/icons-react";
 
 import type {
   AnnouncementAction,
   AnnouncementActionSlot,
-  AnnouncementCategory,
-  AnnouncementSnapshot,
   ResolvedAnnouncement,
 } from "../../../updates/announcements-contract.js";
-import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageHeader, PageNotice, PageTabs, type PageTab } from "../shell/page-kit.js";
 import "./whats-new-page.css";
-
-type FilterId = "all" | "releases" | "pets" | "plugins" | "events";
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined"
@@ -43,14 +33,6 @@ function formatDate(iso: string, locale: string): string {
   } catch {
     return iso.slice(0, 10);
   }
-}
-
-function matchesFilter(category: AnnouncementCategory, filter: FilterId): boolean {
-  if (filter === "all") return true;
-  if (filter === "releases") return category === "release";
-  if (filter === "pets") return category === "pet" || category === "outfit";
-  if (filter === "plugins") return category === "plugin";
-  return category === "event" || category === "feature";
 }
 
 function actionIcon(action: AnnouncementAction): React.ReactNode {
@@ -138,6 +120,35 @@ export function AnnouncementFeedCard({
     ? post.gallery.filter((item) => !failedGalleryUrls.has(item.url))
     : [];
 
+  // Cap secondary badges at 2 to keep card headers crisp (priority: version, pinned, new, endsOn).
+  const secondaryBadges: React.ReactNode[] = [];
+  if (post.version) {
+    secondaryBadges.push(
+      <span key="version" className="wn-version-pill">v{post.version.replace(/^v/i, "")}</span>,
+    );
+  }
+  if (post.pinned && secondaryBadges.length < 2) {
+    secondaryBadges.push(
+      <span key="pinned" className="wn-meta-pill wn-pinned-pill">
+        <IconPin size={12} aria-hidden="true" />
+        {t("cc.whatsNew.pinnedBadge")}
+      </span>,
+    );
+  }
+  if (isNew && secondaryBadges.length < 2) {
+    secondaryBadges.push(
+      <span key="new" className="wn-new-pill">{t("cc.whatsNew.newBadge")}</span>,
+    );
+  }
+  if (endsLabel && secondaryBadges.length < 2) {
+    secondaryBadges.push(
+      <span key="ends" className="wn-meta-pill">
+        <IconCalendarEvent size={12} aria-hidden="true" />
+        {t("cc.whatsNew.endsOn", { date: endsLabel })}
+      </span>,
+    );
+  }
+
   return (
     <article className={`wn-card cc-promo-theme-${post.theme} ${post.pinned ? "is-pinned" : ""}`}>
       <div className="wn-card-meta">
@@ -146,20 +157,7 @@ export function AnnouncementFeedCard({
             <span className="wn-eyebrow-dot" aria-hidden="true" />
             {post.eyebrow}
           </span>
-          {post.version && <span className="wn-version-pill">v{post.version.replace(/^v/i, "")}</span>}
-          {post.pinned && (
-            <span className="wn-meta-pill wn-pinned-pill">
-              <IconPin size={12} aria-hidden="true" />
-              {t("cc.whatsNew.pinnedBadge")}
-            </span>
-          )}
-          {isNew && <span className="wn-new-pill">{t("cc.whatsNew.newBadge")}</span>}
-          {endsLabel && (
-            <span className="wn-meta-pill">
-              <IconCalendarEvent size={12} aria-hidden="true" />
-              {t("cc.whatsNew.endsOn", { date: endsLabel })}
-            </span>
-          )}
+          {secondaryBadges}
         </div>
         {publishedLabel && (
           <time className="wn-date" dateTime={post.publishedAt}>
@@ -275,206 +273,5 @@ export function AnnouncementFeedCard({
         </div>
       )}
     </article>
-  );
-}
-
-export function WhatsNewPage({
-  snapshot,
-  updateStatus,
-  onRefresh,
-  onMarkSeen,
-  onAction,
-  onOpenUpdate,
-}: {
-  readonly snapshot: AnnouncementSnapshot | null;
-  readonly updateStatus: UpdateStatus | null;
-  readonly onRefresh: () => Promise<void>;
-  readonly onMarkSeen: (ids: readonly string[]) => Promise<void>;
-  readonly onAction: (post: ResolvedAnnouncement, action: AnnouncementAction, slot: AnnouncementActionSlot) => Promise<void> | void;
-  readonly onOpenUpdate: () => void;
-}) {
-  const { t, locale } = useI18n();
-  const [filter, setFilter] = useState<FilterId>("all");
-  const [refreshing, setRefreshing] = useState(false);
-  const [actionBusy, setActionBusy] = useState(false);
-  const [error, setError] = useState("");
-  // Keep initially unread IDs highlighted as "New" during this visit while clearing the sidebar dot.
-  const [sessionNewIds, setSessionNewIds] = useState<ReadonlySet<string>>(() => new Set());
-  const markedRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    const unread = snapshot?.unreadIds ?? [];
-    if (unread.length === 0) {
-      return;
-    }
-    const toMark = unread.filter((id) => !markedRef.current.has(id));
-    if (toMark.length === 0) {
-      return;
-    }
-    for (const id of toMark) {
-      markedRef.current.add(id);
-    }
-    setSessionNewIds((current) => {
-      const next = new Set(current);
-      for (const id of toMark) {
-        next.add(id);
-      }
-      return next;
-    });
-    void onMarkSeen(toMark).catch((err: unknown) => {
-      console.error(`[ControlCenterWhatsNewPage] mark seen failed: ${String(err)}`);
-    });
-  }, [snapshot?.unreadIds, onMarkSeen]);
-
-  const posts = useMemo(() => {
-    const remote = snapshot?.feed ?? [];
-    const hasRemoteV5 = remote.some((item) =>
-      item.category === "release" && item.version?.replace(/^v/i, "") === "5.0.0",
-    );
-    if (hasRemoteV5) {
-      return remote;
-    }
-    return [...remote, buildBundledV5Fallback(t)];
-  }, [snapshot?.feed, t]);
-
-  const tabs = useMemo<readonly PageTab<FilterId>[]>(() => {
-    const counts = {
-      all: posts.length,
-      releases: posts.filter((post) => matchesFilter(post.category, "releases")).length,
-      pets: posts.filter((post) => matchesFilter(post.category, "pets")).length,
-      plugins: posts.filter((post) => matchesFilter(post.category, "plugins")).length,
-      events: posts.filter((post) => matchesFilter(post.category, "events")).length,
-    };
-    const items: PageTab<FilterId>[] = [
-      { id: "all", label: t("cc.whatsNew.filter.all"), count: counts.all },
-    ];
-    if (counts.releases > 0) {
-      items.push({ id: "releases", label: t("cc.whatsNew.filter.releases"), count: counts.releases });
-    }
-    if (counts.pets > 0) {
-      items.push({ id: "pets", label: t("cc.whatsNew.filter.pets"), count: counts.pets });
-    }
-    if (counts.plugins > 0) {
-      items.push({ id: "plugins", label: t("cc.whatsNew.filter.plugins"), count: counts.plugins });
-    }
-    if (counts.events > 0) {
-      items.push({ id: "events", label: t("cc.whatsNew.filter.events"), count: counts.events });
-    }
-    return items;
-  }, [posts, t]);
-
-  const activeFilter: FilterId = tabs.some((tab) => tab.id === filter) ? filter : "all";
-  const visiblePosts = useMemo(
-    () => posts.filter((post) => matchesFilter(post.category, activeFilter)),
-    [posts, activeFilter],
-  );
-
-  async function handleRefresh(): Promise<void> {
-    if (refreshing) return;
-    setRefreshing(true);
-    setError("");
-    try {
-      await onRefresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
-  async function handleCardAction(
-    post: ResolvedAnnouncement,
-    action: AnnouncementAction,
-    slot: AnnouncementActionSlot,
-  ): Promise<void> {
-    if (actionBusy) return;
-    setActionBusy(true);
-    setError("");
-    try {
-      await onAction(post, action, slot);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  const updateAvailable = updateStatus?.state === "available" && Boolean(updateStatus.latestVersion);
-
-  return (
-    <div className="cc-page">
-      <PageHeader
-        title={t("cc.whatsNew.title")}
-        description={t("cc.whatsNew.description")}
-        art="whats-new"
-        actions={(
-          <Button
-            variant="secondary"
-            size="compact"
-            icon={<IconRefresh size={15} className={refreshing ? "wn-spin" : undefined} />}
-            disabled={refreshing}
-            onClick={() => void handleRefresh()}
-          >
-            {refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
-          </Button>
-        )}
-      />
-
-      {error && <PageNotice tone="error">{error}</PageNotice>}
-
-      {updateAvailable && updateStatus && (
-        <section className="wn-update-card" aria-label={t("cc.whatsNew.updateReadyTitle", { version: updateStatus.latestVersion ?? "" })}>
-          <div className="wn-update-card-icon" aria-hidden="true">
-            <IconArrowUpCircle size={22} />
-          </div>
-          <div className="wn-update-card-copy">
-            <strong>{t("cc.whatsNew.updateReadyTitle", { version: updateStatus.latestVersion ?? "" })}</strong>
-            <p>{updateStatus.summary || t("cc.whatsNew.updateReadyBody")}</p>
-          </div>
-          <Button variant="primary" size="compact" icon={<IconDownload size={15} />} onClick={onOpenUpdate}>
-            {t("cc.whatsNew.viewUpdate")}
-          </Button>
-        </section>
-      )}
-
-      {tabs.length > 1 && (
-        <div className="wn-tabs-wrap">
-          <PageTabs
-            tabs={tabs}
-            value={activeFilter}
-            onChange={setFilter}
-            label={t("cc.whatsNew.filtersLabel")}
-          />
-        </div>
-      )}
-
-      {visiblePosts.length === 0 ? (
-        <div className="wn-empty">
-          <span className="wn-empty-icon" aria-hidden="true">
-            <IconGift size={22} />
-          </span>
-          <strong>{t("cc.whatsNew.emptyTitle")}</strong>
-          <p>{t("cc.whatsNew.emptyBody")}</p>
-        </div>
-      ) : (
-        <div className="wn-feed">
-          {visiblePosts.map((post) => (
-            <AnnouncementFeedCard
-              key={post.id}
-              post={post}
-              isNew={sessionNewIds.has(post.id)}
-              locale={locale}
-              busy={actionBusy}
-              onAction={(item, action, slot) => void handleCardAction(item, action, slot)}
-            />
-          ))}
-        </div>
-      )}
-
-      <footer className="wn-footer">
-        <IconSparkles size={14} aria-hidden="true" />
-        <span>{t("cc.whatsNew.footerNote")}</span>
-      </footer>
-    </div>
   );
 }

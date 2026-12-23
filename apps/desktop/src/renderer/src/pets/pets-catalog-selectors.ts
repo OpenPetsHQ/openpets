@@ -171,9 +171,9 @@ export function buildGalleryPets(options: {
   readonly filter: GetPetsFilter;
   readonly query: string;
   readonly sort: GetPetsSort;
-  readonly favoritesCount: number;
+  readonly favoriteIds: readonly string[];
 }) {
-  const { allPets, filter, query, sort, favoritesCount } = options;
+  const { allPets, filter, query, sort, favoriteIds } = options;
   const q = query.trim().toLowerCase();
   const matchesSearch = (pet: PetEntry): boolean => {
     if (!q) return true;
@@ -188,6 +188,12 @@ export function buildGalleryPets(options: {
     if (!pet.installed && isExpiredUnclaimedDrop(pet.unlockState)) return false;
     return true;
   });
+  const motionPetIds = new Set(
+    allPets.filter((pet) => pet.format === "motion").map((pet) => pet.id),
+  );
+  const motionFavoritesCount = visibleMotionPets.filter((pet) => pet.favorited).length;
+  const classicFavoritesCount = favoriteIds.filter((id) => !motionPetIds.has(id)).length;
+
   const motionCandidates = visibleMotionPets.filter((pet) => {
     if (filter === "favorites" && !pet.favorited) return false;
     return matchesSearch(pet);
@@ -204,7 +210,9 @@ export function buildGalleryPets(options: {
     motion: sortCatalogPets(motionCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
     classic: sortCatalogPets(classicCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
     totalMotionCount: visibleMotionPets.length,
-    favoritesCount,
+    favoritesCount: motionFavoritesCount + classicFavoritesCount,
+    motionFavoritesCount,
+    classicFavoritesCount,
   };
 }
 
@@ -275,7 +283,7 @@ export function collectRemotePagesToHydrate(options: {
   readonly filter: GetPetsFilter;
   readonly query: string;
   readonly sort: GetPetsSort;
-}): Set<number> {
+}): { readonly pages: Set<number>; readonly capped: boolean } {
   const {
     state,
     catalogSearch,
@@ -291,6 +299,7 @@ export function collectRemotePagesToHydrate(options: {
   const needsRankingPages = sort === "rated" || sort === "downloads" || sort === "popular" || sort === "loved" || sort === "newest";
   const needsRemotePages = !!q || filter === "favorites" || filter === "featured" || filter === "originals" || needsRankingPages;
   const pages = new Set<number>();
+  let capped = false;
 
   if (state?.pets.installed) {
     for (const p of state.pets.installed) {
@@ -344,6 +353,17 @@ export function collectRemotePagesToHydrate(options: {
     }
 
     const maxPagesToHydrate = needsRankingPages && !q ? 6 : 12;
+    const neededCandidatePages = new Set<number>();
+    for (const pet of candidates) {
+      if (typeof pet.catalogPage === "number") {
+        neededCandidatePages.add(pet.catalogPage);
+      }
+    }
+    const loadedCandidatePages = [...neededCandidatePages].filter((page) => Boolean(catalogPages[page])).length;
+    if (needsRankingPages && !q && neededCandidatePages.size > maxPagesToHydrate && loadedCandidatePages < neededCandidatePages.size) {
+      capped = true;
+    }
+
     for (const pet of candidates) {
       if (pages.size >= maxPagesToHydrate) break;
       if (typeof pet.catalogPage === "number" && !catalogPages[pet.catalogPage]) {
@@ -360,7 +380,7 @@ export function collectRemotePagesToHydrate(options: {
     }
   }
 
-  return pages;
+  return { pages, capped };
 }
 
 export type { CompanionSnapshot };

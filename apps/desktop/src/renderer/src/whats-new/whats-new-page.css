@@ -57,17 +57,17 @@
   gap: 14px;
   padding: 18px 20px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
-  background: var(--cc-surface);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--cc-ink) 4%, transparent);
+  border: 1px solid var(--cc-glass-edge, var(--cc-line));
+  background: var(--cc-glass, var(--cc-surface));
+  box-shadow: var(--cc-glass-shadow, 0 1px 2px color-mix(in srgb, var(--cc-ink) 4%, transparent));
 }
 
 .wn-card.is-pinned {
-  border-color: var(--cc-accent-line);
+  border-color: color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 36%, var(--cc-line));
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--cc-promo-accent, var(--cc-accent)) 6%, var(--cc-surface)) 0%,
-    var(--cc-surface) 90px
+    color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 7%, var(--cc-surface)) 0%,
+    var(--cc-glass, var(--cc-surface)) 90px
   );
 }
 
@@ -92,8 +92,8 @@
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--cc-promo-accent, var(--cc-accent)) 14%, transparent);
-  color: var(--cc-promo-accent, var(--cc-accent-ink));
+  background: color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 14%, transparent);
+  color: var(--promo-accent, var(--cc-accent-ink));
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -183,7 +183,7 @@
   max-height: 300px;
   background: radial-gradient(
     circle at center,
-    color-mix(in srgb, var(--cc-promo-accent, var(--cc-accent)) 10%, var(--cc-surface-2)),
+    color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 10%, var(--cc-surface-2)),
     var(--cc-surface-2)
   );
 }
@@ -320,8 +320,8 @@
   flex-shrink: 0;
   margin-top: 1px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--cc-promo-accent, var(--cc-accent)) 15%, transparent);
-  color: var(--cc-promo-accent, var(--cc-accent-ink));
+  background: color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 15%, transparent);
+  color: var(--promo-accent, var(--cc-accent-ink));
 }
 
 .wn-card-actions {

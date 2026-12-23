@@ -171,6 +171,19 @@ function ControlCenter() {
     }
   }, [router.petsRouteActive, router.currentRoute, pets.setError]);
 
+  // Continuously track list scroll position while not on a detail view so
+  // switching to a shorter detail page cannot clamp the saved scrollTop.
+  useEffect(() => {
+    const scroller = mainRef.current;
+    if (!scroller || router.selectedId) return;
+    const routeKey = router.currentRoute;
+    const onScroll = () => {
+      routeScrollPositionsRef.current.set(routeKey, scroller.scrollTop);
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [router.currentRoute, router.selectedId]);
+
   // Reset scroll on route switches while restoring saved list scroll on detail back-nav.
   useEffect(() => {
     const scroller = mainRef.current;
@@ -181,7 +194,6 @@ function ControlCenter() {
 
     if (scroller && prevRouteKey !== null) {
       if (!prevSelectedId && nextSelectedId) {
-        routeScrollPositionsRef.current.set(prevRouteKey, scroller.scrollTop);
         scroller.scrollTop = 0;
       } else if (prevSelectedId && !nextSelectedId) {
         const saved = routeScrollPositionsRef.current.get(nextRouteKey) ?? 0;

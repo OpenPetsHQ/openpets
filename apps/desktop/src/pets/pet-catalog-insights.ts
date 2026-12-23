@@ -312,24 +312,34 @@ export function createPetCatalogInsightsClient(options: {
         const summary = isRecord(raw) ? parseRatingSummary(raw.summary) : undefined;
         if (summary && cached?.snapshot.available) {
           const existing = cached.snapshot.items[trimmedSlug];
-          if (existing) {
-            cached = {
-              ...cached,
-              snapshot: {
-                ...cached.snapshot,
-                items: {
-                  ...cached.snapshot.items,
-                  [trimmedSlug]: {
-                    ...existing,
-                    ratingAverage: summary.average,
-                    ratingCount: summary.count,
-                    ratingDistribution: summary.distribution,
-                    topTags: summary.topTags,
-                  },
-                },
+          const updatedItem: CatalogPetInsights = existing
+            ? {
+                ...existing,
+                ratingAverage: summary.average,
+                ratingCount: summary.count,
+                ratingDistribution: summary.distribution,
+                topTags: summary.topTags,
+              }
+            : {
+                downloads: 0,
+                views: 0,
+                hearts: 0,
+                creator: null,
+                ratingAverage: summary.average,
+                ratingCount: summary.count,
+                ratingDistribution: summary.distribution,
+                topTags: summary.topTags,
+              };
+          cached = {
+            ...cached,
+            snapshot: {
+              ...cached.snapshot,
+              items: {
+                ...cached.snapshot.items,
+                [trimmedSlug]: updatedItem,
               },
-            };
-          }
+            },
+          };
         }
         return { synced: true, ...(summary ? { summary } : {}) };
       } catch {

@@ -9,10 +9,10 @@ import {
   type FeedMoment,
   type StudioChallengeSummary,
 } from "../../../studio/studio-contract.js";
+import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
-import { FeedModalDialog } from "./FeedModalDialog.js";
+import { PageNotice, Select } from "../shell/page-kit.js";
 
 export function ChallengeEnterDialog({
   isOpen,
@@ -153,19 +153,34 @@ export function ChallengeEnterDialog({
 
   if (!challenge) return null;
 
+  const existingOptions = [
+    ...(allowsMoment
+      ? ownMoments.map((moment) => ({
+          value: `moment:${moment.id}`,
+          label: moment.caption.slice(0, 60) || t("cc.feed.challenges.untitledMoment"),
+        }))
+      : []),
+    ...(allowsPet
+      ? ownPets.map((pet) => ({
+          value: `pet:${pet.id}`,
+          label: pet.name,
+        }))
+      : []),
+  ];
+
   return (
-    <FeedModalDialog
+    <AccessibleDialog
       isOpen={isOpen}
       onClose={onClose}
       titleId={titleId}
       isBusy={submitting}
-      className="cc-feed-composer-modal"
+      className="cc-feed-dialog cc-feed-composer-modal"
     >
       <div className="cc-feed-dialog-header">
         <div>
-          <h1 id={titleId} className="cc-feed-dialog-title">
+          <h2 id={titleId} className="cc-feed-dialog-title">
             {isPhoto ? t("cc.feed.challenges.photoContestTitle") : t("cc.feed.challenges.enterTitle", { title: challenge.title })}
-          </h1>
+          </h2>
           <p className="cc-feed-dialog-subtitle">
             {isPhoto ? t("cc.feed.challenges.photoContestSubtitle") : t("cc.feed.challenges.enterSubtitle")}
           </p>
@@ -199,6 +214,7 @@ export function ChallengeEnterDialog({
             rows={3}
             maxLength={STUDIO_FEED_LIMITS.captionMax}
             value={caption}
+            aria-label={t("cc.feed.challenges.photoCaptionPlaceholder")}
             placeholder={t("cc.feed.challenges.photoCaptionPlaceholder")}
             disabled={submitting}
             onChange={(event) => setCaption(event.target.value)}
@@ -245,22 +261,16 @@ export function ChallengeEnterDialog({
 
           {loadingOptions ? (
             <p className="cc-feed-muted">{t("cc.feed.loading")}</p>
-          ) : (ownMoments.length > 0 || ownPets.length > 0) ? (
-            <label className="cc-edit-field">
+          ) : existingOptions.length > 0 ? (
+            <div className="cc-edit-field">
               <span>{t("cc.feed.challenges.pickExisting")}</span>
-              <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
-                {allowsMoment && ownMoments.map((moment) => (
-                  <option key={`moment:${moment.id}`} value={`moment:${moment.id}`}>
-                    {moment.caption.slice(0, 60) || t("cc.feed.challenges.untitledMoment")}
-                  </option>
-                ))}
-                {allowsPet && ownPets.map((pet) => (
-                  <option key={`pet:${pet.id}`} value={`pet:${pet.id}`}>
-                    {pet.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Select<string>
+                label={t("cc.feed.challenges.pickExisting")}
+                value={selectedId}
+                options={existingOptions}
+                onChange={setSelectedId}
+              />
+            </div>
           ) : allowsPet && !allowsMoment ? (
             <div className="cc-challenges-empty">
               <IconTrophy size={22} aria-hidden="true" />
@@ -283,7 +293,7 @@ export function ChallengeEnterDialog({
               <Button type="button" variant="secondary" size="compact" onClick={onClose}>
                 {t("cc.feed.cancel")}
               </Button>
-              {(ownMoments.length > 0 || ownPets.length > 0) && (
+              {existingOptions.length > 0 && (
                 <Button type="submit" variant="primary" size="compact" disabled={!selectedId || submitting}>
                   {submitting ? t("cc.feed.composer.posting") : t("cc.feed.challenges.submitEntry")}
                 </Button>
@@ -292,6 +302,6 @@ export function ChallengeEnterDialog({
           </footer>
         </form>
       )}
-    </FeedModalDialog>
+    </AccessibleDialog>
   );
 }

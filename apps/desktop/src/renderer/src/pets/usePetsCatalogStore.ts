@@ -88,6 +88,9 @@ export function usePetsCatalogStore(options: {
   const [sort, setSort] = useState<GetPetsSort>("recommended");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
+  const [installingPetId, setInstallingPetId] = useState<string | null>(null);
+  const [hydratingRemotePages, setHydratingRemotePages] = useState(false);
+  const [remotePagesCapped, setRemotePagesCapped] = useState(false);
   const [error, setError] = useState("");
   const [installedPluginIds, setInstalledPluginIds] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -213,7 +216,7 @@ export function usePetsCatalogStore(options: {
     })();
   }, [api, petDeepLinkGenRef]);
 
-  const petsDataNeeded = petsRouteActive || currentRoute === "feed";
+  const petsDataNeeded = petsRouteActive || currentRoute === "feed" || currentRoute === "studio";
 
   useEffect(() => {
     if (!petsDataNeeded) return;
@@ -306,7 +309,7 @@ export function usePetsCatalogStore(options: {
     filter,
     query,
     sort,
-    favoritesCount: favoritePetIds.length,
+    favoriteIds: favoritePetIds,
   }), [allPets, filter, query, sort, favoritePetIds]);
 
   const feedMotionPets = useMemo(
@@ -366,6 +369,17 @@ export function usePetsCatalogStore(options: {
     } finally {
       petOperationPendingRef.current = false;
       if (owner.mounted) setBusy("");
+    }
+  }
+
+  async function handleInstallCatalogPet(petId: string): Promise<void> {
+    setInstallingPetId(petId);
+    try {
+      await act(t("pets.busy.installing"), () => api.installPet(petId));
+    } finally {
+      if (petsRequestOwnerRef.current.mounted) {
+        setInstallingPetId(null);
+      }
     }
   }
 
@@ -571,8 +585,12 @@ export function usePetsCatalogStore(options: {
   }, [api, petsRouteActive, currentRoute]);
 
   useEffect(() => {
-    if (!petsRouteActive || !catalogSearch) return;
-    const pages = collectRemotePagesToHydrate({
+    if (!petsRouteActive || !catalogSearch) {
+      setHydratingRemotePages(false);
+      setRemotePagesCapped(false);
+      return;
+    }
+    const { pages, capped } = collectRemotePagesToHydrate({
       state,
       catalogSearch,
       catalogPages,
@@ -582,8 +600,13 @@ export function usePetsCatalogStore(options: {
       query,
       sort,
     });
-    if (!pages.size) return;
+    setRemotePagesCapped(capped);
+    if (!pages.size) {
+      setHydratingRemotePages(false);
+      return;
+    }
     let cancelled = false;
+    setHydratingRemotePages(true);
     void Promise.all(
       [...pages].map((page) => api.getCatalogPage(page).catch((err) => ({
         source: "error",
@@ -593,6 +616,7 @@ export function usePetsCatalogStore(options: {
       } as CatalogState))),
     ).then((results) => {
       if (cancelled) return;
+      setHydratingRemotePages(false);
       setCatalogPages((current) => {
         const next = { ...current };
         for (const result of results) if (result.source !== "error") next[result.page ?? 0] = result.pets;
@@ -687,6 +711,9 @@ export function usePetsCatalogStore(options: {
     query,
     setQuery,
     busy,
+    installingPetId,
+    hydratingRemotePages,
+    remotePagesCapped,
     error,
     setError,
     installedPluginIds,
@@ -703,6 +730,7 @@ export function usePetsCatalogStore(options: {
     selectedCompanion,
     defaultId,
     act,
+    handleInstallCatalogPet,
     handleMakePrimary,
     handleRename,
     handleRoaming,

@@ -64,6 +64,7 @@ export type PageTab<T extends string> = {
   readonly id: T;
   readonly label: string;
   readonly count?: number;
+  readonly dot?: boolean;
   readonly icon?: React.ReactNode;
 };
 
@@ -111,6 +112,7 @@ export function PageTabs<T extends string>({ label, tabs, value, onChange }: {
             {tab.icon}
             {tab.label}
             {tab.count !== undefined && <span className="cc-tab-count">{tab.count}</span>}
+            {tab.dot && <span className="cc-tab-dot" aria-hidden="true" />}
           </button>
         );
       })}

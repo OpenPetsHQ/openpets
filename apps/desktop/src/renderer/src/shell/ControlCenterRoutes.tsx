@@ -134,10 +134,15 @@ export function ControlCenterRoutes(options: {
         motionPets={pets.galleryPets.motion}
         classicPets={pets.galleryPets.classic}
         loading={!pets.state || !pets.catalog}
+        catalogError={pets.catalog?.error ?? null}
+        hydratingRemotePages={pets.hydratingRemotePages}
+        remotePagesCapped={pets.remotePagesCapped}
         counts={{
           total: pets.catalog?.total ?? null,
           motion: pets.galleryPets.totalMotionCount,
           favorites: pets.galleryPets.favoritesCount,
+          motionFavorites: pets.galleryPets.motionFavoritesCount,
+          classicFavorites: pets.galleryPets.classicFavoritesCount,
           featured: pets.catalog?.featuredCount ?? null,
           originals: pets.catalog?.originalsCount ?? null,
         }}
@@ -149,32 +154,23 @@ export function ControlCenterRoutes(options: {
         page={pets.catalogPage}
         pageCount={pets.catalog?.pageCount ?? 0}
         busy={!!pets.busy}
+        installingPetId={pets.installingPetId}
         installProgress={pets.installProgress}
         onFormatTabChange={pets.setFormatTab}
         onFilterChange={pets.setFilter}
         onSortChange={pets.setSort}
         onQueryChange={pets.setQuery}
+        onResetFilters={pets.resetFilters}
+        onRetryCatalog={() => void pets.loadPetsData()}
         onPageChange={(page) => void pets.loadCatalogPage(page)}
         onOpen={(petId) => router.setSelectedId(petId)}
-        onInstall={(petId) => void pets.act(t("pets.busy.installing"), () => api.installPet(petId))}
+        onInstall={(petId) => void pets.handleInstallCatalogPet(petId)}
         onClaim={unlocks.handleClaimMotionUnlock}
         claimingTargetKey={unlocks.claimingTargetKey}
         onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}
         onOpenMyPets={() => router.navigateToRoute("pets")}
         onOpenStudio={() => router.openStudioDeepLink({ create: true })}
         onImportFile={() => void pets.act(t("pets.busy.importing"), () => api.installLocalPet())}
-        creditsPill={
-          credits.signedIn
-          && (
-            credits.balance > 0
-            || pets.galleryPets.motion.some((pet) => pet.unlockState?.rule?.kind === "credit_unlock")
-          )
-            ? {
-                balance: credits.balance,
-                onOpenBuyCredits: () => onOpenBuyCredits(),
-              }
-            : undefined
-        }
         onOpenWebsiteGallery={() => void api.openGallery().catch((err) => pets.setError(String((err as Error)?.message ?? err)))}
         onRequestPet={() => {
           router.setFeedbackDeepLink({ category: "pet", compose: true });
@@ -212,22 +208,30 @@ export function ControlCenterRoutes(options: {
           key={studioSessionKey}
           api={api}
           signedIn={credits.signedIn}
+          sessionLoaded={globalSession.sessionLoaded && credits.loaded}
           balance={credits.balance}
           costs={credits.costs}
           creditsError={credits.creditsError}
           lastBillingEvent={credits.lastBillingEvent}
           projects={studioProjects.projects}
+          installedPetIds={pets.installedPetIdSet}
           loadingProjects={studioProjects.loading}
           projectsError={studioProjects.error}
           deepLink={router.studioDeepLink}
           onClearDeepLink={() => router.setStudioDeepLink(null)}
+          onRefreshProjects={studioProjects.refreshProjects}
           onRetryCredits={() => void credits.refreshCredits()}
           onDismissBillingEvent={credits.dismissBillingEvent}
           onProjectUpdated={(project) => studioProjects.upsertProject(project, studioSessionKey)}
           onProjectRemoved={(projectId) => studioProjects.removeProject(projectId, studioSessionKey)}
           onOpenBuyCredits={onOpenBuyCredits}
           onOpenGetPets={() => router.navigateToRoute("get-pets")}
-          onOpenSignIn={() => globalSession.openSignIn()}
+          onOpenInstalledPet={(petId) => openDeepLinkedPet("pets", petId)}
+          onOpenSignIn={(reopenCreate) =>
+            globalSession.openSignIn(
+              null,
+              reopenCreate ? () => router.openStudioDeepLink({ create: true }) : undefined,
+            )}
           onPetInstalled={(petId) => {
             void pets.loadPetsData();
             openDeepLinkedPet("pets", petId);

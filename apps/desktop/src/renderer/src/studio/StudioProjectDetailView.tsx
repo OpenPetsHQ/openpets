@@ -1,40 +1,53 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   IconArrowLeft,
   IconCheck,
   IconDownload,
   IconExternalLink,
+  IconLink,
+  IconPaw,
   IconRefresh,
   IconSparkles,
+  IconTrash,
   IconWorld,
 } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { StudioProjectSummary } from "../../../studio/studio-billing-contract.js";
 import { SpriteFrame } from "../components/PetSprite.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
+import { PageNotice } from "../shell/page-kit.js";
 import { studioArtUrl } from "./studio-art.js";
 import { studioStatusLabelKeys } from "./studio-labels.js";
 import { isStudioProjectActive } from "./use-studio-projects.js";
 
 const detailPollIntervalMs = 3_000;
+const maxConsecutivePollFailures = 2;
 
 export function StudioProjectDetailView({
   api,
   project: initialProject,
   balance,
+  installed = false,
   onBack,
   onProjectUpdated,
+  onProjectRemoved,
   onInstalled,
+  onOpenInstalledPet,
   onOpenBuyCredits,
 }: {
   readonly api: ControlCenterApi;
   readonly project: StudioProjectSummary;
   readonly balance: number;
+  readonly installed?: boolean;
   readonly onBack: () => void;
   readonly onProjectUpdated: (project: StudioProjectSummary) => void;
+  readonly onProjectRemoved: (projectId: string) => void;
   readonly onInstalled: (petId: string) => void;
+  readonly onOpenInstalledPet: () => void;
   readonly onOpenBuyCredits: (
     need: number,
     resumeLabel: string,
@@ -48,7 +61,11 @@ export function StudioProjectDetailView({
     return firstDone ? firstDone.index : null;
   });
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pollError, setPollError] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const balanceRef = useRef(balance);
   balanceRef.current = balance;
@@ -58,6 +75,8 @@ export function StudioProjectDetailView({
   const onProjectUpdatedRef = useRef(onProjectUpdated);
   onProjectUpdatedRef.current = onProjectUpdated;
 
+  useEscapeBack(onBack);
+
   const updateBusyAction = (next: string | null) => {
     busyActionRef.current = next;
     setBusyAction(next);
@@ -65,6 +84,9 @@ export function StudioProjectDetailView({
 
   useEffect(() => {
     setProject(initialProject);
+    setPollError(null);
+    setError(null);
+    setShareNotice(null);
   }, [initialProject.id]);
 
   useEffect(() => {
@@ -74,23 +96,63 @@ export function StudioProjectDetailView({
     }
   }, [project.candidates, selectedIndex]);
 
+  const refreshProject = useCallback(async () => {
+    setRefreshing(true);
+    setPollError(null);
+    try {
+      const result = await api.getStudioProject(projectRef.current.id);
+      if (!result.ok) {
+        setPollError(result.message);
+        return;
+      }
+      setProject(result.data);
+      onProjectUpdatedRef.current(result.data);
+    } catch (err) {
+      setPollError(String((err as Error)?.message ?? err));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [api]);
+
+  // Poll active jobs with visible error recovery if polling fails repeatedly.
   useEffect(() => {
-    if (!isStudioProjectActive(project.status)) {
+    if (!isStudioProjectActive(project.status) || pollError !== null) {
       return;
     }
     let cancelled = false;
     let timer: number | undefined;
+    let failures = 0;
+
     const scheduleNext = () => {
       if (cancelled) return;
       timer = window.setTimeout(() => {
         void api.getStudioProject(project.id)
           .then((result) => {
-            if (cancelled || !result.ok) return;
+            if (cancelled) return;
+            if (!result.ok) {
+              failures += 1;
+              if (failures >= maxConsecutivePollFailures) {
+                setPollError(result.message);
+                return;
+              }
+              scheduleNext();
+              return;
+            }
+            failures = 0;
+            setPollError(null);
             setProject(result.data);
             onProjectUpdatedRef.current(result.data);
+            scheduleNext();
           })
-          .catch(() => undefined)
-          .finally(scheduleNext);
+          .catch((err: unknown) => {
+            if (cancelled) return;
+            failures += 1;
+            if (failures >= maxConsecutivePollFailures) {
+              setPollError(String((err as Error)?.message ?? err));
+              return;
+            }
+            scheduleNext();
+          });
       }, detailPollIntervalMs);
     };
     scheduleNext();
@@ -100,10 +162,29 @@ export function StudioProjectDetailView({
         window.clearTimeout(timer);
       }
     };
-  }, [api, project.id, project.status]);
+  }, [api, project.id, project.status, pollError]);
+
+  // Re-check projects repaired in Web Studio whenever the user focuses back to Control Center.
+  useEffect(() => {
+    if (project.status !== "needs_attention") {
+      return;
+    }
+    const handleFocus = () => {
+      if (document.visibilityState === "visible") {
+        void refreshProject();
+      }
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
+  }, [project.status, refreshProject]);
 
   const applyUpdate = (next: StudioProjectSummary) => {
     setProject(next);
+    setPollError(null);
     onProjectUpdated(next);
   };
 
@@ -229,13 +310,43 @@ export function StudioProjectDetailView({
     if (busyActionRef.current) return;
     updateBusyAction("share");
     setError(null);
+    setShareNotice(null);
     try {
-      const res = await api.setStudioProjectSharing(project.id, !project.sharing.public);
+      const nextPublic = !project.sharing.public;
+      const res = await api.setStudioProjectSharing(project.id, nextPublic);
       if (!res.ok) {
         setError(res.message);
         return;
       }
       applyUpdate(res.data);
+      setShareNotice(
+        nextPublic
+          ? t("cc.studio.detail.sharedNotice")
+          : t("cc.studio.detail.unsharedNotice"),
+      );
+    } finally {
+      updateBusyAction(null);
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!api.copyFeedShareLink) return;
+    const res = await api.copyFeedShareLink({ kind: "community-pet", id: project.id });
+    setShareNotice(res.ok ? t("cc.feed.linkCopied") : res.message);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (busyActionRef.current) return;
+    updateBusyAction("delete");
+    setError(null);
+    try {
+      const res = await api.deleteStudioProject(project.id);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setConfirmDeleteOpen(false);
+      onProjectRemoved(project.id);
     } finally {
       updateBusyAction(null);
     }
@@ -243,16 +354,28 @@ export function StudioProjectDetailView({
 
   const doneRows = project.rows.filter((row) => row.status === "done").length;
   const totalRows = project.rows.length;
-  const statusLabel = t(studioStatusLabelKeys[project.status]);
+  const statusLabel = installed && project.status === "ready"
+    ? t("cc.feed.installed")
+    : t(studioStatusLabelKeys[project.status]);
 
   return (
     <div className="cc-studio-detail">
       <div className="cc-studio-detail-head">
-        <button type="button" className="cc-link-button" onClick={onBack}>
+        <button type="button" className="cc-back" onClick={onBack}>
           <IconArrowLeft size={16} aria-hidden="true" />
           {t("cc.studio.detail.back")}
         </button>
         <span className="cc-spacer" />
+        <button
+          type="button"
+          className="cc-icon-button"
+          aria-label={t("cc.whatsNew.refresh")}
+          title={t("cc.whatsNew.refresh")}
+          disabled={refreshing}
+          onClick={() => void refreshProject()}
+        >
+          <IconRefresh size={15} className={refreshing ? "wn-spin" : undefined} />
+        </button>
         <Button
           variant="secondary"
           size="compact"
@@ -261,18 +384,65 @@ export function StudioProjectDetailView({
         >
           {t("cc.studio.openWebProject")}
         </Button>
+        <button
+          type="button"
+          className="cc-icon-button"
+          aria-label={t("cc.studio.delete")}
+          title={t("cc.studio.delete")}
+          disabled={busyAction !== null}
+          onClick={() => setConfirmDeleteOpen(true)}
+        >
+          <IconTrash size={15} />
+        </button>
       </div>
 
       <div className="cc-studio-detail-title">
         <h2>{project.name}</h2>
-        <span className={`cc-studio-status-badge is-${project.status}`}>{statusLabel}</span>
+        <span className={`cc-studio-status-badge is-${installed && project.status === "ready" ? "ready" : project.status}`}>
+          {statusLabel}
+        </span>
       </div>
       {project.concept && <p className="cc-studio-muted">{project.concept}</p>}
 
       {error && (
-        <div className="cc-studio-callout is-error" role="alert">
+        <PageNotice tone="error" onDismiss={() => setError(null)}>
           <span>{error}</span>
-        </div>
+        </PageNotice>
+      )}
+
+      {pollError && (
+        <PageNotice tone="warning">
+          <span>{t("cc.studio.detail.pollFailed", { error: pollError })}</span>
+          <span className="cc-spacer" />
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconRefresh size={14} />}
+            disabled={refreshing}
+            onClick={() => void refreshProject()}
+          >
+            {t("common.retry")}
+          </Button>
+        </PageNotice>
+      )}
+
+      {shareNotice && (
+        <PageNotice tone="success" onDismiss={() => setShareNotice(null)}>
+          <span>{shareNotice}</span>
+          {project.sharing.public && (
+            <>
+              <span className="cc-spacer" />
+              <Button
+                variant="secondary"
+                size="compact"
+                icon={<IconLink size={14} />}
+                onClick={() => void handleCopyShareLink()}
+              >
+                {t("cc.feed.copyShareLink")}
+              </Button>
+            </>
+          )}
+        </PageNotice>
       )}
 
       {(project.status === "creating" || project.status === "awaiting_approval" || project.status === "failed") && (
@@ -290,55 +460,89 @@ export function StudioProjectDetailView({
             </Button>
           </div>
 
-          <div className="cc-studio-candidates">
-            {project.candidates.map((candidate) => {
-              const isSelected = selectedIndex === candidate.index;
-              return (
-                <div
-                  key={candidate.id}
-                  className={`cc-studio-candidate ${isSelected ? "is-selected" : ""}`}
+          {project.status === "failed" && project.candidates.length === 0 ? (
+            <PageNotice tone="error">
+              <span>{t("cc.studio.detail.failedEmpty")}</span>
+              <span className="cc-spacer" />
+              <div className="cc-actions">
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  icon={<IconRefresh size={14} />}
+                  disabled={busyAction !== null}
+                  onClick={() => void handleMoreLooks()}
                 >
-                  {candidate.status === "done" && candidate.previewUrl ? (
-                    <button
-                      type="button"
-                      className="cc-studio-candidate-btn"
-                      onClick={() => setSelectedIndex(candidate.index)}
-                    >
-                      <img src={candidate.previewUrl} alt={project.name} />
-                      {isSelected && (
-                        <span className="cc-studio-candidate-check">
-                          <IconCheck size={14} aria-hidden="true" />
-                        </span>
-                      )}
-                    </button>
-                  ) : candidate.status === "failed" ? (
-                    <div className="cc-studio-candidate-state is-failed">
-                      <span>{candidate.error ?? t("cc.studio.status.failed")}</span>
-                      <Button
-                        variant="secondary"
-                        size="compact"
-                        icon={<IconRefresh size={14} />}
-                        disabled={busyAction !== null}
-                        onClick={() => void handleRetryLook(candidate.index)}
+                  {t("cc.studio.detail.moreLooks", { cost: project.costs.look })}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="compact"
+                  icon={<IconTrash size={14} />}
+                  disabled={busyAction !== null}
+                  onClick={() => setConfirmDeleteOpen(true)}
+                >
+                  {t("cc.studio.delete")}
+                </Button>
+              </div>
+            </PageNotice>
+          ) : (
+            <div className="cc-studio-candidates">
+              {project.candidates.map((candidate) => {
+                const isSelected = selectedIndex === candidate.index;
+                return (
+                  <div
+                    key={candidate.id}
+                    className={`cc-studio-candidate ${isSelected ? "is-selected" : ""}`}
+                  >
+                    {candidate.status === "done" && candidate.previewUrl ? (
+                      <button
+                        type="button"
+                        className="cc-studio-candidate-btn"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedIndex(candidate.index)}
                       >
-                        {t("cc.studio.detail.retryLook")}
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="cc-studio-candidate-state">
-                      <img
-                        src={studioArtUrl("egg-hatching.webp")}
-                        alt=""
-                        className="cc-studio-egg-art is-sm is-hatching"
-                        draggable={false}
-                      />
-                      <span>{t("cc.studio.status.creating")}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                        <img
+                          src={candidate.previewUrl}
+                          alt={t("cc.studio.detail.candidateAlt", {
+                            name: project.name,
+                            index: candidate.index + 1,
+                          })}
+                        />
+                        {isSelected && (
+                          <span className="cc-studio-candidate-check" aria-hidden="true">
+                            <IconCheck size={14} />
+                          </span>
+                        )}
+                      </button>
+                    ) : candidate.status === "failed" ? (
+                      <div className="cc-studio-candidate-state is-failed">
+                        <span>{candidate.error ?? t("cc.studio.status.failed")}</span>
+                        <Button
+                          variant="secondary"
+                          size="compact"
+                          icon={<IconRefresh size={14} />}
+                          disabled={busyAction !== null}
+                          onClick={() => void handleRetryLook(candidate.index)}
+                        >
+                          {t("cc.studio.detail.retryLook")}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="cc-studio-candidate-state">
+                        <img
+                          src={studioArtUrl("egg-hatching.webp")}
+                          alt=""
+                          className={`cc-studio-egg-art is-sm ${pollError ? "" : "is-hatching"}`}
+                          draggable={false}
+                        />
+                        <span>{t("cc.studio.status.creating")}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {project.candidates.some((candidate) => candidate.status === "done") && (
             <div className="cc-studio-approve-bar">
@@ -379,7 +583,7 @@ export function StudioProjectDetailView({
             <img
               src={studioArtUrl("egg-hatching.webp")}
               alt=""
-              className="cc-studio-egg-art is-hatching"
+              className={`cc-studio-egg-art ${pollError ? "" : "is-hatching"}`}
               draggable={false}
             />
             <h3>{t("cc.studio.detail.animatingTitle", { done: doneRows, total: Math.max(totalRows, 1) })}</h3>
@@ -401,20 +605,32 @@ export function StudioProjectDetailView({
 
       {project.status === "needs_attention" && (
         <section className="cc-studio-section">
-          <div className="cc-studio-callout is-error">
-            <div>
+          <PageNotice tone="warning">
+            <div className="cc-studio-notice-copy">
               <strong>{t("cc.studio.detail.needsAttentionTitle")}</strong>
               <span>{t("cc.studio.detail.needsAttentionBody")}</span>
             </div>
-            <Button
-              variant="primary"
-              size="compact"
-              icon={<IconExternalLink size={14} />}
-              onClick={() => void api.openStudioProjectWeb(project.id)}
-            >
-              {t("cc.studio.detail.fixInWeb")}
-            </Button>
-          </div>
+            <span className="cc-spacer" />
+            <div className="cc-actions">
+              <Button
+                variant="secondary"
+                size="compact"
+                icon={<IconRefresh size={14} />}
+                disabled={refreshing}
+                onClick={() => void refreshProject()}
+              >
+                {t("cc.studio.detail.checkStatus")}
+              </Button>
+              <Button
+                variant="primary"
+                size="compact"
+                icon={<IconExternalLink size={14} />}
+                onClick={() => void api.openStudioProjectWeb(project.id)}
+              >
+                {t("cc.studio.detail.fixInWeb")}
+              </Button>
+            </div>
+          </PageNotice>
         </section>
       )}
 
@@ -435,16 +651,26 @@ export function StudioProjectDetailView({
             />
           </div>
           <div className="cc-studio-ready-actions">
-            <Button
-              variant="primary"
-              icon={<IconDownload size={16} />}
-              disabled={busyAction !== null}
-              onClick={() => void handleInstall()}
-            >
-              {busyAction === "install"
-                ? t("cc.studio.detail.installing")
-                : t("cc.studio.install")}
-            </Button>
+            {installed ? (
+              <Button
+                variant="primary"
+                icon={<IconPaw size={16} />}
+                onClick={onOpenInstalledPet}
+              >
+                {t("cc.getPets.motion.openMyPets")}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                icon={<IconDownload size={16} />}
+                disabled={busyAction !== null}
+                onClick={() => void handleInstall()}
+              >
+                {busyAction === "install"
+                  ? t("cc.studio.detail.installing")
+                  : t("cc.studio.install")}
+              </Button>
+            )}
             <Button
               variant="secondary"
               icon={<IconWorld size={15} />}
@@ -455,6 +681,15 @@ export function StudioProjectDetailView({
                 ? t("cc.studio.detail.unshare")
                 : t("cc.studio.detail.share")}
             </Button>
+            {project.sharing.public && (
+              <Button
+                variant="secondary"
+                icon={<IconLink size={15} />}
+                onClick={() => void handleCopyShareLink()}
+              >
+                {t("cc.feed.copyShareLink")}
+              </Button>
+            )}
             <Button
               variant="secondary"
               icon={<IconExternalLink size={15} />}
@@ -466,6 +701,18 @@ export function StudioProjectDetailView({
           <p className="cc-studio-muted">{t("cc.studio.detail.advancedHint")}</p>
         </section>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDeleteOpen}
+        title={t("cc.studio.deleteConfirm.title")}
+        message={t("cc.studio.deleteConfirm.body", { name: project.name })}
+        confirmLabel={t("cc.studio.delete")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        busy={busyAction === "delete"}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }
