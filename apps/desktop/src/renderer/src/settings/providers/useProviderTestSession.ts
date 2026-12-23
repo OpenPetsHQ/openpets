@@ -50,10 +50,12 @@ export function useProviderTestSession({
   const transcriptionStartGenerationRef = useRef(0);
   const transcriptionPendingRef = useRef(false);
   const previewActiveRef = useRef(false);
+  const previewGenerationRef = useRef(0);
   const systemSpeechActiveRef = useRef(false);
   const wasOpenRef = useRef(isOpen);
 
   const stopPreview = useCallback(async (): Promise<void> => {
+    previewGenerationRef.current += 1;
     const hadNetworkPreview = previewActiveRef.current;
     const hadSystemSpeech = systemSpeechActiveRef.current;
     previewActiveRef.current = false;
@@ -136,16 +138,25 @@ export function useProviderTestSession({
     try {
       const result = await onTest(input);
       if (result.kind === "tts") {
+        const previewGeneration = ++previewGenerationRef.current;
         previewActiveRef.current = true;
         setIsPlayingPreview(true);
-        const playback = await onPlayPreview(result.bytes, result.mimeType);
-        setTestResult(
-          playback.output === "selected"
-            ? t("settings.providers.modal.test.voicePreviewReady")
-            : t("settings.providers.modal.test.voicePreviewFallback", {
+        setTestResult(t("settings.providers.modal.test.voicePreviewReady"));
+        try {
+          const playback = await onPlayPreview(result.bytes, result.mimeType);
+          if (previewGeneration === previewGenerationRef.current && playback.output !== "selected") {
+            setTestResult(
+              t("settings.providers.modal.test.voicePreviewFallback", {
                 reason: playback.reason ?? t("settings.providers.modal.test.systemDefaultOutput"),
               }),
-        );
+            );
+          }
+        } finally {
+          if (previewGeneration === previewGenerationRef.current) {
+            previewActiveRef.current = false;
+            setIsPlayingPreview(false);
+          }
+        }
       } else if (result.kind === "system-tts") {
         playSystemVoicePreview(voice);
         setTestResult(t("settings.providers.modal.test.voicePreviewReady"));

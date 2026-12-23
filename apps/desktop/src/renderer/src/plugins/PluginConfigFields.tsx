@@ -326,31 +326,34 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
   const { t } = useI18n();
   const label = field.label || fieldKey;
   const items = listItems(value);
-  const keyMapRef = useRef(new WeakMap<Record<string, unknown>, string>());
+  const keysRef = useRef<string[]>([]);
   const keySeqRef = useRef(0);
-  const itemKeys = items.map((item) => {
-    let stableKey = keyMapRef.current.get(item);
-    if (!stableKey) {
-      stableKey = `item-${++keySeqRef.current}`;
-      keyMapRef.current.set(item, stableKey);
-    }
-    return stableKey;
-  });
+  if (keysRef.current.length > items.length) {
+    keysRef.current = keysRef.current.slice(0, items.length);
+  }
+  while (keysRef.current.length < items.length) {
+    keysRef.current.push(`item-${++keySeqRef.current}`);
+  }
+  const itemKeys = keysRef.current;
   const maxed = typeof field.maxItems === "number" && items.length >= field.maxItems;
   const isReminders = fieldKey === "reminders" || (pluginId === "openpets.break-buddy" && fieldKey === "breaks");
   const schemaEntries = Object.entries(field.itemSchema ?? {});
   const groupedKeys = new Set(reminderGroups.flatMap((group) => group.keys));
 
   function updateItem(index: number, childKey: string, nextValue: unknown) {
-    onChange(items.map((existing, itemIndex) => {
-      if (itemIndex !== index) return existing;
-      const updated = { ...existing, [childKey]: nextValue };
-      const existingKey = keyMapRef.current.get(existing);
-      if (existingKey) {
-        keyMapRef.current.set(updated, existingKey);
-      }
-      return updated;
-    }));
+    onChange(items.map((existing, itemIndex) => (
+      itemIndex === index ? { ...existing, [childKey]: nextValue } : existing
+    )));
+  }
+
+  function removeItem(index: number) {
+    keysRef.current = keysRef.current.filter((_, itemIndex) => itemIndex !== index);
+    onChange(items.filter((_, itemIndex) => itemIndex !== index));
+  }
+
+  function addItem() {
+    keysRef.current = [...keysRef.current, `item-${++keySeqRef.current}`];
+    onChange([...items, materializeListItemDefaults(field.itemSchema ?? {})]);
   }
 
   function renderChild(item: Record<string, unknown>, index: number, [childKey, childField]: [string, PluginConfigField]) {
@@ -384,7 +387,7 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
                 className="cc-icon-button"
                 aria-label={isReminders ? t("plugins.config.removeReminder") : t("plugins.config.remove")}
                 title={isReminders ? t("plugins.config.removeReminder") : t("plugins.config.remove")}
-                onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))}
+                onClick={() => removeItem(index)}
               >
                 <IconTrash />
               </button>
@@ -414,7 +417,7 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
             size="compact"
             icon={<IconPlus />}
             disabled={maxed}
-            onClick={() => onChange([...items, materializeListItemDefaults(field.itemSchema ?? {})])}
+            onClick={addItem}
           >
             {isReminders ? t("plugins.config.addReminder") : t("plugins.config.addItem")}
           </Button>

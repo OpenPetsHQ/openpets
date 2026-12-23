@@ -468,9 +468,9 @@ export function ProviderModal({
           disabled={isBusy}
         />
 
-        {testSession.testResult && (
+        {(testSession.testResult || testSession.isPlayingPreview) && (
           <div className="cc-provider-test-status" role="status" aria-live="polite">
-            <span>{testSession.testResult}</span>
+            <span>{testSession.testResult ?? t("settings.providers.modal.test.voicePreviewReady")}</span>
             {testSession.isPlayingPreview && (
               <Button
                 variant="secondary"
