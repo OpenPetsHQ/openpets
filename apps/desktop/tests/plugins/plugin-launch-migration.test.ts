@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -31,7 +31,7 @@ test("Launch Buddy migration maps each prior selection and preserves other setti
 });
 
 test("incompatible replacement preserves old record and retry commits migration once", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openpets-launch-migration-"));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "openpets-launch-migration-")));
   try {
     const source = join(root, "source");
     await cp(resolve("../../plugins/official/openpets.launch-buddy"), source, { recursive: true });
@@ -50,7 +50,10 @@ test("incompatible replacement preserves old record and retry commits migration 
     await writeFile(previous.manifestPath, "previous manifest");
     service.stateStore.upsertRecord(previous);
     assert.equal((await service.loadLocalPath(source, { autoApprove: true })).ok, false);
-    assert.deepEqual(service.stateStore.getRecord(previous.id), previous);
+    const failedReload = service.stateStore.getRecord(previous.id)!;
+    const { lastReloadError, ...unchangedRecord } = failedReload;
+    assert.deepEqual(unchangedRecord, previous);
+    assert.match(lastReloadError ?? "", /older OpenPets SDK/);
     assert.equal(await readFile(previous.manifestPath, "utf8"), "previous manifest");
 
     await writeFile(sourceManifestPath, original);

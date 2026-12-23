@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto";
 import { posix, win32 } from "node:path";
 
 import { parseIpcEndpoint, readDiscoveryFile, type OpenPetsDiscoveryFile } from "./discovery.js";
-import { connectTimeoutMs, openPetsIpcVersion, parseIpcResponse, responseTimeoutMs, validateReaction, OpenPetsClientError, type OpenPetsIpcMethod, type OpenPetsIpcRequest, type OpenPetsReaction } from "./protocol.js";
+import { connectTimeoutMs, openPetsIpcVersion, parseClaudePermissionPromptResult, parseIpcResponse, responseTimeoutMs, validateClaudePermissionRequest, validateReaction, OpenPetsClientError, type ClaudePermissionPromptResult, type ClaudePermissionRequest, type OpenPetsIpcMethod, type OpenPetsIpcRequest, type OpenPetsReaction } from "./protocol.js";
 import { maxRemoteMessageBytes, openPetsRemoteProtocol, openPetsRemoteVersion, parseRemoteEndpoint, parseRemoteResponse, remoteConnectTimeoutMs, remoteResponseTimeoutMs, validateRemoteClientId, validateRemoteMessage, validateRemoteReaction, validateRemoteToken, type OpenPetsRemoteEndpoint, type OpenPetsRemoteMethod, type OpenPetsRemoteRequest } from "./remote-protocol.js";
 
 export { getDiscoveryFilePath, parseIpcEndpoint, readDiscoveryFile, validateDiscovery, validateEndpoint, type OpenPetsDiscoveryFile, type ParsedIpcEndpoint } from "./discovery.js";
-export { allowedReactions, OpenPetsClientError, type OpenPetsReaction } from "./protocol.js";
+export { allowedReactions, isClaudePermissionRequestAllowEligible, OpenPetsClientError, parseClaudePermissionPromptResult, summarizeSafeClaudePermissionBashCommand, validateClaudePermissionRequest, type OpenPetsReaction } from "./protocol.js";
+export { type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "./protocol.js";
 export { maxRemoteMessageBytes, openPetsRemoteProtocol, openPetsRemoteVersion, parseRemoteEndpoint, validateRemoteClientId, validateRemoteMessage, validateRemoteReaction, validateRemoteToken, type OpenPetsRemoteEndpoint, type OpenPetsRemoteMethod, type OpenPetsRemoteRequest, type OpenPetsRemoteResponse } from "./remote-protocol.js";
 
 /**
@@ -149,6 +150,7 @@ export interface OpenPetsClient {
   react(reaction: OpenPetsReaction, options?: { readonly leaseId?: string }): Promise<unknown>;
   say(message: string, options?: { readonly reaction?: OpenPetsReaction; readonly leaseId?: string }): Promise<unknown>;
   showMedia(path: string, options?: { readonly message?: string; readonly reaction?: OpenPetsReaction; readonly durationMs?: number; readonly clickUrl?: string; readonly leaseId?: string }): Promise<unknown>;
+  requestClaudePermission?(request: ClaudePermissionRequest): Promise<ClaudePermissionPromptResult>;
 }
 
 export interface OpenPetsPluginDevClient extends OpenPetsClient {
@@ -274,6 +276,22 @@ export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenP
     say: (message, sayOptions) => remote
       ? sendRemoteRequest(remote.endpoint, remote.token, remote.clientId, "pet.say", { message: validateRemoteMessage(message), ...(sayOptions?.reaction === undefined ? {} : { reaction: validateRemoteReaction(sayOptions.reaction) }) }, options)
       : sendDiscoveredRequest("pet.say", { message, reaction: sayOptions?.reaction, leaseId: sayOptions?.leaseId }, options),
+    requestClaudePermission: async (request) => {
+      if (remote) return null;
+      const validated = validateClaudePermissionRequest(request);
+      const result = await sendDiscoveredRequest<unknown>(
+        "claude.permissionRequest",
+        {
+          toolName: validated.toolName,
+          summary: validated.summary,
+          allowAvailable: validated.allowAvailable,
+          leaseId: validated.leaseId,
+          questions: validated.questions,
+        },
+        { ...options, responseTimeoutMs: 55_000 },
+      );
+      return parseClaudePermissionPromptResult(result);
+    },
     showMedia: (path, mediaOptions) => {
       if (remote) return unsupportedRemote();
       if (typeof path !== "string" || path.trim().length === 0) {

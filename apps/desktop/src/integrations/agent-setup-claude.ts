@@ -6,6 +6,7 @@ import {
   classifyClaudeMcpStatus,
   doctorClaudeHooks,
   installClaudeHooks,
+  setClaudeInteractivePermissionRequests,
   type ClaudeCommandSpec,
   type ClaudeHookDoctorResult,
   type ClaudeMcpPreview,
@@ -42,7 +43,16 @@ export interface ClaudeCodeStatus {
   readonly canRemove: boolean;
 }
 
-export type ClaudeSetupAction = "configure" | "replace" | "remove" | "install-memory" | "doctor-hooks" | "install-hooks" | "uninstall-hooks";
+const claudeSetupActions = [
+  "configure", "replace", "remove", "install-memory", "doctor-hooks", "install-hooks", "uninstall-hooks",
+  "enable-interactive-permissions", "disable-interactive-permissions"
+] as const;
+
+export type ClaudeSetupAction = typeof claudeSetupActions[number];
+
+export function isClaudeSetupAction(action: string): action is ClaudeSetupAction {
+  return (claudeSetupActions as readonly string[]).includes(action);
+}
 
 export interface ClaudeSetupActionResult {
   readonly ok: boolean;
@@ -162,6 +172,34 @@ export async function runClaudeAction(
       message: result.ok ? result.message : `Claude instructions were not updated: ${result.message}`,
       changed: result.ok && result.message.startsWith("Added"),
     };
+  }
+
+  if (action === "enable-interactive-permissions" || action === "disable-interactive-permissions") {
+    const enabled = action === "enable-interactive-permissions";
+    let result;
+    try {
+      result = setClaudeInteractivePermissionRequests(
+        enabled,
+        undefined,
+        dependencies.commandMode,
+        dependencies.selectedPetId,
+        dependencies.preferredNodeCommand,
+      );
+    } catch (error) {
+      return { ok: false, action, message: error instanceof Error ? error.message : "Claude permission prompt setup failed.", changed: false };
+    }
+    const message = enabled
+      ? "Claude permission requests will wait for an explicit choice in the pet. Unanswered requests use Claude Code's prompt."
+      : "Claude permission requests will use Claude Code's prompt.";
+    dependencies.finishAction({
+      action: "update",
+      selectedPetId: dependencies.selectedPetId,
+      command: ["open-pets-claude", action, ...createHookPetArgs(dependencies.selectedPetId)],
+      previousStatus: result.status,
+      success: result.status !== "error",
+      message,
+    });
+    return { ok: result.status !== "error", action, message, changed: result.changed };
   }
 
   if (action === "remove") {
@@ -296,7 +334,7 @@ function createBundledResourceErrorStatus(message: string): ClaudeCodeStatus {
 }
 
 function createHookErrorStatus(message: string): ClaudeHookDoctorResult {
-  return { status: "error", settingsPath: "~/.claude/settings.json", exists: false, valid: false, message, preview: {}, asyncSupported: false };
+  return { status: "error", settingsPath: "~/.claude/settings.json", exists: false, valid: false, message, preview: {}, asyncSupported: false, interactivePermissionRequestsEnabled: false };
 }
 
 async function detectClaudeCodeStatus(dependencies: ClaudeSetupDependencies): Promise<ClaudeCodeStatus> {
@@ -544,7 +582,11 @@ function finishAction(
 }
 
 function createHookJournalCommand(command: "doctor-hooks" | "install-hooks", selectedPetId: string | undefined): readonly string[] {
-  return selectedPetId ? ["open-pets-claude", command, "--pet", selectedPetId] : ["open-pets-claude", command];
+  return ["open-pets-claude", command, ...createHookPetArgs(selectedPetId)];
+}
+
+function createHookPetArgs(selectedPetId: string | undefined): readonly string[] {
+  return selectedPetId ? ["--pet", selectedPetId] : [];
 }
 
 function journalActionFor(action: ClaudeSetupAction): "configure" | "replace" | "remove" {

@@ -27,6 +27,8 @@ const supportedAgentSetupActions: readonly AgentSetupAction[] = [
   "doctor-hooks",
   "install-hooks",
   "uninstall-hooks",
+  "enable-interactive-permissions",
+  "disable-interactive-permissions",
   "opencode-install",
   "opencode-remove",
   "openclaw-install",

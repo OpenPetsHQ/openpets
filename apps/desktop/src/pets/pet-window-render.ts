@@ -367,10 +367,17 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
   const bubble = active.bubble;
   const token = escapeHtml(active.token);
   const toneClass = bubble.tone ? ` is-${bubble.tone}` : "";
+  const priorityClass = bubble.priority === "urgent" ? " is-urgent" : "";
   const accentClass = bubble.accent ? ` accent-${escapeHtml(bubble.accent)}` : "";
   const interactive = Boolean(bubble.actions?.length || bubble.input);
+  const reviewable = bubble.priority === "urgent" && interactive;
+  const reviewableClass = reviewable ? " is-reviewable" : "";
   const clickDismiss = bubble.dismissOn ? bubble.dismissOn.includes("click") : !interactive;
   const dismissAttr = clickDismiss ? ` data-dismiss-token="${token}"` : "";
+  const accessibleBodyId = interactive && (bubble.markdownHtml !== undefined || bubble.text !== undefined)
+    ? `bubble-text-${token}`
+    : undefined;
+  const accessibleBodyIdAttr = accessibleBodyId ? ` id="${accessibleBodyId}"` : "";
   const parts: string[] = [];
   if (bubble.indicator) parts.push(createPluginIndicatorMarkup(bubble.indicator));
   if (bubble.iconName || bubble.svgPath || bubble.imagePath) {
@@ -379,9 +386,9 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
     else if (bubble.iconName) parts.push(`<span class="bubble-plugin-icon" aria-hidden="true">${escapeHtml(namedHostIconGlyphs[bubble.iconName] ?? "•")}</span>`);
   }
   const body = bubble.markdownHtml !== undefined
-    ? `<div class="bubble-body"><span class="bubble-text bubble-markdown">${bubble.markdownHtml}</span></div>`
+    ? `<div class="bubble-body"><span class="bubble-text bubble-markdown"${accessibleBodyIdAttr}>${bubble.markdownHtml}</span></div>`
     : bubble.text !== undefined
-      ? `<div class="bubble-body"><span class="bubble-text">${escapeHtml(bubble.text)}</span></div>`
+      ? `<div class="bubble-body"><span class="bubble-text"${accessibleBodyIdAttr}>${escapeHtml(bubble.text)}</span></div>`
       : "";
   if (bubble.indicator && body) parts.push(`<div class="bubble-divider" aria-hidden="true"></div>`);
   if (body) parts.push(body);
@@ -393,10 +400,11 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
     const inputId = escapeHtml(input.id);
     const placeholder = input.placeholder ? ` placeholder="${escapeHtml(input.placeholder)}"` : "";
     const defaultValue = input.default !== undefined ? ` value="${escapeHtml(String(input.default))}"` : "";
+    const requireSelection = input.type === "select" && input.placeholder !== undefined && input.default === undefined;
     const control = input.type === "select"
-      ? `<select class="bubble-input-control" data-input-id="${inputId}">${(input.options ?? []).map((option) => `<option value="${escapeHtml(option.value)}"${String(input.default ?? "") === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>`
+      ? `<select class="bubble-input-control" data-input-id="${inputId}"${requireSelection ? " required" : ""}>${requireSelection ? `<option value="" disabled selected>${escapeHtml(input.placeholder!)}</option>` : ""}${(input.options ?? []).map((option) => `<option value="${escapeHtml(option.value)}"${String(input.default ?? "") === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>`
       : `<input class="bubble-input-control" data-input-id="${inputId}" type="${input.type === "number" ? "number" : "text"}"${placeholder}${defaultValue}>`;
-    parts.push(`<div class="bubble-input" data-bubble-token="${token}">${control}<button type="button" class="bubble-action is-primary" data-bubble-submit="${token}">${escapeHtml(input.submitLabel ?? "OK")}</button></div>`);
+    parts.push(`<div class="bubble-input" data-bubble-token="${token}">${control}<button type="button" class="bubble-action is-primary" data-bubble-submit="${token}"${requireSelection ? " disabled" : ""}>${escapeHtml(input.submitLabel ?? "OK")}</button></div>`);
   }
   if (bubble.actions?.length) {
     const buttons = bubble.actions.map((action) => `<button type="button" class="bubble-action is-${action.style}" data-bubble-token="${token}" data-bubble-action="${escapeHtml(action.id)}">${action.iconName ? `<span aria-hidden="true">${escapeHtml(namedHostIconGlyphs[action.iconName] ?? "")}</span> ` : ""}${escapeHtml(action.label)}</button>`).join("");
@@ -404,7 +412,13 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
   }
   const actionsClass = bubble.actions?.length ? " has-actions" : "";
   const hudClass = bubble.hud ? " has-hud" : "";
-  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${accentClass}" role="status" aria-live="polite"${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
+  const role = accessibleBodyId
+    ? (bubble.tone === "warning" && bubble.priority === "urgent" ? "alertdialog" : "dialog")
+    : "status";
+  const semantics = accessibleBodyId
+    ? `role="${role}" aria-labelledby="${accessibleBodyId}"`
+    : `role="${role}" aria-live="polite"`;
+  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${priorityClass}${accentClass}${reviewableClass}" ${semantics}${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
 }
 
 function createPluginIndicatorMarkup(indicator: PluginBubbleIndicator): string {
@@ -452,6 +466,11 @@ export function pluginBubblesCacheKey(pluginBubbles: PetPluginBubbles | null): s
 /** Whether the transient bubble shows a media preview (it gets the larger `.has-media` box). */
 export function bubbleHasMediaPreview(display: PetTransientDisplay | null, paused: boolean, pluginBubbles: PetPluginBubbles | null, speechBubblesEnabled: boolean): boolean {
   return speechBubblesEnabled && !pluginBubbles?.transient && !paused && Boolean(display?.mediaPath);
+}
+
+export function bubbleIsReviewable(pluginBubbles: PetPluginBubbles | null): boolean {
+  const bubble = pluginBubbles?.transient?.bubble;
+  return bubble?.priority === "urgent" && Boolean(bubble.actions?.length || bubble.input);
 }
 
 export function createBubbleMarkup(display: PetTransientDisplay | null, paused: boolean, badgeReaction: PetStatusBadgeReaction | null, dismissToken: string | undefined, pluginBubbles: PetPluginBubbles | null, speechBubblesEnabled: boolean): string {

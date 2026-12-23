@@ -812,6 +812,8 @@ export type ControlCenterAgentSetupAction =
   | "doctor-hooks"
   | "install-hooks"
   | "uninstall-hooks"
+  | "enable-interactive-permissions"
+  | "disable-interactive-permissions"
   | "opencode-install"
   | "opencode-remove"
   | "openclaw-install"
@@ -872,6 +874,7 @@ export type ControlCenterAgentSetupSnapshot = {
     readonly message: string;
     readonly preview: Record<string, unknown>;
     readonly asyncSupported: boolean;
+    readonly interactivePermissionRequestsEnabled: boolean;
     readonly backupPath?: string;
   };
   readonly memoryStatus: {

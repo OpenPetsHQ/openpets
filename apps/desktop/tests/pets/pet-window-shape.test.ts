@@ -231,6 +231,12 @@ assert.equal(getPetWindowSpriteBottomInset(true, 1.25), 98);
     bubbleHasMedia: true,
   }).shape.at(-1)!;
   assert.ok(mediaShape.height >= mediaBubbleHeight, "the whole media bubble stays clickable");
+  const reviewableShape = calculatePetInteractiveShape({
+    windowWidth: width, windowHeight: height, spriteWidth: 192, spriteHeight: 208,
+    scale: 0.75, hasBubble: true, bubbleIsReviewable: true,
+  }).shape.at(-1)!;
+  assert.ok(reviewableShape.height > normal.height, "reviewable prompts get a taller input region");
+  assert.ok(reviewableShape.y >= 0 && reviewableShape.y + reviewableShape.height <= height, "the input region stays inside the window");
 }
 
 // Measured pinned HUD lift moves the Linux pet hitbox and expands the HUD click region.

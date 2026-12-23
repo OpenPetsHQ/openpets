@@ -42,18 +42,49 @@ export function computeEffectiveWaylandBackend(
  * time, and some X11 window managers (KWin included; see #227) never
  * re-evaluate focus-acceptance for an already-mapped window after a later
  * `setFocusable(true)` — so toggling focusability at runtime silently stops
- * working the moment a chat bubble opens. Always allow focus when a plugin
- * bubble hosts an inline input/select that needs keyboard input. Preserve the
- * existing focusable behavior on macOS and Windows.
+ * working the moment a chat bubble opens. Always allow focus while a plugin
+ * bubble has keyboard controls, including action-only permission prompts.
+ * Preserve the existing focusable behavior on macOS and Windows.
  */
 export function shouldPetWindowBeFocusable(
   platform: NodeJS.Platform | string,
   effectiveWaylandBackend: boolean,
-  hasInteractiveInput = false,
+  hasKeyboardInteractiveContent = false,
 ): boolean {
-  if (hasInteractiveInput) return true;
+  if (hasKeyboardInteractiveContent) return true;
   if (platform !== "linux") return true;
   return !effectiveWaylandBackend;
+}
+
+type PetBubbleKeyboardSurface = {
+  readonly transient?: {
+    readonly bubble?: {
+      readonly text?: unknown;
+      readonly input?: unknown;
+      readonly actions?: readonly unknown[];
+    };
+  } | null;
+  readonly pinned?: {
+    readonly bubble?: {
+      readonly text?: unknown;
+      readonly input?: unknown;
+      readonly actions?: readonly unknown[];
+    };
+  } | null;
+};
+
+/**
+ * Whether either visible plugin-bubble slot has controls that need keyboard
+ * input. Kept pure so native Wayland focus policy can be covered without an
+ * Electron window or compositor.
+ */
+export function petBubbleHasKeyboardControls(
+  bubbles: PetBubbleKeyboardSurface | null | undefined,
+): boolean {
+  const slots = [bubbles?.transient, bubbles?.pinned];
+  return slots.some((slot) => Boolean(
+    slot?.bubble?.input || (slot?.bubble?.actions?.length ?? 0) > 0,
+  ));
 }
 
 /**

@@ -44,6 +44,7 @@ app/bootstrap.ts (Electron package entry → dist/app/bootstrap.js)
 ```
 local-ipc.ts → local-ipc-request-handler.ts → parseIpcRequest() → handleRequest()
 ├── hello/status/pets.list/pets.install
+├── claude.permissionRequest → ipc/claude-permission-prompt.ts → targeted pet bubble
 └── lease.acquire/heartbeat/release
     └── lease-manager.ts
         ├── resolveTarget() (default vs explicit pet)

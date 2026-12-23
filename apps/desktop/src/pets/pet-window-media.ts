@@ -56,7 +56,7 @@ export function applyPetWindowScaleOverride(window: BrowserWindow): void {
     setPetGazeScale(window, scale);
     window.webContents.send("openpets:pet-scale-override", scale);
     const shapeState = getPetWindowRecord(window)?.shapeState;
-    if (shapeState) applyLinuxPetWindowShape(window, shapeState.scale, shapeState.hasBubble, shapeState.hasPinned, shapeState.hasMediaBubble);
+    if (shapeState) applyLinuxPetWindowShape(window, shapeState.scale, shapeState.hasBubble, shapeState.hasPinned, shapeState.hasMediaBubble, shapeState.hasReviewableBubble);
   });
 }
 

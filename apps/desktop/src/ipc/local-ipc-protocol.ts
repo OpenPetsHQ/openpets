@@ -1,3 +1,4 @@
+import { isClaudePermissionRequestAllowEligible, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "@open-pets/client";
 import { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
 import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
 export { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
@@ -39,6 +40,7 @@ export type OpenPetsIpcMethod =
   | "pet.react"
   | "pet.say"
   | "pet.showMedia"
+  | "claude.permissionRequest"
   | "plugins.list"
   | "plugins.marketplace"
   | "plugins.inspect"
@@ -88,6 +90,7 @@ const allowedIpcMethods = new Set<string>([
   "pet.react",
   "pet.say",
   "pet.showMedia",
+  "claude.permissionRequest",
   "plugins.list",
   "plugins.marketplace",
   "plugins.inspect",
@@ -182,6 +185,89 @@ export function validateSayMessage(value: unknown): string {
   if (/https?:\/\/|www\.|\/[\w.-]+\/[\w./-]+|[A-Za-z]:\\/.test(message)) throw new IpcProtocolError("invalid_params", "Message contains a URL or path-like content.");
   if (/(api[_-]?key|secret|token|password|passwd|BEGIN [A-Z ]+PRIVATE KEY)/i.test(message)) throw new IpcProtocolError("invalid_params", "Message looks secret-like.");
   return message;
+}
+
+export function validateClaudePermissionRequest(value: unknown): ClaudePermissionRequest {
+  if (!isRecord(value)) throw new IpcProtocolError("invalid_params", "Claude permission request must be an object.");
+  if (typeof value.toolName !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(value.toolName)) {
+    throw new IpcProtocolError("invalid_params", "Invalid Claude tool name.");
+  }
+  if (!isSafeClaudePromptText(value.summary, 180)) {
+    throw new IpcProtocolError("invalid_params", "Claude permission summary is not safe to display.");
+  }
+  if (value.allowAvailable !== undefined && typeof value.allowAvailable !== "boolean") {
+    throw new IpcProtocolError("invalid_params", "Claude permission allow availability must be a boolean.");
+  }
+
+  const leaseId = validateOptionalLeaseId(value.leaseId);
+  const questions = value.questions === undefined ? undefined : validateClaudePermissionQuestions(value.questions);
+  const request = {
+    toolName: value.toolName,
+    summary: value.summary.trim(),
+    ...(questions ? { questions } : {}),
+  };
+  if (value.allowAvailable === true && !isClaudePermissionRequestAllowEligible(request)) {
+    throw new IpcProtocolError("invalid_params", "Claude permission request is not eligible for Allow.");
+  }
+  return {
+    ...request,
+    ...(typeof value.allowAvailable === "boolean" ? { allowAvailable: value.allowAvailable } : {}),
+    ...(leaseId ? { leaseId } : {}),
+    ...(questions ? { questions } : {}),
+  };
+}
+
+function validateClaudePermissionQuestions(value: unknown): readonly ClaudePermissionQuestion[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 4) {
+    throw new IpcProtocolError("invalid_params", "Claude question count is outside display limits.");
+  }
+  const seenIds = new Set<string>();
+  return value.map((question, questionIndex) => {
+    if (!isRecord(question)
+      || typeof question.id !== "string"
+      || question.id !== `question-${questionIndex}`
+      || seenIds.has(question.id)
+      || !isSafeClaudePromptText(question.question, 300)
+      || !Array.isArray(question.options)
+      || question.options.length < 2
+      || question.options.length > 8) {
+      throw new IpcProtocolError("invalid_params", "Invalid Claude question.");
+    }
+    seenIds.add(question.id);
+    const options = question.options.map((option, optionIndex) => {
+      if (!isRecord(option)
+        || typeof option.id !== "string"
+        || option.id !== `option-${questionIndex}-${optionIndex}`
+        || !isSafeClaudePromptText(option.label, 120)
+        || (option.description !== undefined && !isSafeClaudePromptText(option.description, 300))) {
+        throw new IpcProtocolError("invalid_params", "Invalid Claude question option.");
+      }
+      return {
+        id: option.id,
+        label: option.label.trim(),
+        ...(typeof option.description === "string" ? { description: option.description.trim() } : {}),
+      };
+    });
+    if (question.header !== undefined && !isSafeClaudePromptText(question.header, 80)) {
+      throw new IpcProtocolError("invalid_params", "Invalid Claude question header.");
+    }
+    return {
+      id: question.id,
+      question: question.question.trim(),
+      ...(typeof question.header === "string" ? { header: question.header.trim() } : {}),
+      options,
+    };
+  });
+}
+
+function isSafeClaudePromptText(value: unknown, maxLength: number): value is string {
+  return typeof value === "string"
+    && value.trim().length > 0
+    && value.length <= maxLength
+    && !/[\x00-\x1F\x7F]/.test(value)
+    && !/https?:\/\/|www\.|\b[A-Za-z]:\\|(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/i.test(value)
+    && !/\b(api[_-]?key|token|password|secret|authorization)\b\s*[:=]/i.test(value)
+    && !/\bBearer\s/i.test(value);
 }
 
 export function validateOptionalLeaseId(value: unknown): string | undefined {

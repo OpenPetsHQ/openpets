@@ -1,3 +1,4 @@
+import { claudePermissionBubbleOwnerId } from "../integrations/claude-permission-prompt-contract.js";
 import type { BrowserWindow } from "electron";
 
 import { getAppStateSnapshot } from "../state/state-store.js";
@@ -168,6 +169,7 @@ export function createPetController(port: PetControllerPort) {
     }
     const window = defaultPetWindow;
     const wasVisible = window.isVisible();
+    presentationBridge.defaultPetBubbleArbiter.clearPlugin(claudePermissionBubbleOwnerId(port.getPetId()));
     const hidePosition = wasVisible ? readWindowPosition(window) : null;
     hidePetWindow(window);
     unregisterRoamingPet(port.motionHandleId);
