@@ -19,7 +19,6 @@ const GetPetsPage = lazy(() => import("../pets/GetPetsPage.js").then((m) => ({ d
 const AssistantPage = lazy(() => import("../assistant/AssistantPage.js").then((m) => ({ default: m.AssistantPage })));
 const SettingsPage = lazy(() => import("../settings/SettingsPage.js").then((m) => ({ default: m.SettingsPage })));
 const PluginsPage = lazy(() => import("../plugins/PluginsPage.js").then((m) => ({ default: m.PluginsPage })));
-const AiSetupPage = lazy(() => import("../ai-setup/AiSetupPage.js").then((m) => ({ default: m.AiSetupPage })));
 const FeedbackPage = lazy(() => import("../feedback/FeedbackPage.js").then((m) => ({ default: m.FeedbackPage })));
 const FeedPage = lazy(() => import("../feed/FeedPage.js").then((m) => ({ default: m.FeedPage })));
 const StudioPage = lazy(() => import("../studio/StudioPage.js").then((m) => ({ default: m.StudioPage })));
@@ -79,7 +78,10 @@ export function ControlCenterRoutes(options: {
           busy={!!pets.busy}
           api={pets.petDetailApi}
           wardrobeApi={pets.wardrobeApiFor(selected)}
-          backLabel={router.currentRoute === "get-pets" ? t("cc.nav.getPets") : t("cc.nav.companions")}
+          backLabel={
+            router.petDetailReturnTarget?.backLabel
+            ?? (router.currentRoute === "get-pets" ? t("cc.nav.getPets") : t("cc.nav.companions"))
+          }
           onBack={router.closePetDetail}
           onInstall={() => void pets.act(t("pets.busy.installing"), () => api.installPet(selected.id))}
           onRemove={() => void pets.act(t("pets.busy.removing"), async () => {
@@ -200,7 +202,6 @@ export function ControlCenterRoutes(options: {
         />
       );
     }
-    if (router.currentRoute === "ai-setup") return <AiSetupPage api={api} />;
     if (router.currentRoute === "studio") {
       const studioSessionKey = studioProjects.sessionKey;
       return (
@@ -293,7 +294,14 @@ export function ControlCenterRoutes(options: {
       );
     }
     if (router.currentRoute === "integrations") {
-      return <AgentsPage api={api} onTokenHandoff={onTokenHandoff} />;
+      return (
+        <AgentsPage
+          api={api}
+          initialTab={router.agentsTab}
+          tabSeq={router.agentsTabSeq}
+          onTokenHandoff={onTokenHandoff}
+        />
+      );
     }
     return <TeamsView api={api} onNavigate={router.navigateToRoute} />;
   }

@@ -24,6 +24,9 @@ Docs here are the *narrative* layer on top of those maps.
   structural audit, dependency DAG, multi-round restructuring plan, and
   `R0`–`R6` review gates for `apps/desktop/src`, preloads, the renderer, i18n,
   and tests.
+- **[control-center-ui-audit.md](control-center-ui-audit.md)** - living v5.0.0
+  UX/UI craft audit, tab-by-tab redesign plan, inline legacy cleanup scope, and
+  visual verification gates for the Control Center.
 - **[auto-updates.md](auto-updates.md)** - v5 unified auto-updates architecture:
   in-place desktop app updates, plugin auto-updates (including bundled official
   overlays), and hash-verified pet updates.

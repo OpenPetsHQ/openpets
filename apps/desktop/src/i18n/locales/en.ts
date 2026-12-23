@@ -316,6 +316,7 @@ export const en = {
   // --- Common (renderer, shared across views) ---
   "common.retry": "Retry",
   "common.close": "Close",
+  "common.clearSearch": "Clear search",
   "common.save": "Save",
   "common.to": "to",
 
@@ -532,7 +533,17 @@ export const en = {
   "cc.getPets.install.extracting": "Installing…",
   // Control Center: sidebar
   "cc.nav.subtitle": "Control Center",
-  "cc.nav.main": "Main",
+  "cc.nav.group.companions": "Companions",
+  "cc.nav.group.workspace": "Workspace",
+  "cc.account.loading": "Loading account",
+  "cc.account.signIn": "Sign in",
+  "cc.account.signedInFallback": "Account",
+  "cc.account.menuLabel": "Account menu for {name}",
+  "cc.account.retryBalance": "Retry balance",
+  "cc.account.myProfile": "My profile",
+  "cc.account.editProfile": "Edit profile",
+  "cc.account.buyCredits": "Buy credits",
+  "cc.account.signOut": "Sign out",
   "cc.nav.more": "More",
   "cc.nav.companions": "My pets",
   "cc.nav.feed": "Community",
@@ -862,6 +873,8 @@ export const en = {
   // Control Center: Companions page and add dialog
   "cc.companions.title": "My pets",
   "cc.companions.description": "{pets} pets, {desktop} on your desktop. Open one to change its outfit, personality and settings.",
+  "cc.companions.descriptionOne": "1 pet, {desktop} on your desktop. Open it to change its outfit, personality and settings.",
+  "cc.companions.showPrimary": "Show {name}",
   "cc.companions.descriptionEmpty": "Your pets live here. Add one and it appears on your desktop.",
   "cc.companions.add": "Add pet",
   "cc.companions.emptyTitle": "No pets yet",

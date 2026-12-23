@@ -60,7 +60,10 @@ function formatTime(timestamp: number): string {
   }
 }
 
-export function AiSetupPage({ api }: { readonly api: AiSetupPageApi }) {
+export function AiSetupPage({ api, embedded = false }: {
+  readonly api: AiSetupPageApi;
+  readonly embedded?: boolean;
+}) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<AiSetupSnapshot | null>(null);
   const [error, setError] = useState("");
@@ -170,14 +173,8 @@ export function AiSetupPage({ api }: { readonly api: AiSetupPageApi }) {
         : t("cc.aiSetup.cliReady.npx")
     : t("cc.aiSetup.cliChecking");
 
-  return (
-    <div className="cc-page">
-      <PageHeader
-        title={t("cc.aiSetup.title")}
-        description={t("cc.aiSetup.description")}
-        art="ai-setup"
-      />
-
+  const content = (
+    <>
       {error && <PageNotice tone="error">{error}</PageNotice>}
 
       {cli && !cli.nodeAvailable && (
@@ -324,6 +321,21 @@ export function AiSetupPage({ api }: { readonly api: AiSetupPageApi }) {
           </div>
         </div>
       </SettingsGroup>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="cc-stack">{content}</div>;
+  }
+
+  return (
+    <div className="cc-page">
+      <PageHeader
+        title={t("cc.aiSetup.title")}
+        description={t("cc.aiSetup.description")}
+        art="ai-setup"
+      />
+      {content}
     </div>
   );
 }

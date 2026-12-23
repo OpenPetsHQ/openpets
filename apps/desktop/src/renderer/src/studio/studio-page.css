@@ -120,21 +120,19 @@ body.theme-dark .cc-credits-pill:hover {
 /* Studio Modal Shell & Illustrated Modal Hero */
 
 .cc-studio-modal {
-  width: min(640px, calc(100vw - 3rem));
+  --cc-modal-width: min(640px, calc(100vw - 3rem));
   max-height: calc(100vh - 3.5rem);
   overflow-y: auto;
   padding: 0 22px 22px;
-  display: flex;
-  flex-direction: column;
   gap: 14px;
 }
 
 .cc-studio-modal.is-compact {
-  width: min(460px, calc(100vw - 3rem));
+  --cc-modal-width: min(460px, calc(100vw - 3rem));
 }
 
 .cc-studio-modal.is-wide {
-  width: min(660px, calc(100vw - 3rem));
+  --cc-modal-width: min(660px, calc(100vw - 3rem));
 }
 
 .cc-studio-modal-hero {

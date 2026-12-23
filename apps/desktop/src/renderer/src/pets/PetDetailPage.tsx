@@ -7,6 +7,7 @@ import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
+import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { describeUnlockProvenance, type MotionUnlockActionHandlers } from "./motion-rarity.js";
@@ -246,16 +247,7 @@ export function PetDetailPage({
     setRenaming(false);
   }
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.defaultPrevented || scheduleOpen) return;
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-      event.preventDefault();
-      onBack();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onBack, scheduleOpen]);
+  useEscapeBack(onBack, { disabled: scheduleOpen });
 
   // Classic outfits are whole atlases, so previews follow the outfit worn.
   const spritesheet = usable && !isMotion ? installedPetSpritesheetUrl(pet.id, outfitId) : pet.spritesheet;

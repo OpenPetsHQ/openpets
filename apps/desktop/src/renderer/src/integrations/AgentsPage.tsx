@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { IconRefresh, IconSparkles } from "@tabler/icons-react";
+import { IconPlugConnected, IconRefresh, IconSparkles, IconTerminal2, IconWand } from "@tabler/icons-react";
 
+import { AiSetupPage, type AiSetupPageApi } from "../ai-setup/AiSetupPage.js";
 import { Button } from "../components/ui/Button.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
@@ -30,32 +31,48 @@ import { ConnectionsPanel } from "./ConnectionsPanel.js";
 import type { AgentSetupAction, AgentSetupCommandPaths, AgentSetupSnapshot, IntegrationsApi } from "./types.js";
 import "./agents-page.css";
 
-type AgentsTab = "agents" | "connections";
+export type AgentsTab = "agents" | "ai-setup" | "connections";
 
 /**
- * Agents: coding agents that make the pet react while they work, and the
- * network connections (LAN, remote control) other machines and tools use.
+ * Agents: coding agents that make the pet react while they work, AI-driven
+ * CLI setup, and the network connections (LAN, remote control) other machines
+ * and tools use.
  */
-export function AgentsPage({ api, onTokenHandoff }: {
-  readonly api: IntegrationsApi;
+export function AgentsPage({ api, initialTab = "agents", tabSeq = 0, onTokenHandoff }: {
+  readonly api: IntegrationsApi & AiSetupPageApi;
+  readonly initialTab?: AgentsTab;
+  readonly tabSeq?: number;
   readonly onTokenHandoff: React.ComponentProps<typeof ConnectionsPanel>["onTokenHandoff"];
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<AgentsTab>("agents");
+  const [tab, setTab] = useState<AgentsTab>(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab, tabSeq]);
 
   return (
     <div className="cc-page">
-      <PageHeader title={t("cc.agents.title")} description={t("cc.agents.description")} art="agents" />
-      <PageTabs
-        label={t("cc.agents.title")}
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "agents", label: t("cc.agents.tab.agents") },
-          { id: "connections", label: t("cc.agents.tab.connections") },
-        ]}
-      />
-      {tab === "agents" ? <CodingAgentsPanel api={api} /> : <ConnectionsPanel onTokenHandoff={onTokenHandoff} />}
+      <div className="cc-bounded">
+        <PageHeader title={t("cc.agents.title")} description={t("cc.agents.description")} art="agents" />
+        <PageTabs
+          label={t("cc.agents.title")}
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "agents", label: t("cc.agents.tab.agents"), icon: <IconTerminal2 /> },
+            { id: "ai-setup", label: t("cc.nav.aiSetup"), icon: <IconWand /> },
+            { id: "connections", label: t("cc.agents.tab.connections"), icon: <IconPlugConnected /> },
+          ]}
+        />
+        {tab === "agents" ? (
+          <CodingAgentsPanel api={api} />
+        ) : tab === "ai-setup" ? (
+          <AiSetupPage api={api} embedded />
+        ) : (
+          <ConnectionsPanel onTokenHandoff={onTokenHandoff} />
+        )}
+      </div>
     </div>
   );
 }

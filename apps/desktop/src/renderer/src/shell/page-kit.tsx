@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconSearch, IconX } from "@tabler/icons-react";
+import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n";
 
 /**
@@ -220,8 +221,9 @@ export function Segmented<T extends string | number>({ label, options, value, di
 
 /**
  * A styled single-choice dropdown: a trigger showing the current option and a
- * listbox popover. Arrow keys move, Enter or Space picks, Escape and an outside
- * click close. Use it where a segmented control would have too many options.
+ * top-layer in-tree `popover="manual"` listbox that escapes `.cc-list`
+ * overflow clipping and remains interactive inside native `<dialog>` modals.
+ * Arrow keys move, Enter or Space picks, Escape and an outside click close.
  */
 export function Select<T extends string | number>({ label, options, value, disabled, placeholder, icon, onChange }: {
   readonly label: string;
@@ -234,20 +236,22 @@ export function Select<T extends string | number>({ label, options, value, disab
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const listId = useId();
   const selectedIndex = options.findIndex((option) => option.value === value);
   const current = selectedIndex >= 0 ? options[selectedIndex] : null;
 
-  useEffect(() => {
-    if (!open) return;
-    function handlePointer(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", handlePointer);
-    return () => document.removeEventListener("pointerdown", handlePointer);
-  }, [open]);
+  useAnchoredPopover({
+    open,
+    onClose: () => setOpen(false),
+    triggerRef,
+    popoverRef: listRef,
+    placement: "bottom-end",
+    matchTriggerWidth: true,
+    offset: 4,
+    returnFocusOnEscape: true,
+  });
 
   function openList() {
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
@@ -271,7 +275,9 @@ export function Select<T extends string | number>({ label, options, value, disab
     }
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
+      triggerRef.current?.focus();
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((index) => Math.min(options.length - 1, index + 1));
@@ -287,7 +293,7 @@ export function Select<T extends string | number>({ label, options, value, disab
   }
 
   return (
-    <div className="cc-select" ref={rootRef}>
+    <div className="cc-select">
       <button
         ref={triggerRef}
         type="button"
@@ -304,35 +310,84 @@ export function Select<T extends string | number>({ label, options, value, disab
         <span className={current ? "cc-select-value" : "cc-select-value cc-select-placeholder"}>{current?.label ?? placeholder ?? ""}</span>
         <IconChevronDown aria-hidden="true" />
       </button>
-      {open && (
-        <ul
-          id={listId}
-          className="cc-select-list"
-          role="listbox"
-          aria-label={label}
-          aria-activedescendant={`${listId}-${activeIndex}`}
-        >
-          {options.map((option, index) => {
-            const selected = option.value === value;
-            return (
-              <li
-                key={String(option.value)}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={selected}
-                className={`cc-select-option ${index === activeIndex ? "is-active" : ""}`}
-                onPointerEnter={() => setActiveIndex(index)}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => choose(index)}
-              >
-                <span>{option.label}</span>
-                {selected && <IconCheck aria-hidden="true" />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul
+        ref={listRef}
+        id={listId}
+        popover="manual"
+        className="cc-select-list cc-popover"
+        role="listbox"
+        aria-label={label}
+        aria-activedescendant={open ? `${listId}-${activeIndex}` : undefined}
+      >
+        {open && options.map((option, index) => {
+          const selected = option.value === value;
+          return (
+            <li
+              key={String(option.value)}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={selected}
+              className={`cc-select-option ${index === activeIndex ? "is-active" : ""}`}
+              onPointerEnter={() => setActiveIndex(index)}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => choose(index)}
+            >
+              <span className="cc-select-option-label">{option.label}</span>
+              {selected && <IconCheck aria-hidden="true" />}
+            </li>
+          );
+        })}
+      </ul>
     </div>
+  );
+}
+
+/** Shared search input with a clear (`×`) button when non-empty. */
+export function SearchInput({
+  value,
+  placeholder,
+  ariaLabel,
+  disabled,
+  className = "",
+  onChange,
+}: {
+  readonly value: string;
+  readonly placeholder: string;
+  readonly ariaLabel: string;
+  readonly disabled?: boolean;
+  readonly className?: string;
+  readonly onChange: (next: string) => void;
+}) {
+  const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <label className={`cc-search ${className}`.trim()}>
+      <IconSearch aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="search"
+        value={value}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {value.length > 0 && !disabled && (
+        <button
+          type="button"
+          className="cc-search-clear"
+          aria-label={t("common.clearSearch")}
+          title={t("common.clearSearch")}
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          <IconX size={13} aria-hidden="true" />
+        </button>
+      )}
+    </label>
   );
 }
 

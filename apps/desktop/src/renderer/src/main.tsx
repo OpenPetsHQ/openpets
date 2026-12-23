@@ -1,7 +1,8 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { IconSparkles, IconX } from "@tabler/icons-react";
+import { IconRefresh, IconSparkles, IconX } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../ipc/control-center-ipc-contract.js";
+import type { StudioCreatorProfile } from "../../studio/studio-contract.js";
 import type {
   AnnouncementAction,
   AnnouncementActionSlot,
@@ -10,6 +11,7 @@ import type {
 import { AnnouncementsHost } from "./announcements/AnnouncementsHost.js";
 import { Button } from "./components/ui/Button.js";
 import { controlCenterApi } from "./control-center-api.js";
+import { useGlobalStudioSession } from "./hooks/useGlobalStudioSession.js";
 import { useI18n } from "./i18n";
 import type { RemotePairingResult } from "./integrations/connections-types.js";
 import { RemoteTokenHandoffModal, type RemoteTokenHandoffState } from "./integrations/RemoteTokenHandoffModal.js";
@@ -21,8 +23,9 @@ import { CreditUnlockConfirmDialog } from "./studio/CreditUnlockConfirmDialog.js
 import { useStudioCredits } from "./studio/use-studio-credits.js";
 import { useStudioProjects } from "./studio/use-studio-projects.js";
 import { AppSettingsProvider } from "./settings/AppSettingsContext.js";
-import { AppShell } from "./shell/AppShell.js";
+import { AppShell, type ShellAccountFooterState } from "./shell/AppShell.js";
 import { ControlCenterRoutes } from "./shell/ControlCenterRoutes.js";
+import { PageNotice } from "./shell/page-kit.js";
 import { useControlCenterRouter } from "./shell/useControlCenterRouter.js";
 import { usePromoDialogs } from "./shell/usePromoDialogs.js";
 import { UpdateHost } from "./updates/UpdateHost.js";
@@ -34,22 +37,26 @@ import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
 
 export type { ControlCenterApi };
 
-const api = controlCenterApi();
-
-const RefreshIcon = () => (
-  <svg className="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-    <path d="M21 3v5h-5" />
-    <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
-    <path d="M3 21v-5h5" />
-  </svg>
+const StudioSignInDialog = lazy(() =>
+  import("./feed/StudioSignInDialog.js").then((m) => ({ default: m.StudioSignInDialog })),
 );
+const EditProfileDialog = lazy(() =>
+  import("./feed/EditProfileDialog.js").then((m) => ({ default: m.EditProfileDialog })),
+);
+
+const api = controlCenterApi();
 
 function ControlCenter() {
   const { t } = useI18n();
   const [remoteTokenHandoff, setRemoteTokenHandoff] = useState<RemoteTokenHandoffState>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const routeScrollPositionsRef = useRef(new Map<string, number>());
+  const prevRouteKeyRef = useRef<string | null>(null);
+  const prevSelectedIdRef = useRef<string>("");
+
   const promo = usePromoDialogs(api);
   const router = useControlCenterRouter({ api });
+  const globalSession = useGlobalStudioSession({ api, t });
   const credits = useStudioCredits(api);
   const studioProjects = useStudioProjects({
     api,
@@ -64,6 +71,12 @@ function ControlCenter() {
     readonly error: string | null;
     readonly parentLocked: boolean;
   } | null>(null);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [editProfileLoading, setEditProfileLoading] = useState(false);
+  const [editProfileError, setEditProfileError] = useState<string | null>(null);
+  const [editProfileData, setEditProfileData] = useState<StudioCreatorProfile | null>(null);
+  const editProfileRequestIdRef = useRef(0);
+
   const communityAttention = useCommunityAttention({
     api,
     isCommunityRoute: router.currentRoute === "feed",
@@ -151,6 +164,69 @@ function ControlCenter() {
   });
   storeErrorRef.current = pets.setError;
 
+  // Reset scroll on route switches while restoring saved list scroll on detail back-nav.
+  useEffect(() => {
+    const scroller = mainRef.current;
+    const nextRouteKey = router.currentRoute;
+    const prevRouteKey = prevRouteKeyRef.current;
+    const prevSelectedId = prevSelectedIdRef.current;
+    const nextSelectedId = router.selectedId;
+
+    if (scroller && prevRouteKey !== null) {
+      if (!prevSelectedId && nextSelectedId) {
+        routeScrollPositionsRef.current.set(prevRouteKey, scroller.scrollTop);
+        scroller.scrollTop = 0;
+      } else if (prevSelectedId && !nextSelectedId) {
+        const saved = routeScrollPositionsRef.current.get(nextRouteKey) ?? 0;
+        window.requestAnimationFrame(() => {
+          if (mainRef.current) {
+            mainRef.current.scrollTop = saved;
+          }
+        });
+      } else if (prevRouteKey !== nextRouteKey) {
+        scroller.scrollTop = 0;
+      }
+    }
+
+    prevRouteKeyRef.current = nextRouteKey;
+    prevSelectedIdRef.current = nextSelectedId;
+  }, [router.currentRoute, router.selectedId]);
+
+  const loadEditProfile = useCallback(async () => {
+    const username = globalSession.session?.user?.username;
+    if (!username || !api.getCreatorProfile) {
+      return;
+    }
+    const requestId = ++editProfileRequestIdRef.current;
+    setEditProfileLoading(true);
+    setEditProfileError(null);
+    void pets.loadPetsData().catch(() => undefined);
+    try {
+      const result = await api.getCreatorProfile(username);
+      if (requestId !== editProfileRequestIdRef.current) return;
+      if (!result.ok) {
+        setEditProfileError(result.message);
+        return;
+      }
+      setEditProfileData(result.data);
+    } catch (err) {
+      if (requestId === editProfileRequestIdRef.current) {
+        setEditProfileError(String((err as Error)?.message ?? err));
+      }
+    } finally {
+      if (requestId === editProfileRequestIdRef.current) {
+        setEditProfileLoading(false);
+      }
+    }
+  }, [globalSession.session?.user?.username, pets.loadPetsData]);
+
+  const handleOpenGlobalEditProfile = useCallback(() => {
+    setEditProfileData(null);
+    setEditProfileError(null);
+    setEditProfileOpen(true);
+    void loadEditProfile();
+  }, [loadEditProfile]);
+
   const openDeepLinkedPet = useCallback((route: "pets" | "get-pets", petId: string) => {
     const generation = router.activatePetDeepLinkState(route, petId);
     pets.hydrateDeepLinkedPet(petId, generation);
@@ -196,6 +272,10 @@ function ControlCenter() {
       router.openAssistantProviders();
       return;
     }
+    if (action.route === "ai-setup") {
+      router.openAgentsTab("ai-setup");
+      return;
+    }
     if (action.route === "whats-new") {
       router.openFeedUpdatesDeepLink();
       return;
@@ -220,6 +300,41 @@ function ControlCenter() {
     + communityAttention.unreadNotifications
     + (communityAttention.hasUnseenEvent ? 1 : 0);
 
+  const primaryComposerPet = useMemo(() => {
+    const primaryId = pets.defaultId || pets.companions?.primaryCompanionId || null;
+    if (!primaryId) return null;
+    return pets.composerPets.find((pet) => pet.id === primaryId) ?? null;
+  }, [pets.composerPets, pets.defaultId, pets.companions?.primaryCompanionId]);
+
+  const accountFooter = useMemo<ShellAccountFooterState>(() => ({
+    loading: !globalSession.sessionLoaded,
+    signedIn: globalSession.signedIn,
+    username: globalSession.session?.user?.username ?? null,
+    displayName: globalSession.session?.user?.displayName ?? null,
+    avatarUrl: globalSession.session?.user?.avatarUrl ?? null,
+    creditsBalance: credits.loaded ? credits.balance : null,
+    creditsError: credits.creditsError,
+    onSignIn: () => globalSession.openSignIn(),
+    onOpenProfile: () => {
+      const username = globalSession.session?.user?.username;
+      if (username) {
+        router.openFeedDeepLink({ creatorUsername: username });
+      } else {
+        router.navigateToRoute("feed");
+      }
+    },
+    onEditProfile: handleOpenGlobalEditProfile,
+    onBuyCredits: () => credits.openBuyCredits(),
+    onRetryCredits: () => void credits.refreshCredits(),
+    onSignOut: () => void globalSession.logout(),
+  }), [
+    globalSession,
+    credits,
+    router.openFeedDeepLink,
+    router.navigateToRoute,
+    handleOpenGlobalEditProfile,
+  ]);
+
   return (
     <AppShell
       route={router.currentRoute}
@@ -229,9 +344,17 @@ function ControlCenter() {
       studioAttentionDot={studioProjects.hasUnseenCompletion}
       updateAvailableVersion={promo.updateStatus?.state === "available" ? promo.updateStatus.latestVersion ?? null : null}
       onOpenUpdate={promo.handleOpenUpdateModal}
+      account={accountFooter}
+      mainRef={mainRef}
       onNavigate={router.navigateToRoute}
     >
-      {pets.error && <div className="error cc-banner">{pets.error}</div>}
+      {router.petsRouteActive && pets.error && (
+        <div className="cc-banner">
+          <PageNotice tone="error" onDismiss={() => pets.setError("")}>
+            {pets.error}
+          </PageNotice>
+        </div>
+      )}
       {unlocks.unlockNotice && (
         <div className="cc-unlock-banner" role="status" aria-live="polite">
           <IconSparkles className="cc-unlock-banner-icon" size={18} aria-hidden="true" />
@@ -242,7 +365,7 @@ function ControlCenter() {
           </span>
           <button
             type="button"
-            className="cc-feed-link-btn"
+            className="cc-link-button"
             onClick={() => {
               const targetPetId = unlocks.unlockNotice!.petId;
               const isInstalled = (pets.state?.pets.installed ?? []).some((pet) => pet.id === targetPetId);
@@ -264,17 +387,21 @@ function ControlCenter() {
       )}
 
       {router.petsRouteActive && pets.catalogSearchState.status === "error" && pets.catalogSearchState.error && (
-        <div className="error cc-banner flex items-center justify-between gap-3">
-          <span>{pets.catalogSearchState.error}</span>
-          <Button
-            variant="secondary"
-            size="compact"
-            icon={<RefreshIcon />}
-            disabled={!!pets.busy}
-            onClick={pets.retryCatalogSearch}
-          >
-            {t("common.retry")}
-          </Button>
+        <div className="cc-banner">
+          <PageNotice tone="error">
+            <span className="cc-banner-inline">
+              <span>{pets.catalogSearchState.error}</span>
+              <Button
+                variant="secondary"
+                size="compact"
+                icon={<IconRefresh size={14} />}
+                disabled={!!pets.busy}
+                onClick={pets.retryCatalogSearch}
+              >
+                {t("common.retry")}
+              </Button>
+            </span>
+          </PageNotice>
         </div>
       )}
 
@@ -350,6 +477,41 @@ function ControlCenter() {
             });
           }}
         />
+      )}
+      {globalSession.signInOpen && (
+        <Suspense fallback={null}>
+          <StudioSignInDialog
+            isOpen={globalSession.signInOpen}
+            reasonMessage={globalSession.signInReason}
+            session={globalSession.session}
+            externalError={globalSession.signInExternalError}
+            onClose={globalSession.closeSignIn}
+            onStartGoogle={globalSession.startGoogle}
+            onStartEmail={globalSession.startEmail}
+            onVerifyEmail={globalSession.verifyEmail}
+          />
+        </Suspense>
+      )}
+      {editProfileOpen && (
+        <Suspense fallback={null}>
+          <EditProfileDialog
+            isOpen={editProfileOpen}
+            api={api}
+            profile={editProfileData}
+            loadingProfile={editProfileLoading}
+            loadError={editProfileError}
+            onRetryLoad={() => void loadEditProfile()}
+            petOptions={pets.composerPets}
+            primaryPet={primaryComposerPet}
+            onClose={() => {
+              editProfileRequestIdRef.current += 1;
+              setEditProfileOpen(false);
+            }}
+            onSaved={(nextSession) => {
+              globalSession.applySessionSnapshot(nextSession);
+            }}
+          />
+        </Suspense>
       )}
     </AppShell>
   );

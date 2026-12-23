@@ -39,7 +39,7 @@
   --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(18, 26, 46, 0.04);
 
   display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-columns: 212px minmax(0, 1fr);
   height: 100vh;
   background: var(--cc-backdrop);
   color: var(--cc-ink);
@@ -120,6 +120,23 @@ body.theme-dark .cc-shell {
 .cc-brand-text span {
   font-size: 12px;
   color: var(--cc-muted);
+}
+
+.cc-nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+}
+
+.cc-nav-group-label {
+  padding: 2px 10px 4px;
+  color: var(--cc-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  user-select: none;
 }
 
 .cc-nav {
@@ -228,7 +245,18 @@ body.theme-dark .cc-shell {
 }
 
 .cc-banner {
-  margin: 16px 28px 0;
+  max-width: 1180px;
+  margin: 16px auto 0;
+  padding: 0 28px;
+}
+
+.cc-banner-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
 }
 
 .cc-page {
@@ -238,6 +266,14 @@ body.theme-dark .cc-shell {
   max-width: 1180px;
   margin: 0 auto;
   padding: 22px 28px 40px;
+}
+
+.cc-bounded {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 880px;
 }
 
 .cc-page-head {
@@ -261,7 +297,7 @@ body.theme-dark .cc-shell {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 24px;
-  min-height: 132px;
+  min-height: 108px;
   border-bottom: 1px solid var(--cc-line);
 }
 
@@ -275,7 +311,7 @@ body.theme-dark .cc-shell {
   flex-direction: column;
   gap: 6px;
   align-self: center;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
 }
 
 .cc-hero h1 {
@@ -287,7 +323,7 @@ body.theme-dark .cc-shell {
 }
 
 .cc-hero-description {
-  max-width: 520px;
+  max-width: min(580px, calc(100% - 160px));
   margin: 0;
   color: var(--cc-ink-2);
   font-size: 13.5px;
@@ -304,7 +340,7 @@ body.theme-dark .cc-shell {
 /* The art stands on the header's bottom rule, like the pets stand on a shelf. */
 .cc-hero-art {
   display: block;
-  height: 132px;
+  height: 108px;
   width: auto;
   margin-bottom: -1px;
   image-rendering: auto;
@@ -337,10 +373,11 @@ body.theme-dark .cc-shell {
 .cc-row-control {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  max-width: 60%;
+  max-width: 62%;
 }
 
 .cc-row-block .cc-row-control {
@@ -422,14 +459,25 @@ body.theme-dark .cc-row-note.is-warning {
   color: var(--cc-muted);
 }
 
-.cc-select-list {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 40;
-  min-width: 100%;
-  max-height: 260px;
+/* Shared in-tree top-layer popover base */
+
+.cc-popover[popover] {
+  position: fixed;
+  inset: auto;
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink);
+  overflow: visible;
+}
+
+.cc-popover[popover]:not(:popover-open) {
+  display: none;
+}
+
+.cc-select-list.cc-popover[popover] {
+  max-height: 320px;
   padding: 4px;
   overflow-y: auto;
   list-style: none;
@@ -437,6 +485,10 @@ body.theme-dark .cc-row-note.is-warning {
   border-radius: 10px;
   background: var(--cc-surface);
   box-shadow: 0 10px 28px rgba(18, 26, 46, 0.16);
+}
+
+body.theme-dark .cc-select-list.cc-popover[popover] {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
 }
 
 .cc-select-option {
@@ -448,8 +500,14 @@ body.theme-dark .cc-row-note.is-warning {
   border-radius: 7px;
   color: var(--cc-ink);
   font-size: 13px;
-  white-space: nowrap;
   cursor: pointer;
+}
+
+.cc-select-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cc-select-option.is-active {
@@ -537,6 +595,11 @@ body.theme-dark .cc-notice.is-warning {
   border-radius: var(--cc-radius);
   color: var(--cc-muted);
   text-align: center;
+}
+
+.cc-illustrated-empty .cc-actions {
+  justify-content: center;
+  margin-top: 4px;
 }
 
 .cc-illustrated-empty img {
@@ -1265,6 +1328,7 @@ body.theme-dark .cc-status-yellow {
 
 .cc-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -2340,7 +2404,7 @@ body.theme-dark .cc-status-yellow {
 .cc-search input {
   width: 100%;
   height: 34px;
-  padding: 0 10px 0 32px;
+  padding: 0 30px 0 32px;
   border: 1px solid var(--cc-line-strong);
   border-radius: 8px;
   background: var(--cc-surface);
@@ -2349,6 +2413,38 @@ body.theme-dark .cc-status-yellow {
   font-size: 13px;
   -webkit-appearance: none;
   appearance: none;
+}
+
+.cc-search-clear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.cc-search-clear svg {
+  position: static;
+  width: 13px;
+  height: 13px;
+  pointer-events: none;
+}
+
+.cc-search-clear:hover {
+  background: color-mix(in srgb, var(--cc-ink) 8%, transparent);
+  color: var(--cc-ink);
+}
+
+.cc-search-clear:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
 }
 
 .cc-search input::-webkit-search-decoration,
@@ -3235,38 +3331,13 @@ body.theme-dark .cc-status-yellow {
 
 /* Modal dialogs (components/ui/AccessibleDialog.tsx) */
 
-.cc-modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  animation: cc-modal-fade 140ms ease-out;
-}
+/* Native <dialog> modal shell (AccessibleDialog) */
 
-.cc-modal-backdrop {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border: 0;
-  background: rgba(18, 26, 46, 0.32);
-  cursor: default;
-}
-
-body.theme-dark .cc-modal-backdrop {
-  background: rgba(0, 0, 0, 0.55);
-}
-
-.cc-modal {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: min(480px, calc(100vw - 3rem));
-  max-height: calc(100vh - 4rem);
+dialog.cc-modal {
+  margin: auto;
+  width: var(--cc-modal-width, min(480px, calc(100vw - 3rem)));
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 3.5rem);
   padding: 22px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3278,11 +3349,28 @@ body.theme-dark .cc-modal-backdrop {
   animation: cc-modal-in 160ms ease-out;
 }
 
-.cc-modal:focus {
+dialog.cc-modal[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+dialog.cc-modal::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(18, 26, 46, 0.34);
+  animation: cc-modal-fade 140ms ease-out;
+}
+
+body.theme-dark dialog.cc-modal::backdrop {
+  background: rgba(0, 0, 0, 0.56);
+}
+
+dialog.cc-modal:focus {
   outline: none;
 }
 
-.cc-modal h2 {
+dialog.cc-modal h2 {
   margin: 0;
   color: var(--cc-ink);
   font-size: 18px;
@@ -3302,13 +3390,177 @@ body.theme-dark .cc-modal-backdrop {
   }
 }
 
-.cc-dialog-wide {
-  width: min(640px, calc(100vw - 3rem));
+dialog.cc-modal.cc-dialog-wide {
+  --cc-modal-width: min(640px, calc(100vw - 3rem));
+}
+
+dialog.cc-modal.whats-new-dialog {
+  --cc-modal-width: min(620px, calc(100vw - 3rem));
+}
+
+dialog.cc-modal.cc-signin-dialog {
+  --cc-modal-width: min(440px, calc(100vw - 3rem));
+}
+
+dialog.cc-modal.cc-confirm-dialog {
+  --cc-modal-width: min(440px, calc(100vw - 3rem));
 }
 
 .cc-dialog-head {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cc-dialog-title-group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cc-dialog-subtitle {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cc-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cc-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cc-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cc-dialog-field > span {
+  color: var(--cc-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cc-dialog-field > small {
+  color: var(--cc-muted);
+  font-size: 11.5px;
+}
+
+.cc-dialog-field .cc-select,
+.cc-dialog-field .cc-select-trigger {
+  width: 100%;
+  max-width: none;
+}
+
+.cc-dialog-divider {
+  display: flex;
   align-items: center;
+  gap: 10px;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-dialog-divider::before,
+.cc-dialog-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--cc-line);
+}
+
+.cc-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cc-confirm-message {
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Shared Edit Profile dialog layout */
+
+.cc-edit-cover-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-edit-cover-preview {
+  height: 104px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-line);
+  background: var(--cc-stage);
+  overflow: hidden;
+}
+
+.cc-edit-cover-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cc-edit-cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cc-edit-handle-input {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 8px;
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  gap: 4px;
+}
+
+.cc-edit-handle-input:focus-within {
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+}
+
+.cc-edit-handle-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.cc-edit-sync-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cc-edit-pet-pickers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 
@@ -3472,53 +3724,236 @@ body.theme-dark .cc-modal-backdrop {
   cursor: default;
 }
 
-/* Narrow windows */
+/* Narrow windows (Electron minimum CSS width is ~867px; <=1020px tightens padding and splits) */
 
-@media (max-width: 860px) {
-  .cc-shell {
-    grid-template-columns: 64px minmax(0, 1fr);
+@media (max-width: 1020px) {
+  .cc-page {
+    padding: 18px 20px 36px;
   }
 
-  .cc-brand-text,
-  .cc-nav-label,
-  .cc-nav-count {
-    display: none;
-  }
-
-  .cc-brand {
-    justify-content: center;
-    padding: 2px 0 18px;
-  }
-
-  .cc-nav-item {
-    justify-content: center;
-    padding: 9px 0;
+  .cc-banner {
+    padding: 0 20px;
   }
 
   .cc-showcase {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .cc-hero {
-    min-height: 104px;
-  }
-
-  .cc-hero-art {
-    height: 96px;
+  .cc-hero-description {
+    max-width: min(480px, calc(100% - 130px));
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .cc-hero-art {
     display: none;
   }
+
+  .cc-edit-pet-pickers {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-/* Sidebar update pill & promo/update modals + banners */
+/* Sidebar pinned footer: utilities, update pill, global Account & Credits */
 
 .cc-sidebar-footer {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding-top: 12px;
+  border-top: 1px solid var(--cc-line);
+}
+
+.cc-account-skeleton {
+  height: 44px;
+  border-radius: var(--cc-radius-sm);
+  background: color-mix(in srgb, var(--cc-ink) 6%, transparent);
+}
+
+.cc-account-signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.cc-account-signin:hover {
+  border-color: var(--cc-accent-line);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-account-signin:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-account-wrap {
+  position: relative;
+}
+
+.cc-account-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.cc-account-trigger:hover {
+  border-color: var(--cc-line-strong);
+  background: var(--cc-surface-2);
+}
+
+.cc-account-trigger:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-account-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+}
+
+.cc-account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cc-account-meta {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.cc-account-handle {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cc-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-account-credits {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-account-chevron {
+  flex: none;
+  color: var(--cc-muted);
+  transition: transform 140ms ease;
+}
+
+.cc-account-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.cc-account-popover.cc-popover[popover] {
+  min-width: 188px;
+  padding: 5px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 12px;
+  background: var(--cc-surface);
+  box-shadow: 0 12px 32px rgba(18, 26, 46, 0.18);
+}
+
+body.theme-dark .cc-account-popover.cc-popover[popover] {
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.52);
+}
+
+.cc-account-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-account-menu-item:hover {
+  background: var(--cc-surface-2);
+}
+
+.cc-account-menu-item:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -1px;
+}
+
+.cc-account-menu-item.is-danger {
+  color: var(--cc-danger);
+}
+
+.cc-account-menu-item.is-danger:hover {
+  background: var(--cc-danger-soft);
+}
+
+.cc-account-menu-item.is-warn {
+  color: #b45309;
+}
+
+body.theme-dark .cc-account-menu-item.is-warn {
+  color: #fbbf24;
+}
+
+.cc-account-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--cc-line);
 }
 
 .cc-update-pill {
@@ -3585,11 +4020,8 @@ body.theme-dark .cc-modal-backdrop {
 }
 
 .cc-promo-dialog {
-  width: min(500px, calc(100vw - 32px));
+  --cc-modal-width: min(500px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   padding: 20px;
   border-radius: 18px;
   border: 1px solid var(--cc-line-strong);
@@ -3955,8 +4387,8 @@ body.theme-dark .cc-promo-banner {
   .cc-anim-tile,
   .cc-trick-card,
   .cc-outfit,
-  .cc-modal,
-  .cc-modal-overlay,
+  dialog.cc-modal,
+  dialog.cc-modal::backdrop,
   .cc-update-pill,
   .cc-promo-banner-btn {
     transition: none;

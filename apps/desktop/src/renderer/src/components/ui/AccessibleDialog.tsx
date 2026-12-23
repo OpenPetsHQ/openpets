@@ -1,10 +1,26 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
+import { IconX } from "@tabler/icons-react";
+import { Button } from "./Button.js";
 
-// Modal dialog shell shared by Control Center views: traps focus, closes on
-// Escape/backdrop (unless busy), and restores focus to the opener on close.
+function isPointerOutsideDialog(event: React.PointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement): boolean {
+  const rect = dialog.getBoundingClientRect();
+  return (
+    event.clientX < rect.left
+    || event.clientX > rect.right
+    || event.clientY < rect.top
+    || event.clientY > rect.bottom
+  );
+}
+
+/**
+ * Unified native `<dialog>` modal shell for Control Center.
+ * Uses `showModal()` for top-layer rendering, inert page background, Escape
+ * handling, and automatic focus return to the invoking control.
+ */
 export function AccessibleDialog({
   isOpen,
   onClose,
+  onRequestClose,
   titleId,
   descriptionId,
   ariaLabel,
@@ -15,95 +31,186 @@ export function AccessibleDialog({
   className = "",
   role = "dialog",
 }: {
-  isOpen: boolean;
-  onClose?: () => void;
-  titleId?: string;
-  descriptionId?: string;
-  ariaLabel?: string;
-  closeOnBackdropClick?: boolean;
-  preventEscapeClose?: boolean;
-  isBusy?: boolean;
-  children: React.ReactNode;
-  className?: string;
-  role?: "dialog" | "alertdialog";
+  readonly isOpen: boolean;
+  readonly onClose?: () => void;
+  /** Optional guard invoked before Escape or backdrop dismissal; return false to keep open. */
+  readonly onRequestClose?: () => boolean;
+  readonly titleId?: string;
+  readonly descriptionId?: string;
+  readonly ariaLabel?: string;
+  readonly closeOnBackdropClick?: boolean;
+  readonly preventEscapeClose?: boolean;
+  readonly isBusy?: boolean;
+  readonly children: React.ReactNode;
+  readonly className?: string;
+  readonly role?: "dialog" | "alertdialog";
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedBackdropRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onRequestCloseRef = useRef(onRequestClose);
+  onRequestCloseRef.current = onRequestClose;
 
   useEffect(() => {
-    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
 
-    previouslyFocusedElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusableSelector = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
 
-    requestAnimationFrame(() => {
-      const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(focusableSelector);
-      if (firstFocusable) {
-        firstFocusable.focus();
-      } else if (dialogRef.current) {
-        dialogRef.current.focus();
-      }
-    });
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (!preventEscapeClose && !isBusy && onClose) {
-          event.preventDefault();
-          onClose();
-        }
+    const handleCancel = (event: Event) => {
+      if (isBusy || preventEscapeClose) {
+        event.preventDefault();
         return;
       }
-
-      if (event.key !== "Tab") return;
-      const dialogNode = dialogRef.current;
-      if (!dialogNode) return;
-
-      const focusable = Array.from(dialogNode.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) => element.offsetParent !== null);
-      if (!focusable.length) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-
-      if (event.shiftKey && document.activeElement === first) {
+      if (onRequestCloseRef.current && !onRequestCloseRef.current()) {
         event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      previouslyFocusedElementRef.current?.focus();
+    const handleClose = () => {
+      dialog.returnValue = "";
+      if (isOpen) {
+        onCloseRef.current?.();
+      }
     };
-  }, [isOpen, preventEscapeClose, isBusy, onClose]);
 
-  if (!isOpen) return null;
+    dialog.addEventListener("cancel", handleCancel);
+    dialog.addEventListener("close", handleClose);
+    return () => {
+      dialog.removeEventListener("cancel", handleCancel);
+      dialog.removeEventListener("close", handleClose);
+    };
+  }, [isBusy, preventEscapeClose, isOpen]);
 
   return (
-    <div className="cc-modal-overlay">
-      <div
-        className="cc-modal-backdrop"
-        onClick={() => {
-          if (closeOnBackdropClick && !isBusy && onClose) {
-            onClose();
-          }
-        }}
-      />
-      <div
-        ref={dialogRef}
-        role={role}
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        aria-label={ariaLabel}
-        tabIndex={-1}
-        className={`cc-modal ${className}`}
-      >
-        {children}
+    <dialog
+      ref={dialogRef}
+      role={role === "alertdialog" ? "alertdialog" : undefined}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      aria-label={ariaLabel}
+      className={`cc-modal ${className}`.trim()}
+      onPointerDown={(event) => {
+        const dialog = dialogRef.current;
+        if (!isOpen || !closeOnBackdropClick || isBusy || !dialog) {
+          pressedBackdropRef.current = false;
+          return;
+        }
+        // Require BOTH direct target match AND outside coordinates so clicks on
+        // overflowing in-tree `[popover]` options never dismiss the parent dialog.
+        pressedBackdropRef.current = event.target === dialog && isPointerOutsideDialog(event, dialog);
+      }}
+      onPointerUp={(event) => {
+        const dialog = dialogRef.current;
+        const shouldDismiss =
+          isOpen
+          && closeOnBackdropClick
+          && !isBusy
+          && pressedBackdropRef.current
+          && dialog !== null
+          && event.target === dialog
+          && isPointerOutsideDialog(event, dialog);
+        pressedBackdropRef.current = false;
+        if (!shouldDismiss || !dialog) {
+          return;
+        }
+        if (onRequestCloseRef.current && !onRequestCloseRef.current()) {
+          return;
+        }
+        dialog.close();
+      }}
+    >
+      {isOpen ? children : null}
+    </dialog>
+  );
+}
+
+/**
+ * Standardized confirmation dialog for irreversible or high-impact actions.
+ * Focuses the safe Cancel action by default via `autoFocus`.
+ */
+export function ConfirmDialog({
+  isOpen,
+  title,
+  message,
+  confirmLabel,
+  cancelLabel,
+  closeLabel,
+  danger = true,
+  busy = false,
+  onConfirm,
+  onClose,
+}: {
+  readonly isOpen: boolean;
+  readonly title: React.ReactNode;
+  readonly message: React.ReactNode;
+  readonly confirmLabel: string;
+  readonly cancelLabel: string;
+  readonly closeLabel?: string;
+  readonly danger?: boolean;
+  readonly busy?: boolean;
+  readonly onConfirm: () => void;
+  readonly onClose: () => void;
+}) {
+  const titleId = useId();
+  const descriptionId = useId();
+
+  return (
+    <AccessibleDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      titleId={titleId}
+      descriptionId={descriptionId}
+      isBusy={busy}
+      role="alertdialog"
+      className="cc-dialog cc-confirm-dialog"
+    >
+      <div className="cc-dialog-head">
+        <h2 id={titleId}>{title}</h2>
+        <span className="cc-spacer" />
+        <button
+          type="button"
+          className="cc-icon-button"
+          aria-label={closeLabel ?? cancelLabel}
+          disabled={busy}
+          onClick={onClose}
+        >
+          <IconX size={16} />
+        </button>
       </div>
-    </div>
+      <p id={descriptionId} className="cc-confirm-message">{message}</p>
+      <div className="cc-dialog-footer">
+        <button
+          type="button"
+          className="btn btn-secondary btn-compact"
+          autoFocus
+          disabled={busy}
+          onClick={onClose}
+        >
+          {cancelLabel}
+        </button>
+        <Button
+          variant={danger ? "danger" : "primary"}
+          size="compact"
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </Button>
+      </div>
+    </AccessibleDialog>
   );
 }

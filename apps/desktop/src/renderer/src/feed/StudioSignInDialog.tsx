@@ -2,10 +2,10 @@ import React, { useEffect, useId, useState } from "react";
 import { IconBrandGoogle, IconKey, IconMail, IconX } from "@tabler/icons-react";
 
 import type { StudioSessionSnapshot } from "../../../studio/studio-contract.js";
+import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
-import { FeedModalDialog } from "./FeedModalDialog.js";
 
 export interface StudioSignInDialogProps {
   readonly isOpen: boolean;
@@ -130,35 +130,33 @@ export function StudioSignInDialog({
   }
 
   return (
-    <FeedModalDialog
+    <AccessibleDialog
       isOpen={isOpen}
       onClose={onClose}
       titleId={titleId}
       descriptionId={descriptionId}
       isBusy={busy}
-      className="cc-feed-signin-modal"
+      className="cc-dialog cc-signin-dialog"
     >
-      <div className="cc-feed-dialog-header">
-        <div>
-          <h1 id={titleId} className="cc-feed-dialog-title">
-            {t("cc.feed.auth.title")}
-          </h1>
-          <p id={descriptionId} className="cc-feed-dialog-subtitle">
+      <div className="cc-dialog-head">
+        <div className="cc-dialog-title-group">
+          <h2 id={titleId}>{t("cc.feed.auth.title")}</h2>
+          <p id={descriptionId} className="cc-dialog-subtitle">
             {reasonMessage || t("cc.feed.auth.subtitle")}
           </p>
         </div>
         <button
           type="button"
-          className="cc-feed-icon-btn"
+          className="cc-icon-button"
           aria-label={t("cc.feed.close")}
           disabled={busy}
           onClick={onClose}
         >
-          <IconX size={18} />
+          <IconX size={16} />
         </button>
       </div>
 
-      <div className="cc-feed-dialog-body">
+      <div className="cc-dialog-body">
         {encryptionUnavailable && (
           <PageNotice tone="warning">{t("cc.feed.auth.encryptionUnavailable")}</PageNotice>
         )}
@@ -171,27 +169,27 @@ export function StudioSignInDialog({
 
         {googleAvailable && (
           <>
-            <div className="cc-feed-full-btn-wrap">
-              <Button
-                variant="primary"
-                icon={<IconBrandGoogle size={16} />}
-                disabled={busy || encryptionUnavailable}
-                onClick={() => void handleGoogleClick()}
-              >
-                {t("cc.feed.auth.continueGoogle")}
-              </Button>
-            </div>
-            <div className="cc-feed-divider">
+            <Button
+              variant="primary"
+              fullWidth
+              icon={<IconBrandGoogle size={16} />}
+              disabled={busy || encryptionUnavailable}
+              onClick={() => void handleGoogleClick()}
+            >
+              {t("cc.feed.auth.continueGoogle")}
+            </Button>
+            <div className="cc-dialog-divider">
               <span>{t("cc.feed.auth.orEmail")}</span>
             </div>
           </>
         )}
 
         {!challengeId ? (
-          <form className="cc-feed-auth-form" onSubmit={(event) => void handleEmailStart(event)}>
-            <label className="cc-feed-field">
+          <form className="cc-dialog-form" onSubmit={(event) => void handleEmailStart(event)}>
+            <label className="cc-dialog-field">
               <span>{t("cc.feed.auth.emailLabel")}</span>
               <input
+                className="cc-input"
                 type="email"
                 autoComplete="email"
                 autoFocus={!googleAvailable}
@@ -201,28 +199,28 @@ export function StudioSignInDialog({
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            <div className="cc-feed-full-btn-wrap">
-              <Button
-                type="submit"
-                variant={googleAvailable ? "secondary" : "primary"}
-                icon={<IconMail size={15} />}
-                disabled={busy || encryptionUnavailable || !email.trim()}
-              >
-                {busy ? t("cc.feed.auth.sendingCode") : t("cc.feed.auth.sendCode")}
-              </Button>
-            </div>
+            <Button
+              type="submit"
+              variant={googleAvailable ? "secondary" : "primary"}
+              fullWidth
+              icon={<IconMail size={15} />}
+              disabled={busy || encryptionUnavailable || !email.trim()}
+            >
+              {busy ? t("cc.feed.auth.sendingCode") : t("cc.feed.auth.sendCode")}
+            </Button>
           </form>
         ) : (
-          <form className="cc-feed-auth-form" onSubmit={(event) => void handleEmailVerify(event)}>
-            <p className="cc-feed-auth-sent">
+          <form className="cc-dialog-form" onSubmit={(event) => void handleEmailVerify(event)}>
+            <p className="cc-dialog-subtitle">
               {t("cc.feed.auth.codeSentTo", { email })}
             </p>
             {devCodeHint && (
               <PageNotice tone="warning">Dev code: {devCodeHint}</PageNotice>
             )}
-            <label className="cc-feed-field">
+            <label className="cc-dialog-field">
               <span>{t("cc.feed.auth.codeLabel")}</span>
               <input
+                className="cc-input"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -233,7 +231,7 @@ export function StudioSignInDialog({
                 onChange={(event) => setCode(event.target.value)}
               />
             </label>
-            <div className="cc-feed-auth-actions">
+            <div className="cc-dialog-footer">
               <Button
                 type="button"
                 variant="secondary"
@@ -260,6 +258,6 @@ export function StudioSignInDialog({
           </form>
         )}
       </div>
-    </FeedModalDialog>
+    </AccessibleDialog>
   );
 }

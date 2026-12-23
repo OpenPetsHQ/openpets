@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useState } from "react";
-import { IconCheck, IconPhotoPlus, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
+import React, { useEffect, useId, useMemo, useState } from "react";
+import { IconCheck, IconPhotoPlus, IconRefresh, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import {
@@ -10,10 +10,10 @@ import {
   type StudioSessionSnapshot,
 } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
+import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
-import { FeedModalDialog } from "./FeedModalDialog.js";
+import { PageNotice, Select, type ChoiceOption } from "../shell/page-kit.js";
 import type { ComposerPetOption } from "./MomentComposerDialog.js";
 
 function encodePetRef(ref: { readonly source: "catalog" | "community" | "own"; readonly id: string } | null): string {
@@ -37,6 +37,9 @@ export function EditProfileDialog({
   isOpen,
   api,
   profile,
+  loadingProfile = false,
+  loadError = null,
+  onRetryLoad,
   petOptions,
   primaryPet,
   onClose,
@@ -45,6 +48,9 @@ export function EditProfileDialog({
   readonly isOpen: boolean;
   readonly api: ControlCenterApi;
   readonly profile: StudioCreatorProfile | null;
+  readonly loadingProfile?: boolean;
+  readonly loadError?: string | null;
+  readonly onRetryLoad?: () => void;
   readonly petOptions: readonly ComposerPetOption[];
   readonly primaryPet: ComposerPetOption | null;
   readonly onClose: () => void;
@@ -77,14 +83,51 @@ export function EditProfileDialog({
   }, [isOpen, profile]);
 
   const ownPets = profile?.pets ?? [];
-  const mergedOptions: ComposerPetOption[] = [];
-  const seenKeys = new Set<string>();
-  for (const opt of petOptions) {
-    const key = `${opt.source}:${opt.id}`;
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    mergedOptions.push(opt);
-  }
+  const mergedOptions = useMemo(() => {
+    const list: ComposerPetOption[] = [];
+    const seenKeys = new Set<string>();
+    for (const opt of petOptions) {
+      const key = `${opt.source}:${opt.id}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      list.push(opt);
+    }
+    return list;
+  }, [petOptions]);
+
+  const companionSelectOptions = useMemo<readonly ChoiceOption<string>[]>(() => {
+    const opts: ChoiceOption<string>[] = [
+      { value: "", label: t("cc.feed.editProfile.noneSelected") },
+      ...mergedOptions.map((opt) => ({
+        value: `${opt.source}:${opt.id}`,
+        label: opt.displayName,
+      })),
+    ];
+    for (const pet of ownPets) {
+      const value = `own:${pet.id}`;
+      if (!opts.some((existing) => existing.value === value)) {
+        opts.push({ value, label: pet.name });
+      }
+    }
+    return opts;
+  }, [mergedOptions, ownPets, t]);
+
+  const avatarSelectOptions = useMemo<readonly ChoiceOption<string>[]>(() => {
+    const opts: ChoiceOption<string>[] = [
+      { value: "", label: t("cc.feed.editProfile.defaultAvatar") },
+      ...mergedOptions.map((opt) => ({
+        value: `${opt.source}:${opt.id}`,
+        label: opt.displayName,
+      })),
+    ];
+    for (const pet of ownPets) {
+      const value = `own:${pet.id}`;
+      if (!opts.some((existing) => existing.value === value)) {
+        opts.push({ value, label: pet.name });
+      }
+    }
+    return opts;
+  }, [mergedOptions, ownPets, t]);
 
   async function handleUploadCover(): Promise<void> {
     if (!api.pickFeedImages || !api.uploadStudioCover || coverBusy) return;
@@ -165,176 +208,174 @@ export function EditProfileDialog({
   }
 
   const safeCover = coverUrl?.startsWith("data:image/") ? coverUrl : safeStudioMediaUrl(coverUrl ?? undefined);
+  const dialogOpen = isOpen && (profile !== null || loadingProfile || loadError !== null);
 
   return (
-    <FeedModalDialog
-      isOpen={isOpen && profile !== null}
+    <AccessibleDialog
+      isOpen={dialogOpen}
       onClose={onClose}
       titleId={titleId}
       isBusy={saving || coverBusy}
-      className="cc-feed-composer-modal"
+      className="cc-dialog cc-dialog-wide cc-edit-profile-dialog"
     >
-      <div className="cc-feed-dialog-header">
-        <div>
-          <h1 id={titleId} className="cc-feed-dialog-title">
-            {t("cc.feed.editProfile.title")}
-          </h1>
-          <p className="cc-feed-dialog-subtitle">{t("cc.feed.editProfile.subtitle")}</p>
+      <div className="cc-dialog-head">
+        <div className="cc-dialog-title-group">
+          <h2 id={titleId}>{t("cc.feed.editProfile.title")}</h2>
+          <p className="cc-dialog-subtitle">{t("cc.feed.editProfile.subtitle")}</p>
         </div>
         <button
           type="button"
-          className="cc-feed-icon-btn"
+          className="cc-icon-button"
           aria-label={t("cc.feed.close")}
           disabled={saving || coverBusy}
           onClick={onClose}
         >
-          <IconX size={18} />
+          <IconX size={16} />
         </button>
       </div>
 
-      <form className="cc-feed-dialog-body cc-edit-profile-form" onSubmit={(event) => void handleSubmit(event)}>
-        {error && <PageNotice tone="error">{error}</PageNotice>}
-
-        <div className="cc-edit-cover-block">
-          <div className="cc-edit-cover-preview">
-            {safeCover && <img src={safeCover} alt="" />}
-          </div>
-          <div className="cc-edit-cover-actions">
-            <Button
-              type="button"
-              variant="secondary"
-              size="compact"
-              icon={<IconPhotoPlus size={14} />}
-              disabled={coverBusy || saving}
-              onClick={() => void handleUploadCover()}
-            >
-              {coverUrl ? t("cc.feed.editProfile.replaceCover") : t("cc.feed.editProfile.uploadCover")}
+      {loadingProfile && !profile ? (
+        <div className="cc-dialog-body" aria-busy="true">
+          <p className="cc-muted">{t("cc.credits.buy.loading")}</p>
+        </div>
+      ) : loadError && !profile ? (
+        <div className="cc-dialog-body">
+          <PageNotice tone="error">{loadError}</PageNotice>
+          <div className="cc-dialog-footer">
+            <Button type="button" variant="secondary" size="compact" onClick={onClose}>
+              {t("common.close")}
             </Button>
-            {coverUrl && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="compact"
-                icon={<IconTrash size={14} />}
-                disabled={coverBusy || saving}
-                onClick={() => void handleRemoveCover()}
-              >
-                {t("cc.feed.editProfile.removeCover")}
+            {onRetryLoad && (
+              <Button type="button" variant="primary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryLoad}>
+                {t("common.retry")}
               </Button>
             )}
           </div>
         </div>
+      ) : (
+        <form className="cc-dialog-body cc-dialog-form" onSubmit={(event) => void handleSubmit(event)}>
+          {error && <PageNotice tone="error">{error}</PageNotice>}
 
-        <label className="cc-edit-field">
-          <span>{t("cc.feed.editProfile.displayName")}</span>
-          <input
-            type="text"
-            value={displayName}
-            maxLength={STUDIO_FEED_LIMITS.displayNameMax}
-            disabled={saving}
-            onChange={(event) => setDisplayName(event.target.value)}
-          />
-        </label>
+          <div className="cc-edit-cover-block">
+            <div className="cc-edit-cover-preview">
+              {safeCover && <img src={safeCover} alt="" />}
+            </div>
+            <div className="cc-edit-cover-actions">
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                icon={<IconPhotoPlus size={14} />}
+                disabled={coverBusy || saving}
+                onClick={() => void handleUploadCover()}
+              >
+                {coverUrl ? t("cc.feed.editProfile.replaceCover") : t("cc.feed.editProfile.uploadCover")}
+              </Button>
+              {coverUrl && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="compact"
+                  icon={<IconTrash size={14} />}
+                  disabled={coverBusy || saving}
+                  onClick={() => void handleRemoveCover()}
+                >
+                  {t("cc.feed.editProfile.removeCover")}
+                </Button>
+              )}
+            </div>
+          </div>
 
-        <label className="cc-edit-field">
-          <span>{t("cc.feed.editProfile.username")}</span>
-          <div className="cc-edit-handle-input">
-            <span aria-hidden="true">@</span>
+          <label className="cc-dialog-field">
+            <span>{t("cc.feed.editProfile.displayName")}</span>
             <input
+              className="cc-input"
               type="text"
-              value={username}
-              maxLength={24}
+              value={displayName}
+              maxLength={STUDIO_FEED_LIMITS.displayNameMax}
               disabled={saving}
-              onChange={(event) => setUsername(event.target.value.toLowerCase())}
+              onChange={(event) => setDisplayName(event.target.value)}
             />
-          </div>
-          <small>{t("cc.feed.editProfile.usernameNote")}</small>
-        </label>
-
-        <label className="cc-edit-field">
-          <span>
-            {t("cc.feed.editProfile.bio")} ({bio.length}/{STUDIO_FEED_LIMITS.bioMax})
-          </span>
-          <textarea
-            rows={3}
-            value={bio}
-            maxLength={STUDIO_FEED_LIMITS.bioMax}
-            disabled={saving}
-            onChange={(event) => setBio(event.target.value)}
-          />
-        </label>
-
-        {primaryPet && (
-          <div className="cc-edit-sync-row">
-            <Button
-              type="button"
-              variant="secondary"
-              size="compact"
-              icon={<IconSparkles size={14} />}
-              onClick={handleSyncPrimaryPet}
-            >
-              {t("cc.feed.editProfile.usePrimaryPet", { name: primaryPet.displayName })}
-            </Button>
-          </div>
-        )}
-
-        <div className="cc-edit-pet-pickers">
-          <label className="cc-edit-field">
-            <span>{t("cc.feed.editProfile.featuredCompanion")}</span>
-            <select
-              value={companionKey}
-              disabled={saving}
-              onChange={(event) => setCompanionKey(event.target.value)}
-            >
-              <option value="">{t("cc.feed.editProfile.noneSelected")}</option>
-              {mergedOptions.map((opt) => (
-                <option key={`c-${opt.source}:${opt.id}`} value={`${opt.source}:${opt.id}`}>
-                  {opt.displayName}
-                </option>
-              ))}
-              {ownPets.map((pet) => (
-                <option key={`co-${pet.id}`} value={`own:${pet.id}`}>
-                  {pet.name}
-                </option>
-              ))}
-            </select>
           </label>
 
-          <label className="cc-edit-field">
-            <span>{t("cc.feed.editProfile.avatarPet")}</span>
-            <select
-              value={avatarPetKey}
-              disabled={saving}
-              onChange={(event) => setAvatarPetKey(event.target.value)}
-            >
-              <option value="">{t("cc.feed.editProfile.defaultAvatar")}</option>
-              {mergedOptions.map((opt) => (
-                <option key={`a-${opt.source}:${opt.id}`} value={`${opt.source}:${opt.id}`}>
-                  {opt.displayName}
-                </option>
-              ))}
-              {ownPets.map((pet) => (
-                <option key={`ao-${pet.id}`} value={`own:${pet.id}`}>
-                  {pet.name}
-                </option>
-              ))}
-            </select>
-            <small>{t("cc.feed.editProfile.avatarPetHint")}</small>
+          <label className="cc-dialog-field">
+            <span>{t("cc.feed.editProfile.username")}</span>
+            <div className="cc-edit-handle-input">
+              <span aria-hidden="true">@</span>
+              <input
+                type="text"
+                value={username}
+                maxLength={24}
+                disabled={saving}
+                onChange={(event) => setUsername(event.target.value.toLowerCase())}
+              />
+            </div>
+            <small>{t("cc.feed.editProfile.usernameNote")}</small>
           </label>
-        </div>
 
-        <footer className="cc-feed-composer-footer">
-          <span />
-          <div className="cc-feed-composer-submit-row">
+          <label className="cc-dialog-field">
+            <span>
+              {t("cc.feed.editProfile.bio")} ({bio.length}/{STUDIO_FEED_LIMITS.bioMax})
+            </span>
+            <textarea
+              className="cc-textarea"
+              rows={3}
+              value={bio}
+              maxLength={STUDIO_FEED_LIMITS.bioMax}
+              disabled={saving}
+              onChange={(event) => setBio(event.target.value)}
+            />
+          </label>
+
+          {primaryPet && (
+            <div className="cc-edit-sync-row">
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                icon={<IconSparkles size={14} />}
+                onClick={handleSyncPrimaryPet}
+              >
+                {t("cc.feed.editProfile.usePrimaryPet", { name: primaryPet.displayName })}
+              </Button>
+            </div>
+          )}
+
+          <div className="cc-edit-pet-pickers">
+            <div className="cc-dialog-field">
+              <span>{t("cc.feed.editProfile.featuredCompanion")}</span>
+              <Select
+                label={t("cc.feed.editProfile.featuredCompanion")}
+                options={companionSelectOptions}
+                value={companionKey}
+                disabled={saving}
+                onChange={setCompanionKey}
+              />
+            </div>
+
+            <div className="cc-dialog-field">
+              <span>{t("cc.feed.editProfile.avatarPet")}</span>
+              <Select
+                label={t("cc.feed.editProfile.avatarPet")}
+                options={avatarSelectOptions}
+                value={avatarPetKey}
+                disabled={saving}
+                onChange={setAvatarPetKey}
+              />
+              <small>{t("cc.feed.editProfile.avatarPetHint")}</small>
+            </div>
+          </div>
+
+          <footer className="cc-dialog-footer">
             <Button type="button" variant="secondary" size="compact" disabled={saving || coverBusy} onClick={onClose}>
               {t("cc.feed.cancel")}
             </Button>
             <Button type="submit" variant="primary" size="compact" icon={<IconCheck size={14} />} disabled={saving || coverBusy}>
               {saving ? t("cc.feed.editProfile.saving") : t("cc.feed.editProfile.save")}
             </Button>
-          </div>
-        </footer>
-      </form>
-    </FeedModalDialog>
+          </footer>
+        </form>
+      )}
+    </AccessibleDialog>
   );
 }

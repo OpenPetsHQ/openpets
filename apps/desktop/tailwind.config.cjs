@@ -1,4 +1,5 @@
 module.exports = {
+  darkMode: ["selector", "body.theme-dark"],
   content: ["./src/renderer/**/*.{ts,tsx,html}"],
   theme: {
     extend: {
