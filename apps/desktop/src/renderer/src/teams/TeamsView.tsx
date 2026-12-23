@@ -165,7 +165,10 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
   }, t("cc.teams.error.discard"));
 
   const handleSyncNow = () => runAction("syncing", async () => {
-    const next = await api.syncTeamsNow();
+    const [next] = await Promise.all([
+      api.syncTeamsNow(),
+      api.syncManagerCheckIns?.().catch(() => undefined),
+    ]);
     setSnapshot(next);
     setCheckInsSyncSeq((seq) => seq + 1);
     return t("cc.teams.toast.synced");

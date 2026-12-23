@@ -346,6 +346,8 @@ export function ChallengeDetailView({
             const isHeartBusy = heartKind !== null && heartBusyKey === `${heartKind}:${heartId}`;
             const petInstalled = entry.pet ? installedPetIds.has(entry.pet.id) : false;
             const commentCount = entry.moment?.comments ?? entry.pet?.comments ?? 0;
+            const reportKind = entry.moment ? "moment" : entry.pet ? "pet" : null;
+            const reportId = entry.moment?.id ?? entry.pet?.id ?? "";
             return (
               <article key={`${entry.user.username}-${rank}`} className={`cc-podium-card is-rank-${rank}`}>
                 <span className="cc-podium-rank">#{rank}</span>
@@ -414,6 +416,17 @@ export function ChallengeDetailView({
                       onClick={() => onInstallCommunityPet(entry.pet!.id, entry.pet!.name)}
                     >
                       <IconDownload size={14} />
+                    </button>
+                  )}
+                  {reportKind && !entry.moment?.mine && (
+                    <button
+                      type="button"
+                      className="cc-feed-icon-btn"
+                      aria-label={t("cc.feed.report")}
+                      title={t("cc.feed.report")}
+                      onClick={() => setReportTarget({ kind: reportKind, id: reportId })}
+                    >
+                      <IconFlag size={13} />
                     </button>
                   )}
                 </div>

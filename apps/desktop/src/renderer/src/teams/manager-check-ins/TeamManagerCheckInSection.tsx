@@ -151,11 +151,11 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
     void loadSnapshot();
   }, [loadSnapshot]);
 
-  // Honor parent PageHeader Sync button clicks.
+  // Reload freshly synced check-ins snapshot after parent PageHeader Sync completes.
   useEffect(() => {
     if (syncSeq !== prevSyncSeqRef.current) {
       prevSyncSeqRef.current = syncSeq;
-      void loadSnapshot(true);
+      void loadSnapshot(false);
     }
   }, [syncSeq, loadSnapshot]);
 

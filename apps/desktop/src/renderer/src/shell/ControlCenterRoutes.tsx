@@ -221,8 +221,8 @@ export function ControlCenterRoutes(options: {
         <StudioPage
           key={studioSessionKey}
           api={api}
-          signedIn={credits.signedIn}
-          sessionLoaded={globalSession.sessionLoaded && credits.loaded}
+          signedIn={globalSession.signedIn}
+          sessionLoaded={globalSession.sessionLoaded}
           balance={credits.balance}
           costs={credits.costs}
           creditsError={credits.creditsError}
