@@ -21,16 +21,28 @@ export type TextModelClientOptions = {
   readonly maxResponseBytes?: number;
 };
 
-type ToolReplay = Map<number, { firstCallId: string; reasoning: string }>;
+const MAX_TOOL_REPLAY_ENTRIES = 64;
+const MINIMAX_OPENAI_BASE_URLS = new Set([
+  "https://api.minimax.io/v1",
+  "https://api-us.minimax.io/v1",
+  "https://api.minimaxi.com/v1",
+]);
+
+type ToolReplayScope = {
+  readonly baseUrl: string;
+  readonly model: string;
+};
+
+type ToolReplayStore = Map<string, string>;
 
 export class TextModelClient implements PetAssistantTextModel {
   readonly #provider: HostProviderOperations;
   readonly #timeoutMs: number;
   readonly #maxRequestBytes: number;
   readonly #maxResponseBytes: number;
-  // Only a turn-scoped client can keep provider-only data; nothing is added to
-  // the public assistant messages, transcript, or persisted history.
-  #toolReplay?: ToolReplay;
+  // Shared across turns on the same client so multi-turn tool history keeps
+  // provider-private reasoning_content without adding it to transcripts or archives.
+  #toolReplay: ToolReplayStore = new Map();
   #snapshotPromise: Promise<ProviderOperationSnapshot> | null = null;
 
   constructor(secretsOrProvider: PluginSecretsStore | HostProviderOperations, options: TextModelClientOptions = {}) {
@@ -52,10 +64,21 @@ export class TextModelClient implements PetAssistantTextModel {
       const body = encodeAnthropicRequest(request, model);
       return decodeAnthropicResponse(await this.#request(provider, "/v1/messages", body, signal));
     }
-    const body = encodeOpenAiRequest(request, model, this.#toolReplay);
+    const replayScope = getMinimaxReplayScope(provider.profile);
+    const body = encodeOpenAiRequest(request, model, replayScope, this.#toolReplay);
     const response = await this.#request(provider, "/chat/completions", body, signal);
-    return decodeOpenAiResponse(response, (firstCallId, reasoning) => {
-      this.#toolReplay?.set(request.messages.length, { firstCallId, reasoning });
+    const previousMessage = replayScope ? lastNonSystemOpenAiMessage(request.messages) : null;
+    return decodeOpenAiResponse(response, (toolCallResponse, reasoning) => {
+      if (!replayScope) {
+        return;
+      }
+      const assistantMessage: PetAssistantMessage = {
+        role: "assistant",
+        ...(toolCallResponse.text === undefined ? {} : { content: toolCallResponse.text }),
+        toolCalls: toolCallResponse.toolCalls,
+      };
+      const key = toolReplayKey(replayScope, previousMessage, encodeOpenAiMessage(assistantMessage));
+      rememberToolReplay(this.#toolReplay, key, reasoning);
     });
   }
 
@@ -75,13 +98,9 @@ export class TextModelClient implements PetAssistantTextModel {
   /** Pet Assistant calls this once per turn so settings edits cannot change a turn mid-loop. */
   async beginOperation(): Promise<TextModelClient> {
     const operation = new TextModelClient(this.#provider, { timeoutMs: this.#timeoutMs, maxRequestBytes: this.#maxRequestBytes, maxResponseBytes: this.#maxResponseBytes });
+    operation.#toolReplay = this.#toolReplay;
     operation.#snapshotPromise = this.#provider.snapshot("text");
-    const { profile } = await operation.#snapshotPromise;
-    const baseUrl = profile.baseUrl?.replace(/\/+$/, "");
-    if (profile.adapter === "openai-compatible-text" && profile.model === "MiniMax-M4"
-      && (baseUrl === "https://api.minimax.io/v1" || baseUrl === "https://api.minimaxi.com/v1")) {
-      operation.#toolReplay = new Map();
-    }
+    await operation.#snapshotPromise;
     return operation;
   }
 }
@@ -90,17 +109,32 @@ export function createTextModelClient(secrets: PluginSecretsStore, options?: Tex
   return new TextModelClient(secrets, options);
 }
 
-function encodeOpenAiRequest(request: PetAssistantTextModelRequest, model: string, replay?: ToolReplay): AssistantJsonObject {
+function encodeOpenAiRequest(
+  request: PetAssistantTextModelRequest,
+  model: string,
+  replayScope: ToolReplayScope | null,
+  replayStore: ToolReplayStore,
+): AssistantJsonObject {
+  let previousNonSystem: AssistantJsonObject | null = null;
+  const messages = request.messages.map((message) => {
+    const encoded = encodeOpenAiMessage(message);
+    let wireMessage = encoded;
+    if (replayScope && message.role === "assistant" && message.toolCalls && message.toolCalls.length > 0) {
+      const key = toolReplayKey(replayScope, previousNonSystem, encoded);
+      const savedReasoning = readToolReplay(replayStore, key);
+      if (savedReasoning !== undefined) {
+        wireMessage = { ...encoded, reasoning_content: savedReasoning };
+      }
+    }
+    if (message.role !== "system") {
+      previousNonSystem = encoded;
+    }
+    return wireMessage;
+  });
+
   const payload: AssistantJsonObject = {
     model,
-    messages: request.messages.map((message, index) => {
-      const encoded = encodeOpenAiMessage(message);
-      const saved = replay?.get(index);
-      if (saved && message.role === "assistant" && message.toolCalls?.[0]?.id === saved.firstCallId) {
-        return { ...encoded, reasoning_content: saved.reasoning };
-      }
-      return encoded;
-    }),
+    messages,
   };
   if (request.tools.length > 0) {
     payload.tools = request.tools.map((tool) => ({
@@ -109,6 +143,71 @@ function encodeOpenAiRequest(request: PetAssistantTextModelRequest, model: strin
     }));
   }
   return payload;
+}
+
+function getMinimaxReplayScope(profile: ProviderOperationSnapshot["profile"]): ToolReplayScope | null {
+  if (profile.adapter !== "openai-compatible-text") {
+    return null;
+  }
+  const normalizedBaseUrl = normalizeBaseUrl(profile.baseUrl);
+  if (!normalizedBaseUrl || !MINIMAX_OPENAI_BASE_URLS.has(normalizedBaseUrl)) {
+    return null;
+  }
+  return { baseUrl: normalizedBaseUrl, model: profile.model };
+}
+
+function normalizeBaseUrl(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(value);
+    const pathname = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.origin}${pathname}`;
+  } catch {
+    return value.replace(/\/+$/, "");
+  }
+}
+
+function lastNonSystemOpenAiMessage(messages: readonly PetAssistantMessage[]): AssistantJsonObject | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message && message.role !== "system") {
+      return encodeOpenAiMessage(message);
+    }
+  }
+  return null;
+}
+
+function toolReplayKey(
+  scope: ToolReplayScope,
+  previousMessage: AssistantJsonObject | null,
+  assistantMessage: AssistantJsonObject,
+): string {
+  return JSON.stringify([scope.baseUrl, scope.model, previousMessage, assistantMessage]);
+}
+
+function rememberToolReplay(store: ToolReplayStore, key: string, reasoning: string): void {
+  store.delete(key);
+  store.set(key, reasoning);
+  while (store.size > MAX_TOOL_REPLAY_ENTRIES) {
+    const oldestKey = store.keys().next().value;
+    if (oldestKey === undefined) {
+      break;
+    }
+    store.delete(oldestKey);
+  }
+}
+
+function readToolReplay(store: ToolReplayStore, key: string): string | undefined {
+  const reasoning = store.get(key);
+  if (reasoning === undefined) {
+    return undefined;
+  }
+  // Keep recently replayed turns warm while evicting older turns first.
+  store.delete(key);
+  store.set(key, reasoning);
+  return reasoning;
 }
 
 function encodeOpenAiMessage(message: PetAssistantMessage): AssistantJsonObject {
@@ -208,7 +307,10 @@ function encodeAnthropicMessages(
 
 function decodeOpenAiResponse(
   value: unknown,
-  rememberToolReasoning: (firstCallId: string, reasoning: string) => void,
+  rememberToolReasoning: (
+    response: Extract<PetAssistantTextModelResponse, { readonly type: "tool-calls" }>,
+    reasoning: string,
+  ) => void,
 ): PetAssistantTextModelResponse {
   const root = record(value, "Text model returned an invalid OpenAI response.");
   if (!Array.isArray(root.choices) || root.choices.length !== 1) throw new Error("Text model returned an invalid OpenAI response.");
@@ -220,15 +322,15 @@ function decodeOpenAiResponse(
     if (!Array.isArray(rawCalls)) throw new Error("Text model returned invalid OpenAI tool calls.");
     if (rawCalls.length > 0) {
       const toolCalls = decodeOpenAiToolCalls(rawCalls);
-      const firstCall = toolCalls[0];
-      if (firstCall && typeof message.reasoning_content === "string") {
-        rememberToolReasoning(firstCall.id, message.reasoning_content);
-      }
-      return {
+      const decoded: Extract<PetAssistantTextModelResponse, { readonly type: "tool-calls" }> = {
         type: "tool-calls",
         ...(message.content === undefined || message.content === null || message.content === "" ? {} : { text: message.content }),
         toolCalls,
       };
+      if (typeof message.reasoning_content === "string" && message.reasoning_content !== "") {
+        rememberToolReasoning(decoded, message.reasoning_content);
+      }
+      return decoded;
     }
   }
   if (typeof message.content !== "string" || message.content.trim() === "") throw new Error("Text model returned no assistant text.");
