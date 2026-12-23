@@ -48,6 +48,22 @@ body.theme-dark .cc-plugin-icon {
   min-height: 62px;
 }
 
+.cc-plugin-skeleton-row:empty {
+  background: linear-gradient(
+    90deg,
+    var(--cc-surface-2) 25%,
+    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
+    var(--cc-surface-2) 75%
+  );
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-plugin-skeleton-row:empty {
+    animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
+  }
+}
+
 .cc-plugin-skel-icon {
   width: 40px;
   height: 40px;
