@@ -213,6 +213,20 @@ export function openControlCenterWindow(route: ControlCenterRoute = "pets"): voi
   openControlCenterWindowTarget({ route: normalizeControlCenterRoute(route) });
 }
 
+/**
+ * Brings an already-open Control Center window to the front without changing
+ * its active route; opens it at `fallbackTarget` only if no window exists.
+ */
+export function focusOrOpenControlCenterWindowTarget(fallbackTarget: ControlCenterRouteTarget): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    setPetWindowOverlaySuppressed(true);
+    syncDockVisibilityForInternalUi();
+    bringControlCenterToFront(controlCenterWindow);
+    return;
+  }
+  openControlCenterWindowTarget(fallbackTarget);
+}
+
 export function openControlCenterWindowTarget(target: ControlCenterRouteTarget): void {
   const safeTarget = normalizeControlCenterRouteTarget(target);
   setPetWindowOverlaySuppressed(true);

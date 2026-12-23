@@ -125,7 +125,7 @@ import {
   broadcastStudioCreditsChanged,
   broadcastStudioSessionChanged,
   broadcastUpdateStatusChanged,
-  openControlCenterWindowTarget,
+  focusOrOpenControlCenterWindowTarget,
   registerControlCenterWindowCleanup,
   setInspectedPluginId,
 } from "./control-center-window.js";
@@ -320,7 +320,7 @@ export async function handleStudioAuthDeepLink(link: StudioAuthLinkParseResult):
     return;
   }
   const result = await controlCenterFeedIpc.completeDesktopOAuthLink(link);
-  openControlCenterWindowTarget({ route: "feed" });
+  focusOrOpenControlCenterWindowTarget({ route: "feed" });
   if (!result.ok) {
     warn("ui", "studio auth deep link failed", { kind: result.kind, message: result.message });
     broadcastStudioAuthError(result.message);
@@ -335,7 +335,7 @@ export async function handleStudioBillingDeepLink(link: StudioBillingLinkParseRe
     return;
   }
   await controlCenterStudioIpc.completeDesktopBillingLink(link);
-  openControlCenterWindowTarget({ route: "studio" });
+  focusOrOpenControlCenterWindowTarget({ route: "studio" });
 }
 
 export function installInternalUiHandlers(): void {
