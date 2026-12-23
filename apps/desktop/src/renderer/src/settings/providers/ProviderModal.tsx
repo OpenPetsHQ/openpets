@@ -215,14 +215,6 @@ export function ProviderModal({
 
   function handleTemplateTabChange(nextTab: TemplateRoleTab) {
     setTemplateTab(nextTab);
-    if (nextTab === "custom") {
-      dispatch({ type: "applyCustom" });
-      return;
-    }
-    const candidates = getPresetsByRole(presets, nextTab);
-    if (candidates.length > 0 && !candidates.some((preset) => preset.id === form.selectedPresetId)) {
-      dispatch({ type: "applyPreset", preset: candidates[0] });
-    }
   }
 
   const testButtonLabel = testSession.testStage === "testing"
@@ -290,7 +282,7 @@ export function ProviderModal({
               />
             </div>
 
-            {templateTab !== "custom" && activeTemplatePresets.length > 0 && (
+            {activeTemplatePresets.length > 0 && (
               <div className="cc-chip-row">
                 {activeTemplatePresets.map((preset) => {
                   const isSelected = form.selectedPresetId === preset.id;
