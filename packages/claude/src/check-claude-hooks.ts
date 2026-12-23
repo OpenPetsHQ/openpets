@@ -91,6 +91,44 @@ try {
   else process.env.CLAUDE_PROJECT_DIR = previousProjectDir;
 }
 
+// Concurrent sessions sharing one pet: a finished session must not celebrate
+// while another session on the same pet is still mid-turn.
+const sessionsPath = join(dir, "sessions-throttle.json");
+const sessionHook = (payload: Record<string, unknown>, at: number, configuredPetId?: string) =>
+  handleClaudeHookPayload(JSON.stringify(payload), { client, configuredPetId, throttlePath: sessionsPath, now: () => at, random: () => 0 });
+const reactionsSince = (start: number) => calls.slice(start).filter((call) => call.kind === "react").map((call) => call.value);
+assert.equal(mapClaudeHookEvent({ hook_event_name: "Stop", session_id: "session-a" })?.sessionId, "session-a");
+assert.equal(mapClaudeHookEvent({ hook_event_name: "Stop", session_id: "bad\nid" })?.sessionId, undefined);
+assert.equal(mapClaudeHookEvent({ hook_event_name: "Stop", session_id: "x".repeat(257) })?.sessionId, undefined);
+
+const beforeConcurrent = calls.length;
+await sessionHook({ hook_event_name: "UserPromptSubmit", session_id: "session-a" }, 200_000);
+await sessionHook({ hook_event_name: "UserPromptSubmit", session_id: "session-b" }, 200_500);
+await sessionHook({ hook_event_name: "Stop", session_id: "session-b" }, 230_000);
+await sessionHook({ hook_event_name: "Notification", session_id: "session-b" }, 235_000);
+assert.deepEqual(reactionsSince(beforeConcurrent), ["thinking"], "a finished session must not show success while another session is still working");
+await sessionHook({ hook_event_name: "PreToolUse", session_id: "session-a", tool_name: "Read" }, 240_000);
+await sessionHook({ hook_event_name: "Stop", session_id: "session-a" }, 260_000);
+assert.deepEqual(reactionsSince(beforeConcurrent), ["thinking", "success"], "the last session to finish shows success");
+assert.ok(!readFileSync(sessionsPath, "utf8").includes("session-a"), "raw session ids are not persisted");
+
+
+await sessionHook({ hook_event_name: "UserPromptSubmit", session_id: "session-c" }, 300_000);
+await sessionHook({ hook_event_name: "UserPromptSubmit", session_id: "session-d" }, 300_500);
+await sessionHook({ hook_event_name: "StopFailure", session_id: "session-d" }, 320_000);
+assert.deepEqual(calls.at(-1), { kind: "say", value: hookSpeechPools.error[0], leaseId: undefined }, "a failed session still reports its error while another session works");
+
+const beforeOtherPet = calls.length;
+await sessionHook({ hook_event_name: "UserPromptSubmit", session_id: "session-e" }, 400_000, "fixer");
+await sessionHook({ hook_event_name: "Stop", session_id: "session-c" }, 420_000);
+assert.deepEqual(reactionsSince(beforeOtherPet).at(-1), "success", "a session on another pet does not hold back the default pet");
+
+const beforeStale = calls.length;
+await sessionHook({ hook_event_name: "UserPromptSubmit", session_id: "session-interrupted" }, 500_000);
+await sessionHook({ hook_event_name: "UserPromptSubmit", session_id: "session-f" }, 500_500);
+await sessionHook({ hook_event_name: "Stop", session_id: "session-f" }, 500_000 + 5 * 60_000 + 1);
+assert.deepEqual(reactionsSince(beforeStale).at(-1), "success", "a session with no hook activity for five minutes no longer holds back success");
+
 const preview = createOpenPetsHookSettingsPreview();
 const hooks = (preview.hooks ?? {}) as Record<string, unknown>;
 for (const event of claudeHookEvents) {

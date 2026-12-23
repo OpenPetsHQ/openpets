@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { homedir, tmpdir, userInfo } from "node:os";
@@ -13,6 +14,8 @@ export interface ClaudeHookDecision {
   readonly eventName?: string;
   readonly reaction?: OpenPetsReaction;
   readonly speechCategory?: HookSpeechCategory;
+  /** Claude Code session that raised the event, used to hold back success while sibling sessions on the same pet still work. */
+  readonly sessionId?: string;
 }
 
 export interface ClaudeHookOptions {
@@ -30,6 +33,11 @@ const maxProjectLocalSettingsBytes = 256 * 1024;
 const speechCooldownMs = 20_000;
 const permissionCooldownMs = 3_000;
 const reactionCooldownMs = 10_000;
+// A session with no hook activity for this long stops holding back success.
+// Claude Code does not raise Stop when the user interrupts a turn, so this
+// bounds how long an interrupted session can keep another one from celebrating.
+const sessionActivityTtlMs = 5 * 60_000;
+const maxSessionIdLength = 256;
 
 export async function runClaudeHookFromStdin(stdin: NodeJS.ReadStream = process.stdin, options: ClaudeHookOptions = {}): Promise<number> {
   try {
@@ -52,7 +60,7 @@ export async function handleClaudeHookPayload(raw: string, options: ClaudeHookOp
     return null;
   }
   const decision = mapClaudeHookEvent(parsed);
-  if (!decision?.reaction) return decision;
+  if (!decision?.reaction && !decision?.sessionId) return decision;
   if (!options.projectLocal && hasProjectLocalOpenPetsHook()) return decision;
 
   await dispatchHookDecision(decision, options);
@@ -65,6 +73,7 @@ export async function handleClaudeHookPayload(raw: string, options: ClaudeHookOp
  * only validated canned speech, and never throwing.
  */
 export async function dispatchHookDecision(decision: ClaudeHookDecision, options: ClaudeHookOptions = {}): Promise<void> {
+  if (decision.sessionId && !recordSessionActivity(decision, decision.sessionId, options)) return;
   if (!decision.reaction) return;
 
   const shouldSpeak = decision.speechCategory ? shouldSendSpeech(decision.speechCategory, options) : false;
@@ -129,6 +138,12 @@ export function parseHookPayload(raw: string): Record<string, unknown> {
 }
 
 export function mapClaudeHookEvent(payload: Record<string, unknown>): ClaudeHookDecision | null {
+  const decision = mapClaudeHookEventName(payload);
+  const sessionId = readSessionId(payload);
+  return decision && sessionId ? { ...decision, sessionId } : decision;
+}
+
+function mapClaudeHookEventName(payload: Record<string, unknown>): ClaudeHookDecision | null {
   const eventName = typeof payload.hook_event_name === "string" ? payload.hook_event_name : undefined;
   if (eventName === "UserPromptSubmit") return { eventName, reaction: "thinking" };
   if (eventName === "PermissionRequest") return { eventName, reaction: "waiting", speechCategory: classifyPermissionSpeech(payload) };
@@ -137,6 +152,38 @@ export function mapClaudeHookEvent(payload: Record<string, unknown>): ClaudeHook
   if (eventName === "StopFailure") return { eventName, reaction: "error", speechCategory: "error" };
   if (eventName === "PreToolUse") return { eventName, reaction: classifyToolReaction(payload) };
   return eventName ? { eventName } : null;
+}
+
+function readSessionId(payload: Record<string, unknown>): string | undefined {
+  const value = payload.session_id;
+  if (typeof value !== "string" || value.length === 0 || value.length > maxSessionIdLength || /[\0-\x1f\x7f]/.test(value)) return undefined;
+  return value;
+}
+
+/**
+ * Tracks which sessions are mid-turn on each pet target in the shared hook
+ * state file. Returns false when a Stop should not celebrate because another
+ * session on the same pet is still working; the pet then keeps showing that
+ * session's activity. Only hashed session ids are stored.
+ */
+function recordSessionActivity(decision: ClaudeHookDecision, sessionId: string, options: ClaudeHookOptions): boolean {
+  const now = options.now?.() ?? Date.now();
+  const path = options.throttlePath ?? getDefaultThrottlePath();
+  const targetPrefix = `session:${createHash("sha256").update(options.configuredPetId ?? "").digest("hex").slice(0, 12)}:`;
+  const key = `${targetPrefix}${createHash("sha256").update(sessionId).digest("hex").slice(0, 16)}`;
+  const state = readThrottleState(path);
+  for (const [entry, seenAt] of Object.entries(state)) {
+    if (entry.startsWith("session:") && now - seenAt > sessionActivityTtlMs) delete state[entry];
+  }
+  const finished = decision.eventName === "Stop" || decision.eventName === "StopFailure";
+  // Notification also fires after a turn ends (idle prompts), so it is not turn activity.
+  const working = decision.eventName === "UserPromptSubmit" || decision.eventName === "PreToolUse" || decision.eventName === "PermissionRequest";
+  if (!finished && !working) return true;
+  if (finished) delete state[key];
+  else state[key] = now;
+  writeThrottleState(path, state);
+  if (!finished || decision.reaction !== "success") return true;
+  return !Object.keys(state).some((entry) => entry.startsWith(targetPrefix));
 }
 
 export function validateHookSpeech(message: string): string {
@@ -200,7 +247,7 @@ function readThrottleState(path: string): Record<string, number> {
     if (!isRecord(parsed)) return {};
     const state: Record<string, number> = {};
     for (const [key, value] of Object.entries(parsed)) {
-      if ((key === "thinking" || key === "success" || key === "error" || key === "permission" || key === "question" || key.startsWith("reaction:")) && typeof value === "number" && Number.isFinite(value)) state[key] = value;
+      if ((key === "thinking" || key === "success" || key === "error" || key === "permission" || key === "question" || key.startsWith("reaction:") || key.startsWith("session:")) && typeof value === "number" && Number.isFinite(value)) state[key] = value;
     }
     return state;
   } catch {
