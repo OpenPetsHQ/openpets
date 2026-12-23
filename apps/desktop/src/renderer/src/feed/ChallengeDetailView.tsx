@@ -33,7 +33,7 @@ import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
-import { PageNotice, Segmented } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageNotice, Segmented } from "../shell/page-kit.js";
 import {
   challengeThemeClass,
   formatChallengeCountdown,
@@ -453,11 +453,11 @@ export function ChallengeDetailView({
       </div>
 
       {detail.items.length === 0 ? (
-        <div className="cc-challenges-empty">
-          <IconSparkles size={24} aria-hidden="true" />
-          <strong>{t("cc.feed.challenges.noEntriesTitle")}</strong>
-          <p>{t("cc.feed.challenges.noEntriesBody")}</p>
-        </div>
+        <IllustratedEmpty
+          art="empty-challenges"
+          title={t("cc.feed.challenges.noEntriesTitle")}
+          body={t("cc.feed.challenges.noEntriesBody")}
+        />
       ) : (
         <div className="cc-challenge-entry-grid">
           {gridEntries.map((entry) => {

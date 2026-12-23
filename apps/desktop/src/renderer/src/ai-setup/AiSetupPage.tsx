@@ -414,7 +414,7 @@ export function AiSetupPage({ api }: { readonly api: AiSetupPageApi }) {
         <PageHeader
           title={t("cc.aiSetup.title")}
           description={t("cc.aiSetup.description")}
-          art="ai-setup"
+          art="agents"
         />
         <AiSetupPanel api={api} />
       </div>

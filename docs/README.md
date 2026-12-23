@@ -27,6 +27,9 @@ Docs here are the *narrative* layer on top of those maps.
 - **[control-center-ui-audit.md](control-center-ui-audit.md)** - living v5.0.0
   UX/UI craft audit, tab-by-tab redesign plan, inline legacy cleanup scope, and
   visual verification gates for the Control Center.
+- **[control-center-ui-seasoning.md](control-center-ui-seasoning.md)** - v5.0.0
+  evergreen UI seasoning plan: pixel-art house style spec, replacement & empty-state
+  spot illustration manifest, per-page ambient/stage/surface polish, and restraint rules.
 - **[auto-updates.md](auto-updates.md)** - v5 unified auto-updates architecture:
   in-place desktop app updates, plugin auto-updates (including bundled official
   overlays), and hash-verified pet updates.

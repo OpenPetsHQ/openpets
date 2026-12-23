@@ -418,7 +418,7 @@ export function GetPetsPage({
         ) : displayedPets.length === 0 ? (
           catalogError ? (
             <IllustratedEmpty
-              art="getpets"
+              art="empty-offline"
               title={t("cc.getPets.error.loadFailed")}
               body={catalogError}
               actions={onRetryCatalog ? (
@@ -431,7 +431,7 @@ export function GetPetsPage({
             />
           ) : (
             <IllustratedEmpty
-              art={searching ? "empty-search" : "getpets"}
+              art={searching ? "empty-search" : activeFilter === "favorites" ? "empty-favorites" : "getpets"}
               title={searching
                 ? t("cc.getPets.empty.searchTitle", { query: query.trim() })
                 : activeFilter === "favorites"

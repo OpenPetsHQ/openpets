@@ -467,12 +467,19 @@ export function PluginsPage({
           {!snapshot && !error ? (
             <div className="cc-list" aria-busy="true">
               {Array.from({ length: 4 }, (_, index) => (
-                <div key={index} className="cc-row cc-plugin-skeleton-row" />
+                <div key={index} className="cc-row cc-plugin-skeleton-row" aria-hidden="true">
+                  <span className="cc-skeleton cc-plugin-skel-icon" />
+                  <div className="cc-row-text">
+                    <span className="cc-skeleton cc-plugin-skel-title" />
+                    <span className="cc-skeleton cc-plugin-skel-desc" />
+                  </div>
+                  <span className="cc-skeleton cc-plugin-skel-toggle" />
+                </div>
               ))}
             </div>
           ) : snapshot && plugins.length === 0 ? (
             <IllustratedEmpty
-              art="plugins"
+              art="empty-plugins"
               title={t("cc.plugins.empty.title")}
               body={t("cc.plugins.empty.body")}
               actions={(

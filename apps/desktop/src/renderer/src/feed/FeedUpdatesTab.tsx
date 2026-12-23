@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from "react";
-import { IconArrowUpCircle, IconDownload, IconGift, IconSparkles } from "@tabler/icons-react";
+import { IconArrowUpCircle, IconDownload, IconSparkles } from "@tabler/icons-react";
 
 import type {
   AnnouncementAction,
@@ -9,6 +9,7 @@ import type {
 import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import { IllustratedEmpty } from "../shell/page-kit.js";
 import { AnnouncementFeedCard } from "../whats-new/WhatsNewPage.js";
 import { matchesUpdatesFilter, type UpdatesCategoryFilter } from "./feed-storage.js";
 
@@ -140,13 +141,11 @@ export function FeedUpdatesTab({
       )}
 
       {visibleOfficialPosts.length === 0 ? (
-        <div className="wn-empty">
-          <span className="wn-empty-icon" aria-hidden="true">
-            <IconGift size={22} />
-          </span>
-          <strong>{t("cc.whatsNew.emptyTitle")}</strong>
-          <p>{t("cc.whatsNew.emptyBody")}</p>
-        </div>
+        <IllustratedEmpty
+          art="empty-community"
+          title={t("cc.whatsNew.emptyTitle")}
+          body={t("cc.whatsNew.emptyBody")}
+        />
       ) : (
         <div className="wn-feed">
           {visibleOfficialPosts.map((post) => (

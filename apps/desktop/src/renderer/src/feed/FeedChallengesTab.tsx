@@ -19,7 +19,7 @@ import type {
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
 import {
   challengeThemeClass,
   formatChallengeCountdown,
@@ -166,11 +166,11 @@ export function FeedChallengesTab({
       )}
 
       {active.length === 0 && soonAndJudging.length === 0 && past.length === 0 && (
-        <div className="cc-challenges-empty">
-          <IconTrophy size={26} aria-hidden="true" />
-          <strong>{t("cc.feed.challenges.emptyTitle")}</strong>
-          <p>{t("cc.feed.challenges.emptyBody")}</p>
-        </div>
+        <IllustratedEmpty
+          art="empty-challenges"
+          title={t("cc.feed.challenges.emptyTitle")}
+          body={t("cc.feed.challenges.emptyBody")}
+        />
       )}
 
       {/* Active Challenges: full-width horizontal card when 1 is live, unified 2-column fluid grid when 2+ */}

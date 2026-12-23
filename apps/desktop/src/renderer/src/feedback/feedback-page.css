@@ -65,12 +65,43 @@
   text-align: center;
 }
 
-.fb-empty-spot {
-  width: 88px;
-  height: auto;
+.fb-empty-spot-wrap {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   margin-bottom: 4px;
+  isolation: isolate;
+}
+
+.fb-empty-spot-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -10px -18px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 50% 56%, rgba(245, 158, 11, 0.14) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+body.theme-dark .fb-empty-spot-wrap::before {
+  background: radial-gradient(ellipse at 50% 56%, rgba(251, 191, 36, 0.16) 0%, transparent 72%);
+}
+
+.fb-empty-spot {
+  position: relative;
+  z-index: 1;
+  height: 100px;
+  width: auto;
   user-select: none;
   pointer-events: none;
+}
+
+.fb-shipped-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--cc-ok);
 }
 
 .fb-empty-card strong {

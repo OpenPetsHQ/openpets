@@ -247,13 +247,23 @@ export function FeedStreamTab({
 
       {loading && streamEntries.length === 0 ? (
         <div className="cc-feed-skeleton-list" aria-busy="true" aria-label={t("cc.feed.loading")}>
-          <div className="cc-feed-skeleton-card" />
-          <div className="cc-feed-skeleton-card" />
-          <div className="cc-feed-skeleton-card is-short" />
+          {[false, false, true].map((short, index) => (
+            <div key={index} className={`cc-feed-skeleton-card ${short ? "is-short" : ""}`} aria-hidden="true">
+              <div className="cc-feed-skel-head">
+                <span className="cc-skeleton cc-feed-skel-avatar" />
+                <div className="cc-feed-skel-meta">
+                  <span className="cc-skeleton cc-feed-skel-name" />
+                  <span className="cc-skeleton cc-feed-skel-sub" />
+                </div>
+              </div>
+              <span className="cc-skeleton cc-feed-skel-line" />
+              {!short && <span className="cc-skeleton cc-feed-skel-media" />}
+            </div>
+          ))}
         </div>
       ) : streamEntries.length === 0 && !hasInteractiveHero ? (
         <IllustratedEmpty
-          art="whats-new"
+          art={communityError ? "empty-offline" : "empty-community"}
           title={t("cc.feed.stream.emptyTitle")}
           body={t("cc.feed.stream.emptyBody")}
           actions={(

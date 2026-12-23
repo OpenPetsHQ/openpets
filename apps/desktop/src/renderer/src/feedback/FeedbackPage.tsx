@@ -427,6 +427,14 @@ export function FeedbackPage({
             ) : items.length === 0 ? (
               error ? (
                 <div className="fb-empty-card">
+                  <span className="fb-empty-spot-wrap" aria-hidden="true">
+                    <img
+                      className="fb-empty-spot"
+                      src={illustrationUrl("empty-offline")}
+                      alt=""
+                      draggable={false}
+                    />
+                  </span>
                   <strong>{t("cc.feedback.empty.offlineTitle")}</strong>
                   <p>{t("cc.feedback.empty.offlineBody")}</p>
                   <Button
@@ -440,6 +448,14 @@ export function FeedbackPage({
                 </div>
               ) : hasActiveFilters ? (
                 <div className="fb-empty-card">
+                  <span className="fb-empty-spot-wrap" aria-hidden="true">
+                    <img
+                      className="fb-empty-spot"
+                      src={illustrationUrl("empty-search")}
+                      alt=""
+                      draggable={false}
+                    />
+                  </span>
                   <strong>
                     {mineOnly
                       ? t("cc.feedback.empty.mineTitle")
@@ -458,12 +474,14 @@ export function FeedbackPage({
                 </div>
               ) : (
                 <div className="fb-empty-card">
-                  <img
-                    className="fb-empty-spot"
-                    src={illustrationUrl("empty-search")}
-                    alt=""
-                    draggable={false}
-                  />
+                  <span className="fb-empty-spot-wrap" aria-hidden="true">
+                    <img
+                      className="fb-empty-spot"
+                      src={illustrationUrl("empty-feedback")}
+                      alt=""
+                      draggable={false}
+                    />
+                  </span>
                   <strong>{t("cc.feedback.empty.title")}</strong>
                   <p>{t("cc.feedback.empty.body")}</p>
                 </div>

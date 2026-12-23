@@ -1,6 +1,5 @@
 import {
   IconCheck,
-  IconHeartHandshake,
   IconHelpCircle,
   IconMessage,
   IconMoodConfuzed,
@@ -12,6 +11,7 @@ import {
 
 import { Button } from "../../components/ui/Button.js";
 import { useI18n } from "../../i18n.js";
+import { IllustratedEmpty } from "../../shell/page-kit.js";
 import type {
   ManagerCheckInFeelingCode,
   ManagerCheckInSubmission,
@@ -112,13 +112,11 @@ export function ManagerCheckInHistoryList({
 
   if (submissions.length === 0) {
     return (
-      <div className="cc-checkin-empty">
-        <span className="cc-panel-icon" aria-hidden="true">
-          <IconHeartHandshake size={20} />
-        </span>
-        <strong>{t("teams.checkIn.history.emptyTitle")}</strong>
-        <p>{t("teams.checkIn.history.emptyDescription")}</p>
-      </div>
+      <IllustratedEmpty
+        art="empty-checkins"
+        title={t("teams.checkIn.history.emptyTitle")}
+        body={t("teams.checkIn.history.emptyDescription")}
+      />
     );
   }
 

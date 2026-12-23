@@ -3,6 +3,7 @@ import { IconChevronRight } from "@tabler/icons-react";
 import defaultThumbUrl from "../../../../assets/built-in-pet/thumbnail.webp";
 import { PetPreviewCard, installedPetSpritesheetUrl } from "../components/PetSprite.js";
 import { useI18n } from "../i18n.js";
+import { IllustratedEmpty } from "../shell/page-kit.js";
 import type { TeamPetEntry, TeamPetVisual } from "./teams-types.js";
 
 export type TeamPetsSectionProps = {
@@ -17,10 +18,11 @@ export function TeamPetsSection({ pets, petVisuals, onOpenPet }: TeamPetsSection
 
   if (pets.length === 0) {
     return (
-      <div className="cc-empty">
-        <strong>{t("cc.teams.pets.emptyTitle")}</strong>
-        <span>{t("cc.teams.pets.emptyBody")}</span>
-      </div>
+      <IllustratedEmpty
+        art="empty-companions"
+        title={t("cc.teams.pets.emptyTitle")}
+        body={t("cc.teams.pets.emptyBody")}
+      />
     );
   }
 

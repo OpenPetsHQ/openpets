@@ -117,8 +117,11 @@ function NoInvitation({ loading, onRefreshStatus, onOpenOrganizationsPage }: Tea
         <ol className="cc-team-steps">
           {steps.map((step, index) => (
             <li key={step.title}>
-              <span className="cc-team-step-icon" aria-hidden="true">{step.icon}</span>
-              <strong>{index + 1}. {step.title}</strong>
+              <div className="cc-team-step-head">
+                <span className="cc-team-step-num" aria-hidden="true">{index + 1}</span>
+                <span className="cc-team-step-icon" aria-hidden="true">{step.icon}</span>
+              </div>
+              <strong>{step.title}</strong>
               <small>{step.body}</small>
             </li>
           ))}

@@ -14,15 +14,21 @@ export type PageIllustration =
   | "getpets"
   | "plugins"
   | "assistant"
-  | "ai-setup"
   | "agents"
   | "teams"
-  | "whats-new"
+  | "community"
   | "feedback"
   | "settings"
   | "empty-companions"
-  | "import"
   | "empty-search"
+  | "empty-offline"
+  | "empty-favorites"
+  | "empty-community"
+  | "empty-challenges"
+  | "empty-vote"
+  | "empty-feedback"
+  | "empty-plugins"
+  | "empty-checkins"
   | "wardrobe"
   | "studio";
 
@@ -41,20 +47,22 @@ export function PageHeader({ title, description, art, actions }: {
   readonly actions?: React.ReactNode;
 }) {
   return (
-    <header className={`cc-hero ${art ? "has-art" : ""}`}>
+    <header className={`cc-hero ${art ? "has-art" : ""}`} data-art={art}>
       <div className="cc-hero-copy">
         <h1>{title}</h1>
         {description && <p className="cc-hero-description">{description}</p>}
         {actions && <div className="cc-hero-actions">{actions}</div>}
       </div>
       {art && (
-        <img
-          className="cc-hero-art"
-          src={illustrationUrl(art)}
-          alt=""
-          draggable={false}
-          fetchPriority="high"
-        />
+        <div className="cc-hero-art-wrap" aria-hidden="true">
+          <img
+            className="cc-hero-art"
+            src={illustrationUrl(art)}
+            alt=""
+            draggable={false}
+            fetchPriority="high"
+          />
+        </div>
       )}
     </header>
   );
@@ -402,6 +410,7 @@ export function PageNotice({ tone, children, onDismiss }: {
   const { t } = useI18n();
   return (
     <div className={`cc-notice is-${tone}`} role={tone === "error" ? "alert" : "status"}>
+      {tone === "success" && <IconCheck size={15} className="cc-notice-icon" aria-hidden="true" />}
       <span>{children}</span>
       {onDismiss && (
         <button type="button" className="cc-notice-dismiss" onClick={onDismiss} aria-label={t("common.close")}>
@@ -421,7 +430,9 @@ export function IllustratedEmpty({ art, title, body, actions }: {
 }) {
   return (
     <div className="cc-illustrated-empty">
-      <img src={illustrationUrl(art)} alt="" draggable={false} />
+      <span className="cc-illustrated-empty-art" aria-hidden="true">
+        <img src={illustrationUrl(art)} alt="" draggable={false} />
+      </span>
       <strong>{title}</strong>
       {body && <p>{body}</p>}
       {actions && <div className="cc-actions">{actions}</div>}

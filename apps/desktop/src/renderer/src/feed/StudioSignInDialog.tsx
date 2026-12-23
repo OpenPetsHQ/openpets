@@ -6,6 +6,7 @@ import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
+import { studioArtUrl } from "../studio/studio-art.js";
 
 export interface StudioSignInDialogProps {
   readonly isOpen: boolean;
@@ -139,11 +140,21 @@ export function StudioSignInDialog({
       className="cc-dialog cc-signin-dialog"
     >
       <div className="cc-dialog-head">
-        <div className="cc-dialog-title-group">
-          <h2 id={titleId}>{t("cc.feed.auth.title")}</h2>
-          <p id={descriptionId} className="cc-dialog-subtitle">
-            {reasonMessage || t("cc.feed.auth.subtitle")}
-          </p>
+        <div className="cc-signin-head-main">
+          <img
+            src={studioArtUrl("cat-wave.webp")}
+            alt=""
+            className="cc-signin-cameo"
+            width={52}
+            height={52}
+            draggable={false}
+          />
+          <div className="cc-dialog-title-group">
+            <h2 id={titleId}>{t("cc.feed.auth.title")}</h2>
+            <p id={descriptionId} className="cc-dialog-subtitle">
+              {reasonMessage || t("cc.feed.auth.subtitle")}
+            </p>
+          </div>
         </div>
         <button
           type="button"

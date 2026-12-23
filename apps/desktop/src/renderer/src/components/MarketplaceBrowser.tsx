@@ -228,7 +228,7 @@ export function MarketplaceBrowser({
         </div>
       ) : listError ? (
         <IllustratedEmpty
-          art="plugins"
+          art="empty-offline"
           title={t("cc.plugins.browse.offlineTitle")}
           body={listError}
           actions={(
@@ -246,7 +246,7 @@ export function MarketplaceBrowser({
         />
       ) : !pageData || pageData.plugins.length === 0 ? (
         <IllustratedEmpty
-          art={hasActiveFilters ? "empty-search" : "plugins"}
+          art={hasActiveFilters ? "empty-search" : "empty-plugins"}
           title={hasActiveFilters ? t("marketplace.empty") : t("cc.plugins.browse.emptyCatalogTitle")}
           body={hasActiveFilters ? t("marketplace.emptyHint") : t("cc.plugins.browse.emptyCatalogBody")}
           actions={(

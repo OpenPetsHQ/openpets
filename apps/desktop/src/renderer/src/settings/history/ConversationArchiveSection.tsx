@@ -12,7 +12,7 @@ import { ConfirmDialog } from "../../components/ui/AccessibleDialog.js";
 import { Button } from "../../components/ui/Button.js";
 import { controlCenterApi } from "../../control-center-api.js";
 import { useI18n } from "../../i18n.js";
-import { SearchInput } from "../../shell/page-kit.js";
+import { IllustratedEmpty, SearchInput } from "../../shell/page-kit.js";
 import type {
   ConversationArchiveSectionApi,
   ConversationArchiveSectionProps,
@@ -287,10 +287,11 @@ export function ConversationArchiveSection({
           <span className="cc-muted">{t("cc.assistant.history.loading")}</span>
         </div>
       ) : filteredMessages.length === 0 ? (
-        <div className="cc-empty">
-          <strong>{t("cc.assistant.history.noMatchTitle")}</strong>
-          <span>{t("cc.assistant.history.noMatchBody")}</span>
-        </div>
+        <IllustratedEmpty
+          art="empty-search"
+          title={t("cc.assistant.history.noMatchTitle")}
+          body={t("cc.assistant.history.noMatchBody")}
+        />
       ) : (
         <div className="cc-history-shell">
           <div

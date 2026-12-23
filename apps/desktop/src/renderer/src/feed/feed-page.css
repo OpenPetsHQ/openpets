@@ -53,9 +53,29 @@
   min-height: 44px;
   padding: 6px 10px 6px 12px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge, var(--cc-line));
-  background: var(--cc-glass, var(--cc-surface));
+  border: 1px solid color-mix(in srgb, var(--cc-accent) 20%, var(--cc-line));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--cc-accent) 7%, var(--cc-surface)) 0%,
+    color-mix(in srgb, var(--cc-motion) 5%, var(--cc-surface)) 100%
+  );
   box-shadow: var(--cc-glass-shadow);
+}
+
+.cc-signin-head-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cc-signin-cameo {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
 }
 
 .cc-feed-release-pill {
@@ -90,31 +110,61 @@
 }
 
 .cc-feed-skeleton-card {
-  height: 184px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
   border-radius: var(--cc-radius);
   border: 1px solid var(--cc-line);
-  background: linear-gradient(90deg, var(--cc-surface-2) 25%, var(--cc-surface) 50%, var(--cc-surface-2) 75%);
-  background-size: 200% 100%;
-  opacity: 0.85;
+  background: var(--cc-surface);
 }
 
 .cc-feed-skeleton-card.is-short {
-  height: 116px;
+  gap: 10px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .cc-feed-skeleton-card {
-    animation: cc-feed-shimmer 1.3s ease-in-out infinite;
-  }
+.cc-feed-skel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-@keyframes cc-feed-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
+.cc-feed-skel-avatar {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 999px;
+}
+
+.cc-feed-skel-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.cc-feed-skel-name {
+  width: 132px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.cc-feed-skel-sub {
+  width: 84px;
+  height: 10px;
+  border-radius: 4px;
+}
+
+.cc-feed-skel-line {
+  width: 78%;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.cc-feed-skel-media {
+  width: 100%;
+  height: 112px;
+  border-radius: var(--cc-radius-sm);
 }
 
 .cc-feed-offline-notice {

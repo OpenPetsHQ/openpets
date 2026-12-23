@@ -75,8 +75,8 @@ body.theme-dark .cc-shell {
   --cc-glass: rgba(32, 38, 54, 0.6);
   --cc-glass-strong: rgba(36, 43, 60, 0.78);
   --cc-glass-line: rgba(255, 255, 255, 0.06);
-  --cc-glass-edge: rgba(255, 255, 255, 0.08);
-  --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --cc-glass-edge: rgba(255, 255, 255, 0.085);
+  --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 /* Sidebar */
@@ -173,8 +173,24 @@ body.theme-dark .cc-shell {
 }
 
 .cc-nav-item.active {
+  position: relative;
   background: var(--cc-accent-soft);
   color: var(--cc-accent-ink);
+}
+
+.cc-nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--cc-accent);
+}
+
+body.theme-dark .cc-nav-item.active {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .cc-nav-item.quiet {
@@ -237,7 +253,7 @@ body.theme-dark .cc-nav-item.quiet.active {
   flex: none;
   border-radius: 999px;
   background: var(--cc-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cc-accent) 20%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-accent) 22%, transparent);
 }
 
 .cc-nav-divider {
@@ -347,8 +363,95 @@ body.theme-dark .cc-nav-item.quiet.active {
   margin-top: 6px;
 }
 
-/* The art stands on the header's bottom rule, like the pets stand on a shelf. */
+/* The art stands on the header's bottom rule with a subtle hue-keyed ambient halo behind it. */
+.cc-hero {
+  --cc-hero-halo: rgba(31, 107, 255, 0.14);
+}
+
+.cc-hero[data-art="companions"] {
+  --cc-hero-halo: rgba(31, 107, 255, 0.15);
+}
+
+.cc-hero[data-art="getpets"] {
+  --cc-hero-halo: rgba(245, 166, 35, 0.16);
+}
+
+.cc-hero[data-art="community"] {
+  --cc-hero-halo: rgba(99, 102, 241, 0.16);
+}
+
+.cc-hero[data-art="plugins"] {
+  --cc-hero-halo: rgba(16, 185, 129, 0.14);
+}
+
+.cc-hero[data-art="assistant"] {
+  --cc-hero-halo: rgba(59, 130, 246, 0.16);
+}
+
+.cc-hero[data-art="agents"] {
+  --cc-hero-halo: rgba(14, 165, 233, 0.15);
+}
+
+.cc-hero[data-art="teams"] {
+  --cc-hero-halo: rgba(251, 146, 60, 0.14);
+}
+
+.cc-hero[data-art="settings"] {
+  --cc-hero-halo: rgba(100, 116, 139, 0.14);
+}
+
+.cc-hero[data-art="feedback"] {
+  --cc-hero-halo: rgba(245, 158, 11, 0.16);
+}
+
+body.theme-dark .cc-hero {
+  --cc-hero-halo: rgba(91, 147, 255, 0.22);
+}
+
+body.theme-dark .cc-hero[data-art="getpets"] {
+  --cc-hero-halo: rgba(251, 191, 36, 0.2);
+}
+
+body.theme-dark .cc-hero[data-art="community"] {
+  --cc-hero-halo: rgba(129, 140, 248, 0.24);
+}
+
+body.theme-dark .cc-hero[data-art="plugins"] {
+  --cc-hero-halo: rgba(52, 211, 153, 0.2);
+}
+
+body.theme-dark .cc-hero[data-art="agents"] {
+  --cc-hero-halo: rgba(56, 189, 248, 0.2);
+}
+
+body.theme-dark .cc-hero[data-art="teams"] {
+  --cc-hero-halo: rgba(251, 146, 60, 0.2);
+}
+
+body.theme-dark .cc-hero[data-art="feedback"] {
+  --cc-hero-halo: rgba(251, 191, 36, 0.22);
+}
+
+.cc-hero-art-wrap {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  isolation: isolate;
+}
+
+.cc-hero-art-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -8px -22px 2px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 50% 58%, var(--cc-hero-halo) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .cc-hero-art {
+  position: relative;
+  z-index: 1;
   display: block;
   height: 108px;
   width: auto;
@@ -550,8 +653,13 @@ body.theme-dark .cc-select-list.cc-popover[popover] {
   min-width: 0;
 }
 
+.cc-notice-icon {
+  flex: none;
+}
+
 .cc-notice.is-success {
-  background: color-mix(in srgb, var(--cc-ok) 12%, transparent);
+  background: color-mix(in srgb, var(--cc-ok) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cc-ok) 22%, transparent);
   color: var(--cc-ok);
 }
 
@@ -603,6 +711,7 @@ body.theme-dark .cc-notice.is-warning {
   padding: 28px 24px 32px;
   border: 1px dashed var(--cc-line-strong);
   border-radius: var(--cc-radius);
+  background: color-mix(in srgb, var(--cc-surface) 45%, transparent);
   color: var(--cc-muted);
   text-align: center;
 }
@@ -612,11 +721,35 @@ body.theme-dark .cc-notice.is-warning {
   margin-top: 4px;
 }
 
-.cc-illustrated-empty img {
-  height: 120px;
-  width: auto;
+.cc-illustrated-empty-art {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   margin-bottom: 6px;
+  isolation: isolate;
+}
+
+.cc-illustrated-empty-art::before {
+  content: "";
+  position: absolute;
+  inset: -10px -18px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 50% 56%, color-mix(in srgb, var(--cc-accent) 11%, transparent) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+body.theme-dark .cc-illustrated-empty-art::before {
+  background: radial-gradient(ellipse at 50% 56%, rgba(91, 147, 255, 0.16) 0%, transparent 72%);
+}
+
+.cc-illustrated-empty img {
+  position: relative;
+  z-index: 1;
+  height: 104px;
+  width: auto;
   user-select: none;
+  pointer-events: none;
 }
 
 .cc-illustrated-empty strong {
@@ -747,7 +880,7 @@ body.theme-dark .cc-notice.is-warning {
 
 .cc-badge-motion {
   background: var(--cc-motion-soft);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--cc-motion) 24%, transparent);
   color: var(--cc-motion);
 }
 
@@ -991,8 +1124,10 @@ body.theme-dark .cc-shell .cc-rarity-badge.is-rarity-legendary {
   display: inline-flex;
   flex: none;
   align-items: center;
+  gap: 5px;
   height: 22px;
   padding: 0 9px;
+  border: 1px solid transparent;
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
@@ -1001,22 +1136,36 @@ body.theme-dark .cc-shell .cc-rarity-badge.is-rarity-legendary {
 
 .cc-status-green {
   background: color-mix(in srgb, var(--cc-ok) 13%, transparent);
+  border-color: color-mix(in srgb, var(--cc-ok) 24%, transparent);
   color: var(--cc-ok);
+}
+
+.cc-status-green::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cc-ok) 24%, transparent);
 }
 
 .cc-status-blue {
   background: var(--cc-accent-soft);
+  border-color: color-mix(in srgb, var(--cc-accent) 20%, transparent);
   color: var(--cc-accent-ink);
 }
 
 .cc-status-orange,
 .cc-status-yellow {
-  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  background: color-mix(in srgb, #f59e0b 15%, transparent);
+  border-color: color-mix(in srgb, #f59e0b 24%, transparent);
   color: #b45309;
 }
 
 .cc-status-red {
   background: var(--cc-danger-soft);
+  border-color: color-mix(in srgb, var(--cc-danger) 24%, transparent);
   color: var(--cc-danger);
 }
 
@@ -1454,6 +1603,7 @@ body.theme-dark .cc-segmented button.active {
 }
 
 .cc-card-art {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
@@ -1461,6 +1611,32 @@ body.theme-dark .cc-segmented button.active {
   border-radius: var(--cc-radius-sm);
   background: var(--cc-stage);
   overflow: hidden;
+  isolation: isolate;
+}
+
+.cc-card-art::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  width: 54%;
+  height: 14%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(18, 26, 46, 0.13) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+body.theme-dark .cc-card-art::after {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.34) 0%, transparent 72%);
+}
+
+.cc-card-art .pet-preview-image-shell,
+.cc-card-art > img,
+.cc-card-art > span {
+  position: relative;
+  z-index: 1;
 }
 
 .cc-card-art .pet-preview-image-shell {
@@ -1907,8 +2083,65 @@ body.theme-dark .cc-card-stat-paws svg {
   top: 16px;
   right: 16px;
   z-index: 2;
-  background: var(--cc-surface);
-  border-color: var(--cc-line);
+  background: color-mix(in srgb, var(--cc-surface) 84%, transparent);
+  border-color: color-mix(in srgb, var(--cc-line-strong) 80%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.cc-card-rarity-corner .cc-badge-motion {
+  backdrop-filter: blur(8px);
+}
+
+/* Quiet dashed "Add a companion" ghost card shown on My Pets when <= 2 pets installed */
+.cc-card-ghost {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 212px;
+  padding: 20px 16px;
+  border: 1px dashed var(--cc-line-strong);
+  border-radius: var(--cc-radius);
+  background: color-mix(in srgb, var(--cc-surface) 44%, transparent);
+  color: var(--cc-muted);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.cc-card-ghost:hover {
+  border-color: var(--cc-accent-line);
+  background: color-mix(in srgb, var(--cc-accent-soft) 45%, var(--cc-surface));
+  color: var(--cc-accent-ink);
+}
+
+.cc-card-ghost:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-card-ghost-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--cc-accent) 10%, transparent);
+  color: var(--cc-accent-ink);
+}
+
+.cc-card-ghost strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--cc-ink);
+}
+
+.cc-card-ghost span {
+  font-size: 12px;
+  color: var(--cc-muted);
+  max-width: 170px;
 }
 
 .cc-heart-btn.cc-heart-header-btn {
@@ -2884,6 +3117,21 @@ body.theme-dark .cc-card-stat-paws svg {
   font-weight: 650;
 }
 
+.cc-stage-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cc-stage-live-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--cc-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-ok) 22%, transparent);
+}
+
 .cc-stage {
   position: relative;
   display: grid;
@@ -2891,8 +3139,40 @@ body.theme-dark .cc-card-stat-paws svg {
   place-items: center;
   min-height: 0;
   border-radius: var(--cc-radius-sm);
-  background: var(--cc-stage);
+  background:
+    radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--cc-accent) 9%, transparent) 0%, transparent 72%),
+    var(--cc-stage);
   overflow: hidden;
+  isolation: isolate;
+}
+
+body.theme-dark .cc-stage {
+  background:
+    radial-gradient(90% 70% at 50% 30%, rgba(91, 147, 255, 0.14) 0%, transparent 72%),
+    var(--cc-stage);
+}
+
+.cc-stage::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  width: 46%;
+  height: 11%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(18, 26, 46, 0.14) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+body.theme-dark .cc-stage::after {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.36) 0%, transparent 72%);
+}
+
+.cc-stage > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* The animation fills the stage with breathing room and is never cropped:
@@ -3906,7 +4186,7 @@ dialog.cc-modal.cc-confirm-dialog {
 }
 
 @media (max-width: 720px) {
-  .cc-hero-art {
+  .cc-hero-art-wrap {
     display: none;
   }
 

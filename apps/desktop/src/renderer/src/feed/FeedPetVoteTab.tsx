@@ -6,7 +6,7 @@ import type { PetChoiceRound, StudioChallengeSummary } from "../../../studio/stu
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
 import { FeedBallotCard } from "./FeedBallotCard.js";
 
 export function FeedPetVoteTab({
@@ -100,11 +100,11 @@ export function FeedPetVoteTab({
           onOpenDetails={onOpenRoundDetails}
         />
       ) : (
-        <div className="cc-challenges-empty">
-          <IconTrophy size={26} aria-hidden="true" />
-          <strong>{t("cc.feed.petVote.noActiveTitle")}</strong>
-          <p>{t("cc.feed.petVote.noActiveBody")}</p>
-        </div>
+        <IllustratedEmpty
+          art="empty-vote"
+          title={t("cc.feed.petVote.noActiveTitle")}
+          body={t("cc.feed.petVote.noActiveBody")}
+        />
       )}
 
       {/* Latest Winner spotlight */}

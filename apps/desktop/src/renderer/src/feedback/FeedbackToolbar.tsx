@@ -144,7 +144,9 @@ export function FeedbackToolbar({
             aria-pressed={showShipped}
             onClick={onToggleShipped}
           >
-            {showShipped && <IconCheck size={14} aria-hidden="true" />}
+            {showShipped
+              ? <IconCheck size={14} aria-hidden="true" />
+              : <span className="fb-shipped-dot" aria-hidden="true" />}
             <span>{t("cc.feedback.filter.shipped")}</span>
           </button>
         </div>

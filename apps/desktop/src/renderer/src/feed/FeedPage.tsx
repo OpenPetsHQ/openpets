@@ -440,7 +440,7 @@ export function FeedPage({
           <PageHeader
             title={t("cc.feed.title")}
             description={t("cc.feed.description")}
-            art="whats-new"
+            art="community"
             actions={(
               <div className="cc-feed-header-controls">
                 {tab === "feed" && (

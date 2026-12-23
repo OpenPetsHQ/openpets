@@ -91,7 +91,10 @@ export function PreviewPanel({
         ) : (
           <span className="cc-panel-icon"><IconEye /></span>
         )}
-        <h2 title={whenHint}>{heading}</h2>
+        <h2 title={whenHint} className="cc-stage-heading">
+          {usable && playing && !pausedByUser && <span className="cc-stage-live-dot" aria-hidden="true" />}
+          <span>{heading}</span>
+        </h2>
         <span className="cc-spacer" />
         {usable && trickId && <TrickPlayButton activityId={trickId} activities={activities} />}
       </div>

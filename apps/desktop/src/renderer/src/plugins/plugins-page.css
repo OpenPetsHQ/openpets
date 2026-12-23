@@ -13,9 +13,17 @@
   height: 40px;
   flex: none;
   overflow: hidden;
-  border-radius: 10px;
-  background: var(--cc-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--cc-line-strong) 72%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--cc-surface-2) 70%, var(--cc-accent-soft));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
   color: var(--cc-accent-ink);
+}
+
+body.theme-dark .cc-plugin-icon {
+  background: var(--cc-surface-2);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .cc-plugins-tabbar {
@@ -35,15 +43,36 @@
 }
 
 .cc-plugin-skeleton-row {
-  min-height: 60px;
-  background: linear-gradient(
-    90deg,
-    var(--cc-surface-2) 25%,
-    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
-    var(--cc-surface-2) 75%
-  );
-  background-size: 200% 100%;
-  animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
+  min-height: 62px;
+}
+
+.cc-plugin-skel-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 11px;
+}
+
+.cc-plugin-skel-title {
+  display: block;
+  width: 148px;
+  height: 13px;
+  border-radius: 4px;
+}
+
+.cc-plugin-skel-desc {
+  display: block;
+  width: 248px;
+  height: 11px;
+  margin-top: 6px;
+  border-radius: 4px;
+}
+
+.cc-plugin-skel-toggle {
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: 999px;
 }
 
 .cc-plugin-row-menu-wrap {

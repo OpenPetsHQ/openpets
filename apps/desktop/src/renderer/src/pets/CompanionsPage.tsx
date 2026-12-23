@@ -108,6 +108,20 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, onOpen, onToggl
               </h2>
               <div className="cc-card-grid">
                 {onDesktop.map(renderCard)}
+                {pets.length <= 2 && (
+                  <button
+                    type="button"
+                    className="cc-card-ghost"
+                    disabled={busy}
+                    onClick={() => setAdding(true)}
+                  >
+                    <span className="cc-card-ghost-icon" aria-hidden="true">
+                      <IconPlus size={20} />
+                    </span>
+                    <strong>{t("cc.companions.add")}</strong>
+                    <span>{t("cc.addCompanion.get.body")}</span>
+                  </button>
+                )}
               </div>
             </section>
           ) : (
