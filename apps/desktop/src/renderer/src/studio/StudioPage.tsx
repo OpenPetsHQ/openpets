@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   IconCheck,
   IconDownload,
@@ -17,10 +17,8 @@ import type {
   StudioBillingLinkEvent,
   StudioProjectSummary,
 } from "../../../studio/studio-billing-contract.js";
-import type { StudioSessionSnapshot } from "../../../studio/studio-contract.js";
 import { SpriteFrame } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
-import { StudioSignInDialog } from "../feed/StudioSignInDialog.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader } from "../shell/page-kit.js";
 import { QuickCreatePetDialog } from "./QuickCreatePetDialog.js";
@@ -54,6 +52,7 @@ export function StudioPage({
   onProjectRemoved,
   onOpenBuyCredits,
   onOpenGetPets,
+  onOpenSignIn,
   onPetInstalled,
 }: {
   readonly api: ControlCenterApi;
@@ -73,6 +72,7 @@ export function StudioPage({
   readonly onProjectRemoved: (projectId: string) => void;
   readonly onOpenBuyCredits: (options?: OpenBuyCreditsOptions) => void;
   readonly onOpenGetPets: () => void;
+  readonly onOpenSignIn: () => void;
   readonly onPetInstalled: (petId: string) => void;
 }) {
   const { t } = useI18n();
@@ -83,28 +83,6 @@ export function StudioPage({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hoveredProjectId, setHoveredProjectId] = useState<string | null>(null);
 
-  const [session, setSession] = useState<StudioSessionSnapshot | null>(null);
-  const [signInOpen, setSignInOpen] = useState(false);
-  const [signInError, setSignInError] = useState<string | null>(null);
-
-  const loadSession = useCallback(async () => {
-    const snap = await api.getStudioSession(false).catch(() => null);
-    if (snap) setSession(snap);
-  }, [api]);
-
-  useEffect(() => {
-    void loadSession();
-    const unsubSession = api.onStudioSessionChanged(() => {
-      void loadSession();
-      setSignInOpen(false);
-    });
-    const unsubError = api.onStudioAuthError((msg) => setSignInError(msg));
-    return () => {
-      unsubSession();
-      unsubError();
-    };
-  }, [api, loadSession]);
-
   useEffect(() => {
     if (!deepLink) return;
     if (deepLink.projectId) {
@@ -113,11 +91,11 @@ export function StudioPage({
       if (signedIn) {
         setCreateOpen(true);
       } else {
-        setSignInOpen(true);
+        onOpenSignIn();
       }
     }
     onClearDeepLink();
-  }, [deepLink, signedIn, onClearDeepLink]);
+  }, [deepLink, signedIn, onClearDeepLink, onOpenSignIn]);
 
   const selectedProject = selectedProjectId
     ? projects.find((project) => project.id === selectedProjectId) ?? null
@@ -200,7 +178,7 @@ export function StudioPage({
               variant="primary"
               size="compact"
               icon={<IconLogin size={15} />}
-              onClick={() => setSignInOpen(true)}
+              onClick={onOpenSignIn}
             >
               {t("cc.unlock.signIn")}
             </Button>
@@ -292,7 +270,7 @@ export function StudioPage({
             <h3>{t("cc.studio.signedOut.title")}</h3>
             <p>{t("cc.studio.signedOut.body", { look: costs.look, animate: costs.animate, total: fullPetCost })}</p>
             <div className="cc-studio-empty-actions">
-              <Button variant="primary" icon={<IconLogin size={15} />} onClick={() => setSignInOpen(true)}>
+              <Button variant="primary" icon={<IconLogin size={15} />} onClick={onOpenSignIn}>
                 {t("cc.unlock.signIn")}
               </Button>
               <Button variant="secondary" onClick={onOpenGetPets}>
@@ -632,28 +610,6 @@ export function StudioPage({
           setSelectedProjectId(created.id);
         }}
         onOpenBuyCredits={(need) => onOpenBuyCredits({ need })}
-      />
-
-      <StudioSignInDialog
-        isOpen={signInOpen}
-        reasonMessage={null}
-        session={session}
-        externalError={signInError}
-        onClose={() => setSignInOpen(false)}
-        onStartGoogle={async () => {
-          const res = await api.startStudioGoogleAuth();
-          return res.ok ? { ok: true } : { ok: false, message: res.message };
-        }}
-        onStartEmail={async (email) => {
-          const res = await api.startStudioEmailAuth(email);
-          return res.ok
-            ? { ok: true, challengeId: res.data.challengeId, developmentCode: res.data.developmentCode }
-            : { ok: false, message: res.message };
-        }}
-        onVerifyEmail={async (challengeId, code) => {
-          const res = await api.verifyStudioEmailAuth(challengeId, code);
-          return res.ok ? { ok: true } : { ok: false, message: res.message };
-        }}
       />
     </div>
   );

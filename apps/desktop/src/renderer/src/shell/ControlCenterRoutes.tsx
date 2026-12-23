@@ -5,6 +5,7 @@ import type {
   AnnouncementActionSlot,
   ResolvedAnnouncement,
 } from "../../../updates/announcements-contract.js";
+import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import type { RemotePairingResult } from "../integrations/connections-types.js";
 import type { useMotionUnlocks } from "../pets/useMotionUnlocks.js";
 import type { usePetsCatalogStore } from "../pets/usePetsCatalogStore.js";
@@ -32,6 +33,7 @@ export function ControlCenterRoutes(options: {
   readonly api: ControlCenterApi;
   readonly t: (key: string, vars?: Record<string, string | number>) => string;
   readonly router: ReturnType<typeof useControlCenterRouter>;
+  readonly globalSession: GlobalStudioSession;
   readonly promo: ReturnType<typeof usePromoDialogs>;
   readonly unlocks: ReturnType<typeof useMotionUnlocks>;
   readonly pets: ReturnType<typeof usePetsCatalogStore>;
@@ -54,6 +56,7 @@ export function ControlCenterRoutes(options: {
     api,
     t,
     router,
+    globalSession,
     promo,
     unlocks,
     pets,
@@ -224,6 +227,7 @@ export function ControlCenterRoutes(options: {
           onProjectRemoved={(projectId) => studioProjects.removeProject(projectId, studioSessionKey)}
           onOpenBuyCredits={onOpenBuyCredits}
           onOpenGetPets={() => router.navigateToRoute("get-pets")}
+          onOpenSignIn={() => globalSession.openSignIn()}
           onPetInstalled={(petId) => {
             void pets.loadPetsData();
             openDeepLinkedPet("pets", petId);
@@ -253,6 +257,7 @@ export function ControlCenterRoutes(options: {
 
       return (
         <FeedPage
+          globalSession={globalSession}
           deepLink={router.feedDeepLink}
           onConsumeDeepLink={() => router.setFeedDeepLink(null)}
           announcementSnapshot={promo.announcementSnapshot}

@@ -164,6 +164,13 @@ function ControlCenter() {
   });
   storeErrorRef.current = pets.setError;
 
+  // Clear pet/catalog action errors when navigating away from routes that display them.
+  useEffect(() => {
+    if (!router.petsRouteActive && router.currentRoute !== "feed") {
+      pets.setError("");
+    }
+  }, [router.petsRouteActive, router.currentRoute, pets.setError]);
+
   // Reset scroll on route switches while restoring saved list scroll on detail back-nav.
   useEffect(() => {
     const scroller = mainRef.current;
@@ -348,7 +355,7 @@ function ControlCenter() {
       mainRef={mainRef}
       onNavigate={router.navigateToRoute}
     >
-      {router.petsRouteActive && pets.error && (
+      {(router.petsRouteActive || router.currentRoute === "feed") && pets.error && (
         <div className="cc-banner">
           <PageNotice tone="error" onDismiss={() => pets.setError("")}>
             {pets.error}
@@ -409,6 +416,7 @@ function ControlCenter() {
         api={api}
         t={t}
         router={router}
+        globalSession={globalSession}
         promo={promo}
         unlocks={unlocks}
         pets={pets}

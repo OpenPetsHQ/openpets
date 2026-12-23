@@ -31,6 +31,7 @@ import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
+import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
@@ -47,7 +48,6 @@ import { FeedStreamTab } from "./FeedStreamTab.js";
 import { FeedUpdatesTab } from "./FeedUpdatesTab.js";
 import { MomentComposerDialog, type ComposerPetOption } from "./MomentComposerDialog.js";
 import { NotificationBellPopover } from "./NotificationBellPopover.js";
-import { StudioSignInDialog } from "./StudioSignInDialog.js";
 import {
   readSeenCommunityEvents,
   writeSeenCommunityEvents,
@@ -82,6 +82,7 @@ function normalizeTabId(raw?: ControlCenterFeedFilter): CommunityTabId {
 }
 
 export function FeedPage({
+  globalSession,
   deepLink,
   onConsumeDeepLink,
   announcementSnapshot,
@@ -107,6 +108,7 @@ export function FeedPage({
   onInstallPlugin,
   onRefreshPetsState,
 }: {
+  readonly globalSession: GlobalStudioSession;
   readonly deepLink?: FeedDeepLink | null;
   readonly onConsumeDeepLink?: () => void;
   readonly announcementSnapshot: AnnouncementSnapshot | null;
@@ -188,8 +190,7 @@ export function FeedPage({
   }, [api, showFeedToast]);
 
   const studio = useStudioSession({
-    api,
-    t,
+    globalSession,
     callbacks: {
       onReplayHeart: async (kind, id, nextOn) => {
         await timelineRef.current?.applyHeart(kind, id, nextOn);
@@ -683,17 +684,6 @@ export function FeedPage({
           onLoadMore={() => void feed.handleLoadMore()}
         />
       )}
-
-      <StudioSignInDialog
-        isOpen={studio.signInOpen}
-        reasonMessage={studio.signInReason}
-        session={studio.session}
-        externalError={studio.signInExternalError}
-        onClose={studio.closeSignIn}
-        onStartGoogle={studio.startGoogle}
-        onStartEmail={studio.startEmail}
-        onVerifyEmail={studio.verifyEmail}
-      />
 
       <MomentComposerDialog
         isOpen={composerOpen}
