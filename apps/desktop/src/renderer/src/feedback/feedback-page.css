@@ -556,8 +556,6 @@ body.theme-dark .fb-chip-shipped {
 
 .cc-feedback-dialog {
   --cc-modal-width: min(560px, calc(100vw - 32px));
-  display: flex;
-  flex-direction: column;
   max-height: calc(100vh - 48px);
   padding: 0;
   overflow: hidden;

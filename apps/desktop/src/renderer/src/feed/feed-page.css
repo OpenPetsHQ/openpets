@@ -93,8 +93,9 @@
   height: 184px;
   border-radius: var(--cc-radius);
   border: 1px solid var(--cc-line);
-  background: var(--cc-surface-2);
-  opacity: 0.72;
+  background: linear-gradient(90deg, var(--cc-surface-2) 25%, var(--cc-surface) 50%, var(--cc-surface-2) 75%);
+  background-size: 200% 100%;
+  opacity: 0.85;
 }
 
 .cc-feed-skeleton-card.is-short {
@@ -103,7 +104,16 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .cc-feed-skeleton-card {
-    animation: cc-pulse 1.2s ease-in-out infinite;
+    animation: cc-feed-shimmer 1.3s ease-in-out infinite;
+  }
+}
+
+@keyframes cc-feed-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
   }
 }
 

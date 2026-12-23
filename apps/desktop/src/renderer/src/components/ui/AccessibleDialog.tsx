@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { IconX } from "@tabler/icons-react";
 import { Button } from "./Button.js";
 
@@ -47,6 +47,7 @@ export function AccessibleDialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pressedBackdropRef = useRef(false);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onRequestCloseRef = useRef(onRequestClose);
@@ -58,9 +59,11 @@ export function AccessibleDialog({
       return;
     }
     if (isOpen && !dialog.open) {
+      previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
     } else if (!isOpen && dialog.open) {
       dialog.close();
+      previousFocusRef.current = null;
     }
   }, [isOpen]);
 
@@ -95,11 +98,21 @@ export function AccessibleDialog({
     };
   }, [isBusy, preventEscapeClose, isOpen]);
 
-  // Restore focus via native dialog.close() when a parent unmounts an open dialog directly.
-  useEffect(() => () => {
+  // Close synchronously before React detaches the <dialog> so the browser
+  // restores focus to the invoking control when a parent unmounts directly.
+  useLayoutEffect(() => () => {
     const dialog = dialogRef.current;
     if (dialog?.open) {
       dialog.close();
+    }
+    const previousFocus = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (
+      previousFocus
+      && previousFocus.isConnected
+      && (document.activeElement === null || document.activeElement === document.body)
+    ) {
+      previousFocus.focus();
     }
   }, []);
 

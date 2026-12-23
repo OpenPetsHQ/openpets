@@ -899,14 +899,14 @@ off legacy Tailwind/CSS and Tabs 8–9 are complete:
 
 | Pass | Scope | Status | Visual Check (1180 / 900, Light / Dark) | `desktop check` | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Phase 0 | Shell, `212px` 10-item Sidebar + Account popover footer (lifted session + lazy migrated SignIn/EditProfile), `108px` `PageHeader`, `.cc-bounded`, in-tree top-layer popover + `Select`, native `<dialog>`, `useEscapeBack`, `petDetailReturnTarget`, `darkMode`, `main.tsx`, `My Pets` polish | Done | Pending final sweep | Pass | Commits `7e1aa02d`, `554d3bd0`, `30ed81b2`; Greptile clean |
-| Tab 1 | Get Pets (`get-pets`) | Done | Pending final sweep | Pass | Commit `bffc678f` + cross-phase fix (Classic sort reset) |
-| Tab 2 | Studio (`studio`) | Done | Pending final sweep | Pass | Commit `bffc678f` + cross-phase fixes (`globalSession.signedIn`, terminal credit refresh) |
-| Tab 3 | Community (`feed`) | Done | Pending final sweep | Pass | Commit `bffc678f` + cross-phase fixes (podium report, separate `petChoiceError`) |
-| Tab 4 | Plugins (`plugins`) | Done | Pending final sweep | Pass | Commits `01b373c8`, `e418ce3a`; Greptile clean |
-| Tab 5 | Assistant (`assistant`) | Done | Pending final sweep | Pass | Commits `01b373c8`, `e418ce3a` + cross-phase fixes (`keyDraft` clear, preview cancel); `providers/icons.tsx` deleted |
-| Tab 6 | Agents & AI Setup (`integrations` + `ai-setup`) | Done | Pending final sweep | Pass | Commits `ba6b86ee`, `67f9c6f7`; Greptile clean |
-| Tab 7 | Teams (`teams`) | Done | Pending final sweep | Pass | Commits `ba6b86ee`, `67f9c6f7`; `teams-icons.tsx` deleted; Greptile clean |
-| Tab 8 | Settings (`settings`) | Done | Pending final sweep | Pass | Bounded rails, copy fixes across 9 locales, path-free Launchers, real `disabled`, per-section busy |
-| Tab 9 | Feedback (`feedback`) | Done | Pending final sweep | Pass | Single CTA, flat chips + `Mine`/`Shipped`, dark badges, `.cc-back` detail, native dialog |
-| Cleanup | Prune dead v3/v4 CSS in `styles.css` + final sweep | In progress | Pending final sweep | Pass | Pruned 198 dead CSS lines; running final visual sweep & Greptile full-branch review |
+| Phase 0 | Shell, `212px` 10-item Sidebar + Account popover footer (lifted session + lazy migrated SignIn/EditProfile), `108px` `PageHeader`, `.cc-bounded`, in-tree top-layer popover + `Select`, native `<dialog>`, `useEscapeBack`, `petDetailReturnTarget`, `darkMode`, `main.tsx`, `My Pets` polish | Done | Pass | Pass | Commits `7e1aa02d`, `554d3bd0`, `30ed81b2` + `AccessibleDialog` closed-state guard & `useLayoutEffect` focus restore |
+| Tab 1 | Get Pets (`get-pets`) | Done | Pass | Pass | Commit `bffc678f` + Classic sort reset + 900px Motion badge clearance & search/sort toolbar |
+| Tab 2 | Studio (`studio`) | Done | Pass | Pass | Commit `bffc678f` + `globalSession.signedIn` + terminal credit refresh |
+| Tab 3 | Community (`feed`) | Done | Pass | Pass | Commit `bffc678f` + podium report + separate `petChoiceError` + feed shimmer skeletons |
+| Tab 4 | Plugins (`plugins`) | Done | Pass | Pass | Commits `01b373c8`, `e418ce3a` + bounded Installed search alignment + shimmer skeletons |
+| Tab 5 | Assistant (`assistant`) | Done | Pass | Pass | Commits `01b373c8`, `e418ce3a` + `keyDraft` clear, preview cancel, `.cc-row-muted` contrast fix; `providers/icons.tsx` deleted |
+| Tab 6 | Agents & AI Setup (`integrations` + `ai-setup`) | Done | Pass | Pass | Commits `ba6b86ee`, `67f9c6f7` + Remote enable loopback defaults + AI Setup prompt fade + `.cc-skeleton` shimmer |
+| Tab 7 | Teams (`teams`) | Done | Pass | Pass | Commits `ba6b86ee`, `67f9c6f7`; `teams-icons.tsx` deleted; Greptile clean |
+| Tab 8 | Settings (`settings`) | Done | Pass | Pass | Commit `b0222791` + empty-state `+ Add app` dedupe + dark segmented active pill contrast |
+| Tab 9 | Feedback (`feedback`) | Done | Pass | Pass | Commit `b0222791` + vote-sequence reconciliation against in-flight list fetches + dialog display fix |
+| Cleanup | Prune dead v3/v4 CSS in `styles.css` + final sweep | Done | Pass | Pass | Pruned 198 dead CSS lines; verified via 32+15 Light/Dark `@2x` Electron screenshots & final full-branch Greptile review |

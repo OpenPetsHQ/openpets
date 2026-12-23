@@ -25,6 +25,10 @@
   gap: 10px 14px;
 }
 
+.cc-plugins-tabbar.is-bounded {
+  max-width: 880px;
+}
+
 .cc-plugins-quick-search {
   flex: 0 1 240px;
   min-width: 180px;
@@ -32,9 +36,14 @@
 
 .cc-plugin-skeleton-row {
   min-height: 60px;
-  background: var(--cc-surface-2);
-  opacity: 0.72;
-  animation: cc-pulse 1.2s ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    var(--cc-surface-2) 25%,
+    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
+    var(--cc-surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
 }
 
 .cc-plugin-row-menu-wrap {
@@ -1348,8 +1357,14 @@ body.theme-dark .cc-ov-pill.tone-warning {
 
 .cc-market-skeleton {
   min-height: 140px;
-  background: var(--cc-surface-2);
-  animation: cc-pulse 1.2s ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    var(--cc-surface-2) 25%,
+    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
+    var(--cc-surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
 }
 
 .cc-market-facts {

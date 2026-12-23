@@ -69,6 +69,8 @@ export function FeedbackPage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [votingIds, setVotingIds] = useState<ReadonlySet<string>>(() => new Set());
   const votingIdsRef = useRef<Set<string>>(new Set());
+  const voteMutationSeqRef = useRef(0);
+  const recentVotesRef = useRef<Map<string, { readonly seq: number; readonly voteCount: number; readonly votedByMe: boolean }>>(new Map());
   const listRequestId = useRef(0);
   const detailGenRef = useRef(0);
   const activePostIdRef = useRef<string | null>(null);
@@ -158,6 +160,7 @@ export function FeedbackPage({
 
   const fetchList = useCallback(async (offset: number, append: boolean) => {
     const reqId = ++listRequestId.current;
+    const startVoteSeq = voteMutationSeqRef.current;
     if (append) {
       setLoadingMore(true);
     } else {
@@ -183,7 +186,21 @@ export function FeedbackPage({
       if (!append) setItems([]);
       return;
     }
-    setItems((prev) => (append ? [...prev, ...result.data.items] : result.data.items));
+    const reconcileVotes = (posts: readonly FeedbackPost[]): FeedbackPost[] =>
+      posts.map((post) => {
+        const recent = recentVotesRef.current.get(post.id);
+        if (!recent || recent.seq <= startVoteSeq) return post;
+        return { ...post, voteCount: recent.voteCount, votedByMe: recent.votedByMe };
+      });
+    const reconciled = reconcileVotes(result.data.items);
+    if (!append) {
+      for (const [postId, entry] of recentVotesRef.current.entries()) {
+        if (entry.seq <= startVoteSeq) {
+          recentVotesRef.current.delete(postId);
+        }
+      }
+    }
+    setItems((prev) => (append ? [...prev, ...reconciled] : reconciled));
     setHasMore(result.data.hasMore);
   }, [api, category, sortOption, mineOnly, showShipped, debouncedQuery, resolvedLocale]);
 
@@ -198,12 +215,15 @@ export function FeedbackPage({
     votingIdsRef.current.add(postId);
     setVotingIds(new Set(votingIdsRef.current));
 
+    const optimisticSeq = ++voteMutationSeqRef.current;
     const applyOptimistic = (post: FeedbackPost): FeedbackPost => {
       if (post.id !== postId || post.votedByMe === on) return post;
+      const nextCount = Math.max(0, post.voteCount + (on ? 1 : -1));
+      recentVotesRef.current.set(postId, { seq: optimisticSeq, voteCount: nextCount, votedByMe: on });
       return {
         ...post,
         votedByMe: on,
-        voteCount: Math.max(0, post.voteCount + (on ? 1 : -1)),
+        voteCount: nextCount,
       };
     };
     setItems((prev) => prev.map(applyOptimistic));
@@ -212,11 +232,18 @@ export function FeedbackPage({
     try {
       const result = await api.voteFeedbackPost(postId, on);
       if (!result.ok) {
+        recentVotesRef.current.delete(postId);
         setError(result.message);
         setReloadNonce((n) => n + 1);
         void refreshDetailIfOpen(postId);
         return result;
       }
+      const confirmedSeq = ++voteMutationSeqRef.current;
+      recentVotesRef.current.set(postId, {
+        seq: confirmedSeq,
+        voteCount: result.data.voteCount,
+        votedByMe: result.data.votedByMe,
+      });
       const applyServer = (post: FeedbackPost): FeedbackPost =>
         post.id === postId
           ? { ...post, votedByMe: result.data.votedByMe, voteCount: result.data.voteCount }

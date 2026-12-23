@@ -9,11 +9,6 @@
   min-width: 220px;
 }
 
-.cc-settings-page .cc-row-muted {
-  opacity: 0.52;
-  transition: opacity 140ms ease;
-}
-
 .cc-settings-skeleton {
   display: flex;
   flex-direction: column;

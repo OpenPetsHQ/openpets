@@ -107,10 +107,6 @@ body.theme-dark .cc-perm-sensitive-pill {
   color: var(--cc-accent-ink);
 }
 
-.cc-row-muted {
-  opacity: 0.62;
-}
-
 .cc-time-range {
   display: inline-flex;
   flex-wrap: wrap;

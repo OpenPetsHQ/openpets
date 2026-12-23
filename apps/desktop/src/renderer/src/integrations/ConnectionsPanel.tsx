@@ -190,6 +190,9 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
   );
 }
 
+const DEFAULT_REMOTE_BIND_ADDRESS = "127.0.0.1";
+const DEFAULT_REMOTE_PORT = 18420;
+
 function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   readonly onMessage: (message: string) => void;
   readonly onError: (error: string) => void;
@@ -249,10 +252,14 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
     }
   }
 
-  function saveListener(nextEnabled: boolean) {
+  function saveListener(nextEnabled: boolean, useDefaultsWhenEmpty = false) {
     void runAction(async () => {
+      const trimmedAddress = addressDraft.trim();
+      const trimmedPort = portDraft.trim();
+      const resolvedAddress = trimmedAddress || (useDefaultsWhenEmpty ? DEFAULT_REMOTE_BIND_ADDRESS : "");
+      const resolvedPort = trimmedPort ? Number(trimmedPort) : (useDefaultsWhenEmpty ? DEFAULT_REMOTE_PORT : 0);
       const config = nextEnabled
-        ? { enabled: true, address: addressDraft.trim(), port: Number(portDraft) }
+        ? { enabled: true, address: resolvedAddress, port: resolvedPort }
         : { enabled: false };
       const next = await api.configureRemote(config);
       setSnapshot(next);
@@ -280,7 +287,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   function confirmEnable() {
     if (!warningAck) return;
     setShowWarning(false);
-    saveListener(true);
+    saveListener(true, true);
   }
 
   function submitPair(event: React.FormEvent) {

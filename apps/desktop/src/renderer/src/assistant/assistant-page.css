@@ -130,11 +130,6 @@ body.theme-dark .cc-assistant-readiness.is-needs-setup {
   font-weight: 500;
 }
 
-.cc-row-muted {
-  opacity: 0.52;
-  transition: opacity 140ms ease;
-}
-
 /* History */
 
 .cc-history-toolbar {
@@ -758,8 +753,6 @@ body.theme-dark .cc-provider-key.warn {
 
 .cc-provider-modal {
   --cc-modal-width: min(640px, calc(100vw - 3rem));
-  display: flex;
-  flex-direction: column;
   max-height: calc(100vh - 4rem);
   padding: 0;
   overflow: hidden;

@@ -414,7 +414,7 @@ export function PluginsPage({
       {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
       {message && <PageNotice tone="success">{message}</PageNotice>}
 
-      <div className="cc-plugins-tabbar">
+      <div className={`cc-plugins-tabbar ${tab !== "browse" ? "is-bounded" : ""}`}>
         <PageTabs
           label={t("cc.plugins.title")}
           value={tab}

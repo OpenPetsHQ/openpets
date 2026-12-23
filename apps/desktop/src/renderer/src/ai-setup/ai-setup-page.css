@@ -83,10 +83,16 @@
   font-size: 12px;
   line-height: 1.55;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   max-height: 176px;
   overflow-y: auto;
   user-select: text;
+}
+
+.ai-setup-prompt-wrap:not(.is-expanded) .ai-setup-prompt-code {
+  overflow-y: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
 }
 
 .ai-setup-prompt-wrap.is-expanded .ai-setup-prompt-code {

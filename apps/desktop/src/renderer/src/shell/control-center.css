@@ -182,6 +182,16 @@ body.theme-dark .cc-shell {
   font-size: 13px;
 }
 
+body.theme-dark .cc-nav-item.quiet {
+  color: var(--cc-ink-2);
+  opacity: 0.84;
+}
+
+body.theme-dark .cc-nav-item.quiet:hover,
+body.theme-dark .cc-nav-item.quiet.active {
+  opacity: 1;
+}
+
 .cc-nav-item.quiet.active {
   color: var(--cc-accent-ink);
 }
@@ -1109,9 +1119,47 @@ body.theme-dark .cc-status-yellow {
   box-shadow: 0 1px 2px rgba(18, 26, 46, 0.1);
 }
 
+body.theme-dark .cc-segmented button.active {
+  background: rgba(255, 255, 255, 0.11);
+  color: var(--cc-ink);
+  box-shadow: inset 0 0 0 1px var(--cc-line-strong), 0 1px 2px rgba(0, 0, 0, 0.34);
+}
+
 .cc-segmented button:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.74;
+}
+
+.cc-row-muted .cc-row-icon,
+.cc-row-muted .cc-row-text {
+  opacity: 0.68;
+  transition: opacity 140ms ease;
+}
+
+.cc-skeleton {
+  display: inline-block;
+  background: linear-gradient(
+    90deg,
+    var(--cc-surface-2) 25%,
+    color-mix(in srgb, var(--cc-line-strong) 45%, var(--cc-surface-2)) 50%,
+    var(--cc-surface-2) 75%
+  );
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-skeleton {
+    animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
+  }
+}
+
+@keyframes cc-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .cc-segmented-small button {
@@ -1558,6 +1606,11 @@ body.theme-dark .cc-status-yellow {
 
 .cc-card-art.is-motion {
   background: radial-gradient(circle at 50% 70%, var(--cc-motion-soft), transparent 72%), var(--cc-stage);
+}
+
+.cc-card-art.is-motion .pet-preview-image-shell {
+  padding-top: 16px;
+  box-sizing: border-box;
 }
 
 .cc-size-pill {
@@ -2399,17 +2452,24 @@ body.theme-dark .cc-card-stat-paws svg {
 
 .cc-gallery-search-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  flex: 1 1 280px;
+  flex: 1 1 320px;
   min-width: 0;
 }
 
 .cc-gallery-search-row .cc-search {
-  flex: 1 1 180px;
+  flex: 1 1 160px;
+  min-width: 150px;
   max-width: 300px;
+}
+
+@media (max-width: 680px) {
+  .cc-gallery-search-row {
+    flex-wrap: wrap;
+  }
 }
 
 .cc-gallery-filter-row {
@@ -2876,7 +2936,7 @@ body.theme-dark .cc-card-stat-paws svg {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px;
+  padding: 8px 9px;
   border: 1px solid var(--cc-glass-edge);
   border-radius: 12px;
   background: var(--cc-glass-strong);
@@ -3443,6 +3503,10 @@ dialog.cc-modal {
   color: var(--cc-ink);
   box-shadow: 0 1px 2px rgba(18, 26, 46, 0.06), 0 16px 40px rgba(18, 26, 46, 0.18);
   animation: cc-modal-in 160ms ease-out;
+}
+
+dialog.cc-modal:not([open]) {
+  display: none;
 }
 
 dialog.cc-modal[open] {

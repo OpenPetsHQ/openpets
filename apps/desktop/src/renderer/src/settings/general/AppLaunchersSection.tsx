@@ -109,6 +109,7 @@ export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlC
   }
 
   const atLimit = entries.length >= MAX_APP_LAUNCHERS;
+  const formVisible = (showAddForm || entries.length === 0) && !atLimit;
 
   return (
     <div className="cc-stack">
@@ -120,19 +121,19 @@ export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlC
           </>
         )}
         description={t("settings.launchers.description")}
-        actions={(
+        actions={!formVisible && !atLimit ? (
           <Button
             variant="secondary"
             size="compact"
             icon={<IconPlus size={14} />}
-            disabled={busy || atLimit}
-            onClick={() => setShowAddForm((open) => !open)}
+            disabled={busy}
+            onClick={() => setShowAddForm(true)}
           >
             {t("settings.launchers.addShort")}
           </Button>
-        )}
+        ) : undefined}
       >
-        {(showAddForm || entries.length === 0) && !atLimit && (
+        {formVisible && (
           <form className="cc-row cc-launcher-add-form" onSubmit={(event) => void handleAddSubmit(event)}>
             <div className="cc-launcher-add-inputs">
               <label htmlFor="app-launcher-new-name" className="cc-launcher-sr-only">

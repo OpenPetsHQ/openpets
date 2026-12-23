@@ -167,8 +167,6 @@ body.theme-dark .cc-metric dd.tone-warn {
 
 .cc-token-handoff-dialog {
   --cc-modal-width: min(560px, calc(100vw - 3rem));
-  display: flex;
-  flex-direction: column;
   max-height: calc(100vh - 4rem);
   padding: 0;
   overflow: hidden;
