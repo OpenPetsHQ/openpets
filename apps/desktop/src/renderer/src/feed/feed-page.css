@@ -62,22 +62,6 @@
   box-shadow: var(--cc-glass-shadow);
 }
 
-.cc-signin-head-main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.cc-signin-cameo {
-  width: 52px;
-  height: 52px;
-  flex: none;
-  object-fit: contain;
-  user-select: none;
-  pointer-events: none;
-}
-
 .cc-feed-release-pill {
   display: inline-flex;
   align-items: center;
@@ -121,6 +105,28 @@
 
 .cc-feed-skeleton-card.is-short {
   gap: 10px;
+}
+
+.cc-feed-skeleton-card:empty {
+  height: 184px;
+  padding: 0;
+  background: linear-gradient(
+    90deg,
+    var(--cc-surface-2) 25%,
+    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
+    var(--cc-surface-2) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.cc-feed-skeleton-card.is-short:empty {
+  height: 116px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-feed-skeleton-card:empty {
+    animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
+  }
 }
 
 .cc-feed-skel-head {

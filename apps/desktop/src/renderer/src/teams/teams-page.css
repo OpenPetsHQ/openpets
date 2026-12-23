@@ -118,8 +118,8 @@ body.theme-dark .cc-team-callout.warning {
   border-radius: var(--cc-radius);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--cc-accent) 4%, var(--cc-surface)) 0%,
-    var(--cc-glass) 48%
+    color-mix(in srgb, var(--cc-accent) 7%, var(--cc-surface)) 0%,
+    var(--cc-glass) 52%
   );
   box-shadow: var(--cc-glass-shadow);
 }
@@ -127,10 +127,10 @@ body.theme-dark .cc-team-callout.warning {
 body.theme-dark .cc-team-join {
   background: linear-gradient(
     180deg,
-    rgba(91, 147, 255, 0.08) 0%,
-    var(--cc-glass) 50%
+    rgba(91, 147, 255, 0.12) 0%,
+    var(--cc-glass) 56%
   );
-  box-shadow: inset 0 1px 0 rgba(147, 178, 255, 0.14), var(--cc-glass-shadow);
+  box-shadow: inset 0 1px 0 rgba(147, 178, 255, 0.16), var(--cc-glass-shadow);
 }
 
 .cc-team-join-body {
@@ -194,7 +194,7 @@ body.theme-dark .cc-team-join {
   width: 24px;
   height: 24px;
   flex: none;
-  border-radius: 8px;
+  border-radius: 999px;
   border: 1px solid var(--cc-accent-line);
   background: var(--cc-accent-soft);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);

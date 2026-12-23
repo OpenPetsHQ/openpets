@@ -1633,8 +1633,7 @@ body.theme-dark .cc-card-art::after {
 }
 
 .cc-card-art .pet-preview-image-shell,
-.cc-card-art > img,
-.cc-card-art > span {
+.cc-card-art > img {
   position: relative;
   z-index: 1;
 }
@@ -3840,6 +3839,22 @@ dialog.cc-modal.whats-new-dialog {
 
 dialog.cc-modal.cc-signin-dialog {
   --cc-modal-width: min(440px, calc(100vw - 3rem));
+}
+
+.cc-signin-head-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cc-signin-cameo {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
 }
 
 dialog.cc-modal.cc-confirm-dialog {

@@ -11,18 +11,20 @@
   place-items: center;
   width: 40px;
   height: 40px;
+  padding: 5px;
+  box-sizing: border-box;
   flex: none;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--cc-line-strong) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cc-line-strong) 82%, transparent);
   border-radius: 11px;
-  background: color-mix(in srgb, var(--cc-surface-2) 70%, var(--cc-accent-soft));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: color-mix(in srgb, var(--cc-surface-2) 78%, var(--cc-accent-soft));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
   color: var(--cc-accent-ink);
 }
 
 body.theme-dark .cc-plugin-icon {
   background: var(--cc-surface-2);
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -93,12 +95,13 @@ body.theme-dark .cc-plugin-icon {
 .cc-plugin-icon img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .cc-plugin-icon.large {
   width: 52px;
   height: 52px;
+  padding: 7px;
   border-radius: 14px;
 }
 
