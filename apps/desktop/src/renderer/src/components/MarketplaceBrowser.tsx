@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconExternalLink, IconHeart, IconPuzzle, IconRefresh, IconRosetteDiscountCheck, IconSearch } from "@tabler/icons-react";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconFilterOff, IconHeart, IconPuzzle, IconRefresh, IconRosetteDiscountCheck } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../i18n.js";
-import { Select } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageNotice, SearchInput, Select } from "../shell/page-kit.js";
 import { Button } from "./ui/Button.js";
-import type { MarketplacePlugin, MarketplaceDetail, MarketplacePage, MarketplaceQuery } from "../../../plugins/plugin-marketplace-types.js";
+import type { MarketplacePlugin, MarketplacePage } from "../../../plugins/plugin-marketplace-types.js";
 
 export type MarketplaceBrowserApi = Pick<
   ControlCenterApi,
@@ -32,7 +32,6 @@ export type MarketplaceBrowserProps = {
   readonly onOpenPlugin: (id: string) => void;
   readonly onInstall: (id: string) => Promise<void>;
   readonly onUpdate: (id: string) => Promise<void>;
-  readonly onOpenExternal: (url: string) => void;
   readonly onRequestPlugin?: () => void;
 };
 
@@ -44,7 +43,6 @@ export function MarketplaceBrowser({
   onOpenPlugin,
   onInstall,
   onUpdate,
-  onOpenExternal,
   onRequestPlugin,
 }: MarketplaceBrowserProps): React.ReactElement {
   const { t, locale } = useI18n();
@@ -193,19 +191,17 @@ export function MarketplaceBrowser({
     );
   }
 
+  const hasActiveFilters = query.trim().length > 0 || selectedCategory !== "";
+
   return (
     <div className="cc-market">
-      <div className="cc-gallery-toolbar">
-        <label className="cc-search">
-          <IconSearch aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => updateFilters({ query: event.target.value, offset: 0 })}
-            placeholder={t("cc.plugins.browse.search")}
-            aria-label={t("marketplace.search")}
-          />
-        </label>
+      <div className="cc-market-toolbar">
+        <SearchInput
+          value={query}
+          onChange={(next) => updateFilters({ query: next, offset: 0 })}
+          placeholder={t("cc.plugins.browse.search")}
+          ariaLabel={t("marketplace.search")}
+        />
         <Select
           label={t("marketplace.category.label")}
           options={categories.map((category) => ({ value: category.id, label: category.label }))}
@@ -218,18 +214,12 @@ export function MarketplaceBrowser({
           value={selectedSort}
           onChange={(value) => updateFilters({ sort: value as "popular" | "newest" | "rating" | "name", offset: 0 })}
         />
-        <span className="cc-spacer" />
-        <button type="button" className="cc-link-button" onClick={() => onOpenExternal("https://openpets.dev/plugins/publish")}>
-          {t("cc.plugins.browse.publish")}
-          <IconExternalLink aria-hidden="true" />
-        </button>
       </div>
 
       {actionError && (
-        <div className="cc-notice is-error" role="alert">
+        <PageNotice tone="error" onDismiss={() => setActionError(null)}>
           <span>{actionError}</span>
-          <button type="button" className="cc-notice-dismiss" aria-label={t("marketplace.dismissError")} onClick={() => setActionError(null)}>×</button>
-        </div>
+        </PageNotice>
       )}
 
       {loadingList ? (
@@ -237,20 +227,48 @@ export function MarketplaceBrowser({
           {Array.from({ length: 6 }, (_, index) => <div key={index} className="cc-market-card cc-market-skeleton" />)}
         </div>
       ) : listError ? (
-        <div className="cc-empty">
-          <strong>{listError}</strong>
-          <Button variant="secondary" size="compact" onClick={() => setRefreshCounter((count) => count + 1)}>{t("marketplace.retry")}</Button>
-        </div>
-      ) : !pageData || pageData.plugins.length === 0 ? (
-        <div className="cc-empty">
-          <strong>{t("marketplace.empty")}</strong>
-          <span>{t("marketplace.emptyHint")}</span>
-          {onRequestPlugin && (
-            <Button variant="primary" size="compact" onClick={onRequestPlugin}>
-              {t("cc.feedback.cta.requestPlugin")}
-            </Button>
+        <IllustratedEmpty
+          art="plugins"
+          title={t("cc.plugins.browse.offlineTitle")}
+          body={listError}
+          actions={(
+            <div className="cc-actions">
+              <Button variant="primary" size="compact" icon={<IconRefresh />} onClick={() => setRefreshCounter((count) => count + 1)}>
+                {t("marketplace.retry")}
+              </Button>
+              {onRequestPlugin && (
+                <Button variant="secondary" size="compact" onClick={onRequestPlugin}>
+                  {t("cc.feedback.cta.requestPlugin")}
+                </Button>
+              )}
+            </div>
           )}
-        </div>
+        />
+      ) : !pageData || pageData.plugins.length === 0 ? (
+        <IllustratedEmpty
+          art={hasActiveFilters ? "empty-search" : "plugins"}
+          title={hasActiveFilters ? t("marketplace.empty") : t("cc.plugins.browse.emptyCatalogTitle")}
+          body={hasActiveFilters ? t("marketplace.emptyHint") : t("cc.plugins.browse.emptyCatalogBody")}
+          actions={(
+            <div className="cc-actions">
+              {hasActiveFilters && (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  icon={<IconFilterOff />}
+                  onClick={() => updateFilters({ query: "", category: "", offset: 0 })}
+                >
+                  {t("cc.getPets.filter.clear")}
+                </Button>
+              )}
+              {onRequestPlugin && (
+                <Button variant="primary" size="compact" onClick={onRequestPlugin}>
+                  {t("cc.feedback.cta.requestPlugin")}
+                </Button>
+              )}
+            </div>
+          )}
+        />
       ) : (
         <>
           <div className="cc-market-grid">
@@ -299,7 +317,7 @@ export function MarketplaceBrowser({
             </div>
           )}
           {onRequestPlugin && (
-            <div className="fb-inline-cta">
+            <div className="cc-inline-cta">
               <span>
                 <strong>{t("cc.feedback.cta.pluginBannerTitle")}</strong>{" "}
                 {t("cc.feedback.cta.pluginBannerBody")}

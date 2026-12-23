@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { IconCheck, IconDownload, IconExternalLink, IconPuzzle, IconShieldExclamation } from "@tabler/icons-react";
+import { IconCheck, IconExternalLink, IconPuzzle, IconShieldExclamation, IconX } from "@tabler/icons-react";
 
 import { formatMarketplaceReleaseDate } from "../../../plugins/plugin-marketplace-format.js";
 import type { MarketplaceDetail } from "../../../plugins/plugin-marketplace-types.js";
 import { SafeMarkdown } from "../components/SafeMarkdown.js";
-import { Button } from "../components/ui/Button.js";
+import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { useI18n } from "../i18n.js";
 import { permissionLabel, sensitivePermissions } from "./plugin-display.js";
 import type { SafePluginRecord } from "./plugin-types.js";
@@ -77,16 +77,26 @@ export function ScreenshotsSection({
           </button>
         ))}
       </div>
-      {selectedScreenshot && (
-        <button
-          type="button"
-          className="cc-market-shot-large"
-          aria-label={t("marketplace.closeScreenshot")}
-          onClick={() => onSelect(null)}
-        >
-          <img src={selectedScreenshot} alt={t("marketplace.enlargedScreenshot")} />
-        </button>
-      )}
+      <AccessibleDialog
+        isOpen={selectedScreenshot !== null}
+        onClose={() => onSelect(null)}
+        ariaLabel={t("marketplace.enlargedScreenshot")}
+        className="cc-plugin-shot-dialog"
+      >
+        {selectedScreenshot && (
+          <div className="cc-plugin-shot-dialog-body">
+            <button
+              type="button"
+              className="cc-plugin-shot-dialog-close"
+              aria-label={t("marketplace.closeScreenshot")}
+              onClick={() => onSelect(null)}
+            >
+              <IconX size={18} />
+            </button>
+            <img src={selectedScreenshot} alt={t("marketplace.enlargedScreenshot")} />
+          </div>
+        )}
+      </AccessibleDialog>
     </section>
   );
 }
@@ -131,20 +141,14 @@ export function MarketplaceHeroIcon({ url }: { readonly url: string | null }): R
 /** Detail body shown for an uninstalled Marketplace plugin before installation. */
 export function PluginMarketplaceBrowseBody({
   detail,
-  teamManaged,
-  isBusy,
   selectedScreenshot,
   onSelectScreenshot,
   onOpenExternal,
-  onInstall,
 }: {
   readonly detail: MarketplaceDetail;
-  readonly teamManaged: boolean;
-  readonly isBusy: boolean;
   readonly selectedScreenshot: string | null;
   readonly onSelectScreenshot: (url: string | null) => void;
   readonly onOpenExternal: (url: string) => void;
-  readonly onInstall: (pluginId: string) => Promise<void>;
 }): React.ReactElement {
   const { t } = useI18n();
   return (
@@ -203,20 +207,6 @@ export function PluginMarketplaceBrowseBody({
           {t("marketplace.projectLinks")}
           <IconExternalLink aria-hidden="true" />
         </button>
-        <span className="cc-spacer" />
-        {teamManaged ? (
-          <span className="cc-market-state">{t("marketplace.teamManaged")}</span>
-        ) : (
-          <Button
-            variant="primary"
-            size="compact"
-            icon={<IconDownload />}
-            disabled={isBusy}
-            onClick={() => void onInstall(detail.id)}
-          >
-            {isBusy ? t("marketplace.installing") : t("marketplace.installCompatible")}
-          </Button>
-        )}
       </div>
     </div>
   );

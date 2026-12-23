@@ -183,7 +183,21 @@ export function ControlCenterRoutes(options: {
   function renderPage(): React.ReactNode {
     if (router.petsRouteActive) return renderPetsPage();
     if (router.currentRoute === "assistant") {
-      return <AssistantPage api={api} initialTab={router.assistantTab ?? "chat"} />;
+      return (
+        <AssistantPage
+          api={api}
+          initialTab={router.assistantTab ?? "chat"}
+          myPets={pets.myPets}
+          onOpenPet={(petId) => {
+            const generation = router.activatePetDeepLinkState("pets", petId, {
+              route: "assistant",
+              backLabel: t("cc.nav.assistant"),
+            });
+            pets.hydrateDeepLinkedPet(petId, generation);
+          }}
+          onOpenMyPets={() => router.navigateToRoute("pets")}
+        />
+      );
     }
     if (router.currentRoute === "settings") {
       return <SettingsPage updateStatus={promo.updateStatus} />;

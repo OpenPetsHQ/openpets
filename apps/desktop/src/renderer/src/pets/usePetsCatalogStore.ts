@@ -216,7 +216,11 @@ export function usePetsCatalogStore(options: {
     })();
   }, [api, petDeepLinkGenRef]);
 
-  const petsDataNeeded = petsRouteActive || currentRoute === "feed" || currentRoute === "studio";
+  const petsDataNeeded =
+    petsRouteActive
+    || currentRoute === "feed"
+    || currentRoute === "studio"
+    || currentRoute === "assistant";
 
   useEffect(() => {
     if (!petsDataNeeded) return;

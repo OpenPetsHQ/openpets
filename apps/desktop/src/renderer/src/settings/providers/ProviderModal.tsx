@@ -1,17 +1,18 @@
-import { useEffect, useReducer, useState } from "react";
-import { AccessibleDialog } from "../../components/ui/AccessibleDialog.js";
-import { useI18n } from "../../i18n.js";
-import { Select } from "../../shell/page-kit.js";
-import { AdvancedConnectionSettings } from "./AdvancedConnectionSettings.js";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
-  BrainIcon,
-  CloseIcon,
-  KeyIcon,
-  MicIcon,
-  ShieldAlertIcon,
-  ShieldCheckIcon,
-  SpeakerIcon,
-} from "./icons.js";
+  IconAlertTriangle,
+  IconBrain,
+  IconKey,
+  IconPlayerStop,
+  IconShieldCheck,
+  IconX,
+} from "@tabler/icons-react";
+
+import { AccessibleDialog } from "../../components/ui/AccessibleDialog.js";
+import { Button } from "../../components/ui/Button.js";
+import { useI18n } from "../../i18n.js";
+import { PageNotice, Segmented, Select } from "../../shell/page-kit.js";
+import { AdvancedConnectionSettings } from "./AdvancedConnectionSettings.js";
 import { ModelControls } from "./ModelControls.js";
 import {
   CUSTOM_TEMPLATE,
@@ -22,7 +23,6 @@ import {
 } from "./presets.js";
 import {
   ADAPTER_OPTIONS,
-  TEMPLATE_ROLE_GROUPS,
   buildProviderConfigurationInput,
   getBaseUrlPlaceholder,
   initialProviderFormState,
@@ -30,14 +30,18 @@ import {
 } from "./provider-form-reducer.js";
 import {
   getProfileCredentialPolicy,
+  profileSupportsRole,
   type ProviderConfigurationSaveInput,
   type ProviderConfigurationTestResult,
   type ProviderPreset,
   type ProviderProfileSummary,
+  type ProviderRole,
 } from "./types.js";
 import { useProviderTestSession } from "./useProviderTestSession.js";
 import { VoiceControl } from "./VoiceControl.js";
 import { isTtsAdapter } from "./voice-options.js";
+
+type TemplateRoleTab = ProviderRole | "custom";
 
 export type ProviderModalProps = {
   readonly isOpen: boolean;
@@ -59,6 +63,13 @@ export type ProviderModalProps = {
   ) => Promise<{ readonly output: "selected" | "system-default"; readonly reason?: string }>;
   readonly onStopPreview: () => Promise<void>;
 };
+
+function resolveRoleTabForPreset(preset: ProviderPreset | undefined): TemplateRoleTab {
+  if (!preset) return "custom";
+  if (profileSupportsRole({ adapter: preset.adapter }, "stt")) return "stt";
+  if (profileSupportsRole({ adapter: preset.adapter }, "tts")) return "tts";
+  return "text";
+}
 
 export function ProviderModal({
   isOpen,
@@ -84,6 +95,7 @@ export function ProviderModal({
     initialPresetId ?? (isEditing ? "" : CUSTOM_TEMPLATE.id),
     initialProviderFormState,
   );
+  const [templateTab, setTemplateTab] = useState<TemplateRoleTab>("text");
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -92,14 +104,21 @@ export function ProviderModal({
     setFormError(null);
     if (editingProfile) {
       dispatch({ type: "initProfile", profile: editingProfile });
+      return;
+    }
+    if (initialPresetId === CUSTOM_TEMPLATE.id) {
+      setTemplateTab("custom");
+      dispatch({ type: "applyCustom" });
+      return;
+    }
+    const targetPresetId = initialPresetId ?? form.selectedPresetId;
+    const preset = getPresetById(targetPresetId, presets) ?? presets[0];
+    if (preset) {
+      setTemplateTab(resolveRoleTabForPreset(preset));
+      dispatch({ type: "applyPreset", preset });
     } else {
-      const targetPresetId = initialPresetId ?? form.selectedPresetId;
-      const preset = getPresetById(targetPresetId, presets) ?? presets[0];
-      if (preset) {
-        dispatch({ type: "applyPreset", preset });
-      } else {
-        dispatch({ type: "applyCustom" });
-      }
+      setTemplateTab("custom");
+      dispatch({ type: "applyCustom" });
     }
   }, [editingProfile, isOpen, initialPresetId]);
 
@@ -131,6 +150,37 @@ export function ProviderModal({
     t,
   });
 
+  // Clear stale test status whenever connection fields change.
+  const configFingerprint = useMemo(
+    () => JSON.stringify([
+      form.adapter,
+      form.model,
+      form.realtimeModel,
+      form.voice,
+      form.baseUrl,
+      form.inlineKey,
+      form.customAuth,
+      form.headers,
+    ]),
+    [
+      form.adapter,
+      form.model,
+      form.realtimeModel,
+      form.voice,
+      form.baseUrl,
+      form.inlineKey,
+      form.customAuth,
+      form.headers,
+    ],
+  );
+  const prevFingerprintRef = useRef(configFingerprint);
+  useEffect(() => {
+    if (prevFingerprintRef.current !== configFingerprint) {
+      prevFingerprintRef.current = configFingerprint;
+      testSession.clearTestResult();
+    }
+  }, [configFingerprint, testSession.clearTestResult]);
+
   async function handleClose(): Promise<void> {
     await testSession.stopActiveResources();
     onClose();
@@ -153,29 +203,35 @@ export function ProviderModal({
   }
 
   const isBusy = Boolean(busy) || isSaving || testSession.testStage === "testing";
-  const testButtonDisabled = isBusy;
+  const activeRoleNames = useMemo(() => {
+    const roles: ProviderRole[] = ["text", "stt", "tts"];
+    return roles
+      .filter((role) => profileSupportsRole({ adapter: form.adapter }, role))
+      .map((role) => t(`settings.providers.role.${role}.name`));
+  }, [form.adapter, t]);
 
-  function renderTemplateChip(preset: ProviderPreset | CustomProviderTemplate) {
-    const isSelected = form.selectedPresetId === preset.id;
-    return (
-      <button
-        key={preset.id}
-        type="button"
-        className={`cc-chip ${isSelected ? "active" : ""}`}
-        aria-pressed={isSelected}
-        disabled={isBusy}
-        onClick={() => {
-          if ("adapter" in preset) {
-            dispatch({ type: "applyPreset", preset });
-          } else {
-            dispatch({ type: "applyCustom" });
-          }
-        }}
-      >
-        {preset.label}
-      </button>
-    );
+  const activeTemplatePresets: readonly (ProviderPreset | CustomProviderTemplate)[] =
+    templateTab === "custom" ? [CUSTOM_TEMPLATE] : getPresetsByRole(presets, templateTab);
+
+  function handleTemplateTabChange(nextTab: TemplateRoleTab) {
+    setTemplateTab(nextTab);
+    if (nextTab === "custom") {
+      dispatch({ type: "applyCustom" });
+      return;
+    }
+    const candidates = getPresetsByRole(presets, nextTab);
+    if (candidates.length > 0 && !candidates.some((preset) => preset.id === form.selectedPresetId)) {
+      dispatch({ type: "applyPreset", preset: candidates[0] });
+    }
   }
+
+  const testButtonLabel = testSession.testStage === "testing"
+    ? t("settings.providers.modal.test.testing")
+    : testSession.testStage === "recording"
+      ? t("settings.providers.modal.test.stopRecording")
+      : form.adapter === "openai-compatible-transcription" || form.adapter === "elevenlabs-transcription"
+        ? t("settings.providers.modal.test.startRecording")
+        : t("settings.providers.modal.test.button");
 
   return (
     <AccessibleDialog
@@ -183,190 +239,194 @@ export function ProviderModal({
       onClose={() => void handleClose()}
       titleId="provider-modal-title"
       isBusy={Boolean(busy) || isSaving}
-      className="cc-provider-modal"
+      className="cc-dialog cc-provider-modal"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-blue-50 dark:border-slate-800 pb-3">
-        <div className="flex items-center gap-3">
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand">
-            <BrainIcon className="w-5 h-5" />
-          </div>
+      <div className="cc-dialog-head cc-provider-modal-head">
+        <div className="cc-provider-modal-title-wrap">
+          <span className="cc-row-icon cc-role-icon role-text" aria-hidden="true">
+            <IconBrain />
+          </span>
           <div>
             <h2 id="provider-modal-title" className="cc-provider-modal-title">
               {isEditing
                 ? t("settings.providers.modal.titleEdit", { id: form.profileId })
                 : t("settings.providers.modal.titleAdd")}
             </h2>
-            <p className="text-xs text-slatecopy m-0">
+            <p className="cc-provider-modal-subtitle">
               {t("settings.providers.modal.subtitle")}
             </p>
           </div>
         </div>
         <button
           type="button"
-          className="text-slatecopy hover:text-navy dark:hover:text-slate-100 cursor-pointer p-1"
+          className="cc-icon-button"
           disabled={Boolean(busy) || isSaving}
           onClick={() => void handleClose()}
           aria-label={t("common.close")}
         >
-          <CloseIcon />
+          <IconX size={16} />
         </button>
       </div>
 
-      {!isEditing && (
-        <div className="flex flex-col gap-3 border-b border-blue-100 dark:border-slate-800 pb-4">
-          <span className="cc-provider-modal-label">
-            {t("settings.providers.modal.templateLabel")}
-          </span>
-          {TEMPLATE_ROLE_GROUPS.map((group) => {
-            const groupPresets =
-              group.key === "custom"
-                ? [CUSTOM_TEMPLATE]
-                : getPresetsByRole(presets, group.key);
-            if (groupPresets.length === 0) return null;
-            return (
-              <div key={group.key} className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-2">
-                  {group.key === "text" && (
-                    <BrainIcon className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                  )}
-                  {group.key === "stt" && (
-                    <MicIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                  )}
-                  {group.key === "tts" && (
-                    <SpeakerIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  )}
-                  <span className="cc-provider-modal-group">
-                    {t(group.titleKey)}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {groupPresets.map(renderTemplateChip)}
-                </div>
+      <div className="cc-provider-modal-body">
+        {!isEditing && (
+          <div className="cc-provider-template-picker">
+            <div className="cc-provider-template-head">
+              <span className="cc-provider-modal-label">
+                {t("settings.providers.modal.templateLabel")}
+              </span>
+              <Segmented<TemplateRoleTab>
+                label={t("settings.providers.modal.templateLabel")}
+                value={templateTab}
+                disabled={isBusy}
+                small
+                options={[
+                  { value: "text", label: t("settings.providers.role.text.name") },
+                  { value: "stt", label: t("settings.providers.role.stt.name") },
+                  { value: "tts", label: t("settings.providers.role.tts.name") },
+                  { value: "custom", label: t("settings.providers.modal.templateTabCustom") },
+                ]}
+                onChange={handleTemplateTabChange}
+              />
+            </div>
+
+            {templateTab !== "custom" && activeTemplatePresets.length > 0 && (
+              <div className="cc-chip-row">
+                {activeTemplatePresets.map((preset) => {
+                  const isSelected = form.selectedPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`cc-chip ${isSelected ? "active" : ""}`}
+                      aria-pressed={isSelected}
+                      disabled={isBusy}
+                      onClick={() => {
+                        if ("adapter" in preset) {
+                          dispatch({ type: "applyPreset", preset });
+                        } else {
+                          dispatch({ type: "applyCustom" });
+                        }
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
-      )}
-
-      {formError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-900 p-3 text-xs text-red-800 dark:text-red-300" role="alert">
-          {formError}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <div>
-          <label
-            htmlFor="modal-provider-label"
-            className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-          >
-            {t("settings.providers.modal.field.label")}
-          </label>
-          <input
-            id="modal-provider-label"
-            type="text"
-            className="settings-select w-full text-xs font-medium"
-            placeholder={t("settings.providers.modal.field.labelPlaceholder")}
-            value={form.label}
-            maxLength={160}
-            disabled={isBusy}
-            onChange={(e) => dispatch({ type: "setLabel", value: e.target.value })}
-          />
-        </div>
-
-        <div>
-          <span className="block text-xs font-bold text-navy dark:text-slate-100 mb-1">
-            {t("settings.providers.modal.field.adapter")}
-          </span>
-          <Select
-            label={t("settings.providers.modal.field.adapter")}
-            value={form.adapter}
-            disabled={isBusy}
-            options={ADAPTER_OPTIONS.map((adapterOption) => ({
-              value: adapterOption,
-              label: t(`settings.providers.adapter.${adapterOption}`),
-            }))}
-            onChange={(value) => dispatch({ type: "setAdapter", value })}
-          />
-        </div>
-      </div>
-
-      <ModelControls
-        adapter={form.adapter}
-        model={form.model}
-        realtimeModel={form.realtimeModel}
-        onModelChange={(value) => dispatch({ type: "setModel", value })}
-        onRealtimeModelChange={(value) => dispatch({ type: "setRealtimeModel", value })}
-        disabled={isBusy}
-      />
-
-      {isTtsAdapter(form.adapter) && (
-        <VoiceControl
-          adapter={form.adapter}
-          voice={form.voice}
-          onChange={(value) => dispatch({ type: "setVoice", value })}
-          disabled={isBusy}
-        />
-      )}
-
-      {!isSystem && (
-        <div>
-          <label
-            htmlFor="modal-provider-baseurl"
-            className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-          >
-            {t("settings.providers.modal.field.baseUrl")}
-          </label>
-          <input
-            id="modal-provider-baseurl"
-            type="text"
-            className="settings-select w-full text-xs font-mono"
-            placeholder={getBaseUrlPlaceholder(form.adapter)}
-            value={form.baseUrl}
-            maxLength={512}
-            disabled={isBusy}
-            onChange={(e) => dispatch({ type: "setBaseUrl", value: e.target.value })}
-          />
-        </div>
-      )}
-
-      <p className="text-[11px] text-slatecopy -mt-2 m-0">
-        {t(`settings.providers.adapterHint.${form.adapter}`)}
-      </p>
-
-      {!isSystem && (
-        <div className="rounded-2xl border border-blue-200/80 dark:border-slate-700 bg-blue-50/60 dark:bg-slate-800/60 p-3.5 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="modal-provider-key"
-              className="text-xs font-bold text-navy dark:text-slate-100 flex items-center gap-1.5"
-            >
-              <KeyIcon className="w-4 h-4 text-brand" />
-              {t("settings.providers.modal.key.label")}
-            </label>
-            {credentialPolicy === "optional" ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                <ShieldCheckIcon className="w-3.5 h-3.5" />
-                {t("settings.providers.modal.key.optional")}
-              </span>
-            ) : editingProfile?.hasCredential ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                <ShieldCheckIcon className="w-3.5 h-3.5" />
-                {t("settings.providers.modal.key.stored")}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
-                <ShieldAlertIcon className="w-3.5 h-3.5" />
-                {t("settings.providers.modal.key.required")}
-              </span>
             )}
           </div>
+        )}
 
-          <div>
+        {formError && (
+          <PageNotice tone="error" onDismiss={() => setFormError(null)}>
+            {formError}
+          </PageNotice>
+        )}
+
+        <div className="cc-provider-form-grid">
+          <div className="cc-provider-field">
+            <label htmlFor="modal-provider-label" className="cc-provider-field-label">
+              {t("settings.providers.modal.field.label")}
+            </label>
+            <input
+              id="modal-provider-label"
+              type="text"
+              className="cc-input"
+              placeholder={t("settings.providers.modal.field.labelPlaceholder")}
+              value={form.label}
+              maxLength={160}
+              disabled={isBusy}
+              onChange={(event) => dispatch({ type: "setLabel", value: event.target.value })}
+            />
+          </div>
+
+          <div className="cc-provider-field">
+            <span className="cc-provider-field-label">
+              {t("settings.providers.modal.field.adapter")}
+            </span>
+            <Select
+              label={t("settings.providers.modal.field.adapter")}
+              value={form.adapter}
+              disabled={isBusy}
+              options={ADAPTER_OPTIONS.map((adapterOption) => ({
+                value: adapterOption,
+                label: t(`settings.providers.adapter.${adapterOption}`),
+              }))}
+              onChange={(value) => dispatch({ type: "setAdapter", value })}
+            />
+          </div>
+        </div>
+
+        <ModelControls
+          adapter={form.adapter}
+          model={form.model}
+          realtimeModel={form.realtimeModel}
+          onModelChange={(value) => dispatch({ type: "setModel", value })}
+          onRealtimeModelChange={(value) => dispatch({ type: "setRealtimeModel", value })}
+          disabled={isBusy}
+        />
+
+        {isTtsAdapter(form.adapter) && (
+          <VoiceControl
+            adapter={form.adapter}
+            voice={form.voice}
+            onChange={(value) => dispatch({ type: "setVoice", value })}
+            disabled={isBusy}
+          />
+        )}
+
+        {!isSystem && (
+          <div className="cc-provider-field">
+            <label htmlFor="modal-provider-baseurl" className="cc-provider-field-label">
+              {t("settings.providers.modal.field.baseUrl")}
+            </label>
+            <input
+              id="modal-provider-baseurl"
+              type="text"
+              className="cc-input is-mono"
+              placeholder={getBaseUrlPlaceholder(form.adapter)}
+              value={form.baseUrl}
+              maxLength={512}
+              disabled={isBusy}
+              onChange={(event) => dispatch({ type: "setBaseUrl", value: event.target.value })}
+            />
+          </div>
+        )}
+
+        <p className="cc-provider-field-hint">
+          {t(`settings.providers.adapterHint.${form.adapter}`)}
+        </p>
+
+        {!isSystem && (
+          <div className="cc-provider-key-card">
+            <div className="cc-provider-key-card-head">
+              <label htmlFor="modal-provider-key" className="cc-provider-field-label cc-provider-key-label">
+                <IconKey size={14} aria-hidden="true" />
+                {t("settings.providers.modal.key.label")}
+              </label>
+              {credentialPolicy === "optional" ? (
+                <span className="cc-provider-key ok">
+                  <IconShieldCheck size={14} aria-hidden="true" />
+                  {t("settings.providers.modal.key.optional")}
+                </span>
+              ) : editingProfile?.hasCredential ? (
+                <span className="cc-provider-key ok">
+                  <IconShieldCheck size={14} aria-hidden="true" />
+                  {t("settings.providers.modal.key.stored")}
+                </span>
+              ) : (
+                <span className="cc-provider-key warn">
+                  <IconAlertTriangle size={14} aria-hidden="true" />
+                  {t("settings.providers.modal.key.required")}
+                </span>
+              )}
+            </div>
+
             <input
               id="modal-provider-key"
               type="password"
-              className="settings-select w-full text-xs font-mono"
+              className="cc-input is-mono"
               placeholder={
                 credentialPolicy === "optional"
                   ? t("settings.providers.modal.key.optionalPlaceholder")
@@ -376,9 +436,9 @@ export function ProviderModal({
               }
               value={form.inlineKey}
               disabled={isBusy}
-              onChange={(e) => dispatch({ type: "setInlineKey", value: e.target.value })}
+              onChange={(event) => dispatch({ type: "setInlineKey", value: event.target.value })}
             />
-            <span className="text-[10px] text-slatecopy block mt-1">
+            <span className="cc-provider-field-hint">
               {credentialPolicy === "optional"
                 ? t("settings.providers.modal.key.optionalBody")
                 : t("settings.providers.modal.key.note")}
@@ -388,73 +448,86 @@ export function ProviderModal({
                 href="https://try.elevenlabs.io/vvhacwny8vmg"
                 target="_blank"
                 rel="noreferrer"
-                className="mt-1.5 inline-block text-[11px] text-brand hover:underline font-medium"
+                className="cc-link-button"
               >
                 {t("settings.providers.modal.key.elevenlabsReferral")}
               </a>
             )}
           </div>
+        )}
+
+        <AdvancedConnectionSettings
+          profileId={form.profileId}
+          onProfileIdChange={(value) => dispatch({ type: "setProfileId", value })}
+          isEditing={isEditing}
+          adapter={form.adapter}
+          customAuth={form.customAuth}
+          onCustomAuthChange={(value) => dispatch({ type: "setCustomAuth", value })}
+          headers={form.headers}
+          onHeadersChange={(value) => dispatch({ type: "setHeaders", value })}
+          disabled={isBusy}
+        />
+
+        {testSession.testResult && (
+          <div className="cc-provider-test-status" role="status" aria-live="polite">
+            <span>{testSession.testResult}</span>
+            {testSession.isPlayingPreview && (
+              <Button
+                variant="secondary"
+                size="compact"
+                icon={<IconPlayerStop size={13} />}
+                onClick={() => void testSession.stopPreview()}
+              >
+                {t("settings.providers.modal.test.stopPreview")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="cc-dialog-footer cc-provider-modal-footer">
+        <div className="cc-provider-modal-footer-left">
+          <Button
+            variant="secondary"
+            size="compact"
+            disabled={isBusy}
+            onClick={testSession.handleTest}
+          >
+            {testButtonLabel}
+          </Button>
+          {activeRoleNames.length > 0 && (
+            <span className="cc-provider-activate-hint">
+              {t("settings.providers.modal.activatesHint", { roles: activeRoleNames.join(", ") })}
+            </span>
+          )}
         </div>
-      )}
-
-      <AdvancedConnectionSettings
-        profileId={form.profileId}
-        onProfileIdChange={(value) => dispatch({ type: "setProfileId", value })}
-        isEditing={isEditing}
-        adapter={form.adapter}
-        customAuth={form.customAuth}
-        onCustomAuthChange={(value) => dispatch({ type: "setCustomAuth", value })}
-        headers={form.headers}
-        onHeadersChange={(value) => dispatch({ type: "setHeaders", value })}
-        disabled={isBusy}
-      />
-
-      {testSession.testResult && (
-        <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
-          {testSession.testResult}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-blue-50 dark:border-slate-800">
-        <button
-          type="button"
-          className="btn btn-secondary btn-compact text-xs"
-          disabled={testButtonDisabled}
-          onClick={testSession.handleTest}
-        >
-          {testSession.testStage === "recording"
-            ? t("settings.providers.modal.test.stopRecording")
-            : form.adapter === "openai-compatible-transcription" || form.adapter === "elevenlabs-transcription"
-              ? t("settings.providers.modal.test.startRecording")
-              : t("settings.providers.modal.test.button")}
-        </button>
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
-          <button
-            type="button"
-            className="btn btn-secondary btn-compact text-xs"
+        <div className="cc-provider-modal-footer-right">
+          <Button
+            variant="secondary"
+            size="compact"
             disabled={Boolean(busy) || isSaving}
             onClick={() => void handleClose()}
           >
             {t("settings.providers.modal.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-compact text-xs"
+          </Button>
+          <Button
+            variant="secondary"
+            size="compact"
             disabled={isBusy}
             onClick={() => void handleSubmit(false)}
           >
             {t("settings.providers.modal.saveLibrary")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-compact text-xs font-bold"
+          </Button>
+          <Button
+            variant="primary"
+            size="compact"
             disabled={isBusy}
             onClick={() => void handleSubmit(true)}
           >
             {isSaving
               ? t("settings.providers.modal.saving")
               : t("settings.providers.modal.saveActivate")}
-          </button>
+          </Button>
         </div>
       </div>
     </AccessibleDialog>

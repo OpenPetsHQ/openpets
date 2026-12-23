@@ -1,12 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { IconChevronRight, IconFolderOpen, IconRotateClockwise } from "@tabler/icons-react";
+import {
+  IconAdjustments,
+  IconChevronRight,
+  IconCompass,
+  IconDots,
+  IconExternalLink,
+  IconFolderOpen,
+  IconPuzzle,
+  IconRotateClockwise,
+  IconShieldCheck,
+  IconTrash,
+} from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { MarketplaceBrowser, type MarketplaceBrowseFilters } from "../components/MarketplaceBrowser.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
-import { PageHeader, PageNotice, PageTabs, Switch } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageHeader, PageNotice, PageTabs, SearchInput, Switch } from "../shell/page-kit.js";
 import { PluginDetailPage } from "./PluginDetailPage.js";
 import {
   PluginIconTile,
@@ -55,10 +68,24 @@ export type PluginsPageApi = Pick<
 >;
 
 type PluginsTab = "installed" | "browse" | "permissions";
+type PluginGroupKey = "attention" | "active" | "off";
 type SelectedPlugin = {
   readonly id: string;
   readonly origin: "installed" | "browse";
 };
+
+function pluginGroupFor(plugin: SafePluginRecord): PluginGroupKey {
+  const health = pluginHealth(plugin);
+  if (
+    health === "broken"
+    || health === "catalogDisabled"
+    || Boolean(plugin.lastReloadError)
+    || Boolean(plugin.update?.pendingApproval)
+  ) {
+    return "attention";
+  }
+  return health === "on" ? "active" : "off";
+}
 
 const marketplacePagePattern = /^\/plugins\/([a-z0-9][a-z0-9._-]{1,62}[a-z0-9])$/;
 
@@ -98,6 +125,9 @@ export function PluginsPage({
   const [snapshot, setSnapshot] = useState<PluginServiceSnapshot | null>(null);
   const [tab, setTab] = useState<PluginsTab>("installed");
   const [selected, setSelected] = useState<SelectedPlugin | null>(null);
+  const [installedQuery, setInstalledQuery] = useState("");
+  const [pinnedGroups, setPinnedGroups] = useState<Readonly<Record<string, PluginGroupKey>>>({});
+  const [uninstallTarget, setUninstallTarget] = useState<SafePluginRecord | null>(null);
   const [browseFilters, setBrowseFilters] = useState<MarketplaceBrowseFilters>({
     query: "",
     category: "",
@@ -167,8 +197,56 @@ export function PluginsPage({
     const list = (snapshot?.plugins ?? []).filter((plugin) => plugin.source !== "team");
     return [...list].sort((left, right) => pluginName(left).localeCompare(pluginName(right)));
   }, [snapshot]);
-  const activePlugins = plugins.filter((plugin) => pluginHealth(plugin) === "on");
-  const otherPlugins = plugins.filter((plugin) => pluginHealth(plugin) !== "on");
+
+  // Pin each plugin's group so toggling a row on/off never teleports it mid-interaction.
+  // Re-bucket cleanly on tab switches, search filter changes, or plugin additions/removals.
+  const pluginIdsKey = useMemo(() => plugins.map((plugin) => plugin.id).join("\0"), [plugins]);
+  useEffect(() => {
+    const next: Record<string, PluginGroupKey> = {};
+    for (const plugin of plugins) {
+      next[plugin.id] = pluginGroupFor(plugin);
+    }
+    setPinnedGroups(next);
+  }, [tab, installedQuery, pluginIdsKey]);
+
+  const filteredPlugins = useMemo(() => {
+    const q = installedQuery.trim().toLowerCase();
+    if (!q) return plugins;
+    return plugins.filter((plugin) => (
+      `${pluginName(plugin)} ${pluginDescription(plugin, t)} ${plugin.id}`.toLowerCase().includes(q)
+    ));
+  }, [plugins, installedQuery, t]);
+
+  const groupOf = (plugin: SafePluginRecord): PluginGroupKey => pinnedGroups[plugin.id] ?? pluginGroupFor(plugin);
+  const attentionPlugins = filteredPlugins.filter((plugin) => groupOf(plugin) === "attention");
+  const activePlugins = filteredPlugins.filter((plugin) => groupOf(plugin) === "active");
+  const offPlugins = filteredPlugins.filter((plugin) => groupOf(plugin) === "off");
+
+  const attentionCount = useMemo(
+    () => plugins.filter((plugin) => (
+      pluginGroupFor(plugin) === "attention" || Boolean(plugin.update?.availableVersion)
+    )).length,
+    [plugins],
+  );
+
+  const activePermissionUsage = useMemo(() => {
+    let dynamicSpeech = 0;
+    let microphone = 0;
+    for (const plugin of plugins) {
+      if (!plugin.enabled) continue;
+      if (
+        plugin.approvedPermissions.includes("voice:speak")
+        || plugin.approvedPermissions.includes("pet:speak:dynamic")
+      ) {
+        dynamicSpeech += 1;
+      }
+      if (plugin.approvedPermissions.includes("voice:listen")) {
+        microphone += 1;
+      }
+    }
+    return { dynamicSpeech, microphone };
+  }, [plugins]);
+
   const selectedInstalled = selected ? (plugins.find((plugin) => plugin.id === selected.id) ?? null) : null;
   const selectedTeamManaged = Boolean(
     selected && snapshot?.plugins.some((plugin) => plugin.id === selected.id && plugin.source === "team"),
@@ -249,9 +327,24 @@ export function PluginsPage({
     });
   }
 
-  function reloadLocalRow(plugin: SafePluginRecord) {
-    void run(t("plugins.busy.refreshingSource"), async () => {
-      applyResult(await api.refreshLocalPlugin(plugin.id), t("cc.plugins.toast.localReloaded"));
+  function reloadPluginRow(plugin: SafePluginRecord) {
+    if (plugin.source === "local" && plugin.sourcePath) {
+      void run(t("plugins.busy.refreshingSource"), async () => {
+        applyResult(await api.refreshLocalPlugin(plugin.id), t("cc.plugins.toast.localReloaded"));
+      });
+      return;
+    }
+    void run(t("plugins.busy.reloading"), async () => {
+      applyResult(await api.reloadPlugin(plugin.id), t("plugins.toast.pluginReloaded"));
+    });
+  }
+
+  function confirmUninstallRow() {
+    if (!uninstallTarget) return;
+    const target = uninstallTarget;
+    setUninstallTarget(null);
+    void run(t("plugins.busy.uninstalling"), async () => {
+      applyResult(await api.uninstallPlugin(target.id), t("plugins.toast.pluginUninstalled"));
     });
   }
 
@@ -307,7 +400,8 @@ export function PluginsPage({
           busy={!!busy}
           onOpen={() => setSelected({ id: plugin.id, origin: "installed" })}
           onToggle={(enabled) => setEnabled(plugin, enabled)}
-          onReloadLocal={plugin.source === "local" && plugin.sourcePath ? () => reloadLocalRow(plugin) : undefined}
+          onReload={() => reloadPluginRow(plugin)}
+          onUninstall={!plugin.bundled ? () => setUninstallTarget(plugin) : undefined}
         />
       ))}
     </div>
@@ -320,27 +414,95 @@ export function PluginsPage({
       {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
       {message && <PageNotice tone="success">{message}</PageNotice>}
 
-      <PageTabs
-        label={t("cc.plugins.title")}
-        value={tab}
-        onChange={chooseTab}
-        tabs={[
-          { id: "installed", label: t("plugins.filter.installed"), count: snapshot ? plugins.length : undefined },
-          { id: "browse", label: t("plugins.tab.browse") },
-          { id: "permissions", label: t("cc.plugins.tab.permissions") },
-        ]}
-      />
+      <div className="cc-plugins-tabbar">
+        <PageTabs
+          label={t("cc.plugins.title")}
+          value={tab}
+          onChange={chooseTab}
+          tabs={[
+            {
+              id: "installed",
+              label: t("plugins.filter.installed"),
+              count: snapshot ? plugins.length : undefined,
+              dot: attentionCount > 0,
+              icon: <IconPuzzle size={14} />,
+            },
+            {
+              id: "browse",
+              label: t("plugins.tab.browse"),
+              icon: <IconCompass size={14} />,
+            },
+            {
+              id: "permissions",
+              label: t("cc.plugins.tab.permissions"),
+              icon: <IconShieldCheck size={14} />,
+            },
+          ]}
+        />
+        <span className="cc-spacer" />
+        {tab === "installed" && plugins.length > 6 && (
+          <div className="cc-plugins-quick-search">
+            <SearchInput
+              value={installedQuery}
+              onChange={setInstalledQuery}
+              placeholder={t("cc.plugins.installed.searchPlaceholder")}
+              ariaLabel={t("cc.plugins.installed.searchPlaceholder")}
+            />
+          </div>
+        )}
+        {tab === "browse" && (
+          <button
+            type="button"
+            className="cc-link-button"
+            onClick={() => openExternalMarketplace("https://openpets.dev/plugins/publish")}
+          >
+            {t("cc.plugins.browse.publish")}
+            <IconExternalLink aria-hidden="true" />
+          </button>
+        )}
+      </div>
 
       {tab === "installed" && (
-        <>
-          {snapshot && plugins.length === 0 ? (
-            <div className="cc-empty cc-empty-large">
-              <strong>{t("cc.plugins.empty.title")}</strong>
-              <span>{t("cc.plugins.empty.body")}</span>
-              <Button variant="primary" size="compact" onClick={() => chooseTab("browse")}>{t("cc.plugins.empty.action")}</Button>
+        <div className="cc-bounded cc-stack" role="tabpanel" aria-label={t("plugins.filter.installed")}>
+          {!snapshot && !error ? (
+            <div className="cc-list" aria-busy="true">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="cc-row cc-plugin-skeleton-row" />
+              ))}
             </div>
+          ) : snapshot && plugins.length === 0 ? (
+            <IllustratedEmpty
+              art="plugins"
+              title={t("cc.plugins.empty.title")}
+              body={t("cc.plugins.empty.body")}
+              actions={(
+                <Button variant="primary" size="compact" onClick={() => chooseTab("browse")}>
+                  {t("cc.plugins.empty.action")}
+                </Button>
+              )}
+            />
+          ) : filteredPlugins.length === 0 ? (
+            <IllustratedEmpty
+              art="empty-search"
+              title={t("cc.plugins.installed.noMatchTitle", { query: installedQuery.trim() })}
+              body={t("cc.plugins.installed.noMatchBody")}
+              actions={(
+                <Button variant="secondary" size="compact" onClick={() => setInstalledQuery("")}>
+                  {t("common.clearSearch")}
+                </Button>
+              )}
+            />
           ) : (
             <>
+              {attentionPlugins.length > 0 && (
+                <section className="cc-group">
+                  <h2 className="cc-group-title">
+                    {t("cc.plugins.group.attention")}
+                    <span className="cc-count">{attentionPlugins.length}</span>
+                  </h2>
+                  {renderRows(attentionPlugins)}
+                </section>
+              )}
               {activePlugins.length > 0 && (
                 <section className="cc-group">
                   <h2 className="cc-group-title">
@@ -350,13 +512,13 @@ export function PluginsPage({
                   {renderRows(activePlugins)}
                 </section>
               )}
-              {otherPlugins.length > 0 && (
+              {offPlugins.length > 0 && (
                 <section className="cc-group">
                   <h2 className="cc-group-title">
                     {t("cc.plugins.group.off")}
-                    <span className="cc-count">{otherPlugins.length}</span>
+                    <span className="cc-count">{offPlugins.length}</span>
                   </h2>
-                  {renderRows(otherPlugins)}
+                  {renderRows(offPlugins)}
                 </section>
               )}
             </>
@@ -369,30 +531,53 @@ export function PluginsPage({
               {t("cc.plugins.developer.load")}
             </button>
           </div>
-        </>
+        </div>
       )}
 
       {tab === "browse" && (
-        <MarketplaceBrowser
-          api={api}
-          installed={snapshot?.plugins ?? []}
-          filters={browseFilters}
-          onFiltersChange={setBrowseFilters}
-          onOpenPlugin={(id) => setSelected({ id, origin: "browse" })}
-          onRequestPlugin={onRequestPlugin}
-          onInstall={async (id) => {
-            await run(t("plugins.busy.installing"), () => installFromCatalog(id));
-          }}
-          onUpdate={async (id) => {
-            const plugin = snapshot?.plugins.find((item) => item.id === id);
-            if (!plugin) throw new Error(t("cc.plugins.error.notInstalled"));
-            await run(t("plugins.busy.updating"), () => updateFromCatalog(plugin));
-          }}
-          onOpenExternal={openExternalMarketplace}
-        />
+        <div role="tabpanel" aria-label={t("plugins.tab.browse")}>
+          <MarketplaceBrowser
+            api={api}
+            installed={snapshot?.plugins ?? []}
+            filters={browseFilters}
+            onFiltersChange={setBrowseFilters}
+            onOpenPlugin={(id) => setSelected({ id, origin: "browse" })}
+            onRequestPlugin={onRequestPlugin}
+            onInstall={async (id) => {
+              await run(t("plugins.busy.installing"), () => installFromCatalog(id));
+            }}
+            onUpdate={async (id) => {
+              const plugin = snapshot?.plugins.find((item) => item.id === id);
+              if (!plugin) throw new Error(t("cc.plugins.error.notInstalled"));
+              await run(t("plugins.busy.updating"), () => updateFromCatalog(plugin));
+            }}
+          />
+        </div>
       )}
 
-      {tab === "permissions" && <PluginPermissionsPanel />}
+      {tab === "permissions" && (
+        <div className="cc-bounded" role="tabpanel" aria-label={t("cc.plugins.tab.permissions")}>
+          <PluginPermissionsPanel
+            activePermissionUsage={activePermissionUsage}
+            onStatusMessage={setMessage}
+            onErrorMessage={setError}
+          />
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={uninstallTarget !== null}
+        title={t("plugins.inspector.uninstall")}
+        message={t("plugins.inspector.uninstallConfirm", {
+          name: uninstallTarget ? pluginName(uninstallTarget) : "",
+        })}
+        confirmLabel={t("plugins.inspector.uninstall")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        busy={!!busy}
+        onClose={() => setUninstallTarget(null)}
+        onConfirm={confirmUninstallRow}
+      />
     </div>
   );
 }
@@ -401,17 +586,32 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** A plugin row: the row opens the plugin; the switch turns it on or off. */
-function PluginRow({ plugin, busy, onOpen, onToggle, onReloadLocal }: {
+/** A plugin row: the row opens the plugin; the switch toggles it; `···` holds secondary actions. */
+function PluginRow({ plugin, busy, onOpen, onToggle, onReload, onUninstall }: {
   readonly plugin: SafePluginRecord;
   readonly busy: boolean;
   readonly onOpen: () => void;
   readonly onToggle: (enabled: boolean) => void;
-  readonly onReloadLocal?: () => void;
+  readonly onReload: () => void;
+  readonly onUninstall?: () => void;
 }) {
   const { t } = useI18n();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useAnchoredPopover({
+    open: menuOpen,
+    onClose: () => setMenuOpen(false),
+    triggerRef,
+    popoverRef,
+    placement: "bottom-end",
+    offset: 6,
+  });
+
   const name = pluginName(plugin);
   const health = pluginHealth(plugin);
+  const showDevBadge = plugin.source === "local" && (!plugin.bundled || plugin.localOverride);
 
   return (
     <div className={`cc-row cc-plugin-row ${health === "on" ? "" : "is-off"}`}>
@@ -420,7 +620,7 @@ function PluginRow({ plugin, busy, onOpen, onToggle, onReloadLocal }: {
         <span className="cc-row-text">
           <span className="cc-plugin-row-title">
             <strong>{name}</strong>
-            {plugin.source === "local" && (
+            {showDevBadge && (
               <span className="cc-badge">
                 {plugin.localOverride ? t("cc.plugins.badge.localOverride") : t("plugins.badge.local")}
               </span>
@@ -431,6 +631,8 @@ function PluginRow({ plugin, busy, onOpen, onToggle, onReloadLocal }: {
               <span className="cc-badge cc-badge-accent">
                 {t("cc.plugins.badge.updateAvailable", { version: plugin.update.availableVersion })}
               </span>
+            ) : health === "broken" ? (
+              <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>
             ) : null}
           </span>
           {plugin.lastReloadError ? (
@@ -445,24 +647,78 @@ function PluginRow({ plugin, busy, onOpen, onToggle, onReloadLocal }: {
         </span>
         <IconChevronRight className="cc-plugin-row-chevron" aria-hidden="true" />
       </button>
-      {onReloadLocal && (
-        <button
-          type="button"
-          className="cc-icon-button cc-plugin-row-reload"
-          disabled={busy}
-          aria-label={t("cc.plugins.row.reloadLocal", { name })}
-          title={t("cc.plugins.detail.refreshFolder")}
-          onClick={onReloadLocal}
-        >
-          <IconRotateClockwise aria-hidden="true" />
-        </button>
-      )}
+
       <Switch
         checked={plugin.enabled}
         label={t(plugin.enabled ? "cc.plugins.row.turnOff" : "cc.plugins.row.turnOn", { name })}
         disabled={busy || !pluginCanToggle(plugin)}
         onChange={onToggle}
       />
+
+      <div className="cc-plugin-row-menu-wrap">
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`cc-icon-button ${menuOpen ? "is-open" : ""}`}
+          disabled={busy}
+          aria-label={t("cc.feed.moreActions")}
+          aria-expanded={menuOpen}
+          title={t("cc.feed.moreActions")}
+          onClick={() => setMenuOpen((prev) => !prev)}
+        >
+          <IconDots size={16} aria-hidden="true" />
+        </button>
+
+        <div
+          ref={popoverRef}
+          popover="manual"
+          className="cc-popover-layer cc-plugin-menu-popover"
+        >
+          {menuOpen && (
+            <div className="cc-popover-menu-list">
+              <button
+                type="button"
+                className="cc-popover-menu-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpen();
+                }}
+              >
+                <IconAdjustments size={14} aria-hidden="true" />
+                <span>{t("cc.plugins.row.configure")}</span>
+              </button>
+              <button
+                type="button"
+                className="cc-popover-menu-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onReload();
+                }}
+              >
+                <IconRotateClockwise size={14} aria-hidden="true" />
+                <span>
+                  {plugin.source === "local" && plugin.sourcePath
+                    ? t("cc.plugins.detail.refreshFolder")
+                    : t("plugins.inspector.reload")}
+                </span>
+              </button>
+              {onUninstall && (
+                <button
+                  type="button"
+                  className="cc-popover-menu-item is-danger"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onUninstall();
+                  }}
+                >
+                  <IconTrash size={14} aria-hidden="true" />
+                  <span>{t("plugins.inspector.uninstall")}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

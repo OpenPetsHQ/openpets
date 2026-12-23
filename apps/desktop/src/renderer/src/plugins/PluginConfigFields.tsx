@@ -1,9 +1,9 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
-import { Select, Switch } from "../shell/page-kit.js";
+import { ChoiceControl, Select, Switch } from "../shell/page-kit.js";
 import type {
   PluginCommandForm,
   PluginCommandFormField,
@@ -140,7 +140,11 @@ function SelectField({ fieldKey, field, value, onChange }: FieldProps) {
   return (
     <div className="cc-field cc-field-inline">
       <FieldLabel label={label} description={field.description} />
-      <Select label={label} options={options} value={current || null} onChange={onChange} />
+      {current ? (
+        <ChoiceControl label={label} options={options} value={current} onChange={onChange} />
+      ) : (
+        <Select label={label} options={options} value={null} onChange={onChange} />
+      )}
     </div>
   );
 }
@@ -214,7 +218,17 @@ function InputField({ pluginId, fieldKey, field, value, onChange, idScope }: Fie
   }
 
   const isNumber = field.type === "number";
-  const displayValue = isNumber && typeof value === "number" ? String(value) : textValue;
+  const [numberDraft, setNumberDraft] = useState<string>(() => (
+    typeof value === "number" && Number.isFinite(value) ? String(value) : ""
+  ));
+  useEffect(() => {
+    if (!isNumber) return;
+    if (typeof value === "number" && Number.isFinite(value)) {
+      setNumberDraft((current) => (current !== "" && Number(current) === value ? current : String(value)));
+    }
+  }, [isNumber, value]);
+
+  const displayValue = isNumber ? numberDraft : textValue;
   const compact = isNumber || field.type === "time" || field.type === "date";
 
   return (
@@ -230,7 +244,27 @@ function InputField({ pluginId, fieldKey, field, value, onChange, idScope }: Fie
         max={field.max}
         step={field.step}
         maxLength={field.maxLength}
-        onChange={(event) => onChange(isNumber ? Number(event.target.value) : event.target.value)}
+        onChange={(event) => {
+          const raw = event.target.value;
+          if (!isNumber) {
+            onChange(raw);
+            return;
+          }
+          setNumberDraft(raw);
+          if (raw.trim() === "") return;
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed)) {
+            onChange(parsed);
+          }
+        }}
+        onBlur={() => {
+          if (!isNumber) return;
+          if (numberDraft.trim() === "") {
+            const fallback = typeof field.default === "number" ? field.default : (field.min ?? 0);
+            setNumberDraft(String(fallback));
+            onChange(fallback);
+          }
+        }}
       />
     </div>
   );
@@ -292,13 +326,31 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
   const { t } = useI18n();
   const label = field.label || fieldKey;
   const items = listItems(value);
+  const keyMapRef = useRef(new WeakMap<Record<string, unknown>, string>());
+  const keySeqRef = useRef(0);
+  const itemKeys = items.map((item) => {
+    let stableKey = keyMapRef.current.get(item);
+    if (!stableKey) {
+      stableKey = `item-${++keySeqRef.current}`;
+      keyMapRef.current.set(item, stableKey);
+    }
+    return stableKey;
+  });
   const maxed = typeof field.maxItems === "number" && items.length >= field.maxItems;
   const isReminders = fieldKey === "reminders" || (pluginId === "openpets.break-buddy" && fieldKey === "breaks");
   const schemaEntries = Object.entries(field.itemSchema ?? {});
   const groupedKeys = new Set(reminderGroups.flatMap((group) => group.keys));
 
   function updateItem(index: number, childKey: string, nextValue: unknown) {
-    onChange(items.map((existing, itemIndex) => (itemIndex === index ? { ...existing, [childKey]: nextValue } : existing)));
+    onChange(items.map((existing, itemIndex) => {
+      if (itemIndex !== index) return existing;
+      const updated = { ...existing, [childKey]: nextValue };
+      const existingKey = keyMapRef.current.get(existing);
+      if (existingKey) {
+        keyMapRef.current.set(updated, existingKey);
+      }
+      return updated;
+    }));
   }
 
   function renderChild(item: Record<string, unknown>, index: number, [childKey, childField]: [string, PluginConfigField]) {
@@ -309,7 +361,7 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
         key={childKey}
         pluginId={pluginId}
         fieldKey={childKey}
-        idScope={`${idScope ?? ""}${fieldKey}-${index}-`}
+        idScope={`${idScope ?? ""}${fieldKey}-${itemKeys[index]}-`}
         field={childField}
         value={item[childKey] ?? initialConfigValue(childField)}
         onChange={(nextValue) => updateItem(index, childKey, nextValue)}
@@ -323,7 +375,7 @@ function ListField({ pluginId, fieldKey, field, value, onChange, spritePreviews,
       <FieldLabel label={label} description={field.description} />
       <div className="cc-list-editor">
         {items.map((item, index) => (
-          <div className="cc-list-item" key={index}>
+          <div className="cc-list-item" key={itemKeys[index]}>
             <div className="cc-list-item-head">
               <strong>{listItemTitle(item, index, isReminders, t)}</strong>
               <span className="cc-spacer" />
@@ -376,33 +428,29 @@ function SpriteGridField({ fieldKey, field, value, onChange, spritePreviews }: F
   const label = field.label || fieldKey;
   const options = field.options ?? [];
   const textValue = textOf(field, value);
-  const [focusedValue, setFocusedValue] = React.useState<string>(textValue || (options[0]?.value ?? ""));
-  const cardRefs = React.useRef<Map<string, HTMLDivElement | null>>(new Map());
+  const [focusedValue, setFocusedValue] = useState<string>(textValue || (options[0]?.value ?? ""));
+  const cardRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (textValue) setFocusedValue(textValue);
   }, [textValue]);
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>, optionValue: string) {
+  function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, optionValue: string) {
     const index = options.findIndex((option) => option.value === optionValue);
     const navigation = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"];
     if (navigation.includes(event.key)) {
       event.preventDefault();
       const target = options[nextRovingIndex(event.key, index, options.length)].value;
-      // Arrow, Home and End both move focus and select, as a radio group does.
       onChange(target);
       setFocusedValue(target);
       setTimeout(() => cardRefs.current.get(target)?.focus(), 0);
-    } else if (event.key === " " || event.key === "Enter") {
-      event.preventDefault();
-      onChange(optionValue);
     }
   }
 
   return (
     <div className="cc-field">
       <FieldLabel label={label} description={field.description} />
-      <div className="courier-sprite-grid" role="radiogroup" aria-label={label}>
+      <div className="cc-sprite-grid" role="radiogroup" aria-label={label}>
         {options.map((option, index) => {
           const isSelected = textValue === option.value;
           const isFocused = focusedValue === option.value || (!focusedValue && index === 0);
@@ -410,26 +458,21 @@ function SpriteGridField({ fieldKey, field, value, onChange, spritePreviews }: F
           const frames = sprite?.frames ?? 1;
           const frameWidth = sprite?.frameWidth || 256;
           const frameHeight = sprite?.frameHeight || 256;
-          const previewStyle: React.CSSProperties = {
-            backgroundImage: `url("${sprite?.url ?? ""}")`,
-            width: `${frameWidth}px`,
-            height: `${frameHeight}px`,
-            backgroundSize: `${frameWidth * frames}px ${frameHeight}px`,
-            transform: `scale(${80 / frameWidth})`,
-            transformOrigin: "top left",
-            position: "absolute",
-            top: 0,
-            left: 0,
-            backgroundRepeat: "repeat-x",
-            backgroundPosition: "0 0",
-            pointerEvents: "none",
-            animationDuration: `${sprite?.durationMs ?? 0}ms`,
-            animationTimingFunction: `steps(${frames})`,
-          };
+          const spriteStyle: React.CSSProperties = {
+            "--cc-sprite-url": sprite?.url ? `url("${sprite.url}")` : "none",
+            "--cc-sprite-w": `${frameWidth}px`,
+            "--cc-sprite-h": `${frameHeight}px`,
+            "--cc-sprite-sheet-w": `${frameWidth * frames}px`,
+            "--cc-sprite-scale": String(80 / frameWidth),
+            "--cc-sprite-total-shift": `-${frameWidth * frames}px`,
+            "--cc-sprite-duration": `${sprite?.durationMs ?? 0}ms`,
+            "--cc-sprite-frames": String(frames),
+          } as React.CSSProperties;
 
           return (
-            <div
+            <button
               key={option.value}
+              type="button"
               ref={(element) => {
                 if (element) cardRefs.current.set(option.value, element);
                 else cardRefs.current.delete(option.value);
@@ -440,16 +483,14 @@ function SpriteGridField({ fieldKey, field, value, onChange, spritePreviews }: F
               onFocus={() => setFocusedValue(option.value)}
               onKeyDown={(event) => handleKeyDown(event, option.value)}
               onClick={() => onChange(option.value)}
-              className={`courier-card ${isSelected ? "selected" : ""}`}
-              style={{ "--courier-total-width": `-${frameWidth * frames}px` } as React.CSSProperties}
+              className={`cc-sprite-card ${isSelected ? "is-selected" : ""}`}
+              style={spriteStyle}
             >
-              <div className="courier-sprite-frame">
-                {sprite?.url && <div className="courier-sprite-preview" style={previewStyle} />}
-              </div>
-              <div className="courier-card-meta">
-                <span className="courier-card-title">{option.label || option.value}</span>
-              </div>
-            </div>
+              <span className="cc-sprite-frame" aria-hidden="true">
+                {sprite?.url && <span className="cc-sprite-preview" />}
+              </span>
+              <span className="cc-sprite-card-title">{option.label || option.value}</span>
+            </button>
           );
         })}
       </div>

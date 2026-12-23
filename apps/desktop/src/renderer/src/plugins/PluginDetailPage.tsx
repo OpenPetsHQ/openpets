@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from "react";
-import { IconChevronLeft } from "@tabler/icons-react";
+import React, { useCallback, useMemo, useState } from "react";
+import { IconAdjustments, IconChevronLeft, IconInfoCircle, IconLayoutDashboard } from "@tabler/icons-react";
 
 import { isMarketplaceVersionNewer } from "../components/MarketplaceBrowser.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
-import { PageTabs } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageTabs } from "../shell/page-kit.js";
 import { materializeConfigDraft } from "./PluginConfigFields.js";
 import { PluginDetailHeader } from "./PluginDetailHeader.js";
 import { PluginDetailTabs, type PluginDetailTab } from "./PluginDetailTabs.js";
@@ -13,6 +15,8 @@ import type { PluginsPageApi } from "./PluginsPage.js";
 import { pluginDescription, pluginHealth, pluginName } from "./plugin-display.js";
 import type { PluginConfig, PluginServiceResult, SafePluginRecord } from "./plugin-types.js";
 import { pluginErrorText, usePluginDetail } from "./use-plugin-detail.js";
+
+type DetailConfirmAction = "uninstall" | "stop-override" | "reset-data" | "discard-back" | null;
 
 export type PluginDetailPageProps = {
   readonly pluginId: string;
@@ -72,6 +76,7 @@ export function PluginDetailPage({
     installedPlugin?.source === "local" || health === "broken",
   );
   const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<DetailConfirmAction>(null);
 
   const detail = usePluginDetail({
     pluginId,
@@ -89,12 +94,41 @@ export function PluginDetailPage({
     () => Object.entries(installedPlugin?.configSchema ?? {}),
     [installedPlugin?.configSchema],
   );
+  const savedConfig = useMemo(
+    () => (installedPlugin
+      ? materializeConfigDraft(installedPlugin.configSchema, installedPlugin.effectiveConfig)
+      : {}),
+    [installedPlugin],
+  );
   const configDraft = useMemo(
     () => (installedPlugin
       ? materializeConfigDraft(installedPlugin.configSchema, { ...installedPlugin.effectiveConfig, ...configEdits })
       : {}),
     [installedPlugin, configEdits],
   );
+  const hasUnsavedConfig = useMemo(() => {
+    const editedKeys = Object.keys(configEdits);
+    if (editedKeys.length === 0) return false;
+    return editedKeys.some((key) => JSON.stringify(configDraft[key]) !== JSON.stringify(savedConfig[key]));
+  }, [configEdits, configDraft, savedConfig]);
+
+  const handleAttemptBack = useCallback(() => {
+    if (hasUnsavedConfig) {
+      setConfirmAction("discard-back");
+      return;
+    }
+    onBack();
+  }, [hasUnsavedConfig, onBack]);
+
+  useEscapeBack(onBack, {
+    onBeforeBack: () => {
+      if (hasUnsavedConfig) {
+        setConfirmAction("discard-back");
+        return false;
+      }
+      return true;
+    },
+  });
   const activeCommand = installedPlugin?.commands?.find((command) => command.id === activeCommandId);
 
   const displayName = installedPlugin
@@ -146,34 +180,39 @@ export function PluginDetailPage({
     runCommand(commandId);
   }
 
-  function confirmUninstall() {
+  function executeConfirmedAction() {
+    const action = confirmAction;
+    setConfirmAction(null);
+    if (!action) return;
+    if (action === "discard-back") {
+      setConfigEdits({});
+      onBack();
+      return;
+    }
     if (!installedPlugin) return;
-    if (!window.confirm(t("plugins.inspector.uninstallConfirm", { name: displayName }))) return;
-    void run(t("plugins.busy.uninstalling"), async () => {
-      if (applyResult(await api.uninstallPlugin(installedPlugin.id), t("plugins.toast.pluginUninstalled"))) {
-        onUninstalled();
-      }
-    });
-  }
-
-  function confirmStopLocalOverride() {
-    if (!installedPlugin || !api.stopLocalOverride) return;
-    if (!window.confirm(t("cc.plugins.detail.stopLocalOverrideConfirm", { name: displayName }))) return;
-    void run(t("plugins.busy.reloading"), async () => {
-      applyResult(await api.stopLocalOverride!(installedPlugin.id), t("cc.plugins.toast.overrideStopped"));
-    });
-  }
-
-  function confirmResetData() {
-    if (!installedPlugin || !api.resetPluginData) return;
-    if (!window.confirm(t("cc.plugins.detail.resetDataConfirm", { name: displayName }))) return;
-    void run(t("plugins.busy.saving"), async () => {
-      if (applyResult(await api.resetPluginData!(installedPlugin.id), t("cc.plugins.toast.dataReset"))) {
-        setConfigEdits({});
-        void detail.refreshInspector();
-        void detail.refreshOverview();
-      }
-    });
+    if (action === "uninstall") {
+      void run(t("plugins.busy.uninstalling"), async () => {
+        if (applyResult(await api.uninstallPlugin(installedPlugin.id), t("plugins.toast.pluginUninstalled"))) {
+          onUninstalled();
+        }
+      });
+      return;
+    }
+    if (action === "stop-override" && api.stopLocalOverride) {
+      void run(t("plugins.busy.reloading"), async () => {
+        applyResult(await api.stopLocalOverride!(installedPlugin.id), t("cc.plugins.toast.overrideStopped"));
+      });
+      return;
+    }
+    if (action === "reset-data" && api.resetPluginData) {
+      void run(t("plugins.busy.saving"), async () => {
+        if (applyResult(await api.resetPluginData!(installedPlugin.id), t("cc.plugins.toast.dataReset"))) {
+          setConfigEdits({});
+          void detail.refreshInspector();
+          void detail.refreshOverview();
+        }
+      });
+    }
   }
 
   function saveConfig() {
@@ -202,24 +241,57 @@ export function PluginDetailPage({
     ),
   );
 
+  const confirmDialogConfig = confirmAction === "uninstall"
+    ? {
+        title: t("plugins.inspector.uninstall"),
+        message: t("plugins.inspector.uninstallConfirm", { name: displayName }),
+        confirmLabel: t("plugins.inspector.uninstall"),
+      }
+    : confirmAction === "stop-override"
+      ? {
+          title: t("cc.plugins.detail.stopLocalOverride"),
+          message: t("cc.plugins.detail.stopLocalOverrideConfirm", { name: displayName }),
+          confirmLabel: t("cc.plugins.detail.stopLocalOverride"),
+        }
+      : confirmAction === "reset-data"
+        ? {
+            title: t("cc.plugins.detail.resetDataTitle"),
+            message: t("cc.plugins.detail.resetDataConfirm", { name: displayName }),
+            confirmLabel: t("cc.plugins.detail.resetDataConfirmBtn"),
+          }
+        : confirmAction === "discard-back"
+          ? {
+              title: t("cc.plugins.detail.discardTitle"),
+              message: t("cc.plugins.detail.discardBody"),
+              confirmLabel: t("cc.plugins.detail.discardConfirm"),
+            }
+          : null;
+
   return (
     <div className="cc-page cc-plugin-detail-page" role="region" aria-label={displayName}>
-      <button type="button" className="cc-back" onClick={onBack}>
+      <button type="button" className="cc-back" onClick={handleAttemptBack}>
         <IconChevronLeft aria-hidden="true" />
         {backLabel}
       </button>
 
       {!installedPlugin && detail.loadingMarketplace ? (
-        <div className="cc-empty cc-empty-large">
-          <span>{t("marketplace.loadingDetail")}</span>
+        <div className="cc-stack" aria-busy="true" aria-label={t("marketplace.loadingDetail")}>
+          <div className="cc-list">
+            <div className="cc-row cc-plugin-skeleton-row" />
+            <div className="cc-row cc-plugin-skeleton-row" />
+          </div>
         </div>
       ) : !installedPlugin && detail.marketplaceError ? (
-        <div className="cc-empty cc-empty-large">
-          <strong>{detail.marketplaceError}</strong>
-          <Button variant="secondary" size="compact" onClick={detail.retryMarketplaceDetail}>
-            {t("marketplace.retry")}
-          </Button>
-        </div>
+        <IllustratedEmpty
+          art="plugins"
+          title={t("cc.plugins.browse.offlineTitle")}
+          body={detail.marketplaceError}
+          actions={(
+            <Button variant="secondary" size="compact" onClick={detail.retryMarketplaceDetail}>
+              {t("marketplace.retry")}
+            </Button>
+          )}
+        />
       ) : (
         <>
           <PluginDetailHeader
@@ -255,9 +327,9 @@ export function PluginDetailPage({
                 value={tab}
                 onChange={setTab}
                 tabs={[
-                  { id: "overview", label: t("cc.plugins.detail.tab.overview") },
-                  { id: "settings", label: t("cc.plugins.detail.tab.settings") },
-                  { id: "details", label: t("cc.plugins.detail.tab.details") },
+                  { id: "overview", label: t("cc.plugins.detail.tab.overview"), icon: <IconLayoutDashboard size={14} /> },
+                  { id: "settings", label: t("cc.plugins.detail.tab.settings"), icon: <IconAdjustments size={14} />, dot: hasUnsavedConfig },
+                  { id: "details", label: t("cc.plugins.detail.tab.details"), icon: <IconInfoCircle size={14} /> },
                 ]}
               />
 
@@ -265,6 +337,7 @@ export function PluginDetailPage({
                 tab={tab}
                 installedPlugin={installedPlugin}
                 health={health}
+                updateAvailable={updateAvailable}
                 overview={detail.overview}
                 overviewBusy={detail.overviewBusy}
                 marketplaceDetail={detail.marketplaceDetail}
@@ -275,6 +348,7 @@ export function PluginDetailPage({
                 commandDrafts={commandDrafts}
                 schemaEntries={schemaEntries}
                 configDraft={configDraft}
+                hasUnsavedConfig={hasUnsavedConfig}
                 showInspector={detail.showInspector}
                 inspectorOpen={inspectorOpen}
                 inspectorState={detail.inspectorState}
@@ -293,9 +367,10 @@ export function PluginDetailPage({
                 onClearActiveCommand={() => setActiveCommandId("")}
                 onChangeConfig={(key, value) => setConfigEdits((current) => ({ ...current, [key]: value }))}
                 onSaveConfig={saveConfig}
+                onDiscardConfig={() => setConfigEdits({})}
                 onPickSound={pickSound}
                 onRefreshInspector={() => void detail.refreshInspector()}
-                onResetData={confirmResetData}
+                onResetData={() => setConfirmAction("reset-data")}
                 onRefreshLocal={() => {
                   void run(t("plugins.busy.refreshingSource"), async () => {
                     applyResult(await api.refreshLocalPlugin(installedPlugin.id), t("cc.plugins.toast.localReloaded"));
@@ -311,8 +386,8 @@ export function PluginDetailPage({
                 }}
                 onUpdate={onUpdate}
                 onOpenExternal={onOpenExternal}
-                onStopLocalOverride={confirmStopLocalOverride}
-                onUninstall={confirmUninstall}
+                onStopLocalOverride={() => setConfirmAction("stop-override")}
+                onUninstall={() => setConfirmAction("uninstall")}
                 onMessage={onMessage}
                 onError={onError}
               />
@@ -320,15 +395,26 @@ export function PluginDetailPage({
           ) : detail.marketplaceDetail ? (
             <PluginMarketplaceBrowseBody
               detail={detail.marketplaceDetail}
-              teamManaged={teamManaged}
-              isBusy={isBusy}
               selectedScreenshot={selectedScreenshot}
               onSelectScreenshot={setSelectedScreenshot}
               onOpenExternal={onOpenExternal}
-              onInstall={onInstall}
             />
           ) : null}
         </>
+      )}
+
+      {confirmDialogConfig && (
+        <ConfirmDialog
+          isOpen
+          title={confirmDialogConfig.title}
+          message={confirmDialogConfig.message}
+          confirmLabel={confirmDialogConfig.confirmLabel}
+          cancelLabel={t("common.cancel")}
+          closeLabel={t("common.close")}
+          busy={isBusy}
+          onClose={() => setConfirmAction(null)}
+          onConfirm={executeConfirmedAction}
+        />
       )}
     </div>
   );

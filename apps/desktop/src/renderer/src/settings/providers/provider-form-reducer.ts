@@ -30,16 +30,6 @@ export const ADAPTER_OPTIONS: readonly ProviderAdapter[] = [
   "openai-compatible-speech",
 ];
 
-export const TEMPLATE_ROLE_GROUPS: readonly {
-  readonly key: ProviderRole | "custom";
-  readonly titleKey: string;
-}[] = [
-  { key: "text", titleKey: "settings.providers.modal.group.text" },
-  { key: "stt", titleKey: "settings.providers.modal.group.stt" },
-  { key: "tts", titleKey: "settings.providers.modal.group.tts" },
-  { key: "custom", titleKey: "settings.providers.modal.group.custom" },
-];
-
 export function getBaseUrlPlaceholder(adapter: ProviderAdapter): string {
   switch (adapter) {
     case "elevenlabs-tts":
