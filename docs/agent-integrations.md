@@ -143,6 +143,13 @@ The deepest integration, because Claude Code has a rich hook system.
   down to avoid double-firing.
 - **Throttling**: ~20s speech / ~3s permission / ~10s reaction cooldowns via a
   JSON state file, so the pet doesn't chatter.
+- **Concurrent sessions**: sessions without `--pet` share the default pet, so the
+  same state file records which Claude Code sessions are mid-turn on each pet
+  target (hashed `session_id`, refreshed by `UserPromptSubmit`, `PreToolUse`
+  and `PermissionRequest`). `Stop` only shows success when no other session on
+  that pet is still working; the last session to finish celebrates. Errors are
+  always shown. Claude Code raises no `Stop` for an interrupted turn, so a
+  session with no hook activity for 5 minutes stops holding success back.
 - **Memory**: the desktop's `claude-memory.ts` manages `~/.claude/openpets.md`
   (the instructions file telling Claude how to use the pet).
 

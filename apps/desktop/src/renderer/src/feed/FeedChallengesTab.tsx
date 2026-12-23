@@ -19,7 +19,7 @@ import type {
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
 import {
   challengeThemeClass,
   formatChallengeCountdown,
@@ -87,7 +87,9 @@ function TopEntriesAvatars({ challenge }: { readonly challenge: StudioChallengeS
       )}
       <span>
         <IconUsers size={13} aria-hidden="true" />
-        {t("cc.feed.challenges.entryCount", { count: String(challenge.entries) })}
+        {challenge.entries === 1
+          ? t("cc.feed.challenges.entryCountOne")
+          : t("cc.feed.challenges.entryCount", { count: String(challenge.entries) })}
       </span>
     </div>
   );
@@ -134,12 +136,20 @@ export function FeedChallengesTab({
     return () => window.clearInterval(timer);
   }, [active.length]);
 
-  const flagship = active.find((item) => item.featured) ?? active[0] ?? null;
-  const moreLive = flagship ? active.filter((item) => item.slug !== flagship.slug) : [];
+  // Grant primary cobalt CTA to at most ONE active un-entered challenge (featured, else first).
+  const primaryCandidate = active.find((item) => item.featured && !item.myEntry)
+    ?? active.find((item) => !item.myEntry)
+    ?? null;
+  const primarySlug = primaryCandidate?.slug ?? null;
   const soonAndJudging = [...judging, ...upcoming];
 
   if (loading && !snapshot) {
-    return <div className="cc-feed-loading">{t("cc.feed.loading")}</div>;
+    return (
+      <div className="cc-challenges-grid" aria-busy="true" aria-label={t("cc.feed.loading")}>
+        <div className="cc-feed-skeleton-card" />
+        <div className="cc-feed-skeleton-card" />
+      </div>
+    );
   }
 
   return (
@@ -155,31 +165,33 @@ export function FeedChallengesTab({
         </PageNotice>
       )}
 
-      {!flagship && soonAndJudging.length === 0 && past.length === 0 && (
-        <div className="cc-challenges-empty">
-          <IconTrophy size={26} aria-hidden="true" />
-          <strong>{t("cc.feed.challenges.emptyTitle")}</strong>
-          <p>{t("cc.feed.challenges.emptyBody")}</p>
-        </div>
+      {active.length === 0 && soonAndJudging.length === 0 && past.length === 0 && (
+        <IllustratedEmpty
+          art="empty-challenges"
+          title={t("cc.feed.challenges.emptyTitle")}
+          body={t("cc.feed.challenges.emptyBody")}
+        />
       )}
 
-      {/* Lane 1: Flagship Hero Event */}
-      {flagship && (() => {
-        const cover = resolveDesktopChallengeCover(flagship.coverImage, flagship.category);
-        const remaining = flagship.endsAt - nowSeconds;
-        const isPhoto = flagship.category === "photo";
+      {/* Active Challenges: full-width horizontal card when 1 is live, unified 2-column fluid grid when 2+ */}
+      {active.length === 1 && (() => {
+        const challenge = active[0];
+        const cover = resolveDesktopChallengeCover(challenge.coverImage, challenge.category);
+        const remaining = challenge.endsAt - nowSeconds;
+        const isPhoto = challenge.category === "photo";
+        const isPrimaryCta = challenge.slug === primarySlug;
         return (
-          <section className={`cc-challenge-hero ${challengeThemeClass(flagship.theme)}`}>
+          <section className={`cc-challenge-hero ${challengeThemeClass(challenge.theme)}`}>
             <button
               type="button"
               className="cc-challenge-hero-art"
-              onClick={() => onOpenChallenge(flagship.slug)}
-              aria-label={flagship.title}
+              onClick={() => onOpenChallenge(challenge.slug)}
+              aria-label={challenge.title}
             >
               <img
                 src={cover}
                 alt=""
-                className={flagship.coverFit === "contain" ? "is-contain" : undefined}
+                className={challenge.coverFit === "contain" ? "is-contain" : undefined}
               />
             </button>
             <div className="cc-challenge-hero-body">
@@ -195,42 +207,34 @@ export function FeedChallengesTab({
               </div>
 
               <h2 className="cc-challenge-hero-title">
-                <button type="button" onClick={() => onOpenChallenge(flagship.slug)}>
-                  {flagship.title}
+                <button type="button" onClick={() => onOpenChallenge(challenge.slug)}>
+                  {challenge.title}
                 </button>
               </h2>
 
               <p className="cc-challenge-hero-tagline">
-                {flagship.tagline || flagship.description}
+                {challenge.tagline || challenge.description}
               </p>
 
-              {flagship.rules.length > 0 && (
-                <ul className="cc-challenge-rules-pills">
-                  {flagship.rules.slice(0, 4).map((rule, idx) => (
-                    <li key={idx}>{rule}</li>
-                  ))}
-                </ul>
-              )}
-
-              <ChallengePrizeStrip challenge={flagship} />
+              <ChallengePrizeStrip challenge={challenge} />
 
               <div className="cc-challenge-hero-footer">
                 <div className="cc-challenge-hero-actions">
-                  {flagship.myEntry ? (
+                  {challenge.myEntry ? (
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="compact"
                       icon={<IconCheck size={14} />}
-                      onClick={() => onOpenChallenge(flagship.slug)}
+                      onClick={() => onOpenChallenge(challenge.slug)}
                     >
                       {t("cc.feed.challenges.viewYourEntry")}
                     </Button>
                   ) : (
                     <Button
-                      variant="primary"
+                      variant={isPrimaryCta ? "primary" : "secondary"}
                       size="compact"
                       icon={isPhoto ? <IconCamera size={14} /> : <IconTrophy size={14} />}
-                      onClick={() => onEnterChallenge(flagship)}
+                      onClick={() => onEnterChallenge(challenge)}
                     >
                       {t("cc.feed.challenges.enter")}
                     </Button>
@@ -238,34 +242,34 @@ export function FeedChallengesTab({
                   <Button
                     variant="secondary"
                     size="compact"
-                    onClick={() => onOpenChallenge(flagship.slug)}
+                    onClick={() => onOpenChallenge(challenge.slug)}
                   >
                     {t("cc.feed.challenges.explore")}
                   </Button>
-                  <Button
-                    variant="secondary"
-                    size="compact"
-                    icon={<IconLink size={14} />}
-                    onClick={() => onCopyShareLink({ kind: "challenge", slug: flagship.slug })}
+                  <button
+                    type="button"
+                    className="cc-feed-icon-btn"
+                    aria-label={t("cc.feed.share")}
+                    title={t("cc.feed.share")}
+                    onClick={() => onCopyShareLink({ kind: "challenge", slug: challenge.slug })}
                   >
-                    {t("cc.feed.share")}
-                  </Button>
+                    <IconLink size={15} />
+                  </button>
                 </div>
-                <TopEntriesAvatars challenge={flagship} />
+                <TopEntriesAvatars challenge={challenge} />
               </div>
             </div>
           </section>
         );
       })()}
 
-      {/* Lane 2: More Live Now (auto-hides unless 2+ active consumer challenges) */}
-      {moreLive.length > 0 && (
+      {active.length >= 2 && (
         <section className="cc-challenges-lane">
-          <h3 className="cc-challenges-lane-title">{t("cc.feed.challenges.moreLive")}</h3>
           <div className="cc-challenges-grid">
-            {moreLive.map((challenge) => {
+            {active.map((challenge) => {
               const cover = resolveDesktopChallengeCover(challenge.coverImage, challenge.category);
               const isPhoto = challenge.category === "photo";
+              const isPrimaryCta = challenge.slug === primarySlug;
               return (
                 <article key={challenge.slug} className={`cc-challenge-poster ${challengeThemeClass(challenge.theme)}`}>
                   <button
@@ -285,25 +289,47 @@ export function FeedChallengesTab({
                     <div className="cc-challenge-meta-row">
                       <span className="cc-feed-eyebrow is-challenge">
                         {isPhoto ? <IconCamera size={11} aria-hidden="true" /> : <IconTrophy size={11} aria-hidden="true" />}
-                        {isPhoto ? t("cc.feed.challenges.photoBadge") : t("cc.feed.challenges.liveBadge")}
+                        {isPhoto ? t("cc.feed.challenges.photoBadge") : (challenge.featured ? t("cc.feed.challenges.featuredBadge") : t("cc.feed.challenges.liveBadge"))}
                       </span>
-                      <span className="cc-feed-muted">{formatChallengeCountdown(challenge.endsAt - nowSeconds)}</span>
+                      <span className="cc-feed-ballot-timer is-compact">
+                        <IconClock size={11} aria-hidden="true" />
+                        <span>{formatChallengeCountdown(challenge.endsAt - nowSeconds)}</span>
+                      </span>
                     </div>
                     <h4>
                       <button type="button" onClick={() => onOpenChallenge(challenge.slug)}>
                         {challenge.title}
                       </button>
                     </h4>
-                    <p>{challenge.tagline || challenge.description}</p>
+                    <p className="cc-challenge-poster-pitch">{challenge.tagline || challenge.description}</p>
                     <ChallengePrizeStrip challenge={challenge} />
                     <div className="cc-challenge-poster-footer">
-                      <Button
-                        variant={challenge.myEntry ? "secondary" : "primary"}
-                        size="compact"
-                        onClick={() => (challenge.myEntry ? onOpenChallenge(challenge.slug) : onEnterChallenge(challenge))}
-                      >
-                        {challenge.myEntry ? t("cc.feed.challenges.viewYourEntry") : t("cc.feed.challenges.enter")}
-                      </Button>
+                      <div className="cc-challenge-poster-actions">
+                        <Button
+                          variant={isPrimaryCta ? "primary" : "secondary"}
+                          size="compact"
+                          icon={challenge.myEntry ? <IconCheck size={14} /> : (isPhoto ? <IconCamera size={14} /> : <IconTrophy size={14} />)}
+                          onClick={() => (challenge.myEntry ? onOpenChallenge(challenge.slug) : onEnterChallenge(challenge))}
+                        >
+                          {challenge.myEntry ? t("cc.feed.challenges.viewYourEntry") : t("cc.feed.challenges.enter")}
+                        </Button>
+                        <button
+                          type="button"
+                          className="cc-feed-link-btn"
+                          onClick={() => onOpenChallenge(challenge.slug)}
+                        >
+                          {t("cc.feed.challenges.explore")}
+                        </button>
+                        <button
+                          type="button"
+                          className="cc-feed-icon-btn"
+                          aria-label={t("cc.feed.share")}
+                          title={t("cc.feed.share")}
+                          onClick={() => onCopyShareLink({ kind: "challenge", slug: challenge.slug })}
+                        >
+                          <IconLink size={14} />
+                        </button>
+                      </div>
                       <TopEntriesAvatars challenge={challenge} />
                     </div>
                   </div>
@@ -409,7 +435,7 @@ export function FeedChallengesTab({
                           </span>
                         ) : (
                           <Button
-                            variant="primary"
+                            variant="secondary"
                             size="compact"
                             icon={<IconDownload size={13} />}
                             disabled={installingId !== null}

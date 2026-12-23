@@ -1,0 +1,174 @@
+---
+description: "v5.0.0 monetization & Studio plan: Credits Wallet, Stripe Checkout desktop flow, Motion credit_unlock contract, slim in-app Classic Pet Creator, and Product Owner review tuning."
+---
+
+# Credits, Motion Unlocks & In-App Studio (`v5.0.0`)
+
+> **Status: Shipped in `v5.0.0`.** Implemented across `@open-pets/pet-format` (`299295f6`, `d0e1cd2d`), nested `web/` (`b1b709e4`, `30ee778a`), and `apps/desktop` (`e2542b9a`, `298157f4`, `59f9b49a`, `1e9eefdc`). Note: `web/` is a separate nested repository not yet connected to the Greptile dashboard.
+
+OpenPets `v5.0.0` connects the already-shipped desktop Studio authentication (`apps/desktop/src/studio/studio-session.ts`) to the existing Stripe billing, credit ledger, Motion unlock gating, and Classic pet generation backend in `web/studio/` so monetization launches cleanly on day one without delaying `v5.0.0` with a duplicate full web editor.
+
+---
+
+## 1. Product Vision, Monetization Tone & Why This Ships in `v5.0.0`
+
+Most of the heavy infrastructure already exists across the workspace:
+
+- **Desktop Studio authentication** is live with `safeStorage`-encrypted tokens, Google PKCE sign-in, and `openpets://studio-auth` callback handling (`apps/desktop/src/studio/studio-session.ts`, `apps/desktop/src/studio/studio-auth-link-protocol.ts`).
+- **Prepaid Credits & Stripe Checkout** already run in `web/studio/` with an idempotent credit ledger (`web/studio/studio/accounts/credits.py`), Stripe pack lookup/checkout/confirm/webhook handling (`web/studio/studio/billing.py`, `web/studio/studio/api/billing.py`), and `credits` + `costs` returned on `/api/auth/me` (`web/studio/studio/api/auth.py`).
+- **Motion rarity & unlock gating** is already built end to end across `@open-pets/pet-format`, `web/studio`, and `apps/desktop` (`docs/motion-rarity.md`).
+- **Classic pet generation** already exposes project creation, look candidates, retry/approve flows, signed asset previews, and ZIP downloads (`web/studio/studio/api/projects.py`, `web/studio/studio/api/assets.py`).
+
+Because those foundations are in place, `v5.0.0` can launch sustainable day-one revenue across three focused pillars:
+
+1. **Native Credits Wallet & Stripe Checkout** inside Control Center (live balance, pack selection, purchase history, browser checkout + `openpets://studio-billing` bounce + webhook/focus fallback).
+2. **Engine-ready Motion `credit_unlock` trigger** as a 5th unlock rule alongside `fetch_count`, `pet_choice_vote`, `challenge_won`, and `limited_claim` — ready to enable via `motion/catalog.v1.json` without hardcoding paid launch pets.
+3. **Dedicated `Studio` Control Center page** with a slim 2-step **Custom Pixel Pet (Classic)** creator, **My Creations** management, 1-click desktop install, and a safe **"Open in Web Studio"** handoff for advanced editing.
+
+### Core monetization principles
+
+Aligned with [v5.md](v5.md) and [challenges.md](challenges.md):
+
+1. **Zero paywall for belonging:** Free desktop users with `0` credits keep full access to free Motion and Classic pets, default plugins, built-in Fetch, Community (`Feed`, `Challenges`, `Pet Vote`, `Updates`, Profiles, Notifications), and all earned unlocks (`fetch_count`, `pet_choice_vote`, `challenge_won`, `limited_claim`).
+2. **Cozy companion tone, never gacha/F2P nagging:** Do not plaster a persistent `0 credits +` wallet across `Companions`, `Community`, `Plugins`, or `Settings`. No pulsing upsell badges, no artificial scarcity timers, and no dark-pattern FOMO countdowns on paid unlocks.
+3. **Honest Classic vs. Motion framing:** `web/studio/studio/engine/` currently generates **Classic spritesheet pets** (8-column 192×208 atlases), while `v5.0.0` leads with **Motion pets**. Every in-app Studio surface and `Get Pets` CTA explicitly labels generated pets as **"Custom Pixel Pets (Classic sprites)"** so paying users never expect Motion video generation before it exists.
+4. **Try-before-you-commit pricing transparency:** Show real pet equivalents (`~N custom pets` per pack, matching `web/app/components/studio/BuyCreditsSheet.vue`) and upfront two-stage costs (`1` credit to preview a look → `11` credits to animate → `12` total; failed generations auto-refunded).
+5. **Preview-first, permanent ownership for Motion `credit_unlock`:** Users can always preview locked Motion pets and outfits interactively before spending credits. Once unlocked, ownership persists both server-side (`motion_unlock_claims`) and offline locally (`app-state.ts`), and updating an installed pet never re-locks it.
+6. **Direct desktop checkout economics:** Opening Stripe Checkout in the user's system browser avoids 30% app-store fees while keeping payment credentials and raw Studio bearer tokens strictly out of the Electron renderer.
+
+---
+
+## 2. Product Owner Review & Tuning Decisions
+
+The table below records the concrete Product Owner review findings that tuned the initial technical draft into this specification.
+
+| # | Area | Initial Draft | PO-Tuned Decision | Why It Matters |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | **Credits Pill placement** | Global wallet pill always visible across the Control Center shell. | **Contextual Credits Pill only** — shown in `Studio` header, in `Get Pets` / `Pet Detail` / `Outfit Panel` when signed in with `> 0` credits or viewing a `credit_unlock` target, and in the Account/Profile popover. | Protects the cozy, uncluttered feel of `Companions`, `Community`, `Plugins`, and `Settings` for free users. |
+| 2 | **Buy Credits shortfall flow** | Generic pack picker modal. | **Shortfall-aware modal (`need` parameter) + post-purchase resume** — mirrors `BuyCreditsSheet.vue`: auto-selects the smallest pack covering `need - balance`, displays `~N custom pets` and a `Best Value` tag, and offers a 1-click **"Continue & Unlock"** / **"Continue & Animate"** CTA after purchase confirmation. | Eliminates mental math and drop-off when a user is 2 credits short mid-action. |
+| 3 | **Quick Create pricing honesty** | Shows Step 1 cost (`1–3 credits`) on the create form, revealing animation cost only after look selection. | **Eliminate the 1-credit bait-and-switch** — show both Step 1 (`1` credit per look) and Step 2 (`costs.animate`, currently `11` credits; `12` total) upfront in Step 1 framed positively: *"Try a look first (1 credit) — only pay to animate once you love it."* | Builds trust on the very first purchase and prevents frustrated refund requests. |
+| 4 | **`0`-credit Studio empty state** | Standard empty grid + disabled create button. | **Welcoming `0`-credit onboarding state** — shows what Studio creates, transparent 2-step pricing, primary **"Get Credits to Start"** CTA, a quiet link to free credit earning (`openpets.dev/studio/earn`), and a path back to free catalog pets (`Get Pets`). | Turns a cold paywall into an encouraging invitation with clear expectations. |
+| 5 | **Paid Motion outfit gating** | Validate `credit_unlock` on the outfit target key independently. | **Parent-pet prerequisite guard** — reject purchasing a `credit_unlock` outfit in both `POST /api/motion-unlocks/purchase` and desktop UI when its parent Motion pet is locked and unowned. | Prevents users from paying credits for an outfit they cannot equip. |
+| 6 | **Checkout resilience** | Rely mainly on `openpets://studio-billing` deep link returning to the app. | **Handle real-world Windows/macOS edge cases** — manual **"Return to OpenPets"** button on `/studio/desktop-billing` when browsers block custom schemes; throttled window-focus balance refresh for 15 minutes while checkout is pending (backed by Stripe webhooks) for closed-tab buyers; calm processing state for async `pending` payments; pending checkout bound to `accountId` and cleared on logout/account switch. | Avoids "I paid and nothing happened" support tickets across browsers and OSes. |
+| 7 | **Sidebar IA & badge discipline** | Unspecified indicator behavior for the new `Studio` nav item. | **6th primary sidebar item** right after `Get Pets` (updating `docs/desktop.md` and noting the evolution from 5 to 6 primary items in `docs/challenges.md`). Badge-free except for one quiet dot when the user's own active generation job transitions to `awaiting_approval` or `ready` (clears on visit). | Keeps navigation calm while notifying users when their paid generation needs attention. |
+| 8 | **Desktop vs. Web Studio boundary** | Ambiguous boundary on how far in-app editing goes. | **Strict no-duplicate-editor boundary** — Desktop owns My Creations, 2-step Quick Create, look review/retry/more-looks, animation progress, 1-click Desktop Install, and Share toggle. Frame-by-frame take picking, pixel strip repaint, custom wardrobe outfits/schedules, Classic activities, and ZIP import/remix stay on `openpets.dev/studio/<id>` via a safe 1-click **"Open in Web Studio"** link (never passing bearer tokens in URLs). | Ships a great creation loop fast without duplicating a complex pixel editor in Electron. |
+| 9 | **`credit_unlock` launch scope** | Unclear whether paid pets ship hardcoded in `v5.0.0`. | **Engine-ready rollout** — ship the complete contract, atomic endpoint, and desktop UI in `v5.0.0` with **zero hardcoded paid pets in code**. Entries in `motion/catalog.v1.json` enable paid Motion pets/outfits dynamically without an app release. | Decouples engineering ship date from art/pricing merchandising decisions. |
+
+---
+
+## 3. Architecture, Ownership & Contracts
+
+```mermaid
+flowchart LR
+  subgraph Desktop["Electron Desktop (Control Center + Main)"]
+    UI["StudioPage / BuyCreditsDialog / GetPetsPage"]
+    IPC["control-center-studio-ipc.ts"]
+    MU["motion-unlocks-service.ts"]
+    PROTO["openpets://studio-billing"]
+  end
+
+  subgraph Web["openpets.dev (Nuxt + FastAPI)"]
+    API_BILL["/api/billing/*"]
+    API_MU["/api/motion-unlocks/purchase"]
+    API_PROJ["/api/projects/*"]
+    NUXT["/studio/desktop-billing.vue"]
+  end
+
+  STRIPE["Stripe Checkout"]
+
+  UI <--> IPC
+  UI <--> MU
+  IPC --> API_BILL
+  IPC --> API_PROJ
+  MU --> API_MU
+  API_BILL --> STRIPE
+  STRIPE --> NUXT
+  NUXT --> PROTO
+  PROTO --> IPC
+```
+
+### Ownership & contracts
+
+| Layer | Owner | Responsibility & Contract Changes |
+| :--- | :--- | :--- |
+| **Shared catalog & unlock contract** | `packages/pet-format/src/catalog-validation.ts` | Extend `CatalogUnlockRule` with `{ kind: "credit_unlock"; credits: number }`. Validate `credits` as an integer in `1..10000` (reject floats, booleans, extra keys, and any `unlock` rule on `"default"` outfits). |
+| **Shared unlock evaluator** | `packages/pet-format/src/motion-unlocks.ts` | Add `"credit_unlock"` to `MotionUnlockReason`, optional `claimedReasons` map on `MotionStudioProgress`, and `"purchasable"` to `MotionUnlockStatus`. Signed-out `credit_unlock` evaluates to `sign_in_required`; signed-in unowned evaluates to `purchasable`; owned via local record or `claimedKeys` stays `unlocked` with `reason: "credit_unlock"` (via `claimedReasons` or rule fallback). |
+| **Studio catalog parser** | `web/studio/studio/catalog.py` | Extend `_parse_unlock()` to parse `credit_unlock` rules (`credits` int in `1..10000`) on Motion pets and non-default outfits. |
+| **Studio database schema & migration** | `web/studio/studio/accounts/social_schema.py`, `web/studio/studio/accounts/database.py` | Add `reason TEXT NOT NULL DEFAULT 'limited_claim'` column on `motion_unlock_claims`, plus an idempotent `ALTER TABLE` migration for existing SQLite databases. |
+| **Studio atomic unlock purchase** | `web/studio/studio/accounts/motion_unlocks.py` | Include `claimedReasons` in `snapshot()`. Add `purchase_with_credits(user_id, target_key, credits, now)` in a **single SQLite transaction**: return `(snapshot, True)` if already claimed; verify balance against `BALANCE_SQL` or raise `StudioError(402, "not enough credits")`; insert negative `spend` entry into `credit_entries` with unique ref `motion_unlock:<targetKey>` + emit `credit_notice`; insert `(user_id, target_key, timestamp, "credit_unlock")` into `motion_unlock_claims`. |
+| **Studio unlock API** | `web/studio/studio/api/motion_unlocks.py` | Add `POST /api/motion-unlocks/purchase` accepting `{ targetKey }`. Validate `targetKey`, confirm Motion catalog item exists with `rule["kind"] == "credit_unlock"`, enforce the **parent-pet prerequisite guard** for locked outfits, execute `purchase_with_credits()`, and return `{ unlocks, credits, alreadyOwned }`. |
+| **Web checkout return page** | `web/app/pages/studio/desktop-billing.vue` | Stays inside the existing `STUDIO_PATH` redirect allowlist in `web/studio/studio/api/billing.py`. Reads `?purchase=cs_...`: bounces valid sessions to `openpets://studio-billing?status=success&session_id=...` and cancellations to `openpets://studio-billing?status=cancelled`. Strips query params from the URL bar and renders a manual **"Return to OpenPets"** fallback button plus safe-to-close reassurance. |
+| **Desktop billing link parser** | `apps/desktop/src/studio/studio-billing-link-protocol.ts` | Pure parser (mirroring `studio-auth-link-protocol.ts`) accepting `openpets://studio-billing?status=success&session_id=cs_...` and `openpets://studio-billing?status=cancelled`, rejecting malformed/hostile URLs. |
+| **Desktop Studio contracts** | `apps/desktop/src/studio/studio-contract-types.ts`, `apps/desktop/src/studio/studio-contract.ts` | Add `"insufficient_credits"` (HTTP `402`) to `StudioErrorKind`. Add credits/costs (`StudioSessionSnapshot.credits`, `.costs`), billing (`packs`, `checkout`, `confirm`, `purchases`), `claimedReasons` on `StudioMotionUnlocksSnapshot`, and slim Studio Project contracts matching `web/studio/studio/engine/summary.py` (`STUDIO_PROJECT_LIMITS`: 40-char name, 600-char concept, 3 photos, 3 looks, 8 style presets). |
+| **Desktop Studio HTTP client** | `apps/desktop/src/studio/studio-client.ts` | Map HTTP `402` → `insufficient_credits`; parse `credits` and `costs` from `GET /api/auth/me`; add billing (`getBillingPacks`, `startBillingCheckout`, `confirmBillingCheckout`, `getBillingPurchases`), `purchaseMotionUnlock`, and project methods (`listProjects`, `getProject`, `createProject`, `moreProjectLooks`, `retryProjectLook`, `approveProjectLook`, `setProjectSharing`, `deleteProject`). |
+| **Desktop Motion unlock coordinator** | `apps/desktop/src/studio/motion-unlocks-service.ts` | Add `purchaseUnlock(targetKey)` calling `client.purchaseMotionUnlock()`, updating cached Studio unlocks, persisting offline `MotionUnlockedRecord` (`reason: "credit_unlock"`), notifying listeners, and celebrating on newly unlocked targets. |
+| **Desktop Studio & billing IPC** | `apps/desktop/src/control-center/control-center-studio-ipc.ts` | Dedicated IPC owner (keeps `control-center-feed-ipc.ts` focused on feed/auth/social). Owns billing IPC (validating `https://checkout.stripe.com/` host before `openExternal`), `completeDesktopBillingLink()` broadcasting `openpets:studio-credits-changed` and `openpets:studio-billing-result`, `openpets:purchase-motion-unlock`, bounded reference photo staging (max 3), Studio project CRUD, 1-click install reusing `installCommunityPetFromZipUrl()` on `${origin}/api/projects/${id}/download?${assetQuery}`, and safe external Web Studio handoff via `buildSafeStudioWebUrl()`. |
+| **Desktop shell & deep-link wiring** | `control-center-route.ts`, `control-center-ipc-contract.ts`, `control-center-preload.ts`, `control-center-ipc.ts`, `control-center-window.ts`, `lifecycle.ts`, `main.ts` | Register `"studio"` route (with optional `studioProjectId` / `studioCreate`), declare/expose typed invoke channels and events, wire `openpets://studio-billing` in macOS `open-url`, Windows/Linux `second-instance`, and cold-start `argv`, and clear staged Studio photos on window close. |
+| **Control Center UI** | `apps/desktop/src/renderer/src/shell/*`, `studio/*`, `pets/*` | Add `Studio` sidebar nav item (right after `Get Pets`), quiet completion dot, contextual `use-studio-credits.ts` pill, shortfall-aware `BuyCreditsDialog.tsx` (with `need`, `~N custom pets`, `Best Value`, purchase history, waiting/pending states, and post-purchase resume), `motion-rarity.tsx` + `GetPetsPage.tsx` / `PetDetailPage.tsx` / `PetOutfitPanel.tsx` `credit_unlock` UI + parent-pet guard + **"Create Custom Pixel Pet"** CTA, and `StudioPage.tsx` / `QuickCreatePetDialog.tsx` / `StudioProjectDetailView.tsx` / `use-studio-projects.ts` / `studio-page.css`. |
+| **Localization** | `apps/desktop/src/i18n/locales/*.ts` | Add `cc.studio.*`, `cc.credits.*`, and `cc.unlock.credit*` keys in `en.ts` and backfill all 8 shipped locales (`es-419`, `fr`, `ja`, `ko`, `pt-BR`, `ru`, `zh-Hans`, `zh-Hant`) for 100% parity. |
+
+---
+
+## 4. Security, Atomicity & Operational Invariants
+
+- **Single transaction + unique spend ref:** `motion_unlock_claims` ownership check, balance check, `credit_entries` spend (`ref = "motion_unlock:<targetKey>"`), and claim insert execute inside one SQLite transaction. Concurrent requests or retries return `alreadyOwned: true` without double-charging.
+- **Parent-pet unlock prerequisite:** Purchasing a locked outfit fails with a clear error (server + UI) if the parent Motion pet is itself locked and unowned.
+- **Token isolation:** Raw Studio bearer tokens never cross into the Electron renderer and are never appended to external browser URLs (including **"Open in Web Studio"**).
+- **Strict external URL validation:** Checkout URLs returned from the backend must use `https://checkout.stripe.com/` before calling `openExternal`; `web/studio` keeps its strict `STUDIO_PATH` redirect allowlist untouched; `openpets://studio-billing` validates session IDs strictly.
+- **Trusted download origin:** 1-click desktop install for Studio projects validates the constructed `${origin}/api/projects/${id}/download?${assetQuery}` URL against the trusted Studio origin before fetching ZIP bytes.
+- **Zero CSP widening:** Signed `openpets.dev` candidate PNGs and atlas WebPs already load under `img-src ... https:` in both `apps/desktop/src/renderer/index.html` and `apps/desktop/vite.config.ts`.
+- **Bounded lifecycle & account isolation:** Project polling runs at 3s only while jobs are active, uses request-generation guards, and stops on idle/unmount. Staged reference photos (max 3) clear when Control Center closes. Pending checkout state is bound to `accountId` and clears immediately on sign-out or account switch.
+
+---
+
+## 5. Phased Delivery & Release Sequencing
+
+### Implementation phases
+
+1. **Phase 1 — `@open-pets/pet-format`:** Extend `CatalogUnlockRule`, `validateCatalogUnlockRule()`, and `motion-unlocks.ts` with `credit_unlock` / `purchasable` / `claimedReasons` plus unit tests.
+2. **Phase 2 — `web/studio` & `web/app`:** Update `catalog.py`, schema migration, atomic `purchase_with_credits()` with parent-pet guard, `POST /api/motion-unlocks/purchase`, `web/app/pages/studio/desktop-billing.vue`, and pytest coverage.
+3. **Phase 3 — Desktop main process:** Add `studio-billing-link-protocol.ts`, expand Studio contracts and `studio-client.ts`, add `motion-unlocks-service.ts#purchaseUnlock()`, create `control-center-studio-ipc.ts`, wire routes/preload/lifecycle/deep-links, and add unit/behavior tests.
+4. **Phase 4 — Control Center UI & i18n:** Add `Studio` nav item + completion dot, contextual `use-studio-credits.ts`, shortfall-aware `BuyCreditsDialog.tsx` with resume CTA, `credit_unlock` UI + parent-pet guard across `Get Pets` / `Pet Detail` / `Outfit Panel`, `StudioPage` + 2-step `QuickCreatePetDialog` + `StudioProjectDetailView`, and full 9-locale i18n parity.
+5. **Phase 5 — Docs, codemaps & validation:** Update `docs/motion-rarity.md`, `docs/v5-later.md`, `docs/desktop.md`, `docs/challenges.md` (note 5 → 6 primary sidebar items), folder `codemap.md` files, and run full verification gates.
+
+### Coordination with `v5.0.0` release gates & `v5.1+`
+
+- **Other `v5.0.0` gates remain mandatory:** Motion WebP size reduction + Windows/Linux perf verification, signed RC auto-update dry-runs (especially SignPath + `latest.yml` regeneration on Windows), and live `updates/v1.json` + `announcements/v2.json` feeds.
+- **Explicitly deferred to `v5.1+`:** Hosted AI chat/voice powered by Studio credits, Motion pet/outfit AI generation, full in-app pixel/frame/wardrobe editor, and creator revenue sharing.
+
+---
+
+## 6. Verification & Acceptance Criteria
+
+### Automated checks
+
+```bash
+pnpm --filter @open-pets/pet-format test
+pytest web/studio/tests/
+pnpm --filter @open-pets/desktop check
+pnpm --filter @open-pets/desktop test
+pnpm docs:build
+git diff --check
+```
+
+Key new automated coverage:
+
+- `@open-pets/pet-format`: `credit_unlock` bounds (`1..10000`), default-outfit rejection, and `evaluateMotionUnlock()` transitions (signed out, signed in unowned, owned with `reason: "credit_unlock"`, offline persistence).
+- `web/studio`: `_parse_unlock` for `credit_unlock`, atomic `POST /api/motion-unlocks/purchase` (exact deduction, idempotent repeat returning `alreadyOwned: true`, `402` insufficient credits, `400` wrong unlock kind, parent-pet prerequisite rejection for outfits).
+- `apps/desktop`: `studio-billing-link-protocol` parsing/rejection, `studio-client` (`402` → `insufficient_credits`, billing + project endpoints), `motion-unlocks-service#purchaseUnlock()`, `control-center-studio-ipc` (reject non-Stripe checkout URLs, staged photo bounds, trusted download origin), and renderer behavior tests for shortfall-aware `BuyCreditsDialog`, `credit_unlock` CTA/guard, and `StudioPage` Quick Create / Ready states.
+
+### Manual acceptance tests
+
+1. **Stripe Checkout round-trip (test mode):**
+   - Sign in → verify contextual Credits Pill matches web Studio balance.
+   - Trigger **Buy Credits** from a shortfall → verify smallest covering pack is auto-selected and `~N custom pets` + `Best Value` display accurately.
+   - Complete Checkout → confirm `/studio/desktop-billing` bounces via `openpets://studio-billing`, confirms session, updates balance, logs purchase history, and offers the 1-click resume CTA.
+   - Repeat and close the browser tab immediately after paying → refocus Control Center → verify webhook + focus-refresh updates the balance.
+   - Verify signing out or switching accounts clears any pending checkout state cleanly.
+2. **Motion `credit_unlock` end to end (local test `motion/catalog.v1.json`):**
+   - Configure one `credit_unlock` Motion pet and one `credit_unlock` outfit.
+   - Confirm signed-out shows Sign In CTA; signed-in with locked parent pet blocks outfit purchase; insufficient credits opens shortfall-aware `BuyCreditsDialog`; sufficient credits deducts once, celebrates, allows immediate install/equip, and remains unlocked offline.
+3. **Slim in-app Classic Pet Creator:**
+   - Click **Create Custom Pixel Pet** in `Get Pets` → lands in `Studio` create wizard with honest Classic framing and upfront 2-step pricing (`1` look + `11` animate = `12` total).
+   - Create a pet with prompt + optional reference photo → review look → approve & animate → observe live row progress and quiet `Studio` completion dot if navigated away → click **Install to Desktop** when `ready` → verify pet appears on desktop.
+   - Click **Open in Web Studio** → confirms `openpets.dev/studio/<id>` opens with no token in the URL.

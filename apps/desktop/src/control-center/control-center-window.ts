@@ -14,6 +14,7 @@ import { subscribePetWardrobeChanges } from "../pets/pet-wardrobe.js";
 import { setPetWindowOverlaySuppressed } from "../pets/pet-window.js";
 import { debug, error as logError, info, warn } from "../shared/logger.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
+import type { StudioBillingLinkEvent } from "../studio/studio-billing-contract.js";
 import type { MotionUnlocksChangeEvent } from "../studio/motion-unlocks-service.js";
 import type { UpdateStatus } from "../updates/update-contract.js";
 import type { UnifiedUpdateSnapshot } from "../updates/update-coordinator-core.js";
@@ -212,6 +213,20 @@ export function openControlCenterWindow(route: ControlCenterRoute = "pets"): voi
   openControlCenterWindowTarget({ route: normalizeControlCenterRoute(route) });
 }
 
+/**
+ * Brings an already-open Control Center window to the front without changing
+ * its active route; opens it at `fallbackTarget` only if no window exists.
+ */
+export function focusOrOpenControlCenterWindowTarget(fallbackTarget: ControlCenterRouteTarget): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    setPetWindowOverlaySuppressed(true);
+    syncDockVisibilityForInternalUi();
+    bringControlCenterToFront(controlCenterWindow);
+    return;
+  }
+  openControlCenterWindowTarget(fallbackTarget);
+}
+
 export function openControlCenterWindowTarget(target: ControlCenterRouteTarget): void {
   const safeTarget = normalizeControlCenterRouteTarget(target);
   setPetWindowOverlaySuppressed(true);
@@ -331,6 +346,18 @@ export function broadcastWardrobeChanged(petId: string): void {
 
 export function broadcastStudioSessionChanged(): void {
   sendControlCenterEvent("openpets:studio-session-changed");
+}
+
+export function broadcastStudioCreditsChanged(): void {
+  sendControlCenterEvent("openpets:studio-credits-changed");
+}
+
+export function broadcastStudioBillingResult(event: StudioBillingLinkEvent): boolean {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed() || controlCenterWindow.webContents.isLoading()) {
+    return false;
+  }
+  controlCenterWindow.webContents.send("openpets:studio-billing-result", event);
+  return true;
 }
 
 export function broadcastStudioAuthError(message: string): void {

@@ -24,6 +24,12 @@ Docs here are the *narrative* layer on top of those maps.
   structural audit, dependency DAG, multi-round restructuring plan, and
   `R0`–`R6` review gates for `apps/desktop/src`, preloads, the renderer, i18n,
   and tests.
+- **[control-center-ui-audit.md](control-center-ui-audit.md)** - living v5.0.0
+  UX/UI craft audit, tab-by-tab redesign plan, inline legacy cleanup scope, and
+  visual verification gates for the Control Center.
+- **[control-center-ui-seasoning.md](control-center-ui-seasoning.md)** - v5.0.0
+  evergreen UI seasoning plan: pixel-art house style spec, replacement & empty-state
+  spot illustration manifest, per-page ambient/stage/surface polish, and restraint rules.
 - **[auto-updates.md](auto-updates.md)** - v5 unified auto-updates architecture:
   in-place desktop app updates, plugin auto-updates (including bundled official
   overlays), and hash-verified pet updates.
@@ -54,6 +60,9 @@ Docs here are the *narrative* layer on top of those maps.
 - **[feedback.md](feedback.md)** - v5.0.0 plan and contracts for the in-app
   Feedback & Requests board (Pets, Plugins, Features, Bugs), anonymous device
   identity, moderation, and Studio Admin workflow.
+- **[studio.md](studio.md)** - v5.0.0 plan and contracts for Credits Wallet,
+  Stripe Checkout desktop flow, Motion `credit_unlock`, and the slim in-app
+  Classic Pet Creator (`Studio`).
 
 ## Product direction
 

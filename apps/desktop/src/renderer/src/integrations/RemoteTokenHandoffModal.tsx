@@ -1,9 +1,13 @@
 import React from "react";
+import { IconCheck, IconCircleCheck, IconCopy } from "@tabler/icons-react";
+
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useCopyFeedback } from "../hooks/useCopyFeedback.js";
 import { useI18n } from "../i18n";
+import { PageNotice } from "../shell/page-kit.js";
 import type { RemotePairingResult } from "./connections-types.js";
+import "./connections.css";
 
 export type RemoteTokenHandoffState = {
   result: RemotePairingResult;
@@ -55,92 +59,98 @@ export function RemoteTokenHandoffModal({
       titleId="remote-token-title"
       descriptionId="remote-token-warning"
       closeOnBackdropClick={false}
-      preventEscapeClose={true}
-      className="max-w-lg"
+      preventEscapeClose
+      className="cc-dialog cc-token-handoff-dialog"
     >
       {result && (
         <>
-          <div className="flex items-center gap-2 text-emerald-600">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-            <h3 id="remote-token-title" className="m-0 font-monoDisplay text-xl font-black text-navy">{t("settings.remote.tokenModal.title")}</h3>
+          <div className="cc-dialog-head">
+            <IconCircleCheck className="cc-token-success-icon" size={20} aria-hidden="true" />
+            <h2 id="remote-token-title">{t("settings.remote.tokenModal.title")}</h2>
           </div>
-          <p id="remote-token-warning" className="text-xs font-semibold text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 m-0">
-            {t("settings.remote.tokenModal.warning")}
-          </p>
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-slatecopy uppercase tracking-wider">{t("settings.remote.tokenModal.clientIdLabel")}</span>
-              <code className="bg-slate-100 p-2 rounded-xl text-xs font-mono text-navy select-all break-all border border-slate-200">
-                {result.clientId}
-              </code>
+          <div className="cc-token-handoff-body">
+            <div id="remote-token-warning">
+              <PageNotice tone="warning">{t("settings.remote.tokenModal.warning")}</PageNotice>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slatecopy uppercase tracking-wider">{t("settings.remote.tokenModal.tokenLabel")}</span>
-                <Button variant="secondary" size="compact" onClick={() => void tokenCopy.copy(result.token)}>
+            <div className="cc-token-block">
+              <span className="cc-token-label">{t("settings.remote.tokenModal.clientIdLabel")}</span>
+              <code className="cc-token-code">{result.clientId}</code>
+            </div>
+
+            <div className="cc-token-block">
+              <div className="cc-token-row-head">
+                <span className="cc-token-label">{t("settings.remote.tokenModal.tokenLabel")}</span>
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  icon={tokenCopy.copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                  onClick={() => void tokenCopy.copy(result.token)}
+                >
                   {tokenCopy.copied ? t("settings.remote.tokenModal.copied") : t("settings.remote.tokenModal.copyToken")}
                 </Button>
               </div>
-              <code className="bg-blue-50/70 p-3 rounded-xl text-xs font-mono text-brand select-all break-all border border-blue-200/80 font-bold">
-                {result.token}
-              </code>
+              <code className="cc-token-code is-secret">{result.token}</code>
             </div>
 
-            <div className="flex flex-col gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="text-[10px] font-bold text-slatecopy uppercase tracking-wider">{t("settings.remote.tokenModal.guidanceTitle")}</span>
+            <div className="cc-token-guidance">
+              <span className="cc-token-label">{t("settings.remote.tokenModal.guidanceTitle")}</span>
               {endpoint ? (
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slatecopy uppercase">{t("settings.remote.tokenModal.posixLabel")}</span>
-                      <Button variant="secondary" size="compact" onClick={() => void posixCopy.copy(posixSnippet)}>
+                <div className="cc-token-snippets">
+                  <div className="cc-token-block">
+                    <div className="cc-token-row-head">
+                      <span className="cc-token-label">{t("settings.remote.tokenModal.posixLabel")}</span>
+                      <Button
+                        variant="secondary"
+                        size="compact"
+                        icon={posixCopy.copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                        onClick={() => void posixCopy.copy(posixSnippet)}
+                      >
                         {posixCopy.copied ? t("settings.remote.tokenModal.copied") : t("settings.remote.tokenModal.copyToken")}
                       </Button>
                     </div>
-                    <pre className="m-0 p-2 bg-white rounded border border-slate-200 text-[11px] font-mono text-navy overflow-x-auto leading-relaxed select-all">
-{posixSnippet}
-                    </pre>
+                    <pre className="cc-token-pre">{posixSnippet}</pre>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slatecopy uppercase">{t("settings.remote.tokenModal.powerShellLabel")}</span>
-                      <Button variant="secondary" size="compact" onClick={() => void powerShellCopy.copy(powerShellSnippet)}>
+                  <div className="cc-token-block">
+                    <div className="cc-token-row-head">
+                      <span className="cc-token-label">{t("settings.remote.tokenModal.powerShellLabel")}</span>
+                      <Button
+                        variant="secondary"
+                        size="compact"
+                        icon={powerShellCopy.copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                        onClick={() => void powerShellCopy.copy(powerShellSnippet)}
+                      >
                         {powerShellCopy.copied ? t("settings.remote.tokenModal.copied") : t("settings.remote.tokenModal.copyToken")}
                       </Button>
                     </div>
-                    <pre className="m-0 p-2 bg-white rounded border border-slate-200 text-[11px] font-mono text-navy overflow-x-auto leading-relaxed select-all">
-{powerShellSnippet}
-                    </pre>
+                    <pre className="cc-token-pre">{powerShellSnippet}</pre>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slatecopy uppercase">{t("settings.remote.tokenModal.cliCheckLabel")}</span>
-                      <Button variant="secondary" size="compact" onClick={() => void cliCheckCopy.copy(cliCheckSnippet)}>
+                  <div className="cc-token-block">
+                    <div className="cc-token-row-head">
+                      <span className="cc-token-label">{t("settings.remote.tokenModal.cliCheckLabel")}</span>
+                      <Button
+                        variant="secondary"
+                        size="compact"
+                        icon={cliCheckCopy.copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                        onClick={() => void cliCheckCopy.copy(cliCheckSnippet)}
+                      >
                         {cliCheckCopy.copied ? t("settings.remote.tokenModal.copied") : t("settings.remote.tokenModal.copyToken")}
                       </Button>
                     </div>
-                    <pre className="m-0 p-2 bg-white rounded border border-slate-200 text-[11px] font-mono text-navy overflow-x-auto leading-relaxed select-all">
-{cliCheckSnippet}
-                    </pre>
-                    <small className="text-[11px] text-slatecopy mt-0.5">{t("settings.remote.tokenModal.cliCheckExplanation")}</small>
+                    <pre className="cc-token-pre">{cliCheckSnippet}</pre>
+                    <small className="cc-muted">{t("settings.remote.tokenModal.cliCheckExplanation")}</small>
                   </div>
                 </div>
               ) : (
-                <p className="m-0 text-xs text-amber-800 bg-amber-50 p-2 rounded border border-amber-200 font-semibold">
-                  {t("settings.remote.tokenModal.noEndpointGuidance")}
-                </p>
+                <PageNotice tone="warning">{t("settings.remote.tokenModal.noEndpointGuidance")}</PageNotice>
               )}
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 mt-2">
+          <div className="cc-dialog-footer">
             <Button variant="primary" size="compact" onClick={handleDone}>
               {t("settings.remote.tokenModal.done")}
             </Button>

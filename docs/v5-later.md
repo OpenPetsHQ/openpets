@@ -33,13 +33,13 @@ Planned upgrades for `v5.1+`:
 
 ## 2. Studio & community inside Control Center
 
-The backend endpoints in `web/studio` (`community.py`, `pet_choice.py`, `challenges.py`, `moments.py`) already exist.
+Studio OAuth (`safeStorage`), Community Hub (feed, profiles, challenges, pet voting, notifications), the Credits Wallet / Stripe Checkout desktop flow, Motion `credit_unlock`, and the slim 2-step **Classic Pixel Pet Creator** (`Studio` sidebar item) shipped in `v5.0.0` (see [studio.md](studio.md)).
 
-- **Single unlock:** Add Studio account OAuth/session login inside Control Center (persisted with Electron `safeStorage`).
-- **Features unlocked once auth lands:**
-  - Upgrade desktop favorites/hearts from anonymous device-hashed hearts to account-synced hearts & favorites across desktop and `openpets.dev`.
-  - In-app Pet Studio generation, remixing, and outfit authoring.
-  - Community feed, creator profiles, weekly challenges/competitions, and in-app voting for upcoming official pets.
+- **Remaining for `v5.1+`:**
+  - Motion pet and outfit AI generation inside Studio.
+  - Hosted AI chat/voice powered by Studio credits.
+  - Full in-app pixel/frame/wardrobe editor (stays on `openpets.dev/studio/<id>` in `v5.0.0`).
+  - Creator revenue sharing for paid community pets/packs.
 
 ## 3. Host-rendered semantic visual effects & desktop presence
 

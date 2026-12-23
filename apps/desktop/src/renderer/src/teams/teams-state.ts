@@ -1,5 +1,18 @@
 import type { PermissionTone, TeamPluginEntry, TeamsSnapshot } from "./teams-types.js";
 
+export type TeamsTranslate = (key: string, vars?: Record<string, string | number>) => string;
+
+function translate(
+  t: TeamsTranslate | undefined,
+  key: string,
+  fallback: string,
+  vars?: Record<string, string | number>,
+): string {
+  if (!t) return fallback;
+  const resolved = t(key, vars);
+  return resolved && resolved !== key ? resolved : fallback;
+}
+
 export function emptyTeamsSnapshot(): TeamsSnapshot {
   return {
     enrolled: false,
@@ -17,6 +30,7 @@ export function emptyTeamsSnapshot(): TeamsSnapshot {
     teamPlugins: [],
   };
 }
+
 export function isTeamsSnapshot(value: unknown): value is TeamsSnapshot {
   if (!value || typeof value !== "object") return false;
   const raw = value as Partial<TeamsSnapshot>;
@@ -38,15 +52,29 @@ export type DisplayNameValidationResult =
   | { readonly ok: true; readonly name: string }
   | { readonly ok: false; readonly error: string };
 
-export function validateDisplayName(name: string): DisplayNameValidationResult {
+export function validateDisplayName(name: string, t?: TeamsTranslate): DisplayNameValidationResult {
   const trimmed = name.trim();
   if (trimmed.length === 0) {
-    return { ok: false, error: "Please enter a display name for this computer." };
+    return {
+      ok: false,
+      error: translate(t, "cc.teams.validation.nameRequired", "Please enter a display name for this computer."),
+    };
   }
   if (trimmed.length > 80) {
-    return { ok: false, error: "Display name must be 80 characters or fewer." };
+    return {
+      ok: false,
+      error: translate(t, "cc.teams.validation.nameTooLong", "Display name must be 80 characters or fewer."),
+    };
   }
   return { ok: true, name: trimmed };
+}
+
+export function isEnrollmentExpired(snapshot: TeamsSnapshot, now = Date.now()): boolean {
+  if (!snapshot.pendingEnrollment || snapshot.enrolled) return false;
+  const expiresAt = snapshot.pendingEnrollmentExpiresAt;
+  if (!expiresAt) return false;
+  const expiration = Date.parse(expiresAt);
+  return Number.isFinite(expiration) && expiration <= now;
 }
 
 export function isEnrollmentActionable(
@@ -73,12 +101,13 @@ export function isEnrollmentActionable(
   return validateDisplayName(displayName).ok;
 }
 
-export function formatDate(isoString?: string): string {
-  if (!isoString) return "Never";
+export function formatDate(isoString?: string, t?: TeamsTranslate, locale?: string): string {
+  const neverLabel = translate(t, "cc.teams.date.never", "Never");
+  if (!isoString) return neverLabel;
   try {
     const date = new Date(isoString);
-    if (isNaN(date.getTime())) return "Never";
-    return date.toLocaleString(undefined, {
+    if (isNaN(date.getTime())) return neverLabel;
+    return date.toLocaleString(locale || undefined, {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -86,7 +115,7 @@ export function formatDate(isoString?: string): string {
       minute: "2-digit",
     });
   } catch {
-    return "Never";
+    return neverLabel;
   }
 }
 
@@ -97,7 +126,10 @@ export type FormattedTeamsError = {
   readonly canRetry: boolean;
 };
 
-export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsError | null {
+export function formatTeamsError(
+  errorCodeOrMessage?: string,
+  t?: TeamsTranslate,
+): FormattedTeamsError | null {
   if (!errorCodeOrMessage) return null;
 
   const normalized = errorCodeOrMessage.trim();
@@ -108,9 +140,12 @@ export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsErr
     normalized.toLowerCase().includes("permission")
   ) {
     return {
-      title: "Permission Approval Required",
-      description:
+      title: translate(t, "cc.teams.error.permissionBlocked.title", "Permission Approval Required"),
+      description: translate(
+        t,
+        "cc.teams.error.permissionBlocked.body",
         "One or more team plugins require local permission approval. Review and approve requested permissions below to enable them on this machine.",
+      ),
       isPermissionBlock: true,
       canRetry: true,
     };
@@ -118,9 +153,12 @@ export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsErr
 
   if (normalized === "secure_storage_unavailable") {
     return {
-      title: "Secure Storage Unavailable",
-      description:
+      title: translate(t, "cc.teams.error.secureStorage.title", "Secure Storage Unavailable"),
+      description: translate(
+        t,
+        "cc.teams.error.secureStorage.body",
         "Teams device authentication requires secure system credential storage (such as OS Keychain or Secret Service), which is currently unavailable.",
+      ),
       isPermissionBlock: false,
       canRetry: true,
     };
@@ -128,9 +166,12 @@ export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsErr
 
   if (normalized === "stage_failed") {
     return {
-      title: "Download & Verification Failed",
-      description:
+      title: translate(t, "cc.teams.error.stageFailed.title", "Download & Verification Failed"),
+      description: translate(
+        t,
+        "cc.teams.error.stageFailed.body",
         "Unable to download or verify the latest Team Pack artifacts from the server. Check your network connection and try again.",
+      ),
       isPermissionBlock: false,
       canRetry: true,
     };
@@ -138,9 +179,12 @@ export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsErr
 
   if (normalized === "apply_failed") {
     return {
-      title: "Activation Failed",
-      description:
+      title: translate(t, "cc.teams.error.applyFailed.title", "Activation Failed"),
+      description: translate(
+        t,
+        "cc.teams.error.applyFailed.body",
         "Unable to activate team pets or plugins on this machine. An existing file or conflicting ID may be preventing installation.",
+      ),
       isPermissionBlock: false,
       canRetry: true,
     };
@@ -148,9 +192,12 @@ export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsErr
 
   if (normalized === "remove_failed") {
     return {
-      title: "Removal Failed",
-      description:
+      title: translate(t, "cc.teams.error.removeFailed.title", "Removal Failed"),
+      description: translate(
+        t,
+        "cc.teams.error.removeFailed.body",
         "Failed to cleanly remove retired team pets or plugins during synchronization.",
+      ),
       isPermissionBlock: false,
       canRetry: true,
     };
@@ -158,9 +205,12 @@ export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsErr
 
   if (normalized === "sync_failed") {
     return {
-      title: "Sync Failed",
-      description:
+      title: translate(t, "cc.teams.error.syncFailed.title", "Sync Failed"),
+      description: translate(
+        t,
+        "cc.teams.error.syncFailed.body",
         "Could not reach the Teams API server to fetch the latest organization configuration.",
+      ),
       isPermissionBlock: false,
       canRetry: true,
     };
@@ -168,16 +218,19 @@ export function formatTeamsError(errorCodeOrMessage?: string): FormattedTeamsErr
 
   if (normalized === "leave_failed") {
     return {
-      title: "Disconnection Warning",
-      description:
+      title: translate(t, "cc.teams.error.leaveFailed.title", "Disconnection Warning"),
+      description: translate(
+        t,
+        "cc.teams.error.leaveFailed.body",
         "Could not notify the remote Teams server when leaving. Local team pets and plugins have been removed.",
+      ),
       isPermissionBlock: false,
       canRetry: false,
     };
   }
 
   return {
-    title: "Sync Issue",
+    title: translate(t, "cc.teams.error.genericTitle", "Sync Issue"),
     description: normalized,
     isPermissionBlock: false,
     canRetry: true,
@@ -267,7 +320,7 @@ const SENSITIVE_PERMISSIONS = new Set<string>([
   "secrets",
 ]);
 
-export function getPermissionLabel(permission: string, t?: (key: string) => string): string {
+export function getPermissionLabel(permission: string, t?: TeamsTranslate): string {
   if (t) {
     const key = `plugins.permission.${permission}`;
     const translated = t(key);
@@ -278,8 +331,52 @@ export function getPermissionLabel(permission: string, t?: (key: string) => stri
   return PERMISSION_LABELS[permission] || permission;
 }
 
-export function getPermissionDescription(permission: string): string {
-  return PERMISSION_DESCRIPTIONS[permission] || `Requests access to ${permission}`;
+const PERMISSION_DESCRIPTION_KEYS: Record<string, string> = {
+  "pet:speak": "cc.teams.permission.desc.pet:speak",
+  "pet:reaction": "cc.teams.permission.desc.pet:reaction",
+  "pet:move": "cc.teams.permission.desc.pet:move",
+  timer: "cc.teams.permission.desc.timer",
+  schedule: "cc.teams.permission.desc.schedule",
+  storage: "cc.teams.permission.desc.storage",
+  status: "cc.teams.permission.desc.status",
+  commands: "cc.teams.permission.desc.commands",
+  network: "cc.teams.permission.desc.network",
+  "network:write": "cc.teams.permission.desc.network:write",
+  "network:local": "cc.teams.permission.desc.network:local",
+  "pet:interact": "cc.teams.permission.desc.pet:interact",
+  "pet:pin": "cc.teams.permission.desc.pet:pin",
+  "pet:animate": "cc.teams.permission.desc.pet:animate",
+  "pet:speak:dynamic": "cc.teams.permission.desc.pet:speak:dynamic",
+  "pet:drop": "cc.teams.permission.desc.pet:drop",
+  "pets:read": "cc.teams.permission.desc.pets:read",
+  "pets:manage": "cc.teams.permission.desc.pets:manage",
+  audio: "cc.teams.permission.desc.audio",
+  events: "cc.teams.permission.desc.events",
+  "ui:toast": "cc.teams.permission.desc.ui:toast",
+  "ui:panel": "cc.teams.permission.desc.ui:panel",
+  "ui:delivery": "cc.teams.permission.desc.ui:delivery",
+  notify: "cc.teams.permission.desc.notify",
+  bus: "cc.teams.permission.desc.bus",
+  ai: "cc.teams.permission.desc.ai",
+  secrets: "cc.teams.permission.desc.secrets",
+  "voice:speak": "cc.teams.permission.desc.voice:speak",
+  "voice:listen": "cc.teams.permission.desc.voice:listen",
+  auth: "cc.teams.permission.desc.auth",
+  files: "cc.teams.permission.desc.files",
+  "system:openExternal": "cc.teams.permission.desc.system:openExternal",
+  "system:metrics": "cc.teams.permission.desc.system:metrics",
+  clipboard: "cc.teams.permission.desc.clipboard",
+};
+
+export function getPermissionDescription(permission: string, t?: TeamsTranslate): string {
+  const fallback = PERMISSION_DESCRIPTIONS[permission] || translate(
+    t,
+    "cc.teams.permission.fallbackDesc",
+    `Requests access to ${permission}`,
+    { permission },
+  );
+  const key = PERMISSION_DESCRIPTION_KEYS[permission];
+  return key ? translate(t, key, fallback) : fallback;
 }
 
 export function isSensitivePermission(permission: string): boolean {
@@ -302,13 +399,6 @@ export function getPermissionTone(permission: string): PermissionTone {
   }
   return "blue";
 }
-
-export const statusPillToneClass: Record<PermissionTone, string> = {
-  blue: "pill-blue",
-  orange: "pill-orange",
-  red: "pill-red",
-  slate: "pill-slate",
-};
 
 export function countPendingPluginApprovals(plugins: readonly TeamPluginEntry[]): number {
   return plugins.filter((plugin) => Boolean(plugin.permissionBlocked)).length;

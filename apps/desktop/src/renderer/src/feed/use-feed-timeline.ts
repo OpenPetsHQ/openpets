@@ -82,6 +82,7 @@ export function useFeedTimeline({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [communityError, setCommunityError] = useState<string | null>(null);
+  const [petChoiceError, setPetChoiceError] = useState<string | null>(null);
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [installedCommunityMap, setInstalledCommunityMap] = useState<Readonly<Record<string, InstalledCommunityPetRecord>>>(() =>
@@ -117,6 +118,7 @@ export function useFeedTimeline({
     communityLoadInFlightRef.current += 1;
     refreshStaleAfterMutationRef.current = false;
     setCommunityError(null);
+    setPetChoiceError(null);
     let results: readonly [
       Awaited<ReturnType<NonNullable<typeof api.listFeed>>>,
       Awaited<ReturnType<NonNullable<typeof api.getPetChoice>>> | { readonly ok: false; readonly kind: "offline"; readonly message: "" },
@@ -153,6 +155,8 @@ export function useFeedTimeline({
     }
     if (ballotResult.ok) {
       setPetChoiceRounds(ballotResult.data.enabled ? ballotResult.data.rounds : []);
+    } else if (ballotResult.message) {
+      setPetChoiceError(ballotResult.message);
     }
     if (challengesResult.ok) {
       setChallengesSnapshot(challengesResult.data);
@@ -503,6 +507,7 @@ export function useFeedTimeline({
     loading,
     loadingMore,
     communityError,
+    petChoiceError,
     announcementBusy,
     installingId,
     heartBusyKey,

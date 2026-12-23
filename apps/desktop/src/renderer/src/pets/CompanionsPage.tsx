@@ -58,6 +58,10 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, onOpen, onToggl
   const ordered = [...pets].sort((left, right) => rank(left) - rank(right));
   const onDesktop = ordered.filter((pet) => pet.companion?.visible);
   const hidden = ordered.filter((pet) => !pet.companion?.visible);
+  const primaryPet = ordered.find((pet) => isPrimary(pet) && pet.companion !== null && !pet.broken)
+    ?? ordered.find((pet) => pet.companion !== null && !pet.broken)
+    ?? null;
+  const primaryPetName = primaryPet ? (primaryPet.companion?.displayName ?? primaryPet.artworkName) : null;
 
   const renderCard = (pet: CompanionCardPet) => (
     <CompanionCard
@@ -78,7 +82,9 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, onOpen, onToggl
         title={t("cc.companions.title")}
         description={pets.length === 0
           ? t("cc.companions.descriptionEmpty")
-          : t("cc.companions.description", { pets: pets.length, desktop: onDesktop.length })}
+          : pets.length === 1
+            ? t("cc.companions.descriptionOne", { desktop: onDesktop.length })
+            : t("cc.companions.description", { pets: pets.length, desktop: onDesktop.length })}
         art="companions"
         actions={(
           <Button variant="primary" size="compact" icon={<IconPlus />} onClick={() => setAdding(true)}>
@@ -92,11 +98,6 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, onOpen, onToggl
           art="empty-companions"
           title={t("cc.companions.emptyTitle")}
           body={t("cc.companions.emptyBody")}
-          actions={(
-            <Button variant="primary" size="compact" icon={<IconPlus />} onClick={() => setAdding(true)}>
-              {t("cc.companions.add")}
-            </Button>
-          )}
         />
       ) : (
         <>
@@ -107,12 +108,39 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, onOpen, onToggl
               </h2>
               <div className="cc-card-grid">
                 {onDesktop.map(renderCard)}
+                {pets.length <= 2 && (
+                  <button
+                    type="button"
+                    className="cc-card-ghost"
+                    disabled={busy}
+                    onClick={() => setAdding(true)}
+                  >
+                    <span className="cc-card-ghost-icon" aria-hidden="true">
+                      <IconPlus size={20} />
+                    </span>
+                    <strong>{t("cc.companions.add")}</strong>
+                    <span>{t("cc.addCompanion.get.body")}</span>
+                  </button>
+                )}
               </div>
             </section>
           ) : (
             <div className="cc-notice is-info" role="status">
               <IconEyeOff />
               <span>{t("cc.companions.allHidden")}</span>
+              {primaryPet && primaryPetName && (
+                <>
+                  <span className="cc-spacer" />
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    disabled={busy}
+                    onClick={() => onToggleVisible(primaryPet.id)}
+                  >
+                    {t("cc.companions.showPrimary", { name: primaryPetName })}
+                  </Button>
+                </>
+              )}
             </div>
           )}
           {hidden.length > 0 && (

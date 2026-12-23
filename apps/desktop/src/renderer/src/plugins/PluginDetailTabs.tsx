@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  IconAlertTriangle,
   IconChevronRight,
   IconDeviceFloppy,
   IconExternalLink,
@@ -16,6 +15,7 @@ import type { MarketplaceDetail } from "../../../plugins/plugin-marketplace-type
 import { SafeMarkdown } from "../components/SafeMarkdown.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import { PageNotice } from "../shell/page-kit.js";
 import { PluginCommandForm } from "./PluginCommandForm.js";
 import {
   ConfigFieldEditor,
@@ -50,6 +50,7 @@ export function PluginDetailTabs({
   tab,
   installedPlugin,
   health,
+  updateAvailable,
   overview,
   overviewBusy,
   marketplaceDetail,
@@ -60,6 +61,7 @@ export function PluginDetailTabs({
   commandDrafts,
   schemaEntries,
   configDraft,
+  hasUnsavedConfig,
   showInspector,
   inspectorOpen,
   inspectorState,
@@ -75,6 +77,7 @@ export function PluginDetailTabs({
   onClearActiveCommand,
   onChangeConfig,
   onSaveConfig,
+  onDiscardConfig,
   onPickSound,
   onRefreshInspector,
   onResetData,
@@ -90,6 +93,7 @@ export function PluginDetailTabs({
   readonly tab: PluginDetailTab;
   readonly installedPlugin: SafePluginRecord;
   readonly health: PluginHealth | null;
+  readonly updateAvailable: boolean;
   readonly overview: PluginOverview | null;
   readonly overviewBusy: boolean;
   readonly marketplaceDetail: MarketplaceDetail | null;
@@ -100,6 +104,7 @@ export function PluginDetailTabs({
   readonly commandDrafts: Readonly<Record<string, Record<string, unknown>>>;
   readonly schemaEntries: ReadonlyArray<readonly [string, PluginConfigField]>;
   readonly configDraft: PluginConfig;
+  readonly hasUnsavedConfig: boolean;
   readonly showInspector: boolean;
   readonly inspectorOpen: boolean;
   readonly inspectorState: PluginInspectorState | null;
@@ -115,6 +120,7 @@ export function PluginDetailTabs({
   readonly onClearActiveCommand: () => void;
   readonly onChangeConfig: (key: string, value: unknown) => void;
   readonly onSaveConfig: () => void;
+  readonly onDiscardConfig: () => void;
   readonly onPickSound: (key: string) => Promise<void>;
   readonly onRefreshInspector: () => void;
   readonly onResetData: () => void;
@@ -131,7 +137,7 @@ export function PluginDetailTabs({
 
   if (tab === "overview") {
     return (
-      <div className="cc-plugin-detail-stack">
+      <div className="cc-plugin-detail-stack" role="tabpanel" aria-label={t("cc.plugins.detail.tab.overview")}>
         {!installedPlugin.enabled && (
           <div className="cc-ov-notice tone-neutral">
             <div className="cc-ov-notice-main">
@@ -208,10 +214,9 @@ export function PluginDetailTabs({
 
   if (tab === "settings") {
     return (
-      <div className="cc-plugin-detail-stack">
+      <div className="cc-plugin-detail-stack" role="tabpanel" aria-label={t("cc.plugins.detail.tab.settings")}>
         {!!installedPlugin.configErrors?.length && (
-          <div className="cc-notice is-error">
-            <IconAlertTriangle aria-hidden="true" />
+          <PageNotice tone="error">
             <span>
               <strong>{t("plugins.inspector.needsAttention")}</strong>
               {installedPlugin.configErrors.map((configError, index) => (
@@ -220,7 +225,7 @@ export function PluginDetailTabs({
                 </span>
               ))}
             </span>
-          </div>
+          </PageNotice>
         )}
 
         {schemaEntries.length > 0 ? (
@@ -245,11 +250,21 @@ export function PluginDetailTabs({
                 variant="primary"
                 size="compact"
                 icon={<IconDeviceFloppy />}
-                disabled={isBusy}
+                disabled={isBusy || !hasUnsavedConfig}
                 onClick={onSaveConfig}
               >
                 {t("cc.plugins.detail.save")}
               </Button>
+              {hasUnsavedConfig && (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  disabled={isBusy}
+                  onClick={onDiscardConfig}
+                >
+                  {t("cc.plugins.detail.discard")}
+                </Button>
+              )}
             </div>
           </section>
         ) : (
@@ -258,7 +273,7 @@ export function PluginDetailTabs({
           </div>
         )}
 
-        <section className="cc-plugin-section">
+        <section className="cc-plugin-section cc-ov-card">
           <PluginPresenterSetting
             key={installedPlugin.id}
             pluginId={installedPlugin.id}
@@ -273,7 +288,7 @@ export function PluginDetailTabs({
   }
 
   return (
-    <div className="cc-plugin-detail-stack">
+    <div className="cc-plugin-detail-stack" role="tabpanel" aria-label={t("cc.plugins.detail.tab.details")}>
       <section className="cc-plugin-section">
         <h3>{t("cc.plugins.detail.permissions")}</h3>
         {installedPlugin.approvedPermissions.length === 0 ? (
@@ -378,17 +393,15 @@ export function PluginDetailTabs({
           </Button>
         )}
 
-        {installedPlugin.source === "catalog" && (
+        {installedPlugin.source === "catalog" && !updateAvailable && (
           <Button
-            variant={installedPlugin.update?.pendingApproval ? "primary" : "secondary"}
+            variant="secondary"
             size="compact"
             icon={<IconRefresh />}
             disabled={isBusy}
             onClick={() => void onUpdate(installedPlugin)}
           >
-            {installedPlugin.update?.pendingApproval
-              ? t("cc.plugins.detail.approveUpdate")
-              : t("cc.plugins.detail.checkUpdate")}
+            {t("cc.plugins.detail.checkUpdate")}
           </Button>
         )}
 

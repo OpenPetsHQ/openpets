@@ -34,6 +34,9 @@ export type ProvidersSectionApi = Pick<
 
 export type ProvidersSectionProps = {
   readonly snapshot: ProviderControlCenterSnapshot | null;
+  readonly loading?: boolean;
+  readonly loadError?: string | null;
+  readonly onRetryLoad?: () => void;
   readonly onSnapshotChange: (snapshot: ProviderControlCenterSnapshot) => void;
   readonly busy: string;
   readonly run: (label: string, fn: () => Promise<void>) => Promise<void>;
@@ -44,6 +47,9 @@ export type ProvidersSectionProps = {
 
 export function ProvidersSection({
   snapshot,
+  loading = false,
+  loadError = null,
+  onRetryLoad,
   onSnapshotChange,
   busy,
   run,
@@ -55,6 +61,7 @@ export function ProvidersSection({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ProviderProfileSummary | null>(null);
   const [initialPresetId, setInitialPresetId] = useState<string | undefined>(undefined);
+  const [activeKeyDrawerId, setActiveKeyDrawerId] = useState<string | null>(null);
 
   const getApi = (): ProvidersSectionApi => {
     if (injectedApi) return injectedApi;
@@ -71,6 +78,14 @@ export function ProvidersSection({
     setEditingProfile(profile);
     setInitialPresetId(undefined);
     setModalOpen(true);
+  }
+
+  function handleRequestKeyDrawer(profileId: string) {
+    setActiveKeyDrawerId(profileId);
+    window.requestAnimationFrame(() => {
+      const target = document.querySelector(`[data-provider-row-id="${CSS.escape(profileId)}"]`);
+      target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
   }
 
   function handleSelectRole(role: ProviderRole, profileId: string | null) {
@@ -94,6 +109,7 @@ export function ProvidersSection({
       try {
         const next = await getApi().deleteProviderProfile(id);
         onSnapshotChange(next);
+        setActiveKeyDrawerId((current) => (current === id ? null : current));
         setMessage(t("settings.providers.toast.profileDeleted"));
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : t("settings.providers.toast.deleteFailed"));
@@ -160,11 +176,15 @@ export function ProvidersSection({
     return getApi().testProviderConfiguration(input);
   }
 
-  async function handleModalBeginTranscriptionTest(input: ProviderConfigurationSaveInput): Promise<{ readonly sessionId: string }> {
+  async function handleModalBeginTranscriptionTest(
+    input: ProviderConfigurationSaveInput,
+  ): Promise<{ readonly sessionId: string }> {
     return getApi().beginProviderTranscriptionTest(input);
   }
 
-  async function handleModalFinishTranscriptionTest(sessionId: string): Promise<ProviderConfigurationTestResult> {
+  async function handleModalFinishTranscriptionTest(
+    sessionId: string,
+  ): Promise<ProviderConfigurationTestResult> {
     return getApi().finishProviderTranscriptionTest(sessionId);
   }
 
@@ -176,21 +196,29 @@ export function ProvidersSection({
     <div className="cc-stack">
       <ProviderRoleOverview
         snapshot={snapshot}
+        loading={loading}
+        loadError={loadError}
+        onRetryLoad={onRetryLoad}
         busy={busy}
         onSelectRole={handleSelectRole}
         onOpenCreate={handleOpenCreate}
-        onOpenEdit={handleOpenEdit}
+        onOpenKeyDrawer={handleRequestKeyDrawer}
       />
 
-      <ProviderLibrary
-        snapshot={snapshot}
-        busy={busy}
-        onOpenCreate={handleOpenCreate}
-        onOpenEdit={handleOpenEdit}
-        onDeleteProfile={handleDeleteProfile}
-        onSaveCredential={handleSaveCredential}
-        onDeleteCredential={handleDeleteCredential}
-      />
+      {!loadError && (
+        <ProviderLibrary
+          snapshot={snapshot}
+          loading={loading}
+          busy={busy}
+          activeKeyDrawerId={activeKeyDrawerId}
+          onActiveKeyDrawerIdChange={setActiveKeyDrawerId}
+          onOpenCreate={handleOpenCreate}
+          onOpenEdit={handleOpenEdit}
+          onDeleteProfile={handleDeleteProfile}
+          onSaveCredential={handleSaveCredential}
+          onDeleteCredential={handleDeleteCredential}
+        />
+      )}
 
       <ProviderModal
         isOpen={modalOpen}

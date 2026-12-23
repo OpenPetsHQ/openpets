@@ -1,12 +1,27 @@
-import React, { useEffect, useState } from "react";
-import { IconRefresh, IconSparkles } from "@tabler/icons-react";
+import React, { useEffect, useId, useState } from "react";
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconPlugConnected,
+  IconRefresh,
+  IconSparkles,
+  IconTerminal2,
+  IconWand,
+} from "@tabler/icons-react";
 
+import { AiSetupPanel, type AiSetupPageApi } from "../ai-setup/AiSetupPage.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, PageNotice, PageTabs, Select, SettingRow, SettingsGroup } from "../shell/page-kit.js";
-import { AgentRow, type AgentDetailProps, type AgentRowModel } from "./agents/AgentDetailBlocks.js";
+import {
+  AgentRow,
+  type AgentDetailProps,
+  type AgentRowModel,
+  type PendingRemoveConfirm,
+} from "./agents/AgentDetailBlocks.js";
 import {
   ClaudeDetails,
   DevinDetails,
@@ -30,32 +45,54 @@ import { ConnectionsPanel } from "./ConnectionsPanel.js";
 import type { AgentSetupAction, AgentSetupCommandPaths, AgentSetupSnapshot, IntegrationsApi } from "./types.js";
 import "./agents-page.css";
 
-type AgentsTab = "agents" | "connections";
+export type AgentsTab = "agents" | "ai-setup" | "connections";
 
 /**
- * Agents: coding agents that make the pet react while they work, and the
- * network connections (LAN, remote control) other machines and tools use.
+ * Agents: coding agents that make the pet react while they work, AI-driven
+ * CLI setup, and the network connections (LAN, remote control) other machines
+ * and tools use.
  */
-export function AgentsPage({ api, onTokenHandoff }: {
-  readonly api: IntegrationsApi;
+export function AgentsPage({ api, initialTab = "agents", tabSeq = 0, onTokenHandoff }: {
+  readonly api: IntegrationsApi & AiSetupPageApi;
+  readonly initialTab?: AgentsTab;
+  readonly tabSeq?: number;
   readonly onTokenHandoff: React.ComponentProps<typeof ConnectionsPanel>["onTokenHandoff"];
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<AgentsTab>("agents");
+  const [tab, setTab] = useState<AgentsTab>(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab, tabSeq]);
 
   return (
     <div className="cc-page">
-      <PageHeader title={t("cc.agents.title")} description={t("cc.agents.description")} art="agents" />
-      <PageTabs
-        label={t("cc.agents.title")}
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "agents", label: t("cc.agents.tab.agents") },
-          { id: "connections", label: t("cc.agents.tab.connections") },
-        ]}
-      />
-      {tab === "agents" ? <CodingAgentsPanel api={api} /> : <ConnectionsPanel onTokenHandoff={onTokenHandoff} />}
+      <div className="cc-bounded">
+        <PageHeader title={t("cc.agents.title")} description={t("cc.agents.description")} art="agents" />
+        <PageTabs
+          label={t("cc.agents.title")}
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "agents", label: t("cc.agents.tab.agents"), icon: <IconTerminal2 /> },
+            { id: "ai-setup", label: t("cc.nav.aiSetup"), icon: <IconWand /> },
+            { id: "connections", label: t("cc.agents.tab.connections"), icon: <IconPlugConnected /> },
+          ]}
+        />
+        {tab === "agents" ? (
+          <div role="tabpanel" aria-label={t("cc.agents.tab.agents")}>
+            <CodingAgentsPanel api={api} />
+          </div>
+        ) : tab === "ai-setup" ? (
+          <div role="tabpanel" aria-label={t("cc.nav.aiSetup")}>
+            <AiSetupPanel api={api} />
+          </div>
+        ) : (
+          <div role="tabpanel" aria-label={t("cc.agents.tab.connections")}>
+            <ConnectionsPanel onTokenHandoff={onTokenHandoff} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -76,12 +113,15 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<AgentSetupSnapshot | null>(cachedAgentSetupSnapshot);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [confirmingAction, setConfirmingAction] = useState<"remove" | "update" | null>(null);
+  const [devSourceOpen, setDevSourceOpen] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<PendingRemoveConfirm | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState("");
+  const [busyAction, setBusyAction] = useState<AgentSetupAction | null>(null);
   const [error, setError] = useState("");
   const { toast: message, showToast: showMessage, clearToast: clearMessage } = useTransientToast(3000);
   const lifecycle = useLatestRequest();
+  const devPanelId = useId();
 
   useEffect(() => {
     const onSnapshot = (next: AgentSetupSnapshot) => {
@@ -143,6 +183,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
     setRefreshing(false);
     try {
       setBusy(label);
+      setBusyAction(action);
       setError("");
       clearMessage();
       const next = await api.runIntegrationAction(action, snapshot?.selectedPetId, snapshot?.commandMode);
@@ -158,7 +199,10 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       if (!lifecycle.isMounted() || seq !== agentSetupRequestSeq) return;
       setError(String((err as Error)?.message ?? err));
     } finally {
-      if (lifecycle.isMounted()) setBusy("");
+      if (lifecycle.isMounted()) {
+        setBusy("");
+        setBusyAction(null);
+      }
     }
   }
 
@@ -176,14 +220,39 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   }
 
   if (!snapshot) {
+    if (error) {
+      return (
+        <PageNotice tone="error">
+          <span className="cc-banner-inline">
+            <span>{error}</span>
+            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void load()}>
+              {t("common.retry")}
+            </Button>
+          </span>
+        </PageNotice>
+      );
+    }
     return (
-      <div className="cc-agents-loading">
-        {error ? <PageNotice tone="error">{error}</PageNotice> : <p className="cc-muted">{t("integrations.loading")}</p>}
-        {error && (
-          <Button variant="secondary" size="compact" icon={<IconRefresh />} onClick={() => void load()}>
-            {t("common.retry")}
-          </Button>
-        )}
+      <div className="cc-stack" aria-busy="true" aria-label={t("integrations.loading")}>
+        <div className="cc-agents-toolbar cc-agents-toolbar-skeleton" aria-hidden="true">
+          <span className="cc-skeleton cc-agent-skel-select" />
+          <span className="cc-spacer" />
+          <span className="cc-skeleton cc-agent-skel-btn" />
+          <span className="cc-skeleton cc-agent-skel-btn" />
+        </div>
+        <SettingsGroup title={t("cc.agents.list.title")}>
+          {[0, 1, 2, 3, 4].map((index) => (
+            <div key={index} className="cc-row cc-agent-row" aria-hidden="true">
+              <span className="cc-skeleton cc-agent-skel-icon" />
+              <div className="cc-row-text">
+                <span className="cc-skeleton cc-agent-skel-title" />
+                <span className="cc-skeleton cc-agent-skel-desc" />
+              </div>
+              <span className="cc-skeleton cc-agent-skel-pill" />
+              <span className="cc-skeleton cc-agent-skel-btn" />
+            </div>
+          ))}
+        </SettingsGroup>
       </div>
     );
   }
@@ -192,11 +261,10 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const detailProps: AgentDetailProps = {
     snapshot,
     isBusy,
-    confirmingAction,
     t,
     run: (label, action) => void run(label, action),
+    requestRemoveConfirm: setPendingRemove,
     updatePath: (key, value) => void updatePath(key, value),
-    setConfirmingAction,
   };
 
   const petOptions = [
@@ -209,6 +277,10 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
     ...(snapshot.localDevAvailable ? (["local"] as const) : []),
   ];
 
+  const openclawNeedsRetry =
+    !openclawPrimary(snapshot, t)
+    && (snapshot.openclawStatus.state === "indeterminate" || snapshot.openclawStatus.state === "invalid");
+
   const agents: readonly AgentRowModel[] = [
     {
       id: "claude",
@@ -219,6 +291,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       primary: snapshot.status.canConfigure
         ? { label: t("cc.agents.action.setUp"), busyLabel: t("integrations.busy.installing"), action: "configure" }
         : null,
+      retryLoad: !snapshot.status.canConfigure && snapshot.status.state === "error",
       details: <ClaudeDetails {...detailProps} />,
     },
     {
@@ -230,6 +303,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       primary: snapshot.opencodeStatus.canInstall
         ? { label: t("cc.agents.action.setUp"), busyLabel: t("integrations.busy.installing"), action: "opencode-install" }
         : null,
+      retryLoad: !snapshot.opencodeStatus.canInstall && snapshot.opencodeStatus.state === "error",
       details: <OpenCodeDetails {...detailProps} />,
     },
     {
@@ -239,6 +313,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       status: snapshot.openclawStatus.label,
       tone: openclawStatusTone(snapshot.openclawStatus.state),
       primary: openclawPrimary(snapshot, t),
+      retryLoad: openclawNeedsRetry,
       details: <OpenClawDetails {...detailProps} />,
     },
     {
@@ -248,6 +323,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       status: snapshot.zedStatus.label,
       tone: zedStatusTone(snapshot.zedStatus.state),
       primary: setupOrUpdate(snapshot.zedStatus, "zed-install", "zed-replace", t),
+      retryLoad: snapshot.zedStatus.state === "error",
       details: <ZedDetails {...detailProps} />,
     },
     {
@@ -257,6 +333,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       status: snapshot.devinStatus.label,
       tone: devinStatusTone(snapshot.devinStatus.state),
       primary: setupOrUpdate(snapshot.devinStatus, "devin-install", "devin-replace", t),
+      retryLoad: snapshot.devinStatus.state === "error",
       details: <DevinDetails {...detailProps} />,
     },
     {
@@ -264,7 +341,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       name: t("integrations.pi.name"),
       description: t("integrations.pi.description"),
       status: t("integrations.pi.status"),
-      tone: "blue",
+      tone: "slate",
       primary: null,
       details: <PiDetails t={t} />,
     },
@@ -273,7 +350,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       name: t("integrations.mcp.name"),
       description: t("integrations.mcp.description"),
       status: t("integrations.mcp.status"),
-      tone: "blue",
+      tone: "slate",
       primary: null,
       details: <GenericMcpDetails snapshot={snapshot} t={t} />,
     },
@@ -283,74 +360,111 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
     <div className="cc-stack">
       {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
       {message && <PageNotice tone="success">{message}</PageNotice>}
-      {busy && <p className="cc-muted" role="status">{busy}…</p>}
 
-      <SettingsGroup
-        title={t("cc.agents.routing.title")}
-        actions={(
-          <button
-            type="button"
-            className="cc-link-button"
+      <div className="cc-agents-toolbar">
+        <div className="cc-agents-toolbar-pet">
+          <span className="cc-agents-toolbar-label">{t("cc.agents.routing.pet")}</span>
+          <Select
+            label={t("cc.agents.routing.pet")}
+            options={petOptions}
+            value={snapshot.selectedPetId ?? ""}
+            disabled={isBusy}
+            onChange={(petId) => void load(petId)}
+          />
+        </div>
+        <span className="cc-spacer" />
+        <div className="cc-agents-toolbar-actions">
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconSparkles size={14} />}
             disabled={isBusy}
             onClick={() => void run(t("integrations.busy.testingReaction"), "test-reaction")}
           >
-            <IconSparkles aria-hidden="true" />
-            {t("cc.agents.action.testReaction")}
-          </button>
-        )}
-      >
-        <SettingRow
-          label={t("cc.agents.routing.pet")}
-          description={t("cc.agents.routing.petHint")}
-          control={(
-            <Select
-              label={t("cc.agents.routing.pet")}
-              options={petOptions}
-              value={snapshot.selectedPetId ?? ""}
-              disabled={isBusy}
-              onChange={(petId) => void load(petId)}
-            />
-          )}
-        />
-        <SettingRow
-          label={t("cc.agents.routing.commandSource")}
-          description={t("integrations.commandModeHelp")}
-          control={(
-            <Select
-              label={t("cc.agents.routing.commandSource")}
-              options={commandModes.map((mode) => ({ value: mode, label: t(commandModeLabelKeys[mode]) }))}
-              value={snapshot.commandMode}
-              disabled={isBusy}
-              onChange={(mode) => void load(snapshot.selectedPetId, mode)}
-            />
-          )}
-        />
-      </SettingsGroup>
-
-      <SettingsGroup
-        title={t("cc.agents.list.title")}
-        actions={(
-          <button type="button" className="cc-link-button" disabled={isBusy || refreshing} onClick={() => void load()}>
-            <IconRefresh aria-hidden="true" />
+            {busyAction === "test-reaction"
+              ? t("integrations.busy.testingReaction")
+              : t("cc.agents.action.testReaction")}
+          </Button>
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconRefresh size={14} />}
+            disabled={isBusy || refreshing}
+            onClick={() => void load()}
+          >
             {t("cc.agents.action.refresh")}
-          </button>
-        )}
-      >
+          </Button>
+        </div>
+      </div>
+
+      <SettingsGroup title={t("cc.agents.list.title")}>
         {agents.map((agent) => (
           <AgentRow
             key={agent.id}
             agent={agent}
             expanded={expandedId === agent.id}
             isBusy={isBusy}
+            busyAction={busyAction}
             t={t}
             onToggle={() => {
-              setConfirmingAction(null);
               setExpandedId((current) => (current === agent.id ? null : agent.id));
             }}
             onRun={(action) => void run(action.busyLabel, action.action)}
+            onRetry={() => void load()}
           />
         ))}
       </SettingsGroup>
+
+      {commandModes.length > 1 && (
+        <section className="cc-agents-dev-section">
+          <button
+            type="button"
+            className="cc-agents-dev-toggle"
+            aria-expanded={devSourceOpen}
+            aria-controls={devPanelId}
+            onClick={() => setDevSourceOpen((open) => !open)}
+          >
+            {devSourceOpen ? <IconChevronDown size={15} aria-hidden="true" /> : <IconChevronRight size={15} aria-hidden="true" />}
+            <span>{t("cc.agents.developerSource.title")}</span>
+            <span className="cc-badge">{t(commandModeLabelKeys[snapshot.commandMode])}</span>
+          </button>
+          {devSourceOpen && (
+            <div id={devPanelId} className="cc-list cc-agents-dev-card">
+              <SettingRow
+                label={t("cc.agents.routing.commandSource")}
+                description={t("integrations.commandModeHelp")}
+                control={(
+                  <Select
+                    label={t("cc.agents.routing.commandSource")}
+                    options={commandModes.map((mode) => ({ value: mode, label: t(commandModeLabelKeys[mode]) }))}
+                    value={snapshot.commandMode}
+                    disabled={isBusy}
+                    onChange={(mode) => void load(snapshot.selectedPetId, mode)}
+                  />
+                )}
+              />
+            </div>
+          )}
+        </section>
+      )}
+
+      <ConfirmDialog
+        isOpen={pendingRemove !== null}
+        title={pendingRemove?.title ?? ""}
+        message={pendingRemove?.body ?? ""}
+        confirmLabel={pendingRemove?.confirmLabel ?? ""}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        danger
+        busy={isBusy}
+        onClose={() => setPendingRemove(null)}
+        onConfirm={() => {
+          if (!pendingRemove) return;
+          const target = pendingRemove;
+          setPendingRemove(null);
+          void run(target.busyLabel, target.action);
+        }}
+      />
     </div>
   );
 }

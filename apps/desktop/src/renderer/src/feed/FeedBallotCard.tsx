@@ -1,8 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   IconCheck,
-  IconChevronLeft,
-  IconChevronRight,
   IconClock,
   IconHeartFilled,
   IconLink,
@@ -40,7 +38,6 @@ export function FeedBallotCard({
   readonly onOpenDetails: (roundId: string) => void;
 }) {
   const { t } = useI18n();
-  const stripRef = useRef<HTMLDivElement>(null);
   const [nowSeconds, setNowSeconds] = useState(() => Date.now() / 1000);
   const isOpen = isPetChoiceRoundOpen(round, nowSeconds);
 
@@ -63,12 +60,6 @@ export function FeedBallotCard({
     }
     return [...base].sort((left, right) => Number(right.id === round.winner) - Number(left.id === round.winner));
   }, [round.candidates, round.id, round.winner, viewerId, isOpen]);
-
-  function scrollStrip(direction: -1 | 1): void {
-    const node = stripRef.current;
-    if (!node) return;
-    node.scrollBy({ left: direction * node.clientWidth * 0.75, behavior: "smooth" });
-  }
 
   return (
     <section className="cc-feed-ballot" aria-label={t("cc.feed.ballot.label")}>
@@ -104,7 +95,7 @@ export function FeedBallotCard({
         </div>
       </header>
 
-      <div ref={stripRef} className="cc-feed-ballot-strip">
+      <div className="cc-feed-ballot-grid">
         {orderedCandidates.map((candidate, index) => {
           const isPicked = candidate.id === round.myVote;
           const isWinner = candidate.id === round.winner;
@@ -120,12 +111,6 @@ export function FeedBallotCard({
               onClick={() => onVote(round.id, candidate.id)}
             >
               {isWinner && <span className="cc-feed-ballot-tag is-winner">{t("cc.feed.ballot.winner")}</span>}
-              {!isWinner && isPicked && (
-                <span className="cc-feed-ballot-tag is-picked">
-                  <IconCheck size={11} aria-hidden="true" />
-                  {t("cc.feed.ballot.yourVote")}
-                </span>
-              )}
               <div className="cc-feed-ballot-thumb">
                 {imageUrl ? (
                   <img
@@ -145,8 +130,18 @@ export function FeedBallotCard({
               </span>
               <span className="cc-feed-ballot-votes">
                 <IconHeartFilled size={11} aria-hidden="true" />
-                {isSaving ? t("cc.feed.ballot.saving") : candidate.votes}
+                {candidate.votes}
               </span>
+              {isOpen && (
+                <span className={`cc-feed-ballot-vote-pill ${isPicked ? "is-picked" : ""}`}>
+                  {isPicked && <IconCheck size={11} aria-hidden="true" />}
+                  {isSaving
+                    ? t("cc.feed.ballot.saving")
+                    : isPicked
+                      ? t("cc.feed.ballot.votedPill")
+                      : t("cc.feed.ballot.votePill")}
+                </span>
+              )}
             </button>
           );
         })}
@@ -160,31 +155,13 @@ export function FeedBallotCard({
               : t("cc.feed.ballot.pickHint")
             : t("cc.feed.ballot.closedHint")}
         </span>
-        <div className="cc-feed-ballot-nav">
-          <button
-            type="button"
-            className="cc-feed-link-btn"
-            onClick={() => onOpenDetails(round.id)}
-          >
-            {t("cc.feed.ballot.details")}
-          </button>
-          <button
-            type="button"
-            className="cc-feed-icon-btn"
-            aria-label={t("cc.feed.previous")}
-            onClick={() => scrollStrip(-1)}
-          >
-            <IconChevronLeft size={16} />
-          </button>
-          <button
-            type="button"
-            className="cc-feed-icon-btn"
-            aria-label={t("cc.feed.next")}
-            onClick={() => scrollStrip(1)}
-          >
-            <IconChevronRight size={16} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="cc-feed-link-btn"
+          onClick={() => onOpenDetails(round.id)}
+        >
+          {t("cc.feed.ballot.details")}
+        </button>
       </footer>
     </section>
   );

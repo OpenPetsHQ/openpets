@@ -18,7 +18,7 @@ import {
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "../integrations/agent-setup.js";
 import { getRemoteControlService } from "../ipc/remote-control-service.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "../lan/lan-controller.js";
-import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart } from "../pets/pet-catalog-insights.js";
+import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart, setCatalogPetDeviceRating } from "../pets/pet-catalog-insights.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../pets/catalog.js";
 import { primaryCompanionSelection, reconcileAfterCompanionMutation } from "../pets/companion-mutations.js";
 import {
@@ -55,7 +55,7 @@ import {
 } from "../state/app-state-core.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import { getFeedbackDisplayName, getInstalledPetCatalogMeta, getMotionLocalProgress, getOrCreateInsightsDeviceId, incrementMotionFetchRounds, recordUnlockedMotionRecords, setFeedbackDisplayName, setInstalledPetCatalogMeta } from "../state/motion-progress-state.js";
-import { getLastSeenWhatsNewVersion, markWhatsNewSeen, setPetFavorite as persistPetFavorite, setPetPoolOrder } from "../state/preferences-state.js";
+import { getLastSeenWhatsNewVersion, markWhatsNewSeen, setPetFavorite as persistPetFavorite, setPetPoolOrder, setPetRating as persistPetRating } from "../state/preferences-state.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import {
   configureMotionUnlocksService,
@@ -63,6 +63,7 @@ import {
   getSharedMotionUnlocksService,
 } from "../studio/motion-unlocks-service.js";
 import type { StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
+import type { StudioBillingLinkParseResult } from "../studio/studio-billing-link-protocol.js";
 import { createStudioClient } from "../studio/studio-client.js";
 import { ElectronStudioSessionStore } from "../studio/studio-session.js";
 import { getManagerCheckInService } from "../teams/manager-check-in-service.js";
@@ -93,6 +94,7 @@ import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-a
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
 import { installControlCenterCompanionsIpcHandlers } from "./control-center-companions-ipc.js";
 import { installControlCenterFeedIpcHandlers, type ControlCenterFeedIpcController } from "./control-center-feed-ipc.js";
+import { installControlCenterStudioIpcHandlers, type ControlCenterStudioIpcController } from "./control-center-studio-ipc.js";
 import { installControlCenterFeedbackIpcHandlers } from "./control-center-feedback-ipc.js";
 import { installControlCenterHistoryIpcHandlers } from "./control-center-history-ipc.js";
 import { installControlCenterPetActivitiesIpcHandlers } from "./control-center-pet-activities-ipc.js";
@@ -119,9 +121,11 @@ import {
   broadcastProvidersRefresh,
   broadcastSettingsRefresh,
   broadcastStudioAuthError,
+  broadcastStudioBillingResult,
+  broadcastStudioCreditsChanged,
   broadcastStudioSessionChanged,
   broadcastUpdateStatusChanged,
-  openControlCenterWindowTarget,
+  focusOrOpenControlCenterWindowTarget,
   registerControlCenterWindowCleanup,
   setInspectedPluginId,
 } from "./control-center-window.js";
@@ -132,6 +136,7 @@ const motionUnlockCelebrateOwner = { pluginId: "openpets.host.unlocks", generati
 let internalUiHandlersInstalled = false;
 let controlCenterProviderIpc: ControlCenterProviderIpcLifecycle | null = null;
 let controlCenterFeedIpc: ControlCenterFeedIpcController | null = null;
+let controlCenterStudioIpc: ControlCenterStudioIpcController | null = null;
 let studioSessionStore: ElectronStudioSessionStore | null = null;
 let announcementsService: AnnouncementsService | null = null;
 
@@ -315,13 +320,22 @@ export async function handleStudioAuthDeepLink(link: StudioAuthLinkParseResult):
     return;
   }
   const result = await controlCenterFeedIpc.completeDesktopOAuthLink(link);
-  openControlCenterWindowTarget({ route: "feed" });
+  focusOrOpenControlCenterWindowTarget({ route: "feed" });
   if (!result.ok) {
     warn("ui", "studio auth deep link failed", { kind: result.kind, message: result.message });
     broadcastStudioAuthError(result.message);
     return;
   }
   broadcastStudioSessionChanged();
+}
+
+export async function handleStudioBillingDeepLink(link: StudioBillingLinkParseResult): Promise<void> {
+  if (!controlCenterStudioIpc) {
+    warn("ui", "studio billing deep link arrived before studio IPC was initialized");
+    return;
+  }
+  await controlCenterStudioIpc.completeDesktopBillingLink(link);
+  focusOrOpenControlCenterWindowTarget({ route: "studio" });
 }
 
 export function installInternalUiHandlers(): void {
@@ -340,10 +354,12 @@ export function installInternalUiHandlers(): void {
   registerControlCenterWindowCleanup({
     onRenderProcessGone: (webContentsId) => {
       controlCenterFeedIpc?.clearStagedImages();
+      controlCenterStudioIpc?.clearStagedPhotos();
       void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center renderer was lost.");
     },
     onClosed: (webContentsId) => {
       controlCenterFeedIpc?.clearStagedImages();
+      controlCenterStudioIpc?.clearStagedPhotos();
       void controlCenterProviderIpc?.cancelForSender(webContentsId, "Control Center window was closed.");
     },
   });
@@ -407,6 +423,19 @@ export function installInternalUiHandlers(): void {
         favoritePetIds,
         synced: result.synced,
         ...(result.hearts === undefined ? {} : { hearts: result.hearts }),
+      };
+    },
+    setPetRating: async (petId, paws, tags, insightsSlug) => {
+      const petRatings = persistPetRating(petId, paws === null ? null : { paws, tags });
+      if (!insightsSlug) {
+        return { petRatings };
+      }
+      const deviceId = getOrCreateInsightsDeviceId();
+      const result = await setCatalogPetDeviceRating(insightsSlug, deviceId, paws, tags);
+      return {
+        petRatings,
+        synced: result.synced,
+        ...(result.summary ? { summary: result.summary } : {}),
       };
     },
     setDefaultInstalledPet: (petId) => primaryCompanionSelection.setDefaultPet(petId),
@@ -638,6 +667,7 @@ export function installInternalUiHandlers(): void {
   });
   studioSessionStore.subscribe(() => {
     broadcastStudioSessionChanged();
+    broadcastStudioCreditsChanged();
     motionUnlocksService.onStudioSessionChanged();
   });
   void motionUnlocksService.warmUp().catch((error: unknown) => {
@@ -669,6 +699,35 @@ export function installInternalUiHandlers(): void {
         warn("ui", "motion unlocks refresh after vote failed", { error: String(error) });
       });
     },
+    logger: {
+      debug: (message, fields) => debug("ui", message, fields),
+      warn: (message, fields) => warn("ui", message, fields),
+    },
+  });
+
+  controlCenterStudioIpc = installControlCenterStudioIpcHandlers({
+    registerHandle,
+    getOwnerForSender: (event) => BrowserWindow.fromWebContents(event.sender as WebContents) ?? undefined,
+    showOpenDialog: (owner, options) => owner
+      ? dialog.showOpenDialog(owner as BrowserWindow, options)
+      : dialog.showOpenDialog(options),
+    openExternal: (url) => openExternalUrl(url),
+    sessionStore: studioSessionStore,
+    client: studioClient,
+    motionUnlocksService,
+    installCommunityPetFromZipUrl: async (zipUrl, validateUrl) => {
+      const result = await installPetFromZipUrlWithResult(zipUrl, {
+        maxBytes: feedCommunityPetMaxZipBytes,
+        validateUrl,
+      });
+      return { petId: result.petId, displayName: result.displayName };
+    },
+    afterCommunityPetInstalled: () => {
+      syncPinnedPets();
+      broadcastDashboardRefresh();
+    },
+    notifyCreditsChanged: broadcastStudioCreditsChanged,
+    notifyBillingResult: broadcastStudioBillingResult,
     logger: {
       debug: (message, fields) => debug("ui", message, fields),
       warn: (message, fields) => warn("ui", message, fields),

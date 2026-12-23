@@ -1,12 +1,14 @@
-import React from "react";
+import React, { useState } from "react";
 import {
+  IconArrowRight,
   IconCheck,
   IconDownload,
-  IconFlame,
-  IconGift,
   IconLink,
+  IconPlus,
+  IconRefresh,
   IconSparkles,
   IconTrophy,
+  IconX,
 } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
@@ -20,37 +22,31 @@ import type {
   StudioReportTargetKind,
   StudioSessionSnapshot,
 } from "../../../studio/studio-contract.js";
-import type {
-  AnnouncementAction,
-  AnnouncementActionSlot,
-  ResolvedAnnouncement,
-} from "../../../updates/announcements-contract.js";
+import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
-import { PageNotice } from "../shell/page-kit.js";
-import { AnnouncementFeedCard } from "../whats-new/WhatsNewPage.js";
+import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
 import { challengeThemeClass, resolveDesktopChallengeCover } from "./challenge-theme.js";
 import { FeedBallotCard } from "./FeedBallotCard.js";
 import { FeedItemCard } from "./FeedItemCard.js";
 import { MotionDropsCard } from "./MotionDropsCard.js";
 
 /**
- * Main stream view for Community -> Feed:
- * - Slot 0: smart yielding hero (unseen pinned announcement -> unvoted Pet Vote -> unentered featured Challenge)
- * - Slot 1: compact "Happening Now" rail for live items NOT occupying Slot 0
- * - Stream: chronological announcements, moments, payoff celebrations, and selective limited_claim drops.
+ * Clean bounded single-column stream for Community -> Feed (`max-width: 720px`):
+ * - Optional slim 1-row dismissible release strip linking to Updates
+ * - Active non-announcement hero (unvoted Pet Vote or unentered Challenge)
+ * - Chronological community moments, payoffs, and limited drops.
  */
 export function FeedStreamTab({
   api,
   timeline,
+  latestReleaseAnnouncement,
   session,
   loading,
   loadingMore,
   nextCursor,
   communityError,
-  sessionNewAnnouncementIds,
-  announcementBusy,
   votingCandidateId,
   petInstallBusy,
   installProgress,
@@ -62,7 +58,6 @@ export function FeedStreamTab({
   onRetryCommunity,
   onVote,
   onCopyShareLink,
-  onAnnouncementAction,
   onInstallCatalogPet,
   onClaimCatalogPet,
   onOpenPet,
@@ -70,6 +65,8 @@ export function FeedStreamTab({
   onOpenChallenge,
   onEnterChallenge,
   onOpenPetVoteTab,
+  onOpenUpdatesTab,
+  onPostMoment,
   onOpenCreator,
   onToggleHeart,
   onOpenComments,
@@ -81,13 +78,12 @@ export function FeedStreamTab({
 }: {
   readonly api: ControlCenterApi;
   readonly timeline: ReturnType<typeof composeFeedTimeline<GetPetsCardPet>>;
+  readonly latestReleaseAnnouncement: ResolvedAnnouncement | null;
   readonly session: StudioSessionSnapshot | null;
   readonly loading: boolean;
   readonly loadingMore: boolean;
   readonly nextCursor: number | null;
   readonly communityError: string | null;
-  readonly sessionNewAnnouncementIds: ReadonlySet<string>;
-  readonly announcementBusy: boolean;
   readonly votingCandidateId: number | null;
   readonly petInstallBusy: boolean;
   readonly installProgress: PetInstallProgress | null;
@@ -99,11 +95,6 @@ export function FeedStreamTab({
   readonly onRetryCommunity: () => void;
   readonly onVote: (roundId: string, candidateId: number) => void;
   readonly onCopyShareLink: (target: ShareLinkTarget) => void;
-  readonly onAnnouncementAction: (
-    post: ResolvedAnnouncement,
-    action: AnnouncementAction,
-    slot: AnnouncementActionSlot,
-  ) => void;
   readonly onInstallCatalogPet: (petId: string) => void;
   readonly onClaimCatalogPet?: (targetKey: string) => void;
   readonly onOpenPet: (petId: string) => void;
@@ -111,6 +102,8 @@ export function FeedStreamTab({
   readonly onOpenChallenge: (slug: string) => void;
   readonly onEnterChallenge: (challenge: StudioChallengeSummary) => void;
   readonly onOpenPetVoteTab: () => void;
+  readonly onOpenUpdatesTab: () => void;
+  readonly onPostMoment: () => void;
   readonly onOpenCreator: (username: string) => void;
   readonly onToggleHeart: (kind: StudioHeartTargetKind, id: string, nextOn: boolean) => void;
   readonly onOpenComments: (kind: StudioCommentTargetKind, id: string, title: string) => void;
@@ -120,7 +113,17 @@ export function FeedStreamTab({
   readonly onReport: (kind: StudioReportTargetKind, id: string) => void;
   readonly onLoadMore: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const [dismissedReleaseId, setDismissedReleaseId] = useState<string | null>(null);
+
+  const releaseStripPost = timeline.hero?.kind === "announcement"
+    ? timeline.hero.post
+    : latestReleaseAnnouncement;
+  const showReleaseStrip = Boolean(releaseStripPost && releaseStripPost.id !== dismissedReleaseId);
+
+  // Full official announcement cards live exclusively in the Updates tab.
+  const streamEntries = timeline.entries.filter((entry) => entry.kind !== "announcement");
+  const hasInteractiveHero = timeline.hero !== null && timeline.hero.kind !== "announcement";
 
   return (
     <div className="cc-feed-stream">
@@ -128,22 +131,40 @@ export function FeedStreamTab({
         <PageNotice tone="warning">
           <div className="cc-feed-offline-notice">
             <span>{communityError}</span>
-            <Button variant="secondary" size="compact" onClick={onRetryCommunity}>
+            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryCommunity}>
               {t("cc.feed.retry")}
             </Button>
           </div>
         </PageNotice>
       )}
 
-      {/* Slot 0: Max ONE smart yielding hero */}
-      {timeline.hero?.kind === "announcement" && (
-        <AnnouncementFeedCard
-          post={timeline.hero.post}
-          isNew={sessionNewAnnouncementIds.has(timeline.hero.post.id)}
-          locale={locale}
-          busy={announcementBusy}
-          onAction={onAnnouncementAction}
-        />
+      {showReleaseStrip && releaseStripPost && (
+        <div className="cc-feed-release-strip" role="region" aria-label={releaseStripPost.title}>
+          <span className="cc-feed-release-pill">
+            <IconSparkles size={12} aria-hidden="true" />
+            {releaseStripPost.version
+              ? `v${releaseStripPost.version.replace(/^v/i, "")}`
+              : releaseStripPost.eyebrow}
+          </span>
+          <span className="cc-feed-release-title">{releaseStripPost.title}</span>
+          <button
+            type="button"
+            className="cc-feed-link-btn"
+            onClick={onOpenUpdatesTab}
+          >
+            {t("cc.feed.releaseStrip.readNotes")}
+            <IconArrowRight size={13} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="cc-feed-icon-btn"
+            aria-label={t("cc.feed.close")}
+            title={t("cc.feed.close")}
+            onClick={() => setDismissedReleaseId(releaseStripPost.id)}
+          >
+            <IconX size={14} />
+          </button>
+        </div>
       )}
 
       {timeline.hero?.kind === "pet-choice" && (
@@ -195,7 +216,7 @@ export function FeedStreamTab({
               )}
               <div className="cc-challenge-hero-actions">
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="compact"
                   icon={<IconTrophy size={14} />}
                   onClick={() => onEnterChallenge(challenge)}
@@ -209,88 +230,57 @@ export function FeedStreamTab({
                 >
                   {t("cc.feed.challenge.view")}
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  icon={<IconLink size={14} />}
+                <button
+                  type="button"
+                  className="cc-feed-icon-btn"
+                  aria-label={t("cc.feed.share")}
+                  title={t("cc.feed.share")}
                   onClick={() => onCopyShareLink({ kind: "challenge", slug: challenge.slug })}
                 >
-                  {t("cc.feed.share")}
-                </Button>
+                  <IconLink size={15} />
+                </button>
               </div>
             </div>
           </section>
         );
       })()}
 
-      {/* Slot 1: Compact "Happening Now" rail */}
-      {timeline.railItems.length > 0 && (
-        <div className="cc-happening-rail" role="region" aria-label={t("cc.feed.rail.label")}>
-          <span className="cc-happening-label">{t("cc.feed.rail.label")}</span>
-          <div className="cc-happening-pills">
-            {timeline.railItems.map((item) => {
-              if (item.kind === "pet-vote") {
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className="cc-happening-pill is-vote"
-                    onClick={onOpenPetVoteTab}
-                  >
-                    <IconFlame size={13} aria-hidden="true" />
-                    <span>{t("cc.feed.rail.petVoteLive")}</span>
-                  </button>
-                );
-              }
-              if (item.kind === "challenge") {
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className="cc-happening-pill is-challenge"
-                    onClick={() => onOpenChallenge(item.featuredSlug)}
-                  >
-                    <IconTrophy size={13} aria-hidden="true" />
-                    <span>
-                      {item.count > 1
-                        ? t("cc.feed.rail.challengesCount", { count: String(item.count) })
-                        : item.title}
-                    </span>
-                  </button>
-                );
-              }
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  className="cc-happening-pill is-drop"
-                  onClick={onBrowseAllPets}
-                >
-                  <IconGift size={13} aria-hidden="true" />
-                  <span>{t("cc.feed.rail.limitedDrop", { count: String(item.count) })}</span>
-                </button>
-              );
-            })}
-          </div>
+      {loading && streamEntries.length === 0 ? (
+        <div className="cc-feed-skeleton-list" aria-busy="true" aria-label={t("cc.feed.loading")}>
+          {[false, false, true].map((short, index) => (
+            <div key={index} className={`cc-feed-skeleton-card ${short ? "is-short" : ""}`} aria-hidden="true">
+              <div className="cc-feed-skel-head">
+                <span className="cc-skeleton cc-feed-skel-avatar" />
+                <div className="cc-feed-skel-meta">
+                  <span className="cc-skeleton cc-feed-skel-name" />
+                  <span className="cc-skeleton cc-feed-skel-sub" />
+                </div>
+              </div>
+              <span className="cc-skeleton cc-feed-skel-line" />
+              {!short && <span className="cc-skeleton cc-feed-skel-media" />}
+            </div>
+          ))}
         </div>
-      )}
-
-      {loading && timeline.entries.length === 0 ? (
-        <div className="cc-feed-loading">{t("cc.feed.loading")}</div>
+      ) : streamEntries.length === 0 && !hasInteractiveHero ? (
+        <IllustratedEmpty
+          art={communityError ? "empty-offline" : "empty-community"}
+          title={t("cc.feed.stream.emptyTitle")}
+          body={t("cc.feed.stream.emptyBody")}
+          actions={(
+            <div className="cc-actions">
+              <Button variant="secondary" size="compact" icon={<IconPlus size={14} />} onClick={onPostMoment}>
+                {t("cc.feed.postMoment")}
+              </Button>
+              {communityError && (
+                <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryCommunity}>
+                  {t("cc.feed.retry")}
+                </Button>
+              )}
+            </div>
+          )}
+        />
       ) : (
-        timeline.entries.map((entry) => {
-          if (entry.kind === "announcement") {
-            return (
-              <AnnouncementFeedCard
-                key={entry.key}
-                post={entry.post}
-                isNew={sessionNewAnnouncementIds.has(entry.post.id)}
-                locale={locale}
-                busy={announcementBusy}
-                onAction={onAnnouncementAction}
-              />
-            );
-          }
+        streamEntries.map((entry) => {
           if (entry.kind === "pet-choice-result") {
             return (
               <FeedBallotCard
@@ -326,7 +316,7 @@ export function FeedStreamTab({
                     </span>
                   ) : (
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="compact"
                       icon={<IconDownload size={14} />}
                       disabled={installingId !== null}
@@ -354,6 +344,9 @@ export function FeedStreamTab({
                 onBrowseAll={onBrowseAllPets}
               />
             );
+          }
+          if (entry.kind !== "community") {
+            return null;
           }
           return (
             <FeedItemCard

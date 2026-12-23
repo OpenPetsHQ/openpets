@@ -9,6 +9,7 @@ import type {
   ControlCenterSettingsStateSnapshot,
 } from "../../../ipc/control-center-ipc-contract.js";
 import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 
@@ -37,6 +38,9 @@ export interface PetDetailPet {
   readonly unlockState?: MotionUnlockState;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
+  readonly userRating?: PersistedPetRating | null;
+  readonly zip?: string;
+  readonly installedZip?: string;
   readonly sourceKind?: "installed" | "catalog" | "codex";
   readonly installed?: boolean;
   readonly builtIn?: boolean;

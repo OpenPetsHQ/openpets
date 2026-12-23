@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  IconAlertTriangle,
   IconDownload,
   IconRefresh,
   IconRosetteDiscountCheck,
@@ -149,17 +148,15 @@ export function PluginDetailHeader({
       {message && <PageNotice tone="success">{message}</PageNotice>}
 
       {installedPlugin?.lastReloadError && (
-        <div className="cc-notice is-error">
-          <IconAlertTriangle aria-hidden="true" />
+        <PageNotice tone="error">
           <span>{installedPlugin.lastReloadError}</span>
-        </div>
+        </PageNotice>
       )}
 
       {installedPlugin && health !== "on" && health !== "off" && statusReason && (
-        <div className={`cc-notice ${health === "broken" ? "is-error" : "is-warning"}`}>
-          <IconAlertTriangle aria-hidden="true" />
+        <PageNotice tone={health === "broken" ? "error" : "warning"}>
           <span>{statusReason}</span>
-        </div>
+        </PageNotice>
       )}
 
       {installedPlugin?.update?.pendingApproval && (

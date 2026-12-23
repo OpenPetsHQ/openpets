@@ -13,6 +13,7 @@ import {
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { StudioCommentTargetKind, StudioNotification } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
+import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 
@@ -123,9 +124,19 @@ export function NotificationBellPopover({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const unreadRequests = useLatestRequest();
   const listRequests = useLatestRequest();
+
+  useAnchoredPopover({
+    open,
+    onClose: () => setOpen(false),
+    triggerRef,
+    popoverRef,
+    placement: "bottom-end",
+    offset: 8,
+  });
 
   const fetchUnread = useCallback(async () => {
     if (!signedIn || !api.getUnreadFeedNotificationCount) {
@@ -175,27 +186,6 @@ export function NotificationBellPopover({
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [signedIn, fetchUnread, onUnreadCountChange, refreshSignal]);
-
-  // Close popover on outside click or Escape key.
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
 
   const loadNotifications = useCallback(async () => {
     if (!signedIn || !api.listFeedNotifications) return;
@@ -255,13 +245,13 @@ export function NotificationBellPopover({
   }
 
   return (
-    <div className="cc-notif-wrap" ref={containerRef}>
+    <div className="cc-notif-wrap">
       <button
+        ref={triggerRef}
         type="button"
-        className={`cc-feed-icon-btn cc-notif-bell-btn ${open ? "is-open" : ""}`}
+        className={`cc-icon-button cc-notif-bell-btn ${open ? "is-open" : ""}`}
         aria-label={t("cc.feed.notifications.bellLabel")}
         aria-expanded={open}
-        aria-haspopup="menu"
         title={t("cc.feed.notifications.bellLabel")}
         onClick={handleToggle}
       >
@@ -273,60 +263,67 @@ export function NotificationBellPopover({
         )}
       </button>
 
-      {open && (
-        <div className="cc-notif-popover" role="menu" aria-label={t("cc.feed.notifications.title")}>
-          <header className="cc-notif-header">
-            <strong>{t("cc.feed.notifications.title")}</strong>
-            <button
-              type="button"
-              className="cc-feed-icon-btn"
-              aria-label={t("cc.feed.close")}
-              onClick={() => setOpen(false)}
-            >
-              <IconX size={14} />
-            </button>
-          </header>
+      <div
+        ref={popoverRef}
+        popover="manual"
+        className="cc-popover-layer cc-notif-popover"
+        role="region"
+        aria-label={t("cc.feed.notifications.title")}
+      >
+        {open && (
+          <>
+            <header className="cc-notif-header">
+              <strong>{t("cc.feed.notifications.title")}</strong>
+              <button
+                type="button"
+                className="cc-feed-icon-btn"
+                aria-label={t("cc.feed.close")}
+                onClick={() => setOpen(false)}
+              >
+                <IconX size={14} />
+              </button>
+            </header>
 
-          <div className="cc-notif-list">
-            {error && <p className="cc-notif-empty is-error">{error}</p>}
-            {loading && items.length === 0 ? (
-              <p className="cc-notif-empty">{t("cc.feed.loading")}</p>
-            ) : items.length === 0 ? (
-              <p className="cc-notif-empty">{t("cc.feed.notifications.empty")}</p>
-            ) : (
-              items.slice(0, 20).map((item) => {
-                const avatar = safeStudioMediaUrl(item.actor?.avatarUrl ?? undefined);
-                const snippet = item.comment?.body || item.moment?.caption || item.challenge?.title || "";
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitem"
-                    className={`cc-notif-row ${item.read ? "" : "is-unread"}`}
-                    onClick={() => handleSelectNotification(item)}
-                  >
-                    <div className="cc-notif-avatar-wrap">
-                      {avatar ? (
-                        <img src={avatar} alt="" width={30} height={30} className="cc-notif-avatar" loading="lazy" />
-                      ) : (
-                        <span className="cc-notif-avatar-fallback" aria-hidden="true">
-                          {(item.actor?.name || item.actor?.username || "?").slice(0, 1).toUpperCase()}
-                        </span>
-                      )}
-                      <span className="cc-notif-type-dot">{renderNotificationIcon(item.kind)}</span>
-                    </div>
-                    <div className="cc-notif-copy">
-                      <span className="cc-notif-text">{describeNotification(item, t)}</span>
-                      {snippet && <span className="cc-notif-snippet">{snippet}</span>}
-                      <span className="cc-notif-time">{formatRelativeNotificationTime(item.createdAt, locale)}</span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+            <div className="cc-notif-list">
+              {error && <p className="cc-notif-empty is-error">{error}</p>}
+              {loading && items.length === 0 ? (
+                <p className="cc-notif-empty">{t("cc.feed.loading")}</p>
+              ) : items.length === 0 ? (
+                <p className="cc-notif-empty">{t("cc.feed.notifications.empty")}</p>
+              ) : (
+                items.slice(0, 20).map((item) => {
+                  const avatar = safeStudioMediaUrl(item.actor?.avatarUrl ?? undefined);
+                  const snippet = item.comment?.body || item.moment?.caption || item.challenge?.title || "";
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`cc-notif-row ${item.read ? "" : "is-unread"}`}
+                      onClick={() => handleSelectNotification(item)}
+                    >
+                      <div className="cc-notif-avatar-wrap">
+                        {avatar ? (
+                          <img src={avatar} alt="" width={30} height={30} className="cc-notif-avatar" loading="lazy" />
+                        ) : (
+                          <span className="cc-notif-avatar-fallback" aria-hidden="true">
+                            {(item.actor?.name || item.actor?.username || "?").slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <span className="cc-notif-type-dot">{renderNotificationIcon(item.kind)}</span>
+                      </div>
+                      <div className="cc-notif-copy">
+                        <span className="cc-notif-text">{describeNotification(item, t)}</span>
+                        {snippet && <span className="cc-notif-snippet">{snippet}</span>}
+                        <span className="cc-notif-time">{formatRelativeNotificationTime(item.createdAt, locale)}</span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,11 +1,120 @@
 /* Plugin permissions panel (plugins/PluginPermissionsPanel.tsx) */
 
+.cc-perm-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cc-muted);
+  background: color-mix(in srgb, var(--cc-surface-2) 65%, transparent);
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-perm-subhead.is-sensitive {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.07);
+}
+
+body.theme-dark .cc-perm-subhead.is-sensitive {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.08);
+}
+
+.cc-perm-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.cc-perm-icon.is-standard {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-perm-icon.is-sensitive {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+body.theme-dark .cc-perm-icon.is-sensitive {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+}
+
+.cc-perm-label-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-perm-sensitive-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+body.theme-dark .cc-perm-sensitive-pill {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+}
+
+.cc-perm-usage-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--cc-surface-2);
+  color: var(--cc-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.cc-quiet-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-quiet-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--cc-surface-2);
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-quiet-summary.is-on {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
 .cc-time-range {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .cc-time-range .cc-input {
-  width: 112px;
+  min-width: 112px;
+  width: auto;
 }

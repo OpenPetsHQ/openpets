@@ -215,16 +215,23 @@ function BarsBlock({
         </div>
       )}
       <div className="cc-ov-card cc-ov-bars-card">
-        <div className="cc-ov-bars-plot">
-          {goalBottomPx !== null && (
-            <div className="cc-ov-bars-goal" style={{ bottom: `${goalBottomPx}px` }} aria-hidden="true">
-              <span>{block.unit ? `${block.goal} ${block.unit}` : String(block.goal)}</span>
+        <div className="cc-ov-bars-scroll">
+          <div className="cc-ov-bars-plot">
+            {goalBottomPx !== null && (
+              <div className="cc-ov-bars-goal" style={{ bottom: `${goalBottomPx}px` }} aria-hidden="true">
+                <span>{block.unit ? `${block.goal} ${block.unit}` : String(block.goal)}</span>
+              </div>
+            )}
+            <div
+              className="cc-ov-bars-grid"
+              style={{
+                gridTemplateColumns: `repeat(${block.items.length}, minmax(${block.items.length > 10 ? "32px" : "0px"}, 1fr))`,
+              }}
+            >
+              {block.items.map((item, index) => (
+                <BarColumn key={`${item.label}-${index}`} item={item} scaleMax={scaleMax} unit={block.unit} />
+              ))}
             </div>
-          )}
-          <div className="cc-ov-bars-grid" style={{ gridTemplateColumns: `repeat(${block.items.length}, minmax(0, 1fr))` }}>
-            {block.items.map((item, index) => (
-              <BarColumn key={`${item.label}-${index}`} item={item} scaleMax={scaleMax} unit={block.unit} />
-            ))}
           </div>
         </div>
       </div>

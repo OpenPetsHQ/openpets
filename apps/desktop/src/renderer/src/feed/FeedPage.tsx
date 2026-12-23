@@ -3,7 +3,6 @@ import {
   IconCheck,
   IconFlame,
   IconLink,
-  IconLogin,
   IconNews,
   IconPlus,
   IconRefresh,
@@ -28,9 +27,9 @@ import type {
   ResolvedAnnouncement,
 } from "../../../updates/announcements-contract.js";
 import type { UpdateStatus } from "../../../updates/update-contract.js";
-import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
+import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
@@ -47,7 +46,6 @@ import { FeedStreamTab } from "./FeedStreamTab.js";
 import { FeedUpdatesTab } from "./FeedUpdatesTab.js";
 import { MomentComposerDialog, type ComposerPetOption } from "./MomentComposerDialog.js";
 import { NotificationBellPopover } from "./NotificationBellPopover.js";
-import { StudioSignInDialog } from "./StudioSignInDialog.js";
 import {
   readSeenCommunityEvents,
   writeSeenCommunityEvents,
@@ -82,6 +80,7 @@ function normalizeTabId(raw?: ControlCenterFeedFilter): CommunityTabId {
 }
 
 export function FeedPage({
+  globalSession,
   deepLink,
   onConsumeDeepLink,
   announcementSnapshot,
@@ -107,6 +106,7 @@ export function FeedPage({
   onInstallPlugin,
   onRefreshPetsState,
 }: {
+  readonly globalSession: GlobalStudioSession;
   readonly deepLink?: FeedDeepLink | null;
   readonly onConsumeDeepLink?: () => void;
   readonly announcementSnapshot: AnnouncementSnapshot | null;
@@ -188,8 +188,7 @@ export function FeedPage({
   }, [api, showFeedToast]);
 
   const studio = useStudioSession({
-    api,
-    t,
+    globalSession,
     callbacks: {
       onReplayHeart: async (kind, id, nextOn) => {
         await timelineRef.current?.applyHeart(kind, id, nextOn);
@@ -421,7 +420,8 @@ export function FeedPage({
     },
     {
       id: "pet-vote",
-      label: hasUnvotedBallot ? `${t("cc.feed.tab.petVote")} •` : t("cc.feed.tab.petVote"),
+      label: t("cc.feed.tab.petVote"),
+      dot: hasUnvotedBallot,
       icon: <IconSparkles size={15} />,
     },
     {
@@ -431,76 +431,54 @@ export function FeedPage({
       icon: <IconNews size={15} />,
     },
   ];
-  const signedInAvatar = safeStudioMediaUrl(studio.session?.user?.avatarUrl ?? undefined);
+  const inDetailView = Boolean(activeCreatorUsername || activeChallengeSlug);
 
   return (
     <div className="cc-page cc-feed-page">
-      {/* Row 1: Clean header with title, Post Moment, Refresh, Bell, and Profile chip */}
-      <PageHeader
-        title={t("cc.feed.title")}
-        description={t("cc.feed.description")}
-        art="whats-new"
-        actions={(
-          <div className="cc-feed-header-controls">
-            <Button variant="primary" size="compact" icon={<IconPlus size={15} />} onClick={() => handleOpenComposer()}>
-              {t("cc.feed.postMoment")}
-            </Button>
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconRefresh size={15} className={refreshing ? "wn-spin" : undefined} />}
-              disabled={refreshing}
-              aria-label={t("cc.whatsNew.refresh")}
-              onClick={() => void handleRefreshAll()}
-            >
-              {refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
-            </Button>
-            <NotificationBellPopover
-              api={api}
-              signedIn={Boolean(studio.session?.signedIn)}
-              unreadCount={unreadNotifications}
-              onUnreadCountChange={setUnreadNotifications}
-              onOpenCreator={handleOpenCreator}
-              onOpenChallenge={handleOpenChallenge}
-              onOpenComments={(kind, id, title) => setCommentsTarget({ kind, id, title })}
-              onTargetUnavailable={() => showFeedToast(t("cc.feed.notifications.targetUnavailable"))}
-              onRequireSignIn={() => studio.openSignIn(null, null)}
-              refreshSignal={subviewRefreshSignal}
-            />
-            {studio.session?.signedIn && studio.session.user ? (
-              <button
-                type="button"
-                className="cc-feed-user-chip is-interactive"
-                onClick={() => handleOpenCreator(studio.session!.user!.username)}
-                aria-label={t("cc.feed.profile.openOwn")}
-              >
-                {signedInAvatar ? (
-                  <img src={signedInAvatar} alt="" width={22} height={22} className="cc-feed-user-chip-avatar" />
-                ) : (
-                  <span className="cc-feed-user-chip-fallback" aria-hidden="true">
-                    {studio.session.user.displayName.slice(0, 1).toUpperCase()}
-                  </span>
+      {!inDetailView && (
+        <>
+          <PageHeader
+            title={t("cc.feed.title")}
+            description={t("cc.feed.description")}
+            art="community"
+            actions={(
+              <div className="cc-feed-header-controls">
+                {tab === "feed" && (
+                  <Button variant="primary" size="compact" icon={<IconPlus size={15} />} onClick={() => handleOpenComposer()}>
+                    {t("cc.feed.postMoment")}
+                  </Button>
                 )}
-                <span>@{studio.session.user.username}</span>
-              </button>
-            ) : (
-              <Button
-                variant="secondary"
-                size="compact"
-                icon={<IconLogin size={14} />}
-                onClick={() => studio.openSignIn(null, null)}
-              >
-                {t("cc.feed.auth.signIn")}
-              </Button>
+                <NotificationBellPopover
+                  api={api}
+                  signedIn={Boolean(studio.session?.signedIn)}
+                  unreadCount={unreadNotifications}
+                  onUnreadCountChange={setUnreadNotifications}
+                  onOpenCreator={handleOpenCreator}
+                  onOpenChallenge={handleOpenChallenge}
+                  onOpenComments={(kind, id, title) => setCommentsTarget({ kind, id, title })}
+                  onTargetUnavailable={() => showFeedToast(t("cc.feed.notifications.targetUnavailable"))}
+                  onRequireSignIn={() => studio.openSignIn(null, null)}
+                  refreshSignal={subviewRefreshSignal}
+                />
+                <button
+                  type="button"
+                  className="cc-icon-button"
+                  disabled={refreshing}
+                  aria-label={refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
+                  title={refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
+                  onClick={() => void handleRefreshAll()}
+                >
+                  <IconRefresh size={15} className={refreshing ? "wn-spin" : undefined} />
+                </button>
+              </div>
             )}
-          </div>
-        )}
-      />
+          />
 
-      {/* Row 2: Full-width 4-tab bar separated cleanly from header controls */}
-      <div className="cc-feed-tabbar">
-        <PageTabs label={t("cc.feed.tabsLabel")} tabs={mainTabs} value={tab} onChange={handleSelectTab} />
-      </div>
+          <div className="cc-feed-tabbar">
+            <PageTabs label={t("cc.feed.tabsLabel")} tabs={mainTabs} value={tab} onChange={handleSelectTab} />
+          </div>
+        </>
+      )}
 
       {/* Gentle non-blocking welcome banner after first-ever account creation */}
       {studio.welcomeNewAccount && studio.session?.user && (
@@ -620,10 +598,13 @@ export function FeedPage({
         <FeedPetVoteTab
           rounds={feed.petChoiceRounds}
           pastChallenges={feed.challengesSnapshot?.past ?? []}
+          loading={feed.loading}
+          error={feed.petChoiceError}
           viewerId={studio.session?.user?.id ?? null}
           votingCandidateId={feed.votingCandidateId}
           installedPetIds={feed.effectiveInstalledPetIds}
           installingId={feed.installingId}
+          onRetry={() => void feed.loadCommunityData()}
           onVote={feed.handleVoteClick}
           onCopyShareLink={(roundId) => void feed.handleCopyShareLink({ kind: "pet-choice", roundId })}
           onOpenRoundDetails={(roundId) =>
@@ -647,13 +628,12 @@ export function FeedPage({
         <FeedStreamTab
           api={api}
           timeline={feed.timeline}
+          latestReleaseAnnouncement={feed.officialPosts[0] ?? null}
           session={studio.session}
           loading={feed.loading}
           loadingMore={feed.loadingMore}
           nextCursor={feed.nextCursor}
           communityError={feed.communityError}
-          sessionNewAnnouncementIds={feed.sessionNewAnnouncementIds}
-          announcementBusy={feed.announcementBusy}
           votingCandidateId={feed.votingCandidateId}
           petInstallBusy={petInstallBusy}
           installProgress={installProgress}
@@ -665,7 +645,6 @@ export function FeedPage({
           onRetryCommunity={() => void feed.loadCommunityData()}
           onVote={feed.handleVoteClick}
           onCopyShareLink={(target) => void feed.handleCopyShareLink(target)}
-          onAnnouncementAction={(item, action, slot) => void feed.handleAnnouncementCardAction(item, action, slot)}
           onInstallCatalogPet={onInstallCatalogPet}
           onClaimCatalogPet={onClaimCatalogPet}
           onOpenPet={onOpenPet}
@@ -673,6 +652,8 @@ export function FeedPage({
           onOpenChallenge={handleOpenChallenge}
           onEnterChallenge={handleEnterChallenge}
           onOpenPetVoteTab={() => handleSelectTab("pet-vote")}
+          onOpenUpdatesTab={() => handleSelectTab("updates")}
+          onPostMoment={() => handleOpenComposer()}
           onOpenCreator={handleOpenCreator}
           onToggleHeart={feed.handleHeartClick}
           onOpenComments={(kind, id, title) => setCommentsTarget({ kind, id, title })}
@@ -683,17 +664,6 @@ export function FeedPage({
           onLoadMore={() => void feed.handleLoadMore()}
         />
       )}
-
-      <StudioSignInDialog
-        isOpen={studio.signInOpen}
-        reasonMessage={studio.signInReason}
-        session={studio.session}
-        externalError={studio.signInExternalError}
-        onClose={studio.closeSignIn}
-        onStartGoogle={studio.startGoogle}
-        onStartEmail={studio.startEmail}
-        onVerifyEmail={studio.verifyEmail}
-      />
 
       <MomentComposerDialog
         isOpen={composerOpen}

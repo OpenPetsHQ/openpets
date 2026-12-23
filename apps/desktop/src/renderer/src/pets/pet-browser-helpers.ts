@@ -7,10 +7,11 @@ import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation"
 import { rarityRank } from "@open-pets/pet-format/motion-unlocks";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
+import { bayesianPawRatingScore, minVisibleCardRatingCount } from "../../../pets/pet-rating-contract.js";
 
 export type GetPetsFormatTab = "all" | "motion" | "classic";
 export type GetPetsFilter = "all" | "favorites" | "featured" | "originals";
-export type GetPetsSort = "recommended" | "rarity" | "downloads" | "loved" | "popular" | "newest";
+export type GetPetsSort = "recommended" | "rarity" | "rated" | "downloads" | "loved" | "popular" | "newest";
 
 export type ExploreAnimationGroup = "idle" | "movement" | "reactions" | "busy";
 export type ExploreSpriteState =
@@ -130,7 +131,23 @@ export function shouldShowPackageSize(pet: {
 /** Popularity score aligned with the openpets.dev web gallery ranking. */
 export function popularityScore(stats: CatalogPetInsights | null): number {
   if (!stats) return 0;
-  return stats.downloads + stats.views * 0.1 + stats.hearts * 3;
+  const ratingBoost = (stats.ratingCount ?? 0) * ((stats.ratingAverage ?? 0) >= 4 ? 2 : 0.5);
+  return stats.downloads + stats.views * 0.1 + stats.hearts * 3 + ratingBoost;
+}
+
+/** Bayesian paw-rating score so a single 5-paw vote cannot beat many high ratings. */
+export function ratedScore(stats: CatalogPetInsights | null): number {
+  if (!stats) return 0;
+  return bayesianPawRatingScore(stats.ratingAverage, stats.ratingCount);
+}
+
+/** Show the public community paw score on gallery cards once enough ratings exist. */
+export function shouldShowCardPawRating(stats: CatalogPetInsights | null | undefined): boolean {
+  return Boolean(
+    stats
+    && typeof stats.ratingAverage === "number"
+    && (stats.ratingCount ?? 0) >= minVisibleCardRatingCount,
+  );
 }
 
 /** Hearts-first score aligned with the openpets.dev web gallery ranking. */
@@ -160,6 +177,7 @@ export function sortCatalogPets<T>(
   indexed.sort((left, right) => {
     const score = (item: T): number => {
       if (sort === "rarity") return rarityRank(getRarity?.(item));
+      if (sort === "rated") return ratedScore(getStats(item));
       if (sort === "downloads") return downloadsScore(getStats(item));
       if (sort === "popular") return popularityScore(getStats(item));
       if (sort === "loved") return lovedScore(getStats(item));

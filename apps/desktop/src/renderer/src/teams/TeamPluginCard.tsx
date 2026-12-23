@@ -83,28 +83,24 @@ export function TeamPluginCard({
         </div>
         <div className="cc-team-plugin-actions">
           <span className={`cc-status cc-status-${statusTone}`}>{statusLabel}</span>
-          {!isBlocked && hasPermissions ? (
+          {!isBlocked && hasPermissions && (
             <button
               type="button"
-              className="cc-agent-toggle"
+              className="cc-team-plugin-toggle"
               aria-expanded={isExpanded}
               onClick={() => onToggleDetails(plugin.id)}
             >
               {t("cc.teams.plugin.permissions", { count: requestedPermissions.length })}
               <IconChevronDown aria-hidden="true" />
             </button>
-          ) : (
-            <span />
           )}
-          {canToggle ? (
+          {canToggle && (
             <Switch
               checked={plugin.enabled}
               label={plugin.enabled ? t("cc.teams.plugin.disable", { name: displayName }) : t("cc.teams.plugin.enable", { name: displayName })}
               disabled={isBusy || Boolean(isToggling)}
               onChange={(enabled) => onSetEnabled?.(plugin.id, enabled)}
             />
-          ) : (
-            <span />
           )}
         </div>
       </div>
@@ -125,7 +121,7 @@ export function TeamPluginCard({
                   <span className={`cc-status cc-status-${getPermissionTone(permission)}`}>
                     {getPermissionLabel(permission, t)}
                   </span>
-                  <span className="cc-team-permission-text">{getPermissionDescription(permission)}</span>
+                  <span className="cc-team-permission-text">{getPermissionDescription(permission, t)}</span>
                   {isSensitivePermission(permission) && (
                     <span className="cc-status cc-status-red">{t("cc.teams.plugin.sensitive")}</span>
                   )}

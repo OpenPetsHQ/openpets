@@ -5,7 +5,7 @@ import {
   applyPetWindowTopmost,
   type PetWindowTopmostLevel,
   type PetWindowTopmostTarget,
-} from "../src/pet-window-topmost.js";
+} from "../../src/pets/pet-window-topmost.js";
 
 type Call =
   | { readonly kind: "alwaysOnTop"; readonly flag: boolean; readonly level: PetWindowTopmostLevel; readonly applied: boolean }

@@ -61,7 +61,7 @@ import {
   openControlCenterWindow,
   openControlCenterWindowTarget,
 } from "../control-center/control-center-window.js";
-import { handleStudioAuthDeepLink, installInternalUiHandlers } from "../control-center/control-center-ipc.js";
+import { handleStudioAuthDeepLink, handleStudioBillingDeepLink, installInternalUiHandlers } from "../control-center/control-center-ipc.js";
 import { installInternalUiProtocol } from "../control-center/control-center-protocols.js";
 import { sessionMediaScheme } from "../pets/session-media-cache.js";
 import { initializeGlobalShortcut } from "./global-shortcut-service.js";
@@ -72,6 +72,7 @@ import { initializeManagerCheckInService, type ManagerCheckInService } from "../
 import { findTeamEnrollmentLink } from "../teams/team-protocol.js";
 import { assertPetInstallZipUrl, findPetInstallLink, type PetInstallLinkParseResult } from "../pets/pet-install-link-protocol.js";
 import { findStudioAuthLink, type StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
+import { findStudioBillingLink, type StudioBillingLinkParseResult } from "../studio/studio-billing-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "../pets/pet-install-link-handler.js";
 import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler } from "../pets/pet-installation.js";
 import { resolveDevControlCenterRoute } from "../control-center/control-center-route.js";
@@ -117,6 +118,7 @@ let petInstallLinkHandler: PetInstallLinkHandler | null = null;
 let pendingPetInstallLink: PetInstallLinkParseResult | null = null;
 let studioAuthHandlerReady = false;
 let pendingStudioAuthLink: StudioAuthLinkParseResult | null = null;
+let pendingStudioBillingLink: StudioBillingLinkParseResult | null = null;
 /** Pet Studio "Add to OpenPets" downloads are small two-file packs. */
 const petInstallLinkMaxZipBytes = 25 * 1024 * 1024;
 let petDisplayCoordinator: PetDisplayCoordinator<Display> | null = null;
@@ -225,6 +227,13 @@ if (!gotSingleInstanceLock) {
         return;
       }
       void handleStudioAuthDeepLink(link);
+    },
+    onStudioBillingLink: (link) => {
+      if (!studioAuthHandlerReady) {
+        pendingStudioBillingLink = link;
+        return;
+      }
+      void handleStudioBillingDeepLink(link);
     },
     stopTeams: () =>
       teamService?.stop() ?? Promise.resolve(),
@@ -578,6 +587,11 @@ if (!gotSingleInstanceLock) {
     pendingStudioAuthLink = null;
     if (startupStudioAuthLink) {
       void handleStudioAuthDeepLink(startupStudioAuthLink);
+    }
+    const startupStudioBillingLink = pendingStudioBillingLink ?? findStudioBillingLink(process.argv);
+    pendingStudioBillingLink = null;
+    if (startupStudioBillingLink) {
+      void handleStudioBillingDeepLink(startupStudioBillingLink);
     }
     // Wall-clock schedules (daily/cron/at) re-arm deterministically after sleep.
     powerMonitorScope.addListener(powerMonitor, "resume", () => pluginService.runtime.resyncSchedules());

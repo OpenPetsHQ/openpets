@@ -1,7 +1,15 @@
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
-import { IconLogout, IconRefresh } from "@tabler/icons-react";
+import {
+  IconBuilding,
+  IconHeartHandshake,
+  IconLogout,
+  IconPaw,
+  IconPuzzle,
+  IconRefresh,
+} from "@tabler/icons-react";
 
+import { installedPetSpritesheetUrl, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
@@ -14,28 +22,41 @@ import { TeamPluginsSection } from "./TeamPluginsSection.js";
 import { TeamManagerCheckInSection } from "./manager-check-ins/TeamManagerCheckInSection.js";
 import {
   countPendingPluginApprovals,
-  emptyTeamsSnapshot,
   formatTeamsError,
   isTeamsSnapshot,
   validateDisplayName,
 } from "./teams-state.js";
-import type { TeamPluginPresentation, TeamsApi, TeamsSnapshot, TeamsViewProps } from "./teams-types.js";
-import type { PetSpriteLayout } from "../pet-preview-state.js";
+import type {
+  TeamPetVisual,
+  TeamPluginPresentation,
+  TeamsApi,
+  TeamsReturnTab,
+  TeamsSnapshot,
+  TeamsViewProps,
+} from "./teams-types.js";
 import "./teams-page.css";
 
 type TeamsTab = "overview" | "pets" | "plugins" | "checkins";
 type TeamsBusy = "" | "enrolling" | "discarding" | "syncing" | "approving" | "toggling" | "leaving";
 
+function normalizeInitialTab(tab?: TeamsReturnTab): TeamsTab {
+  if (tab === "pets") return "pets";
+  if (tab === "plugins") return "plugins";
+  if (tab === "check-ins") return "checkins";
+  return "overview";
+}
+
 /**
  * Teams: join an organization from an invitation link, then see what the
  * organization provides on this device (team pets, team plugins, check-ins).
  */
-export function TeamsView({ api }: TeamsViewProps) {
+export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewProps) {
   const { t } = useI18n();
-  const [snapshot, setSnapshot] = useState<TeamsSnapshot>(() => emptyTeamsSnapshot());
+  const [snapshot, setSnapshot] = useState<TeamsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<TeamsBusy>("");
-  const [tab, setTab] = useState<TeamsTab>("overview");
+  const [tab, setTab] = useState<TeamsTab>(() => normalizeInitialTab(initialTab));
+  const [checkInsSyncSeq, setCheckInsSyncSeq] = useState(0);
   const [approvingPluginId, setApprovingPluginId] = useState<string | null>(null);
   const [togglingPluginId, setTogglingPluginId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
@@ -43,8 +64,14 @@ export function TeamsView({ api }: TeamsViewProps) {
   const [displayNameInput, setDisplayNameInput] = useState("");
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [expandedPluginDetails, setExpandedPluginDetails] = useState<Record<string, boolean>>({});
-  const [petSpriteLayouts, setPetSpriteLayouts] = useState<ReadonlyMap<string, PetSpriteLayout>>(new Map());
+  const [petVisuals, setPetVisuals] = useState<ReadonlyMap<string, TeamPetVisual>>(new Map());
   const [pluginPresentations, setPluginPresentations] = useState<ReadonlyMap<string, TeamPluginPresentation>>(new Map());
+
+  useEffect(() => {
+    if (initialTab) {
+      setTab(normalizeInitialTab(initialTab));
+    }
+  }, [initialTab, tabSeq]);
 
   const loadSnapshot = useCallback(
     async (clearErrors = false) => {
@@ -56,11 +83,15 @@ export function TeamsView({ api }: TeamsViewProps) {
         const next = await api.getTeamsSnapshot();
         if (isTeamsSnapshot(next)) {
           setSnapshot(next);
+          setActionError("");
         } else {
-          throw new Error("Invalid Teams snapshot received.");
+          throw new Error(t("cc.teams.error.load"));
         }
-        const [spriteLayouts, presentations] = await Promise.all([loadPetSpriteLayouts(api), loadPluginPresentations(api)]);
-        setPetSpriteLayouts(spriteLayouts);
+        const [visuals, presentations] = await Promise.all([
+          loadPetVisuals(api),
+          loadPluginPresentations(api),
+        ]);
+        setPetVisuals(visuals);
         setPluginPresentations(presentations);
       } catch (err) {
         setActionError(err instanceof Error ? err.message : t("cc.teams.error.load"));
@@ -100,7 +131,7 @@ export function TeamsView({ api }: TeamsViewProps) {
 
   const handleEnrollSubmit = async (event?: React.FormEvent) => {
     if (event) event.preventDefault();
-    const validation = validateDisplayName(displayNameInput);
+    const validation = validateDisplayName(displayNameInput, t);
     if (!validation.ok) {
       setActionError(validation.error);
       return;
@@ -134,8 +165,12 @@ export function TeamsView({ api }: TeamsViewProps) {
   }, t("cc.teams.error.discard"));
 
   const handleSyncNow = () => runAction("syncing", async () => {
-    const next = await api.syncTeamsNow();
+    const [next] = await Promise.all([
+      api.syncTeamsNow(),
+      api.syncManagerCheckIns?.().catch(() => undefined),
+    ]);
     setSnapshot(next);
+    setCheckInsSyncSeq((seq) => seq + 1);
     return t("cc.teams.toast.synced");
   }, t("cc.teams.error.sync"));
 
@@ -185,11 +220,13 @@ export function TeamsView({ api }: TeamsViewProps) {
   };
 
   const isBusy = busy !== "";
-  const activeError = formatTeamsError(snapshot.lastError || actionError);
-  const pendingApprovalsCount = countPendingPluginApprovals(snapshot.teamPlugins);
-  const firstLoad = loading && !snapshot.organizationId && !snapshot.pendingEnrollment;
+  const enrolled = Boolean(snapshot?.enrolled);
+  const activeError = snapshot
+    ? formatTeamsError(snapshot.lastError || actionError, t)
+    : null;
+  const pendingApprovalsCount = snapshot ? countPendingPluginApprovals(snapshot.teamPlugins) : 0;
 
-  const headerActions = snapshot.enrolled ? (
+  const headerActions = enrolled ? (
     <>
       <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void handleSyncNow()}>
         {busy === "syncing" ? t("cc.teams.action.syncing") : t("cc.teams.action.sync")}
@@ -202,96 +239,135 @@ export function TeamsView({ api }: TeamsViewProps) {
 
   return (
     <div className="cc-page">
-      <PageHeader
-        title={snapshot.enrolled ? snapshot.organizationName || snapshot.organizationId || t("cc.teams.title") : t("cc.teams.title")}
-        description={snapshot.enrolled ? t("cc.teams.descriptionEnrolled") : t("cc.teams.description")}
-        art="teams"
-        actions={headerActions}
-      />
-
-      {successMessage && (
-        <PageNotice tone="success" onDismiss={clearSuccessMessage}>{successMessage}</PageNotice>
-      )}
-      {actionError && !snapshot.lastError && (
-        <PageNotice tone="error" onDismiss={() => setActionError("")}>{actionError}</PageNotice>
-      )}
-      {activeError && (
-        <div className={`cc-team-callout ${activeError.isPermissionBlock ? "warning" : "error"}`} role="alert">
-          <div>
-            <strong>{activeError.title}</strong>
-            <p>{activeError.description}</p>
-          </div>
-          {activeError.canRetry && (
-            <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void handleSyncNow()}>
-              {t("cc.teams.action.retrySync")}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {firstLoad ? (
-        <p className="cc-muted" role="status">{t("cc.teams.loading")}</p>
-      ) : !snapshot.enrolled ? (
-        <TeamEnrollmentSection
-          snapshot={snapshot}
-          enrolling={busy === "enrolling"}
-          busy={isBusy}
-          loading={loading}
-          displayNameInput={displayNameInput}
-          onDisplayNameChange={setDisplayNameInput}
-          onEnrollSubmit={(event) => void handleEnrollSubmit(event)}
-          onRefreshStatus={() => void handleRefreshStatus()}
-          onDiscardEnrollment={() => void handleDiscardEnrollment()}
-          onOpenOrganizationsPage={() => void api.openOrganizationsPage?.()}
+      <div className="cc-bounded">
+        <PageHeader
+          title={enrolled ? snapshot?.organizationName || snapshot?.organizationId || t("cc.teams.title") : t("cc.teams.title")}
+          description={enrolled ? t("cc.teams.descriptionEnrolled") : t("cc.teams.description")}
+          art="teams"
+          actions={headerActions}
         />
-      ) : (
-        <>
-          <PageTabs
-            label={t("cc.teams.title")}
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: "overview", label: t("cc.teams.tab.overview") },
-              { id: "pets", label: t("cc.teams.tab.pets"), count: snapshot.teamPets.length },
-              { id: "plugins", label: t("cc.teams.tab.plugins"), count: snapshot.teamPlugins.length },
-              { id: "checkins", label: t("cc.teams.tab.checkins") },
-            ]}
-          />
-          {tab === "overview" && (
-            <TeamOverviewSection
-              snapshot={snapshot}
-              pendingApprovalsCount={pendingApprovalsCount}
-              onReviewPlugins={() => setTab("plugins")}
-            />
-          )}
-          {tab === "pets" && <TeamPetsSection pets={snapshot.teamPets} spriteLayouts={petSpriteLayouts} />}
-          {tab === "plugins" && (
-            <TeamPluginsSection
-              plugins={snapshot.teamPlugins}
-              presentations={pluginPresentations}
-              busy={isBusy}
-              approvingPluginId={approvingPluginId}
-              togglingPluginId={togglingPluginId}
-              expandedPluginDetails={expandedPluginDetails}
-              onApprovePluginPermissions={(id, token) => void handleApprovePluginPermissions(id, token)}
-              onSetPluginEnabled={(id, enabled) => void handleSetPluginEnabled(id, enabled)}
-              onTogglePluginDetails={togglePluginDetails}
-            />
-          )}
-          {tab === "checkins" && <TeamManagerCheckInSection api={api} />}
-        </>
-      )}
 
-      <TeamLeaveModal
-        isOpen={showLeaveModal}
-        organizationName={snapshot.organizationName || snapshot.organizationId || t("cc.teams.organizationFallback")}
-        teamPetsCount={snapshot.teamPets.length}
-        teamPluginsCount={snapshot.teamPlugins.length}
-        leaving={busy === "leaving"}
-        busy={isBusy}
-        onClose={() => setShowLeaveModal(false)}
-        onConfirm={() => void handleLeaveConfirm()}
-      />
+        {successMessage && (
+          <PageNotice tone="success" onDismiss={clearSuccessMessage}>{successMessage}</PageNotice>
+        )}
+
+        {activeError && (
+          <div className={`cc-team-callout ${activeError.isPermissionBlock ? "warning" : "error"}`} role="alert">
+            <div>
+              <strong>{activeError.title}</strong>
+              <p>{activeError.description}</p>
+            </div>
+            {activeError.canRetry && (
+              <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void handleSyncNow()}>
+                {t("cc.teams.action.retrySync")}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {loading && !snapshot ? (
+          <div className="cc-team-skeleton" aria-busy="true" aria-label={t("cc.teams.loading")}>
+            <span className="cc-skeleton cc-team-skel-title" />
+            <span className="cc-skeleton cc-team-skel-body" />
+            <div className="cc-team-skel-grid">
+              <span className="cc-skeleton cc-team-skel-tile" />
+              <span className="cc-skeleton cc-team-skel-tile" />
+              <span className="cc-skeleton cc-team-skel-tile" />
+            </div>
+          </div>
+        ) : !snapshot ? (
+          <PageNotice tone="error">
+            <span className="cc-banner-inline">
+              <span>{actionError || t("cc.teams.error.load")}</span>
+              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void loadSnapshot(true)}>
+                {t("common.retry")}
+              </Button>
+            </span>
+          </PageNotice>
+        ) : !snapshot.enrolled ? (
+          <TeamEnrollmentSection
+            snapshot={snapshot}
+            enrolling={busy === "enrolling"}
+            busy={isBusy}
+            loading={loading}
+            displayNameInput={displayNameInput}
+            onDisplayNameChange={setDisplayNameInput}
+            onEnrollSubmit={(event) => void handleEnrollSubmit(event)}
+            onRefreshStatus={() => void handleRefreshStatus()}
+            onDiscardEnrollment={() => void handleDiscardEnrollment()}
+            onOpenOrganizationsPage={() => void api.openOrganizationsPage?.()}
+          />
+        ) : (
+          <>
+            <PageTabs
+              label={t("cc.teams.title")}
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { id: "overview", label: t("cc.teams.tab.overview"), icon: <IconBuilding /> },
+                { id: "pets", label: t("cc.teams.tab.pets"), icon: <IconPaw />, count: snapshot.teamPets.length },
+                {
+                  id: "plugins",
+                  label: t("cc.teams.tab.plugins"),
+                  icon: <IconPuzzle />,
+                  count: snapshot.teamPlugins.length,
+                  dot: pendingApprovalsCount > 0,
+                },
+                { id: "checkins", label: t("cc.teams.tab.checkins"), icon: <IconHeartHandshake /> },
+              ]}
+            />
+            {tab === "overview" && (
+              <div role="tabpanel" aria-label={t("cc.teams.tab.overview")}>
+                <TeamOverviewSection
+                  snapshot={snapshot}
+                  pendingApprovalsCount={pendingApprovalsCount}
+                  onReviewPlugins={() => setTab("plugins")}
+                />
+              </div>
+            )}
+            {tab === "pets" && (
+              <div role="tabpanel" aria-label={t("cc.teams.tab.pets")}>
+                <TeamPetsSection
+                  pets={snapshot.teamPets}
+                  petVisuals={petVisuals}
+                  onOpenPet={onOpenPet}
+                />
+              </div>
+            )}
+            {tab === "plugins" && (
+              <div role="tabpanel" aria-label={t("cc.teams.tab.plugins")}>
+                <TeamPluginsSection
+                  plugins={snapshot.teamPlugins}
+                  presentations={pluginPresentations}
+                  busy={isBusy}
+                  approvingPluginId={approvingPluginId}
+                  togglingPluginId={togglingPluginId}
+                  expandedPluginDetails={expandedPluginDetails}
+                  onApprovePluginPermissions={(id, token) => void handleApprovePluginPermissions(id, token)}
+                  onSetPluginEnabled={(id, enabled) => void handleSetPluginEnabled(id, enabled)}
+                  onTogglePluginDetails={togglePluginDetails}
+                />
+              </div>
+            )}
+            {tab === "checkins" && (
+              <div role="tabpanel" aria-label={t("cc.teams.tab.checkins")}>
+                <TeamManagerCheckInSection api={api} syncSeq={checkInsSyncSeq} />
+              </div>
+            )}
+          </>
+        )}
+
+        <TeamLeaveModal
+          isOpen={showLeaveModal}
+          organizationName={snapshot?.organizationName || snapshot?.organizationId || t("cc.teams.organizationFallback")}
+          teamPetsCount={snapshot?.teamPets.length ?? 0}
+          teamPluginsCount={snapshot?.teamPlugins.length ?? 0}
+          leaving={busy === "leaving"}
+          busy={isBusy}
+          onClose={() => setShowLeaveModal(false)}
+          onConfirm={() => void handleLeaveConfirm()}
+        />
+      </div>
     </div>
   );
 }
@@ -309,17 +385,32 @@ async function loadPluginPresentations(api: TeamsApi): Promise<ReadonlyMap<strin
   }
 }
 
-// Team pets render an animated frame like the Pets page; a missing layout only
-// costs the preview, never the Teams page.
-async function loadPetSpriteLayouts(api: TeamsApi): Promise<ReadonlyMap<string, PetSpriteLayout>> {
+// Team pets render Motion thumbnails or Classic animated sprite frames.
+async function loadPetVisuals(api: TeamsApi): Promise<ReadonlyMap<string, TeamPetVisual>> {
   if (!api.getPetsState) return new Map();
   try {
     const state = await api.getPetsState();
     return new Map(
-      state.pets.installed.flatMap((pet) => (pet.spriteLayout ? [[pet.id, pet.spriteLayout] as const] : [])),
+      state.pets.installed.map((pet) => {
+        const sourcePreview = pet.source && "preview" in pet.source
+          ? (pet.source as { readonly preview?: string }).preview
+          : undefined;
+        const localUrl = installedPetSpritesheetUrl(pet.id);
+        return [
+          pet.id,
+          {
+            preview: safePetImage(sourcePreview) ?? localUrl,
+            spritesheet: localUrl,
+            previewFormat: pet.previewFormat,
+            previewWidth: pet.previewWidth,
+            previewHeight: pet.previewHeight,
+            spriteLayout: pet.spriteLayout,
+          } satisfies TeamPetVisual,
+        ] as const;
+      }),
     );
   } catch (error) {
-    console.error(`[ControlCenterTeams] ${JSON.stringify({ event: "pet-layouts-failed", error: error instanceof Error ? error.message : String(error) })}`);
+    console.error(`[ControlCenterTeams] ${JSON.stringify({ event: "pet-visuals-failed", error: error instanceof Error ? error.message : String(error) })}`);
     return new Map();
   }
 }

@@ -1,16 +1,39 @@
-import React, { useEffect, useState } from "react";
-import { IconArrowsHorizontal, IconHistory, IconKeyboard, IconMessageCircle, IconMicrophone, IconResize, IconWaveform } from "@tabler/icons-react";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  IconArrowRight,
+  IconArrowsHorizontal,
+  IconBrain,
+  IconHistory,
+  IconKeyboard,
+  IconMessageCircle,
+  IconMicrophone,
+  IconResize,
+  IconWaveform,
+} from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { CompanionSnapshot } from "../../../state/companion-state.js";
+import { PetPreviewCard } from "../components/PetSprite.js";
+import { Button } from "../components/ui/Button.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
+import type { CompanionCardPet } from "../pets/CompanionsPage.js";
 import { resolveShortcutSaveOutcome } from "../settings-shortcut-state.js";
 import { ShortcutRecorder } from "../settings/ShortcutRecorder.js";
 import type { PreferencePatch, SettingsState } from "../settings/settings-types.js";
 import { ConversationArchiveSection } from "../settings/history/index.js";
 import { ProvidersSection, type ProviderControlCenterSnapshot } from "../settings/providers/index.js";
-import { PageHeader, PageNotice, PageTabs, Segmented, SettingRow, SettingsGroup, Switch, type PageTab } from "../shell/page-kit.js";
+import {
+  PageHeader,
+  PageNotice,
+  PageTabs,
+  Segmented,
+  Select,
+  SettingRow,
+  SettingsGroup,
+  Switch,
+  type PageTab,
+} from "../shell/page-kit.js";
 import "./assistant-page.css";
 
 /** Assistant tabs. "providers" is also a host deep-link target. */
@@ -22,6 +45,7 @@ export type AssistantPageApi = Pick<
   | "updatePreferences"
   | "getProviderProfiles"
   | "getCompanions"
+  | "setPrimaryCompanion"
   | "onDashboardRefresh"
   | "onSettingsRefresh"
   | "onCompanionsRefresh"
@@ -39,41 +63,80 @@ function errorText(err: unknown): string {
  * on-pet buttons and global shortcuts, Models & voices the AI providers, and
  * History the chat archive kept on this computer.
  */
-export function AssistantPage({ api, initialTab = "chat" }: {
+export function AssistantPage({
+  api,
+  initialTab = "chat",
+  myPets = [],
+  onOpenPet,
+  onOpenMyPets,
+}: {
   readonly api: AssistantPageApi;
   readonly initialTab?: AssistantTab;
+  readonly myPets?: readonly CompanionCardPet[];
+  readonly onOpenPet?: (petId: string) => void;
+  readonly onOpenMyPets?: () => void;
 }) {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<AssistantTab>(initialTab);
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
   const [providerSnapshot, setProviderSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
-  const [shortcutErrors, setShortcutErrors] = useState<Record<ShortcutField, string>>({ voiceAssistantShortcut: "", chatShortcut: "" });
+  const [providersLoading, setProvidersLoading] = useState(true);
+  const [providerLoadError, setProviderLoadError] = useState<string | null>(null);
+  const [shortcutErrors, setShortcutErrors] = useState<Record<ShortcutField, string>>({
+    voiceAssistantShortcut: "",
+    chatShortcut: "",
+  });
   const [busy, setBusy] = useState("");
   const { toast: rawMessage, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
   const message = rawMessage ?? "";
-  const setMessage = (next: string) => {
+  const setMessage = useCallback((next: string) => {
     if (next) showMessage(next);
     else clearMessage();
-  };
+  }, [showMessage, clearMessage]);
   const [error, setError] = useState("");
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
+  const loadProviders = useCallback(async () => {
+    setProvidersLoading(true);
+    setProviderLoadError(null);
+    try {
+      const next = await api.getProviderProfiles();
+      setProviderSnapshot(next);
+    } catch (err: unknown) {
+      setProviderLoadError(errorText(err));
+    } finally {
+      setProvidersLoading(false);
+    }
+  }, [api]);
+
   useEffect(() => {
+    let active = true;
     void (async () => {
-      const [nextSettings, nextProvider, nextCompanions] = await Promise.all([
+      const [settingsResult, companionsResult] = await Promise.allSettled([
         api.getSettingsState(),
-        api.getProviderProfiles().catch(() => null),
         api.getCompanions(),
       ]);
-      setSettings(nextSettings);
-      setProviderSnapshot(nextProvider);
-      setCompanions(nextCompanions);
-    })().catch((err: unknown) => setError(errorText(err)));
-  }, [api]);
+      if (!active) return;
+      if (settingsResult.status === "fulfilled") {
+        setSettings(settingsResult.value);
+      } else {
+        setError(errorText(settingsResult.reason));
+      }
+      if (companionsResult.status === "fulfilled") {
+        setCompanions(companionsResult.value);
+      } else {
+        setError(errorText(companionsResult.reason));
+      }
+    })();
+    void loadProviders();
+    return () => {
+      active = false;
+    };
+  }, [api, loadProviders]);
 
   // Keep companion, settings, and provider snapshots current when changed elsewhere (e.g. CLI / AI Setup).
   useEffect(() => {
@@ -89,8 +152,11 @@ export function AssistantPage({ api, initialTab = "chat" }: {
     };
     const refreshProviders = () => {
       void api.getProviderProfiles()
-        .then(setProviderSnapshot)
-        .catch((err: unknown) => setError(errorText(err)));
+        .then((next) => {
+          setProviderSnapshot(next);
+          setProviderLoadError(null);
+        })
+        .catch((err: unknown) => setProviderLoadError(errorText(err)));
     };
     const unsubDashboard = api.onDashboardRefresh?.(refreshCompanions);
     const unsubCompanions = api.onCompanionsRefresh?.(refreshCompanions);
@@ -104,7 +170,13 @@ export function AssistantPage({ api, initialTab = "chat" }: {
     };
   }, [api]);
 
-  const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
+  const primaryCompanion =
+    companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
+  const primaryPet = primaryCompanion
+    ? myPets.find((pet) => pet.id === primaryCompanion.petId) ?? null
+    : null;
+  const brainReady = providerSnapshot?.statuses.text.state === "ready";
+  const hasProvidersLoaded = providerSnapshot !== null;
 
   async function run(label: string, fn: () => Promise<void>) {
     try {
@@ -117,6 +189,14 @@ export function AssistantPage({ api, initialTab = "chat" }: {
     } finally {
       setBusy("");
     }
+  }
+
+  function handleSelectPrimaryCompanion(companionId: string) {
+    if (!companionId || companionId === companions?.primaryCompanionId) return;
+    void run(t("pets.busy.settingPrimary"), async () => {
+      await api.setPrimaryCompanion(companionId);
+      setCompanions(await api.getCompanions());
+    });
   }
 
   function patchPreferences(patch: PreferencePatch) {
@@ -162,7 +242,12 @@ export function AssistantPage({ api, initialTab = "chat" }: {
 
   const tabs: readonly PageTab<AssistantTab>[] = [
     { id: "chat", label: t("cc.assistant.tab.chat"), icon: <IconMessageCircle /> },
-    { id: "providers", label: t("cc.assistant.tab.providers"), icon: <IconWaveform /> },
+    {
+      id: "providers",
+      label: t("cc.assistant.tab.providers"),
+      icon: <IconWaveform />,
+      dot: hasProvidersLoaded && !brainReady,
+    },
     { id: "history", label: t("cc.assistant.tab.history"), icon: <IconHistory /> },
   ];
 
@@ -170,43 +255,150 @@ export function AssistantPage({ api, initialTab = "chat" }: {
     ? t("cc.assistant.description", { name: primaryCompanion.displayName })
     : t("cc.assistant.descriptionNoPet");
 
+  const companionOptions = (companions?.companions ?? []).map((companion) => ({
+    value: companion.id,
+    label: companion.displayName,
+  }));
+
   return (
     <div className="cc-page cc-assistant-page">
-      <PageHeader title={t("cc.assistant.title")} description={description} art="assistant" />
-      <PageTabs label={t("cc.assistant.title")} tabs={tabs} value={activeTab} onChange={setActiveTab} />
+      <div className="cc-bounded">
+        <PageHeader title={t("cc.assistant.title")} description={description} art="assistant" />
 
-      {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
-      {message && <PageNotice tone="success">{message}</PageNotice>}
+        {companions && (
+          <div className="cc-assistant-strip">
+            {primaryCompanion ? (
+              <>
+                <span className="cc-assistant-pet-avatar" aria-hidden="true">
+                  <PetPreviewCard
+                    src={primaryPet?.spritesheet ?? primaryPet?.preview}
+                    label={primaryCompanion.displayName}
+                    spriteLayout={primaryPet?.spriteLayout}
+                    previewFormat={primaryPet?.previewFormat}
+                    previewWidth={primaryPet?.previewWidth}
+                    previewHeight={primaryPet?.previewHeight}
+                    size="mini"
+                    playing={false}
+                  />
+                </span>
+                <span className="cc-assistant-strip-label">{t("cc.assistant.primaryPetLabel")}</span>
+                {companionOptions.length > 1 ? (
+                  <Select
+                    label={t("cc.assistant.primaryPetLabel")}
+                    options={companionOptions}
+                    value={primaryCompanion.id}
+                    disabled={Boolean(busy)}
+                    onChange={handleSelectPrimaryCompanion}
+                  />
+                ) : (
+                  <strong className="cc-assistant-strip-name">{primaryCompanion.displayName}</strong>
+                )}
+                {onOpenPet && (
+                  <button
+                    type="button"
+                    className="cc-link-button cc-assistant-customize"
+                    onClick={() => onOpenPet(primaryCompanion.petId)}
+                  >
+                    {t("cc.assistant.customizePet")}
+                    <IconArrowRight size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="cc-assistant-strip-empty">
+                <span>{t("cc.assistant.noPetSelected")}</span>
+                {onOpenMyPets && (
+                  <button type="button" className="cc-link-button" onClick={onOpenMyPets}>
+                    {t("cc.assistant.chooseInMyPets")}
+                  </button>
+                )}
+              </div>
+            )}
 
-      {activeTab === "chat" && (
-        <ChatAndVoiceTab
-          settings={settings}
-          busy={Boolean(busy)}
-          shortcutErrors={shortcutErrors}
-          onPatch={patchPreferences}
-          onSaveShortcut={saveShortcut}
-        />
-      )}
+            <span className="cc-spacer" />
 
-      {activeTab === "providers" && (
-        <ProvidersSection
-          snapshot={providerSnapshot}
-          onSnapshotChange={setProviderSnapshot}
-          busy={busy}
-          run={run}
-          setMessage={setMessage}
-          setError={setError}
-        />
-      )}
+            {hasProvidersLoaded && (
+              brainReady ? (
+                <span className="cc-assistant-readiness is-ready">
+                  <span className="cc-provider-status-dot" aria-hidden="true" />
+                  {t("cc.assistant.readiness.ready")}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="cc-assistant-readiness is-needs-setup"
+                  onClick={() => setActiveTab("providers")}
+                >
+                  <span className="cc-provider-status-dot" aria-hidden="true" />
+                  {t("cc.assistant.readiness.needsProvider")}
+                </button>
+              )
+            )}
+          </div>
+        )}
 
-      {activeTab === "history" && (
-        <ConversationArchiveSection
-          petName={primaryCompanion?.displayName ?? null}
-          busy={busy}
-          setMessage={setMessage}
-          setError={setError}
-        />
-      )}
+        <PageTabs label={t("cc.assistant.title")} tabs={tabs} value={activeTab} onChange={setActiveTab} />
+
+        {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
+        {message && <PageNotice tone="success">{message}</PageNotice>}
+
+        {activeTab === "chat" && (
+          <div role="tabpanel" aria-label={t("cc.assistant.tab.chat")}>
+            <ChatAndVoiceTab
+              settings={settings}
+              busy={Boolean(busy)}
+              shortcutErrors={shortcutErrors}
+              primaryPetName={primaryCompanion?.displayName ?? null}
+              showReadinessBanner={hasProvidersLoaded && !brainReady}
+              onSetupBrain={() => setActiveTab("providers")}
+              onPatch={patchPreferences}
+              onSaveShortcut={saveShortcut}
+            />
+          </div>
+        )}
+
+        {activeTab === "providers" && (
+          <div role="tabpanel" aria-label={t("cc.assistant.tab.providers")}>
+            <ProvidersSection
+              snapshot={providerSnapshot}
+              loading={providersLoading}
+              loadError={providerLoadError}
+              onRetryLoad={() => void loadProviders()}
+              onSnapshotChange={(next) => {
+                setProviderSnapshot(next);
+                setProviderLoadError(null);
+              }}
+              busy={busy}
+              run={run}
+              setMessage={setMessage}
+              setError={setError}
+            />
+          </div>
+        )}
+
+        {activeTab === "history" && (
+          <div role="tabpanel" aria-label={t("cc.assistant.tab.history")}>
+            <ConversationArchiveSection
+              petName={primaryCompanion?.displayName ?? null}
+              primaryPet={primaryPet ? {
+                name: primaryCompanion?.displayName ?? primaryPet.artworkName,
+                preview: primaryPet.preview,
+                spritesheet: primaryPet.spritesheet,
+                previewFormat: primaryPet.previewFormat,
+                previewWidth: primaryPet.previewWidth,
+                previewHeight: primaryPet.previewHeight,
+                spriteLayout: primaryPet.spriteLayout,
+              } : null}
+              brainReady={brainReady}
+              chatShortcut={settings?.preferences.chatShortcut ?? ""}
+              onSetupBrain={() => setActiveTab("providers")}
+              busy={busy}
+              setMessage={setMessage}
+              setError={setError}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -227,30 +419,65 @@ function shortcutRejection(field: ShortcutField, requested: string, next: Settin
   return accepted ? null : status?.reason ?? "";
 }
 
-function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortcut }: {
+function ChatAndVoiceTab({
+  settings,
+  busy,
+  shortcutErrors,
+  primaryPetName,
+  showReadinessBanner,
+  onSetupBrain,
+  onPatch,
+  onSaveShortcut,
+}: {
   readonly settings: SettingsState | null;
   readonly busy: boolean;
   readonly shortcutErrors: Record<ShortcutField, string>;
+  readonly primaryPetName: string | null;
+  readonly showReadinessBanner: boolean;
+  readonly onSetupBrain: () => void;
   readonly onPatch: (patch: PreferencePatch) => void;
   readonly onSaveShortcut: (field: ShortcutField, value: string) => void;
 }) {
   const { t } = useI18n();
   const preferences = settings?.preferences;
   const disabled = !settings || busy;
+  const showChatButton = preferences?.showChatButton ?? false;
+  const showTalkButton = preferences?.showTalkButton ?? false;
+  const buttonsHidden = !showChatButton && !showTalkButton;
+  const chatShortcut = preferences?.chatShortcut ?? "";
   const talkShortcut = preferences?.voiceAssistantShortcut ?? "";
+  const chatStatusReason = chatShortcut ? settings?.chatShortcutStatus?.reason : undefined;
   const talkStatusReason = talkShortcut ? settings?.voiceAssistantShortcutStatus?.reason : undefined;
 
+  const chatNote = shortcutErrors.chatShortcut
+    ? { tone: "error" as const, text: shortcutErrors.chatShortcut }
+    : chatStatusReason
+      ? { tone: "warning" as const, text: chatStatusReason }
+      : null;
   const talkNote = shortcutErrors.voiceAssistantShortcut
     ? { tone: "error" as const, text: shortcutErrors.voiceAssistantShortcut }
     : talkStatusReason
       ? { tone: "warning" as const, text: talkStatusReason }
       : null;
-  const chatNote = shortcutErrors.chatShortcut
-    ? { tone: "error" as const, text: shortcutErrors.chatShortcut }
-    : null;
 
   return (
     <div className="cc-stack">
+      {showReadinessBanner && (
+        <div className="cc-assistant-readiness-banner" role="status">
+          <span className="cc-row-icon cc-role-icon role-text" aria-hidden="true">
+            <IconBrain />
+          </span>
+          <span className="cc-assistant-readiness-copy">
+            {primaryPetName
+              ? t("cc.assistant.readiness.bannerWithPet", { name: primaryPetName })
+              : t("cc.assistant.readiness.bannerNoPet")}
+          </span>
+          <Button variant="primary" size="compact" onClick={onSetupBrain}>
+            {t("cc.assistant.readiness.setupCta")}
+          </Button>
+        </div>
+      )}
+
       <SettingsGroup title={t("cc.assistant.onPet.title")} description={t("cc.assistant.onPet.description")}>
         <SettingRow
           icon={<IconMessageCircle />}
@@ -258,7 +485,7 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
           description={t("settings.assistant.chatButton.description")}
           control={(
             <Switch
-              checked={preferences?.showChatButton ?? false}
+              checked={showChatButton}
               label={t("settings.assistant.chatButton.title")}
               disabled={disabled}
               onChange={(checked) => onPatch({ showChatButton: checked })}
@@ -271,51 +498,73 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
           description={t("settings.assistant.talkButton.description")}
           control={(
             <Switch
-              checked={preferences?.showTalkButton ?? false}
+              checked={showTalkButton}
               label={t("settings.assistant.talkButton.title")}
               disabled={disabled}
               onChange={(checked) => onPatch({ showTalkButton: checked })}
             />
           )}
         />
-        <SettingRow
-          icon={<IconArrowsHorizontal />}
-          label={t("settings.assistant.buttons.position.title")}
-          description={t("settings.assistant.buttons.position.description")}
-          control={(
-            <Segmented
-              label={t("settings.assistant.buttons.position.title")}
-              value={preferences?.petButtonsPosition ?? "right"}
-              disabled={disabled}
-              options={[
-                { value: "left", label: t("settings.assistant.buttons.position.left") },
-                { value: "right", label: t("settings.assistant.buttons.position.right") },
-              ]}
-              onChange={(value) => onPatch({ petButtonsPosition: value })}
-            />
-          )}
-        />
-        <SettingRow
-          icon={<IconResize />}
-          label={t("settings.assistant.buttons.size.title")}
-          description={t("settings.assistant.buttons.size.description")}
-          control={(
-            <Segmented
-              label={t("settings.assistant.buttons.size.title")}
-              value={preferences?.petButtonsSize ?? "medium"}
-              disabled={disabled}
-              options={[
-                { value: "small", label: t("settings.assistant.buttons.size.small") },
-                { value: "medium", label: t("settings.assistant.buttons.size.medium") },
-                { value: "large", label: t("settings.assistant.buttons.size.large") },
-              ]}
-              onChange={(value) => onPatch({ petButtonsSize: value })}
-            />
-          )}
-        />
+        <div className={buttonsHidden ? "cc-row-muted" : undefined}>
+          <SettingRow
+            icon={<IconArrowsHorizontal />}
+            label={t("settings.assistant.buttons.position.title")}
+            description={t("settings.assistant.buttons.position.description")}
+            control={(
+              <Segmented
+                label={t("settings.assistant.buttons.position.title")}
+                value={preferences?.petButtonsPosition ?? "right"}
+                disabled={disabled || buttonsHidden}
+                small
+                options={[
+                  { value: "left", label: t("settings.assistant.buttons.position.left") },
+                  { value: "right", label: t("settings.assistant.buttons.position.right") },
+                ]}
+                onChange={(value) => onPatch({ petButtonsPosition: value })}
+              />
+            )}
+          />
+        </div>
+        <div className={buttonsHidden ? "cc-row-muted" : undefined}>
+          <SettingRow
+            icon={<IconResize />}
+            label={t("settings.assistant.buttons.size.title")}
+            description={t("settings.assistant.buttons.size.description")}
+            control={(
+              <Segmented
+                label={t("settings.assistant.buttons.size.title")}
+                value={preferences?.petButtonsSize ?? "medium"}
+                disabled={disabled || buttonsHidden}
+                small
+                options={[
+                  { value: "small", label: t("settings.assistant.buttons.size.small") },
+                  { value: "medium", label: t("settings.assistant.buttons.size.medium") },
+                  { value: "large", label: t("settings.assistant.buttons.size.large") },
+                ]}
+                onChange={(value) => onPatch({ petButtonsSize: value })}
+              />
+            )}
+          />
+        </div>
       </SettingsGroup>
 
       <SettingsGroup title={t("cc.assistant.shortcuts.title")} description={t("cc.assistant.shortcuts.description")}>
+        <SettingRow
+          icon={<IconKeyboard />}
+          label={t("settings.assistant.chatShortcut.title")}
+          description={t("settings.assistant.chatShortcut.description")}
+          note={chatNote}
+          control={(
+            <ShortcutRecorder
+              accelerator={chatShortcut}
+              label={t("settings.assistant.chatShortcut.title")}
+              disabled={disabled}
+              clearable
+              onCapture={(value) => onSaveShortcut("chatShortcut", value)}
+              onClear={() => onSaveShortcut("chatShortcut", "")}
+            />
+          )}
+        />
         <SettingRow
           icon={<IconKeyboard />}
           label={t("settings.assistant.talkShortcut.title")}
@@ -329,22 +578,6 @@ function ChatAndVoiceTab({ settings, busy, shortcutErrors, onPatch, onSaveShortc
               clearable
               onCapture={(value) => onSaveShortcut("voiceAssistantShortcut", value)}
               onClear={() => onSaveShortcut("voiceAssistantShortcut", "")}
-            />
-          )}
-        />
-        <SettingRow
-          icon={<IconKeyboard />}
-          label={t("settings.assistant.chatShortcut.title")}
-          description={t("settings.assistant.chatShortcut.description")}
-          note={chatNote}
-          control={(
-            <ShortcutRecorder
-              accelerator={preferences?.chatShortcut ?? ""}
-              label={t("settings.assistant.chatShortcut.title")}
-              disabled={disabled}
-              clearable
-              onCapture={(value) => onSaveShortcut("chatShortcut", value)}
-              onClear={() => onSaveShortcut("chatShortcut", "")}
             />
           )}
         />

@@ -1,5 +1,44 @@
 /* Settings page (settings/SettingsPage.tsx) */
 
+.cc-settings-page .cc-row {
+  min-height: 56px;
+  padding: 12px 18px;
+}
+
+.cc-settings-page .cc-select-trigger {
+  min-width: 220px;
+}
+
+.cc-settings-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+}
+
+.cc-settings-skel-line {
+  display: block;
+  width: 75%;
+  height: 14px;
+  border-radius: 5px;
+}
+
+.cc-settings-skel-line.short {
+  width: 48%;
+}
+
+/* Sliders with subtle micro-labels */
+
+.cc-range-labeled {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
 .cc-range {
   display: inline-flex;
   align-items: center;
@@ -7,7 +46,7 @@
 }
 
 .cc-range input[type="range"] {
-  width: 180px;
+  width: 220px;
   height: 18px;
   margin: 0;
   background: transparent;
@@ -61,6 +100,122 @@
   font-variant-numeric: tabular-nums;
 }
 
+.cc-range-micro {
+  display: flex;
+  justify-content: space-between;
+  width: 220px;
+  color: var(--cc-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+/* App launchers single-row list */
+
+.cc-launcher-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cc-launcher-add-form {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.cc-launcher-add-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-launcher-add-inputs .cc-input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.cc-launcher-cap-row {
+  min-height: 40px;
+}
+
+.cc-launcher-row {
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 52px;
+}
+
+.cc-launcher-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 7px;
+  background: var(--cc-surface-2);
+  color: var(--cc-muted);
+  overflow: hidden;
+}
+
+.cc-launcher-icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.cc-launcher-name-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 160px;
+}
+
+.cc-launcher-name-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-launcher-actions,
+.cc-launcher-confirm {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Voice devices warning box & updates failures */
+
+.cc-voice-warning-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.cc-voice-warning-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 200px;
+}
+
+.cc-updates-failures {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* Pet pool order list */
+
 .cc-pool-row,
 .cc-pool-empty,
 .cc-pool-add {
@@ -97,4 +252,13 @@
 
 .cc-pool-add {
   gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .cc-settings-page .cc-select-trigger,
+  .cc-range input[type="range"],
+  .cc-range-micro {
+    min-width: 160px;
+    width: 160px;
+  }
 }

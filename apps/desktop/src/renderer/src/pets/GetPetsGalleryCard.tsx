@@ -1,16 +1,21 @@
 import React from "react";
 import {
+  IconCheck,
+  IconChevronRight,
+  IconCoins,
   IconDownload,
   IconGift,
   IconHeart,
   IconHeartFilled,
+  IconKeyframes,
   IconLock,
+  IconPawFilled,
   IconShirt,
-  IconCheck,
 } from "@tabler/icons-react";
 
 import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
+import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
@@ -19,6 +24,7 @@ import {
   formatCompactCount,
   formatPackageSize,
   getInstallProgressForPet,
+  shouldShowCardPawRating,
   shouldShowPackageSize,
 } from "./pet-browser-helpers.js";
 import type { GetPetsCardPet } from "./GetPetsPage.js";
@@ -27,6 +33,8 @@ import type { GetPetsCardPet } from "./GetPetsPage.js";
 export function GalleryCard({
   pet,
   busy,
+  isInstalling = false,
+  showFormatBadge = false,
   installProgress,
   claimingTargetKey = null,
   onOpen,
@@ -36,6 +44,8 @@ export function GalleryCard({
 }: {
   readonly pet: GetPetsCardPet;
   readonly busy: boolean;
+  readonly isInstalling?: boolean;
+  readonly showFormatBadge?: boolean;
   readonly installProgress: PetInstallProgress | null;
   readonly claimingTargetKey?: string | null;
   readonly onOpen: () => void;
@@ -45,6 +55,7 @@ export function GalleryCard({
 }) {
   const { t } = useI18n();
   const isMotion = pet.format === "motion";
+  const favorited = Boolean(pet.favorited);
   const progress = getInstallProgressForPet(installProgress, pet.id);
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
   const locked = Boolean(isMotion && pet.unlockState && !pet.unlockState.unlocked);
@@ -56,9 +67,21 @@ export function GalleryCard({
     ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
     : pet.spritesheet || pet.preview;
   const rarityClass = isMotion ? rarityCardClass(pet.rarity) : "";
+  const showTopLeftCorner = isMotion && (showFormatBadge || (pet.rarity && pet.rarity !== "common"));
 
   return (
     <article className={`cc-card cc-gallery-card ${rarityClass}`}>
+      <button
+        type="button"
+        className={`cc-heart-btn cc-heart-icon-only cc-card-corner-heart ${favorited ? "is-hearted" : ""}`}
+        aria-pressed={favorited}
+        aria-label={t(favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name: pet.displayName })}
+        title={t(favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name: pet.displayName })}
+        onClick={onToggleFavorite}
+      >
+        {favorited ? <IconHeartFilled aria-hidden="true" /> : <IconHeart aria-hidden="true" />}
+      </button>
+
       <button
         type="button"
         className="cc-card-open"
@@ -66,9 +89,17 @@ export function GalleryCard({
         onClick={onOpen}
       >
         <span className={`cc-card-art ${isMotion ? "is-motion" : ""}`}>
-          {isMotion && pet.rarity && pet.rarity !== "common" && (
+          {showTopLeftCorner && (
             <span className="cc-card-rarity-corner">
-              <RarityBadge rarity={pet.rarity} compact />
+              {showFormatBadge && (
+                <span className="cc-badge cc-badge-motion">
+                  <IconKeyframes aria-hidden="true" />
+                  {t("pets.badge.motion")}
+                </span>
+              )}
+              {pet.rarity && pet.rarity !== "common" && (
+                <RarityBadge rarity={pet.rarity} compact />
+              )}
             </span>
           )}
           {hasWardrobe && (
@@ -91,7 +122,7 @@ export function GalleryCard({
         {pet.stats?.creator && (
           <span className="cc-card-creator">{pet.stats.creator.name}</span>
         )}
-        <CardStatsRow stats={pet.stats} sizeLabel={sizeLabel} />
+        <CardStatsRow stats={pet.stats} userRating={pet.userRating} sizeLabel={sizeLabel} />
       </button>
 
       <CardInstallFooter
@@ -99,37 +130,62 @@ export function GalleryCard({
         canInstall={canInstall}
         locked={locked}
         busy={busy}
+        isInstalling={isInstalling}
         claiming={Boolean(locked && pet.unlockState && claimingTargetKey === pet.unlockState.targetKey)}
         progress={progress}
         onOpen={onOpen}
         onInstall={onInstall}
         onClaim={onClaim}
-        onToggleFavorite={onToggleFavorite}
       />
     </article>
   );
 }
 
-/** Downloads and package-size strip shown on gallery cards; hearts live in the interactive footer button. */
+/** Paw score, hearts, and package-size strip shown on gallery cards; downloads anchor the footer. */
 function CardStatsRow({
   stats,
+  userRating,
   sizeLabel,
 }: {
   readonly stats?: CatalogPetInsights | null;
+  readonly userRating?: PersistedPetRating | null;
   readonly sizeLabel: string | null;
 }) {
   const { t } = useI18n();
-  const hasDownloads = Boolean(stats && stats.downloads > 0);
-  if (!hasDownloads && !sizeLabel) {
+  const hasPublicRating = shouldShowCardPawRating(stats);
+  const hasPersonalRating = !hasPublicRating && Boolean(userRating && userRating.paws > 0);
+  const hasHearts = Boolean(stats && stats.hearts > 0);
+  if (!hasPublicRating && !hasPersonalRating && !hasHearts && !sizeLabel) {
     return null;
   }
 
   return (
     <span className="cc-card-stats">
-      {hasDownloads && stats && (
-        <span className="cc-card-stat" title={t("cc.getPets.stats.downloads", { count: stats.downloads.toLocaleString() })}>
-          <IconDownload aria-hidden="true" />
-          {formatCompactCount(stats.downloads)}
+      {hasPublicRating && stats && typeof stats.ratingAverage === "number" && (
+        <span
+          className="cc-card-stat cc-card-stat-paws"
+          title={t("cc.getPets.stats.paws", {
+            average: stats.ratingAverage.toFixed(1),
+            count: (stats.ratingCount ?? 0).toLocaleString(),
+          })}
+        >
+          <IconPawFilled aria-hidden="true" />
+          {stats.ratingAverage.toFixed(1)}
+        </span>
+      )}
+      {hasPersonalRating && userRating && (
+        <span
+          className="cc-card-stat cc-card-stat-paws is-mine"
+          title={t("cc.getPets.stats.yourPaws", { paws: userRating.paws })}
+        >
+          <IconPawFilled aria-hidden="true" />
+          {userRating.paws}.0
+        </span>
+      )}
+      {hasHearts && stats && (
+        <span className="cc-card-stat">
+          <IconHeartFilled aria-hidden="true" />
+          {formatCompactCount(stats.hearts)}
         </span>
       )}
       {sizeLabel && (
@@ -146,36 +202,39 @@ function CardInstallFooter({
   canInstall,
   locked,
   busy,
+  isInstalling,
   claiming,
   progress,
   onOpen,
   onInstall,
   onClaim,
-  onToggleFavorite,
 }: {
   readonly pet: GetPetsCardPet;
   readonly canInstall: boolean;
   readonly locked: boolean;
   readonly busy: boolean;
+  readonly isInstalling: boolean;
   readonly claiming: boolean;
   readonly progress: ReturnType<typeof getInstallProgressForPet>;
   readonly onOpen: () => void;
   readonly onInstall: () => void;
   readonly onClaim?: (targetKey: string) => void;
-  readonly onToggleFavorite: () => void;
 }) {
   const { t } = useI18n();
-  const heartCount = pet.stats?.hearts;
-  const favorited = Boolean(pet.favorited);
+  const hasDownloads = Boolean(pet.stats && pet.stats.downloads > 0);
 
-  if (progress.active) {
-    let label = t("cc.getPets.install.downloading");
-    if (progress.phase === "verifying") {
-      label = t("cc.getPets.install.verifying");
-    } else if (progress.phase === "extracting") {
-      label = t("cc.getPets.install.extracting");
-    } else if (progress.percent !== undefined) {
-      label = t("cc.getPets.install.downloadingProgress", { percent: progress.percent });
+  if (progress.active || isInstalling) {
+    let label = t("cc.getPets.card.installing");
+    if (progress.active) {
+      if (progress.phase === "verifying") {
+        label = t("cc.getPets.install.verifying");
+      } else if (progress.phase === "extracting") {
+        label = t("cc.getPets.install.extracting");
+      } else if (progress.percent !== undefined) {
+        label = t("cc.getPets.install.downloadingProgress", { percent: progress.percent });
+      } else {
+        label = t("cc.getPets.install.downloading");
+      }
     }
 
     return (
@@ -183,8 +242,8 @@ function CardInstallFooter({
         <span className="cc-progress-label">{label}</span>
         <div className="cc-progress-track" aria-hidden="true">
           <div
-            className={`cc-progress-fill ${progress.percent === undefined ? "is-indeterminate" : ""}`}
-            style={progress.percent !== undefined ? { width: `${progress.percent}%` } : undefined}
+            className={`cc-progress-fill ${!progress.active || progress.percent === undefined ? "is-indeterminate" : ""}`}
+            style={progress.active && progress.percent !== undefined ? { width: `${progress.percent}%` } : undefined}
           />
         </div>
       </div>
@@ -193,28 +252,27 @@ function CardInstallFooter({
 
   return (
     <div className="cc-card-foot">
-      <button
-        type="button"
-        className={`cc-heart-btn ${favorited ? "is-hearted" : ""}`}
-        aria-pressed={favorited}
-        aria-label={t(favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name: pet.displayName })}
-        title={t(favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name: pet.displayName })}
-        onClick={onToggleFavorite}
-      >
-        {favorited ? <IconHeartFilled aria-hidden="true" /> : <IconHeart aria-hidden="true" />}
-        {typeof heartCount === "number" && (heartCount > 0 || favorited) && (
-          <span>{formatCompactCount(heartCount)}</span>
-        )}
-      </button>
+      {hasDownloads && pet.stats && (
+        <span
+          className="cc-card-stat cc-card-foot-downloads"
+          title={t("cc.getPets.stats.downloads", { count: pet.stats.downloads.toLocaleString() })}
+        >
+          <IconDownload aria-hidden="true" />
+          <span>{formatCompactCount(pet.stats.downloads)}</span>
+        </span>
+      )}
       <span className="cc-spacer" />
       {pet.installed ? (
         <span className="cc-foot-note">
-          <IconCheck />
-          {t("cc.getPets.card.added")}
+          <IconCheck aria-hidden="true" />
+          <span>{t("cc.getPets.card.added")}</span>
         </span>
       ) : pet.requiresOpenPetsVersion ? (
-        <span className="cc-foot-note">
-          {t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}
+        <span
+          className="cc-foot-note is-warning"
+          title={t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}
+        >
+          <span>{t("pets.badge.needsUpdate", { version: pet.requiresOpenPetsVersion })}</span>
         </span>
       ) : locked && pet.unlockState ? (
         pet.unlockState.status === "claimable" && onClaim ? (
@@ -227,16 +285,31 @@ function CardInstallFooter({
           >
             {claiming ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
           </Button>
+        ) : pet.unlockState.status === "purchasable" && pet.unlockState.rule?.kind === "credit_unlock" ? (
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconCoins />}
+            ariaLabel={t("cc.getPets.card.unlockDetails", { name: pet.displayName })}
+            title={t("cc.getPets.card.unlockDetails", { name: pet.displayName })}
+            onClick={onOpen}
+          >
+            {t("cc.unlock.creditPriceShort", { credits: pet.unlockState.rule.credits })}
+            <IconChevronRight className="cc-card-cta-chevron" aria-hidden="true" />
+          </Button>
         ) : (
           <Button
             variant="secondary"
             size="compact"
             icon={<IconLock />}
+            ariaLabel={t("cc.getPets.card.unlockDetails", { name: pet.displayName })}
+            title={t("cc.getPets.card.unlockDetails", { name: pet.displayName })}
             onClick={onOpen}
           >
             {pet.unlockState.progress
               ? `${pet.unlockState.progress.current}/${pet.unlockState.progress.target}`
               : t("cc.unlock.locked")}
+            <IconChevronRight className="cc-card-cta-chevron" aria-hidden="true" />
           </Button>
         )
       ) : canInstall ? (

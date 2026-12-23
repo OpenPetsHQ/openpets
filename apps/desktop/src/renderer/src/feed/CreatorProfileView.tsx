@@ -27,19 +27,47 @@ import type {
   FeedMoment,
 } from "../../../studio/studio-contract.js";
 import { PetPreviewCard, safePetImage, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
-import { PageNotice, PageTabs, type PageTab } from "../shell/page-kit.js";
+import { PageNotice, Select } from "../shell/page-kit.js";
 import { challengeThemeClass } from "./challenge-theme.js";
 
 type ProfileTabId = "moments" | "pets" | "trophies";
 type CreatorReportReason = "offensive" | "copied" | "personal" | "other";
 
 const studioAtlasLayout = getCatalogPetSpriteLayout(2);
+
+const KNOWN_BADGE_KEYS: Readonly<Record<string, string>> = {
+  founder: "cc.feed.badge.founder",
+  early_adopter: "cc.feed.badge.earlyAdopter",
+  first_moment: "cc.feed.badge.firstMoment",
+  first_pet: "cc.feed.badge.firstPet",
+  challenge_winner: "cc.feed.badge.challengeWinner",
+  challenge_participant: "cc.feed.badge.challengeParticipant",
+  community_creator: "cc.feed.badge.communityCreator",
+  pet_voter: "cc.feed.badge.petVoter",
+};
+
+function formatBadgeLabel(
+  badgeId: string,
+  t: (key: string) => string,
+): string {
+  const key = KNOWN_BADGE_KEYS[badgeId];
+  if (key) {
+    return t(key);
+  }
+  return badgeId
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((word) => word.slice(0, 1).toUpperCase() + word.slice(1))
+    .join(" ");
+}
 
 function CompanionArt({
   companion,
@@ -129,10 +157,14 @@ export function CreatorProfileView({
   const [error, setError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<CreatorReportReason>("offensive");
+  const [confirmReportOpen, setConfirmReportOpen] = useState(false);
+  const [deleteMomentId, setDeleteMomentId] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
 
+  const chipRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const profileRequests = useLatestRequest();
   const momentsRequests = useLatestRequest();
+  useEscapeBack(onBack);
 
   const loadProfile = useCallback(async (targetUsername: string) => {
     if (!api.getCreatorProfile) {
@@ -189,9 +221,9 @@ export function CreatorProfileView({
     void loadMoments(username);
   }, [username, refreshSignal, loadProfile, loadMoments]);
 
-  const tabs = useMemo<readonly PageTab<ProfileTabId>[]>(() => {
+  const tabs = useMemo<ReadonlyArray<{ readonly id: ProfileTabId; readonly label: string; readonly count: number }>>(() => {
     if (!profile) return [];
-    const items: PageTab<ProfileTabId>[] = [
+    const items: Array<{ readonly id: ProfileTabId; readonly label: string; readonly count: number }> = [
       { id: "moments", label: t("cc.feed.profile.tabMoments"), count: profile.counts.moments },
     ];
     if (profile.pets.length > 0 || profile.mine) {
@@ -205,11 +237,32 @@ export function CreatorProfileView({
     return items;
   }, [profile, t]);
 
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = tabs[nextIndex];
+    if (target) {
+      setActiveTab(target.id);
+      chipRefs.current[nextIndex]?.focus();
+    }
+  };
+
   async function handleSubmitReport(): Promise<void> {
     if (!profile || reporting) return;
     setReporting(true);
     try {
       await onReportCreator(profile.username, reportReason);
+      setConfirmReportOpen(false);
       setReportOpen(false);
     } finally {
       setReporting(false);
@@ -219,11 +272,14 @@ export function CreatorProfileView({
   if (loading && !profile) {
     return (
       <div className="cc-profile-view">
-        <button type="button" className="cc-feed-link-btn" onClick={onBack}>
-          <IconArrowLeft size={14} aria-hidden="true" />
+        <button type="button" className="cc-back" onClick={onBack}>
+          <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.profile.back")}
         </button>
-        <div className="cc-feed-loading">{t("cc.feed.loading")}</div>
+        <div className="cc-feed-skeleton-list" aria-busy="true" aria-label={t("cc.feed.loading")}>
+          <div className="cc-feed-skeleton-card" />
+          <div className="cc-feed-skeleton-card is-short" />
+        </div>
       </div>
     );
   }
@@ -231,8 +287,8 @@ export function CreatorProfileView({
   if (!profile) {
     return (
       <div className="cc-profile-view">
-        <button type="button" className="cc-feed-link-btn" onClick={onBack}>
-          <IconArrowLeft size={14} aria-hidden="true" />
+        <button type="button" className="cc-back" onClick={onBack}>
+          <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.profile.back")}
         </button>
         <PageNotice tone="warning">{error || t("cc.feed.profile.notFound")}</PageNotice>
@@ -248,8 +304,8 @@ export function CreatorProfileView({
   return (
     <div className="cc-profile-view">
       <div className="cc-challenge-detail-nav">
-        <button type="button" className="cc-feed-link-btn" onClick={onBack}>
-          <IconArrowLeft size={14} aria-hidden="true" />
+        <button type="button" className="cc-back" onClick={onBack}>
+          <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.profile.back")}
         </button>
       </div>
@@ -379,17 +435,29 @@ export function CreatorProfileView({
 
           {reportOpen && !profile.mine && (
             <div className="cc-profile-report-bar">
-              <select
+              <Select<CreatorReportReason>
+                label={t("cc.feed.profile.reportReasonLabel")}
                 value={reportReason}
-                aria-label={t("cc.feed.profile.reportReasonLabel")}
-                onChange={(event) => setReportReason(event.target.value as CreatorReportReason)}
+                options={[
+                  { value: "offensive", label: t("cc.feed.profile.reportOffensive") },
+                  { value: "copied", label: t("cc.feed.profile.reportCopied") },
+                  { value: "personal", label: t("cc.feed.profile.reportPersonal") },
+                  { value: "other", label: t("cc.feed.profile.reportOther") },
+                ]}
+                onChange={setReportReason}
+              />
+              <Button
+                variant="danger"
+                size="compact"
+                disabled={reporting}
+                onClick={() => {
+                  if (reportReason === "offensive") {
+                    setConfirmReportOpen(true);
+                  } else {
+                    void handleSubmitReport();
+                  }
+                }}
               >
-                <option value="offensive">{t("cc.feed.profile.reportOffensive")}</option>
-                <option value="copied">{t("cc.feed.profile.reportCopied")}</option>
-                <option value="personal">{t("cc.feed.profile.reportPersonal")}</option>
-                <option value="other">{t("cc.feed.profile.reportOther")}</option>
-              </select>
-              <Button variant="danger" size="compact" disabled={reporting} onClick={() => void handleSubmitReport()}>
                 {t("cc.feed.profile.submitReport")}
               </Button>
               <Button variant="secondary" size="compact" onClick={() => setReportOpen(false)}>
@@ -400,7 +468,29 @@ export function CreatorProfileView({
         </div>
       </section>
 
-      <PageTabs label={t("cc.feed.profile.tabsLabel")} tabs={tabs} value={activeTab} onChange={setActiveTab} />
+      <div className="cc-chip-row" role="radiogroup" aria-label={t("cc.feed.profile.tabsLabel")}>
+        {tabs.map((tabItem, index) => {
+          const selected = tabItem.id === activeTab;
+          return (
+            <button
+              key={tabItem.id}
+              ref={(node) => {
+                chipRefs.current[index] = node;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              tabIndex={selected ? 0 : -1}
+              className={`cc-chip ${selected ? "active" : ""}`}
+              onClick={() => setActiveTab(tabItem.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+            >
+              {tabItem.label}
+              <span className="cc-chip-count">{tabItem.count}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {activeTab === "moments" && (
         <div className="cc-profile-moments">
@@ -443,7 +533,7 @@ export function CreatorProfileView({
                           <button
                             type="button"
                             className="cc-feed-link-btn is-subtle"
-                            onClick={() => onDeleteMoment(moment.id)}
+                            onClick={() => setDeleteMomentId(moment.id)}
                           >
                             {t("cc.feed.confirmDelete")}
                           </button>
@@ -497,7 +587,7 @@ export function CreatorProfileView({
                         </span>
                       ) : (
                         <Button
-                          variant="primary"
+                          variant="secondary"
                           size="compact"
                           icon={<IconDownload size={13} />}
                           disabled={installingId !== null}
@@ -524,7 +614,7 @@ export function CreatorProfileView({
                 {profile.badges.map((badge) => (
                   <span key={badge.id} className="cc-profile-badge-chip">
                     <IconAward size={14} aria-hidden="true" />
-                    {badge.id.replace(/_/g, " ")}
+                    {formatBadgeLabel(badge.id, t)}
                   </span>
                 ))}
               </div>
@@ -599,6 +689,34 @@ export function CreatorProfileView({
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={deleteMomentId !== null}
+        title={t("cc.feed.deleteMomentConfirm.title")}
+        message={t("cc.feed.deleteMomentConfirm.body")}
+        confirmLabel={t("cc.feed.confirmDelete")}
+        cancelLabel={t("cc.feed.cancel")}
+        closeLabel={t("cc.feed.close")}
+        onClose={() => setDeleteMomentId(null)}
+        onConfirm={() => {
+          if (deleteMomentId) {
+            onDeleteMoment(deleteMomentId);
+          }
+          setDeleteMomentId(null);
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmReportOpen}
+        title={t("cc.feed.reportConfirm.title")}
+        message={t("cc.feed.reportConfirm.body")}
+        confirmLabel={t("cc.feed.profile.submitReport")}
+        cancelLabel={t("cc.feed.cancel")}
+        closeLabel={t("cc.feed.close")}
+        busy={reporting}
+        onClose={() => setConfirmReportOpen(false)}
+        onConfirm={() => void handleSubmitReport()}
+      />
     </div>
   );
 }

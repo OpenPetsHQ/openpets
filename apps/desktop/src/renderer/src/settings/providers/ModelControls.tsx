@@ -26,42 +26,36 @@ export function ModelControls({
 
   if (adapter === "openai-realtime") {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <div>
-          <label
-            htmlFor="modal-provider-model"
-            className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-          >
+      <div className="cc-provider-form-grid">
+        <div className="cc-provider-field">
+          <label htmlFor="modal-provider-model" className="cc-provider-field-label">
             {t("settings.providers.field.textModel")}
           </label>
           <input
             id="modal-provider-model"
             type="text"
-            className="settings-select w-full text-xs font-mono"
+            className="cc-input is-mono"
             placeholder={t("settings.providers.field.textModelPlaceholder")}
             value={model}
             maxLength={256}
             disabled={disabled}
-            onChange={(e) => onModelChange(e.target.value)}
+            onChange={(event) => onModelChange(event.target.value)}
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="modal-provider-realtime-model"
-            className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-          >
+        <div className="cc-provider-field">
+          <label htmlFor="modal-provider-realtime-model" className="cc-provider-field-label">
             {t("settings.providers.field.realtimeModel")}
           </label>
           <input
             id="modal-provider-realtime-model"
             type="text"
-            className="settings-select w-full text-xs font-mono"
+            className="cc-input is-mono"
             placeholder={t("settings.providers.field.realtimeModelPlaceholder")}
             value={realtimeModel}
             maxLength={256}
             disabled={disabled}
-            onChange={(e) => onRealtimeModelChange?.(e.target.value)}
+            onChange={(event) => onRealtimeModelChange?.(event.target.value)}
           />
         </div>
       </div>
@@ -69,22 +63,19 @@ export function ModelControls({
   }
 
   return (
-    <div>
-      <label
-        htmlFor="modal-provider-model"
-        className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-      >
+    <div className="cc-provider-field">
+      <label htmlFor="modal-provider-model" className="cc-provider-field-label">
         {t("settings.providers.modal.field.model")}
       </label>
       <input
         id="modal-provider-model"
         type="text"
-        className="settings-select w-full text-xs font-mono"
+        className="cc-input is-mono"
         placeholder={t("settings.providers.modal.field.modelPlaceholder")}
         value={model}
         maxLength={256}
         disabled={disabled}
-        onChange={(e) => onModelChange(e.target.value)}
+        onChange={(event) => onModelChange(event.target.value)}
       />
     </div>
   );

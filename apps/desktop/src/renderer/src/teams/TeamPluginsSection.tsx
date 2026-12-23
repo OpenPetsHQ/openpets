@@ -1,4 +1,5 @@
 import { useI18n } from "../i18n.js";
+import { IllustratedEmpty } from "../shell/page-kit.js";
 import { TeamPluginCard } from "./TeamPluginCard.js";
 import type { TeamPluginEntry, TeamPluginPresentation } from "./teams-types.js";
 
@@ -30,10 +31,11 @@ export function TeamPluginsSection({
 
   if (plugins.length === 0) {
     return (
-      <div className="cc-empty">
-        <strong>{t("cc.teams.plugins.emptyTitle")}</strong>
-        <span>{t("cc.teams.plugins.emptyBody")}</span>
-      </div>
+      <IllustratedEmpty
+        art="empty-plugins"
+        title={t("cc.teams.plugins.emptyTitle")}
+        body={t("cc.teams.plugins.emptyBody")}
+      />
     );
   }
 

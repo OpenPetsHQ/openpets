@@ -1,6 +1,7 @@
 export type ControlCenterRoute =
   | "pets"
   | "feed"
+  | "studio"
   | "assistant"
   | "settings"
   | "plugins"
@@ -36,11 +37,19 @@ export type ControlCenterRouteTarget =
       readonly assistantTab?: never;
       readonly petId?: never;
     }
-  | { readonly route: Exclude<ControlCenterRoute, "assistant" | "pets" | "feed" | "feedback">; readonly assistantTab?: never; readonly petId?: never };
+  | {
+      readonly route: "studio";
+      readonly studioProjectId?: string;
+      readonly studioCreate?: boolean;
+      readonly assistantTab?: never;
+      readonly petId?: never;
+    }
+  | { readonly route: Exclude<ControlCenterRoute, "assistant" | "pets" | "feed" | "feedback" | "studio">; readonly assistantTab?: never; readonly petId?: never };
 
 const controlCenterRoutes = new Set<ControlCenterRoute>([
   "pets",
   "feed",
+  "studio",
   "assistant",
   "settings",
   "plugins",
@@ -81,6 +90,8 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
     readonly feedbackCategory?: unknown;
     readonly feedbackCompose?: unknown;
     readonly feedbackPostId?: unknown;
+    readonly studioProjectId?: unknown;
+    readonly studioCreate?: unknown;
   };
   const route = normalizeControlCenterRoute(candidate.route);
   if (route === "whats-new") {
@@ -138,6 +149,18 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
       ...(feedbackCategory ? { feedbackCategory } : {}),
       ...(feedbackCompose ? { feedbackCompose } : {}),
       ...(feedbackPostId ? { feedbackPostId } : {}),
+    };
+  }
+  if (route === "studio") {
+    const studioProjectId =
+      typeof candidate.studioProjectId === "string" && /^[a-zA-Z0-9_-]{3,64}$/.test(candidate.studioProjectId)
+        ? candidate.studioProjectId
+        : undefined;
+    const studioCreate = candidate.studioCreate === true ? true : undefined;
+    return {
+      route,
+      ...(studioProjectId ? { studioProjectId } : {}),
+      ...(studioCreate ? { studioCreate } : {}),
     };
   }
   return { route };

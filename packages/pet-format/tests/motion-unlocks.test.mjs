@@ -173,3 +173,62 @@ test("limited_claim handles upcoming, active, expired, and permanent claimed pro
   assert.equal(persistedOffline.unlocked, true);
   assert.equal(persistedOffline.provenance?.unlockedAt, "2026-12-15T12:00:00Z");
 });
+
+test("credit_unlock handles signed-out, purchasable, claimed reason, fallback, and offline persistence", () => {
+  const key = motionPetUnlockKey("gilded-fox-motion");
+  const rule = { kind: "credit_unlock", credits: 25 };
+
+  const signedOut = evaluateMotionUnlock(key, rule, {
+    localProgress: emptyMotionLocalProgress,
+    studioProgress: emptyMotionStudioProgress,
+  });
+  assert.equal(signedOut.unlocked, false);
+  assert.equal(signedOut.status, "sign_in_required");
+  assert.deepEqual(signedOut.rule, rule);
+
+  const purchasable = evaluateMotionUnlock(key, rule, {
+    localProgress: emptyMotionLocalProgress,
+    studioProgress: { ...emptyMotionStudioProgress, signedIn: true },
+  });
+  assert.equal(purchasable.unlocked, false);
+  assert.equal(purchasable.status, "purchasable");
+  assert.deepEqual(purchasable.rule, rule);
+
+  const ownedWithReason = evaluateMotionUnlock(key, rule, {
+    localProgress: emptyMotionLocalProgress,
+    studioProgress: {
+      ...emptyMotionStudioProgress,
+      signedIn: true,
+      claimedKeys: { [key]: "2026-12-19T10:00:00Z" },
+      claimedReasons: { [key]: "credit_unlock" },
+    },
+  });
+  assert.equal(ownedWithReason.unlocked, true);
+  assert.equal(ownedWithReason.status, "unlocked");
+  assert.equal(ownedWithReason.provenance?.reason, "credit_unlock");
+  assert.equal(ownedWithReason.provenance?.unlockedAt, "2026-12-19T10:00:00Z");
+
+  // Backwards-compatible fallback when claimedReasons is omitted.
+  const ownedFallback = evaluateMotionUnlock(key, rule, {
+    localProgress: emptyMotionLocalProgress,
+    studioProgress: {
+      ...emptyMotionStudioProgress,
+      signedIn: true,
+      claimedKeys: { [key]: "2026-12-19T10:00:00Z" },
+    },
+  });
+  assert.equal(ownedFallback.unlocked, true);
+  assert.equal(ownedFallback.provenance?.reason, "credit_unlock");
+
+  const offlineOwned = evaluateMotionUnlock(key, rule, {
+    localProgress: {
+      fetchRounds: 0,
+      unlockedRecords: {
+        [key]: { targetKey: key, unlockedAt: "2026-12-19T10:00:00Z", reason: "credit_unlock" },
+      },
+    },
+    studioProgress: emptyMotionStudioProgress,
+  });
+  assert.equal(offlineOwned.unlocked, true);
+  assert.equal(offlineOwned.provenance?.reason, "credit_unlock");
+});

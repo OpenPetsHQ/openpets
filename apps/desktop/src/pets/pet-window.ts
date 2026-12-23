@@ -26,7 +26,7 @@ import { registerPetWindowForFullscreenHiding } from "./pet-fullscreen-hiding.js
 import { beginPetWindowX11MapLifecycle } from "../platform/x11-pet-window-state.js";
 import { createPetWindowShowCoordinator, type PetWindowShowCoordinator } from "./pet-window-show-coordinator.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
-import { applyPetWindowTopmost } from "../pet-window-topmost.js";
+import { applyPetWindowTopmost } from "./pet-window-topmost.js";
 import {
   _resetEffectiveWaylandBackendCache,
   ensurePetWindowRecord,

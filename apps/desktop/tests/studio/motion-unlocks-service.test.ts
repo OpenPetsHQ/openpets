@@ -9,6 +9,7 @@ import {
 } from "@open-pets/pet-format/motion-unlocks";
 
 import type { CachedMotionCatalogMeta, InstalledPetState, PersistedMotionUnlockedRecord } from "../../src/state/app-state-types.js";
+import { normalizeInstalledPetCatalogMeta, normalizeMotionProgress } from "../../src/state/motion-progress-core.js";
 import { createMotionUnlocksService, type MotionUnlocksChangeEvent } from "../../src/studio/motion-unlocks-service.js";
 import { createStudioClient } from "../../src/studio/studio-client.js";
 import { parseFeedMoment, parseStudioMotionUnlocksSnapshot } from "../../src/studio/studio-contract.js";
@@ -66,6 +67,7 @@ function makeHarness(options: {
   readonly studioResponses?: {
     getUnlocks?: () => Response;
     claimUnlock?: (targetKey: string) => Response;
+    purchaseUnlock?: (targetKey: string) => Response;
   };
 }) {
   let fetchRounds = 0;
@@ -102,6 +104,21 @@ function makeHarness(options: {
           voteCount: 0,
           challengeWonSlugs: [],
           claimedKeys: { [body.targetKey]: new Date(nowMs).toISOString() },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.endsWith("/api/motion-unlocks/purchase") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}")) as { targetKey: string };
+        return options.studioResponses?.purchaseUnlock?.(body.targetKey) ?? new Response(JSON.stringify({
+          unlocks: {
+            signedIn: true,
+            votedRoundIds: [],
+            voteCount: 0,
+            challengeWonSlugs: [],
+            claimedKeys: { [body.targetKey]: new Date(nowMs).toISOString() },
+            claimedReasons: { [body.targetKey]: "credit_unlock" },
+          },
+          credits: { balance: 75 },
+          alreadyOwned: false,
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
@@ -155,6 +172,7 @@ function makeHarness(options: {
     session,
     events,
     cachedMeta,
+    accountRecords,
     get celebrated() { return celebrated; },
     setNow(value: number) { nowMs = value; },
   };
@@ -515,11 +533,203 @@ async function testCustomPetsNeverLockedAndContractParsing(): Promise<void> {
   assert.equal(emptyMotionLocalProgress.fetchRounds, 0);
 }
 
+async function testCachedCreditUnlockRulesPersistAndStayLockedOffline(): Promise<void> {
+  const normalizedMeta = normalizeInstalledPetCatalogMeta({
+    "gilded-fox-motion": {
+      rarity: "epic",
+      outfits: [
+        { id: "default", rarity: "common" },
+        { id: "gilded-cape", rarity: "legendary", unlock: { kind: "credit_unlock", credits: 25 } },
+        { id: "invalid-extra", unlock: { kind: "credit_unlock", credits: 10, currency: "USD" } },
+        { id: "invalid-range", unlock: { kind: "credit_unlock", credits: 0 } },
+      ],
+    },
+  });
+  const capeOutfit = normalizedMeta?.["gilded-fox-motion"]?.outfits?.find((o) => o.id === "gilded-cape");
+  assert.deepEqual(capeOutfit?.unlock, { kind: "credit_unlock", credits: 25 });
+  assert.equal(
+    normalizedMeta?.["gilded-fox-motion"]?.outfits?.find((o) => o.id === "invalid-extra")?.unlock,
+    undefined,
+  );
+  assert.equal(
+    normalizedMeta?.["gilded-fox-motion"]?.outfits?.find((o) => o.id === "invalid-range")?.unlock,
+    undefined,
+  );
+
+  const normalizedProgress = normalizeMotionProgress({
+    fetchRounds: 0,
+    accountUnlockedRecords: {
+      "acct-1": {
+        "outfit:gilded-fox-motion:gilded-cape": {
+          targetKey: "outfit:gilded-fox-motion:gilded-cape",
+          unlockedAt: "2026-12-19T10:00:00Z",
+          reason: "credit_unlock",
+        },
+      },
+    },
+  });
+  assert.equal(
+    normalizedProgress?.accountUnlockedRecords?.["acct-1"]?.["outfit:gilded-fox-motion:gilded-cape"]?.reason,
+    "credit_unlock",
+  );
+
+  const harness = makeHarness({
+    catalog: [],
+    installed: [{
+      id: "gilded-fox-motion",
+      displayName: "Gilded Fox",
+      builtIn: false,
+      protected: false,
+      installed: true,
+      source: {
+        kind: "catalog",
+        catalogVersion: 2,
+        zip: "https://zip.openpets.dev/pets/gilded-fox-motion/gilded-fox-motion.zip",
+        preview: "https://openpets.dev/pets/gilded-fox-motion/thumb.webp",
+      },
+    }],
+  });
+  harness.cachedMeta.set("gilded-fox-motion", normalizedMeta!["gilded-fox-motion"]!);
+  assert.equal(harness.service.isOutfitUnlocked("gilded-fox-motion", "gilded-cape"), false);
+  assert.equal(harness.service.isOutfitUnlocked("gilded-fox-motion", "default"), true);
+}
+
+async function testPurchaseUnlockLifecycleParentGuardAndInsufficientCredits(): Promise<void> {
+  const paidPet: CatalogPetV2 = {
+    id: "gilded-fox-motion",
+    displayName: "Gilded Fox",
+    description: "Paid Motion pet",
+    preview: "https://openpets.dev/pets/gilded-fox-motion/thumb.webp",
+    zip: "https://zip.openpets.dev/pets/gilded-fox-motion/gilded-fox-motion.zip",
+    format: "motion",
+    rarity: "epic",
+    unlock: { kind: "credit_unlock", credits: 25 },
+    outfits: [
+      { id: "default" },
+      { id: "royal-cape", rarity: "legendary", unlock: { kind: "credit_unlock", credits: 10 } },
+    ],
+  };
+  const fetchParentPet: CatalogPetV2 = {
+    id: "fetch-pup-motion",
+    displayName: "Fetch Pup",
+    description: "Local fetch pet",
+    preview: "https://openpets.dev/pets/fetch-pup-motion/thumb.webp",
+    zip: "https://zip.openpets.dev/pets/fetch-pup-motion/fetch-pup-motion.zip",
+    format: "motion",
+    unlock: { kind: "fetch_count", target: 2 },
+    outfits: [
+      { id: "default" },
+      { id: "coach-vest", rarity: "rare", unlock: { kind: "credit_unlock", credits: 5 } },
+    ],
+  };
+
+  // Insufficient credits maps cleanly to insufficient_credits and leaves pet locked.
+  const shortHarness = makeHarness({
+    catalog: [paidPet],
+    studioToken: "tok-a",
+    studioUserId: "acct-a",
+    studioResponses: {
+      purchaseUnlock: () => new Response(JSON.stringify({ detail: "not enough credits" }), {
+        status: 402,
+        headers: { "Content-Type": "application/json" },
+      }),
+    },
+  });
+  const shortRes = await shortHarness.service.purchaseUnlock(motionPetUnlockKey("gilded-fox-motion"));
+  assert.equal(shortRes.ok, false);
+  if (!shortRes.ok) assert.equal(shortRes.kind, "insufficient_credits");
+  assert.equal(shortHarness.celebrated, 0);
+
+  // Local fetch_count parent-pet prerequisite blocks outfit purchase before unlocking parent.
+  let purchaseCalled = false;
+  const harness = makeHarness({
+    catalog: [paidPet, fetchParentPet],
+    studioToken: "tok-a",
+    studioUserId: "acct-a",
+    studioResponses: {
+      purchaseUnlock: (targetKey) => {
+        purchaseCalled = true;
+        return new Response(JSON.stringify({
+          unlocks: {
+            signedIn: true,
+            votedRoundIds: [],
+            voteCount: 0,
+            challengeWonSlugs: [],
+            claimedKeys: { [targetKey]: "2026-12-19T10:00:00Z" },
+            claimedReasons: { [targetKey]: "credit_unlock" },
+          },
+          credits: { balance: 75 },
+          alreadyOwned: false,
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      },
+    },
+  });
+  const blockedOutfit = await harness.service.purchaseUnlock(motionOutfitUnlockKey("fetch-pup-motion", "coach-vest"));
+  assert.equal(blockedOutfit.ok, false);
+  if (!blockedOutfit.ok) assert.equal(blockedOutfit.kind, "conflict");
+  assert.equal(purchaseCalled, false);
+
+  // Happy path purchase unlocks, persists reason='credit_unlock', and celebrates once.
+  const bought = await harness.service.purchaseUnlock(motionPetUnlockKey("gilded-fox-motion"));
+  assert.equal(bought.ok, true);
+  if (bought.ok) {
+    assert.equal(bought.data.credits.balance, 75);
+    assert.equal(bought.data.alreadyOwned, false);
+    assert.equal(
+      bought.data.snapshot.targets[motionPetUnlockKey("gilded-fox-motion")]?.provenance?.reason,
+      "credit_unlock",
+    );
+  }
+  assert.equal(harness.celebrated, 1);
+  assert.equal(
+    harness.accountRecords["acct-a"]?.[motionPetUnlockKey("gilded-fox-motion")]?.reason,
+    "credit_unlock",
+  );
+
+  // Switching accounts while loading catalog for an outfit purchase aborts before charging.
+  let switchedPurchaseCalled = false;
+  let resolveCatalog!: (pets: readonly CatalogPetV2[]) => void;
+  const switchingSession = createFakeSession({ token: "tok-old", userId: "acct-old" });
+  const switchingClient = createStudioClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/motion-unlocks/purchase")) {
+        switchedPurchaseCalled = true;
+      }
+      return new Response(JSON.stringify({ detail: "should not be called" }), { status: 500 });
+    },
+  });
+  const switchingService = createMotionUnlocksService({
+    getMotionCatalog: () => new Promise<readonly CatalogPetV2[]>((resolve) => {
+      resolveCatalog = resolve;
+    }),
+    getInstalledPets: () => [],
+    getMotionLocalProgress: () => emptyMotionLocalProgress,
+    incrementMotionFetchRounds: () => {},
+    recordUnlockedMotionRecords: () => {},
+    getInstalledPetCatalogMeta: () => undefined,
+    setInstalledPetCatalogMeta: () => {},
+    getStudioSession: () => switchingSession.store,
+    getStudioClient: () => switchingClient,
+  });
+  const pendingPurchase = switchingService.purchaseUnlock(motionOutfitUnlockKey("gilded-fox-motion", "royal-cape"));
+  switchingSession.setAccount("tok-new", "acct-new");
+  switchingService.onStudioSessionChanged();
+  resolveCatalog([paidPet]);
+  const switchedResult = await pendingPurchase;
+  assert.equal(switchedResult.ok, false);
+  if (!switchedResult.ok) assert.equal(switchedResult.kind, "unauthorized");
+  assert.equal(switchedPurchaseCalled, false);
+}
+
 async function main(): Promise<void> {
   await testFetchUnlocksAndCelebration();
   await testStudioClaimAndAccountIsolation();
   await testStaleGetCannotOverwriteConfirmedClaimAndWarmupEnforcesLocks();
   await testCustomPetsNeverLockedAndContractParsing();
+  await testCachedCreditUnlockRulesPersistAndStayLockedOffline();
+  await testPurchaseUnlockLifecycleParentGuardAndInsufficientCredits();
   console.log("motion-unlocks-service tests passed");
 }
 

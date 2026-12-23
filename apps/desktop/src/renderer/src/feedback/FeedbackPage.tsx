@@ -20,14 +20,13 @@ import {
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, PageHeader, PageNotice } from "../shell/page-kit.js";
+import { illustrationUrl, PageHeader, PageNotice } from "../shell/page-kit.js";
 import { FeedbackDetailView } from "./FeedbackDetailView.js";
 import { FeedbackPostCard } from "./FeedbackPostCard.js";
 import { FeedbackSubmitDialog } from "./FeedbackSubmitDialog.js";
 import {
   FeedbackToolbar,
   type FeedbackLanguagePref,
-  type FeedbackSortOption,
 } from "./FeedbackToolbar.js";
 import "./feedback-page.css";
 
@@ -38,9 +37,11 @@ export interface FeedbackDeepLink {
 }
 
 export function FeedbackPage({
+  signedIn = false,
   deepLink,
   onConsumeDeepLink,
 }: {
+  readonly signedIn?: boolean;
   readonly deepLink?: FeedbackDeepLink | null;
   readonly onConsumeDeepLink?: () => void;
 }) {
@@ -48,7 +49,8 @@ export function FeedbackPage({
   const api = controlCenterApi();
 
   const [category, setCategory] = useState<FeedbackCategoryFilter>("all");
-  const [sortOption, setSortOption] = useState<FeedbackSortOption>("top");
+  const [sortOption, setSortOption] = useState<FeedbackSort>("top");
+  const [mineOnly, setMineOnly] = useState(false);
   const [languagePref, setLanguagePref] = useState<FeedbackLanguagePref>("auto");
   const [showShipped, setShowShipped] = useState(false);
   const [searchInput, setSearchInput] = useState("");
@@ -59,7 +61,7 @@ export function FeedbackPage({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<FeedbackDetailResult | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [openingPostId, setOpeningPostId] = useState<string | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeCategory, setComposeCategory] = useState<FeedbackCategory>("feature");
   const [savedDisplayName, setSavedDisplayName] = useState("");
@@ -67,9 +69,18 @@ export function FeedbackPage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [votingIds, setVotingIds] = useState<ReadonlySet<string>>(() => new Set());
   const votingIdsRef = useRef<Set<string>>(new Set());
+  const voteMutationSeqRef = useRef(0);
+  const recentVotesRef = useRef<Map<string, { readonly seq: number; readonly voteCount: number; readonly votedByMe: boolean }>>(new Map());
   const listRequestId = useRef(0);
   const detailGenRef = useRef(0);
   const activePostIdRef = useRef<string | null>(null);
+
+  // If user signs out while viewing "Mine", reset mineOnly cleanly.
+  useEffect(() => {
+    if (!signedIn && mineOnly) {
+      setMineOnly(false);
+    }
+  }, [signedIn, mineOnly]);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -98,7 +109,7 @@ export function FeedbackPage({
   const closeDetail = useCallback(() => {
     detailGenRef.current += 1;
     activePostIdRef.current = null;
-    setDetailLoading(false);
+    setOpeningPostId(null);
     setError(null);
     setSelectedDetail(null);
   }, []);
@@ -106,12 +117,13 @@ export function FeedbackPage({
   const openDetail = useCallback(async (postId: string) => {
     const reqGen = ++detailGenRef.current;
     activePostIdRef.current = postId;
-    setDetailLoading(true);
+    setOpeningPostId(postId);
     setError(null);
     const result = await api.getFeedbackDetail(postId, resolvedLocale);
     if (reqGen !== detailGenRef.current) return;
-    setDetailLoading(false);
+    setOpeningPostId(null);
     if (!result.ok) {
+      activePostIdRef.current = null;
       setError(result.message);
       return;
     }
@@ -148,21 +160,20 @@ export function FeedbackPage({
 
   const fetchList = useCallback(async (offset: number, append: boolean) => {
     const reqId = ++listRequestId.current;
+    const startVoteSeq = voteMutationSeqRef.current;
     if (append) {
       setLoadingMore(true);
     } else {
       setLoading(true);
       setError(null);
     }
-    const mine = sortOption === "mine";
-    const sort: FeedbackSort = mine ? "new" : sortOption;
-    const status = showShipped ? "shipped" : mine ? "all" : "active";
+    const status = showShipped ? "shipped" : mineOnly ? "all" : "active";
     const result = await api.listFeedback({
       category,
-      sort,
+      sort: sortOption,
       status,
       query: debouncedQuery,
-      mine,
+      mine: mineOnly,
       locale: resolvedLocale,
       offset,
       limit: 30,
@@ -175,9 +186,23 @@ export function FeedbackPage({
       if (!append) setItems([]);
       return;
     }
-    setItems((prev) => (append ? [...prev, ...result.data.items] : result.data.items));
+    const reconcileVotes = (posts: readonly FeedbackPost[]): FeedbackPost[] =>
+      posts.map((post) => {
+        const recent = recentVotesRef.current.get(post.id);
+        if (!recent || recent.seq <= startVoteSeq) return post;
+        return { ...post, voteCount: recent.voteCount, votedByMe: recent.votedByMe };
+      });
+    const reconciled = reconcileVotes(result.data.items);
+    if (!append) {
+      for (const [postId, entry] of recentVotesRef.current.entries()) {
+        if (entry.seq <= startVoteSeq) {
+          recentVotesRef.current.delete(postId);
+        }
+      }
+    }
+    setItems((prev) => (append ? [...prev, ...reconciled] : reconciled));
     setHasMore(result.data.hasMore);
-  }, [api, category, sortOption, showShipped, debouncedQuery, resolvedLocale]);
+  }, [api, category, sortOption, mineOnly, showShipped, debouncedQuery, resolvedLocale]);
 
   useEffect(() => {
     void fetchList(0, false);
@@ -190,12 +215,15 @@ export function FeedbackPage({
     votingIdsRef.current.add(postId);
     setVotingIds(new Set(votingIdsRef.current));
 
+    const optimisticSeq = ++voteMutationSeqRef.current;
     const applyOptimistic = (post: FeedbackPost): FeedbackPost => {
       if (post.id !== postId || post.votedByMe === on) return post;
+      const nextCount = Math.max(0, post.voteCount + (on ? 1 : -1));
+      recentVotesRef.current.set(postId, { seq: optimisticSeq, voteCount: nextCount, votedByMe: on });
       return {
         ...post,
         votedByMe: on,
-        voteCount: Math.max(0, post.voteCount + (on ? 1 : -1)),
+        voteCount: nextCount,
       };
     };
     setItems((prev) => prev.map(applyOptimistic));
@@ -204,11 +232,18 @@ export function FeedbackPage({
     try {
       const result = await api.voteFeedbackPost(postId, on);
       if (!result.ok) {
+        recentVotesRef.current.delete(postId);
         setError(result.message);
         setReloadNonce((n) => n + 1);
         void refreshDetailIfOpen(postId);
         return result;
       }
+      const confirmedSeq = ++voteMutationSeqRef.current;
+      recentVotesRef.current.set(postId, {
+        seq: confirmedSeq,
+        voteCount: result.data.voteCount,
+        votedByMe: result.data.votedByMe,
+      });
       const applyServer = (post: FeedbackPost): FeedbackPost =>
         post.id === postId
           ? { ...post, votedByMe: result.data.votedByMe, voteCount: result.data.voteCount }
@@ -226,15 +261,15 @@ export function FeedbackPage({
     const result = await api.createFeedbackPost(input);
     if (result.ok) {
       void loadProfile();
-      if (result.data.visibility === "private" || !result.data.approved) {
-        setSortOption("mine");
+      if (signedIn && (result.data.visibility === "private" || !result.data.approved)) {
+        setMineOnly(true);
         setShowShipped(false);
       }
       setReloadNonce((n) => n + 1);
       await openDetail(result.data.id);
     }
     return result;
-  }, [api, loadProfile, openDetail]);
+  }, [api, loadProfile, openDetail, signedIn]);
 
   const handleEdit = useCallback(async (postId: string, patch: FeedbackEditInput) => {
     const result = await api.editFeedbackPost(postId, patch);
@@ -304,139 +339,198 @@ export function FeedbackPage({
     setComposeOpen(true);
   };
 
+  const hasActiveFilters =
+    category !== "all"
+    || mineOnly
+    || showShipped
+    || debouncedQuery.length > 0;
+
+  const clearFilters = () => {
+    setCategory("all");
+    setMineOnly(false);
+    setShowShipped(false);
+    setSearchInput("");
+    setDebouncedQuery("");
+  };
+
   return (
     <div className="cc-page">
-      <PageHeader
-        title={t("cc.feedback.title")}
-        description={t("cc.feedback.subtitle")}
-        art="feedback"
-        actions={(
-          <Button variant="primary" size="compact" icon={<IconPlus size={16} />} onClick={handleOpenCompose}>
-            {t("cc.feedback.shareAction")}
-          </Button>
-        )}
-      />
-
-      {error && (
-        <PageNotice tone="error" onDismiss={() => setError(null)}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <span>{error}</span>
-            {!selectedDetail && (
-              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => setReloadNonce((n) => n + 1)}>
-                {t("cc.feedback.retry")}
+      <div className="cc-bounded">
+        {!selectedDetail && (
+          <PageHeader
+            title={t("cc.feedback.title")}
+            description={t("cc.feedback.subtitle")}
+            art="feedback"
+            actions={(
+              <Button variant="primary" size="compact" icon={<IconPlus size={16} />} onClick={handleOpenCompose}>
+                {t("cc.feedback.shareAction")}
               </Button>
             )}
-          </div>
-        </PageNotice>
-      )}
-
-      {selectedDetail ? (
-        <FeedbackDetailView
-          key={selectedDetail.post.id}
-          detail={selectedDetail}
-          savedDisplayName={savedDisplayName}
-          voting={votingIds.has(selectedDetail.post.id)}
-          onBack={closeDetail}
-          onOpenPost={(id) => void openDetail(id)}
-          onVote={async (id, on) => {
-            await handleVote(id, on);
-          }}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          onAddComment={handleAddComment}
-          onDeleteComment={handleDeleteComment}
-          onReport={handleReport}
-        />
-      ) : (
-        <>
-          <FeedbackToolbar
-            category={category}
-            sortOption={sortOption}
-            languagePref={languagePref}
-            showShipped={showShipped}
-            searchInput={searchInput}
-            activeAppLocale={activeAppLocale}
-            onCategoryChange={setCategory}
-            onSortChange={(next) => {
-              setSortOption(next);
-              if (next === "mine") {
-                setShowShipped(false);
-              }
-            }}
-            onLanguageChange={setLanguagePref}
-            onToggleShipped={() => setShowShipped((prev) => !prev)}
-            onSearchChange={setSearchInput}
           />
+        )}
 
-          {loading || detailLoading ? (
-            <div className="fb-list" aria-busy="true">
-              <div className="fb-skeleton" />
-              <div className="fb-skeleton" />
-              <div className="fb-skeleton" />
-            </div>
-          ) : items.length === 0 ? (
-            <IllustratedEmpty
-              art="empty-search"
-              title={
-                sortOption === "mine"
-                  ? t("cc.feedback.empty.mineTitle")
-                  : showShipped
-                    ? t("cc.feedback.empty.shippedTitle")
-                    : t("cc.feedback.empty.title")
-              }
-              body={
-                sortOption === "mine"
-                  ? t("cc.feedback.empty.mineBody")
-                  : t("cc.feedback.empty.body")
-              }
-              actions={(
-                <Button variant="primary" size="compact" icon={<IconPlus size={15} />} onClick={handleOpenCompose}>
-                  {t("cc.feedback.shareAction")}
+        {error && (
+          <PageNotice tone="error" onDismiss={() => setError(null)}>
+            <span className="cc-banner-inline">
+              <span>{error}</span>
+              {!selectedDetail && (
+                <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => setReloadNonce((n) => n + 1)}>
+                  {t("cc.feedback.retry")}
                 </Button>
               )}
-            />
-          ) : (
-            <>
-              <div className="fb-list">
-                {items.map((post) => (
-                  <FeedbackPostCard
-                    key={post.id}
-                    post={post}
-                    voting={votingIds.has(post.id)}
-                    onVote={(postId, nextVoted) => void handleVote(postId, nextVoted)}
-                    onOpen={(postId) => void openDetail(postId)}
-                  />
-                ))}
-              </div>
+            </span>
+          </PageNotice>
+        )}
 
-              {hasMore && (
-                <div className="fb-load-more">
+        {selectedDetail ? (
+          <FeedbackDetailView
+            key={selectedDetail.post.id}
+            detail={selectedDetail}
+            savedDisplayName={savedDisplayName}
+            voting={votingIds.has(selectedDetail.post.id)}
+            onBack={closeDetail}
+            onOpenPost={(id) => void openDetail(id)}
+            onVote={async (id, on) => {
+              await handleVote(id, on);
+            }}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onAddComment={handleAddComment}
+            onDeleteComment={handleDeleteComment}
+            onReport={handleReport}
+          />
+        ) : (
+          <>
+            <FeedbackToolbar
+              category={category}
+              sortOption={sortOption}
+              signedIn={signedIn}
+              mineOnly={mineOnly}
+              languagePref={languagePref}
+              showShipped={showShipped}
+              searchInput={searchInput}
+              activeAppLocale={activeAppLocale}
+              onCategoryChange={setCategory}
+              onSortChange={setSortOption}
+              onToggleMine={() => setMineOnly((prev) => !prev)}
+              onLanguageChange={setLanguagePref}
+              onToggleShipped={() => setShowShipped((prev) => !prev)}
+              onSearchChange={setSearchInput}
+            />
+
+            {loading ? (
+              <div className="fb-list" aria-busy="true">
+                <div className="fb-skeleton" />
+                <div className="fb-skeleton" />
+                <div className="fb-skeleton" />
+              </div>
+            ) : items.length === 0 ? (
+              error ? (
+                <div className="fb-empty-card">
+                  <span className="fb-empty-spot-wrap" aria-hidden="true">
+                    <img
+                      className="fb-empty-spot"
+                      src={illustrationUrl("empty-offline")}
+                      alt=""
+                      draggable={false}
+                    />
+                  </span>
+                  <strong>{t("cc.feedback.empty.offlineTitle")}</strong>
+                  <p>{t("cc.feedback.empty.offlineBody")}</p>
                   <Button
                     variant="secondary"
                     size="compact"
-                    disabled={loadingMore}
-                    onClick={() => void fetchList(items.length, true)}
+                    icon={<IconRefresh size={14} />}
+                    onClick={() => setReloadNonce((n) => n + 1)}
                   >
-                    {loadingMore ? t("cc.feedback.loadingMore") : t("cc.feedback.loadMore")}
+                    {t("cc.feedback.retry")}
                   </Button>
                 </div>
-              )}
-            </>
-          )}
-        </>
-      )}
+              ) : hasActiveFilters ? (
+                <div className="fb-empty-card">
+                  <span className="fb-empty-spot-wrap" aria-hidden="true">
+                    <img
+                      className="fb-empty-spot"
+                      src={illustrationUrl("empty-search")}
+                      alt=""
+                      draggable={false}
+                    />
+                  </span>
+                  <strong>
+                    {mineOnly
+                      ? t("cc.feedback.empty.mineTitle")
+                      : showShipped
+                        ? t("cc.feedback.empty.shippedTitle")
+                        : t("cc.feedback.empty.filteredTitle")}
+                  </strong>
+                  <p>
+                    {mineOnly
+                      ? t("cc.feedback.empty.mineBody")
+                      : t("cc.feedback.empty.filteredBody")}
+                  </p>
+                  <Button variant="secondary" size="compact" onClick={clearFilters}>
+                    {t("cc.feedback.empty.clearFilters")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="fb-empty-card">
+                  <span className="fb-empty-spot-wrap" aria-hidden="true">
+                    <img
+                      className="fb-empty-spot"
+                      src={illustrationUrl("empty-feedback")}
+                      alt=""
+                      draggable={false}
+                    />
+                  </span>
+                  <strong>{t("cc.feedback.empty.title")}</strong>
+                  <p>{t("cc.feedback.empty.body")}</p>
+                </div>
+              )
+            ) : (
+              <>
+                <div className="fb-list">
+                  {items.map((post) => (
+                    <FeedbackPostCard
+                      key={post.id}
+                      post={post}
+                      hideCategoryChip={category !== "all"}
+                      opening={openingPostId === post.id}
+                      voting={votingIds.has(post.id)}
+                      onVote={(postId, nextVoted) => void handleVote(postId, nextVoted)}
+                      onOpen={(postId) => void openDetail(postId)}
+                    />
+                  ))}
+                </div>
 
-      <FeedbackSubmitDialog
-        isOpen={composeOpen}
-        initialCategory={composeCategory}
-        savedDisplayName={savedDisplayName}
-        diagnosticsPreview={diagnosticsPreview}
-        onClose={() => setComposeOpen(false)}
-        onFindSimilar={(query, cat) => api.findSimilarFeedback(query, cat, resolvedLocale)}
-        onUpvoteSimilar={handleVote}
-        onOpenExisting={(id) => void openDetail(id)}
-        onSubmit={handleCreate}
-      />
+                {hasMore && (
+                  <div className="fb-load-more">
+                    <Button
+                      variant="secondary"
+                      size="compact"
+                      disabled={loadingMore}
+                      onClick={() => void fetchList(items.length, true)}
+                    >
+                      {loadingMore ? t("cc.feedback.loadingMore") : t("cc.feedback.loadMore")}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        <FeedbackSubmitDialog
+          isOpen={composeOpen}
+          initialCategory={composeCategory}
+          savedDisplayName={savedDisplayName}
+          diagnosticsPreview={diagnosticsPreview}
+          onClose={() => setComposeOpen(false)}
+          onFindSimilar={(query, cat) => api.findSimilarFeedback(query, cat, resolvedLocale)}
+          onUpvoteSimilar={handleVote}
+          onOpenExisting={(id) => void openDetail(id)}
+          onSubmit={handleCreate}
+        />
+      </div>
     </div>
   );
 }

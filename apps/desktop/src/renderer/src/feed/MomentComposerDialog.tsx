@@ -3,10 +3,10 @@ import { IconExternalLink, IconPaw, IconPhotoPlus, IconSend, IconX } from "@tabl
 
 import type { StagedFeedImageSummary } from "../../../control-center/control-center-feed-ipc.js";
 import { STUDIO_FEED_LIMITS, type FeedMoment, type StudioResult } from "../../../studio/studio-contract.js";
+import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
-import { FeedModalDialog } from "./FeedModalDialog.js";
+import { PageNotice, Select } from "../shell/page-kit.js";
 
 export interface ComposerPetOption {
   readonly id: string;
@@ -243,19 +243,19 @@ export function MomentComposerDialog({
   const canPost = !submitting && !staging && (caption.trim().length > 0 || attachments.length > 0 || Boolean(selectedPetKey));
 
   return (
-    <FeedModalDialog
+    <AccessibleDialog
       isOpen={isOpen && !suspended}
       onClose={onClose}
       titleId={titleId}
       isBusy={submitting}
       closeOnBackdropClick={caption.trim().length === 0 && attachments.length === 0}
-      className="cc-feed-composer-modal"
+      className="cc-feed-dialog cc-feed-composer-modal"
     >
       <div className="cc-feed-dialog-header">
         <div>
-          <h1 id={titleId} className="cc-feed-dialog-title">
+          <h2 id={titleId} className="cc-feed-dialog-title">
             {t("cc.feed.composer.title")}
-          </h1>
+          </h2>
           <p className="cc-feed-dialog-subtitle">{t("cc.feed.composer.subtitle")}</p>
         </div>
         <button
@@ -288,6 +288,7 @@ export function MomentComposerDialog({
           autoFocus
           maxLength={STUDIO_FEED_LIMITS.captionMax}
           value={caption}
+          aria-label={t("cc.feed.composer.title")}
           placeholder={t("cc.feed.composer.placeholder")}
           disabled={submitting}
           onChange={(event) => setCaption(event.target.value)}
@@ -348,22 +349,20 @@ export function MomentComposerDialog({
           </Button>
 
           {petOptions.length > 0 && (
-            <label className="cc-feed-pet-tag-select">
-              <IconPaw size={14} aria-hidden="true" />
-              <select
-                value={selectedPetKey}
-                disabled={submitting}
-                aria-label={t("cc.feed.composer.tagPet")}
-                onChange={(event) => setSelectedPetKey(event.target.value)}
-              >
-                <option value="">{t("cc.feed.composer.noPetTag")}</option>
-                {petOptions.map((pet) => (
-                  <option key={`${pet.source}:${pet.id}`} value={`${pet.source}:${pet.id}`}>
-                    {pet.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select<string>
+              label={t("cc.feed.composer.tagPet")}
+              icon={<IconPaw size={14} />}
+              value={selectedPetKey}
+              disabled={submitting}
+              options={[
+                { value: "", label: t("cc.feed.composer.noPetTag") },
+                ...petOptions.map((pet) => ({
+                  value: `${pet.source}:${pet.id}`,
+                  label: pet.displayName,
+                })),
+              ]}
+              onChange={setSelectedPetKey}
+            />
           )}
         </div>
 
@@ -389,6 +388,6 @@ export function MomentComposerDialog({
           </div>
         </footer>
       </form>
-    </FeedModalDialog>
+    </AccessibleDialog>
   );
 }

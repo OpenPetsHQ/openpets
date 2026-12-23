@@ -26,12 +26,14 @@ import type {
   StudioReportTargetKind,
 } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
-import { PageNotice, Segmented } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageNotice, Segmented } from "../shell/page-kit.js";
 import {
   challengeThemeClass,
   formatChallengeCountdown,
@@ -101,8 +103,13 @@ export function ChallengeDetailView({
   const [error, setError] = useState<string | null>(null);
   const [nowSeconds, setNowSeconds] = useState(() => Date.now() / 1000);
   const [expiredRefreshed, setExpiredRefreshed] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{
+    readonly kind: StudioReportTargetKind;
+    readonly id: string;
+  } | null>(null);
 
   const requests = useLatestRequest();
+  useEscapeBack(onBack);
 
   const loadDetail = useCallback(async (targetSlug: string, targetSort: StudioChallengeSort) => {
     if (!api.getFeedChallenge) {
@@ -160,11 +167,14 @@ export function ChallengeDetailView({
   if (loading && !detail) {
     return (
       <div className="cc-challenge-detail">
-        <button type="button" className="cc-feed-link-btn" onClick={onBack}>
-          <IconArrowLeft size={14} aria-hidden="true" />
+        <button type="button" className="cc-back" onClick={onBack}>
+          <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.challenges.backToAll")}
         </button>
-        <div className="cc-feed-loading">{t("cc.feed.loading")}</div>
+        <div className="cc-feed-skeleton-list" aria-busy="true" aria-label={t("cc.feed.loading")}>
+          <div className="cc-feed-skeleton-card" />
+          <div className="cc-feed-skeleton-card is-short" />
+        </div>
       </div>
     );
   }
@@ -172,8 +182,8 @@ export function ChallengeDetailView({
   if (!detail) {
     return (
       <div className="cc-challenge-detail">
-        <button type="button" className="cc-feed-link-btn" onClick={onBack}>
-          <IconArrowLeft size={14} aria-hidden="true" />
+        <button type="button" className="cc-back" onClick={onBack}>
+          <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.challenges.backToAll")}
         </button>
         <PageNotice tone="warning">{error || t("cc.feed.challenges.notFound")}</PageNotice>
@@ -186,8 +196,8 @@ export function ChallengeDetailView({
   const isPhoto = detail.category === "photo";
   const showPodium = detail.entryCount >= 5 && detail.items.length >= 3 && sort === "hearts";
   const podiumEntries = showPodium ? detail.items.slice(0, 3) : [];
-  // Keep every entry in the interactive grid so leading entries retain heart/comment/report/install actions.
-  const gridEntries = detail.items;
+  // Do not repeat the top-3 podium entries at the top of the grid below.
+  const gridEntries = showPodium ? detail.items.slice(3) : detail.items;
 
   const myEntryRank = sort === "hearts" && detail.myEntry
     ? detail.items.findIndex((item) => item.user.username === detail.myEntry!.user.username) + 1
@@ -196,8 +206,8 @@ export function ChallengeDetailView({
   return (
     <div className="cc-challenge-detail">
       <div className="cc-challenge-detail-nav">
-        <button type="button" className="cc-feed-link-btn" onClick={onBack}>
-          <IconArrowLeft size={14} aria-hidden="true" />
+        <button type="button" className="cc-back" onClick={onBack}>
+          <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.challenges.backToAll")}
         </button>
         <Button
@@ -330,6 +340,14 @@ export function ChallengeDetailView({
           {podiumEntries.map((entry, idx) => {
             const rank = idx + 1;
             const img = entryImage(entry);
+            const heartKind = entry.moment ? "moment" : entry.pet ? "pet" : null;
+            const heartId = entry.moment?.id ?? entry.pet?.id ?? "";
+            const isHearted = entry.moment?.hearted ?? entry.pet?.hearted ?? false;
+            const isHeartBusy = heartKind !== null && heartBusyKey === `${heartKind}:${heartId}`;
+            const petInstalled = entry.pet ? installedPetIds.has(entry.pet.id) : false;
+            const commentCount = entry.moment?.comments ?? entry.pet?.comments ?? 0;
+            const reportKind = entry.moment ? "moment" : entry.pet ? "pet" : null;
+            const reportId = entry.moment?.id ?? entry.pet?.id ?? "";
             return (
               <article key={`${entry.user.username}-${rank}`} className={`cc-podium-card is-rank-${rank}`}>
                 <span className="cc-podium-rank">#{rank}</span>
@@ -360,10 +378,58 @@ export function ChallengeDetailView({
                 >
                   @{entry.user.username}
                 </button>
-                <span className="cc-podium-hearts">
-                  <IconHeartFilled size={12} aria-hidden="true" />
-                  {formatCompactCount(entry.hearts)}
-                </span>
+                <div className="cc-entry-card-actions">
+                  {heartKind ? (
+                    <button
+                      type="button"
+                      className={`cc-feed-action-btn ${isHearted ? "is-hearted" : ""}`}
+                      aria-pressed={isHearted}
+                      disabled={isHeartBusy}
+                      onClick={() => handleToggleEntryHeart(entry)}
+                    >
+                      {isHearted ? <IconHeartFilled size={14} /> : <IconHeart size={14} />}
+                      <span>{formatCompactCount(entry.hearts)}</span>
+                    </button>
+                  ) : (
+                    <span className="cc-podium-hearts">
+                      <IconHeartFilled size={12} aria-hidden="true" />
+                      {formatCompactCount(entry.hearts)}
+                    </span>
+                  )}
+                  {heartKind && (
+                    <button
+                      type="button"
+                      className="cc-feed-action-btn"
+                      onClick={() => onOpenComments(heartKind, heartId, entryTitle(entry))}
+                    >
+                      <IconMessageCircle size={14} />
+                      <span>{commentCount}</span>
+                    </button>
+                  )}
+                  {entry.pet && !petInstalled && (
+                    <button
+                      type="button"
+                      className="cc-feed-action-btn"
+                      aria-label={t("cc.feed.installPet")}
+                      title={t("cc.feed.installPet")}
+                      disabled={installingId !== null}
+                      onClick={() => onInstallCommunityPet(entry.pet!.id, entry.pet!.name)}
+                    >
+                      <IconDownload size={14} />
+                    </button>
+                  )}
+                  {reportKind && !entry.moment?.mine && (
+                    <button
+                      type="button"
+                      className="cc-feed-icon-btn"
+                      aria-label={t("cc.feed.report")}
+                      title={t("cc.feed.report")}
+                      onClick={() => setReportTarget({ kind: reportKind, id: reportId })}
+                    >
+                      <IconFlag size={13} />
+                    </button>
+                  )}
+                </div>
               </article>
             );
           })}
@@ -387,11 +453,11 @@ export function ChallengeDetailView({
       </div>
 
       {detail.items.length === 0 ? (
-        <div className="cc-challenges-empty">
-          <IconSparkles size={24} aria-hidden="true" />
-          <strong>{t("cc.feed.challenges.noEntriesTitle")}</strong>
-          <p>{t("cc.feed.challenges.noEntriesBody")}</p>
-        </div>
+        <IllustratedEmpty
+          art="empty-challenges"
+          title={t("cc.feed.challenges.noEntriesTitle")}
+          body={t("cc.feed.challenges.noEntriesBody")}
+        />
       ) : (
         <div className="cc-challenge-entry-grid">
           {gridEntries.map((entry) => {
@@ -469,7 +535,8 @@ export function ChallengeDetailView({
                         type="button"
                         className="cc-feed-icon-btn"
                         aria-label={t("cc.feed.report")}
-                        onClick={() => onReport(reportKind, reportId)}
+                        title={t("cc.feed.report")}
+                        onClick={() => setReportTarget({ kind: reportKind, id: reportId })}
                       >
                         <IconFlag size={13} />
                       </button>
@@ -481,6 +548,22 @@ export function ChallengeDetailView({
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={reportTarget !== null}
+        title={t("cc.feed.reportConfirm.title")}
+        message={t("cc.feed.reportConfirm.body")}
+        confirmLabel={t("cc.feed.report")}
+        cancelLabel={t("cc.feed.cancel")}
+        closeLabel={t("cc.feed.close")}
+        onClose={() => setReportTarget(null)}
+        onConfirm={() => {
+          if (reportTarget) {
+            onReport(reportTarget.kind, reportTarget.id);
+          }
+          setReportTarget(null);
+        }}
+      />
     </div>
   );
 }

@@ -52,6 +52,7 @@ const allowedStudioMediaPrefixes = [
   "/api/moments/",
   "/api/pet-choice/",
   "/api/marketplace/media/",
+  "/api/projects/",
 ];
 
 function isAllowedStudioMediaUrl(value: string | undefined): value is string {
