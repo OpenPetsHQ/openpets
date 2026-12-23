@@ -55,6 +55,48 @@ try {
     }
   }
   assert.equal(captures, 48);
+
+  for (const [id, baseUrl, model, expectsReplay] of [
+    ["m4-global", "https://api.minimax.io/v1", "MiniMax-M4", true],
+    ["m4-cn", "https://api.minimaxi.com/v1", "MiniMax-M4", true],
+    ["custom", "https://example.org/v1", "MiniMax-M4", false],
+    ["m3-global", "https://api.minimax.io/v1", "MiniMax-M3", false],
+  ] as const) {
+    createProviderProfile({ id, label: id, adapter: "openai-compatible-text", baseUrl, model, secretRef: "minimax" });
+    selectProviderProfile("text", id);
+    const user = { role: "user", content: "Check the time" } as const;
+    const tool = { name: "clock", description: "Read the time", inputSchema: { type: "object" } };
+    const signal = new AbortController().signal;
+    let expectField = false;
+    const client = new TextModelClient(secrets, { fetchImpl: async (url, init) => {
+      assert.equal(String(url), baseUrl + "/chat/completions");
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.model, model);
+      if (body.messages.length === 1) {
+        return Response.json({ choices: [{ message: {
+          role: "assistant", content: null, reasoning_content: "fixture-only",
+          tool_calls: [{ id: "clock-1", type: "function", function: { name: "clock", arguments: "{}" } }],
+        } }] });
+      }
+      const assistant = body.messages[1];
+      assert.equal(assistant.tool_calls[0].id, "clock-1");
+      assert.equal(assistant.reasoning_content, expectField ? "fixture-only" : undefined);
+      return Response.json({ choices: [{ message: { content: "Done" } }] });
+    } });
+    const operation = await client.beginOperation();
+    const step = await operation.generate({ messages: [user], tools: [tool] }, signal);
+    assert.deepEqual(step, { type: "tool-calls", toolCalls: [{ id: "clock-1", name: "clock", arguments: {} }] });
+    if (step.type !== "tool-calls") throw new Error("Expected a tool call");
+    const followUp = { tools: [tool], messages: [user,
+      { role: "assistant", toolCalls: step.toolCalls },
+      { role: "tool", toolCallId: "clock-1", name: "clock", result: { status: "completed", result: { time: "12:00" } } },
+    ] } as const;
+    expectField = expectsReplay;
+    assert.deepEqual(await operation.generate(followUp, signal), { type: "text", text: "Done" });
+    // Even an identical call id in a different turn cannot reuse private provider data.
+    expectField = false;
+    assert.deepEqual(await (await client.beginOperation()).generate(followUp, signal), { type: "text", text: "Done" });
+  }
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }
