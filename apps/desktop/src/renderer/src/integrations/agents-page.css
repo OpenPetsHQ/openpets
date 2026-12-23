@@ -1,10 +1,85 @@
 /* Agents page (integrations/AgentsPage.tsx). Builds on shell/control-center.css tokens. */
 
-.cc-agents-loading {
+/* Compact 48px routing toolbar */
+
+.cc-agents-toolbar {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+}
+
+.cc-agents-toolbar-pet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-agents-toolbar-label {
+  color: var(--cc-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cc-agents-toolbar .cc-select-trigger {
+  min-width: 150px;
+  max-width: 240px;
+}
+
+.cc-agents-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Shimmer skeletons */
+
+.cc-agent-skel-select {
+  width: 220px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.cc-agent-skel-btn {
+  width: 96px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.cc-agent-skel-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--cc-radius-sm);
+}
+
+.cc-agent-skel-title {
+  display: block;
+  width: 120px;
+  height: 13px;
+  border-radius: 4px;
+}
+
+.cc-agent-skel-desc {
+  display: block;
+  width: 240px;
+  height: 11px;
+  margin-top: 6px;
+  border-radius: 4px;
+}
+
+.cc-agent-skel-pill {
+  width: 88px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
 }
 
 /* Agent rows */
@@ -27,6 +102,13 @@
 
 .cc-agent-row {
   min-height: 64px;
+}
+
+.cc-agent-copy small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .cc-agent-logo {
@@ -57,10 +139,11 @@ body.theme-dark .cc-agent-logo {
 .cc-agent-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  min-width: 190px;
+  min-width: 168px;
 }
 
 .cc-agent-toggle {
@@ -177,6 +260,17 @@ body.theme-dark .cc-agent-callout.warning {
   font-weight: 500;
 }
 
+.cc-agent-inline-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.cc-agent-inline-cmd code {
+  min-width: 0;
+}
+
 .cc-agent-details code,
 .cc-agent-code,
 .cc-agent-preview pre {
@@ -254,7 +348,7 @@ body.theme-dark .cc-agent-callout.warning {
   background: var(--cc-surface);
   color: var(--cc-ink-2);
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .cc-agent-snippet-head {
@@ -298,7 +392,45 @@ body.theme-dark .cc-agent-callout.warning {
   flex: none;
 }
 
-@media (max-width: 860px) {
+/* Collapsed Developer / CLI source disclosure */
+
+.cc-agents-dev-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-agents-dev-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 6px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-agents-dev-toggle:hover {
+  color: var(--cc-ink);
+  border-color: var(--cc-line-strong);
+}
+
+.cc-agents-dev-toggle:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-agents-dev-card {
+  margin-top: 2px;
+}
+
+@media (max-width: 1020px) {
   .cc-agent-row {
     flex-wrap: wrap;
   }

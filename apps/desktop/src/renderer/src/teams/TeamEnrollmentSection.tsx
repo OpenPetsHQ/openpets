@@ -3,7 +3,8 @@ import { IconArrowUpRight, IconLink, IconMailOpened, IconRefresh, IconShieldChec
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { formatDate, isEnrollmentActionable } from "./teams-state.js";
+import { PageNotice } from "../shell/page-kit.js";
+import { formatDate, isEnrollmentActionable, isEnrollmentExpired } from "./teams-state.js";
 import type { TeamsSnapshot } from "./teams-types.js";
 
 export type TeamEnrollmentSectionProps = {
@@ -41,22 +42,29 @@ function PendingInvitation({
   onRefreshStatus,
   onDiscardEnrollment,
 }: TeamEnrollmentSectionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const expired = isEnrollmentExpired(snapshot);
   const isSubmitDisabled = busy || !isEnrollmentActionable(snapshot, displayNameInput);
   const organization = snapshot.pendingOrganizationName || snapshot.pendingOrganizationId;
 
   return (
     <section className="cc-team-invite">
       <div className="cc-team-invite-head">
-        <span className="cc-panel-icon" aria-hidden="true"><IconMailOpened /></span>
-        <div>
+        <span className="cc-panel-icon" aria-hidden="true"><IconMailOpened size={18} /></span>
+        <div className="cc-team-invite-copy">
           <h2>{organization ? t("cc.teams.invite.titleWithOrg", { name: organization }) : t("cc.teams.invite.title")}</h2>
           <p className="cc-muted">{t("cc.teams.invite.body")}</p>
-          {snapshot.pendingEnrollmentExpiresAt && (
-            <p className="cc-muted">{t("cc.teams.invite.expires", { date: formatDate(snapshot.pendingEnrollmentExpiresAt) })}</p>
+          {snapshot.pendingEnrollmentExpiresAt && !expired && (
+            <p className="cc-muted">
+              {t("cc.teams.invite.expires", { date: formatDate(snapshot.pendingEnrollmentExpiresAt, t, locale) })}
+            </p>
           )}
         </div>
       </div>
+
+      {expired && (
+        <PageNotice tone="warning">{t("cc.teams.invite.expiredBody")}</PageNotice>
+      )}
 
       <form className="cc-team-invite-form" onSubmit={onEnrollSubmit}>
         <label htmlFor="team-device-name">
@@ -71,15 +79,15 @@ function PendingInvitation({
           value={displayNameInput}
           onChange={(event) => onDisplayNameChange(event.target.value)}
           placeholder={t("cc.teams.invite.devicePlaceholder")}
-          disabled={busy}
-          autoFocus
+          disabled={busy || expired}
+          autoFocus={!expired}
         />
         <p className="cc-muted">{t("cc.teams.invite.separate")}</p>
         <div className="cc-actions">
-          <Button variant="primary" type="submit" disabled={isSubmitDisabled}>
+          <Button variant="primary" size="compact" type="submit" disabled={isSubmitDisabled}>
             {enrolling ? t("cc.teams.invite.joining") : t("cc.teams.invite.join")}
           </Button>
-          <Button variant="secondary" disabled={busy} onClick={onDiscardEnrollment}>
+          <Button variant="secondary" size="compact" disabled={busy} onClick={onDiscardEnrollment}>
             {t("cc.teams.invite.discard")}
           </Button>
           <span className="cc-spacer" />
@@ -96,46 +104,46 @@ function PendingInvitation({
 function NoInvitation({ loading, onRefreshStatus, onOpenOrganizationsPage }: TeamEnrollmentSectionProps) {
   const { t } = useI18n();
   const steps = [
-    { icon: <IconMailOpened />, title: t("cc.teams.join.step1.title"), body: t("cc.teams.join.step1.body") },
-    { icon: <IconLink />, title: t("cc.teams.join.step2.title"), body: t("cc.teams.join.step2.body") },
-    { icon: <IconRefresh />, title: t("cc.teams.join.step3.title"), body: t("cc.teams.join.step3.body") },
+    { icon: <IconMailOpened size={16} />, title: t("cc.teams.join.step1.title"), body: t("cc.teams.join.step1.body") },
+    { icon: <IconLink size={16} />, title: t("cc.teams.join.step2.title"), body: t("cc.teams.join.step2.body") },
+    { icon: <IconRefresh size={16} />, title: t("cc.teams.join.step3.title"), body: t("cc.teams.join.step3.body") },
   ];
 
   return (
-    <div className="cc-stack">
-      <section className="cc-team-join">
+    <section className="cc-team-join">
+      <div className="cc-team-join-body">
         <h2>{t("cc.teams.join.title")}</h2>
         <p className="cc-muted">{t("cc.teams.join.body")}</p>
         <ol className="cc-team-steps">
           {steps.map((step, index) => (
             <li key={step.title}>
               <span className="cc-team-step-icon" aria-hidden="true">{step.icon}</span>
-              <div>
-                <strong>{index + 1}. {step.title}</strong>
-                <small>{step.body}</small>
-              </div>
+              <strong>{index + 1}. {step.title}</strong>
+              <small>{step.body}</small>
             </li>
           ))}
         </ol>
-        <div className="cc-actions">
-          <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={loading} onClick={onRefreshStatus}>
+        <div className="cc-team-join-actions">
+          <Button variant="primary" size="compact" icon={<IconRefresh size={14} />} disabled={loading} onClick={onRefreshStatus}>
             {t("cc.teams.join.check")}
           </Button>
+          {onOpenOrganizationsPage && (
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={<IconArrowUpRight size={14} />}
+              onClick={onOpenOrganizationsPage}
+            >
+              {t("cc.teams.join.organizations")}
+            </Button>
+          )}
         </div>
-      </section>
-
-      <div className="cc-team-footnotes">
-        <p className="cc-foot-note">
-          <IconShieldCheck />
-          <span>{t("cc.teams.join.privacy")}</span>
-        </p>
-        {onOpenOrganizationsPage && (
-          <button type="button" className="cc-link-button" onClick={onOpenOrganizationsPage}>
-            {t("cc.teams.join.organizations")}
-            <IconArrowUpRight aria-hidden="true" />
-          </button>
-        )}
       </div>
-    </div>
+
+      <div className="cc-team-join-footer">
+        <IconShieldCheck size={15} aria-hidden="true" />
+        <span>{t("cc.teams.join.privacy")}</span>
+      </div>
+    </section>
   );
 }

@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
-import { IconAlertTriangle, IconRefresh, IconShieldCheck } from "@tabler/icons-react";
+import React, { useEffect, useId, useState } from "react";
+import { IconAlertTriangle, IconChevronDown, IconRefresh, IconShieldCheck } from "@tabler/icons-react";
 
-import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
+import { AccessibleDialog, ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
@@ -22,10 +22,8 @@ export type { RemotePairingResult } from "./connections-types.js";
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
 /**
- * Network connections for coding agents: the read-only LAN office-pet status
- * and Remote Agent Control (listener, paired clients, token rotation). Both
- * load their own data. A freshly issued token is handed to the root so its
- * one-time handoff dialog survives page changes.
+ * Network connections for coding agents: Remote Agent Control (listener, paired
+ * clients, token rotation) and read-only LAN office-pet status.
  */
 export function ConnectionsPanel({ onTokenHandoff }: {
   readonly onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void;
@@ -53,6 +51,8 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
   const api = controlCenterApi();
   const [status, setStatus] = useState<LanStatusSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
 
   async function refresh() {
     setLoading(true);
@@ -69,6 +69,8 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
     void refresh();
   }, []);
 
+  const isOff = !status || status.mode === "off";
+  const showTelemetry = !isOff || expanded;
   const clients = status?.clients ?? [];
   const topologyIssues = status?.topologyIssues ?? [];
   const none = t("settings.lan.none");
@@ -94,35 +96,62 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
     { label: t("settings.lan.topology"), value: topologyValue },
   ];
 
-  const refreshButton = (
-    <button type="button" className="cc-link-button" disabled={loading} onClick={() => void refresh()}>
-      <IconRefresh aria-hidden="true" />
-      {t("settings.lan.refresh")}
-    </button>
-  );
-
   return (
-    <section className="cc-group">
-      <div className="cc-group-head">
-        <h2 className="cc-group-title">{t("settings.lan.title")}</h2>
-        <span className="cc-spacer" />
-        {refreshButton}
-      </div>
-      <p className="cc-muted cc-group-description">{t("settings.lan.description")}</p>
+    <SettingsGroup
+      title={(
+        <span className="cc-inline">
+          <span>{t("settings.lan.title")}</span>
+          <span className={`cc-badge ${isOff ? "" : "cc-badge-ok"}`}>
+            {status?.mode ?? "off"}
+          </span>
+          <span className="cc-badge">{t("cc.connections.lan.experimental")}</span>
+        </span>
+      )}
+      description={t("settings.lan.description")}
+      actions={(
+        <div className="cc-connections-lan-actions">
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={<IconRefresh size={14} />}
+            disabled={loading}
+            onClick={() => void refresh()}
+          >
+            {t("settings.lan.refresh")}
+          </Button>
+          {isOff && (
+            <button
+              type="button"
+              className="cc-agent-toggle"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              {t("cc.agents.details")}
+              <IconChevronDown aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+    >
+      {!showTelemetry ? (
+        <SettingRow
+          label={t("cc.connections.lan.offSummary")}
+          description={t("cc.connections.lan.offHint")}
+        />
+      ) : (
+        <div id={detailsId}>
+          <dl className="cc-metric-grid">
+            {metrics.map((metric) => (
+              <div key={metric.label} className="cc-metric">
+                <dt>{metric.label}</dt>
+                <dd className={metric.tone ? `tone-${metric.tone}` : ""} title={metric.value}>
+                  {metric.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
 
-      <div className="cc-list">
-        <dl className="cc-metric-grid">
-          {metrics.map((metric) => (
-            <div key={metric.label} className="cc-metric">
-              <dt>{metric.label}</dt>
-              <dd className={metric.tone ? `tone-${metric.tone}` : ""}>{metric.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-
-      {topologyIssues.length > 0 && (
-        <div className="cc-list">
           {topologyIssues.map((issue) => (
             <SettingRow
               key={`${issue.host}-${issue.edge}-${issue.neighbor}-${issue.code}`}
@@ -131,35 +160,33 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
               description={getLanTopologyIssueLabel(issue, t)}
             />
           ))}
+
+          <SettingRow
+            label={t("settings.lan.connectedHosts")}
+            description={clients.length ? t("settings.lan.connectedHostsDescription") : t("settings.lan.noClientsDescription")}
+            control={<span className="cc-count">{clients.length}</span>}
+          />
+          {clients.map((client) => {
+            const owner = client.host === status?.currentHost;
+            const position = client.position
+              ? `${client.position.x}, ${client.position.y}`
+              : t("settings.lan.noPosition");
+            return (
+              <SettingRow
+                key={client.host}
+                label={client.host}
+                description={position}
+                control={(
+                  <span className={`cc-badge ${owner ? "cc-badge-accent" : ""}`}>
+                    {owner ? t("settings.lan.owner") : t("settings.lan.connected")}
+                  </span>
+                )}
+              />
+            );
+          })}
         </div>
       )}
-
-      <div className="cc-list">
-        <SettingRow
-          label={t("settings.lan.connectedHosts")}
-          description={clients.length ? t("settings.lan.connectedHostsDescription") : t("settings.lan.noClientsDescription")}
-          control={<span className="cc-count">{clients.length}</span>}
-        />
-        {clients.map((client) => {
-          const owner = client.host === status?.currentHost;
-          const position = client.position
-            ? `${client.position.x}, ${client.position.y}`
-            : t("settings.lan.noPosition");
-          return (
-            <SettingRow
-              key={client.host}
-              label={client.host}
-              description={position}
-              control={(
-                <span className={`cc-badge ${owner ? "cc-badge-accent" : ""}`}>
-                  {owner ? t("settings.lan.owner") : t("settings.lan.connected")}
-                </span>
-              )}
-            />
-          );
-        })}
-      </div>
-    </section>
+    </SettingsGroup>
   );
 }
 
@@ -181,6 +208,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   const [confirmRotate, setConfirmRotate] = useState<RemoteControlClientSummary | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<RemoteControlClientSummary | null>(null);
   const [busy, setBusy] = useState(false);
+  const warningAckId = useId();
 
   async function loadSnapshot() {
     try {
@@ -204,14 +232,18 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   const activeEndpoint = listening && snapshot?.config.address && snapshot.config.port
     ? `tcp://${snapshot.config.address}:${snapshot.config.port}`
     : null;
+  const savedAddress = snapshot?.config.address ?? "";
+  const savedPort = snapshot?.config.port ? String(snapshot.config.port) : "";
+  const configDirty = addressDraft.trim() !== savedAddress || portDraft.trim() !== savedPort;
 
-  async function runAction(action: () => Promise<void>, failureKey: string) {
+  async function runAction(action: () => Promise<void>, fallbackKey: string) {
     setBusy(true);
     onError("");
     try {
       await action();
-    } catch {
-      onError(t(failureKey));
+    } catch (err: unknown) {
+      const detail = err instanceof Error && err.message.trim() ? err.message.trim() : "";
+      onError(detail || t(fallbackKey));
     } finally {
       setBusy(false);
     }
@@ -222,9 +254,18 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
       const config = nextEnabled
         ? { enabled: true, address: addressDraft.trim(), port: Number(portDraft) }
         : { enabled: false };
-      setSnapshot(await api.configureRemote(config));
+      const next = await api.configureRemote(config);
+      setSnapshot(next);
+      setAddressDraft(next.config.address || "");
+      setPortDraft(next.config.port ? String(next.config.port) : "");
       onMessage(t("settings.toast.remoteConfigSaved"));
     }, "settings.remote.error.configInvalid");
+  }
+
+  function handleSaveEndpoint(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !enabled || !addressDraft.trim() || !portDraft.trim()) return;
+    saveListener(true);
   }
 
   function handleToggle(nextEnabled: boolean) {
@@ -296,18 +337,16 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   }
 
   return (
-    <section className="cc-group">
-      <div className="cc-group-head">
-        <h2 className="cc-group-title">{t("settings.remote.title")}</h2>
-      </div>
-      <p className="cc-muted cc-group-description">{t("settings.remote.description")}</p>
-
-      <div className="cc-list">
+    <div className="cc-stack">
+      <SettingsGroup
+        title={t("settings.remote.title")}
+        description={t("settings.remote.description")}
+      >
         <SettingRow
           label={t("settings.remote.status.label")}
           description={t("settings.remote.enable.description")}
           control={(
-            <>
+            <div className="cc-connections-inline">
               {renderListenerStatus()}
               <Switch
                 label={t("settings.remote.status.label")}
@@ -315,90 +354,112 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
                 disabled={busy}
                 onChange={handleToggle}
               />
-            </>
+            </div>
           )}
         />
-        <SettingRow
-          label={t("settings.remote.bindAddress.label")}
-          description={t("settings.remote.bindAddress.description")}
-          control={(
-            <input
-              type="text"
-              className="cc-input cc-mono-input"
-              aria-label={t("settings.remote.bindAddress.label")}
-              placeholder={t("settings.remote.bindAddress.placeholder")}
-              value={addressDraft}
-              disabled={busy}
-              onChange={(event) => setAddressDraft(event.target.value)}
+
+        {enabled ? (
+          <form onSubmit={handleSaveEndpoint}>
+            <SettingRow
+              label={t("settings.remote.bindAddress.label")}
+              description={t("settings.remote.bindAddress.description")}
+              control={(
+                <input
+                  type="text"
+                  className="cc-input cc-mono-input"
+                  aria-label={t("settings.remote.bindAddress.label")}
+                  placeholder={t("settings.remote.bindAddress.placeholder")}
+                  value={addressDraft}
+                  disabled={busy}
+                  onChange={(event) => setAddressDraft(event.target.value)}
+                />
+              )}
             />
-          )}
-        />
-        <SettingRow
-          label={t("settings.remote.port.label")}
-          description={t("settings.remote.port.description")}
-          control={(
-            <>
-              <input
-                type="number"
-                className="cc-input cc-mono-input cc-port-input"
-                aria-label={t("settings.remote.port.label")}
-                placeholder={t("settings.remote.port.placeholder")}
-                value={portDraft}
-                disabled={busy}
-                onChange={(event) => setPortDraft(event.target.value)}
-              />
+            <SettingRow
+              label={t("settings.remote.port.label")}
+              description={t("settings.remote.port.description")}
+              control={(
+                <input
+                  type="number"
+                  className="cc-input cc-mono-input cc-port-input"
+                  aria-label={t("settings.remote.port.label")}
+                  placeholder={t("settings.remote.port.placeholder")}
+                  value={portDraft}
+                  disabled={busy}
+                  onChange={(event) => setPortDraft(event.target.value)}
+                />
+              )}
+            />
+            <div className="cc-connections-footer">
+              <span className="cc-connections-notice-copy">
+                <IconShieldCheck size={16} aria-hidden="true" />
+                <small>{t("settings.remote.notice.body")}</small>
+              </span>
               <Button
-                variant="secondary"
+                variant="primary"
                 size="compact"
-                disabled={busy || !enabled || !addressDraft || !portDraft}
-                onClick={() => saveListener(true)}
+                type="submit"
+                disabled={busy || !configDirty || !addressDraft.trim() || !portDraft.trim()}
               >
                 {t("settings.remote.saveConfig")}
               </Button>
-            </>
-          )}
-        />
-        <div className="cc-row cc-connections-notice">
-          <IconShieldCheck aria-hidden="true" />
-          <small>{t("settings.remote.notice.body")}</small>
-        </div>
-      </div>
+            </div>
+          </form>
+        ) : (
+          <div className="cc-row cc-connections-notice">
+            <IconShieldCheck aria-hidden="true" />
+            <small>{t("settings.remote.notice.body")}</small>
+          </div>
+        )}
+      </SettingsGroup>
 
-      <div className="cc-group-head cc-subgroup-head">
-        <h3 className="cc-group-title">{t("settings.remote.clients.title")}</h3>
-        <span className="cc-spacer" />
-        <Button
-          variant="secondary"
-          size="compact"
-          disabled={busy || !activeEndpoint}
-          onClick={() => {
-            setPairName("");
-            setPairSayScope(false);
-            setShowPair(true);
-          }}
-        >
-          {t("settings.remote.clients.pairNew")}
-        </Button>
-      </div>
-      <div className="cc-list">
+      <SettingsGroup
+        title={t("settings.remote.clients.title")}
+        actions={(
+          <Button
+            variant="secondary"
+            size="compact"
+            disabled={busy || !activeEndpoint}
+            onClick={() => {
+              setPairName("");
+              setPairSayScope(false);
+              setShowPair(true);
+            }}
+          >
+            {t("settings.remote.clients.pairNew")}
+          </Button>
+        )}
+      >
         {clients.length === 0 ? (
           <SettingRow
             label={t("settings.remote.clients.none")}
-            description={t("settings.remote.clients.description")}
+            description={
+              activeEndpoint
+                ? t("settings.remote.clients.description")
+                : t("cc.connections.clients.enableToPair")
+            }
           />
         ) : (
-          clients.map((client) => (
-            <RemoteClientRow
-              key={client.id}
-              client={client}
-              locale={locale}
-              busy={busy}
-              onRotate={() => setConfirmRotate(client)}
-              onRevoke={() => setConfirmRevoke(client)}
-            />
-          ))
+          <>
+            {!activeEndpoint && (
+              <div className="cc-row cc-connections-notice">
+                <IconAlertTriangle size={15} aria-hidden="true" />
+                <small>{t("cc.connections.clients.enableToPair")}</small>
+              </div>
+            )}
+            {clients.map((client) => (
+              <RemoteClientRow
+                key={client.id}
+                client={client}
+                locale={locale}
+                busy={busy}
+                onRotate={() => setConfirmRotate(client)}
+                onRevoke={() => setConfirmRevoke(client)}
+              />
+            ))}
+          </>
         )}
-      </div>
+      </SettingsGroup>
 
       <AccessibleDialog
         isOpen={showWarning}
@@ -407,18 +468,24 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
         descriptionId="remote-warning-body"
         role="alertdialog"
         isBusy={busy}
-        className="cc-dialog w-full max-w-lg"
+        className="cc-dialog cc-remote-dialog"
       >
         <div className="cc-dialog-head">
           <IconAlertTriangle className="cc-dialog-warning-icon" aria-hidden="true" />
           <h2 id="remote-warning-title">{t("settings.remote.warning.title")}</h2>
         </div>
         <p id="remote-warning-body" className="cc-body">{t("settings.remote.warning.body")}</p>
-        <div className="cc-ack-row">
-          <Switch label={t("settings.remote.warning.ack")} checked={warningAck} onChange={setWarningAck} />
+        <label htmlFor={warningAckId} className="cc-ack-row">
+          <input
+            id={warningAckId}
+            type="checkbox"
+            className="cc-ack-checkbox"
+            checked={warningAck}
+            onChange={(event) => setWarningAck(event.target.checked)}
+          />
           <span>{t("settings.remote.warning.ack")}</span>
-        </div>
-        <div className="cc-dialog-actions">
+        </label>
+        <div className="cc-dialog-footer">
           <Button variant="secondary" size="compact" onClick={() => setShowWarning(false)}>
             {t("settings.remote.warning.cancel")}
           </Button>
@@ -433,7 +500,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
         onClose={() => setShowPair(false)}
         titleId="remote-pair-title"
         isBusy={busy}
-        className="cc-dialog w-full max-w-md"
+        className="cc-dialog cc-remote-dialog"
       >
         <form className="cc-stack" onSubmit={submitPair}>
           <div className="cc-dialog-head">
@@ -452,14 +519,20 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
             />
           </label>
           <div className="cc-list">
-            <SettingRow label={t("settings.remote.pairModal.scopeStatus")} control={<Switch label={t("settings.remote.pairModal.scopeStatus")} checked disabled onChange={() => undefined} />} />
-            <SettingRow label={t("settings.remote.pairModal.scopeReact")} control={<Switch label={t("settings.remote.pairModal.scopeReact")} checked disabled onChange={() => undefined} />} />
+            <SettingRow
+              label={t("settings.remote.pairModal.scopeStatus")}
+              control={<span className="cc-badge cc-badge-ok">{t("cc.connections.scope.included")}</span>}
+            />
+            <SettingRow
+              label={t("settings.remote.pairModal.scopeReact")}
+              control={<span className="cc-badge cc-badge-ok">{t("cc.connections.scope.included")}</span>}
+            />
             <SettingRow
               label={t("settings.remote.pairModal.scopeSay")}
               control={<Switch label={t("settings.remote.pairModal.scopeSay")} checked={pairSayScope} onChange={setPairSayScope} />}
             />
           </div>
-          <div className="cc-dialog-actions">
+          <div className="cc-dialog-footer">
             <Button variant="secondary" size="compact" type="button" onClick={() => setShowPair(false)}>
               {t("settings.remote.warning.cancel")}
             </Button>
@@ -472,28 +545,29 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
 
       <ConfirmDialog
         isOpen={Boolean(confirmRotate)}
-        id="remote-rotate"
         title={t("settings.remote.clients.confirmRotateTitle")}
-        body={confirmRotate ? t("settings.remote.clients.confirmRotateBody", { name: confirmRotate.name }) : ""}
+        message={confirmRotate ? t("settings.remote.clients.confirmRotateBody", { name: confirmRotate.name }) : ""}
         confirmLabel={t("settings.remote.clients.rotate")}
         cancelLabel={t("settings.remote.warning.cancel")}
+        closeLabel={t("common.close")}
+        danger={false}
         busy={busy}
-        onCancel={() => setConfirmRotate(null)}
+        onClose={() => setConfirmRotate(null)}
         onConfirm={rotate}
       />
       <ConfirmDialog
         isOpen={Boolean(confirmRevoke)}
-        id="remote-revoke"
-        danger
         title={t("settings.remote.clients.confirmRevokeTitle")}
-        body={confirmRevoke ? t("settings.remote.clients.confirmRevokeBody", { name: confirmRevoke.name }) : ""}
+        message={confirmRevoke ? t("settings.remote.clients.confirmRevokeBody", { name: confirmRevoke.name }) : ""}
         confirmLabel={t("settings.remote.clients.revoke")}
         cancelLabel={t("settings.remote.warning.cancel")}
+        closeLabel={t("common.close")}
+        danger
         busy={busy}
-        onCancel={() => setConfirmRevoke(null)}
+        onClose={() => setConfirmRevoke(null)}
         onConfirm={revoke}
       />
-    </section>
+    </div>
   );
 }
 
@@ -526,52 +600,16 @@ function RemoteClientRow({ client, locale, busy, onRotate, onRevoke }: {
       )}
       description={description}
       control={client.revoked ? undefined : (
-        <>
+        <div className="cc-connections-inline">
           <Button variant="secondary" size="compact" disabled={busy} onClick={onRotate}>
             {t("settings.remote.clients.rotate")}
           </Button>
           <Button variant="danger" size="compact" disabled={busy} onClick={onRevoke}>
             {t("settings.remote.clients.revoke")}
           </Button>
-        </>
+        </div>
       )}
     />
-  );
-}
-
-function ConfirmDialog({ isOpen, id, title, body, confirmLabel, cancelLabel, danger, busy, onCancel, onConfirm }: {
-  readonly isOpen: boolean;
-  readonly id: string;
-  readonly title: string;
-  readonly body: string;
-  readonly confirmLabel: string;
-  readonly cancelLabel: string;
-  readonly danger?: boolean;
-  readonly busy: boolean;
-  readonly onCancel: () => void;
-  readonly onConfirm: () => void;
-}) {
-  return (
-    <AccessibleDialog
-      isOpen={isOpen}
-      onClose={onCancel}
-      titleId={`${id}-title`}
-      descriptionId={`${id}-body`}
-      role="alertdialog"
-      isBusy={busy}
-      className="cc-dialog w-full max-w-md"
-    >
-      <div className="cc-dialog-head">
-        <h2 id={`${id}-title`}>{title}</h2>
-      </div>
-      <p id={`${id}-body`} className="cc-body">{body}</p>
-      <div className="cc-dialog-actions">
-        <Button variant="secondary" size="compact" onClick={onCancel}>{cancelLabel}</Button>
-        <Button variant={danger ? "danger" : "primary"} size="compact" disabled={busy} onClick={onConfirm}>
-          {confirmLabel}
-        </Button>
-      </div>
-    </AccessibleDialog>
   );
 }
 

@@ -1,9 +1,18 @@
-/* Connections panel (integrations/ConnectionsPanel.tsx): LAN status and Remote Agent Control. */
+/* Connections panel & RemoteTokenHandoffModal. Uses shell/control-center.css tokens. */
+
+.cc-connections-lan-actions,
+.cc-connections-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 
 .cc-metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
+  border-bottom: 1px solid var(--cc-line);
 }
 
 .cc-metric {
@@ -53,13 +62,45 @@ body.theme-dark .cc-metric dd.tone-warn {
 }
 
 .cc-mono-input {
-  width: 200px;
+  min-width: 220px;
+  width: 220px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
 
 .cc-port-input {
-  width: 96px;
+  min-width: 120px;
+  width: 120px;
+}
+
+.cc-connections-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--cc-line);
+  background: color-mix(in srgb, var(--cc-accent) 4%, var(--cc-surface));
+}
+
+.cc-connections-notice-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 200px;
+  color: var(--cc-ink-2);
+}
+
+.cc-connections-notice-copy svg {
+  flex: none;
+  color: var(--cc-accent-ink);
+}
+
+.cc-connections-notice-copy small {
+  font-size: 12px;
 }
 
 .cc-connections-notice {
@@ -80,17 +121,14 @@ body.theme-dark .cc-metric dd.tone-warn {
   font-size: 12px;
 }
 
-.cc-subgroup-head {
-  margin-top: 6px;
-}
-
-.cc-subgroup-head .cc-group-title {
-  font-size: 13px;
+.cc-remote-dialog {
+  --cc-modal-width: min(480px, calc(100vw - 3rem));
 }
 
 .cc-dialog-warning-icon {
   width: 20px;
   height: 20px;
+  flex: none;
   color: #d97706;
 }
 
@@ -104,13 +142,16 @@ body.theme-dark .cc-metric dd.tone-warn {
   color: var(--cc-ink);
   font-size: 12.5px;
   font-weight: 500;
+  cursor: pointer;
 }
 
-.cc-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
+.cc-ack-checkbox {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex: none;
+  accent-color: var(--cc-accent);
+  cursor: pointer;
 }
 
 .cc-field {
@@ -122,7 +163,115 @@ body.theme-dark .cc-metric dd.tone-warn {
   font-weight: 600;
 }
 
-@media (max-width: 860px) {
+/* RemoteTokenHandoffModal */
+
+.cc-token-handoff-dialog {
+  --cc-modal-width: min(560px, calc(100vw - 3rem));
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 4rem);
+  padding: 0;
+  overflow: hidden;
+}
+
+.cc-token-handoff-dialog .cc-dialog-head {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-token-handoff-dialog .cc-dialog-footer {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--cc-line);
+}
+
+.cc-token-success-icon {
+  flex: none;
+  color: var(--cc-ok);
+}
+
+.cc-token-handoff-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cc-token-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-token-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-token-label {
+  color: var(--cc-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cc-token-code {
+  display: block;
+  padding: 9px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+  color: var(--cc-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.cc-token-code.is-secret {
+  border-color: var(--cc-accent-line);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font-weight: 650;
+}
+
+.cc-token-guidance {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+}
+
+.cc-token-snippets {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cc-token-pre {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: 8px;
+  background: var(--cc-surface);
+  color: var(--cc-ink-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+@media (max-width: 1020px) {
   .cc-metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -133,5 +282,10 @@ body.theme-dark .cc-metric dd.tone-warn {
 
   .cc-metric:nth-last-child(-n + 2) {
     border-bottom: 0;
+  }
+
+  .cc-mono-input {
+    width: 100%;
+    min-width: 0;
   }
 }

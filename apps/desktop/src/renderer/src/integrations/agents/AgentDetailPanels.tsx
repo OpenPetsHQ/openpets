@@ -1,5 +1,5 @@
 import React from "react";
-import { IconTool } from "@tabler/icons-react";
+import { IconCheck, IconCopy, IconTool } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { useCopyFeedback } from "../../hooks/useCopyFeedback.js";
@@ -23,7 +23,7 @@ import {
   type AgentsTranslate,
 } from "./agent-status.js";
 
-export function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProps) {
+export function ClaudeDetails({ snapshot, isBusy, t, run, requestRemoveConfirm, updatePath }: AgentDetailProps) {
   const status = snapshot.status;
   return (
     <>
@@ -33,7 +33,7 @@ export function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDet
           <div className="cc-agent-extra">
             <div>
               <strong>{t("integrations.claudeHooks")}</strong>
-              <span className={`cc-status cc-status-${snapshot.hookStatus.status === "installed" ? "green" : "blue"}`}>
+              <span className={`cc-status cc-status-${snapshot.hookStatus.status === "installed" ? "green" : "slate"}`}>
                 {snapshot.hookStatus.status === "installed" ? t("cc.agents.state.installed") : t("cc.agents.state.notInstalled")}
               </span>
             </div>
@@ -54,7 +54,7 @@ export function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDet
           <div className="cc-agent-extra">
             <div>
               <strong>{t("integrations.instructions")}</strong>
-              <span className={`cc-status cc-status-${snapshot.memoryStatus.status === "installed" ? "green" : "blue"}`}>
+              <span className={`cc-status cc-status-${snapshot.memoryStatus.status === "installed" ? "green" : "slate"}`}>
                 {snapshot.memoryStatus.status === "installed" ? t("cc.agents.state.installed") : t("cc.agents.state.notInstalled")}
               </span>
             </div>
@@ -74,7 +74,17 @@ export function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDet
         <div className="cc-actions">
           {status.canReplace && <ReplaceButton isBusy={isBusy} t={t} onClick={() => run(t("integrations.busy.replacing"), "replace")} />}
           {status.canRemove && (
-            <RemoveButton label={t("integrations.removeMcp")} isBusy={isBusy} onClick={() => run(t("integrations.busy.removing"), "remove")} />
+            <RemoveButton
+              label={t("integrations.removeMcp")}
+              isBusy={isBusy}
+              onClick={() => requestRemoveConfirm({
+                title: t("cc.agents.confirmRemove.title", { name: t("integrations.claude.name") }),
+                body: t("cc.agents.confirmRemove.body", { name: t("integrations.claude.name") }),
+                confirmLabel: t("integrations.removeMcp"),
+                busyLabel: t("integrations.busy.removing"),
+                action: "remove",
+              })}
+            />
           )}
         </div>
       )}
@@ -83,7 +93,7 @@ export function ClaudeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDet
   );
 }
 
-export function OpenCodeDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProps) {
+export function OpenCodeDetails({ snapshot, isBusy, t, requestRemoveConfirm, updatePath }: AgentDetailProps) {
   const status = snapshot.opencodeStatus;
   return (
     <>
@@ -94,7 +104,17 @@ export function OpenCodeDetails({ snapshot, isBusy, t, run, updatePath }: AgentD
       </DetailSection>
       {status.canRemove && (
         <div className="cc-actions">
-          <RemoveButton label={t("integrations.removeGlobal")} isBusy={isBusy} onClick={() => run(t("integrations.busy.removing"), "opencode-remove")} />
+          <RemoveButton
+            label={t("integrations.removeGlobal")}
+            isBusy={isBusy}
+            onClick={() => requestRemoveConfirm({
+              title: t("cc.agents.confirmRemove.title", { name: t("integrations.opencode.name") }),
+              body: t("cc.agents.confirmRemove.body", { name: t("integrations.opencode.name") }),
+              confirmLabel: t("integrations.removeGlobal"),
+              busyLabel: t("integrations.busy.removing"),
+              action: "opencode-remove",
+            })}
+          />
         </div>
       )}
       <CodePreview title={t("integrations.configPreview")}>{JSON.stringify(snapshot.opencodePreview.configPreview, null, 2)}</CodePreview>
@@ -102,7 +122,7 @@ export function OpenCodeDetails({ snapshot, isBusy, t, run, updatePath }: AgentD
   );
 }
 
-export function OpenClawDetails({ snapshot, isBusy, confirmingAction, t, run, updatePath, setConfirmingAction }: AgentDetailProps) {
+export function OpenClawDetails({ snapshot, isBusy, t, run, requestRemoveConfirm, updatePath }: AgentDetailProps) {
   const status = snapshot.openclawStatus;
   const preview = snapshot.openclawPreview;
   const sourceLabel = status.trackedSource
@@ -143,40 +163,27 @@ export function OpenClawDetails({ snapshot, isBusy, confirmingAction, t, run, up
         <div className="cc-actions">
           {status.canUpdate && !status.canInstall && (
             <Button
-              variant={confirmingAction === "update" ? "warning" : "secondary"}
+              variant="secondary"
               size="compact"
               icon={<IconTool />}
               disabled={isBusy}
-              onClick={() => {
-                if (confirmingAction !== "update") {
-                  setConfirmingAction("update");
-                  return;
-                }
-                setConfirmingAction(null);
-                run(t("integrations.openclaw.busy.updating"), "openclaw-update");
-              }}
+              onClick={() => run(t("integrations.openclaw.busy.updating"), "openclaw-update")}
             >
-              {confirmingAction === "update" ? t("integrations.openclaw.confirmUpdate") : t("integrations.openclaw.update")}
+              {t("integrations.openclaw.update")}
             </Button>
           )}
           {status.canRemove && (
             <RemoveButton
-              label={confirmingAction === "remove" ? t("integrations.openclaw.confirmRemove") : t("integrations.openclaw.remove")}
+              label={t("integrations.openclaw.remove")}
               isBusy={isBusy}
-              onClick={() => {
-                if (confirmingAction !== "remove") {
-                  setConfirmingAction("remove");
-                  return;
-                }
-                setConfirmingAction(null);
-                run(t("integrations.openclaw.busy.removing"), "openclaw-remove");
-              }}
+              onClick={() => requestRemoveConfirm({
+                title: t("cc.agents.confirmRemove.title", { name: t("integrations.openclaw.name") }),
+                body: t("cc.agents.confirmRemove.body", { name: t("integrations.openclaw.name") }),
+                confirmLabel: t("integrations.openclaw.remove"),
+                busyLabel: t("integrations.openclaw.busy.removing"),
+                action: "openclaw-remove",
+              })}
             />
-          )}
-          {confirmingAction && (
-            <Button variant="secondary" size="compact" disabled={isBusy} onClick={() => setConfirmingAction(null)}>
-              {t("common.cancel")}
-            </Button>
           )}
         </div>
       )}
@@ -192,7 +199,7 @@ export function OpenClawDetails({ snapshot, isBusy, confirmingAction, t, run, up
   );
 }
 
-export function ZedDetails({ snapshot, isBusy, t, run }: AgentDetailProps) {
+export function ZedDetails({ snapshot, isBusy, t, run, requestRemoveConfirm }: AgentDetailProps) {
   const status = snapshot.zedStatus;
   return (
     <>
@@ -204,7 +211,17 @@ export function ZedDetails({ snapshot, isBusy, t, run }: AgentDetailProps) {
             <ReplaceButton isBusy={isBusy} t={t} onClick={() => run(t("integrations.busy.replacing"), "zed-replace")} />
           )}
           {status.canRemove && (
-            <RemoveButton label={t("integrations.removeMcp")} isBusy={isBusy} onClick={() => run(t("integrations.busy.removing"), "zed-remove")} />
+            <RemoveButton
+              label={t("integrations.removeMcp")}
+              isBusy={isBusy}
+              onClick={() => requestRemoveConfirm({
+                title: t("cc.agents.confirmRemove.title", { name: t("integrations.zed.name") }),
+                body: t("cc.agents.confirmRemove.body", { name: t("integrations.zed.name") }),
+                confirmLabel: t("integrations.removeMcp"),
+                busyLabel: t("integrations.busy.removing"),
+                action: "zed-remove",
+              })}
+            />
           )}
         </div>
       )}
@@ -215,7 +232,7 @@ export function ZedDetails({ snapshot, isBusy, t, run }: AgentDetailProps) {
   );
 }
 
-export function DevinDetails({ snapshot, isBusy, t, run, updatePath }: AgentDetailProps) {
+export function DevinDetails({ snapshot, isBusy, t, run, requestRemoveConfirm, updatePath }: AgentDetailProps) {
   const status = snapshot.devinStatus;
   const hookTargets = [
     ["integrations.devin.cliHooks", status.hooks.cli],
@@ -266,7 +283,17 @@ export function DevinDetails({ snapshot, isBusy, t, run, updatePath }: AgentDeta
             <ReplaceButton isBusy={isBusy} t={t} onClick={() => run(t("integrations.busy.replacing"), "devin-replace")} />
           )}
           {status.canRemove && (
-            <RemoveButton label={t("integrations.removeMcp")} isBusy={isBusy} onClick={() => run(t("integrations.busy.removing"), "devin-remove")} />
+            <RemoveButton
+              label={t("integrations.removeMcp")}
+              isBusy={isBusy}
+              onClick={() => requestRemoveConfirm({
+                title: t("cc.agents.confirmRemove.title", { name: t("integrations.devin.name") }),
+                body: t("cc.agents.confirmRemove.body", { name: t("integrations.devin.name") }),
+                confirmLabel: t("integrations.removeMcp"),
+                busyLabel: t("integrations.busy.removing"),
+                action: "devin-remove",
+              })}
+            />
           )}
         </div>
       )}
@@ -279,21 +306,51 @@ export function DevinDetails({ snapshot, isBusy, t, run, updatePath }: AgentDeta
 }
 
 export function PiDetails({ t }: { readonly t: AgentsTranslate }) {
+  const { copiedKey, copy } = useCopyFeedback(2000);
+  const slashCommands = [
+    "/openpets status",
+    "/openpets test",
+    "/openpets react <reaction>",
+    "/openpets say <message>",
+  ].join("\n");
+
+  function renderCopyableCommand(id: string, command: string) {
+    const copied = copiedKey === id;
+    return (
+      <span className="cc-agent-inline-cmd">
+        <code>{command}</code>
+        <button
+          type="button"
+          className="cc-icon-button"
+          aria-label={copied ? t("integrations.mcp.copied") : t("integrations.mcp.copy")}
+          title={copied ? t("integrations.mcp.copied") : t("integrations.mcp.copy")}
+          onClick={() => void copy(command, id)}
+        >
+          {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+        </button>
+      </span>
+    );
+  }
+
   return (
     <>
       <p className="cc-agent-status-text">{t("integrations.pi.intro")}</p>
       <Facts
         items={[
-          [t("integrations.pi.globalInstall"), <code key="global">pi install npm:@open-pets/pi</code>],
-          [t("integrations.pi.projectInstall"), <code key="project">pi install -l npm:@open-pets/pi</code>],
-          [t("integrations.pi.remove"), <code key="remove">pi remove npm:@open-pets/pi</code>],
+          [t("integrations.pi.globalInstall"), renderCopyableCommand("pi-global", "pi install npm:@open-pets/pi")],
+          [t("integrations.pi.projectInstall"), renderCopyableCommand("pi-project", "pi install -l npm:@open-pets/pi")],
+          [t("integrations.pi.remove"), renderCopyableCommand("pi-remove", "pi remove npm:@open-pets/pi")],
         ]}
       />
-      <DetailSection title={t("integrations.pi.slashCommands")} description={t("integrations.pi.outro")}>
-        <pre className="cc-agent-code">
-          {["/openpets status", "/openpets test", "/openpets react <reaction>", "/openpets say <message>"].join("\n")}
-        </pre>
-      </DetailSection>
+      <CopyableSnippet
+        id="pi-slash"
+        title={t("integrations.pi.slashCommands")}
+        description={t("integrations.pi.outro")}
+        content={slashCommands}
+        copiedId={copiedKey}
+        onCopy={(id, text) => void copy(text, id)}
+        t={t}
+      />
     </>
   );
 }

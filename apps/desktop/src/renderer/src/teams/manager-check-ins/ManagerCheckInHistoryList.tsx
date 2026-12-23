@@ -1,15 +1,17 @@
-import type React from "react";
-import { useI18n } from "../../i18n.js";
 import {
-  FeelingGoodIcon,
-  FeelingNeedSupportIcon,
-  FeelingSteadyIcon,
-  FeelingStretchedIcon,
-  FeelingStrugglingIcon,
-  HeartHandshakeIcon,
-  MessageSquareIcon,
-  RefreshIcon,
-} from "../teams-icons.js";
+  IconCheck,
+  IconHeartHandshake,
+  IconHelpCircle,
+  IconMessage,
+  IconMoodConfuzed,
+  IconMoodEmpty,
+  IconMoodSad,
+  IconMoodSmile,
+  IconRefresh,
+} from "@tabler/icons-react";
+
+import { Button } from "../../components/ui/Button.js";
+import { useI18n } from "../../i18n.js";
 import type {
   ManagerCheckInFeelingCode,
   ManagerCheckInSubmission,
@@ -31,15 +33,15 @@ export type ManagerCheckInHistoryListProps = {
 function renderFeelingIcon(code: ManagerCheckInFeelingCode) {
   switch (code) {
     case "good":
-      return <FeelingGoodIcon className="w-3.5 h-3.5 shrink-0" />;
+      return <IconMoodSmile size={14} aria-hidden="true" />;
     case "steady":
-      return <FeelingSteadyIcon className="w-3.5 h-3.5 shrink-0" />;
+      return <IconMoodEmpty size={14} aria-hidden="true" />;
     case "stretched":
-      return <FeelingStretchedIcon className="w-3.5 h-3.5 shrink-0" />;
+      return <IconMoodConfuzed size={14} aria-hidden="true" />;
     case "struggling":
-      return <FeelingStrugglingIcon className="w-3.5 h-3.5 shrink-0" />;
+      return <IconMoodSad size={14} aria-hidden="true" />;
     case "need_support":
-      return <FeelingNeedSupportIcon className="w-3.5 h-3.5 shrink-0" />;
+      return <IconHelpCircle size={14} aria-hidden="true" />;
   }
 }
 
@@ -55,61 +57,43 @@ function HistorySubmissionCard({
   const formattedDate = formatSubmissionDate(submission.submittedAt, locale);
   const isNeedSupport = submission.feelingCode === "need_support";
 
-  const cardBorderClass = isNeedSupport
-    ? "border-rose-200/90 bg-rose-50/30 dark:border-rose-900/60 dark:bg-rose-950/20"
-    : "border-blue-100/70 bg-white/80 dark:bg-slate-900/50";
-
   return (
-    <article
-      className={`rounded-2xl border p-4 shadow-xs transition-colors dark:border-slate-800 dark:bg-slate-900/60 ${cardBorderClass}`}
-    >
-      {/* Top line: Feeling badge, title snapshot, submission timestamp */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${config.badgeClass}`}
-          >
+    <article className={`cc-checkin-card ${isNeedSupport ? "is-support" : ""}`}>
+      <div className="cc-checkin-card-head">
+        <div className="cc-checkin-card-lead">
+          <span className={`cc-checkin-badge tone-${config.tone}`}>
             {renderFeelingIcon(submission.feelingCode)}
             <span>{label}</span>
           </span>
-
           {submission.scheduleSnapshot.title && (
-            <span className="text-xs font-bold text-navy dark:text-slate-200">
-              {submission.scheduleSnapshot.title}
-            </span>
+            <strong className="cc-checkin-title">{submission.scheduleSnapshot.title}</strong>
           )}
         </div>
-
-        <div className="flex items-center gap-1.5 text-[11px] text-slatecopy font-medium dark:text-slate-400">
-          <span title={formattedDate}>{relativeTime}</span>
+        <div className="cc-checkin-time" title={formattedDate}>
+          <span>{relativeTime}</span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono text-[10px]">{formattedDate}</span>
+          <time dateTime={submission.submittedAt}>{formattedDate}</time>
         </div>
       </div>
 
-      {/* Reflection Note (if present) */}
       {submission.note ? (
-        <div className="mt-2 rounded-xl bg-blue-50/40 p-3 text-xs text-navy leading-relaxed dark:bg-slate-950/50 dark:text-slate-200 border border-blue-100/50 dark:border-slate-800">
-          <div className="flex items-start gap-2">
-            <MessageSquareIcon className="w-3.5 h-3.5 text-slatecopy/60 shrink-0 mt-0.5 dark:text-slate-400" />
-            <p className="m-0 whitespace-pre-wrap">{submission.note}</p>
-          </div>
+        <div className="cc-checkin-note">
+          <IconMessage size={14} aria-hidden="true" />
+          <p>{submission.note}</p>
         </div>
       ) : (
-        <div className="mt-1 text-[11px] italic text-slatecopy/70 dark:text-slate-500">
-          {t("teams.checkIn.history.noNote")}
-        </div>
+        <p className="cc-checkin-no-note">{t("teams.checkIn.history.noNote")}</p>
       )}
 
-      {/* Prompt snapshot acknowledgement footer */}
       {submission.scheduleSnapshot.acknowledgement && (
-        <div className="mt-2 pt-2 border-t border-blue-50/70 dark:border-slate-800/80 flex items-center justify-between text-[10px] text-slatecopy/70 dark:text-slate-400">
-          <span className="truncate">
-            ✓ {submission.scheduleSnapshot.acknowledgement}
+        <div className="cc-checkin-card-foot">
+          <span className="cc-checkin-ack">
+            <IconCheck size={12} aria-hidden="true" />
+            <span>{submission.scheduleSnapshot.acknowledgement}</span>
           </span>
-          <span className="font-mono shrink-0 ml-2">
+          <span className="cc-checkin-rev">
             {t("teams.checkIn.history.revBadge", {
-                revision: submission.scheduleRevision,
+              revision: submission.scheduleRevision,
             })}
           </span>
         </div>
@@ -128,23 +112,19 @@ export function ManagerCheckInHistoryList({
 
   if (submissions.length === 0) {
     return (
-      <div className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-blue-200/80 bg-blue-50/20 p-6 text-center dark:border-slate-800 dark:bg-slate-900/30">
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-100/60 text-brand dark:bg-slate-800 dark:text-blue-300">
-          <HeartHandshakeIcon className="w-5 h-5" />
-        </div>
-        <strong className="text-xs font-bold text-navy dark:text-slate-100">
-          {t("teams.checkIn.history.emptyTitle")}
-        </strong>
-        <p className="m-0 max-w-sm text-[11px] text-slatecopy leading-relaxed dark:text-slate-400">
-          {t("teams.checkIn.history.emptyDescription")}
-        </p>
+      <div className="cc-checkin-empty">
+        <span className="cc-panel-icon" aria-hidden="true">
+          <IconHeartHandshake size={20} />
+        </span>
+        <strong>{t("teams.checkIn.history.emptyTitle")}</strong>
+        <p>{t("teams.checkIn.history.emptyDescription")}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2.5">
+    <div className="cc-stack">
+      <div className="cc-checkin-list">
         {submissions.map((submission) => (
           <HistorySubmissionCard
             key={submission.id || submission.clientGeneratedId}
@@ -153,24 +133,19 @@ export function ManagerCheckInHistoryList({
         ))}
       </div>
 
-      {/* Pagination: Load older reflections */}
       {hasMore && (
-        <div className="flex justify-center pt-2">
-          <button
-            type="button"
+        <div className="cc-checkin-more">
+          <Button
+            variant="secondary"
+            size="compact"
+            icon={isLoadingMore ? <IconRefresh size={14} /> : undefined}
             disabled={isLoadingMore}
             onClick={onLoadMore}
-            className="btn btn-compact btn-secondary text-xs"
           >
-            {isLoadingMore ? (
-              <>
-                <RefreshIcon className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                <span>{t("teams.checkIn.history.loadingOlder")}</span>
-              </>
-            ) : (
-              <span>{t("teams.checkIn.history.loadOlder")}</span>
-            )}
-          </button>
+            {isLoadingMore
+              ? t("teams.checkIn.history.loadingOlder")
+              : t("teams.checkIn.history.loadOlder")}
+          </Button>
         </div>
       )}
     </div>

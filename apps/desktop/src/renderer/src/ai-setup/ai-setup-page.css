@@ -1,58 +1,75 @@
+/* AI Setup panel (ai-setup/AiSetupPage.tsx). Uses shell/control-center.css tokens. */
+
 .ai-setup-composer {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding: 16px;
 }
 
-.ai-setup-agents {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ai-setup-agent-pill {
+.ai-setup-cli-badge {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 10px 4px 5px;
+  gap: 6px;
+  padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--cc-line);
-  background: var(--cc-surface);
-  color: var(--cc-ink-2);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.ai-setup-agent-icon {
-  display: grid;
-  place-items: center;
-  inline-size: 22px;
-  block-size: 22px;
-  flex-shrink: 0;
-  border-radius: 999px;
   background: var(--cc-surface-2);
-  border: 1px solid var(--cc-line);
-}
-
-.ai-setup-agent-icon img,
-.ai-setup-agent-icon svg {
-  inline-size: 14px;
-  block-size: 14px;
-  object-fit: contain;
-}
-
-/* Brand marks drawn in black stay legible on the dark surface. */
-body.theme-dark .ai-setup-agent-icon {
-  background: #f4f6fb;
-  border-color: transparent;
-}
-
-.ai-setup-agent-more {
-  font-size: 12px;
   color: var(--cc-muted);
-  padding-inline-start: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ai-setup-cli-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ai-setup-cli-badge.is-ready {
+  border-color: color-mix(in srgb, var(--cc-ok) 26%, var(--cc-line));
+  background: color-mix(in srgb, var(--cc-ok) 10%, var(--cc-surface));
+  color: var(--cc-ok);
+}
+
+.ai-setup-cli-badge.is-warn {
+  border-color: color-mix(in srgb, var(--cc-danger) 28%, var(--cc-line));
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.ai-setup-prompt-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+}
+
+.ai-setup-skel-line {
+  display: block;
+  width: 94%;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.ai-setup-skel-line.short {
+  width: 62%;
+}
+
+.ai-setup-skel-line.medium {
+  width: 78%;
+}
+
+.ai-setup-prompt-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .ai-setup-prompt-code {
@@ -66,10 +83,36 @@ body.theme-dark .ai-setup-agent-icon {
   font-size: 12px;
   line-height: 1.55;
   white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 280px;
+  overflow-wrap: anywhere;
+  max-height: 176px;
   overflow-y: auto;
   user-select: text;
+}
+
+.ai-setup-prompt-wrap.is-expanded .ai-setup-prompt-code {
+  max-height: 440px;
+}
+
+.ai-setup-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  font-size: 12px;
+}
+
+.ai-setup-prompt-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+  color: var(--cc-muted);
+  font-size: 12.5px;
 }
 
 .ai-setup-actions-bar {
@@ -77,7 +120,7 @@ body.theme-dark .ai-setup-agent-icon {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .ai-setup-actions-buttons {
@@ -88,6 +131,7 @@ body.theme-dark .ai-setup-agent-icon {
 }
 
 .ai-setup-copy-status {
+  min-height: 18px;
   font-size: 12px;
   font-weight: 500;
   color: var(--cc-ok);
@@ -103,57 +147,121 @@ body.theme-dark .ai-setup-agent-icon {
   color: var(--cc-danger);
 }
 
-.ai-setup-cli-badge {
+/* Flat borderless compatible-agent strip */
+
+.ai-setup-agents-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cc-line);
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ai-setup-agents-label {
+  font-weight: 600;
+  color: var(--cc-muted);
+}
+
+.ai-setup-agent-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  gap: 5px;
+  color: var(--cc-ink-2);
   font-weight: 500;
-  border: 1px solid var(--cc-line);
+}
+
+.ai-setup-agent-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  flex-shrink: 0;
+  border-radius: 4px;
   background: var(--cc-surface-2);
-  color: var(--cc-ink-2);
 }
 
-.ai-setup-cli-badge.ready {
-  color: var(--cc-ok);
+.ai-setup-agent-icon img,
+.ai-setup-agent-icon svg {
+  inline-size: 13px;
+  block-size: 13px;
+  object-fit: contain;
 }
 
-.ai-setup-cli-badge.warn {
-  color: var(--cc-danger);
-  background: var(--cc-danger-soft);
+body.theme-dark .ai-setup-agent-icon {
+  background: #f4f6fb;
 }
 
-.ai-setup-steps {
-  list-style: none;
-  margin: 0;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
+.ai-setup-agent-more {
+  font-size: 12px;
+  color: var(--cc-muted);
+}
+
+/* Flat 2x2 capability grid (no card-in-card nesting) */
+
+.ai-setup-capabilities-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
-.ai-setup-steps li {
+.ai-setup-capability {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  color: var(--cc-ink-2);
-  font-size: 12.5px;
+  padding: 14px;
+  border-radius: var(--cc-radius);
+  border: 1px solid var(--cc-line);
+  background: var(--cc-surface);
 }
 
-.ai-setup-step-num {
+.ai-setup-capability-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: 32px;
+  block-size: 32px;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   background: var(--cc-accent-soft);
   color: var(--cc-accent-ink);
-  font-size: 11.5px;
-  font-weight: 700;
+}
+
+.ai-setup-capability strong {
+  display: block;
+  font-size: 13px;
+  color: var(--cc-ink);
+  margin-bottom: 2px;
+}
+
+.ai-setup-capability p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cc-muted);
+  line-height: 1.4;
+}
+
+/* Compact 64px idle listener strip & live feed */
+
+.ai-setup-activity-idle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 14px 16px;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+.ai-setup-idle-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--cc-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-ok) 20%, transparent);
 }
 
 .ai-setup-activity-list {
@@ -186,7 +294,7 @@ body.theme-dark .ai-setup-agent-icon {
 }
 
 .ai-setup-activity-item.ok .ai-setup-activity-icon {
-  background: rgba(18, 147, 91, 0.14);
+  background: color-mix(in srgb, var(--cc-ok) 14%, transparent);
   color: var(--cc-ok);
 }
 
@@ -207,11 +315,13 @@ body.theme-dark .ai-setup-agent-icon {
   color: var(--cc-ink);
   font-size: 12.5px;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .ai-setup-activity-error {
   color: var(--cc-danger);
   font-size: 11.5px;
+  overflow-wrap: anywhere;
 }
 
 .ai-setup-activity-time {
@@ -219,49 +329,6 @@ body.theme-dark .ai-setup-agent-icon {
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-}
-
-.ai-setup-capabilities-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 14px 16px;
-}
-
-.ai-setup-capability {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px;
-  border-radius: var(--cc-radius-sm);
-  border: 1px solid var(--cc-line);
-  background: var(--cc-surface-2);
-}
-
-.ai-setup-capability-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 30px;
-  block-size: 30px;
-  flex-shrink: 0;
-  border-radius: 8px;
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent-ink);
-}
-
-.ai-setup-capability strong {
-  display: block;
-  font-size: 12.5px;
-  color: var(--cc-ink);
-  margin-bottom: 2px;
-}
-
-.ai-setup-capability p {
-  margin: 0;
-  font-size: 12px;
-  color: var(--cc-muted);
-  line-height: 1.4;
 }
 
 @media (max-width: 680px) {

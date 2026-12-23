@@ -98,24 +98,36 @@ function ControlCenter() {
 
   const handleRequestCreditUnlock = useCallback(
     (targetKey: string, cost: number, title?: string) => {
-      let parentLocked = false;
-      if (targetKey.startsWith("outfit:")) {
-        const petId = targetKey.split(":")[1] ?? "";
-        const parentTarget = unlocksRef.current?.targets[`pet:${petId}`];
-        if (parentTarget && !parentTarget.unlocked) {
-          parentLocked = true;
+      const openUnlockDialog = () => {
+        let parentLocked = false;
+        if (targetKey.startsWith("outfit:")) {
+          const petId = targetKey.split(":")[1] ?? "";
+          const parentTarget = unlocksRef.current?.targets[`pet:${petId}`];
+          if (parentTarget && !parentTarget.unlocked) {
+            parentLocked = true;
+          }
         }
+        setCreditUnlockTarget({
+          targetKey,
+          cost,
+          title: title ?? targetKey,
+          busy: false,
+          error: null,
+          parentLocked,
+        });
+      };
+
+      if (!globalSession.signedIn) {
+        globalSession.openSignIn(null, () => {
+          void credits.refreshCredits();
+          openUnlockDialog();
+        });
+        return;
       }
-      setCreditUnlockTarget({
-        targetKey,
-        cost,
-        title: title ?? targetKey,
-        busy: false,
-        error: null,
-        parentLocked,
-      });
+
+      openUnlockDialog();
     },
-    [],
+    [globalSession.signedIn, globalSession.openSignIn, credits.refreshCredits],
   );
   const unlocksRef = useRef<{ readonly targets: Readonly<Record<string, { readonly unlocked: boolean }>> } | null>(null);
 

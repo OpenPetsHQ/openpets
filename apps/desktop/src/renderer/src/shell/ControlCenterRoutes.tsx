@@ -326,7 +326,22 @@ export function ControlCenterRoutes(options: {
         />
       );
     }
-    return <TeamsView api={api} onNavigate={router.navigateToRoute} />;
+    return (
+      <TeamsView
+        api={api}
+        initialTab={router.teamsReturnTab}
+        tabSeq={router.teamsReturnTabSeq}
+        onNavigate={router.navigateToRoute}
+        onOpenPet={(petId) => {
+          const generation = router.activatePetDeepLinkState("pets", petId, {
+            route: "teams",
+            teamsTab: "pets",
+            backLabel: `${t("cc.nav.teams")} · ${t("cc.teams.tab.pets")}`,
+          });
+          pets.hydrateDeepLinkedPet(petId, generation);
+        }}
+      />
+    );
   }
 
   return (

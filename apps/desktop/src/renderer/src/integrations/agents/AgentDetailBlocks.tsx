@@ -1,5 +1,5 @@
 import React from "react";
-import { IconCheck, IconChevronDown, IconCopy, IconDownload, IconTool, IconTrash } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconCopy, IconRefresh, IconTool, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { IntegrationIcon } from "../IntegrationIcon.js";
@@ -11,14 +11,21 @@ import type {
 } from "../types.js";
 import type { AgentAction, AgentsTranslate } from "./agent-status.js";
 
+export type PendingRemoveConfirm = {
+  readonly title: string;
+  readonly body: string;
+  readonly confirmLabel: string;
+  readonly busyLabel: string;
+  readonly action: AgentSetupAction;
+};
+
 export type AgentDetailProps = {
   readonly snapshot: AgentSetupSnapshot;
   readonly isBusy: boolean;
-  readonly confirmingAction: "remove" | "update" | null;
   readonly t: AgentsTranslate;
   readonly run: (label: string, action: AgentSetupAction) => void;
+  readonly requestRemoveConfirm: (confirm: PendingRemoveConfirm) => void;
   readonly updatePath: (key: keyof AgentSetupCommandPaths, value: string) => void;
-  readonly setConfirmingAction: (value: "remove" | "update" | null) => void;
 };
 
 export type AgentRowModel = {
@@ -28,18 +35,31 @@ export type AgentRowModel = {
   readonly status: string;
   readonly tone: IntegrationStatusTone;
   readonly primary: AgentAction | null;
+  readonly retryLoad?: boolean;
   readonly details: React.ReactNode;
 };
 
-export function AgentRow({ agent, expanded, isBusy, t, onToggle, onRun }: {
+export function AgentRow({
+  agent,
+  expanded,
+  isBusy,
+  busyAction,
+  t,
+  onToggle,
+  onRun,
+  onRetry,
+}: {
   readonly agent: AgentRowModel;
   readonly expanded: boolean;
   readonly isBusy: boolean;
+  readonly busyAction: AgentSetupAction | null;
   readonly t: AgentsTranslate;
   readonly onToggle: () => void;
   readonly onRun: (action: AgentAction) => void;
+  readonly onRetry: () => void;
 }) {
   const detailsId = `agent-details-${agent.id}`;
+  const isRowBusy = Boolean(agent.primary && busyAction === agent.primary.action);
 
   return (
     <div className={`cc-agent ${expanded ? "is-open" : ""}`}>
@@ -47,25 +67,34 @@ export function AgentRow({ agent, expanded, isBusy, t, onToggle, onRun }: {
         <span className="cc-agent-logo" aria-hidden="true">
           <IntegrationIcon id={agent.id} />
         </span>
-        <div className="cc-row-text">
+        <div className="cc-row-text cc-agent-copy">
           <strong>{agent.name}</strong>
           <small>{agent.description}</small>
         </div>
         <span className={`cc-status cc-status-${agent.tone}`}>{agent.status}</span>
         <div className="cc-agent-actions">
-          {agent.primary && (
+          {agent.primary ? (
             <Button
-              variant="primary"
+              variant="secondary"
               size="compact"
-              icon={<IconDownload />}
               disabled={isBusy}
               onClick={() => {
                 if (agent.primary) onRun(agent.primary);
               }}
             >
-              {agent.primary.label}
+              {isRowBusy ? agent.primary.busyLabel : agent.primary.label}
             </Button>
-          )}
+          ) : agent.retryLoad ? (
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={<IconRefresh size={14} />}
+              disabled={isBusy}
+              onClick={onRetry}
+            >
+              {t("common.retry")}
+            </Button>
+          ) : null}
           <button
             type="button"
             className="cc-agent-toggle"
