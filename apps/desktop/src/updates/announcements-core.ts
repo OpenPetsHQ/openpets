@@ -285,11 +285,36 @@ function parseAction(value: unknown): AnnouncementAction | null {
       }
       pluginId = value.pluginId;
     }
+    let challengeSlug: string | undefined;
+    if (value.challengeSlug !== undefined) {
+      if (
+        route !== "feed"
+        || typeof value.challengeSlug !== "string"
+        || !/^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/.test(value.challengeSlug)
+      ) {
+        return null;
+      }
+      challengeSlug = value.challengeSlug;
+    }
+    let creatorUsername: string | undefined;
+    if (value.creatorUsername !== undefined) {
+      if (
+        route !== "feed"
+        || typeof value.creatorUsername !== "string"
+        || !/^[a-z0-9](?:[a-z0-9_-]{1,22}[a-z0-9])$/.test(value.creatorUsername.toLowerCase())
+      ) {
+        return null;
+      }
+      creatorUsername = value.creatorUsername.toLowerCase();
+    }
     let tab: AnnouncementNavigateTab | undefined;
     if (value.tab !== undefined) {
       const validAssistantTab = route === "assistant" && value.tab === "providers";
       const validPluginsTab = route === "plugins" && (value.tab === "installed" || value.tab === "browse");
-      if (!validAssistantTab && !validPluginsTab) {
+      const validFeedTab =
+        route === "feed"
+        && (value.tab === "feed" || value.tab === "challenges" || value.tab === "pet-vote" || value.tab === "updates");
+      if (!validAssistantTab && !validPluginsTab && !validFeedTab) {
         return null;
       }
       tab = value.tab as AnnouncementNavigateTab;
@@ -300,6 +325,8 @@ function parseAction(value: unknown): AnnouncementAction | null {
       route,
       ...(petId ? { petId } : {}),
       ...(pluginId ? { pluginId } : {}),
+      ...(challengeSlug ? { challengeSlug } : {}),
+      ...(creatorUsername ? { creatorUsername } : {}),
       ...(tab ? { tab } : {}),
     };
   }

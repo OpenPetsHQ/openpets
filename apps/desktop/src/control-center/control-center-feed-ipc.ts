@@ -20,12 +20,15 @@ import type { StudioClient } from "../studio/studio-client.js";
 import {
   buildSafeStudioWebUrl,
   buildShareUrl,
+  STUDIO_CHALLENGE_SLUG_PATTERN,
   STUDIO_FEED_LIMITS,
   STUDIO_PROJECT_ID_PATTERN,
   STUDIO_ROUND_ID_PATTERN,
   STUDIO_SAFE_ID_PATTERN,
+  STUDIO_USERNAME_PATTERN,
   type FeedMoment,
   type StudioAuthProviders,
+  type StudioProfilePreferencesInput,
   type StudioResult,
   type StudioSessionSnapshot,
 } from "../studio/studio-contract.js";
@@ -38,6 +41,7 @@ import {
   isReportKind,
   isSafeIdForComment,
   isSafeIdForHeart,
+  isSafeIdForReport,
   parseShareTarget,
   sanitizeImageFilename,
 } from "./control-center-feed-helpers.js";
@@ -120,6 +124,7 @@ export function installControlCenterFeedIpcHandlers({
   let verifiedToken: string | null = null;
   let authGeneration = 0;
   let pendingGoogleAuthGeneration: number | null = null;
+  let pendingNewAccountToken: string | null = null;
 
   async function resolveProviders(): Promise<StudioAuthProviders> {
     if (cachedProviders && cachedProviders.expiresAt > Date.now()) {
@@ -133,11 +138,16 @@ export function installControlCenterFeedIpcHandlers({
     return cachedProviders?.value ?? defaultProviders;
   }
 
-  async function buildSessionSnapshot(verifyRemote = false): Promise<StudioSessionSnapshot> {
+  async function buildSessionSnapshot(
+    verifyRemote = false,
+    newAccount = false,
+    consumePendingNewAccount = false,
+  ): Promise<StudioSessionSnapshot> {
     const providers = await resolveProviders();
     const token = sessionStore.getToken();
     if (!token) {
       verifiedToken = null;
+      pendingNewAccountToken = null;
       return {
         signedIn: false,
         encryptionAvailable: sessionStore.isEncryptionAvailable(),
@@ -160,11 +170,17 @@ export function installControlCenterFeedIpcHandlers({
     }
 
     const activeToken = sessionStore.getToken();
+    let emitNewAccount = newAccount;
+    if (consumePendingNewAccount && activeToken !== null && pendingNewAccountToken === activeToken) {
+      emitNewAccount = true;
+      pendingNewAccountToken = null;
+    }
     return {
       signedIn: activeToken !== null,
       encryptionAvailable: sessionStore.isEncryptionAvailable(),
       providers,
       user: activeToken !== null ? sessionStore.getCachedUser() : null,
+      ...(emitNewAccount ? { newAccount: true } : {}),
     };
   }
 
@@ -231,7 +247,7 @@ export function installControlCenterFeedIpcHandlers({
   // -------------------------------------------------------------------------
 
   registerHandle("openpets:studio-session-get", async (_event, rawRefresh?: unknown) => {
-    return buildSessionSnapshot(rawRefresh === true);
+    return buildSessionSnapshot(rawRefresh === true, false, true);
   });
 
   registerHandle("openpets:studio-auth-email-start", async (_event, rawEmail: unknown) => {
@@ -287,7 +303,7 @@ export function installControlCenterFeedIpcHandlers({
       } as const;
     }
     logger.debug("studio email sign-in succeeded", { userId: verified.data.user.id });
-    return { ok: true, data: await buildSessionSnapshot(true) } as const;
+    return { ok: true, data: await buildSessionSnapshot(true, verified.data.newAccount) } as const;
   });
 
   registerHandle("openpets:studio-auth-google-start", async () => {
@@ -328,6 +344,7 @@ export function installControlCenterFeedIpcHandlers({
   registerHandle("openpets:studio-auth-logout", async () => {
     authGeneration += 1;
     pendingGoogleAuthGeneration = null;
+    pendingNewAccountToken = null;
     const token = sessionStore.getToken();
     verifiedToken = null;
     sessionStore.clear();
@@ -371,8 +388,218 @@ export function installControlCenterFeedIpcHandlers({
     return result;
   });
 
-  registerHandle("openpets:feed-challenges-get", async () => {
-    return logFailure("challenges-get", await client.getChallenges(sessionStore.getToken()));
+  registerHandle("openpets:feed-challenges-get", async (_event, rawOptions?: unknown) => {
+    const surface =
+      rawOptions && typeof rawOptions === "object" && !Array.isArray(rawOptions)
+        && (rawOptions as Record<string, unknown>).surface === "plugins"
+        ? "plugins"
+        : "community";
+    return logFailure("challenges-get", await client.getChallenges(sessionStore.getToken(), { surface }));
+  });
+
+  registerHandle("openpets:feed-challenge-get", async (_event, rawSlug: unknown, rawOptions?: unknown) => {
+    const slug = typeof rawSlug === "string" ? rawSlug.trim().toLowerCase() : "";
+    if (!STUDIO_CHALLENGE_SLUG_PATTERN.test(slug)) {
+      return { ok: false, kind: "validation", message: "Invalid challenge slug." } as const;
+    }
+    const opts = rawOptions && typeof rawOptions === "object" && !Array.isArray(rawOptions)
+      ? (rawOptions as Record<string, unknown>)
+      : {};
+    const sort = opts.sort === "newest" ? "newest" : "hearts";
+    const offset = typeof opts.offset === "number" && Number.isFinite(opts.offset) && opts.offset > 0
+      ? Math.floor(opts.offset)
+      : undefined;
+    const result = logFailure(
+      "challenge-get",
+      await client.getChallenge(slug, { token: sessionStore.getToken(), sort, offset }),
+    );
+    const signedInUser = sessionStore.getCachedUser();
+    if (result.ok && signedInUser && result.data.winner?.user.username === signedInUser.username) {
+      onVoteSucceeded?.();
+    }
+    return result;
+  });
+
+  registerHandle("openpets:feed-challenge-enter", async (_event, rawSlug: unknown, rawKind: unknown, rawId: unknown) => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    const slug = typeof rawSlug === "string" ? rawSlug.trim().toLowerCase() : "";
+    const kind = rawKind === "pet" || rawKind === "moment" ? rawKind : null;
+    const id = typeof rawId === "string" ? rawId.trim() : "";
+    if (!STUDIO_CHALLENGE_SLUG_PATTERN.test(slug) || !kind || !STUDIO_PROJECT_ID_PATTERN.test(id)) {
+      return { ok: false, kind: "validation", message: "Invalid challenge entry." } as const;
+    }
+    return logFailure("challenge-enter", await client.enterChallenge(auth.data, slug, kind, id));
+  });
+
+  registerHandle(
+    "openpets:feed-challenge-photo",
+    async (_event, rawSlug: unknown, rawHandle: unknown, rawCaption: unknown) => {
+      const auth = requireSignedInToken();
+      if (!auth.ok) return auth;
+      const slug = typeof rawSlug === "string" ? rawSlug.trim().toLowerCase() : "";
+      const handle = typeof rawHandle === "string" ? rawHandle : "";
+      const caption = typeof rawCaption === "string" ? rawCaption.trim() : "";
+      if (!STUDIO_CHALLENGE_SLUG_PATTERN.test(slug)) {
+        return { ok: false, kind: "validation", message: "Invalid challenge slug." } as const;
+      }
+      if (caption.length > STUDIO_FEED_LIMITS.captionMax) {
+        return { ok: false, kind: "validation", message: `Caption must be under ${STUDIO_FEED_LIMITS.captionMax} characters.` } as const;
+      }
+      const record = stagedImages.get(handle);
+      if (!record) {
+        return { ok: false, kind: "validation", message: "That photo expired. Please choose it again." } as const;
+      }
+      const uploaded = await client.uploadImage(auth.data, record.bytes, record.name, record.mimeType);
+      if (!uploaded.ok) {
+        return logFailure("challenge-photo-upload", uploaded);
+      }
+      const posted = await client.postChallengePhoto(auth.data, slug, uploaded.data.id, caption);
+      if (!posted.ok) {
+        return logFailure("challenge-photo-post", posted);
+      }
+      stagedImages.delete(handle);
+      return posted;
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // Creator Profiles, Cover Upload & Notifications
+  // -------------------------------------------------------------------------
+
+  registerHandle("openpets:feed-creator-profile-get", async (_event, rawUsername: unknown) => {
+    const username = typeof rawUsername === "string" ? rawUsername.trim().toLowerCase() : "";
+    if (!STUDIO_USERNAME_PATTERN.test(username)) {
+      return { ok: false, kind: "validation", message: "Invalid username." } as const;
+    }
+    return logFailure("creator-profile-get", await client.getCreatorProfile(username, sessionStore.getToken()));
+  });
+
+  registerHandle("openpets:feed-creator-moments-get", async (_event, rawUsername: unknown, rawOptions?: unknown) => {
+    const username = typeof rawUsername === "string" ? rawUsername.trim().toLowerCase() : "";
+    if (!STUDIO_USERNAME_PATTERN.test(username)) {
+      return { ok: false, kind: "validation", message: "Invalid username." } as const;
+    }
+    const rawBefore =
+      rawOptions && typeof rawOptions === "object" && !Array.isArray(rawOptions)
+        ? (rawOptions as Record<string, unknown>).before
+        : undefined;
+    const before = typeof rawBefore === "number" && Number.isFinite(rawBefore) && rawBefore > 0 ? rawBefore : undefined;
+    return logFailure("creator-moments-get", await client.getCreatorMoments(username, { token: sessionStore.getToken(), before }));
+  });
+
+  registerHandle("openpets:studio-profile-update", async (_event, rawInput: unknown) => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
+      return { ok: false, kind: "validation", message: "Invalid profile update." } as const;
+    }
+    const input = rawInput as Record<string, unknown>;
+    const payload: Record<string, unknown> = {};
+    if (typeof input.displayName === "string") {
+      payload.displayName = input.displayName.trim().slice(0, STUDIO_FEED_LIMITS.displayNameMax);
+    }
+    if (typeof input.username === "string") {
+      const wanted = input.username.trim().toLowerCase();
+      if (!STUDIO_USERNAME_PATTERN.test(wanted)) {
+        return {
+          ok: false,
+          kind: "validation",
+          message: "Use 3 to 24 lowercase letters, numbers, - or _.",
+        } as const;
+      }
+      payload.username = wanted;
+    }
+    if (typeof input.bio === "string") {
+      payload.bio = input.bio.trim().slice(0, STUDIO_FEED_LIMITS.bioMax);
+    }
+    if (input.cover === "") {
+      payload.cover = "";
+    }
+    const validateRef = (raw: unknown, allowOutfit: boolean) => {
+      if (raw === null) return null;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+      const rec = raw as Record<string, unknown>;
+      const source = rec.source === "catalog" || rec.source === "community" || rec.source === "own" ? rec.source : null;
+      const id = typeof rec.id === "string" ? rec.id.trim() : "";
+      if (!source || !STUDIO_SAFE_ID_PATTERN.test(id)) return undefined;
+      if (allowOutfit && typeof rec.outfitId === "string" && rec.outfitId.trim()) {
+        return { source, id, outfitId: rec.outfitId.trim().toLowerCase() };
+      }
+      return { source, id };
+    };
+    if ("avatarPet" in input) {
+      const parsed = validateRef(input.avatarPet, false);
+      if (parsed === undefined) {
+        return { ok: false, kind: "validation", message: "Invalid avatar pet selection." } as const;
+      }
+      payload.avatarPet = parsed;
+    }
+    if ("companion" in input) {
+      const parsed = validateRef(input.companion, true);
+      if (parsed === undefined) {
+        return { ok: false, kind: "validation", message: "Invalid companion selection." } as const;
+      }
+      payload.companion = parsed;
+    }
+    const updated = await client.updateProfilePreferences(auth.data, payload as StudioProfilePreferencesInput);
+    if (!updated.ok) {
+      return logFailure("studio-profile-update", updated);
+    }
+    sessionStore.updateUserIfTokenMatches(auth.data, updated.data);
+    return { ok: true, data: await buildSessionSnapshot(false) } as const;
+  });
+
+  registerHandle("openpets:studio-cover-upload", async (_event, rawHandle: unknown) => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    const handle = typeof rawHandle === "string" ? rawHandle : "";
+    const record = stagedImages.get(handle);
+    if (!record) {
+      return { ok: false, kind: "validation", message: "That cover image expired. Please choose it again." } as const;
+    }
+    const updated = await client.uploadCover(auth.data, record.bytes, record.name, record.mimeType);
+    if (!updated.ok) {
+      return logFailure("studio-cover-upload", updated);
+    }
+    stagedImages.delete(handle);
+    sessionStore.updateUserIfTokenMatches(auth.data, updated.data);
+    return { ok: true, data: await buildSessionSnapshot(false) } as const;
+  });
+
+  registerHandle("openpets:studio-cover-delete", async () => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    const updated = await client.deleteCover(auth.data);
+    if (!updated.ok) {
+      return logFailure("studio-cover-delete", updated);
+    }
+    sessionStore.updateUserIfTokenMatches(auth.data, updated.data);
+    return { ok: true, data: await buildSessionSnapshot(false) } as const;
+  });
+
+  registerHandle("openpets:feed-notifications-list", async (_event, rawOptions?: unknown) => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    const rawBefore =
+      rawOptions && typeof rawOptions === "object" && !Array.isArray(rawOptions)
+        ? (rawOptions as Record<string, unknown>).before
+        : undefined;
+    const before = typeof rawBefore === "number" && Number.isFinite(rawBefore) && rawBefore > 0 ? Math.floor(rawBefore) : undefined;
+    return logFailure("notifications-list", await client.getNotifications(auth.data, { before }));
+  });
+
+  registerHandle("openpets:feed-notifications-unread", async () => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    return logFailure("notifications-unread", await client.getUnreadNotificationCount(auth.data));
+  });
+
+  registerHandle("openpets:feed-notifications-read", async (_event, rawUpTo?: unknown) => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    const upTo = typeof rawUpTo === "number" && Number.isFinite(rawUpTo) && rawUpTo > 0 ? Math.floor(rawUpTo) : undefined;
+    return logFailure("notifications-read", await client.markNotificationsRead(auth.data, upTo));
   });
 
   // -------------------------------------------------------------------------
@@ -441,7 +668,7 @@ export function installControlCenterFeedIpcHandlers({
     }
     const input = rawInput as Record<string, unknown>;
     const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, STUDIO_FEED_LIMITS.maxReportReasonLength) : "";
-    if (!isReportKind(input.kind) || typeof input.id !== "string" || !STUDIO_PROJECT_ID_PATTERN.test(input.id) || !reason) {
+    if (!isReportKind(input.kind) || typeof input.id !== "string" || !isSafeIdForReport(input.kind, input.id) || !reason) {
       return { ok: false, kind: "validation", message: "Choose a report reason." } as const;
     }
     return logFailure("report", await client.report(auth.data, input.kind, input.id, reason));
@@ -690,6 +917,7 @@ export function installControlCenterFeedIpcHandlers({
       try {
         sessionStore.save(exchanged.data.token, exchanged.data.user);
         verifiedToken = exchanged.data.token;
+        pendingNewAccountToken = exchanged.data.newAccount ? exchanged.data.token : null;
       } catch (error) {
         return {
           ok: false,
@@ -698,7 +926,7 @@ export function installControlCenterFeedIpcHandlers({
         };
       }
       logger.debug("studio Google desktop sign-in completed", { userId: exchanged.data.user.id });
-      return { ok: true, data: await buildSessionSnapshot(true) };
+      return { ok: true, data: await buildSessionSnapshot(true, exchanged.data.newAccount) };
     },
   };
 }

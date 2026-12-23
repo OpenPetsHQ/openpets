@@ -321,4 +321,4 @@ empty file. See [Plugin platform](/plugins) for the full authoring workflow.
 
 Building with an AI coding agent? Point your agent at the machine-readable SDK4
 reference at `https://openpets.dev/sdk/llms.txt` or copy a ready-to-run prompt
-from the [Weekly Plugin Hackathon](https://openpets.dev/plugins/hackathon).
+from the [Monthly Plugin Hackathon](https://openpets.dev/plugins/hackathon).

@@ -38,6 +38,7 @@ const studioOnlyUnlockReasons: ReadonlySet<string> = new Set<MotionUnlockReason>
   "pet_choice_vote",
   "challenge_won",
   "limited_claim",
+  "credit_unlock",
 ]);
 
 function normalizeCachedRarity(value: unknown): CatalogPetRarity | undefined {
@@ -94,6 +95,14 @@ function normalizeCachedUnlockRule(value: unknown): CatalogUnlockRule | undefine
       return { kind: "limited_claim", startsAt: rec.startsAt, endsAt: rec.endsAt };
     }
     return { kind: "limited_claim", endsAt: rec.endsAt };
+  }
+  if (rec.kind === "credit_unlock") {
+    const extraKeys = Object.keys(rec).filter((key) => key !== "kind" && key !== "credits");
+    if (extraKeys.length > 0) return undefined;
+    if (typeof rec.credits === "number" && Number.isInteger(rec.credits) && rec.credits >= 1 && rec.credits <= 10000) {
+      return { kind: "credit_unlock", credits: rec.credits };
+    }
+    return undefined;
   }
   return undefined;
 }

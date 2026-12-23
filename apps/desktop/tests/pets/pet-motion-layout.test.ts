@@ -16,14 +16,14 @@ test("Motion fitting preserves the foot and contains extreme artwork in either d
     [input(1280, 1280, 640, 1280), 0.253125],
     [input(4096, 4096, 2048, 4096), 0.0791015625],
     [input(4096, 4096, 512, 4096), 0.04743303571428571],
-    [input(1280, 1280, 640, 640), 0.0125],
+    [input(1280, 1280, 640, 640), 0.253125],
   ] as const) {
     for (const flipped of [false, true]) {
       const layout = calculateMotionLayout({ ...base, flipped });
       close(layout.effectiveScale, expected);
-      close(layout.foot.x, 170); close(layout.foot.y, 412);
+      close(layout.foot.x, 170);
       const body = layout.bodyBounds;
-      assert.ok(body.x >= -1e-9 && body.y >= -1e-9 && body.x + body.width <= 340 + 1e-9 && body.y + body.height <= 420 + 1e-9);
+      assert.ok(body.x >= -1e-9 && body.y >= 8 - 1e-9 && body.x + body.width <= 340 + 1e-9 && body.y + body.height <= 412 + 1e-9);
       const anchor = flipped ? base.geometry.width - base.geometry.footAnchor.x : base.geometry.footAnchor.x;
       close(body.x + anchor * layout.effectiveScale, layout.foot.x);
       close(body.y + base.geometry.footAnchor.y * layout.effectiveScale, layout.foot.y);
@@ -37,8 +37,41 @@ test("Motion fitting preserves the foot and contains extreme artwork in either d
 test("reference geometry retains fitting requested scales and caps larger scales", () => {
   const base = input(600, 641, 320, 617);
   const geometry = { ...base.geometry, pixelsPerUnit: 2.4639 };
-  for (const requestedScale of [0.35, 0.5, 0.75]) close(calculateMotionLayout({ ...base, geometry, requestedScale }).effectiveScale, requestedScale);
-  for (const requestedScale of [1, 1.25]) close(calculateMotionLayout({ ...base, geometry, requestedScale }).effectiveScale, 8 * 2.4639 / 24);
+  for (const requestedScale of [0.35, 0.5, 0.75, 1, 1.25]) close(calculateMotionLayout({ ...base, geometry, requestedScale }).effectiveScale, requestedScale);
+  const capped = calculateMotionLayout({ ...base, geometry, requestedScale: 2 });
+  assert.ok(capped.effectiveScale < 2);
+  assert.ok(capped.bodyBounds.x >= -1e-9 && capped.bodyBounds.y >= 8 - 1e-9);
+  assert.ok(capped.bodyBounds.x + capped.bodyBounds.width <= 340 + 1e-9);
+  assert.ok(capped.bodyBounds.y + capped.bodyBounds.height <= 412 + 1e-9);
+});
+
+test("STARK geometry with transparent space below the foot honors Large scale and stays contained", () => {
+  const layout = calculateMotionLayout({
+    geometry: { width: 627, height: 627, pixelsPerUnit: 2.5, footAnchor: { x: 311, y: 510 } },
+    requestedScale: 1,
+    windowWidth: 340,
+    windowHeight: 420,
+    hitboxBottomInset: 0,
+    hitPadding: 8,
+    flipped: false,
+  });
+  close(layout.effectiveScale, 1);
+  close(layout.bodyBounds.width, 250.8);
+  close(layout.bodyBounds.height, 250.8);
+  close(layout.bodyBounds.x, 45.6);
+  close(layout.bodyBounds.y, 161.2);
+  close(layout.foot.x, 170);
+  close(layout.foot.y, 365.2);
+  close(layout.bodyBounds.x + 124.4, layout.foot.x);
+  close(layout.bodyBounds.y + 204, layout.foot.y);
+  assert.ok(layout.bodyBounds.x >= 0 && layout.bodyBounds.y >= 8 - 1e-9);
+  assert.ok(layout.bodyBounds.x + layout.bodyBounds.width <= 340 + 1e-9);
+  assert.ok(layout.bodyBounds.y + layout.bodyBounds.height <= 412 + 1e-9);
+  assert.ok(layout.hitboxBounds.x >= 0 && layout.hitboxBounds.y >= 0);
+  assert.ok(layout.hitboxBounds.x + layout.hitboxBounds.width <= 340 + 1e-9);
+  assert.ok(layout.hitboxBounds.y + layout.hitboxBounds.height <= 420 + 1e-9);
+  assert.ok(layout.hitboxBounds.x + layout.hitboxBounds.width <= 340 + 1e-9);
+  assert.ok(layout.hitboxBounds.y + layout.hitboxBounds.height <= 420 + 1e-9);
 });
 
 test("native input shape covers both fitted hitbox and shifted body after expansion", () => {

@@ -45,32 +45,52 @@ export function useProviderTestSession({
 }) {
   const [testStage, setTestStage] = useState<ProviderTestStage>("idle");
   const [testResult, setTestResult] = useState<string | null>(null);
+  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const testSessionIdRef = useRef<string | null>(null);
   const transcriptionStartGenerationRef = useRef(0);
   const transcriptionPendingRef = useRef(false);
   const previewActiveRef = useRef(false);
+  const previewGenerationRef = useRef(0);
+  const systemSpeechActiveRef = useRef(false);
   const wasOpenRef = useRef(isOpen);
+
+  const stopPreview = useCallback(async (): Promise<void> => {
+    previewGenerationRef.current += 1;
+    const hadNetworkPreview = previewActiveRef.current;
+    const hadSystemSpeech = systemSpeechActiveRef.current;
+    previewActiveRef.current = false;
+    systemSpeechActiveRef.current = false;
+    setIsPlayingPreview(false);
+
+    if (hadSystemSpeech && typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore restricted environment cleanup errors.
+      }
+    }
+    if (hadNetworkPreview) {
+      await onStopPreview().catch(() => undefined);
+    }
+  }, [onStopPreview]);
 
   const stopActiveResources = useCallback(async (): Promise<void> => {
     transcriptionStartGenerationRef.current += 1;
     const sessionId = testSessionIdRef.current;
     const hadTranscription = Boolean(sessionId || transcriptionPendingRef.current);
-    const hadPreview = previewActiveRef.current;
     testSessionIdRef.current = null;
     transcriptionPendingRef.current = false;
-    previewActiveRef.current = false;
 
-    const tasks: Promise<unknown>[] = [];
+    const tasks: Promise<unknown>[] = [stopPreview()];
     if (hadTranscription) {
       tasks.push(onCancelTranscriptionTest(sessionId ?? undefined).catch(() => undefined));
     }
-    if (hadPreview) {
-      tasks.push(onStopPreview().catch(() => undefined));
-    }
-    if (tasks.length > 0) {
-      await Promise.all(tasks);
-    }
-  }, [onCancelTranscriptionTest, onStopPreview]);
+    await Promise.all(tasks);
+  }, [onCancelTranscriptionTest, stopPreview]);
+
+  const clearTestResult = useCallback(() => {
+    setTestResult(null);
+  }, []);
 
   useEffect(() => {
     const previouslyOpen = wasOpenRef.current;
@@ -78,6 +98,7 @@ export function useProviderTestSession({
     if (previouslyOpen && !isOpen) {
       setTestStage("idle");
       setTestResult(null);
+      setIsPlayingPreview(false);
       void stopActiveResources();
     }
   }, [isOpen, stopActiveResources]);
@@ -94,8 +115,18 @@ export function useProviderTestSession({
     if (voiceName && !systemVoice) {
       throw new Error(t("settings.providers.modal.test.systemVoiceUnavailable"));
     }
-    const utterance = new SpeechSynthesisUtterance("This is your OpenPets voice preview.");
+    const utterance = new SpeechSynthesisUtterance(t("settings.providers.modal.test.previewUtterance"));
     if (systemVoice) utterance.voice = systemVoice;
+    systemSpeechActiveRef.current = true;
+    setIsPlayingPreview(true);
+    utterance.onend = () => {
+      systemSpeechActiveRef.current = false;
+      setIsPlayingPreview(false);
+    };
+    utterance.onerror = () => {
+      systemSpeechActiveRef.current = false;
+      setIsPlayingPreview(false);
+    };
     speechSynthesis.cancel();
     speechSynthesis.speak(utterance);
   }, [t]);
@@ -107,13 +138,30 @@ export function useProviderTestSession({
     try {
       const result = await onTest(input);
       if (result.kind === "tts") {
+        const previewGeneration = ++previewGenerationRef.current;
         previewActiveRef.current = true;
-        const playback = await onPlayPreview(result.bytes, result.mimeType);
-        setTestResult(
-          playback.output === "selected"
-            ? t("settings.providers.modal.test.voicePreviewReady")
-            : `${t("settings.providers.modal.test.voicePreviewReady")} Output fallback: ${playback.reason ?? "system default"}.`,
-        );
+        setIsPlayingPreview(true);
+        setTestResult(t("settings.providers.modal.test.voicePreviewReady"));
+        try {
+          const playback = await onPlayPreview(result.bytes, result.mimeType);
+          if (previewGeneration === previewGenerationRef.current && playback.output !== "selected") {
+            setTestResult(
+              t("settings.providers.modal.test.voicePreviewFallback", {
+                reason: playback.reason ?? t("settings.providers.modal.test.systemDefaultOutput"),
+              }),
+            );
+          }
+        } catch (playError: unknown) {
+          if (previewGeneration !== previewGenerationRef.current) {
+            return;
+          }
+          throw playError;
+        } finally {
+          if (previewGeneration === previewGenerationRef.current) {
+            previewActiveRef.current = false;
+            setIsPlayingPreview(false);
+          }
+        }
       } else if (result.kind === "system-tts") {
         playSystemVoicePreview(voice);
         setTestResult(t("settings.providers.modal.test.voicePreviewReady"));
@@ -121,6 +169,8 @@ export function useProviderTestSession({
         setTestResult(result.detail);
       }
     } catch (error: unknown) {
+      previewActiveRef.current = false;
+      setIsPlayingPreview(false);
       onFormError(error instanceof Error ? error.message : t("settings.providers.modal.test.failed"));
     } finally {
       setTestStage("idle");
@@ -171,7 +221,10 @@ export function useProviderTestSession({
   return {
     testStage,
     testResult,
+    isPlayingPreview,
     handleTest,
+    stopPreview,
+    clearTestResult,
     stopActiveResources,
   };
 }

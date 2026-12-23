@@ -19,6 +19,7 @@ const channels = [
   "openpets:get-catalog-insights",
   "openpets:record-catalog-pet-view",
   "openpets:set-pet-favorite",
+  "openpets:set-pet-rating",
   "openpets:set-default-pet",
   "openpets:set-pet-pool-order",
   "openpets:get-pet-wardrobe",
@@ -324,6 +325,22 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   assert.deepEqual(await getHandler(harness, "openpets:record-catalog-pet-view")(event, "winter-workshop-wick-openpets"), { counted: false });
   assert.deepEqual(await getHandler(harness, "openpets:set-pet-favorite")(event, { petId: "personal", favorited: true }), { favoritePetIds: [] });
   await assert.rejects(async () => getHandler(harness, "openpets:set-pet-favorite")(event, { petId: "personal" }), /Invalid favorite pet request/);
+  assert.deepEqual(
+    await getHandler(harness, "openpets:set-pet-rating")(event, { petId: "personal", paws: 5, tags: ["cozy_vibe"] }),
+    { petRatings: {} },
+  );
+  assert.deepEqual(
+    await getHandler(harness, "openpets:set-pet-rating")(event, { petId: "personal", paws: null }),
+    { petRatings: {} },
+  );
+  await assert.rejects(
+    async () => getHandler(harness, "openpets:set-pet-rating")(event, { petId: "personal", paws: 6 }),
+    /Invalid paw rating/,
+  );
+  await assert.rejects(
+    async () => getHandler(harness, "openpets:set-pet-rating")(event, { petId: "personal" }),
+    /Invalid pet rating request/,
+  );
 }
 
 console.log("control-center pet management IPC handlers passed.");

@@ -14,31 +14,37 @@ import type {
   UpdateStatus,
 } from "./settings-types.js";
 
-/** General settings tab: launch behavior, language, theme, updates, and local app launchers. */
+/** General settings tab: App → App launchers → Updates. */
 export function SettingsGeneralSection({
   api,
   settings,
   launchAtLogin,
   updateStatus,
   unifiedUpdates,
-  busy,
-  locked,
-  run,
+  appBusy,
+  updatesBusy,
+  appLocked,
+  updatesLocked,
+  runUpdates,
   onSetLaunchAtLogin,
   onChangeLocale,
-  patchPreferences,
+  patchAppPreferences,
+  patchUpdatePreferences,
 }: {
   readonly api: ControlCenterApi;
   readonly settings: SettingsState | null;
   readonly launchAtLogin: LaunchAtLoginState | null;
   readonly updateStatus: UpdateStatus | null;
   readonly unifiedUpdates: UnifiedUpdateSnapshot | null;
-  readonly busy: string;
-  readonly locked: boolean;
-  readonly run: (label: string, fn: () => Promise<void>) => Promise<void>;
+  readonly appBusy: string;
+  readonly updatesBusy: string;
+  readonly appLocked: boolean;
+  readonly updatesLocked: boolean;
+  readonly runUpdates: (label: string, fn: () => Promise<void>) => Promise<void>;
   readonly onSetLaunchAtLogin: (checked: boolean) => void;
   readonly onChangeLocale: (locale: string) => void;
-  readonly patchPreferences: (patch: PreferencePatch, successKey: string) => void;
+  readonly patchAppPreferences: (patch: PreferencePatch, successKey: string) => void;
+  readonly patchUpdatePreferences: (patch: PreferencePatch, successKey: string) => void;
 }) {
   const { t, localePreference, availableLocales } = useI18n();
   const preferences = settings?.preferences;
@@ -69,7 +75,7 @@ export function SettingsGeneralSection({
             <Switch
               label={launchTitle}
               checked={launchAtLogin?.enabled ?? false}
-              disabled={!launchAtLogin?.supported || !!busy}
+              disabled={!launchAtLogin?.supported || Boolean(appBusy)}
               onChange={onSetLaunchAtLogin}
             />
           )}
@@ -81,8 +87,8 @@ export function SettingsGeneralSection({
             <Switch
               label={showTitle}
               checked={preferences?.openDefaultPetOnLaunch ?? false}
-              disabled={locked}
-              onChange={(checked) => patchPreferences({ openDefaultPetOnLaunch: checked }, "settings.toast.startupSaved")}
+              disabled={appLocked}
+              onChange={(checked) => patchAppPreferences({ openDefaultPetOnLaunch: checked }, "settings.toast.startupSaved")}
             />
           )}
         />
@@ -94,7 +100,7 @@ export function SettingsGeneralSection({
               label={t("settings.language.title")}
               options={languageOptions}
               value={localePreference}
-              disabled={!!busy}
+              disabled={Boolean(appBusy)}
               onChange={onChangeLocale}
             />
           )}
@@ -107,25 +113,26 @@ export function SettingsGeneralSection({
               label={t("settings.appearance.title")}
               options={appearanceOptions}
               value={preferences?.appearanceTheme ?? "system"}
-              disabled={locked}
-              onChange={(theme) => patchPreferences({ appearanceTheme: theme }, "settings.toast.appearanceSaved")}
+              disabled={appLocked}
+              small
+              onChange={(theme) => patchAppPreferences({ appearanceTheme: theme }, "settings.toast.appearanceSaved")}
             />
           )}
         />
       </SettingsGroup>
+
+      <AppLaunchersSection api={api} />
 
       <SettingsUpdatesSection
         api={api}
         preferences={preferences}
         updateStatus={updateStatus}
         unifiedUpdates={unifiedUpdates}
-        busy={busy}
-        locked={locked}
-        run={run}
-        patchPreferences={patchPreferences}
+        busy={updatesBusy}
+        locked={updatesLocked}
+        run={runUpdates}
+        patchPreferences={patchUpdatePreferences}
       />
-
-      <AppLaunchersSection api={api} />
     </>
   );
 }

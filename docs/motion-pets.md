@@ -114,9 +114,12 @@ loop scheduling, `remaining()` and the coordinator's outro-fits-deadline check
 all use the same effective rate.
 
 Motion presentation fits the complete foot-anchored canvas and nominal hitbox
-inside the existing carrier, accounting for HUD lift and horizontal flipping.
-Initial presentation and later scale overrides share one pure layout calculation;
-native input geometry follows the same committed result. Fitting changes logical
+inside the existing carrier with symmetric hit padding, accounting for HUD lift
+and horizontal flipping. The canvas is fitted to the carrier envelope first and
+the foot anchor is then positioned within that fitted canvas, so transparent
+canvas space below the anchor does not shrink the character. Initial
+presentation and later scale overrides share one pure layout calculation; native
+input geometry follows the same committed result. Fitting changes logical
 display scale, not source pixels or authored clip timing. Requested scales that
 would clip are capped without a minimum-scale floor or reference-art exception.
 

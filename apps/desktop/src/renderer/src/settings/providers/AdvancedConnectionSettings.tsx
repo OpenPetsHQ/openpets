@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { IconChevronDown, IconChevronRight, IconPlus, IconTrash } from "@tabler/icons-react";
+
+import { Button } from "../../components/ui/Button.js";
 import { useI18n } from "../../i18n.js";
-import { Select } from "../../shell/page-kit.js";
-import { ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "./icons.js";
+import { Segmented } from "../../shell/page-kit.js";
 import {
   getDefaultAuthHeader,
   getDefaultAuthStrategy,
@@ -37,6 +39,7 @@ export function AdvancedConnectionSettings({
 }: AdvancedConnectionSettingsProps) {
   const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(Boolean(customAuth || headers.length > 0));
+  const panelId = useId();
 
   const isSystem = adapter === "system-tts";
 
@@ -49,114 +52,113 @@ export function AdvancedConnectionSettings({
 
   function handleUpdateHeaderName(key: string, name: string) {
     onHeadersChange(
-      headers.map((h) => (h.key === key ? { ...h, name } : h)),
+      headers.map((header) => (header.key === key ? { ...header, name } : header)),
     );
   }
 
   function handleUpdateHeaderValue(key: string, value: string) {
     onHeadersChange(
-      headers.map((h) => (h.key === key ? { ...h, value } : h)),
+      headers.map((header) => (header.key === key ? { ...header, value } : header)),
     );
   }
 
   function handleDeleteHeader(key: string) {
     onHeadersChange(
       headers
-        .map((h) => (h.key === key && h.originalName ? { ...h, deleted: true } : h))
-        .filter((h) => h.key !== key || Boolean(h.originalName)),
+        .map((header) => (header.key === key && header.originalName ? { ...header, deleted: true } : header))
+        .filter((header) => header.key !== key || Boolean(header.originalName)),
     );
   }
 
-  const activeHeaders = headers.filter((h) => !h.deleted);
+  const activeHeaders = headers.filter((header) => !header.deleted);
 
   return (
-    <div className="border-t border-blue-50 dark:border-slate-800 pt-2">
+    <div className="cc-provider-advanced">
       <button
         type="button"
-        className="flex items-center gap-1.5 text-xs font-bold text-slatecopy hover:text-navy dark:hover:text-slate-100 cursor-pointer py-1"
-        onClick={() => setIsOpen(!isOpen)}
+        className="cc-provider-advanced-toggle"
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        onClick={() => setIsOpen((open) => !open)}
       >
-        {isOpen ? (
-          <ChevronDownIcon className="w-3.5 h-3.5" />
-        ) : (
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-        )}
+        {isOpen ? <IconChevronDown size={15} aria-hidden="true" /> : <IconChevronRight size={15} aria-hidden="true" />}
         <span>{t("settings.providers.modal.advanced")}</span>
       </button>
 
       {isOpen && (
-        <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-blue-100/60 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-4">
-          {/* Profile Slug ID */}
-          <div>
-            <label
-              htmlFor="modal-provider-slug"
-              className="block text-[11px] font-bold text-navy dark:text-slate-100 mb-1"
-            >
+        <div id={panelId} className="cc-provider-advanced-panel">
+          <div className="cc-provider-field">
+            <label htmlFor="modal-provider-slug" className="cc-provider-field-label">
               {t("settings.providers.modal.advanced.slug")}
             </label>
             <input
               id="modal-provider-slug"
               type="text"
-              className="settings-select w-full text-xs font-mono"
-              placeholder="e.g. openrouter-primary"
+              className="cc-input is-mono"
+              placeholder={t("settings.providers.modal.advanced.slugPlaceholder")}
               value={profileId}
               maxLength={64}
               disabled={isEditing || disabled}
-              onChange={(e) => onProfileIdChange(e.target.value)}
+              onChange={(event) => onProfileIdChange(event.target.value)}
             />
           </div>
 
-          {/* Custom Auth Header Scheme */}
           {!isSystem && (
-            <div className="flex flex-col gap-2">
-              <span className="text-[11px] font-bold text-navy dark:text-slate-100">
-                {t("settings.providers.modal.advanced.authScheme")}
-              </span>
-              <Select
-                label={t("settings.providers.modal.advanced.authScheme")}
-                value={customAuth ? "custom" : "default"}
-                disabled={disabled}
-                options={[
-                  {
-                    value: "default",
-                    label: t("settings.providers.modal.advanced.authDefault", {
-                      header: getDefaultAuthHeader(adapter),
-                      strategy: getDefaultAuthStrategy(adapter),
-                    }),
-                  },
-                  { value: "custom", label: t("settings.providers.modal.advanced.authCustom") },
-                ]}
-                onChange={(value) => {
-                  if (value === "default") {
-                    onCustomAuthChange(null);
-                  } else {
-                    onCustomAuthChange({
-                      headerName: getDefaultAuthHeader(adapter),
-                      strategy: getDefaultAuthStrategy(adapter),
-                    });
-                  }
-                }}
-              />
+            <div className="cc-provider-field">
+              <div className="cc-provider-inline-head">
+                <span className="cc-provider-field-label">
+                  {t("settings.providers.modal.advanced.authScheme")}
+                </span>
+                <Segmented<"default" | "custom">
+                  label={t("settings.providers.modal.advanced.authScheme")}
+                  value={customAuth ? "custom" : "default"}
+                  disabled={disabled}
+                  small
+                  options={[
+                    { value: "default", label: t("settings.providers.modal.advanced.authModeDefault") },
+                    { value: "custom", label: t("settings.providers.modal.advanced.authModeCustom") },
+                  ]}
+                  onChange={(value) => {
+                    if (value === "default") {
+                      onCustomAuthChange(null);
+                    } else {
+                      onCustomAuthChange({
+                        headerName: getDefaultAuthHeader(adapter),
+                        strategy: getDefaultAuthStrategy(adapter),
+                      });
+                    }
+                  }}
+                />
+              </div>
 
-              {customAuth && (
-                <div className="grid grid-cols-2 gap-2 mt-1">
+              {!customAuth ? (
+                <span className="cc-provider-field-hint">
+                  {t("settings.providers.modal.advanced.authDefault", {
+                    header: getDefaultAuthHeader(adapter),
+                    strategy: getDefaultAuthStrategy(adapter),
+                  })}
+                </span>
+              ) : (
+                <div className="cc-provider-auth-custom-row">
                   <input
                     type="text"
-                    className="settings-select text-xs font-mono"
-                    placeholder="Header Name"
+                    className="cc-input is-mono"
+                    aria-label={t("settings.providers.modal.advanced.authHeaderLabel")}
+                    placeholder={t("settings.providers.modal.advanced.authHeaderPlaceholder")}
                     value={customAuth.headerName}
                     disabled={disabled}
-                    onChange={(e) =>
-                      onCustomAuthChange({ ...customAuth, headerName: e.target.value })
+                    onChange={(event) =>
+                      onCustomAuthChange({ ...customAuth, headerName: event.target.value })
                     }
                   />
-                  <Select
-                    label={t("settings.providers.modal.advanced.authScheme")}
+                  <Segmented<"bearer" | "raw">
+                    label={t("settings.providers.modal.advanced.authStrategyLabel")}
                     value={customAuth.strategy}
                     disabled={disabled}
+                    small
                     options={[
-                      { value: "bearer", label: "Bearer <token>" },
-                      { value: "raw", label: "Raw <token>" },
+                      { value: "bearer", label: t("settings.providers.modal.advanced.authStrategyBearer") },
+                      { value: "raw", label: t("settings.providers.modal.advanced.authStrategyRaw") },
                     ]}
                     onChange={(strategy) => onCustomAuthChange({ ...customAuth, strategy })}
                   />
@@ -165,53 +167,56 @@ export function AdvancedConnectionSettings({
             </div>
           )}
 
-          {/* Custom Request Headers */}
           {!isSystem && (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-navy dark:text-slate-100">
+            <div className="cc-provider-field">
+              <div className="cc-provider-inline-head">
+                <span className="cc-provider-field-label">
                   {t("settings.providers.modal.advanced.headers", { count: activeHeaders.length })}
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-compact text-[11px] flex items-center gap-1"
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  icon={<IconPlus size={13} />}
                   disabled={disabled || activeHeaders.length >= 16}
                   onClick={handleAddHeader}
                 >
-                  <PlusIcon className="w-3 h-3" />
-                  <span>{t("settings.providers.modal.advanced.addHeader")}</span>
-                </button>
+                  {t("settings.providers.modal.advanced.addHeader")}
+                </Button>
               </div>
 
-              {activeHeaders.map((hdr) => (
-                <div key={hdr.key} className="flex gap-2 items-center">
+              {activeHeaders.map((header) => (
+                <div key={header.key} className="cc-provider-header-row">
                   <input
                     type="text"
-                    className="settings-select flex-1 text-xs font-mono"
+                    className="cc-input is-mono"
                     placeholder={t("settings.providers.modal.advanced.headerName")}
-                    value={hdr.name}
+                    value={header.name}
                     disabled={disabled}
-                    onChange={(e) => handleUpdateHeaderName(hdr.key, e.target.value)}
+                    onChange={(event) => handleUpdateHeaderName(header.key, event.target.value)}
                   />
                   <input
                     type="text"
-                    className="settings-select flex-1 text-xs font-mono"
+                    className="cc-input is-mono"
                     placeholder={
-                      hdr.originalName
+                      header.originalName
                         ? t("settings.providers.modal.advanced.headerKeep")
                         : t("settings.providers.modal.advanced.headerValue")
                     }
-                    value={hdr.value}
+                    value={header.value}
                     disabled={disabled}
-                    onChange={(e) => handleUpdateHeaderValue(hdr.key, e.target.value)}
+                    onChange={(event) => handleUpdateHeaderValue(header.key, event.target.value)}
                   />
                   <button
                     type="button"
-                    className="text-slatecopy hover:text-red-600 p-1 cursor-pointer"
+                    className="cc-icon-button"
+                    aria-label={t("settings.providers.modal.advanced.removeHeaderAria", {
+                      name: header.name.trim() || t("settings.providers.modal.advanced.headerName"),
+                    })}
+                    title={t("settings.providers.modal.advanced.removeHeader")}
                     disabled={disabled}
-                    onClick={() => handleDeleteHeader(hdr.key)}
+                    onClick={() => handleDeleteHeader(header.key)}
                   >
-                    <TrashIcon className="w-3.5 h-3.5" />
+                    <IconTrash size={14} />
                   </button>
                 </div>
               ))}

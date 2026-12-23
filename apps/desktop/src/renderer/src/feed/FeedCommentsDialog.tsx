@@ -8,21 +8,23 @@ import type {
   StudioResult,
 } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
+import { AccessibleDialog, ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
-import { FeedModalDialog } from "./FeedModalDialog.js";
 
 function CommentRow({
   comment,
   isReply = false,
   deletingId,
   onDelete,
+  onOpenCreator,
 }: {
   readonly comment: StudioComment;
   readonly isReply?: boolean;
   readonly deletingId: string | null;
   readonly onDelete: (commentId: string) => void;
+  readonly onOpenCreator?: (username: string) => void;
 }) {
   const { t } = useI18n();
   const avatarUrl = safeStudioMediaUrl(comment.author?.avatarUrl ?? undefined);
@@ -37,7 +39,17 @@ function CommentRow({
       )}
       <div className="cc-feed-comment-content">
         <div className="cc-feed-comment-meta">
-          <strong>{comment.author?.name || comment.author?.username || t("cc.feed.deletedAuthor")}</strong>
+          {comment.author?.username && onOpenCreator ? (
+            <button
+              type="button"
+              className="cc-feed-inline-user"
+              onClick={() => onOpenCreator(comment.author!.username)}
+            >
+              {comment.author.name || comment.author.username}
+            </button>
+          ) : (
+            <strong>{comment.author?.name || comment.author?.username || t("cc.feed.deletedAuthor")}</strong>
+          )}
           {comment.canDelete && !comment.deleted && (
             <button
               type="button"
@@ -62,6 +74,7 @@ function CommentRow({
                 isReply
                 deletingId={deletingId}
                 onDelete={onDelete}
+                onOpenCreator={onOpenCreator}
               />
             ))}
           </div>
@@ -81,6 +94,7 @@ export function FeedCommentsDialog({
   onDeleteComment,
   onRequireSignIn,
   onThreadUpdated,
+  onOpenCreator,
 }: {
   readonly target: { readonly kind: StudioCommentTargetKind; readonly id: string; readonly title: string } | null;
   readonly suspended?: boolean;
@@ -91,6 +105,7 @@ export function FeedCommentsDialog({
   readonly onDeleteComment: (commentId: string) => Promise<StudioResult<{ readonly ok: true }>>;
   readonly onRequireSignIn: (reason: string) => void;
   readonly onThreadUpdated: (kind: StudioCommentTargetKind, id: string, thread: StudioCommentThread) => void;
+  readonly onOpenCreator?: (username: string) => void;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -99,6 +114,7 @@ export function FeedCommentsDialog({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -197,52 +213,59 @@ export function FeedCommentsDialog({
   }
 
   return (
-    <FeedModalDialog
-      isOpen={target !== null && !suspended}
-      onClose={onClose}
-      titleId={titleId}
-      isBusy={submitting}
-      className="cc-feed-comments-modal"
-    >
-      <div className="cc-feed-dialog-header">
-        <div>
-          <h1 id={titleId} className="cc-feed-dialog-title">
-            {t("cc.feed.comments.title", { name: target?.title ?? "" })}
-          </h1>
-          <p className="cc-feed-dialog-subtitle">
-            {t("cc.feed.comments.count", { count: String(thread?.count ?? 0) })}
-          </p>
-        </div>
-        <button type="button" className="cc-feed-icon-btn" aria-label={t("cc.feed.close")} onClick={onClose}>
-          <IconX size={18} />
-        </button>
-      </div>
-
-      <div className="cc-feed-dialog-body cc-feed-comments-body">
-        {error && <PageNotice tone="error">{error}</PageNotice>}
-
-        {loading && !thread ? (
-          <p className="cc-feed-muted">{t("cc.feed.loading")}</p>
-        ) : thread && thread.comments.length > 0 ? (
-          <div className="cc-feed-comment-list">
-            {thread.comments.map((comment) => (
-              <CommentRow
-                key={comment.id}
-                comment={comment}
-                deletingId={deletingId}
-                onDelete={(id) => void handleDelete(id)}
-              />
-            ))}
+    <>
+      <AccessibleDialog
+        isOpen={target !== null && !suspended}
+        onClose={onClose}
+        titleId={titleId}
+        isBusy={submitting}
+        className="cc-feed-dialog cc-feed-comments-modal"
+      >
+        <div className="cc-feed-dialog-header">
+          <div>
+            <h2 id={titleId} className="cc-feed-dialog-title">
+              {t("cc.feed.comments.title", { name: target?.title ?? "" })}
+            </h2>
+            <p className="cc-feed-dialog-subtitle">
+              {t("cc.feed.comments.count", { count: String(thread?.count ?? 0) })}
+            </p>
           </div>
-        ) : (
-          <p className="cc-feed-muted">{t("cc.feed.comments.empty")}</p>
-        )}
+          <button type="button" className="cc-feed-icon-btn" aria-label={t("cc.feed.close")} onClick={onClose}>
+            <IconX size={18} />
+          </button>
+        </div>
 
-        <form className="cc-feed-comment-form" onSubmit={(event) => void handleSubmit(event)}>
+        <div className="cc-feed-dialog-body cc-feed-comments-body">
+          {error && <PageNotice tone="error">{error}</PageNotice>}
+
+          {loading && !thread ? (
+            <p className="cc-feed-muted">{t("cc.feed.loading")}</p>
+          ) : thread && thread.comments.length > 0 ? (
+            <div className="cc-feed-comment-list">
+              {thread.comments.map((comment) => (
+                <CommentRow
+                  key={comment.id}
+                  comment={comment}
+                  deletingId={deletingId}
+                  onDelete={(id) => setConfirmDeleteCommentId(id)}
+                  onOpenCreator={onOpenCreator ? (username) => {
+                    onClose();
+                    onOpenCreator(username);
+                  } : undefined}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="cc-feed-muted">{t("cc.feed.comments.empty")}</p>
+          )}
+        </div>
+
+        <form className="cc-feed-comment-form cc-feed-comments-footer" onSubmit={(event) => void handleSubmit(event)}>
           <input
             type="text"
             value={body}
             maxLength={1500}
+            aria-label={signedIn ? t("cc.feed.comments.placeholder") : t("cc.feed.comments.signInPlaceholder")}
             placeholder={signedIn ? t("cc.feed.comments.placeholder") : t("cc.feed.comments.signInPlaceholder")}
             disabled={submitting}
             onChange={(event) => setBody(event.target.value)}
@@ -257,7 +280,25 @@ export function FeedCommentsDialog({
             {signedIn ? t("cc.feed.comments.send") : t("cc.feed.auth.signIn")}
           </Button>
         </form>
-      </div>
-    </FeedModalDialog>
+      </AccessibleDialog>
+
+      <ConfirmDialog
+        isOpen={confirmDeleteCommentId !== null}
+        title={t("cc.feed.comments.deleteConfirmTitle")}
+        message={t("cc.feed.comments.deleteConfirmBody")}
+        confirmLabel={t("cc.feed.comments.delete")}
+        cancelLabel={t("cc.feed.cancel")}
+        closeLabel={t("cc.feed.close")}
+        busy={deletingId !== null}
+        onClose={() => setConfirmDeleteCommentId(null)}
+        onConfirm={() => {
+          const id = confirmDeleteCommentId;
+          setConfirmDeleteCommentId(null);
+          if (id) {
+            void handleDelete(id);
+          }
+        }}
+      />
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n.js";
 import { Select } from "../../shell/page-kit.js";
 import {
@@ -98,9 +98,9 @@ export function VoiceControl({
     };
 
     return (
-      <div className="flex flex-col gap-2">
-        <div>
-          <span className="block text-xs font-bold text-navy dark:text-slate-100 mb-1">
+      <div className="cc-provider-voice-block">
+        <div className="cc-provider-field">
+          <span className="cc-provider-field-label">
             {t("settings.providers.field.voice")}
           </span>
           <Select
@@ -120,27 +120,24 @@ export function VoiceControl({
         </div>
 
         {showCustomInput && (
-          <div>
-            <label
-              htmlFor="modal-provider-custom-system-voice"
-              className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-            >
+          <div className="cc-provider-field">
+            <label htmlFor="modal-provider-custom-system-voice" className="cc-provider-field-label">
               {t("settings.providers.field.voiceCustomSystemLabel")}
             </label>
             <input
               id="modal-provider-custom-system-voice"
               type="text"
-              className="settings-select w-full text-xs font-mono"
+              className="cc-input is-mono"
               placeholder={t("settings.providers.field.voiceCustomSystemPlaceholder")}
               value={voice}
               disabled={disabled}
               maxLength={128}
-              onChange={(e) => onChange(e.target.value)}
+              onChange={(event) => onChange(event.target.value)}
             />
           </div>
         )}
 
-        <p className="text-[11px] text-slatecopy m-0">
+        <p className="cc-provider-field-hint">
           {t("settings.providers.field.voiceSystemHint")}
         </p>
       </div>
@@ -161,11 +158,10 @@ export function VoiceControl({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        {/* Preset Selector Dropdown */}
-        <div>
-          <span className="block text-xs font-bold text-navy dark:text-slate-100 mb-1">
+    <div className="cc-provider-voice-block">
+      <div className="cc-provider-form-grid">
+        <div className="cc-provider-field">
+          <span className="cc-provider-field-label">
             {t("settings.providers.field.voicePresets")}
           </span>
           <Select
@@ -188,29 +184,24 @@ export function VoiceControl({
           />
         </div>
 
-        {/* Explicit Editable Voice Identifier Field */}
-        <div>
-          <label
-            htmlFor="modal-provider-voice"
-            className="block text-xs font-bold text-navy dark:text-slate-100 mb-1"
-          >
+        <div className="cc-provider-field">
+          <label htmlFor="modal-provider-voice" className="cc-provider-field-label">
             {t(fieldLabelKey)}
           </label>
           <input
             id="modal-provider-voice"
             type="text"
-            className="settings-select w-full text-xs font-mono"
+            className="cc-input is-mono"
             placeholder={t(placeholderKey)}
             value={voice}
             disabled={disabled}
             maxLength={128}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(event) => onChange(event.target.value)}
           />
         </div>
       </div>
 
-      {/* Provider-specific explanatory hint */}
-      <p className="text-[11px] text-slatecopy m-0">
+      <p className="cc-provider-field-hint">
         {t(hintKey)}
       </p>
     </div>

@@ -4,6 +4,11 @@ import { mergePetAssistantPersonality } from "../assistant/pet-assistant-persona
 import { normalizePosition } from "../pets/default-pet-position-state.js";
 import { assertSafePetId } from "../pets/pet-paths.js";
 import { normalizePetPoolOrder } from "../pets/pet-pool.js";
+import {
+  normalizePetRatingTags,
+  type PersistedPetRating,
+  type PetRatingTagId,
+} from "../pets/pet-rating-contract.js";
 import { normalizePinnedPetIds } from "../pets/pinned-pets.js";
 import { resolveMarkedSeenWhatsNewVersion } from "../updates/whats-new.js";
 import { markOnboardingCompleted, togglePetHorizontalFlipMap } from "./app-state-core.js";
@@ -157,6 +162,33 @@ export function setPetFavorite(petId: string, favorited: boolean): readonly stri
     : current.filter((candidate) => candidate !== petId);
   updatePreferences({ favoritePetIds: next });
   return getFavoritePetIds();
+}
+
+export function getPetRatings(): Readonly<Record<string, PersistedPetRating>> {
+  return getInitializedState().preferences.petRatings ?? {};
+}
+
+/** Save or clear a pet's 1-5 paw rating and optional vibe tags in local preferences. */
+export function setPetRating(
+  petId: string,
+  rating: { readonly paws: number; readonly tags?: readonly PetRatingTagId[] } | null,
+): Readonly<Record<string, PersistedPetRating>> {
+  assertSafePetId(petId);
+  const next: Record<string, PersistedPetRating> = { ...getPetRatings() };
+  if (rating === null) {
+    delete next[petId];
+  } else {
+    if (!Number.isInteger(rating.paws) || rating.paws < 1 || rating.paws > 5) {
+      throw new Error("Invalid paw rating: expected an integer between 1 and 5.");
+    }
+    next[petId] = {
+      paws: rating.paws,
+      tags: normalizePetRatingTags(rating.tags),
+      updatedAt: Date.now(),
+    };
+  }
+  updatePreferences({ petRatings: next });
+  return getPetRatings();
 }
 
 /** Replace one pet's wardrobe preference; `undefined` restores the pet's own behavior. */

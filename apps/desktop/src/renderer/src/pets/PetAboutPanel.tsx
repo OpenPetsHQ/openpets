@@ -9,17 +9,20 @@ import {
   IconSparkles,
 } from "@tabler/icons-react";
 
+import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import { UnlockRequirementCallout, type MotionUnlockActionHandlers } from "./motion-rarity.js";
 import { formatPackageSize, shouldShowPackageSize } from "./pet-browser-helpers.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
+import { PetRatingPanel } from "./PetRatingPanel.js";
 
-/** Second panel for a pet that is not a companion yet: description, stats, creator, size, and capabilities. */
+/** Second panel for a pet that is not a companion yet: description, stats, ratings, creator, size, and capabilities. */
 export function AboutPanel({
   pet,
   claimingTargetKey = null,
   unlockHandlers,
   provenanceLine,
   onOpenCreator,
+  onRatePet,
   t,
 }: {
   readonly pet: PetDetailPet;
@@ -27,6 +30,7 @@ export function AboutPanel({
   readonly unlockHandlers?: MotionUnlockActionHandlers;
   readonly provenanceLine?: string | null;
   readonly onOpenCreator?: (creatorId: string) => void;
+  readonly onRatePet?: (paws: number | null, tags: readonly PetRatingTagId[]) => void;
   readonly t: PetDetailTranslate;
 }) {
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
@@ -135,6 +139,18 @@ export function AboutPanel({
               ))}
             </div>
           </div>
+        )}
+
+        {onRatePet && (
+          <PetRatingPanel
+            petName={pet.displayName}
+            stats={stats}
+            userRating={pet.userRating}
+            installed={false}
+            variant="embedded"
+            onRate={onRatePet}
+            t={t}
+          />
         )}
       </div>
 

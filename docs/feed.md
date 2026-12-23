@@ -1,18 +1,21 @@
-# Community Feed
+# Community Hub & Feed
 
-The v5.0.0 Control Center **Feed** unifies official OpenPets updates, Motion pet drops, weekly Pet Choice voting, and the global Studio community stream into a single primary destination (`Feed`), replacing the standalone `What's New` sidebar tab while keeping `Feedback` separate.
+The v5.0.0 Control Center **Community** hub (internal route `feed`, legacy alias `whats-new`) unifies live community Moments, art-directed **Challenges**, weekly **Pet Vote**, official **Updates**, an idle-friendly **Notification Bell**, and expressive **User Profiles** into a single primary sidebar destination — keeping `Companions` as the default landing route and `Feedback` separate. See [Community Hub & Challenges (`docs/challenges.md`)](./challenges.md) for the full product vision, structured challenge contract, and Studio Admin authoring specification.
 
 ## Product direction
 
-- **Single primary destination (`Feed`)** positioned in the primary sidebar right after `Companions` (keeping `Companions` as the default landing route).
-- **Two filter tabs**:
-  - **`All` (Global Feed)** — shows at most one pinned hero at the top (an open weekly Pet Choice ballot takes priority over a pinned official announcement), followed by a chronological stream interleaving official `announcements/v2.json` posts with global Studio community items (`GET /api/feed?tab=foryou`), with Motion Pet Drops and active Challenges woven in as native cards.
-  - **`Updates`** — filters the Feed to official releases, changelogs, and announcements (`announcements/v2.json` + app update banner). Legacy `"whats-new"` routes, tray entries, and announcement CTAs resolve to `Feed -> Updates`.
-- **Zero-login browsing and native 1-click install** — anonymous users browse `All` and `Updates`, read comment threads, copy canonical share links, and 1-click install Motion catalog pets, Studio community pets, and Marketplace plugins directly from feed cards.
-- **Outward share loops** — every Moment, Community Pet, Motion Drop, and Pet Choice ballot exposes a 1-click canonical `https://openpets.dev/...` share link (and posting a Moment surfaces an immediate copy-link action).
-- **Low-friction Studio sign-in** — Google 1-click sign-in (PKCE one-time-code desktop handoff via `openpets://studio-auth`) and Email 6-digit code, prompted lazily when clicking Heart, Vote, Comment, or Post a Moment.
-- **Tweet-simple Quick Post** — caption, pasted/dropped/picked screenshots (up to 4 images, <= 10 MB each), and an optional single installed-pet tag. Multi-pet Playdate scene editing and pet generation stay on Studio web (`openpets.dev/studio`).
-- **Scope intentionally deferred past v5.0.0** — `Following` tab and Follow buttons (deferred until creator density warrants a follow graph).
+- **Single primary destination (`Community`)** positioned in the primary sidebar right after `Companions`, with a quiet dot indicator driven by `use-community-attention.ts` (personal unread notifications, unseen official announcements, or newly opened Pet Vote / Featured Challenge cleared on visit).
+- **Four focused tabs** in a full-width tab bar row cleanly separated from the header controls (`+ Post Moment`, `Refresh`, `NotificationBellPopover`, and Your Profile `@username` chip / `Sign in`):
+  - **`Feed`** — enforces a strict three-tier visual budget:
+    - *Slot 0 (Smart Yielding Hero, max 1 card)*: pinned unseen official announcement → open unvoted Pet Choice ballot → unentered featured active consumer challenge → collapsed when done.
+    - *Slot 1 (Compact "Happening Now" rail)*: clickable event pills for live events NOT currently occupying Slot 0.
+    - *Chronological stream*: official `showInFeed` announcements, Moments, Shared Pets, Payoff Celebrations (completed Pet Choice & ready Photo Contest companions), and selective `MotionDropsCard` only for active unclaimed `limited_claim` drops.
+  - **`Challenges`** — four auto-hiding consumer lanes (`?surface=community`, excluding Plugin Hackathons which stay in `Plugins` / `/plugins/hackathon`): Flagship Hero Event, More Live Now, Judging & Coming Soon, and Hall of Fame. Clicking any card opens the in-app `ChallengeDetailView` (threshold-gated Top 3 Podium at `>= 5` entries with full actions retained on leading cards, `Most Hearted` / `Newest` sorting, `"Your Entry"` status bar, and native `ChallengeEnterDialog` / `"Post & Enter"` with `409` partial-success recovery).
+  - **`Pet Vote`** — dedicated weekly Pet Choice home (`FeedPetVoteTab`) with deterministic candidate ordering, Payoff Celebration spotlight, Past Winners 1-click install, and a footer link into `Feedback (Pets)`.
+  - **`Updates`** — official releases, changelogs, and announcements (`announcements/v2.json` + app update banner). Legacy `"whats-new"` routes and `"all"` feed filters alias cleanly to `Community -> Updates` / `Community -> Feed`.
+- **In-app User Profiles & Pet-Only Avatars** — `CreatorProfileView` (cover, pet-only avatar, animated Featured Companion hero, static grid thumbnails, smart `Pets` vs `Moments` default tab, `Trophies & Badges` shelf with keepsakes, and `Report` action) plus `EditProfileDialog` (display name, `@username` with mid-session rebind, bio, cover upload/remove, Featured Companion + 1-click active Desktop pet sync, pet-only avatar picker).
+- **Desktop Pet ↔ Community bridge** — right-clicking any desktop companion exposes `"Share a Moment…"`, preserving `preTaggedPetId` across cold Control Center launch and lazy Google/Email sign-in detours.
+- **Zero-login browsing & pure user surface** — anonymous users browse all tabs, profiles, galleries, and comments, copy canonical `https://openpets.dev/...` share links, and 1-click install community pets. Desktop Control Center and public Studio views carry zero admin UI or Karma/XP points.
 
 ## Ownership & architecture
 
@@ -22,8 +25,8 @@ The v5.0.0 Control Center **Feed** unifies official OpenPets updates, Motion pet
 | PKCE link parser | `apps/desktop/src/studio-auth-link-protocol.ts` | Electron-free parser for `openpets://studio-auth?code=...&nonce=...` deep links. |
 | Encrypted session store | `apps/desktop/src/studio-session.ts` | OS-keychain (`safeStorage`) bearer token persistence (`studio-session.enc`), cached public account summary, pending PKCE verifier/nonce state, `401` auto-invalidation, and session-change notifications. |
 | Bounded HTTP client | `apps/desktop/src/studio-client.ts` | Main-process HTTPS client targeting `studio-api.openpets.dev` with timeouts, response byte caps, `redirect: "error"`, optional Bearer auth, and multipart image uploads. |
-| Control Center IPC | `apps/desktop/src/control-center-feed-ipc.ts` | Sender-authorized IPC handlers, staged image-upload handles (no raw filesystem paths over IPC), origin-locked community pet ZIP installs, and Studio web deep-link validation. |
-| Renderer timeline & UI | `apps/desktop/src/renderer/src/feed/*` | Unified `FeedPage` (`All` / `Updates`), pure timeline composer (`feed-timeline.ts`), `FeedBallotCard`, `MotionDropsCard`, `FeedItemCard`, `FeedCommentsDialog`, `MomentComposerDialog`, `StudioSignInDialog`. |
+| Control Center IPC | `apps/desktop/src/control-center/control-center-feed-ipc.ts` | Sender-authorized IPC handlers (`openpets:studio-*`, `openpets:feed-*`), staged image-upload handles (no raw filesystem paths over IPC), origin-locked community pet ZIP installs, challenge entry/photo endpoints, creator profile/cover/preferences IPC, Notification Bell endpoints, and Studio web deep-link validation. |
+| Renderer timeline & UI | `apps/desktop/src/renderer/src/feed/*` | 4-tab `FeedPage` (`Community`), pure timeline composer (`feed-timeline.ts`), `use-community-attention.ts`, `NotificationBellPopover`, `FeedChallengesTab`, `ChallengeDetailView`, `ChallengeEnterDialog`, `FeedPetVoteTab`, `CreatorProfileView`, `EditProfileDialog`, `challenge-theme.ts` (8 bundled WebP covers + Light/Dark theme classes), `FeedBallotCard`, `MotionDropsCard`, `FeedItemCard`, `FeedCommentsDialog`, `MomentComposerDialog`, `StudioSignInDialog`. |
 | Studio API & web handoff | `web/studio/studio/api/auth.py`, `web/studio/studio/accounts/google.py`, `web/app/pages/studio/sign-in.vue`, `web/studio/studio/catalog.py`, `web/studio/studio/api/social_views.py`, `web/studio/studio/api/motion_unlocks.py` | PKCE single-use desktop Google OAuth exchange (`POST /api/auth/desktop/exchange`), Motion catalog ref + verified rarity/edition resolution in Moments/Feed, and signed-in Motion unlock/claim endpoints (`GET /api/motion-unlocks`, `POST /api/motion-unlocks/claim`). |
 
 ## Security & operational invariants

@@ -8,9 +8,30 @@
 import { BoundedHttpError, fetchBoundedResponse } from "../shared/bounded-http.js";
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import {
+  parseStudioAccountOverviewFromMe,
+  parseStudioBillingConfirm,
+  parseStudioBillingPacks,
+  parseStudioBillingPurchases,
+  parseStudioMotionUnlockPurchase,
+  parseStudioProjectList,
+  parseStudioProjectSummary,
+  type StudioAccountOverview,
+  type StudioBillingConfirmResult,
+  type StudioBillingPacksResult,
+  type StudioCreditPurchase,
+  type StudioMotionUnlockPurchaseResult,
+  type StudioProjectSummary,
+  type StudioStyleId,
+} from "./studio-billing-contract.js";
+import {
+  parseChallengeDetail,
+  parseChallengeEntry,
   parseChallengesSnapshot,
+  parseCreatorMomentsPage,
+  parseCreatorProfile,
   parseFeedMoment,
   parseFeedPage,
+  parseNotificationsPage,
   parsePetChoiceRound,
   parsePetChoiceSnapshot,
   parseStudioAccountFromMe,
@@ -22,6 +43,7 @@ import {
   parseStudioMotionUnlocksSnapshot,
   parseStudioSignInResult,
   parseStudioUploadResult,
+  parseUnreadNotificationCount,
   STUDIO_FEED_LIMITS,
   type FeedMoment,
   type FeedPage,
@@ -30,15 +52,22 @@ import {
   type StudioAccountSummary,
   type StudioAuthProviders,
   type StudioAuthSignInResult,
+  type StudioChallengeDetail,
+  type StudioChallengeEntry,
+  type StudioChallengeSort,
   type StudioChallengesSnapshot,
   type StudioComment,
   type StudioCommentTargetKind,
   type StudioCommentThread,
+  type StudioCreatorMomentsPage,
+  type StudioCreatorProfile,
   type StudioEmailStartResult,
   type StudioErrorKind,
   type StudioHeartResult,
   type StudioHeartTargetKind,
   type StudioMotionUnlocksSnapshot,
+  type StudioNotificationsPage,
+  type StudioProfilePreferencesInput,
   type StudioReportTargetKind,
   type StudioResult,
   type StudioUploadResult,
@@ -59,6 +88,24 @@ export interface StudioMomentCreateInput {
   }>;
 }
 
+export interface StudioProjectCreateInput {
+  readonly name: string;
+  readonly concept: string;
+  readonly style: StudioStyleId;
+  readonly looks: number;
+  readonly photos?: ReadonlyArray<{
+    readonly bytes: Uint8Array;
+    readonly filename: string;
+    readonly mimeType: string;
+  }>;
+}
+
+export interface StudioProjectMoreLooksInput {
+  readonly looks: number;
+  readonly concept?: string;
+  readonly style?: StudioStyleId;
+}
+
 export interface StudioClient {
   getAuthProviders(): Promise<StudioResult<StudioAuthProviders>>;
   startEmailAuth(email: string): Promise<StudioResult<StudioEmailStartResult>>;
@@ -66,12 +113,65 @@ export interface StudioClient {
   startGoogleDesktopAuth(desktopChallenge: string, desktopNonce: string): Promise<StudioResult<{ readonly url: string }>>;
   exchangeDesktopAuthCode(code: string, codeVerifier: string): Promise<StudioResult<StudioAuthSignInResult>>;
   getMe(token: string): Promise<StudioResult<StudioAccountSummary>>;
+  getAccountOverview(token: string): Promise<StudioResult<StudioAccountOverview>>;
   logout(token: string): Promise<StudioResult<{ readonly ok: true }>>;
+
+  getBillingPacks(token: string): Promise<StudioResult<StudioBillingPacksResult>>;
+  startBillingCheckout(
+    token: string,
+    priceId: string,
+    returnTo: string,
+  ): Promise<StudioResult<{ readonly url: string }>>;
+  confirmBillingCheckout(token: string, sessionId: string): Promise<StudioResult<StudioBillingConfirmResult>>;
+  getBillingPurchases(token: string): Promise<StudioResult<readonly StudioCreditPurchase[]>>;
 
   getFeed(options?: { readonly before?: number; readonly token?: string | null }): Promise<StudioResult<FeedPage>>;
   getPetChoice(token?: string | null): Promise<StudioResult<PetChoiceSnapshot>>;
   votePetChoice(token: string, roundId: string, candidate: number): Promise<StudioResult<PetChoiceRound>>;
-  getChallenges(token?: string | null): Promise<StudioResult<StudioChallengesSnapshot>>;
+  getChallenges(
+    token?: string | null,
+    options?: { readonly surface?: "community" | "plugins" },
+  ): Promise<StudioResult<StudioChallengesSnapshot>>;
+  getChallenge(
+    slug: string,
+    options?: { readonly token?: string | null; readonly sort?: StudioChallengeSort; readonly offset?: number },
+  ): Promise<StudioResult<StudioChallengeDetail>>;
+  enterChallenge(
+    token: string,
+    slug: string,
+    kind: "pet" | "moment",
+    id: string,
+  ): Promise<StudioResult<StudioChallengeEntry>>;
+  postChallengePhoto(
+    token: string,
+    slug: string,
+    imageId: string,
+    caption: string,
+  ): Promise<StudioResult<FeedMoment>>;
+
+  getCreatorProfile(username: string, token?: string | null): Promise<StudioResult<StudioCreatorProfile>>;
+  getCreatorMoments(
+    username: string,
+    options?: { readonly token?: string | null; readonly before?: number },
+  ): Promise<StudioResult<StudioCreatorMomentsPage>>;
+  updateProfilePreferences(
+    token: string,
+    input: StudioProfilePreferencesInput,
+  ): Promise<StudioResult<StudioAccountSummary>>;
+  uploadCover(
+    token: string,
+    bytes: Uint8Array,
+    filename: string,
+    mimeType: string,
+  ): Promise<StudioResult<StudioAccountSummary>>;
+  deleteCover(token: string): Promise<StudioResult<StudioAccountSummary>>;
+
+  getNotifications(
+    token: string,
+    options?: { readonly before?: number },
+  ): Promise<StudioResult<StudioNotificationsPage>>;
+  getUnreadNotificationCount(token: string): Promise<StudioResult<number>>;
+  markNotificationsRead(token: string, upTo?: number): Promise<StudioResult<number>>;
 
   setHeart(token: string, kind: StudioHeartTargetKind, id: string, on: boolean): Promise<StudioResult<StudioHeartResult>>;
   getComments(kind: StudioCommentTargetKind, id: string, token?: string | null): Promise<StudioResult<StudioCommentThread>>;
@@ -88,10 +188,37 @@ export interface StudioClient {
 
   getMotionUnlocks(token: string): Promise<StudioResult<StudioMotionUnlocksSnapshot>>;
   claimMotionUnlock(token: string, targetKey: string): Promise<StudioResult<StudioMotionUnlocksSnapshot>>;
+  purchaseMotionUnlock(token: string, targetKey: string): Promise<StudioResult<StudioMotionUnlockPurchaseResult>>;
+
+  listProjects(token: string): Promise<StudioResult<readonly StudioProjectSummary[]>>;
+  getProject(token: string, projectId: string): Promise<StudioResult<StudioProjectSummary>>;
+  createProject(token: string, input: StudioProjectCreateInput): Promise<StudioResult<StudioProjectSummary>>;
+  moreProjectLooks(
+    token: string,
+    projectId: string,
+    input: StudioProjectMoreLooksInput,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  retryProjectLook(
+    token: string,
+    projectId: string,
+    candidateIndex: number,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  approveProjectLook(
+    token: string,
+    projectId: string,
+    candidateIndex: number,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  setProjectSharing(
+    token: string,
+    projectId: string,
+    isPublic: boolean,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  deleteProject(token: string, projectId: string): Promise<StudioResult<{ readonly ok: true }>>;
 }
 
 function classifyStatus(status: number): StudioErrorKind {
   if (status === 401) return "unauthorized";
+  if (status === 402) return "insufficient_credits";
   if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 409) return "conflict";
@@ -330,12 +457,149 @@ export function createStudioClient(options: {
       });
     },
 
-    getChallenges(token = null) {
+    getChallenges(token = null, options = {}) {
+      const surface = options.surface ?? "community";
+      const params = new URLSearchParams({ surface });
       return executeRequest({
         method: "GET",
-        path: "/api/challenges",
+        path: `/api/challenges?${params.toString()}`,
         token,
-        parse: (raw) => parseChallengesSnapshot(raw),
+        parse: (raw, origin) => parseChallengesSnapshot(raw, origin),
+      });
+    },
+
+    getChallenge(slug, options = {}) {
+      const params = new URLSearchParams();
+      if (options.sort) params.set("sort", options.sort);
+      if (typeof options.offset === "number" && Number.isFinite(options.offset) && options.offset > 0) {
+        params.set("offset", String(Math.floor(options.offset)));
+      }
+      const query = params.toString();
+      return executeRequest({
+        method: "GET",
+        path: `/api/challenges/${encodeURIComponent(slug)}${query ? `?${query}` : ""}`,
+        token: options.token ?? null,
+        parse: (raw, origin) => parseChallengeDetail(raw, origin),
+      });
+    },
+
+    enterChallenge(token, slug, kind, id) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/challenges/${encodeURIComponent(slug)}/enter`,
+        token,
+        jsonBody: { kind, id },
+        parse: (raw, origin) => {
+          const parsed = parseChallengeEntry(raw, origin);
+          if (!parsed) throw new Error("Invalid studio challenge entry.");
+          return parsed;
+        },
+      });
+    },
+
+    postChallengePhoto(token, slug, imageId, caption) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/challenges/${encodeURIComponent(slug)}/photo`,
+        token,
+        jsonBody: { image: imageId, caption },
+        parse: (raw, origin) => parseFeedMoment(raw, origin),
+      });
+    },
+
+    getCreatorProfile(username, token = null) {
+      return executeRequest({
+        method: "GET",
+        path: `/api/creators/${encodeURIComponent(username)}`,
+        token,
+        parse: (raw, origin) => parseCreatorProfile(raw, origin),
+      });
+    },
+
+    getCreatorMoments(username, options = {}) {
+      const params = new URLSearchParams();
+      if (typeof options.before === "number" && Number.isFinite(options.before) && options.before > 0) {
+        params.set("before", String(options.before));
+      }
+      const query = params.toString();
+      return executeRequest({
+        method: "GET",
+        path: `/api/creators/${encodeURIComponent(username)}/moments${query ? `?${query}` : ""}`,
+        token: options.token ?? null,
+        parse: (raw, origin) => parseCreatorMomentsPage(raw, origin),
+      });
+    },
+
+    updateProfilePreferences(token, input) {
+      return executeRequest({
+        method: "PUT",
+        path: "/api/auth/preferences",
+        token,
+        jsonBody: input,
+        parse: (raw, origin) => parseStudioAccountFromMe(raw, origin),
+      });
+    },
+
+    async uploadCover(token, bytes, filename, mimeType) {
+      if (bytes.byteLength === 0) {
+        return { ok: false, kind: "validation", message: "Image file is empty." };
+      }
+      if (bytes.byteLength > STUDIO_FEED_LIMITS.maxUploadBytes) {
+        return { ok: false, kind: "validation", message: "Each image must be under 10 MB." };
+      }
+      const formData = new FormData();
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      formData.append("file", new Blob([copy], { type: mimeType }), filename);
+      return executeRequest({
+        method: "PUT",
+        path: "/api/auth/cover",
+        token,
+        formData,
+        timeoutMs: imageUploadTimeout,
+        parse: (raw, origin) => parseStudioAccountFromMe(raw, origin),
+      });
+    },
+
+    deleteCover(token) {
+      return executeRequest({
+        method: "DELETE",
+        path: "/api/auth/cover",
+        token,
+        parse: (raw, origin) => parseStudioAccountFromMe(raw, origin),
+      });
+    },
+
+    getNotifications(token, options = {}) {
+      const params = new URLSearchParams();
+      if (typeof options.before === "number" && Number.isFinite(options.before) && options.before > 0) {
+        params.set("before", String(Math.floor(options.before)));
+      }
+      const query = params.toString();
+      return executeRequest({
+        method: "GET",
+        path: `/api/notifications${query ? `?${query}` : ""}`,
+        token,
+        parse: (raw, origin) => parseNotificationsPage(raw, origin),
+      });
+    },
+
+    getUnreadNotificationCount(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/notifications/unread",
+        token,
+        parse: (raw) => parseUnreadNotificationCount(raw),
+      });
+    },
+
+    markNotificationsRead(token, upTo) {
+      return executeRequest({
+        method: "POST",
+        path: "/api/notifications/read",
+        token,
+        jsonBody: typeof upTo === "number" && Number.isFinite(upTo) ? { upTo: Math.floor(upTo) } : {},
+        parse: (raw) => parseUnreadNotificationCount(raw),
       });
     },
 
@@ -395,7 +659,9 @@ export function createStudioClient(options: {
           ? `/api/moments/${encodeURIComponent(id)}/report`
           : kind === "pet"
             ? `/api/community/${encodeURIComponent(id)}/report`
-            : `/api/comments/${encodeURIComponent(id)}/report`;
+            : kind === "creator"
+              ? `/api/creators/${encodeURIComponent(id)}/report`
+              : `/api/comments/${encodeURIComponent(id)}/report`;
       return executeRequest({
         method: "POST",
         path,
@@ -470,6 +736,163 @@ export function createStudioClient(options: {
         token,
         jsonBody: { targetKey },
         parse: (raw) => parseStudioMotionUnlocksSnapshot(raw),
+      });
+    },
+
+    getAccountOverview(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/auth/me",
+        token,
+        parse: (raw, origin) => parseStudioAccountOverviewFromMe(raw, origin),
+      });
+    },
+
+    getBillingPacks(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/billing/packs",
+        token,
+        parse: (raw) => parseStudioBillingPacks(raw),
+      });
+    },
+
+    startBillingCheckout(token, priceId, returnTo) {
+      return executeRequest({
+        method: "POST",
+        path: "/api/billing/checkout",
+        token,
+        jsonBody: { price: priceId, returnTo },
+        parse: (raw) => {
+          const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+          if (typeof obj.url !== "string" || !obj.url.trim()) {
+            throw new Error("Checkout response is missing URL.");
+          }
+          return { url: obj.url.trim() };
+        },
+      });
+    },
+
+    confirmBillingCheckout(token, sessionId) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/billing/checkout/${encodeURIComponent(sessionId)}/confirm`,
+        token,
+        parse: (raw) => parseStudioBillingConfirm(raw),
+      });
+    },
+
+    getBillingPurchases(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/billing/purchases",
+        token,
+        parse: (raw) => parseStudioBillingPurchases(raw),
+      });
+    },
+
+    purchaseMotionUnlock(token, targetKey) {
+      return executeRequest({
+        method: "POST",
+        path: "/api/motion-unlocks/purchase",
+        token,
+        jsonBody: { targetKey },
+        parse: (raw) => parseStudioMotionUnlockPurchase(raw),
+      });
+    },
+
+    listProjects(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/projects",
+        token,
+        parse: (raw, origin) => parseStudioProjectList(raw, origin),
+      });
+    },
+
+    getProject(token, projectId) {
+      return executeRequest({
+        method: "GET",
+        path: `/api/projects/${encodeURIComponent(projectId)}`,
+        token,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    createProject(token, input) {
+      const formData = new FormData();
+      formData.append("name", input.name);
+      formData.append("concept", input.concept);
+      formData.append("style", input.style);
+      formData.append("looks", String(input.looks));
+      for (const photo of input.photos ?? []) {
+        const copy = new Uint8Array(photo.bytes.byteLength);
+        copy.set(photo.bytes);
+        formData.append("photos", new Blob([copy], { type: photo.mimeType }), photo.filename);
+      }
+      return executeRequest({
+        method: "POST",
+        path: "/api/projects",
+        token,
+        formData,
+        timeoutMs: imageUploadTimeout,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    moreProjectLooks(token, projectId, input) {
+      const formData = new FormData();
+      formData.append("looks", String(input.looks));
+      if (input.concept !== undefined) {
+        formData.append("concept", input.concept);
+      }
+      if (input.style !== undefined) {
+        formData.append("style", input.style);
+      }
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/candidates`,
+        token,
+        formData,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    retryProjectLook(token, projectId, candidateIndex) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/candidates/${candidateIndex}/retry`,
+        token,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    approveProjectLook(token, projectId, candidateIndex) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/approve`,
+        token,
+        jsonBody: { candidate: candidateIndex },
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    setProjectSharing(token, projectId, isPublic) {
+      return executeRequest({
+        method: "PUT",
+        path: `/api/projects/${encodeURIComponent(projectId)}/sharing`,
+        token,
+        jsonBody: { public: isPublic },
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    deleteProject(token, projectId) {
+      return executeRequest({
+        method: "DELETE",
+        path: `/api/projects/${encodeURIComponent(projectId)}`,
+        token,
+        parse: () => ({ ok: true as const }),
       });
     },
   };

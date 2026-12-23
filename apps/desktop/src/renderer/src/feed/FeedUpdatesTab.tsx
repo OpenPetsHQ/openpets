@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { IconArrowUpCircle, IconDownload, IconGift, IconSparkles } from "@tabler/icons-react";
+import React, { useMemo, useRef } from "react";
+import { IconArrowUpCircle, IconDownload, IconSparkles } from "@tabler/icons-react";
 
 import type {
   AnnouncementAction,
@@ -9,9 +9,15 @@ import type {
 import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageTabs, type PageTab } from "../shell/page-kit.js";
+import { IllustratedEmpty } from "../shell/page-kit.js";
 import { AnnouncementFeedCard } from "../whats-new/WhatsNewPage.js";
 import { matchesUpdatesFilter, type UpdatesCategoryFilter } from "./feed-storage.js";
+
+interface FilterChipItem {
+  readonly id: UpdatesCategoryFilter;
+  readonly label: string;
+  readonly count: number;
+}
 
 /** Official announcements & releases sub-view for FeedPage (`tab === "updates"`). */
 export function FeedUpdatesTab({
@@ -38,8 +44,9 @@ export function FeedUpdatesTab({
   ) => void;
 }) {
   const { t, locale } = useI18n();
+  const chipRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const updatesCategoryTabs = useMemo<readonly PageTab<UpdatesCategoryFilter>[]>(() => {
+  const filterChips = useMemo<readonly FilterChipItem[]>(() => {
     const counts = {
       all: officialPosts.length,
       releases: officialPosts.filter((p) => matchesUpdatesFilter(p.category, "releases")).length,
@@ -47,7 +54,7 @@ export function FeedUpdatesTab({
       plugins: officialPosts.filter((p) => matchesUpdatesFilter(p.category, "plugins")).length,
       events: officialPosts.filter((p) => matchesUpdatesFilter(p.category, "events")).length,
     };
-    const items: PageTab<UpdatesCategoryFilter>[] = [{ id: "all", label: t("cc.whatsNew.filter.all"), count: counts.all }];
+    const items: FilterChipItem[] = [{ id: "all", label: t("cc.whatsNew.filter.all"), count: counts.all }];
     if (counts.releases > 0) items.push({ id: "releases", label: t("cc.whatsNew.filter.releases"), count: counts.releases });
     if (counts.pets > 0) items.push({ id: "pets", label: t("cc.whatsNew.filter.pets"), count: counts.pets });
     if (counts.plugins > 0) items.push({ id: "plugins", label: t("cc.whatsNew.filter.plugins"), count: counts.plugins });
@@ -55,13 +62,33 @@ export function FeedUpdatesTab({
     return items;
   }, [officialPosts, t]);
 
-  const activeUpdatesFilter: UpdatesCategoryFilter = updatesCategoryTabs.some((tItem) => tItem.id === updatesFilter)
+  const activeUpdatesFilter: UpdatesCategoryFilter = filterChips.some((item) => item.id === updatesFilter)
     ? updatesFilter
     : "all";
   const visibleOfficialPosts = useMemo(
     () => officialPosts.filter((post) => matchesUpdatesFilter(post.category, activeUpdatesFilter)),
     [officialPosts, activeUpdatesFilter],
   );
+
+  const handleChipKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % filterChips.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + filterChips.length) % filterChips.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = filterChips.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = filterChips[nextIndex];
+    if (target) {
+      onChangeFilter(target.id);
+      chipRefs.current[nextIndex]?.focus();
+    }
+  };
 
   const updateAvailable = updateStatus?.state === "available" && Boolean(updateStatus.latestVersion);
 
@@ -85,25 +112,40 @@ export function FeedUpdatesTab({
         </section>
       )}
 
-      {updatesCategoryTabs.length > 1 && (
+      {filterChips.length > 1 && (
         <div className="wn-tabs-wrap">
-          <PageTabs
-            tabs={updatesCategoryTabs}
-            value={activeUpdatesFilter}
-            onChange={onChangeFilter}
-            label={t("cc.whatsNew.filtersLabel")}
-          />
+          <div className="cc-chip-row" role="radiogroup" aria-label={t("cc.whatsNew.filtersLabel")}>
+            {filterChips.map((chip, index) => {
+              const selected = chip.id === activeUpdatesFilter;
+              return (
+                <button
+                  key={chip.id}
+                  ref={(node) => {
+                    chipRefs.current[index] = node;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
+                  className={`cc-chip ${selected ? "active" : ""}`}
+                  onClick={() => onChangeFilter(chip.id)}
+                  onKeyDown={(event) => handleChipKeyDown(event, index)}
+                >
+                  {chip.label}
+                  <span className="cc-chip-count">{chip.count}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
       {visibleOfficialPosts.length === 0 ? (
-        <div className="wn-empty">
-          <span className="wn-empty-icon" aria-hidden="true">
-            <IconGift size={22} />
-          </span>
-          <strong>{t("cc.whatsNew.emptyTitle")}</strong>
-          <p>{t("cc.whatsNew.emptyBody")}</p>
-        </div>
+        <IllustratedEmpty
+          art="empty-community"
+          title={t("cc.whatsNew.emptyTitle")}
+          body={t("cc.whatsNew.emptyBody")}
+        />
       ) : (
         <div className="wn-feed">
           {visibleOfficialPosts.map((post) => (

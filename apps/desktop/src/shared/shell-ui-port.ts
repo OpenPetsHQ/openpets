@@ -83,3 +83,7 @@ export function requestOpenControlCenterRoute(route?: ControlCenterRoute): void 
 export function requestOpenControlCenterPet(petId: string): void {
   activeShellUiPort.openControlCenterWindowTarget({ route: "pets", petId });
 }
+
+export function requestOpenControlCenterTarget(target: ControlCenterRouteTarget): void {
+  activeShellUiPort.openControlCenterWindowTarget(target);
+}

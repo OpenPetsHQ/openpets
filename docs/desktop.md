@@ -103,9 +103,14 @@ routed, each to its own owner:
   always confirms with a native dialog before downloading and installs through
   the shared ZIP import path. See [Pets → From a website link](/pets#from-a-website-link).
 - `openpets://studio-auth?code=...&nonce=...` → `studio-auth-link-protocol.ts`
-  and `windows.ts` (`handleStudioAuthDeepLink`), completing PKCE one-time-code
+  and `control-center-ipc.ts` (`handleStudioAuthDeepLink`), completing PKCE one-time-code
   Google sign-in for the Control Center Feed and storing the resulting Studio
   bearer token only in Electron `safeStorage`. See [Community Feed](/feed).
+- `openpets://studio-billing?status=success&session_id=cs_...` (or `?status=cancelled`) →
+  `studio-billing-link-protocol.ts` and `control-center-ipc.ts`
+  (`handleStudioBillingDeepLink`), confirming Stripe Checkout sessions returned from
+  `openpets.dev/studio/desktop-billing`, refreshing the contextual Studio credit balance,
+  and focusing the `studio` Control Center route. See [Studio & Credits](/studio).
 
 Anything else is ignored.
 
@@ -275,6 +280,13 @@ cache-bust the re-assert never reaches the OS
 (`createBasePetWindow` in `pet-window.ts`); the call is a cheap no-op while the
 flag is intact, so on Windows the pet stays above fullscreen content (only
 macOS hides pets for fullscreen apps; see `pet-fullscreen-hiding.ts` below).
+
+macOS also drops the cached flag before reapplying `"floating"` after the
+initial `setVisibleOnAllWorkspaces(..., { skipTransformProcessType: true })`
+configuration and on every visible re-assert. The initial workspace
+configuration therefore runs before the native always-on-top application, so
+macOS is not left behind normal application windows when Electron's cached
+state already reports topmost (`pet-window.ts` and `pet-window-topmost.ts`).
 
 Separately, Chromium's native window occlusion tracker considers every window
 on a display occluded while a fullscreen app is active there and stops
@@ -486,14 +498,18 @@ never need to cross into the renderer. The host commits profile, credential,
 and role changes atomically.
 
 The MiniMax chat preset starts new profiles with `MiniMax-M3.1-Flash`;
-`MiniMax-M3` is the alternate current model in the editable model field.
-Existing saved model selections are not rewritten. The preset uses the
-OpenAI-compatible base URL `https://api.minimax.io/v1`; use
-`https://api.minimaxi.com/v1` for China. An Anthropic text profile can instead
-use `https://api.minimax.io/anthropic` or `https://api.minimaxi.com/anthropic`.
-The host leaves thinking and effort at the API defaults: Flash uses adaptive
-thinking; M3 defaults to adaptive on OpenAI and disabled on Anthropic.
-Reasoning blocks are not displayed as assistant text.
+`MiniMax-M4`, `MiniMax-M4-Highspeed`, and `MiniMax-M3` can be entered in the
+editable model field. Existing saved model selections are not rewritten. The
+preset uses the OpenAI-compatible base URL `https://api.minimax.io/v1`; use
+`https://api-us.minimax.io/v1` for U.S. hosting (`MiniMax-M4` /
+`MiniMax-M4-Highspeed`) or `https://api.minimaxi.com/v1` for China. An Anthropic
+text profile can instead use `https://api.minimax.io/anthropic` or
+`https://api.minimaxi.com/anthropic`. The host leaves thinking and effort at the
+API defaults: Flash and M4 use adaptive thinking; M3 defaults to adaptive on
+OpenAI and disabled on Anthropic. Reasoning blocks are not displayed as
+assistant text or archived, while `TextModelClient` keeps bounded in-memory
+`reasoning_content` for official MiniMax OpenAI-compatible tool-call messages so
+multi-turn tool continuations preserve the reasoning chain.
 
 Talk controls are exposed through narrow preload methods (`getVoiceAssistantSnapshot`,
 `startVoiceAssistant`, `retryVoiceAssistant`, `muteVoiceAssistant`, `unmuteVoiceAssistant`,

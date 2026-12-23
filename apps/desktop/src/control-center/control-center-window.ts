@@ -14,6 +14,7 @@ import { subscribePetWardrobeChanges } from "../pets/pet-wardrobe.js";
 import { setPetWindowOverlaySuppressed } from "../pets/pet-window.js";
 import { debug, error as logError, info, warn } from "../shared/logger.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
+import type { StudioBillingLinkEvent } from "../studio/studio-billing-contract.js";
 import type { MotionUnlocksChangeEvent } from "../studio/motion-unlocks-service.js";
 import type { UpdateStatus } from "../updates/update-contract.js";
 import type { UnifiedUpdateSnapshot } from "../updates/update-coordinator-core.js";
@@ -173,13 +174,25 @@ function flushPendingControlCenterRoute(window: BrowserWindow): void {
 
 function controlCenterRouteQuery(
   target: ControlCenterRouteTarget,
-): { route: string; assistantTab?: string; petId?: string; feedFilter?: string; feedCompose?: string } {
+): {
+  route: string;
+  assistantTab?: string;
+  petId?: string;
+  feedFilter?: string;
+  feedCompose?: string;
+  challengeSlug?: string;
+  creatorUsername?: string;
+  preTaggedPetId?: string;
+} {
   return {
     route: target.route,
     ...(target.assistantTab ? { assistantTab: target.assistantTab } : {}),
     ...(target.petId ? { petId: target.petId } : {}),
     ...(target.route === "feed" && target.feedFilter ? { feedFilter: target.feedFilter } : {}),
     ...(target.route === "feed" && target.feedCompose ? { feedCompose: "1" } : {}),
+    ...(target.route === "feed" && target.challengeSlug ? { challengeSlug: target.challengeSlug } : {}),
+    ...(target.route === "feed" && target.creatorUsername ? { creatorUsername: target.creatorUsername } : {}),
+    ...(target.route === "feed" && target.preTaggedPetId ? { preTaggedPetId: target.preTaggedPetId } : {}),
   };
 }
 
@@ -190,11 +203,28 @@ function withControlCenterRoute(rawUrl: string, target: ControlCenterRouteTarget
   if (target.petId) url.searchParams.set("petId", target.petId);
   if (target.route === "feed" && target.feedFilter) url.searchParams.set("feedFilter", target.feedFilter);
   if (target.route === "feed" && target.feedCompose) url.searchParams.set("feedCompose", "1");
+  if (target.route === "feed" && target.challengeSlug) url.searchParams.set("challengeSlug", target.challengeSlug);
+  if (target.route === "feed" && target.creatorUsername) url.searchParams.set("creatorUsername", target.creatorUsername);
+  if (target.route === "feed" && target.preTaggedPetId) url.searchParams.set("preTaggedPetId", target.preTaggedPetId);
   return url.toString();
 }
 
 export function openControlCenterWindow(route: ControlCenterRoute = "pets"): void {
   openControlCenterWindowTarget({ route: normalizeControlCenterRoute(route) });
+}
+
+/**
+ * Brings an already-open Control Center window to the front without changing
+ * its active route; opens it at `fallbackTarget` only if no window exists.
+ */
+export function focusOrOpenControlCenterWindowTarget(fallbackTarget: ControlCenterRouteTarget): void {
+  if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
+    setPetWindowOverlaySuppressed(true);
+    syncDockVisibilityForInternalUi();
+    bringControlCenterToFront(controlCenterWindow);
+    return;
+  }
+  openControlCenterWindowTarget(fallbackTarget);
 }
 
 export function openControlCenterWindowTarget(target: ControlCenterRouteTarget): void {
@@ -316,6 +346,18 @@ export function broadcastWardrobeChanged(petId: string): void {
 
 export function broadcastStudioSessionChanged(): void {
   sendControlCenterEvent("openpets:studio-session-changed");
+}
+
+export function broadcastStudioCreditsChanged(): void {
+  sendControlCenterEvent("openpets:studio-credits-changed");
+}
+
+export function broadcastStudioBillingResult(event: StudioBillingLinkEvent): boolean {
+  if (!controlCenterWindow || controlCenterWindow.isDestroyed() || controlCenterWindow.webContents.isLoading()) {
+    return false;
+  }
+  controlCenterWindow.webContents.send("openpets:studio-billing-result", event);
+  return true;
 }
 
 export function broadcastStudioAuthError(message: string): void {

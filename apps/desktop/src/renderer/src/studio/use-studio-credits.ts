@@ -1,0 +1,238 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
+import {
+  defaultStudioActionCosts,
+  type StudioActionCosts,
+  type StudioBillingLinkEvent,
+} from "../../../studio/studio-billing-contract.js";
+
+const pendingCheckoutTtlMs = 15 * 60 * 1000;
+const focusRefreshCooldownMs = 2_000;
+
+export interface OpenBuyCreditsOptions {
+  readonly need?: number;
+  readonly resumeLabel?: string;
+  readonly onResume?: (latestBalance: number) => void;
+}
+
+interface PendingCheckoutState {
+  readonly startedAt: number;
+  readonly baselineBalance: number;
+}
+
+/**
+ * Owns Studio credit balance/costs hydration, Buy Credits modal state,
+ * shortfall resume callbacks, and resilient post-checkout focus refresh.
+ */
+export function useStudioCredits(api: ControlCenterApi) {
+  const [signedIn, setSignedIn] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [balance, setBalance] = useState(0);
+  const [costs, setCosts] = useState<StudioActionCosts>(defaultStudioActionCosts);
+  const [creditsError, setCreditsError] = useState<string | null>(null);
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [buyOptions, setBuyOptions] = useState<OpenBuyCreditsOptions>({});
+  const [lastBillingEvent, setLastBillingEvent] = useState<StudioBillingLinkEvent | null>(null);
+  const [checkoutPending, setCheckoutPending] = useState(false);
+
+  const pendingCheckoutRef = useRef<PendingCheckoutState | null>(null);
+  const lastFocusRefreshRef = useRef(0);
+  const balanceRef = useRef(0);
+  const creditsErrorRef = useRef<string | null>(null);
+  const requestGenRef = useRef(0);
+
+  const setCreditsErrorSynced = useCallback((next: string | null) => {
+    creditsErrorRef.current = next;
+    setCreditsError(next);
+  }, []);
+
+  const clearPendingCheckout = useCallback(() => {
+    pendingCheckoutRef.current = null;
+    setCheckoutPending(false);
+  }, []);
+
+  const syncSignedInFromSession = useCallback(async (requestId: number): Promise<boolean | null> => {
+    const session = await api.getStudioSession(false).catch(() => null);
+    if (!session || requestId !== requestGenRef.current) {
+      return null;
+    }
+    setSignedIn(session.signedIn);
+    if (!session.signedIn) {
+      setBalance(0);
+      balanceRef.current = 0;
+      setCreditsErrorSynced(null);
+      clearPendingCheckout();
+    }
+    return session.signedIn;
+  }, [api, clearPendingCheckout, setCreditsErrorSynced]);
+
+  const refreshCredits = useCallback(async (): Promise<number | null> => {
+    const requestId = requestGenRef.current + 1;
+    requestGenRef.current = requestId;
+    try {
+      const result = await api.getStudioCredits();
+      if (requestId !== requestGenRef.current) {
+        return null;
+      }
+      if (!result.ok) {
+        const sessionSignedIn = await syncSignedInFromSession(requestId);
+        if (requestId !== requestGenRef.current) {
+          return null;
+        }
+        if (sessionSignedIn !== false) {
+          setCreditsErrorSynced(result.message);
+        }
+        setLoaded(true);
+        return null;
+      }
+      if (!result.data.signedIn) {
+        setSignedIn(false);
+        setBalance(0);
+        balanceRef.current = 0;
+        setCreditsErrorSynced(null);
+        clearPendingCheckout();
+        setLoaded(true);
+        return 0;
+      }
+      const nextBalance = result.data.credits.balance;
+      const pending = pendingCheckoutRef.current;
+      if (pending && nextBalance > pending.baselineBalance) {
+        const added = nextBalance - pending.baselineBalance;
+        clearPendingCheckout();
+        setLastBillingEvent({
+          status: "paid",
+          purchased: added,
+          balance: nextBalance,
+        });
+      }
+      setSignedIn(true);
+      setBalance(nextBalance);
+      balanceRef.current = nextBalance;
+      setCosts(result.data.costs);
+      setCreditsErrorSynced(null);
+      setLoaded(true);
+      return nextBalance;
+    } catch (err) {
+      if (requestId === requestGenRef.current) {
+        const sessionSignedIn = await syncSignedInFromSession(requestId);
+        if (requestId === requestGenRef.current) {
+          if (sessionSignedIn !== false) {
+            setCreditsErrorSynced(String((err as Error)?.message ?? err));
+          }
+          setLoaded(true);
+        }
+      }
+      return null;
+    }
+  }, [api, clearPendingCheckout, setCreditsErrorSynced, syncSignedInFromSession]);
+
+  const markCheckoutLaunched = useCallback(() => {
+    pendingCheckoutRef.current = {
+      startedAt: Date.now(),
+      baselineBalance: balanceRef.current,
+    };
+    setCheckoutPending(true);
+    setLastBillingEvent(null);
+  }, []);
+
+  const openBuyCredits = useCallback((options: OpenBuyCreditsOptions = {}) => {
+    setBuyOptions(options);
+    setLastBillingEvent(null);
+    setBuyOpen(true);
+  }, []);
+
+  const closeBuyCredits = useCallback(() => {
+    setBuyOpen(false);
+  }, []);
+
+  const dismissBillingEvent = useCallback(() => {
+    setLastBillingEvent(null);
+  }, []);
+
+  useEffect(() => {
+    const applyBillingEvent = (event: StudioBillingLinkEvent) => {
+      setLastBillingEvent(event);
+      if (event.status === "paid" || event.status === "cancelled" || event.status === "error") {
+        clearPendingCheckout();
+      }
+      if (typeof event.balance === "number") {
+        setBalance(event.balance);
+        balanceRef.current = event.balance;
+      }
+      if (event.status === "paid") {
+        void refreshCredits();
+      }
+    };
+
+    let active = true;
+    let sessionEpoch = 0;
+    void refreshCredits();
+    void api.consumeStudioBillingResult()
+      .then((pending) => {
+        if (active && sessionEpoch === 0 && pending) {
+          applyBillingEvent(pending);
+        }
+      })
+      .catch(() => undefined);
+
+    const unsubSession = api.onStudioSessionChanged(() => {
+      sessionEpoch += 1;
+      clearPendingCheckout();
+      setLastBillingEvent(null);
+      setCreditsErrorSynced(null);
+      void refreshCredits();
+    });
+    const unsubCredits = api.onStudioCreditsChanged(() => {
+      void refreshCredits();
+    });
+    const unsubBilling = api.onStudioBillingResult(applyBillingEvent);
+
+    const retryIfNeeded = () => {
+      const pending = pendingCheckoutRef.current;
+      const hasWalletError = creditsErrorRef.current !== null;
+      if (!pending && !hasWalletError) {
+        return;
+      }
+      const now = Date.now();
+      if (pending && now - pending.startedAt > pendingCheckoutTtlMs) {
+        clearPendingCheckout();
+        if (!hasWalletError) {
+          return;
+        }
+      }
+      if (now - lastFocusRefreshRef.current < focusRefreshCooldownMs) {
+        return;
+      }
+      lastFocusRefreshRef.current = now;
+      void refreshCredits();
+    };
+    window.addEventListener("focus", retryIfNeeded);
+    window.addEventListener("online", retryIfNeeded);
+    return () => {
+      active = false;
+      unsubSession();
+      unsubCredits();
+      unsubBilling();
+      window.removeEventListener("focus", retryIfNeeded);
+      window.removeEventListener("online", retryIfNeeded);
+    };
+  }, [api, clearPendingCheckout, refreshCredits, setCreditsErrorSynced]);
+
+  return {
+    signedIn,
+    loaded,
+    balance,
+    costs,
+    creditsError,
+    buyOpen,
+    buyOptions,
+    lastBillingEvent,
+    checkoutPending,
+    refreshCredits,
+    markCheckoutLaunched,
+    openBuyCredits,
+    closeBuyCredits,
+    dismissBillingEvent,
+  };
+}

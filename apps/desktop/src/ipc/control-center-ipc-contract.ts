@@ -28,6 +28,13 @@ import type {
 import type { RemoteControlScope } from "../ipc/remote-control-protocol.js";
 import type { LanMode, LanTopologyIssue } from "../lan/lan-contract.js";
 import type { PetActivitiesSnapshot } from "../pets/pet-activities-types.js";
+import type {
+  PersistedPetRating,
+  PetRatingDistribution,
+  PetRatingSummary,
+  PetRatingTagCount,
+  PetRatingTagId,
+} from "../pets/pet-rating-contract.js";
 import type { PetAnimationCatalog } from "../pets/pet-animation-catalog-types.js";
 import type {
   PetWardrobeSnapshot,
@@ -81,17 +88,36 @@ import type {
   PetChoiceRound,
   PetChoiceSnapshot,
   ShareLinkTarget,
+  StudioChallengeDetail,
+  StudioChallengeEntry,
+  StudioChallengeSort,
   StudioChallengesSnapshot,
   StudioComment,
   StudioCommentTargetKind,
   StudioCommentThread,
+  StudioCreatorMomentsPage,
+  StudioCreatorProfile,
   StudioEmailStartResult,
   StudioHeartResult,
   StudioHeartTargetKind,
+  StudioNotificationsPage,
+  StudioProfilePreferencesInput,
   StudioReportTargetKind,
   StudioResult,
   StudioSessionSnapshot,
 } from "../studio/studio-contract.js";
+import type {
+  StagedStudioPhotoSummary,
+  StudioActionCosts,
+  StudioBillingConfirmResult,
+  StudioBillingLinkEvent,
+  StudioBillingPacksResult,
+  StudioCreditPurchase,
+  StudioCreditsSnapshot,
+  StudioCreditsSummary,
+  StudioProjectSummary,
+  StudioStyleId,
+} from "../studio/studio-billing-contract.js";
 import type {
   ManagerCheckInSchedule,
   ManagerCheckInSubmission,
@@ -167,6 +193,7 @@ export type ControlCenterPetsStateSnapshot = {
   readonly preferences: {
     readonly defaultPetId: string;
     readonly favoritePetIds: readonly string[];
+    readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
   };
   readonly pets: {
     readonly installed: readonly ControlCenterInstalledPet[];
@@ -210,6 +237,10 @@ export type ControlCenterCatalogPetInsights = {
   readonly downloads: number;
   readonly views: number;
   readonly hearts: number;
+  readonly ratingAverage?: number | null;
+  readonly ratingCount?: number;
+  readonly ratingDistribution?: PetRatingDistribution;
+  readonly topTags?: readonly PetRatingTagCount[];
   readonly creator: {
     readonly id: string;
     readonly name: string;
@@ -261,6 +292,12 @@ export type ControlCenterFavoriteResult = {
   readonly favoritePetIds: readonly string[];
   readonly synced?: boolean;
   readonly hearts?: number;
+};
+
+export type ControlCenterPetRatingResult = {
+  readonly petRatings: Readonly<Record<string, PersistedPetRating>>;
+  readonly synced?: boolean;
+  readonly summary?: PetRatingSummary;
 };
 
 export type ControlCenterSettingsPreferences = Pick<
@@ -1258,8 +1295,55 @@ export interface ControlCenterInvokeMap {
     readonly result: StudioResult<PetChoiceRound>;
   };
   "openpets:feed-challenges-get": {
-    readonly args: readonly [];
+    readonly args: readonly [options?: { readonly surface?: "community" | "plugins" }];
     readonly result: StudioResult<StudioChallengesSnapshot>;
+  };
+  "openpets:feed-challenge-get": {
+    readonly args: readonly [
+      slug: string,
+      options?: { readonly sort?: StudioChallengeSort; readonly offset?: number },
+    ];
+    readonly result: StudioResult<StudioChallengeDetail>;
+  };
+  "openpets:feed-challenge-enter": {
+    readonly args: readonly [slug: string, kind: "pet" | "moment", id: string];
+    readonly result: StudioResult<StudioChallengeEntry>;
+  };
+  "openpets:feed-challenge-photo": {
+    readonly args: readonly [slug: string, attachmentHandle: string, caption: string];
+    readonly result: StudioResult<FeedMoment>;
+  };
+  "openpets:feed-creator-profile-get": {
+    readonly args: readonly [username: string];
+    readonly result: StudioResult<StudioCreatorProfile>;
+  };
+  "openpets:feed-creator-moments-get": {
+    readonly args: readonly [username: string, options?: { readonly before?: number }];
+    readonly result: StudioResult<StudioCreatorMomentsPage>;
+  };
+  "openpets:studio-profile-update": {
+    readonly args: readonly [input: StudioProfilePreferencesInput];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:studio-cover-upload": {
+    readonly args: readonly [attachmentHandle: string];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:studio-cover-delete": {
+    readonly args: readonly [];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:feed-notifications-list": {
+    readonly args: readonly [options?: { readonly before?: number }];
+    readonly result: StudioResult<StudioNotificationsPage>;
+  };
+  "openpets:feed-notifications-unread": {
+    readonly args: readonly [];
+    readonly result: StudioResult<number>;
+  };
+  "openpets:feed-notifications-read": {
+    readonly args: readonly [upTo?: number];
+    readonly result: StudioResult<number>;
   };
   "openpets:feed-heart": {
     readonly args: readonly [
@@ -1507,6 +1591,99 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [targetKey: string];
     readonly result: StudioResult<ControlCenterMotionUnlocksSnapshot>;
   };
+  "openpets:purchase-motion-unlock": {
+    readonly args: readonly [targetKey: string];
+    readonly result: StudioResult<{
+      readonly snapshot: ControlCenterMotionUnlocksSnapshot;
+      readonly credits: StudioCreditsSummary;
+      readonly alreadyOwned: boolean;
+    }>;
+  };
+  "openpets:studio-credits-get": {
+    readonly args: readonly [];
+    readonly result: StudioResult<StudioCreditsSnapshot>;
+  };
+  "openpets:studio-billing-packs": {
+    readonly args: readonly [];
+    readonly result: StudioResult<StudioBillingPacksResult>;
+  };
+  "openpets:studio-billing-checkout": {
+    readonly args: readonly [priceId: string];
+    readonly result: StudioResult<{ readonly opened: true }>;
+  };
+  "openpets:studio-billing-confirm": {
+    readonly args: readonly [sessionId: string];
+    readonly result: StudioResult<StudioBillingConfirmResult>;
+  };
+  "openpets:studio-billing-purchases": {
+    readonly args: readonly [];
+    readonly result: StudioResult<readonly StudioCreditPurchase[]>;
+  };
+  "openpets:studio-billing-result-consume": {
+    readonly args: readonly [];
+    readonly result: StudioBillingLinkEvent | null;
+  };
+  "openpets:studio-project-pick-photos": {
+    readonly args: readonly [];
+    readonly result: StudioResult<readonly StagedStudioPhotoSummary[]>;
+  };
+  "openpets:studio-project-stage-photo": {
+    readonly args: readonly [bytes: Uint8Array, name: string];
+    readonly result: StudioResult<StagedStudioPhotoSummary>;
+  };
+  "openpets:studio-project-clear-photos": {
+    readonly args: readonly [handles?: readonly string[]];
+    readonly result: StudioResult<{ readonly ok: true }>;
+  };
+  "openpets:studio-projects-list": {
+    readonly args: readonly [];
+    readonly result: StudioResult<readonly StudioProjectSummary[]>;
+  };
+  "openpets:studio-project-get": {
+    readonly args: readonly [projectId: string];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-project-create": {
+    readonly args: readonly [input: {
+      readonly name: string;
+      readonly concept: string;
+      readonly style: StudioStyleId;
+      readonly looks: number;
+      readonly photoHandles?: readonly string[];
+    }];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-project-more-looks": {
+    readonly args: readonly [
+      projectId: string,
+      input: { readonly looks: number; readonly concept?: string; readonly style?: StudioStyleId },
+    ];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-project-retry-look": {
+    readonly args: readonly [projectId: string, candidateIndex: number];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-project-approve": {
+    readonly args: readonly [projectId: string, candidateIndex: number];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-project-set-sharing": {
+    readonly args: readonly [projectId: string, isPublic: boolean];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-project-delete": {
+    readonly args: readonly [projectId: string];
+    readonly result: StudioResult<{ readonly ok: true }>;
+  };
+  "openpets:studio-project-install": {
+    readonly args: readonly [projectId: string];
+    readonly result: StudioResult<{ readonly petId: string; readonly displayName: string }>;
+  };
+  "openpets:studio-project-open-web": {
+    readonly args: readonly [target?: string];
+    readonly result: StudioResult<{ readonly ok: true }>;
+  };
   "openpets:start-primary-fetch": {
     readonly args: readonly [];
     readonly result: ControlCenterPrimaryFetchResult;
@@ -1536,6 +1713,17 @@ export interface ControlCenterInvokeMap {
       },
     ];
     readonly result: ControlCenterFavoriteResult;
+  };
+  "openpets:set-pet-rating": {
+    readonly args: readonly [
+      payload: {
+        readonly petId: string;
+        readonly paws: number | null;
+        readonly tags?: readonly PetRatingTagId[];
+        readonly insightsSlug?: string;
+      },
+    ];
+    readonly result: ControlCenterPetRatingResult;
   };
   "openpets:set-default-pet": {
     readonly args: readonly [petId: string];
@@ -1680,6 +1868,8 @@ export type ControlCenterInvokeResult<C extends ControlCenterInvokeChannel> = Co
 export interface ControlCenterEventMap {
   "openpets:update-snapshot-changed": readonly [snapshot: UnifiedUpdateSnapshot];
   "openpets:studio-session-changed": readonly [];
+  "openpets:studio-credits-changed": readonly [];
+  "openpets:studio-billing-result": readonly [event: StudioBillingLinkEvent];
   "openpets:studio-auth-error": readonly [message: string];
   "openpets:motion-unlocks-changed": readonly [event: ControlCenterMotionUnlocksChangeEvent];
   "openpets:pet-wardrobe-changed": readonly [petId: string];
@@ -1807,6 +1997,17 @@ export interface ControlCenterApi {
   readonly getPetChoice: InvokeMethod<"openpets:feed-pet-choice-get">;
   readonly votePetChoice: InvokeMethod<"openpets:feed-pet-choice-vote">;
   readonly getFeedChallenges: InvokeMethod<"openpets:feed-challenges-get">;
+  readonly getFeedChallenge: InvokeMethod<"openpets:feed-challenge-get">;
+  readonly enterFeedChallenge: InvokeMethod<"openpets:feed-challenge-enter">;
+  readonly postFeedChallengePhoto: InvokeMethod<"openpets:feed-challenge-photo">;
+  readonly getCreatorProfile: InvokeMethod<"openpets:feed-creator-profile-get">;
+  readonly getCreatorMoments: InvokeMethod<"openpets:feed-creator-moments-get">;
+  readonly updateStudioProfile: InvokeMethod<"openpets:studio-profile-update">;
+  readonly uploadStudioCover: InvokeMethod<"openpets:studio-cover-upload">;
+  readonly deleteStudioCover: InvokeMethod<"openpets:studio-cover-delete">;
+  readonly listFeedNotifications: InvokeMethod<"openpets:feed-notifications-list">;
+  readonly getUnreadFeedNotificationCount: InvokeMethod<"openpets:feed-notifications-unread">;
+  readonly markFeedNotificationsRead: InvokeMethod<"openpets:feed-notifications-read">;
   readonly heartFeedItem: InvokeMethod<"openpets:feed-heart">;
   readonly listFeedComments: InvokeMethod<"openpets:feed-comments-list">;
   readonly addFeedComment: InvokeMethod<"openpets:feed-comment-add">;
@@ -1863,6 +2064,28 @@ export interface ControlCenterApi {
   readonly getMotionCatalog: InvokeMethod<"openpets:get-motion-catalog">;
   readonly getMotionUnlocks: InvokeMethod<"openpets:get-motion-unlocks">;
   readonly claimMotionUnlock: InvokeMethod<"openpets:claim-motion-unlock">;
+  readonly purchaseMotionUnlock: InvokeMethod<"openpets:purchase-motion-unlock">;
+  readonly getStudioCredits: InvokeMethod<"openpets:studio-credits-get">;
+  readonly getStudioBillingPacks: InvokeMethod<"openpets:studio-billing-packs">;
+  readonly startStudioBillingCheckout: InvokeMethod<"openpets:studio-billing-checkout">;
+  readonly confirmStudioBillingCheckout: InvokeMethod<"openpets:studio-billing-confirm">;
+  readonly getStudioBillingPurchases: InvokeMethod<"openpets:studio-billing-purchases">;
+  readonly consumeStudioBillingResult: InvokeMethod<"openpets:studio-billing-result-consume">;
+  readonly pickStudioProjectPhotos: InvokeMethod<"openpets:studio-project-pick-photos">;
+  readonly stageStudioProjectPhoto: InvokeMethod<"openpets:studio-project-stage-photo">;
+  readonly clearStudioProjectPhotos: InvokeMethod<"openpets:studio-project-clear-photos">;
+  readonly listStudioProjects: InvokeMethod<"openpets:studio-projects-list">;
+  readonly getStudioProject: InvokeMethod<"openpets:studio-project-get">;
+  readonly createStudioProject: InvokeMethod<"openpets:studio-project-create">;
+  readonly moreStudioProjectLooks: InvokeMethod<"openpets:studio-project-more-looks">;
+  readonly retryStudioProjectLook: InvokeMethod<"openpets:studio-project-retry-look">;
+  readonly approveStudioProjectLook: InvokeMethod<"openpets:studio-project-approve">;
+  readonly setStudioProjectSharing: InvokeMethod<"openpets:studio-project-set-sharing">;
+  readonly deleteStudioProject: InvokeMethod<"openpets:studio-project-delete">;
+  readonly installStudioProject: InvokeMethod<"openpets:studio-project-install">;
+  readonly openStudioProjectWeb: InvokeMethod<"openpets:studio-project-open-web">;
+  readonly onStudioCreditsChanged: EventSubscriber<"openpets:studio-credits-changed">;
+  readonly onStudioBillingResult: EventSubscriber<"openpets:studio-billing-result">;
   readonly startPrimaryFetch: InvokeMethod<"openpets:start-primary-fetch">;
   readonly onMotionUnlocksChanged: EventSubscriber<"openpets:motion-unlocks-changed">;
   readonly getCatalogPage: InvokeMethod<"openpets:get-catalog-page">;
@@ -1874,6 +2097,12 @@ export interface ControlCenterApi {
     favorited: boolean,
     insightsSlug?: string,
   ) => Promise<ControlCenterInvokeResult<"openpets:set-pet-favorite">>;
+  readonly setPetRating: (
+    petId: string,
+    paws: number | null,
+    tags?: readonly PetRatingTagId[],
+    insightsSlug?: string,
+  ) => Promise<ControlCenterInvokeResult<"openpets:set-pet-rating">>;
   readonly setDefaultPet: InvokeMethod<"openpets:set-default-pet">;
   readonly setPetPoolOrder: InvokeMethod<"openpets:set-pet-pool-order">;
   readonly getPetWardrobe: InvokeMethod<"openpets:get-pet-wardrobe">;

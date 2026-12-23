@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   IconCheck,
+  IconDots,
   IconDownload,
   IconExternalLink,
   IconFlag,
@@ -25,12 +26,13 @@ import type {
   StudioReportTargetKind,
 } from "../../../studio/studio-contract.js";
 import { PetPreviewCard, safePetImage, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
-import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
-import { RarityBadge } from "../pets/motion-rarity.js";
+import { AccessibleDialog, ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n.js";
+import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
-import { FeedModalDialog } from "./FeedModalDialog.js";
+import { RarityBadge } from "../pets/motion-rarity.js";
 
 const studioAtlasLayout = getCatalogPetSpriteLayout(2);
 
@@ -137,11 +139,13 @@ function MomentBody({
   onOpenLightbox,
 }: {
   readonly moment: FeedMoment;
-  readonly onOpenLightbox: (url: string) => void;
+  readonly onOpenLightbox: (url: string, alt: string) => void;
 }) {
+  const { t } = useI18n();
   const safeImages = moment.images
     .map((img) => ({ ...img, safeUrl: safeStudioMediaUrl(img.url) }))
     .filter((img): img is typeof img & { readonly safeUrl: string } => Boolean(img.safeUrl));
+  const fallbackAlt = moment.caption.trim() || t("cc.feed.imagePreview");
 
   return (
     <div className="cc-feed-moment-body">
@@ -154,11 +158,12 @@ function MomentBody({
               key={image.id}
               type="button"
               className="cc-feed-image-btn"
-              onClick={() => onOpenLightbox(image.safeUrl)}
+              aria-label={t("cc.feed.imagePreview")}
+              onClick={() => onOpenLightbox(image.safeUrl, fallbackAlt)}
             >
               <img
                 src={image.safeUrl}
-                alt=""
+                alt={fallbackAlt}
                 width={image.width}
                 height={image.height}
                 loading="lazy"
@@ -221,6 +226,8 @@ export function FeedItemCard({
   onInstallPlugin,
   onCopyShareLink,
   onOpenStudioPath,
+  onOpenCreator,
+  onOpenChallenge,
   onDeleteMoment,
   onReport,
 }: {
@@ -235,12 +242,28 @@ export function FeedItemCard({
   readonly onInstallPlugin: (pluginId: string) => void;
   readonly onCopyShareLink: (target: ShareLinkTarget) => void;
   readonly onOpenStudioPath: (path: string) => void;
+  readonly onOpenCreator?: (username: string) => void;
+  readonly onOpenChallenge?: (slug: string) => void;
   readonly onDeleteMoment: (momentId: string) => void;
   readonly onReport: (kind: StudioReportTargetKind, id: string) => void;
 }) {
   const { t, locale } = useI18n();
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [lightbox, setLightbox] = useState<{ readonly url: string; readonly alt: string } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmReportOpen, setConfirmReportOpen] = useState(false);
+
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuPopoverRef = useRef<HTMLDivElement>(null);
+
+  useAnchoredPopover({
+    open: menuOpen,
+    onClose: () => setMenuOpen(false),
+    triggerRef: menuTriggerRef,
+    popoverRef: menuPopoverRef,
+    placement: "bottom-end",
+    offset: 6,
+  });
 
   const avatarUrl = safeStudioMediaUrl(item.actor.avatarUrl ?? undefined);
   const contextLabel = eventContextLabel(item, t);
@@ -262,7 +285,13 @@ export function FeedItemCard({
         <button
           type="button"
           className="cc-feed-actor"
-          onClick={() => onOpenStudioPath(`/studio/u/${encodeURIComponent(item.actor.username)}`)}
+          onClick={() => {
+            if (onOpenCreator) {
+              onOpenCreator(item.actor.username);
+            } else {
+              onOpenStudioPath(`/studio/u/${encodeURIComponent(item.actor.username)}`);
+            }
+          }}
         >
           {avatarUrl ? (
             <img src={avatarUrl} alt="" className="cc-feed-avatar" width={34} height={34} loading="lazy" />
@@ -392,7 +421,7 @@ export function FeedItemCard({
       )}
 
       {item.moment && (
-        <MomentBody moment={item.moment} onOpenLightbox={(url) => setLightboxUrl(url)} />
+        <MomentBody moment={item.moment} onOpenLightbox={(url, alt) => setLightbox({ url, alt })} />
       )}
 
       {item.comments.preview.length > 0 && commentTarget && (
@@ -449,85 +478,134 @@ export function FeedItemCard({
             <button
               type="button"
               className="cc-feed-challenge-tag"
-              onClick={() => onOpenStudioPath(`/studio/challenges/${encodeURIComponent(item.moment!.challenge!.slug)}`)}
+              onClick={() => {
+                if (onOpenChallenge) {
+                  onOpenChallenge(item.moment!.challenge!.slug);
+                } else {
+                  onOpenStudioPath(`/studio/challenges/${encodeURIComponent(item.moment!.challenge!.slug)}`);
+                }
+              }}
             >
               <IconSparkles size={12} aria-hidden="true" />
               {item.moment.challenge.title}
             </button>
           )}
 
-          <button
-            type="button"
-            className="cc-feed-icon-btn"
-            aria-label={t("cc.feed.openInStudio")}
-            title={t("cc.feed.openInStudio")}
-            onClick={() => onOpenStudioPath(resolveStudioWebPath(item))}
-          >
-            <IconExternalLink size={15} />
-          </button>
-
-          {item.moment?.mine ? (
-            confirmDelete ? (
-              <div className="cc-feed-inline-confirm">
-                <Button
-                  variant="danger"
-                  size="compact"
-                  onClick={() => {
-                    setConfirmDelete(false);
-                    onDeleteMoment(item.moment!.id);
-                  }}
-                >
-                  {t("cc.feed.confirmDelete")}
-                </Button>
-                <Button variant="secondary" size="compact" onClick={() => setConfirmDelete(false)}>
-                  {t("cc.feed.cancel")}
-                </Button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="cc-feed-icon-btn"
-                aria-label={t("cc.feed.deleteMoment")}
-                title={t("cc.feed.deleteMoment")}
-                onClick={() => setConfirmDelete(true)}
-              >
-                <IconTrash size={15} />
-              </button>
-            )
-          ) : reportTarget ? (
+          <div className="cc-post-menu-wrap">
             <button
+              ref={menuTriggerRef}
               type="button"
-              className="cc-feed-icon-btn"
-              aria-label={t("cc.feed.report")}
-              title={t("cc.feed.report")}
-              onClick={() => onReport(reportTarget.kind, reportTarget.id)}
+              className={`cc-feed-icon-btn ${menuOpen ? "is-open" : ""}`}
+              aria-label={t("cc.feed.moreActions")}
+              aria-expanded={menuOpen}
+              title={t("cc.feed.moreActions")}
+              onClick={() => setMenuOpen((prev) => !prev)}
             >
-              <IconFlag size={14} />
+              <IconDots size={16} />
             </button>
-          ) : null}
+
+            <div
+              ref={menuPopoverRef}
+              popover="manual"
+              className="cc-popover-layer cc-post-menu-popover"
+            >
+              {menuOpen && (
+                <div className="cc-popover-menu-list">
+                  <button
+                    type="button"
+                    className="cc-popover-menu-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenStudioPath(resolveStudioWebPath(item));
+                    }}
+                  >
+                    <IconExternalLink size={14} aria-hidden="true" />
+                    <span>{t("cc.feed.openInStudio")}</span>
+                  </button>
+                  {item.moment?.mine ? (
+                    <button
+                      type="button"
+                      className="cc-popover-menu-item is-danger"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setConfirmDeleteOpen(true);
+                      }}
+                    >
+                      <IconTrash size={14} aria-hidden="true" />
+                      <span>{t("cc.feed.deleteMoment")}</span>
+                    </button>
+                  ) : reportTarget ? (
+                    <button
+                      type="button"
+                      className="cc-popover-menu-item is-danger"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setConfirmReportOpen(true);
+                      }}
+                    >
+                      <IconFlag size={14} aria-hidden="true" />
+                      <span>{t("cc.feed.report")}</span>
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </footer>
 
-      <FeedModalDialog
-        isOpen={lightboxUrl !== null}
-        onClose={() => setLightboxUrl(null)}
+      <AccessibleDialog
+        isOpen={lightbox !== null}
+        onClose={() => setLightbox(null)}
         ariaLabel={t("cc.feed.imagePreview")}
         className="cc-feed-lightbox-modal"
       >
-        {lightboxUrl && (
+        {lightbox && (
           <div className="cc-feed-lightbox-content">
             <button
               type="button"
               className="cc-feed-lightbox-close"
               aria-label={t("cc.feed.close")}
-              onClick={() => setLightboxUrl(null)}
+              onClick={() => setLightbox(null)}
             >
               <IconX size={18} />
             </button>
-            <img src={lightboxUrl} alt="" />
+            <img src={lightbox.url} alt={lightbox.alt} />
           </div>
         )}
-      </FeedModalDialog>
+      </AccessibleDialog>
+
+      {item.moment?.mine && (
+        <ConfirmDialog
+          isOpen={confirmDeleteOpen}
+          title={t("cc.feed.deleteMomentConfirm.title")}
+          message={t("cc.feed.deleteMomentConfirm.body")}
+          confirmLabel={t("cc.feed.confirmDelete")}
+          cancelLabel={t("cc.feed.cancel")}
+          closeLabel={t("cc.feed.close")}
+          onClose={() => setConfirmDeleteOpen(false)}
+          onConfirm={() => {
+            setConfirmDeleteOpen(false);
+            onDeleteMoment(item.moment!.id);
+          }}
+        />
+      )}
+
+      {reportTarget && !item.moment?.mine && (
+        <ConfirmDialog
+          isOpen={confirmReportOpen}
+          title={t("cc.feed.reportConfirm.title")}
+          message={t("cc.feed.reportConfirm.body")}
+          confirmLabel={t("cc.feed.report")}
+          cancelLabel={t("cc.feed.cancel")}
+          closeLabel={t("cc.feed.close")}
+          onClose={() => setConfirmReportOpen(false)}
+          onConfirm={() => {
+            setConfirmReportOpen(false);
+            onReport(reportTarget.kind, reportTarget.id);
+          }}
+        />
+      )}
     </article>
   );
 }

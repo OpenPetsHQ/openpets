@@ -3,10 +3,10 @@ import { IconExternalLink, IconPaw, IconPhotoPlus, IconSend, IconX } from "@tabl
 
 import type { StagedFeedImageSummary } from "../../../control-center/control-center-feed-ipc.js";
 import { STUDIO_FEED_LIMITS, type FeedMoment, type StudioResult } from "../../../studio/studio-contract.js";
+import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
-import { FeedModalDialog } from "./FeedModalDialog.js";
+import { PageNotice, Select } from "../shell/page-kit.js";
 
 export interface ComposerPetOption {
   readonly id: string;
@@ -18,6 +18,9 @@ export function MomentComposerDialog({
   isOpen,
   suspended = false,
   petOptions,
+  preTaggedPetId = null,
+  activeMomentChallenge = null,
+  defaultEnterChallengeSlug = null,
   onClose,
   onPickImages,
   onStageBytes,
@@ -29,6 +32,9 @@ export function MomentComposerDialog({
   readonly isOpen: boolean;
   readonly suspended?: boolean;
   readonly petOptions: readonly ComposerPetOption[];
+  readonly preTaggedPetId?: string | null;
+  readonly activeMomentChallenge?: { readonly slug: string; readonly title: string } | null;
+  readonly defaultEnterChallengeSlug?: string | null;
   readonly onClose: () => void;
   readonly onPickImages: (remaining: number) => Promise<StudioResult<readonly StagedFeedImageSummary[]>>;
   readonly onStageBytes: (bytes: Uint8Array, name: string) => Promise<StudioResult<StagedFeedImageSummary>>;
@@ -37,6 +43,7 @@ export function MomentComposerDialog({
     readonly caption: string;
     readonly attachmentHandles: readonly string[];
     readonly petRef?: { readonly source: "catalog" | "community"; readonly id: string };
+    readonly enterChallengeSlug?: string;
   }) => Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>>;
   readonly onRequireSignIn?: (reason: string) => void;
   readonly onOpenStudioWeb: () => void;
@@ -47,6 +54,7 @@ export function MomentComposerDialog({
   const [caption, setCaption] = useState("");
   const [attachments, setAttachments] = useState<readonly StagedFeedImageSummary[]>([]);
   const [selectedPetKey, setSelectedPetKey] = useState("");
+  const [enterChallenge, setEnterChallenge] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [staging, setStaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,12 +78,23 @@ export function MomentComposerDialog({
       setCaption("");
       setAttachments([]);
       setSelectedPetKey("");
+      setEnterChallenge(false);
       setSubmitting(false);
       setStaging(false);
       setError(null);
       setDragActive(false);
+      return;
     }
-  }, [isOpen]);
+    if (preTaggedPetId) {
+      const match = petOptions.find((pet) => pet.id === preTaggedPetId);
+      if (match) {
+        setSelectedPetKey(`${match.source}:${match.id}`);
+      }
+    }
+    if (defaultEnterChallengeSlug) {
+      setEnterChallenge(true);
+    }
+  }, [isOpen, preTaggedPetId, defaultEnterChallengeSlug, petOptions]);
 
   useEffect(() => {
     return () => {
@@ -198,10 +217,14 @@ export function MomentComposerDialog({
 
     setSubmitting(true);
     setError(null);
+    const targetChallengeSlug = enterChallenge
+      ? (defaultEnterChallengeSlug || activeMomentChallenge?.slug || undefined)
+      : undefined;
     const result = await onCreateMoment({
       caption: trimmed,
       attachmentHandles: attachments.map((item) => item.handle),
       ...(chosenPet ? { petRef: { source: chosenPet.source, id: chosenPet.id } } : {}),
+      ...(targetChallengeSlug ? { enterChallengeSlug: targetChallengeSlug } : {}),
     });
     setSubmitting(false);
     if (!result.ok) {
@@ -220,19 +243,19 @@ export function MomentComposerDialog({
   const canPost = !submitting && !staging && (caption.trim().length > 0 || attachments.length > 0 || Boolean(selectedPetKey));
 
   return (
-    <FeedModalDialog
+    <AccessibleDialog
       isOpen={isOpen && !suspended}
       onClose={onClose}
       titleId={titleId}
       isBusy={submitting}
       closeOnBackdropClick={caption.trim().length === 0 && attachments.length === 0}
-      className="cc-feed-composer-modal"
+      className="cc-feed-dialog cc-feed-composer-modal"
     >
       <div className="cc-feed-dialog-header">
         <div>
-          <h1 id={titleId} className="cc-feed-dialog-title">
+          <h2 id={titleId} className="cc-feed-dialog-title">
             {t("cc.feed.composer.title")}
-          </h1>
+          </h2>
           <p className="cc-feed-dialog-subtitle">{t("cc.feed.composer.subtitle")}</p>
         </div>
         <button
@@ -265,6 +288,7 @@ export function MomentComposerDialog({
           autoFocus
           maxLength={STUDIO_FEED_LIMITS.captionMax}
           value={caption}
+          aria-label={t("cc.feed.composer.title")}
           placeholder={t("cc.feed.composer.placeholder")}
           disabled={submitting}
           onChange={(event) => setCaption(event.target.value)}
@@ -276,6 +300,20 @@ export function MomentComposerDialog({
             {caption.length}/{STUDIO_FEED_LIMITS.captionMax}
           </span>
         </div>
+
+        <p className="cc-feed-composer-privacy-tip">{t("cc.feed.composer.privacyTip")}</p>
+
+        {activeMomentChallenge && (
+          <label className="cc-feed-challenge-toggle">
+            <input
+              type="checkbox"
+              checked={enterChallenge}
+              disabled={submitting}
+              onChange={(event) => setEnterChallenge(event.target.checked)}
+            />
+            <span>{t("cc.feed.composer.enterChallengeToggle", { title: activeMomentChallenge.title })}</span>
+          </label>
+        )}
 
         {attachments.length > 0 && (
           <div className="cc-feed-composer-thumbs">
@@ -311,22 +349,20 @@ export function MomentComposerDialog({
           </Button>
 
           {petOptions.length > 0 && (
-            <label className="cc-feed-pet-tag-select">
-              <IconPaw size={14} aria-hidden="true" />
-              <select
-                value={selectedPetKey}
-                disabled={submitting}
-                aria-label={t("cc.feed.composer.tagPet")}
-                onChange={(event) => setSelectedPetKey(event.target.value)}
-              >
-                <option value="">{t("cc.feed.composer.noPetTag")}</option>
-                {petOptions.map((pet) => (
-                  <option key={`${pet.source}:${pet.id}`} value={`${pet.source}:${pet.id}`}>
-                    {pet.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select<string>
+              label={t("cc.feed.composer.tagPet")}
+              icon={<IconPaw size={14} />}
+              value={selectedPetKey}
+              disabled={submitting}
+              options={[
+                { value: "", label: t("cc.feed.composer.noPetTag") },
+                ...petOptions.map((pet) => ({
+                  value: `${pet.source}:${pet.id}`,
+                  label: pet.displayName,
+                })),
+              ]}
+              onChange={setSelectedPetKey}
+            />
           )}
         </div>
 
@@ -352,6 +388,6 @@ export function MomentComposerDialog({
           </div>
         </footer>
       </form>
-    </FeedModalDialog>
+    </AccessibleDialog>
   );
 }

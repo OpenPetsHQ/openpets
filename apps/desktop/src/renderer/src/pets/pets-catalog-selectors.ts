@@ -11,6 +11,7 @@ import {
   type MotionUnlockState,
 } from "@open-pets/pet-format/motion-unlocks";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
 import type { SearchPetEntry } from "../catalog-search-state.js";
@@ -24,6 +25,7 @@ import {
   lookupCatalogPetInsights,
   lovedScore,
   popularityScore,
+  ratedScore,
   sortCatalogPets,
 } from "./pet-browser-helpers.js";
 
@@ -38,6 +40,7 @@ export type PetEntry = Omit<ControlCenterCatalogUiPet, "description" | "zip"> & 
   spriteLayout?: PetSpriteLayout;
   stats?: CatalogPetInsights | null;
   favorited?: boolean;
+  userRating?: PersistedPetRating | null;
   catalogPage?: number;
   sourceKind?: "installed" | "catalog" | "codex";
   installed?: boolean;
@@ -59,6 +62,7 @@ export function buildAllPetsList(options: {
   readonly catalogPages: Record<number, readonly PetEntry[]>;
   readonly catalogInsights: CatalogInsightsSnapshot | null;
   readonly favoriteSet: ReadonlySet<string>;
+  readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
   readonly localHeartDeltas: Readonly<Record<string, number>>;
   readonly motionUnlocks: MotionUnlocksUiSnapshot | null;
 }): PetEntry[] {
@@ -68,6 +72,7 @@ export function buildAllPetsList(options: {
     catalogPages,
     catalogInsights,
     favoriteSet,
+    petRatings = {},
     localHeartDeltas,
     motionUnlocks,
   } = options;
@@ -128,6 +133,7 @@ export function buildAllPetsList(options: {
       motionCapabilities: catalogPet?.motionCapabilities,
       stats: withLocalHeartDelta(p.id, baseStats),
       favorited: favoriteSet.has(p.id),
+      userRating: petRatings[p.id] ?? null,
       spriteVersionNumber: catalogPet?.spriteVersionNumber ?? (p.spriteLayout?.version === 2 ? 2 : undefined),
       wardrobeZip: catalogPet?.wardrobeZip,
       installedZip: p.source && "zip" in p.source ? p.source.zip : undefined,
@@ -151,6 +157,7 @@ export function buildAllPetsList(options: {
       unlockState: p.format === "motion" ? motionUnlocks?.targets[motionPetUnlockKey(p.id)] : undefined,
       stats: withLocalHeartDelta(p.id, baseStats),
       favorited: favoriteSet.has(p.id),
+      userRating: petRatings[p.id] ?? null,
       sourceKind: "catalog",
       installed: false,
     });
@@ -164,9 +171,9 @@ export function buildGalleryPets(options: {
   readonly filter: GetPetsFilter;
   readonly query: string;
   readonly sort: GetPetsSort;
-  readonly favoritesCount: number;
+  readonly favoriteIds: readonly string[];
 }) {
-  const { allPets, filter, query, sort, favoritesCount } = options;
+  const { allPets, filter, query, sort, favoriteIds } = options;
   const q = query.trim().toLowerCase();
   const matchesSearch = (pet: PetEntry): boolean => {
     if (!q) return true;
@@ -181,6 +188,12 @@ export function buildGalleryPets(options: {
     if (!pet.installed && isExpiredUnclaimedDrop(pet.unlockState)) return false;
     return true;
   });
+  const motionPetIds = new Set(
+    allPets.filter((pet) => pet.format === "motion").map((pet) => pet.id),
+  );
+  const motionFavoritesCount = visibleMotionPets.filter((pet) => pet.favorited).length;
+  const classicFavoritesCount = favoriteIds.filter((id) => !motionPetIds.has(id)).length;
+
   const motionCandidates = visibleMotionPets.filter((pet) => {
     if (filter === "favorites" && !pet.favorited) return false;
     return matchesSearch(pet);
@@ -197,7 +210,9 @@ export function buildGalleryPets(options: {
     motion: sortCatalogPets(motionCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
     classic: sortCatalogPets(classicCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
     totalMotionCount: visibleMotionPets.length,
-    favoritesCount,
+    favoritesCount: motionFavoritesCount + classicFavoritesCount,
+    motionFavoritesCount,
+    classicFavoritesCount,
   };
 }
 
@@ -268,7 +283,7 @@ export function collectRemotePagesToHydrate(options: {
   readonly filter: GetPetsFilter;
   readonly query: string;
   readonly sort: GetPetsSort;
-}): Set<number> {
+}): { readonly pages: Set<number>; readonly capped: boolean } {
   const {
     state,
     catalogSearch,
@@ -281,9 +296,10 @@ export function collectRemotePagesToHydrate(options: {
   } = options;
 
   const q = query.trim().toLowerCase();
-  const needsRankingPages = sort === "downloads" || sort === "popular" || sort === "loved" || sort === "newest";
+  const needsRankingPages = sort === "rated" || sort === "downloads" || sort === "popular" || sort === "loved" || sort === "newest";
   const needsRemotePages = !!q || filter === "favorites" || filter === "featured" || filter === "originals" || needsRankingPages;
   const pages = new Set<number>();
+  let capped = false;
 
   if (state?.pets.installed) {
     for (const p of state.pets.installed) {
@@ -324,10 +340,11 @@ export function collectRemotePagesToHydrate(options: {
       return typeof pet.catalogPage === "number";
     });
 
-    if ((sort === "downloads" || sort === "popular" || sort === "loved") && catalogInsights?.available) {
+    if ((sort === "rated" || sort === "downloads" || sort === "popular" || sort === "loved") && catalogInsights?.available) {
       candidates.sort((left, right) => {
         const scoreFor = (id: string): number => {
           const stats = catalogInsights.items[id] ?? null;
+          if (sort === "rated") return ratedScore(stats);
           if (sort === "downloads") return downloadsScore(stats);
           return sort === "popular" ? popularityScore(stats) : lovedScore(stats);
         };
@@ -336,6 +353,17 @@ export function collectRemotePagesToHydrate(options: {
     }
 
     const maxPagesToHydrate = needsRankingPages && !q ? 6 : 12;
+    const neededCandidatePages = new Set<number>();
+    for (const pet of candidates) {
+      if (typeof pet.catalogPage === "number") {
+        neededCandidatePages.add(pet.catalogPage);
+      }
+    }
+    const loadedCandidatePages = [...neededCandidatePages].filter((page) => Boolean(catalogPages[page])).length;
+    if (needsRankingPages && !q && neededCandidatePages.size > maxPagesToHydrate && loadedCandidatePages < neededCandidatePages.size) {
+      capped = true;
+    }
+
     for (const pet of candidates) {
       if (pages.size >= maxPagesToHydrate) break;
       if (typeof pet.catalogPage === "number" && !catalogPages[pet.catalogPage]) {
@@ -352,7 +380,7 @@ export function collectRemotePagesToHydrate(options: {
     }
   }
 
-  return pages;
+  return { pages, capped };
 }
 
 export type { CompanionSnapshot };

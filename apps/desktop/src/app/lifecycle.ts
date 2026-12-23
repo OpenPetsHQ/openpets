@@ -17,6 +17,7 @@ import { shutdownPluginVoice } from "../plugins/plugin-voice.js";
 import { parseTeamEnrollmentLink, type TeamEnrollmentLink } from "../teams/team-protocol.js";
 import { findPetInstallLink, parsePetInstallLink, type PetInstallLinkParseResult } from "../pets/pet-install-link-protocol.js";
 import { findStudioAuthLink, parseStudioAuthLink, type StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
+import { findStudioBillingLink, parseStudioBillingLink, type StudioBillingLinkParseResult } from "../studio/studio-billing-link-protocol.js";
 import { focusOpenTaskWindows } from "../control-center/control-center-window.js";
 import { shutdownAllGlobalShortcuts } from "./global-shortcut-service.js";
 import { stopUpdateCoordinator } from "../updates/update-coordinator.js";
@@ -35,6 +36,7 @@ export type AppLifecycleOptions = {
   readonly onTeamEnrollmentLink?: (link: TeamEnrollmentLink) => void;
   readonly onPetInstallLink?: (link: PetInstallLinkParseResult) => void;
   readonly onStudioAuthLink?: (link: StudioAuthLinkParseResult) => void;
+  readonly onStudioBillingLink?: (link: StudioBillingLinkParseResult) => void;
   readonly stopManagerCheckIns?: () => Promise<void>;
   readonly stopTeams?: () => Promise<void>;
   readonly stopPetDisplayCoordinator?: () => void;
@@ -58,6 +60,11 @@ export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
     const studioAuthLink = parseStudioAuthLink(url);
     if (studioAuthLink) {
       options.onStudioAuthLink?.(studioAuthLink);
+      return;
+    }
+    const studioBillingLink = parseStudioBillingLink(url);
+    if (studioBillingLink) {
+      options.onStudioBillingLink?.(studioBillingLink);
     }
   });
   app.on("second-instance", (_event, commandLine) => {
@@ -79,6 +86,11 @@ export function installAppLifecycle(options: AppLifecycleOptions = {}): void {
     const studioAuthLink = findStudioAuthLink(commandLine);
     if (studioAuthLink) {
       options.onStudioAuthLink?.(studioAuthLink);
+      return;
+    }
+    const studioBillingLink = findStudioBillingLink(commandLine);
+    if (studioBillingLink) {
+      options.onStudioBillingLink?.(studioBillingLink);
     }
   });
 

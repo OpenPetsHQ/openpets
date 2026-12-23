@@ -7,7 +7,7 @@ import type {
   FeedItem,
   PetChoiceRound,
   ShareLinkTarget,
-  StudioChallengeSummary,
+  StudioChallengesSnapshot,
   StudioCommentTargetKind,
   StudioCommentThread,
   StudioHeartTargetKind,
@@ -78,10 +78,11 @@ export function useFeedTimeline({
   const [communityItems, setCommunityItems] = useState<readonly FeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [petChoiceRounds, setPetChoiceRounds] = useState<readonly PetChoiceRound[]>([]);
-  const [activeChallenge, setActiveChallenge] = useState<StudioChallengeSummary | null>(null);
+  const [challengesSnapshot, setChallengesSnapshot] = useState<StudioChallengesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [communityError, setCommunityError] = useState<string | null>(null);
+  const [petChoiceError, setPetChoiceError] = useState<string | null>(null);
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [installedCommunityMap, setInstalledCommunityMap] = useState<Readonly<Record<string, InstalledCommunityPetRecord>>>(() =>
@@ -90,6 +91,7 @@ export function useFeedTimeline({
   const [heartBusyKey, setHeartBusyKey] = useState<string | null>(null);
   const [votingCandidateId, setVotingCandidateId] = useState<number | null>(null);
   const [sessionNewAnnouncementIds, setSessionNewAnnouncementIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [seenAnnouncementIdsSnapshot, setSeenAnnouncementIdsSnapshot] = useState<ReadonlySet<string> | null>(null);
   const [timelineNowMs, setTimelineNowMs] = useState(() => Date.now());
 
   const communityRequests = useLatestRequest();
@@ -116,6 +118,7 @@ export function useFeedTimeline({
     communityLoadInFlightRef.current += 1;
     refreshStaleAfterMutationRef.current = false;
     setCommunityError(null);
+    setPetChoiceError(null);
     let results: readonly [
       Awaited<ReturnType<NonNullable<typeof api.listFeed>>>,
       Awaited<ReturnType<NonNullable<typeof api.getPetChoice>>> | { readonly ok: false; readonly kind: "offline"; readonly message: "" },
@@ -125,7 +128,9 @@ export function useFeedTimeline({
       results = await Promise.all([
         api.listFeed({}),
         api.getPetChoice ? api.getPetChoice() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
-        api.getFeedChallenges ? api.getFeedChallenges() : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
+        api.getFeedChallenges
+          ? api.getFeedChallenges({ surface: "community" })
+          : Promise.resolve({ ok: false as const, kind: "offline" as const, message: "" }),
       ]);
     } finally {
       communityLoadInFlightRef.current = Math.max(0, communityLoadInFlightRef.current - 1);
@@ -150,9 +155,11 @@ export function useFeedTimeline({
     }
     if (ballotResult.ok) {
       setPetChoiceRounds(ballotResult.data.enabled ? ballotResult.data.rounds : []);
+    } else if (ballotResult.message) {
+      setPetChoiceError(ballotResult.message);
     }
     if (challengesResult.ok) {
-      setActiveChallenge(challengesResult.data.active[0] ?? null);
+      setChallengesSnapshot(challengesResult.data);
     }
     setTimelineNowMs(Date.now());
     setLoading(false);
@@ -162,8 +169,21 @@ export function useFeedTimeline({
     void loadCommunityData();
   }, [loadCommunityData]);
 
-  // Track & clear unread official announcements when viewing Feed
+  // Snapshot already-seen announcement IDs on first snapshot so Slot 0 keeps pinned unseen heroes for this visit.
   const unreadAnnouncementIds = announcementSnapshot?.unreadIds ?? [];
+  useEffect(() => {
+    if (!announcementSnapshot || seenAnnouncementIdsSnapshot !== null) return;
+    const unreadSet = new Set(announcementSnapshot.unreadIds);
+    const seen = new Set<string>();
+    for (const post of announcementSnapshot.feed) {
+      if (!unreadSet.has(post.id)) {
+        seen.add(post.id);
+      }
+    }
+    setSeenAnnouncementIdsSnapshot(seen);
+  }, [announcementSnapshot, seenAnnouncementIdsSnapshot]);
+
+  // Track & clear unread official announcements when viewing Community
   useEffect(() => {
     if (unreadAnnouncementIds.length === 0) return;
     let added = false;
@@ -197,10 +217,12 @@ export function useFeedTimeline({
         communityItems,
         petChoiceRounds,
         motionPets,
-        activeChallenge,
+        activeChallenges: challengesSnapshot?.active ?? [],
+        pastChallenges: challengesSnapshot?.past ?? [],
+        seenAnnouncementIds: seenAnnouncementIdsSnapshot ?? new Set<string>(),
         nowMs: timelineNowMs,
       }),
-    [officialPosts, communityItems, petChoiceRounds, motionPets, activeChallenge, timelineNowMs],
+    [officialPosts, communityItems, petChoiceRounds, motionPets, challengesSnapshot, seenAnnouncementIdsSnapshot, timelineNowMs],
   );
 
   useEffect(() => {
@@ -361,13 +383,17 @@ export function useFeedTimeline({
     showToast(t("cc.feed.momentDeleted"));
   }, [api, communityRequests, showToast, markMutationDuringRefresh, t]);
 
-  const handleReport = useCallback(async (kind: StudioReportTargetKind, id: string) => {
+  const handleReport = useCallback(async (
+    kind: StudioReportTargetKind,
+    id: string,
+    reason = "offensive",
+  ) => {
     if (!signedIn) {
       onOpenSignIn(t("cc.feed.auth.reasonReport"), null);
       return;
     }
     if (!api.reportFeedItem) return;
-    const result = await api.reportFeedItem({ kind, id, reason: "inappropriate" });
+    const result = await api.reportFeedItem({ kind, id, reason });
     if (!communityRequests.isMounted()) return;
     showToast(result.ok ? t("cc.feed.reportedToast") : result.message);
   }, [signedIn, onOpenSignIn, t, api, communityRequests, showToast]);
@@ -386,19 +412,37 @@ export function useFeedTimeline({
     }
   }, [announcementBusy, onAnnouncementAction, communityRequests]);
 
-  const handleCreateMoment = useCallback(async (input: Parameters<NonNullable<ControlCenterApi["createFeedMoment"]>>[0]) => {
+  const handleCreateMoment = useCallback(async (
+    input: Parameters<NonNullable<ControlCenterApi["createFeedMoment"]>>[0] & {
+      readonly enterChallengeSlug?: string;
+    },
+  ) => {
     if (!api.createFeedMoment) {
       return { ok: false as const, kind: "server" as const, message: t("cc.feed.auth.errorGeneric") };
     }
-    const result = await api.createFeedMoment(input);
+    const { enterChallengeSlug, ...momentPayload } = input;
+    const result = await api.createFeedMoment(momentPayload);
     if (result.ok && communityRequests.isMounted()) {
       markMutationDuringRefresh();
       setCommunityItems((prev) => [momentToFeedItem(result.data.moment), ...prev]);
-      onSelectAllTab("all");
-      showToast(t("cc.feed.composer.postedToast"), 6_000, result.data.shareUrl);
+      onSelectAllTab("feed");
+      if (enterChallengeSlug && api.enterFeedChallenge) {
+        const entered = await api.enterFeedChallenge(enterChallengeSlug, "moment", result.data.moment.id);
+        if (!communityRequests.isMounted()) return result;
+        if (entered.ok) {
+          showToast(t("cc.feed.challenges.postedAndEnteredToast"), 6_000, result.data.shareUrl);
+        } else if (entered.kind === "conflict") {
+          showToast(t("cc.feed.composer.postedChallengeClosedToast"), 6_500, result.data.shareUrl);
+        } else {
+          showToast(t("cc.feed.composer.postedEntryFailedToast"), 6_500, result.data.shareUrl);
+        }
+        void loadCommunityData();
+      } else {
+        showToast(t("cc.feed.composer.postedToast"), 6_000, result.data.shareUrl);
+      }
     }
     return result;
-  }, [api, t, communityRequests, markMutationDuringRefresh, onSelectAllTab, showToast]);
+  }, [api, t, communityRequests, markMutationDuringRefresh, onSelectAllTab, showToast, loadCommunityData]);
 
   const handleLoadCommentThread = useCallback(
     async (kind: StudioCommentTargetKind, id: string) =>
@@ -457,10 +501,13 @@ export function useFeedTimeline({
   return {
     officialPosts,
     timeline,
+    petChoiceRounds,
+    challengesSnapshot,
     nextCursor,
     loading,
     loadingMore,
     communityError,
+    petChoiceError,
     announcementBusy,
     installingId,
     heartBusyKey,

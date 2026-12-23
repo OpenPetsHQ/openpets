@@ -1,6 +1,8 @@
-import { IconShieldExclamation } from "@tabler/icons-react";
+import { useState } from "react";
+import { IconCheck, IconCopy, IconEye, IconEyeOff, IconShieldExclamation } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
+import { useCopyFeedback } from "../hooks/useCopyFeedback.js";
 import { useI18n } from "../i18n.js";
 import { SettingRow, SettingsGroup } from "../shell/page-kit.js";
 import { formatDate } from "./teams-state.js";
@@ -14,9 +16,18 @@ export type TeamOverviewSectionProps = {
 
 /** What this device receives from its organization, and anything waiting on the user. */
 export function TeamOverviewSection({ snapshot, pendingApprovalsCount, onReviewPlugins }: TeamOverviewSectionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { copiedKey, copy } = useCopyFeedback(2000);
+  const [revealInstallId, setRevealInstallId] = useState(false);
+
   const hasPendingUpdate = snapshot.pendingRevision > snapshot.appliedRevision;
-  const installationIdDisplay = snapshot.installationId ? `${snapshot.installationId.slice(0, 16)}…` : "—";
+  const orgId = snapshot.organizationId || "";
+  const installId = snapshot.installationId || "";
+  const installationIdDisplay = installId
+    ? revealInstallId || installId.length <= 16
+      ? installId
+      : `${installId.slice(0, 16)}…`
+    : "—";
 
   return (
     <div className="cc-stack">
@@ -57,7 +68,7 @@ export function TeamOverviewSection({ snapshot, pendingApprovalsCount, onReviewP
         />
         <SettingRow
           label={t("cc.teams.overview.lastSync")}
-          control={<span className="cc-team-value">{formatDate(snapshot.lastSyncAt)}</span>}
+          control={<span className="cc-team-value">{formatDate(snapshot.lastSyncAt, t, locale)}</span>}
         />
         <SettingRow
           label={t("cc.teams.overview.revision")}
@@ -68,11 +79,54 @@ export function TeamOverviewSection({ snapshot, pendingApprovalsCount, onReviewP
       <SettingsGroup title={t("cc.teams.overview.device")}>
         <SettingRow
           label={t("cc.teams.overview.organizationId")}
-          control={<code className="cc-team-code" title={snapshot.organizationId || ""}>{snapshot.organizationId || "—"}</code>}
+          control={(
+            <span className="cc-team-id-control">
+              <code className="cc-team-code" title={orgId}>{orgId || "—"}</code>
+              {orgId && (
+                <button
+                  type="button"
+                  className="cc-icon-button"
+                  aria-label={copiedKey === "org" ? t("integrations.mcp.copied") : t("cc.teams.overview.copyId")}
+                  title={copiedKey === "org" ? t("integrations.mcp.copied") : t("cc.teams.overview.copyId")}
+                  onClick={() => void copy(orgId, "org")}
+                >
+                  {copiedKey === "org" ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                </button>
+              )}
+            </span>
+          )}
         />
         <SettingRow
           label={t("cc.teams.overview.installationId")}
-          control={<code className="cc-team-code" title={snapshot.installationId || ""}>{installationIdDisplay}</code>}
+          control={(
+            <span className="cc-team-id-control">
+              <code className={`cc-team-code ${revealInstallId ? "is-expanded" : ""}`} title={installId}>
+                {installationIdDisplay}
+              </code>
+              {installId.length > 16 && (
+                <button
+                  type="button"
+                  className="cc-icon-button"
+                  aria-label={revealInstallId ? t("cc.teams.overview.hideId") : t("cc.teams.overview.revealId")}
+                  title={revealInstallId ? t("cc.teams.overview.hideId") : t("cc.teams.overview.revealId")}
+                  onClick={() => setRevealInstallId((revealed) => !revealed)}
+                >
+                  {revealInstallId ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+                </button>
+              )}
+              {installId && (
+                <button
+                  type="button"
+                  className="cc-icon-button"
+                  aria-label={copiedKey === "install" ? t("integrations.mcp.copied") : t("cc.teams.overview.copyId")}
+                  title={copiedKey === "install" ? t("integrations.mcp.copied") : t("cc.teams.overview.copyId")}
+                  onClick={() => void copy(installId, "install")}
+                >
+                  {copiedKey === "install" ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                </button>
+              )}
+            </span>
+          )}
         />
       </SettingsGroup>
 

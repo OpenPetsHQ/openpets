@@ -28,6 +28,39 @@ assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: 
   feedFilter: "updates",
   feedCompose: true,
 });
+assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: "all" }), {
+  route: "feed",
+  feedFilter: "feed",
+});
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({
+    route: "feed",
+    feedFilter: "challenges",
+    challengeSlug: "v5-launch-event",
+    creatorUsername: "Mira_Cat",
+    preTaggedPetId: "hoodie-cat",
+  }),
+  {
+    route: "feed",
+    feedFilter: "challenges",
+    challengeSlug: "v5-launch-event",
+    creatorUsername: "mira_cat",
+    preTaggedPetId: "hoodie-cat",
+  },
+);
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({
+    route: "feed",
+    feedFilter: "pet-vote",
+    challengeSlug: "../bad",
+    creatorUsername: "bad handle!",
+    preTaggedPetId: "bad/id",
+  }),
+  {
+    route: "feed",
+    feedFilter: "pet-vote",
+  },
+);
 assert.deepEqual(resolveDevControlCenterRoute("providers", false), {
   kind: "target",
   target: { route: "assistant", assistantTab: "providers" },
@@ -50,5 +83,16 @@ if (unsafeResult?.kind === "invalid") {
 assert.deepEqual(resolveDevControlCenterRoute("teams", true), null);
 assert.deepEqual(resolveDevControlCenterRoute("providers", true), null);
 assert.deepEqual(resolveDevControlCenterRoute("not-a-route", true), null);
+
+// Studio route normalization preserves safe project IDs & create flag, drops unsafe IDs.
+assert.deepEqual(normalizeControlCenterRouteTarget("studio"), { route: "studio" });
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({ route: "studio", studioProjectId: "proj_abc123", studioCreate: true }),
+  { route: "studio", studioProjectId: "proj_abc123", studioCreate: true },
+);
+assert.deepEqual(
+  normalizeControlCenterRouteTarget({ route: "studio", studioProjectId: "../bad/id" }),
+  { route: "studio" },
+);
 
 console.error("Control Center development route validation passed.");

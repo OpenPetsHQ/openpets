@@ -45,7 +45,10 @@ function labelledOptions(
   });
 }
 
-/** Pets-on-desktop settings tab: size, movement physics, speech bubbles, shortcuts, and pet pool order. */
+/**
+ * Pets-on-desktop settings tab:
+ * Size & speed → Movement (with Reset position) → Physics → Speech bubbles → Shortcuts → Pet pool.
+ */
 export function SettingsPetBehaviorSection({
   api,
   settings,
@@ -84,14 +87,23 @@ export function SettingsPetBehaviorSection({
     { value: "light", label: t("settings.general.bubbleTheme.light") },
     { value: "dark", label: t("settings.general.bubbleTheme.dark") },
   ];
-  const toggleRow = (labelKey: string, description: string, checked: boolean, onChange: (next: boolean) => void, disabled = locked) => (
+  const toggleRow = (
+    labelKey: string,
+    description: string,
+    checked: boolean,
+    onChange: (next: boolean) => void,
+    disabled = locked,
+  ) => (
     <SettingRow
       label={t(labelKey)}
       description={description}
       control={<Switch label={t(labelKey)} checked={checked} disabled={disabled} onChange={onChange} />}
     />
   );
+
   const shortcutStatusReason = preferences.petToggleShortcut ? settings.petToggleShortcutStatus?.reason : undefined;
+  const gravityDisabled = !preferences.petGravityEnabled;
+  const bubblesDisabled = !preferences.speechBubblesEnabled;
 
   return (
     <>
@@ -157,36 +169,69 @@ export function SettingsPetBehaviorSection({
           (checked) => patchPreferences({ petCrossDisplayEnabled: checked }, "settings.toast.crossDisplaySaved"),
           locked || !moverActive,
         )}
+        <SettingRow
+          label={t("cc.settings.resetPosition.title")}
+          description={t("cc.settings.resetPosition.description")}
+          control={(
+            <Button
+              variant="secondary"
+              size="compact"
+              disabled={Boolean(busy)}
+              onClick={onResetPosition}
+            >
+              {t("cc.settings.resetPosition.action")}
+            </Button>
+          )}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title={t("cc.settings.group.physics")}>
         {toggleRow(
           "settings.petGravity.label",
           t("settings.petGravity.description"),
           preferences.petGravityEnabled,
           (checked) => patchPreferences({ petGravityEnabled: checked }, "settings.toast.gravitySaved"),
         )}
-        <SettingRow
-          label={t("settings.petBounciness.label")}
-          description={t("settings.petBounciness.description")}
-          control={(
-            <RangeControl
-              label={t("settings.petBounciness.label")}
-              value={preferences.petBounciness}
-              disabled={locked}
-              onCommit={(petBounciness) => patchPreferences({ petBounciness }, "settings.toast.physicsSaved")}
-            />
-          )}
-        />
-        <SettingRow
-          label={t("settings.petFloorFriction.label")}
-          description={t("settings.petFloorFriction.description")}
-          control={(
-            <RangeControl
-              label={t("settings.petFloorFriction.label")}
-              value={preferences.petFloorFriction}
-              disabled={locked}
-              onCommit={(petFloorFriction) => patchPreferences({ petFloorFriction }, "settings.toast.physicsSaved")}
-            />
-          )}
-        />
+        <div className={gravityDisabled ? "cc-row-muted" : undefined}>
+          <SettingRow
+            label={t("settings.petBounciness.label")}
+            description={t("settings.petBounciness.description")}
+            control={(
+              <div className="cc-range-labeled">
+                <RangeControl
+                  label={t("settings.petBounciness.label")}
+                  value={preferences.petBounciness}
+                  disabled={locked || gravityDisabled}
+                  onCommit={(petBounciness) => patchPreferences({ petBounciness }, "settings.toast.physicsSaved")}
+                />
+                <span className="cc-range-micro" aria-hidden="true">
+                  <span>{t("cc.settings.physics.still")}</span>
+                  <span>{t("cc.settings.physics.bouncy")}</span>
+                </span>
+              </div>
+            )}
+          />
+        </div>
+        <div className={gravityDisabled ? "cc-row-muted" : undefined}>
+          <SettingRow
+            label={t("settings.petFloorFriction.label")}
+            description={t("settings.petFloorFriction.description")}
+            control={(
+              <div className="cc-range-labeled">
+                <RangeControl
+                  label={t("settings.petFloorFriction.label")}
+                  value={preferences.petFloorFriction}
+                  disabled={locked || gravityDisabled}
+                  onCommit={(petFloorFriction) => patchPreferences({ petFloorFriction }, "settings.toast.physicsSaved")}
+                />
+                <span className="cc-range-micro" aria-hidden="true">
+                  <span>{t("cc.settings.physics.slide")}</span>
+                  <span>{t("cc.settings.physics.grip")}</span>
+                </span>
+              </div>
+            )}
+          />
+        </div>
       </SettingsGroup>
 
       <SettingsGroup title={t("cc.settings.group.bubbles")}>
@@ -196,66 +241,75 @@ export function SettingsPetBehaviorSection({
           preferences.speechBubblesEnabled,
           (checked) => patchPreferences({ speechBubblesEnabled: checked }, "settings.toast.speechBubblesSaved"),
         )}
-        <SettingRow
-          label={t("settings.general.bubbleScale.title")}
-          description={t("settings.general.bubbleScale.description")}
-          control={(
-            <ChoiceControl
-              label={t("settings.general.bubbleScale.title")}
-              options={bubbleScaleOptions}
-              value={preferences.bubbleScale}
-              disabled={locked}
-              onChange={(bubbleScale) => patchPreferences({ bubbleScale }, "settings.toast.bubbleScaleSaved")}
-            />
-          )}
-        />
-        <SettingRow
-          label={t("settings.general.bubbleDuration.title")}
-          description={t("settings.general.bubbleDuration.description")}
-          control={(
-            <ChoiceControl
-              label={t("settings.general.bubbleDuration.title")}
-              options={bubbleDurationOptions}
-              value={preferences.bubbleDurationScale}
-              disabled={locked}
-              onChange={(bubbleDurationScale) => patchPreferences({ bubbleDurationScale }, "settings.toast.bubbleDurationSaved")}
-            />
-          )}
-        />
-        <SettingRow
-          label={t("settings.general.bubbleTheme.title")}
-          description={t("settings.general.bubbleTheme.description")}
-          control={(
-            <Segmented
-              label={t("settings.general.bubbleTheme.title")}
-              options={bubbleThemeOptions}
-              value={preferences.bubbleTheme}
-              disabled={locked}
-              onChange={(bubbleTheme) => patchPreferences({ bubbleTheme }, "settings.toast.bubbleThemeSaved")}
-            />
-          )}
-        />
-        <SettingRow
-          label={t("settings.general.bubbleTest.title")}
-          description={t(preferences.speechBubblesEnabled
-            ? "settings.general.bubbleTest.description"
-            : "settings.general.bubbleTest.disabled")}
-          control={(
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconMessageCircle />}
-              disabled={locked || !preferences.speechBubblesEnabled}
-              onClick={() => void run(t("settings.busy.showing"), async () => {
-                const result = await api.showTestSpeechBubble();
-                if (result.reason === "plugin-bubble") throw new Error(t("settings.general.bubbleTest.otherBubble"));
-                if (!result.shown) throw new Error(t("settings.general.bubbleTest.notShown"));
-              })}
-            >
-              {t("settings.general.bubbleTest.button")}
-            </Button>
-          )}
-        />
+        <div className={bubblesDisabled ? "cc-row-muted" : undefined}>
+          <SettingRow
+            label={t("settings.general.bubbleScale.title")}
+            description={t("settings.general.bubbleScale.description")}
+            control={(
+              <ChoiceControl
+                label={t("settings.general.bubbleScale.title")}
+                options={bubbleScaleOptions}
+                value={preferences.bubbleScale}
+                disabled={locked || bubblesDisabled}
+                onChange={(bubbleScale) => patchPreferences({ bubbleScale }, "settings.toast.bubbleScaleSaved")}
+              />
+            )}
+          />
+        </div>
+        <div className={bubblesDisabled ? "cc-row-muted" : undefined}>
+          <SettingRow
+            label={t("settings.general.bubbleDuration.title")}
+            description={t("settings.general.bubbleDuration.description")}
+            control={(
+              <ChoiceControl
+                label={t("settings.general.bubbleDuration.title")}
+                options={bubbleDurationOptions}
+                value={preferences.bubbleDurationScale}
+                disabled={locked || bubblesDisabled}
+                onChange={(bubbleDurationScale) => patchPreferences({ bubbleDurationScale }, "settings.toast.bubbleDurationSaved")}
+              />
+            )}
+          />
+        </div>
+        <div className={bubblesDisabled ? "cc-row-muted" : undefined}>
+          <SettingRow
+            label={t("settings.general.bubbleTheme.title")}
+            description={t("settings.general.bubbleTheme.description")}
+            control={(
+              <Segmented
+                label={t("settings.general.bubbleTheme.title")}
+                options={bubbleThemeOptions}
+                value={preferences.bubbleTheme}
+                disabled={locked || bubblesDisabled}
+                small
+                onChange={(bubbleTheme) => patchPreferences({ bubbleTheme }, "settings.toast.bubbleThemeSaved")}
+              />
+            )}
+          />
+        </div>
+        <div className={bubblesDisabled ? "cc-row-muted" : undefined}>
+          <SettingRow
+            label={t("settings.general.bubbleTest.title")}
+            description={t(preferences.speechBubblesEnabled
+              ? "settings.general.bubbleTest.description"
+              : "settings.general.bubbleTest.disabled")}
+            control={(
+              <Button
+                variant="secondary"
+                size="compact"
+                icon={<IconMessageCircle />}
+                disabled={locked || bubblesDisabled}
+                onClick={() => void run(t("settings.busy.showing"), async () => {
+                  const result = await api.showTestSpeechBubble();
+                  if (result.reason === "plugin-bubble") throw new Error(t("settings.general.bubbleTest.otherBubble"));
+                  if (!result.shown) throw new Error(t("settings.general.bubbleTest.notShown"));
+                })}
+              >
+                {t("settings.general.bubbleTest.button")}
+              </Button>
+            )}
+          />
+        </div>
       </SettingsGroup>
 
       <SettingsGroup title={t("cc.settings.group.shortcuts")}>
@@ -274,20 +328,6 @@ export function SettingsPetBehaviorSection({
               onCapture={onSaveShortcut}
               onClear={() => onSaveShortcut("")}
             />
-          )}
-        />
-        <SettingRow
-          label={t("cc.settings.resetPosition.title")}
-          description={t("cc.settings.resetPosition.description")}
-          control={(
-            <Button
-              variant="secondary"
-              size="compact"
-              disabled={!!busy}
-              onClick={onResetPosition}
-            >
-              {t("cc.settings.resetPosition.action")}
-            </Button>
           )}
         />
       </SettingsGroup>

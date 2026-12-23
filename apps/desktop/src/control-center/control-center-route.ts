@@ -1,6 +1,7 @@
 export type ControlCenterRoute =
   | "pets"
   | "feed"
+  | "studio"
   | "assistant"
   | "settings"
   | "plugins"
@@ -11,7 +12,7 @@ export type ControlCenterRoute =
   | "feedback";
 
 export type ControlCenterAssistantTab = "providers";
-export type ControlCenterFeedFilter = "all" | "updates";
+export type ControlCenterFeedFilter = "all" | "feed" | "challenges" | "pet-vote" | "updates";
 export type ControlCenterFeedbackCategory = "all" | "pet" | "plugin" | "feature" | "bug";
 
 export type ControlCenterRouteTarget =
@@ -22,6 +23,9 @@ export type ControlCenterRouteTarget =
       readonly route: "feed";
       readonly feedFilter?: ControlCenterFeedFilter;
       readonly feedCompose?: boolean;
+      readonly challengeSlug?: string;
+      readonly creatorUsername?: string;
+      readonly preTaggedPetId?: string;
       readonly assistantTab?: never;
       readonly petId?: never;
     }
@@ -33,11 +37,19 @@ export type ControlCenterRouteTarget =
       readonly assistantTab?: never;
       readonly petId?: never;
     }
-  | { readonly route: Exclude<ControlCenterRoute, "assistant" | "pets" | "feed" | "feedback">; readonly assistantTab?: never; readonly petId?: never };
+  | {
+      readonly route: "studio";
+      readonly studioProjectId?: string;
+      readonly studioCreate?: boolean;
+      readonly assistantTab?: never;
+      readonly petId?: never;
+    }
+  | { readonly route: Exclude<ControlCenterRoute, "assistant" | "pets" | "feed" | "feedback" | "studio">; readonly assistantTab?: never; readonly petId?: never };
 
 const controlCenterRoutes = new Set<ControlCenterRoute>([
   "pets",
   "feed",
+  "studio",
   "assistant",
   "settings",
   "plugins",
@@ -72,22 +84,47 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
     readonly petId?: unknown;
     readonly feedFilter?: unknown;
     readonly feedCompose?: unknown;
+    readonly challengeSlug?: unknown;
+    readonly creatorUsername?: unknown;
+    readonly preTaggedPetId?: unknown;
     readonly feedbackCategory?: unknown;
     readonly feedbackCompose?: unknown;
     readonly feedbackPostId?: unknown;
+    readonly studioProjectId?: unknown;
+    readonly studioCreate?: unknown;
   };
   const route = normalizeControlCenterRoute(candidate.route);
   if (route === "whats-new") {
     return { route: "feed", feedFilter: "updates" };
   }
   if (route === "feed") {
+    const rawFilter = candidate.feedFilter;
     const feedFilter: ControlCenterFeedFilter | undefined =
-      candidate.feedFilter === "all" || candidate.feedFilter === "updates" ? candidate.feedFilter : undefined;
+      rawFilter === "all" || rawFilter === "feed"
+        ? "feed"
+        : rawFilter === "challenges" || rawFilter === "pet-vote" || rawFilter === "updates"
+          ? rawFilter
+          : undefined;
     const feedCompose = candidate.feedCompose === true ? true : undefined;
+    const challengeSlug =
+      typeof candidate.challengeSlug === "string" && /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/.test(candidate.challengeSlug)
+        ? candidate.challengeSlug
+        : undefined;
+    const creatorUsername =
+      typeof candidate.creatorUsername === "string" && /^[a-z0-9](?:[a-z0-9_-]{1,22}[a-z0-9])$/.test(candidate.creatorUsername.toLowerCase())
+        ? candidate.creatorUsername.toLowerCase()
+        : undefined;
+    const preTaggedPetId =
+      typeof candidate.preTaggedPetId === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(candidate.preTaggedPetId)
+        ? candidate.preTaggedPetId
+        : undefined;
     return {
       route,
       ...(feedFilter ? { feedFilter } : {}),
       ...(feedCompose ? { feedCompose } : {}),
+      ...(challengeSlug ? { challengeSlug } : {}),
+      ...(creatorUsername ? { creatorUsername } : {}),
+      ...(preTaggedPetId ? { preTaggedPetId } : {}),
     };
   }
   if (route === "assistant" && candidate.assistantTab === "providers") {
@@ -112,6 +149,18 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
       ...(feedbackCategory ? { feedbackCategory } : {}),
       ...(feedbackCompose ? { feedbackCompose } : {}),
       ...(feedbackPostId ? { feedbackPostId } : {}),
+    };
+  }
+  if (route === "studio") {
+    const studioProjectId =
+      typeof candidate.studioProjectId === "string" && /^[a-zA-Z0-9_-]{3,64}$/.test(candidate.studioProjectId)
+        ? candidate.studioProjectId
+        : undefined;
+    const studioCreate = candidate.studioCreate === true ? true : undefined;
+    return {
+      route,
+      ...(studioProjectId ? { studioProjectId } : {}),
+      ...(studioCreate ? { studioCreate } : {}),
     };
   }
   return { route };

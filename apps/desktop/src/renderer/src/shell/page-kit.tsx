@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconSearch, IconX } from "@tabler/icons-react";
+import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n";
 
 /**
@@ -13,19 +14,29 @@ export type PageIllustration =
   | "getpets"
   | "plugins"
   | "assistant"
-  | "ai-setup"
   | "agents"
   | "teams"
-  | "whats-new"
+  | "community"
   | "feedback"
   | "settings"
   | "empty-companions"
-  | "import"
   | "empty-search"
-  | "wardrobe";
+  | "empty-offline"
+  | "empty-favorites"
+  | "empty-community"
+  | "empty-challenges"
+  | "empty-vote"
+  | "empty-feedback"
+  | "empty-plugins"
+  | "empty-checkins"
+  | "wardrobe"
+  | "studio";
 
-/** Bundled art lives in renderer/public/illustrations and is decorative. */
+/** Bundled art lives in renderer/public/illustrations (and studio-hero in public/studio). */
 export function illustrationUrl(name: PageIllustration): string {
+  if (name === "studio") {
+    return "studio/studio-hero.webp";
+  }
   return `illustrations/${name}.webp`;
 }
 
@@ -36,14 +47,22 @@ export function PageHeader({ title, description, art, actions }: {
   readonly actions?: React.ReactNode;
 }) {
   return (
-    <header className={`cc-hero ${art ? "has-art" : ""}`}>
+    <header className={`cc-hero ${art ? "has-art" : ""}`} data-art={art}>
       <div className="cc-hero-copy">
         <h1>{title}</h1>
         {description && <p className="cc-hero-description">{description}</p>}
         {actions && <div className="cc-hero-actions">{actions}</div>}
       </div>
       {art && (
-        <img className="cc-hero-art" src={illustrationUrl(art)} alt="" draggable={false} />
+        <div className="cc-hero-art-wrap" aria-hidden="true">
+          <img
+            className="cc-hero-art"
+            src={illustrationUrl(art)}
+            alt=""
+            draggable={false}
+            fetchPriority="high"
+          />
+        </div>
       )}
     </header>
   );
@@ -53,6 +72,7 @@ export type PageTab<T extends string> = {
   readonly id: T;
   readonly label: string;
   readonly count?: number;
+  readonly dot?: boolean;
   readonly icon?: React.ReactNode;
 };
 
@@ -100,6 +120,7 @@ export function PageTabs<T extends string>({ label, tabs, value, onChange }: {
             {tab.icon}
             {tab.label}
             {tab.count !== undefined && <span className="cc-tab-count">{tab.count}</span>}
+            {tab.dot && <span className="cc-tab-dot" aria-hidden="true" />}
           </button>
         );
       })}
@@ -210,8 +231,9 @@ export function Segmented<T extends string | number>({ label, options, value, di
 
 /**
  * A styled single-choice dropdown: a trigger showing the current option and a
- * listbox popover. Arrow keys move, Enter or Space picks, Escape and an outside
- * click close. Use it where a segmented control would have too many options.
+ * top-layer in-tree `popover="manual"` listbox that escapes `.cc-list`
+ * overflow clipping and remains interactive inside native `<dialog>` modals.
+ * Arrow keys move, Enter or Space picks, Escape and an outside click close.
  */
 export function Select<T extends string | number>({ label, options, value, disabled, placeholder, icon, onChange }: {
   readonly label: string;
@@ -224,20 +246,22 @@ export function Select<T extends string | number>({ label, options, value, disab
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const listId = useId();
   const selectedIndex = options.findIndex((option) => option.value === value);
   const current = selectedIndex >= 0 ? options[selectedIndex] : null;
 
-  useEffect(() => {
-    if (!open) return;
-    function handlePointer(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", handlePointer);
-    return () => document.removeEventListener("pointerdown", handlePointer);
-  }, [open]);
+  useAnchoredPopover({
+    open,
+    onClose: () => setOpen(false),
+    triggerRef,
+    popoverRef: listRef,
+    placement: "bottom-end",
+    matchTriggerWidth: true,
+    offset: 4,
+    returnFocusOnEscape: true,
+  });
 
   function openList() {
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
@@ -261,7 +285,9 @@ export function Select<T extends string | number>({ label, options, value, disab
     }
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
+      triggerRef.current?.focus();
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((index) => Math.min(options.length - 1, index + 1));
@@ -277,7 +303,7 @@ export function Select<T extends string | number>({ label, options, value, disab
   }
 
   return (
-    <div className="cc-select" ref={rootRef}>
+    <div className="cc-select">
       <button
         ref={triggerRef}
         type="button"
@@ -294,35 +320,84 @@ export function Select<T extends string | number>({ label, options, value, disab
         <span className={current ? "cc-select-value" : "cc-select-value cc-select-placeholder"}>{current?.label ?? placeholder ?? ""}</span>
         <IconChevronDown aria-hidden="true" />
       </button>
-      {open && (
-        <ul
-          id={listId}
-          className="cc-select-list"
-          role="listbox"
-          aria-label={label}
-          aria-activedescendant={`${listId}-${activeIndex}`}
-        >
-          {options.map((option, index) => {
-            const selected = option.value === value;
-            return (
-              <li
-                key={String(option.value)}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={selected}
-                className={`cc-select-option ${index === activeIndex ? "is-active" : ""}`}
-                onPointerEnter={() => setActiveIndex(index)}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => choose(index)}
-              >
-                <span>{option.label}</span>
-                {selected && <IconCheck aria-hidden="true" />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul
+        ref={listRef}
+        id={listId}
+        popover="manual"
+        className="cc-select-list cc-popover"
+        role="listbox"
+        aria-label={label}
+        aria-activedescendant={open ? `${listId}-${activeIndex}` : undefined}
+      >
+        {open && options.map((option, index) => {
+          const selected = option.value === value;
+          return (
+            <li
+              key={String(option.value)}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={selected}
+              className={`cc-select-option ${index === activeIndex ? "is-active" : ""}`}
+              onPointerEnter={() => setActiveIndex(index)}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => choose(index)}
+            >
+              <span className="cc-select-option-label">{option.label}</span>
+              {selected && <IconCheck aria-hidden="true" />}
+            </li>
+          );
+        })}
+      </ul>
     </div>
+  );
+}
+
+/** Shared search input with a clear (`×`) button when non-empty. */
+export function SearchInput({
+  value,
+  placeholder,
+  ariaLabel,
+  disabled,
+  className = "",
+  onChange,
+}: {
+  readonly value: string;
+  readonly placeholder: string;
+  readonly ariaLabel: string;
+  readonly disabled?: boolean;
+  readonly className?: string;
+  readonly onChange: (next: string) => void;
+}) {
+  const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <label className={`cc-search ${className}`.trim()}>
+      <IconSearch aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="search"
+        value={value}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {value.length > 0 && !disabled && (
+        <button
+          type="button"
+          className="cc-search-clear"
+          aria-label={t("common.clearSearch")}
+          title={t("common.clearSearch")}
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          <IconX size={13} aria-hidden="true" />
+        </button>
+      )}
+    </label>
   );
 }
 
@@ -335,6 +410,7 @@ export function PageNotice({ tone, children, onDismiss }: {
   const { t } = useI18n();
   return (
     <div className={`cc-notice is-${tone}`} role={tone === "error" ? "alert" : "status"}>
+      {tone === "success" && <IconCheck size={15} className="cc-notice-icon" aria-hidden="true" />}
       <span>{children}</span>
       {onDismiss && (
         <button type="button" className="cc-notice-dismiss" onClick={onDismiss} aria-label={t("common.close")}>
@@ -354,7 +430,9 @@ export function IllustratedEmpty({ art, title, body, actions }: {
 }) {
   return (
     <div className="cc-illustrated-empty">
-      <img src={illustrationUrl(art)} alt="" draggable={false} />
+      <span className="cc-illustrated-empty-art" aria-hidden="true">
+        <img src={illustrationUrl(art)} alt="" draggable={false} />
+      </span>
       <strong>{title}</strong>
       {body && <p>{body}</p>}
       {actions && <div className="cc-actions">{actions}</div>}

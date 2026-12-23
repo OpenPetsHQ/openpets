@@ -1,15 +1,10 @@
-import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IconAlertCircle, IconInfoCircle, IconRefresh } from "@tabler/icons-react";
+
+import { Button } from "../../components/ui/Button.js";
 import { useTransientToast } from "../../hooks/useTransientToast.js";
 import { useI18n } from "../../i18n.js";
-import {
-  AlertCircleIcon,
-  CheckIcon,
-  CloseIcon,
-  HeartHandshakeIcon,
-  InfoIcon,
-  RefreshIcon,
-} from "../teams-icons.js";
+import { PageNotice } from "../../shell/page-kit.js";
 import type {
   ManagerCheckInHistoryPage,
   ManagerCheckInSnapshot,
@@ -21,6 +16,7 @@ import { ManagerCheckInPauseControls } from "./ManagerCheckInPauseControls.js";
 
 export type TeamManagerCheckInSectionProps = {
   readonly api: TeamsApi;
+  readonly syncSeq?: number;
 };
 
 function deduplicateSubmissions(
@@ -40,7 +36,7 @@ function deduplicateSubmissions(
   return result;
 }
 
-export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProps) {
+export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheckInSectionProps) {
   const { t } = useI18n();
 
   const [snapshot, setSnapshot] = useState<ManagerCheckInSnapshot | null>(null);
@@ -50,18 +46,14 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
   const [historyError, setHistoryError] = useState("");
   const { toast: successMessage, showToast: showSuccessMessage, clearToast: clearSuccessMessage } = useTransientToast(4000);
 
-  // Pagination state for historical submissions
-  const [historicalSubmissions, setHistoricalSubmissions] = useState<
-    readonly ManagerCheckInSubmission[]
-  >([]);
+  const [historicalSubmissions, setHistoricalSubmissions] = useState<readonly ManagerCheckInSubmission[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-  // Request token/generation to prevent out-of-order / stale async history responses
   const historyRequestIdRef = useRef(0);
   const hasLoadedInitialSnapshotRef = useRef(false);
+  const prevSyncSeqRef = useRef(syncSeq);
 
-  // Helper to fetch page zero of history, reread authoritative snapshot, and atomically commit
   const fetchPageZero = useCallback(
     async (fallbackSubmissions: readonly ManagerCheckInSubmission[]) => {
       const reqId = ++historyRequestIdRef.current;
@@ -71,17 +63,12 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
       if (api.getManagerCheckInsHistory) {
         try {
           const page: ManagerCheckInHistoryPage = await api.getManagerCheckInsHistory();
-
-          // After a successful page-zero getManagerCheckInsHistory() call (which applies
-          // authoritative service sync), reread getManagerCheckInsSnapshot() so schedules/pause state
-          // state cannot remain stale.
           const freshSnapshot = api.getManagerCheckInsSnapshot
             ? await api.getManagerCheckInsSnapshot()
             : null;
 
           if (reqId !== historyRequestIdRef.current) return;
 
-          // Atomically commit snapshot and history page result together
           if (freshSnapshot) {
             setSnapshot(freshSnapshot);
           }
@@ -94,7 +81,6 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
         } catch (err) {
           if (reqId !== historyRequestIdRef.current) return;
 
-          // Retain fallback submissions if available, but clearly record visible retryable error
           setHistoricalSubmissions(deduplicateSubmissions(fallbackSubmissions || []));
           setNextCursor(null);
           setHistoryError(
@@ -104,14 +90,12 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
         }
       }
 
-      const rows = deduplicateSubmissions(fallbackSubmissions || []);
-      setHistoricalSubmissions(rows);
+      setHistoricalSubmissions(deduplicateSubmissions(fallbackSubmissions || []));
       setNextCursor(null);
     },
     [api, t],
   );
 
-  // Stable callback for loading snapshot
   const loadSnapshot = useCallback(
     async (isManualSync = false) => {
       if (!api.getManagerCheckInsSnapshot) {
@@ -137,10 +121,10 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
         setSnapshot(next);
 
         const isReady = Boolean(
-          next.availability === "available" &&
-            Array.isArray(next.schedules) &&
-            typeof next.visibilityNotice?.text === "string" &&
-            next.visibilityNotice.text.trim().length > 0,
+          next.availability === "available"
+          && Array.isArray(next.schedules)
+          && typeof next.visibilityNotice?.text === "string"
+          && next.visibilityNotice.text.trim().length > 0,
         );
 
         if (isReady) {
@@ -167,8 +151,14 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
     void loadSnapshot();
   }, [loadSnapshot]);
 
-  // A background sync (for example right after enrollment) must replace the
-  // "synchronizing" state without the user pressing Sync.
+  // Reload freshly synced check-ins snapshot after parent PageHeader Sync completes.
+  useEffect(() => {
+    if (syncSeq !== prevSyncSeqRef.current) {
+      prevSyncSeqRef.current = syncSeq;
+      void loadSnapshot(false);
+    }
+  }, [syncSeq, loadSnapshot]);
+
   useEffect(() => api.onManagerCheckInsRefresh?.(() => {
     void loadSnapshot();
   }), [api, loadSnapshot]);
@@ -233,47 +223,36 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
     }
   };
 
-  const handleRetryHistory = () => {
-    void fetchPageZero(snapshot?.submissions || []);
-  };
-
-  const handleDismissToast = () => {
-    clearSuccessMessage();
-  };
-
-  const handleDismissError = () => {
-    setErrorMessage("");
-  };
-
-  // If the API method is not wired in this host environment
   if (!api.getManagerCheckInsSnapshot) {
     return null;
   }
 
-  // Initial loading skeleton
   if (loading && !snapshot) {
     return (
-      <section className="flex flex-col gap-3">
-        <div className="flex min-h-28 items-center justify-center rounded-2xl border border-blue-100/70 bg-white/60 p-6 text-center text-xs text-slatecopy dark:bg-slate-900/40 dark:border-slate-800">
-          <div className="flex items-center gap-2 font-semibold">
-            <RefreshIcon className="w-4 h-4 animate-spin text-brand" />
-            <span>{t("teams.checkIn.loading")}</span>
-          </div>
-        </div>
-      </section>
+      <div className="cc-checkin-skeleton" aria-busy="true" aria-label={t("teams.checkIn.loading")}>
+        <span className="cc-skeleton cc-team-skel-title" />
+        <span className="cc-skeleton cc-team-skel-body" />
+      </div>
     );
   }
 
   if (!snapshot) {
-    return null;
+    return (
+      <PageNotice tone="error">
+        <span className="cc-banner-inline">
+          <span>{errorMessage || t("teams.checkIn.error.failedToLoad")}</span>
+          <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} disabled={busy} onClick={() => void loadSnapshot(true)}>
+            {t("teams.checkIn.action.retry")}
+          </Button>
+        </span>
+      </PageNotice>
+    );
   }
 
-  // Unenrolled state
   if (snapshot.availability === "unenrolled") {
     return null;
   }
 
-  // Unavailable state (e.g. secure storage not accessible or employee identity required)
   if (snapshot.availability === "unavailable") {
     let unavailableExplanation = t("teams.checkIn.unavailable.generic");
     if (snapshot.unavailableReason === "secure_storage_unavailable") {
@@ -283,220 +262,94 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
     }
 
     return (
-      <section className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 shadow-sm dark:bg-amber-950/40 dark:border-amber-800/60 flex items-start gap-3.5">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
-            <AlertCircleIcon className="w-5 h-5" />
-          </div>
-          <div className="flex-1 min-w-0 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-            <strong className="block text-sm font-bold text-amber-950 dark:text-amber-100 mb-0.5">
-              {t("teams.checkIn.unavailable.title")}
-            </strong>
-            <p className="m-0">{unavailableExplanation}</p>
-          </div>
+      <div className="cc-team-callout warning" role="status">
+        <IconAlertCircle aria-hidden="true" />
+        <div>
+          <strong>{t("teams.checkIn.unavailable.title")}</strong>
+          <p>{unavailableExplanation}</p>
         </div>
-      </section>
+      </div>
     );
   }
 
-  // Unready state: available on device, but schedules or visibility notice not yet synchronized
   const isServerConfigReady = Boolean(
-    snapshot.availability === "available" &&
-      Array.isArray(snapshot.schedules) &&
-      typeof snapshot.visibilityNotice?.text === "string" &&
-      snapshot.visibilityNotice.text.trim().length > 0,
+    snapshot.availability === "available"
+    && Array.isArray(snapshot.schedules)
+    && typeof snapshot.visibilityNotice?.text === "string"
+    && snapshot.visibilityNotice.text.trim().length > 0,
   );
 
   if (!isServerConfigReady) {
     return (
-      <section className="flex flex-col gap-4">
-        {/* Section Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="cc-stack">
+        <div className="cc-team-callout cc-checkin-info" role="status">
+          <IconInfoCircle aria-hidden="true" />
           <div>
-            <h3 className="cc-group-title">
-              <HeartHandshakeIcon className="w-5 h-5 text-brand" />
-              <span>{t("teams.checkIn.title")}</span>
-            </h3>
-            <p className="m-0 mt-0.5 text-xs text-slatecopy dark:text-slate-300">
-              {t("teams.checkIn.description")}
-            </p>
+            <strong>{t("teams.checkIn.syncing.title")}</strong>
+            <p>{t("teams.checkIn.syncing.body")}</p>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void loadSnapshot(true)}
-              className="btn btn-compact btn-secondary text-xs"
-              title={t("teams.checkIn.action.syncTooltip")}
-            >
-              <RefreshIcon className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} />
-              <span>{t("teams.checkIn.action.syncNow")}</span>
-            </button>
-          </div>
+          <Button variant="primary" size="compact" icon={<IconRefresh size={14} />} disabled={busy} onClick={() => void loadSnapshot(true)}>
+            {t("teams.checkIn.action.retry")}
+          </Button>
         </div>
 
-        {/* Syncing / Unready notice */}
-        <div className="rounded-2xl border border-blue-200/80 bg-blue-50/60 p-4 shadow-sm dark:bg-slate-900/60 dark:border-blue-800/60 flex items-start justify-between gap-3.5">
-          <div className="flex items-start gap-3">
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-100 text-brand dark:bg-blue-900/60 dark:text-blue-300">
-              <InfoIcon className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0 text-xs leading-relaxed text-slatecopy dark:text-slate-300">
-              <strong className="block text-sm font-bold text-navy dark:text-slate-100 mb-0.5">
-                {t("teams.checkIn.syncing.title")}
-              </strong>
-              <p className="m-0">{t("teams.checkIn.syncing.body")}</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void loadSnapshot(true)}
-            className="btn btn-compact btn-primary text-xs shrink-0"
-          >
-            <RefreshIcon className={`w-3.5 h-3.5 mr-1 ${busy ? "animate-spin" : ""}`} />
-            <span>{t("teams.checkIn.action.retry")}</span>
-          </button>
-        </div>
-
-        {/* Local historical timeline (if available) */}
         {historicalSubmissions.length > 0 && (
-          <div className="flex flex-col gap-2 pt-2">
-            <div className="flex items-center justify-between">
-              <span className="cc-group-title">
-                {t("teams.checkIn.timeline.title")}
-              </span>
-              <span className="text-[11px] text-slatecopy/80 dark:text-slate-400">
-                {t("teams.checkIn.timeline.subtitle")}
-              </span>
+          <section className="cc-group">
+            <div className="cc-group-head">
+              <h2 className="cc-group-title">{t("teams.checkIn.timeline.title")}</h2>
+              <span className="cc-spacer" />
+              <span className="cc-muted">{t("teams.checkIn.timeline.subtitle")}</span>
             </div>
-
             <ManagerCheckInHistoryList
               submissions={historicalSubmissions}
               hasMore={Boolean(nextCursor)}
               isLoadingMore={isLoadingMore}
               onLoadMore={() => void handleLoadMoreHistory()}
             />
-          </div>
+          </section>
         )}
-      </section>
+      </div>
     );
   }
 
   const activeSyncError = errorMessage || snapshot.lastError;
 
   return (
-    <section className="flex flex-col gap-4">
-      {/* Section Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="cc-group-title">
-            <HeartHandshakeIcon className="w-5 h-5 text-brand" />
-            <span>{t("teams.checkIn.title")}</span>
-          </h3>
-          <p className="m-0 mt-0.5 text-xs text-slatecopy dark:text-slate-300">
-            {t("teams.checkIn.description")}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void loadSnapshot(true)}
-            className="btn btn-compact btn-secondary text-xs"
-            title={t("teams.checkIn.action.syncTooltip")}
-          >
-            <RefreshIcon className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} />
-            <span>{t("teams.checkIn.action.sync")}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Success Toast */}
+    <div className="cc-stack">
       {successMessage && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 shadow-sm flex items-center justify-between dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-200">
-          <div className="flex items-center gap-2">
-            <CheckIcon className="w-4 h-4" />
-            <span>{successMessage}</span>
-          </div>
-          <button
-            type="button"
-            className="text-emerald-700 hover:text-emerald-900 cursor-pointer p-1 dark:text-emerald-300 dark:hover:text-emerald-100"
-            onClick={handleDismissToast}
-            aria-label={t("teams.checkIn.aria.dismissMessage")}
-          >
-            <CloseIcon className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <PageNotice tone="success" onDismiss={clearSuccessMessage}>
+          {successMessage}
+        </PageNotice>
       )}
 
-      {/* Error Banner */}
       {activeSyncError && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 shadow-sm flex items-start justify-between gap-3 dark:bg-red-950/40 dark:border-red-800/60 dark:text-red-200">
-          <div className="flex items-start gap-2.5">
-            <AlertCircleIcon className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <strong className="block font-bold text-red-900 dark:text-red-100">
-                {t("teams.checkIn.error.syncTitle")}
-              </strong>
-              <p className="m-0 mt-0.5 leading-relaxed">
-                {activeSyncError}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="text-red-700 hover:text-red-900 cursor-pointer p-1 shrink-0 dark:text-red-300"
-            onClick={handleDismissError}
-            aria-label={t("teams.checkIn.aria.dismissError")}
-          >
-            <CloseIcon className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <PageNotice tone="error" onDismiss={() => setErrorMessage("")}>
+          <strong>{t("teams.checkIn.error.syncTitle")}:</strong> {activeSyncError}
+        </PageNotice>
       )}
 
-      {/* Scheduled Offer Pause Controls */}
       <ManagerCheckInPauseControls
         isPaused={snapshot.devicePaused ?? false}
         isBusy={busy}
         onTogglePause={(paused) => void handleTogglePause(paused)}
       />
 
-      {/* Reflection History Section */}
-      <div className="flex flex-col gap-2 pt-2">
-        <div className="flex items-center justify-between">
-          <span className="cc-group-title">
-            {t("teams.checkIn.timeline.title")}
-          </span>
-          <span className="text-[11px] text-slatecopy/80 dark:text-slate-400">
-            {t("teams.checkIn.timeline.subtitle")}
-          </span>
+      <section className="cc-group">
+        <div className="cc-group-head">
+          <h2 className="cc-group-title">{t("teams.checkIn.timeline.title")}</h2>
+          <span className="cc-spacer" />
+          <span className="cc-muted">{t("teams.checkIn.timeline.subtitle")}</span>
         </div>
 
-        {/* Visible retryable history error card */}
         {historyError && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 shadow-sm flex items-start justify-between gap-3 dark:bg-red-950/40 dark:border-red-800/60 dark:text-red-200">
-            <div className="flex items-start gap-2">
-              <AlertCircleIcon className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <div>
-                <strong className="font-bold">
-                  {t("teams.checkIn.timeline.errorTitle")}
-                </strong>
-                <p className="m-0 text-[11px] mt-0.5 leading-relaxed">{historyError}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleRetryHistory}
-              className="btn btn-compact btn-secondary text-xs shrink-0"
-            >
-              <RefreshIcon className="w-3.5 h-3.5 mr-1" />
-              <span>{t("teams.checkIn.timeline.retryHistory")}</span>
-            </button>
-          </div>
+          <PageNotice tone="error">
+            <span className="cc-banner-inline">
+              <span><strong>{t("teams.checkIn.timeline.errorTitle")}:</strong> {historyError}</span>
+              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void fetchPageZero(snapshot.submissions || [])}>
+                {t("teams.checkIn.timeline.retryHistory")}
+              </Button>
+            </span>
+          </PageNotice>
         )}
 
         <ManagerCheckInHistoryList
@@ -505,7 +358,7 @@ export function TeamManagerCheckInSection({ api }: TeamManagerCheckInSectionProp
           isLoadingMore={isLoadingMore}
           onLoadMore={() => void handleLoadMoreHistory()}
         />
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

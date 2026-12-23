@@ -1,13 +1,18 @@
 /**
- * Pure timeline composition for the v5.0.0 Unified Community Feed (`docs/feed.md`).
+ * Pure timeline composition for the v5.0.0 Community Hub (`docs/challenges.md`, `docs/feed.md`).
  *
- * Enforces the visual hierarchy:
- * - At most ONE top hero in `All`: an open weekly Pet Choice ballot takes
- *   priority over a pinned official announcement.
- * - Remaining official announcements (`publishedAt`) and community items
- *   (`createdAt`) interleave chronologically descending.
- * - Motion Pet Drops and an active Challenge weave into the stream as native
- *   cards instead of stacking above the fold.
+ * Enforces the strict three-tier visual budget on `Community -> Feed`:
+ * - Slot 0 (Smart Yielding Hero, max 1 card above the fold):
+ *   1. Pinned unseen official announcement
+ *   2. Open unvoted weekly Pet Choice ballot
+ *   3. Featured unentered active consumer challenge
+ *   4. Otherwise null so the rail and stream start immediately
+ * - Slot 1 ("Happening Now" compact rail): clickable pills for live items NOT
+ *   currently occupying Slot 0.
+ * - Stream: chronological official `showInFeed` announcements, community items,
+ *   Payoff Celebrations (completed Pet Choice & ready Photo Contest winners),
+ *   and selective `motion-drops` only when the caller passes active unclaimed
+ *   `limited_claim` drops.
  */
 
 import type { ResolvedAnnouncement } from "../updates/announcements-contract.js";
@@ -19,18 +24,25 @@ import type {
 } from "./studio-contract.js";
 
 export type FeedTopHero =
+  | { readonly kind: "announcement"; readonly post: ResolvedAnnouncement }
   | { readonly kind: "pet-choice"; readonly round: PetChoiceRound }
-  | { readonly kind: "announcement"; readonly post: ResolvedAnnouncement };
+  | { readonly kind: "challenge"; readonly challenge: StudioChallengeSummary };
+
+export type FeedRailItem =
+  | { readonly key: string; readonly kind: "challenge"; readonly count: number; readonly featuredSlug: string; readonly title: string }
+  | { readonly key: string; readonly kind: "pet-vote"; readonly round: PetChoiceRound }
+  | { readonly key: string; readonly kind: "limited-drop"; readonly count: number };
 
 export type FeedStreamEntry<TMotionPet = unknown> =
   | { readonly key: string; readonly kind: "announcement"; readonly post: ResolvedAnnouncement; readonly timestampMs: number }
   | { readonly key: string; readonly kind: "community"; readonly item: FeedItem; readonly timestampMs: number }
   | { readonly key: string; readonly kind: "pet-choice-result"; readonly round: PetChoiceRound; readonly timestampMs: number }
-  | { readonly key: string; readonly kind: "motion-drops"; readonly pets: readonly TMotionPet[] }
-  | { readonly key: string; readonly kind: "challenge"; readonly challenge: StudioChallengeSummary };
+  | { readonly key: string; readonly kind: "challenge-payoff"; readonly challenge: StudioChallengeSummary; readonly timestampMs: number }
+  | { readonly key: string; readonly kind: "motion-drops"; readonly pets: readonly TMotionPet[] };
 
 export interface ComposedFeedTimeline<TMotionPet = unknown> {
   readonly hero: FeedTopHero | null;
+  readonly railItems: readonly FeedRailItem[];
   readonly entries: readonly FeedStreamEntry<TMotionPet>[];
 }
 
@@ -53,6 +65,16 @@ export function pickFeaturedPetChoiceRound(
     return open;
   }
   return rounds.find((round) => round.candidates.length > 0 && round.winner !== null) ?? null;
+}
+
+export function pickFeaturedActiveChallenge(
+  challenges: readonly StudioChallengeSummary[],
+): StudioChallengeSummary | null {
+  const active = challenges.filter((item) => item.status === "active");
+  if (active.length === 0) {
+    return null;
+  }
+  return active.find((item) => item.featured) ?? active[0] ?? null;
 }
 
 /**
@@ -90,35 +112,82 @@ export function composeFeedTimeline<TMotionPet>({
   communityItems,
   petChoiceRounds,
   motionPets,
-  activeChallenge,
+  activeChallenge = null,
+  activeChallenges,
+  pastChallenges = [],
+  seenAnnouncementIds,
   nowMs = Date.now(),
 }: {
   readonly announcements: readonly ResolvedAnnouncement[];
   readonly communityItems: readonly FeedItem[];
   readonly petChoiceRounds: readonly PetChoiceRound[];
   readonly motionPets: readonly TMotionPet[];
-  readonly activeChallenge: StudioChallengeSummary | null;
+  readonly activeChallenge?: StudioChallengeSummary | null;
+  readonly activeChallenges?: readonly StudioChallengeSummary[];
+  readonly pastChallenges?: readonly StudioChallengeSummary[];
+  readonly seenAnnouncementIds?: ReadonlySet<string>;
   readonly nowMs?: number;
 }): ComposedFeedTimeline<TMotionPet> {
   const nowSeconds = nowMs / 1000;
+  const seenIds = seenAnnouncementIds ?? new Set<string>();
   const feedAnnouncements = announcements.filter((post) => post.showInFeed);
-  const pinnedAnnouncement = feedAnnouncements.find((post) => post.pinned) ?? null;
+  const pinnedAnnouncement = feedAnnouncements.find((post) => post.pinned && !seenIds.has(post.id)) ?? null;
   const openBallot = petChoiceRounds.find((round) => isPetChoiceRoundOpen(round, nowSeconds)) ?? null;
+  const liveChallenges = activeChallenges
+    ? activeChallenges.filter((item) => item.status === "active")
+    : activeChallenge
+      ? [activeChallenge]
+      : [];
+  const featuredChallenge = pickFeaturedActiveChallenge(liveChallenges);
+  const unenteredFeaturedChallenge = featuredChallenge && !featuredChallenge.myEntry ? featuredChallenge : null;
 
   let hero: FeedTopHero | null = null;
   let promotedAnnouncementId: string | null = null;
 
-  if (openBallot) {
-    hero = { kind: "pet-choice", round: openBallot };
-  } else if (pinnedAnnouncement) {
+  if (pinnedAnnouncement) {
     hero = { kind: "announcement", post: pinnedAnnouncement };
     promotedAnnouncementId = pinnedAnnouncement.id;
+  } else if (openBallot && openBallot.myVote === null) {
+    hero = { kind: "pet-choice", round: openBallot };
+  } else if (unenteredFeaturedChallenge) {
+    hero = { kind: "challenge", challenge: unenteredFeaturedChallenge };
+  }
+
+  // Slot 1: Compact "Happening Now" rail for live items NOT occupying Slot 0.
+  const railItems: FeedRailItem[] = [];
+  if (openBallot && hero?.kind !== "pet-choice") {
+    railItems.push({
+      key: `rail:pet-vote:${openBallot.id}`,
+      kind: "pet-vote",
+      round: openBallot,
+    });
+  }
+  const railChallenges = hero?.kind === "challenge"
+    ? liveChallenges.filter((item) => item.slug !== hero.challenge.slug)
+    : liveChallenges;
+  if (railChallenges.length > 0) {
+    const primary = pickFeaturedActiveChallenge(railChallenges) ?? railChallenges[0]!;
+    railItems.push({
+      key: `rail:challenges:${primary.slug}`,
+      kind: "challenge",
+      count: railChallenges.length,
+      featuredSlug: primary.slug,
+      title: primary.title,
+    });
+  }
+  if (motionPets.length > 0) {
+    railItems.push({
+      key: "rail:limited-drop",
+      kind: "limited-drop",
+      count: motionPets.length,
+    });
   }
 
   const chronological: Array<
     | { readonly key: string; readonly kind: "announcement"; readonly post: ResolvedAnnouncement; readonly timestampMs: number }
     | { readonly key: string; readonly kind: "community"; readonly item: FeedItem; readonly timestampMs: number }
     | { readonly key: string; readonly kind: "pet-choice-result"; readonly round: PetChoiceRound; readonly timestampMs: number }
+    | { readonly key: string; readonly kind: "challenge-payoff"; readonly challenge: StudioChallengeSummary; readonly timestampMs: number }
   > = [];
 
   const latestCompletedBallot =
@@ -142,6 +211,25 @@ export function composeFeedTimeline<TMotionPet>({
       kind: "pet-choice-result",
       round: latestCompletedBallot,
       timestampMs: (latestCompletedBallot.closesAt ?? latestCompletedBallot.opensAt ?? 0) * 1000,
+    });
+  }
+
+  const payoffChallenge =
+    pastChallenges
+      .filter(
+        (challenge) =>
+          challenge.winner !== null
+          && challenge.photoPrize !== null
+          && Boolean(challenge.photoPrize.projectId),
+      )
+      .sort((left, right) => (right.settledAt ?? right.endsAt) - (left.settledAt ?? left.endsAt))[0] ?? null;
+
+  if (payoffChallenge) {
+    chronological.push({
+      key: `challenge-payoff:${payoffChallenge.slug}`,
+      kind: "challenge-payoff",
+      challenge: payoffChallenge,
+      timestampMs: (payoffChallenge.settledAt ?? payoffChallenge.endsAt) * 1000,
     });
   }
 
@@ -170,7 +258,6 @@ export function composeFeedTimeline<TMotionPet>({
     if (right.timestampMs !== left.timestampMs) {
       return right.timestampMs - left.timestampMs;
     }
-    // Keep pinned official announcements ahead on exact timestamp ties.
     const leftPinned = left.kind === "announcement" && left.post.pinned ? 1 : 0;
     const rightPinned = right.kind === "announcement" && right.post.pinned ? 1 : 0;
     if (rightPinned !== leftPinned) {
@@ -181,6 +268,7 @@ export function composeFeedTimeline<TMotionPet>({
 
   const entries: FeedStreamEntry<TMotionPet>[] = [...chronological];
 
+  // Caller filters `motionPets` strictly to active unclaimed `limited_claim` drops.
   if (motionPets.length > 0) {
     const motionIndex = Math.min(1, entries.length);
     entries.splice(motionIndex, 0, {
@@ -190,14 +278,5 @@ export function composeFeedTimeline<TMotionPet>({
     });
   }
 
-  if (activeChallenge) {
-    const challengeIndex = Math.min(4, entries.length);
-    entries.splice(challengeIndex, 0, {
-      key: `spotlight:challenge:${activeChallenge.slug}`,
-      kind: "challenge",
-      challenge: activeChallenge,
-    });
-  }
-
-  return { hero, entries };
+  return { hero, railItems, entries };
 }

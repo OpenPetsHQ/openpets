@@ -20,7 +20,7 @@ import {
   getDefaultPetPluginMenuItems,
 } from "../plugins/plugin-service.js";
 import { refreshAllPetWindows, refreshPetWindowsForPetId } from "./pet-window-refresh.js";
-import { notifyDashboardRefresh, requestOpenControlCenterPet, requestOpenControlCenterRoute } from "../shared/shell-ui-port.js";
+import { notifyDashboardRefresh, requestOpenControlCenterPet, requestOpenControlCenterRoute, requestOpenControlCenterTarget } from "../shared/shell-ui-port.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
 import { getPetActivities, playPetActivity } from "./pet-activities.js";
@@ -356,13 +356,27 @@ export async function buildPetContextMenuTemplate(
 
   // 5. Manage this pet & Control Center.
   if (companion) {
-    template.push({
-      label: t("pet.menu.customizeNamed", { name: companion.displayName }),
-      ...itemIcon("settings"),
-      click: () => {
-        openControlCenterPet(currentPetId);
+    template.push(
+      {
+        label: t("pet.menu.shareMoment"),
+        ...itemIcon("sparkles"),
+        click: () => {
+          requestOpenControlCenterTarget({
+            route: "feed",
+            feedFilter: "feed",
+            feedCompose: true,
+            preTaggedPetId: currentPetId,
+          });
+        },
       },
-    });
+      {
+        label: t("pet.menu.customizeNamed", { name: companion.displayName }),
+        ...itemIcon("settings"),
+        click: () => {
+          openControlCenterPet(currentPetId);
+        },
+      },
+    );
   }
   template.push(
     {

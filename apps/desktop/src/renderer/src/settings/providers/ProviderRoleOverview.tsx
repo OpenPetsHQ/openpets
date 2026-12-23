@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { IconBrain, IconEar, IconVolume, IconWaveform } from "@tabler/icons-react";
+import { IconBrain, IconEar, IconRefresh, IconVolume, IconWaveform } from "@tabler/icons-react";
 
+import { Button } from "../../components/ui/Button.js";
 import { useI18n } from "../../i18n.js";
-import { Select, SettingsGroup } from "../../shell/page-kit.js";
+import { PageNotice, Select, SettingsGroup } from "../../shell/page-kit.js";
 import { ProviderStatusBadge } from "./ProviderStatusBadge.js";
 import {
   getProfileCredentialPolicy,
@@ -16,10 +17,13 @@ import { getVoiceDisplayLabel, isTtsAdapter } from "./voice-options.js";
 
 export type ProviderRoleOverviewProps = {
   readonly snapshot: ProviderControlCenterSnapshot | null;
+  readonly loading?: boolean;
+  readonly loadError?: string | null;
+  readonly onRetryLoad?: () => void;
   readonly busy: string;
   readonly onSelectRole: (role: ProviderRole, profileId: string | null) => void;
   readonly onOpenCreate: (presetId?: string) => void;
-  readonly onOpenEdit: (profile: ProviderProfileSummary) => void;
+  readonly onOpenKeyDrawer: (profileId: string) => void;
 };
 
 const ROLE_DEFAULT_PRESET: Record<ProviderRole, string> = {
@@ -53,22 +57,56 @@ function profileModelLine(profile: ProviderProfileSummary, role: ProviderRole): 
 }
 
 /**
- * Which saved provider powers each companion role. Each role is one row:
- * what the role does, the provider picked for it, and whether it is ready.
- * Realtime voice follows the Pet Brain and has no picker of its own.
+ * Which saved provider powers each companion role. Three independent roles
+ * sit on rows above a slim derived Realtime Voice status strip.
  */
 export function ProviderRoleOverview({
   snapshot,
+  loading = false,
+  loadError = null,
+  onRetryLoad,
   busy,
   onSelectRole,
   onOpenCreate,
-  onOpenEdit,
+  onOpenKeyDrawer,
 }: ProviderRoleOverviewProps) {
   const { t } = useI18n();
   const profiles = snapshot?.profiles ?? [];
   const selections = snapshot?.selections ?? { text: null, stt: null, tts: null };
   const isBusy = Boolean(busy) || snapshot === null;
   const roles: readonly ProviderRole[] = ["text", "stt", "tts"];
+
+  if (loadError) {
+    return (
+      <PageNotice tone="error">
+        <span className="cc-banner-inline">
+          <span>{loadError}</span>
+          {onRetryLoad && (
+            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryLoad}>
+              {t("common.retry")}
+            </Button>
+          )}
+        </span>
+      </PageNotice>
+    );
+  }
+
+  if (loading && snapshot === null) {
+    return (
+      <SettingsGroup title={t("cc.assistant.providers.rolesTitle")} description={t("cc.assistant.providers.rolesDescription")}>
+        {[0, 1, 2].map((index) => (
+          <div key={index} className="cc-row cc-provider-skeleton-row" aria-hidden="true">
+            <span className="cc-skeleton cc-provider-skeleton-icon" />
+            <div className="cc-row-text">
+              <span className="cc-skeleton cc-provider-skeleton-title" />
+              <span className="cc-skeleton cc-provider-skeleton-sub" />
+            </div>
+            <span className="cc-skeleton cc-provider-skeleton-pill" />
+          </div>
+        ))}
+      </SettingsGroup>
+    );
+  }
 
   function statusFor(role: ProviderRole | "realtime"): ProviderStatus {
     return snapshot?.statuses[role] ?? disabledStatus(role);
@@ -105,7 +143,7 @@ export function ProviderRoleOverview({
             type="button"
             className="cc-link-button"
             disabled={isBusy}
-            onClick={() => onOpenEdit(activeProfile)}
+            onClick={() => onOpenKeyDrawer(activeProfile.id)}
           >
             {t("cc.assistant.providers.addKey")}
           </button>
@@ -113,6 +151,8 @@ export function ProviderRoleOverview({
       </small>
     );
   }
+
+  const realtimeStatus = statusFor("realtime");
 
   return (
     <SettingsGroup title={t("cc.assistant.providers.rolesTitle")} description={t("cc.assistant.providers.rolesDescription")}>
@@ -132,7 +172,7 @@ export function ProviderRoleOverview({
               <strong>{roleName(role)}</strong>
               {renderContext(role, activeProfile, compatible.length)}
             </div>
-            <div className="cc-row-control">
+            <div className="cc-row-control cc-provider-role-control">
               {compatible.length > 0 && (
                 <Select
                   label={t("settings.providers.role.selectLabel", { role: roleName(role) })}
@@ -148,19 +188,20 @@ export function ProviderRoleOverview({
         );
       })}
 
-      <div className="cc-row cc-provider-role">
-        <span className="cc-row-icon cc-role-icon role-realtime" aria-hidden="true"><IconWaveform /></span>
-        <div className="cc-row-text">
+      <div className="cc-realtime-strip">
+        <span className="cc-realtime-strip-icon" aria-hidden="true">
+          <IconWaveform size={15} />
+        </span>
+        <span className="cc-realtime-strip-text">
           <strong>{t("settings.providers.realtime.title")}</strong>
-          <small>
-            {statusFor("realtime").state === "ready"
+          <span className="cc-realtime-strip-sep" aria-hidden="true">·</span>
+          <span>
+            {realtimeStatus.state === "ready"
               ? t("cc.assistant.providers.realtimeActive")
               : t("cc.assistant.providers.realtimeHint")}
-          </small>
-        </div>
-        <div className="cc-row-control">
-          <ProviderStatusBadge status={statusFor("realtime")} />
-        </div>
+          </span>
+        </span>
+        <ProviderStatusBadge status={realtimeStatus} />
       </div>
     </SettingsGroup>
   );

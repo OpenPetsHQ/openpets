@@ -7,10 +7,12 @@ import { useAppSettings } from "./AppSettingsContext.js";
 import type { VoiceDevicesSnapshot } from "./general/index.js";
 import type { LaunchAtLoginState, PreferencePatch, UnifiedUpdateSnapshot } from "./settings-types.js";
 
+export type SettingsBusyScope = "app" | "updates" | "desktop" | "voice";
+
 /**
  * Coordinates Settings page state, auxiliary host fetches (launch at login,
  * voice devices, plugin mover availability, unified update snapshot), and
- * guarded mutations with stale-response protection.
+ * per-section guarded mutations with stale-response protection.
  */
 export function useSettingsStore(t: (key: string, vars?: Record<string, string | number>) => string) {
   const {
@@ -26,9 +28,16 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
   const [unifiedUpdates, setUnifiedUpdates] = useState<UnifiedUpdateSnapshot | null>(null);
   const [moverActive, setMoverActive] = useState(false);
   const [voiceDevices, setVoiceDevices] = useState<VoiceDevicesSnapshot | null>(null);
+  const [voiceDevicesError, setVoiceDevicesError] = useState<string | null>(null);
   const [refreshingVoiceDevices, setRefreshingVoiceDevices] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [shortcutError, setShortcutError] = useState("");
-  const [busy, setBusy] = useState("");
+  const [busyByScope, setBusyByScope] = useState<Record<SettingsBusyScope, string>>({
+    app: "",
+    updates: "",
+    desktop: "",
+    voice: "",
+  });
   const [error, setError] = useState("");
   const { toast: message, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
 
@@ -52,29 +61,44 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
 
   const loadAuxiliarySettings = useCallback(async () => {
     const reqId = auxRequests.begin();
-    const [nextLaunch, nextVoiceDevices] = await Promise.all([
+    const [launchResult, voiceResult] = await Promise.allSettled([
       api.getLaunchAtLogin(),
-      api.getVoiceDevices().catch(() => null),
+      api.getVoiceDevices(),
       refreshMoverState(),
     ]);
     if (!auxRequests.isCurrent(reqId)) return;
-    setLaunchAtLogin(nextLaunch);
-    setVoiceDevices(nextVoiceDevices);
-  }, [api, auxRequests, refreshMoverState]);
+    if (launchResult.status === "fulfilled") {
+      setLaunchAtLogin(launchResult.value);
+    }
+    if (voiceResult.status === "fulfilled") {
+      setVoiceDevices(voiceResult.value);
+      setVoiceDevicesError(null);
+    } else {
+      setVoiceDevices(null);
+      const reason = voiceResult.reason;
+      setVoiceDevicesError(reason instanceof Error ? reason.message : t("settings.voiceDevices.toast.refreshFailed"));
+    }
+  }, [api, auxRequests, refreshMoverState, t]);
 
   const loadAllSettings = useCallback(async () => {
+    setInitialLoading(true);
     setError("");
-    await Promise.all([
-      refreshSettings(),
-      loadAuxiliarySettings(),
-    ]);
-  }, [refreshSettings, loadAuxiliarySettings]);
+    try {
+      await Promise.all([
+        refreshSettings(),
+        loadAuxiliarySettings(),
+      ]);
+    } finally {
+      if (auxRequests.isMounted()) {
+        setInitialLoading(false);
+      }
+    }
+  }, [refreshSettings, loadAuxiliarySettings, auxRequests]);
 
   useEffect(() => {
     void loadAllSettings().catch((err: unknown) => {
       if (auxRequests.isMounted()) reportError(err);
     });
-    // Companion visibility or external settings updates (pet menu, CLI / AI Setup) reload cleanly.
     const unsubDashboard = api.onDashboardRefresh?.(() => {
       void loadAllSettings().catch((err: unknown) => {
         if (auxRequests.isMounted()) reportError(err);
@@ -119,31 +143,41 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
     };
   }, [api, reportError]);
 
-  const run = useCallback(async (label: string, fn: () => Promise<void>) => {
+  const runScoped = useCallback(async (
+    scope: SettingsBusyScope,
+    label: string,
+    fn: () => Promise<void>,
+  ) => {
     try {
-      setBusy(label);
+      setBusyByScope((current) => ({ ...current, [scope]: label }));
       setError("");
       clearMessage();
       await fn();
     } catch (err) {
       if (auxRequests.isMounted()) reportError(err);
     } finally {
-      if (auxRequests.isMounted()) setBusy("");
+      if (auxRequests.isMounted()) {
+        setBusyByScope((current) => ({ ...current, [scope]: "" }));
+      }
     }
   }, [auxRequests, clearMessage, reportError]);
 
-  const patchPreferences = useCallback((patch: PreferencePatch, successKey: string) => {
-    void run(t("settings.busy.saving"), async () => {
+  const patchPreferences = useCallback((
+    scope: SettingsBusyScope,
+    patch: PreferencePatch,
+    successKey: string,
+  ) => {
+    void runScoped(scope, t("settings.busy.saving"), async () => {
       const next = await api.updatePreferences(patch);
       if (!auxRequests.isMounted()) return;
       applySettingsSnapshot(next);
       showMessage(t(successKey));
     });
-  }, [api, applySettingsSnapshot, auxRequests, run, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, runScoped, showMessage, t]);
 
   const savePetToggleShortcut = useCallback((value: string) => {
     setShortcutError("");
-    void run(t("settings.busy.saving"), async () => {
+    void runScoped("desktop", t("settings.busy.saving"), async () => {
       try {
         const next = await api.updatePreferences({ petToggleShortcut: value });
         if (!auxRequests.isMounted()) return;
@@ -158,58 +192,60 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
         }
         const reason = status?.reason ?? t("settings.general.petToggleShortcut.failed");
         setShortcutError(reason);
-        setError(reason);
       } catch (err) {
         if (!auxRequests.isMounted()) return;
         const reason = err instanceof Error ? err.message : t("settings.general.petToggleShortcut.failed");
         setShortcutError(reason);
-        setError(reason);
       }
     });
-  }, [api, applySettingsSnapshot, auxRequests, run, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, runScoped, showMessage, t]);
 
   const changeLocale = useCallback((value: string) => {
-    void run(t("settings.busy.saving"), async () => {
+    void runScoped("app", t("settings.busy.saving"), async () => {
       const next = await api.updatePreferences({ locale: value });
       if (!auxRequests.isMounted()) return;
       applySettingsSnapshot(next);
       reloadI18n();
       showMessage(t("cc.settings.toast.saved"));
     });
-  }, [api, applySettingsSnapshot, auxRequests, reloadI18n, run, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, reloadI18n, runScoped, showMessage, t]);
 
   const updatePetPoolOrder = useCallback((ids: string[]) => {
-    void run(t("settings.busy.saving"), async () => {
+    void runScoped("desktop", t("settings.busy.saving"), async () => {
       const next = await api.setPetPoolOrder(ids);
       if (!auxRequests.isMounted()) return;
       applySettingsSnapshot(next);
       showMessage(t("cc.settings.toast.saved"));
     });
-  }, [api, applySettingsSnapshot, auxRequests, run, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, runScoped, showMessage, t]);
 
   const saveVoiceDevice = useCallback((
     patch: { preferredInputDeviceId?: string | null; preferredOutputDeviceId?: string | null },
     successKey: string,
   ) => {
-    void run(t("settings.voiceDevices.busy.saving"), async () => {
+    void runScoped("voice", t("settings.voiceDevices.busy.saving"), async () => {
       const next = await api.saveVoiceDevicePreferences(patch);
       if (!auxRequests.isMounted()) return;
       setVoiceDevices(next);
+      setVoiceDevicesError(null);
       showMessage(t(successKey));
     });
-  }, [api, auxRequests, run, showMessage, t]);
+  }, [api, auxRequests, runScoped, showMessage, t]);
 
   const refreshVoiceDevices = useCallback(async () => {
     const reqId = voiceRequests.begin();
     setRefreshingVoiceDevices(true);
+    setVoiceDevicesError(null);
     try {
       const next = await api.refreshVoiceDevices();
       if (!voiceRequests.isCurrent(reqId)) return;
       setVoiceDevices(next);
+      setVoiceDevicesError(null);
       showMessage(t("settings.voiceDevices.toast.refreshed"));
     } catch (err) {
       if (voiceRequests.isCurrent(reqId)) {
-        setError(err instanceof Error ? err.message : t("settings.voiceDevices.toast.refreshFailed"));
+        const reason = err instanceof Error ? err.message : t("settings.voiceDevices.toast.refreshFailed");
+        setVoiceDevicesError(reason);
       }
     } finally {
       if (voiceRequests.isMounted()) {
@@ -219,30 +255,35 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
   }, [api, showMessage, t, voiceRequests]);
 
   const setLaunchAtLoginPreference = useCallback((checked: boolean) => {
-    void run(t("settings.busy.saving"), async () => {
+    void runScoped("app", t("settings.busy.saving"), async () => {
       const next = await api.setLaunchAtLogin(checked);
       if (!auxRequests.isMounted()) return;
       setLaunchAtLogin(next);
       showMessage(t("settings.toast.loginStartupSaved"));
     });
-  }, [api, auxRequests, run, showMessage, t]);
+  }, [api, auxRequests, runScoped, showMessage, t]);
 
   return {
     api,
     settings,
+    initialLoading,
     applySettingsSnapshot,
     launchAtLogin,
     unifiedUpdates,
     moverActive,
     voiceDevices,
+    voiceDevicesError,
     refreshingVoiceDevices,
     shortcutError,
-    busy,
+    busyByScope,
     message,
     error,
     clearError: () => setError(""),
     showMessage,
-    run,
+    reloadAll: () => void loadAllSettings().catch((err: unknown) => {
+      if (auxRequests.isMounted()) reportError(err);
+    }),
+    runScoped,
     patchPreferences,
     savePetToggleShortcut,
     changeLocale,

@@ -27,21 +27,18 @@ export const commandModeLabelKeys: Record<AgentSetupSnapshot["commandMode"], str
 export function claudeStatusTone(state: ClaudeCodeStatus["state"]): IntegrationStatusTone {
   if (state === "configured") return "green";
   if (state === "error") return "red";
-  if (state === "needs_setup" || state === "detected") return "blue";
   return "slate";
 }
 
 export function opencodeStatusTone(state: OpenCodeSetupStatus["state"]): IntegrationStatusTone {
   if (state === "configured") return "green";
   if (state === "error") return "red";
-  if (state === "needs_setup") return "blue";
   return "slate";
 }
 
 export function openclawStatusTone(state: OpenClawSetupState): IntegrationStatusTone {
   if (state === "installed-enabled") return "green";
   if (state === "installed-disabled") return "yellow";
-  if (state === "not-installed") return "blue";
   if (state === "invalid" || state === "conflict") return "red";
   if (state === "indeterminate") return "orange";
   return "slate";
@@ -51,7 +48,6 @@ export function zedStatusTone(state: ZedSetupStatus["state"]): IntegrationStatus
   if (state === "configured") return "green";
   if (state === "error" || state === "conflict") return "red";
   if (state === "disabled" || state === "needs_update") return "orange";
-  if (state === "needs_setup") return "blue";
   return "slate";
 }
 
@@ -59,7 +55,6 @@ export function devinStatusTone(state: DevinSetupStatus["state"]): IntegrationSt
   if (state === "configured") return "green";
   if (state === "error" || state === "conflict") return "red";
   if (state === "disabled" || state === "needs_update") return "orange";
-  if (state === "needs_setup") return "blue";
   return "slate";
 }
 

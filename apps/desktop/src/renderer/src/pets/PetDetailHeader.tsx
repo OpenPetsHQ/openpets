@@ -1,6 +1,7 @@
 import React from "react";
 import {
   IconCheck,
+  IconCoins,
   IconCrown,
   IconDownload,
   IconGift,
@@ -259,6 +260,20 @@ export function PetDetailHeader({
               onClick={() => unlockHandlers.onClaim?.(pet.unlockState!.targetKey)}
             >
               {claimingTargetKey === pet.unlockState.targetKey ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
+            </Button>
+          ) : pet.unlockState.status === "purchasable" && pet.unlockState.rule?.kind === "credit_unlock" && unlockHandlers?.onPurchaseWithCredits ? (
+            <Button
+              variant="primary"
+              icon={<IconCoins />}
+              disabled={busy || claimingTargetKey === pet.unlockState.targetKey}
+              onClick={() =>
+                unlockHandlers.onPurchaseWithCredits?.(
+                  pet.unlockState!.targetKey,
+                  pet.unlockState!.rule?.kind === "credit_unlock" ? pet.unlockState!.rule.credits : 0,
+                  pet.displayName,
+                )}
+            >
+              {t("cc.unlock.buyWithCredits", { credits: pet.unlockState.rule.credits })}
             </Button>
           ) : null
         ) : (

@@ -1,0 +1,312 @@
+import assert from "node:assert/strict";
+
+import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
+import { installControlCenterStudioIpcHandlers } from "../../src/control-center/control-center-studio-ipc.js";
+import { isValidStripeCheckoutUrl } from "../../src/studio/studio-billing-contract.js";
+import { createStudioClient } from "../../src/studio/studio-client.js";
+import type { StudioBillingLinkEvent } from "../../src/studio/studio-billing-contract.js";
+import type { MotionUnlocksService } from "../../src/studio/motion-unlocks-service.js";
+import type { StudioSessionStore } from "../../src/studio/studio-session.js";
+
+const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+function createFakeSession(initialToken: string | null, initialUserId: string | null) {
+  let token = initialToken;
+  let userId = initialUserId;
+  const listeners = new Set<() => void>();
+  const store: StudioSessionStore = {
+    isEncryptionAvailable: () => true,
+    getToken: () => token,
+    getCachedUser: () => (userId ? { id: userId, username: userId, displayName: userId, avatarUrl: null } : null),
+    save: (nextToken, nextUser) => {
+      token = nextToken;
+      userId = nextUser.id;
+      for (const listener of listeners) listener();
+    },
+    updateUser: () => {},
+    updateUserIfTokenMatches: () => false,
+    clear: () => {
+      token = null;
+      userId = null;
+      for (const listener of listeners) listener();
+    },
+    clearIfTokenMatches: () => false,
+    beginDesktopOAuth: () => ({
+      codeVerifier: "v",
+      codeChallenge: "c",
+      nonce: "n",
+      expiresAt: Date.now() + 60_000,
+    }),
+    consumeDesktopOAuth: () => null,
+    clearDesktopOAuth: () => {},
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+  return store;
+}
+
+function makeProjectPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "proj_123",
+    name: "Mochi",
+    petId: "mochi-1234",
+    concept: "tiny calico cat",
+    description: "Calico",
+    style: "pixel",
+    photoCount: 0,
+    createdAt: 1700000000,
+    updatedAt: null,
+    status: "ready",
+    approvedCandidate: 0,
+    atlasVersion: 1,
+    assetQuery: "exp=999999&sig=abc123",
+    candidates: [],
+    rows: [],
+    sharing: { public: false, hidden: false, hearts: 0 },
+    costs: { look: 1, maxLooks: 3, retryLook: 1, animate: 11, regenerate: 1, eyes: 3, activity: 1 },
+    ...overrides,
+  };
+}
+
+async function main(): Promise<void> {
+  // Stripe URL validation rejects non-checkout hosts, HTTP, credentials, and custom ports.
+  assert.equal(isValidStripeCheckoutUrl("https://checkout.stripe.com/c/pay/cs_test_123"), true);
+  assert.equal(isValidStripeCheckoutUrl("http://checkout.stripe.com/c/pay/cs_test_123"), false);
+  assert.equal(isValidStripeCheckoutUrl("https://evil.example/c/pay/cs_test_123"), false);
+  assert.equal(isValidStripeCheckoutUrl("https://user:pass@checkout.stripe.com/c/pay/cs_test_123"), false);
+  assert.equal(isValidStripeCheckoutUrl("https://checkout.stripe.com:8443/c/pay/cs_test_123"), false);
+
+  const handlers = new Map<string, (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown>();
+  const openedUrls: string[] = [];
+  const installedUrls: string[] = [];
+  const billingEvents: StudioBillingLinkEvent[] = [];
+  let deliverBillingLive = true;
+  let creditsChangedCount = 0;
+  let afterInstallCount = 0;
+  let checkoutUrlToReturn = "https://evil.example/phish";
+  let projectStatusToReturn = "awaiting_approval";
+  const confirmGate: { onStarted: (() => void) | null; release: (() => void) | null } = {
+    onStarted: null,
+    release: null,
+  };
+  let pickDialogFiles: string[] = [];
+  let readFileImpl: (filePath: string) => Promise<Uint8Array> = async () => pngHeader;
+  const session = createFakeSession("tok-a", "user-a");
+
+  const client = createStudioClient({
+    origin: () => "https://studio-api.openpets.dev",
+    fetchImpl: async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/billing/checkout") && init?.method === "POST") {
+        return new Response(JSON.stringify({ url: checkoutUrlToReturn }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("/api/billing/checkout/") && url.endsWith("/confirm")) {
+        if (confirmGate.onStarted) {
+          confirmGate.onStarted();
+          await new Promise<void>((resolve) => {
+            confirmGate.release = resolve;
+          });
+        }
+        return new Response(JSON.stringify({
+          status: "paid",
+          purchased: 30,
+          credits: { balance: 42 },
+          costs: { look: 1, maxLooks: 3, retryLook: 1, animate: 11, regenerate: 1, eyes: 3, activity: 1 },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.endsWith("/api/projects") && init?.method === "POST") {
+        return new Response(JSON.stringify(makeProjectPayload({ status: "creating" })), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/projects/proj_123/approve") && init?.method === "POST") {
+        return new Response(JSON.stringify(makeProjectPayload({ status: "generating" })), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/projects/proj_123") && (init?.method ?? "GET") === "GET") {
+        return new Response(JSON.stringify(makeProjectPayload({ status: projectStatusToReturn })), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
+    },
+  });
+
+  const controller = installControlCenterStudioIpcHandlers({
+    registerHandle: ((channel: string, handler: (...args: unknown[]) => unknown) => {
+      handlers.set(channel, handler as (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown);
+    }) as never,
+    getOwnerForSender: () => undefined,
+    showOpenDialog: async () => (
+      pickDialogFiles.length > 0
+        ? { canceled: false, filePaths: pickDialogFiles }
+        : { canceled: true, filePaths: [] }
+    ),
+    readImageFile: (filePath) => readFileImpl(filePath),
+    openExternal: async (url) => {
+      openedUrls.push(url);
+    },
+    origin: () => "https://studio-api.openpets.dev",
+    sessionStore: session,
+    client,
+    motionUnlocksService: {} as MotionUnlocksService,
+    installCommunityPetFromZipUrl: async (zipUrl, validateUrl) => {
+      validateUrl(zipUrl);
+      assert.throws(() => validateUrl("https://evil.example/api/projects/proj_123/download?exp=1&sig=x"));
+      installedUrls.push(zipUrl);
+      return { petId: "mochi-1234", displayName: "Mochi" };
+    },
+    afterCommunityPetInstalled: () => {
+      afterInstallCount += 1;
+    },
+    notifyCreditsChanged: () => {
+      creditsChangedCount += 1;
+    },
+    notifyBillingResult: (event) => {
+      if (!deliverBillingLive) {
+        return false;
+      }
+      billingEvents.push(event);
+      return true;
+    },
+    logger: { debug: () => {}, warn: () => {} },
+  });
+
+  const fakeEvent = {} as ControlCenterIpcSenderEvent;
+  const invoke = (channel: string, ...args: unknown[]) =>
+    Promise.resolve(handlers.get(channel)!(fakeEvent, ...args));
+
+  // Checkout rejects non-Stripe URLs.
+  const badCheckout = await invoke("openpets:studio-billing-checkout", "price_1") as { ok: boolean };
+  assert.equal(badCheckout.ok, false);
+  assert.equal(openedUrls.length, 0);
+
+  // Valid Stripe URL opens externally.
+  checkoutUrlToReturn = "https://checkout.stripe.com/c/pay/cs_test_123456789";
+  const goodCheckout = await invoke("openpets:studio-billing-checkout", "price_1") as { ok: boolean };
+  assert.equal(goodCheckout.ok, true);
+  assert.deepEqual(openedUrls, [checkoutUrlToReturn]);
+
+  // Billing deep link confirms for same account and notifies credits changed.
+  await controller.completeDesktopBillingLink({
+    ok: true,
+    link: { status: "success", sessionId: "cs_test_123456789" },
+  });
+  assert.equal(creditsChangedCount, 1);
+  assert.deepEqual(billingEvents.at(-1), { status: "paid", purchased: 30, balance: 42 });
+
+  // Account switch clears pending checkout so stale callback does not fire into new account.
+  await invoke("openpets:studio-billing-checkout", "price_1");
+  session.save("tok-b", { id: "user-b", username: "user-b", displayName: "User B", avatarUrl: null });
+  const beforeSwitchCount = creditsChangedCount;
+  await controller.completeDesktopBillingLink({ ok: true, link: { status: "cancelled" } });
+  assert.equal(billingEvents.at(-1)?.status, "cancelled");
+  assert.equal(creditsChangedCount, beforeSwitchCount);
+
+  // Photo staging is bounded to 3 photos.
+  const h1 = await invoke("openpets:studio-project-stage-photo", pngHeader, "a.png") as { ok: boolean; data: { handle: string } };
+  const h2 = await invoke("openpets:studio-project-stage-photo", pngHeader, "b.png") as { ok: boolean };
+  const h3 = await invoke("openpets:studio-project-stage-photo", pngHeader, "c.png") as { ok: boolean };
+  const h4 = await invoke("openpets:studio-project-stage-photo", pngHeader, "d.png") as { ok: boolean };
+  assert.equal(h1.ok, true);
+  assert.equal(h2.ok, true);
+  assert.equal(h3.ok, true);
+  assert.equal(h4.ok, false);
+
+  // Creating and approving a project emit credits-changed notifications.
+  const beforeCreate = creditsChangedCount;
+  const created = await invoke("openpets:studio-project-create", {
+    name: "Mochi",
+    concept: "tiny calico cat",
+    style: "pixel",
+    looks: 1,
+    photoHandles: [h1.data.handle],
+  }) as { ok: boolean };
+  assert.equal(created.ok, true);
+  assert.equal(creditsChangedCount, beforeCreate + 1);
+
+  const approved = await invoke("openpets:studio-project-approve", "proj_123", 0) as { ok: boolean };
+  assert.equal(approved.ok, true);
+  assert.equal(creditsChangedCount, beforeCreate + 2);
+
+  // Installing an unready project is rejected; ready project installs from trusted Studio origin.
+  const unreadyInstall = await invoke("openpets:studio-project-install", "proj_123") as { ok: boolean };
+  assert.equal(unreadyInstall.ok, false);
+  projectStatusToReturn = "ready";
+  const readyInstall = await invoke("openpets:studio-project-install", "proj_123") as { ok: boolean };
+  assert.equal(readyInstall.ok, true);
+  assert.equal(afterInstallCount, 1);
+  assert.equal(installedUrls[0], "https://studio-api.openpets.dev/api/projects/proj_123/download?exp=999999&sig=abc123");
+
+  // Open in Web Studio never leaks bearer tokens in URL.
+  await invoke("openpets:studio-project-open-web", "proj_123");
+  const webUrl = openedUrls.at(-1) ?? "";
+  assert.equal(webUrl, "https://openpets.dev/studio/proj_123");
+  assert.equal(webUrl.includes("tok-b"), false);
+
+  // Account switch while billing confirmation is in-flight drops stale purchase events.
+  await invoke("openpets:studio-billing-checkout", "price_1");
+  const eventsBeforeRace = billingEvents.length;
+  const creditsBeforeRace = creditsChangedCount;
+  const confirmStartedPromise = new Promise<void>((resolve) => {
+    confirmGate.onStarted = resolve;
+  });
+  const inFlightConfirm = controller.completeDesktopBillingLink({
+    ok: true,
+    link: { status: "success", sessionId: "cs_test_race_123456" },
+  });
+  await confirmStartedPromise;
+  session.save("tok-c", { id: "user-c", username: "user-c", displayName: "User C", avatarUrl: null });
+  confirmGate.release?.();
+  await inFlightConfirm;
+  confirmGate.onStarted = null;
+  confirmGate.release = null;
+  assert.equal(billingEvents.length, eventsBeforeRace);
+  assert.equal(creditsChangedCount, creditsBeforeRace);
+
+  // Failed multi-file pick rolls back earlier photos so hidden slots do not consume the 3-photo limit.
+  await invoke("openpets:studio-project-clear-photos");
+  pickDialogFiles = ["/tmp/good1.png", "/tmp/bad2.txt"];
+  readFileImpl = async (filePath) => (
+    filePath.endsWith(".png") ? pngHeader : new Uint8Array([1, 2, 3, 4])
+  );
+  const failedPick = await invoke("openpets:studio-project-pick-photos") as { ok: boolean };
+  assert.equal(failedPick.ok, false);
+  const afterRollback1 = await invoke("openpets:studio-project-stage-photo", pngHeader, "r1.png") as { ok: boolean };
+  const afterRollback2 = await invoke("openpets:studio-project-stage-photo", pngHeader, "r2.png") as { ok: boolean };
+  const afterRollback3 = await invoke("openpets:studio-project-stage-photo", pngHeader, "r3.png") as { ok: boolean };
+  assert.equal(afterRollback1.ok, true);
+  assert.equal(afterRollback2.ok, true);
+  assert.equal(afterRollback3.ok, true);
+
+  // Undelivered billing result is buffered until consumed once and cleared on session change.
+  deliverBillingLive = false;
+  await controller.completeDesktopBillingLink({
+    ok: true,
+    link: { status: "success", sessionId: "cs_test_buffered_1234" },
+  });
+  const consumed = await invoke("openpets:studio-billing-result-consume") as StudioBillingLinkEvent | null;
+  assert.deepEqual(consumed, { status: "paid", purchased: 30, balance: 42 });
+  assert.equal(await invoke("openpets:studio-billing-result-consume"), null);
+
+  await controller.completeDesktopBillingLink({ ok: true, link: { status: "cancelled" } });
+  session.save("tok-d", { id: "user-d", username: "user-d", displayName: "User D", avatarUrl: null });
+  assert.equal(await invoke("openpets:studio-billing-result-consume"), null);
+  deliverBillingLive = true;
+
+  console.log("control-center-studio-ipc tests passed");
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

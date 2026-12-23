@@ -14,8 +14,11 @@ export function useMotionUnlocks(options: {
   readonly api: ControlCenterApi;
   readonly onError: (message: string) => void;
   readonly onOpenFeed: () => void;
+  readonly onOpenPetVote?: () => void;
+  readonly onOpenChallenges?: (challengeSlug?: string) => void;
+  readonly onRequestCreditUnlock?: (targetKey: string, credits: number, title?: string) => void;
 }) {
-  const { api, onError, onOpenFeed } = options;
+  const { api, onError, onOpenFeed, onOpenPetVote, onOpenChallenges, onRequestCreditUnlock } = options;
 
   const [motionUnlocks, setMotionUnlocks] = useState<MotionUnlocksUiSnapshot | null>(null);
   const [claimingTargetKey, setClaimingTargetKey] = useState<string | null>(null);
@@ -118,12 +121,38 @@ export function useMotionUnlocks(options: {
       .catch((err) => onError(String((err as Error)?.message ?? err)));
   }, [api, onError]);
 
+  const handlePurchaseMotionUnlock = useCallback(async (targetKey: string) => {
+    if (!api.purchaseMotionUnlock) {
+      return { ok: false as const, kind: "server" as const, message: "Unavailable" };
+    }
+    setClaimingTargetKey(targetKey);
+    onError("");
+    try {
+      const result = await api.purchaseMotionUnlock(targetKey);
+      if (result.ok) {
+        setMotionUnlocks(result.data.snapshot);
+        if (result.data.snapshot.newlyUnlocked.length > 0) {
+          setUnlockNotice(result.data.snapshot.newlyUnlocked[0]!);
+        }
+      }
+      return result;
+    } catch (err) {
+      const message = String((err as Error)?.message ?? err);
+      return { ok: false as const, kind: "server" as const, message };
+    } finally {
+      setClaimingTargetKey(null);
+    }
+  }, [api, onError]);
+
   const motionUnlockHandlers = useMemo<MotionUnlockActionHandlers>(() => ({
     onClaim: handleClaimMotionUnlock,
+    onPurchaseWithCredits: onRequestCreditUnlock,
     onStartFetch: handleStartPrimaryFetch,
     onOpenFeed,
+    onOpenPetVote,
+    onOpenChallenges,
     onSignIn: onOpenFeed,
-  }), [handleClaimMotionUnlock, handleStartPrimaryFetch, onOpenFeed]);
+  }), [handleClaimMotionUnlock, onRequestCreditUnlock, handleStartPrimaryFetch, onOpenFeed, onOpenPetVote, onOpenChallenges]);
 
   return {
     motionUnlocks,
@@ -131,6 +160,7 @@ export function useMotionUnlocks(options: {
     unlockNotice,
     setUnlockNotice,
     handleClaimMotionUnlock,
+    handlePurchaseMotionUnlock,
     motionUnlockHandlers,
   };
 }
