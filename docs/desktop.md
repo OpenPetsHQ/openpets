@@ -497,14 +497,18 @@ never need to cross into the renderer. The host commits profile, credential,
 and role changes atomically.
 
 The MiniMax chat preset starts new profiles with `MiniMax-M3.1-Flash`;
-`MiniMax-M3` is the alternate current model in the editable model field.
-Existing saved model selections are not rewritten. The preset uses the
-OpenAI-compatible base URL `https://api.minimax.io/v1`; use
-`https://api.minimaxi.com/v1` for China. An Anthropic text profile can instead
-use `https://api.minimax.io/anthropic` or `https://api.minimaxi.com/anthropic`.
-The host leaves thinking and effort at the API defaults: Flash uses adaptive
-thinking; M3 defaults to adaptive on OpenAI and disabled on Anthropic.
-Reasoning blocks are not displayed as assistant text.
+`MiniMax-M4`, `MiniMax-M4-Highspeed`, and `MiniMax-M3` can be entered in the
+editable model field. Existing saved model selections are not rewritten. The
+preset uses the OpenAI-compatible base URL `https://api.minimax.io/v1`; use
+`https://api-us.minimax.io/v1` for U.S. hosting (`MiniMax-M4` /
+`MiniMax-M4-Highspeed`) or `https://api.minimaxi.com/v1` for China. An Anthropic
+text profile can instead use `https://api.minimax.io/anthropic` or
+`https://api.minimaxi.com/anthropic`. The host leaves thinking and effort at the
+API defaults: Flash and M4 use adaptive thinking; M3 defaults to adaptive on
+OpenAI and disabled on Anthropic. Reasoning blocks are not displayed as
+assistant text or archived, while `TextModelClient` keeps bounded in-memory
+`reasoning_content` for official MiniMax OpenAI-compatible tool-call messages so
+multi-turn tool continuations preserve the reasoning chain.
 
 Talk controls are exposed through narrow preload methods (`getVoiceAssistantSnapshot`,
 `startVoiceAssistant`, `retryVoiceAssistant`, `muteVoiceAssistant`, `unmuteVoiceAssistant`,
