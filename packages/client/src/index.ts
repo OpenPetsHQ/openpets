@@ -11,6 +11,8 @@ export { allowedReactions, isClaudePermissionRequestAllowEligible, OpenPetsClien
 export { type ClaudePermissionPromptResult, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "./protocol.js";
 export { maxRemoteMessageBytes, openPetsRemoteProtocol, openPetsRemoteVersion, parseRemoteEndpoint, validateRemoteClientId, validateRemoteMessage, validateRemoteReaction, validateRemoteToken, type OpenPetsRemoteEndpoint, type OpenPetsRemoteMethod, type OpenPetsRemoteRequest, type OpenPetsRemoteResponse } from "./remote-protocol.js";
 
+export { looksLikeCode } from "./speech.js";
+
 /**
  * Stable per-process session nonce, generated once at module load.
  * Sent alongside clientPid in lease.acquire so the desktop can distinguish

@@ -31,6 +31,10 @@ Main client implementation (193 lines). `createOpenPetsClient()` factory, all cl
 - Line-delimited JSON protocol (`\n` separator)
 - Buffer size enforcement (16KB max)
 
+### speech.ts
+
+`looksLikeCode()` - the one check that keeps code out of pet speech. Used by the remote client, the MCP `say` schema, and both desktop IPC validators. Keywords such as `let` or `export` count only with code syntax around them.
+
 ### protocol.ts
 
 IPC protocol constants, request/response types, Claude permission request validation/result parsing and exact safe Bash approval summaries, `parseIpcResponse()`, `validateReaction()`, `OpenPetsClientError` class.

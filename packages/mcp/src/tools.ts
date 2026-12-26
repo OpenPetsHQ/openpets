@@ -1,5 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { allowedReactions, createOpenPetsClient, OpenPetsClientError, type OpenPetsClient, type OpenPetsLeaseResult, type OpenPetsReaction, type OpenPetsStatusResult } from "@open-pets/client";
+import { allowedReactions, createOpenPetsClient, looksLikeCode, OpenPetsClientError, type OpenPetsClient, type OpenPetsLeaseResult, type OpenPetsReaction, type OpenPetsStatusResult } from "@open-pets/client";
 import { z } from "zod";
 
 export const reactionSchema = z.enum(allowedReactions);
@@ -7,7 +7,7 @@ export const reactionSchema = z.enum(allowedReactions);
 export const saySchema = z.object({
   message: z.string().trim().min(1).max(140)
     .refine((value) => !/[\r\n]/.test(value), "Message must be single-line.")
-    .refine((value) => !/```|<script|function\s+\w+|=>|\b(class|import|export|const|let|var)\b/.test(value), "Message looks like code.")
+    .refine((value) => !looksLikeCode(value), "Message looks like code.")
     .refine((value) => !/https?:\/\/|www\.|\/[\w.-]+\/[\w./-]+|[A-Za-z]:\\/.test(value), "Message contains URL or path-like content.")
     .refine((value) => !/(api[_-]?key|secret|token|password|passwd|BEGIN [A-Z ]+PRIVATE KEY)/i.test(value), "Message looks secret-like."),
   reaction: reactionSchema.optional(),

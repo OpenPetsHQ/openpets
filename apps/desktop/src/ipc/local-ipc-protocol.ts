@@ -1,4 +1,4 @@
-import { isClaudePermissionRequestAllowEligible, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "@open-pets/client";
+import { isClaudePermissionRequestAllowEligible, looksLikeCode, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "@open-pets/client";
 import { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
 import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
 export { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
@@ -181,7 +181,7 @@ export function validateSayMessage(value: unknown): string {
   if (message.length < 1) throw new IpcProtocolError("invalid_params", "Message cannot be empty.");
   if (message.length > 140) throw new IpcProtocolError("invalid_params", "Message is too long.");
   if (/[\r\n]/.test(message)) throw new IpcProtocolError("invalid_params", "Message must be single-line.");
-  if (/```|<script|function\s+\w+|=>|\b(class|import|export|const|let|var)\b/.test(message)) throw new IpcProtocolError("invalid_params", "Message looks like code.");
+  if (looksLikeCode(message)) throw new IpcProtocolError("invalid_params", "Message looks like code.");
   if (/https?:\/\/|www\.|\/[\w.-]+\/[\w./-]+|[A-Za-z]:\\/.test(message)) throw new IpcProtocolError("invalid_params", "Message contains a URL or path-like content.");
   if (/(api[_-]?key|secret|token|password|passwd|BEGIN [A-Z ]+PRIVATE KEY)/i.test(message)) throw new IpcProtocolError("invalid_params", "Message looks secret-like.");
   return message;

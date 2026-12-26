@@ -126,6 +126,29 @@ assertRejects(() => validateRemoteToken("short"));
 validateRemoteToken("x".repeat(43));
 validateRemoteMessage("Remote build finished");
 assertRejects(() => validateRemoteMessage("/home/user/private.txt"));
+for (const message of [
+  "Tests pass, let me know what is next",
+  "I will export the report after class",
+  "The new function works, import is next",
+  "Let us import data from the old app",
+  "Export default settings first",
+]) assert.equal(validateRemoteMessage(message), message);
+for (const message of [
+  "const secret = 1",
+  "let total: number = 0",
+  "var { a } = b",
+  "function run() {}",
+  "async function* items(list)",
+  "items.map((x) => x)",
+  "class Pet extends Base {}",
+  "import fs from 'fs'",
+  'import "./setup"',
+  "export default function main()",
+  "export const a = 1",
+  "export { a }",
+  "```js",
+  "<script>",
+]) assertRejects(() => validateRemoteMessage(message));
 
 const remoteServer = net.createServer((socket) => {
   socket.setEncoding("utf8");

@@ -195,6 +195,14 @@ async function handle(raw: string, deps: Partial<LocalIpcRequestHandlerDeps> = {
   });
   assert.deepEqual(message.error, { code: "invalid_params", message: "Message cannot be empty." });
 
+  const code = await handle(request("pet.say", { message: "const total = 1" }));
+  assert.deepEqual(code.error, { code: "invalid_params", message: "Message looks like code." });
+
+  const plain = await handle(request("pet.say", { message: "Tests pass, let me know what is next" }), {
+    applyExternalPetSay: () => ({ shown: true }),
+  });
+  assert.equal(plain.ok, true);
+
   const sayReaction = await handle(request("pet.say", { message: "hello", reaction: "not-a-reaction", leaseId: "missing" }), {
     getLease: () => { throw new Error("lease lookup should not run"); },
   });
