@@ -4,11 +4,13 @@
  */
 const codePatterns = [
   /```|<script|=>/,
-  /\bfunction\b\s*\*?\s*\w*\s*\(/,
+  /\bfunction(\s*\*\s*|\s+)[\w$]+(<[^>]*>)?\(/,
+  /\bfunction\b\s*\*?\s*[\w$]*\s*(<[^>]*>)?\(.*\)\s*(:[^{]*)?\{/,
   /\b(const|let|var)\s+([\w$]+\s*(:[^=]+)?=|[{[])/,
   /\bclass\s+\w+[^{]*\{/,
-  /\bimport\s*(["'(]|[\w$*{][^"']*\sfrom\s+["'])/,
-  /\bexport\s+([{*]|(default\s+)?(async\s+)?(function|class|const|let|var|interface|enum)\s+[\w$]+\s*[({=<])/,
+  /\bimport\(\s*["'`]|\bawait\s+import\(|^import\s*["'][^"'\s]+["'];?$|\bimport\s*["'][^"'\s]+["']\s*;/,
+  /\bimport\s*(type\s+)?([\w$]+|([\w$]+\s*,\s*)?(\{[^}]*\}|\*\s*as\s+[\w$]+))\s*from\s*["']/,
+  /\bexport\s+([{*]|(default\s+)?(interface|enum)\s+[\w$]+[^{=(<]*[{<])/,
 ];
 
 export function looksLikeCode(message: string): boolean {
