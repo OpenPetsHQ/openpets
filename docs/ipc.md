@@ -230,6 +230,11 @@ remote `pet.react`/`pet.say` fail closed with `shown: false` until current LAN
 ownership proves that the local host owns the default pet. LAN-disabled mode
 preserves the normal local default-pet behavior.
 
+Once dispatched to the local pet, remote reactions and speech update the same
+activity counters and `agent:activity` plugin events as local IPC, even if the
+pet is hidden. Activity excludes message text and client credentials. Rejected
+requests and commands blocked by LAN ownership produce no pet activity.
+
 Remote protocol v1 is raw TCP and is **not encrypted**. A trusted private
 network is an explicit deployment prerequisite: a network observer can capture
 and replay the bearer token. Never bind it for public Internet access, use port
