@@ -95,6 +95,8 @@ async function checkMcpServerContract(): Promise<void> {
 
     const invalidSay = await client.callTool({ name: "openpets_say", arguments: { message: "const secret = 1" } }, CallToolResultSchema);
     if (!invalidSay.isError) throw new Error("Unsafe say message was not rejected.");
+    const plainSay = await client.callTool({ name: "openpets_say", arguments: { message: "Tests pass, let me know what is next" } }, CallToolResultSchema);
+    if (plainSay.isError) throw new Error("A plain say message was rejected as code.");
 
     const stale = createMcpStatus({ ok: false, appRunning: true, leaseId: "missing", leaseActive: false, staleReason: "unknown_lease" }, "snoopy", undefined, "missing", "missing");
     if (stale.leaseActive !== false || stale.staleReason !== "unknown_lease" || stale.ok !== false) {

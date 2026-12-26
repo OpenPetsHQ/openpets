@@ -1,6 +1,7 @@
 import { isIPv4 } from "node:net";
 
 import { allowedReactions, OpenPetsClientError, type OpenPetsReaction } from "./protocol.js";
+import { looksLikeCode } from "./speech.js";
 
 export const openPetsRemoteProtocol = "openpets-remote" as const;
 export const openPetsRemoteVersion = 1 as const;
@@ -79,7 +80,7 @@ export function validateRemoteMessage(value: string): string {
     message.length > 140 ||
     Buffer.byteLength(message, "utf8") > 560 ||
     /[\0\r\n]/.test(message) ||
-    /```|<script|function\s+\w+|=>|\b(class|import|export|const|let|var)\b/.test(message) ||
+    looksLikeCode(message) ||
     /https?:\/\/|www\.|\/[\w.-]+\/[\w./-]+|[A-Za-z]:\\/.test(message) ||
     /(api[_-]?key|secret|token|password|passwd|BEGIN [A-Z ]+PRIVATE KEY)/i.test(message)
   ) {
