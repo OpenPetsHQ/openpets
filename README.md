@@ -20,6 +20,14 @@
     <a href="https://boringdystopia.ai/"><img src="https://img.shields.io/badge/boringdystopia.ai-111111?style=for-the-badge&logo=vercel&logoColor=white" alt="boringdystopia.ai"></a>&nbsp;
     <a href="https://t.me/boringdystopiadevelopment"><img src="https://img.shields.io/badge/Telegram-Join%20channel-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Join channel"></a>&nbsp;
   </p>
+  <p>
+    <a href="https://trustopensourcealternative.com/tool/openpets">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://trustopensourcealternative.com/badge/openpets-inline-dark.svg">
+        <img src="https://trustopensourcealternative.com/badge/openpets-inline.svg" alt="OpenPets - Trust Verified 5/6 True FOSS MIT" width="253" height="30">
+      </picture>
+    </a>
+  </p>
 </div>
 
 <p align="center">
