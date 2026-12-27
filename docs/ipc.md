@@ -34,8 +34,9 @@ The client and server pick a transport per platform:
 
 - **Unix domain socket** - macOS and Linux.
 - **Windows named pipe** - Windows.
-- **TCP (IPv4)** - used for cross-platform/WSL: a WSL client connects to the
-  Windows desktop app over a private IP.
+- **TCP** - used for cross-platform/WSL, Docker, or Tailscale: a client connects
+  to the desktop app over a private/local IPv4 or IPv6 address, or an explicitly
+  advertised hostname.
 
 TCP is the one that touches the network, so it is locked down (see Security).
 
@@ -128,9 +129,10 @@ bubble's media constraints.
 opens it via the shell on top of the normal dismiss behavior, so the sender
 can hand the click back to itself (a custom registered app protocol) or to a
 site (`https:`). Validation is deny-list based: local-content and script
-schemes (`file:`, `javascript:`, `data:`, …), plain `http:`, and side-effect
-Windows shell handlers are rejected; unregistered custom schemes are an OS
-no-op.
+schemes (`file:`, `javascript:`, `data:`, …), non-loopback `http:`, and
+side-effect Windows shell handlers are rejected; loopback `http:` (`localhost`,
+`127.0.0.1`, `[::1]`) is permitted for local tools, and unregistered custom
+schemes are an OS no-op.
 
 ## The lease model
 
@@ -180,8 +182,8 @@ this surface.
 
 Reactions are a closed enum. The client validates a reaction against the allowed
 set before sending, and `@open-pets/agent-events` validates *speech* strings
-(single line, length-bounded, no code/URLs/paths/secrets) so nothing unsafe ever
-reaches a bubble. See [Agent integrations](/agent-integrations).
+(single line, trimmed, 1–140 characters, no control characters) before display.
+See [Agent integrations](/agent-integrations).
 
 ## Remote control protocol
 
@@ -243,7 +245,7 @@ encryption or confidentiality.
 Control Center provides UI management under **Agents → Connections**:
 
 1. **Status & Listener Configuration**: Disabled by default. Enabling requires entering an explicit concrete IPv4 bind address and port (no wildcard `0.0.0.0` or default autocomplete).
-2. **Transport Warning & Acknowledgement**: Enabling requires reading a prominent warning regarding raw unencrypted TCP and explicitly checking an acknowledgement of the private network requirement before the listener can be started.
+2. **Transport Warning & Acknowledgement**: Enabling or saving a non-loopback LAN bind address requires reading a prominent warning regarding raw unencrypted TCP and confirming the private network requirement; enabling on loopback (`127.0.0.1`) skips this modal.
 3. **Paired Client Management**: Displays active/revoked clients with scopes (`status`, `react`, `say`), creation date, and last activity time.
 4. **Pairing Flow**: Pairing requires a client name and scope selection (`status` and `react` required; `say` unchecked by default).
 5. **One-Time Token Handoff**: Pair and rotate return the plaintext bearer token exactly once in a dedicated setup modal along with Client ID, environment variable examples (`OPENPETS_REMOTE_ENDPOINT="tcp://<address>:<port>"`, `OPENPETS_REMOTE_CLIENT_ID`, `OPENPETS_REMOTE_TOKEN`), and copy controls. Dismissing the modal immediately clears the token from component state. The token is never stored in plaintext or logged.
@@ -253,11 +255,13 @@ Control Center provides UI management under **Agents → Connections**:
 
 - **Local token auth** on every local request; the token comes only from the
   permission-checked local discovery file.
-- **TCP is private-only.** IPv4 addresses only (no hostnames); allowed ranges are
-  loopback `127.0.0.0/8`, private `10/8`, `172.16/12`, `192.168/16`, and
-  link-local `169.254/16`. `0.0.0.0`, public IPs, and hostnames are rejected.
-  This is exactly enough to let a WSL client reach the Windows host and nothing
-  more.
+- **TCP is private-only.** Allowed address ranges are private/local IPv4
+  (loopback `127.0.0.0/8`, private `10/8`, `172.16/12`, `192.168/16`,
+  link-local `169.254/16`, Tailscale/CGNAT `100.64/10`), IPv6 loopback (`::1`)
+  and ULA (`fc00::/7`), plus explicit advertised hostnames (such as
+  `host.docker.internal`). Wildcard binds (`0.0.0.0`, `::`) and public IPs are
+  rejected. This supports WSL, Docker, and Tailscale setups without exposing
+  local IPC to the public Internet.
 - **Size + timeout caps** bound resource use and protect against malformed input.
 
 ## Contracts

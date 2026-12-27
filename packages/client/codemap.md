@@ -17,18 +17,20 @@ Provides the foundational client library for all OpenPets integrations. Handles 
 **Discovery Layer** (`discovery.ts`):
 - Cross-platform discovery file path resolution (macOS, Windows, Linux/XDG)
 - File validation (size, permissions, symlink checks)
-- Endpoint validation: Unix sockets, Windows named pipes, TCP (IPv4)
-- TCP/WSL cross-platform support: Windows desktop → WSL client via private IPs
+- Endpoint validation: Unix sockets, Windows named pipes, TCP (private/local IPv4/IPv6 or explicit hostname)
+- TCP cross-platform support: WSL, Docker, and Tailscale clients via private/local addresses or explicit hostnames
 - Security: XDG_RUNTIME_DIR permission checks (0o700, ownership)
 
 **TCP Endpoint Security:**
-- IPv4 only (no hostnames)
-- Private/local addresses only:
+- Private/local IPv4 addresses:
   - Loopback: 127.0.0.0/8
   - Private: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
   - Link-local: 169.254.0.0/16
-- Rejects 0.0.0.0, public IPs, hostnames
-- Enables WSL clients to connect to Windows desktop app
+  - Tailscale/CGNAT: 100.64.0.0/10
+- IPv6 loopback (`::1`) and ULA (`fc00::/7`)
+- Explicit hostnames (e.g. `host.docker.internal`) in advertised/configured endpoints
+- Rejects wildcard binds (`0.0.0.0`, `::`) and public IPs
+- Enables WSL, Docker, and Tailscale clients to connect to the desktop app
 
 **Client Layer** (`index.ts`):
 - Factory pattern: `createOpenPetsClient(options)` returns `OpenPetsClient` interface

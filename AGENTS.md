@@ -220,7 +220,7 @@ See `docs/development.md` (DX) and `docs/desktop.md` (logging subsystem and scop
 ## Control Center CSP
 
 When adding any renderer-visible URL scheme, image source, dev server endpoint, or internal protocol, update the Control Center CSP in both `apps/desktop/vite.config.ts` and `apps/desktop/src/renderer/index.html`.
-Common pet image protocols include `openpets-codex:`, `openpets-installed:`, and `openpets-pet-preview:`; forgetting CSP causes images to load as the default/fallback pet even when install/render logic is correct.
+Common pet image protocols include `openpets-codex:` and `openpets-installed:`; forgetting CSP causes images to load as the default/fallback pet even when install/render logic is correct.
 
 See `docs/desktop.md` (security model) and `docs/pets.md` (image protocols).
 

@@ -91,7 +91,7 @@ try {
   updateProviderProfile("clearable-network", { adapter: "system-tts", model: "", baseUrl: null, secretRef: null, auth: null, headers: [] });
   assert.deepEqual(getPluginPlatformSettings().profiles["clearable-network"], { id: "clearable-network", label: "Renamed only", adapter: "system-tts", model: "" }, "nullable clears permit deliberate conversion to system TTS");
   assert.throws(() => validateProviderProfilePatch({ baseUrl: "" }), /base URL/);
-  assert.throws(() => validateProviderProfilePatch({ unsupported: true }), /not supported/);
+  assert.deepEqual(validateProviderProfilePatch({ label: "Kept", unsupported: true }), { label: "Kept" }, "unknown additive keys are ignored in profile patches");
   assert.throws(() => selectProviderProfile("stt", "text-local"), /does not support/);
   createProviderProfile({ id: "shared-secret-a", label: "Shared A", adapter: "openai-compatible-text", model: "a", baseUrl: "https://shared.example/v1", secretRef: "shared" });
   createProviderProfile({ id: "shared-secret-b", label: "Shared B", adapter: "openai-compatible-text", model: "b", baseUrl: "https://shared.example/v1", secretRef: "shared" });

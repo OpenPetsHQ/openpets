@@ -100,8 +100,8 @@ without `--pet` share the single default pet.
 
 `packages/agent-events/` is the shared guardrail. It provides curated speech
 pools by category - `thinking`, `success`, `error`, `permission`, `question` - and the
-validators that keep messages safe: single line, 1–140 chars, and rejecting
-code, URLs, file paths, and secret-like tokens. `pickHookSpeech(category)`
+validators that keep messages well-formed: single line, trimmed, 1–140 chars,
+and rejecting control characters. `pickHookSpeech(category)`
 selects a message; `validateHookSpeech()` enforces the rules. `claude`,
 `opencode`, and `pi` all depend on it so no integration can leak sensitive text
 into a bubble.

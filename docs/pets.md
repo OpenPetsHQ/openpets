@@ -520,15 +520,10 @@ about, and fences operations for that same pet while other pet IDs continue to
 work. Explicitly uncertain state callbacks likewise preserve the assets for
 manual/retry recovery. Transaction directory names carry a trusted pet ID, so
 malformed, contradictory, or duplicate same-pet transaction artifacts are
-preserved and fence only that pet; another ID can still recover. Pre-metadata
-staging candidates have a private ownership marker established before their
-directory is created. Recovery removes only candidates validated by that
-marker, leaving legacy or unmarked dot directories untouched. The marker is
-handed off to the per-ID journal before it is deleted, so an interruption
-cannot leave a staged candidate without an owner. A trusted empty transaction
-directory is treated as completed cleanup, while directories with unknown
-entries are preserved. This journal protocol does not fsync files or directory
-metadata, so it does not claim power-loss durability; it only provides
+preserved and fence only that pet; another ID can still recover. A trusted empty
+transaction directory is treated as completed cleanup, while directories with
+unknown entries are preserved. This journal protocol does not fsync files or
+directory metadata, so it does not claim power-loss durability; it only provides
 process-interruption recovery and protection when cross-resource state proof is
 missing.
 The state mutation callback must return synchronously. A returned thenable is
@@ -707,7 +702,7 @@ catalog pets back into `~/.codex/pets/`.
 ## Image protocols & CSP
 
 Pet images are served to renderers through internal protocols
-(`openpets-codex:`, `openpets-installed:`, `openpets-pet-preview:`). These resolve
+(`openpets-codex:`, `openpets-installed:`). These resolve
 the manifest-selected atlas and serve `image/webp` or `image/svg+xml` as
 appropriate. `openpets-installed://spritesheet/{petId}/{outfitId}` serves one
 declared wardrobe outfit for Control Center previews. Pixel hit testing decodes bytes into an origin-clean browser

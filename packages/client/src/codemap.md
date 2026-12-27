@@ -64,12 +64,12 @@ Discovery file handling (226 lines). `getDiscoveryFilePath()`, `readDiscoveryFil
 **Endpoint Types:**
 - Unix sockets: `/tmp/openpets-*/openpets-*.sock` or `$XDG_RUNTIME_DIR/openpets/*.sock`
 - Windows named pipes: `\\.\pipe\openpets-*`
-- TCP: `tcp://<host>:<port>` (IPv4 only, private/local addresses)
+- TCP: `tcp://<host>:<port>` (private/local IPv4/IPv6 or explicit hostname)
 
-**TCP/WSL Support:**
-- Cross-platform discovery for Windows desktop → WSL client
-- Validates private/local IPv4: loopback (127.x), private (10.x, 172.16-31.x, 192.168.x), link-local (169.254.x)
-- Rejects hostnames, 0.0.0.0, public IPs
+**TCP Cross-Platform Support:**
+- Cross-platform discovery for WSL, Docker, and Tailscale clients
+- Validates private/local IPv4 (loopback 127.x, private 10.x / 172.16-31.x / 192.168.x, link-local 169.254.x, Tailscale/CGNAT 100.64-127.x), IPv6 loopback (`::1`) and ULA (`fc00::/7`), and explicit hostnames
+- Rejects wildcard addresses (`0.0.0.0`, `::`) and public IPs
 
 **Security:**
 - XDG_RUNTIME_DIR permission checks (0o700, ownership)
