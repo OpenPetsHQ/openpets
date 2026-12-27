@@ -1,4 +1,4 @@
-import { constants, accessSync, closeSync, openSync, readSync, statSync } from "node:fs";
+import { constants, accessSync, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import type { ChildProcess } from "node:child_process";
 
@@ -7,7 +7,6 @@ export type AppLauncherPlatform = "win32" | "darwin" | "linux";
 export interface AppLauncherTargetFileSystem {
   stat(targetPath: string): { readonly isFile: boolean; readonly isDirectory: boolean } | undefined;
   isExecutable(targetPath: string): boolean;
-  hasElfHeader(targetPath: string): boolean;
 }
 
 export interface AppLauncherLaunchCommand {
@@ -44,22 +43,6 @@ const realFileSystem: AppLauncherTargetFileSystem = {
       return false;
     }
   },
-  hasElfHeader(targetPath) {
-    let descriptor: number | undefined;
-    try {
-      descriptor = openSync(targetPath, constants.O_RDONLY);
-      const header = Buffer.alloc(4);
-      return readSync(descriptor, header, 0, header.length, 0) === header.length
-        && header[0] === 0x7f
-        && header[1] === 0x45
-        && header[2] === 0x4c
-        && header[3] === 0x46;
-    } catch {
-      return false;
-    } finally {
-      if (descriptor !== undefined) closeSync(descriptor);
-    }
-  },
 };
 
 export function isSupportedAppLauncherTarget(
@@ -83,7 +66,7 @@ export function isSupportedAppLauncherTarget(
   if (platform === "darwin") {
     return file.isDirectory && posix.extname(targetPath).toLowerCase() === ".app";
   }
-  return file.isFile && fileSystem.isExecutable(targetPath) && fileSystem.hasElfHeader(targetPath);
+  return file.isFile && fileSystem.isExecutable(targetPath);
 }
 
 export function getAppLauncherLaunchCommand(targetPath: string, platform: AppLauncherPlatform): AppLauncherLaunchCommand {

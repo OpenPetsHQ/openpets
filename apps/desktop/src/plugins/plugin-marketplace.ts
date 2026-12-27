@@ -80,9 +80,8 @@ function release(
 
   const downloadUrl = url(item.downloadUrl, origin);
   const version = text(item.version, 80);
-  const expectedPath = `/api/marketplace/plugins/${encodeURIComponent(pluginId)}/releases/${version}/download`;
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || new URL(downloadUrl).pathname !== expectedPath) {
-    throw new Error("Invalid marketplace release download URL.");
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
+    throw new Error("Invalid marketplace release version.");
   }
 
   // The catalog validator owns the package metadata and SVG data URL contract.
@@ -106,7 +105,7 @@ function release(
     iconDataUrl,
   };
   const catalog = validatePluginCatalog({ version: 2, generatedAt: "marketplace", plugins: [entry] });
-  if (catalog.version !== 2) throw new Error("Invalid marketplace release.");
+  if (catalog.version !== 2 || catalog.plugins.length !== 1) throw new Error("Invalid marketplace release.");
 
   return {
     ...catalog.plugins[0],

@@ -8,6 +8,7 @@ import { createVoiceCaptureCancellation } from "./voice-capture-cancellation.js"
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
 import {
+  normalizeCapturedAudioMimeType,
   VOICE_MAX_AUDIO_BYTES,
   VOICE_MIN_AUDIO_BYTES,
   type VoiceCaptureAttempt,
@@ -125,7 +126,7 @@ export function createElectronVoiceCaptureFactory(): VoiceCaptureFactory {
             payload = {};
           }
           const base64 = typeof payload.base64 === "string" ? payload.base64 : "";
-          const mimeType = typeof payload.mimeType === "string" && /^audio\/[A-Za-z0-9.+-]+(?:;[A-Za-z0-9=.+_-]+)*$/.test(payload.mimeType) ? payload.mimeType : "audio/webm";
+          const mimeType = normalizeCapturedAudioMimeType(payload.mimeType);
           const bytes = Buffer.from(base64, "base64");
           if (bytes.byteLength < VOICE_MIN_AUDIO_BYTES) throw new Error("Voice capture produced no audio.");
           if (bytes.byteLength > VOICE_MAX_AUDIO_BYTES) throw new Error("Voice capture is too large.");

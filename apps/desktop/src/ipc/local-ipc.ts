@@ -11,7 +11,7 @@ import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
 import { applyExternalPetReaction, applyExternalPetSay, applyExternalPetShowMedia, getDefaultPetPaused, isDefaultPetVisible } from "../pets/companion-carriers.js";
 import { LeaseManager } from "./lease-manager.js";
 import { debug, error as logError, info } from "../shared/logger.js";
-import { cleanupUnixSocket, getDiscoveryFilePath, getIpcEndpointConfig, parseIpcEndpoint, protectUnixSocket, removeDiscoveryFile, writeDiscoveryFile, type IpcEndpoint, type IpcEndpointConfig, type OpenPetsDiscoveryFile } from "./local-ipc-paths.js";
+import { cleanupUnixSocket, formatTcpEndpoint, getDiscoveryFilePath, getIpcEndpointConfig, isAllowedLocalIpcPeerAddress, parseIpcEndpoint, protectUnixSocket, removeDiscoveryFile, writeDiscoveryFile, type IpcEndpoint, type IpcEndpointConfig, type OpenPetsDiscoveryFile } from "./local-ipc-paths.js";
 import { stat } from "node:fs/promises";
 import { installPet, installPetFromFolderWithResult, installPetFromZipFileWithResult } from "../pets/pet-installation.js";
 import { clearConfinementState, setConfinementState } from "../platform/confinement-manager.js";
@@ -299,7 +299,7 @@ export function dispatchPoolToggle(enabled: boolean): void {
 
 function handleSocket(socket: net.Socket, token: string, endpointConfig: IpcEndpointConfig): void {
   const bindEndpoint = endpointConfig.bindEndpoint;
-  if (bindEndpoint.kind === "tcp" && !isAllowedRemoteAddress(socket.remoteAddress, bindEndpoint.host)) {
+  if (bindEndpoint.kind === "tcp" && !isAllowedLocalIpcPeerAddress(socket.remoteAddress, bindEndpoint.host)) {
     info("ipc", "socket rejected", { reason: "unauthorized-remote", remoteAddress: socket.remoteAddress, bindHost: bindEndpoint.host });
     socket.destroy();
     return;
@@ -331,70 +331,18 @@ function getListeningEndpoint(server: net.Server, endpointConfig: IpcEndpointCon
   const actualPort = (!address || typeof address === "string") ? bindEndpoint.port : address.port;
 
   // Use the advertised endpoint if it's different from bind endpoint
-  const advertisedParsed = parseIpcEndpoint(endpointConfig.advertisedEndpoint, { allowPortZero: true, allowNonLoopback: true });
+  const advertisedParsed = parseIpcEndpoint(endpointConfig.advertisedEndpoint, { allowPortZero: true, allowNonLoopback: true, allowHostname: true });
   if (advertisedParsed.kind === "tcp" && advertisedParsed.host !== bindEndpoint.host) {
     // Use advertised host with actual port (in case bind used port 0)
-    return `tcp://${advertisedParsed.host}:${actualPort}`;
+    return formatTcpEndpoint(advertisedParsed.host, actualPort);
   }
 
-  return `tcp://${bindEndpoint.host}:${actualPort}`;
+  return formatTcpEndpoint(bindEndpoint.host, actualPort);
 }
 
 function formatEndpoint(endpoint: IpcEndpoint): string {
-  if (endpoint.kind === "tcp") return `tcp://${endpoint.host}:${endpoint.port}`;
+  if (endpoint.kind === "tcp") return formatTcpEndpoint(endpoint.host, endpoint.port);
   return endpoint.path;
-}
-
-function isAllowedRemoteAddress(address: string | undefined, bindHost: string): boolean {
-  if (!address) return false;
-
-  // Always allow loopback
-  if (address === "::1" || isLoopbackAddress(address)) {
-    return true;
-  }
-
-  // If binding to 0.0.0.0 or non-loopback, allow private/local addresses
-  if (bindHost === "0.0.0.0" || bindHost !== "127.0.0.1") {
-    return isPrivateOrLocalAddress(address);
-  }
-
-  return false;
-}
-
-function isLoopbackAddress(address: string): boolean {
-  if (address.startsWith("::ffff:")) {
-    address = address.slice(7);
-  }
-
-  const parts = address.split(".").map(Number);
-  return parts.length === 4 && parts[0] === 127 && parts.every((part) => Number.isInteger(part) && part >= 0 && part <= 255);
-}
-
-function isPrivateOrLocalAddress(address: string): boolean {
-  // Handle IPv4-mapped IPv6 addresses
-  if (address.startsWith("::ffff:")) {
-    address = address.slice(7);
-  }
-
-  const parts = address.split(".").map(Number);
-  if (parts.length !== 4) return false;
-
-  // Loopback: 127.0.0.0/8
-  if (parts[0] === 127) return true;
-
-  // Private: 10.0.0.0/8
-  if (parts[0] === 10) return true;
-
-  // Private: 172.16.0.0/12
-  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-
-  // Private: 192.168.0.0/16
-  if (parts[0] === 192 && parts[1] === 168) return true;
-
-  // Link-local: 169.254.0.0/16
-  if (parts[0] === 169 && parts[1] === 254) return true;
-
-  return false;
 }
 
 function handleLastExplicitLease(petId: string): void {

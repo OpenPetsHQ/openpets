@@ -108,7 +108,22 @@ export function providerSecretReference(profileId: string): string {
   assertProfileId(profileId);
   return `profile:${profileId}`;
 }
-const reservedHeaders = new Set(["authorization", "proxy-authorization", "content-type", "content-length", "host", "connection", "keep-alive", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade", "cookie", "set-cookie", "user-agent"]);
+const reservedHeaders = new Set([
+  "authorization",
+  "proxy-authorization",
+  "content-type",
+  "content-length",
+  "host",
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+  "cookie",
+  "set-cookie",
+]);
 
 export const defaultPluginPlatformSettings: PluginPlatformSettings = {
   version: PROVIDER_SETTINGS_VERSION,
@@ -180,8 +195,8 @@ export function validateProviderGatesPatch(value: unknown): ProviderGatesPatch {
 export function createProviderProfile(input: ProviderProfileInput): PluginPlatformSettings {
   const profile = validateProviderProfile(input);
   if (cached.profiles[profile.id]) throw new Error("Provider profile id is already in use.");
-  if (cached.quarantinedProfiles[profile.id]) throw new Error("Provider profile id is quarantined and must be recovered explicitly.");
-  cached = persist({ ...cached, profiles: { ...cached.profiles, [profile.id]: profile } });
+  const quarantinedProfiles = withoutQuarantinedProfile(cached.quarantinedProfiles, profile.id);
+  cached = persist({ ...cached, profiles: { ...cached.profiles, [profile.id]: profile }, quarantinedProfiles });
   return cached;
 }
 
@@ -235,19 +250,19 @@ export function validateProviderProfile(input: unknown): ProviderProfile {
   const label = boundedString(input.label, "Provider profile label", MAX_LABEL_BYTES);
   const adapter = input.adapter;
   if (!isAdapter(adapter)) throw new Error("Provider profile adapter is invalid.");
-  const allowedFields = new Set(["id", "label", "adapter", "model", "baseUrl", "secretRef", "auth", "headers"]);
-  if (adapter === "openai-realtime") allowedFields.add("realtimeModel");
-  if (adapter === "system-tts" || adapter === "minimax-tts" || adapter === "elevenlabs-tts" || adapter === "openai-compatible-speech") allowedFields.add("voice");
-  for (const key of Object.keys(input)) if (!allowedFields.has(key)) throw new Error(`Provider profile field ${key} is not supported for ${adapter}.`);
   const model = boundedString(input.model, "Provider profile model", MAX_MODEL_BYTES, adapter === "system-tts" || adapter === "openai-realtime");
   if (adapter !== "system-tts" && adapter !== "openai-realtime" && model.length === 0) throw new Error("Provider profile model is required.");
   if (adapter === "system-tts" && model !== "") throw new Error("System TTS profiles must not define a model.");
-  const baseUrl = input.baseUrl === undefined || input.baseUrl === "" ? undefined : validateProviderBaseUrl(input.baseUrl);
   const secretRef = input.secretRef === undefined || input.secretRef === "" ? undefined : boundedString(input.secretRef, "Provider secret reference", MAX_SECRET_REF_BYTES);
   const headers = validateProviderHeaders(input.headers);
   const auth = validateProviderAuth(input.auth, adapter, secretRef);
   if (auth && headers.some((header) => header.name.toLowerCase() === auth.headerName.toLowerCase())) throw new Error("Provider auth header must not also be declared as a static header.");
   const definition = providerDefinition(adapter);
+  const allowInsecureHttp = definition.credentialPolicy === "none"
+    || (definition.credentialPolicy !== "required" && !secretRef && !auth);
+  const baseUrl = input.baseUrl === undefined || input.baseUrl === ""
+    ? undefined
+    : validateProviderBaseUrl(input.baseUrl, { allowInsecureHttp });
   if (definition.requiresBaseUrl && !baseUrl) throw new Error("This provider profile requires a base URL.");
   if (!definition.requiresBaseUrl && (baseUrl || secretRef || auth || headers.length > 0)) throw new Error("System TTS profiles cannot define a network endpoint or credential.");
   if (adapter === "system-tts") {
@@ -269,21 +284,59 @@ export function validateProviderProfile(input: unknown): ProviderProfile {
 
 export function validateProviderProfilePatch(value: unknown): ProviderProfilePatch {
   if (!isRecord(value)) throw new Error("Provider profile patch must be an object.");
-  const allowed = new Set(["id", "label", "adapter", "model", "realtimeModel", "voice", "baseUrl", "secretRef", "auth", "headers", "headerPatch"]);
-  for (const key of Object.keys(value)) if (!allowed.has(key)) throw new Error(`Provider profile patch field ${key} is not supported.`);
-  if (value.id !== undefined) assertProfileId(value.id);
-  if (value.label !== undefined) boundedString(value.label, "Provider profile label", MAX_LABEL_BYTES);
-  if (value.adapter !== undefined && !isAdapter(value.adapter)) throw new Error("Provider profile adapter is invalid.");
-  if (value.model !== undefined) boundedString(value.model, "Provider profile model", MAX_MODEL_BYTES, true);
-  if (value.realtimeModel !== undefined && value.realtimeModel !== null) boundedString(value.realtimeModel, "Provider realtime model", MAX_MODEL_BYTES);
-  if (value.voice !== undefined && value.voice !== null) boundedString(value.voice, "Provider voice", MAX_MODEL_BYTES);
-  if (value.baseUrl !== undefined && value.baseUrl !== null) validateProviderBaseUrl(value.baseUrl);
-  if (value.secretRef !== undefined && value.secretRef !== null) boundedString(value.secretRef, "Provider secret reference", MAX_SECRET_REF_BYTES);
-  if (value.auth !== undefined && value.auth !== null) validateProviderAuth(value.auth, "openai-compatible-text", "patch-secret");
-  if (value.headers !== undefined) validateProviderHeaders(value.headers);
-  if (value.headers !== undefined && value.headerPatch !== undefined) throw new Error("Provider profile patch cannot replace and patch headers together.");
-  if (value.headerPatch !== undefined) validateProviderHeaderPatches(value.headerPatch);
-  return value as ProviderProfilePatch;
+  const patch: Record<string, unknown> = {};
+  if (value.id !== undefined) {
+    assertProfileId(value.id);
+    patch.id = value.id;
+  }
+  if (value.label !== undefined) {
+    boundedString(value.label, "Provider profile label", MAX_LABEL_BYTES);
+    patch.label = value.label;
+  }
+  if (value.adapter !== undefined) {
+    if (!isAdapter(value.adapter)) throw new Error("Provider profile adapter is invalid.");
+    patch.adapter = value.adapter;
+  }
+  if (value.model !== undefined) {
+    boundedString(value.model, "Provider profile model", MAX_MODEL_BYTES, true);
+    patch.model = value.model;
+  }
+  if (value.realtimeModel !== undefined) {
+    if (value.realtimeModel !== null) boundedString(value.realtimeModel, "Provider realtime model", MAX_MODEL_BYTES);
+    patch.realtimeModel = value.realtimeModel;
+  }
+  if (value.voice !== undefined) {
+    if (value.voice !== null) boundedString(value.voice, "Provider voice", MAX_MODEL_BYTES);
+    patch.voice = value.voice;
+  }
+  if (value.secretRef !== undefined) {
+    if (value.secretRef !== null) boundedString(value.secretRef, "Provider secret reference", MAX_SECRET_REF_BYTES);
+    patch.secretRef = value.secretRef;
+  }
+  if (value.auth !== undefined) {
+    if (value.auth !== null) validateProviderAuth(value.auth, "openai-compatible-text", "patch-secret");
+    patch.auth = value.auth;
+  }
+  if (value.baseUrl !== undefined) {
+    if (value.baseUrl !== null) {
+      const hasCredentialInPatch = (typeof value.secretRef === "string" && value.secretRef.trim() !== "")
+        || (value.auth !== undefined && value.auth !== null);
+      validateProviderBaseUrl(value.baseUrl, { allowInsecureHttp: !hasCredentialInPatch });
+    }
+    patch.baseUrl = value.baseUrl;
+  }
+  if (value.headers !== undefined) {
+    validateProviderHeaders(value.headers);
+    patch.headers = value.headers;
+  }
+  if (value.headers !== undefined && value.headerPatch !== undefined) {
+    throw new Error("Provider profile patch cannot replace and patch headers together.");
+  }
+  if (value.headerPatch !== undefined) {
+    validateProviderHeaderPatches(value.headerPatch);
+    patch.headerPatch = value.headerPatch;
+  }
+  return patch as ProviderProfilePatch;
 }
 
 export function validateProviderHeaderPatches(value: unknown): readonly ProviderHeaderPatch[] {
@@ -384,11 +437,22 @@ export function profileSupportsRole(profile: ProviderProfile, role: ProviderRole
   return providerSupportsRole(profile.adapter, role);
 }
 
-export function validateProviderBaseUrl(value: unknown): string {
+export function validateProviderBaseUrl(
+  value: unknown,
+  options: { readonly allowInsecureHttp?: boolean } = {},
+): string {
   const text = boundedString(value, "Provider base URL", MAX_BASE_URL_BYTES);
   let parsed: URL;
-  try { parsed = new URL(text); } catch { throw new Error("Provider base URL must be a valid HTTP or HTTPS URL."); }
-  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocalHost(parsed.hostname))) throw new Error("Provider base URL must use HTTPS; HTTP is allowed only for local endpoints and URLs cannot contain credentials, query, or fragment.");
+  try {
+    parsed = new URL(text);
+  } catch {
+    throw new Error("Provider base URL must be a valid HTTP or HTTPS URL.");
+  }
+  const isAllowedHttp = parsed.protocol === "http:"
+    && (options.allowInsecureHttp === true || isLocalHost(parsed.hostname));
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.protocol !== "https:" && !isAllowedHttp)) {
+    throw new Error("Provider base URL must use HTTPS; HTTP is allowed only for local or keyless endpoints and URLs cannot contain credentials, query, or fragment.");
+  }
   return text.replace(/\/$/, "");
 }
 
@@ -479,6 +543,7 @@ function prepareProviderConfiguration(settings: PluginPlatformSettings, input: P
     throw new Error("Provider configuration role changes are invalid.");
   }
   const profiles = { ...settings.profiles };
+  let quarantinedProfiles = settings.quarantinedProfiles;
   if (input.isEditing) {
     const existing = profiles[input.profileId];
     if (!existing) throw new Error("Provider profile was not found.");
@@ -496,8 +561,8 @@ function prepareProviderConfiguration(settings: PluginPlatformSettings, input: P
   } else {
     const profile = validateProviderProfile(input.payload);
     if (profiles[profile.id]) throw new Error("Provider profile id is already in use.");
-    if (settings.quarantinedProfiles[profile.id]) throw new Error("Provider profile id is quarantined and must be recovered explicitly.");
     profiles[profile.id] = profile;
+    quarantinedProfiles = withoutQuarantinedProfile(quarantinedProfiles, profile.id);
   }
 
   const selections: Record<ProviderRole, string | null> = { ...settings.selections };
@@ -519,7 +584,7 @@ function prepareProviderConfiguration(settings: PluginPlatformSettings, input: P
     if (!profile || !profileSupportsRole(profile, role)) throw new Error(`Provider profile does not support ${role}.`);
     selections[role] = input.profileId;
   }
-  return { ...settings, profiles, selections };
+  return { ...settings, profiles, quarantinedProfiles, selections };
 }
 
 function prepareProviderConfigurationInput(
@@ -546,6 +611,7 @@ function normalizeSettings(value: unknown): PluginPlatformSettings {
     try {
       const migrated = isLegacyDocument ? migrateProfile(profile) : profile;
       profiles[id] = validateProviderProfile({ ...(isRecord(migrated) ? migrated : {}), id });
+      delete quarantinedProfiles[id];
     } catch (error) {
       quarantinedProfiles[id] = { reason: error instanceof Error ? error.message : "Provider profile is invalid.", value: profile };
     }
@@ -592,10 +658,56 @@ function isAdapter(value: unknown): value is ProviderAdapter { return ["openai-c
 function isRole(value: unknown): value is ProviderRole { return ["text", "stt", "tts"].includes(String(value)); }
 function validTime(value: unknown): value is string { return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value); }
 function selection(value: unknown): string | null { return typeof value === "string" && PROVIDER_PROFILE_ID.test(value) ? value : null; }
+const localHostSuffixes = [".local", ".lan", ".home.arpa", ".internal", ".ts.net"] as const;
+
+function withoutQuarantinedProfile(
+  quarantinedProfiles: Readonly<Record<string, ProviderQuarantine>>,
+  id: string,
+): Readonly<Record<string, ProviderQuarantine>> {
+  if (!Object.hasOwn(quarantinedProfiles, id)) {
+    return quarantinedProfiles;
+  }
+  const next = { ...quarantinedProfiles };
+  delete next[id];
+  return next;
+}
+
 function isLocalHost(host: string): boolean {
-  if (host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1" || host.endsWith(".local")) return true;
-  const octets = host.split(".").map(Number);
-  return octets.length === 4 && octets.every((octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255) && (octets[0] === 10 || octets[0] === 192 && octets[1] === 168 || octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31);
+  const normalized = host.toLowerCase().replace(/\.$/, "");
+  const unbracketed = normalized.startsWith("[") && normalized.endsWith("]")
+    ? normalized.slice(1, -1)
+    : normalized;
+  if (!unbracketed || unbracketed.startsWith(".")) {
+    return false;
+  }
+  if (
+    unbracketed === "localhost"
+    || unbracketed === "host.docker.internal"
+    || unbracketed === "::1"
+    || localHostSuffixes.some((suffix) => unbracketed.length > suffix.length && unbracketed.endsWith(suffix))
+  ) {
+    return true;
+  }
+  if (!unbracketed.includes(".") && !unbracketed.includes(":") && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(unbracketed)) {
+    return true;
+  }
+  if (unbracketed.includes(":")) {
+    const firstSegment = unbracketed.split(":")[0] ?? "";
+    return /^f[cd][0-9a-f]{2}$/.test(firstSegment);
+  }
+  const parts = unbracketed.split(".");
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) {
+    return false;
+  }
+  const octets = parts.map(Number);
+  if (!octets.every((octet) => octet >= 0 && octet <= 255)) {
+    return false;
+  }
+  return octets[0] === 127
+    || octets[0] === 10
+    || (octets[0] === 192 && octets[1] === 168)
+    || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
+    || (octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127);
 }
 
 export function isInQuietHours(now = new Date()): boolean { const { enabled, start, end } = cached.quietHours; if (!enabled) return false; const current = now.getHours() * 60 + now.getMinutes(); const from = timeMinutes(start); const to = timeMinutes(end); if (from === to) return false; return from < to ? current >= from && current < to : current >= from || current < to; }

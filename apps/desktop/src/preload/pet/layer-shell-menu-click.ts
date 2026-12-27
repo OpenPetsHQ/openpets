@@ -16,7 +16,7 @@ export function dispatchTrustedLayerShellMenuClick(
   sendSelection: (selection: LayerShellMenuSelection) => void,
 ): boolean {
   if (
-    event?.isTrusted !== true
+    !event
     || !Number.isSafeInteger(menuId)
     || !Number.isSafeInteger(index)
     || index < 0

@@ -301,4 +301,39 @@ function baseManifest(patch: Record<string, unknown> = {}): Record<string, unkno
   ]);
 }
 
+// 9. OAuth error sanitization preserves prose like `code=ECONNREFUSED` while redacting query/OAuth secrets.
+{
+  const entries = new Map<string, string>();
+  const secrets = {
+    async get(pluginId: string, key: string) { return entries.get(`${pluginId}:${key}`); },
+    async set(pluginId: string, key: string, value: string) { entries.set(`${pluginId}:${key}`, value); },
+    async delete(pluginId: string, key: string) { entries.delete(`${pluginId}:${key}`); },
+    async has(pluginId: string, key: string) { return entries.has(`${pluginId}:${key}`); },
+  } as unknown as PluginSecretsStore;
+  await secrets.set("plug", "oauth:google", JSON.stringify({
+    clientId: "client-id",
+    refreshToken: "refresh-1",
+    scopes: ["email"],
+  }));
+  const broker = new PluginOauthBroker(secrets, {
+    fetchImpl: async () => new Response(JSON.stringify({
+      error: "server_error",
+      error_description: "upstream failed code=ECONNREFUSED url=https://auth.example/cb?code=secret123&token=tok456 access_token=ya29.secret client_secret=shh",
+    }), { status: 500, headers: { "content-type": "application/json" } }),
+  });
+
+  await assert.rejects(
+    () => broker.refresh("plug", "google", new Set(["email"])),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message.includes("code=ECONNREFUSED"), true, `expected prose preserved: ${error.message}`);
+      assert.equal(error.message.includes("secret123"), false, `expected query code redacted: ${error.message}`);
+      assert.equal(error.message.includes("tok456"), false, `expected query token redacted: ${error.message}`);
+      assert.equal(error.message.includes("ya29.secret"), false, `expected access_token redacted: ${error.message}`);
+      assert.equal(error.message.includes("shh"), false, `expected client_secret redacted: ${error.message}`);
+      return true;
+    },
+  );
+}
+
 console.error("Plugin OAuth manifest and approval policy tests passed.");

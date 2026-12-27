@@ -1,4 +1,3 @@
-import { validateSayMessage } from "../ipc/local-ipc-protocol.js";
 import type { PluginAssetKind, PluginPermission } from "./plugin-manifest.js";
 import { pluginSdkQuotas } from "./plugin-sdk-quotas.js";
 import type {
@@ -13,12 +12,12 @@ import {
   isRecord,
   namedHostIcons,
   renderLimitedMarkdown,
-  screenStaticBubbleText,
   validateBubbleActions,
   validateBubbleInput,
   validateCssColor,
   validateDynamicText,
   validatePinnedBubbleText,
+  validatePluginText,
 } from "./plugin-sdk-validators-core.js";
 
 export type BubbleSpecValidatorDeps = {
@@ -38,7 +37,13 @@ export function createBubbleSpecValidator(deps: BubbleSpecValidatorDeps): (spec:
   const validateBubbleIndicator = (value: unknown): PluginBubbleIndicator => {
     if (!isRecord(value)) throw new Error("Invalid bubble indicator.");
     const indicator: PluginBubbleIndicator = {};
-    if (value.label !== undefined) indicator.label = validateSayMessage(String(value.label));
+    if (value.label !== undefined) {
+      indicator.label = validatePluginText(String(value.label), {
+        maxLength: 140,
+        singleLine: true,
+        label: "Bubble indicator label",
+      });
+    }
     if (value.tone !== undefined) {
       check(["info", "success", "warning", "error"].includes(String(value.tone)), "Invalid bubble indicator tone.");
       indicator.tone = value.tone as PluginBubbleIndicator["tone"];
@@ -93,7 +98,11 @@ export function createBubbleSpecValidator(deps: BubbleSpecValidatorDeps): (spec:
       }
 
       if (item.label !== undefined) {
-        hudItem.label = validateSayMessage(String(item.label));
+        hudItem.label = validatePluginText(String(item.label), {
+          maxLength: 140,
+          singleLine: true,
+          label: "Bubble HUD label",
+        });
       }
 
       if (item.tone !== undefined) {
@@ -121,13 +130,20 @@ export function createBubbleSpecValidator(deps: BubbleSpecValidatorDeps): (spec:
         ? validateDynamicText(String(raw.text))
         : pinned
           ? validatePinnedBubbleText(String(raw.text))
-          : validateSayMessage(String(raw.text));
+          : validatePluginText(String(raw.text), {
+              maxLength: 140,
+              singleLine: true,
+              label: "Bubble text",
+            });
     }
     if (raw.markdown !== undefined) {
-      const markdown = String(raw.markdown);
-      check(markdown.length <= (dynamic ? pluginSdkQuotas.dynamicTextChars : pluginSdkQuotas.markdownChars), "Plugin bubble markdown is too long.");
-      if (!dynamic) screenStaticBubbleText(markdown);
-      else validateDynamicText(markdown);
+      const rawMarkdown = String(raw.markdown);
+      const markdown = dynamic
+        ? validateDynamicText(rawMarkdown)
+        : validatePluginText(rawMarkdown, {
+            maxLength: pluginSdkQuotas.markdownChars,
+            label: "Plugin bubble markdown",
+          });
       out.markdownHtml = renderLimitedMarkdown(markdown);
     }
     if (raw.icon !== undefined) {

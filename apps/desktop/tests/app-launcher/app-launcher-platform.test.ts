@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ChildProcess } from "node:child_process";
 
 import {
@@ -19,12 +22,16 @@ const files = new Map<string, { isFile: boolean; isDirectory: boolean }>([
   ["/Applications/not-an-app.app", { isFile: true, isDirectory: false }],
   ["/opt/Editor.AppImage", { isFile: true, isDirectory: false }],
   ["/opt/run-script", { isFile: true, isDirectory: false }],
+  ["/usr/bin/code", { isFile: true, isDirectory: false }],
+  ["/opt/readme.txt", { isFile: true, isDirectory: false }],
+  ["/opt/folder", { isFile: false, isDirectory: true }],
 ]);
 
 const fileSystem: AppLauncherTargetFileSystem = {
   stat: (targetPath) => files.get(targetPath),
-  isExecutable: (targetPath) => targetPath === "/opt/Editor.AppImage" || targetPath === "/opt/run-script",
-  hasElfHeader: (targetPath) => targetPath === "/opt/Editor.AppImage",
+  isExecutable: (targetPath) => targetPath === "/opt/Editor.AppImage"
+    || targetPath === "/opt/run-script"
+    || targetPath === "/usr/bin/code",
 };
 
 assert.equal(isSupportedAppLauncherTarget("C:\\Apps\\Editor.exe", "win32", fileSystem), true);
@@ -33,8 +40,25 @@ assert.equal(isSupportedAppLauncherTarget("C:\\Apps\\Directory.exe", "win32", fi
 assert.equal(isSupportedAppLauncherTarget("/Applications/Editor.app", "darwin", fileSystem), true);
 assert.equal(isSupportedAppLauncherTarget("/Applications/not-an-app.app", "darwin", fileSystem), false);
 assert.equal(isSupportedAppLauncherTarget("/opt/Editor.AppImage", "linux", fileSystem), true);
-assert.equal(isSupportedAppLauncherTarget("/opt/run-script", "linux", fileSystem), false, "Linux scripts are not launcher targets");
+assert.equal(isSupportedAppLauncherTarget("/opt/run-script", "linux", fileSystem), true, "Linux executable wrapper scripts are supported");
+assert.equal(isSupportedAppLauncherTarget("/usr/bin/code", "linux", fileSystem), true);
+assert.equal(isSupportedAppLauncherTarget("/opt/readme.txt", "linux", fileSystem), false, "non-executable Linux files are rejected");
+assert.equal(isSupportedAppLauncherTarget("/opt/folder", "linux", fileSystem), false, "Linux directories are rejected");
 assert.equal(isSupportedAppLauncherTarget("relative.exe", "win32", fileSystem), false);
+
+if (process.platform !== "win32") {
+  const dir = mkdtempSync(join(tmpdir(), "openpets-launcher-linux-"));
+  try {
+    const wrapperPath = join(dir, "idea.sh");
+    writeFileSync(wrapperPath, "#!/bin/sh\nexec /bin/true\n", "utf8");
+    chmodSync(wrapperPath, 0o644);
+    assert.equal(isSupportedAppLauncherTarget(wrapperPath, "linux"), false, "non-executable shebang script is rejected");
+    chmodSync(wrapperPath, 0o755);
+    assert.equal(isSupportedAppLauncherTarget(wrapperPath, "linux"), true, "executable shebang script is accepted on real filesystem");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 assert.deepEqual(getAppLauncherLaunchCommand("C:\\Apps\\Editor.exe", "win32"), {
   command: "C:\\Apps\\Editor.exe",

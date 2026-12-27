@@ -23,14 +23,23 @@ validateDiscovery(baseDiscovery);
 validateDiscovery({ ...baseDiscovery, endpoint: "tcp://127.0.0.1:37645" });
 assert.deepEqual(parseIpcEndpoint("tcp://127.0.0.1:37645"), { kind: "tcp", host: "127.0.0.1", port: 37645 });
 
-// Test private/local IPv4 addresses for WSL NAT mode
+// Test private/local/Tailscale IPv4, IPv6 loopback/ULA, and hostnames
 assert.deepEqual(parseIpcEndpoint("tcp://10.0.0.1:37645"), { kind: "tcp", host: "10.0.0.1", port: 37645 });
 assert.deepEqual(parseIpcEndpoint("tcp://172.16.0.1:37645"), { kind: "tcp", host: "172.16.0.1", port: 37645 });
 assert.deepEqual(parseIpcEndpoint("tcp://172.31.255.255:37645"), { kind: "tcp", host: "172.31.255.255", port: 37645 });
 assert.deepEqual(parseIpcEndpoint("tcp://192.168.1.1:37645"), { kind: "tcp", host: "192.168.1.1", port: 37645 });
 assert.deepEqual(parseIpcEndpoint("tcp://169.254.1.1:37645"), { kind: "tcp", host: "169.254.1.1", port: 37645 });
+assert.deepEqual(parseIpcEndpoint("tcp://100.64.0.1:37645"), { kind: "tcp", host: "100.64.0.1", port: 37645 });
+assert.deepEqual(parseIpcEndpoint("tcp://100.127.255.254:37645"), { kind: "tcp", host: "100.127.255.254", port: 37645 });
+assert.deepEqual(parseIpcEndpoint("tcp://[::1]:37645"), { kind: "tcp", host: "::1", port: 37645 });
+assert.deepEqual(parseIpcEndpoint("tcp://[fd7a:115c:a1e0::1]:37645"), { kind: "tcp", host: "fd7a:115c:a1e0::1", port: 37645 });
+assert.deepEqual(parseIpcEndpoint("tcp://[fc00::1]:37645"), { kind: "tcp", host: "fc00::1", port: 37645 });
+assert.deepEqual(parseIpcEndpoint("tcp://host.docker.internal:37645"), { kind: "tcp", host: "host.docker.internal", port: 37645 });
+assert.deepEqual(parseIpcEndpoint("tcp://localhost:37645"), { kind: "tcp", host: "localhost", port: 37645 });
 
-// Test cross-platform discovery with private IPs (Windows desktop -> WSL client)
+// Test cross-platform TCP discovery (e.g. macOS/Windows desktop -> Docker/WSL/Tailscale client)
+validateDiscovery({ ...baseDiscovery, endpoint: "tcp://host.docker.internal:37645", platform: process.platform === "darwin" ? "linux" : "darwin" });
+validateDiscovery({ ...baseDiscovery, endpoint: "tcp://100.64.0.1:37645", platform: process.platform === "win32" ? "linux" : "win32" });
 if (process.platform === "linux") {
   validateDiscovery({ ...baseDiscovery, endpoint: "tcp://192.168.1.100:37645", platform: "win32" });
   validateDiscovery({ ...baseDiscovery, endpoint: "tcp://172.25.32.1:37645", platform: "win32" });
@@ -39,19 +48,26 @@ if (process.platform === "linux") {
 assertRejects(() => validateDiscovery({ ...baseDiscovery, protocol: "http" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, protocolVersion: 2 }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "127.0.0.1:1234" }));
-assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://localhost:37645" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://0.0.0.0:37645" }));
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://[::]:37645" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://127.0.0.1:0" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://127.0.0.1:37645/path" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://user:pass@127.0.0.1:37645" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, platform: "freebsd" }));
 
-// Reject public IPs
+// Reject public IPs, non-canonical IPv4, and non-ULA/non-loopback IPv6
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://8.8.8.8:37645" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://1.2.3.4:37645" }));
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://172.15.0.1:37645" })); // Just outside private range
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://172.32.0.1:37645" })); // Just outside private range
 assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://11.0.0.1:37645" })); // Not in 10.0.0.0/8
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://100.63.255.255:37645" }));
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://100.128.0.1:37645" }));
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://0177.0.0.1:37645" }));
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://0x08080808:37645" }));
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://[2001:4860:4860::8888]:37645" }));
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://[fe80::1]:37645" }));
+assertRejects(() => validateDiscovery({ ...baseDiscovery, endpoint: "tcp://[fc::1]:37645" }));
 
 if (process.platform === "linux") {
   validateDiscovery({ ...baseDiscovery, endpoint: "tcp://127.0.0.1:37645", platform: "win32" });
@@ -84,7 +100,23 @@ assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, 
 assert.deepEqual(parseClaudePermissionPromptResult({ answers: { "question-0": "option-0-1" } }), { answers: { "question-0": "option-0-1" } });
 assert.equal(parseClaudePermissionPromptResult("allow"), "allow");
 assert.equal(parseClaudePermissionPromptResult(null), null);
-assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, summary: "Open https://private.example" }));
+assert.equal(
+  validateClaudePermissionRequest({
+    toolName: "mcp__chrome-devtools__take_screenshot",
+    summary: "Open https://private.example",
+  }).toolName,
+  "mcp__chrome-devtools__take_screenshot",
+);
+assert.equal(
+  validateClaudePermissionRequest({
+    toolName: "mcp__brave-search__brave_web_search",
+    summary: "Search for Bearer token docs",
+  }).toolName,
+  "mcp__brave-search__brave_web_search",
+);
+assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, toolName: "Bash\nAllow" }));
+assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, toolName: "a".repeat(129) }));
+assertRejects(() => validateClaudePermissionRequest({ ...safePermissionRequest, summary: "Line 1\nLine 2" }));
 assertRejects(() => parseClaudePermissionPromptResult({ answers: { "question-0": "bad-option" } }));
 
 await withLocalPermissionServer(async (discoveryPath, receivedRequest) => {
@@ -124,8 +156,14 @@ for (const endpoint of ["tcp://0.0.0.0:37645", "tcp://010.0.0.1:37645", "tcp://1
 }
 assertRejects(() => validateRemoteToken("short"));
 validateRemoteToken("x".repeat(43));
-validateRemoteMessage("Remote build finished");
-assertRejects(() => validateRemoteMessage("/home/user/private.txt"));
+assert.equal(validateRemoteMessage("Remote build finished"), "Remote build finished");
+assert.equal(validateRemoteMessage("Tests pass, let me know"), "Tests pass, let me know");
+assert.equal(validateRemoteMessage("/home/user/private.txt"), "/home/user/private.txt");
+assertRejects(() => validateRemoteMessage(""));
+assertRejects(() => validateRemoteMessage("   "));
+assertRejects(() => validateRemoteMessage("a".repeat(141)));
+assertRejects(() => validateRemoteMessage("line one\nline two"));
+assertRejects(() => validateRemoteMessage("bad\0msg"));
 
 const remoteServer = net.createServer((socket) => {
   socket.setEncoding("utf8");

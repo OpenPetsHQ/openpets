@@ -6,10 +6,7 @@ export const reactionSchema = z.enum(allowedReactions);
 
 export const saySchema = z.object({
   message: z.string().trim().min(1).max(140)
-    .refine((value) => !/[\r\n]/.test(value), "Message must be single-line.")
-    .refine((value) => !/```|<script|function\s+\w+|=>|\b(class|import|export|const|let|var)\b/.test(value), "Message looks like code.")
-    .refine((value) => !/https?:\/\/|www\.|\/[\w.-]+\/[\w./-]+|[A-Za-z]:\\/.test(value), "Message contains URL or path-like content.")
-    .refine((value) => !/(api[_-]?key|secret|token|password|passwd|BEGIN [A-Z ]+PRIVATE KEY)/i.test(value), "Message looks secret-like."),
+    .refine((value) => !/[\0\r\n]/.test(value), "Message must be single-line."),
   reaction: reactionSchema.optional(),
 });
 
@@ -169,7 +166,7 @@ export async function handleReact(input: unknown, context: ToolContext): Promise
 export async function handleSay(input: unknown, context: ToolContext): Promise<CallToolResult> {
   await context.leaseReady;
   const parsed = saySchema.safeParse(input);
-  if (!parsed.success) return toolError("Invalid message. Keep it short, single-line, and avoid code, secrets, URLs, and file paths.");
+  if (!parsed.success) return toolError("Invalid message. Keep it non-empty, single-line, and at most 140 characters.");
   if (!(await ensureLease(context))) return toolError(`OpenPets lease is unavailable. ${sanitizeUnavailableReason(context.lease?.degradedReason) ?? "Open OpenPets and try again."}`);
 
   try {

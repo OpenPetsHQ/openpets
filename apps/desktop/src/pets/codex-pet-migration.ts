@@ -85,9 +85,9 @@ export function summarizeLegacyCodexV2MigrationSkips(result: LegacyCodexV2Migrat
 async function migrateLegacyCodexV2Import(record: LegacyCodexImportRecord, options: LegacyCodexV2MigrationOptions): Promise<void> {
   if (!isSafePetId(record.id)) throw new SkipMigration("invalid-pet-id");
 
-  const localDir = resolve(options.installedPetsRoot, record.id);
+  let localDir: string;
   try {
-    await assertCanonicalChildDirectory(options.installedPetsRoot, localDir);
+    localDir = await assertCanonicalChildDirectory(options.installedPetsRoot, resolve(options.installedPetsRoot, record.id));
   } catch {
     throw new SkipMigration("local-unavailable");
   }
@@ -96,16 +96,34 @@ async function migrateLegacyCodexV2Import(record: LegacyCodexImportRecord, optio
   const localMetadata = localMetadataRecord.metadata;
   if (getCodexPetSpriteLayout(localMetadata).version === 2) throw new SkipMigration("already-current");
 
-  const sourceDir = resolve(record.source?.path ?? "");
+  const rawSourcePath = record.source?.path ?? "";
+  if (!rawSourcePath) throw new SkipMigration("source-path-mismatch");
+  const sourceDir = resolve(rawSourcePath);
   const expectedSourceDir = resolve(options.codexPetsRoot, record.id);
-  if (sourceDir !== expectedSourceDir) throw new SkipMigration("source-path-mismatch");
-  try {
-    await assertCanonicalChildDirectory(options.codexPetsRoot, sourceDir);
-  } catch {
-    throw new SkipMigration("source-unavailable");
+  let canonicalSourceDir: string;
+  if (sourceDir === expectedSourceDir) {
+    try {
+      canonicalSourceDir = await assertCanonicalChildDirectory(options.codexPetsRoot, sourceDir);
+    } catch {
+      throw new SkipMigration("source-unavailable");
+    }
+  } else {
+    let canonicalCodexRoot: string;
+    try {
+      canonicalCodexRoot = await realpath(resolve(options.codexPetsRoot));
+    } catch {
+      throw new SkipMigration("source-path-mismatch");
+    }
+    const canonicalExpected = resolve(canonicalCodexRoot, record.id);
+    if (sourceDir !== canonicalExpected) throw new SkipMigration("source-path-mismatch");
+    try {
+      canonicalSourceDir = await assertCanonicalChildDirectory(canonicalCodexRoot, sourceDir);
+    } catch {
+      throw new SkipMigration("source-unavailable");
+    }
   }
 
-  const sourceMetadata = (await readMetadataRecord(sourceDir, record.id, "source-manifest-invalid")).metadata;
+  const sourceMetadata = (await readMetadataRecord(canonicalSourceDir, record.id, "source-manifest-invalid")).metadata;
   if (sourceMetadata.spriteVersionNumber !== 2) throw new SkipMigration("source-not-v2");
 
   let localAtlas: Buffer;
@@ -118,7 +136,7 @@ async function migrateLegacyCodexV2Import(record: LegacyCodexImportRecord, optio
 
   let sourceAtlas: Buffer;
   try {
-    sourceAtlas = await readBoundedRegularFile(join(sourceDir, sourceMetadata.spritesheetPath), maxCodexSpritesheetBytes, "Source Codex spritesheet");
+    sourceAtlas = await readBoundedRegularFile(join(canonicalSourceDir, sourceMetadata.spritesheetPath), maxCodexSpritesheetBytes, "Source Codex spritesheet");
   } catch {
     throw new SkipMigration("source-unavailable");
   }
@@ -145,16 +163,19 @@ async function readMetadataRecord(dir: string, petId: string, reason: LegacyCode
   }
 }
 
-async function assertCanonicalChildDirectory(root: string, target: string): Promise<void> {
+async function assertCanonicalChildDirectory(root: string, target: string): Promise<string> {
   const resolvedRoot = resolve(root);
   const resolvedTarget = resolve(target);
   if (resolvedTarget === resolvedRoot || !resolvedTarget.startsWith(`${resolvedRoot}${sep}`)) throw new Error("Path escapes root.");
 
-  const rootStats = await lstat(resolvedRoot);
-  if (rootStats.isSymbolicLink() || !rootStats.isDirectory() || await realpath(resolvedRoot) !== resolvedRoot) throw new Error("Root is not canonical.");
+  const canonicalRoot = await realpath(resolvedRoot);
+  const rootStats = await lstat(canonicalRoot);
+  if (!rootStats.isDirectory()) throw new Error("Root is not a directory.");
 
-  const targetStats = await lstat(resolvedTarget);
-  if (targetStats.isSymbolicLink() || !targetStats.isDirectory() || await realpath(resolvedTarget) !== resolvedTarget) throw new Error("Directory is not canonical.");
+  const canonicalTarget = await realpath(resolvedTarget);
+  const targetStats = await lstat(canonicalTarget);
+  if (!targetStats.isDirectory()) throw new Error("Directory is not a directory.");
+  return canonicalTarget;
 }
 
 async function writeMetadataAtomically(dir: string, metadata: Readonly<Record<string, unknown>>): Promise<void> {

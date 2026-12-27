@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { basename, extname } from "node:path";
 
 import type { PluginLogLevel, PluginRuntimeLogger } from "./plugin-sdk-bridge.js";
@@ -23,9 +24,19 @@ export function sanitizePluginDiagnosticsFields(fields: PluginDiagnosticsFields 
 }
 
 export function redactPluginDiagnosticText(value: string): string {
-  return value
-    .replace(/https?:\/\/[^\s)]+/gi, (raw) => { try { const url = new URL(raw); return `${url.protocol}//${url.hostname}${url.pathname ? "/…" : ""}`; } catch { return "[url]"; } })
-    .replace(/(?:[A-Za-z]:\\|\/)[^\s)'"]+/g, (raw) => basename(raw) || "[path]")
+  const home = homedir();
+  const withCollapsedHome = home && home !== "/" && home !== "\\"
+    ? value.replaceAll(home, "~")
+    : value;
+  return withCollapsedHome
+    .replace(/https?:\/\/[^\s)]+/gi, (raw) => {
+      try {
+        const url = new URL(raw);
+        return `${url.protocol}//${url.hostname}${url.pathname ? "/…" : ""}`;
+      } catch {
+        return "[url]";
+      }
+    })
     .replace(/\b(?:token|secret|password|api[_-]?key)=([^\s&]+)/gi, "[redacted]")
     .replace(/\b(sk|pk|rk)-[A-Za-z0-9_-]{12,}\b/g, "[redacted]")
     .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, "[redacted]");

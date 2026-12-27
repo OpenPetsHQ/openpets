@@ -1,6 +1,6 @@
 import { constants, promises as fs } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { readDeclaredPluginFiles } from "./plugin-assets.js";
 import { defaultMaxPluginManifestBytes, isUnderPath, readSafePluginManifest } from "./plugin-manifest-reader.js";
@@ -17,21 +17,23 @@ export async function loadLocalPluginSnapshot(options: { readonly sourceFolder: 
 
 export async function readLocalPluginSourceManifest(options: { readonly sourceFolder: string; readonly maxManifestBytes?: number }): Promise<LocalPluginSourceManifest> {
   const maxBytes = options.maxManifestBytes ?? defaultMaxPluginManifestBytes;
-  const sourceStat = await fs.lstat(options.sourceFolder);
-  if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error("Selected plugin folder is invalid.");
   const realSourceFolder = await fs.realpath(options.sourceFolder);
+  const sourceStat = await fs.stat(realSourceFolder);
+  if (!sourceStat.isDirectory()) throw new Error("Selected plugin folder is invalid.");
 
   const sourceManifestPath = join(realSourceFolder, OPENPETS_PLUGIN_MANIFEST_FILENAME);
-  const manifestStat = await fs.lstat(sourceManifestPath);
-  if (!manifestStat.isFile() || manifestStat.isSymbolicLink()) throw new Error("Selected plugin manifest is invalid.");
-  if (manifestStat.size > maxBytes) throw new Error("Plugin manifest is too large.");
   const realSourceManifestPath = await fs.realpath(sourceManifestPath);
-  if (dirname(realSourceManifestPath) !== realSourceFolder || basename(realSourceManifestPath) !== OPENPETS_PLUGIN_MANIFEST_FILENAME) throw new Error("Selected plugin manifest is invalid.");
+  if (!isUnderPath(realSourceManifestPath, realSourceFolder) || realSourceManifestPath === realSourceFolder) {
+    throw new Error("Selected plugin manifest is invalid.");
+  }
+  const manifestStat = await fs.stat(realSourceManifestPath);
+  if (!manifestStat.isFile()) throw new Error("Selected plugin manifest is invalid.");
+  if (manifestStat.size > maxBytes) throw new Error("Plugin manifest is too large.");
 
   let handle: FileHandle | undefined;
   try {
     const nofollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
-    handle = await fs.open(sourceManifestPath, constants.O_RDONLY | nofollow);
+    handle = await fs.open(realSourceManifestPath, constants.O_RDONLY | nofollow);
     const text = await readBoundedUtf8(handle, maxBytes);
     const parsed = JSON.parse(text) as unknown;
     const result = validatePluginManifest(parsed);
@@ -39,15 +41,16 @@ export async function readLocalPluginSourceManifest(options: { readonly sourceFo
     if (!isSafePluginDirectoryName(result.manifest.id)) throw new Error("Plugin id is reserved.");
     if (result.manifest.manifestVersion !== 2 && result.manifest.manifestVersion !== 3) return { manifest: result.manifest, manifestText: text };
     const entryPath = join(realSourceFolder, result.manifest.entry);
-    const entryStat = await fs.lstat(entryPath);
-    if (!entryStat.isFile() || entryStat.isSymbolicLink()) throw new Error("Selected plugin entry is invalid.");
-    if (entryStat.size > maxPluginEntryBytes) throw new Error("Plugin entry file is too large.");
     const realEntryPath = await fs.realpath(entryPath);
-    if (!isUnderPath(realEntryPath, realSourceFolder) || realEntryPath !== join(realSourceFolder, result.manifest.entry)) throw new Error("Selected plugin entry is invalid.");
+    if (!isUnderPath(realEntryPath, realSourceFolder) || realEntryPath === realSourceFolder) {
+      throw new Error("Selected plugin entry is invalid.");
+    }
+    const entryStat = await fs.stat(realEntryPath);
+    if (!entryStat.isFile()) throw new Error("Selected plugin entry is invalid.");
+    if (entryStat.size > maxPluginEntryBytes) throw new Error("Plugin entry file is too large.");
     let entryHandle: FileHandle | undefined;
     try {
-      const nofollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
-      entryHandle = await fs.open(entryPath, constants.O_RDONLY | nofollow);
+      entryHandle = await fs.open(realEntryPath, constants.O_RDONLY | nofollow);
       const entryText = await readBoundedUtf8(entryHandle, maxPluginEntryBytes);
       const declaredFiles = result.manifest.manifestVersion === 3 ? await readDeclaredPluginFiles(result.manifest, realSourceFolder) : undefined;
       return { manifest: result.manifest, manifestText: text, entryText, declaredFiles };

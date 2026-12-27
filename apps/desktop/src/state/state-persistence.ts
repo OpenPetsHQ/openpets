@@ -26,7 +26,9 @@ import {
 const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const pluginPresenterIdPattern = /^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/;
 
-/** Refuse import when normalization would silently discard a source value. */
+const requiredPersonalityKeys = ["petName", "tone", "style", "ownerAddress", "responseLength"] as const;
+
+/** Refuse import when normalization would silently discard a known source value; tolerate additive keys. */
 function assertPreserved(source: unknown, normalized: unknown, path: string): void {
   if (Array.isArray(source)) {
     if (!Array.isArray(normalized) || source.length !== normalized.length) throw new Error(`Invalid ${path}.`);
@@ -36,7 +38,7 @@ function assertPreserved(source: unknown, normalized: unknown, path: string): vo
   if (isRecord(source)) {
     if (!isRecord(normalized)) throw new Error(`Invalid ${path}.`);
     for (const [key, value] of Object.entries(source)) {
-      if (!Object.hasOwn(normalized, key)) throw new Error(`Unknown ${path}.${key}.`);
+      if (!Object.hasOwn(normalized, key)) continue;
       assertPreserved(value, normalized[key], `${path}.${key}`);
     }
     return;
@@ -45,7 +47,7 @@ function assertPreserved(source: unknown, normalized: unknown, path: string): vo
 }
 
 function validateInstalledRecords(value: unknown): readonly string[] {
-  if (!isRecord(value) || !Array.isArray(value.installed) || Object.keys(value).some((key) => key !== "installed")) {
+  if (!isRecord(value) || !Array.isArray(value.installed)) {
     throw new Error("Invalid installed pets.");
   }
   const ids = new Set<string>();
@@ -56,8 +58,6 @@ function validateInstalledRecords(value: unknown): readonly string[] {
     if (pet.id !== builtInPet.id && pet.id !== legacyBuiltInPetId) assertSafePetId(pet.id);
     if (ids.has(pet.id)) throw new Error("Duplicate installed pet.");
     ids.add(pet.id);
-    const allowed = new Set(["id", "displayName", "description", "builtIn", "protected", "installed", "source", "broken", "brokenReason"]);
-    if (Object.keys(pet).some((key) => !allowed.has(key))) throw new Error("Unknown installed pet field.");
     for (const key of ["builtIn", "protected", "installed", "broken"]) {
       if (pet[key] !== undefined && typeof pet[key] !== "boolean") throw new Error(`Invalid installed pet ${key}.`);
     }
@@ -75,9 +75,6 @@ function validateInstalledRecords(value: unknown): readonly string[] {
 
 function validateCommonState(value: unknown): { record: Record<string, unknown>; petIds: readonly string[] } {
   if (!isRecord(value) || !isRecord(value.preferences)) throw new Error("Invalid OpenPets state preferences.");
-  // Pre-release v5 builds also wrote a one-time starter marker; normalization drops it.
-  const allowed = new Set(["version", "preferences", "pets", "defaultPet", "activity", "companions", "starterPetInitialization"]);
-  if (Object.keys(value).some((key) => !allowed.has(key))) throw new Error("Unknown OpenPets state field.");
   const petIds = validateInstalledRecords(value.pets);
   if (value.defaultPet !== undefined) assertPreserved(value.defaultPet, normalizeDefaultPetPositionState(value.defaultPet), "defaultPet");
   if (value.activity !== undefined) assertPreserved(value.activity, normalizeActivity(value.activity), "activity");
@@ -98,21 +95,19 @@ export function validatePersistedState(value: unknown): void {
   if (isRecord(record.defaultPet) && Object.hasOwn(record.defaultPet, "position")) throw new Error("Unexpected V5 position projection.");
   const snapshot = record.companions;
   if (!isRecord(snapshot) || !Array.isArray(snapshot.companions) || !isRecord(snapshot.pluginPresenters)
-    || typeof snapshot.primaryCompanionId !== "string"
-    || Object.keys(snapshot).some((key) => !["primaryCompanionId", "companions", "pluginPresenters"].includes(key))) {
+    || typeof snapshot.primaryCompanionId !== "string") {
     throw new Error("Invalid V5 companion snapshot.");
   }
   const ids = new Set<string>();
   const companionPetIds = new Set<string>();
   for (const companion of snapshot.companions) {
     if (!isRecord(companion) || typeof companion.id !== "string"
-      || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(companion.id)
+      || !uuidV4Pattern.test(companion.id)
       || typeof companion.petId !== "string" || !petIds.includes(companion.petId)
       || ids.has(companion.id) || companionPetIds.has(companion.petId)
       || typeof companion.displayName !== "string" || !companion.displayName.trim()
       || Buffer.byteLength(companion.displayName, "utf8") > petAssistantPersonalityLimits.petNameBytes
-      || typeof companion.visible !== "boolean" || typeof companion.roamingEnabled !== "boolean"
-      || Object.keys(companion).some((key) => !["id", "petId", "displayName", "visible", "roamingEnabled", "position", "perMonitorPositions", "personality"].includes(key))) {
+      || typeof companion.visible !== "boolean" || typeof companion.roamingEnabled !== "boolean") {
       throw new Error("Invalid V5 companion record.");
     }
     if (companion.position !== null) {
@@ -123,14 +118,16 @@ export function validatePersistedState(value: unknown): void {
       assertPreserved(companion.perMonitorPositions, normalizeDefaultPetPositionState(companion).perMonitorPositions, "companion.perMonitorPositions");
     }
     const personality = validatePetAssistantPersonalityPatch(companion.personality);
-    if (Object.keys(personality).length !== 5) throw new Error("Incomplete companion personality.");
+    if (requiredPersonalityKeys.some((key) => personality[key] === undefined)) {
+      throw new Error("Incomplete companion personality.");
+    }
     assertPreserved(companion.personality, normalizePetAssistantPersonality(companion.personality), "companion.personality");
     ids.add(companion.id);
     companionPetIds.add(companion.petId);
   }
   if (!ids.has(snapshot.primaryCompanionId) || companionPetIds.size !== petIds.length) throw new Error("Incomplete V5 companion identity.");
   for (const [pluginId, id] of Object.entries(snapshot.pluginPresenters)) {
-    if (!/^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$/.test(pluginId) || typeof id !== "string" || !ids.has(id)) {
+    if (!pluginPresenterIdPattern.test(pluginId) || typeof id !== "string" || !ids.has(id)) {
       throw new Error("Invalid V5 plugin presenter.");
     }
   }

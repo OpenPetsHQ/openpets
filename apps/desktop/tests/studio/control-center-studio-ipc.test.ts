@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
 import { installControlCenterStudioIpcHandlers } from "../../src/control-center/control-center-studio-ipc.js";
-import { isValidStripeCheckoutUrl } from "../../src/studio/studio-billing-contract.js";
+import {
+  isValidStripeCheckoutUrl,
+  parseStudioProjectSummary,
+} from "../../src/studio/studio-billing-contract.js";
 import { createStudioClient } from "../../src/studio/studio-client.js";
 import type { StudioBillingLinkEvent } from "../../src/studio/studio-billing-contract.js";
 import type { MotionUnlocksService } from "../../src/studio/motion-unlocks-service.js";
@@ -77,6 +83,25 @@ async function main(): Promise<void> {
   assert.equal(isValidStripeCheckoutUrl("https://evil.example/c/pay/cs_test_123"), false);
   assert.equal(isValidStripeCheckoutUrl("https://user:pass@checkout.stripe.com/c/pay/cs_test_123"), false);
   assert.equal(isValidStripeCheckoutUrl("https://checkout.stripe.com:8443/c/pay/cs_test_123"), false);
+
+  // assetQuery allows +, :, / in signed Studio queries while rejecting #, whitespace, and control chars.
+  const signedProject = parseStudioProjectSummary(
+    makeProjectPayload({ assetQuery: "?exp=2026-12-31T00:00:00Z&sig=abc+def/ghi=" }),
+    "https://studio-api.openpets.dev",
+  );
+  assert.equal(signedProject.assetQuery, "exp=2026-12-31T00:00:00Z&sig=abc+def/ghi=");
+  assert.equal(
+    signedProject.atlasUrl,
+    "https://studio-api.openpets.dev/api/projects/proj_123/atlas.webp?v=1&exp=2026-12-31T00:00:00Z&sig=abc+def/ghi=",
+  );
+  for (const invalidQuery of ["exp=1#frag", "exp=1 sig=2", "exp=1\r\nX-Test: 1"]) {
+    const rejected = parseStudioProjectSummary(
+      makeProjectPayload({ assetQuery: invalidQuery }),
+      "https://studio-api.openpets.dev",
+    );
+    assert.equal(rejected.assetQuery, "", `expected invalid assetQuery to be cleared: ${invalidQuery}`);
+    assert.equal(rejected.atlasUrl, null);
+  }
 
   const handlers = new Map<string, (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown>();
   const openedUrls: string[] = [];
@@ -302,6 +327,55 @@ async function main(): Promise<void> {
   session.save("tok-d", { id: "user-d", username: "user-d", displayName: "User D", avatarUrl: null });
   assert.equal(await invoke("openpets:studio-billing-result-consume"), null);
   deliverBillingLive = true;
+
+  // User-picked reference photos follow symlinks while keeping byte and magic-byte validation.
+  const tempDir = await mkdtemp(join(tmpdir(), "openpets-studio-symlink-"));
+  try {
+    const realPng = join(tempDir, "real.png");
+    const linkPng = join(tempDir, "linked.png");
+    const realTxt = join(tempDir, "not-image.txt");
+    const linkTxt = join(tempDir, "linked.txt");
+    await writeFile(realPng, pngHeader);
+    await symlink(realPng, linkPng);
+    await writeFile(realTxt, "plain text");
+    await symlink(realTxt, linkTxt);
+
+    let dialogPaths: string[] = [linkPng];
+    const symlinkHandlers = new Map<string, (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown>();
+    installControlCenterStudioIpcHandlers({
+      registerHandle: ((channel: string, handler: (...args: unknown[]) => unknown) => {
+        symlinkHandlers.set(channel, handler as (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown);
+      }) as never,
+      getOwnerForSender: () => undefined,
+      showOpenDialog: async () => ({ canceled: false, filePaths: dialogPaths }),
+      openExternal: async () => {},
+      origin: () => "https://studio-api.openpets.dev",
+      sessionStore: session,
+      client,
+      motionUnlocksService: {} as MotionUnlocksService,
+      installCommunityPetFromZipUrl: async () => ({ petId: "p", displayName: "P" }),
+      afterCommunityPetInstalled: () => {},
+      notifyCreditsChanged: () => {},
+      notifyBillingResult: () => true,
+      logger: { debug: () => {}, warn: () => {} },
+    });
+
+    const pickedLink = await Promise.resolve(
+      symlinkHandlers.get("openpets:studio-project-pick-photos")!(fakeEvent),
+    ) as { ok: true; data: readonly { name: string; mimeType: string }[] };
+    assert.equal(pickedLink.ok, true);
+    assert.equal(pickedLink.data.length, 1);
+    assert.equal(pickedLink.data[0]?.mimeType, "image/png");
+
+    dialogPaths = [linkTxt];
+    const rejectedLink = await Promise.resolve(
+      symlinkHandlers.get("openpets:studio-project-pick-photos")!(fakeEvent),
+    ) as { ok: boolean; kind?: string };
+    assert.equal(rejectedLink.ok, false);
+    assert.equal(rejectedLink.kind, "validation");
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 
   console.log("control-center-studio-ipc tests passed");
 }

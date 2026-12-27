@@ -10,32 +10,40 @@ export interface PetSpriteLayout {
   };
 }
 
-/** One declared Motion clip of an installed pet, animated or as its first-frame poster. */
-export function isAllowedPetClipPreview(value: string | undefined): value is string {
-  return typeof value === "string"
-    && /^openpets-installed:\/\/clip\/[a-z0-9][a-z0-9_-]{0,63}\/[A-Za-z0-9%._-]{1,192}(?:\?poster=1)?$/u.test(value);
+function isAllowedHttpImageUrl(url: URL, allowDevLoopback: boolean): boolean {
+  if (url.username !== "" || url.password !== "") return false;
+  if (url.protocol === "https:") return true;
+  return (
+    allowDevLoopback
+    && url.protocol === "http:"
+    && (url.hostname === "127.0.0.1" || url.hostname === "localhost")
+  );
 }
 
-/** Activity previews address one declared outfit representation of an installed pet. */
-export function isAllowedPetActivityPreview(value: string | undefined): value is string {
-  if (typeof value !== "string") return false;
-  const queryIndex = value.indexOf("?");
-  const path = queryIndex === -1 ? value : value.slice(0, queryIndex);
-  if (!/^openpets-installed:\/\/activity\/[a-z0-9][a-z0-9_-]{0,63}\/[a-z0-9][a-z0-9_-]{0,31}\/[a-z0-9][a-z0-9_-]{0,31}$/u.test(path)) return false;
-  if (queryIndex === -1) return true;
-  if (value.includes("#")) return false;
-
+/**
+ * Lightweight scheme check for main-validated Studio media URLs.
+ * Origin and `/api/` path validation live in the main process.
+ */
+export function isSafeStudioMediaUrl(value: string | undefined, allowDevLoopback = false): value is string {
+  if (!value) return false;
   try {
-    // URLSearchParams tolerates malformed percent escapes; the protocol does not
-    // generate them, so reject them before examining the decoded identities.
-    decodeURIComponent(value.slice(queryIndex + 1).replace(/\+/gu, " "));
-    const params = new URL(value).searchParams;
-    const keys = [...params.keys()];
-    const allowed = ["windowId", "snapshotId", "presentationId"];
-    if (keys.length !== allowed.length || new Set(keys).size !== allowed.length || keys.some((key) => !allowed.includes(key))) return false;
-    const windowId = Number(params.get("windowId"));
-    return Number.isSafeInteger(windowId) && windowId > 0
-      && Boolean(params.get("snapshotId")) && Boolean(params.get("presentationId"));
+    return isAllowedHttpImageUrl(new URL(value), allowDevLoopback);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lightweight scheme check for main-validated pet artwork URLs.
+ * Main process protocol handlers and catalog/Studio parsers own path validation.
+ */
+export function isSafePetImageUrl(value: string | undefined, allowDevLoopback = false): value is string {
+  if (!value) return false;
+  if (/^data:image\//i.test(value)) return true;
+  try {
+    const url = new URL(value);
+    if (isAllowedHttpImageUrl(url, allowDevLoopback)) return true;
+    return url.protocol === "openpets-codex:" || url.protocol === "openpets-installed:";
   } catch {
     return false;
   }

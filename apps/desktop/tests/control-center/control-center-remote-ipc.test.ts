@@ -6,6 +6,10 @@ import {
   type ControlCenterRemoteIpcService,
 } from "../../src/control-center/control-center-remote-ipc.js";
 import type { ControlCenterIpcSenderEvent } from "../../src/ipc/control-center-ipc-contract.js";
+import {
+  isLoopbackRemoteBindAddress,
+  needsRemoteNetworkWarning,
+} from "../../src/renderer/src/integrations/connections-state.js";
 import type {
   RemoteControlClientSummary,
   RemoteControlConfigSnapshot,
@@ -210,5 +214,20 @@ for (const [channel, input, message] of [
   assert.equal(harness.serviceLookups, 0, "authorization blocks every channel before service lookup");
   assert.deepEqual(harness.delegated, [], "authorization blocks every channel before delegation");
 }
+
+// Loopback bind addresses skip the unencrypted-TCP modal; LAN addresses trigger it on enable or save.
+assert.equal(isLoopbackRemoteBindAddress("127.0.0.1"), true);
+assert.equal(isLoopbackRemoteBindAddress("127.0.0.2"), true);
+assert.equal(isLoopbackRemoteBindAddress("192.168.1.50"), false);
+assert.equal(isLoopbackRemoteBindAddress("10.0.0.5"), false);
+assert.equal(isLoopbackRemoteBindAddress("100.64.0.1"), false);
+assert.equal(isLoopbackRemoteBindAddress("0.0.0.0"), false);
+
+assert.equal(needsRemoteNetworkWarning("enable", ""), false);
+assert.equal(needsRemoteNetworkWarning("enable", "127.0.0.1"), false);
+assert.equal(needsRemoteNetworkWarning("enable", "192.168.1.50"), true);
+assert.equal(needsRemoteNetworkWarning("save", "127.0.0.1"), false);
+assert.equal(needsRemoteNetworkWarning("save", "192.168.1.50"), true);
+assert.equal(needsRemoteNetworkWarning("save", "10.0.0.5"), true);
 
 console.log("control-center remote IPC handlers passed.");

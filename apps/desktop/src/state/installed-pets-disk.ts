@@ -1,4 +1,4 @@
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { motionMaxClipBytes } from "@open-pets/pet-format/motion";
@@ -234,17 +234,19 @@ export function discoverInstalledPetsOnDisk(userDataPath: string): {
   readonly complete: boolean;
 } {
   const petsRoot = join(userDataPath, "pets");
+  let resolvedPetsRoot: string;
   let entries: string[];
   try {
-    const rootStats = lstatSync(petsRoot);
-    if (!rootStats.isDirectory() || rootStats.isSymbolicLink()) return { pets: [], complete: false };
-    entries = readdirSync(petsRoot).sort();
+    const rootStats = statSync(petsRoot);
+    if (!rootStats.isDirectory()) return { pets: [], complete: false };
+    resolvedPetsRoot = realpathSync(petsRoot);
+    entries = readdirSync(resolvedPetsRoot).sort();
   } catch (error) {
     const missing = typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
     return { pets: [], complete: missing };
   }
 
-  const { blockedPetIds, hasUnresolved, unreadable } = readUnresolvedTransactionPetIds(petsRoot);
+  const { blockedPetIds, hasUnresolved, unreadable } = readUnresolvedTransactionPetIds(resolvedPetsRoot);
   if (unreadable) return { pets: [], complete: false };
   let hadTransientError = false;
   const found: InstalledPetState[] = [];
@@ -253,10 +255,11 @@ export function discoverInstalledPetsOnDisk(userDataPath: string): {
     if (blockedPetIds.has(entry)) continue;
     try {
       assertSafePetId(entry);
-      const petDir = join(petsRoot, entry);
-      const stats = lstatSync(petDir);
-      if (!stats.isDirectory() || stats.isSymbolicLink()) continue;
-      const metadata = JSON.parse(readBoundedPetManifest(join(petDir, "pet.json"))) as unknown;
+      const petDir = join(resolvedPetsRoot, entry);
+      const stats = statSync(petDir);
+      if (!stats.isDirectory()) continue;
+      const resolvedPetDir = realpathSync(petDir);
+      const metadata = JSON.parse(readBoundedPetManifest(join(resolvedPetDir, "pet.json"))) as unknown;
       if (!isRecord(metadata)) continue;
       const rawName = typeof metadata.displayName === "string" && metadata.displayName.trim()
         ? metadata.displayName.trim()
@@ -282,9 +285,12 @@ export function discoverInstalledPetsOnDisk(userDataPath: string): {
 /** Validate installed pet manifest and artwork/clip files on disk, returning an error reason if broken. */
 export function validateInstalledPetFiles(petId: string, source: InstalledPetState["source"]): string | undefined {
   try {
-    const dir = source?.kind === "team"
+    const rawDir = source?.kind === "team"
       ? getTeamPetDir(petId)
       : getInstalledPetDir(petId);
+    const dirStats = statSync(rawDir);
+    if (!dirStats.isDirectory()) return "Installed pet directory is invalid.";
+    const dir = realpathSync(rawDir);
     const petJsonPath = join(dir, "pet.json");
     const metadata = JSON.parse(readBoundedPetManifest(petJsonPath)) as unknown;
     if (isRecord(metadata) && metadata.format === "motion") {

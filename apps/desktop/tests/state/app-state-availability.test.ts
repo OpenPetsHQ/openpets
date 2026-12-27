@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -333,4 +333,82 @@ await withProfile(() => {
   state.releaseStartupInstallLock();
   state.initializeAppState();
   assert.equal(state.getAppStateSnapshot().pets.installed.some((pet) => pet.id === "too-large"), false);
+});
+
+// Additive unknown keys from a newer app build must open cleanly on v5 startup without salvage or quarantine.
+await withProfile((directory) => {
+  state.initializeAppState();
+  const stateFilePath = state.getStateFilePath();
+  const domainRoot = state.getV5DomainRootPath();
+  const persisted = JSON.parse(readFileSync(stateFilePath, "utf8")) as Record<string, unknown>;
+  const withAdditiveKeys = {
+    ...persisted,
+    futureRootFeature: { enabled: true },
+    preferences: {
+      ...(persisted.preferences as Record<string, unknown>),
+      futurePreferenceFlag: true,
+    },
+    pets: {
+      ...(persisted.pets as Record<string, unknown>),
+      futurePetsIndex: 42,
+      installed: (persisted.pets as { installed: Array<Record<string, unknown>> }).installed.map((pet) => ({
+        ...pet,
+        futurePetBadge: "beta",
+      })),
+    },
+    companions: {
+      ...(persisted.companions as Record<string, unknown>),
+      futureCompanionMeta: "v6",
+      companions: (persisted.companions as { companions: Array<Record<string, unknown>> }).companions.map((companion) => ({
+        ...companion,
+        futureMood: "curious",
+        personality: {
+          ...(companion.personality as Record<string, unknown>),
+          futureVoiceStyle: "cheerful",
+        },
+      })),
+    },
+    activity: {
+      ...(persisted.activity as Record<string, unknown>),
+      futureMetric: 7,
+    },
+  };
+  writeFileSync(stateFilePath, `${JSON.stringify(withAdditiveKeys)}\n`, "utf8");
+  state.releaseStartupInstallLock();
+
+  state.initializeAppState();
+  assert.equal(readdirSync(domainRoot).some((name) => name.startsWith("openpets-state.json.backup-")), false, "additive keys must not trigger v5-salvaged");
+  assert.equal(readdirSync(directory).some((name) => name.startsWith("domain-v5.corrupt-")), false, "additive keys must not quarantine domain-v5");
+});
+
+// Symlinked userData/pets root and symlinked top-level pet folders are discovered and validated cleanly.
+await withProfile((directory, sourcePath) => {
+  const externalStorage = realpathSync(mkdtempSync(join(tmpdir(), "openpets-offloaded-pets-")));
+  try {
+    const externalPetsRoot = join(externalStorage, "pets-library");
+    const externalPetTarget = join(externalStorage, "linked-owl-source");
+    mkdirSync(externalPetsRoot, { recursive: true, mode: 0o700 });
+    mkdirSync(externalPetTarget, { recursive: true, mode: 0o700 });
+
+    const foxDir = join(externalPetsRoot, "fox");
+    mkdirSync(foxDir, { mode: 0o700 });
+    writeFileSync(join(foxDir, "pet.json"), JSON.stringify({ displayName: "Fox", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+    writeFileSync(join(foxDir, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+
+    writeFileSync(join(externalPetTarget, "pet.json"), JSON.stringify({ displayName: "Owl", spritesheetPath: "spritesheet.webp" }), { mode: 0o600 });
+    writeFileSync(join(externalPetTarget, "spritesheet.webp"), "fake-webp", { mode: 0o600 });
+    symlinkSync(externalPetTarget, join(externalPetsRoot, "owl"), "dir");
+
+    // Symlink userData/pets -> externalPetsRoot.
+    symlinkSync(externalPetsRoot, join(directory, "pets"), "dir");
+    writeFileSync(sourcePath, "{not valid json");
+
+    state.initializeAppState();
+    state.refreshInstalledPetAvailability();
+    const installed = state.getAppStateSnapshot().pets.installed;
+    assert.ok(installed.some((pet) => pet.id === "fox" && pet.displayName === "Fox" && !pet.broken));
+    assert.ok(installed.some((pet) => pet.id === "owl" && pet.displayName === "Owl" && !pet.broken));
+  } finally {
+    rmSync(externalStorage, { recursive: true, force: true });
+  }
 });

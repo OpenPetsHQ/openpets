@@ -7,6 +7,11 @@ import { controlCenterApi } from "../control-center-api.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
 import { PageNotice, SettingRow, SettingsGroup, Switch } from "../shell/page-kit.js";
+import {
+  DEFAULT_REMOTE_BIND_ADDRESS,
+  DEFAULT_REMOTE_PORT,
+  needsRemoteNetworkWarning,
+} from "./connections-state.js";
 import type {
   LanStatusSnapshot,
   LanTopologyIssue,
@@ -190,9 +195,6 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
   );
 }
 
-const DEFAULT_REMOTE_BIND_ADDRESS = "127.0.0.1";
-const DEFAULT_REMOTE_PORT = 18420;
-
 function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   readonly onMessage: (message: string) => void;
   readonly onError: (error: string) => void;
@@ -203,7 +205,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   const [snapshot, setSnapshot] = useState<RemoteControlSnapshot | null>(null);
   const [addressDraft, setAddressDraft] = useState("");
   const [portDraft, setPortDraft] = useState("");
-  const [showWarning, setShowWarning] = useState(false);
+  const [pendingWarningAction, setPendingWarningAction] = useState<"enable" | "save" | null>(null);
   const [warningAck, setWarningAck] = useState(false);
   const [showPair, setShowPair] = useState(false);
   const [pairName, setPairName] = useState("");
@@ -272,22 +274,32 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
   function handleSaveEndpoint(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !enabled || !addressDraft.trim() || !portDraft.trim()) return;
+    if (needsRemoteNetworkWarning("save", addressDraft)) {
+      setWarningAck(false);
+      setPendingWarningAction("save");
+      return;
+    }
     saveListener(true);
   }
 
   function handleToggle(nextEnabled: boolean) {
     if (nextEnabled) {
-      setWarningAck(false);
-      setShowWarning(true);
+      if (needsRemoteNetworkWarning("enable", addressDraft)) {
+        setWarningAck(false);
+        setPendingWarningAction("enable");
+        return;
+      }
+      saveListener(true, true);
       return;
     }
     saveListener(false);
   }
 
-  function confirmEnable() {
-    if (!warningAck) return;
-    setShowWarning(false);
-    saveListener(true, true);
+  function confirmNetworkWarning() {
+    if (!warningAck || !pendingWarningAction) return;
+    const useDefaults = pendingWarningAction === "enable";
+    setPendingWarningAction(null);
+    saveListener(true, useDefaults);
   }
 
   function submitPair(event: React.FormEvent) {
@@ -469,8 +481,8 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
       </SettingsGroup>
 
       <AccessibleDialog
-        isOpen={showWarning}
-        onClose={() => setShowWarning(false)}
+        isOpen={pendingWarningAction !== null}
+        onClose={() => setPendingWarningAction(null)}
         titleId="remote-warning-title"
         descriptionId="remote-warning-body"
         role="alertdialog"
@@ -493,10 +505,10 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
           <span>{t("settings.remote.warning.ack")}</span>
         </label>
         <div className="cc-dialog-footer">
-          <Button variant="secondary" size="compact" onClick={() => setShowWarning(false)}>
+          <Button variant="secondary" size="compact" onClick={() => setPendingWarningAction(null)}>
             {t("settings.remote.warning.cancel")}
           </Button>
-          <Button variant="primary" size="compact" disabled={!warningAck || busy} onClick={confirmEnable}>
+          <Button variant="primary" size="compact" disabled={!warningAck || busy} onClick={confirmNetworkWarning}>
             {t("settings.remote.warning.confirm")}
           </Button>
         </div>

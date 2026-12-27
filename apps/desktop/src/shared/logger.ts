@@ -54,6 +54,7 @@ type LoggerState = {
   flushing: boolean;
   currentFlush: Promise<void>;
   mirrorToConsole: boolean;
+  registeredSecrets: Set<string>;
 };
 
 function createInitialLoggerState(): LoggerState {
@@ -69,6 +70,7 @@ function createInitialLoggerState(): LoggerState {
     flushing: false,
     currentFlush: Promise.resolve(),
     mirrorToConsole: isDevRun() || process.env.OPENPETS_LOG_CONSOLE === "1",
+    registeredSecrets: new Set<string>(),
   };
 }
 
@@ -131,13 +133,43 @@ export function error(scope: LogScope, message: string, errorOrFields?: unknown,
   writeLog("error", scope, message, normalized);
 }
 
-/** Redact bearer tokens and remote endpoints before they reach any log sink. */
+const minRegisteredSecretLength = 8;
+const tcpEndpointPattern = /\btcp:\/\/(?:\[[^\]\s]+\]|[A-Za-z0-9._:-]+):\d{1,5}\b/gi;
+const pemPrivateKeyPattern = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;
+const bearerTokenPattern = /\b(Bearer\s+)(?!\[redacted(?:-token)?\])\S+/gi;
+const jwtTokenPattern = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
+const knownApiKeyPattern = /(?<![A-Za-z0-9_/-])(?:sk-[A-Za-z0-9_-]{16,}|gh[po]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})(?![A-Za-z0-9_-])/g;
+const secretAssignmentPattern = /(?<![A-Za-z0-9_-])(["']?(?:api[_-]?key|x-api-key|xi-api-key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|authorization|password|passwd|secret|token)["']?\s*[:=]\s*["']?)(?!\[redacted)(?!["'\s,}\])]|$)(?:(?:Bearer|Basic)\s+)?[^\s&"',}\])]+/gi;
+
+/** Register an exact runtime secret token so it is scrubbed if it appears in log text. */
+export function registerRedactedSecret(secret: string): void {
+  if (typeof secret !== "string" || secret.length < minRegisteredSecretLength) {
+    return;
+  }
+  state.registeredSecrets.add(secret);
+}
+
+/** Stop scrubbing a previously registered runtime secret token. */
+export function unregisterRedactedSecret(secret: string): void {
+  state.registeredSecrets.delete(secret);
+}
+
+/** Redact structured secrets, registered runtime tokens, and remote endpoints before they reach any log sink. */
 export function redactLogText(value: string): string {
-  return value
-    .replace(/\btcp:\/\/(?:\[[^\]\s]+\]|[A-Za-z0-9._:-]+):\d{1,5}\b/gi, "[redacted-endpoint]")
-    .replace(/[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}/g, "[redacted-token]")
-    .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43,}(?![A-Za-z0-9_-])/g, "[redacted-token]")
-    .replace(/[A-Za-z0-9+/=]{40,}/g, "[redacted-token]");
+  let redacted = value
+    .replace(tcpEndpointPattern, "[redacted-endpoint]")
+    .replace(pemPrivateKeyPattern, "[redacted-private-key]")
+    .replace(bearerTokenPattern, "$1[redacted-token]")
+    .replace(jwtTokenPattern, "[redacted-token]")
+    .replace(knownApiKeyPattern, "[redacted-token]")
+    .replace(secretAssignmentPattern, "$1[redacted-token]");
+
+  for (const secret of state.registeredSecrets) {
+    if (redacted.includes(secret)) {
+      redacted = redacted.replaceAll(secret, "[redacted-token]");
+    }
+  }
+  return redacted;
 }
 
 function writeLog(level: LogLevel, scope: LogScope, message: string, fields: LogFields | undefined): void {
@@ -303,7 +335,15 @@ function isDevRun(): boolean {
 
 function formatFields(fields: LogFields | undefined): string {
   if (!fields || Object.keys(fields).length === 0) return "";
-  return ` ${Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}=${formatValue(value)}`).join(" ")}`;
+  const formatted = Object.entries(fields)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => {
+      const renderedValue = isSensitiveKey(key)
+        ? JSON.stringify("[redacted]")
+        : formatValue(value);
+      return `${key}=${renderedValue}`;
+    });
+  return formatted.length > 0 ? ` ${formatted.join(" ")}` : "";
 }
 
 function formatValue(value: unknown): string {
@@ -339,8 +379,14 @@ function redact(value: string): string {
   return redactLogText(value);
 }
 
+const sensitiveKeyPattern = /token|secret|password|passwd|authorization|credential|api[_-]?key/i;
+const benignSecretMetadataKeyPattern = /^(?:has|is|use|allow|require|needs?)(?:[A-Z_]|$)|(?:_?count|_?length|_?bytes|_?ms|_?age|_?policy|_?mode|_?state|_?status|_?configured|_?present|_?enabled|_?required|_?valid|_?missing|_?expired)$/i;
+
 function isSensitiveKey(key: string): boolean {
-  return /token|secret|password|authorization|credential/i.test(key);
+  if (!sensitiveKeyPattern.test(key)) {
+    return false;
+  }
+  return !benignSecretMetadataKeyPattern.test(key);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

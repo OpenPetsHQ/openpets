@@ -1,91 +1,24 @@
 import defaultThumbUrl from "../../../../assets/built-in-pet/thumbnail.webp";
-import { buildPetSpritePreviewModel, isAllowedPetActivityPreview, isAllowedPetClipPreview, type PetSpriteLayout } from "../pet-preview-state.js";
+import {
+  buildPetSpritePreviewModel,
+  isSafePetImageUrl,
+  isSafeStudioMediaUrl,
+  type PetSpriteLayout,
+} from "../pet-preview-state.js";
 
-// Pet images and animated sprite frames shared by Control Center views. Only
-// allow-listed image sources render; anything else falls back to the default thumbnail.
-
-function isAllowedCatalogPreview(value: string | undefined): value is string {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" &&
-      url.hostname === "openpets.dev" &&
-      url.port === "" &&
-      url.username === "" &&
-      url.password === "" &&
-      (url.pathname.startsWith("/pets/") || url.pathname.startsWith("/studio/challenges/")) &&
-      (url.pathname.endsWith(".webp") || url.pathname.endsWith(".svg"));
-  } catch {
-    return false;
-  }
-}
-
-function isAllowedCodexPreview(value: string | undefined): value is string {
-  return typeof value === "string" && /^openpets-codex:\/\/spritesheet\/[a-zA-Z0-9%][a-zA-Z0-9%_-]{0,128}$/u.test(value);
-}
-
-function isAllowedInstalledPetPreview(value: string | undefined): value is string {
-  return typeof value === "string" && (
-    isAllowedPetClipPreview(value) ||
-    /^openpets-installed:\/\/spritesheet\/[a-zA-Z0-9%][a-zA-Z0-9%_-]{0,128}(?:\/[a-z0-9][a-z0-9_-]{0,31})?$/u.test(value) ||
-    isAllowedPetActivityPreview(value)
-  );
-}
-
-function isAllowedDefaultPetPreview(value: string | undefined): value is string {
-  return typeof value === "string" && /^openpets-pet-preview:\/\/spritesheet\/default\?v=[a-z0-9_-]+-\d+-\d+$/u.test(value);
-}
+// Pet images and animated sprite frames shared by Control Center views. Main
+// process parsers and protocol handlers validate origins and paths; this layer
+// performs only a lightweight scheme guard before falling back to the default thumbnail.
 
 /** The bundled Hoodie Cat artwork, independent of which pet is the user's primary. */
 export const builtInPetThumbnailUrl = defaultThumbUrl;
 
-function isAllowedDataUrl(value: string | undefined): value is string {
-  return typeof value === "string" && /^data:image\/(?:png|webp|jpeg|jpg);base64,[a-z0-9+/=]+$/iu.test(value);
-}
-
-const allowedStudioMediaPrefixes = [
-  "/api/community/",
-  "/api/creators/",
-  "/api/companions/",
-  "/api/challenges/covers/",
-  "/api/uploads/",
-  "/api/moments/",
-  "/api/pet-choice/",
-  "/api/marketplace/media/",
-  "/api/projects/",
-];
-
-function isAllowedStudioMediaUrl(value: string | undefined): value is string {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    if (url.username !== "" || url.password !== "") return false;
-    if (url.pathname.includes("..") || url.pathname.includes("//")) return false;
-    const isProductionStudio = url.protocol === "https:" && url.hostname === "studio-api.openpets.dev" && url.port === "";
-    const isDevLoopback =
-      import.meta.env.DEV
-      && url.protocol === "http:"
-      && (url.hostname === "127.0.0.1" || url.hostname === "localhost");
-    if (!isProductionStudio && !isDevLoopback) return false;
-    return allowedStudioMediaPrefixes.some((prefix) => url.pathname.startsWith(prefix));
-  } catch {
-    return false;
-  }
-}
-
 export function safeStudioMediaUrl(value: string | undefined): string | undefined {
-  return isAllowedStudioMediaUrl(value) ? value : undefined;
+  return isSafeStudioMediaUrl(value, import.meta.env.DEV) ? value : undefined;
 }
 
 export function safePetImage(value: string | undefined): string | undefined {
-  return isAllowedCatalogPreview(value)
-    || isAllowedStudioMediaUrl(value)
-    || isAllowedCodexPreview(value)
-    || isAllowedInstalledPetPreview(value)
-    || isAllowedDefaultPetPreview(value)
-    || isAllowedDataUrl(value)
-    ? value
-    : undefined;
+  return isSafePetImageUrl(value, import.meta.env.DEV) ? value : undefined;
 }
 
 export function installedPetSpritesheetUrl(petId: string, outfitId?: string): string {

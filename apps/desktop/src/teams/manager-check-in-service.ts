@@ -10,6 +10,10 @@ import {
   type ManagerCheckInSubmissionInput,
   type ManagerCheckInSyncResponse,
 } from "./team-api-client.js";
+import {
+  isValidManagerCheckInCursor,
+  isValidManagerCheckInReceipt,
+} from "./manager-check-in-contract.js";
 import { cycleKey, isRecurrenceDueOnDate, localDateFromDate, localTimeZone } from "./manager-check-in-schedule.js";
 import {
   ManagerCheckInStateStore,
@@ -247,7 +251,7 @@ export class ManagerCheckInService {
   }
 
   async getHistory(cursor?: unknown): Promise<ManagerCheckInHistoryPage> {
-    if (cursor !== undefined && (typeof cursor !== "string" || !/^[A-Za-z0-9_-]{1,256}$/.test(cursor))) throw new Error("Manager check-in cursor is invalid.");
+    if (cursor !== undefined && !isValidManagerCheckInCursor(cursor)) throw new Error("Manager check-in cursor is invalid.");
     return this.#enqueue(async () => {
       const context = this.requireContext();
       const controller = this.trackController();
@@ -373,7 +377,7 @@ export class ManagerCheckInService {
       }
       if (!current.receipt) {
         const receipt = await this.apiClient.createManagerCheckInSubmissionReceipt(credential, withoutReceipt(current), controller.signal);
-        if (!isReceiptValue(receipt.receipt) || !isFutureExpiry(receipt.expiresAt, this.#now().getTime())) throw new Error("Manager check-in submission receipt is invalid.");
+        if (!isValidManagerCheckInReceipt(receipt.receipt) || !isFutureExpiry(receipt.expiresAt, this.#now().getTime())) throw new Error("Manager check-in submission receipt is invalid.");
         current = { ...current, receipt: receipt.receipt, receiptExpiresAt: receipt.expiresAt };
         this.stateStore.setPendingSubmission(current);
       }
@@ -480,10 +484,6 @@ function isAmbiguousSubmissionFailure(error: unknown): boolean {
   if (error instanceof TypeError) return true;
   if (!(error instanceof Error)) return false;
   return /timed out|timeout|network|fetch failed|connection reset|socket|aborted/i.test(error.message);
-}
-
-function isReceiptValue(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{20,128}$/.test(value);
 }
 
 function isFutureExpiry(value: unknown, nowMs: number = Date.now()): value is string {

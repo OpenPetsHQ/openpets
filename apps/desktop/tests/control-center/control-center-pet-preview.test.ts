@@ -1,42 +1,51 @@
 import assert from "node:assert/strict";
 
 import { defaultPetSprite } from "@open-pets/pet-format/animation";
-import { buildPetSpritePreviewModel, buildReactionPreviewModel, defaultPetSpriteLayout, getCatalogPetSpriteLayout, isAllowedPetActivityPreview } from "../../src/renderer/src/pet-preview-state.js";
+import {
+  buildPetSpritePreviewModel,
+  buildReactionPreviewModel,
+  defaultPetSpriteLayout,
+  getCatalogPetSpriteLayout,
+  isSafePetImageUrl,
+  isSafeStudioMediaUrl,
+} from "../../src/renderer/src/pet-preview-state.js";
 
-// The renderer must accept only the exact installed activity protocol shape;
-// rejecting it turns valid outfit artwork into a placeholder.
-assert.equal(isAllowedPetActivityPreview("openpets-installed://activity/activity-fixture/shared/default"), true);
-assert.equal(isAllowedPetActivityPreview("openpets-installed://activity/activity-fixture/shared/pajamas"), true);
-const activityBase = "openpets-installed://activity/activity-fixture/shared/default";
-const motionQuery = new URLSearchParams({
-  windowId: "24",
-  snapshotId: "d65d51dc-97d8-4478-8f18-187b72e4b24a",
-  presentationId: "4d8a8129-09b9-4c57-a231-bf4c393e3595",
-});
-assert.equal(isAllowedPetActivityPreview(`${activityBase}?${motionQuery}`), true);
-assert.equal(isAllowedPetActivityPreview(`${activityBase}?windowId=24&snapshotId=opaque%3Aid&presentationId=other_id`), true);
-for (const invalid of [
-  "openpets-installed://activity/activity-fixture/shared",
-  "openpets-installed://activity/activity-fixture/shared/pajamas/extra",
-  "openpets-installed://activity/activity-fixture/../default",
-  "openpets-installed://activity/activity-fixture/%2e%2e/default",
-  "openpets-installed://activity/activity-fixture/shared/%2fdefault",
-  "openpets-installed://activity/activity-fixture/shared/default?x=1",
-  `${activityBase}?windowId=24&snapshotId=snapshot`,
-  `${activityBase}?${motionQuery}&windowId=25`,
-  `${activityBase}?${motionQuery}&extra=1`,
-  `${activityBase}?windowId=0&snapshotId=a&presentationId=b`,
-  `${activityBase}?windowId=9007199254740992&snapshotId=a&presentationId=b`,
-  `${activityBase}?windowId=1.5&snapshotId=a&presentationId=b`,
-  `${activityBase}?windowId=24&snapshotId=&presentationId=b`,
-  `${activityBase}?windowId=24&snapshotId=%ZZ&presentationId=b`,
-  `${activityBase}?${motionQuery}#fragment`,
-  "openpets-installed://user@activity/activity-fixture/shared/default",
-  "openpets-installed://activity:24/activity-fixture/shared/default",
-  "https://activity/activity-fixture/shared/default",
+// Lightweight scheme checks trust main-validated URLs without duplicating host/path allowlists.
+for (const allowed of [
+  "https://openpets.dev/pets/hoodie-cat/atlas.webp",
+  "https://zip.openpets.dev/pets/hoodie-cat/atlas.png",
+  "https://staging-studio.example.test/api/v2/media/hero.webp",
+  "openpets-codex://spritesheet/hoodie-cat",
+  "openpets-installed://spritesheet/hoodie-cat/pajamas",
+  "openpets-installed://clip/hoodie-cat/idle?poster=1",
+  "openpets-installed://activity/activity-fixture/shared/default",
+  "data:image/png;base64,iVBORw0KGgo=",
+  "data:image/webp;base64,UklGRh4AAABXRUJQ",
 ]) {
-  assert.equal(isAllowedPetActivityPreview(invalid), false, invalid);
+  assert.equal(isSafePetImageUrl(allowed, false), true, allowed);
 }
+
+for (const rejected of [
+  "openpets-pet-preview://spritesheet/default?v=builtin-1-1",
+  "http://127.0.0.1:8787/api/uploads/a.webp",
+  "http://evil.example/a.webp",
+  "https://user:pass@openpets.dev/pets/a.webp",
+  "javascript:alert(1)",
+  "file:///etc/passwd",
+  "data:text/html;base64,PHNjcmlwdD4=",
+]) {
+  assert.equal(isSafePetImageUrl(rejected, false), false, rejected);
+}
+
+assert.equal(isSafePetImageUrl("http://127.0.0.1:8787/api/uploads/a.webp", true), true);
+assert.equal(isSafePetImageUrl("http://localhost:8787/api/uploads/a.webp", true), true);
+assert.equal(isSafePetImageUrl("http://evil.example/api/uploads/a.webp", true), false);
+
+assert.equal(isSafeStudioMediaUrl("https://staging-studio.example.test/api/v2/cover.webp", false), true);
+assert.equal(isSafeStudioMediaUrl("http://127.0.0.1:8787/api/uploads/a.webp", true), true);
+assert.equal(isSafeStudioMediaUrl("http://127.0.0.1:8787/api/uploads/a.webp", false), false);
+assert.equal(isSafeStudioMediaUrl("data:image/png;base64,abc", true), false);
+assert.equal(isSafeStudioMediaUrl("https://user:pass@studio-api.openpets.dev/api/uploads/a.webp", false), false);
 
 assert.deepEqual(
   buildPetSpritePreviewModel(defaultPetSpriteLayout, { row: 0, frames: 6 }, true),

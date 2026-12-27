@@ -12,7 +12,9 @@ for (const [category, messages] of Object.entries(hookSpeechPools)) {
   }
 }
 
-for (const unsafe of ["", "a".repeat(141), "line\nbreak", "const x = 1", "https://example.com", "/Users/alvin/project", "api_key=secret"]) {
+assert.equal(validateHookSpeech("Tests pass, let me know"), "Tests pass, let me know");
+
+for (const unsafe of ["", "   ", "a".repeat(141), "line\nbreak", "bad\0char"]) {
   assert.throws(() => validateHookSpeech(unsafe));
 }
 

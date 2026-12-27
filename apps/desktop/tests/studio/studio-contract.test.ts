@@ -16,7 +16,7 @@ import {
 
 const ORIGIN = "https://studio-api.openpets.dev";
 
-// 1. Studio media URL allowlist
+// 1. Studio media URL allowlist (any /api/ path on configured origin; no off-origin, userinfo, or traversal)
 assert.equal(
   resolveStudioMediaUrl(ORIGIN, "/api/community/pet_123/atlas.webp?v=2"),
   "https://studio-api.openpets.dev/api/community/pet_123/atlas.webp?v=2",
@@ -25,9 +25,14 @@ assert.equal(
   resolveStudioMediaUrl(ORIGIN, "/api/uploads/img_1.webp"),
   "https://studio-api.openpets.dev/api/uploads/img_1.webp",
 );
+assert.equal(
+  resolveStudioMediaUrl(ORIGIN, "/api/v2/custom-media/hero.png?v=4"),
+  "https://studio-api.openpets.dev/api/v2/custom-media/hero.png?v=4",
+);
 assert.equal(resolveStudioMediaUrl(ORIGIN, "https://evil.example/api/uploads/img_1.webp"), null);
-assert.equal(resolveStudioMediaUrl(ORIGIN, "/api/auth/me"), null);
+assert.equal(resolveStudioMediaUrl(ORIGIN, "/admin/secret"), null);
 assert.equal(resolveStudioMediaUrl(ORIGIN, "/api/uploads/../auth/me"), null);
+assert.equal(resolveStudioMediaUrl(ORIGIN, "/api/uploads/%2e%2e/auth/me"), null);
 assert.equal(resolveStudioMediaUrl(ORIGIN, "https://user:pass@studio-api.openpets.dev/api/uploads/a.webp"), null);
 
 assert.equal(
@@ -398,5 +403,42 @@ const notes = parseNotificationsPage(
 );
 assert.equal(notes.unread, 1);
 assert.equal(notes.items[0]?.challenge?.slug, "v5-launch");
+
+const challengesWithCustomCover = parseChallengesSnapshot({
+  active: [
+    {
+      id: "ch_custom",
+      slug: "spring-art",
+      title: "Spring Art",
+      description: "Custom cover URL resolved via Studio origin",
+      startsAt: 1700000000,
+      endsAt: 1700900000,
+      prizeCredits: 0,
+      entryKinds: ["moment"],
+      status: "active",
+      entries: 1,
+      coverImage: "/api/challenges/covers/spring-2026-banner.png?v=2",
+    },
+    {
+      id: "ch_evil",
+      slug: "evil-cover",
+      title: "Evil Cover",
+      description: "Off-origin cover must be stripped",
+      startsAt: 1700000000,
+      endsAt: 1700900000,
+      prizeCredits: 0,
+      entryKinds: ["moment"],
+      status: "active",
+      entries: 0,
+      coverImage: "https://evil.example/api/challenges/covers/x.webp",
+    },
+  ],
+  upcoming: [],
+}, ORIGIN);
+assert.equal(
+  challengesWithCustomCover.active[0]?.coverImage,
+  "https://studio-api.openpets.dev/api/challenges/covers/spring-2026-banner.png?v=2",
+);
+assert.equal(challengesWithCustomCover.active[1]?.coverImage, null);
 
 console.log("studio-contract tests passed");

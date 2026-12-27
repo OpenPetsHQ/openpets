@@ -49,7 +49,27 @@ function networkTestHook<K extends keyof PluginSdkNetworkTestHooks>(key: K): Plu
   return undefined;
 }
 
-const forbiddenHeaderNames = new Set(["host", "cookie", "cookie2", "origin", "referer", "content-length", "connection", "transfer-encoding", "upgrade", "keep-alive", "te", "trailer", "expect", "via"]);
+const forbiddenHeaderNames = new Set([
+  "host",
+  "cookie",
+  "cookie2",
+  "content-length",
+  "connection",
+  "transfer-encoding",
+  "upgrade",
+  "keep-alive",
+  "te",
+  "trailer",
+  "expect",
+  "via",
+]);
+
+const deniedResponseHeaderNames = new Set(["set-cookie", "set-cookie2"]);
+const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/;
+const MAX_REQUEST_HEADERS = 24;
+const MAX_REQUEST_HEADER_VALUE_CHARS = 4_096;
+const MAX_RESPONSE_HEADERS = 64;
+const MAX_RESPONSE_HEADER_VALUE_CHARS = 8_192;
 
 const UNCONDITIONALLY_BLOCKED_HOSTS = new Set([
   "169.254.169.254", "metadata.google.internal", "169.254.170.2", "fd00:ec2::254"
@@ -74,15 +94,52 @@ export function validateNetOptions(options: unknown, policy: { allowWrite: boole
 }
 
 export function normalizeNetHeaders(value: unknown): Record<string, string> | undefined {
-  if (!isRecord(value)) return undefined;
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    throw new Error("Plugin HTTP headers must be an object.");
+  }
+  const entries = Object.entries(value);
+  if (entries.length > MAX_REQUEST_HEADERS) {
+    throw new Error(`Plugin HTTP request has too many headers (max ${MAX_REQUEST_HEADERS}).`);
+  }
   const out: Record<string, string> = {};
-  for (const [name, headerValue] of Object.entries(value).slice(0, 24)) {
+  for (const [name, headerValue] of entries) {
+    if (!HEADER_NAME_PATTERN.test(name)) {
+      throw new Error(`Plugin HTTP header name is invalid: ${name}`);
+    }
     const lower = name.toLowerCase();
-    if (!/^[a-z0-9-]{1,64}$/.test(lower) || forbiddenHeaderNames.has(lower) || lower.startsWith("proxy-") || lower.startsWith("sec-")) continue;
-    if (typeof headerValue !== "string" || headerValue.length > 4096 || /[\r\n\0]/.test(headerValue)) continue;
+    if (forbiddenHeaderNames.has(lower) || lower.startsWith("proxy-") || lower.startsWith("sec-")) {
+      throw new Error(`Plugin HTTP header is not allowed: ${lower}`);
+    }
+    if (typeof headerValue !== "string") {
+      throw new Error(`Plugin HTTP header value must be a string: ${lower}`);
+    }
+    if (headerValue.length > MAX_REQUEST_HEADER_VALUE_CHARS) {
+      throw new Error(`Plugin HTTP header value is too long: ${lower}`);
+    }
+    if (/[\r\n\0]/.test(headerValue)) {
+      throw new Error(`Plugin HTTP header value contains invalid characters: ${lower}`);
+    }
     out[lower] = headerValue;
   }
   return out;
+}
+
+function collectResponseHeaders(rawHeaders: UndiciResponse["headers"]): Record<string, string> {
+  const headers: Record<string, string> = {};
+  let count = 0;
+  for (const [rawName, rawValue] of rawHeaders.entries()) {
+    if (count >= MAX_RESPONSE_HEADERS) break;
+    const name = rawName.toLowerCase();
+    if (deniedResponseHeaderNames.has(name)) continue;
+    if (!HEADER_NAME_PATTERN.test(name)) continue;
+    const value = rawValue.length > MAX_RESPONSE_HEADER_VALUE_CHARS
+      ? rawValue.slice(0, MAX_RESPONSE_HEADER_VALUE_CHARS)
+      : rawValue;
+    headers[name] = value;
+    count += 1;
+  }
+  return headers;
 }
 
 function isExplicitLocalHost(host: string): boolean {
@@ -374,8 +431,7 @@ async function fetchCapped(urlText: string, opts: ValidatedNetOptions, allowedHo
       throw new Error("Plugin HTTP redirects are not allowed.");
     }
     const body = await readCappedBytes(response, cap, controller.signal);
-    const headers: Record<string, string> = {};
-    for (const key of ["content-type", "etag", "last-modified", "retry-after", "x-ratelimit-remaining"]) { const value = response.headers.get(key); if (value) headers[key] = value; }
+    const headers = collectResponseHeaders(response.headers);
     throwIfAborted(controller.signal);
     logPluginDiagnostic(diagnostics?.logger, "debug", "plugin network request", { pluginId: diagnostics?.pluginId, route, method: opts.method, host: prepared.url.hostname, phase: "success", status: response.status, sizeBytes: body.byteLength, durationMs: Date.now() - started });
     completed = true;

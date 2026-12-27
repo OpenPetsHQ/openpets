@@ -121,10 +121,13 @@ const arbitraryTarget = await send(port, request(pair, "pet.react", { reaction: 
 assert.equal(arbitraryTarget.ok, false);
 assert.equal(arbitraryTarget.error?.code, "invalid_params");
 assert.equal(reactionCount, 1, "arbitrary pet targets must not reach the default-pet adapter");
-const unsafeMessage = await send(port, request(pair, "pet.say", { message: "https://example.invalid/output" }));
+const naturalSay = await send(port, request(pair, "pet.say", { message: "Tests pass, let me know" }));
+assert.equal(naturalSay.ok, true);
+assert.equal(sayCount, 2);
+const unsafeMessage = await send(port, request(pair, "pet.say", { message: "line one\nline two" }));
 assert.equal(unsafeMessage.ok, false);
 assert.equal(unsafeMessage.error?.code, "invalid_params");
-assert.equal(sayCount, 1);
+assert.equal(sayCount, 2);
 const unsupportedMethod = await send(port, request(pair, "lease.acquire", {}));
 assert.equal(unsupportedMethod.ok, false);
 assert.equal(unsupportedMethod.error?.code, "unknown_method");

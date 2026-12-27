@@ -127,7 +127,7 @@ export function PluginDetailTabs({
   readonly onRefreshLocal: () => void;
   readonly onReload: () => void;
   readonly onUpdate: (plugin: SafePluginRecord) => Promise<void>;
-  readonly onOpenExternal: (url: string) => void;
+  readonly onOpenExternal: (pluginId?: string) => void;
   readonly onStopLocalOverride: () => void;
   readonly onUninstall: () => void;
   readonly onMessage: (message: string) => void;
@@ -409,7 +409,7 @@ export function PluginDetailTabs({
           <button
             type="button"
             className="cc-link-button"
-            onClick={() => onOpenExternal(`https://openpets.dev/plugins/${encodeURIComponent(marketplaceDetail.id)}`)}
+            onClick={() => onOpenExternal(marketplaceDetail.id)}
           >
             {t("marketplace.projectLinks")}
             <IconExternalLink aria-hidden="true" />

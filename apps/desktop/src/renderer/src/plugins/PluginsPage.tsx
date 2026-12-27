@@ -87,19 +87,6 @@ function pluginGroupFor(plugin: SafePluginRecord): PluginGroupKey {
   return health === "on" ? "active" : "off";
 }
 
-const marketplacePagePattern = /^\/plugins\/([a-z0-9][a-z0-9._-]{1,62}[a-z0-9])$/;
-
-/** Only openpets.dev plugin pages open from the marketplace; anything else is refused. */
-function marketplacePluginIdFromUrl(value: string): string | undefined {
-  const url = new URL(value);
-  const match = marketplacePagePattern.exec(url.pathname);
-  const clean = !url.username && !url.password && !url.search && !url.hash;
-  if (url.origin !== "https://openpets.dev" || !clean || !match) {
-    throw new Error("Only OpenPets marketplace pages can be opened here.");
-  }
-  return match[1] === "publish" ? undefined : match[1];
-}
-
 export type PluginsDeepLink = {
   readonly pluginId?: string;
   readonly tab?: "installed" | "browse";
@@ -348,13 +335,8 @@ export function PluginsPage({
     });
   }
 
-  function openExternalMarketplace(value: string) {
-    try {
-      const pluginId = marketplacePluginIdFromUrl(value);
-      void api.openMarketplacePage(pluginId).catch((err: unknown) => setError(errorText(err)));
-    } catch (err) {
-      setError(errorText(err));
-    }
+  function openExternalMarketplace(pluginId?: string) {
+    void api.openMarketplacePage(pluginId).catch((err: unknown) => setError(errorText(err)));
   }
 
   function chooseTab(next: PluginsTab) {
@@ -454,7 +436,7 @@ export function PluginsPage({
           <button
             type="button"
             className="cc-link-button"
-            onClick={() => openExternalMarketplace("https://openpets.dev/plugins/publish")}
+            onClick={() => openExternalMarketplace()}
           >
             {t("cc.plugins.browse.publish")}
             <IconExternalLink aria-hidden="true" />

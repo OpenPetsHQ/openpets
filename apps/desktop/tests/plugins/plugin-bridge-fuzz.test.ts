@@ -109,9 +109,10 @@ assert.equal((injectPanelCsp('<head><meta http-equiv="Content-Security-Policy" c
 // --- pinned bubble text -------------------------------------------------------
 
 assert.equal(validatePinnedBubbleText("🍖 ███░  ⚡ ███░\n🎾 ███░  💛 ██░░"), "🍖 ███░  ⚡ ███░\n🎾 ███░  💛 ██░░", "pinned HUD text may use a few safe lines");
+assert.equal(validatePinnedBubbleText("CPU/Mem/Disk\n3/10/2026 class token"), "CPU/Mem/Disk\n3/10/2026 class token", "pinned text allows slashes and everyday words");
 assert.throws(() => validatePinnedBubbleText("ok\n\nblank"), /blank lines/);
 assert.throws(() => validatePinnedBubbleText("line 1\nline 2\nline 3\nline 4\nline 5"), /too many lines/);
-assert.throws(() => validatePinnedBubbleText("ok\nhttps://example.com"), /URL|path-like/);
+assert.throws(() => validatePinnedBubbleText("ok\nwith\x00null"), /control characters/);
 
 // --- normalizeJson ----------------------------------------------------------
 

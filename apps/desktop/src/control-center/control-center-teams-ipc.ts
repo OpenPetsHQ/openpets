@@ -4,10 +4,10 @@ import type {
   ControlCenterTeamsSnapshot,
   TypedControlCenterRegisterHandle,
 } from "../ipc/control-center-ipc-contract.js";
+import { isValidManagerCheckInCursor } from "../teams/manager-check-in-contract.js";
 
 export function isValidManagerCheckInHistoryCursor(value: unknown): boolean {
-  return value === undefined
-    || (typeof value === "string" && /^[A-Za-z0-9_-]{1,256}$/.test(value));
+  return value === undefined || isValidManagerCheckInCursor(value);
 }
 
 export function installControlCenterTeamsIpcHandlers(options: {

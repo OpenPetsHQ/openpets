@@ -29,8 +29,12 @@ assert.throws(() => parseRemoteControlRequest(JSON.stringify({ ...valid, method:
 assert.throws(() => parseRemoteControlRequest(JSON.stringify({ ...valid, version: 2 })));
 assert.throws(() => parseRemoteControlRequest(JSON.stringify({ ...valid, token: "short" })));
 assert.throws(() => validateRemoteReactParams({ reaction: "working", petId: "other" }));
-assert.throws(() => validateRemoteSayParams({ message: "https://example.invalid" }));
+assert.equal(validateRemoteSayParams({ message: "Tests pass, let me know" }).message, "Tests pass, let me know");
+assert.equal(validateRemoteSayParams({ message: "See https://example.invalid" }).message, "See https://example.invalid");
 assert.equal(validateRemoteSayParams({ message: "short safe message" }).message, "short safe message");
+for (const invalidMessage of ["", "   ", "a".repeat(141), "line one\nline two", "bad\0message"]) {
+  assert.throws(() => validateRemoteSayParams({ message: invalidMessage }));
+}
 assert.ok(Buffer.byteLength(JSON.stringify({ message: "x".repeat(maxRemoteMessageBytes) }), "utf8") > maxRemoteMessageBytes);
 assert.deepEqual(validateRemoteScopeList(["status", "react"]), ["status", "react"]);
 assert.deepEqual(validateRemoteScopeList(["status", "react", "say"]), ["status", "react", "say"]);

@@ -60,17 +60,6 @@ import {
 
 export * from "./studio-contract-types.js";
 
-const ALLOWED_STUDIO_MEDIA_PREFIXES = [
-  "/api/community/",
-  "/api/creators/",
-  "/api/companions/",
-  "/api/challenges/covers/",
-  "/api/uploads/",
-  "/api/moments/",
-  "/api/pet-choice/",
-  "/api/marketplace/media/",
-] as const;
-
 const ALLOWED_CATALOG_HOSTS = new Set(["openpets.dev", "zip.openpets.dev"]);
 const FEED_EVENT_KINDS = new Set<FeedEventKind>([
   "pet_shared",
@@ -85,15 +74,19 @@ const FEED_EVENT_KINDS = new Set<FeedEventKind>([
 
 /**
  * Resolve a Studio API media path (e.g. `/api/uploads/abc.webp`) or already-absolute
- * Studio API URL against the active Studio API origin, enforcing strict path prefixes
- * and rejecting traversal, credentials, or off-origin hosts.
+ * Studio API URL against the active Studio API origin, enforcing `/api/` paths on the
+ * Studio origin and rejecting traversal, credentials, or off-origin hosts.
  */
 export function resolveStudioMediaUrl(origin: string, rawPath: unknown): string | null {
   if (typeof rawPath !== "string") {
     return null;
   }
   const trimmed = rawPath.trim();
-  if (!trimmed || trimmed.length > 2048 || trimmed.includes("\\")) {
+  if (!trimmed || trimmed.length > 2048 || trimmed.includes("\\") || trimmed.startsWith("//")) {
+    return null;
+  }
+  const pathPart = trimmed.split(/[?#]/, 1)[0] ?? "";
+  if (pathPart.includes("..") || /%2e%2e/i.test(pathPart)) {
     return null;
   }
 
@@ -117,8 +110,7 @@ export function resolveStudioMediaUrl(origin: string, rawPath: unknown): string 
   if (parsed.pathname.includes("..") || parsed.pathname.includes("//")) {
     return null;
   }
-  const allowed = ALLOWED_STUDIO_MEDIA_PREFIXES.some((prefix) => parsed.pathname.startsWith(prefix));
-  if (!allowed) {
+  if (!parsed.pathname.startsWith("/api/")) {
     return null;
   }
   return parsed.href;
@@ -675,7 +667,6 @@ export function parsePetChoiceSnapshot(raw: unknown, origin: string): PetChoiceS
 const CHALLENGE_THEMES = new Set<StudioChallengeTheme>(["launch", "amber", "mint", "violet", "blue", "rose"]);
 const CHALLENGE_CATEGORIES = new Set<StudioChallengeCategory>(["featured", "community", "photo", "hackathon"]);
 const BUILTIN_COVER_PATTERN = /^builtin:(?:launch|photo-contest|cozy|adventure|workday|dreamy|heroes|hackathon)$/;
-const CUSTOM_COVER_PATH_PATTERN = /^\/api\/challenges\/covers\/[a-f0-9]{12,32}\.webp$/;
 
 function parseChallengeTheme(value: unknown): StudioChallengeTheme {
   return typeof value === "string" && CHALLENGE_THEMES.has(value as StudioChallengeTheme)
@@ -694,10 +685,7 @@ function parseChallengeCoverRef(raw: unknown, origin: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (BUILTIN_COVER_PATTERN.test(trimmed)) return trimmed;
-  if (CUSTOM_COVER_PATH_PATTERN.test(trimmed)) {
-    return resolveStudioMediaUrl(origin, trimmed);
-  }
-  return null;
+  return resolveStudioMediaUrl(origin, trimmed);
 }
 
 export function parseChallengeEntry(raw: unknown, origin: string): StudioChallengeEntry | null {

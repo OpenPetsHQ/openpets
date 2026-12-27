@@ -148,7 +148,7 @@ export function PluginMarketplaceBrowseBody({
   readonly detail: MarketplaceDetail;
   readonly selectedScreenshot: string | null;
   readonly onSelectScreenshot: (url: string | null) => void;
-  readonly onOpenExternal: (url: string) => void;
+  readonly onOpenExternal: (pluginId?: string) => void;
 }): React.ReactElement {
   const { t } = useI18n();
   return (
@@ -202,7 +202,7 @@ export function PluginMarketplaceBrowseBody({
         <button
           type="button"
           className="cc-link-button"
-          onClick={() => onOpenExternal(`https://openpets.dev/plugins/${encodeURIComponent(detail.id)}`)}
+          onClick={() => onOpenExternal(detail.id)}
         >
           {t("marketplace.projectLinks")}
           <IconExternalLink aria-hidden="true" />

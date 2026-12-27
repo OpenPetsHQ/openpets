@@ -1,4 +1,5 @@
 import { existsSync, promises as fs } from "node:fs";
+import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import type { PluginConfig, PluginConfigValidationError } from "./plugin-config.js";
@@ -194,16 +195,15 @@ export function resolveCommandText(pluginId: string, command: PluginCommand): Pl
   };
 }
 
-export function safeError(error: unknown): string {
-  const message = error instanceof Error ? error.message : "Plugin manifest is unavailable.";
-  return redactErrorPaths(message).slice(0, 240) || "Plugin install failed.";
+function collapseHomeDir(message: string): string {
+  const home = homedir();
+  if (!home || home === "/" || home === "\\") return message;
+  return message.replaceAll(home, "~");
 }
 
-function redactErrorPaths(message: string): string {
-  return message
-    .replace(/'\/[^"]*?'/g, "[path]")
-    .replace(/"\/[^"]*?"/g, "[path]")
-    .replace(/(?:[A-Za-z]:\\|\/)[^\s,)]+/g, "[path]");
+export function safeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : "Plugin manifest is unavailable.";
+  return collapseHomeDir(message).slice(0, 240) || "Plugin install failed.";
 }
 
 export function resolvePermissionDialogManifest(
@@ -250,8 +250,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function safeDetailedError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  if (!message || looksPathLike(message)) return safeError(error);
-  return message.slice(0, 220);
+  if (!message) return safeError(error);
+  return collapseHomeDir(message).slice(0, 220);
 }
 
 export function safeUrlHost(value: string): string | undefined {
@@ -344,24 +344,21 @@ export function safeSoundError(error: unknown): string {
   if (/too large|size/i.test(message)) return "Plugin sound file is too large.";
   if (/missing|not found|ENOENT/i.test(message)) return "Plugin sound file is missing.";
   if (/permission|EACCES|EPERM/i.test(message)) return "Plugin sound file cannot be read.";
-  if (looksPathLike(message)) return "Plugin sound import failed.";
-  return message.slice(0, 160) || "Plugin sound import failed.";
+  return collapseHomeDir(message).slice(0, 160) || "Plugin sound import failed.";
 }
 
 export function safeCommandError(error: unknown, pluginId: string): string {
   const message = error instanceof Error ? error.message : "Plugin command failed.";
-  if (looksPathLike(message)) return "Plugin command failed. Check logs for details.";
-  return message.replace(/\$t:([A-Za-z0-9._:-]+)/g, (_match, key: string) => resolvePluginText(pluginId, `$t:${key}`) ?? key).slice(0, 180) || "Plugin command failed.";
+  const resolved = message.replace(
+    /\$t:([A-Za-z0-9._:-]+)/g,
+    (_match, key: string) => resolvePluginText(pluginId, `$t:${key}`) ?? key,
+  );
+  return collapseHomeDir(resolved).slice(0, 180) || "Plugin command failed.";
 }
 
 function sanitizePluginUiMessage(value: string | undefined): string | undefined {
   if (!value) return undefined;
-  if (looksPathLike(value)) return "Plugin needs attention. Check logs for details.";
-  return value;
-}
-
-function looksPathLike(value: string): boolean {
-  return /(?:[A-Za-z]:\\|\/[^\s]+|\\[^\s]+|file:\/\/|ENOENT|EACCES|EPERM)/.test(value);
+  return collapseHomeDir(value);
 }
 
 /** Resolve `$t:` references in a config field's display strings (label/description/options/nested itemSchema). */

@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { isIPv4, isIPv6 } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -123,6 +124,11 @@ export function parseIpcEndpoint(endpoint: string): ParsedIpcEndpoint {
 }
 
 function parseTcpEndpoint(endpoint: string): ParsedIpcEndpoint {
+  const authorityMatch = /^tcp:\/\/(\[[0-9A-Fa-f:]+\]|[^:/?#]+):(\d+)\/?$/.exec(endpoint);
+  if (!authorityMatch) {
+    throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint must be tcp://<host>:<port> with no credentials, path, query, or fragment.");
+  }
+
   let url: URL;
   try {
     url = new URL(endpoint);
@@ -134,48 +140,106 @@ function parseTcpEndpoint(endpoint: string): ParsedIpcEndpoint {
     throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint must be tcp://<host>:<port> with no credentials, path, query, or fragment.");
   }
 
-  const host = url.hostname;
-
-  // Reject 0.0.0.0 - not a valid target address
-  if (host === "0.0.0.0") {
-    throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint cannot use 0.0.0.0 as target host.");
+  const rawHost = authorityMatch[1]!;
+  const rawPort = authorityMatch[2]!;
+  // Parse with `http:` (a WHATWG special scheme) so octal/hex/integer IPv4 and IPv6
+  // spellings are canonicalized instead of being treated as opaque hostnames.
+  let normalizedUrl: URL;
+  try {
+    normalizedUrl = new URL(`http://${rawHost}:${rawPort}`);
+  } catch {
+    throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint is invalid.");
   }
 
-  // Validate IPv4 format
-  if (!isValidIpv4(host)) {
-    throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint host must be a valid IPv4 address.");
+  let host: string;
+
+  if (rawHost.startsWith("[") && rawHost.endsWith("]")) {
+    const normalizedIpv6 = normalizedUrl.hostname.startsWith("[") && normalizedUrl.hostname.endsWith("]")
+      ? normalizedUrl.hostname.slice(1, -1).toLowerCase()
+      : rawHost.slice(1, -1).toLowerCase();
+    if (!isIPv6(normalizedIpv6) || normalizedIpv6.includes(".")) {
+      throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint IPv6 host is invalid.");
+    }
+    if (!isIpv6Loopback(normalizedIpv6) && !isIpv6Ula(normalizedIpv6)) {
+      throw new OpenPetsClientError("invalid_discovery", `Discovery TCP endpoint IPv6 host ${normalizedIpv6} is not loopback (::1) or ULA (fc00::/7).`);
+    }
+    host = normalizedIpv6;
+  } else {
+    if (normalizedUrl.hostname !== rawHost.toLowerCase()) {
+      throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint host is invalid.");
+    }
+
+    if (rawHost === "0.0.0.0") {
+      throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint cannot use 0.0.0.0 as target host.");
+    }
+
+    if (isCanonicalIpv4(rawHost)) {
+      if (!isPrivateOrLocalIpv4(rawHost)) {
+        throw new OpenPetsClientError("invalid_discovery", `Discovery TCP endpoint host ${rawHost} is not a private/local IPv4 address. Only loopback (127.0.0.1), private (10.x.x.x, 172.16-31.x.x, 192.168.x.x), link-local (169.254.x.x), or Tailscale/CGNAT (100.64-127.x.x) addresses are allowed.`);
+      }
+      host = rawHost;
+    } else if (isValidHostname(rawHost)) {
+      host = rawHost.toLowerCase();
+    } else {
+      throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint host must be a valid private IPv4/IPv6 address or hostname.");
+    }
   }
 
-  // Reject hostnames (contain letters)
-  if (/[a-zA-Z]/.test(host)) {
-    throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint host must be an IPv4 address, not a hostname.");
-  }
-
-  // Validate that it's a private/local address (loopback, private, or link-local)
-  if (!isPrivateOrLocalIpv4(host)) {
-    throw new OpenPetsClientError("invalid_discovery", `Discovery TCP endpoint host ${host} is not a private/local IPv4 address. Only loopback (127.0.0.1), private (10.x.x.x, 172.16-31.x.x, 192.168.x.x), or link-local (169.254.x.x) addresses are allowed.`);
-  }
-
-  const port = Number(url.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65_535 || String(port) !== url.port) {
+  const port = Number(rawPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535 || String(port) !== rawPort) {
     throw new OpenPetsClientError("invalid_discovery", "Discovery TCP endpoint port is invalid.");
   }
 
   return { kind: "tcp", host, port };
 }
 
-function isValidIpv4(host: string): boolean {
-  const parts = host.split(".");
-  if (parts.length !== 4) return false;
-  return parts.every((part) => {
-    const num = Number(part);
-    return String(num) === part && num >= 0 && num <= 255;
-  });
+function isCanonicalIpv4(host: string): boolean {
+  if (!isIPv4(host)) return false;
+  return host.split(".").every((part) => String(Number(part)) === part);
+}
+
+function isValidHostname(host: string): boolean {
+  if (host.length < 1 || host.length > 253) return false;
+  const labels = host.split(".");
+  if (labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) {
+    return false;
+  }
+  const lastLabel = labels[labels.length - 1]!;
+  return /[a-z]/i.test(lastLabel);
+}
+
+function parseIpv6Groups(address: string): number[] | null {
+  if (!isIPv6(address)) return null;
+  const lower = address.toLowerCase();
+  if (lower.includes(".")) return null;
+  const halves = lower.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 ? left.length !== 8 : missing < 1) return null;
+  const parts = halves.length === 1 ? left : [...left, ...Array<string>(missing).fill("0"), ...right];
+  const groups = parts.map((part) => Number.parseInt(part, 16));
+  if (groups.some((group) => !Number.isInteger(group) || group < 0 || group > 0xffff)) return null;
+  return groups;
+}
+
+function isIpv6Loopback(address: string): boolean {
+  const groups = parseIpv6Groups(address);
+  if (!groups) return false;
+  return groups[0] === 0 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0
+    && groups[4] === 0 && groups[5] === 0 && groups[6] === 0 && groups[7] === 1;
+}
+
+function isIpv6Ula(address: string): boolean {
+  const groups = parseIpv6Groups(address);
+  if (!groups) return false;
+  return (groups[0]! & 0xfe00) === 0xfc00;
 }
 
 function isPrivateOrLocalIpv4(host: string): boolean {
+  if (!isCanonicalIpv4(host)) return false;
   const parts = host.split(".").map(Number);
-  if (parts.length !== 4) return false;
 
   // Loopback: 127.0.0.0/8
   if (parts[0] === 127) return true;
@@ -184,7 +248,7 @@ function isPrivateOrLocalIpv4(host: string): boolean {
   if (parts[0] === 10) return true;
 
   // Private: 172.16.0.0/12
-  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+  if (parts[0] === 172 && parts[1]! >= 16 && parts[1]! <= 31) return true;
 
   // Private: 192.168.0.0/16
   if (parts[0] === 192 && parts[1] === 168) return true;
@@ -192,18 +256,15 @@ function isPrivateOrLocalIpv4(host: string): boolean {
   // Link-local: 169.254.0.0/16
   if (parts[0] === 169 && parts[1] === 254) return true;
 
+  // Carrier-grade NAT / Tailscale: 100.64.0.0/10
+  if (parts[0] === 100 && parts[1]! >= 64 && parts[1]! <= 127) return true;
+
   return false;
 }
 
-function allowsCrossPlatformDiscovery(platform: NodeJS.Platform, endpoint: ParsedIpcEndpoint): boolean {
-  // Allow cross-platform discovery for TCP endpoints when:
-  // - Desktop is Windows (win32) and client is Linux (WSL)
-  // - The endpoint is a private/local IPv4 address (not just loopback)
-  if (endpoint.kind !== "tcp" || platform !== "win32" || process.platform !== "linux") {
-    return false;
-  }
-  // Additional validation: ensure the host is a valid private/local IPv4
-  return isPrivateOrLocalIpv4(endpoint.host);
+function allowsCrossPlatformDiscovery(_platform: NodeJS.Platform, endpoint: ParsedIpcEndpoint): boolean {
+  // Validated TCP endpoints support cross-platform clients (e.g. WSL, Docker, Tailscale).
+  return endpoint.kind === "tcp";
 }
 
 function getSecureXdgRuntimeDir(): string | null {

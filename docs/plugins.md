@@ -231,8 +231,9 @@ the immediately following step resolves cleanly. Plugin payloads returning
 failed domain actions cannot masquerade as completed actions. Unresolved
 validation failures, `{ ok: false }` domain rejections, inactive or stale plugin
 generations, handler failures, timeouts, and unavailable or indeterminate
-execution remain structured rejected/unavailable/indeterminate outcomes whose
-truth-boundary summary replaces untrusted model prose.
+execution remain authoritative structured rejected/unavailable/indeterminate
+outcomes surfaced via tool-outcome metadata and host action cards while
+preserving natural model prose.
 
 Official plugins are the primary examples. Bundled starters Quick Reminders
 (`reminders.create`, `reminders.list`, `reminders.complete`, `reminders.snooze`,
@@ -349,8 +350,8 @@ legacy unversioned shape, assigns defaults for newly required TTS voices, and
 preserves the old Realtime model as the realtime model rather than inventing a
 normal text model. Profiles that fail the current typed validation are retained
 in a quarantine record with their reason and original value; a damaged document
-is moved aside before defaults are used. Quarantined IDs cannot be silently
-reused by a new profile.
+is moved aside before defaults are used. Creating a replacement profile with a
+quarantined ID succeeds and clears its quarantine entry.
 
 Readiness is evaluated per selected role and separately for derived Realtime:
 disabled, invalid, unsupported, missing-secret, and ready are distinct states.

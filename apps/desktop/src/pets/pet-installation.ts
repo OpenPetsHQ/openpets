@@ -1,4 +1,5 @@
-import { lstat, realpath, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import { assertPetPackageFiles } from "install-pet/spritesheet";
@@ -114,18 +115,16 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
       try {
         notifyInstallProgress({ petId, phase: "extracting" });
         await extractPetZip(zip, candidate);
-        const { metadata } = await validateExtractedPet(candidate);
-        if (metadata.id !== petId || metadata.id !== catalogPet.id) {
-          throw new Error("Catalog pet package id does not match the requested pet.");
-        }
         const state = await runPetInstallTransaction({
           petsRoot,
-          petId: metadata.id,
+          petId,
           candidateDir: candidate,
           lockAlreadyHeld: true,
           validateCandidate: async (directory) => {
-            const { metadata: validated } = await validateExtractedPet(directory);
-            if (validated.id !== catalogPet.id) throw new Error("Catalog pet package id does not match the requested pet.");
+            const { metadata } = await validateExtractedPet(directory);
+            if (metadata.id !== petId || metadata.id !== catalogPet.id) {
+              throw new Error("Catalog pet package id does not match the requested pet.");
+            }
           },
           mutateState: () => installPetState(
             {
@@ -186,19 +185,17 @@ export async function installPetWardrobe(petId: string): Promise<OpenPetsStateV1
     const candidate = await createPetInstallCandidate(petsRoot, petId);
     try {
       await extractPetZip(zip, candidate);
-      const petPackage = await validateExtractedPet(candidate);
-      if (petPackage.format !== "classic") throw new Error("Catalog full package does not contain pet extras.");
-      const { metadata } = petPackage;
-      if (metadata.id !== petId) throw new Error("Catalog wardrobe package id does not match the installed pet.");
-      if (!metadata.wardrobe && !metadata.activities?.length) throw new Error("Catalog full package does not contain pet extras.");
       const state = await runPetInstallTransaction({
         petsRoot,
         petId,
         candidateDir: candidate,
         lockAlreadyHeld: true,
         validateCandidate: async (directory) => {
-          const validated = await validateExtractedPet(directory);
-          if (validated.format !== "classic" || validated.metadata.id !== petId || (!validated.metadata.wardrobe && !validated.metadata.activities?.length)) throw new Error("Catalog full package changed during installation.");
+          const petPackage = await validateExtractedPet(directory);
+          if (petPackage.format !== "classic") throw new Error("Catalog full package does not contain pet extras.");
+          const { metadata } = petPackage;
+          if (metadata.id !== petId) throw new Error("Catalog wardrobe package id does not match the installed pet.");
+          if (!metadata.wardrobe && !metadata.activities?.length) throw new Error("Catalog full package does not contain pet extras.");
         },
         mutateState: () => upsertPetState({
           id: petId,
@@ -252,19 +249,15 @@ export async function updateCatalogPet(
     const candidate = await createPetInstallCandidate(petsRoot, petId);
     try {
       await extractPetZip(zip, candidate);
-      const petPackage = await validateExtractedPet(candidate);
-      if (petPackage.metadata.id !== petId || petPackage.metadata.id !== catalogPet.id) {
-        throw new Error("Catalog pet update package id does not match the installed pet.");
-      }
       const state = await runPetInstallTransaction({
         petsRoot,
         petId,
         candidateDir: candidate,
         lockAlreadyHeld: true,
         validateCandidate: async (directory) => {
-          const validated = await validateExtractedPet(directory);
-          if (validated.metadata.id !== petId) {
-            throw new Error("Catalog pet update package changed during installation.");
+          const petPackage = await validateExtractedPet(directory);
+          if (petPackage.metadata.id !== petId || petPackage.metadata.id !== catalogPet.id) {
+            throw new Error("Catalog pet update package id does not match the installed pet.");
           }
         },
         mutateState: () => upsertPetState(
@@ -303,7 +296,7 @@ export async function installPetFromZipFile(zipPath: string): Promise<OpenPetsSt
 }
 
 export async function installPetFromZipFileWithResult(zipPath: string): Promise<LocalPetInstallResult> {
-  const zip = await readBoundedRegularFile(zipPath, maxZipDownloadBytes, "pet zip");
+  const zip = await readBoundedUserPickedFile(zipPath, maxZipDownloadBytes, "pet zip");
   return installPetFromZipBufferWithResult(zip);
 }
 
@@ -333,14 +326,14 @@ async function installPetFromZipBufferWithResult(zip: Buffer): Promise<LocalPetI
   const candidate = await createPetInstallStagingCandidate(petsRoot);
   try {
     await extractPetZip(zip, candidate);
-    const { metadata } = await validateExtractedPet(candidate);
+    const petPackage = await readExtractedPetPackage(candidate);
+    const { metadata } = petPackage;
     const state = await runPetInstallTransaction({
       petsRoot,
       petId: metadata.id,
       candidateDir: candidate,
       validateCandidate: async (directory) => {
-        const candidatePackage = await validateExtractedPet(directory);
-        if (candidatePackage.metadata.id !== metadata.id) throw new Error("Pet package id changed during installation.");
+        await validateDesktopPetPackageAssets(directory, petPackage, { exactPackage: true });
       },
       mutateState: () => upsertPetState({ id: metadata.id, displayName: metadata.displayName, description: metadata.description }),
     });
@@ -357,11 +350,9 @@ export async function installPetFromFolder(folderPath: string): Promise<OpenPets
 }
 
 export async function installPetFromFolderWithResult(folderPath: string, expectedId?: string): Promise<LocalPetInstallResult> {
-  const sourceDir = resolve(folderPath);
+  const sourceDir = await realpath(resolve(folderPath));
   const sourceStats = await lstat(sourceDir);
-  if (sourceStats.isSymbolicLink()) throw new Error("Pet folder cannot be a symlink.");
   if (!sourceStats.isDirectory()) throw new Error("Pet folder must be a directory.");
-  if (await realpath(sourceDir) !== sourceDir) throw new Error("Pet folder path is not canonical.");
   const parsed = JSON.parse((await readBoundedRegularFile(join(sourceDir, "pet.json"), maxCodexPetJsonBytes, "pet.json")).toString("utf8")) as unknown;
   const parsedId = isRecord(parsed) && typeof parsed.id === "string" ? parsed.id : basename(sourceDir);
   const petPackage = validatePetPackageMetadata(parsed, parsedId);
@@ -371,17 +362,14 @@ export async function installPetFromFolderWithResult(folderPath: string, expecte
   const petsRoot = getPetsRoot();
   const candidate = await createPetInstallCandidate(petsRoot, metadata.id);
   try {
-    assertInsideRoot(petsRoot, candidate);
+    const canonicalPetsRoot = await realpath(petsRoot);
+    assertInsideRoot(canonicalPetsRoot, candidate);
     await validateDesktopPetPackageAssets(sourceDir, petPackage, { copyTo: candidate });
     await writeFile(join(candidate, "pet.json"), `${JSON.stringify(metadata, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
     const state = await runPetInstallTransaction({
-      petsRoot,
+      petsRoot: canonicalPetsRoot,
       petId: metadata.id,
       candidateDir: candidate,
-      validateCandidate: async (directory) => {
-        const candidatePackage = await validateExtractedPet(directory);
-        if (candidatePackage.metadata.id !== metadata.id) throw new Error("Pet package id changed during installation.");
-      },
       mutateState: () => upsertPetState({ id: metadata.id, displayName: metadata.displayName, description: metadata.description }),
     });
     notifyPetInstallationChanged(metadata.id);
@@ -507,7 +495,40 @@ async function extractPetZip(zip: Buffer, tempDir: string): Promise<void> {
   if (format === "classic") assertPetPackageFiles(files);
 }
 
-async function validateExtractedPet(tempDir: string): Promise<PetPackage> {
+async function readBoundedUserPickedFile(path: string, maxBytes: number, label: string): Promise<Buffer> {
+  const resolved = resolve(path);
+  const stats = await stat(resolved);
+  if (!stats.isFile()) throw new Error(`${label} must be a file.`);
+  if (stats.size <= 0 || stats.size > maxBytes) throw new Error(`${label} size is invalid.`);
+  const file = await open(resolved, constants.O_RDONLY);
+  try {
+    const openedStats = await file.stat();
+    if (!openedStats.isFile() || openedStats.size <= 0 || openedStats.size > maxBytes) {
+      throw new Error(`${label} size is invalid.`);
+    }
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, maxBytes + 1));
+    while (true) {
+      const remaining = maxBytes + 1 - totalBytes;
+      const { bytesRead } = await file.read(chunk, 0, Math.min(chunk.length, remaining), null);
+      if (bytesRead === 0) break;
+      totalBytes += bytesRead;
+      if (totalBytes > maxBytes) {
+        throw new Error(`${label} size is invalid.`);
+      }
+      chunks.push(Buffer.from(chunk.subarray(0, bytesRead)));
+    }
+    if (totalBytes <= 0) {
+      throw new Error(`${label} size is invalid.`);
+    }
+    return chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, totalBytes);
+  } finally {
+    await file.close();
+  }
+}
+
+async function readExtractedPetPackage(tempDir: string): Promise<PetPackage> {
   const petJsonPath = join(tempDir, "pet.json");
   assertOutputPathInside(tempDir, petJsonPath);
 
@@ -515,6 +536,11 @@ async function validateExtractedPet(tempDir: string): Promise<PetPackage> {
   const parsedId = isRecord(parsed) && typeof parsed.id === "string" ? parsed.id : basename(tempDir);
   const petPackage = validatePetPackageMetadata(parsed, parsedId);
   assertSafePetId(petPackage.metadata.id);
+  return petPackage;
+}
+
+async function validateExtractedPet(tempDir: string): Promise<PetPackage> {
+  const petPackage = await readExtractedPetPackage(tempDir);
   await validateDesktopPetPackageAssets(tempDir, petPackage, { exactPackage: true });
   return petPackage;
 }

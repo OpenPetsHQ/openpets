@@ -6,6 +6,7 @@ import {
   assertPublicHost,
   isExplicitLocalIp,
   isPrivateIp,
+  normalizeNetHeaders,
   safeHttpFetch,
   safeHttpStream,
   setPluginSdkNetworkTestHooks,
@@ -604,6 +605,55 @@ await test("rejecting agent cleanup preserves the request outcome without an unh
     assert.equal(unhandled, false);
   } finally {
     process.off("unhandledRejection", onUnhandled);
+    restore();
+  }
+});
+
+await test("normalizeNetHeaders allows Origin/Referer and RFC 9110 tokens while throwing on forbidden or invalid headers", () => {
+  assert.deepEqual(
+    normalizeNetHeaders({
+      Origin: "https://app.example",
+      Referer: "https://app.example/page",
+      "X-Custom_Token.1": "ok",
+    }),
+    {
+      origin: "https://app.example",
+      referer: "https://app.example/page",
+      "x-custom_token.1": "ok",
+    },
+  );
+  assert.equal(normalizeNetHeaders(undefined), undefined);
+  for (const forbidden of ["Host", "Cookie", "Content-Length", "Transfer-Encoding", "Connection", "Upgrade", "Proxy-Authorization", "Sec-Fetch-Site"]) {
+    assert.throws(() => normalizeNetHeaders({ [forbidden]: "x" }), /not allowed/);
+  }
+  assert.throws(() => normalizeNetHeaders({ "Bad Header": "x" }), /name is invalid/);
+  assert.throws(() => normalizeNetHeaders({ "X-Ok": "bad\r\nvalue" }), /invalid characters/);
+  const tooMany = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`x-h-${i}`, "1"]));
+  assert.throws(() => normalizeNetHeaders(tooMany), /too many headers/);
+});
+
+await test("response headers expose general headers, strip set-cookie, and apply count/value caps", async () => {
+  const bigHeaders = new Headers({
+    "content-type": "application/json",
+    link: "<https://api.example/page/2>; rel=\"next\"",
+    "x-ratelimit-reset": "1700000000",
+    "set-cookie": "session=secret; HttpOnly",
+    "set-cookie2": "session2=secret",
+    "x-long": "a".repeat(9_000),
+  });
+  for (let i = 0; i < 80; i += 1) bigHeaders.set(`z-extra-${i}`, String(i));
+  const restore = setPluginSdkNetworkTestHooks({
+    fetch: (async () => response("{\"ok\":true}", { status: 200, headers: bigHeaders })) as typeof undiciFetch,
+  });
+  try {
+    const result = await safeHttpFetch("https://1.1.1.1/", { method: "GET" }, new Set(["1.1.1.1"]), false, undefined, limits);
+    assert.equal(result.headers.link, "<https://api.example/page/2>; rel=\"next\"");
+    assert.equal(result.headers["x-ratelimit-reset"], "1700000000");
+    assert.equal("set-cookie" in result.headers, false);
+    assert.equal("set-cookie2" in result.headers, false);
+    assert.equal(result.headers["x-long"]?.length, 8_192);
+    assert.ok(Object.keys(result.headers).length <= 64);
+  } finally {
     restore();
   }
 });

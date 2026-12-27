@@ -57,7 +57,8 @@ export function redactHttpErrorText(value: string): string {
   return value
     .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
     .replace(/\b((?:authorization|x-api-key|xi-api-key|api-key|cookie|set-cookie)\s*:\s*)(?:Bearer\s+)?\S+/gi, "$1[redacted]")
-    .replace(/\b((?:access_?token|refresh_?token|client_?secret|api_?key|code_?verifier|token|code|key)=)[^\s&"']+/gi, "$1[redacted]")
+    .replace(/\b((?:access_?token|refresh_?token|client_?secret|api_?key|code_?verifier)=)[^\s&"']+/gi, "$1[redacted]")
+    .replace(/(?<=[?&])((?:token|code|key)=)[^\s&"']+/gi, "$1[redacted]")
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
     .trim();
 }

@@ -33,8 +33,6 @@ const chipToneClasses = [
   "whats-new-chip-yellow",
 ] as const;
 
-const bundledImagePattern = /^[a-z0-9][a-z0-9._-]{0,80}\.(?:png|webp|jpg|jpeg|svg)$/u;
-
 function logWhatsNew(event: string, fields: Record<string, unknown>): void {
   console.info(`[ControlCenterWhatsNew] ${JSON.stringify({ event, ...fields })}`);
 }
@@ -169,7 +167,7 @@ function WhatsNewEntrySection({
   const { t } = useI18n();
   const headline = t(entry.headlineKey);
   const headingId = isNewest ? "whats-new-title" : `whats-new-title-${entry.version}`;
-  const art = entry.art && bundledImagePattern.test(entry.art) ? `whats-new/${entry.art}` : undefined;
+  const art = entry.art ? `whats-new/${entry.art}` : undefined;
 
   return (
     <section className={`whats-new-entry ${isNewest ? "" : "whats-new-entry-older"}`} aria-labelledby={headingId}>
@@ -239,7 +237,7 @@ function WhatsNewEntrySection({
 
 function WhatsNewItemRow({ item }: { item: WhatsNewItem }) {
   const { t } = useI18n();
-  const image = item.image && bundledImagePattern.test(item.image) ? `whats-new/${item.image}` : undefined;
+  const image = item.image ? `whats-new/${item.image}` : undefined;
 
   return (
     <li className="whats-new-item">

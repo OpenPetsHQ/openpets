@@ -13,7 +13,6 @@ import {
   type PetAssistantTextModelRequest,
   type PetAssistantTextModelResponse,
   type PetAssistantToolCall,
-  type PetAssistantToolOutcome,
   type PetAssistantToolResult,
   type PetAssistantTurnOptions,
   type PetAssistantTurnResult,
@@ -22,7 +21,7 @@ import {
 } from "./pet-assistant-types.js";
 import { randomUUID } from "node:crypto";
 import { byteLength, cloneAndFreeze, deepFreeze, isPlainObject, isStrictJsonValue, jsonByteLength } from "../shared/pet-assistant-json.js";
-import { buildPetAssistantTools, collectCapabilityOutcomes, unresolvedCapabilityOutcomes, type PetAssistantToolSet } from "./pet-assistant-tools.js";
+import { buildPetAssistantTools, collectCapabilityOutcomes, type PetAssistantToolSet } from "./pet-assistant-tools.js";
 import { normalizePetAssistantPersonality, serializePetAssistantPersonality, type PetAssistantPersonality } from "./pet-assistant-personality.js";
 import type { PetAssistantArchivedMessage, PetAssistantArchiveAccessor } from "./pet-assistant-archive.js";
 import { PetAssistantMemory } from "./pet-assistant-memory.js";
@@ -287,10 +286,8 @@ export class PetAssistantService {
     const finish = (result: PetAssistantTurnResult): PetAssistantTurnResult => {
       if (active.terminal.value) return active.terminal.value;
       const toolOutcomes = collectCapabilityOutcomes(active.turnMessages);
-      const outcomeSummary = summarizeCapabilityOutcomes(toolOutcomes);
-      replaceTerminalAssistantText(active.turnMessages, outcomeSummary);
       const terminalResult = toolOutcomes.length > 0
-        ? { ...result, ...(outcomeSummary === undefined ? {} : { response: outcomeSummary }), toolOutcomes }
+        ? { ...result, toolOutcomes }
         : result;
       this.#memory.commitCompletedTurn(conversationId, active.archiveTurnId, terminalResult, active.turnMessages);
       active.terminal.value = freezeEvent(terminalResult);
@@ -359,14 +356,12 @@ export class PetAssistantService {
           if (typeof generated.text !== "string") return finish(this.#failed(conversationId, turnId, "Text model returned invalid text."));
           if (generated.text.trim() === "") return finish(this.#failed(conversationId, turnId, "Text model returned empty text."));
           if (byteLength(generated.text) > this.#limits.maxFinalOutputBytes) return finish(this.#failed(conversationId, turnId, "Assistant final response is too large."));
-          const toolOutcomes = collectCapabilityOutcomes(turnMessages);
-          const guardedText = summarizeCapabilityOutcomes(toolOutcomes) ?? generated.text;
-          const assistant: PetAssistantMessage = deepFreeze({ role: "assistant", content: guardedText });
+          const assistant: PetAssistantMessage = deepFreeze({ role: "assistant", content: generated.text });
           this.#emitActivity(conversationId, turnId, "responding");
           this.#emitTranscript(conversationId, turnId, assistant);
           messages = [...messages, assistant];
           turnMessages.push(assistant);
-          return finish({ conversationId, turnId, status: "completed", response: guardedText });
+          return finish({ conversationId, turnId, status: "completed", response: generated.text });
         }
         if (generated.type !== "tool-calls" || !Array.isArray(generated.toolCalls)) return finish(this.#failed(conversationId, turnId, "Text model returned an invalid response."));
         if (generated.text !== undefined && typeof generated.text !== "string") return finish(this.#failed(conversationId, turnId, "Text model returned invalid assistant text."));
@@ -454,9 +449,7 @@ export class PetAssistantService {
   #finishRealtimeTurn(state: RealtimeTurnState, result: PetAssistantTurnResult, cleanup: () => void): PetAssistantTurnResult {
     if (state.terminal.value) return state.terminal.value;
     const outcomes = collectCapabilityOutcomes(state.messages);
-    const summary = summarizeCapabilityOutcomes(outcomes);
-    replaceTerminalAssistantText(state.messages, summary);
-    const terminalResult = outcomes.length > 0 ? { ...result, ...(summary === undefined ? {} : { response: summary }), toolOutcomes: outcomes } : result;
+    const terminalResult = outcomes.length > 0 ? { ...result, toolOutcomes: outcomes } : result;
     this.#memory.commitCompletedTurn(state.conversationId, state.archiveTurnId, terminalResult, state.messages);
     state.terminal.value = freezeEvent(terminalResult);
     if (result.status === "cancelled") this.#emitActivity(state.conversationId, state.turnId, "cancelled", state.activeToolName);
@@ -571,34 +564,6 @@ function formatLocalTimestamp(date: Date): string {
   const datePart = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   const timePart = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
   return `${datePart}T${timePart}${offset}`;
-}
-
-/**
- * Unresolved hard capability failures replace untrusted final model prose.
- * Self-corrected retries (a later-step completed call to the same operation)
- * and missing-information rejections (where the model asks the user for a
- * required value) keep the model's natural reply.
- */
-function summarizeCapabilityOutcomes(outcomes: readonly PetAssistantToolOutcome[]): string | undefined {
-  const unresolved = unresolvedCapabilityOutcomes(outcomes);
-  const hasUnresolvedFailure = unresolved.some(
-    (outcome) => !(outcome.result.status === "rejected" && outcome.result.missingInformation === true),
-  );
-  if (!hasUnresolvedFailure) {
-    return undefined;
-  }
-  const counts = { completed: 0, rejected: 0, unavailable: 0, indeterminate: 0 };
-  for (const outcome of outcomes) counts[outcome.result.status] += 1;
-  return `Capability outcomes: completed=${counts.completed}, rejected=${counts.rejected}, unavailable=${counts.unavailable}, indeterminate=${counts.indeterminate}.`;
-}
-
-function replaceTerminalAssistantText(messages: PetAssistantMessage[] | undefined, summary: string | undefined): void {
-  if (summary === undefined || messages === undefined || messages.length === 0) return;
-  const lastIndex = messages.length - 1;
-  const lastMessage = messages[lastIndex];
-  if (lastMessage?.role === "assistant" && lastMessage.toolCalls === undefined) {
-    messages[lastIndex] = deepFreeze({ role: "assistant", content: summary });
-  }
 }
 
 function validateToolCalls(

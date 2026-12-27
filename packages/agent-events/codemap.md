@@ -4,7 +4,7 @@ Speech pools and validation for agent feedback messages.
 
 ## Responsibility
 
-Provides categorized speech pools (thinking, success, error, permission, question) and validation logic for agent-facing messages. Ensures messages are safe (no code, URLs, paths, secrets) and appropriately sized (1-140 chars, single line).
+Provides categorized speech pools (thinking, success, error, permission, question) and validation logic for agent-facing messages. Ensures messages are well-formed (trimmed, single line, 1-140 chars, no control characters).
 
 ## Design
 
@@ -15,12 +15,9 @@ Provides categorized speech pools (thinking, success, error, permission, questio
 - `permission`: "Approval needed"
 - `question`: "Question for you", "Quick question", "Need your input"
 
-**Validation Strategy**: Regex-based validation rejecting:
-- Multi-line content (`\r|\n`)
-- Code-like patterns (backticks, keywords, braces)
-- URLs (`https?://`, `www.`)
-- File paths (slashes, drive letters)
-- Secrets (`api_key`, `secret`, `password`, `token`)
+**Validation Strategy**: Structural validation enforcing:
+- Non-empty trimmed string (1-140 chars)
+- Single-line content (no `\r`, `\n`, or control characters)
 
 **Random Selection**: `pickHookSpeech()` uses bounded random index selection with fallback chains.
 

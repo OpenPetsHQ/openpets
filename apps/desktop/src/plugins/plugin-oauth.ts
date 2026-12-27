@@ -307,8 +307,8 @@ function sanitizeOauthErrorPart(value: unknown, limit: number): string | undefin
   if (typeof value !== "string") return undefined;
   const sanitized = value
     .replace(/[\0-\x1F\x7F]+/g, " ")
-    .replace(/\b(?:authorization_?)?code=[^\s&]+/gi, "code=[redacted]")
-    .replace(/\b(?:access_?|refresh_?)?token=[^\s&]+/gi, "token=[redacted]")
+    .replace(/(?:(?<=[?&])code|\bauthorization_?code)=[^\s&]+/gi, "code=[redacted]")
+    .replace(/(?:(?<=[?&])token|\b(?:access|refresh)_?token)=[^\s&]+/gi, "token=[redacted]")
     .replace(/\bclient_secret=[^\s&]+/gi, "client_secret=[redacted]")
     .replace(/\bcode_verifier=[^\s&]+/gi, "code_verifier=[redacted]")
     .replace(/\s+/g, " ")

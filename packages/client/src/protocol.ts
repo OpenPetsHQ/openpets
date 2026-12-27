@@ -79,16 +79,17 @@ export function isClaudePermissionRequestAllowEligible(
 
 export function validateClaudePermissionRequest(value: ClaudePermissionRequest): ClaudePermissionRequest {
   if (!value || typeof value !== "object") throw new OpenPetsClientError("invalid_params", "Claude permission request must be an object.");
-  if (typeof value.toolName !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(value.toolName)) {
+  if (!isSafeClaudePromptText(value.toolName, 128)) {
     throw new OpenPetsClientError("invalid_params", "Invalid Claude tool name.");
   }
+  const toolName = value.toolName.trim();
   if (!isSafeClaudePromptText(value.summary, 180)) {
     throw new OpenPetsClientError("invalid_params", "Claude permission summary is not safe to display.");
   }
   if (value.allowAvailable !== undefined && typeof value.allowAvailable !== "boolean") {
     throw new OpenPetsClientError("invalid_params", "Claude permission allow availability must be a boolean.");
   }
-  if (value.allowAvailable === true && !isClaudePermissionRequestAllowEligible(value)) {
+  if (value.allowAvailable === true && !isClaudePermissionRequestAllowEligible({ ...value, toolName })) {
     throw new OpenPetsClientError("invalid_params", "Claude permission request is not eligible for Allow.");
   }
   if (value.leaseId !== undefined && (typeof value.leaseId !== "string" || value.leaseId.length < 1 || value.leaseId.length > 120 || /[\0\r\n]/.test(value.leaseId))) {
@@ -115,7 +116,7 @@ export function validateClaudePermissionRequest(value: ClaudePermissionRequest):
       });
     });
   }
-  return value;
+  return toolName === value.toolName ? value : { ...value, toolName };
 }
 
 export function parseClaudePermissionPromptResult(value: unknown): ClaudePermissionPromptResult {
@@ -135,10 +136,7 @@ function isSafeClaudePromptText(value: unknown, maxLength: number): value is str
   return typeof value === "string"
     && value.trim().length > 0
     && value.length <= maxLength
-    && !/[\x00-\x1F\x7F]/.test(value)
-    && !/https?:\/\/|www\.|\b[A-Za-z]:\\|(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/i.test(value)
-    && !/\b(api[_-]?key|token|password|secret|authorization)\b\s*[:=]/i.test(value)
-    && !/\bBearer\s/i.test(value);
+    && !/[\x00-\x1F\x7F]/.test(value);
 }
 
 export type OpenPetsIpcMethod =

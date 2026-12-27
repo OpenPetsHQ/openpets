@@ -56,13 +56,14 @@ assert.equal(formatClaudePermissionDecision("deny"), `${JSON.stringify({ hookSpe
 assert.equal(formatClaudePermissionDecision("allow", { command: "pnpm test" }), `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput: { command: "pnpm test" } } } })}\n`);
 
 validateHookSpeech("Thinking it through");
+assert.equal(validateHookSpeech("Tests pass, let me know"), "Tests pass, let me know");
 for (const [category, messages] of Object.entries(hookSpeechPools) as Array<[string, readonly string[]]>) {
   for (const message of messages) {
     assert.match(message, /^[A-Z]/, `${category} hook speech must start with an uppercase letter: ${message}`);
     validateHookSpeech(message);
   }
 }
-for (const unsafe of ["", "a".repeat(141), "line\nbreak", "const x = 1", "https://example.com", "/Users/alvin/project", "api_key=secret"]) {
+for (const unsafe of ["", "   ", "a".repeat(141), "line\nbreak", "bad\0char"]) {
   assert.throws(() => validateHookSpeech(unsafe));
 }
 
@@ -96,9 +97,32 @@ const permissionClient = {
 const permissionResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test" } }), { client: permissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-throttle.json"), now: () => 100_000, random: () => 0 });
 assert.equal(permissionResult?.permissionDecision, "allow");
 assert.deepEqual(permissionCalls, [{ toolName: "Bash", summary: "Run pnpm test.", allowAvailable: true }]);
+const mcpPermissionCalls: Array<{ readonly toolName: string; readonly summary: string; readonly allowAvailable?: boolean }> = [];
+const mcpToolResult = await handleClaudeHookPayload(
+  JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "mcp__chrome-devtools__take_screenshot", tool_input: {} }),
+  {
+    client: {
+      ...permissionClient,
+      requestClaudePermission: async (request) => {
+        mcpPermissionCalls.push({ toolName: request.toolName, summary: request.summary, allowAvailable: request.allowAvailable });
+        return "deny" as const;
+      },
+    },
+    interactivePermissionRequests: true,
+    throttlePath: join(dir, "permission-mcp-throttle.json"),
+    now: () => 100_000,
+    random: () => 0,
+  },
+);
+assert.equal(mcpToolResult?.permissionDecision, "deny");
+assert.deepEqual(mcpPermissionCalls, [{
+  toolName: "mcp__chrome-devtools__take_screenshot",
+  summary: "Review the full request in Claude Code before allowing.",
+  allowAvailable: false,
+}]);
 const hiddenCommandResult = await handleClaudeHookPayload(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pnpm test && git push https://private.example" } }), { client: permissionClient, interactivePermissionRequests: true, throttlePath: join(dir, "permission-hidden-command-throttle.json"), now: () => 100_000, random: () => 0 });
 assert.equal(hiddenCommandResult?.permissionDecision, undefined, "an incomplete summary cannot approve the hidden command");
-assert.deepEqual(permissionCalls[1], {
+assert.deepEqual(permissionCalls.at(-1), {
   toolName: "Bash",
   summary: "Run a shell command; review it in Claude Code before allowing.",
   allowAvailable: false,

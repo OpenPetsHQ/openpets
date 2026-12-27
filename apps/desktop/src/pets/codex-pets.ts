@@ -47,12 +47,12 @@ export async function migrateLegacyCodexV2ImportsAtStartup(): Promise<LegacyCode
 export async function getCodexPetsUiState(): Promise<CodexPetUiState> {
   try {
     const root = await validateCodexRoot();
-    const entries = (await readdir(codexPetsRoot, { withFileTypes: true })).sort((left, right) => left.name.localeCompare(right.name));
+    const entries = (await readdir(root, { withFileTypes: true })).sort((left, right) => left.name.localeCompare(right.name));
     const pets: CodexPetUiItem[] = [];
     let attemptedDirectories = 0;
 
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      if ((!entry.isDirectory() && !entry.isSymbolicLink()) || entry.name.startsWith(".")) continue;
       attemptedDirectories += 1;
       if (attemptedDirectories > maxCodexPets) break;
       const pet = await tryReadCodexPet(root, join(root, entry.name), entry.name);
@@ -72,9 +72,8 @@ export async function getCodexPetsUiState(): Promise<CodexPetUiState> {
 export async function importCodexPet(petId: string): Promise<OpenPetsStateV1> {
   assertSafePetId(petId);
   const root = await validateCodexRoot();
-  const sourceDir = resolve(root, petId);
-  await assertCodexPetDirectory(root, sourceDir);
-  const metadata = await readCodexPetMetadata(root, sourceDir, petId);
+  const sourceDir = await assertCodexPetDirectory(root, resolve(root, petId));
+  const metadata = await readCodexPetMetadata(sourceDir, petId);
   const petsRoot = getPetsRoot();
   await assertNoUnresolvedPetInstallTransaction(petsRoot, metadata.id);
   const candidate = await createPetInstallCandidate(petsRoot, metadata.id);
@@ -85,11 +84,6 @@ export async function importCodexPet(petId: string): Promise<OpenPetsStateV1> {
       petsRoot,
       petId: metadata.id,
       candidateDir: candidate,
-      validateCandidate: async (directory) => {
-        const candidateMetadata = JSON.parse((await readBoundedRegularFile(join(directory, "pet.json"), maxCodexPetJsonBytes, "pet.json")).toString("utf8")) as unknown;
-        const validatedMetadata = validateCodexPetMetadata(candidateMetadata, metadata.id);
-        await validatePetAtlases(directory, validatedMetadata, maxCodexSpritesheetBytes, { exactPackage: true });
-      },
       mutateState: () => installPetState({
         id: metadata.id,
         displayName: metadata.displayName,
@@ -105,8 +99,9 @@ export async function importCodexPet(petId: string): Promise<OpenPetsStateV1> {
 
 async function tryReadCodexPet(root: string, dir: string, folderName: string): Promise<CodexPetUiItem | null> {
   try {
-    const metadata = await readCodexPetMetadata(root, dir, folderName);
-    const spritesheetPath = join(dir, metadata.spritesheetPath);
+    const canonicalDir = await assertCodexPetDirectory(root, dir);
+    const metadata = await readCodexPetMetadata(canonicalDir, folderName);
+    const spritesheetPath = join(canonicalDir, metadata.spritesheetPath);
     const spritesheet = await validateSpritesheet(spritesheetPath, metadata);
     const spriteLayout = getCodexPetSpriteLayout(metadata);
     const preview = await createCodexThumbnailDataUrl(spritesheetPath, spriteLayout, spritesheet);
@@ -127,15 +122,14 @@ async function tryReadCodexPet(root: string, dir: string, folderName: string): P
 export async function readCodexPetSpritesheet(petId: string): Promise<{ readonly bytes: Buffer; readonly mimeType: string }> {
   assertSafePetId(petId);
   const root = await validateCodexRoot();
-  const sourceDir = resolve(root, petId);
-  const metadata = await readCodexPetMetadata(root, sourceDir, petId);
+  const sourceDir = await assertCodexPetDirectory(root, resolve(root, petId));
+  const metadata = await readCodexPetMetadata(sourceDir, petId);
   const spritesheet = await readBoundedRegularFile(join(sourceDir, metadata.spritesheetPath), maxCodexSpritesheetBytes, metadata.spritesheetPath);
   await validateCodexPetSpritesheet(spritesheet, metadata);
   return { bytes: spritesheet, mimeType: petSpritesheetMimeType(metadata.spritesheetPath) };
 }
 
-async function readCodexPetMetadata(root: string, dir: string, folderName: string): Promise<CodexPetMetadata> {
-  await assertCodexPetDirectory(root, dir);
+async function readCodexPetMetadata(dir: string, folderName: string): Promise<CodexPetMetadata> {
   assertSafePetId(folderName);
   const petJson = join(dir, "pet.json");
   const parsed = JSON.parse((await readBoundedRegularFile(petJson, maxCodexPetJsonBytes, "pet.json")).toString("utf8")) as unknown;
@@ -169,33 +163,27 @@ async function createCodexThumbnailDataUrl(path: string, spriteLayout: CodexPetS
     .resize(54, 58, { fit: "fill" })
     .png()
     .toBuffer();
-  const afterStats = await lstat(path);
-  if (afterStats.isSymbolicLink() || !afterStats.isFile() || afterStats.size !== stats.size || afterStats.mtimeMs !== stats.mtimeMs) return "";
   const dataUrl = `data:image/png;base64,${thumbnail.toString("base64")}`;
   codexThumbnailCache.set(cacheKey, dataUrl);
   return dataUrl;
 }
 
 async function validateCodexRoot(): Promise<string> {
-  const root = resolve(codexPetsRoot);
-  const rootStats = await lstat(root);
-  if (rootStats.isSymbolicLink()) throw new Error("Codex pets root cannot be a symlink.");
+  const realRoot = await realpath(resolve(codexPetsRoot));
+  const rootStats = await lstat(realRoot);
   if (!rootStats.isDirectory()) throw new Error("Codex pets path is not a directory.");
-  const realRoot = await realpath(root);
-  if (realRoot !== root) throw new Error("Codex pets root path is not canonical.");
-  return root;
+  return realRoot;
 }
 
-async function assertCodexPetDirectory(root: string, target: string): Promise<void> {
+async function assertCodexPetDirectory(root: string, target: string): Promise<string> {
   const resolvedTarget = resolve(target);
   if (resolvedTarget === root || !resolvedTarget.startsWith(`${root}${sep}`) || basename(resolvedTarget).startsWith(".")) {
     throw new Error("Resolved path escapes Codex pets directory.");
   }
-  const dirStats = await lstat(resolvedTarget);
-  if (dirStats.isSymbolicLink()) throw new Error("Codex pet directory cannot be a symlink.");
-  if (!dirStats.isDirectory()) throw new Error("Codex pet path must be a directory.");
   const realTarget = await realpath(resolvedTarget);
-  if (!realTarget.startsWith(`${root}${sep}`)) throw new Error("Codex pet directory escapes Codex pets root.");
+  const dirStats = await lstat(realTarget);
+  if (!dirStats.isDirectory()) throw new Error("Codex pet path must be a directory.");
+  return realTarget;
 }
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {

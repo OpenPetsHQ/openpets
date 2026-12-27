@@ -180,16 +180,13 @@ export function validateSayMessage(value: unknown): string {
   const message = value.trim();
   if (message.length < 1) throw new IpcProtocolError("invalid_params", "Message cannot be empty.");
   if (message.length > 140) throw new IpcProtocolError("invalid_params", "Message is too long.");
-  if (/[\r\n]/.test(message)) throw new IpcProtocolError("invalid_params", "Message must be single-line.");
-  if (/```|<script|function\s+\w+|=>|\b(class|import|export|const|let|var)\b/.test(message)) throw new IpcProtocolError("invalid_params", "Message looks like code.");
-  if (/https?:\/\/|www\.|\/[\w.-]+\/[\w./-]+|[A-Za-z]:\\/.test(message)) throw new IpcProtocolError("invalid_params", "Message contains a URL or path-like content.");
-  if (/(api[_-]?key|secret|token|password|passwd|BEGIN [A-Z ]+PRIVATE KEY)/i.test(message)) throw new IpcProtocolError("invalid_params", "Message looks secret-like.");
+  if (/[\0\r\n]/.test(message)) throw new IpcProtocolError("invalid_params", "Message must be single-line.");
   return message;
 }
 
 export function validateClaudePermissionRequest(value: unknown): ClaudePermissionRequest {
   if (!isRecord(value)) throw new IpcProtocolError("invalid_params", "Claude permission request must be an object.");
-  if (typeof value.toolName !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(value.toolName)) {
+  if (!isSafeClaudePromptText(value.toolName, 128)) {
     throw new IpcProtocolError("invalid_params", "Invalid Claude tool name.");
   }
   if (!isSafeClaudePromptText(value.summary, 180)) {
@@ -202,7 +199,7 @@ export function validateClaudePermissionRequest(value: unknown): ClaudePermissio
   const leaseId = validateOptionalLeaseId(value.leaseId);
   const questions = value.questions === undefined ? undefined : validateClaudePermissionQuestions(value.questions);
   const request = {
-    toolName: value.toolName,
+    toolName: value.toolName.trim(),
     summary: value.summary.trim(),
     ...(questions ? { questions } : {}),
   };
@@ -264,10 +261,7 @@ function isSafeClaudePromptText(value: unknown, maxLength: number): value is str
   return typeof value === "string"
     && value.trim().length > 0
     && value.length <= maxLength
-    && !/[\x00-\x1F\x7F]/.test(value)
-    && !/https?:\/\/|www\.|\b[A-Za-z]:\\|(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/i.test(value)
-    && !/\b(api[_-]?key|token|password|secret|authorization)\b\s*[:=]/i.test(value)
-    && !/\bBearer\s/i.test(value);
+    && !/[\x00-\x1F\x7F]/.test(value);
 }
 
 export function validateOptionalLeaseId(value: unknown): string | undefined {
@@ -363,13 +357,14 @@ export function validateMediaPath(value: unknown): string {
 
 /**
  * Schemes that must never reach shell.openExternal from IPC input: local
- * content and script execution (file/javascript/data/...), plain http (no
- * downgrade from https), and Windows shell handlers with side effects.
- * Everything else — https plus custom registered app protocols (the point of
- * this field: hand the click back to the tool that sent the media) — is
+ * content and script execution (file/javascript/data/...), non-loopback plain
+ * http (no downgrade from https), and Windows shell handlers with side effects.
+ * Loopback http (localhost, 127.0.0.1, [::1]), https, and custom registered
+ * app protocols (handing the click back to the tool that sent the media) are
  * allowed; an unregistered custom scheme is a no-op at the OS level.
  */
-const blockedClickUrlProtocols = new Set(["http:", "file:", "javascript:", "data:", "vbscript:", "blob:", "about:", "chrome:", "ms-appx:", "ms-appx-web:", "shell:", "search-ms:", "search:", "res:"]);
+const blockedClickUrlProtocols = new Set(["file:", "javascript:", "data:", "vbscript:", "blob:", "about:", "chrome:", "ms-appx:", "ms-appx-web:", "shell:", "search-ms:", "search:", "res:"]);
+const allowedHttpLoopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export function validateMediaClickUrl(value: unknown): string | undefined {
   if (value === undefined) return undefined;
@@ -384,7 +379,14 @@ export function validateMediaClickUrl(value: unknown): string | undefined {
   } catch {
     throw new IpcProtocolError("invalid_params", "Click URL must be an absolute URL.");
   }
-  if (blockedClickUrlProtocols.has(parsed.protocol.toLowerCase())) {
+  const protocol = parsed.protocol.toLowerCase();
+  if (protocol === "http:") {
+    if (!allowedHttpLoopbackHosts.has(parsed.hostname.toLowerCase())) {
+      throw new IpcProtocolError("invalid_params", "Click URL scheme is not allowed.");
+    }
+    return trimmed;
+  }
+  if (blockedClickUrlProtocols.has(protocol)) {
     throw new IpcProtocolError("invalid_params", "Click URL scheme is not allowed.");
   }
   return trimmed;

@@ -30,7 +30,9 @@ try {
   assert.equal(settings.profiles.realtime?.adapter === "openai-realtime" ? settings.profiles.realtime.realtimeModel : undefined, "gpt-realtime-2.1");
   assert.ok(settings.quarantinedProfiles.corrupt, "invalid persisted profiles remain recoverable in quarantine");
   assert.equal(JSON.parse(readFileSync(join(directory, "openpets-plugin-platform.json"), "utf8")).version, 1);
-  assert.throws(() => createProviderProfile({ id: "corrupt", label: "Replacement", adapter: "system-tts", model: "" }), /quarantined/);
+  const replaced = createProviderProfile({ id: "corrupt", label: "Replacement", adapter: "system-tts", model: "" });
+  assert.equal(replaced.profiles.corrupt?.label, "Replacement");
+  assert.equal(replaced.quarantinedProfiles.corrupt, undefined, "replacing a quarantined profile clears its quarantine entry");
 
   selectProviderProfile("tts", "eleven");
   assert.equal(profileStatus(getPluginPlatformSettings(), "tts", () => false).state, "missing-secret");

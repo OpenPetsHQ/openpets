@@ -59,9 +59,16 @@ test("Teams enrollment links accept only the exact deep-link contract", () => {
   assert.deepEqual(findTeamEnrollmentLink(["--x", "openpets://teams/enroll?intent=good"]), { intentId: "good" });
 });
 
-test("Team Pack validation rejects malformed server payloads and bounds configuration", () => {
+test("Team Pack validation rejects malformed server payloads, bounds configuration, and ignores unknown fields", () => {
   assert.throws(() => validateTeamPack({ version: 1, revision: 1, items: [{ ...item(), sha256: "bad" }] }));
-  assert.throws(() => validateTeamPack({ version: 1, revision: 1, items: [{ ...item(), extra: true }] }));
+  const withExtras = validateTeamPack({
+    version: 1,
+    revision: 1,
+    futurePackField: "ignored",
+    items: [{ ...item(), extra: true }],
+  });
+  assert.equal("futurePackField" in withExtras, false);
+  assert.equal("extra" in withExtras.items[0]!, false);
   assert.throws(() => validateTeamPack({
     version: 1,
     revision: 1,
@@ -340,6 +347,27 @@ test("Teams enrollment enforces the server's 80-character display-name limit", a
     "a".repeat(81),
     expiresAt,
   ), /input is invalid/);
+});
+
+test("Teams enrollment accepts opaque non-CRLF device credentials and rejects empty or CRLF tokens", async () => {
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const makeClient = (deviceCredential: string) => new TeamApiClient({
+    baseUrl: "https://teams.example.test/",
+    fetchImpl: async () => new Response(JSON.stringify({
+      deviceId: "device-1",
+      organization: { id: "org-1", name: "Acme" },
+      deviceCredential,
+      packRevision: 1,
+    }), { status: 201 }),
+  });
+
+  const jwtLike = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkZXYtMSJ9.sig+value/123=";
+  const ok = await makeClient(jwtLike).completeEnrollment("intent-1", "desktop-proof", "desktop-installation", "Alice", expiresAt);
+  assert.equal(ok.deviceCredential, jwtLike);
+
+  await assert.rejects(() => makeClient("").completeEnrollment("intent-1", "desktop-proof", "desktop-installation", "Alice", expiresAt));
+  await assert.rejects(() => makeClient("tok\r\nX-Injected: 1").completeEnrollment("intent-1", "desktop-proof", "desktop-installation", "Alice", expiresAt));
+  await assert.rejects(() => makeClient("a".repeat(1025)).completeEnrollment("intent-1", "desktop-proof", "desktop-installation", "Alice", expiresAt));
 });
 
 test("Teams renderer validates the 80-character display-name contract and preview snapshot fields", () => {

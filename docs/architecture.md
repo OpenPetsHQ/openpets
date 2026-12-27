@@ -169,10 +169,9 @@ definitions/results. Personality values are communication preferences only and
 cannot change host rules, permissions, available capabilities, or authoritative
 capability outcomes. The profile is persisted with app state and captured at
 turn start, so a Settings edit applies to the next turn without changing an
-already-running turn. If any structured capability outcome is rejected,
-unavailable, or indeterminate, the terminal user-visible response is a
-deterministic host-generated status summary instead of untrusted model prose;
-turns whose outcomes all complete retain the model response. The separately-owned
+already-running turn. Structured capability outcomes and host action cards remain the authoritative
+record for rejected, unavailable, or indeterminate calls while preserving the
+model's natural response. The separately-owned
 lazy companion chat renderer consumes a host-owned,
 in-memory current-session projection of those canonical events. It is
 presentation state only and remains distinct from the host-owned local archive

@@ -319,7 +319,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `default-pet-position-state.ts`: Electron-free default-pet position shape, coordinate/display-key normalization, and bounded per-monitor LRU updates
 - `app-state-core.ts`: Pet scale options, waiting-duration options/normalization, idle cursor-gaze default/normalization, onboarding normalization
 - `pet-assistant-json.ts`: Pure JSON object guards, deep cloning/freezing, and UTF-8 byte-length helpers shared by assistant capabilities, tools, service, and provider codecs
-- `pet-assistant-host.ts` / `pet-assistant-service.ts`: Host-owned provider-neutral assistant lifecycle, per-turn prompt composition, terminal outcome reduction (preserving self-corrected retries and `missingInformation` follow-ups while guarding unresolved failures), and generation-pinned capability routing
+- `pet-assistant-host.ts` / `pet-assistant-service.ts`: Host-owned provider-neutral assistant lifecycle, per-turn prompt composition, authoritative structured tool-outcome recording (preserving natural model prose), and generation-pinned capability routing
 - `pet-assistant-memory.ts`: Electron-/filesystem-free completed-turn memory owner with bounded active context, archive deduplication/context selection, canonical terminal-text appends, and archive list/delete/clear delegation
 - `pet-assistant-archive.ts`: Host-owned local terminal-text archive with atomic writes, retention/quarantine, and bounded prompt-window support
 - `pet-assistant-history-ipc.ts`: Pure narrow history list/delete/clear handler helpers, including startup and identifier validation
@@ -360,7 +360,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-studio-ipc.ts`: Authorized Control Center Credits, Stripe Checkout (`https://checkout.stripe.com/` host guard + `sessionGeneration`-guarded confirmation), Motion `credit_unlock` purchase, bounded 3-photo staging (with failed-pick rollback), slim Studio project CRUD, trusted-origin 1-click desktop install, and tokenless Web Studio handoff
 - `studio-billing-link-protocol.ts`: Pure parser for `openpets://studio-billing?status=success&session_id=cs_...` and `?status=cancelled` deep links
 - `studio-billing-contract.ts`: Pure billing, credit balance/costs, Motion `credit_unlock` purchase, slim Studio Project types/parsers, and `isValidStripeCheckoutUrl()` guard
-- `studio-contract.ts` / `studio-contract-types.ts`: Pure Studio Community Hub, Challenges, Entries, Creator Profiles, Keepsakes, Notifications, Pet Choice, Comments, `claimedReasons`, `insufficient_credits` (`402`), and Auth contract types (`studio-contract-types.ts`), strict runtime parsers, Studio media URL allowlist (incl. `/api/companions/`, `/api/challenges/covers/`), and canonical `openpets.dev` share-link builders
+- `studio-contract.ts` / `studio-contract-types.ts`: Pure Studio Community Hub, Challenges, Entries, Creator Profiles, Keepsakes, Notifications, Pet Choice, Comments, `claimedReasons`, `insufficient_credits` (`402`), and Auth contract types (`studio-contract-types.ts`), strict runtime parsers, Studio origin-pinned `/api/` media URL validation, and canonical `openpets.dev` share-link builders
 - `studio-auth-link-protocol.ts`: Pure parser for `openpets://studio-auth?code=...&nonce=...` deep links
 - `studio-session.ts`: Encrypted OS-keychain (`safeStorage`) Studio bearer token store (`openpets-studio-session.bin`), token-matched invalidation/updates (incl. mid-session `@username` rebind), and 10-minute PKCE verifier/nonce state
 - `studio-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` social/challenge/profile/notification/auth/upload/motion-unlock endpoints with aborted stalled-stream cancellation, response byte caps, and structured error classification
@@ -473,7 +473,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-install-link-protocol.ts`: Electron-free parser/validator for `openpets://install` website links
 - `pet-install-link-handler.ts`: Confirm → download → shared ZIP install → feedback flow for install links; Electron dialogs/windows injected by `main.ts`
 - `pet-install-transaction-protocol.ts`: Electron-free stable pet-install journal/schema, managed naming, topology classifiers, and recovery decision policy
-- `pet-install-transaction.ts`: Electron-free staged pet commit filesystem/side-effect orchestrator, canonical private-root/marker validation, per-ID lock, rollback execution, bounded cleanup warnings, and idempotent startup recovery
+- `pet-install-transaction.ts`: Electron-free staged pet commit filesystem/side-effect orchestrator, canonical root/journal validation, per-ID lock, rollback execution, bounded cleanup warnings, and idempotent startup recovery
 - `pet-paths.ts`: Safe path resolution for pet directories
 - `pet-atlas-validation.ts`: Sharp decoder adapter for shared package atlas and activity validation.
 - `@open-pets/pet-format/activities` and `/wardrobe`: Pure activity metadata and wardrobe/schedule contracts shared with other hosts.
