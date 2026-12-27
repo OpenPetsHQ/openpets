@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -101,6 +101,21 @@ try {
   );
   assert.deepEqual(wrongSizeResult.entries, [{ id: wrongSizeId, status: "skipped", reason: "local-atlas-invalid" }]);
   assert.equal("spriteVersionNumber" in JSON.parse(await readFile(join(installedPetsRoot, wrongSizeId, "pet.json"), "utf8")), false);
+
+  // Symlinked codex/installed roots canonicalize cleanly while preserving path-mismatch checks.
+  const symlinkedCodexRoot = join(baseDir, "symlinked-codex-pets");
+  const symlinkedInstalledRoot = join(baseDir, "symlinked-installed-pets");
+  const symlinkId = "symlink-repairable";
+  await writePet(codexPetsRoot, symlinkId, v2Manifest(symlinkId), validAtlas);
+  await writePet(installedPetsRoot, symlinkId, v1Manifest(symlinkId), validAtlas);
+  await symlink(codexPetsRoot, symlinkedCodexRoot, process.platform === "win32" ? "junction" : "dir");
+  await symlink(installedPetsRoot, symlinkedInstalledRoot, process.platform === "win32" ? "junction" : "dir");
+  const symlinkResult = await migrateLegacyCodexV2Imports(
+    [{ id: symlinkId, source: { kind: "codex", path: join(symlinkedCodexRoot, symlinkId) } }],
+    { codexPetsRoot: symlinkedCodexRoot, installedPetsRoot: symlinkedInstalledRoot },
+  );
+  assert.deepEqual(symlinkResult.entries, [{ id: symlinkId, status: "repaired" }]);
+  assert.equal(JSON.parse(await readFile(join(installedPetsRoot, symlinkId, "pet.json"), "utf8")).spriteVersionNumber, 2);
 
   console.log("Legacy Codex V2 import migration behavior passed.");
 } finally {

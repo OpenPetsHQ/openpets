@@ -24,17 +24,6 @@ import {
 } from "./pet-body-coordinator.js";
 
 const allowedMotionStates = new Set(["idle", "run-left", "run-right"]);
-const allowedReactionStates = new Set([
-  "idle",
-  "running-right",
-  "running-left",
-  "waving",
-  "jumping",
-  "failed",
-  "waiting",
-  "running",
-  "review",
-]);
 const allowedCodexGazeIndices = new Set(Array.from({ length: 16 }, (_value, index) => index));
 
 interface BrowserImageDecoderGlobal {
@@ -46,8 +35,7 @@ interface BrowserImageDecoderGlobal {
 }
 
 type IncomingPetContentState = PetContentState & {
-  readonly bodyHtml: string;
-  readonly reactionState: string;
+  readonly reactionState?: string;
   readonly assetName?: string;
   readonly displayName?: string;
 };
@@ -71,9 +59,8 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 
 function isIncomingContentState(value: unknown): value is IncomingPetContentState {
   if (!isObjectRecord(value)) return false;
-  if (typeof value.bodyHtml !== "string" || value.bodyHtml.length > 64 * 1024) return false;
   if (typeof value.documentHtml !== "string" || value.documentHtml.length > 2 * 1024 * 1024) return false;
-  if (typeof value.reactionState !== "string" || !allowedReactionStates.has(value.reactionState)) return false;
+  if (value.reactionState !== undefined && typeof value.reactionState !== "string") return false;
   return true;
 }
 
@@ -300,7 +287,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
   });
 
   ipcRenderer.on("openpets:pet-reaction-state", (_event, state: unknown) => {
-    if (typeof state !== "string" || !allowedReactionStates.has(state)) {
+    if (typeof state !== "string" || state.length === 0) {
       return;
     }
     runOnDocumentReady(() => {
@@ -309,11 +296,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
   });
 
   ipcRenderer.on("openpets:pet-gaze", (_event, payload: unknown) => {
-    if (
-      !isObjectRecord(payload)
-      || Object.keys(payload).length !== 1
-      || !Object.hasOwn(payload, "index")
-    ) {
+    if (!isObjectRecord(payload) || !Object.hasOwn(payload, "index")) {
       return;
     }
     const index = payload.index;
@@ -338,7 +321,9 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
           document.documentElement.dataset.petDisplayName = state.displayName;
           updateAssistantHeader(state.displayName, state.assetName);
         }
-        document.documentElement.dataset.reactionState = state.reactionState;
+        if (typeof state.reactionState === "string") {
+          document.documentElement.dataset.reactionState = state.reactionState;
+        }
         if (spriteOverrideElement) {
           const shell = document.querySelector(".pet-shell");
           if (shell && !shell.contains(spriteOverrideElement)) {

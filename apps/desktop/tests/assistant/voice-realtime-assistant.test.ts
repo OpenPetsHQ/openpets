@@ -9,7 +9,7 @@ import type { HostProviderOperations, ProviderOperationSnapshot } from "../../sr
 import { VoiceMicrophoneArbiter } from "../../src/voice/voice-microphone-arbiter.js";
 import { VoicePrivacyIndicator } from "../../src/voice/voice-privacy-indicator.js";
 import { OpenAIRealtimeVoiceAssistantSession, buildOpenAIRealtimeSessionConfig } from "../../src/voice/voice-realtime-assistant.js";
-import { createOpenAIRealtimeToolResultEvents, parseStrictJsonObject } from "../../src/voice/voice-realtime-protocol.js";
+import { createOpenAIRealtimeToolResultEvents, normalizeRealtimeProviderId, parseStrictJsonObject, VOICE_REALTIME_MAX_CALL_ID_BYTES } from "../../src/voice/voice-realtime-protocol.js";
 import type { VoiceConversationEvent, VoiceConversationTransport, VoiceConversationTransportContext } from "../../src/voice/voice-conversation.js";
 import { VoiceAssistantHostController } from "../../src/voice/voice-assistant-host-core.js";
 import { PET_ASSISTANT_CONVERSATION_ID, PET_ASSISTANT_CONVERSATION_ID as ARCHIVE_CONVERSATION_ID } from "../../src/assistant/pet-assistant-archive.js";
@@ -144,7 +144,7 @@ function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; re
   await cancelled.assistant.stop();
 }
 
-// Rejected Realtime outcomes replace optimistic provider prose before active memory and archive commit.
+// Rejected Realtime outcomes preserve natural assistant prose while recording authoritative tool outcomes.
 {
   const archive = testArchive();
   const current = fixture({
@@ -154,6 +154,7 @@ function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; re
       execute: async () => ({ ok: false, error: { stage: "input", code: "invalid_input", message: "Duration is required." } }),
     },
   });
+  const projection = new PetAssistantConversationController(current.assistant, PET_ASSISTANT_CONVERSATION_ID);
   await current.session.start();
   const transport = current.transports[0]!;
   transport.emit({ type: "speech-started", itemId: "rejected-input" });
@@ -163,15 +164,18 @@ function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; re
   transport.emit({ type: "response-completed", responseId: "rejected-response" });
   await flush();
   transport.emit({ type: "response-started", responseId: "rejected-followup" });
-  transport.emit({ type: "transcript", entryId: "rejected-output", itemId: "rejected-output", responseId: "rejected-followup", speaker: "assistant", status: "final", text: "Focus started successfully." });
+  transport.emit({ type: "transcript", entryId: "rejected-output", itemId: "rejected-output", responseId: "rejected-followup", speaker: "assistant", status: "final", text: "I need a duration to start focus." });
   transport.emit({ type: "response-completed", responseId: "rejected-followup" });
   await flush();
 
-  const summary = "Capability outcomes: completed=0, rejected=1, unavailable=0, indeterminate=0.";
-  assert.deepEqual(archive.messages.map((message) => [message.role, message.text]), [["user", "Start focus"], ["assistant", summary]]);
+  const reply = "I need a duration to start focus.";
+  assert.deepEqual(archive.messages.map((message) => [message.role, message.text]), [["user", "Start focus"], ["assistant", reply]]);
+  const action = projection.getSnapshot().items.find((item) => item.kind === "action");
+  assert.equal(action?.kind === "action" ? action.status : "missing", "rejected");
+  assert.equal(action?.kind === "action" ? action.reason : "", "Duration is required.");
   await current.assistant.startTurn(PET_ASSISTANT_CONVERSATION_ID, "What happened?");
-  assert.equal(current.requests[0]?.messages.some((message) => message.role === "assistant" && message.content === summary), true);
-  assert.equal(current.requests[0]?.messages.some((message) => message.role === "assistant" && message.content === "Focus started successfully."), false);
+  assert.equal(current.requests[0]?.messages.some((message) => message.role === "assistant" && message.content === reply), true);
+  projection.dispose();
   await current.assistant.stop();
 }
 
@@ -234,11 +238,17 @@ function fixture(options: { readonly runtime?: PetAssistantCapabilityRuntime; re
   await current.assistant.stop();
 }
 
-// Tool output uses function_call_output followed by response.create, preserving structured status.
+// Tool output uses function_call_output followed by response.create, preserving structured status and opaque provider IDs.
 {
-  const events = createOpenAIRealtimeToolResultEvents("call_1", { status: "rejected", reason: "missing", missingInformation: true });
+  const events = createOpenAIRealtimeToolResultEvents("call/abc:1.2+3", { status: "rejected", reason: "missing", missingInformation: true });
   assert.deepEqual(events.map((event) => JSON.parse(event).type), ["conversation.item.create", "response.create"]);
+  assert.equal(JSON.parse(events[0]!).item.call_id, "call/abc:1.2+3");
   assert.equal(JSON.parse(events[0]!).item.output, JSON.stringify({ status: "rejected", reason: "missing", missingInformation: true }));
+  assert.equal(normalizeRealtimeProviderId("resp:01.abc/2"), "resp:01.abc/2");
+  assert.equal(normalizeRealtimeProviderId("   "), null);
+  assert.equal(normalizeRealtimeProviderId("x".repeat(VOICE_REALTIME_MAX_CALL_ID_BYTES + 1)), null);
+  assert.throws(() => createOpenAIRealtimeToolResultEvents("   ", { status: "completed", result: {} }), /call id is invalid/);
+  assert.throws(() => createOpenAIRealtimeToolResultEvents("x".repeat(VOICE_REALTIME_MAX_CALL_ID_BYTES + 1), { status: "completed", result: {} }), /call id is invalid/);
   assert.equal(parseStrictJsonObject("[]"), null);
   assert.equal(parseStrictJsonObject("not-json"), null);
 }

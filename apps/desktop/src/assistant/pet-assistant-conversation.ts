@@ -9,6 +9,7 @@ import type { PetAssistantArchivedMessage } from "./pet-assistant-archive.js";
 
 export const MAX_CONVERSATION_MESSAGE_BYTES = 64 * 1024;
 export const MAX_CONVERSATION_ITEMS = 200;
+export const MAX_CONVERSATION_ERROR_CHARS = 512;
 
 export type ConversationActivity = "idle" | "thinking" | "acting" | "responding" | "cancelled" | "failed";
 export type ConversationActionStatus = "pending" | "running" | "completed" | "unavailable" | "rejected" | "indeterminate";
@@ -167,7 +168,7 @@ export class PetAssistantConversationProjection {
       terminal = {
         turnId: event.result.turnId,
         status: event.result.status,
-        ...(event.result.status === "failed" ? { error: "Pet Assistant turn failed." } : {}),
+        ...(event.result.status === "failed" ? { error: displaySafeTurnError(event.result.error) } : {}),
       };
       if (event.result.status === "cancelled") {
         const reason = displaySafeToolResultReason("indeterminate");
@@ -339,7 +340,8 @@ function projectTranscript(
     }
   } else if (message.role === "tool" && isToolResultStatus(message.result.status)) {
     const actionIndex = items.findIndex((item) => item.kind === "action" && item.id === message.toolCallId);
-    const reason = displaySafeToolResultReason(message.result.status);
+    const rawReason = "reason" in message.result ? message.result.reason : undefined;
+    const reason = displaySafeToolResultReason(message.result.status, rawReason);
     if (actionIndex >= 0) {
       const action = items[actionIndex] as ConversationActionItem;
       items[actionIndex] = { ...action, status: message.result.status, ...(reason ? { reason } : {}) };
@@ -426,10 +428,23 @@ function safeActionLabel(value: unknown): string {
   return normalized.length <= 96 ? normalized : `${normalized.slice(0, 93)}...`;
 }
 
-function displaySafeToolResultReason(status: ConversationActionStatus): string | undefined {
-  if (status === "unavailable") return "Capability is unavailable.";
-  if (status === "rejected") return "Capability request was rejected.";
-  if (status === "indeterminate") return "Capability result was unavailable.";
+function boundErrorReason(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  return trimmed.length <= MAX_CONVERSATION_ERROR_CHARS
+    ? trimmed
+    : `${trimmed.slice(0, MAX_CONVERSATION_ERROR_CHARS - 3).trimEnd()}...`;
+}
+
+function displaySafeTurnError(error: unknown): string {
+  return boundErrorReason(error, "Pet Assistant turn failed.");
+}
+
+function displaySafeToolResultReason(status: ConversationActionStatus, reason?: unknown): string | undefined {
+  if (status === "unavailable") return boundErrorReason(reason, "Capability is unavailable.");
+  if (status === "rejected") return boundErrorReason(reason, "Capability request was rejected.");
+  if (status === "indeterminate") return boundErrorReason(reason, "Capability result was unavailable.");
   return undefined;
 }
 
@@ -442,7 +457,7 @@ function sanitizeTurnResult(result: PetAssistantTurnResult): PetAssistantConvers
     conversationId: result.conversationId,
     turnId: result.turnId,
     status: result.status,
-    ...(result.status === "failed" ? { error: "Pet Assistant turn failed." } : {}),
+    ...(result.status === "failed" ? { error: displaySafeTurnError(result.error) } : {}),
   };
 }
 

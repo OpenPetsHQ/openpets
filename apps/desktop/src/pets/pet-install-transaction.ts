@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { lstat, mkdir, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
 import {
   assertPetId,
@@ -15,12 +15,8 @@ import {
   markerTempPattern,
   maxMarkerBytes,
   parseJournal,
-  parseStagingOwnershipMarker,
   recoveryAction,
   serializeJournal,
-  serializeStagingOwnershipMarker,
-  stagingOwnershipPath,
-  stagingOwnerSuffix,
   transactionRootName,
   trustedPetIdFromTransactionName,
   validateJournal,
@@ -66,15 +62,15 @@ const locks = new Map<string, Promise<void>>();
 
 export async function createPetInstallCandidate(petsRoot: string, petId: string): Promise<string> {
   assertPetId(petId);
-  const root = await ensurePrivateDirectory(petsRoot, "pets root");
+  const root = await ensurePetsRoot(petsRoot);
   await assertNoUnresolvedPetInstallTransaction(root, petId);
-  return createOwnedCandidate(root, `.openpets-pet-candidate-${petId}-`, "pet candidate");
+  return createCandidate(root, `.openpets-pet-candidate-${petId}-`, "pet candidate");
 }
 
 /** Creates pre-metadata staging for a ZIP import without fencing the pet ID `local`. */
 export async function createPetInstallStagingCandidate(petsRoot: string): Promise<string> {
-  const root = await ensurePrivateDirectory(petsRoot, "pets root");
-  return createOwnedCandidate(root, zipImportCandidatePrefix, "pet install staging candidate");
+  const root = await ensurePetsRoot(petsRoot);
+  return createCandidate(root, zipImportCandidatePrefix, "pet install staging candidate");
 }
 
 export async function withPetInstallLock<T>(petId: string, callback: () => Promise<T>): Promise<T> {
@@ -107,23 +103,21 @@ export async function runPetInstallTransaction<T>(options: PetInstallTransaction
       if (failure) throw failure;
       await writeJournal(path, journal);
     };
-    const root = await ensurePrivateDirectory(options.petsRoot, "pets root");
+    const root = await ensurePetsRoot(options.petsRoot);
     await assertNoUnresolvedPetInstallTransaction(root, options.petId);
     const candidate = await assertCandidate(root, options.candidateDir, options.petId);
     const finalDir = join(root, options.petId);
 
     try {
-      await assertStagingOwnership(candidate, root);
-      await assertPrivatePetDirectoryIfPresent(finalDir, "existing pet");
+      await assertManagedDirectoryIfPresent(finalDir, "existing pet");
       await validateCandidateTree(candidate, root);
       await options.validateCandidate?.(candidate);
 
-      const transactionRoot = await ensurePrivateDirectory(join(root, transactionRootName), "pet transaction root");
+      const transactionRoot = await ensureManagedDirectory(join(root, transactionRootName), "pet transaction root");
       const transactionName = `tx-${options.petId}-${randomUUID().replaceAll("-", "")}`;
       const transactionDir = join(transactionRoot, transactionName);
       await mkdir(transactionDir, { mode: 0o700 });
-      await chmod(transactionDir, 0o700);
-      await assertPrivateCanonicalDirectory(transactionDir, "pet transaction directory");
+      await assertManagedDirectory(transactionDir, "pet transaction directory");
 
       const backupBasename = `.openpets-pet-backup-${options.petId}-${randomUUID().replaceAll("-", "")}`;
       const journalPath = join(transactionDir, markerName);
@@ -143,7 +137,6 @@ export async function runPetInstallTransaction<T>(options: PetInstallTransaction
         await removeUnjournaledTransaction(transactionDir, warning);
         throw error;
       }
-      await removeStagingOwnershipMarker(candidate, root, warning);
 
       let rollbackAttempted = false;
       try {
@@ -225,13 +218,9 @@ export async function runPetInstallTransaction<T>(options: PetInstallTransaction
         throw error;
       }
     } catch (error) {
-      // A candidate which never acquired a journal is removable only when its
-      // ownership marker proves that this installer created it.
       if (dirname(candidate) === root && await pathExists(candidate)) {
         try {
-          await assertStagingOwnership(candidate, root);
-          await rm(candidate, { recursive: true, force: true });
-          await rm(stagingOwnershipPath(root, candidate.substring(root.length + 1)), { force: true });
+          await removeManagedDirectory(candidate, root, "pet install candidate cleanup");
         } catch (cleanupError) {
           warning(`Pet installation candidate cleanup could not finish: ${errorMessage(cleanupError)}.`);
         }
@@ -246,7 +235,7 @@ export async function recoverPetInstallTransactions(options: RecoverPetInstallTr
   const warning = createWarningSink(options.onWarning);
   let root: string;
   try {
-    root = await assertPrivateCanonicalDirectory(options.petsRoot, "pets root");
+    root = await resolvePetsRoot(options.petsRoot);
   } catch (error) {
     if (isMissing(error)) return;
     warning(`Pet installation recovery skipped: ${errorMessage(error)}.`);
@@ -255,10 +244,10 @@ export async function recoverPetInstallTransactions(options: RecoverPetInstallTr
 
   const transactionRoot = join(root, transactionRootName);
   try {
-    await assertPrivateCanonicalDirectory(transactionRoot, "pet transaction root");
+    await assertManagedDirectory(transactionRoot, "pet transaction root");
   } catch (error) {
     if (isMissing(error)) {
-      await recoverOwnedStagingCandidates(root, new Set(), new Set(), warning);
+      await recoverOrphanedStagingCandidates(root, new Set(), new Set(), warning);
       return;
     }
     warning(`Pet installation recovery skipped: ${errorMessage(error)}.`);
@@ -288,7 +277,7 @@ export async function recoverPetInstallTransactions(options: RecoverPetInstallTr
     for (const name of names) {
       const transactionDir = join(transactionRoot, name);
       try {
-        await assertPrivateCanonicalDirectory(transactionDir, "pet transaction directory");
+        await assertManagedDirectory(transactionDir, "pet transaction directory");
         const transactionEntries = await readdir(transactionDir);
         if (transactionEntries.length === 0) {
           emptyTransactionDirs.push({ name, transactionDir });
@@ -348,7 +337,7 @@ export async function recoverPetInstallTransactions(options: RecoverPetInstallTr
     }
   }
 
-  await recoverOwnedStagingCandidates(root, protectedCandidates, blockedPetIds, warning);
+  await recoverOrphanedStagingCandidates(root, protectedCandidates, blockedPetIds, warning);
 }
 
 /**
@@ -360,10 +349,16 @@ export async function assertNoUnresolvedPetInstallTransaction(petsRoot: string, 
   assertPetLockId(petId);
   if (petId === "builtin") return;
 
-  const root = resolve(petsRoot);
+  let root: string;
+  try {
+    root = await resolvePetsRoot(petsRoot);
+  } catch (error) {
+    if (isMissing(error)) return;
+    throw error;
+  }
   const transactionRoot = join(root, transactionRootName);
   try {
-    await assertPrivateCanonicalDirectory(transactionRoot, "pet transaction root");
+    await assertManagedDirectory(transactionRoot, "pet transaction root");
   } catch (error) {
     if (isMissing(error)) return;
     throw error;
@@ -373,7 +368,7 @@ export async function assertNoUnresolvedPetInstallTransaction(petsRoot: string, 
     if (trustedPetIdFromTransactionName(name) !== petId) continue;
     const transactionDir = join(transactionRoot, name);
     try {
-      await assertPrivateCanonicalDirectory(transactionDir, "pet transaction directory");
+      await assertManagedDirectory(transactionDir, "pet transaction directory");
       const entries = await readdir(transactionDir);
       if (entries.length === 0) continue;
       await validateMarkerDirectoryEntries(transactionDir);
@@ -397,14 +392,14 @@ export async function assertNoUnresolvedPetInstallTransaction(petsRoot: string, 
   }
 }
 
-/** Resolves the personal installed-pet path only from a verified private root. */
+/** Resolves the personal installed-pet path from the canonical pets root. */
 export async function getCanonicalInstalledPetDir(petsRoot: string, petId: string): Promise<string> {
   assertPetId(petId);
-  const root = await assertPrivateCanonicalDirectory(petsRoot, "pets root");
+  const root = await resolvePetsRoot(petsRoot);
   const finalDir = join(root, petId);
   if (dirname(finalDir) !== root) throw new Error("Installed pet path must be a direct child of the pets root.");
   try {
-    await assertPrivateCanonicalDirectory(finalDir, "installed pet");
+    await assertManagedDirectory(finalDir, "installed pet");
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
@@ -421,7 +416,7 @@ async function inspectTopology(journal: Journal, root: string, transactionDir: s
   const exists: boolean[] = [];
   for (const [path, label] of paths) {
     try {
-      await assertPrivateCanonicalDirectory(path, label);
+      await assertManagedDirectory(path, label);
       exists.push(true);
     } catch (error) {
       if (!isMissing(error)) throw error;
@@ -476,7 +471,7 @@ async function cleanupCommitted(journal: Journal, root: string, transactionDir: 
 async function removeTransaction(journal: Journal, transactionDir: string, warning: (message: string) => void): Promise<void> {
   const markerPath = join(transactionDir, markerName);
   try {
-    await assertPrivateCanonicalFile(markerPath, "pet transaction marker");
+    await assertManagedFile(markerPath, "pet transaction marker");
     const helperTemps = await validateMarkerDirectoryEntries(transactionDir);
     for (const helperTemp of helperTemps) await rm(join(transactionDir, helperTemp), { force: true });
     await rm(markerPath, { force: true });
@@ -491,7 +486,7 @@ async function removeTransaction(journal: Journal, transactionDir: string, warni
 
 async function removeUnjournaledTransaction(transactionDir: string, warning: (message: string) => void): Promise<void> {
   try {
-    await assertPrivateCanonicalDirectory(transactionDir, "pet transaction directory");
+    await assertManagedDirectory(transactionDir, "pet transaction directory");
     const helperTemps = await validateMarkerDirectoryEntries(transactionDir, false);
     for (const helperTemp of helperTemps) await rm(join(transactionDir, helperTemp), { force: true });
     await removeEmptyTransaction(transactionDir);
@@ -504,7 +499,7 @@ async function removeUnjournaledTransaction(transactionDir: string, warning: (me
 }
 
 async function removeEmptyTransaction(transactionDir: string): Promise<void> {
-  await assertPrivateCanonicalDirectory(transactionDir, "pet transaction directory");
+  await assertManagedDirectory(transactionDir, "pet transaction directory");
   const entries = await readdir(transactionDir);
   if (entries.length > 0) throw new Error("transaction directory contains unknown entries");
   await rmdir(transactionDir);
@@ -513,7 +508,7 @@ async function removeEmptyTransaction(transactionDir: string): Promise<void> {
   });
 }
 
-async function recoverOwnedStagingCandidates(
+async function recoverOrphanedStagingCandidates(
   root: string,
   protectedCandidates: ReadonlySet<string>,
   blockedPetIds: ReadonlySet<string>,
@@ -528,64 +523,33 @@ async function recoverOwnedStagingCandidates(
   }
 
   for (const name of entries) {
-    const candidateName = name.endsWith(stagingOwnerSuffix) ? name.slice(0, -stagingOwnerSuffix.length) : name;
-    if (!isStagingCandidateBasename(candidateName)) continue;
-    if (protectedCandidates.has(candidateName)) continue;
-    const candidatePetId = candidatePetIdFromBasename(candidateName);
+    if (!isStagingCandidateBasename(name)) continue;
+    if (protectedCandidates.has(name)) continue;
+    const candidatePetId = candidatePetIdFromBasename(name);
     if (candidatePetId && blockedPetIds.has(candidatePetId)) continue;
 
-    const candidate = join(root, candidateName);
-    const ownerPath = stagingOwnershipPath(root, candidateName);
+    const candidate = join(root, name);
     try {
-      if (!await pathExists(ownerPath)) continue;
-      await assertStagingOwnership(candidate, root);
-      if (await pathExists(candidate)) {
-        await assertPrivateCanonicalDirectory(candidate, "owned pet staging candidate");
-        await rm(candidate, { recursive: true, force: true });
-      }
-      await rm(ownerPath, { force: true });
+      await assertManagedDirectory(candidate, "pet staging candidate");
+      await rm(candidate, { recursive: true, force: true });
     } catch (error) {
-      warning(`Pet installation recovery preserved staging candidate ${candidateName}: ${errorMessage(error)}.`);
+      if (!isMissing(error)) {
+        warning(`Pet installation recovery preserved staging candidate ${name}: ${errorMessage(error)}.`);
+      }
     }
   }
 }
 
-async function createOwnedCandidate(root: string, prefix: string, label: string): Promise<string> {
+async function createCandidate(root: string, prefix: string, label: string): Promise<string> {
   const candidateBasename = `${prefix}${randomUUID().replaceAll("-", "")}`;
   const candidate = join(root, candidateBasename);
-  const ownerPath = stagingOwnershipPath(root, candidateBasename);
   try {
-    await writeFile(ownerPath, serializeStagingOwnershipMarker(candidateBasename), { encoding: "utf8", mode: 0o600, flag: "wx" });
-    await chmod(ownerPath, 0o600);
-    await assertPrivateCanonicalFile(ownerPath, "pet staging ownership marker");
     await mkdir(candidate, { mode: 0o700 });
-    await chmod(candidate, 0o700);
-    await assertPrivateCanonicalDirectory(candidate, label);
+    await assertManagedDirectory(candidate, label);
     return candidate;
   } catch (error) {
     await rm(candidate, { recursive: true, force: true }).catch(() => undefined);
-    await rm(ownerPath, { force: true }).catch(() => undefined);
     throw error;
-  }
-}
-
-async function assertStagingOwnership(candidate: string, root: string): Promise<void> {
-  const candidateBasename = candidate.substring(root.length + 1);
-  const markerPath = stagingOwnershipPath(root, candidateBasename);
-  const stats = await assertPrivateCanonicalFile(markerPath, "pet staging ownership marker");
-  if (stats.size > maxMarkerBytes) throw new Error("Pet staging ownership marker is too large.");
-  parseStagingOwnershipMarker(await readFile(markerPath, "utf8"), candidateBasename);
-}
-
-async function removeStagingOwnershipMarker(candidate: string, root: string, warning: (message: string) => void): Promise<void> {
-  const candidateBasename = candidate.substring(root.length + 1);
-  const markerPath = stagingOwnershipPath(root, candidateBasename);
-  try {
-    if (!await pathExists(markerPath)) return;
-    await assertStagingOwnership(candidate, root);
-    await rm(markerPath, { force: true });
-  } catch (error) {
-    warning(`Pet installation staging ownership handoff could not finish: ${errorMessage(error)}.`);
   }
 }
 
@@ -596,21 +560,24 @@ async function validateMarkerDirectoryEntries(transactionDir: string, markerExpe
   const unknown = entries.filter((entry) => entry !== markerName && !markerTempPattern.test(entry));
   if (unknown.length > 0) throw new Error("transaction directory contains unknown entries");
   for (const helperTemp of helperTemps) {
-    await assertPrivateCanonicalFile(join(transactionDir, helperTemp), "pet transaction marker temp");
+    await assertManagedFile(join(transactionDir, helperTemp), "pet transaction marker temp");
   }
   return helperTemps;
 }
 
 async function assertCandidate(root: string, candidatePath: string, petId: string): Promise<string> {
-  const candidate = resolve(candidatePath);
-  if (dirname(candidate) !== root || candidate === root || !candidate.startsWith(`${root}${sep}`)) {
+  const resolvedCandidate = resolve(candidatePath);
+  const parent = dirname(resolvedCandidate);
+  const canonicalParent = parent === root ? root : await realpath(parent).catch(() => parent);
+  if (resolvedCandidate === root || canonicalParent !== root) {
     throw new Error("Pet install candidate must be a direct child of the pets root.");
   }
-  const name = candidate.substring(root.length + 1);
+  const name = basename(resolvedCandidate);
   if (!isKnownCandidateBasename(name, petId)) {
     throw new Error("Pet install candidate name is not a known private transaction path.");
   }
-  await assertPrivateCanonicalDirectory(candidate, "pet candidate");
+  const candidate = join(root, name);
+  await assertManagedDirectory(candidate, "pet candidate");
   return candidate;
 }
 
@@ -632,7 +599,7 @@ async function validateCandidateTree(candidate: string, root: string): Promise<v
 
 async function assertManagedNamePaths(journal: Journal, root: string, transactionDir: string): Promise<void> {
   validateJournal(journal, root, transactionDir);
-  await assertPrivateCanonicalDirectory(root, "pets root");
+  await assertManagedDirectory(root, "pets root");
 }
 
 async function writeJournal(path: string, journal: Journal): Promise<void> {
@@ -641,66 +608,74 @@ async function writeJournal(path: string, journal: Journal): Promise<void> {
   let renamed = false;
   try {
     await writeFile(tempPath, data, { encoding: "utf8", mode: 0o600, flag: "wx" });
-    await chmod(tempPath, 0o600);
-    await assertPrivateCanonicalFile(tempPath, "pet transaction marker temp");
+    await assertManagedFile(tempPath, "pet transaction marker temp");
     await rename(tempPath, path);
     renamed = true;
-    await assertPrivateCanonicalFile(path, "pet transaction marker");
+    await assertManagedFile(path, "pet transaction marker");
   } finally {
     if (!renamed && await pathExists(tempPath)) {
-      await assertPrivateCanonicalFile(tempPath, "pet transaction marker temp cleanup");
+      await assertManagedFile(tempPath, "pet transaction marker temp cleanup");
       await rm(tempPath, { force: true });
     }
   }
 }
 
 async function readJournal(path: string, root: string, transactionDir: string): Promise<Journal> {
-  const stats = await assertPrivateCanonicalFile(path, "pet transaction marker");
+  const stats = await assertManagedFile(path, "pet transaction marker");
   if (stats.size > maxMarkerBytes) throw new Error("Pet installation marker is too large.");
   return parseJournal(await readFile(path, "utf8"), root, transactionDir);
 }
 
-async function ensurePrivateDirectory(path: string, label: string): Promise<string> {
-  const resolved = resolve(path);
-  try {
-    await assertPrivateCanonicalDirectory(resolved, label);
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-    const parent = dirname(resolved);
-    if (await pathExists(parent)) await assertPrivateCanonicalDirectory(parent, `${label} parent`);
-    await mkdir(resolved, { recursive: false, mode: 0o700 });
-    await chmod(resolved, 0o700);
-  }
-  return await assertPrivateCanonicalDirectory(resolved, label);
+async function resolvePetsRoot(petsRoot: string): Promise<string> {
+  const canonical = await realpath(resolve(petsRoot));
+  const stats = await lstat(canonical);
+  if (!stats.isDirectory()) throw new Error("pets root must be a directory.");
+  return canonical;
 }
 
-async function assertPrivateCanonicalDirectory(path: string, label: string): Promise<string> {
+async function ensurePetsRoot(petsRoot: string): Promise<string> {
+  const resolved = resolve(petsRoot);
+  try {
+    return await resolvePetsRoot(resolved);
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+    await mkdir(resolved, { recursive: true, mode: 0o700 });
+    return await resolvePetsRoot(resolved);
+  }
+}
+
+async function ensureManagedDirectory(path: string, label: string): Promise<string> {
+  const resolved = resolve(path);
+  try {
+    return await assertManagedDirectory(resolved, label);
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+    await mkdir(resolved, { recursive: false, mode: 0o700 });
+    return await assertManagedDirectory(resolved, label);
+  }
+}
+
+async function assertManagedDirectory(path: string, label: string): Promise<string> {
   const resolved = resolve(path);
   const stats = await lstat(resolved);
   if (stats.isSymbolicLink()) throw new Error(`${label} cannot be a symlink.`);
   if (!stats.isDirectory()) throw new Error(`${label} must be a directory.`);
-  if (!isPrivateMode(stats.mode, process.platform)) throw new Error(`${label} must be private.`);
   if (await realpath(resolved) !== resolved) throw new Error(`${label} path is not canonical.`);
   return resolved;
 }
 
-async function assertPrivateCanonicalFile(path: string, label: string): Promise<import("node:fs").Stats> {
+async function assertManagedFile(path: string, label: string): Promise<import("node:fs").Stats> {
   const resolved = resolve(path);
   const stats = await lstat(resolved);
   if (stats.isSymbolicLink()) throw new Error(`${label} cannot be a symlink.`);
   if (!stats.isFile()) throw new Error(`${label} must be a regular file.`);
-  if (!isPrivateMode(stats.mode, process.platform)) throw new Error(`${label} must be private.`);
   if (await realpath(resolved) !== resolved) throw new Error(`${label} path is not canonical.`);
   return stats;
 }
 
-async function assertPrivatePetDirectory(path: string, label: string): Promise<void> {
-  await assertPrivateCanonicalDirectory(path, label);
-}
-
-async function assertPrivatePetDirectoryIfPresent(path: string, label: string): Promise<void> {
+async function assertManagedDirectoryIfPresent(path: string, label: string): Promise<void> {
   try {
-    await assertPrivatePetDirectory(path, label);
+    await assertManagedDirectory(path, label);
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
@@ -709,7 +684,7 @@ async function assertPrivatePetDirectoryIfPresent(path: string, label: string): 
 async function removeManagedDirectory(path: string, root: string, label: string): Promise<void> {
   const resolved = resolve(path);
   if (dirname(resolved) !== root) throw new Error(`${label} path is not a direct child of the pets root.`);
-  await assertPrivateCanonicalDirectory(resolved, label);
+  await assertManagedDirectory(resolved, label);
   await rm(resolved, { recursive: true, force: true });
 }
 
@@ -726,11 +701,6 @@ function createWarningSink(callback?: (warning: PetInstallWarning) => void, petI
     try { callback?.(warning); } catch { console.warn(`[pet-install] ${warning.message}`); }
     if (!callback) console.warn(`[pet-install] ${warning.message}`);
   };
-}
-
-/** Windows' lstat mode contains synthetic POSIX permission bits. */
-export function isPrivateMode(mode: number, platform: NodeJS.Platform = process.platform): boolean {
-  return platform === "win32" || (mode & 0o077) === 0;
 }
 
 function isUncertainStateMutation(error: unknown): boolean {

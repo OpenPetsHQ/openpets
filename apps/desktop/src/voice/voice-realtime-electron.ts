@@ -10,7 +10,7 @@ import type {
   VoiceRealtimeSessionConfig,
   VoiceRealtimeToolResultCommand,
 } from "./voice-conversation.js";
-import { createOpenAIRealtimeToolResultEvents, parseStrictJsonObject, VOICE_REALTIME_MAX_CALL_ID_BYTES, VOICE_REALTIME_MAX_EVENT_BYTES, VOICE_REALTIME_MAX_TOOL_NAME_BYTES } from "./voice-realtime-protocol.js";
+import { createOpenAIRealtimeToolResultEvents, normalizeRealtimeProviderId, parseStrictJsonObject, VOICE_REALTIME_MAX_CALL_ID_BYTES, VOICE_REALTIME_MAX_EVENT_BYTES, VOICE_REALTIME_MAX_TOOL_NAME_BYTES } from "./voice-realtime-protocol.js";
 import { getVoiceMediaSession } from "./voice-device-electron.js";
 import { VOICE_MEDIA_PARTITION } from "./voice-device-service.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
@@ -306,12 +306,12 @@ function isValidRendererEnvelope(value: unknown, sessionId: string, generation: 
 function normalizeToolCall(value: Record<string, unknown>): { readonly callId: string; readonly itemId: string; readonly responseId: string; readonly name: string; readonly arguments: string } | null {
   const responseId = normalizeProviderId(value.responseId);
   const itemId = normalizeProviderId(value.itemId);
-  if (!responseId || !itemId) return null;
-  if (typeof value.callId !== "string" || value.callId.trim() === "" || Buffer.byteLength(value.callId, "utf8") > VOICE_REALTIME_MAX_CALL_ID_BYTES || !/^[A-Za-z0-9_-]+$/.test(value.callId)) return null;
+  const callId = normalizeProviderId(value.callId);
+  if (!responseId || !itemId || !callId) return null;
   if (typeof value.name !== "string" || value.name.trim() === "" || Buffer.byteLength(value.name, "utf8") > VOICE_REALTIME_MAX_TOOL_NAME_BYTES || !/^[A-Za-z0-9_-]+$/.test(value.name)) return null;
   if (typeof value.arguments !== "string" || Buffer.byteLength(value.arguments, "utf8") > VOICE_REALTIME_MAX_EVENT_BYTES) return null;
   if (!parseStrictJsonObject(value.arguments)) return null;
-  return { callId: value.callId, itemId, responseId, name: value.name, arguments: value.arguments };
+  return { callId, itemId, responseId, name: value.name, arguments: value.arguments };
 }
 
 function normalizeTranscript(value: Record<string, unknown>): { readonly entryId: string; readonly itemId: string; readonly responseId?: string; readonly speaker: "user" | "assistant"; readonly status: "partial" | "final"; readonly text: string } | null {
@@ -328,8 +328,7 @@ function normalizeTranscript(value: Record<string, unknown>): { readonly entryId
 }
 
 function normalizeProviderId(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim() === "" || Buffer.byteLength(value, "utf8") > VOICE_REALTIME_MAX_CALL_ID_BYTES || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
-  return value;
+  return normalizeRealtimeProviderId(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -9,8 +9,6 @@ export const tokenPattern = /^[A-Za-z0-9_-]{6,64}$/;
 export const transactionPattern = /^tx-([a-z0-9][a-z0-9_-]{0,63})-([a-f0-9]{32})$/;
 export const markerTempPattern = /^journal\.json\.tmp-[a-f0-9]{32}$/;
 export const zipImportCandidatePrefix = ".openpets-pet-candidate-__zip-import__-";
-export const stagingOwnerSuffix = ".openpets-pet-staging-owner.json";
-export const stagingOwnerVersion = 1;
 
 export const phases = ["prepared", "backup-created", "promoted", "state-mutating", "committed"] as const;
 
@@ -32,11 +30,6 @@ export interface PetInstallTopology {
   readonly finalExists: boolean;
   readonly backupExists: boolean;
   readonly candidateExists: boolean;
-}
-
-export interface StagingOwnershipMarker {
-  readonly version: 1;
-  readonly candidateBasename: string;
 }
 
 export function assertPetId(value: string): void {
@@ -73,26 +66,6 @@ export function trustedPetIdFromTransactionName(name: string): string | null {
   const match = transactionPattern.exec(name);
   if (!match || !match[1] || match[1] === "builtin") return null;
   return match[1];
-}
-
-export function stagingOwnershipPath(root: string, candidateBasename: string): string {
-  return join(root, `${candidateBasename}${stagingOwnerSuffix}`);
-}
-
-export function serializeStagingOwnershipMarker(candidateBasename: string): string {
-  const marker: StagingOwnershipMarker = { version: stagingOwnerVersion, candidateBasename };
-  return `${JSON.stringify(marker)}\n`;
-}
-
-export function parseStagingOwnershipMarker(serialized: string, candidateBasename: string): void {
-  const parsed: unknown = JSON.parse(serialized);
-  if (!isRecord(parsed) || Object.keys(parsed).some((key) => !["version", "candidateBasename"].includes(key))) {
-    throw new Error("Pet staging ownership marker is invalid.");
-  }
-  const marker = parsed as unknown as StagingOwnershipMarker;
-  if (marker.version !== stagingOwnerVersion || marker.candidateBasename !== candidateBasename || !isStagingCandidateBasename(candidateBasename)) {
-    throw new Error("Pet staging ownership marker is invalid.");
-  }
 }
 
 export function serializeJournal(journal: Journal): string {

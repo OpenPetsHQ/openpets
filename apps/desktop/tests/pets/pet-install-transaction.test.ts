@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,7 +9,6 @@ import {
   createPetInstallStagingCandidate,
   assertNoUnresolvedPetInstallTransaction,
   getCanonicalInstalledPetDir,
-  isPrivateMode,
   PetInstallStateMutationUncertainError,
   recoverPetInstallTransactions,
   runPetInstallTransaction,
@@ -503,16 +502,14 @@ try {
   }
 
   {
-    const owned = await createPetInstallStagingCandidate(root);
-    await writeFile(join(owned, "partial.txt"), "owned", { mode: 0o600 });
-    const legacy = join(root, ".openpets-pet-candidate-legacy-unmarked-abcdef");
-    await mkdir(legacy, { mode: 0o700 });
-    await writeFile(join(legacy, "keep.txt"), "legacy", { mode: 0o600 });
+    const orphanedZip = await createPetInstallStagingCandidate(root);
+    await writeFile(join(orphanedZip, "partial.txt"), "zip", { mode: 0o600 });
+    const orphanedPet = join(root, ".openpets-pet-candidate-orphaned-pet-abcdef");
+    await mkdir(orphanedPet, { mode: 0o700 });
+    await writeFile(join(orphanedPet, "partial.txt"), "pet", { mode: 0o600 });
     await recoverPetInstallTransactions({ petsRoot: root });
-    await missing(owned);
-    await lstat(legacy);
-    assert.equal(await readFile(join(legacy, "keep.txt"), "utf8"), "legacy");
-    await rm(legacy, { recursive: true, force: true });
+    await missing(orphanedZip);
+    await missing(orphanedPet);
 
     const handedOff = await createPetInstallStagingCandidate(root);
     await runPetInstallTransaction({ petsRoot: root, petId: "staging-handoff", candidateDir: handedOff, mutateState: () => undefined });
@@ -522,18 +519,19 @@ try {
   }
 
   {
-    const owned = await createPetInstallStagingCandidate(root);
-    const ownerPath = `${owned}.openpets-pet-staging-owner.json`;
-    await writeFile(join(owned, "partial.txt"), "owned", { mode: 0o600 });
-    await writeFile(ownerPath, `${JSON.stringify({ version: 1, candidateBasename: "different-candidate" })}\n`, { mode: 0o600 });
+    // A staging candidate for a pet with an unresolved journal is preserved during recovery.
+    const id = "blocked-staging";
+    const candidateDir = await createPetInstallCandidate(root, id);
+    await writeFile(join(candidateDir, "partial.txt"), "keep", { mode: 0o600 });
+    const txDir = join(root, ".openpets-pet-transactions", `tx-${id}-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`);
+    await mkdir(txDir, { recursive: true, mode: 0o700 });
+    await writeFile(join(txDir, "journal.json"), "{corrupt\n", { mode: 0o600 });
     const warnings: string[] = [];
     await recoverPetInstallTransactions({ petsRoot: root, onWarning: ({ message }) => warnings.push(message) });
     assert.ok(warnings.length > 0);
-    assert.equal(await readFile(join(owned, "partial.txt"), "utf8"), "owned");
-    await lstat(owned);
-    await lstat(ownerPath);
-    await rm(owned, { recursive: true, force: true });
-    await rm(ownerPath, { force: true });
+    assert.equal(await readFile(join(candidateDir, "partial.txt"), "utf8"), "keep");
+    await rm(candidateDir, { recursive: true, force: true });
+    await rm(txDir, { recursive: true, force: true });
   }
 
   {
@@ -604,11 +602,29 @@ try {
   }
 
   {
-    const outside = await mkdtemp(join(tmpdir(), "openpets-install-canonical-root-"));
+    // A symlinked petsRoot canonicalizes cleanly and supports installs, recovery, and canonical dir resolution,
+    // while a symlinked pet directory inside petsRoot is still rejected.
+    const outside = await realpath(await mkdtemp(join(tmpdir(), "openpets-install-canonical-root-")));
     const symlinkedRoot = join(root, "symlinked-pets-root");
     try {
       if (await createDirectoryLink(outside, symlinkedRoot)) {
-        await assert.rejects(() => getCanonicalInstalledPetDir(symlinkedRoot, "symlink-guard"), /symlink/);
+        if (process.platform !== "win32") await chmod(outside, 0o755);
+        const dir = await createPetInstallCandidate(symlinkedRoot, "symlink-ok");
+        await writeFile(join(dir, "pet.json"), "ok", { mode: 0o644 });
+        await runPetInstallTransaction({ petsRoot: symlinkedRoot, petId: "symlink-ok", candidateDir: dir, mutateState: () => "ok" });
+        assert.equal(await getCanonicalInstalledPetDir(symlinkedRoot, "symlink-ok"), join(outside, "symlink-ok"));
+        assert.equal(await readFile(join(outside, "symlink-ok", "pet.json"), "utf8"), "ok");
+        await assert.doesNotReject(() => assertNoUnresolvedPetInstallTransaction(symlinkedRoot, "symlink-ok"));
+        await assert.doesNotReject(() => recoverPetInstallTransactions({ petsRoot: symlinkedRoot }));
+
+        const escapedTarget = await mkdtemp(join(tmpdir(), "openpets-install-escaped-pet-"));
+        try {
+          if (await createDirectoryLink(escapedTarget, join(outside, "escaped-pet"))) {
+            await assert.rejects(() => getCanonicalInstalledPetDir(symlinkedRoot, "escaped-pet"), /symlink/);
+          }
+        } finally {
+          await rm(escapedTarget, { recursive: true, force: true });
+        }
       }
     } finally {
       await rm(symlinkedRoot, { recursive: true, force: true });
@@ -630,9 +646,6 @@ try {
     await missing(join(root, candidateName));
     await missing(join(root, backupName));
   }
-
-  assert.equal(isPrivateMode(0o777, "win32"), true);
-  assert.equal(isPrivateMode(0o777, "linux"), false);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

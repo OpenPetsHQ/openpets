@@ -93,8 +93,7 @@ export function resolveCompanionDisplayName(personalName: unknown, assetName?: u
 }
 
 /**
- * Serialize in a fixed field order. Brackets inside values are unicode-escaped
- * so owner text cannot forge the surrounding prompt markers.
+ * Serialize in a fixed field order.
  */
 export function serializePetAssistantPersonality(personality: PetAssistantPersonality): string {
   return JSON.stringify({
@@ -103,7 +102,7 @@ export function serializePetAssistantPersonality(personality: PetAssistantPerson
     style: personality.style,
     ownerAddress: personality.ownerAddress,
     responseLength: personality.responseLength,
-  }).replaceAll("[", "\\u005b").replaceAll("]", "\\u005d");
+  });
 }
 
 function normalizeText(value: unknown, fallback: string, maxBytes: number): string {

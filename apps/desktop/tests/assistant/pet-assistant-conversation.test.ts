@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import {
+  MAX_CONVERSATION_ERROR_CHARS,
   MAX_CONVERSATION_MESSAGE_BYTES,
   MAX_CONVERSATION_ITEMS,
   PetAssistantConversationController,
@@ -70,34 +71,58 @@ async function flush(): Promise<void> {
   await service.stop();
 }
 
-// Provider and capability failure details never cross the display projection.
+// Actionable capability failure reasons cross the projection trimmed and bounded, with generic fallback only when empty.
 {
   const service = createService([
-    { type: "tool-calls", toolCalls: [{ id: "secret-call", name: petAssistantToolName("focus.buddy", "start"), arguments: {} }] },
+    { type: "tool-calls", toolCalls: [
+      { id: "reason-call", name: petAssistantToolName("focus.buddy", "start"), arguments: {} },
+      { id: "empty-reason-call", name: petAssistantToolName("focus.buddy", "start"), arguments: { empty: true } },
+    ] },
     { type: "text", text: "Done." },
   ], {
     snapshot: () => ({ capabilities: [capability] }),
-    execute: async () => ({ ok: false, error: { stage: "provider", code: "failure", message: "capability secret must not cross" } }),
+    execute: async (_handle, input) => (input as { empty?: boolean }).empty
+      ? { ok: false, error: { stage: "provider", code: "failure", message: "   " } }
+      : { ok: false, error: { stage: "provider", code: "failure", message: "  Rate limit exceeded; try again in 30s.  " } },
   });
   const controller = new PetAssistantConversationController(service, PET_ASSISTANT_CONVERSATION_ID);
   await controller.sendTypedMessage("Try it.");
-  const serialized = JSON.stringify(controller.getSnapshot());
-  assert.equal(serialized.includes("capability secret must not cross"), false);
-  assert.equal(serialized.includes("Capability result was unavailable."), true);
+  const actions = controller.getSnapshot().items.filter((item) => item.kind === "action");
+  assert.equal(actions[0]?.reason, "Rate limit exceeded; try again in 30s.");
+  assert.equal(actions[1]?.reason, "Capability result was unavailable.");
   controller.dispose();
   await service.stop();
 }
 
-// Failed turns retain a terminal failure and do not expose provider error objects.
+// Failed turns surface trimmed, bounded error reasons and fall back only when empty.
 {
-  const failingService = new PetAssistantService({ generate: async () => { throw new Error("provider secret should not cross the projection"); } }, { snapshot: () => ({ capabilities: [] }), execute: async () => ({ ok: true, result: {} }) });
+  const failingService = new PetAssistantService({ generate: async () => { throw new Error("  API key is invalid or expired.  "); } }, { snapshot: () => ({ capabilities: [] }), execute: async () => ({ ok: true, result: {} }) });
   const controller = new PetAssistantConversationController(failingService, PET_ASSISTANT_CONVERSATION_ID);
   const result = await controller.sendTypedMessage("Fail");
   assert.equal(result.status, "failed");
+  assert.equal(result.error, "API key is invalid or expired.");
   assert.equal(controller.getSnapshot().terminal?.status, "failed");
-  assert.equal(JSON.stringify(controller.getSnapshot()).includes("provider secret"), false);
+  assert.equal(controller.getSnapshot().terminal?.error, "API key is invalid or expired.");
   controller.dispose();
   await failingService.stop();
+
+  const longErrorService = new PetAssistantService({ generate: async () => { throw new Error("x".repeat(MAX_CONVERSATION_ERROR_CHARS + 100)); } }, { snapshot: () => ({ capabilities: [] }), execute: async () => ({ ok: true, result: {} }) });
+  const longController = new PetAssistantConversationController(longErrorService, PET_ASSISTANT_CONVERSATION_ID);
+  const longResult = await longController.sendTypedMessage("Fail long");
+  assert.equal(longResult.status, "failed");
+  assert.equal(longResult.error?.length, MAX_CONVERSATION_ERROR_CHARS);
+  assert.ok(longResult.error?.endsWith("..."));
+  longController.dispose();
+  await longErrorService.stop();
+
+  const projection = new PetAssistantConversationProjection(PET_ASSISTANT_CONVERSATION_ID);
+  assert.equal(projection.applyAssistantEvent({
+    type: "terminal",
+    sequence: 1,
+    result: { conversationId: PET_ASSISTANT_CONVERSATION_ID, turnId: "empty-err", status: "failed", error: "   " },
+  }), true);
+  assert.equal(projection.getSnapshot().terminal?.error, "Pet Assistant turn failed.");
+  projection.dispose();
 }
 
 // The controller owns the typed-turn AbortController and preserves cancellation semantics.

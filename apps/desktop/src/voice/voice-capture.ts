@@ -311,6 +311,18 @@ export class VoiceCaptureService {
   }
 }
 
+const AUDIO_MIME_TYPE_MAX_LENGTH = 256;
+const RFC2045_AUDIO_MIME_PATTERN =
+  /^audio\/[A-Za-z0-9!#$%&'*+.^_`|~-]+(?:[ \t]*;[ \t]*[A-Za-z0-9!#$%&'*+.^_`|~-]+=(?:[A-Za-z0-9!#$%&'*+.^_`|~-]+|"(?:[^"\\]|\\[\x20-\x7e])*"))*$/i;
+
+export function normalizeCapturedAudioMimeType(value: unknown): string {
+  if (typeof value !== "string") return "audio/webm";
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > AUDIO_MIME_TYPE_MAX_LENGTH) return "audio/webm";
+  if (/[\x00-\x1f\x7f]/.test(trimmed)) return "audio/webm";
+  return RFC2045_AUDIO_MIME_PATTERN.test(trimmed) ? trimmed : "audio/webm";
+}
+
 export function normalizeRecordingDuration(timeoutMs: number): number {
   return Math.min(VOICE_MAX_RECORDING_DURATION_MS, Math.max(VOICE_MIN_RECORDING_DURATION_MS, Math.round(timeoutMs)));
 }

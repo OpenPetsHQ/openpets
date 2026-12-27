@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -124,7 +124,7 @@ try {
   const appState = await import("../../src/state/state-store.js");
   releaseStartupInstallLock = appState.releaseStartupInstallLock;
   const { installPetFromFolderWithResult, installPetFromZipFileWithResult, installPet } = await import("../../src/pets/pet-installation.js");
-  const { importCodexPet, readCodexPetSpritesheet } = await import("../../src/pets/codex-pets.js");
+  const { importCodexPet, getCodexPetsUiState, readCodexPetSpritesheet } = await import("../../src/pets/codex-pets.js");
   const { readInstalledPetMetadata, readInstalledPetSpritesheet } = await import("../../src/pets/installed-pet-layout.js");
 
   appState.initializeAppState();
@@ -231,6 +231,76 @@ try {
   appState.initializeAppState();
   for (const id of ["vector-folder", "vector-codex", "vector-zip"]) {
     assert.equal(appState.getAppStateSnapshot().pets.installed.find((pet) => pet.id === id)?.broken, undefined, "SVG pets stay usable after state reload");
+  }
+
+  // Symlinked folder imports, symlinked .zip files, and symlinked Codex pet dirs work while internal file symlinks stay blocked.
+  if (process.platform !== "win32") {
+    const symlinkTargetFolder = join(testRoot, "symlink-target-folder");
+    mkdirSync(symlinkTargetFolder, { recursive: true });
+    writeFileSync(join(symlinkTargetFolder, "pet.json"), JSON.stringify({
+      id: "symlink-folder-pet",
+      displayName: "Symlink Folder Pet",
+      description: "Imported via symlinked folder",
+      spritesheetPath: "spritesheet.webp",
+      spriteVersionNumber: 2,
+    }));
+    writeFileSync(join(symlinkTargetFolder, "spritesheet.webp"), spritesheet);
+    const folderLink = join(testRoot, "folder-link");
+    symlinkSync(symlinkTargetFolder, folderLink, "dir");
+    const installedFromLink = await installPetFromFolderWithResult(folderLink);
+    assert.equal(installedFromLink.petId, "symlink-folder-pet");
+
+    // An internal file symlink inside the pet folder is still rejected.
+    const internalLinkFolder = join(testRoot, "internal-link-folder");
+    mkdirSync(internalLinkFolder, { recursive: true });
+    writeFileSync(join(internalLinkFolder, "pet.json"), JSON.stringify({
+      id: "internal-link-pet",
+      displayName: "Internal Link Pet",
+      description: "Must fail",
+      spritesheetPath: "spritesheet.webp",
+      spriteVersionNumber: 2,
+    }));
+    symlinkSync(join(symlinkTargetFolder, "spritesheet.webp"), join(internalLinkFolder, "spritesheet.webp"));
+    await assert.rejects(() => installPetFromFolderWithResult(internalLinkFolder), /symlink/);
+
+    // A user-picked symlinked .zip file installs cleanly.
+    const realZipPath = join(testRoot, "real-linked.zip");
+    writeFileSync(realZipPath, createStoredZip([
+      {
+        name: "pet.json",
+        contents: Buffer.from(JSON.stringify({
+          id: "symlink-zip-pet",
+          displayName: "Symlink ZIP Pet",
+          description: "Imported via symlinked zip",
+          spritesheetPath: "spritesheet.webp",
+          spriteVersionNumber: 2,
+        })),
+      },
+      { name: "spritesheet.webp", contents: spritesheet },
+    ]));
+    const zipLink = join(testRoot, "linked-pet.zip");
+    symlinkSync(realZipPath, zipLink);
+    const installedFromZipLink = await installPetFromZipFileWithResult(zipLink);
+    assert.equal(installedFromZipLink.petId, "symlink-zip-pet");
+
+    // A symlinked Codex pet directory loads in UI state with a thumbnail and imports cleanly.
+    const externalCodexPet = join(testRoot, "external-codex-pet");
+    mkdirSync(externalCodexPet, { recursive: true });
+    writeFileSync(join(externalCodexPet, "pet.json"), JSON.stringify({
+      id: "linked-codex-pet",
+      displayName: "Linked Codex Pet",
+      description: "Symlinked into ~/.codex/pets",
+      spritesheetPath: "spritesheet.webp",
+      spriteVersionNumber: 2,
+    }));
+    writeFileSync(join(externalCodexPet, "spritesheet.webp"), spritesheet);
+    symlinkSync(externalCodexPet, join(fakeHome, ".codex", "pets", "linked-codex-pet"), "dir");
+    const codexState = await getCodexPetsUiState();
+    const linkedUiItem = codexState.pets.find((pet) => pet.id === "linked-codex-pet");
+    assert.ok(linkedUiItem, "symlinked Codex pet appears in UI state");
+    assert.ok(linkedUiItem.preview.startsWith("data:image/png;base64,"), "Codex thumbnail is generated");
+    await importCodexPet("linked-codex-pet");
+    assert.equal((await readInstalledPetMetadata("linked-codex-pet")).id, "linked-codex-pet");
   }
 
 } finally {

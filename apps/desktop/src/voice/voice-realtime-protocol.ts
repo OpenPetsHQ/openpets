@@ -4,9 +4,16 @@ export const VOICE_REALTIME_MAX_EVENT_BYTES = 64 * 1024;
 export const VOICE_REALTIME_MAX_CALL_ID_BYTES = 256;
 export const VOICE_REALTIME_MAX_TOOL_NAME_BYTES = 256;
 
+export function normalizeRealtimeProviderId(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "" || Buffer.byteLength(value, "utf8") > VOICE_REALTIME_MAX_CALL_ID_BYTES) {
+    return null;
+  }
+  return value;
+}
+
 /** Provider wire encoding stays in this adapter-only module. */
 export function createOpenAIRealtimeToolResultEvents(callId: string, result: PetAssistantToolResult): readonly string[] {
-  if (!/^[A-Za-z0-9_-]+$/.test(callId) || Buffer.byteLength(callId, "utf8") > VOICE_REALTIME_MAX_CALL_ID_BYTES) throw new Error("Realtime tool call id is invalid.");
+  if (!normalizeRealtimeProviderId(callId)) throw new Error("Realtime tool call id is invalid.");
   const output = JSON.stringify(result);
   if (Buffer.byteLength(output, "utf8") > VOICE_REALTIME_MAX_EVENT_BYTES) throw new Error("Realtime capability result is too large.");
   return Object.freeze([
