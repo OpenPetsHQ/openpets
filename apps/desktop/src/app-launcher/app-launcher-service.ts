@@ -296,5 +296,5 @@ function normalizeStoredEntries(value: unknown): AppLauncherStoredEntry[] {
 function isSafeIconDataUrl(value: unknown): value is string {
   return typeof value === "string"
     && value.length <= 512_000
-    && /^data:image\/(?:png|jpeg|webp|x-icon);base64,[a-z0-9+/]+=*$/i.test(value);
+    && value.startsWith("data:image/");
 }

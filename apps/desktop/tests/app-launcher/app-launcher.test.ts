@@ -89,4 +89,31 @@ await assert.rejects(
   { message: "Application launcher settings could not be saved." },
 );
 
+const iconMap = new Map<string, string>([
+  ["/applications/valid-icon", "data:image/png;base64,iVBORw0KGgo="],
+  ["/applications/bad-scheme", "https://evil.example/icon.png"],
+  ["/applications/oversized-icon", `data:image/png;base64,${"A".repeat(512_000)}`],
+]);
+const iconService = createAppLauncherService({
+  storage: {
+    load: async () => ({
+      version: 1,
+      entries: [
+        { id: "00000000-0000-4000-8000-000000000101", name: "Valid", targetPath: "/applications/valid-icon" },
+        { id: "00000000-0000-4000-8000-000000000102", name: "BadScheme", targetPath: "/applications/bad-scheme" },
+        { id: "00000000-0000-4000-8000-000000000103", name: "Oversized", targetPath: "/applications/oversized-icon" },
+      ],
+    }),
+    save: async () => undefined,
+  },
+  isTargetAvailable: () => true,
+  getIconDataUrl: (targetPath) => iconMap.get(targetPath),
+  launchTarget: async () => undefined,
+  createId,
+});
+const iconSnapshot = await iconService.list();
+assert.equal(iconSnapshot[0]?.iconDataUrl, "data:image/png;base64,iVBORw0KGgo=");
+assert.equal(iconSnapshot[1]?.iconDataUrl, undefined, "non-data:image icon URLs are ignored");
+assert.equal(iconSnapshot[2]?.iconDataUrl, undefined, "oversized icon data URLs are ignored");
+
 console.log("App launcher service behavior passed.");

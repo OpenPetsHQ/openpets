@@ -95,11 +95,16 @@ import { BoundedHttpError, fetchBoundedBytes, fetchBoundedResponse, readBoundedB
   );
 }
 
-// 6. Redacts secrets from HTTP error text
+// 6. Redacts secrets from HTTP error text while preserving diagnostic prose
 {
-  const sanitized = redactHttpErrorText("GET https://x.dev?access_token=secret123&code=abc Authorization: Bearer tok999");
+  const sanitized = redactHttpErrorText("GET https://x.dev?access_token=secret123&code=abc&key=k1&token=t1 Authorization: Bearer tok999");
   assert.equal(sanitized.includes("secret123"), false);
-  assert.equal(sanitized.includes("abc"), false);
+  assert.equal(sanitized.includes("=abc"), false);
+  assert.equal(sanitized.includes("=k1"), false);
+  assert.equal(sanitized.includes("=t1"), false);
   assert.equal(sanitized.includes("tok999"), false);
   assert.ok(sanitized.includes("[redacted]"));
+
+  const diagnostic = redactHttpErrorText("fetch failed: code=ECONNREFUSED key=model token=none");
+  assert.equal(diagnostic, "fetch failed: code=ECONNREFUSED key=model token=none");
 }

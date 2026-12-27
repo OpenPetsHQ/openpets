@@ -332,3 +332,34 @@ test("retry removes marked interrupted stages without following symlinks or remo
   assert.equal(readFileSync(join(outside, "keep"), "utf8"), "safe");
   assert.equal(existsSync(join(root, ".domain-v5-stage-mnopqr")), true);
 }));
+
+test("symlinked domain-v5 directory opens cleanly and salvages in place", () => fixture((root) => {
+  const externalRoot = mkdtempSync(join(tmpdir(), "openpets-v5-external-"));
+  try {
+    const initial = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+    const targetDir = join(externalRoot, "synced-domain-v5");
+    renameSync(initial.rootPath, targetDir);
+    symlinkSync(targetDir, initial.rootPath, "dir");
+
+    const reopened = prepareV5Domain({ userDataPath: root, normalizeState, validateState });
+    assert.equal(reopened.created, false);
+    assert.equal(reopened.recovered, false);
+    assert.equal(reopened.origin, "fresh");
+    assert.equal(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")), false);
+
+    // Semantically outdated JSON inside the symlinked domain-v5 is salvaged in place without quarantining the symlink.
+    const salvageEvents: V5DomainRecoveryEvent[] = [];
+    writeFileSync(join(targetDir, "openpets-state.json"), '{"version":1,"extra":true}');
+    const salvaged = prepareV5Domain({
+      userDataPath: root, normalizeState, validateState,
+      onRecovery: (event) => salvageEvents.push(event),
+    });
+    assert.equal(salvaged.created, false);
+    assert.equal(salvaged.recovered, true);
+    assert.equal(salvageEvents[0]?.kind, "v5-salvaged");
+    assert.equal(readJson(join(targetDir, "openpets-state.json")).version, 5);
+    assert.equal(readdirSync(root).some((name) => name.startsWith("domain-v5.corrupt-")), false);
+  } finally {
+    rmSync(externalRoot, { recursive: true, force: true });
+  }
+}));

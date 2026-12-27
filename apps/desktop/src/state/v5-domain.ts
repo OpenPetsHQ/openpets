@@ -9,8 +9,10 @@ import {
   openSync,
   readSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -266,6 +268,14 @@ function readDomainOriginBestEffort(rootPath: string): { readonly origin: V5Doma
   return { origin: "imported", validManifest: false };
 }
 
+function resolveDomainRootDirectory(rootPath: string): string {
+  const root = statSync(rootPath);
+  if (!root.isDirectory()) {
+    throw new Error(`Invalid v5 domain directory: ${rootPath}`);
+  }
+  return realpathSync(rootPath);
+}
+
 function tryOpenOrSalvageExistingDomain(
   rootPath: string,
   statePath: string,
@@ -273,15 +283,13 @@ function tryOpenOrSalvageExistingDomain(
 ): V5Domain | null {
   let fastPathError: unknown;
   try {
-    const root = lstatSync(rootPath);
-    if (!root.isDirectory() || root.isSymbolicLink()) {
-      throw new Error(`Invalid v5 domain directory: ${rootPath}`);
-    }
-    const manifest = parseObject(readBoundedFile(join(rootPath, manifestName), 4096), manifestName);
+    const resolvedRoot = resolveDomainRootDirectory(rootPath);
+    const resolvedStatePath = join(resolvedRoot, stateName);
+    const manifest = parseObject(readBoundedFile(join(resolvedRoot, manifestName), 4096), manifestName);
     if (manifest.version !== 1 || (manifest.origin !== "fresh" && manifest.origin !== "imported")) {
       throw new Error(`Invalid v5 domain manifest: ${rootPath}`);
     }
-    const state = parseObject(readBoundedFile(statePath, maxStateBytes), statePath);
+    const state = parseObject(readBoundedFile(resolvedStatePath, maxStateBytes), statePath);
     validateState(state, options.validateState);
     return { rootPath, statePath, origin: manifest.origin, created: false, recovered: false };
   } catch (error) {
@@ -289,21 +297,25 @@ function tryOpenOrSalvageExistingDomain(
     fastPathError = error;
   }
 
-  // Attempt in-place salvage when domain-v5 is a real directory with a parseable JSON state object.
-  let salvagedResult: { readonly origin: V5DomainOrigin; readonly validManifest: boolean; readonly serialized: string } | null = null;
+  // Attempt in-place salvage when domain-v5 resolves to a real directory with a parseable JSON state object.
+  let salvagedResult: {
+    readonly resolvedRoot: string;
+    readonly resolvedStatePath: string;
+    readonly origin: V5DomainOrigin;
+    readonly validManifest: boolean;
+    readonly serialized: string;
+  } | null = null;
   try {
-    const root = lstatSync(rootPath);
-    if (!root.isDirectory() || root.isSymbolicLink()) {
-      throw fastPathError;
-    }
-    const { origin, validManifest } = readDomainOriginBestEffort(rootPath);
-    const rawState = parseObject(readBoundedFile(statePath, maxStateBytes), statePath);
+    const resolvedRoot = resolveDomainRootDirectory(rootPath);
+    const resolvedStatePath = join(resolvedRoot, stateName);
+    const { origin, validManifest } = readDomainOriginBestEffort(resolvedRoot);
+    const rawState = parseObject(readBoundedFile(resolvedStatePath, maxStateBytes), statePath);
     const salvaged = options.normalizeState(rawState, origin, true);
     validateState(salvaged, options.validateState);
     const serialized = encodeV5State(salvaged);
     const verified = parseObject(Buffer.from(serialized), statePath);
     validateState(verified, options.validateState);
-    salvagedResult = { origin, validManifest, serialized };
+    salvagedResult = { resolvedRoot, resolvedStatePath, origin, validManifest, serialized };
   } catch (salvageError) {
     if (isFileAccessError(salvageError)) throw salvageError;
     // Content could not be salvaged; quarantine the corrupt domain-v5 directory so we can rebuild cleanly.
@@ -318,11 +330,11 @@ function tryOpenOrSalvageExistingDomain(
 
   // Persist the pending-rediscovery marker BEFORE rewriting state so an interrupted
   // startup cannot leave a repaired profile without its follow-up disk scan.
-  const backupPath = backupFileBestEffort(statePath);
-  writeAtomicFile(join(rootPath, pendingPetRediscoveryMarkerName), "1\n");
-  writeAtomicFile(statePath, salvagedResult.serialized);
+  const backupPath = backupFileBestEffort(salvagedResult.resolvedStatePath);
+  writeAtomicFile(join(salvagedResult.resolvedRoot, pendingPetRediscoveryMarkerName), "1\n");
+  writeAtomicFile(salvagedResult.resolvedStatePath, salvagedResult.serialized);
   if (!salvagedResult.validManifest) {
-    writeAtomicFile(join(rootPath, manifestName), `${JSON.stringify({ version: 1, origin: salvagedResult.origin })}\n`);
+    writeAtomicFile(join(salvagedResult.resolvedRoot, manifestName), `${JSON.stringify({ version: 1, origin: salvagedResult.origin })}\n`);
   }
   options.onRecovery?.({
     kind: "v5-salvaged",
