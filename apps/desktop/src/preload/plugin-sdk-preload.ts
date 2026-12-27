@@ -30,7 +30,7 @@ function unwrapSdkResult(result: unknown): unknown {
   throw error;
 }
 
-function normalizeForIpc(value: unknown, depth = 0): unknown {
+function normalizeForIpc(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
   if (depth > 20) return null;
   if (
     value === null
@@ -45,18 +45,32 @@ function normalizeForIpc(value: unknown, depth = 0): unknown {
     return Number.isSafeInteger(Number(value)) ? Number(value) : String(value);
   }
   if (typeof value === "function" || typeof value === "symbol") return undefined;
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof Error) return { name: value.name, message: value.message };
-  if (Array.isArray(value)) {
-    return value.slice(0, 100).map((item) => normalizeForIpc(item, depth + 1));
+  if (value instanceof Date || Object.prototype.toString.call(value) === "[object Date]") {
+    return new Date((value as Date).getTime());
+  }
+  if (value instanceof Uint8Array || Object.prototype.toString.call(value) === "[object Uint8Array]") {
+    return value;
+  }
+  if (value instanceof Error || Object.prototype.toString.call(value) === "[object Error]") {
+    const err = value as Error;
+    return { name: err.name, message: err.message };
   }
   if (typeof value === "object") {
-    const output: Record<string, unknown> = {};
-    for (const [key, nested] of Object.entries(value).slice(0, 100)) {
-      const normalized = normalizeForIpc(nested, depth + 1);
-      if (normalized !== undefined) output[key] = normalized;
+    if (seen.has(value)) return null;
+    seen.add(value);
+    try {
+      if (Array.isArray(value)) {
+        return value.map((item) => normalizeForIpc(item, depth + 1, seen));
+      }
+      const output: Record<string, unknown> = {};
+      for (const [key, nested] of Object.entries(value)) {
+        const normalized = normalizeForIpc(nested, depth + 1, seen);
+        if (normalized !== undefined) output[key] = normalized;
+      }
+      return output;
+    } finally {
+      seen.delete(value);
     }
-    return output;
   }
   return String(value);
 }

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
+
+import { safeCommandError, safeDetailedError, safeError, safeSoundError } from "../../src/plugins/plugin-service-helpers.js";
 
 import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../../src/plugins/plugin-manifest.js";
 import { PluginService, executeDefaultPetPluginCommand, formatPermissionDialogDetail, getDefaultPetPluginCommands, getDefaultPetPluginMenuItems, setPluginServiceForTests, stopPluginService } from "../../src/plugins/plugin-service.js";
@@ -75,23 +77,36 @@ await scenario("invalid manifest appears safe broken", async ({ service, store }
   assert.match(snapshot.plugins[0].brokenReason ?? "", /Plugin manifest validation failed: .*unknown_field/);
 });
 
-await scenario("missing manifest does not leak absolute paths", async ({ service, store, root }) => {
+await scenario("missing manifest reports error and preserves non-home slash strings", async ({ service, store, root }) => {
   const missingPath = join(root, "missing", OPENPETS_PLUGIN_MANIFEST_FILENAME);
   store.upsertRecord({ id: "missing", version: "1.0.0", manifestPath: missingPath, installPath: join(root, "missing"), source: "local", enabled: true, approvedPermissions: ["timer"], config: {} });
   const snapshot = await service.getSnapshot();
   const reason = snapshot.plugins[0].brokenReason ?? "";
   assert.match(reason, /ENOENT/);
-  assert.match(reason, /\[path\]/);
-  assert.equal(reason.includes(root), false);
 });
 
-await scenario("stored path-like broken reason is sanitized", async ({ store, root, runtime }) => {
+await scenario("error helpers collapse home dir and preserve slash prose without wiping", async ({ store, root, runtime }) => {
+  const home = homedir();
   const service = new PluginService({ stateStore: store, runtime: runtime as never, allowedPluginRoots: [root], currentAppVersion: "5.0.0" });
-  addPlugin(store, { brokenReason: `ENOENT: no such file or directory, open '${join(root, "plug", OPENPETS_PLUGIN_MANIFEST_FILENAME)}'` }, { manifestVersion: 3, id: "plug", name: "Plug", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: [] });
+  const homeReason = home && home !== "/" && home !== "\\"
+    ? `Failed to read ${home}/plugins/demo at 30/min`
+    : "Rate limit 30/min exceeded";
+  addPlugin(store, { brokenReason: homeReason }, { manifestVersion: 3, id: "plug", name: "Plug", version: "1.0.0", runtime: "javascript", sdkVersion: "4.0.0", minOpenPetsVersion: "5.0.0", entry: "index.js", permissions: [] });
   const snapshot = await service.getSnapshot();
   const reason = snapshot.plugins[0].brokenReason ?? "";
-  assert.equal(reason, "Plugin needs attention. Check logs for details.");
-  assert.equal(reason.includes(root), false);
+  if (home && home !== "/" && home !== "\\") {
+    assert.equal(reason.includes(home), false);
+    assert.equal(reason.includes("~/plugins/demo"), true);
+  }
+  assert.equal(reason.includes("30/min"), true);
+
+  for (const text of ["Rate limit 30/min", "Choose yes/no", "1/3 failed", "Invalid id/version", "Invalid icons/bell", "Fetch failed https://api.example.com/v1"]) {
+    assert.equal(safeError(new Error(text)), text);
+    assert.equal(safeDetailedError(new Error(text)), text);
+    assert.equal(safeCommandError(new Error(text), "plug"), text);
+    assert.equal(safeSoundError(new Error(text)), text);
+  }
+  assert.equal(safeCommandError(new Error("Missing icons/bell"), "plug"), "Missing icons/bell");
 });
 
 await scenario("config save rejects unknown and non plain", async ({ service, store }) => {
@@ -247,13 +262,14 @@ await localScenario("loadLocal rejects invalid manifest safely", async ({ servic
   assert.match(result.error, /Plugin manifest validation failed: .*unknown_field/);
 });
 
-await localScenario("loadLocal rejects source symlink", async ({ service, source, root }) => {
+await localScenario("loadLocal accepts symlinked source folder and canonicalizes sourcePath", async ({ service, store, source, root }) => {
   writeManifest(source, manifest({ id: "symlink-folder" }));
   const link = join(root, "source-link");
   symlinkSync(source, link, "dir");
   service["__source"] = link;
   const result = await service.loadLocal();
-  assert.equal(result.ok, false);
+  assert.equal(result.ok, true);
+  assert.equal(store.getRecord("symlink-folder")?.sourcePath, realpathSync(source));
 });
 
 await localScenario("loadLocal rejects manifest symlink", async ({ service, source, root }) => {
@@ -592,17 +608,69 @@ await localScenario("loadLocalPath auto-approves explicit dev path", async ({ se
   assert.deepEqual(store.getRecord("dev-js")?.approvedNetworkHosts, ["api.github.com"]);
 });
 
-await localScenario("loadLocalRoots loads children and reports bad plugins", async ({ service, root, store }) => {
+await localScenario("loadLocalRoots loads children including symlinked subdirs and reports bad plugins", async ({ service, root, store }) => {
   const pluginsRoot = join(root, "official");
   const good = join(pluginsRoot, "good");
   const bad = join(pluginsRoot, "bad");
+  const external = join(root, "external-linked-plugin");
   writeManifest(good, manifest({ id: "root-good" }));
   writeManifest(bad, { bad: true });
+  writeManifest(external, manifest({ id: "root-linked" }));
+  symlinkSync(external, join(pluginsRoot, "linked"), "dir");
   const results = await service.loadLocalRoots([pluginsRoot], { autoApprove: true });
-  assert.equal(results.length, 2);
-  assert.equal(results.some((result) => result.ok), true);
-  assert.equal(results.some((result) => !result.ok), true);
+  assert.equal(results.length, 3);
+  assert.equal(results.filter((result) => result.ok).length, 2);
+  assert.equal(results.filter((result) => !result.ok).length, 1);
   assert.equal(store.getRecord("root-good")?.source, "local");
+  assert.equal(store.getRecord("root-linked")?.source, "local");
+});
+
+await localScenario("loadLocal allows intra-folder symlinks but rejects escaping asset and locale symlinks", async ({ service, source, root, userData }) => {
+  mkdirSync(join(source, "dist"), { recursive: true });
+  mkdirSync(join(source, "src", "icons"), { recursive: true });
+  mkdirSync(join(source, "src", "locales"), { recursive: true });
+  mkdirSync(join(source, "assets"), { recursive: true });
+  mkdirSync(join(source, "locales"), { recursive: true });
+  writeFileSync(join(source, "dist", "index.mjs"), "export default {};\n", "utf8");
+  writeFileSync(join(source, "src", "icons", "bell.svg"), "<svg></svg>", "utf8");
+  writeFileSync(join(source, "src", "locales", "en.json"), JSON.stringify({ title: "Hello" }), "utf8");
+  symlinkSync(join(source, "dist", "index.mjs"), join(source, "index.mjs"));
+  symlinkSync(join(source, "src", "icons", "bell.svg"), join(source, "assets", "bell.svg"));
+  symlinkSync(join(source, "src", "locales", "en.json"), join(source, "locales", "en.json"));
+  writeManifest(source, {
+    manifestVersion: 3,
+    id: "intra-links",
+    name: "Intra Links",
+    version: "1.0.0",
+    runtime: "javascript",
+    sdkVersion: "4.0.0",
+    minOpenPetsVersion: "5.0.0",
+    entry: "index.mjs",
+    permissions: [],
+    assets: { icons: { bell: "assets/bell.svg" } },
+  });
+  const okResult = await service.loadLocal();
+  assert.equal(okResult.ok, true);
+  assert.equal(existsSync(join(userData, "plugins-dev", "intra-links", "assets", "bell.svg")), true);
+  assert.equal(existsSync(join(userData, "plugins-dev", "intra-links", "locales", "en.json")), true);
+
+  // Escaping asset symlink must be rejected.
+  const secretFile = join(root, "outside-secret.svg");
+  writeFileSync(secretFile, "<svg>secret</svg>", "utf8");
+  rmSync(join(source, "assets", "bell.svg"));
+  symlinkSync(secretFile, join(source, "assets", "bell.svg"));
+  const badAsset = await service.loadLocal();
+  assert.equal(badAsset.ok, false);
+
+  // Restore valid asset, break locale symlink to escape sourceFolder -> must be rejected.
+  rmSync(join(source, "assets", "bell.svg"));
+  symlinkSync(join(source, "src", "icons", "bell.svg"), join(source, "assets", "bell.svg"));
+  const outsideLocale = join(root, "outside-en.json");
+  writeFileSync(outsideLocale, JSON.stringify({ title: "Leaked" }), "utf8");
+  rmSync(join(source, "locales", "en.json"));
+  symlinkSync(outsideLocale, join(source, "locales", "en.json"));
+  const badLocale = await service.loadLocal();
+  assert.equal(badLocale.ok, false);
 });
 
 await localScenario("loadLocalRoots prunes stale plugins-dev records", async ({ service, root, userData, store }) => {

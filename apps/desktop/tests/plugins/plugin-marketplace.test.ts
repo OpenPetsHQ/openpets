@@ -14,7 +14,13 @@ const fetcher: typeof fetch = async (input, init) => {
 };
 assert.equal((await getMarketplacePlugins({}, fetcher)).plugins[0].id, "demo.plugin");
 assert.equal((await getMarketplacePlugin("demo.plugin", fetcher)).releases[0].releaseId, "release-1");
+const prerelease = { ...release, version: "1.2.3-beta.1", downloadUrl: `${origin}/r2/plugins/demo.plugin-1.2.3-beta.1.zip` };
+const prereleaseDetail = { ...detail, version: "1.2.3-beta.1", downloadUrl: prerelease.downloadUrl, releases: [prerelease] };
+const parsedPrerelease = await getMarketplacePlugin("demo.plugin", async () => Response.json(prereleaseDetail));
+assert.equal(parsedPrerelease.version, "1.2.3-beta.1");
+assert.equal(parsedPrerelease.releases[0].downloadUrl, prerelease.downloadUrl);
 await assert.rejects(() => getMarketplacePlugin("../bad", fetcher));
+await assert.rejects(() => getMarketplacePlugin("demo.plugin", async () => Response.json({ ...detail, releases: [{ ...release, version: "not-semver" }] })));
 await assert.rejects(() => getMarketplacePlugin("demo.plugin", async () => Response.json({ ...detail, releases: [{ ...release, sha256: "wrong" }] })));
 await assert.rejects(() => getMarketplacePlugin("demo.plugin", async () => Response.json({ ...detail, releases: [{ ...release, downloadUrl: "https://evil.example/file" }] })));
 await assert.rejects(() => getMarketplacePlugin("demo.plugin", async () => Response.json({ ...detail, releases: [{ ...release, pluginId: "other.plugin" }] })));

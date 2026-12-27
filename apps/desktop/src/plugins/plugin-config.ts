@@ -101,13 +101,9 @@ function isValidTime(value: string): boolean { const m = /^(\d{2}):(\d{2})$/.exe
 
 function isValidSoundConfigValue(value: unknown): boolean {
   if (value === null || value === "") return true;
-  if (typeof value === "string") return value.length <= 80 && /^[A-Za-z0-9._-]+$/.test(value) && !looksLikeFilesystemPath(value);
+  if (typeof value === "string") return value.length <= 80 && /^[A-Za-z0-9._-]+$/.test(value);
   if (!isPlainRecord(value)) return false;
   return value.kind === "user-sound" && isValidUserSoundId(value.id) && (value.name === undefined || (typeof value.name === "string" && value.name.length <= 120));
-}
-
-function looksLikeFilesystemPath(value: string): boolean {
-  return value.startsWith("/") || value.startsWith("~") || /^[A-Za-z]:[\\/]/.test(value) || value.includes("\\") || value.includes("/") || value.startsWith("file:");
 }
 
 function configSchemaEntries(manifest: OpenPetsPluginManifest): Array<[string, PluginConfigField]> {

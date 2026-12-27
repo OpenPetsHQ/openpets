@@ -58,8 +58,7 @@ export async function loadLocalPath(
     realSourceFolder = resolve(sourceFolder);
   }
   try {
-    source = await readLocalPluginSourceManifest({ sourceFolder, maxManifestBytes: ctx.maxManifestBytes });
-    realSourceFolder = await fs.realpath(sourceFolder);
+    source = await readLocalPluginSourceManifest({ sourceFolder: realSourceFolder, maxManifestBytes: ctx.maxManifestBytes });
   } catch (error) {
     const message = safeError(error);
     recordLocalReloadError(ctx, realSourceFolder, message);
@@ -205,10 +204,24 @@ export async function loadLocalRoots(
       const root = await fs.realpath(rootPath);
       const dirents = await fs.readdir(root, { withFileTypes: true });
       scannedRoot = true;
-      entries = dirents
-        .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-        .map((entry) => join(root, entry.name))
-        .sort((a, b) => a.localeCompare(b));
+      const candidateEntries: string[] = [];
+      for (const entry of dirents) {
+        if (entry.name.startsWith(".")) continue;
+        const fullPath = join(root, entry.name);
+        if (entry.isDirectory()) {
+          candidateEntries.push(fullPath);
+        } else if (entry.isSymbolicLink()) {
+          try {
+            const targetStat = await fs.stat(fullPath);
+            if (targetStat.isDirectory()) {
+              candidateEntries.push(fullPath);
+            }
+          } catch {
+            continue;
+          }
+        }
+      }
+      entries = candidateEntries.sort((a, b) => a.localeCompare(b));
     } catch (error) {
       results.push({ path: rootPath, ok: false, error: safeError(error) });
       continue;

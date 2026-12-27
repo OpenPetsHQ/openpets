@@ -1,4 +1,5 @@
-import { promises as fs } from "node:fs";
+import { constants, promises as fs } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import sharp from "sharp";
 
@@ -96,17 +97,40 @@ export async function validatePluginSpriteBytes(file: DeclaredPluginFile, bytes:
   if (metadata.format !== "webp" || metadata.width !== sprite.frameWidth * sprite.frames || metadata.height !== sprite.frameHeight) throw new Error(`Plugin sprite dimensions are invalid: ${file.relPath}`);
 }
 
+async function readBoundedNoFollowFile(path: string, maxBytes: number, tooLargeMessage: string): Promise<Buffer> {
+  const nofollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
+  let handle: FileHandle | undefined;
+  try {
+    handle = await fs.open(path, constants.O_RDONLY | nofollow);
+    const buffer = Buffer.alloc(maxBytes + 1);
+    let offset = 0;
+    while (offset <= maxBytes) {
+      const { bytesRead } = await handle.read(buffer, offset, maxBytes + 1 - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+      if (offset > maxBytes) throw new Error(tooLargeMessage);
+    }
+    return buffer.subarray(0, offset);
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+}
+
 /** Read all declared files from a plugin source folder, validated and prepared. */
 export async function readDeclaredPluginFiles(manifest: OpenPetsJavascriptPluginManifest, realSourceFolder: string): Promise<Map<string, Buffer>> {
+  const canonicalRoot = await fs.realpath(realSourceFolder);
   const out = new Map<string, Buffer>();
   for (const file of collectDeclaredPluginFiles(manifest)) {
-    const filePath = join(realSourceFolder, file.relPath);
-    const stat = await fs.lstat(filePath);
-    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Plugin declared file is invalid: ${file.relPath}`);
-    if (stat.size > file.maxBytes) throw new Error(`Plugin ${file.kind} file is too large: ${file.relPath}`);
+    const filePath = join(canonicalRoot, file.relPath);
     const realPath = await fs.realpath(filePath);
-    if (realPath !== filePath) throw new Error(`Plugin declared file is invalid: ${file.relPath}`);
-    const bytes = preparePluginFileBytes(file, await fs.readFile(filePath));
+    if (!isPathContained(canonicalRoot, realPath)) {
+      throw new Error(`Plugin declared file is invalid: ${file.relPath}`);
+    }
+    const stat = await fs.stat(realPath);
+    if (!stat.isFile()) throw new Error(`Plugin declared file is invalid: ${file.relPath}`);
+    if (stat.size > file.maxBytes) throw new Error(`Plugin ${file.kind} file is too large: ${file.relPath}`);
+    const rawBytes = await readBoundedNoFollowFile(realPath, file.maxBytes, `Plugin ${file.kind} file is too large: ${file.relPath}`);
+    const bytes = preparePluginFileBytes(file, rawBytes);
     await validatePluginSpriteBytes(file, bytes, manifest);
     out.set(file.relPath, bytes);
   }
@@ -114,14 +138,22 @@ export async function readDeclaredPluginFiles(manifest: OpenPetsJavascriptPlugin
   // manifest-declared); copy any that exist so install dirs ship translations.
   for (const locale of SUPPORTED_LOCALES) {
     const relPath = `locales/${locale}.json`;
-    const filePath = join(realSourceFolder, relPath);
-    let stat;
-    try { stat = await fs.lstat(filePath); } catch { continue; }
-    if (!stat.isFile() || stat.isSymbolicLink()) continue;
+    const filePath = join(canonicalRoot, relPath);
+    let realPath: string;
+    try {
+      realPath = await fs.realpath(filePath);
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : undefined;
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      throw error;
+    }
+    if (!isPathContained(canonicalRoot, realPath)) {
+      throw new Error(`Plugin locale file is invalid: ${relPath}`);
+    }
+    const stat = await fs.stat(realPath);
+    if (!stat.isFile()) continue;
     if (stat.size > pluginLocaleMaxBytes) throw new Error(`Plugin locale file is too large: ${relPath}`);
-    const realPath = await fs.realpath(filePath);
-    if (realPath !== filePath) throw new Error(`Plugin locale file is invalid: ${relPath}`);
-    out.set(relPath, await fs.readFile(filePath));
+    out.set(relPath, await readBoundedNoFollowFile(realPath, pluginLocaleMaxBytes, `Plugin locale file is too large: ${relPath}`));
   }
   return out;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Agent } from "undici";
@@ -58,14 +58,98 @@ await scenario("config.onChange disposer removes listener", async ({ api, bridge
   assert.deepEqual(seen, ["first"]);
 });
 
-await scenario("diagnostics sanitizer redacts paths tokens and URL queries", () => {
-  const safe = sanitizePluginDiagnosticsFields({ reason: "failed /Users/alvin/secrets/token.txt https://example.com/path?token=abc123 sk-1234567890123456", host: "example.com", ignored: "secret" });
+await scenario("diagnostics sanitizer collapses home dir, redacts tokens and URL queries, and preserves slash values", () => {
+  const home = homedir();
+  const homeSample = home && home !== "/" && home !== "\\" ? `${home}/secrets/token.txt` : "~/secrets/token.txt";
+  const safe = sanitizePluginDiagnosticsFields({
+    reason: `failed ${homeSample} 30/min CPU/Mem/Disk https://example.com/path?token=abc123 sk-1234567890123456`,
+    host: "example.com",
+    ignored: "secret",
+  });
   assert.equal(safe.host, "example.com");
   assert.equal("ignored" in safe, false);
   const reason = String(safe.reason);
-  assert.equal(reason.includes("/Users/alvin"), false);
+  if (home && home !== "/" && home !== "\\") {
+    assert.equal(reason.includes(home), false);
+    assert.equal(reason.includes("~/secrets/token.txt"), true);
+  }
+  assert.equal(reason.includes("30/min"), true);
+  assert.equal(reason.includes("CPU/Mem/Disk"), true);
+  assert.equal(reason.includes("https://example.com/…"), true);
   assert.equal(reason.includes("abc123"), false);
   assert.equal(reason.includes("sk-1234567890123456"), false);
+});
+
+await scenario("plugin text surfaces allow normal words and slashes while enforcing structure and dynamic secret redaction", async ({ store }) => {
+  const permissions: PluginJavascriptPermission[] = ["pet:speak", "pet:speak:dynamic", "pet:pin", "ui:toast", "notify"];
+  const record = { ...store.getRecord("plug")!, approvedPermissions: permissions };
+  store.upsertRecord(record);
+  const seenBubbles: Array<{ text?: string; markdownHtml?: string; indicatorLabel?: string; hudLabel?: string }> = [];
+  const seenToasts: string[] = [];
+  const seenNotifications: Array<{ title: string; body?: string }> = [];
+  const capabilities = createTestCapabilities();
+  capabilities.bubbles.show = async ({ bubble }) => {
+    seenBubbles.push({
+      text: bubble.text,
+      markdownHtml: bubble.markdownHtml,
+      indicatorLabel: bubble.indicator?.label,
+      hudLabel: bubble.hud?.items[0]?.label,
+    });
+    return { id: "b", update: async () => undefined, dismiss: async () => undefined, pin: async () => undefined, unpin: async () => undefined };
+  };
+  capabilities.toast = async (spec) => { seenToasts.push(spec.text); };
+  capabilities.notify = async (spec) => { seenNotifications.push({ title: spec.title, body: spec.body }); };
+  capabilities.settings.dynamicSpeechAllowed = () => true;
+  const bridge = new PluginSdkBridge({
+    stateStore: store,
+    petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
+    scheduler: { setTimeout: () => ({ cancel() {} }) },
+    capabilities,
+  });
+  const api = bridge.createApi(record, manifest({ permissions }));
+
+  await api.ui.bubble({ text: "  let class token 3/10/2026 CPU/Mem/Disk  ", indicator: { label: "CPU/Mem/Disk 1/3", icon: "info" } });
+  await api.ui.bubble({ markdown: "**let** `class` token https://example.com 3/10/2026" });
+  await api.ui.bubble({ dynamic: true, markdown: "key sk-abcdefghijklmnopqrstuvwx" });
+  await api.ui.bubble({ pin: true, hud: { items: [{ icon: "zap", value: 42, label: "CPU/Mem/Disk" }] } });
+  await api.ui.toast({ text: "let class token 3/10/2026" });
+  await api.notify.notify({ title: "Token class 3/10/2026", body: "CPU/Mem/Disk ready\nLine 2" });
+
+  assert.equal(seenBubbles[0]?.text, "let class token 3/10/2026 CPU/Mem/Disk");
+  assert.equal(seenBubbles[0]?.indicatorLabel, "CPU/Mem/Disk 1/3");
+  assert.match(seenBubbles[1]?.markdownHtml ?? "", /<strong>let<\/strong>.*<code>class<\/code>.*https:\/\/example\.com/);
+  assert.equal(seenBubbles[2]?.markdownHtml?.includes("sk-abcdefghijklmnopqrstuvwx"), false, "dynamic markdown redacts secrets before rendering");
+  assert.match(seenBubbles[2]?.markdownHtml ?? "", /\[redacted\]/);
+  assert.equal(seenBubbles[3]?.hudLabel, "CPU/Mem/Disk");
+  assert.deepEqual(seenToasts, ["let class token 3/10/2026"]);
+  assert.deepEqual(seenNotifications, [{ title: "Token class 3/10/2026", body: "CPU/Mem/Disk ready\nLine 2" }]);
+
+  await assert.rejects(() => api.ui.bubble({ text: "line 1\nline 2" }), /single-line/);
+  await assert.rejects(() => api.ui.bubble({ text: "bad\x00char" }), /control characters/);
+  await assert.rejects(() => api.ui.toast({ text: "   " }), /cannot be empty/);
+  await assert.rejects(() => api.notify.notify({ title: "line 1\nline 2" }), /single-line/);
+});
+
+await scenario("schedule.every accepts 1s intervals and rejects sub-second intervals", ({ store }) => {
+  const delays: number[] = [];
+  const bridge = new PluginSdkBridge({
+    stateStore: store,
+    petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
+    scheduler: {
+      setTimeout: (_fn, delayMs) => {
+        delays.push(delayMs);
+        return { cancel() {} };
+      },
+    },
+    capabilities: createTestCapabilities(),
+  });
+  const record: PluginStateRecord = { ...store.getRecord("plug")!, approvedPermissions: ["schedule"] };
+  store.upsertRecord(record);
+  const api = bridge.createApi(record, manifest({ permissions: ["schedule"] }));
+
+  api.schedule.every("fast", 1_000, () => undefined);
+  assert.deepEqual(delays, [1_000]);
+  assert.throws(() => api.schedule.every("too-fast", 999, () => undefined), /Invalid plugin schedule delay\./);
 });
 
 await scenario("OAuth only accepts provider-approved scopes and host-owned parameters", async ({ api }) => {

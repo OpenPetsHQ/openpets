@@ -1,4 +1,3 @@
-import { validateSayMessage } from "../ipc/local-ipc-protocol.js";
 import {
   effectiveApprovedAuthScopeEntries,
   effectivePluginAuthScopeEntries,
@@ -161,6 +160,21 @@ export function validateDynamicText(value: string): string {
     .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[redacted]");
 }
 
+export function validatePluginText(
+  value: string,
+  options: { readonly maxLength: number; readonly singleLine?: boolean; readonly label?: string },
+): string {
+  const label = options.label ?? "Message";
+  const normalized = options.singleLine ? value.trim() : value.replace(/\r\n?/g, "\n").trim();
+  check(normalized.length >= 1, `${label} cannot be empty.`);
+  check(normalized.length <= options.maxLength, `${label} is too long.`);
+  if (options.singleLine) {
+    check(!/[\r\n]/.test(normalized), `${label} must be single-line.`);
+  }
+  check(!/[\0-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(normalized), `${label} contains invalid control characters.`);
+  return normalized;
+}
+
 export function validatePinnedBubbleText(value: string): string {
   const text = value.trim().replace(/\r\n?/g, "\n");
   check(text.length >= 1, "Pinned bubble text cannot be empty.");
@@ -168,14 +182,9 @@ export function validatePinnedBubbleText(value: string): string {
   const lines = text.split("\n");
   check(lines.length <= 4, "Pinned bubble text has too many lines.");
   check(lines.every((line) => line.trim().length > 0), "Pinned bubble text cannot contain blank lines.");
-  return lines.map((line) => validateSayMessage(line)).join("\n");
-}
-
-/** Static (non-dynamic) bubble markdown still gets the ambient content screen. */
-export function screenStaticBubbleText(markdown: string): void {
-  check(!/```|<script|function\s+\w+\(|\b(import|export)\s/.test(markdown), "Bubble markdown looks like code.");
-  check(!/https?:\/\/|www\./.test(markdown), "Bubble markdown contains a URL.");
-  check(!/(api[_-]?key|secret|password|BEGIN [A-Z ]+PRIVATE KEY)/i.test(markdown), "Bubble markdown looks secret-like.");
+  return lines
+    .map((line) => validatePluginText(line, { maxLength: 140, singleLine: true, label: "Pinned bubble text" }))
+    .join("\n");
 }
 
 /**

@@ -24,13 +24,13 @@ export function createPluginUiApi(options: {
   readonly resolvePanelPath: (name: string) => string;
   readonly normalizeJson: (value: unknown, maxBytes: number, label: string) => unknown;
   readonly validateMenuItems: (value: unknown) => PluginMenuItem[];
-  readonly validateSayMessage: (message: string) => string;
+  readonly validatePluginText: (value: string, options: { readonly maxLength: number; readonly singleLine?: boolean; readonly label?: string }) => string;
   readonly safeError: (error: unknown) => string;
   readonly logger: (level: PluginLogLevel, message: string, fields?: Record<string, unknown>) => void;
   readonly onError: (reason: string) => void;
   readonly quotas: { petActionsPerMinute: number; activeBubbles: number; notifyPerMinute: number; toastPerMinute: number; activePanels: number; deliveriesPerMinute: number; overviewBytes: number; overviewUpdatesPerMinute: number; overviewActionHandlers: number; busPayloadBytes: number };
 }) {
-  const { pluginId, manifest, state, capabilities, audio, requireActive, requirePermission, onOverviewChanged, guardCallback, validateBubbleSpec, validatePetHandleId, resolveAssetRef, allowedNetworkHosts, resolvePanelPath, normalizeJson, validateMenuItems, validateSayMessage, safeError, logger, onError, quotas } = options;
+  const { pluginId, manifest, state, capabilities, audio, requireActive, requirePermission, onOverviewChanged, guardCallback, validateBubbleSpec, validatePetHandleId, resolveAssetRef, allowedNetworkHosts, resolvePanelPath, normalizeJson, validateMenuItems, validatePluginText, safeError, logger, onError, quotas } = options;
 
   const maxEarlyPanelMessages = 16;
 
@@ -85,8 +85,17 @@ export function createPluginUiApi(options: {
     requirePermission("notify");
     state.notifyWindow.tick(quotas.notifyPerMinute, "notification");
     if (!isRecord(spec)) throw new Error("Invalid notification spec.");
-    const title = validateSayMessage(String(spec.title ?? ""));
-    const body = spec.body === undefined ? undefined : validateSayMessage(String(spec.body));
+    const title = validatePluginText(String(spec.title ?? ""), {
+      maxLength: 140,
+      singleLine: true,
+      label: "Notification title",
+    });
+    const body = spec.body === undefined
+      ? undefined
+      : validatePluginText(String(spec.body), {
+          maxLength: 240,
+          label: "Notification body",
+        });
     await capabilities.notify({ title, body, sound: spec.sound === true && capabilities.settings.audioAllowed() && !capabilities.settings.inQuietHours() });
   };
 
@@ -329,7 +338,11 @@ export function createPluginUiApi(options: {
         requirePermission("ui:toast");
         state.toastWindow.tick(quotas.toastPerMinute, "toast");
         if (!isRecord(spec)) throw new Error("Invalid toast spec.");
-        const text = validateSayMessage(String(spec.text ?? ""));
+        const text = validatePluginText(String(spec.text ?? ""), {
+          maxLength: 140,
+          singleLine: true,
+          label: "Toast text",
+        });
         const tone = spec.tone === undefined ? undefined : (check(["info", "success", "warning", "error"].includes(String(spec.tone)), "Invalid toast tone."), spec.tone as PluginStatus["tone"]);
         const durationMs = spec.durationMs === undefined ? undefined : clampNumber(Number(spec.durationMs), 1_000, 15_000);
         await capabilities.toast({ text, tone, durationMs });

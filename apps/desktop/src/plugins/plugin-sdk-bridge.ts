@@ -1,6 +1,5 @@
 import type { OpenPetsAssistantCapability, OpenPetsAssistantCapabilityHandler } from "@open-pets/plugin-sdk";
 import { getActiveLocaleLang } from "../i18n/index.js";
-import { validateSayMessage } from "../ipc/local-ipc-protocol.js";
 import { makePluginT } from "./plugin-i18n.js";
 import { resolveDeclaredAssetPath, resolveDeclaredPanelPath } from "./plugin-assets.js";
 import type { PluginConfig } from "./plugin-config.js";
@@ -52,6 +51,7 @@ import {
   validateMoveToOptions,
   validateOauthConfig,
   validatePetHandleId,
+  validatePluginText,
   validatePoint,
   validateProviderName,
   validateStatus,
@@ -309,7 +309,7 @@ export class PluginSdkBridge {
       resolvePanelPath: (name) => resolveDeclaredPanelPath(manifest, record.installPath, name),
       normalizeJson,
       validateMenuItems,
-      validateSayMessage,
+      validatePluginText,
       safeError,
       logger: this.#logger,
       onError: (reason) => this.#onError(pluginId, reason),
@@ -442,7 +442,11 @@ export class PluginSdkBridge {
       bus,
       schedule: {
         once: (id: string, delayMs: number, callback: () => unknown) => { const delay = Number(delayMs); check(Number.isFinite(delay) && delay >= 1, "Invalid plugin schedule delay."); setSchedule(id, { type: "once", delayMs: delay }, callback); },
-        every: (id: string, intervalMs: number, callback: () => unknown) => { const interval = Number(intervalMs); check(Number.isFinite(interval) && interval >= 10 * 60_000, "Invalid plugin schedule delay."); setSchedule(id, { type: "every", intervalMs: interval }, callback); },
+        every: (id: string, intervalMs: number, callback: () => unknown) => {
+          const interval = Number(intervalMs);
+          check(Number.isFinite(interval) && interval >= 1_000, "Invalid plugin schedule delay.");
+          setSchedule(id, { type: "every", intervalMs: interval }, callback);
+        },
         daily: (id: string, spec: string | { time: string; days?: number[] }, callback: () => unknown) => { setSchedule(id, { type: "daily", daily: parseDaily(spec) }, callback); },
         cron: (id: string, expr: unknown, callback: () => unknown) => { const expression = String(expr); parseCronExpression(expression); setSchedule(id, { type: "cron", expr: expression }, callback); },
         at: (id: string, isoTimestamp: unknown, callback: () => unknown) => { const timestamp = Date.parse(String(isoTimestamp)); check(Number.isFinite(timestamp), "Invalid schedule timestamp."); setSchedule(id, { type: "at", timestamp }, callback); },
@@ -473,8 +477,17 @@ export class PluginSdkBridge {
           requirePermission("notify");
           state.notifyWindow.tick(quotas.notifyPerMinute, "notification");
           if (!isRecord(spec)) throw new Error("Invalid notification spec.");
-          const title = validateSayMessage(String(spec.title ?? ""));
-          const body = spec.body === undefined ? undefined : validateSayMessage(String(spec.body));
+          const title = validatePluginText(String(spec.title ?? ""), {
+            maxLength: 140,
+            singleLine: true,
+            label: "Notification title",
+          });
+          const body = spec.body === undefined
+            ? undefined
+            : validatePluginText(String(spec.body), {
+                maxLength: 240,
+                label: "Notification body",
+              });
           await caps.notify({ title, body, sound: spec.sound === true && caps.settings.audioAllowed() && !caps.settings.inQuietHours() });
         },
       },
