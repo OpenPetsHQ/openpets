@@ -76,32 +76,9 @@ export function validateTeamPack(value: unknown): TeamPack {
     || !Array.isArray(value.items)
     || value.items.length > 256
   ) throw new Error("Team Pack is invalid.");
-  if (
-    Object.keys(value).some(
-      (key) => !["version", "revision", "digest", "items"].includes(key),
-    )
-  ) throw new Error("Team Pack contains unsupported fields.");
   const revision = value.revision as number;
   const seen = new Set<string>();
   const items = value.items.map((raw) => {
-    if (
-      isRecord(raw)
-      && Object.keys(raw).some(
-        (key) => ![
-          "id",
-          "type",
-          "name",
-          "versionId",
-          "version",
-          "sha256",
-          "size",
-          "itemId",
-          "releaseId",
-          "policy",
-          "config",
-        ].includes(key),
-      )
-    ) throw new Error("Team Pack item contains unsupported fields.");
     if (
       !isRecord(raw)
       || (raw.type !== "pet" && raw.type !== "plugin")

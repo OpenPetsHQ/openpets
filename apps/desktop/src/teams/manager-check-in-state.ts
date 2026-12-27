@@ -10,6 +10,7 @@ import type {
   ManagerCheckInFeelingCode,
 } from "./team-api-client.js";
 import { managerCheckInFeelingCodes } from "./team-api-client.js";
+import { isValidManagerCheckInReceipt } from "./manager-check-in-contract.js";
 import type { ManagerCheckInRecurrence } from "./manager-check-in-schedule.js";
 
 export const managerCheckInStateFileName = "openpets-manager-check-in-state.json";
@@ -199,7 +200,7 @@ function readState(path: string, nowMs: number): ManagerCheckInLocalState | null
       if (migrated) writeAtomic(path, migrated);
       return migrated;
     }
-    if (raw.version !== 2 || !hasOnlyKeys(raw, ["version", "organizationId", "deviceId", "employeeIdentityId", "schedules", "visibilityNotice", "submissions", "nudgeCycleIds", "committedCycleIds", "devicePaused", "lastSyncAt", "lastError", "pendingSubmission"]) || typeof raw.organizationId !== "string" || !isValidId(raw.organizationId)) return null;
+    if (raw.version !== 2 || typeof raw.organizationId !== "string" || !isValidId(raw.organizationId)) return null;
     if (!Array.isArray(raw.schedules) || !Array.isArray(raw.submissions) || !Array.isArray(raw.nudgeCycleIds) || !Array.isArray(raw.committedCycleIds) || typeof raw.devicePaused !== "boolean") return null;
     const schedules = raw.schedules.map(readSchedule);
     const submissions = raw.submissions.map(readSubmission);
@@ -249,7 +250,6 @@ function migrateV1(raw: Record<string, unknown>): ManagerCheckInLocalState | nul
 
 function readSchedule(value: unknown): ManagerCheckInSchedule | null {
   if (!isRecord(value)
-    || !hasOnlyKeys(value, ["id", "revision", "name", "enabled", "recurrence", "title", "introduction", "acknowledgement", "notePlaceholder", "labels"])
     || !isId(value.id)
     || !isNonNegativeInteger(value.revision)
     || !boundedString(value.name, 60)
@@ -279,7 +279,6 @@ function readSchedule(value: unknown): ManagerCheckInSchedule | null {
 
 function readSubmission(value: unknown): ManagerCheckInSubmission | null {
   if (!isRecord(value)
-    || !hasOnlyKeys(value, ["id", "clientGeneratedId", "scheduleId", "scheduleRevision", "cycleId", "cycleLocalDate", "feelingCode", "note", "submittedAt", "scheduleSnapshot"])
     || !boundedString(value.id, 160)
     || !isClientId(value.clientGeneratedId)
     || !isId(value.scheduleId)
@@ -309,7 +308,6 @@ function readSubmission(value: unknown): ManagerCheckInSubmission | null {
 
 function readScheduleSnapshot(value: unknown): ManagerCheckInScheduleSnapshot | null {
   if (!isRecord(value)
-    || !hasOnlyKeys(value, ["scheduleId", "scheduleName", "scheduleRevision", "recurrence", "title", "introduction", "acknowledgement", "notePlaceholder", "labels", "visibilityNotice"])
     || !isId(value.scheduleId)
     || !boundedString(value.scheduleName, 60)
     || !isNonNegativeInteger(value.scheduleRevision)
@@ -339,7 +337,6 @@ function readScheduleSnapshot(value: unknown): ManagerCheckInScheduleSnapshot | 
 
 function readPending(value: unknown, nowMs: number): PendingManagerCheckIn | null {
   if (!isRecord(value)
-    || !hasOnlyKeys(value, ["clientGeneratedId", "scheduleId", "scheduleRevision", "cycleLocalDate", "timeZone", "feelingCode", "note", "receipt", "receiptExpiresAt"])
     || !isClientId(value.clientGeneratedId)
     || !isId(value.scheduleId)
     || !isNonNegativeInteger(value.scheduleRevision)
@@ -361,21 +358,19 @@ function readPending(value: unknown, nowMs: number): PendingManagerCheckIn | nul
     note: value.note === undefined ? null : value.note,
   };
   if (!hasReceipt) return base;
-  if (!isReceipt(value.receipt) || !isFutureIsoDate(value.receiptExpiresAt, nowMs)) return null;
+  if (!isValidManagerCheckInReceipt(value.receipt) || !isFutureIsoDate(value.receiptExpiresAt, nowMs)) return null;
   return { ...base, receipt: value.receipt, receiptExpiresAt: value.receiptExpiresAt };
 }
 
 function readRecurrence(value: unknown): ManagerCheckInRecurrence | null {
   if (!isRecord(value) || !isDate(value.startsOn) || typeof value.kind !== "string") return null;
-  if (value.kind === "daily" && hasOnlyKeys(value, ["kind", "intervalDays", "startsOn"]) && isBoundedInteger(value.intervalDays, 1, 365)) return { kind: "daily", intervalDays: value.intervalDays, startsOn: value.startsOn };
-  if (value.kind === "weekly" && hasOnlyKeys(value, ["kind", "intervalWeeks", "startsOn", "weekdays"]) && isBoundedInteger(value.intervalWeeks, 1, 52) && isIntegerSelection(value.weekdays, 0, 6)) return { kind: "weekly", intervalWeeks: value.intervalWeeks, startsOn: value.startsOn, weekdays: value.weekdays };
+  if (value.kind === "daily" && isBoundedInteger(value.intervalDays, 1, 365)) return { kind: "daily", intervalDays: value.intervalDays, startsOn: value.startsOn };
+  if (value.kind === "weekly" && isBoundedInteger(value.intervalWeeks, 1, 52) && isIntegerSelection(value.weekdays, 0, 6)) return { kind: "weekly", intervalWeeks: value.intervalWeeks, startsOn: value.startsOn, weekdays: value.weekdays };
   if (value.kind === "monthly" && isBoundedInteger(value.intervalMonths, 1, 12)) {
-    if (!hasOnlyKeys(value, ["kind", "intervalMonths", "startsOn", "dates", "lastDay"])) return null;
     const selection = readDateSelection(value);
     return selection ? { kind: "monthly", intervalMonths: value.intervalMonths, startsOn: value.startsOn, ...selection } : null;
   }
   if (value.kind === "quarterly" && isIntegerSelection(value.quarterMonths, 1, 3)) {
-    if (!hasOnlyKeys(value, ["kind", "startsOn", "quarterMonths", "dates", "lastDay"])) return null;
     const selection = readDateSelection(value);
     return selection ? { kind: "quarterly", startsOn: value.startsOn, quarterMonths: value.quarterMonths, ...selection } : null;
   }
@@ -388,7 +383,7 @@ function readDateSelection(value: Record<string, unknown>): { readonly dates: re
 }
 
 function readLabels(value: unknown): Record<typeof managerCheckInFeelingCodes[number], string> | null {
-  if (!isRecord(value) || Object.keys(value).length !== managerCheckInFeelingCodes.length) return null;
+  if (!isRecord(value)) return null;
   if (!boundedString(value.good, 80)
     || !boundedString(value.steady, 80)
     || !boundedString(value.stretched, 80)
@@ -442,20 +437,12 @@ function isNote(value: unknown): value is string | null | undefined {
   return value === undefined || value === null || typeof value === "string" && value.length <= 500;
 }
 
-function isReceipt(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{20,128}$/.test(value);
-}
-
 function isFutureIsoDate(value: unknown, nowMs: number = Date.now()): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value)) && Date.parse(value) > nowMs;
 }
 
 function isCycleId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 256 && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}:\d{4}-\d{2}-\d{2}$/.test(value);
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
 }
 
 function isNotice(value: unknown): value is { readonly version: 1; readonly text: string } {

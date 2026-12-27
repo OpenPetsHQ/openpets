@@ -8,7 +8,6 @@
 
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
-import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 
 import type {
   ControlCenterIpcSenderEvent,
@@ -43,6 +42,7 @@ import {
   isSafeIdForHeart,
   isSafeIdForReport,
   parseShareTarget,
+  readBoundedUserPickedFile,
   sanitizeImageFilename,
 } from "./control-center-feed-helpers.js";
 
@@ -107,8 +107,8 @@ export function installControlCenterFeedIpcHandlers({
   registerHandle,
   getOwnerForSender,
   showOpenDialog,
-  readImageFile = async (filePath) =>
-    new Uint8Array(await readBoundedRegularFile(filePath, STUDIO_FEED_LIMITS.maxUploadBytes, "moment image")),
+  readImageFile = (filePath) =>
+    readBoundedUserPickedFile(filePath, STUDIO_FEED_LIMITS.maxUploadBytes, "moment image"),
   writeClipboardText,
   openExternal,
   origin = marketplaceOrigin,

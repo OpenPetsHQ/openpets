@@ -247,7 +247,10 @@ function sanitizeAssetQuery(raw: unknown): string {
   if (!trimmed || trimmed.length > 512) {
     return "";
   }
-  return /^[A-Za-z0-9._~=&%-]+$/.test(trimmed) ? trimmed : "";
+  if (/[#\s\u0000-\u001f\u007f]/.test(trimmed)) {
+    return "";
+  }
+  return trimmed;
 }
 
 function parseCandidateIndex(id: string, fallback: number): number {

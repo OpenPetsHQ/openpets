@@ -1,4 +1,6 @@
-import { basename } from "node:path";
+import { constants } from "node:fs";
+import { open, stat } from "node:fs/promises";
+import { basename, resolve } from "node:path";
 
 import {
   STUDIO_PLUGIN_ID_PATTERN,
@@ -129,4 +131,61 @@ export function extractByteArray(value: unknown): Uint8Array | null {
     return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   }
   return null;
+}
+
+/**
+ * Read a file chosen by the user through the native OS file picker.
+ * Follows symlinks (unlike package extraction helpers that pass `O_NOFOLLOW`)
+ * while enforcing that the target is a regular file within `maxBytes`.
+ */
+export async function readBoundedUserPickedFile(
+  filePath: string,
+  maxBytes: number,
+  label: string,
+): Promise<Uint8Array> {
+  const resolved = resolve(filePath);
+  const stats = await stat(resolved);
+  if (!stats.isFile()) {
+    throw new Error(`${label} must be a file.`);
+  }
+  if (stats.size > maxBytes) {
+    throw new Error(`${label} exceeds the size limit.`);
+  }
+  if (stats.size === 0) {
+    return new Uint8Array(0);
+  }
+  const file = await open(resolved, constants.O_RDONLY);
+  try {
+    const openedStats = await file.stat();
+    if (!openedStats.isFile()) {
+      throw new Error(`${label} must be a file.`);
+    }
+    if (openedStats.size > maxBytes) {
+      throw new Error(`${label} exceeds the size limit.`);
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const chunkSize = Math.min(64 * 1024, maxBytes);
+    while (true) {
+      const remaining = maxBytes - total + 1;
+      const toRead = Math.min(chunkSize, remaining);
+      const buffer = Buffer.allocUnsafe(toRead);
+      const { bytesRead } = await file.read(buffer, 0, toRead, null);
+      if (bytesRead === 0) {
+        break;
+      }
+      total += bytesRead;
+      if (total > maxBytes) {
+        throw new Error(`${label} exceeds the size limit.`);
+      }
+      chunks.push(bytesRead === toRead ? buffer : buffer.subarray(0, bytesRead));
+    }
+    if (total === 0) {
+      return new Uint8Array(0);
+    }
+    const combined = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, total);
+    return new Uint8Array(combined.buffer, combined.byteOffset, combined.byteLength);
+  } finally {
+    await file.close();
+  }
 }

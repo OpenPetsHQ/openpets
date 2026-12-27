@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   detectImageFormat,
   installControlCenterFeedIpcHandlers,
 } from "../../src/control-center/control-center-feed-ipc.js";
+import { readBoundedUserPickedFile } from "../../src/control-center/control-center-feed-helpers.js";
 import { createTypedControlCenterRegistrar } from "../../src/control-center/control-center-ipc-registrar.js";
 import type {
   ControlCenterInvokeChannel,
@@ -418,6 +422,54 @@ async function main(): Promise<void> {
     reason: "offensive",
   })) as { ok: boolean };
   assert.equal(goodCreatorReport.ok, true);
+
+  // 11. OS file-picker uploads follow symlinks while enforcing regular-file, byte-cap, and magic-byte checks
+  const tempDir = await mkdtemp(join(tmpdir(), "openpets-feed-symlink-"));
+  try {
+    const realPng = join(tempDir, "shot.png");
+    const linkPng = join(tempDir, "linked-shot.png");
+    const subDir = join(tempDir, "dir");
+    const linkDir = join(tempDir, "linked-dir");
+    await writeFile(realPng, validPngBytes);
+    await symlink(realPng, linkPng);
+    await mkdir(subDir);
+    await symlink(subDir, linkDir);
+
+    const readBytes = await readBoundedUserPickedFile(linkPng, 1024, "moment image");
+    assert.deepEqual(readBytes, validPngBytes);
+    await assert.rejects(() => readBoundedUserPickedFile(linkPng, 4, "moment image"), /exceeds/);
+    await assert.rejects(() => readBoundedUserPickedFile(linkDir, 1024, "moment image"), /must be a file/);
+
+    const pickHandlers = new Map<ControlCenterInvokeChannel, Handler>();
+    installControlCenterFeedIpcHandlers({
+      registerHandle: createTypedControlCenterRegistrar({
+        handle: (channel, handler) => {
+          pickHandlers.set(channel, handler);
+        },
+        authorizeSender: () => {},
+      }),
+      getOwnerForSender: () => undefined,
+      showOpenDialog: async () => ({ canceled: false, filePaths: [linkPng] }),
+      writeClipboardText: () => {},
+      openExternal: async () => {},
+      origin: () => "https://studio-api.openpets.dev",
+      sessionStore,
+      client,
+      installCommunityPetFromZipUrl: async () => ({ petId: "p", displayName: "P" }),
+      afterCommunityPetInstalled: () => {},
+      logger: { debug: () => {}, warn: () => {} },
+    });
+    const picked = (await pickHandlers.get("openpets:feed-pick-images")!(allowedEvent, 1)) as {
+      ok: true;
+      data: readonly { mimeType: string; bytes: number }[];
+    };
+    assert.equal(picked.ok, true);
+    assert.equal(picked.data.length, 1);
+    assert.equal(picked.data[0]?.mimeType, "image/png");
+    assert.equal(picked.data[0]?.bytes, validPngBytes.byteLength);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 
   console.log("control-center-feed-ipc tests passed");
 }

@@ -112,8 +112,13 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
     async () => handlers.get("openpets:teams-enroll")!({ sender: { id: 7 } }, "   "),
     /Invalid Teams display name/,
   );
+  assert.equal(isValidManagerCheckInHistoryCursor(undefined), true);
   assert.equal(isValidManagerCheckInHistoryCursor("cursor_123"), true);
-  assert.equal(isValidManagerCheckInHistoryCursor("bad cursor!"), false);
+  assert.equal(isValidManagerCheckInHistoryCursor("2026-09-14T10:00:00Z|abc+def="), true);
+  assert.equal(isValidManagerCheckInHistoryCursor(""), false);
+  assert.equal(isValidManagerCheckInHistoryCursor("a".repeat(257)), false);
+  assert.equal(isValidManagerCheckInHistoryCursor("bad\ncursor"), false);
+  assert.equal(isValidManagerCheckInHistoryCursor("bad\r\ncursor"), false);
 
   await handlers.get("openpets:teams-enroll")!({ sender: { id: 7 } }, "  Ada  ");
   assert.equal(enrolledWith, "Ada");

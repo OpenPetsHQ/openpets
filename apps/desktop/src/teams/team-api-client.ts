@@ -6,6 +6,7 @@ import {
 import {
   isRecord,
   isValidManagerCheckInCursor,
+  isValidManagerCheckInReceipt,
   managerCheckInFeelingCodes,
   validateManagerCheckInSubmission,
   validateManagerCheckInSubmissionInput,
@@ -286,8 +287,7 @@ export class TeamApiClient {
     );
     if (
       !isRecord(response.body)
-      || typeof response.body.receipt !== "string"
-      || !/^[A-Za-z0-9_-]{20,128}$/.test(response.body.receipt)
+      || !isValidManagerCheckInReceipt(response.body.receipt)
       || typeof response.body.expiresAt !== "string"
     ) {
       throw new Error("Manager check-in submission receipt response is invalid.");
@@ -458,8 +458,7 @@ function parseEnrollmentResult(body: unknown): TeamEnrollmentResult {
     || typeof body.organization.name !== "string"
     || body.organization.name.length === 0
     || body.organization.name.length > 200
-    || typeof body.deviceCredential !== "string"
-    || !/^[A-Za-z0-9_-]{40,64}$/.test(body.deviceCredential)
+    || !isValidDeviceCredential(body.deviceCredential)
     || !Number.isSafeInteger(body.packRevision)
     || (body.packRevision as number) < 0
   ) throw new Error("Teams enrollment response is invalid.");
@@ -472,6 +471,13 @@ function parseEnrollmentResult(body: unknown): TeamEnrollmentResult {
     deviceCredential: body.deviceCredential,
     packRevision: body.packRevision as number,
   };
+}
+
+function isValidDeviceCredential(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= 1024
+    && !/[\r\n\u0000-\u001f\u007f]/.test(value);
 }
 
 function validateEnrollmentValues(

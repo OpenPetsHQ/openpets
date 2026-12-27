@@ -8,8 +8,6 @@ export const managerCheckInFeelingCodes = [
   "need_support",
 ] as const;
 
-const managerCheckInVisibilityNotice = "Submitted check-ins are visible to your organization's Teams dashboard.";
-
 export type ManagerCheckInFeelingCode = typeof managerCheckInFeelingCodes[number];
 
 export type ManagerCheckInSchedule = {
@@ -79,8 +77,22 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function isValidManagerCheckInCursor(value: unknown): boolean {
-  return typeof value === "string" && value.length <= 256;
+function hasControlChars(value: string): boolean {
+  return /[\u0000-\u001f\u007f]/.test(value);
+}
+
+export function isValidManagerCheckInCursor(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= 256
+    && !hasControlChars(value);
+}
+
+export function isValidManagerCheckInReceipt(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= 512
+    && !hasControlChars(value);
 }
 
 export function validateManagerCheckInSubmissionInput(input: ManagerCheckInSubmissionInput): void {
@@ -120,16 +132,13 @@ export function validateManagerCheckInSubmissionInput(input: ManagerCheckInSubmi
   if (input.note !== undefined && !isValidManagerCheckInNote(input.note)) {
     throw new Error("Manager check-in submission is invalid.");
   }
-  if (input.receipt !== undefined && (typeof input.receipt !== "string" || !/^[A-Za-z0-9_-]{20,128}$/.test(input.receipt))) {
+  if (input.receipt !== undefined && !isValidManagerCheckInReceipt(input.receipt)) {
     throw new Error("Manager check-in submission is invalid.");
   }
 }
 
 export function validateManagerCheckInSync(value: unknown): ManagerCheckInSyncResponse {
   if (!isRecord(value)) {
-    throw new Error("Manager check-in sync response is invalid.");
-  }
-  if (!onlyKeys(value, ["schedules", "employee", "visibilityNotice", "history", "nextCursor"])) {
     throw new Error("Manager check-in sync response is invalid.");
   }
   if (!isValidManagerCheckInVisibilityNotice(value.visibilityNotice)) {
@@ -172,9 +181,6 @@ export function validateManagerCheckInSync(value: unknown): ManagerCheckInSyncRe
 
 export function validateManagerCheckInSchedule(value: unknown): ManagerCheckInSchedule {
   if (!isRecord(value)) {
-    throw new Error("Manager check-in schedule response is invalid.");
-  }
-  if (!onlyKeys(value, ["id", "organizationId", "revision", "name", "enabled", "recurrence", "title", "introduction", "acknowledgement", "notePlaceholder", "labels", "createdAt", "updatedAt"])) {
     throw new Error("Manager check-in schedule response is invalid.");
   }
   if (typeof value.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value.id)
@@ -223,9 +229,6 @@ export function validateManagerCheckInSubmission(value: unknown): ManagerCheckIn
     feelingCode: value.feelingCode as ManagerCheckInFeelingCode,
     note: value.note as string | null,
   });
-  if (!onlyKeys(value, ["id", "clientGeneratedId", "scheduleId", "scheduleRevision", "cycleId", "cycleLocalDate", "feelingCode", "note", "submittedAt", "scheduleSnapshot"])) {
-    throw new Error("Manager check-in submission response is invalid.");
-  }
   if (!boundedString(value.id, 160) || !boundedString(value.submittedAt, 64)) {
     throw new Error("Manager check-in submission response is invalid.");
   }
@@ -254,9 +257,6 @@ export function validateManagerCheckInSubmission(value: unknown): ManagerCheckIn
 
 export function validateScheduleSnapshot(value: unknown): ManagerCheckInScheduleSnapshot {
   if (!isRecord(value)) {
-    throw new Error("Manager check-in prompt snapshot is invalid.");
-  }
-  if (!onlyKeys(value, ["scheduleId", "scheduleName", "scheduleRevision", "recurrence", "title", "introduction", "acknowledgement", "notePlaceholder", "labels", "visibilityNotice"])) {
     throw new Error("Manager check-in prompt snapshot is invalid.");
   }
   if (
@@ -347,9 +347,6 @@ function validManagerCheckInLabels(value: unknown): value is Record<string, unkn
   if (!isRecord(value)) {
     return false;
   }
-  if (Object.keys(value).length !== managerCheckInFeelingCodes.length) {
-    return false;
-  }
   return managerCheckInFeelingCodes.every((code) => boundedString(value[code], 80));
 }
 
@@ -360,9 +357,8 @@ function isValidManagerCheckInNote(value: unknown): value is string | null {
 
 function isValidManagerCheckInVisibilityNotice(value: unknown): value is Record<string, unknown> {
   return isRecord(value)
-    && onlyKeys(value, ["version", "text"])
     && value.version === 1
-    && value.text === managerCheckInVisibilityNotice;
+    && boundedString(value.text, 500);
 }
 
 function isValidManagerCheckInEmployee(value: unknown): boolean {
@@ -370,7 +366,6 @@ function isValidManagerCheckInEmployee(value: unknown): boolean {
     return true;
   }
   return isRecord(value)
-    && onlyKeys(value, ["id", "displayName"])
     && boundedString(value.id, 160)
     && boundedString(value.displayName, 120);
 }
@@ -381,8 +376,4 @@ function createManagerCheckInLabels(
   return Object.fromEntries(
     managerCheckInFeelingCodes.map((code) => [code, labels[code] as string]),
   ) as Record<ManagerCheckInFeelingCode, string>;
-}
-
-function onlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
 }

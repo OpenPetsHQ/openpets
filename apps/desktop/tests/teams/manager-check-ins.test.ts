@@ -4,10 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import {
+  isValidManagerCheckInCursor,
+  isValidManagerCheckInReceipt,
+  validateManagerCheckInSync,
+} from "../../src/teams/manager-check-in-contract.js";
 import { isRecurrenceDueOnDate } from "../../src/teams/manager-check-in-schedule.js";
 import { ManagerCheckInService } from "../../src/teams/manager-check-in-service.js";
 import { ManagerCheckInStateStore } from "../../src/teams/manager-check-in-state.js";
-import type { ManagerCheckInSchedule, ManagerCheckInSubmission, ManagerCheckInSyncResponse } from "../../src/teams/team-api-client.js";
+import {
+  TeamApiClient,
+  type ManagerCheckInSchedule,
+  type ManagerCheckInSubmission,
+  type ManagerCheckInSyncResponse,
+} from "../../src/teams/team-api-client.js";
 import type { SecureCredentialStore } from "../../src/teams/team-state.js";
 
 const notice = { version: 1 as const, text: "Submitted check-ins are visible to your organization's Teams dashboard." };
@@ -301,6 +311,97 @@ test("deterministic submission errors clear pending work without poisoning the q
     assert.equal(service.stateStore.snapshot()?.pendingSubmission, undefined);
     assert.equal(service.getPetSnapshot().activeItem?.cycleId, "one:2026-09-14");
     await service.stop();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("manager check-in contract accepts updated visibility copy, ignores unknown fields, and validates opaque cursors/receipts", async () => {
+  const localizedNotice = { version: 1 as const, text: "Check-in answers are shared with your organization." };
+  const parsed = validateManagerCheckInSync({
+    schedules: [{
+      ...schedule("weekly-1", { kind: "daily", intervalDays: 1, startsOn: "2026-09-14" }),
+      futureScheduleField: "ignored",
+      labels: { ...labels, futureFeeling: "Extra" },
+    }],
+    employee: { id: "emp-1", displayName: "Alice", futureRole: "engineer" },
+    visibilityNotice: { ...localizedNotice, futureKey: true },
+    history: [{
+      ...submission({ clientGeneratedId: "c1", scheduleId: "weekly-1", scheduleRevision: 1, cycleLocalDate: "2026-09-14" }),
+      futureSubmissionField: 123,
+      scheduleSnapshot: {
+        ...submission({ clientGeneratedId: "c1", scheduleId: "weekly-1", scheduleRevision: 1, cycleLocalDate: "2026-09-14" }).scheduleSnapshot,
+        visibilityNotice: localizedNotice,
+        futureSnapshotField: true,
+      },
+    }],
+    nextCursor: "2026-09-14T10:00:00Z|abc+def/123=",
+    futureTopLevelField: "ignored",
+  });
+  assert.equal(parsed.visibilityNotice.text, localizedNotice.text);
+  assert.equal("futureTopLevelField" in parsed, false);
+  assert.equal("futureScheduleField" in parsed.schedules[0]!, false);
+  assert.equal("futureFeeling" in parsed.schedules[0]!.labels, false);
+  assert.equal(parsed.nextCursor, "2026-09-14T10:00:00Z|abc+def/123=");
+
+  assert.throws(() => validateManagerCheckInSync({
+    schedules: [],
+    employee: null,
+    visibilityNotice: { version: 2, text: "Unsupported version" },
+    history: [],
+    nextCursor: null,
+  }));
+  assert.throws(() => validateManagerCheckInSync({
+    schedules: [],
+    employee: null,
+    visibilityNotice: { version: 1, text: "x".repeat(501) },
+    history: [],
+    nextCursor: null,
+  }));
+
+  assert.equal(isValidManagerCheckInCursor("opaque:cursor/v2+1="), true);
+  assert.equal(isValidManagerCheckInCursor(""), false);
+  assert.equal(isValidManagerCheckInCursor("a".repeat(257)), false);
+  assert.equal(isValidManagerCheckInCursor("line1\nline2"), false);
+
+  assert.equal(isValidManagerCheckInReceipt("rcpt.v2:abc+def/123="), true);
+  assert.equal(isValidManagerCheckInReceipt(""), false);
+  assert.equal(isValidManagerCheckInReceipt("bad\r\nreceipt"), false);
+
+  const client = new TeamApiClient({
+    baseUrl: "https://teams.example.test",
+    fetchImpl: async () => new Response(JSON.stringify({
+      receipt: "rcpt.v2:short+opaque/token=",
+      expiresAt: "2026-12-15T00:15:00.000Z",
+    }), { status: 200 }),
+  });
+  const receipt = await client.createManagerCheckInSubmissionReceipt("cred", {
+    clientGeneratedId: "c1",
+    scheduleId: "weekly-1",
+    scheduleRevision: 1,
+    cycleLocalDate: "2026-09-14",
+    timeZone: "UTC",
+    feelingCode: "good",
+    note: null,
+  });
+  assert.equal(receipt.receipt, "rcpt.v2:short+opaque/token=");
+
+  const root = await mkdtemp(join(tmpdir(), "openpets-check-in-extra-keys-"));
+  try {
+    const statePath = join(root, "state.json");
+    await writeFile(statePath, JSON.stringify({
+      version: 2,
+      organizationId: "org-1",
+      schedules: [{ ...schedule("one", { kind: "daily", intervalDays: 1, startsOn: "2026-09-14" }), futureField: true }],
+      submissions: [],
+      nudgeCycleIds: [],
+      committedCycleIds: [],
+      devicePaused: false,
+      futureStateField: "ignored",
+    }));
+    const loaded = new ManagerCheckInStateStore({ statePath }).snapshot();
+    assert.equal(loaded?.schedules.length, 1);
+    assert.equal("futureStateField" in (loaded ?? {}), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
