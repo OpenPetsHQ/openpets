@@ -455,7 +455,10 @@ triggered by Escape, the close button, launcher toggles, or carrier collapse.
 
 On Linux, `pet-window-shape.ts` computes exact input masks (`setShape`) for collapsed,
 compact-composer, and expanded carrier states, keeping mouse passthrough correct across
-states. Focus semantics are handled separately by `shouldPetWindowBeFocusable()` in
+states. The rects handed to `setShape()` are DIP (logical) pixels, which Electron scales to
+physical pixels internally; they must not be pre-multiplied by the display scaleFactor,
+which double-scales the mask and clipped the pet's top at fractional scales (#238).
+Focus semantics are handled separately by `shouldPetWindowBeFocusable()` in
 `wayland-backend.ts`: X11/XWayland pet windows (the default under the forced
 `--ozone-platform=x11`, see above) are always created focusable, because some X11 window
 managers — KWin included, see #227 — never honor a later `setFocusable(true)` on a window

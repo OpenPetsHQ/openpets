@@ -70,23 +70,17 @@ function applyLinuxShapeRects(
   failureMessage: string,
   logFields: Record<string, unknown>,
 ): void {
-  // setShape's rects are undocumented as to units, but empirically the window's
-  // true on-screen size/position are scaled by the display's scaleFactor, while
-  // window.getBounds()/getContentBounds() unreliably report values close to the
-  // unscaled logical size instead of the true physical geometry — so getBounds()
-  // must not be used here. Scale the DIP-computed rect by the live scaleFactor
-  // directly instead.
+  // setShape() expects its rects in DIP (logical) pixels and scales them to
+  // physical pixels internally. #183 pre-multiplied the DIP-computed rects by the
+  // display scaleFactor, which double-scaled the mask at fractional scales and
+  // pushed its top edge below the top of the pet sprite, clipping it (#238).
+  // Verified by A/B on the affected hardware: passing the DIP rects unscaled does
+  // not clip, while scaleFactor-scaled rects clip the top. Pass them through as-is.
+  // scaleFactor is logged only as diagnostic context for future shape reports.
   const scaleFactor = screen.getDisplayMatching(bounds).scaleFactor;
-  const physicalShape: Electron.Rectangle[] = scaleFactor === 1 ? [...shape] : shape.map((rect) => ({
-    x: Math.round(rect.x * scaleFactor),
-    y: Math.round(rect.y * scaleFactor),
-    width: Math.round(rect.width * scaleFactor),
-    height: Math.round(rect.height * scaleFactor),
-  }));
-
   try {
-    window.setShape(physicalShape);
-    debug("pet.window", successMessage, { windowId: window.id, ...logFields, scaleFactor, shape: physicalShape });
+    window.setShape([...shape]);
+    debug("pet.window", successMessage, { windowId: window.id, ...logFields, scaleFactor, bounds, shape: [...shape] });
   } catch (error) {
     logError("pet.window", failureMessage, error instanceof Error ? error : { error });
   }
