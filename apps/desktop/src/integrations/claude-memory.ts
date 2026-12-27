@@ -61,7 +61,7 @@ export function uninstallClaudeOpenPetsMemory(homeDir: string): ClaudeOpenPetsMe
   if (currentOpenPetsMemory) {
     const nextOpenPetsMemory = removeOpenPetsMemoryBlock(currentOpenPetsMemory);
     if (nextOpenPetsMemory.trim().length === 0) {
-      if (hasUserOwnedImport) {
+      if (hasUserOwnedImport || isSymbolicLinkPath(paths.openPetsMemoryPath)) {
         writePrivateTextFile(paths.openPetsMemoryPath, "");
       } else {
         rmSync(paths.openPetsMemoryPath, { force: true });
@@ -195,6 +195,17 @@ function assertSafeWriteTarget(path: string): void {
   const stat = statTargetOrThrow(path, "Claude memory file is not a safe regular file.");
   if (!stat.isFile()) throw new Error("Claude memory file is not a safe regular file.");
   if (stat.size > maxClaudeMemoryBytes) throw new Error("Claude memory file is too large for OpenPets to update safely.");
+}
+
+function isSymbolicLinkPath(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      return false;
+    }
+    throw error;
+  }
 }
 
 function pathEntryExists(path: string): boolean {

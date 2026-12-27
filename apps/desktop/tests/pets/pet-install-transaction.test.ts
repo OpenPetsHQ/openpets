@@ -603,7 +603,7 @@ try {
 
   {
     // A symlinked petsRoot canonicalizes cleanly and supports installs, recovery, and canonical dir resolution,
-    // while a symlinked pet directory inside petsRoot is still rejected.
+    // and a symlinked individual pet directory resolves cleanly so removePet can unlink it without deleting the target.
     const outside = await realpath(await mkdtemp(join(tmpdir(), "openpets-install-canonical-root-")));
     const symlinkedRoot = join(root, "symlinked-pets-root");
     try {
@@ -617,13 +617,18 @@ try {
         await assert.doesNotReject(() => assertNoUnresolvedPetInstallTransaction(symlinkedRoot, "symlink-ok"));
         await assert.doesNotReject(() => recoverPetInstallTransactions({ petsRoot: symlinkedRoot }));
 
-        const escapedTarget = await mkdtemp(join(tmpdir(), "openpets-install-escaped-pet-"));
+        const linkedTarget = await mkdtemp(join(tmpdir(), "openpets-install-linked-pet-"));
         try {
-          if (await createDirectoryLink(escapedTarget, join(outside, "escaped-pet"))) {
-            await assert.rejects(() => getCanonicalInstalledPetDir(symlinkedRoot, "escaped-pet"), /symlink/);
+          await writeFile(join(linkedTarget, "pet.json"), "external", { mode: 0o644 });
+          if (await createDirectoryLink(linkedTarget, join(outside, "linked-pet"))) {
+            const resolvedLinkedDir = await getCanonicalInstalledPetDir(symlinkedRoot, "linked-pet");
+            assert.equal(resolvedLinkedDir, join(outside, "linked-pet"));
+            await rm(resolvedLinkedDir, { recursive: true, force: true });
+            await missing(resolvedLinkedDir);
+            assert.equal(await readFile(join(linkedTarget, "pet.json"), "utf8"), "external");
           }
         } finally {
-          await rm(escapedTarget, { recursive: true, force: true });
+          await rm(linkedTarget, { recursive: true, force: true });
         }
       }
     } finally {

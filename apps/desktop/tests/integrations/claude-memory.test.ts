@@ -78,6 +78,25 @@ try {
   assert.ok(readFileSync(outsideClaudeMd, "utf8").includes(openPetsClaudeImportLine));
   assert.ok(readFileSync(outsideOpenPetsMd, "utf8").includes("OpenPets MCP"));
 
+  // Uninstalling when openpets.md is a symlink with only managed content must clear the target and keep the symlink.
+  const symlinkOnlyManagedHome = join(dir, "symlink-only-managed-home");
+  mkdirSync(join(symlinkOnlyManagedHome, ".claude"), { recursive: true });
+  const managedTargetClaudeMd = join(dir, "dotfiles-managed-CLAUDE.md");
+  const managedTargetOpenPetsMd = join(dir, "dotfiles-managed-openpets.md");
+  writeFileSync(managedTargetClaudeMd, "# Managed dotfiles Claude\n", "utf8");
+  writeFileSync(managedTargetOpenPetsMd, "", "utf8");
+  const managedLinkedClaudeMd = join(symlinkOnlyManagedHome, ".claude", "CLAUDE.md");
+  const managedLinkedOpenPetsMd = join(symlinkOnlyManagedHome, ".claude", "openpets.md");
+  symlinkSync(managedTargetClaudeMd, managedLinkedClaudeMd);
+  symlinkSync(managedTargetOpenPetsMd, managedLinkedOpenPetsMd);
+  installClaudeOpenPetsMemory(symlinkOnlyManagedHome);
+  assert.ok(readFileSync(managedTargetOpenPetsMd, "utf8").includes("OpenPets MCP"));
+  const managedUninstalled = uninstallClaudeOpenPetsMemory(symlinkOnlyManagedHome);
+  assert.equal(managedUninstalled.changed, true);
+  assert.equal(lstatSync(managedLinkedOpenPetsMd).isSymbolicLink(), true, "openpets.md symlink must not be deleted on uninstall");
+  assert.equal(readFileSync(managedTargetOpenPetsMd, "utf8"), "", "uninstall must remove managed instructions from linked target");
+  assert.equal(doctorClaudeOpenPetsMemory(symlinkOnlyManagedHome).status, "not_installed");
+
   // Dangling symlinks and non-directory .claude targets must still be rejected.
   const danglingHome = join(dir, "dangling-home");
   mkdirSync(join(danglingHome, ".claude"), { recursive: true });

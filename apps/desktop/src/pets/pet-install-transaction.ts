@@ -399,7 +399,13 @@ export async function getCanonicalInstalledPetDir(petsRoot: string, petId: strin
   const finalDir = join(root, petId);
   if (dirname(finalDir) !== root) throw new Error("Installed pet path must be a direct child of the pets root.");
   try {
-    await assertManagedDirectory(finalDir, "installed pet");
+    const stats = await lstat(finalDir);
+    if (!stats.isSymbolicLink() && !stats.isDirectory()) {
+      throw new Error("installed pet must be a directory.");
+    }
+    if (!stats.isSymbolicLink() && await realpath(finalDir) !== finalDir) {
+      throw new Error("installed pet path is not canonical.");
+    }
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
