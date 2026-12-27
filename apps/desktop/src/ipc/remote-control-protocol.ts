@@ -123,10 +123,7 @@ export function validateRemoteSayParams(value: unknown): { readonly message: str
     message.length < 1 ||
     message.length > 140 ||
     Buffer.byteLength(message, "utf8") > 560 ||
-    /[\0\r\n]/.test(message) ||
-    /```|<script|function\s+\w+|=>|\b(class|import|export|const|let|var)\b/.test(message) ||
-    /https?:\/\/|www\.|\/[\w.-]+\/[\w./-]+|[A-Za-z]:\\/.test(message) ||
-    /(api[_-]?key|secret|token|password|passwd|BEGIN [A-Z ]+PRIVATE KEY)/i.test(message)
+    /[\0\r\n]/.test(message)
   ) {
     throw new RemoteProtocolError("invalid_params");
   }

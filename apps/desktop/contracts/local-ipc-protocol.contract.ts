@@ -27,15 +27,16 @@ validateReaction("waving");
 assert.throws(() => validateReaction("bad"));
 
 validateSayMessage("Working on it");
+assert.equal(validateSayMessage("  Tests pass, let me know  "), "Tests pass, let me know");
+assert.equal(validateSayMessage("Updated token handler in /src/auth.ts"), "Updated token handler in /src/auth.ts");
+assert.equal(validateSayMessage("Preview at https://example.com"), "Preview at https://example.com");
 for (const unsafe of [
   "",
+  "   ",
   "a".repeat(141),
   "line one\nline two",
-  "```code```",
-  "const secret = 1",
-  "https://example.com",
-  "/Users/alvin/project/file.ts",
-  "api_key=abc123",
+  "line one\rline two",
+  "null\0byte",
 ]) {
   assert.throws(() => validateSayMessage(unsafe));
 }
@@ -54,16 +55,22 @@ for (const badDuration of [0, 999, 30_001, Number.NaN, "5000"]) {
 
 assert.equal(validateMediaClickUrl(undefined), undefined);
 validateMediaClickUrl("https://example.com/result?id=1");
+validateMediaClickUrl("http://localhost:3000/preview");
+validateMediaClickUrl("http://127.0.0.1:8080/status");
+validateMediaClickUrl("http://[::1]:5173/app");
 validateMediaClickUrl("myapp://focus-something");
 for (const badClickUrl of [
   "",
   "not-a-url",
   "http://example.com",
+  "http://localhost.evil.com",
+  "http://192.168.1.1:3000",
   "file:///C:/secret.txt",
   "javascript:alert(1)",
   "data:text/html,x",
   "https://example.com/with space",
   "shell:startup",
+  "search-ms:query=openpets",
 ]) {
   assert.throws(() => validateMediaClickUrl(badClickUrl));
 }
@@ -79,11 +86,33 @@ const safeClaudeRequest = {
   leaseId: "lease-1",
 };
 assert.deepEqual(validateClaudePermissionRequest(safeClaudeRequest), safeClaudeRequest);
-assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, summary: "Run https://private.example" }));
+assert.equal(
+  validateClaudePermissionRequest({
+    toolName: "mcp__chrome-devtools__take_screenshot",
+    summary: "Capture https://example.com/docs and /Users/alvin/app",
+    allowAvailable: false,
+  }).toolName,
+  "mcp__chrome-devtools__take_screenshot",
+);
+assert.equal(
+  validateClaudePermissionRequest({
+    toolName: "mcp__brave-search__brave_web_search",
+    summary: "Search for Bearer token docs",
+  }).toolName,
+  "mcp__brave-search__brave_web_search",
+);
+assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, toolName: "a".repeat(129) }));
+assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, toolName: "   " }));
+assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, summary: "Run\ncommand" }));
 assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, allowAvailable: "yes" }));
 assert.throws(() => validateClaudePermissionRequest({
   toolName: "Bash",
   summary: "Run a shell command; review it in Claude Code before allowing.",
+  allowAvailable: true,
+}));
+assert.throws(() => validateClaudePermissionRequest({
+  toolName: "mcp__chrome-devtools__take_screenshot",
+  summary: "Run pnpm test.",
   allowAvailable: true,
 }));
 assert.throws(() => validateClaudePermissionRequest({ ...safeClaudeRequest, toolName: "Bash\nAllow" }));
@@ -92,7 +121,7 @@ assert.deepEqual(validateClaudePermissionRequest({
   summary: "Review the full request in Claude Code before allowing.",
   questions: [{
     id: "question-0",
-    question: "Which framework?",
+    question: "Which framework? See https://example.com",
     header: "Framework",
     options: [
       { id: "option-0-0", label: "React", description: "Component library" },
@@ -103,7 +132,7 @@ assert.deepEqual(validateClaudePermissionRequest({
 assert.throws(() => validateClaudePermissionRequest({
   toolName: "AskUserQuestion",
   summary: "Review the full request in Claude Code before allowing.",
-  questions: [{ id: "question-0", question: "Question for https://example.com", options: [{ id: "option-0-0", label: "A" }, { id: "option-0-1", label: "B" }] }],
+  questions: [{ id: "question-0", question: "Line one\nLine two", options: [{ id: "option-0-0", label: "A" }, { id: "option-0-1", label: "B" }] }],
 }));
 
 const promptLabels = {

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomicBytes } from "../shared/atomic-json-store.js";
 
@@ -26,7 +26,9 @@ const maxClaudeMemoryBytes = 1024 * 1024;
 export function installClaudeOpenPetsMemory(homeDir: string): ClaudeOpenPetsMemoryResult {
   const paths = getClaudeMemoryPaths(homeDir);
   assertSafeClaudeMemoryPaths(paths.claudeDir, paths.claudeMdPath, paths.openPetsMemoryPath);
-  mkdirSync(paths.claudeDir, { recursive: true, mode: 0o700 });
+  if (!existsSync(paths.claudeDir)) {
+    mkdirSync(paths.claudeDir, { recursive: true, mode: 0o700 });
+  }
   assertSafeClaudeMemoryPaths(paths.claudeDir, paths.claudeMdPath, paths.openPetsMemoryPath);
 
   const currentOpenPetsMemory = readTextFile(paths.openPetsMemoryPath);
@@ -166,15 +168,12 @@ function hasImportLineOutsideManagedBlock(source: string): boolean {
 }
 
 function assertSafeClaudeMemoryPaths(claudeDir: string, claudeMdPath: string, openPetsMemoryPath: string): void {
-  if (existsSync(claudeDir)) {
-    const stat = lstatSync(claudeDir);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("Claude memory directory is not a safe directory.");
+  if (pathEntryExists(claudeDir)) {
+    const stat = statTargetOrThrow(claudeDir, "Claude memory directory is not a safe directory.");
+    if (!stat.isDirectory()) throw new Error("Claude memory directory is not a safe directory.");
   }
   for (const path of [claudeMdPath, openPetsMemoryPath]) {
-    if (!existsSync(path)) continue;
-    const stat = lstatSync(path);
-    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("Claude memory file is not a safe regular file.");
-    if (stat.size > maxClaudeMemoryBytes) throw new Error("Claude memory file is too large for OpenPets to update safely.");
+    assertSafeWriteTarget(path);
   }
 }
 
@@ -185,16 +184,37 @@ function readTextFile(path: string): string {
 
 function writePrivateTextFile(path: string, content: string): void {
   assertSafeWriteTarget(path);
-  writeAtomicBytes(path, content, { mode: 0o600, dirMode: 0o700 });
-  assertSafeWriteTarget(path);
-  try { chmodSync(path, 0o600); } catch { return; }
+  const targetPath = existsSync(path) ? realpathSync(path) : path;
+  writeAtomicBytes(targetPath, content, { mode: 0o600, dirMode: 0o700 });
+  assertSafeWriteTarget(targetPath);
+  try { chmodSync(targetPath, 0o600); } catch { return; }
 }
 
 function assertSafeWriteTarget(path: string): void {
-  if (!existsSync(path)) return;
-  const stat = lstatSync(path);
-  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("Claude memory file is not a safe regular file.");
+  if (!pathEntryExists(path)) return;
+  const stat = statTargetOrThrow(path, "Claude memory file is not a safe regular file.");
+  if (!stat.isFile()) throw new Error("Claude memory file is not a safe regular file.");
   if (stat.size > maxClaudeMemoryBytes) throw new Error("Claude memory file is too large for OpenPets to update safely.");
+}
+
+function pathEntryExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      return false;
+    }
+    throw error;
+  }
+}
+
+function statTargetOrThrow(path: string, errorMessage: string) {
+  try {
+    return statSync(path);
+  } catch {
+    throw new Error(errorMessage);
+  }
 }
 
 function escapeRegExp(value: string): string {

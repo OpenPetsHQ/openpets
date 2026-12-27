@@ -214,9 +214,11 @@ export function formatClaudePermissionDecision(
 
 function readPermissionToolName(payload: Record<string, unknown>): string | undefined {
   const toolName = payload.tool_name;
-  return typeof toolName === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(toolName)
-    ? toolName
-    : undefined;
+  if (typeof toolName !== "string" || toolName.length > 128 || /[\x00-\x1F\x7F]/.test(toolName)) {
+    return undefined;
+  }
+  const trimmed = toolName.trim();
+  return trimmed.length >= 1 ? trimmed : undefined;
 }
 
 interface ParsedClaudeQuestions {

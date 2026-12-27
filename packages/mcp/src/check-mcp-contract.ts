@@ -93,8 +93,14 @@ async function checkMcpServerContract(): Promise<void> {
     const invalidReact = await client.callTool({ name: "openpets_react", arguments: { reaction: "bad" } }, CallToolResultSchema);
     if (!invalidReact.isError) throw new Error("Invalid reaction was not rejected.");
 
-    const invalidSay = await client.callTool({ name: "openpets_say", arguments: { message: "const secret = 1" } }, CallToolResultSchema);
-    if (!invalidSay.isError) throw new Error("Unsafe say message was not rejected.");
+    const naturalSay = await client.callTool({ name: "openpets_say", arguments: { message: "Tests pass, let me know" } }, CallToolResultSchema);
+    if (naturalSay.isError) throw new Error("Natural say message was unexpectedly rejected.");
+
+    const invalidSay = await client.callTool({ name: "openpets_say", arguments: { message: "line one\nline two" } }, CallToolResultSchema);
+    if (!invalidSay.isError) throw new Error("Multiline say message was not rejected.");
+
+    const emptySay = await client.callTool({ name: "openpets_say", arguments: { message: "   " } }, CallToolResultSchema);
+    if (!emptySay.isError) throw new Error("Blank say message was not rejected.");
 
     const stale = createMcpStatus({ ok: false, appRunning: true, leaseId: "missing", leaseActive: false, staleReason: "unknown_lease" }, "snoopy", undefined, "missing", "missing");
     if (stale.leaseActive !== false || stale.staleReason !== "unknown_lease" || stale.ok !== false) {

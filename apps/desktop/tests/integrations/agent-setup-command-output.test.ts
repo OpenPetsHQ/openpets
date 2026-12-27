@@ -44,7 +44,14 @@ writeFileSync(failingCliPath, isWindows ? "@exit /b 1\r\n" : "#!/bin/sh\nexit 1\
 chmodSync(failingCliPath, 0o700);
 
 const electronMock = `data:text/javascript,${encodeURIComponent(`
-  export const app = { isPackaged: false, getVersion: () => "5.0.0", getPath: () => ${JSON.stringify(homeDir)}, isReady: () => true };
+  let ready = true;
+  export const app = {
+    isPackaged: false,
+    getVersion: () => "5.0.0",
+    getPath: () => ${JSON.stringify(homeDir)},
+    isReady: () => ready,
+    __setReady: (next) => { ready = next; },
+  };
   export const net = {};
   export const powerMonitor = { on: () => {}, getSystemIdleTime: () => 0 };
   export const screen = { on: () => {}, getAllDisplays: () => [] };
@@ -77,7 +84,8 @@ try {
       opencodeCommandPath: failingCliPath,
       openclawCommandPath: failingCliPath,
     });
-    const { getAgentSetupSnapshot } = await import("../../src/integrations/agent-setup.js");
+    const { getAgentSetupSnapshot, sanitizeAgentSetupOutput } = await import("../../src/integrations/agent-setup.js");
+    const electron = await import("electron") as unknown as { readonly app: { __setReady: (next: boolean) => void } };
 
     // An expected entry contains a path-like package name or script path.
     const missing: FakeResponse = { stderr: 'No MCP server named "openpets".', exitCode: 1 };
@@ -112,13 +120,27 @@ try {
     const listed = await getAgentSetupSnapshot();
     assert.equal(listed.status.state, "configured");
 
-    // Failure details are shown to the user and must not expose paths.
+    // Failure details replace the home directory with ~ while preserving actionable paths and package names, and still redact secrets.
     const privatePath = join(homeDir, "private", "config.json");
-    setResponses({ get: getUnavailable, list: { stderr: `cannot read ${privatePath}`, exitCode: 1 } });
+    setResponses({ get: getUnavailable, list: { stderr: `cannot read ${privatePath} for @open-pets/mcp Bearer secret-tok api_key=abc123`, exitCode: 1 } });
     const failed = await getAgentSetupSnapshot();
     assert.equal(failed.status.state, "error");
     assert.ok(!failed.status.details.includes(homeDir));
-    assert.ok(!failed.status.details.includes("config.json"));
+    assert.ok(failed.status.details.includes("private"));
+    assert.ok(failed.status.details.includes("@open-pets/mcp"));
+    assert.ok(!failed.status.details.includes("secret-tok"));
+    assert.ok(!failed.status.details.includes("abc123"));
+
+    // Guard against empty home when app is not ready (must not interleave ~ between every character).
+    electron.app.__setReady(false);
+    try {
+      assert.equal(
+        sanitizeAgentSetupOutput("failed to install @open-pets/mcp token=xyz"),
+        "failed to install @open-pets/mcp token=<redacted>",
+      );
+    } finally {
+      electron.app.__setReady(true);
+    }
   } finally {
     releaseStartupInstallLock();
   }

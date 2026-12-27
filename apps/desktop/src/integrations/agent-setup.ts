@@ -188,9 +188,8 @@ export async function runAgentSetupAction(action: AgentSetupAction, selectedPetI
 
 export function sanitizeAgentSetupOutput(value: string): string {
   const home = app.isReady() ? app.getPath("home") : "";
-  return value
-    .replaceAll(home, "~")
-    .replace(/(?:[A-Za-z]:)?[\\/][^\s"']{2,}/g, "<path>")
+  const withoutHome = home !== "" ? value.replaceAll(home, "~") : value;
+  return withoutHome
     .replace(/-----BEGIN [^-]+PRIVATE KEY-----[\s\S]*?-----END [^-]+PRIVATE KEY-----/gi, "<redacted-private-key>")
     .replace(/bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer <redacted>")
     .replace(/\b(api[_-]?key|secret|password|token)\s*[:=]\s*\S+/gi, "$1=<redacted>")
