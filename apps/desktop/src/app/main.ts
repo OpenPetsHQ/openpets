@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 
 import { completeOnboarding, isOnboardingCompleted, updatePreferences } from "../state/preferences-state.js";
+import { recordOpenPetsActivity } from "../state/activity-counters-state.js";
 import { getAppStateSnapshot, getV5DomainOrigin, getV5DomainRootPath, initializeAppState, releaseStartupInstallLock } from "../state/state-store.js";
 import { getCompanionSnapshot, subscribeCompanions } from "../state/companions-state.js";
 import { installTeamPetState, refreshInstalledPetAvailability, removeTeamPetState, upsertPetState } from "../state/installed-pets-state.js";
@@ -450,6 +451,7 @@ if (!gotSingleInstanceLock) {
     const remoteControlService = initializeRemoteControlService({
       statePath: join(app.getPath("userData"), "openpets-remote-control.json"),
       getStatusSnapshot: getRemoteStatusSnapshot,
+      recordOpenPetsActivity,
       isDefaultPetAway: isDefaultPetAwayForLan,
       applyReaction: (reaction) => ({ shown: applyExternalPetReaction(reaction).shown }),
       applySay: (message, reaction) => ({ shown: applyExternalPetSay(message, reaction).shown }),

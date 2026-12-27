@@ -13,6 +13,7 @@ let reactionCount = 0;
 let sayCount = 0;
 let defaultPetAway = false;
 const logs: string[] = [];
+const activities: unknown[] = [];
 
 const service = new RemoteControlService({
   statePath,
@@ -32,7 +33,11 @@ const service = new RemoteControlService({
   },
   applySay: () => {
     sayCount += 1;
-    return { shown: true };
+    return { shown: false }; // Speech bubbles can be disabled on the local pet.
+  },
+  recordOpenPetsActivity: (activity) => {
+    activities.push(activity);
+    if (activities.length === 1) throw new Error("Activity storage unavailable");
   },
   isDefaultPetAway: () => defaultPetAway,
   log: (message) => logs.push(message),
@@ -93,6 +98,7 @@ assert.equal(reactionCount, 1, "an authorized remote reaction should reach only 
 
 const say = await send(port, request(pair, "pet.say", { message: "Build finished", reaction: "success" }));
 assert.equal(say.ok, true);
+assert.deepEqual(say.result, { shown: false, reaction: "success" });
 assert.equal(sayCount, 1);
 
 const withoutSay = await send(port, request(reactClient, "pet.say", { message: "No say scope", reaction: "success" }));
@@ -152,6 +158,11 @@ const revoked = await send(port, request({ clientId: rotated.clientId, token: ro
 assert.equal(revoked.ok, false);
 assert.equal(revoked.error?.code, "unauthorized");
 assert.equal(reactionCount, 1, "revocation must take effect immediately");
+
+assert.deepEqual(activities, [
+  { kind: "react", reaction: "working", petId: "builtin", surface: "default" },
+  { kind: "say", reaction: "success", petId: "builtin", surface: "default" },
+], "only applied commands report activity, without speech content");
 
 const restartedPort = await getFreePort();
 await service.configure({ enabled: true, address: "127.0.0.1", port: restartedPort });

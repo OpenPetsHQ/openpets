@@ -28,6 +28,7 @@ import {
   type RemoteControlScope,
   type RemoteStatusSnapshot,
 } from "./remote-control-protocol.js";
+import type { OpenPetsActivityRecord } from "../state/app-state-types.js";
 import type { OpenPetsReaction } from "./local-ipc-protocol.js";
 import {
   disabledRemoteControlConfig,
@@ -47,6 +48,7 @@ export interface RemoteControlHandlers {
 export interface RemoteControlServiceOptions extends RemoteControlHandlers {
   readonly statePath: string;
   readonly log?: (message: string) => void;
+  readonly recordOpenPetsActivity?: (activity: OpenPetsActivityRecord) => void;
   readonly isDefaultPetAway?: () => boolean;
   readonly socketTimeoutMs?: number;
   readonly connectionDeadlineMs?: number;
@@ -377,6 +379,7 @@ export class RemoteControlService {
       const { reaction } = validateRemoteReactParams(params);
       if (this.options.isDefaultPetAway?.()) return { shown: false, reaction };
       const applied = this.options.applyReaction(reaction);
+      this.recordPetActivity({ kind: "react", reaction });
       return { shown: applied.shown, reaction };
     }
     if (method === "pet.say") {
@@ -385,9 +388,23 @@ export class RemoteControlService {
       if (reaction !== undefined && !scopes.includes("react")) throw new RemoteProtocolError("forbidden");
       if (this.options.isDefaultPetAway?.()) return reaction === undefined ? { shown: false } : { shown: false, reaction };
       const applied = this.options.applySay(message, reaction);
+      this.recordPetActivity({ kind: "say", reaction });
       return reaction === undefined ? { shown: applied.shown } : { shown: applied.shown, reaction };
     }
     throw new RemoteProtocolError("unknown_method");
+  }
+
+  private recordPetActivity(activity: OpenPetsActivityRecord): void {
+    try {
+      this.options.recordOpenPetsActivity?.({
+        ...activity,
+        petId: this.options.getStatusSnapshot().defaultPet.id,
+        surface: "default",
+      });
+    } catch {
+      // A failed counter update must not turn an applied command into a retry.
+      this.options.log?.(`remote pet activity record failed (${activity.kind})`);
+    }
   }
 
   private authenticate(clientId: string | undefined, token: string): RemoteControlClientRecord | null {

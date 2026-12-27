@@ -54,6 +54,10 @@ local-ipc.ts → local-ipc-request-handler.ts → parseIpcRequest() → handleRe
 └── Logging via logger.ts (ipc, lease scopes)
 ```
 
+Remote Control dispatches authorized, locally owned `pet.react` and `pet.say`
+commands through `ipc/remote-control-service.ts` and reports them to
+`state/activity-counters-state.ts` for counters and plugin events.
+
 **Pet Display Flow**:
 ```
 
