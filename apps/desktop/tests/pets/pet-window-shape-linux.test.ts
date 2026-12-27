@@ -9,7 +9,10 @@ import type { BrowserWindow } from "electron";
 // by scaleFactor, which double-scaled the mask and clipped the top of the pet.
 // This test fails if that pre-scaling is re-introduced.
 
-if (!process.execArgv.includes("--experimental-test-module-mocks")) {
+if (process.platform !== "linux") {
+  // Linux-only: verifies the DIP rect units passed to setShape(). On macOS/Windows
+  // applyLinuxPetWindowShape() returns before calling setShape(), so there is nothing to assert.
+} else if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   const source = fileURLToPath(import.meta.url);
   const loader: string[] = [];
   if (source.endsWith(".ts")) {
