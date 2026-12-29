@@ -318,7 +318,7 @@ export function EditProfileDialog({
               {t("cc.feed.editProfile.bio")} ({bio.length}/{STUDIO_FEED_LIMITS.bioMax})
             </span>
             <textarea
-              className="cc-textarea"
+              className="cc-input cc-textarea"
               rows={3}
               value={bio}
               maxLength={STUDIO_FEED_LIMITS.bioMax}

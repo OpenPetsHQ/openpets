@@ -13,9 +13,10 @@
   gap: 10px;
   min-height: 48px;
   padding: 6px 12px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-assistant-pet-avatar {
@@ -166,10 +167,11 @@ body.theme-dark .cc-assistant-readiness-banner {
   align-items: center;
   gap: 10px;
   padding: 32px 24px 20px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
   text-align: center;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-history-empty-avatar {
@@ -590,14 +592,15 @@ body.theme-dark .cc-provider-status.state-missing-secret {
   align-items: flex-start;
   gap: 10px;
   padding: 14px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-raised-line);
   border-radius: var(--cc-radius-sm);
-  background: var(--cc-surface);
+  background: var(--cc-raised);
   color: var(--cc-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  box-shadow: var(--cc-raised-shadow);
 }
 
 .cc-provider-quickstart-tile:hover:not(:disabled) {

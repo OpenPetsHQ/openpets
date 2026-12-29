@@ -59,10 +59,11 @@
   align-items: center;
   gap: 8px;
   padding: 28px 22px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
   text-align: center;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .fb-empty-spot-wrap {
@@ -125,9 +126,10 @@ body.theme-dark .fb-empty-spot-wrap::before {
   gap: 14px;
   padding: 14px 16px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   transition: border-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .fb-card.is-opening {
@@ -400,11 +402,12 @@ body.theme-dark .fb-chip-shipped {
 .fb-detail-card {
   padding: 20px 22px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   display: flex;
   flex-direction: column;
   gap: 14px;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .fb-detail-top {
@@ -504,11 +507,12 @@ body.theme-dark .fb-chip-shipped {
 .fb-comment-card {
   padding: 13px 15px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .fb-comment-card.is-team {
@@ -560,8 +564,9 @@ body.theme-dark .fb-chip-shipped {
   gap: 10px;
   padding: 14px 16px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .fb-comment-form-footer {

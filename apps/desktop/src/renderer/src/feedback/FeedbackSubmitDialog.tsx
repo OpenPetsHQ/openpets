@@ -305,7 +305,7 @@ export function FeedbackSubmitDialog({
               <span className="fb-char-count">{body.length}/{FEEDBACK_LIMITS.bodyMax}</span>
             </span>
             <textarea
-              className="cc-textarea"
+              className="cc-input cc-textarea"
               value={body}
               maxLength={FEEDBACK_LIMITS.bodyMax}
               placeholder={t(`cc.feedback.compose.bodyPlaceholder.${category}`)}

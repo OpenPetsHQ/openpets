@@ -315,11 +315,11 @@ body.theme-dark .cc-studio-modal-hero.is-warm {
   gap: 4px;
   padding: 20px 12px 15px;
   border-radius: var(--cc-radius);
-  border: 1.5px solid var(--cc-line-strong);
+  border: 1.5px solid var(--cc-raised-line);
   background: var(--cc-surface);
   color: var(--cc-ink);
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.04);
+  box-shadow: var(--cc-raised-shadow);
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
@@ -681,11 +681,12 @@ body.theme-dark .cc-studio-earn-banner {
 .cc-studio-field textarea {
   padding: 9px 11px;
   border-radius: 9px;
-  border: 1px solid var(--cc-line-strong);
-  background: var(--cc-surface);
+  border: 1px solid var(--cc-field-line);
+  background: var(--cc-field);
   color: var(--cc-ink);
   font: inherit;
   transition: border-color 120ms ease, box-shadow 120ms ease;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-studio-field input:focus,
@@ -693,6 +694,7 @@ body.theme-dark .cc-studio-earn-banner {
   outline: none;
   border-color: var(--cc-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-accent) 16%, transparent);
+  background: var(--cc-surface);
 }
 
 .cc-studio-style-grid {
@@ -939,7 +941,7 @@ body.theme-dark .cc-studio-showcase-art::before {
   gap: 10px;
   padding: 16px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   box-shadow: var(--cc-glass-shadow);
   transition: border-color 140ms ease, transform 140ms ease;
@@ -1136,7 +1138,7 @@ body.theme-dark .cc-studio-showcase-art::before {
   display: flex;
   flex-direction: column;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   overflow: hidden;
   box-shadow: var(--cc-glass-shadow);
@@ -1257,7 +1259,7 @@ body.theme-dark .cc-studio-showcase-art::before {
   gap: 12px;
   padding: 18px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   box-shadow: var(--cc-glass-shadow);
 }
@@ -1576,11 +1578,11 @@ body.theme-dark .cc-studio-showcase-art::before {
   gap: 6px;
   padding: 13px 12px 12px;
   border-radius: var(--cc-radius);
-  border: 1.5px solid var(--cc-line-strong);
+  border: 1.5px solid var(--cc-raised-line);
   background: var(--cc-surface);
   color: var(--cc-ink);
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.04);
+  box-shadow: var(--cc-raised-shadow);
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 

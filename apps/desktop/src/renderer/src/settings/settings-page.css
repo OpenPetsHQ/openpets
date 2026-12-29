@@ -14,9 +14,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 18px 20px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-settings-skel-line {

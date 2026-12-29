@@ -99,8 +99,9 @@
   gap: 12px;
   padding: 16px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-feed-skeleton-card.is-short {
@@ -307,11 +308,12 @@ body.theme-dark .cc-feed-eyebrow.is-challenge {
   gap: 6px;
   padding: 10px 8px;
   border-radius: 12px;
-  border: 1.5px solid var(--cc-line);
+  border: 1.5px solid var(--cc-raised-line);
   background: var(--cc-surface);
   color: var(--cc-ink);
   cursor: pointer;
   transition: border-color 140ms ease, transform 140ms ease;
+  box-shadow: var(--cc-raised-shadow);
 }
 
 .cc-feed-ballot-option:hover:not(:disabled) {
@@ -426,8 +428,9 @@ body.theme-dark .cc-feed-eyebrow.is-challenge {
   gap: 14px;
   padding: 18px 20px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-feed-motion-header {
@@ -1130,10 +1133,11 @@ dialog.cc-modal.cc-feed-lightbox-modal {
 .cc-feed-field input {
   padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid var(--cc-line);
-  background: var(--cc-bg);
+  border: 1px solid var(--cc-field-line);
+  background: var(--cc-field);
   color: var(--cc-ink);
   font-size: 13.5px;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-feed-auth-sent {
@@ -1158,13 +1162,14 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   inline-size: 100%;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid var(--cc-line);
-  background: var(--cc-bg);
+  border: 1px solid var(--cc-field-line);
+  background: var(--cc-field);
   color: var(--cc-ink);
   font: inherit;
   font-size: 13.5px;
   line-height: 1.5;
   resize: vertical;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-feed-composer-meta {
@@ -1323,10 +1328,22 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   flex: 1;
   padding: 8px 11px;
   border-radius: 10px;
-  border: 1px solid var(--cc-line);
-  background: var(--cc-bg);
+  border: 1px solid var(--cc-field-line);
+  background: var(--cc-field);
   color: var(--cc-ink);
   font-size: 13px;
+  box-shadow: var(--cc-field-shadow);
+}
+
+.cc-feed-field input:focus,
+.cc-feed-composer-textarea:focus,
+.cc-feed-comment-form input:focus,
+.cc-edit-field input:focus,
+.cc-edit-field textarea:focus {
+  outline: none;
+  border-color: var(--cc-accent);
+  background: var(--cc-surface);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
 }
 
 /* =========================================================================
@@ -2026,9 +2043,10 @@ body.theme-dark .cc-shell .is-theme-rose {
   gap: 6px;
   padding: 14px 12px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   text-align: center;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-podium-card.is-rank-1 {
@@ -2104,9 +2122,10 @@ body.theme-dark .cc-shell .is-theme-rose {
   display: flex;
   flex-direction: column;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   overflow: hidden;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-entry-card-art {
@@ -2227,9 +2246,10 @@ body.theme-dark .cc-shell .is-theme-rose {
 /* Creator Profile & Edit Profile */
 .cc-profile-hero {
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
   overflow: hidden;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-profile-cover {
@@ -2445,20 +2465,22 @@ body.theme-dark .cc-shell .is-theme-rose {
 .cc-edit-field select {
   padding: 8px 10px;
   border-radius: 9px;
-  border: 1px solid var(--cc-line);
-  background: var(--cc-bg);
+  border: 1px solid var(--cc-field-line);
+  background: var(--cc-field);
   color: var(--cc-ink);
   font: inherit;
   font-weight: 400;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-edit-handle-input {
   display: flex;
   align-items: center;
   border-radius: 9px;
-  border: 1px solid var(--cc-line);
-  background: var(--cc-bg);
+  border: 1px solid var(--cc-field-line);
+  background: var(--cc-field);
   padding-left: 10px;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-edit-handle-input input {

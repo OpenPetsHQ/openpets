@@ -278,7 +278,7 @@ export function FeedbackDetailView({
                     <span className="fb-char-count">{editBody.length}/{FEEDBACK_LIMITS.bodyMax}</span>
                   </div>
                   <textarea
-                    className="cc-textarea"
+                    className="cc-input cc-textarea"
                     value={editBody}
                     maxLength={FEEDBACK_LIMITS.bodyMax}
                     onChange={(event) => setEditBody(event.target.value)}
@@ -517,7 +517,7 @@ export function FeedbackDetailView({
         ) : (
           <form onSubmit={(event) => void handleSubmitComment(event)} className="fb-comment-form">
             <textarea
-              className="cc-textarea"
+              className="cc-input cc-textarea"
               value={commentBody}
               maxLength={FEEDBACK_LIMITS.commentMax}
               placeholder={t("cc.feedback.detail.commentPlaceholder")}

@@ -340,8 +340,9 @@
   gap: 6px;
   padding: 36px 24px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .wn-empty-icon {

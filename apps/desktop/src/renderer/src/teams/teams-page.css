@@ -75,9 +75,10 @@ body.theme-dark .cc-team-callout.warning {
   flex-direction: column;
   gap: 12px;
   padding: 20px 22px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-team-skel-title {

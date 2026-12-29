@@ -9,9 +9,10 @@
   gap: 10px;
   min-height: 48px;
   padding: 6px 12px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-agents-toolbar-pet {
@@ -413,7 +414,7 @@ body.theme-dark .cc-agent-callout.warning {
   gap: 8px;
   align-self: flex-start;
   padding: 6px 10px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: var(--cc-radius-sm);
   background: var(--cc-surface);
   color: var(--cc-muted);
@@ -421,6 +422,7 @@ body.theme-dark .cc-agent-callout.warning {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-agents-dev-toggle:hover {

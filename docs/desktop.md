@@ -352,6 +352,14 @@ frontend in scope for these docs; the companion renderer is documented above
 and the `web/` marketing site is out of scope. See
 `src/renderer/src/codemap.md` for component structure.
 
+Surfaces follow one depth rule so people can tell what each thing is without
+reading it. The page is tinted (`--cc-backdrop`), and cards sit on it in white
+with a soft shadow (`--cc-glass`, `--cc-glass-edge`, `--cc-glass-shadow`).
+Anything you type or record into is sunk in (`--cc-field*`), anything you press
+or open is raised (`--cc-raised*`), and solid blue is kept for the main action
+and switched-on states. Use these tokens for new controls instead of a white
+fill with a line around it; the dark theme redefines the same tokens.
+
 A one-time **What's new** dialog (`renderer/src/whats-new/WhatsNewDialog.tsx`)
 opens over whichever route Control Center starts on when the running version has
 unseen changelog entries. The changelog and selection rules live in

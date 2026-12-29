@@ -14,10 +14,10 @@
   min-width: 132px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-field-line);
   border-radius: 8px;
-  background: var(--cc-surface);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--cc-ink) 8%, transparent), 0 1px 1px rgba(18, 26, 46, 0.04);
+  background: var(--cc-field);
+  box-shadow: var(--cc-field-shadow);
   color: var(--cc-ink);
   font: inherit;
   cursor: pointer;
@@ -64,10 +64,10 @@
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-raised-line);
   border-radius: 5px;
-  background: var(--cc-surface-2);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--cc-ink) 12%, transparent);
+  background: var(--cc-raised);
+  box-shadow: var(--cc-raised-shadow);
   color: var(--cc-ink-2);
   font-family: inherit;
   font-size: 11px;

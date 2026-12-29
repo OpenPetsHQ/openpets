@@ -4,18 +4,18 @@
  */
 
 .cc-shell {
-  --cc-bg: #f6f7fb;
-  --cc-sidebar: #eff2fa;
-  --cc-nav-active: #d4e3fd;
-  --cc-nav-active-count: #bdd5fd;
+  --cc-bg: #f2f5fc;
+  --cc-sidebar: #e8eefb;
+  --cc-nav-active: #cbdcfe;
+  --cc-nav-active-count: #b6cffc;
   --cc-surface: #ffffff;
-  --cc-surface-2: #f4f6fb;
-  --cc-art: #e9f1fe;
-  --cc-line: #e4e8f1;
-  --cc-line-strong: #d3d9e6;
+  --cc-surface-2: #f1f5fc;
+  --cc-art: #e2ebfd;
+  --cc-line: #e2e8f3;
+  --cc-line-strong: #cad3e2;
   --cc-ink: #121a2e;
   --cc-ink-2: #3c465e;
-  --cc-muted: #6b7489;
+  --cc-muted: #5d667c;
   --cc-accent: #0b60f8;
   --cc-accent-ink: #0b4fe0;
   --cc-accent-soft: #e2edfe;
@@ -33,13 +33,26 @@
   --cc-stage-classic-ring: rgba(120, 108, 88, 0.12);
   --cc-radius: 14px;
   --cc-radius-sm: 10px;
-  --cc-backdrop: #fdfdfe;
+  --cc-backdrop: #f3f6fd;
   --cc-glass: #ffffff;
   --cc-glass-strong: #ffffff;
   --cc-glass-line: rgba(255, 255, 255, 0.9);
-  --cc-glass-edge: var(--cc-line);
+  --cc-glass-edge: #dce4f1;
   --cc-glass-blur: none;
-  --cc-glass-shadow: 0 1px 2px rgba(18, 26, 46, 0.04);
+  --cc-glass-shadow: 0 1px 2px rgba(23, 37, 84, 0.05), 0 8px 20px -12px rgba(23, 37, 84, 0.16);
+  /* Fields are sunk into the card: a tinted fill with a soft inner shadow. */
+  --cc-field: #f7f9fe;
+  --cc-field-line: #b7c4dc;
+  --cc-field-shadow: inset 0 1px 3px rgba(23, 54, 120, 0.13);
+  /* Buttons and dropdowns are raised off the card. */
+  --cc-raised: linear-gradient(180deg, #ffffff 0%, #f3f6fc 100%);
+  --cc-raised-hover: linear-gradient(180deg, #ffffff 0%, #e6edf9 100%);
+  --cc-raised-line: #c5cfe2;
+  --cc-raised-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(23, 37, 84, 0.13);
+  --cc-track: #e3eaf8;
+  --cc-switch-off: #b2bed6;
+  --cc-disabled: #dbe6fd;
+  --cc-disabled-ink: #6f8fd6;
   --cc-chip-active-bg: #deeafd;
   --cc-chip-active-ink: var(--cc-accent-ink);
   --cc-chip-active-count-bg: #c6dbfe;
@@ -55,18 +68,18 @@
 }
 
 body.theme-dark .cc-shell {
-  --cc-bg: #12151d;
-  --cc-sidebar: #161a24;
+  --cc-bg: #151a25;
+  --cc-sidebar: #141822;
   --cc-nav-active: rgba(91, 147, 255, 0.2);
   --cc-nav-active-count: rgba(91, 147, 255, 0.28);
   --cc-surface: #1b202c;
   --cc-surface-2: #212736;
   --cc-art: #232a3a;
   --cc-line: #2a3142;
-  --cc-line-strong: #364056;
+  --cc-line-strong: #3a445a;
   --cc-ink: #eef1f8;
   --cc-ink-2: #c6ccda;
-  --cc-muted: #8f98ad;
+  --cc-muted: #99a2b6;
   --cc-accent: #5b93ff;
   --cc-accent-ink: #8db4ff;
   --cc-accent-soft: rgba(91, 147, 255, 0.14);
@@ -82,12 +95,23 @@ body.theme-dark .cc-shell {
   --cc-stage-motion-ring: rgba(91, 147, 255, 0.16);
   --cc-stage-classic: linear-gradient(180deg in oklab, #292725 0%, #211f1d 100%);
   --cc-stage-classic-ring: rgba(255, 245, 230, 0.08);
-  --cc-backdrop: #12151d;
+  --cc-backdrop: #0f1219;
   --cc-glass: #1b202c;
   --cc-glass-strong: #1f2532;
   --cc-glass-line: rgba(255, 255, 255, 0.06);
-  --cc-glass-edge: var(--cc-line);
-  --cc-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --cc-glass-edge: #29303f;
+  --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px -12px rgba(0, 0, 0, 0.6);
+  --cc-field: #11151e;
+  --cc-field-line: #394358;
+  --cc-field-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  --cc-raised: linear-gradient(180deg, #2e3649 0%, #262d3d 100%);
+  --cc-raised-hover: linear-gradient(180deg, #37415a 0%, #2c3549 100%);
+  --cc-raised-line: #424d65;
+  --cc-raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --cc-track: #11151e;
+  --cc-switch-off: #465069;
+  --cc-disabled: rgba(91, 147, 255, 0.16);
+  --cc-disabled-ink: #7590c8;
   --cc-chip-active-bg: rgba(91, 147, 255, 0.2);
   --cc-chip-active-ink: var(--cc-accent-ink);
   --cc-chip-active-count-bg: rgba(91, 147, 255, 0.26);
@@ -512,14 +536,15 @@ body.theme-dark .cc-row-note.is-warning {
   max-width: 280px;
   height: 32px;
   padding: 0 10px 0 12px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-raised-line);
   border-radius: 8px;
-  background: var(--cc-surface);
+  background: var(--cc-raised);
   color: var(--cc-ink);
   font: inherit;
   font-size: 13px;
   text-align: left;
   cursor: pointer;
+  box-shadow: var(--cc-raised-shadow);
 }
 
 .cc-select-trigger span {
@@ -537,6 +562,7 @@ body.theme-dark .cc-row-note.is-warning {
 
 .cc-select-trigger:hover:not(:disabled) {
   border-color: var(--cc-accent-line);
+  background: var(--cc-raised-hover);
 }
 
 .cc-select-trigger:focus-visible {
@@ -816,16 +842,25 @@ body.theme-dark .cc-illustrated-empty-art::before {
 
 .cc-shell .cc-page .btn-secondary,
 .cc-shell .cc-dialog .btn-secondary {
-  background: var(--cc-surface);
+  background: var(--cc-raised);
   color: var(--cc-ink);
-  border: 1px solid var(--cc-line-strong);
-  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.05);
+  border: 1px solid var(--cc-raised-line);
+  box-shadow: var(--cc-raised-shadow);
 }
 
 .cc-shell .cc-page .btn-secondary:hover:not(:disabled),
 .cc-shell .cc-dialog .btn-secondary:hover:not(:disabled) {
-  background: var(--cc-surface-2);
-  border-color: var(--cc-line-strong);
+  background: var(--cc-raised-hover);
+  border-color: var(--cc-accent-line);
+}
+
+.cc-shell .cc-page .btn-primary:disabled,
+.cc-shell .cc-dialog .btn-primary:disabled {
+  border-color: transparent;
+  background: var(--cc-disabled);
+  color: var(--cc-disabled-ink);
+  box-shadow: none;
+  opacity: 1;
 }
 
 /* Badges, chips, segmented controls, switches */
@@ -1241,8 +1276,9 @@ body.theme-dark .cc-status-yellow {
   display: inline-flex;
   padding: 2px;
   border-radius: var(--cc-radius-sm);
-  background: var(--cc-surface-2);
+  background: var(--cc-track);
   border: 1px solid var(--cc-line);
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-segmented button {
@@ -1261,7 +1297,7 @@ body.theme-dark .cc-status-yellow {
 .cc-segmented button.active {
   background: var(--cc-surface);
   color: var(--cc-accent-ink);
-  box-shadow: 0 1px 2px rgba(18, 26, 46, 0.1);
+  box-shadow: 0 0 0 1px rgba(23, 37, 84, 0.06), 0 1px 3px rgba(23, 37, 84, 0.2);
 }
 
 body.theme-dark .cc-segmented button.active {
@@ -1332,7 +1368,7 @@ body.theme-dark .cc-segmented button.active {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--cc-line-strong);
+  background: var(--cc-switch-off);
   cursor: pointer;
   transition: background-color 150ms ease;
 }
@@ -1410,18 +1446,20 @@ body.theme-dark .cc-segmented button.active {
 .cc-input {
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-field-line);
   border-radius: 8px;
-  background: var(--cc-surface);
+  background: var(--cc-field);
   color: var(--cc-ink);
   font: inherit;
   font-size: 13px;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-input:focus {
   outline: none;
   border-color: var(--cc-accent);
   box-shadow: 0 0 0 3px var(--cc-accent-soft);
+  background: var(--cc-surface);
 }
 
 .cc-textarea {
@@ -2864,14 +2902,15 @@ body.theme-dark .cc-card-stat-paws svg {
   width: 100%;
   height: 34px;
   padding: 0 30px 0 32px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-field-line);
   border-radius: 8px;
-  background: var(--cc-surface);
+  background: var(--cc-field);
   color: var(--cc-ink);
   font: inherit;
   font-size: 13px;
   -webkit-appearance: none;
   appearance: none;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-search-clear {
@@ -2915,6 +2954,7 @@ body.theme-dark .cc-card-stat-paws svg {
   outline: none;
   border-color: var(--cc-accent);
   box-shadow: 0 0 0 3px var(--cc-accent-soft);
+  background: var(--cc-surface);
 }
 
 .cc-chip svg {
@@ -3996,12 +4036,13 @@ body.theme-dark .cc-stage-pill {
   height: 24px;
   flex: none;
   padding: 0;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-raised-line);
   border-radius: 7px;
-  background: var(--cc-surface);
+  background: var(--cc-raised);
   color: var(--cc-ink);
   cursor: pointer;
   transition: border-color 70ms ease-out, background-color 70ms ease-out, color 70ms ease-out;
+  box-shadow: var(--cc-raised-shadow);
 }
 
 .cc-trick-play-btn:hover:not(:disabled) {
@@ -4493,16 +4534,18 @@ dialog.cc-modal.cc-confirm-dialog {
   align-items: center;
   height: 36px;
   padding: 0 10px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-field-line);
   border-radius: 8px;
-  background: var(--cc-surface);
+  background: var(--cc-field);
   color: var(--cc-muted);
   gap: 4px;
+  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-edit-handle-input:focus-within {
   border-color: var(--cc-accent);
   box-shadow: 0 0 0 3px var(--cc-accent-soft);
+  background: var(--cc-surface);
 }
 
 .cc-edit-handle-input input {
@@ -4751,15 +4794,16 @@ dialog.cc-modal.cc-confirm-dialog {
   width: 100%;
   height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-raised-line);
   border-radius: var(--cc-radius-sm);
-  background: var(--cc-surface);
+  background: var(--cc-raised);
   color: var(--cc-ink);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 120ms ease, background-color 120ms ease;
+  box-shadow: var(--cc-raised-shadow);
 }
 
 .cc-account-signin:hover {
@@ -4783,7 +4827,7 @@ dialog.cc-modal.cc-confirm-dialog {
   gap: 10px;
   width: 100%;
   padding: 9px 10px;
-  border: 1px solid var(--cc-line);
+  border: 1px solid var(--cc-glass-edge);
   border-radius: 12px;
   background: var(--cc-surface);
   color: var(--cc-ink);
@@ -4791,6 +4835,7 @@ dialog.cc-modal.cc-confirm-dialog {
   text-align: left;
   cursor: pointer;
   transition: border-color 120ms ease, background-color 120ms ease;
+  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-account-trigger:hover {
