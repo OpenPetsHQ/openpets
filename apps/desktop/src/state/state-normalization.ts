@@ -27,6 +27,7 @@ import {
   defaultAutoUpdatePlugins,
   defaultBubbleDurationScale,
   defaultBubbleScale,
+  defaultBubbleTextScale,
   defaultBubbleTheme,
   defaultHudScale,
   defaultIdleCursorGazeEnabled,
@@ -42,6 +43,7 @@ import {
   normalizeAppearanceTheme,
   normalizeBubbleDurationScale,
   normalizeBubbleScale,
+  normalizeBubbleTextScale,
   normalizeBubbleTheme,
   normalizeHudScale,
   normalizeIdleCursorGazeEnabled,
@@ -58,6 +60,7 @@ import {
   normalizeWaitingAnimationDurationMs,
 } from "./app-state-core.js";
 import type { OpenPetsActivityState, OpenPetsStateV1 } from "./app-state-types.js";
+import { defaultBubbleLook, normalizeBubbleAccent, normalizeBubbleFont, normalizeBubbleStyle } from "./bubble-look-core.js";
 import { normalizeInstalledPetCatalogMeta, normalizeMotionProgress } from "./motion-progress-core.js";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -217,6 +220,10 @@ export function createDefaultState(): OpenPetsStateV1 {
       bubbleDurationScale: defaultBubbleDurationScale,
       motionPlaybackSpeed: defaultMotionPlaybackSpeed,
       bubbleTheme: defaultBubbleTheme,
+      bubbleTextScale: defaultBubbleTextScale,
+      bubbleStyle: defaultBubbleLook.style,
+      bubbleAccent: defaultBubbleLook.accent,
+      bubbleFont: defaultBubbleLook.font,
       waitingAnimationDurationMs: defaultWaitingAnimationDurationMs,
       idleCursorGazeEnabled: defaultIdleCursorGazeEnabled,
       petFeelingsEnabled: defaultPetFeelingsEnabled,
@@ -291,6 +298,10 @@ export function normalizePreferences(value: Partial<OpenPetsStateV1["preferences
     bubbleDurationScale: normalizeBubbleDurationScale(value.bubbleDurationScale),
     motionPlaybackSpeed: normalizeMotionPlaybackSpeed(value.motionPlaybackSpeed),
     bubbleTheme: normalizeBubbleTheme(value.bubbleTheme),
+    bubbleTextScale: normalizeBubbleTextScale(value.bubbleTextScale),
+    bubbleStyle: normalizeBubbleStyle(value.bubbleStyle),
+    bubbleAccent: normalizeBubbleAccent(value.bubbleAccent),
+    bubbleFont: normalizeBubbleFont(value.bubbleFont),
     waitingAnimationDurationMs: normalizeWaitingAnimationDurationMs(value.waitingAnimationDurationMs),
     idleCursorGazeEnabled: normalizeIdleCursorGazeEnabled(value.idleCursorGazeEnabled, defaultState.preferences.idleCursorGazeEnabled),
     petFeelingsEnabled: typeof value.petFeelingsEnabled === "boolean" ? value.petFeelingsEnabled : defaultState.preferences.petFeelingsEnabled,

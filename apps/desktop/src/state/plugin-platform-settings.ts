@@ -39,7 +39,6 @@ export type ProviderQuarantine = { readonly reason: string; readonly value: unkn
 export type PluginPlatformSettings = {
   readonly version: typeof PROVIDER_SETTINGS_VERSION;
   readonly allowPluginAudio: boolean;
-  readonly allowDynamicSpeech: boolean;
   readonly allowPluginVoice: boolean;
   readonly allowMicrophone: boolean;
   readonly quietHours: { readonly enabled: boolean; readonly start: string; readonly end: string };
@@ -75,7 +74,7 @@ export interface ProviderCredentialStore {
   set(ref: string, value: string): Promise<void>;
   delete(ref: string): Promise<void>;
 }
-export type ProviderGatesPatch = Partial<Pick<PluginPlatformSettings, "allowPluginAudio" | "allowDynamicSpeech" | "allowPluginVoice" | "allowMicrophone">> & { readonly quietHours?: Partial<PluginPlatformSettings["quietHours"]> };
+export type ProviderGatesPatch = Partial<Pick<PluginPlatformSettings, "allowPluginAudio" | "allowPluginVoice" | "allowMicrophone">> & { readonly quietHours?: Partial<PluginPlatformSettings["quietHours"]> };
 export type ProviderStatusState = "ready" | "disabled" | "invalid" | "missing-secret" | "unsupported";
 export type ProviderStatus = {
   readonly role: ProviderRole | "realtime";
@@ -86,7 +85,7 @@ export type ProviderStatus = {
 };
 export type ProviderProfileSummary = Omit<ProviderProfile, "headers" | "secretRef"> & { readonly headerNames: readonly string[]; readonly hasCredential: boolean };
 export type ProviderControlCenterSnapshot = {
-  readonly gates: Pick<PluginPlatformSettings, "allowPluginAudio" | "allowDynamicSpeech" | "allowPluginVoice" | "allowMicrophone" | "quietHours">;
+  readonly gates: Pick<PluginPlatformSettings, "allowPluginAudio" | "allowPluginVoice" | "allowMicrophone" | "quietHours">;
   readonly profiles: readonly ProviderProfileSummary[];
   readonly selections: ProviderSelections;
   readonly statuses: Readonly<Record<ProviderRole | "realtime", ProviderStatus>>;
@@ -128,7 +127,6 @@ const reservedHeaders = new Set([
 export const defaultPluginPlatformSettings: PluginPlatformSettings = {
   version: PROVIDER_SETTINGS_VERSION,
   allowPluginAudio: true,
-  allowDynamicSpeech: false,
   allowPluginVoice: true,
   allowMicrophone: false,
   quietHours: { enabled: false, start: "22:00", end: "08:00" },
@@ -182,7 +180,7 @@ export function updatePluginPlatformSettings(patch: ProviderGatesPatch): PluginP
 
 export function validateProviderGatesPatch(value: unknown): ProviderGatesPatch {
   if (!isRecord(value)) throw new Error("Provider gate update must be an object.");
-  for (const key of ["allowPluginAudio", "allowDynamicSpeech", "allowPluginVoice", "allowMicrophone"] as const) if (value[key] !== undefined && typeof value[key] !== "boolean") throw new Error("Provider gate update contains an invalid flag.");
+  for (const key of ["allowPluginAudio", "allowPluginVoice", "allowMicrophone"] as const) if (value[key] !== undefined && typeof value[key] !== "boolean") throw new Error("Provider gate update contains an invalid flag.");
   if (value.quietHours !== undefined) {
     if (!isRecord(value.quietHours)) throw new Error("Provider quiet hours update is invalid.");
     if (value.quietHours.enabled !== undefined && typeof value.quietHours.enabled !== "boolean") throw new Error("Provider quiet hours enabled flag is invalid.");
@@ -516,7 +514,7 @@ export function buildProviderControlCenterSnapshot(settings: PluginPlatformSetti
     ["tts", profileStatus(settings, "tts", hasCredential)],
     ["realtime", realtimeStatus(settings, hasCredential)],
   ] as const)) as ProviderControlCenterSnapshot["statuses"];
-  return { gates: { allowPluginAudio: settings.allowPluginAudio, allowDynamicSpeech: settings.allowDynamicSpeech, allowPluginVoice: settings.allowPluginVoice, allowMicrophone: settings.allowMicrophone, quietHours: settings.quietHours }, profiles: getNormalizedProfileSummaries(settings, hasCredential), selections: settings.selections, statuses, presets: providerPresets };
+  return { gates: { allowPluginAudio: settings.allowPluginAudio, allowPluginVoice: settings.allowPluginVoice, allowMicrophone: settings.allowMicrophone, quietHours: settings.quietHours }, profiles: getNormalizedProfileSummaries(settings, hasCredential), selections: settings.selections, statuses, presets: providerPresets };
 }
 
 export function realtimeStatus(settings: PluginPlatformSettings, hasCredential: (profile: ProviderProfile) => boolean): ProviderStatus {
@@ -617,7 +615,7 @@ function normalizeSettings(value: unknown): PluginPlatformSettings {
     }
   }
   const selections = isRecord(raw.selections) ? { text: selection(raw.selections.text), stt: selection(raw.selections.stt), tts: selection(raw.selections.tts) } : defaultPluginPlatformSettings.selections;
-  return { version: PROVIDER_SETTINGS_VERSION, allowPluginAudio: raw.allowPluginAudio !== false, allowDynamicSpeech: raw.allowDynamicSpeech === true, allowPluginVoice: raw.allowPluginVoice !== false, allowMicrophone: raw.allowMicrophone === true, quietHours: { enabled: quiet.enabled === true, start: validTime(quiet.start) ? quiet.start as string : "22:00", end: validTime(quiet.end) ? quiet.end as string : "08:00" }, profiles, quarantinedProfiles, selections };
+  return { version: PROVIDER_SETTINGS_VERSION, allowPluginAudio: raw.allowPluginAudio !== false, allowPluginVoice: raw.allowPluginVoice !== false, allowMicrophone: raw.allowMicrophone === true, quietHours: { enabled: quiet.enabled === true, start: validTime(quiet.start) ? quiet.start as string : "22:00", end: validTime(quiet.end) ? quiet.end as string : "08:00" }, profiles, quarantinedProfiles, selections };
 }
 
 function migrateProfile(value: unknown): unknown {

@@ -82,5 +82,3 @@ export type TeamsViewProps = {
   readonly onNavigate?: (route: TeamsNavigationRoute) => void;
   readonly onOpenPet?: (petId: string) => void;
 };
-
-export type PermissionTone = "red" | "orange" | "blue" | "slate";

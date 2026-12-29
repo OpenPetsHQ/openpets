@@ -215,7 +215,7 @@ main.ts → initializePluginService(options).start()
 ├── plugin-diagnostics.ts records plugin errors/quota/settings blocks for inspector/health UI
 ├── plugin-runtime.ts reloads enabled manifests
 │   ├── declarative runtime schedules timer triggers
-│   ├── plugin-js-host.ts starts hidden sandboxed BrowserWindow hosts for JavaScript plugins
+│   ├── plugin-js-host.ts starts hidden sandboxed BrowserWindow hosts for JavaScript plugins, kept off the network by plugin-window-network.ts
 │   └── plugin-sdk-bridge.ts dispatches namespaced SDK routes
 │       ├── plugin-sdk-audio.ts/plugin-voice.ts → renderer/OS playback, MiniMax speech synthesis, and one-shot voice surfaces
 │       │   ├── voice-capture.ts/voice-capture-electron.ts → bounded microphone ownership, cleanup, and lifecycle diagnostics
@@ -294,9 +294,10 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 
 **Core**:
 - `v5-domain.ts`: Locked, staged, self-healing one-time app-state/history import into `userData/domain-v5`. Salvages compatible state with backups or quarantines corrupt `domain-v5` directories (`domain-v5.corrupt-*`) so startup never locks out the user; legacy files remain untouched.
-- `companion-state.ts`: Pure durable companion records, identity uniqueness, import mapping for saved monitor positions, and bounded patches.
+- `bubble-look-core.ts`: Pure speech bubble look (style, accent, font): options, normalizers, patch validation, and the default look read from preferences.
+- `companion-state.ts`: Pure durable companion records (including each pet's optional own bubble look), identity uniqueness, import mapping for saved monitor positions, and bounded patches.
 - `companion-runtime.ts`: Canonical snapshot subscription, reentrant reconciliation and teardown of the shared carrier owner; no role-promotion sequence.
-- `companion-mutations.ts`: Companion-domain mutation coordinator owning `primaryCompanionSelection`, `reconcileAfterCompanionMutation`, `setPrimaryCompanionWithRuntime`, and `setDefaultPetWithRuntime`; notifies tray and Control Center via `shell-ui-port.ts`.
+- `companion-mutations.ts`: Companion-domain mutation coordinator owning `primaryCompanionSelection`, `applyCompanionPatch` (saves a patch and re-renders the pet when its bubble look changed), `reconcileAfterCompanionMutation`, `setPrimaryCompanionWithRuntime`, and `setDefaultPetWithRuntime`; notifies tray and Control Center via `shell-ui-port.ts`.
 - `shell-ui-port.ts`: Dependency-light shell UI notification and route-request port (`ShellUiPort`) wired by `main.ts` so pet, companion, preference, and local-IPC domain coordinators never import `windows.ts` or `tray.ts`.
 - `primary-companion-selection.ts`: One shared transaction queue for companion and catalog selection, covering assistant preparation, canonical commit and current-primary failure recovery.
 - `pet-carrier-surface.ts`: Window-bound panel/session state, geometry transitions and disposal through injected native operations; assistant subscriptions and IPC remain outside this owner.
@@ -384,7 +385,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `preference-patch.ts`: Pure validation of Control Center preference patches (`validatePreferencePatch`/`PreferencePatch`) for the `update-preferences` IPC path, including waiting animation duration, idle cursor gaze, cartoon effects, `petCrossDisplayEnabled`, and Pet Assistant personality fields; consumed by `windows.ts`
 - `assets.ts`: Tray icon loading with generated fallback
 - `display.ts`: Screen geometry helpers, pet window positioning
-- `pet-window-shape.ts`: Shared pet hit-padding, pinned-HUD lift and capped speech-bubble scale geometry plus pure Linux pet hit-shape calculation, including input masks for the compact carrier and the bottom-anchored expanded attached chat panel
+- `pet-window-shape.ts`: Shared pet hit-padding, pinned-HUD lift, speech-bubble size limits and capped scale geometry plus pure Linux pet hit-shape calculation, including input masks for the compact carrier and the bottom-anchored expanded attached chat panel
 - `default-pet-chat.ts`: Window-bound persistent carrier surfaces and selected-carrier chat coordinator, handling independent session geometry, selected-only conversation/Talk IPC and subscriptions, check-in state, and panel height synchronization.
 - `default-pet-chat-geometry.ts`: Bijective coordinate mappings and anchor-preserving window bounds for collapsed, expanded-chat (420x640), and pet-scale-derived session carrier states, plus bottom-relative panel positioning and session orb/window sizing calculations
 - `pet-session-overlay.ts`: Practice session overlay coordinator for the `ui:session` plugin surface — captures the admitted window and carrier surface for the single active session, renderer authorization and lifecycle, without activating the window.
@@ -420,7 +421,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `../preload/pet/pet-body-coordinator.ts` / `pet-body-coordinator-types.ts`: Arbitrates renderer body playback for direct manipulation, plugin overrides, events, activities and context. Owns phase completion, event settlement, non-repeating one-pass idle variations returning to base idle, and the authored wake-up when resting returns to idle.
 - `../preload/pet/pet-motion-player.ts`: Named animated WebP clip decoding and canvas playback with native durations, authored clip pace and the user Motion speed multiplier (`setSpeed`, read from the document's `data-motion-speed`; `clipDurationMs` for coordinator deadline checks), first-frame commitment, current-frame alpha testing, pause, the shared accepted clip-byte ceiling, a separate bounded encoded cache and decoder/frame cleanup.
 - `pet-activities-types.ts` / `control-center-pet-activities-ipc.ts`: Clone-safe activity UI snapshot and authorized narrow get/enable/play IPC contracts.
-- `pet-window-styles.ts`: Pet-window CSS variable injection and sprite/gaze rule generation, loading static stylesheets from `assets/pet-window.css`, `assets/pet-session-overlay.css`, and `assets/pet-bubble-dark.css` (inlined in `<style>`); V2 idle keeps its animated row-zero loop outside an active glance, and paused V2 idle holds the static neutral cell.
+- `pet-window-styles.ts`: Pet-window CSS variable injection and sprite/gaze rule generation, loading static stylesheets from `assets/pet-window.css`, `assets/pet-session-overlay.css`, `assets/pet-bubble.css`, and `assets/pet-bubble-fonts.css` with absolute font URLs (inlined in `<style>`); V2 idle keeps its animated row-zero loop outside an active glance, and paused V2 idle holds the static neutral cell.
 - `../preload/pet/pet-content-stage.ts`: Pet-preload DOM stage replacement, live pinned-HUD height measurement (`ResizeObserver` → `--pinned-hud-lift` and Motion `hitboxBottomInset`), and renderer-side retention/application of the host-owned scale override; Motion stages use their own serialized layout input and shared fitted CSS variables rather than a raw sprite transform.
 - `x11-pet-window-state.ts`: X11 client adapter that subscribes to StructureNotify before show, waits for matching MapNotify, sends post-map EWMH state additions, and observes `_NET_WM_STATE` until standard exclusion atoms and the KDE switcher atom when advertised by root `_NET_SUPPORTED` are present
 - `x11-pet-window-state-core.ts`: Electron-free EWMH atom/property helpers for merging existing state and checking required atoms
@@ -484,7 +485,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-atlas-validation.ts`: Sharp decoder adapter for shared package atlas and activity validation.
 - `@open-pets/pet-format/activities` and `/wardrobe`: Pure activity metadata and wardrobe/schedule contracts shared with other hosts.
 - `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role (with locked-outfit fallback to `default`), minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot enriched with Motion outfit rarity/unlock metadata, the requested outfit id for My pets cards, and validated preference updates (rejecting manual equip or newly scheduled locked outfits)
-- `pet-window-refresh.ts`: Acyclic `PetRefreshRegistry` (`registerPetRefresher` / `refreshPetWindowsForPetId` / `refreshAllPetWindows`) invoked for per-pet presentation changes (flip, outfit) or global changes (speech bubble style, motion speed, scale); controllers register at startup in `main.ts`.
+- `pet-window-refresh.ts`: Acyclic `PetRefreshRegistry` (`registerPetRefresher` / `refreshPetWindowsForPetId` / `refreshAllPetWindows`) invoked for per-pet presentation changes (flip, outfit, bubble look) or global changes (speech bubble style, motion speed, scale); controllers register at startup in `main.ts`.
 - `codex-pets.ts`: Import from `~/.codex/pets/` with validation
 - `codex-pets-core.ts`: Desktop gaze geometry and Codex enumeration limits; metadata, layout, and atlas policy belong to `@open-pets/pet-format`.
 - `codex-pet-migration.ts`: Idempotent startup repair for legacy Codex V2 imports gated by canonical source, exact local atlas validation, and byte hash equality
@@ -543,6 +544,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-i18n.ts`: Plugin locale catalog loader and `$t:`/`ctx.t()` resolver with English fallback.
 - `plugin-oauth.ts`: Host-mediated OAuth/PKCE flow and token session lifecycle for plugins, validating requested scopes against the shared provider scope rules enforced with manifest-declared approvals in `plugin-sdk-bridge.ts`.
 - `plugin-panels.ts`: Sandboxed plugin panel BrowserWindow coordinator and message bridge.
+- `plugin-window-network.ts`: Keeps plugin host and panel windows off the network (including WebRTC) so `ctx.net` is the only way out.
 - `plugin-pet-registry.ts`: Registry for default and plugin-spawned pets, including lifecycle and SDK targeting.
 - `plugin-platform-settings.ts`: Global plugin-platform settings for audio, voice, speech, microphone, quiet hours, and independent provider profiles/selections; versioned migration/quarantine; host-owned atomic profile/credential/role saves and redacted-header add/replace/delete patches; no legacy `ai` object is read.
 - `provider-contract.ts`: Pure canonical provider adapter definitions, typed adapter-specific profiles (including native ElevenLabs Scribe STT), role support, credential policies, default auth, and preset catalog owned by the host and exposed through the renderer contract.

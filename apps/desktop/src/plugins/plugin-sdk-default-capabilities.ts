@@ -68,6 +68,6 @@ export function createDefaultPluginHostCapabilities(petApi: PluginPetApi): Plugi
       readClipboardText: unavailable("system.readClipboardText"),
       writeClipboardText: unavailable("system.writeClipboardText"),
     },
-    settings: { audioAllowed: () => true, dynamicSpeechAllowed: () => false, voiceAllowed: () => true, listenAllowed: () => false, inQuietHours: () => false },
+    settings: { audioAllowed: () => true, voiceAllowed: () => true, listenAllowed: () => false, inQuietHours: () => false },
   };
 }

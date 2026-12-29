@@ -3,10 +3,8 @@ import {
   IconMicrophone,
   IconMoon,
   IconRefresh,
-  IconShieldExclamation,
   IconSpeakerphone,
   IconVolume,
-  IconWaveform,
 } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
@@ -20,21 +18,19 @@ import "./plugin-permissions.css";
 const defaultQuietHours: ProviderGates["quietHours"] = { enabled: false, start: "22:00", end: "08:00" };
 
 type GateToggle = {
-  readonly key: "allowPluginAudio" | "allowPluginVoice" | "allowDynamicSpeech" | "allowMicrophone";
+  readonly key: "allowPluginAudio" | "allowPluginVoice" | "allowMicrophone";
   readonly titleKey: string;
   readonly descriptionKey: string;
   readonly toastKey: string;
-  readonly sensitive: boolean;
   readonly icon: React.ReactNode;
 };
 
-const standardToggles: readonly GateToggle[] = [
+const gateToggles: readonly GateToggle[] = [
   {
     key: "allowPluginAudio",
     titleKey: "settings.plugins.audio.title",
     descriptionKey: "settings.plugins.audio.description",
     toastKey: "settings.toast.audioSaved",
-    sensitive: false,
     icon: <IconVolume size={18} />,
   },
   {
@@ -42,40 +38,27 @@ const standardToggles: readonly GateToggle[] = [
     titleKey: "settings.plugins.voice.title",
     descriptionKey: "settings.plugins.voice.description",
     toastKey: "settings.toast.voiceSaved",
-    sensitive: false,
     icon: <IconSpeakerphone size={18} />,
-  },
-];
-
-const sensitiveToggles: readonly GateToggle[] = [
-  {
-    key: "allowDynamicSpeech",
-    titleKey: "settings.plugins.dynamicSpeech.title",
-    descriptionKey: "settings.plugins.dynamicSpeech.description",
-    toastKey: "settings.toast.dynamicSpeechSaved",
-    sensitive: true,
-    icon: <IconWaveform size={18} />,
   },
   {
     key: "allowMicrophone",
     titleKey: "settings.plugins.microphone.title",
     descriptionKey: "settings.plugins.microphone.description",
     toastKey: "settings.toast.microphoneSaved",
-    sensitive: true,
     icon: <IconMicrophone size={18} />,
   },
 ];
 
 /**
- * Global gates for what every plugin may do (Standard vs Sensitive) and the
+ * Global sound, voice, and microphone switches for every plugin, plus the
  * quiet-hours schedule.
  */
 export function PluginPermissionsPanel({
-  activePermissionUsage,
+  microphonePluginCount = 0,
   onStatusMessage,
   onErrorMessage,
 }: {
-  readonly activePermissionUsage?: { readonly dynamicSpeech: number; readonly microphone: number };
+  readonly microphonePluginCount?: number;
   readonly onStatusMessage?: (message: string) => void;
   readonly onErrorMessage?: (error: string) => void;
 }) {
@@ -145,13 +128,6 @@ export function PluginPermissionsPanel({
     void patchGates({ quietHours: { ...quietHours, ...patch } }, "settings.toast.quietHoursSaved");
   }
 
-  function usageCountFor(key: GateToggle["key"]): number {
-    if (!activePermissionUsage) return 0;
-    if (key === "allowDynamicSpeech") return activePermissionUsage.dynamicSpeech;
-    if (key === "allowMicrophone") return activePermissionUsage.microphone;
-    return 0;
-  }
-
   if (loading && !snapshot) {
     return (
       <div className="cc-stack" aria-busy="true">
@@ -193,45 +169,19 @@ export function PluginPermissionsPanel({
         title={t("cc.settings.pluginPermissions.title")}
         description={t("settings.plugins.description")}
       >
-        <div className="cc-perm-subhead">{t("cc.plugins.permissions.standardGroup")}</div>
-        {standardToggles.map((toggle) => {
+        {gateToggles.map((toggle) => {
           const title = t(toggle.titleKey);
+          const showUsage = toggle.key === "allowMicrophone" && microphonePluginCount > 0;
           return (
             <SettingRow
               key={toggle.key}
-              icon={<span className="cc-perm-icon is-standard">{toggle.icon}</span>}
-              label={title}
-              description={t(toggle.descriptionKey)}
-              control={(
-                <Switch
-                  label={title}
-                  checked={gates?.[toggle.key] ?? false}
-                  disabled={disabled}
-                  onChange={(checked) => void patchGates({ [toggle.key]: checked }, toggle.toastKey)}
-                />
-              )}
-            />
-          );
-        })}
-
-        <div className="cc-perm-subhead is-sensitive">
-          <IconShieldExclamation size={13} aria-hidden="true" />
-          {t("cc.plugins.permissions.sensitiveGroup")}
-        </div>
-        {sensitiveToggles.map((toggle) => {
-          const title = t(toggle.titleKey);
-          const activeCount = usageCountFor(toggle.key);
-          return (
-            <SettingRow
-              key={toggle.key}
-              icon={<span className="cc-perm-icon is-sensitive">{toggle.icon}</span>}
+              icon={<span className="cc-perm-icon">{toggle.icon}</span>}
               label={(
                 <span className="cc-perm-label-row">
                   <span>{title}</span>
-                  <span className="cc-perm-sensitive-pill">{t("cc.plugins.permissions.sensitiveBadge")}</span>
-                  {activeCount > 0 && (
+                  {showUsage && (
                     <span className="cc-perm-usage-pill">
-                      {t("cc.plugins.permissions.usedByCount", { count: activeCount })}
+                      {t("cc.plugins.permissions.usedByCount", { count: microphonePluginCount })}
                     </span>
                   )}
                 </span>

@@ -250,7 +250,13 @@ for (const { key, errMsg } of booleanKeys) {
   assert.throws(() => validatePreferencePatch({ bubbleDurationScale: "long" }), /Invalid speech bubble duration/);
   assert.equal(validatePreferencePatch({ bubbleTheme: "dark" }).bubbleTheme, "dark");
   assert.throws(() => validatePreferencePatch({ bubbleTheme: "blue" }), /Invalid speech bubble theme/);
-  console.log("validatePreferencePatch: speech bubble size, duration and theme — PASS");
+  const look = { bubbleStyle: "comic", bubbleAccent: "pink", bubbleFont: "plain", bubbleTextScale: 1.15 };
+  assert.deepEqual(validatePreferencePatch(look), look);
+  assert.throws(() => validatePreferencePatch({ bubbleStyle: "neon" }), /Invalid speech bubble style/);
+  assert.throws(() => validatePreferencePatch({ bubbleAccent: "#ff0000" }), /Invalid speech bubble accent/);
+  assert.throws(() => validatePreferencePatch({ bubbleFont: "Papyrus" }), /Invalid speech bubble font/);
+  assert.throws(() => validatePreferencePatch({ bubbleTextScale: 4 }), /Invalid speech bubble text size/);
+  console.log("validatePreferencePatch: speech bubble look, size, duration and theme — PASS");
 }
 
 {

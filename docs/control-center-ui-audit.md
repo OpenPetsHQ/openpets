@@ -244,7 +244,7 @@ navigation hierarchy, interaction model, and responsive grid.
   option lists are wide.
 - **Semantic status badge colors**:
   - `Ready / Active / Shipped`: Emerald (`--cc-ok` tint)
-  - `Attention / Sensitive / Update available`: Amber tint
+  - `Attention / Update available`: Amber tint
   - `Inactive / Off / Not configured`: Neutral slate tint
   - `Error / Broken / Blocked`: Danger red tint
   - Fix `Agents` static `Pi` / `MCP` `"Ready"` / `"Manual"` rows sharing the
@@ -542,10 +542,9 @@ Community`) → Workspace (`Plugins → Assistant → Agents [+ AI Setup] → Te
     (calm spot art + Retry + Request a plugin) vs **No search matches** (only
     when query/filter is active, with `Clear filters`).
 - **Permissions — Stacked Cards inside `.cc-bounded` (`880px`)**:
-  - **Capabilities card**: Split into **Standard** (`Sound`, `System voice`)
-    and **Sensitive** (`AI-generated speech`, `Microphone`), each with `36×36px`
-    tinted icon plates (neutral blue for standard; warm amber + `Sensitive` pill
-    + active-usage count for sensitive).
+  - **Capabilities card**: One list (`Sound`, `System voice`, `Microphone`) with
+    `36×36px` neutral blue icon plates, plus an active-usage count on
+    `Microphone`.
   - **Quiet hours card**: Toggle directly in the card header (eliminating the
     repeated `Quiet hours` / `Quiet hours` double-heading), with the `22:00 →
     08:00` time range using real HTML `disabled` + muted styling when OFF, plus

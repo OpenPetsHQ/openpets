@@ -71,6 +71,10 @@ export interface UnifiedSettingsSnapshot {
   readonly bubbleDurationScale: OpenPetsStateV1["preferences"]["bubbleDurationScale"];
   readonly motionPlaybackSpeed: OpenPetsStateV1["preferences"]["motionPlaybackSpeed"];
   readonly bubbleTheme: OpenPetsStateV1["preferences"]["bubbleTheme"];
+  readonly bubbleTextScale: OpenPetsStateV1["preferences"]["bubbleTextScale"];
+  readonly bubbleStyle: OpenPetsStateV1["preferences"]["bubbleStyle"];
+  readonly bubbleAccent: OpenPetsStateV1["preferences"]["bubbleAccent"];
+  readonly bubbleFont: OpenPetsStateV1["preferences"]["bubbleFont"];
   readonly waitingAnimationDurationMs: OpenPetsStateV1["preferences"]["waitingAnimationDurationMs"];
   readonly idleCursorGazeEnabled: boolean;
   readonly petFeelingsEnabled: boolean;
@@ -93,7 +97,6 @@ export interface UnifiedSettingsSnapshot {
   readonly autoUpdatePets: boolean;
   readonly appUpdateChannel: OpenPetsStateV1["preferences"]["appUpdateChannel"];
   readonly allowPluginAudio: boolean;
-  readonly allowDynamicSpeech: boolean;
   readonly allowPluginVoice: boolean;
   readonly allowMicrophone: boolean;
   readonly quietHours: PluginPlatformSettings["quietHours"];
@@ -113,6 +116,10 @@ export function getUnifiedSettingsSnapshot(): UnifiedSettingsSnapshot {
     bubbleDurationScale: preferences.bubbleDurationScale,
     motionPlaybackSpeed: preferences.motionPlaybackSpeed,
     bubbleTheme: preferences.bubbleTheme,
+    bubbleTextScale: preferences.bubbleTextScale,
+    bubbleStyle: preferences.bubbleStyle,
+    bubbleAccent: preferences.bubbleAccent,
+    bubbleFont: preferences.bubbleFont,
     waitingAnimationDurationMs: preferences.waitingAnimationDurationMs,
     idleCursorGazeEnabled: preferences.idleCursorGazeEnabled,
     petFeelingsEnabled: preferences.petFeelingsEnabled,
@@ -135,7 +142,6 @@ export function getUnifiedSettingsSnapshot(): UnifiedSettingsSnapshot {
     autoUpdatePets: preferences.autoUpdatePets,
     appUpdateChannel: preferences.appUpdateChannel,
     allowPluginAudio: platform.allowPluginAudio,
-    allowDynamicSpeech: platform.allowDynamicSpeech,
     allowPluginVoice: platform.allowPluginVoice,
     allowMicrophone: platform.allowMicrophone,
     quietHours: platform.quietHours,
@@ -213,7 +219,11 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
 
   const bubbleLookChanged = state.preferences.bubbleScale !== previous.bubbleScale
     || state.preferences.speechBubblesEnabled !== previous.speechBubblesEnabled
-    || state.preferences.bubbleTheme !== previous.bubbleTheme;
+    || state.preferences.bubbleTheme !== previous.bubbleTheme
+    || state.preferences.bubbleTextScale !== previous.bubbleTextScale
+    || state.preferences.bubbleStyle !== previous.bubbleStyle
+    || state.preferences.bubbleAccent !== previous.bubbleAccent
+    || state.preferences.bubbleFont !== previous.bubbleFont;
   if (bubbleLookChanged) {
     refreshAllPetWindows("speech bubble change");
   }
@@ -259,7 +269,6 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
 
 const gateKeys = new Set([
   "allowPluginAudio",
-  "allowDynamicSpeech",
   "allowPluginVoice",
   "allowMicrophone",
   "quietHours",
@@ -267,7 +276,7 @@ const gateKeys = new Set([
 
 /**
  * Applies a unified settings patch covering desktop preferences, `petPoolOrder`,
- * and plugin platform gates (`quietHours`, audio/voice/speech/microphone flags).
+ * and plugin platform gates (`quietHours`, audio/voice/microphone flags).
  */
 export function applyUnifiedSettingsPatch(rawPatch: unknown): UnifiedSettingsSnapshot {
   if (typeof rawPatch !== "object" || rawPatch === null || Array.isArray(rawPatch)) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { calculatePetInteractiveShape, compactComposerGeometry, getEffectiveBubbleScale, getPetWindowPinnedLift, getPetWindowSpriteBottomInset, isRectangleContained } from "../../src/pets/pet-window-shape.js";
+import { calculatePetInteractiveShape, compactComposerGeometry, getBubbleMaxHeight, getEffectiveBubbleScale, getPetWindowPinnedLift, getPetWindowSpriteBottomInset, isRectangleContained } from "../../src/pets/pet-window-shape.js";
 import { defaultPetWindowSize } from "../../src/platform/display.js";
 import { calculateChatPanelBottom, defaultPetChatPanelLayout, expandedPetWindowSize } from "../../src/pets/default-pet-chat-geometry.js";
 
@@ -218,6 +218,22 @@ assert.equal(getPetWindowSpriteBottomInset(true, 1.25), 98);
   // Huge must be capped harder for them or the preview is cut off.
   const mediaBubbleHeight = 224;
   const bubbleBottom = 186;
+  // Larger text gets a taller bubble; its top must stay clickable on Linux.
+  const largeText = calculatePetInteractiveShape({
+    windowWidth: width,
+    windowHeight: height,
+    spriteWidth: 96,
+    spriteHeight: 96,
+    scale: 1,
+    hasBubble: true,
+    hasPinned: false,
+    hudScale: 1,
+    bubbleScale: 1,
+    bubbleTextScale: 1.3,
+  });
+  assert.ok(largeText.shape.some((rect) => rect.height >= getBubbleMaxHeight(false, 1.3)), "the hit shape covers the tallest large-text bubble");
+  assert.equal(getEffectiveBubbleScale(1.4, width, height, 240, false, 1.3), 1, "large text takes the room a larger bubble would need");
+
   const mediaScale = getEffectiveBubbleScale(1.4, width, height, bubbleBottom, true);
   assert.ok(mediaScale * mediaBubbleHeight <= height - bubbleBottom, "an enlarged media bubble still fits above the pet");
   const mediaShape = calculatePetInteractiveShape({

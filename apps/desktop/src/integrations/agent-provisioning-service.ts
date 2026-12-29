@@ -19,12 +19,14 @@ import {
   appUpdateChannelOptions,
   bubbleDurationScaleOptions,
   bubbleScaleOptions,
+  bubbleTextScaleOptions,
   bubbleThemeOptions,
   motionPlaybackSpeedOptions,
   hudScaleOptions,
   petScaleOptions,
   waitingAnimationDurationOptions,
 } from "../state/app-state-core.js";
+import { bubbleAccentOptions, bubbleFontOptions, bubbleStyleOptions } from "../state/bubble-look-core.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { buildExtraCommandPaths, isAppImageEnvironment } from "./agent-command-env.js";
 import { SUPPORTED_LOCALES } from "../i18n/index.js";
@@ -52,6 +54,10 @@ export interface AgentGuideData {
     readonly motionPlaybackSpeed: readonly number[];
     readonly waitingAnimationDurationMs: readonly number[];
     readonly bubbleTheme: readonly string[];
+    readonly bubbleTextScale: readonly number[];
+    readonly bubbleStyle: readonly string[];
+    readonly bubbleAccent: readonly string[];
+    readonly bubbleFont: readonly string[];
     readonly appearanceTheme: readonly string[];
     readonly locale: readonly string[];
     readonly petButtonsPosition: readonly string[];
@@ -295,6 +301,10 @@ export async function buildAgentGuideData(): Promise<AgentGuideData> {
       motionPlaybackSpeed: motionPlaybackSpeedOptions.map((option) => option.value),
       waitingAnimationDurationMs: waitingAnimationDurationOptions.map((option) => option.value),
       bubbleTheme: [...bubbleThemeOptions],
+      bubbleTextScale: bubbleTextScaleOptions.map((option) => option.value),
+      bubbleStyle: [...bubbleStyleOptions],
+      bubbleAccent: [...bubbleAccentOptions],
+      bubbleFont: [...bubbleFontOptions],
       appearanceTheme: [...appearanceThemeOptions],
       locale: ["system", ...SUPPORTED_LOCALES],
       petButtonsPosition: ["right", "left"],
@@ -318,7 +328,7 @@ export async function buildAgentGuideData(): Promise<AgentGuideData> {
       { command: "pet search [query] [--format all|motion|classic] [--sort recommended|downloads|hearts|newest] [--limit N] [--json]", summary: "Search Motion + Classic catalog pets." },
       { command: "pet install <pet-id> [--show] [--primary] [--json] | --from-zip <path> | --from-folder <path>", summary: "Install a catalog or local pet." },
       { command: "pet remove <pet-id> [--json]", summary: "Uninstall a non-built-in, non-team pet." },
-      { command: "pet set <id> [--name ...] [--visible true|false] [--roaming true|false] [--primary] [--json]", summary: "Update companion name, visibility, roaming, or primary." },
+      { command: "pet set <id> [--name ...] [--visible true|false] [--roaming true|false] [--bubble-style <style>] [--bubble-accent <color>] [--bubble-font style|plain] [--bubble-default] [--primary] [--json]", summary: "Update companion name, visibility, roaming, speech bubble look, or primary." },
       { command: "pet personality <id> [--tone ...] [--style ...] [--owner-address ...] [--length concise|balanced|detailed] [--json]", summary: "Customize companion personality." },
       { command: "pet wardrobe <id> [get | set --outfit <id|auto> | set --schedule-json <json>] [--json]", summary: "Inspect or change outfits & outfit schedule." },
       { command: "pet activities <id> [get | enable <actId> | disable <actId> | set <actIds...>] [--json]", summary: "Inspect or toggle native idle activities." },
@@ -350,7 +360,7 @@ export async function buildAgentGuideData(): Promise<AgentGuideData> {
       "Every <id> on `pet` and `plugin presenter` commands accepts either petId (e.g. hoodie-cat-motion) or companion UUID.",
       "Always run `plugin inspect <id> --json` before `plugin config` so you use the exact configSchema keys and types.",
       "Pass `--json -` on write commands to read JSON cleanly from stdin and avoid shell escaping issues.",
-      "Use `settings set` for both desktop preferences AND quietHours / allowPluginAudio / allowPluginVoice / allowDynamicSpeech / allowMicrophone.",
+      "Use `settings set` for both desktop preferences AND quietHours / allowPluginAudio / allowPluginVoice / allowMicrophone.",
     ],
   };
 }

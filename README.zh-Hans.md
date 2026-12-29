@@ -100,7 +100,7 @@ OpenPets 插件系统提供了一个安全且开发者友好的 SDK (`@open-pets
 ### 安全与架构
 - **沙箱化运行时 (Sandboxed Runtime)**：每个 JS 插件都在沙箱化的 BrowserWindow 宿主环境中运行。
 - **宿主渲染 UI (Host-Rendered UI)**：插件声明动作、HUD 和通知；桌面宿主负责渲染它们。HTML/JS 代码无法在宠物窗口内渲染原始 HTML 或执行任意脚本。
-- **权限模型 (Permissions Model)**：必须在清单 (manifest) 中声明权限，并在安装时由用户批准。被标记为敏感的 API（如 `voice:listen`、`clipboard` 和 `pet:speak:dynamic`）需要用户手动开启显式同意。
+- **权限模型 (Permissions Model)**：必须在清单 (manifest) 中声明权限，并在安装时由用户批准。麦克风输入（`voice:listen`）在用户开启之前还会保持关闭。
 - **SSRF 与私有主机防御**：网络 fetch 请求仅限于开发者声明的主机名，并防范本地 SSRF。
 
 ### SDK 接口 (`ctx`)
@@ -271,4 +271,4 @@ docs/                     技术规范与架构文档
 - **仅限本地 (Local-Only)**：OpenPets IPC 使用本地套接字/命名管道工作，并使用每次运行随机的安全令牌进行保护。
 - **SSRF 安全**：插件的网络连接仅限于批准的域名，并阻止对本地网络/私有 IP 的访问。
 - **动态内容净化 (Dynamic Content Sanitization)**：任何动态 AI 对话文本都会通过严格的本地过滤器，以过滤脱敏路径、URL、密钥或多行代码片段。
-- **敏感权限同意**：访问剪贴板、麦克风或动态 AI 响应的功能默认关闭，需要用户显式授权。
+- **麦克风需手动开启**：在用户开启之前，插件无法使用麦克风。

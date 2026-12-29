@@ -367,7 +367,6 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
     },
     settings: {
       audioAllowed: () => getPluginPlatformSettings().allowPluginAudio,
-      dynamicSpeechAllowed: () => getPluginPlatformSettings().allowDynamicSpeech,
       voiceAllowed: () => getPluginPlatformSettings().allowPluginVoice,
       listenAllowed: () => getPluginPlatformSettings().allowMicrophone,
       inQuietHours: () => isInQuietHours(),

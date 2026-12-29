@@ -72,7 +72,7 @@ import {
 import { PluginStateStore, type PluginStateRecord } from "./plugin-state.js";
 
 export { bundledOfficialPluginIds } from "./bundled-plugins.js";
-export { formatPermissionDialogDetail, getSafeSpritePreviews } from "./plugin-service-helpers.js";
+export { formatPluginAccessSummary, getSafeSpritePreviews } from "./plugin-service-helpers.js";
 export type {
   DevPluginLoadResult,
   PluginBackgroundUpdateOptions,

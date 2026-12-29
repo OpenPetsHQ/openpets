@@ -1027,12 +1027,6 @@ body.theme-dark .cc-ov-pill.tone-warning {
   height: 13px;
 }
 
-.cc-chip-static.sensitive {
-  border-color: transparent;
-  background: var(--cc-danger-soft);
-  color: var(--cc-danger);
-}
-
 .cc-plugin-command-form {
   display: flex;
   flex-direction: column;

@@ -109,7 +109,7 @@ The OpenPets plugin system offers a secure, developer-friendly SDK (`@open-pets/
 ### Security & Architecture
 - **Sandboxed Runtime**: Each JS plugin runs inside a sandboxed BrowserWindow host environment.
 - **Host-Rendered UI**: Plugins describe actions, HUDs, and notifications; the desktop host renders them. HTML/JS code cannot render raw HTML or execute arbitrary scripting inside a pet window.
-- **Permissions Model**: Permissions must be declared in the manifest and approved by the user at install. Flagged sensitive APIs (like `voice:listen`, `clipboard`, and `pet:speak:dynamic`) require explicit consent toggles.
+- **Permissions Model**: Permissions must be declared in the manifest and approved by the user at install. Microphone input (`voice:listen`) also stays off until the user turns it on.
 - **SSRF & Private Host Guards**: Network fetch requests are limited to developer-declared hostnames and guarded against local SSRF.
 
 ### The SDK surface (`ctx`)
@@ -315,7 +315,7 @@ If you want to support the project: star the repo, hatch a pet, share it with a 
 - **Local-Only**: OpenPets IPC works using a local socket/named pipe, secured with a per-run random security token.
 - **SSRF Safety**: Plugin network connections are restricted to approved domains and blocked from local network/private IP access.
 - **Dynamic Content Sanitization**: Any dynamic AI-speech text runs through strict local filters to redact paths, URLs, secrets, or multiline code snippets.
-- **Sensitive Permission Consent**: Features accessing clipboard, microphone, or dynamic AI responses are off by default and require explicit user opt-in.
+- **Microphone Opt-In**: Plugins cannot use the microphone until the user turns it on.
 
 ---
 

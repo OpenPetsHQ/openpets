@@ -107,6 +107,7 @@ export function ControlCenterRoutes(options: {
           onRoaming={(enabled) => void pets.handleRoaming(selected, enabled)}
           customScenes={pets.customScenes}
           onChooseScene={(sceneId) => void pets.handleChooseScene(selected.id, sceneId)}
+          onBubbleLook={(look) => void pets.handleBubbleLook(selected, look)}
           onOpenAssistantProviders={router.openAssistantProviders}
           onOpenCreator={(creatorId) => void api.openCreatorPage(creatorId).catch((err) => pets.setError(String((err as Error)?.message ?? err)))}
           onToggleFavorite={(favorited) => void pets.handleToggleFavorite(selected.id, favorited)}

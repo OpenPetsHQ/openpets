@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { safeCommandError, safeDetailedError, safeError, safeSoundError } from "../../src/plugins/plugin-service-helpers.js";
 
 import { OPENPETS_PLUGIN_MANIFEST_FILENAME, type OpenPetsDeclarativePluginManifest, type OpenPetsJavascriptPluginManifest } from "../../src/plugins/plugin-manifest.js";
-import { PluginService, executeDefaultPetPluginCommand, formatPermissionDialogDetail, getDefaultPetPluginCommands, getDefaultPetPluginMenuItems, setPluginServiceForTests, stopPluginService } from "../../src/plugins/plugin-service.js";
+import { PluginService, executeDefaultPetPluginCommand, formatPluginAccessSummary, getDefaultPetPluginCommands, getDefaultPetPluginMenuItems, setPluginServiceForTests, stopPluginService } from "../../src/plugins/plugin-service.js";
 import { PluginStateStore, type PluginStateRecord } from "../../src/plugins/plugin-state.js";
 import { makePluginTestZip } from "./plugin-test-zip.js";
 
@@ -1112,36 +1112,45 @@ function writeManifest(dir: string, data: unknown): string {
   return path;
 }
 
+// The approval dialog names the access worth knowing about and stays quiet about harmless permissions.
 {
-  const detailNoNet = formatPermissionDialogDetail({ manifestVersion: 1, id: "plug.no.net", name: "No Net", version: "1.0.0", runtime: "declarative", permissions: ["timer", "pet:speak"], triggers: [] });
-  assert.equal(detailNoNet, "Permissions: timer, pet:speak");
-
-  const detailNet = formatPermissionDialogDetail({ manifestVersion: 2, id: "plug.net", name: "Net", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["network"], network: { hosts: ["api.github.com"] } });
-  assert.equal(detailNet, "Permissions: network\nNetwork endpoints: api.github.com");
-
-  const detailLocalNet = formatPermissionDialogDetail({ manifestVersion: 2, id: "plug.local", name: "Local", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["network", "network:local"], network: { hosts: ["127.0.0.1:8765", "api.github.com"] } });
-  assert.equal(detailLocalNet, "Permissions: network, network:local\nNetwork endpoints: 127.0.0.1:8765, api.github.com\nLocal network access: Allows connections to local or loopback services.");
-
-  const detailLocalNoHosts = formatPermissionDialogDetail({ manifestVersion: 2, id: "plug.local.nohosts", name: "Local No Hosts", version: "1.0.0", runtime: "javascript", sdkVersion: "1.0.0", entry: "index.js", permissions: ["network:local"] });
-  assert.equal(detailLocalNoHosts, "Permissions: network:local\nNetwork endpoints: None declared\nLocal network access: Allows connections to local or loopback services.");
-
-  const detailAuthScopes = formatPermissionDialogDetail({
+  const jsManifest = {
     manifestVersion: 3,
-    id: "plug.gmail",
-    name: "Gmail Reader",
+    id: "plug.access",
+    name: "Access",
     version: "1.0.0",
     runtime: "javascript",
     sdkVersion: "4.0.0",
     minOpenPetsVersion: "5.0.0",
     entry: "index.js",
-    permissions: ["auth", "network"],
-    network: { hosts: ["gmail.googleapis.com"] },
-    auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } },
+  } as const;
+
+  const harmless = formatPluginAccessSummary({ ...jsManifest, permissions: ["pet:speak", "pet:pin", "schedule", "storage"] });
+  assert.equal(harmless, "Needs no special access.");
+
+  const opensLinks = formatPluginAccessSummary({ ...jsManifest, permissions: ["pet:speak", "system:openExternal"] });
+  assert.match(opensLinks, /browser/, "opening web pages is disclosed even when the plugin has no network hosts");
+
+  const connected = { ...jsManifest, network: { hosts: ["api.example.com"] } };
+  const readOnlySummary = formatPluginAccessSummary({ ...connected, permissions: ["network"] });
+  const writeSummary = formatPluginAccessSummary({ ...connected, permissions: ["network", "network:write"] });
+  assert.doesNotMatch(readOnlySummary, /change data/);
+  assert.match(writeSummary, /change data/, "an update that adds write access to the same hosts is visible");
+
+  const full = formatPluginAccessSummary({
+    ...jsManifest,
+    permissions: ["pet:speak", "network", "network:write", "network:local", "auth", "voice:listen", "clipboard", "files", "ai"],
+    network: { hosts: ["127.0.0.1:8765", "api.spotify.com", "lrclib.net"] },
+    auth: { spotify: { scopes: ["user-read-playback-state"] } },
   });
-  assert.equal(
-    detailAuthScopes,
-    "Permissions: auth, network\nNetwork endpoints: gmail.googleapis.com\nOAuth scopes: google:https://www.googleapis.com/auth/gmail.readonly",
-  );
+  const lines = full.split("\n");
+  assert.equal(lines.length, 8, "one line per kind of access, with no line for pet:speak");
+  assert.match(full, /api\.spotify\.com, lrclib\.net/);
+  assert.ok(lines.some((entry) => entry.includes("127.0.0.1:8765") && !entry.includes("api.spotify.com")), "local services are listed apart from internet hosts");
+  assert.match(full, /Spotify \(user-read-playback-state\)/);
+  assert.match(full, /microphone/);
+  assert.match(full, /clipboard/);
+  assert.doesNotMatch(full, /network:(write|local)|voice:listen|pet:speak/, "raw permission ids never reach the user");
 }
 
 // Regression test: PluginService.#log must forward to options.runtimeLogger when using a real PluginRuntime (which has no .log() method).

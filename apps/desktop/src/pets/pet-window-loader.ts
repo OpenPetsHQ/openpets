@@ -37,6 +37,7 @@ import {
   createDefaultPetRenderContent,
   createInstalledPetRender,
   createPersistentPetRenderContent,
+  getBubbleLookForPet,
 } from "./pet-window-render.js";
 import { applyLinuxPetWindowShape } from "./pet-window-shape-linux.js";
 import type {
@@ -87,7 +88,7 @@ export async function loadPersistentPetContent(
   const record = ensurePetWindowRecord(window);
   const hasPinned = Boolean(pluginBubbles?.pinned);
   const speechBubblesEnabled = getAppStateSnapshot().preferences.speechBubblesEnabled;
-  const bubbleHtml = createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, speechBubblesEnabled);
+  const bubbleHtml = createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, speechBubblesEnabled, getBubbleLookForPet(petId));
   const hasBubble = Boolean(bubbleHtml.trim());
   const hasMediaBubble = bubbleHasMediaPreview(display, paused, pluginBubbles, speechBubblesEnabled);
   const commit = () => {
@@ -157,7 +158,7 @@ export async function loadExplicitPetContent(
     );
     const hasPinned = Boolean(pluginBubbles?.pinned);
     const speechBubblesEnabled = getAppStateSnapshot().preferences.speechBubblesEnabled;
-    const bubbleHtml = createBubbleMarkup(display, false, badge, dismissToken, pluginBubbles, speechBubblesEnabled);
+    const bubbleHtml = createBubbleMarkup(display, false, badge, dismissToken, pluginBubbles, speechBubblesEnabled, getBubbleLookForPet(petId));
     const hasBubble = Boolean(bubbleHtml.trim());
     const hasMediaBubble = bubbleHasMediaPreview(display, false, pluginBubbles, speechBubblesEnabled);
     const commit = () => {

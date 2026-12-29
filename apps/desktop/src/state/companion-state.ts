@@ -1,4 +1,5 @@
 import { normalizeDefaultPetPositionState, normalizePosition, type DefaultPetPosition, type DefaultPetPositionState } from "../pets/default-pet-position-state.js";
+import { defaultBubbleLook, normalizeBubbleLook, validateBubbleLookPatch, type BubbleLook } from "./bubble-look-core.js";
 import {
   defaultPetAssistantPersonality,
   mergePetAssistantPersonality,
@@ -19,6 +20,8 @@ export interface CompanionRecord {
   readonly position: DefaultPetPosition | null;
   readonly perMonitorPositions?: DefaultPetPositionState["perMonitorPositions"];
   readonly personality: PetAssistantPersonality;
+  /** This pet's own speech bubble look; absent means it uses the global default. */
+  readonly bubbleLook?: BubbleLook;
 }
 
 export interface CompanionSnapshot {
@@ -34,6 +37,8 @@ export type CompanionPatch = {
   readonly previewScene?: string;
   readonly position?: DefaultPetPosition | null;
   readonly personality?: PetAssistantPersonalityPatch;
+  /** Changes part of the pet's own look; `null` returns it to the global default. */
+  readonly bubbleLook?: Partial<BubbleLook> | null;
 };
 
 /**
@@ -70,6 +75,16 @@ function legacyPersonalName(legacy: Legacy): string | null {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function patchBubbleLook(
+  current: BubbleLook | undefined,
+  patch: CompanionPatch["bubbleLook"],
+  inheritedLook: BubbleLook,
+): BubbleLook | undefined {
+  if (patch === undefined) return current;
+  if (patch === null) return undefined;
+  return { ...(current ?? inheritedLook), ...validateBubbleLookPatch(patch) };
 }
 
 /** Import legacy state once, or reconcile V5 identities with the installed inventory. */
@@ -114,6 +129,7 @@ export function normalizeCompanions(
     const personality = entry
       ? normalizePetAssistantPersonality(entry.personality)
       : !saved && isLegacyPrimary ? legacy.personality : defaultPetAssistantPersonality;
+    const bubbleLook = normalizeBubbleLook(entry?.bubbleLook);
     companions.push({
       id,
       petId: pet.id,
@@ -124,6 +140,7 @@ export function normalizeCompanions(
       position: positionState.position ?? (!saved ? (isLegacyPrimary ? legacy.defaultPosition?.position : legacy.positions[pet.id]) : undefined) ?? null,
       ...(perMonitorPositions ? { perMonitorPositions } : {}),
       personality: withCompanionName(personality, displayName),
+      ...(bubbleLook ? { bubbleLook } : {}),
     });
   }
   if (companions.length === 0) throw new Error("At least one installed pet is required.");
@@ -143,7 +160,16 @@ export function normalizeCompanions(
   return { primaryCompanionId: primary.id, companions, pluginPresenters };
 }
 
-export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: CompanionPatch): CompanionSnapshot {
+/**
+ * Validates and applies a patch. `inheritedLook` is the bubble look a pet without
+ * its own shows now, so its first partial change keeps the rest of that look.
+ */
+export function patchCompanion(
+  snapshot: CompanionSnapshot,
+  id: string,
+  patch: CompanionPatch,
+  inheritedLook: BubbleLook = defaultBubbleLook,
+): CompanionSnapshot {
   const current = snapshot.companions.find((item) => item.id === id);
   if (!current) throw new Error(`Unknown companion: ${id}`);
   if (!isRecord(patch)) throw new Error("Invalid companion patch.");
@@ -157,14 +183,17 @@ export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: C
     ? current.personality
     : mergePetAssistantPersonality(current.personality, validatePetAssistantPersonalityPatch(patch.personality));
   const displayName = patch.displayName?.trim() ?? current.displayName;
+  const { bubbleLook: currentBubbleLook, ...currentRecord } = current;
+  const bubbleLook = patchBubbleLook(currentBubbleLook, patch.bubbleLook, inheritedLook);
   const next: CompanionRecord = {
-    ...current,
+    ...currentRecord,
     displayName,
     visible: patch.visible ?? current.visible,
     roamingEnabled: patch.roamingEnabled ?? current.roamingEnabled,
     ...(patch.previewScene === undefined ? {} : { previewScene: patch.previewScene }),
     position,
     personality: withCompanionName(personality, displayName),
+    ...(bubbleLook ? { bubbleLook } : {}),
   };
   return { ...snapshot, companions: snapshot.companions.map((item) => item.id === id ? next : item) };
 }

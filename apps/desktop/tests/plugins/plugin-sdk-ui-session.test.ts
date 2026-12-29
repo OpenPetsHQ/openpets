@@ -138,7 +138,6 @@ function createTestCapabilities(): PluginHostCapabilities {
     },
     settings: {
       audioAllowed: () => true,
-      dynamicSpeechAllowed: () => false,
       voiceAllowed: () => true,
       listenAllowed: () => false,
       inQuietHours: () => false,

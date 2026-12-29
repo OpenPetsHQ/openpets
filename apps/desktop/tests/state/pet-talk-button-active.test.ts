@@ -74,6 +74,7 @@ const {
   createPetBodyMarkup,
 } = await import("../../src/pets/pet-window.js");
 const { createBubbleMarkup } = await import("../../src/pets/pet-window-render.js");
+const { defaultBubbleLook } = await import("../../src/state/bubble-look-core.js");
 
 try {
   initializeAppState();
@@ -99,7 +100,7 @@ try {
     transient: { token: "selection", pluginId: "test-plugin", bubble: {
       priority: "urgent", text: "Choose", input: { id: "answer", type: "select", placeholder: "—", options: [{ value: "a", label: "A" }] },
     } }, pinned: null,
-  }, true);
+  }, true, defaultBubbleLook);
   assert.match(selectionMarkup, /<select[^>]* required>/);
   assert.match(selectionMarkup, /<option value="" disabled selected>/);
   assert.match(selectionMarkup, /data-bubble-submit="selection" disabled/);

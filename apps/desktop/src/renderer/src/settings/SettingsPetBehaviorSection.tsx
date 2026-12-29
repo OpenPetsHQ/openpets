@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { IconArrowDown, IconArrowUp, IconMessageCircle, IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
+import { bubbleLookFromPreferences, type BubbleLook } from "../../../state/bubble-look-core.js";
+import { BubbleLookRows } from "../components/bubble/BubbleLookRows.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import {
@@ -25,6 +27,13 @@ const bubbleScaleLabelKeys = new Map<number, string>([
   [1, "settings.general.bubbleScale.normal"],
   [1.2, "settings.general.bubbleScale.large"],
   [1.4, "settings.general.bubbleScale.huge"],
+]);
+
+const bubbleTextScaleLabelKeys = new Map<number, string>([
+  [0.9, "settings.general.bubbleScale.small"],
+  [1, "settings.general.bubbleScale.normal"],
+  [1.15, "settings.general.bubbleScale.large"],
+  [1.3, "settings.general.bubbleTextScale.extraLarge"],
 ]);
 
 const bubbleDurationLabelKeys = new Map<number, string>([
@@ -81,6 +90,7 @@ export function SettingsPetBehaviorSection({
     label: option.label,
   }));
   const bubbleScaleOptions = labelledOptions(settings.bubbleScaleOptions, bubbleScaleLabelKeys, t);
+  const bubbleTextScaleOptions = labelledOptions(settings.bubbleTextScaleOptions, bubbleTextScaleLabelKeys, t);
   const bubbleDurationOptions = labelledOptions(settings.bubbleDurationScaleOptions, bubbleDurationLabelKeys, t);
   const bubbleThemeOptions: ChoiceOption<BubbleTheme>[] = [
     { value: "system", label: t("settings.general.bubbleTheme.system") },
@@ -104,6 +114,11 @@ export function SettingsPetBehaviorSection({
   const shortcutStatusReason = preferences.petToggleShortcut ? settings.petToggleShortcutStatus?.reason : undefined;
   const gravityDisabled = !preferences.petGravityEnabled;
   const bubblesDisabled = !preferences.speechBubblesEnabled;
+  const saveBubbleLook = (look: BubbleLook) => patchPreferences({
+    bubbleStyle: look.style,
+    bubbleAccent: look.accent,
+    bubbleFont: look.font,
+  }, "settings.toast.bubbleLookSaved");
 
   return (
     <>
@@ -247,6 +262,27 @@ export function SettingsPetBehaviorSection({
           preferences.speechBubblesEnabled,
           (checked) => patchPreferences({ speechBubblesEnabled: checked }, "settings.toast.speechBubblesSaved"),
         )}
+        {/* Plugin bubbles and pinned HUDs use the look too, so it stays editable while speech is off. */}
+        <BubbleLookRows
+          look={bubbleLookFromPreferences(preferences)}
+          theme={preferences.bubbleTheme}
+          description={t("settings.general.bubbleStyle.description")}
+          disabled={locked}
+          onChange={saveBubbleLook}
+        />
+        <SettingRow
+          label={t("settings.general.bubbleTextScale.title")}
+          description={t("settings.general.bubbleTextScale.description")}
+          control={(
+            <ChoiceControl
+              label={t("settings.general.bubbleTextScale.title")}
+              options={bubbleTextScaleOptions}
+              value={preferences.bubbleTextScale}
+              disabled={locked}
+              onChange={(bubbleTextScale) => patchPreferences({ bubbleTextScale }, "settings.toast.bubbleTextScaleSaved")}
+            />
+          )}
+        />
         <div className={bubblesDisabled ? "cc-row-muted" : undefined}>
           <SettingRow
             label={t("settings.general.bubbleScale.title")}

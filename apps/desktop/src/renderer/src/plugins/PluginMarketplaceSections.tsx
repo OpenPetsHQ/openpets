@@ -1,12 +1,12 @@
 import React, { useState } from "react";
-import { IconCheck, IconExternalLink, IconPuzzle, IconShieldExclamation, IconX } from "@tabler/icons-react";
+import { IconCheck, IconExternalLink, IconPuzzle, IconX } from "@tabler/icons-react";
 
 import { formatMarketplaceReleaseDate } from "../../../plugins/plugin-marketplace-format.js";
 import type { MarketplaceDetail } from "../../../plugins/plugin-marketplace-types.js";
 import { SafeMarkdown } from "../components/SafeMarkdown.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { useI18n } from "../i18n.js";
-import { permissionLabel, sensitivePermissions } from "./plugin-display.js";
+import { permissionLabel } from "./plugin-display.js";
 import type { SafePluginRecord } from "./plugin-types.js";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -167,15 +167,9 @@ export function PluginMarketplaceBrowseBody({
         <section className="cc-plugin-section">
           <h3>{t("cc.plugins.detail.permissions")}</h3>
           <div className="cc-chip-row">
-            {detail.permissions.map((permission) => {
-              const sensitive = sensitivePermissions.has(permission);
-              return (
-                <span key={permission} className={`cc-chip-static ${sensitive ? "sensitive" : ""}`}>
-                  {sensitive && <IconShieldExclamation aria-hidden="true" />}
-                  {permissionLabel(permission, t)}
-                </span>
-              );
-            })}
+            {detail.permissions.map((permission) => (
+              <span key={permission} className="cc-chip-static">{permissionLabel(permission, t)}</span>
+            ))}
           </div>
         </section>
       )}

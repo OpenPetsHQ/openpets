@@ -49,6 +49,30 @@ assert.equal(brokenPrimary.companions[1]?.id, migrated.companions[1]?.id);
 assert.throws(() => normalizeCompanions({ ...migrated, companions: [migrated.companions[0], migrated.companions[0]] }, pets, legacy, ids));
 assert.throws(() => patchCompanion(migrated, migrated.primaryCompanionId, { position: { x: Number.NaN, y: 1 } }));
 
+// A pet's own bubble look survives a restart and unrelated edits, changes one
+// field at a time, leaves other pets on the global look, and can be cleared.
+{
+  const id = migrated.companions[0]!.id;
+  const styled = patchCompanion(migrated, id, { bubbleLook: { style: "comic", accent: "pink" } });
+  assert.deepEqual(styled.companions[0]?.bubbleLook, { style: "comic", accent: "pink", font: "style" });
+  assert.equal(styled.companions[1]?.bubbleLook, undefined);
+  const plain = patchCompanion(patchCompanion(styled, id, { bubbleLook: { font: "plain" } }), id, { visible: false });
+  assert.deepEqual(plain.companions[0]?.bubbleLook, { style: "comic", accent: "pink", font: "plain" });
+  assert.deepEqual(normalizeCompanions(JSON.parse(JSON.stringify(plain)), pets, legacy, ids), plain);
+  assert.equal(patchCompanion(plain, id, { bubbleLook: null }).companions[0]?.bubbleLook, undefined);
+
+  // A first partial change keeps what the pet shows now: the default from Settings.
+  const fromSettings = { style: "jelly", accent: "green", font: "style" } as const;
+  const onlyFont = patchCompanion(migrated, id, { bubbleLook: { font: "plain" } }, fromSettings);
+  assert.deepEqual(onlyFont.companions[0]?.bubbleLook, { style: "jelly", accent: "green", font: "plain" });
+  assert.throws(() => patchCompanion(migrated, id, { bubbleLook: {} }));
+
+  // A style this version does not know falls back instead of losing the pet.
+  const saved = JSON.parse(JSON.stringify(styled));
+  saved.companions[0].bubbleLook.style = "from-a-newer-version";
+  assert.deepEqual(normalizeCompanions(saved, pets, legacy, ids).companions[0]?.bubbleLook, { style: "classic", accent: "pink", font: "style" });
+}
+
 const globals = globalThis as typeof globalThis & { __companionTestData?: string };
 const electronMock = `data:text/javascript,${encodeURIComponent(`
   export const app = { getVersion: () => "4.1.0", getPath: () => globalThis.__companionTestData, isReady: () => true };

@@ -1,0 +1,10 @@
+/*
+ * Fonts for the speech bubble styles in pet-bubble.css, bundled so bubbles look
+ * the same offline and on every platform. The Control Center imports this file
+ * directly; pet windows inline it, so pet-window-styles.ts rewrites the "./"
+ * URLs to absolute file URLs. Licenses sit next to the font files.
+ */
+@font-face { font-family: "Balsamiq Sans"; font-weight: 700; font-display: block; src: url("./fonts/BalsamiqSans-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Patrick Hand"; font-weight: 400; font-display: block; src: url("./fonts/PatrickHand-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Nunito"; font-weight: 200 1000; font-display: block; src: url("./fonts/Nunito-Variable.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 100 800; font-display: block; src: url("./fonts/JetBrainsMono-Variable.ttf") format("truetype"); }

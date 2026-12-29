@@ -20,7 +20,7 @@ import { getRemoteControlService } from "../ipc/remote-control-service.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "../lan/lan-controller.js";
 import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart, setCatalogPetDeviceRating } from "../pets/pet-catalog-insights.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../pets/catalog.js";
-import { primaryCompanionSelection, reconcileAfterCompanionMutation } from "../pets/companion-mutations.js";
+import { applyCompanionPatch, primaryCompanionSelection, reconcileAfterCompanionMutation } from "../pets/companion-mutations.js";
 import {
   applyExternalPetSay,
   getCompanionCarrier,
@@ -45,10 +45,11 @@ import { openExternalUrl } from "../platform/external-url-opener.js";
 import { getFullscreenStatus } from "../platform/window-tracker.js";
 import { getPluginService } from "../plugins/plugin-service.js";
 import { debug, error as logError, warn } from "../shared/logger.js";
-import { getCompanionSnapshot, setPluginPresenter, updateCompanion } from "../state/companions-state.js";
+import { getCompanionSnapshot, setPluginPresenter } from "../state/companions-state.js";
 import {
   bubbleDurationScaleOptions,
   bubbleScaleOptions,
+  bubbleTextScaleOptions,
   hudScaleOptions,
   motionPlaybackSpeedOptions,
   petScaleOptions,
@@ -221,6 +222,10 @@ function getSettingsStateSnapshot(): {
     | "bubbleDurationScale"
     | "motionPlaybackSpeed"
     | "bubbleTheme"
+    | "bubbleTextScale"
+    | "bubbleStyle"
+    | "bubbleAccent"
+    | "bubbleFont"
     | "waitingAnimationDurationMs"
     | "idleCursorGazeEnabled"
     | "petFeelingsEnabled"
@@ -247,6 +252,7 @@ function getSettingsStateSnapshot(): {
   petScaleOptions: typeof petScaleOptions;
   hudScaleOptions: typeof hudScaleOptions;
   bubbleScaleOptions: typeof bubbleScaleOptions;
+  bubbleTextScaleOptions: typeof bubbleTextScaleOptions;
   bubbleDurationScaleOptions: typeof bubbleDurationScaleOptions;
   motionPlaybackSpeedOptions: typeof motionPlaybackSpeedOptions;
   /** Non-broken, non-built-in installed pets available for pool selection. */
@@ -267,6 +273,10 @@ function getSettingsStateSnapshot(): {
       bubbleDurationScale: state.preferences.bubbleDurationScale,
       motionPlaybackSpeed: state.preferences.motionPlaybackSpeed,
       bubbleTheme: state.preferences.bubbleTheme,
+      bubbleTextScale: state.preferences.bubbleTextScale,
+      bubbleStyle: state.preferences.bubbleStyle,
+      bubbleAccent: state.preferences.bubbleAccent,
+      bubbleFont: state.preferences.bubbleFont,
       waitingAnimationDurationMs: state.preferences.waitingAnimationDurationMs,
       idleCursorGazeEnabled: state.preferences.idleCursorGazeEnabled,
       petFeelingsEnabled: state.preferences.petFeelingsEnabled,
@@ -293,6 +303,7 @@ function getSettingsStateSnapshot(): {
     petScaleOptions,
     hudScaleOptions,
     bubbleScaleOptions,
+    bubbleTextScaleOptions,
     bubbleDurationScaleOptions,
     motionPlaybackSpeedOptions,
     petPoolCandidates: state.pets.installed
@@ -479,7 +490,7 @@ export function installInternalUiHandlers(): void {
     registerHandle,
     getCompanionSnapshot,
     setPrimaryCompanion: (id) => primaryCompanionSelection.setPrimary(id),
-    updateCompanion,
+    updateCompanion: applyCompanionPatch,
     setPluginPresenter,
     isPluginInstalled: async (pluginId) =>
       (await getPluginService().getSnapshot()).plugins.some((plugin) => plugin.id === pluginId),

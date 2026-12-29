@@ -4,10 +4,12 @@ import { basename, extname, isAbsolute, join, relative, resolve } from "node:pat
 
 import type { PluginConfig, PluginConfigValidationError } from "./plugin-config.js";
 import { getEffectivePluginConfig } from "./plugin-config.js";
+import { t } from "../i18n/index.js";
 import { ensureLoaded as ensurePluginLocales, resolvePluginText } from "./plugin-i18n.js";
 import { resolveDeclaredAssetPath } from "./plugin-assets.js";
 import {
   effectivePluginAuthScopeEntries,
+  parseAuthScopeEntry,
   pluginCompatibilityReason,
   type OpenPetsPluginManifest,
   type PluginConfigField,
@@ -481,30 +483,39 @@ function isLocalNetworkHost(host: string): boolean {
   );
 }
 
-export function formatPermissionDialogDetail(manifest: OpenPetsPluginManifest): string {
-  const permissions = manifest.permissions.length === 0 ? "No permissions" : manifest.permissions.join(", ");
-  const detailLines = [`Permissions: ${permissions}`];
+/** Plain-language summary of the access worth knowing about before a plugin runs. */
+export function formatPluginAccessSummary(manifest: OpenPetsPluginManifest): string {
+  const permissions = new Set<PluginPermission>(manifest.permissions);
+  const hosts = "network" in manifest ? manifest.network?.hosts ?? [] : [];
+  const localHosts = hosts.filter((host) => isLocalNetworkHost(host));
+  const remoteHosts = hosts.filter((host) => !isLocalNetworkHost(host));
+  const lines: string[] = [];
 
-  const hasNetworkPermission = manifest.permissions.some((permission) => permission === "network" || permission === "network:write" || permission === "network:local");
-  const declaredHosts = "network" in manifest && Array.isArray(manifest.network?.hosts) ? manifest.network.hosts : undefined;
-  const hasNetworkAccess = hasNetworkPermission || (declaredHosts !== undefined && declaredHosts.length > 0);
-
-  if (hasNetworkAccess) {
-    const endpointsText = declaredHosts && declaredHosts.length > 0 ? declaredHosts.join(", ") : "None declared";
-    detailLines.push(`Network endpoints: ${endpointsText}`);
+  if (remoteHosts.length > 0) lines.push(t("plugins.access.hosts", { hosts: remoteHosts.join(", ") }));
+  if (localHosts.length > 0) lines.push(t("plugins.access.localHosts", { hosts: localHosts.join(", ") }));
+  if (hosts.length > 0 && permissions.has("network:write")) lines.push(t("plugins.access.networkWrite"));
+  for (const [provider, scopes] of authScopesByProvider(manifest)) {
+    lines.push(t("plugins.access.signIn", { provider, scopes: scopes.join(", ") }));
   }
+  if (permissions.has("system:openExternal")) lines.push(t("plugins.access.openExternal"));
+  if (permissions.has("voice:listen")) lines.push(t("plugins.access.microphone"));
+  if (permissions.has("clipboard")) lines.push(t("plugins.access.clipboard"));
+  if (permissions.has("files")) lines.push(t("plugins.access.files"));
+  if (permissions.has("ai")) lines.push(t("plugins.access.ai"));
 
-  const hasLocalNetwork = manifest.permissions.includes("network:local") || (declaredHosts?.some((host) => isLocalNetworkHost(host)) ?? false);
-  if (hasLocalNetwork) {
-    detailLines.push("Local network access: Allows connections to local or loopback services.");
+  if (lines.length === 0) return t("plugins.access.none");
+  return lines.map((line) => `• ${line}`).join("\n");
+}
+
+function authScopesByProvider(manifest: OpenPetsPluginManifest): Map<string, string[]> {
+  const scopesByProvider = new Map<string, string[]>();
+  for (const entry of effectivePluginAuthScopeEntries(manifest) ?? []) {
+    const parsed = parseAuthScopeEntry(entry);
+    if (!parsed) continue;
+    const provider = parsed.provider.charAt(0).toUpperCase() + parsed.provider.slice(1);
+    scopesByProvider.set(provider, [...(scopesByProvider.get(provider) ?? []), parsed.scope]);
   }
-
-  const effectiveAuthScopes = effectivePluginAuthScopeEntries(manifest);
-  if (effectiveAuthScopes && effectiveAuthScopes.length > 0) {
-    detailLines.push(`OAuth scopes: ${effectiveAuthScopes.join(", ")}`);
-  }
-
-  return detailLines.join("\n");
+  return scopesByProvider;
 }
 
 const maxPluginReadmeBytes = 32 * 1024;

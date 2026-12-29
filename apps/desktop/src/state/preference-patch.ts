@@ -5,7 +5,8 @@
  * without an Electron process context.
  */
 
-import { type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, type MotionPlaybackSpeedValue, normalizeMotionPlaybackSpeed, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
+import { type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, type MotionPlaybackSpeedValue, normalizeMotionPlaybackSpeed, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTextScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTextScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
+import { normalizeBubbleAccent, normalizeBubbleFont, normalizeBubbleStyle, type BubbleAccent, type BubbleFont, type BubbleStyle } from "./bubble-look-core.js";
 import { isSupportedLocale, type LocalePreference } from "../i18n/index.js";
 import { validatePetAssistantPersonalityPatch, type PetAssistantPersonalityPatch } from "../assistant/pet-assistant-personality.js";
 import { validateGlobalShortcut } from "../app/global-shortcut-service.js";
@@ -21,6 +22,10 @@ export type PreferencePatch = {
   bubbleDurationScale?: BubbleDurationScaleValue;
   motionPlaybackSpeed?: MotionPlaybackSpeedValue;
   bubbleTheme?: BubbleTheme;
+  bubbleTextScale?: BubbleTextScaleValue;
+  bubbleStyle?: BubbleStyle;
+  bubbleAccent?: BubbleAccent;
+  bubbleFont?: BubbleFont;
   waitingAnimationDurationMs?: WaitingAnimationDurationMs;
   idleCursorGazeEnabled?: boolean;
   petFeelingsEnabled?: boolean;
@@ -156,6 +161,30 @@ export function validatePreferencePatch(value: unknown): PreferencePatch {
     const theme = normalizeBubbleTheme(value.bubbleTheme);
     if (theme !== value.bubbleTheme) throw new Error("Invalid speech bubble theme value.");
     patch.bubbleTheme = theme;
+  }
+
+  if ("bubbleTextScale" in value) {
+    const textScale = normalizeBubbleTextScale(value.bubbleTextScale);
+    if (textScale !== value.bubbleTextScale) throw new Error("Invalid speech bubble text size value.");
+    patch.bubbleTextScale = textScale;
+  }
+
+  if ("bubbleStyle" in value) {
+    const style = normalizeBubbleStyle(value.bubbleStyle);
+    if (style !== value.bubbleStyle) throw new Error("Invalid speech bubble style value.");
+    patch.bubbleStyle = style;
+  }
+
+  if ("bubbleAccent" in value) {
+    const accent = normalizeBubbleAccent(value.bubbleAccent);
+    if (accent !== value.bubbleAccent) throw new Error("Invalid speech bubble accent value.");
+    patch.bubbleAccent = accent;
+  }
+
+  if ("bubbleFont" in value) {
+    const font = normalizeBubbleFont(value.bubbleFont);
+    if (font !== value.bubbleFont) throw new Error("Invalid speech bubble font value.");
+    patch.bubbleFont = font;
   }
 
   if ("waitingAnimationDurationMs" in value) {

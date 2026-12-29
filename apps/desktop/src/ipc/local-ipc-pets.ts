@@ -8,7 +8,7 @@ import {
   resetDefaultPetToInitialPosition,
   syncPinnedPets,
 } from "../pets/companion-carriers.js";
-import { reconcileAfterCompanionMutation, setPrimaryCompanionWithRuntime } from "../pets/companion-mutations.js";
+import { applyCompanionPatch, reconcileAfterCompanionMutation, setPrimaryCompanionWithRuntime } from "../pets/companion-mutations.js";
 import { readInstalledPetPresentation } from "../pets/installed-pet-layout.js";
 import { getPetActivities, playPetActivity, setPetActivityEnabled } from "../pets/pet-activities.js";
 import { extractCatalogInsightsSlug, getCatalogInsightsSummary, type CatalogPetInsights } from "../pets/pet-catalog-insights.js";
@@ -27,7 +27,7 @@ function validateCompanionPatchInput(value: unknown): CompanionPatch {
   if (!isRecord(value) || Array.isArray(value)) {
     throw new IpcProtocolError("invalid_params", "Companion patch must be an object.");
   }
-  const supported = new Set(["displayName", "visible", "roamingEnabled", "position", "personality"]);
+  const supported = new Set(["displayName", "visible", "roamingEnabled", "position", "personality", "bubbleLook"]);
   for (const key of Object.keys(value)) {
     if (!supported.has(key)) {
       throw new IpcProtocolError("invalid_params", `Unsupported companion patch field: ${key}`);
@@ -271,7 +271,7 @@ export function createLocalIpcPetHandlers(): LocalIpcPetHandlers {
       return runTrackedMutation("companions.update", summary, async () => {
         // Validate against canonical state before committing.
         patchCompanion(getCompanionSnapshot(), companion.id, patch);
-        const snapshot = updateCompanion(companion.id, patch);
+        const snapshot = applyCompanionPatch(companion.id, patch);
         reconcileAfterCompanionMutation();
         const updated = snapshot.companions.find((item) => item.id === companion.id);
         return { ok: true, companion: updated, primaryCompanionId: snapshot.primaryCompanionId };

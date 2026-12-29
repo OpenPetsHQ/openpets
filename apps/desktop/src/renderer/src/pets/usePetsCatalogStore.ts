@@ -3,6 +3,7 @@ import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.
 import type { CatalogInsightsSnapshot } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating, PetRatingTagId } from "../../../pets/pet-rating-contract.js";
+import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
 import {
@@ -463,6 +464,19 @@ export function usePetsCatalogStore(options: {
     },
   }), [api, customSceneIds]);
 
+  async function handleBubbleLook(pet: PetEntry, bubbleLook: BubbleLook | null): Promise<void> {
+    const companion = companionForPet(pet.id);
+    if (!companion) return;
+    await act(t("pets.busy.saving"), async () => {
+      await api.updateCompanion(companion.id, { bubbleLook });
+      logPetsEvent("companion-bubble-look-updated", {
+        petId: pet.id,
+        companionId: companion.id,
+        style: bubbleLook?.style ?? "default",
+      });
+    });
+  }
+
   async function handleDesktopVisibility(pet: PetEntry): Promise<void> {
     const companion = companionForPet(pet.id);
     if (!companion || pet.broken) return;
@@ -789,6 +803,7 @@ export function usePetsCatalogStore(options: {
     handleRoaming,
     handleChooseScene,
     customScenes,
+    handleBubbleLook,
     handleToggleFavorite,
     handleRatePet,
     handleDesktopVisibility,

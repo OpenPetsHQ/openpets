@@ -77,14 +77,6 @@ export function pluginCanToggle(plugin: SafePluginRecord): boolean {
   return !plugin.brokenReason && !plugin.catalogDisabled;
 }
 
-export const sensitivePermissions: ReadonlySet<PluginPermission> = new Set<PluginPermission>([
-  "voice:listen",
-  "clipboard",
-  "pet:speak:dynamic",
-  "network:local",
-  "network:write",
-]);
-
 export function permissionLabel(permission: PluginPermission, t: Translate): string {
   return t(`plugins.permission.${permission}`);
 }

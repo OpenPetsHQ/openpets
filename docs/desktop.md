@@ -741,38 +741,78 @@ controls, its standard pet window can receive keyboard focus on native Wayland;
 the passive focus policy returns when the prompt closes. The experimental
 layer-shell backend remains non-focusable by design.
 
-#### Speech bubble size and duration
+#### Speech bubble look, size and duration
 
-Four preferences in Control Center → Settings → Pets on desktop tune transient
-speech bubbles (`pet.say`, reaction messages) without touching the pinned plugin
-HUD. `speechBubblesEnabled` (default true) hides built-in floating speech,
-reaction, status, paused and media bubbles when false. Plugin bubbles and pinned
-plugin HUDs remain visible. `bubbleScale` (Small 0.85, Normal 1,
-Large 1.2, Huge 1.4) scales the bubble
-from its arrow tip; `getEffectiveBubbleScale` in `pet-window-shape.ts` caps growth
-so the largest bubble still fits in the pet window above the pet (never below 1),
-and the same value drives both the CSS and the Linux input shape.
-`bubbleDurationScale` (Short 0.6, Normal 1, Long 1.75, Very long 2.5) multiplies the
-reading time computed by `getTransientDisplayDurationMs`; explicit caller and media
-durations are unchanged. Plugin bubble slots keep their own TTLs. Bubbles with a
-media preview use the larger `.bubble.has-media` box, so they get a tighter cap.
-Changing the size re-renders every pet window, including plugin-spawned pets and
-LAN visitors. The duration math lives in the pure `pet-transient-duration.ts`.
-`bubbleTheme` (Light, Dark, System default; default Light) switches transient
-bubbles to dark colors in `assets/pet-bubble-dark.css` (loaded by
-`pet-window-styles.ts`). System default wraps the dark
-rules in `@media (prefers-color-scheme: dark)`, so it follows the desktop's dark
-mode live; the Control Center's own appearance setting does not affect it. The
-pinned plugin HUD keeps its own look. Changing the theme also re-renders every
-pet window.
+Bubble settings live in Control Center → Settings → Pets on desktop.
+
+**Look.** A look is a style, an accent color and a font (`state/bubble-look-core.ts`):
+
+| Part | Values |
+| --- | --- |
+| Style | Classic (default), Comic, Paper, Jelly, Terminal |
+| Accent | The style's own color (default), or one of the seven accent names plugins use |
+| Font | The style's font (default) or Plain, the app's regular font |
+
+`bubbleStyle`, `bubbleAccent` and `bubbleFont` hold the default look for every
+pet. A companion can carry its own `bubbleLook`, set on the pet page's Behavior
+tab; it replaces the default look as a whole, and `null` removes it. A first partial
+change (such as only the font) starts from the look the pet is showing.
+`getBubbleLookForPet` resolves the two. A plugin bubble that sets its own accent
+keeps it. The look applies to speech, plugin bubbles and pinned plugin HUDs, so
+it stays editable while speech bubbles are off.
+
+`assets/pet-bubble.css` owns the appearance. Structure rules read `--b-*`
+variables, and each style is one block of variables plus its tail, selected by
+`data-bubble-style` and `data-bubble-font` on the bubble. Placement in the pet
+window stays in `assets/pet-window.css`. The Control Center imports the same
+stylesheet for its previews, so a preview is the real bubble. To add a style, add
+its name to `bubbleStyleOptions`, one block to the stylesheet, and its label.
+
+Two things never follow the look, so they stay recognizable: status icon colors,
+and requests that need an answer (`.is-reviewable`, such as permission prompts).
+Those keep the plain font for the request and fixed Allow and Deny colors.
+
+The fonts are bundled in `assets/fonts` with their licenses and declared in
+`assets/pet-bubble-fonts.css`. Characters a font lacks fall back to another
+bundled font or the system font. Nothing is downloaded at runtime.
+
+**Theme.** `bubbleTheme` (Light, Dark, System default; default Light) sets the
+bubble's `color-scheme`, which picks one side of each `light-dark()` pair. System
+default follows the desktop's dark mode live; the Control Center's own appearance
+setting does not affect it.
+
+**Text size.** `bubbleTextScale` (Small 0.9, Normal 1, Large 1.15, Extra large
+1.3) changes text only. The bubble gets wider and taller to hold larger text. Long
+messages keep the chosen size; once the bubble reaches its height limit, or the
+top of the window, the text scrolls. The pinned HUD ignores this and uses
+`hudScale`.
+
+**Bubble size.** `bubbleScale` (Small 0.85, Normal 1, Large 1.2, Huge 1.4) scales
+the whole transient bubble from its arrow tip. `getEffectiveBubbleScale` in
+`pet-window-shape.ts` caps growth so the largest bubble still fits above the pet
+(never below 1). The height limits come from `getBubbleMaxHeight` in the same
+file and drive both the CSS and the Linux input shape. Bubbles with a media
+preview have a taller limit, so they get a tighter cap.
+
+**Duration.** `bubbleDurationScale` (Short 0.6, Normal 1, Long 1.75, Very long
+2.5) multiplies the reading time computed by `getTransientDisplayDurationMs` in
+the pure `pet-transient-duration.ts`. Explicit caller and media durations are
+unchanged, and plugin bubble slots keep their own TTLs.
+
+`speechBubblesEnabled` (default true) hides built-in floating speech, reaction,
+status, paused and media bubbles when false. Plugin bubbles and pinned plugin
+HUDs remain visible.
+
+Changing a global setting re-renders every pet window, including plugin-spawned
+pets and LAN visitors. Changing one pet's look re-renders that pet only, through
+`applyCompanionPatch`.
+
 A **Show Test Message** button below these settings makes the default pet say a
-sample message through `applyExternalPetSay`, so size, duration and theme can be
-previewed. It is disabled while speech bubbles are off. It also does nothing
-while the pet is paused, visiting another LAN host, or showing a plugin bubble in
-the transient slot, and the Control Center says so.
+sample message through `applyExternalPetSay`. It is disabled while speech bubbles
+are off. It also does nothing while the pet is paused, visiting another LAN host,
+or showing a plugin bubble in the transient slot, and the Control Center says so.
 If the default pet is hidden, the button shows it again, like any other external
 `say`; the open-on-launch preference is not changed.
-In dark mode, plugin bubbles with an accent color get dark accent backgrounds.
 
 ### Remote control service
 
@@ -856,7 +896,7 @@ current canonical primary instead of a stale pre-wait identity.
 The document also holds preserved Classic reaction bindings, onboarding
 state, locale preference, the pet pool preference (ordered pet list +
 `petPoolEnabled` toggle), and display-roaming preferences (`petConfinementEnabled`,
-`petCrossDisplayEnabled`), speech bubble `bubbleScale` / `bubbleDurationScale` / `bubbleTheme`, plus the global `waitingAnimationDurationMs`
+`petCrossDisplayEnabled`), speech bubble `bubbleStyle` / `bubbleAccent` / `bubbleFont` / `bubbleTextScale` / `bubbleScale` / `bubbleDurationScale` / `bubbleTheme`, plus the global `waitingAnimationDurationMs`
 preference, the `idleCursorGazeEnabled` V2 idle-gaze toggle, and canonical
 `voiceAssistantShortcut` accelerator, and `lastSeenWhatsNewVersion` (the newest
 version whose What's new entries were dismissed; written on first launch of a
