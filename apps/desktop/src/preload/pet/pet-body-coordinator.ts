@@ -12,6 +12,7 @@ import {
   isValidClassicStripSpec,
   recordSeenAction,
   resolveClipIdForPhase,
+  resolveContextKey,
   resolveContextPlaybackTarget,
   resolveFetchAnimationTarget,
   resolveSemanticMotionAnimation,
@@ -45,6 +46,21 @@ export type {
 
 const slowestBreath = 0.85;
 const fastestBreath = 1.1;
+
+/** A pose held for minutes plays calmly, whatever the user's Motion speed is. */
+const heldPosePace = 0.8;
+/** Short clips repeat until the pose has been on screen this long. */
+const heldPoseMinMs = 3_000;
+const heldPoseRest = { minMs: 8_000, maxMs: 16_000 };
+/** Someone who is concentrating wants a quieter pet than someone watching an agent work. */
+const focusingPoseRest = { minMs: 20_000, maxMs: 45_000 };
+/** Sleep and speech are continuous, and idle is already quiet. */
+const continuousStates: ReadonlySet<string> = new Set([
+  "idle",
+  "semantic:idle",
+  "semantic:resting",
+  "semantic:speaking",
+]);
 
 /** Arbitrates semantic body playback and the single pending appearance. */
 export function createPetBodyCoordinator<TTimer = unknown>(
@@ -86,6 +102,11 @@ export function createPetBodyCoordinator<TTimer = unknown>(
   let disposed = false;
   let playbackId = 0;
   let semanticContext: string | null = null;
+  /**
+   * While set, a held state breathes quietly. The first breath that ends after
+   * `until` brings the pose back; strolls and quick actions do not.
+   */
+  let poseRest: { readonly key: string; readonly presentationId: string; readonly until: number } | null = null;
 
   const contextAnimations = new Map<string, string>();
   const lastIdleVariation = new Map<string, string>();
@@ -194,13 +215,23 @@ export function createPetBodyCoordinator<TTimer = unknown>(
   }
 
   function contextTarget(appearance: MotionAppearance): PlaybackTarget | null {
-    return resolveContextPlaybackTarget({
+    const target = resolveContextPlaybackTarget({
       snapshot,
       appearance,
       mapping: bindings(appearance),
       contextAnimations,
       random,
     });
+    const breathing = target && isPoseResting(target) ? restAnimationFor(target) : null;
+    return target && breathing ? { ...target, animation: breathing } : target;
+  }
+
+  function isPoseResting(target: PlaybackTarget): boolean {
+    return poseRest !== null
+      && target.kind === "context"
+      && !reducedMotion
+      && poseRest.key === target.key
+      && poseRest.presentationId === target.appearance.presentationId;
   }
 
   function desired(appearance: MotionAppearance | null): PlaybackTarget | null {
@@ -236,14 +267,39 @@ export function createPetBodyCoordinator<TTimer = unknown>(
 
   /**
    * Breathing and sleeping keep their natural pace whatever the user's Motion
-   * speed is, and no two breaths are exactly alike.
+   * speed is, and no two breaths are exactly alike. Held poses play calmly.
    */
-  function breathingPace(item: ActivePlaybackItem, phase: "intro" | "body" | "outro"): number | undefined {
+  function ambientPace(item: ActivePlaybackItem, phase: "intro" | "body" | "outro"): number | undefined {
     if (item.kind !== "context" || phase !== "body") return undefined;
     const { idle, states } = bindings(item.appearance);
     const breathing = [...idle, ...(states?.resting ?? [])];
-    if (!breathing.some((variant) => variant.animation === item.animation)) return undefined;
-    return slowestBreath + random() * (fastestBreath - slowestBreath);
+    if (breathing.some((variant) => variant.animation === item.animation)) {
+      return slowestBreath + random() * (fastestBreath - slowestBreath);
+    }
+    return restAnimationFor(item) ? heldPosePace : undefined;
+  }
+
+  /** The breathing loop a held pose settles into, or null when the pose should simply keep playing. */
+  function restAnimationFor(item: PlaybackTarget): string | null {
+    if (item.kind !== "context") return null;
+    if (item.key === undefined || continuousStates.has(item.key)) return null;
+    const breathing = bindings(item.appearance).idle[0]?.animation;
+    if (!breathing || breathing === item.animation) return null;
+    return item.appearance.assets.metadata.animations[breathing]?.play === "loop" ? breathing : null;
+  }
+
+  /** Lets a held pose go back to quiet breathing, so a long state never repeats one clip nonstop. */
+  function startRest(item: ActivePlaybackItem): void {
+    if (item.key === undefined) return;
+    const { minMs, maxMs } = item.key === "semantic:focusing" ? focusingPoseRest : heldPoseRest;
+    poseRest = {
+      key: item.key,
+      presentationId: item.appearance.presentationId,
+      until: now() + minMs + random() * (maxMs - minMs),
+    };
+    // Forget the chosen variant, so the pose can come back as a different one.
+    contextAnimations.delete(item.appearance.presentationId);
+    start(contextTarget(item.appearance), true);
   }
 
   function playPhase(
@@ -263,7 +319,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     void player.play(item.appearance, clipId, {
       still: item.still,
       repeatLoop,
-      pace: breathingPace(item, phase),
+      pace: ambientPace(item, phase),
       onStarted() {
         if (active !== item || item.phase !== phase || item.started) return;
         item.started = true;
@@ -332,6 +388,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       ...target,
       still: reducedMotion,
       id: ++playbackId,
+      startedAt: now(),
       started: false,
       phase: null,
     };
@@ -410,6 +467,10 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       playPhase(item, "body");
       return;
     }
+    if (phase === "outro" && item.settling && !transition && !candidate) {
+      startRest(item);
+      return;
+    }
     if (phase === "outro" || (phase === "body" && (animation.play === "once" || item.isIdleVariation) && !animation.outro)) {
       if (item.kind === "activity" && activity === item) {
         finishActivity(activity, "completed");
@@ -458,6 +519,20 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       pendingVariation = null;
       lastIdleVariation.set(item.appearance.presentationId, choice);
       start({ ...item, animation: choice, isIdleVariation: true });
+      return;
+    }
+    if (poseRest && isPoseResting(item) && now() >= poseRest.until) {
+      poseRest = null;
+      start(contextTarget(item.appearance));
+      return;
+    }
+    if (restAnimationFor(item) && now() - item.startedAt >= heldPoseMinMs) {
+      if (animation.outro) {
+        item.settling = true;
+        playPhase(item, "outro");
+      } else {
+        startRest(item);
+      }
       return;
     }
     playPhase(item, "body", true);
@@ -574,6 +649,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       seenEvents.clear();
       seenSemanticActions.clear();
       semanticContext = null;
+      poseRest = null;
       contextAnimations.clear();
       lastIdleVariation.clear();
       pendingVariation = null;
@@ -614,9 +690,10 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     ) {
       finishClassicSemantic(classicSemantic, "cancelled", false);
     }
-    const contextKey = `${next.input.semanticState ?? ""}:${next.input.context}`;
+    const contextKey = resolveContextKey(next.input, (next.motion ?? committed)?.assets.metadata.version ?? 1);
     if (semanticContext !== contextKey) {
       semanticContext = contextKey;
+      poseRest = null;
       contextAnimations.clear();
     }
     if (!next.motion) {
@@ -904,6 +981,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       const item: ActivePlaybackItem & { readonly request: Extract<ActivityRequest, { readonly format: "motion" }> } = {
         kind: "activity",
         request,
+        startedAt: now(),
         started: false,
         phase: null,
         appearance: committed,

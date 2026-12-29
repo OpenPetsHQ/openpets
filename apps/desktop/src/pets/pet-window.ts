@@ -111,12 +111,6 @@ export {
 } from "./pet-window-loader.js";
 
 let petWindowAlwaysOnTopTimer: NodeJS.Timeout | null = null;
-let petWindowOverlaySuppressed = false;
-
-export function setPetWindowOverlaySuppressed(suppressed: boolean): void {
-  petWindowOverlaySuppressed = suppressed;
-  reassertAllPetWindows();
-}
 
 function reassertAllPetWindows(): void {
   for (const candidate of [...trackedPetWindows]) {
@@ -428,7 +422,6 @@ function applyPetAlwaysOnTop(
     const outcome = applyPetWindowTopmost(window, {
       platform: process.platform,
       layerShell: record.layerShellBackend,
-      overlaySuppressed: petWindowOverlaySuppressed,
       configureMacWorkspaces: options.configureMacWorkspaces === true,
     });
 

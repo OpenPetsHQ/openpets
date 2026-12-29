@@ -167,7 +167,10 @@ export interface PlaybackTarget {
 
 export interface ActivePlaybackItem extends PlaybackTarget {
   readonly id: number;
+  readonly startedAt: number;
   started: boolean;
+  /** The pose has been shown long enough, and its outro leads into a quiet rest. */
+  settling?: boolean;
   phase: "intro" | "body" | "outro" | null;
 }
 
@@ -322,6 +325,20 @@ export function resolveSemanticMotionAnimation(
   return animation;
 }
 
+/**
+ * Names what the pet is holding. A version 2 pet has one pose for all work and
+ * one for all waiting, so an agent going from thinking to editing keeps its
+ * pose instead of starting the same clip over.
+ */
+export function resolveContextKey(
+  input: Pick<PetBodyStateSnapshot["input"], "context" | "semanticState">,
+  version: number,
+): string {
+  if (input.semanticState != null) return `semantic:${input.semanticState}`;
+  if (input.context === "idle" || version !== 2) return input.context;
+  return input.context === "waiting" ? "semantic:listening" : "semantic:processing";
+}
+
 export function resolveContextPlaybackTarget(options: {
   readonly snapshot: PetBodyStateSnapshot | null;
   readonly appearance: MotionAppearance;
@@ -349,7 +366,7 @@ export function resolveContextPlaybackTarget(options: {
   if (!animation) return null;
   return {
     kind: "context",
-    key: semantic === null ? context : `semantic:${semantic}`,
+    key: resolveContextKey(snapshot.input, version),
     animation,
     appearance,
     epoch: snapshot.input.epoch,

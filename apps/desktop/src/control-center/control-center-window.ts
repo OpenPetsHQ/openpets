@@ -11,7 +11,6 @@ import type { AgentProvisioningActivityItem } from "../integrations/agent-provis
 import type { PetInstallProgress } from "../pets/pet-installation.js";
 import { subscribeRenderedOutfits } from "../pets/pet-wardrobe-render-state.js";
 import { subscribePetWardrobeChanges } from "../pets/pet-wardrobe.js";
-import { setPetWindowOverlaySuppressed } from "../pets/pet-window.js";
 import { debug, error as logError, info, warn } from "../shared/logger.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
@@ -227,7 +226,6 @@ export function openControlCenterWindow(route: ControlCenterRoute = "pets"): voi
  */
 export function focusOrOpenControlCenterWindowTarget(fallbackTarget: ControlCenterRouteTarget): void {
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
-    setPetWindowOverlaySuppressed(true);
     syncDockVisibilityForInternalUi();
     bringControlCenterToFront(controlCenterWindow);
     return;
@@ -237,7 +235,6 @@ export function focusOrOpenControlCenterWindowTarget(fallbackTarget: ControlCent
 
 export function openControlCenterWindowTarget(target: ControlCenterRouteTarget): void {
   const safeTarget = normalizeControlCenterRouteTarget(target);
-  setPetWindowOverlaySuppressed(true);
   if (controlCenterWindow && !controlCenterWindow.isDestroyed()) {
     syncDockVisibilityForInternalUi();
     bringControlCenterToFront(controlCenterWindow);
@@ -308,20 +305,16 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
       clearTimeout(timer);
     }
     pendingOverviewBroadcasts.clear();
-    setPetWindowOverlaySuppressed(false);
     syncDockVisibilityForInternalUi();
   });
   window.on("focus", () => {
     debug("ui", "control center focused", {});
-    setPetWindowOverlaySuppressed(true);
     window.moveTop();
   });
   window.on("blur", () => {
     debug("ui", "control center blurred", { focusedWindowId: BrowserWindow.getFocusedWindow()?.id ?? null });
-    setPetWindowOverlaySuppressed(false);
   });
   window.once("ready-to-show", () => {
-    setPetWindowOverlaySuppressed(true);
     bringControlCenterToFront(window);
   });
   pendingControlCenterRouteTarget = safeTarget;

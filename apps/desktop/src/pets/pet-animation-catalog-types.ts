@@ -11,7 +11,7 @@ export type PetAnimationPreview =
       readonly clipId: string;
       /** Authored clip rate; previews multiply it by the user's Motion speed when `followsMotionSpeed`. */
       readonly playbackRate: number;
-      /** False for breathing and sleeping, which keep their natural pace on the desktop too. */
+      /** False for breathing, sleeping and held poses, which keep their own pace on the desktop too. */
       readonly followsMotionSpeed: boolean;
       /** Static first frame for tiles that only animate on hover. */
       readonly posterUrl: string;

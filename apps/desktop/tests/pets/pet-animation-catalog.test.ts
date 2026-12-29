@@ -68,7 +68,7 @@ test("lists every variant a pet authored, numbered", () => {
   assert.ok(idle.every((entry) => entry.preview?.format === "motion"));
 });
 
-test("previews breathing at its natural pace and everything else at the user's speed", () => {
+test("previews breathing at its natural pace and movement and tricks at the user's speed", () => {
   const followsMotionSpeed = (id: string): boolean | null => {
     const preview = find("default", id)?.preview;
     return preview?.format === "motion" ? preview.followsMotionSpeed : null;

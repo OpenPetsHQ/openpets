@@ -54,7 +54,6 @@ test("macOS reassert busts Electron's cached always-on-top state", () => {
   const outcome = applyPetWindowTopmost(fake.target, {
     platform: "darwin",
     layerShell: false,
-    overlaySuppressed: false,
   });
   assert.equal(outcome, "applied");
   assert.deepEqual(fake.calls, [
@@ -73,7 +72,6 @@ test("macOS workspace configuration is followed by a genuine native topmost appl
   const outcome = applyPetWindowTopmost(fake.target, {
     platform: "darwin",
     layerShell: false,
-    overlaySuppressed: false,
     configureMacWorkspaces: true,
   });
   assert.equal(outcome, "applied");
@@ -94,7 +92,6 @@ test("Windows keeps its cache-busting topmost path", () => {
   const outcome = applyPetWindowTopmost(fake.target, {
     platform: "win32",
     layerShell: false,
-    overlaySuppressed: false,
   });
   assert.equal(outcome, "applied");
   assert.deepEqual(fake.calls, [
@@ -109,7 +106,6 @@ test("Linux keeps its screen-saver level and all-workspaces path", () => {
   const outcome = applyPetWindowTopmost(fake.target, {
     platform: "linux",
     layerShell: false,
-    overlaySuppressed: false,
   });
   assert.equal(outcome, "applied");
   assert.deepEqual(fake.calls, [
@@ -124,34 +120,8 @@ test("Wayland layer-shell still delegates without calling Electron topmost APIs"
   const outcome = applyPetWindowTopmost(fake.target, {
     platform: "linux",
     layerShell: true,
-    overlaySuppressed: false,
   });
   assert.equal(outcome, "delegated");
   assert.deepEqual(fake.calls, []);
   assert.equal(fake.nativeLevel, "normal");
-});
-
-test("Control Center overlay suppression still clears and restores macOS topmost", () => {
-  const fake = createWindowFake({ cachedAlwaysOnTop: false, nativeLevel: "normal" });
-  assert.equal(applyPetWindowTopmost(fake.target, {
-    platform: "darwin",
-    layerShell: false,
-    overlaySuppressed: false,
-  }), "applied");
-  assert.equal(fake.nativeLevel, "floating");
-
-  assert.equal(applyPetWindowTopmost(fake.target, {
-    platform: "darwin",
-    layerShell: false,
-    overlaySuppressed: true,
-  }), "suppressed");
-  assert.equal(fake.nativeLevel, "normal");
-
-  assert.equal(applyPetWindowTopmost(fake.target, {
-    platform: "darwin",
-    layerShell: false,
-    overlaySuppressed: false,
-  }), "applied");
-  assert.equal(fake.nativeLevel, "floating");
-  assert.equal(fake.calls.filter((call) => call.kind === "allWorkspaces").length, 0);
 });

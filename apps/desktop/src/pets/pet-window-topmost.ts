@@ -22,11 +22,10 @@ export interface PetWindowTopmostTarget {
 export interface PetWindowTopmostContext {
   readonly platform: NodeJS.Platform | string;
   readonly layerShell: boolean;
-  readonly overlaySuppressed: boolean;
   readonly configureMacWorkspaces?: boolean;
 }
 
-export type PetWindowTopmostOutcome = "skipped" | "suppressed" | "delegated" | "applied";
+export type PetWindowTopmostOutcome = "skipped" | "delegated" | "applied";
 
 export function applyPetWindowTopmost(
   window: PetWindowTopmostTarget,
@@ -39,13 +38,6 @@ export function applyPetWindowTopmost(
       visibleOnFullScreen: true,
       skipTransformProcessType: true,
     });
-  }
-
-  if (context.overlaySuppressed) {
-    if (!context.layerShell && window.isAlwaysOnTop()) {
-      window.setAlwaysOnTop(false);
-    }
-    return "suppressed";
   }
 
   if (context.layerShell) return "delegated";

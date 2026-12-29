@@ -164,9 +164,10 @@ installed manifest can be read.
 `motionPlaybackSpeed` is one global preference (1×, 1.25×, 1.5×, 1.75×, 2×;
 default 1×) set from Settings → Pets on desktop or the Speed buttons in the pet page
 toolbar. It multiplies the authored `playbackRate` of actions, walking, tricks and
-busy states. Breathing and sleeping ignore it and keep their natural, slightly
-varying pace (see [Idle Pacing](/pet-animations#idle-pacing)); Classic pets are
-unaffected. Only speeds at or above authored timing are offered because
+speaking. Breathing and sleeping ignore it and keep their natural, slightly
+varying pace (see [Idle Pacing](/pet-animations#idle-pacing)), and held poses keep
+their own calm pace (see [Held Poses](/pet-animations#held-poses)); Classic pets
+are unaffected. Only speeds at or above authored timing are offered because
 activity completion deadlines are derived from authored durations. The host
 writes the value into the pet document as `data-motion-speed`
 (`pet-motion-render.ts`), changing it re-renders every pet window, and the pet

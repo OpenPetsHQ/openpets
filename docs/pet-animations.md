@@ -138,9 +138,29 @@ the numbers live in `idlePacing` in `apps/desktop/src/pets/pet-activity-policy.t
 - **A trick is not walked away from.** Wander around holds still until it ends.
 - **Breathing has its own pace.** The base loop, variations, and the sleeping loop
   ignore the user's Motion speed and run at a slightly different 0.85–1.1× of their
-  authored speed on every pass (`breathingPace` in `pet-body-coordinator.ts`).
+  authored speed on every pass (`ambientPace` in `pet-body-coordinator.ts`).
 - Every trick is logged as `pet.activities play` with its origin (`automatic` or
   `user`).
+
+### Held Poses
+
+A state can last for minutes: a 25-minute focus block, or an agent at work. Its
+pose must never repeat nonstop, so the renderer coordinator
+(`pet-body-coordinator.ts`) paces every held pose the same way, whoever holds it:
+
+1. The pose plays as soon as the state starts, for at least 3 seconds.
+2. The pet settles into its base breathing loop.
+3. The pose returns after a random rest: 20–45 s for `focusing`, 8–16 s for
+   `processing`, `listening`, and version 1 reaction contexts.
+
+- **Held poses play at 0.8× of their authored speed** and ignore the user's Motion
+  speed.
+- **`speaking` and `resting` are continuous.** They loop for as long as they last.
+- **Interruptions keep the rest.** After a stroll, drag, or finite action the pet
+  goes back to breathing; it does not replay the pose.
+- **Agent work is one state.** On version 2 pets, going from thinking to editing to
+  running keeps the current pose or rest, because all of them are `processing`.
+- Classic pets are not affected: their agent reactions loop the sprite row.
 
 ---
 
@@ -186,7 +206,7 @@ Body presentation is coordinated across three clear owners:
    4. Active finite playback (`fetch`, `semanticAction`, legacy `event`, or Motion `activity`).
    5. Continuous `movement` (`run-left` / `run-right`).
    6. Active one-pass `idle` variation (returns to base `idle` after one pass).
-   7. Winning semantic context (`semanticState` → `bindings.states[state]`, or legacy coding reaction context → `idle` fallback).
+   7. Winning semantic context (`semanticState` → `bindings.states[state]`, or legacy coding reaction context → `idle` fallback), alternating with breathing as described in *Held Poses*.
    - **End of a turn:** agents announce how a turn ended (`success`, `error`, `celebrating`) and never `idle`, so `companion-presentation-bridge.ts` returns the reaction context to `idle` before that closing reaction plays.
    - **Wake-up rule:** Leaving `semantic:resting` for `idle` plays the resting animation's `outro` once when available; direct gestures and incoming actions preempt it immediately.
 

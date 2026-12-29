@@ -104,7 +104,7 @@ export function describePetAnimations(pet: PetPackage, outfitId: string): PetAni
     add("movement", "held", { kind: "held" }, previews(appearance.held));
   }
   for (const state of busyStates) {
-    const followsMotionSpeed = state !== "resting";
+    const followsMotionSpeed = state === "speaking";
     add("busy", `state:${state}`, { kind: "state", state }, previews(appearance.states[state], followsMotionSpeed));
   }
 

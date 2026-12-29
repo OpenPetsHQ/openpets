@@ -288,6 +288,10 @@ configuration therefore runs before the native always-on-top application, so
 macOS is not left behind normal application windows when Electron's cached
 state already reports topmost (`pet-window.ts` and `pet-window-topmost.ts`).
 
+Pets float above every normal window, Control Center included. Do not lower them
+while an OpenPets window has focus: on macOS a pet that is lowered during an app
+switch can land behind the apps the user just left and look like it vanished.
+
 Separately, Chromium's native window occlusion tracker considers every window
 on a display occluded while a fullscreen app is active there and stops
 painting it - a transparent pet window goes blank even with its z-order
@@ -375,8 +379,12 @@ reading it:
 The dark theme redefines the same tokens. The logo, pets, preview scenes and
 illustrations are artwork and keep their own depth: a pet standing in a preview
 scene has a contact shadow, a pet on a plain stage does not. The pet window's
-chat boxes and the Classic speech bubble follow the same flat rules; the other
-bubble styles keep their own character.
+chat boxes follow the same flat rules.
+
+Speech bubbles and pinned panels are not flat: each style keeps its own character,
+and Classic and Jelly are softly 3D. Their depth stays inside the shape (gradient,
+top highlight, bottom shade). They never cast a blurred shadow or glow around
+themselves, which would also be cut off at the edge of the pet window.
 
 Waiting has one look, built from `renderer/src/components/ui/Loading.tsx`: paw
 prints that light up one after another, as if a pet walks across the page.

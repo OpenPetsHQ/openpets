@@ -262,12 +262,18 @@
 .bubble.accent-pink { --accent: #be185d; }
 .bubble.accent-slate { --accent: #475569; }
 
-/* --- Classic: one flat tint with a thin line. Accents recolor both. ------- */
+/* --- Classic: soft gradient with a light edge. Accents tint the background only. */
 .bubble[data-bubble-style="classic"] {
-  --b-bg: light-dark(#edf1fe, #232b3d);
+  --b-bg: linear-gradient(135deg, var(--from), var(--to));
+  --from: light-dark(rgba(239, 246, 255, 0.97), rgba(30, 41, 59, 0.96));
+  --to: light-dark(rgba(237, 233, 254, 0.96), rgba(46, 38, 78, 0.95));
   --b-ink: light-dark(#172033, #e2e8f0);
-  --b-line: 1px solid color-mix(in srgb, var(--accent, light-dark(#5b6b94, #8b98b8)) 42%, var(--b-bg));
-  --b-tail-line: var(--b-line);
+  --b-line: 1px solid light-dark(rgba(255, 255, 255, 0.78), rgba(148, 163, 184, 0.28));
+  --b-tail-line: 1px solid light-dark(rgba(255, 255, 255, 0.56), rgba(148, 163, 184, 0.22));
+  /* A crisp neutral hairline keeps the light edge readable on a white desktop. */
+  --hairline: light-dark(rgba(15, 23, 42, 0.12), transparent);
+  --b-tail-shadow: 1px 1px 0 var(--hairline);
+  --b-shadow: 0 0 0 1px var(--hairline), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.08));
   --b-radius: 14px;
   --b-radius-message: 14px 14px 3px 14px;
   --b-divider: light-dark(rgba(30, 58, 138, 0.12), rgba(148, 163, 184, 0.2));
@@ -281,25 +287,27 @@
   --b-danger-hover: #dc2626;
   --b-field: light-dark(rgba(255, 255, 255, 0.9), rgba(15, 23, 42, 0.6));
   --b-field-line: 1px solid light-dark(rgba(30, 58, 138, 0.25), rgba(148, 163, 184, 0.35));
-  --b-icon-ring: none;
 }
-.bubble[data-bubble-style="classic"].accent-blue { --b-bg: light-dark(#dbeafe, #22386f); }
-.bubble[data-bubble-style="classic"].accent-purple { --b-bg: light-dark(#ede9fe, #3d2a70); }
-.bubble[data-bubble-style="classic"].accent-green { --b-bg: light-dark(#dcfce7, #1d4631); }
-.bubble[data-bubble-style="classic"].accent-amber { --b-bg: light-dark(#fef3c7, #5a3415); }
-.bubble[data-bubble-style="classic"].accent-red { --b-bg: light-dark(#fee2e2, #612323); }
-.bubble[data-bubble-style="classic"].accent-pink { --b-bg: light-dark(#fce7f3, #602040); }
-.bubble[data-bubble-style="classic"].accent-slate { --b-bg: light-dark(#f1f5f9, #334155); }
+/* Only the lower half of the pointer shows, so it grows out of the edge. */
+.bubble[data-bubble-style="classic"]::after { clip-path: polygon(calc(100% + 1px) -2px, calc(100% + 1px) calc(100% + 1px), -2px calc(100% + 1px)); }
+.bubble[data-bubble-style="classic"].accent-blue { --from: light-dark(rgba(219, 234, 254, 0.97), rgba(30, 58, 138, 0.96)); --to: light-dark(rgba(191, 219, 254, 0.94), rgba(30, 41, 59, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-purple { --from: light-dark(rgba(237, 233, 254, 0.97), rgba(76, 29, 149, 0.96)); --to: light-dark(rgba(221, 214, 254, 0.94), rgba(46, 38, 78, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-green { --from: light-dark(rgba(220, 252, 231, 0.97), rgba(20, 83, 45, 0.96)); --to: light-dark(rgba(187, 247, 208, 0.94), rgba(30, 41, 59, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-amber { --from: light-dark(rgba(254, 243, 199, 0.97), rgba(120, 53, 15, 0.96)); --to: light-dark(rgba(253, 230, 138, 0.94), rgba(41, 37, 36, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-red { --from: light-dark(rgba(254, 226, 226, 0.97), rgba(127, 29, 29, 0.96)); --to: light-dark(rgba(254, 202, 202, 0.94), rgba(41, 37, 36, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-pink { --from: light-dark(rgba(252, 231, 243, 0.97), rgba(131, 24, 67, 0.96)); --to: light-dark(rgba(251, 207, 232, 0.94), rgba(46, 38, 78, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-slate { --from: light-dark(rgba(241, 245, 249, 0.97), rgba(51, 65, 85, 0.96)); --to: light-dark(rgba(226, 232, 240, 0.94), rgba(30, 41, 59, 0.95)); }
 .bubble[data-bubble-style="classic"].is-pinned {
   --b-ink: light-dark(#334155, #f1f5f9);
   --b-ink-soft: light-dark(#475569, #e2e8f0);
+  --b-line: 1px solid light-dark(rgba(255, 255, 255, 0.72), rgba(148, 163, 184, 0.24));
   --b-radius: 12px;
   --b-button: light-dark(rgba(30, 58, 138, 0.08), rgba(148, 163, 184, 0.18));
   --b-button-ink: light-dark(#1e293b, #f1f5f9);
   --b-button-hover: light-dark(rgba(30, 58, 138, 0.14), rgba(148, 163, 184, 0.28));
   --b-track: light-dark(rgba(71, 85, 105, 0.15), rgba(148, 163, 184, 0.24));
 }
-.bubble[data-bubble-style="classic"].is-pinned:not([class*="accent-"]) { --b-bg: light-dark(#f8faff, #1b202c); }
+.bubble[data-bubble-style="classic"].is-pinned:not([class*="accent-"]) { --from: light-dark(rgba(248, 250, 252, 0.94), rgba(15, 23, 42, 0.9)); --to: light-dark(rgba(226, 232, 240, 0.92), rgba(30, 41, 59, 0.88)); }
 
 /* --- Comic: ink outline, hard shadow in the accent, leaning tail. --------- */
 .bubble[data-bubble-style="comic"] {
@@ -349,7 +357,7 @@
   --b-line: 0;
   --b-radius: 2px;
   --b-radius-pill: 2px;
-  --b-filter: drop-shadow(0 1px 1px light-dark(rgba(50, 38, 0, 0.22), rgba(0, 0, 0, 0.4))) drop-shadow(0 7px 9px light-dark(rgba(50, 38, 0, 0.2), rgba(0, 0, 0, 0.4)));
+  --b-filter: drop-shadow(0 1px 0 var(--fold));
   --b-divider: light-dark(rgba(64, 50, 12, 0.2), rgba(255, 239, 189, 0.24));
   --b-button: light-dark(rgba(64, 50, 12, 0.1), rgba(255, 239, 189, 0.15));
   --b-button-radius: 4px;
@@ -374,7 +382,7 @@
 .bubble.bubble[data-bubble-style="paper"]::before { content: ""; position: absolute; top: 0; right: 0; width: 12px; height: 12px; background: var(--fold); clip-path: polygon(0 0, 100% 100%, 0 100%); }
 .bubble[data-bubble-style="paper"]::after { left: 60%; bottom: -8px; width: 15px; height: 9px; border-radius: 0; transform: none; clip-path: polygon(0 0, 100% 0, 25% 100%); }
 
-/* --- Jelly: glossy soft 3D in the accent color. --------------------------- */
+/* --- Jelly: glossy soft 3D in the accent color. Depth stays inside. ------- */
 .bubble[data-bubble-style="jelly"] {
   --jelly: var(--accent, #1f66e5);
   --b-font: "Nunito", var(--b-sans);
@@ -388,7 +396,7 @@
   --b-line: 0;
   --b-radius: 20px;
   --b-radius-hud: 16px;
-  --b-shadow: inset 0 2px 1px light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.34)), inset 0 -4px 6px light-dark(rgba(5, 10, 48, 0.28), rgba(0, 0, 0, 0.3)), 0 0 0 1px light-dark(transparent, color-mix(in srgb, var(--jelly) 60%, transparent)), 0 10px 18px light-dark(color-mix(in srgb, var(--jelly) 42%, transparent), rgba(0, 0, 0, 0.4)), 0 2px 4px light-dark(rgba(5, 10, 48, 0.2), transparent);
+  --b-shadow: inset 0 2px 1px light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.34)), inset 0 -4px 6px light-dark(rgba(5, 10, 48, 0.28), rgba(0, 0, 0, 0.3)), 0 0 0 1px light-dark(transparent, color-mix(in srgb, var(--jelly) 60%, transparent));
   --b-divider: rgba(255, 255, 255, 0.28);
   --b-button: light-dark(rgba(5, 10, 48, 0.28), rgba(255, 255, 255, 0.14));
   --b-button-radius: 999px;
@@ -425,7 +433,6 @@
   --b-tail-line: var(--b-line);
   --b-radius: 4px;
   --b-radius-pill: 4px;
-  --b-shadow: 0 8px 18px light-dark(rgba(10, 20, 14, 0.18), rgba(0, 0, 0, 0.45));
   --b-divider: light-dark(rgba(27, 32, 29, 0.22), #294035);
   --b-code: light-dark(rgba(27, 32, 29, 0.1), rgba(205, 245, 216, 0.14));
   --b-button: transparent;

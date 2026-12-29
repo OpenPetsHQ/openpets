@@ -109,8 +109,8 @@ require measured runtime evidence.
 
 Frame timing is the verified native duration divided by the clip's authored
 `playbackRate` and the user's global Motion speed preference (see
-[Motion speed](/pets#motion-speed)). Breathing and sleeping loops carry their own
-natural pace instead of that preference. The player owns that multiplication, so
+[Motion speed](/pets#motion-speed)). Breathing, sleeping and held poses carry their
+own pace instead of that preference. The player owns that multiplication, so
 loop scheduling, `remaining()` and the coordinator's outro-fits-deadline check
 all use the same effective rate.
 

@@ -168,7 +168,7 @@ test("the user's Motion speed scales authored frame timing on top of the clip ra
   assert.equal(player.remaining(), 200 / 2);
   player.dispose();
 });
-test("breathing and sleeping keep a natural, slightly varying pace while other animations follow the user speed", () => {
+test("breathing, sleeping and held poses keep their own pace while other animations follow the user speed", () => {
   const passes: Array<{ clip: string; pace: number | undefined }> = [];
   let end: (() => void) | undefined;
   let draw = 0;
@@ -201,7 +201,8 @@ test("breathing and sleeping keep a natural, slightly varying pace while other a
   coordinator.update({ ...state(3, { semanticState: "resting" }), motion });
   end!();
   assert.deepEqual(paceOf("run"), [undefined]);
-  assert.deepEqual(paceOf("work"), [undefined]);
+  const [posePace] = paceOf("work");
+  assert.ok(posePace !== undefined && posePace < 1, "a held pose plays calmly");
   assert.deepEqual(paceOf("intro"), [undefined], "lying down follows the user speed");
   assert.equal(typeof paceOf("wave")[0], "number", "sleeping breathes at its own pace");
   coordinator.dispose();
@@ -459,6 +460,107 @@ test("host movement waits for a finite event and resumes afterward", () => {
   assert.deepEqual(calls, ["intro", "wave", "outro", "run"]);
   coordinator.dispose();
 });
+/** Plays a held state on a simulated clock and records every clip pass. */
+function holdState(states: Record<string, string>) {
+  const clipMs: Record<string, number> = { idle: 3_000, work: 4_000, talk: 2_000, run: 1_000 };
+  const passes: string[] = [];
+  let clock = 0;
+  let current: { clip: string; onEnd(): void } | null = null;
+  const player = {
+    play(_appearance: unknown, clip: string, callbacks: { onStarted(): void; onEnd(): void }) {
+      passes.push(clip);
+      current = { clip, onEnd: callbacks.onEnd };
+      callbacks.onStarted();
+    },
+    stop() {}, clear() {}, setPaused() {}, remaining: () => 1_000, clipDurationMs: () => 0, mount() {}, hitTest: () => null, dispose() {},
+  };
+  const assets = descriptor();
+  Object.assign(assets.metadata, { version: 2 });
+  Object.assign(assets.metadata.animations, { talk: { play: "loop", loop: "talk" } });
+  Object.assign(assets.metadata.bindings, {
+    states: Object.fromEntries(Object.entries(states).map(([state, animation]) => [state, [{ animation }]])),
+  });
+  const motion = appearance(assets);
+  const coordinator = createPetBodyCoordinator({ player, now: () => clock, random: () => 0.5, onResult() {} });
+  let revision = 0;
+  return {
+    passes,
+    coordinator,
+    dispose: () => coordinator.dispose(),
+    update: (input: Record<string, unknown>) => coordinator.update({ ...state(++revision, input), motion }),
+    run(durationMs: number) {
+      const until = clock + durationMs;
+      while (current && clock + clipMs[current.clip]! <= until) {
+        clock += clipMs[current.clip]!;
+        current.onEnd();
+      }
+      clock = until;
+    },
+  };
+}
+
+test("a long held state shows its pose now and then and breathes quietly in between", () => {
+  for (const [semanticState, mostPosePasses] of [["focusing", 60], ["processing", 120]] as const) {
+    const pet = holdState({ [semanticState]: "work" });
+    pet.update({ semanticState });
+    pet.run(25 * 60_000);
+    const poses = pet.passes.filter((clip) => clip === "work").length;
+    assert.equal(pet.passes[0], "work", "the pose comes first, so the state is recognisable");
+    assert.ok(poses >= 20 && poses <= mostPosePasses, `${semanticState} showed its pose ${poses} times`);
+    assert.ok(!pet.passes.some((clip, index) => clip === "work" && pet.passes[index + 1] === "work"), "never back to back");
+
+    pet.update({});
+    const before = pet.passes.length;
+    pet.run(5 * 60_000);
+    assert.ok(!pet.passes.slice(before).includes("work"), "the pose ends with the state");
+    pet.dispose();
+  }
+});
+
+test("a stroll or a drag does not bring a resting pose back early", () => {
+  const pet = holdState({ focusing: "work" });
+  pet.update({ semanticState: "focusing" });
+  pet.run(6_000);
+  assert.deepEqual(pet.passes, ["work", "idle"]);
+
+  pet.coordinator.setMotionState("run-left");
+  pet.coordinator.setMotionState("idle");
+  assert.deepEqual(pet.passes, ["work", "idle", "run", "idle"]);
+
+  // A stroll that outlasts the rest still leads into one pose, not two in a row.
+  pet.coordinator.setMotionState("run-left");
+  pet.run(60_000);
+  pet.coordinator.setMotionState("idle");
+  const afterStroll = pet.passes.length;
+  pet.run(12_000);
+  assert.equal(pet.passes.slice(afterStroll - 1).filter((clip) => clip === "work").length, 1);
+  pet.dispose();
+});
+
+test("speech keeps moving for as long as it lasts", () => {
+  const pet = holdState({ speaking: "talk" });
+  pet.update({ semanticState: "speaking" });
+  pet.run(60_000);
+  assert.deepEqual([...new Set(pet.passes)], ["talk"]);
+  pet.dispose();
+});
+
+test("an agent switching between kinds of work never restarts the pose or cuts a rest short", () => {
+  const pet = holdState({ processing: "work", listening: "talk" });
+  pet.update({ context: "thinking" });
+  pet.update({ context: "editing" });
+  pet.update({ context: "running" });
+  assert.deepEqual(pet.passes, ["work"]);
+
+  pet.run(4_000);
+  pet.update({ context: "testing" });
+  assert.deepEqual(pet.passes, ["work", "idle"]);
+
+  pet.update({ context: "waiting" });
+  assert.equal(pet.passes.at(-1), "talk", "a different state still shows at once");
+  pet.dispose();
+});
+
 test("context variant remains selected through refreshes and preemption, then changes only with context", () => {
   const calls: string[] = [];
   let draw = 0;
