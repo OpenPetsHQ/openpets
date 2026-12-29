@@ -493,9 +493,11 @@ export function formatPluginAccessSummary(manifest: OpenPetsPluginManifest): str
 
   if (remoteHosts.length > 0) lines.push(t("plugins.access.hosts", { hosts: remoteHosts.join(", ") }));
   if (localHosts.length > 0) lines.push(t("plugins.access.localHosts", { hosts: localHosts.join(", ") }));
+  if (hosts.length > 0 && permissions.has("network:write")) lines.push(t("plugins.access.networkWrite"));
   for (const [provider, scopes] of authScopesByProvider(manifest)) {
     lines.push(t("plugins.access.signIn", { provider, scopes: scopes.join(", ") }));
   }
+  if (permissions.has("system:openExternal")) lines.push(t("plugins.access.openExternal"));
   if (permissions.has("voice:listen")) lines.push(t("plugins.access.microphone"));
   if (permissions.has("clipboard")) lines.push(t("plugins.access.clipboard"));
   if (permissions.has("files")) lines.push(t("plugins.access.files"));

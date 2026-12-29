@@ -1128,6 +1128,15 @@ function writeManifest(dir: string, data: unknown): string {
   const harmless = formatPluginAccessSummary({ ...jsManifest, permissions: ["pet:speak", "pet:pin", "schedule", "storage"] });
   assert.equal(harmless, "Needs no special access.");
 
+  const opensLinks = formatPluginAccessSummary({ ...jsManifest, permissions: ["pet:speak", "system:openExternal"] });
+  assert.match(opensLinks, /browser/, "opening web pages is disclosed even when the plugin has no network hosts");
+
+  const connected = { ...jsManifest, network: { hosts: ["api.example.com"] } };
+  const readOnlySummary = formatPluginAccessSummary({ ...connected, permissions: ["network"] });
+  const writeSummary = formatPluginAccessSummary({ ...connected, permissions: ["network", "network:write"] });
+  assert.doesNotMatch(readOnlySummary, /change data/);
+  assert.match(writeSummary, /change data/, "an update that adds write access to the same hosts is visible");
+
   const full = formatPluginAccessSummary({
     ...jsManifest,
     permissions: ["pet:speak", "network", "network:write", "network:local", "auth", "voice:listen", "clipboard", "files", "ai"],
@@ -1135,7 +1144,7 @@ function writeManifest(dir: string, data: unknown): string {
     auth: { spotify: { scopes: ["user-read-playback-state"] } },
   });
   const lines = full.split("\n");
-  assert.equal(lines.length, 7, "one line per kind of access, with no line for pet:speak or network:write");
+  assert.equal(lines.length, 8, "one line per kind of access, with no line for pet:speak");
   assert.match(full, /api\.spotify\.com, lrclib\.net/);
   assert.ok(lines.some((entry) => entry.includes("127.0.0.1:8765") && !entry.includes("api.spotify.com")), "local services are listed apart from internet hosts");
   assert.match(full, /Spotify \(user-read-playback-state\)/);
