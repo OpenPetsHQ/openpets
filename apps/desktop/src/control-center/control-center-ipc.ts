@@ -221,6 +221,7 @@ function getSettingsStateSnapshot(): {
     | "bubbleScale"
     | "bubbleDurationScale"
     | "motionPlaybackSpeed"
+    | "petLiveliness"
     | "bubbleTheme"
     | "bubbleTextScale"
     | "bubbleStyle"
@@ -272,6 +273,7 @@ function getSettingsStateSnapshot(): {
       bubbleScale: state.preferences.bubbleScale,
       bubbleDurationScale: state.preferences.bubbleDurationScale,
       motionPlaybackSpeed: state.preferences.motionPlaybackSpeed,
+      petLiveliness: state.preferences.petLiveliness,
       bubbleTheme: state.preferences.bubbleTheme,
       bubbleTextScale: state.preferences.bubbleTextScale,
       bubbleStyle: state.preferences.bubbleStyle,

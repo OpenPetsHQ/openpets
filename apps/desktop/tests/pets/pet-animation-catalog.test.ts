@@ -68,6 +68,16 @@ test("lists every variant a pet authored, numbered", () => {
   assert.ok(idle.every((entry) => entry.preview?.format === "motion"));
 });
 
+test("previews breathing at its natural pace and everything else at the user's speed", () => {
+  const followsMotionSpeed = (id: string): boolean | null => {
+    const preview = find("default", id)?.preview;
+    return preview?.format === "motion" ? preview.followsMotionSpeed : null;
+  };
+  assert.equal(followsMotionSpeed("state:idle:1"), false);
+  assert.equal(followsMotionSpeed("movement:right"), true);
+  assert.equal(followsMotionSpeed("trick:stretch"), true);
+});
+
 test("reports states and reactions without artwork instead of hiding them", () => {
   assert.equal(find("default", "state:processing")?.preview?.format, "motion");
   assert.equal(find("default", "state:speaking")?.preview, null);

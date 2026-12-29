@@ -96,6 +96,8 @@ export interface MotionPlayerDocument {
 export interface MotionPlayCallbacks {
   readonly still?: boolean;
   readonly repeatLoop?: boolean;
+  /** Replaces the user's Motion speed for this pass; the authored clip rate still applies. */
+  readonly pace?: number;
   onStarted(): void;
   onEnd(): void;
   onFailed(error: unknown): void;
@@ -208,8 +210,8 @@ export function createPetMotionPlayer<TTimer = unknown>({
     return bytes;
   }
 
-  function rateFor(clip: MotionClipDescriptor): number {
-    return (clip.playbackRate ?? 1) * speed;
+  function rateFor(clip: MotionClipDescriptor, pace: number = speed): number {
+    return (clip.playbackRate ?? 1) * pace;
   }
 
   /** Wall-clock length of one full clip pass at the current speed. */
@@ -331,7 +333,7 @@ export function createPetMotionPlayer<TTimer = unknown>({
         throw new Error("Motion clip metadata is unavailable.");
       }
       const frameDuration = playback.verified.frameDurationsMs[playback.index] ?? 0;
-      const duration = frameDuration / rateFor(playback.clip);
+      const duration = frameDuration / rateFor(playback.clip, playback.pace);
       playback.due = Math.max(playback.due, now()) + duration;
       if (paused) playback.remaining = duration;
       playback.index += 1;
@@ -422,7 +424,7 @@ export function createPetMotionPlayer<TTimer = unknown>({
 
   function remaining(): number {
     if (!current?.verified || !current.clip) return Infinity;
-    const rate = rateFor(current.clip);
+    const rate = rateFor(current.clip, current.pace);
     const pendingDuration = current.verified.frameDurationsMs
       .slice(current.index)
       .reduce((total, ms) => total + ms, 0);

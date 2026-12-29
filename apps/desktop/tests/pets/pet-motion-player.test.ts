@@ -90,7 +90,8 @@ test("loop cycles reuse one decoder at authored frame times until the appearance
     clearTimeout: (id: number) => timers.delete(id),
     onError: () => assert.fail("unexpected failure"),
   });
-  const coordinator = createPetBodyCoordinator({ player, now: () => clock, random: () => 0, onResult: (result: typeof results[number]) => results.push(result) });
+  // This draw makes every breath run at exactly its authored speed.
+  const coordinator = createPetBodyCoordinator({ player, now: () => clock, random: () => 0.6, onResult: (result: typeof results[number]) => results.push(result) });
   coordinator.update({ ...state(1), motion: first });
   async function tick() {
     for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -160,7 +161,50 @@ test("the user's Motion speed scales authored frame timing on top of the clip ra
   }
   assert.deepEqual(draws, [[0, 0], [10, 1], [25, 2]]);
   assert.equal(clock, 50);
+
+  // A pass with its own pace ignores the user speed but keeps the authored rate.
+  void player.play(appearance(assets), "work", { pace: 1, onStarted() {}, onEnd() {}, onFailed() { assert.fail("unexpected failure"); } });
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(player.remaining(), 200 / 2);
   player.dispose();
+});
+test("breathing and sleeping keep a natural, slightly varying pace while other animations follow the user speed", () => {
+  const passes: Array<{ clip: string; pace: number | undefined }> = [];
+  let end: (() => void) | undefined;
+  let draw = 0;
+  const player = {
+    play(_appearance: unknown, clip: string, callbacks: { pace?: number; onStarted(): void; onEnd(): void }) {
+      passes.push({ clip, pace: callbacks.pace });
+      end = callbacks.onEnd;
+      callbacks.onStarted();
+    },
+    stop() {}, clear() {}, setPaused() {}, remaining: () => 200, clipDurationMs: () => 100, mount() {}, hitTest: () => null, dispose() {},
+  };
+  const coordinator = createPetBodyCoordinator({ player, now: () => 0, random: () => [0, 0.5, 0.99][draw++ % 3]!, onResult() {} });
+  const assets = descriptor();
+  Object.assign(assets.metadata, { version: 2 });
+  Object.assign(assets.metadata.animations, { sleep: { play: "loop", intro: "intro", loop: "wave", outro: "outro" } });
+  Object.assign(assets.metadata.bindings, { states: { resting: [{ animation: "sleep" }], processing: [{ animation: "work" }] } });
+  const motion = appearance(assets);
+  const paceOf = (clip: string) => passes.filter((pass) => pass.clip === clip).map((pass) => pass.pace);
+
+  coordinator.update({ ...state(1), motion });
+  end!(); end!();
+  const breaths = paceOf("idle");
+  assert.equal(breaths.length, 3);
+  assert.equal(new Set(breaths).size, 3, "breaths differ from each other");
+  for (const pace of breaths) assert.ok(pace !== undefined && pace > 0.8 && pace < 1.2);
+
+  coordinator.setMotionState("run-left");
+  coordinator.setMotionState("idle");
+  coordinator.update({ ...state(2, { semanticState: "processing" }), motion });
+  coordinator.update({ ...state(3, { semanticState: "resting" }), motion });
+  end!();
+  assert.deepEqual(paceOf("run"), [undefined]);
+  assert.deepEqual(paceOf("work"), [undefined]);
+  assert.deepEqual(paceOf("intro"), [undefined], "lying down follows the user speed");
+  assert.equal(typeof paceOf("wave")[0], "number", "sleeping breathes at its own pace");
+  coordinator.dispose();
 });
 test("large valid clips reach the decoder without exceeding the encoded cache budget", async () => {
   const large = new Uint8Array(33 * 1024 * 1024);
@@ -417,21 +461,22 @@ test("host movement waits for a finite event and resumes afterward", () => {
 });
 test("context variant remains selected through refreshes and preemption, then changes only with context", () => {
   const calls: string[] = [];
-  let selections = 0;
+  let draw = 0;
   const player = { play(_d: unknown, clip: string, callbacks: { onStarted(): void }) { calls.push(clip); callbacks.onStarted(); }, stop() {}, clear() {}, setPaused() {}, remaining: () => 200, mount() {}, hitTest: () => null, dispose() {} };
-  const coordinator = createPetBodyCoordinator({ player, now: () => 0, random: () => (selections++ % 2 === 0 ? 0 : 0.99), onResult() {} });
+  const coordinator = createPetBodyCoordinator({ player, now: () => 0, random: () => draw, onResult() {} });
   const d = descriptor();
   Object.assign(d.metadata.animations, { a: { play: "loop", loop: "clip-a" }, b: { play: "loop", loop: "clip-b" } });
   Object.assign(d.metadata.bindings.contexts, { working: [{ animation: "a" }, { animation: "b" }] });
   coordinator.update({ ...state(1, { context: "working" }), motion: appearance(d) });
-  assert.deepEqual(calls, ["clip-a"]); assert.equal(selections, 1);
+  assert.deepEqual(calls, ["clip-a"]);
+  draw = 0.99;
   coordinator.refresh(); coordinator.update({ ...state(2, { context: "working" }), motion: appearance(d) }); coordinator.refresh();
-  assert.deepEqual(calls, ["clip-a"]); assert.equal(selections, 1);
+  assert.deepEqual(calls, ["clip-a"]);
   coordinator.setMotionState("run-left"); coordinator.setMotionState("idle");
-  assert.deepEqual(calls, ["clip-a", "run", "clip-a"]); assert.equal(selections, 1);
+  assert.deepEqual(calls, ["clip-a", "run", "clip-a"]);
   coordinator.update({ ...state(3, { context: "idle" }), motion: appearance(d) });
   coordinator.update({ ...state(4, { context: "working" }), motion: appearance(d) });
-  assert.equal(calls.at(-1), "clip-b"); assert.equal(selections, 2);
+  assert.equal(calls.at(-1), "clip-b");
   coordinator.dispose();
 });
 

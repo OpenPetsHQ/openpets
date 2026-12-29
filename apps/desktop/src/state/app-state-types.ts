@@ -15,6 +15,7 @@ import type {
   BubbleTheme,
   HudScaleValue,
   MotionPlaybackSpeedValue,
+  PetLiveliness,
   PetButtonsPosition,
   PetButtonsSize,
   WaitingAnimationDurationMs,
@@ -95,6 +96,8 @@ export interface OpenPetsStateV1 {
     /** Multiplier for how long transient speech bubbles stay visible. */
     readonly bubbleDurationScale: BubbleDurationScaleValue;
     readonly motionPlaybackSpeed: MotionPlaybackSpeedValue;
+    /** How often idle pets change pose or do a trick by themselves. */
+    readonly petLiveliness: PetLiveliness;
     /** Color scheme of transient speech bubbles; "system" follows the desktop's dark mode. */
     readonly bubbleTheme: BubbleTheme;
     /** Text size inside speech bubbles; the pinned HUD is sized by hudScale instead. */

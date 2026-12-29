@@ -21,6 +21,7 @@ import type { PetPoolCandidate, PetScaleOption, PreferencePatch, SettingsState }
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 type BubbleTheme = SettingsState["preferences"]["bubbleTheme"];
+type PetLiveliness = SettingsState["preferences"]["petLiveliness"];
 
 const bubbleScaleLabelKeys = new Map<number, string>([
   [0.85, "settings.general.bubbleScale.small"],
@@ -89,6 +90,11 @@ export function SettingsPetBehaviorSection({
     value: option.value,
     label: option.label,
   }));
+  const livelinessOptions: ChoiceOption<PetLiveliness>[] = [
+    { value: "calm", label: t("settings.general.liveliness.calm") },
+    { value: "normal", label: t("settings.general.liveliness.normal") },
+    { value: "lively", label: t("settings.general.liveliness.lively") },
+  ];
   const bubbleScaleOptions = labelledOptions(settings.bubbleScaleOptions, bubbleScaleLabelKeys, t);
   const bubbleTextScaleOptions = labelledOptions(settings.bubbleTextScaleOptions, bubbleTextScaleLabelKeys, t);
   const bubbleDurationOptions = labelledOptions(settings.bubbleDurationScaleOptions, bubbleDurationLabelKeys, t);
@@ -165,6 +171,19 @@ export function SettingsPetBehaviorSection({
       </SettingsGroup>
 
       <SettingsGroup title={t("cc.settings.group.movement")}>
+        <SettingRow
+          label={t("settings.general.liveliness.title")}
+          description={t("settings.general.liveliness.description")}
+          control={(
+            <ChoiceControl
+              label={t("settings.general.liveliness.title")}
+              options={livelinessOptions}
+              value={preferences.petLiveliness}
+              disabled={locked}
+              onChange={(petLiveliness) => patchPreferences({ petLiveliness }, "settings.toast.livelinessSaved")}
+            />
+          )}
+        />
         {toggleRow(
           "settings.general.idleCursorGaze.title",
           t("settings.general.idleCursorGaze.description"),

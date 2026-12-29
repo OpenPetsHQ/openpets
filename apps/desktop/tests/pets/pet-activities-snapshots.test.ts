@@ -37,7 +37,7 @@ const modules: Record<string, string> = {
     export const setEnabledPetActivityIds = () => {};
   `,
   "./built-in-pet.js": "export const builtInPet = { id: 'builtin' };",
-  "../shared/logger.js": "export const info = () => {}; export const warn = () => {};",
+  "../shared/logger.js": "export const debug = () => {}; export const info = () => {}; export const warn = () => {};",
   "./pet-atlas-validation.js": `
     export const readPetActivitySpritesheet = (directory, activity) => globalThis.__petActivitySnapshotsTest.readAsset(directory, activity);
   `,

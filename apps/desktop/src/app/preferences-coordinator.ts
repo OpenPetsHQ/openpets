@@ -70,6 +70,7 @@ export interface UnifiedSettingsSnapshot {
   readonly bubbleScale: OpenPetsStateV1["preferences"]["bubbleScale"];
   readonly bubbleDurationScale: OpenPetsStateV1["preferences"]["bubbleDurationScale"];
   readonly motionPlaybackSpeed: OpenPetsStateV1["preferences"]["motionPlaybackSpeed"];
+  readonly petLiveliness: OpenPetsStateV1["preferences"]["petLiveliness"];
   readonly bubbleTheme: OpenPetsStateV1["preferences"]["bubbleTheme"];
   readonly bubbleTextScale: OpenPetsStateV1["preferences"]["bubbleTextScale"];
   readonly bubbleStyle: OpenPetsStateV1["preferences"]["bubbleStyle"];
@@ -115,6 +116,7 @@ export function getUnifiedSettingsSnapshot(): UnifiedSettingsSnapshot {
     bubbleScale: preferences.bubbleScale,
     bubbleDurationScale: preferences.bubbleDurationScale,
     motionPlaybackSpeed: preferences.motionPlaybackSpeed,
+    petLiveliness: preferences.petLiveliness,
     bubbleTheme: preferences.bubbleTheme,
     bubbleTextScale: preferences.bubbleTextScale,
     bubbleStyle: preferences.bubbleStyle,

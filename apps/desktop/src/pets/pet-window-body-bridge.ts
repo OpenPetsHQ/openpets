@@ -12,7 +12,7 @@ import { PetActivityAssetCache } from "./pet-activity-asset-cache.js";
 import type { MotionAppearance, PetHeartsReason } from "./pet-body-contract.js";
 import { petBodyChannels } from "./pet-body-contract.js";
 import { createPetBodyState, createPetBodyVisibility, isCurrentPetContentCommit, readPetMotionPreference } from "./pet-body-state.js";
-import { motionSetWindowResting } from "./pet-motion-engine.js";
+import { motionHoldWindowRoaming } from "./pet-motion-engine.js";
 import { releaseSupersededWindowSnapshots, releaseWindowSnapshots, retainWindowSnapshot } from "./pet-motion-snapshot.js";
 import { commitRenderedOutfit, failOutfitRequest, forgetOutfitWindow, getRenderedOutfits, noteOutfitRequest } from "./pet-wardrobe-render-state.js";
 import { petContentCommittedChannel, registerPetBodyWindowCleanup } from "./pet-window-body-cleanup.js";
@@ -243,7 +243,7 @@ export function setCompanionSemanticState(window: BrowserWindow, state: Companio
   const body = record?.bodyState;
   if (!body) return;
   body.setSemanticState(state);
-  motionSetWindowResting(window, state === "resting");
+  motionHoldWindowRoaming(window, "resting", state === "resting");
   if (record.bodyReady) {
     window.webContents.send("openpets:pet-reaction-state", state === null ? record.classicReactionState ?? "idle" : "idle");
   }

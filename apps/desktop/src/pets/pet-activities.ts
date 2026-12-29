@@ -1,8 +1,9 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type WebContents } from "electron";
+import { defaultPetLiveliness } from "../state/app-state-core.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { getEnabledPetActivityIds, setEnabledPetActivityIds } from "../state/preferences-state.js";
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
-import { info, warn } from "../shared/logger.js";
+import { debug, info, warn } from "../shared/logger.js";
 import { enumeratePetActivityAnimations, getPetActivityDurationMs, resolvePetActivityAnimation, type PetActivity, type PetActivityIdentity } from "@open-pets/pet-format/activities";
 import { enumerateMotionActivityAnimations, resolveMotionActivityAnimation } from "@open-pets/pet-format/motion";
 import type { MotionActivityBodyState } from "./pet-body-contract.js";
@@ -14,6 +15,7 @@ import { PetActivityService } from "./pet-activity-service.js";
 import { PetActivityAssetCache } from "./pet-activity-asset-cache.js";
 import { resolveEnabledPetActivityIds, updateEnabledPetActivityIds } from "./pet-activity-policy.js";
 import { readPetActivitySpritesheet } from "./pet-atlas-validation.js";
+import { motionHoldWindowRoaming } from "./pet-motion-engine.js";
 import { assertSafePetId, getPetDir } from "./pet-paths.js";
 import { setPetGazeActivityOverride } from "./pet-window-gaze.js";
 import type { PetContentRender } from "./pet-window-types.js";
@@ -59,6 +61,12 @@ const service = new PetActivityService({
   now: Date.now,
   random: Math.random,
   enabledIds: readSavedPetActivityIds,
+  liveliness: () => getAppStateSnapshot().preferences?.petLiveliness ?? defaultPetLiveliness,
+  onPlayingChanged: (windowId, playing) => {
+    const owner = [...windows.values()].find((candidate) => candidate.windowId === windowId);
+    // Walking would cut the trick short, so Wander around waits for it.
+    if (owner) motionHoldWindowRoaming(owner.window, "trick", playing);
+  },
   onFailure: (petId, activityId, outfitId, revision) => {
     const ids = unavailable.get(petId) ?? new Set<string>();
     ids.add(`${activityId}:${outfitId}:${revision}`);
@@ -157,6 +165,11 @@ export function registerPetActivityWindow(window: BrowserWindow, extraBusyReason
       } else if (owner.body) return;
       if (result.outcome !== "started" && result.format === "classic") setPetGazeActivityOverride(owner.window, false);
       if (result.outcome !== "started" && service.getOrigin(owner.windowId, result.generation) === "user") owner.onBlockingChanged(false);
+      debug("pet.activities", "activity result", {
+        activityId: result.activityId,
+        windowId: owner.windowId,
+        outcome: result.outcome,
+      });
       service.result(owner.windowId, result.generation, result.activityId, result.outcome);
     });
     ipcMain.on("openpets:pet-activity-interaction", (event: IpcMainEvent) => {
@@ -232,6 +245,7 @@ export function updatePetActivityRender(window: BrowserWindow, render: PetConten
           petId: render.renderedPetId,
           activityId: activity.id,
           windowId: window.id,
+          origin,
         });
         entry.contents.send("openpets:pet-activity", {
           kind: "play", format: "classic", generation, origin,
@@ -316,6 +330,12 @@ function registerMotionCarrier(entry: WindowEntry): void {
       const animation = declaration && resolveMotionActivityAnimation(declaration, target.outfitId);
       if (!animation || entry.contents.isDestroyed()) { service.result(entry.windowId, generation, activity.id, "failed"); return; }
       if (origin === "user") entry.onBlockingChanged(true);
+      info("pet.activities", "play", {
+        petId,
+        activityId: activity.id,
+        windowId: entry.windowId,
+        origin,
+      });
       entry.contents.send("openpets:pet-activity", { kind: "play", format: "motion", target, generation, origin, activityId: activity.id, animation: animation.animation });
     },
     stop: (activity, generation, origin) => {

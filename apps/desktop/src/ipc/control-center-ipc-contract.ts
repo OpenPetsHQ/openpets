@@ -73,6 +73,7 @@ import type {
   BubbleTheme,
   HudScaleValue,
   MotionPlaybackSpeedValue,
+  PetLiveliness,
   PetButtonsPosition,
   PetButtonsSize,
   WaitingAnimationDurationMs,
@@ -313,6 +314,7 @@ export type ControlCenterSettingsPreferences = Pick<
   | "bubbleScale"
   | "bubbleDurationScale"
   | "motionPlaybackSpeed"
+  | "petLiveliness"
   | "bubbleTheme"
   | "bubbleTextScale"
   | "bubbleStyle"
@@ -354,6 +356,7 @@ export type ControlCenterPreferencePatch = {
   readonly bubbleScale?: number;
   readonly bubbleDurationScale?: number;
   readonly motionPlaybackSpeed?: number;
+  readonly petLiveliness?: PetLiveliness;
   readonly bubbleTheme?: BubbleTheme;
   readonly bubbleTextScale?: number;
   readonly bubbleStyle?: BubbleStyle;

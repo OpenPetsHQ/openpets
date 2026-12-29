@@ -1,5 +1,15 @@
 import type { AvailablePetActivity, PetActivityOrigin } from "./pet-activity-contract.js";
-import { nextActivityOpportunityMs, nextIdleVariationMs, resolveEnabledPetActivityIds, selectIdlePetActivity } from "./pet-activity-policy.js";
+import {
+  drawWaitMs,
+  idlePacing,
+  resolveEnabledPetActivityIds,
+  selectIdlePetActivity,
+  trickSettleMs,
+  variationSettleMs,
+  type IdlePacing,
+  type WaitRange,
+} from "./pet-activity-policy.js";
+import type { PetLiveliness } from "../state/app-state-core.js";
 
 export interface PetActivityCarrier {
   readonly id: number;
@@ -26,14 +36,32 @@ interface ActiveActivity {
 
 interface CarrierEntry {
   carrier: PetActivityCarrier;
-  opportunityAt: number | null;
-  variationAt: number | null;
   active: ActiveActivity | null;
+  /** Start of the current uninterrupted quiet stretch; null while the pet is busy. */
+  quietSince: number | null;
+  countedUntil: number;
+  /**
+   * Quiet time left before the next trick or variation. Interruptions pause
+   * these instead of restarting them, so a busy pet still gets its turn.
+   */
+  trickWaitMs: number | null;
+  variationWaitMs: number | null;
 }
 
 interface PetHistory {
   readonly playedAt: Map<string, number>;
   lastId: string | null;
+}
+
+/** Quiet time left after `elapsedMs`; never longer than the current pacing allows. */
+function remainingWaitMs(
+  current: number | null,
+  range: WaitRange,
+  elapsedMs: number,
+  random: () => number,
+): number {
+  const wait = current === null ? drawWaitMs(range, random) : Math.min(current, range.maxMs);
+  return wait - elapsedMs;
 }
 
 /** One scheduler and at most one reservation per pet, independent of artwork format. */
@@ -46,6 +74,9 @@ export class PetActivityService {
     readonly now: () => number;
     readonly random: () => number;
     readonly enabledIds: (petId: string) => readonly string[] | undefined;
+    readonly liveliness: () => PetLiveliness;
+    /** Called once when a carrier's activity starts and once when it ends, however it ends. */
+    readonly onPlayingChanged: (carrierId: number, playing: boolean) => void;
     readonly onFailure: (petId: string, activityId: string, outfitId: string, revision: string) => void;
   }) {}
 
@@ -63,7 +94,14 @@ export class PetActivityService {
     if (previous) {
       this.cancel(carrier.id);
     }
-    this.carriers.set(carrier.id, { carrier, active: null, opportunityAt: null, variationAt: null });
+    this.carriers.set(carrier.id, {
+      carrier,
+      active: null,
+      quietSince: null,
+      countedUntil: 0,
+      trickWaitMs: null,
+      variationWaitMs: null,
+    });
   }
 
   remove(id: number): void {
@@ -87,10 +125,10 @@ export class PetActivityService {
     }
     const active = entry.active;
     entry.active = null;
-    entry.opportunityAt = null;
-    entry.variationAt = null;
+    entry.quietSince = null;
     if (active) {
       active.carrier.stop(active.activity, active.generation, active.origin);
+      this.options.onPlayingChanged(id, false);
     }
   }
 
@@ -173,8 +211,7 @@ export class PetActivityService {
       return;
     }
     entry.active = null;
-    entry.opportunityAt = null;
-    entry.variationAt = null;
+    this.options.onPlayingChanged(id, false);
     if (outcome === "failed") {
       this.fail(active);
     }
@@ -182,6 +219,7 @@ export class PetActivityService {
 
   tick(): void {
     const now = this.options.now();
+    const pacing = idlePacing[this.options.liveliness()];
     for (const entry of this.carriers.values()) {
       if (entry.carrier.availabilityReason(entry.active?.origin ?? "automatic")) {
         this.cancel(entry.carrier.id);
@@ -196,43 +234,56 @@ export class PetActivityService {
         continue;
       }
       if (this.getPlayingActivityId(entry.carrier.petId)) {
-        entry.opportunityAt = null;
-        entry.variationAt = null;
+        entry.quietSince = null;
         continue;
       }
-      if (entry.opportunityAt === null) {
-        entry.opportunityAt = now + nextActivityOpportunityMs(this.options.random);
-      }
-      if (entry.carrier.variation && entry.variationAt === null) {
-        entry.variationAt = now + nextIdleVariationMs(this.options.random);
-      }
-      let startedActivity = false;
-      if (now >= entry.opportunityAt) {
-        const history = this.getHistory(entry.carrier.petId);
-        const enabledIds = resolveEnabledPetActivityIds(
-          entry.carrier.activities,
-          this.options.enabledIds(entry.carrier.petId),
-        );
-        const activity = selectIdlePetActivity(
-          entry.carrier.activities,
-          enabledIds,
-          history.playedAt,
-          history.lastId,
-          now,
-          this.options.random,
-        );
+      const quietMs = this.countQuietTime(entry, pacing, now);
+      if (entry.trickWaitMs !== null && entry.trickWaitMs <= 0 && quietMs >= trickSettleMs) {
+        const activity = this.selectTrick(entry.carrier, pacing, now);
         if (activity) {
           this.start(entry, activity, "automatic");
-          startedActivity = true;
-        } else {
-          entry.opportunityAt = now + nextActivityOpportunityMs(this.options.random);
+          continue;
         }
+        entry.trickWaitMs = drawWaitMs(pacing.trickWait, this.options.random);
       }
-      if (!startedActivity && entry.carrier.variation && entry.variationAt !== null && now >= entry.variationAt) {
-        entry.variationAt = now + nextIdleVariationMs(this.options.random);
+      if (
+        entry.carrier.variation
+        && entry.variationWaitMs !== null
+        && entry.variationWaitMs <= 0
+        && quietMs >= variationSettleMs
+      ) {
+        entry.variationWaitMs = drawWaitMs(pacing.variationWait, this.options.random);
         entry.carrier.variation();
       }
     }
+  }
+
+  /** Advances both waits and returns how long the pet has been undisturbed. */
+  private countQuietTime(entry: CarrierEntry, pacing: IdlePacing, now: number): number {
+    if (entry.quietSince === null) {
+      entry.quietSince = now;
+      entry.countedUntil = now;
+    }
+    const elapsedMs = Math.max(0, now - entry.countedUntil);
+    entry.countedUntil = now;
+    const { random } = this.options;
+    entry.trickWaitMs = remainingWaitMs(entry.trickWaitMs, pacing.trickWait, elapsedMs, random);
+    entry.variationWaitMs = remainingWaitMs(entry.variationWaitMs, pacing.variationWait, elapsedMs, random);
+    return now - entry.quietSince;
+  }
+
+  private selectTrick(carrier: PetActivityCarrier, pacing: IdlePacing, now: number): AvailablePetActivity | null {
+    const history = this.getHistory(carrier.petId);
+    const enabledIds = resolveEnabledPetActivityIds(carrier.activities, this.options.enabledIds(carrier.petId));
+    return selectIdlePetActivity(
+      carrier.activities,
+      enabledIds,
+      history.playedAt,
+      history.lastId,
+      pacing.trickCooldownMs,
+      now,
+      this.options.random,
+    );
   }
 
   private getHistory(petId: string): PetHistory {
@@ -270,8 +321,10 @@ export class PetActivityService {
       origin,
       started: false,
     };
-    entry.opportunityAt = null;
-    entry.variationAt = null;
+    entry.quietSince = null;
+    entry.trickWaitMs = null;
+    entry.variationWaitMs = null;
+    this.options.onPlayingChanged(entry.carrier.id, true);
     entry.carrier.play(activity, generation, origin);
   }
 }

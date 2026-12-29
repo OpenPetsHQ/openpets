@@ -22,6 +22,7 @@ import {
   bubbleTextScaleOptions,
   bubbleThemeOptions,
   motionPlaybackSpeedOptions,
+  petLivelinessOptions,
   hudScaleOptions,
   petScaleOptions,
   waitingAnimationDurationOptions,
@@ -52,6 +53,7 @@ export interface AgentGuideData {
     readonly bubbleScale: readonly number[];
     readonly bubbleDurationScale: readonly number[];
     readonly motionPlaybackSpeed: readonly number[];
+    readonly petLiveliness: readonly string[];
     readonly waitingAnimationDurationMs: readonly number[];
     readonly bubbleTheme: readonly string[];
     readonly bubbleTextScale: readonly number[];
@@ -299,6 +301,7 @@ export async function buildAgentGuideData(): Promise<AgentGuideData> {
       bubbleScale: bubbleScaleOptions.map((option) => option.value),
       bubbleDurationScale: bubbleDurationScaleOptions.map((option) => option.value),
       motionPlaybackSpeed: motionPlaybackSpeedOptions.map((option) => option.value),
+      petLiveliness: [...petLivelinessOptions],
       waitingAnimationDurationMs: waitingAnimationDurationOptions.map((option) => option.value),
       bubbleTheme: [...bubbleThemeOptions],
       bubbleTextScale: bubbleTextScaleOptions.map((option) => option.value),

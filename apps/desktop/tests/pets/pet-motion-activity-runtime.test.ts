@@ -23,7 +23,7 @@ test("Motion activity targets the committed body and rejects stale renderer resu
     ["../state/preferences-state.js", moduleUrl(`export function getEnabledPetActivityIds(){return globalThis.__motionActivityTest.enabled} export function setEnabledPetActivityIds(_id, values){globalThis.__motionActivityTest.enabled = [...values]}`)],
     ["./built-in-pet.js", moduleUrl("export const builtInPet={id:'builtin'};")],
     ["./installed-pet-layout.js", moduleUrl("export async function readInstalledPetPackage(id){return id === 'classic' ? {format:'classic',metadata:globalThis.__motionActivityTest.classic} : {format:'motion',metadata:globalThis.__motionActivityTest.metadata}}")],
-    ["../shared/logger.js", moduleUrl("export function info(){} export function warn(){}")],
+    ["../shared/logger.js", moduleUrl("export function debug(){} export function info(){} export function warn(){}")],
     ["./pet-paths.js", moduleUrl("export function assertSafePetId(){} export function getPetDir(){return '/unused'}")],
     ["./pet-window-gaze.js", moduleUrl("export function setPetGazeActivityOverride(){}")],
     ["./pet-atlas-validation.js", moduleUrl("export async function readPetActivitySpritesheet(){return Buffer.from('unused')}")],
@@ -96,7 +96,12 @@ test("Motion activity targets the committed body and rejects stale renderer resu
     runtime.setPetActivityReducedMotion(window as never, true);
     assert.equal((await runtime.getPetActivities("motion")).playingActivityId, null);
     runtime.setPetActivityReducedMotion(window as never, false);
+    const wandering = await import("../../src/pets/pet-motion-engine.js");
+    wandering.motionSetFullscreenStatus("clear");
+    wandering.motionSetRoaming("motion", () => window as never, true);
+    assert.equal(wandering._sharedTickerActiveForTesting(), true);
     await runtime.playPetActivity("motion", "wave");
+    assert.equal(wandering._sharedTickerActiveForTesting(), false, "a pet does not walk off in the middle of a trick");
     const command = window.webContents.sent.at(-1)?.payload as { generation: number; activityId: string; target: { epoch: string; snapshotId: string; presentationId: string; outfitId: string } };
     assert.equal(command.target.outfitId, "coat");
     runtime.updatePetActivityBody(window as never, { ...body, input: { ...body.input, revision: 2 } } as never);
@@ -106,6 +111,8 @@ test("Motion activity targets the committed body and rejects stale renderer resu
     ipc.emit("openpets:pet-activity-complete", { sender: window.webContents }, { format: "motion", generation: command.generation, activityId: "wave", outcome: "started", target: command.target });
     ipc.emit("openpets:pet-activity-complete", { sender: window.webContents }, { format: "motion", generation: command.generation, activityId: "wave", outcome: "completed", target: command.target });
     assert.equal((await runtime.getPetActivities("motion")).playingActivityId, null);
+    assert.equal(wandering._sharedTickerActiveForTesting(), true, "it wanders again once the trick is over");
+    wandering.motionSetRoaming("motion", () => window as never, false);
     runtime.updatePetActivityBody(window as never, { ...body, input: { ...body.input, revision: 3, semanticState: "speaking" } } as never);
     await runtime.playPetActivity("motion", "wave");
     assert.equal((window.webContents.sent.at(-1)?.payload as { origin: string }).origin, "user");
@@ -144,18 +151,19 @@ test("Motion activity targets the committed body and rejects stale renderer resu
     data.enabled.push("read");
     runtime.startPetActivities();
     mock.timers.tick(250);
-    for (let i = 0; i < 6; i += 1) mock.timers.tick(10_000);
+    mock.timers.tick(30_000);
     runtime.setPetActivityReducedMotion(classicWindow as never, true);
     for (let i = 0; i < 12; i += 1) mock.timers.tick(10_000);
     assert.equal(classicWindow.webContents.sent.length, 0, "reduced motion blocks automatic activity and variation");
     runtime.setPetActivityReducedMotion(classicWindow as never, false);
     mock.timers.tick(250);
-    for (let i = 0; i < 6; i += 1) mock.timers.tick(10_000);
+    mock.timers.tick(20_000);
+    assert.equal(classicWindow.webContents.sent.length, 0);
     semantic.ready();
     semantic.react("idle");
     runtime.updatePetActivityRender(classicWindow as never, { ...render } as never);
     runtime.setPetActivityReducedMotion(classicWindow as never, false);
-    for (let i = 0; i < 6; i += 1) mock.timers.tick(10_000);
+    mock.timers.tick(10_500);
     await new Promise<void>((resolve) => setImmediate(resolve));
     const automatic = classicWindow.webContents.sent.find((message) => (message.payload as { kind?: string }).kind === "play");
     assert.ok(automatic, "Classic idle opportunity survives body readiness and semantic refresh");

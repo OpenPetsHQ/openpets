@@ -24,8 +24,8 @@ export const MotionPreviewPlaybackContext = createContext<MotionPreviewPlayback>
 
 /**
  * One pet animation. Playing Motion clips are decoded onto a canvas so their
- * timing follows the authored clip rate times the user's Motion speed, the
- * same timing the desktop pet uses. A paused Motion preview shows the clip's
+ * timing follows the authored clip rate and, where the desktop pet uses it,
+ * the user's Motion speed. A paused Motion preview shows the clip's
  * first-frame poster so a grid of tiles does not decode every clip at once.
  */
 export function PetAnimationPreview({
@@ -90,7 +90,7 @@ export function PetAnimationPreview({
           <MotionClipCanvas
             preview={preview}
             label={label}
-            speed={motionPlayback.speed}
+            speed={preview.followsMotionSpeed ? motionPlayback.speed : 1}
             loadClip={motionPlayback.loadClip}
             onFirstFrame={() => setFirstFrameReady(true)}
             onFailed={(message) => {

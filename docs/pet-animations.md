@@ -41,9 +41,9 @@ All binding definitions live in `packages/pet-format/src/motion.ts` and `package
 | Binding | Playback | Required | Status | Current Runtime Triggers & Owners | Target / Notes |
 | --- | --- | --- | --- | --- | --- |
 | `bindings.idle[0]` | `loop` | Yes | Active | Default resting body when no higher-priority intent applies (`apps/desktop/src/pet-body-coordinator.cjs`). | Quiet breathing base loop. |
-| `bindings.idle[1..]` | `loop` (played once per offer) | No | Active | Host scheduler offers a quiet variation every `45–110 s` without repeating the previous alternate back-to-back (`apps/desktop/src/pet-activity-policy.ts`, `pet-activity-service.ts` → `offerVariation()`). | Mixes naturally with default-on idle tricks (`activities[]`). |
-| `bindings.movement.left`, `.right` | `loop` (`intro`/`outro` optional) | Yes | Active | Built-in **Wander around** (`apps/desktop/src/pet-motion-engine.ts`: `180–320 px` over `2.0–3.2 s` every `8–18 s`, automatically paused during `resting`), **Fetch** chase (`pet-fetch.ts`), and community **Walkabout** plugin (`pet.moveTo` / `wander`). | Multi-second strolls let `intro → loop → outro` play cleanly. Future: also drives screen-edge walk-in / walk-out presence. |
-| `activities[]` (Tricks: e.g. `stretch`, `groom`, `lookaround`) | `once` (`intro`/`clip`/`outro`, 1–12 s) | No | Active (default-on) | Manual play from Control Center / pet context menu (`Tricks ▸`); automatic quiet-opportunity cadence (`120–240 s`, `300 s` per-trick cooldown) in `pet-activity-service.ts`. | Pets without saved activity overrides (`preferences.enabledPetActivityIds?.[petId]` === `undefined`) auto-enable all declared tricks via `resolveEnabledPetActivityIds`; explicit toggles (including turning all off `[]`) persist cleanly. |
+| `bindings.idle[1..]` | `loop` (played once per offer) | No | Active | Host scheduler offers a quiet variation every `15–30 s` of quiet time (see *Idle pacing*) without repeating the previous alternate back-to-back (`apps/desktop/src/pet-activity-policy.ts`, `pet-activity-service.ts` → `offerVariation()`). | Mixes naturally with default-on idle tricks (`activities[]`). |
+| `bindings.movement.left`, `.right` | `loop` (`intro`/`outro` optional) | Yes | Active | Built-in **Wander around** (`apps/desktop/src/pet-motion-engine.ts`: `180–320 px` over `2.0–3.2 s` every `8–18 s`, automatically paused during `resting` and while a trick plays), **Fetch** chase (`pet-fetch.ts`), and community **Walkabout** plugin (`pet.moveTo` / `wander`). | Multi-second strolls let `intro → loop → outro` play cleanly. Future: also drives screen-edge walk-in / walk-out presence. |
+| `activities[]` (Tricks: e.g. `stretch`, `groom`, `lookaround`) | `once` (`intro`/`clip`/`outro`, 1–12 s) | No | Active (default-on) | Manual play from Control Center / pet context menu (`Tricks ▸`); automatic cadence of `60–120 s` of quiet time with a `180 s` per-trick cooldown (see *Idle pacing*) in `pet-activity-service.ts`. | Pets without saved activity overrides (`preferences.enabledPetActivityIds?.[petId]` === `undefined`) auto-enable all declared tricks via `resolveEnabledPetActivityIds`; explicit toggles (including turning all off `[]`) persist cleanly. |
 
 ### Companion States (`bindings.states.*`)
 
@@ -56,7 +56,7 @@ Claimed via `holdHostState` (host priority) or `holdState` (plugin priority) thr
 | `processing` | `loop` | Active (assistant/agents) | Pet Assistant `thinking` / `acting` / `responding` (`pet-assistant-feedback.ts`); coding agent `thinking`/`working`/`editing`/`running`/`testing` reactions. | Appropriate for AI/tool work in progress. |
 | `speaking` | `loop` | Partially wired | Voice Assistant speech output (`pet-assistant-feedback.ts`); plugin TTS synthesis playback (`apps/desktop/src/plugin-media-provider.ts`). | **Gap:** Regular text bubbles (`ctx.pet.speak` without TTS) do not trigger `speaking`, leaving the pet static while talking. Consider a brief `speaking` pulse when a bubble opens on an idle pet. |
 | `focusing` | `loop` | Active | `openpets.focus-buddy` holds `focusing` during active (unpaused) focus blocks (`plugins/official/openpets.focus-buddy/index.js`). | Released cleanly on pause, break transition, end, or plugin stop. |
-| `resting` | `loop` (`intro`/`outro` supported) | Active (host + plugins) | Host auto-sleep after 10 minutes without mouse or keyboard (`pet-auto-sleep.ts`, plugin-tier claim, see *Feelings & Signs*); `openpets.virtual-pet` during a 15-minute Nap (`plugins/official/openpets.virtual-pet/index.js`); `openpets.focus-buddy` during active (unpaused) breaks. Returning from `resting` to `idle` plays the authored wake-up `outro` (`pet-body-coordinator.cjs`), and `pet-window.ts` calls `motionSetWindowResting` so Wander around pauses while asleep. | Every `resting` claim shows drifting Zs, whoever holds it. **Future polish:** quiet hours, optional `resting` during Anxiety Aid relaxation sessions. |
+| `resting` | `loop` (`intro`/`outro` supported) | Active (host + plugins) | Host auto-sleep after 10 minutes without mouse or keyboard (`pet-auto-sleep.ts`, plugin-tier claim, see *Feelings & Signs*); `openpets.virtual-pet` during a 15-minute Nap (`plugins/official/openpets.virtual-pet/index.js`); `openpets.focus-buddy` during active (unpaused) breaks. Returning from `resting` to `idle` plays the authored wake-up `outro` (`pet-body-coordinator.cjs`), and `pet-window-body-bridge.ts` calls `motionHoldWindowRoaming` so Wander around pauses while asleep. | Every `resting` claim shows drifting Zs, whoever holds it. **Future polish:** quiet hours, optional `resting` during Anxiety Aid relaxation sessions. |
 
 ### Companion Actions (`bindings.actions.*`)
 
@@ -118,6 +118,32 @@ time, and nothing at all when it is calm.
 
 ---
 
+### Idle Pacing
+
+An idle pet mixes its base loop, quiet variations, and tricks. The user picks how
+often under Settings → Pets on desktop → **Liveliness** (`petLiveliness`, global);
+the numbers live in `idlePacing` in `apps/desktop/src/pets/pet-activity-policy.ts`.
+
+| Liveliness | Variation every | Trick every | Same trick again after |
+| --- | --- | --- | --- |
+| Calm | 45–110 s | 120–240 s | 300 s |
+| Normal (default) | 15–30 s | 60–120 s | 180 s |
+| Lively | 8–16 s | 30–60 s | 90 s |
+
+- **Only quiet time counts, and interruptions pause it.** Dragging, clicking,
+  speech, agent reactions, and walking stop the clock but never restart it, so a
+  pet that is disturbed often still gets to its tricks.
+- **A disturbed pet settles first:** 10 seconds before a trick, 4 seconds before a
+  variation.
+- **A trick is not walked away from.** Wander around holds still until it ends.
+- **Breathing has its own pace.** The base loop, variations, and the sleeping loop
+  ignore the user's Motion speed and run at a slightly different 0.85–1.1× of their
+  authored speed on every pass (`breathingPace` in `pet-body-coordinator.ts`).
+- Every trick is logged as `pet.activities play` with its origin (`automatic` or
+  `user`).
+
+---
+
 ## Official Plugin Animation Assignments
 
 How each of the 13 official SDK4 plugins (`plugins/official/`) uses companion body presentation:
@@ -151,8 +177,8 @@ Body presentation is coordinated across three clear owners:
    - A `preemptible: true` host fallback action (such as default click `greet`) yields immediately when a higher-intent action arrives, preventing stacked animations on a single click.
    - Dragging or a user-triggered activity sets the engine `blocked`, cancelling active actions and holding queued ones until unblocked.
 2. **Ambient scheduler (`apps/desktop/src/pet-activity-service.ts`, `pet-activity-policy.ts`)** — one shared timer (`250 ms` tick) per desktop process:
-   - Automatic tricks (`activities`): quiet opportunity every `120–240 s`, per-activity cooldown `300 s`, non-repeating back-to-back, default-on for newly installed pets (respecting explicit toggles including `[]`), cancelled immediately by any semantic state/action, drag, movement, speech, or interaction.
-   - Quiet idle variations (`bindings.idle[1..]`): independent offer every `45–110 s`, admitted only while purely idle.
+   - Automatic tricks (`activities`): paced by Liveliness over accumulated quiet time (see *Idle pacing*), with a per-activity cooldown, non-repeating back-to-back, default-on for newly installed pets (respecting explicit toggles including `[]`), cancelled immediately by any semantic state/action, drag, movement, speech, or interaction.
+   - Quiet idle variations (`bindings.idle[1..]`): independent offers on their own Liveliness pace, admitted only while purely idle.
 3. **Renderer body coordinator (`apps/desktop/src/pet-body-coordinator.cjs`)** — executes clips and enforces visual precedence:
    1. `suspended` / `paused` / `prefers-reduced-motion` (still-frame mode; suppresses decorative intros/outros and finite events/activities).
    2. Direct manipulation (`drag` → `bindings.held`, or directional movement if `held` is absent) — interrupts immediately once drag exceeds 4 px.
@@ -175,6 +201,7 @@ Tracked here so future polish stays coordinated across desktop host, official pl
 3. **Brief `speaking` pulse on non-TTS text bubbles** — play a short `speaking` motion when a speech bubble opens on an idle pet without TTS audio.
 4. **Optional `resting` in `openpets.anxiety-aid-tools`** and light `acknowledge`/`greet` in remaining catalog plugins (`day-routine`, `mood-check-in`, `fortune-cookie`, `magic-8-ball`).
 5. **Offstage walk-in / walk-out presence (`v5-later.md`)** — `entering` / `onstage` / `leaving` / `offstage` carrier presence primitive using `movement.left`/`right` to power both summon/dismiss shortcuts and scheduled automations.
+6. **More distinct quiet idles for `hoodie-cat-motion`** — `quiet-idle-1` is nearly identical to the base loop, so variations are easy to miss. Two or three clearly different quiet clips per outfit (ear twitch, weight shift, glance away) would make idle feel alive.
 
 ---
 

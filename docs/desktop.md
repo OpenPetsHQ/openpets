@@ -682,10 +682,12 @@ scheduler; the Electron-free `pet-activity-service.ts` owns one playback per pet
 per-pet cooldown/history, and injectable clock/random selection. Default, pinned,
 and agent carriers participate; LAN visitors and plugin-owned carriers do not.
 
-Automatic playback is explicitly opt-in through the per-pet
-`enabledPetActivityIds` app-state preference (empty by default). Continuous
-eligibility requires 60 seconds idle, followed by a random 60–180 second
-opportunity. Each activity has a five-minute cooldown; alternatives prevent
+Pets play all their declared tricks automatically until the user changes a
+toggle; from then on the per-pet `enabledPetActivityIds` app-state preference is
+authoritative, including an empty list. The global `petLiveliness` preference
+(**Liveliness**: calm, normal, lively) sets how much quiet time passes between
+tricks and between quiet variations, and how long one trick rests before it may
+repeat; see [Idle Pacing](./pet-animations.md#idle-pacing). Alternatives prevent
 immediate repeats, while a sole enabled activity may repeat after its cooldown.
 Missed opportunities are never queued. Manual playback ignores these timing and
 opt-in gates, but still requires an existing, visible, idle carrier with artwork
@@ -697,8 +699,10 @@ cooldowns remain attached to the logical activity across outfits.
 Raw agent display/status, any movement (including vertical and sub-three-pixel
 movement), dragging, clicking/context menus, plugin takeover, attached chat,
 voice/reactions, hide/pause, renderer reload/replacement, appearance changes, removal,
-sleep, and shutdown interrupt playback and restart idle eligibility. The
-dedicated preload player uses 192×208 frames with normal pet scale, shell flip,
+sleep, and shutdown interrupt playback and pause the wait for the next trick,
+which continues once the pet is quiet again. While a trick plays, the service
+reports it through `onPlayingChanged` and the motion engine holds Wander around.
+The dedicated preload player uses 192×208 frames with normal pet scale, shell flip,
 and bottom baseline; alpha hit-testing samples the displayed strip. Generations
 guard asset reads, image loads, cancellation, completion, and a bounded fallback
 deadline. Native cleanup never clears a plugin override. An unreadable optional
@@ -903,7 +907,8 @@ version whose What's new entries were dismissed; written on first launch of a
 fresh install so new users never see the dialog, absent for upgrades from older
 versions). `petFeelingsEnabled` (**Cartoon effects**, on by default) controls
 auto-sleep, petting hearts, and the signs above pets; see
-[Feelings & Signs](./pet-animations.md#feelings--signs). Idle cursor gaze defaults to enabled and
+[Feelings & Signs](./pet-animations.md#feelings--signs). `petLiveliness` sets how
+often idle pets change pose or do a trick. Idle cursor gaze defaults to enabled and
 is configurable in Control Center → Settings → Pets on desktop. Eligible V2 pets play
 the six-frame row 0 breathing loop, and cursor movement selects a static
 look-direction cell while the cursor is moving and for about 1.2 seconds

@@ -74,7 +74,7 @@ export function normalizeBubbleDurationScale(value: unknown): BubbleDurationScal
 }
 
 // Multiplier on Motion pet clip timing, applied on top of each clip's authored
-// playbackRate. Only faster speeds are offered: activity completion deadlines
+// playbackRate. Breathing and sleeping ignore it. Only faster speeds are offered: activity completion deadlines
 // are derived from authored durations, so slowing clips down could miss them.
 export const motionPlaybackSpeedOptions = [
   { label: "1×", value: 1 },
@@ -88,6 +88,16 @@ export const defaultMotionPlaybackSpeed: MotionPlaybackSpeedValue = 1;
 
 export function normalizeMotionPlaybackSpeed(value: unknown): MotionPlaybackSpeedValue {
   return motionPlaybackSpeedOptions.find((option) => option.value === value)?.value ?? defaultMotionPlaybackSpeed;
+}
+
+// How often an idle pet changes pose or does a trick by itself. The waits behind
+// each choice live in pets/pet-activity-policy.ts.
+export const petLivelinessOptions = ["calm", "normal", "lively"] as const;
+export type PetLiveliness = typeof petLivelinessOptions[number];
+export const defaultPetLiveliness: PetLiveliness = "normal";
+
+export function normalizePetLiveliness(value: unknown): PetLiveliness {
+  return petLivelinessOptions.find((option) => option === value) ?? defaultPetLiveliness;
 }
 
 // Color scheme for transient speech bubbles. "system" follows the desktop's

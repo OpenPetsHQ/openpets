@@ -5,7 +5,7 @@
  * without an Electron process context.
  */
 
-import { type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, type MotionPlaybackSpeedValue, normalizeMotionPlaybackSpeed, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTextScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTextScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
+import { type AppUpdateChannel, defaultAppUpdateChannel, defaultAutoUpdateApp, defaultAutoUpdatePets, defaultAutoUpdatePlugins, normalizeAppUpdateChannel, type MotionPlaybackSpeedValue, normalizeMotionPlaybackSpeed, type PetLiveliness, normalizePetLiveliness, type BubbleDurationScaleValue, type BubbleScaleValue, type BubbleTextScaleValue, type BubbleTheme, normalizeBubbleDurationScale, normalizeBubbleScale, normalizeBubbleTextScale, normalizeBubbleTheme, normalizeAppearanceTheme, normalizeHudScale, normalizePetButtonsPosition, normalizePetButtonsSize, normalizePetScale, normalizeWaitingAnimationDurationMs, type AppearanceTheme, type PetButtonsPosition, type PetButtonsSize, type WaitingAnimationDurationMs } from "./app-state-core.js";
 import { normalizeBubbleAccent, normalizeBubbleFont, normalizeBubbleStyle, type BubbleAccent, type BubbleFont, type BubbleStyle } from "./bubble-look-core.js";
 import { isSupportedLocale, type LocalePreference } from "../i18n/index.js";
 import { validatePetAssistantPersonalityPatch, type PetAssistantPersonalityPatch } from "../assistant/pet-assistant-personality.js";
@@ -21,6 +21,7 @@ export type PreferencePatch = {
   bubbleScale?: BubbleScaleValue;
   bubbleDurationScale?: BubbleDurationScaleValue;
   motionPlaybackSpeed?: MotionPlaybackSpeedValue;
+  petLiveliness?: PetLiveliness;
   bubbleTheme?: BubbleTheme;
   bubbleTextScale?: BubbleTextScaleValue;
   bubbleStyle?: BubbleStyle;
@@ -155,6 +156,12 @@ export function validatePreferencePatch(value: unknown): PreferencePatch {
     const speed = normalizeMotionPlaybackSpeed(value.motionPlaybackSpeed);
     if (speed !== value.motionPlaybackSpeed) throw new Error("Invalid Motion playback speed value.");
     patch.motionPlaybackSpeed = speed;
+  }
+
+  if ("petLiveliness" in value) {
+    const liveliness = normalizePetLiveliness(value.petLiveliness);
+    if (liveliness !== value.petLiveliness) throw new Error("Invalid pet liveliness value.");
+    patch.petLiveliness = liveliness;
   }
 
   if ("bubbleTheme" in value) {

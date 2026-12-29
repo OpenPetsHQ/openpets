@@ -154,7 +154,7 @@ export function printSettingsUsage(io: ManageIo = defaultIo): void {
       + "  openpets settings set (--key value ... | --patch <json|-> | --json <json|->) [--json]\n\n"
       + "Manages both desktop preferences (petScale, hudScale, bubbleScale, bubbleDurationScale, bubbleTheme, speechBubblesEnabled,\n"
       + "bubbleTextScale, bubbleStyle, bubbleAccent, bubbleFont,\n"
-      + "motionPlaybackSpeed, idleCursorGazeEnabled, petFeelingsEnabled, petGravityEnabled, petBounciness, petFloorFriction, petConfinementEnabled,\n"
+      + "motionPlaybackSpeed, petLiveliness, idleCursorGazeEnabled, petFeelingsEnabled, petGravityEnabled, petBounciness, petFloorFriction, petConfinementEnabled,\n"
       + "petCrossDisplayEnabled, petPoolEnabled, petPoolOrder, showChatButton, showTalkButton, petButtonsPosition, petButtonsSize,\n"
       + "voiceAssistantShortcut, chatShortcut, petToggleShortcut, appearanceTheme, locale, openDefaultPetOnLaunch, autoUpdate*)\n"
       + "and global plugin gates (quietHours, allowPluginAudio, allowPluginVoice, allowMicrophone).\n",
@@ -793,6 +793,7 @@ const settingsFlagAliases: Readonly<Record<string, string>> = {
   "speech-bubbles": "speechBubblesEnabled",
   "motion-speed": "motionPlaybackSpeed",
   "motion-playback-speed": "motionPlaybackSpeed",
+  "liveliness": "petLiveliness",
   "cursor-gaze": "idleCursorGazeEnabled",
   "idle-cursor-gaze": "idleCursorGazeEnabled",
   "cartoon-effects": "petFeelingsEnabled",

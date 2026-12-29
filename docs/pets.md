@@ -153,15 +153,18 @@ mapping in `resolveCompanionAppearance`. Still tiles use the first-frame PNG
 poster at `openpets-installed://clip/{petId}/{clipId}?poster=1`; playing Motion
 previews read the clip's bytes over the `openpets:get-pet-animation-clip` IPC
 and decode them onto a canvas, so they run at the same speed as the desktop pet
-(authored `playbackRate` × the user's Motion speed). Only clips declared by the
+(authored `playbackRate`, times the user's Motion speed where the desktop pet uses
+it). Only clips declared by the
 installed manifest can be read.
 
 ### Motion speed
 
 `motionPlaybackSpeed` is one global preference (1×, 1.25×, 1.5×, 1.75×, 2×;
 default 1×) set from Settings → Pets on desktop or the Speed buttons in the pet page
-toolbar. It multiplies every Motion clip's authored `playbackRate`; Classic
-pets are unaffected. Only speeds at or above authored timing are offered because
+toolbar. It multiplies the authored `playbackRate` of actions, walking, tricks and
+busy states. Breathing and sleeping ignore it and keep their natural, slightly
+varying pace (see [Idle Pacing](/pet-animations#idle-pacing)); Classic pets are
+unaffected. Only speeds at or above authored timing are offered because
 activity completion deadlines are derived from authored durations. The host
 writes the value into the pet document as `data-motion-speed`
 (`pet-motion-render.ts`), changing it re-renders every pet window, and the pet
@@ -171,7 +174,7 @@ preload hands it to the Motion player, which applies it from the next frame.
 
 Control Center shows these animations as **Tricks** on the pet page. Each can
 be played once on the desktop pet or set to **Auto** to play now and then while
-idle. Each
+idle; Settings → Pets on desktop → **Liveliness** sets how often. Each
 activity uses artwork matching the pet's rendered outfit; without a matching
 representation, it is skipped rather than switching the pet's clothes. Automatic
 play preferences and cooldowns belong to the activity and are shared across outfits.

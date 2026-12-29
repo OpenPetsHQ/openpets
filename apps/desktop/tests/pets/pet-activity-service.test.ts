@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { PetActivityService, type PetActivityCarrier } from "../../src/pets/pet-activity-service.js";
 import { normalizePetActivityPreferences } from "../../src/pets/pet-activity-policy.js";
+import type { PetLiveliness } from "../../src/state/app-state-core.js";
 
 const activities = ["read", "stretch"].map((id) => ({ id, displayName: id, durationMs: 2000 }));
 
@@ -10,9 +11,13 @@ function fixture(enabled: readonly string[] | "default" = ["read", "stretch"]) {
   const played: Array<{ id: string; generation: number; windowId: number }> = [];
   const stopped: number[] = [];
   const failed: string[] = [];
+  const playing: boolean[] = [];
   let variations = 0;
+  let liveliness: PetLiveliness = "normal";
   const service = new PetActivityService({
     now: () => now, random: () => 0, enabledIds: () => (enabled === "default" ? undefined : enabled),
+    liveliness: () => liveliness,
+    onPlayingChanged: (_windowId, value) => playing.push(value),
     onFailure: (_pet, id, outfit, revision) => failed.push(`${id}:${outfit}:${revision}`),
   });
   const carrier = (id = 1, outfitId = "default", revision = "v1"): PetActivityCarrier => ({
@@ -25,8 +30,17 @@ function fixture(enabled: readonly string[] | "default" = ["read", "stretch"]) {
   });
   service.register(carrier());
   return {
-    service, played, stopped, failed, carrier,
+    service, played, stopped, failed, playing, carrier,
     at(value: number) { now = value; service.tick(); },
+    /** Ticks every second, as an uninterrupted pet would experience it. */
+    quietFor(ms: number) {
+      for (let passed = 0; passed < ms; passed += 1_000) {
+        now += 1_000;
+        service.tick();
+      }
+    },
+    interrupt() { service.cancel(1); },
+    liveliness(value: PetLiveliness) { liveliness = value; },
     busy(value: string | null) { busy = value; },
     get variations() { return variations; },
     result(index: number, outcome: "started" | "completed" | "cancelled" | "failed") {
@@ -36,39 +50,88 @@ function fixture(enabled: readonly string[] | "default" = ["read", "stretch"]) {
   };
 }
 
-// Quiet opportunities respect explicit opt-out, while idle variations run on their own calmer cadence.
+// Turning every trick off keeps the quiet variations going.
 {
   const f = fixture([]);
-  f.at(0); f.at(44_999); assert.equal(f.played.length, 0); assert.equal(f.variations, 0);
-  f.at(45_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
-  f.at(89_999); assert.equal(f.variations, 1);
-  f.at(90_000); assert.equal(f.variations, 2);
-  f.at(135_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 3);
+  f.at(0); f.quietFor(14_000); assert.equal(f.variations, 0);
+  f.quietFor(1_000); assert.equal(f.variations, 1);
+  f.quietFor(105_000); assert.equal(f.variations, 8);
+  assert.equal(f.played.length, 0);
 }
 
 // Pets without a saved preference run declared tricks automatically by default.
 {
   const f = fixture("default");
-  f.at(0); f.at(120_000); assert.equal(f.played[0]?.id, "read");
+  f.at(0); f.quietFor(59_000); assert.equal(f.played.length, 0);
+  f.quietFor(1_000); assert.equal(f.played[0]?.id, "read");
 }
 
-// Idle variations also fire between activities and reset when busy or an activity starts.
+// A pet that is interrupted every half minute still gets to its tricks and variations.
 {
   const f = fixture();
-  f.at(0); f.at(45_000); assert.equal(f.played.length, 0); assert.equal(f.variations, 1);
-  f.busy("working"); f.at(45_001);
-  f.busy(null); f.at(45_002); f.at(90_001); assert.equal(f.variations, 1);
-  f.at(90_002); assert.equal(f.variations, 2);
+  f.at(0);
+  for (let round = 0; round < 3; round += 1) {
+    f.quietFor(29_000);
+    f.interrupt();
+  }
+  assert.equal(f.played.length, 1);
+  assert.ok(f.variations >= 3, `only ${f.variations} variations played`);
 }
 
-// Busy interruption resets the opportunity and does not quarantine an asset.
+// Neither starts right after an interruption, even when it was already due.
 {
   const f = fixture();
-  f.at(0); f.at(120_000); assert.equal(f.played[0]?.id, "read");
-  f.busy("working"); f.at(120_001);
+  f.at(0); f.quietFor(59_000);
+  const variationsBefore = f.variations;
+  f.busy("working"); f.quietFor(120_000);
+  assert.equal(f.played.length, 0, "a busy pet does no tricks");
+  f.busy(null); f.quietFor(3_000);
+  assert.equal(f.variations, variationsBefore);
+  f.quietFor(6_000); assert.equal(f.played.length, 0);
+  f.quietFor(3_000); assert.equal(f.played.length, 1);
+}
+
+// Busy interruption stops a trick without quarantining its asset, and says so.
+{
+  const f = fixture();
+  f.at(0); f.quietFor(60_000); assert.equal(f.played[0]?.id, "read");
+  assert.deepEqual(f.playing, [true]);
+  f.busy("working"); f.at(60_001);
   assert.equal(f.service.getPlayingActivityId("cat"), null);
   assert.deepEqual(f.failed, []); assert.equal(f.stopped.length, 1);
-  f.busy(null); f.at(120_002); f.at(240_001); assert.equal(f.played.length, 1);
+  assert.deepEqual(f.playing, [true, false]);
+}
+
+// A trick that finishes, fails to load, or times out always reports that it ended.
+{
+  for (const finish of [
+    (f: ReturnType<typeof fixture>) => f.result(0, "completed"),
+    (f: ReturnType<typeof fixture>) => f.result(0, "failed"),
+    (f: ReturnType<typeof fixture>) => f.at(7_001),
+    (f: ReturnType<typeof fixture>) => f.service.remove(1),
+  ]) {
+    const f = fixture();
+    f.service.play("cat", "read", 1);
+    finish(f);
+    assert.deepEqual(f.playing, [true, false]);
+  }
+}
+
+// Liveliness sets how often a pet acts, and a livelier choice does not wait out the old pace.
+{
+  const count = (value: PetLiveliness): number => {
+    const f = fixture([]);
+    f.liveliness(value);
+    f.at(0); f.quietFor(600_000);
+    return f.variations;
+  };
+  assert.ok(count("calm") < count("normal"));
+  assert.ok(count("normal") < count("lively"));
+
+  const f = fixture();
+  f.liveliness("calm"); f.at(0); f.quietFor(1_000);
+  f.liveliness("lively"); f.quietFor(60_000);
+  assert.equal(f.played.length, 1);
 }
 
 // Only a first-frame acknowledgement consumes cooldown; cancellation before it does not.
@@ -78,14 +141,14 @@ function fixture(enabled: readonly string[] | "default" = ["read", "stretch"]) {
   assert.throws(() => f.service.play("cat", "stretch", 1), /already playing/);
   f.service.cancel(1);
   f.result(0, "started");
-  f.at(0); f.at(120_000); assert.equal(f.played[1]?.id, "read");
+  f.at(0); f.quietFor(60_000); assert.equal(f.played[1]?.id, "read");
   f.result(1, "started"); f.result(1, "completed");
   f.service.register(f.carrier(1, "pajamas"));
-  f.at(120_000); f.at(240_000); assert.equal(f.played[2]?.id, "stretch");
+  f.quietFor(61_000); assert.equal(f.played[2]?.id, "stretch");
   f.result(2, "started"); f.result(2, "completed");
   f.service.register(f.carrier());
-  f.at(240_000); f.at(360_000); assert.equal(f.played.length, 3);
-  f.at(480_000); assert.equal(f.played[3]?.id, "read");
+  f.quietFor(61_000); assert.equal(f.played.length, 3, "both tricks are too recent");
+  f.quietFor(60_000); assert.equal(f.played[3]?.id, "read");
 }
 
 // Wrong identity and stale generations cannot complete or fail a replacement.
@@ -126,7 +189,7 @@ assert.deepEqual(normalizePetActivityPreferences({ cat: ["read", "read", "cat_na
   const played: string[] = [];
   const stopped: string[] = [];
   const service = new PetActivityService({
-    now: () => now, random: () => 0, enabledIds: () => ["read"], onFailure: () => {},
+    now: () => now, random: () => 0, enabledIds: () => ["read"], liveliness: () => "normal", onPlayingChanged: () => {}, onFailure: () => {},
   });
   service.register({
     id: 1, petId: "cat", outfitId: "default", revision: "one", failureRevision: "one",

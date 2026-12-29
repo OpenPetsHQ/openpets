@@ -1,9 +1,41 @@
 import type { PetActivityIdentity } from "@open-pets/pet-format/activities";
+import type { PetLiveliness } from "../state/app-state-core.js";
 
-export const activityIdleDelayMs = 60_000;
-export const activityCooldownMs = 300_000;
-export const idleVariationMinDelayMs = 45_000;
-export const idleVariationMaxDelayMs = 110_000;
+export interface WaitRange {
+  readonly minMs: number;
+  readonly maxMs: number;
+}
+
+export interface IdlePacing {
+  /** Quiet time between tricks the pet does by itself. */
+  readonly trickWait: WaitRange;
+  /** Quiet time between quiet idle variations. */
+  readonly variationWait: WaitRange;
+  /** How long one trick rests before the pet may repeat it by itself. */
+  readonly trickCooldownMs: number;
+}
+
+export const idlePacing: Readonly<Record<PetLiveliness, IdlePacing>> = {
+  calm: {
+    trickWait: { minMs: 120_000, maxMs: 240_000 },
+    variationWait: { minMs: 45_000, maxMs: 110_000 },
+    trickCooldownMs: 300_000,
+  },
+  normal: {
+    trickWait: { minMs: 60_000, maxMs: 120_000 },
+    variationWait: { minMs: 15_000, maxMs: 30_000 },
+    trickCooldownMs: 180_000,
+  },
+  lively: {
+    trickWait: { minMs: 30_000, maxMs: 60_000 },
+    variationWait: { minMs: 8_000, maxMs: 16_000 },
+    trickCooldownMs: 90_000,
+  },
+};
+
+/** A pet that was just dragged, spoke, or walked settles this long before it acts by itself. */
+export const trickSettleMs = 10_000;
+export const variationSettleMs = 4_000;
 
 /**
  * Pets without a saved preference run all declared tricks automatically; once
@@ -35,13 +67,9 @@ export function updateEnabledPetActivityIds(
     : currentIds.filter((id) => id !== activityId);
 }
 
-export function nextActivityOpportunityMs(random: () => number): number {
-  return activityIdleDelayMs + 60_000 + Math.floor(Math.max(0, Math.min(1, random())) * 120_000);
-}
-
-export function nextIdleVariationMs(random: () => number): number {
+export function drawWaitMs(range: WaitRange, random: () => number): number {
   const clamped = Math.max(0, Math.min(1, random()));
-  return idleVariationMinDelayMs + Math.floor(clamped * (idleVariationMaxDelayMs - idleVariationMinDelayMs));
+  return range.minMs + Math.floor(clamped * (range.maxMs - range.minMs));
 }
 
 export function selectIdlePetActivity<T extends PetActivityIdentity>(
@@ -49,13 +77,14 @@ export function selectIdlePetActivity<T extends PetActivityIdentity>(
   enabledIds: readonly string[],
   lastPlayedAt: ReadonlyMap<string, number>,
   lastActivityId: string | null,
+  cooldownMs: number,
   now: number,
   random: () => number,
 ): T | null {
   const enabled = activities.filter((activity) => enabledIds.includes(activity.id));
   const candidates = enabled.filter((activity) => {
     const previous = lastPlayedAt.get(activity.id);
-    return (previous === undefined || now - previous >= activityCooldownMs)
+    return (previous === undefined || now - previous >= cooldownMs)
       && (enabled.length === 1 || activity.id !== lastActivityId);
   });
   if (candidates.length === 0) return null;

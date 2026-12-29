@@ -266,4 +266,10 @@ for (const { key, errMsg } of booleanKeys) {
   console.log("validatePreferencePatch: Motion playback speed — PASS");
 }
 
+{
+  assert.equal(validatePreferencePatch({ petLiveliness: "lively" }).petLiveliness, "lively");
+  assert.throws(() => validatePreferencePatch({ petLiveliness: "hyper" }), /Invalid pet liveliness/);
+  console.log("validatePreferencePatch: pet liveliness — PASS");
+}
+
 console.log("\nAll preference-patch tests passed.");

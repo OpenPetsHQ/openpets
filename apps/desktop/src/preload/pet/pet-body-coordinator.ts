@@ -43,6 +43,9 @@ export type {
   SemanticActionInput,
 } from "./pet-body-coordinator-types.js";
 
+const slowestBreath = 0.85;
+const fastestBreath = 1.1;
+
 /** Arbitrates semantic body playback and the single pending appearance. */
 export function createPetBodyCoordinator<TTimer = unknown>(
   options: PetBodyCoordinatorOptions<TTimer>,
@@ -231,6 +234,18 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     return samePlaybackTarget(a, b);
   }
 
+  /**
+   * Breathing and sleeping keep their natural pace whatever the user's Motion
+   * speed is, and no two breaths are exactly alike.
+   */
+  function breathingPace(item: ActivePlaybackItem, phase: "intro" | "body" | "outro"): number | undefined {
+    if (item.kind !== "context" || phase !== "body") return undefined;
+    const { idle, states } = bindings(item.appearance);
+    const breathing = [...idle, ...(states?.resting ?? [])];
+    if (!breathing.some((variant) => variant.animation === item.animation)) return undefined;
+    return slowestBreath + random() * (fastestBreath - slowestBreath);
+  }
+
   function playPhase(
     item: ActivePlaybackItem,
     phase: "intro" | "body" | "outro",
@@ -248,6 +263,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     void player.play(item.appearance, clipId, {
       still: item.still,
       repeatLoop,
+      pace: breathingPace(item, phase),
       onStarted() {
         if (active !== item || item.phase !== phase || item.started) return;
         item.started = true;

@@ -117,6 +117,8 @@ export type MotionOwner = { readonly pluginId: string; readonly generation: numb
 export type PlayOwner = { readonly sessionId: string; readonly generation: number };
 export type PlayCancelReason = "drag" | "unregistered" | "fullscreen";
 type PlayReservation = { owner: PlayOwner; onCancel: (reason: PlayCancelReason) => void };
+/** Why a pet that wanders should stay where it is for now. */
+export type RoamHold = "resting" | "trick";
 type FullscreenStatus = "clear" | "fullscreen" | "unknown" | "unsupported";
 let fullscreenStatus: FullscreenStatus = "unknown";
 
@@ -140,7 +142,7 @@ type MotionState = {
   automaticMovementOwners: Set<string>;
   play: PlayReservation | null;
   roaming: boolean;
-  resting: boolean;
+  roamHolds: Set<RoamHold>;
   roamDelay: number;
   moveKind: "plugin" | "play" | "roam" | "explicit" | null;
   moveResolve: (() => void) | null;
@@ -211,7 +213,7 @@ function stateFor(petHandleId: string, accessor: WindowAccessor): MotionState {
         automaticMovementOwners: new Set(),
         play: null,
         roaming: false,
-        resting: false,
+        roamHolds: new Set(),
         roamDelay: 0,
         moveKind: null,
         moveResolve: null,
@@ -378,13 +380,14 @@ export function motionSetRoaming(petHandleId: string, accessor: WindowAccessor, 
   syncLoop(petHandleId, accessor, state);
 }
 
-/** Pause automatic roaming while a pet window is holding the semantic `resting` state. */
-export function motionSetWindowResting(window: BrowserWindow, resting: boolean): void {
+/** Keep a pet window from strolling off while it sleeps or does a trick. */
+export function motionHoldWindowRoaming(window: BrowserWindow, reason: RoamHold, held: boolean): void {
   for (const [id, { accessor, state }] of motionStates) {
     if (accessor() !== window) continue;
-    if (state.resting === resting) continue;
-    state.resting = resting;
-    if (resting && state.moveKind === "roam") clearPetMove(state);
+    if (state.roamHolds.has(reason) === held) continue;
+    if (held) state.roamHolds.add(reason);
+    else state.roamHolds.delete(reason);
+    if (held && state.moveKind === "roam") clearPetMove(state);
     syncLoop(id, accessor, state);
   }
 }
@@ -459,7 +462,7 @@ export function motionStopAll(): void {
 
 function wantsTick(state: MotionState): boolean {
   if (state.moveTarget) return true;
-  return automaticMovementAllowed() && !state.play && (state.follow !== null || state.physics !== null || (state.roaming && !state.resting));
+  return automaticMovementAllowed() && !state.play && (state.follow !== null || state.physics !== null || (state.roaming && state.roamHolds.size === 0));
 }
 
 function syncLoop(_petHandleId: string, _accessor: WindowAccessor, state: MotionState): void {
@@ -516,7 +519,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   const windowSize = getWindowSize(state, window);
 
   const automatic = automaticMovementAllowed() && !state.play;
-  if (automatic && state.roaming && !state.resting && !state.follow && state.automaticMovementOwners.size === 0 && !state.moveTarget) {
+  if (automatic && state.roaming && state.roamHolds.size === 0 && !state.follow && state.automaticMovementOwners.size === 0 && !state.moveTarget) {
     state.roamDelay -= sharedTickerIntervalMs;
     if (state.roamDelay <= 0) {
       state.roamDelay = 8_000 + Math.random() * 10_000;

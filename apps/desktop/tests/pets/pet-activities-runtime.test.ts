@@ -30,7 +30,7 @@ const modules: Record<string, string> = {
   `,
   "./built-in-pet.js": "export const builtInPet = { id: 'builtin' };",
   "./installed-pet-layout.js": "export const readInstalledPetPackage = async () => ({ format: 'classic', metadata: { spritesheetPath:'spritesheet.webp', activities: globalThis.__petActivitiesRuntimeTest.activities } });",
-  "../shared/logger.js": "export const info = () => {}; export const warn = () => {};",
+  "../shared/logger.js": "export const debug = () => {}; export const info = () => {}; export const warn = () => {};",
   "./pet-atlas-validation.js": "export const readPetActivitySpritesheet = async () => globalThis.__petActivitiesRuntimeTest.readAsset();",
   "./pet-paths.js": "export const assertSafePetId = () => {}; export const getPetDir = () => '/pets/cat';",
   "./pet-window-gaze.js": "export const setPetGazeActivityOverride = () => {};",
@@ -115,7 +115,7 @@ try {
   mock.timers.tick(250);
 
   // The Resources HUD refreshes its noninteractive body every ten seconds. Idle still reaches its opportunity.
-  for (let refresh = 0; refresh < 12; refresh += 1) {
+  for (let refresh = 0; refresh < 6; refresh += 1) {
     runtime.preparePetActivityRender(window, false);
     runtime.updatePetActivityRender(window, { ...render });
     mock.timers.tick(10_000);

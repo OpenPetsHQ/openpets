@@ -109,7 +109,8 @@ require measured runtime evidence.
 
 Frame timing is the verified native duration divided by the clip's authored
 `playbackRate` and the user's global Motion speed preference (see
-[Motion speed](/pets#motion-speed)). The player owns that multiplication, so
+[Motion speed](/pets#motion-speed)). Breathing and sleeping loops carry their own
+natural pace instead of that preference. The player owns that multiplication, so
 loop scheduling, `remaining()` and the coordinator's outro-fits-deadline check
 all use the same effective rate.
 
@@ -243,7 +244,7 @@ author to supply the same nine animations:
   invented capability claims.
 - Neutral behavior can have several variants. The first `bindings.idle`
   entry is the repeating quiet base animation; additional entries are quiet
-  variations selected on a calm 45–110 second host cadence (without repeating
+  variations selected on the host's [idle pacing](/pet-animations#idle-pacing) (without repeating
   the same alternate back-to-back), played once and then returned to the base
   animation rather than looping indefinitely or competing with attention-seeking
   tricks.

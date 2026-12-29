@@ -37,7 +37,10 @@ export function describePetAnimations(pet: PetPackage, outfitId: string): PetAni
   });
   const entries: PetAnimationEntry[] = [];
 
-  const previews = (representation: CompanionRepresentation | undefined): readonly PetAnimationPreview[] => {
+  const previews = (
+    representation: CompanionRepresentation | undefined,
+    followsMotionSpeed = true,
+  ): readonly PetAnimationPreview[] => {
     if (!representation) return [];
     if (representation.format === "motion") {
       if (pet.format !== "motion") return [];
@@ -49,6 +52,7 @@ export function describePetAnimations(pet: PetPackage, outfitId: string): PetAni
           petId,
           clipId,
           playbackRate: pet.metadata.clips[clipId]?.playbackRate ?? 1,
+          followsMotionSpeed,
           posterUrl: petAnimationPosterUrl(petId, clipId),
         }];
       });
@@ -83,7 +87,7 @@ export function describePetAnimations(pet: PetPackage, outfitId: string): PetAni
     });
   };
 
-  add("idle", "state:idle", { kind: "state", state: "idle" }, previews(appearance.states.idle));
+  add("idle", "state:idle", { kind: "state", state: "idle" }, previews(appearance.states.idle, false));
   add("movement", "movement:right", { kind: "movement", direction: "right" }, previews(appearance.movement.right));
   add("movement", "movement:left", { kind: "movement", direction: "left" }, previews(appearance.movement.left));
   add("click", "action:greet", { kind: "action", action: "greet" }, previews(appearance.actions.greet));
@@ -100,7 +104,8 @@ export function describePetAnimations(pet: PetPackage, outfitId: string): PetAni
     add("movement", "held", { kind: "held" }, previews(appearance.held));
   }
   for (const state of busyStates) {
-    add("busy", `state:${state}`, { kind: "state", state }, previews(appearance.states[state]));
+    const followsMotionSpeed = state !== "resting";
+    add("busy", `state:${state}`, { kind: "state", state }, previews(appearance.states[state], followsMotionSpeed));
   }
 
   for (const activity of pet.metadata.activities ?? []) {

@@ -154,7 +154,7 @@ aliases.)*
 | CLI Command | Local IPC Method | Purpose |
 | --- | --- | --- |
 | `openpets settings get [--json]` | `settings.get` | Read all desktop preferences + `quietHours` + global plugin gates (`allowPluginAudio`, `allowPluginVoice`, `allowMicrophone`) in one flat, clean object. |
-| `openpets settings set (--key value ... \| --json <patch>) [--json]` | `settings.set` | Patch any desktop preference (scale, HUD scale, bubble look, size, duration and theme, motion speed, gaze, gravity/bounciness/friction, confinement, cross-display, pet pool, chat/talk buttons, shortcuts, theme, locale, launch behavior, auto-updates) and/or quiet hours / plugin gates in a single call. |
+| `openpets settings set (--key value ... \| --json <patch>) [--json]` | `settings.set` | Patch any desktop preference (scale, HUD scale, bubble look, size, duration and theme, motion speed, liveliness, gaze, gravity/bounciness/friction, confinement, cross-display, pet pool, chat/talk buttons, shortcuts, theme, locale, launch behavior, auto-updates) and/or quiet hours / plugin gates in a single call. |
 
 ### E. AI Assistant Providers & Coding Agents (`openpets provider ...`, alias `providers`)
 

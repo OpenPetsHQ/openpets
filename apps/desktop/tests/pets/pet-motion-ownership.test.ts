@@ -17,7 +17,7 @@ import {
   motionSetFollowCursor,
   motionSetFullscreenStatus,
   motionSetRoaming,
-  motionSetWindowResting,
+  motionHoldWindowRoaming,
 } from "../../src/pets/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache } from "../../src/platform/display.js";
 
@@ -152,10 +152,13 @@ test("resting pauses automatic roaming and cancels an active roam stroll", () =>
   _tickMotionForTesting();
   _tickMotionForTesting();
   const beforeRest = pet.position();
-  motionSetWindowResting(pet.window, true);
+  motionHoldWindowRoaming(pet.window, "resting", true);
   assert.equal(_sharedTickerActiveForTesting(), false);
   for (let i = 0; i < 40; i++) _tickMotionForTesting();
   assert.deepEqual(pet.position(), beforeRest);
-  motionSetWindowResting(pet.window, false);
+  motionHoldWindowRoaming(pet.window, "trick", true);
+  motionHoldWindowRoaming(pet.window, "resting", false);
+  assert.equal(_sharedTickerActiveForTesting(), false, "a trick still holds the pet in place");
+  motionHoldWindowRoaming(pet.window, "trick", false);
   assert.equal(_sharedTickerActiveForTesting(), true);
 });
