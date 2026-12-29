@@ -33,7 +33,7 @@ What makes `My Pets` and `Pet Detail` work visually and structurally:
    height (`108px` shelf-aligned) across top-level tabs with bold title, 1-line
    subtitle, **one** primary cobalt CTA per viewport, and balanced spot artwork.
 2. **Calm surface grammar & badge restraint** — Crisp cards (`14–16px` radius,
-   hairline `--cc-glass-edge` / `--cc-line` borders, subtle shadows) on a soft
+   hairline `--cc-card-line` / `--cc-line` borders, no shadows) on a tinted
    canvas; solid cobalt blue is reserved strictly for active selection or one
    primary action per viewport; cards avoid badge pile-ups.
 3. **Deliberate spatial proportions (no 600px white voids, no bespoke bloat)** —
@@ -468,8 +468,8 @@ Community`) → Workspace (`Plugins → Assistant → Agents [+ AI Setup] → Te
      image URL, otherwise a clean celebratory badge).
   3. Past Winners grid with **secondary outlined** `Install` buttons (ending
      the 7+ solid-blue CTA spam).
-- **Card surface & badge discipline**: Match `My Pets` glass surfaces
-  (`--cc-glass` / `--cc-glass-edge`) and cap announcement cards at 2 badges
+- **Card surface & badge discipline**: Match `My Pets` card surfaces
+  (`--cc-card` / `--cc-card-line`) and cap announcement cards at 2 badges
   (`v5.0.0`, `Pinned`).
 
 **Functional, Semantics, Overflow & Inline Cleanup**

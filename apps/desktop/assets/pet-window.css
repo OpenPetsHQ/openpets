@@ -11,55 +11,49 @@ body { -webkit-app-region: no-drag; pointer-events: none; }
 .stage .bubble.has-media { --bubble-scale: var(--pet-media-bubble-scale); --bubble-max-height: var(--pet-media-bubble-max-height); }
 .stage.has-pinned .bubble.has-media { --bubble-scale: var(--pet-pinned-media-bubble-scale); }
 .openpets-pet-buttons { position: absolute; top: 4px; z-index: 5; display: flex; flex-direction: column; gap: 4px; pointer-events: auto; -webkit-app-region: no-drag; }
-.openpets-companion-launcher { width: var(--pet-button-size); height: var(--pet-button-size); padding: 0; border: 1px solid rgba(255, 255, 255, 0.92); border-radius: 50%; background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(239, 246, 255, 0.94) 100%); color: #2563eb; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95); display: flex; align-items: center; justify-content: center; cursor: pointer; pointer-events: auto; -webkit-app-region: no-drag; transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease, color 140ms ease, background 140ms ease; }
+.openpets-companion-launcher { width: var(--pet-button-size); height: var(--pet-button-size); padding: 0; border: 1px solid #b3c0d8; border-radius: 50%; background: #ffffff; color: #2563eb; display: flex; align-items: center; justify-content: center; cursor: pointer; pointer-events: auto; -webkit-app-region: no-drag; transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms ease, background 140ms ease; }
 .openpets-companion-launcher svg { width: var(--pet-button-icon-size); height: var(--pet-button-icon-size); }
-.openpets-companion-launcher:hover { transform: scale(1.1); background: #ffffff; color: #1d4ed8; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28), 0 1px 3px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff; }
+.openpets-companion-launcher:hover { transform: scale(1.1); background: #eff6ff; color: #1d4ed8; }
 .openpets-companion-launcher:active { transform: scale(0.95); }
 .openpets-talk-button { color: #059669; }
-.openpets-talk-button:hover:not(:disabled):not(.is-processing) { color: #047857; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28), 0 1px 3px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff; }
+.openpets-talk-button:hover:not(:disabled):not(.is-processing) { color: #047857; }
 .openpets-talk-button.is-active {
   background: #ef4444;
   border-color: rgba(220, 38, 38, 0.85);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.38), 0 1px 2px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   animation: talk-pulse 1.8s ease-in-out infinite;
 }
 .openpets-talk-button.is-active:hover {
   background: #dc2626;
   border-color: #b91c1c;
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.48), 0 1px 3px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 .openpets-talk-button.is-processing,
 .openpets-talk-button:disabled {
-  background: linear-gradient(135deg, rgba(248, 250, 252, 0.94) 0%, rgba(241, 245, 249, 0.92) 100%);
+  background: #f1f5f9;
   border-color: rgba(203, 213, 225, 0.85);
   color: #94a3b8;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8);
   cursor: not-allowed;
   animation: processing-breathe 2s ease-in-out infinite;
 }
 .openpets-talk-button.is-processing:hover,
 .openpets-talk-button:disabled:hover {
   transform: none;
-  background: linear-gradient(135deg, rgba(248, 250, 252, 0.94) 0%, rgba(241, 245, 249, 0.92) 100%);
+  background: #f1f5f9;
   border-color: rgba(203, 213, 225, 0.85);
   color: #94a3b8;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 .openpets-check-in-button {
   position: relative;
   color: #4338ca;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  border: 1px solid #b3c0d8;
 }
 .openpets-check-in-button:hover {
   transform: scale(1.08);
   background: #f8fafc;
   color: #3730a3;
   border-color: #cbd5e1;
-  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.12);
 }
 .openpets-check-in-button:active {
   transform: scale(0.95);
@@ -160,12 +154,10 @@ html[data-pet-alpha-transparent="true"] .pet-shell { -webkit-app-region: no-drag
   flex-direction: column;
    gap: var(--pet-compact-composer-gap);
    padding: var(--pet-compact-composer-padding-y) var(--pet-compact-composer-padding-x);
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(240, 245, 255, 0.96) 55%, rgba(237, 233, 254, 0.95) 100%);
+  background: #ffffff;
   color: #172033;
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid #b3c0d8;
   border-radius: 14px;
-  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  backdrop-filter: var(--pet-compact-composer-backdrop-filter);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   pointer-events: auto;
   -webkit-app-region: no-drag;
@@ -180,12 +172,11 @@ html[data-pet-alpha-transparent="true"] .pet-shell { -webkit-app-region: no-drag
   bottom: -6px;
   width: 11px;
   height: 11px;
-  background: #eef3ff;
-  border-right: 1px solid rgba(203, 213, 225, 0.75);
-  border-bottom: 1px solid rgba(203, 213, 225, 0.75);
+  background: #ffffff;
+  border-right: 1px solid #b3c0d8;
+  border-bottom: 1px solid #b3c0d8;
   border-bottom-right-radius: 3px;
   transform: translateX(-50%) rotate(45deg);
-  box-shadow: 2px 2px 4px rgba(15, 23, 42, 0.06);
 }
 html[data-compact-composer-open="true"]:not([data-chat-expanded="true"]) .openpets-compact-composer {
   display: flex;
@@ -246,7 +237,6 @@ html[data-check-in-expanded="true"] .bubble:not(.is-pinned) {
   background: #ffffff;
   color: #0f172a;
   border-color: rgba(148, 163, 184, 0.4);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 .compact-composer-btn.is-open-chat:hover {
   color: #2563eb;
@@ -282,12 +272,11 @@ html[data-check-in-expanded="true"] .bubble:not(.is-pinned) {
   outline: none;
   pointer-events: auto;
   -webkit-app-region: no-drag;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease;
 }
 .compact-composer-textarea:focus {
   border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2), inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 0 0 1px #3b82f6;
 }
 .compact-composer-textarea::placeholder {
   color: #94a3b8;
@@ -308,19 +297,16 @@ html[data-check-in-expanded="true"] .bubble:not(.is-pinned) {
   transition: all 120ms ease;
 }
 .compact-composer-send-btn {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: #2563eb;
   color: #ffffff;
-  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.28);
 }
 .compact-composer-send-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
-  box-shadow: 0 3px 7px rgba(37, 99, 235, 0.38);
+  background: #1d4ed8;
   transform: scale(1.03);
 }
 .compact-composer-send-btn:disabled {
   background: rgba(203, 213, 225, 0.45);
   color: #94a3b8;
-  box-shadow: none;
   cursor: not-allowed;
   transform: none;
 }
@@ -362,12 +348,10 @@ html[data-check-in-expanded="true"] .bubble:not(.is-pinned) {
   box-sizing: border-box;
   display: none;
   flex-direction: column;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(240, 245, 255, 0.96) 55%, rgba(237, 233, 254, 0.95) 100%);
+  background: #ffffff;
   color: #0f172a;
-  border: 1px solid rgba(226, 232, 240, 0.95);
+  border: 1px solid #b3c0d8;
   border-radius: 20px;
-  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 1);
-  backdrop-filter: blur(20px);
   overflow: visible;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   pointer-events: auto;
@@ -387,12 +371,11 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   bottom: -6px;
   width: 12px;
   height: 12px;
-  background: #ede9fe;
-  border-right: 1px solid rgba(226, 232, 240, 0.95);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.95);
+  background: #f8fafc;
+  border-right: 1px solid #b3c0d8;
+  border-bottom: 1px solid #b3c0d8;
   border-bottom-right-radius: 3px;
   transform: translateX(-50%) rotate(45deg);
-  box-shadow: 3px 3px 6px rgba(15, 23, 42, 0.08);
   z-index: 1;
 }
 .chat-header {
@@ -443,7 +426,6 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   font-weight: 600;
   color: #475569;
   border: 1px solid rgba(203, 213, 225, 0.7);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -477,7 +459,6 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   color: #334155;
   font-size: 11px;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   cursor: pointer;
   pointer-events: auto;
   -webkit-app-region: no-drag;
@@ -489,7 +470,7 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   color: #0f172a;
 }
 .chat-voice-btn.is-active {
-  background: linear-gradient(135deg, rgba(252, 231, 243, 0.95) 0%, rgba(243, 232, 255, 0.95) 100%);
+  background: #fce7f3;
   border-color: rgba(236, 72, 153, 0.4);
   color: #db2777;
 }
@@ -519,7 +500,7 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
 }
 .chat-voice-banner {
   padding: 7px 14px;
-  background: linear-gradient(90deg, rgba(239, 246, 255, 0.95) 0%, rgba(243, 232, 255, 0.95) 100%);
+  background: #eff6ff;
   border-bottom: 1px solid rgba(191, 219, 254, 0.8);
   display: flex;
   align-items: center;
@@ -565,7 +546,6 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   color: #1e40af;
   font-size: 10px;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   cursor: pointer;
   pointer-events: auto;
   -webkit-app-region: no-drag;
@@ -649,17 +629,15 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   white-space: pre-wrap;
 }
 .chat-msg.is-user .chat-msg-bubble {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: #2563eb;
   color: #ffffff;
   border-radius: 14px 14px 2px 14px;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
 }
 .chat-msg.is-assistant .chat-msg-bubble {
   background: #ffffff;
   border: 1px solid rgba(226, 232, 240, 0.95);
   color: #1e293b;
   border-radius: 14px 14px 14px 2px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   white-space: normal;
 }
 .chat-msg.is-assistant .chat-msg-bubble p {
@@ -721,7 +699,6 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   background: #ffffff;
   border: 1px solid rgba(226, 232, 240, 0.95);
   border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -793,7 +770,6 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   cursor: pointer;
   pointer-events: auto;
   -webkit-app-region: no-drag;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   transition: all 120ms ease;
   user-select: none;
 }
@@ -802,14 +778,13 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   border-color: rgba(59, 130, 246, 0.4);
   color: #1d4ed8;
   transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.12);
 }
 .chat-composer {
   padding: 10px 14px 14px;
   border-top: 1px solid rgba(226, 232, 240, 0.9);
   border-bottom-left-radius: 19px;
   border-bottom-right-radius: 19px;
-  background: rgba(248, 250, 252, 0.85);
+  background: #f8fafc;
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -837,12 +812,11 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   outline: none;
   pointer-events: auto;
   -webkit-app-region: no-drag;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease;
 }
 .chat-textarea:focus {
   border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2), inset 0 1px 2px rgba(15, 23, 42, 0.03);
+  box-shadow: 0 0 0 1px #3b82f6;
 }
 .chat-textarea::placeholder {
   color: #94a3b8;
@@ -862,19 +836,16 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   transition: all 140ms ease;
 }
 .chat-send-btn {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: #2563eb;
   color: #ffffff;
-  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.28);
 }
 .chat-send-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
-  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35);
+  background: #1d4ed8;
   transform: scale(1.02);
 }
 .chat-send-btn:disabled {
   background: rgba(203, 213, 225, 0.45);
   color: #94a3b8;
-  box-shadow: none;
   cursor: not-allowed;
   transform: none;
 }
@@ -905,9 +876,8 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
   flex-direction: column;
   background: #ffffff;
   color: #0f172a;
-  border: 1px solid rgba(226, 232, 240, 0.95);
+  border: 1px solid #b3c0d8;
   border-radius: 16px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
   overflow: visible;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   pointer-events: auto;
@@ -928,11 +898,10 @@ html[data-check-in-expanded="true"] .openpets-check-in-panel {
   width: 12px;
   height: 12px;
   background: #ffffff;
-  border-right: 1px solid rgba(226, 232, 240, 0.95);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.95);
+  border-right: 1px solid #b3c0d8;
+  border-bottom: 1px solid #b3c0d8;
   border-bottom-right-radius: 3px;
   transform: translateX(-50%) rotate(45deg);
-  box-shadow: 3px 3px 6px rgba(15, 23, 42, 0.06);
   z-index: 1;
 }
 .check-in-header {
@@ -1286,8 +1255,8 @@ html[data-pet-happy] .pet-shell { transform-origin: 50% 100%; animation: pet-snu
 @keyframes pet-breathe { 0%, 100% { scale: 1 1; } 50% { scale: 1.015 0.965; } }
 @keyframes pet-snuggle { 0% { scale: 1 1; } 60% { scale: 1.045 0.94; } 100% { scale: 1.03 0.96; } }
 @keyframes talk-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.44), 0 2px 8px rgba(239, 68, 68, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
-  50% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12), 0 2px 10px rgba(239, 68, 68, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+  0%, 100% { background: #ef4444; }
+  50% { background: #c81e1e; }
 }
 @keyframes processing-breathe {
   0%, 100% { opacity: 0.65; }

@@ -99,7 +99,6 @@ export function createPetWindowCss(
     `--pet-sign-${sign}: ${createSignUrl(assetsUrl, `${sign}.webp`)}`,
     `--pet-sign-${sign}-pixel: ${createSignUrl(assetsUrl, `${sign}-pixel.png`)}`,
   ]);
-  const compactComposerBackdropFilter = process.platform === "win32" ? "none" : "blur(10px)";
 
   const rootVars = [
     "color-scheme: dark",
@@ -136,7 +135,6 @@ export function createPetWindowCss(
     `--pet-compact-composer-gap: ${compactComposerGeometry.gap}px`,
     `--pet-compact-composer-padding-y: ${compactComposerGeometry.paddingY}px`,
     `--pet-compact-composer-padding-x: ${compactComposerGeometry.paddingX}px`,
-    `--pet-compact-composer-backdrop-filter: ${compactComposerBackdropFilter}`,
     `--pet-compact-composer-textarea-max-height: ${compactComposerGeometry.textareaMaxHeight}px`,
     `--pet-compact-composer-error-max-height: ${compactComposerGeometry.errorMaxHeight}px`,
     `--pet-chat-panel-bottom: ${chatPanelBottom}px`,

@@ -14,10 +14,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 18px 20px;
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-settings-skel-line {
@@ -76,10 +75,9 @@
   width: 18px;
   height: 18px;
   margin-top: -6px;
-  border: 0;
+  border: 2px solid var(--cc-accent);
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(18, 26, 46, 0.3), 0 0 0 1px var(--cc-line-strong);
   -webkit-appearance: none;
   appearance: none;
 }
@@ -89,7 +87,7 @@
 }
 
 .cc-range input[type="range"]:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--cc-accent-soft), 0 0 0 1px var(--cc-accent);
+  box-shadow: 0 0 0 2px var(--cc-surface), 0 0 0 4px var(--cc-accent);
 }
 
 .cc-range-value {

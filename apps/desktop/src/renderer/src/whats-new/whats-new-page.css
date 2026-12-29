@@ -57,18 +57,13 @@
   gap: 14px;
   padding: 18px 20px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge, var(--cc-line));
-  background: var(--cc-glass, var(--cc-surface));
-  box-shadow: var(--cc-glass-shadow, 0 1px 2px color-mix(in srgb, var(--cc-ink) 4%, transparent));
+  border: 1px solid var(--cc-card-line);
+  background: var(--cc-card);
 }
 
 .wn-card.is-pinned {
   border-color: color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 36%, var(--cc-line));
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 7%, var(--cc-surface)) 0%,
-    var(--cc-glass, var(--cc-surface)) 90px
-  );
+  background: color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 5%, var(--cc-surface));
 }
 
 .wn-card-meta {
@@ -181,11 +176,7 @@
   padding: 18px;
   min-height: 180px;
   max-height: 300px;
-  background: radial-gradient(
-    circle at center,
-    color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 10%, var(--cc-surface-2)),
-    var(--cc-surface-2)
-  );
+  background: color-mix(in srgb, var(--promo-accent, var(--cc-accent)) 7%, var(--cc-surface-2));
 }
 
 .wn-image-contain {
@@ -340,9 +331,8 @@
   gap: 6px;
   padding: 36px 24px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   background: var(--cc-surface);
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .wn-empty-icon {

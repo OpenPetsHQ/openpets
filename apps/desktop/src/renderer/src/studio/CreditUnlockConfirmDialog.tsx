@@ -45,7 +45,6 @@ export function CreditUnlockConfirmDialog({
     >
       <div className="cc-studio-modal-hero is-warm">
         <div className="cc-studio-modal-hero-art is-sm">
-          <div className="cc-studio-glow is-warm" aria-hidden="true" />
           <img
             src={studioArtUrl("cat-coin.webp")}
             alt=""

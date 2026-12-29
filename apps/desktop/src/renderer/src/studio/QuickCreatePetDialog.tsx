@@ -408,7 +408,6 @@ export function QuickCreatePetDialog({
         <div className="cc-studio-modal-header">
           <div className="cc-studio-modal-hero">
             <div className="cc-studio-modal-hero-art is-sm">
-              <div className="cc-studio-glow" aria-hidden="true" />
               <img
                 src={heroArt}
                 alt=""

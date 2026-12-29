@@ -21,7 +21,6 @@
   border-radius: var(--cc-radius);
   border: 1px solid var(--cc-accent-line);
   background: var(--cc-surface);
-  box-shadow: 0 12px 32px rgba(12, 18, 34, 0.2);
   color: var(--cc-ink);
   font-size: 13px;
   font-weight: 500;
@@ -54,12 +53,7 @@
   padding: 6px 10px 6px 12px;
   border-radius: var(--cc-radius);
   border: 1px solid color-mix(in srgb, var(--cc-accent) 20%, var(--cc-line));
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--cc-accent) 7%, var(--cc-surface)) 0%,
-    color-mix(in srgb, var(--cc-motion) 5%, var(--cc-surface)) 100%
-  );
-  box-shadow: var(--cc-glass-shadow);
+  background: color-mix(in srgb, var(--cc-accent) 6%, var(--cc-surface));
 }
 
 .cc-feed-release-pill {
@@ -99,9 +93,8 @@
   gap: 12px;
   padding: 16px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   background: var(--cc-surface);
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-feed-skeleton-card.is-short {
@@ -111,13 +104,7 @@
 .cc-feed-skeleton-card:empty {
   height: 184px;
   padding: 0;
-  background: linear-gradient(
-    90deg,
-    var(--cc-surface-2) 25%,
-    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
-    var(--cc-surface-2) 75%
-  );
-  background-size: 200% 100%;
+  background: var(--cc-track);
 }
 
 .cc-feed-skeleton-card.is-short:empty {
@@ -126,7 +113,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .cc-feed-skeleton-card:empty {
-    animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
+    animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
   }
 }
 
@@ -237,12 +224,7 @@ body.theme-dark .cc-feed-eyebrow.is-challenge {
   padding: 18px 20px;
   border-radius: var(--cc-radius);
   border: 1px solid var(--cc-accent-line);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--cc-accent) 10%, var(--cc-glass, var(--cc-surface))),
-    var(--cc-glass, var(--cc-surface)) 60%
-  );
-  box-shadow: var(--cc-glass-shadow);
+  background: color-mix(in srgb, var(--cc-accent) 6%, var(--cc-surface));
 }
 
 .cc-feed-ballot-header {
@@ -308,12 +290,11 @@ body.theme-dark .cc-feed-eyebrow.is-challenge {
   gap: 6px;
   padding: 10px 8px;
   border-radius: 12px;
-  border: 1.5px solid var(--cc-raised-line);
+  border: 1.5px solid var(--cc-line-strong);
   background: var(--cc-surface);
   color: var(--cc-ink);
   cursor: pointer;
   transition: border-color 140ms ease, transform 140ms ease;
-  box-shadow: var(--cc-raised-shadow);
 }
 
 .cc-feed-ballot-option:hover:not(:disabled) {
@@ -387,23 +368,20 @@ body.theme-dark .cc-feed-eyebrow.is-challenge {
   align-items: center;
   gap: 4px;
   margin-top: 2px;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
-  border: 1px solid var(--cc-line-strong);
-  background: var(--cc-surface-2);
+  background: var(--cc-control);
   color: var(--cc-ink);
   font-size: 11.5px;
   font-weight: 600;
 }
 
 .cc-feed-ballot-option:hover:not(:disabled) .cc-feed-ballot-vote-pill {
-  border-color: var(--cc-accent-line);
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent-ink);
+  background: var(--cc-control-hover);
+  color: var(--cc-ink);
 }
 
 .cc-feed-ballot-vote-pill.is-picked {
-  border-color: var(--cc-accent-line);
   background: var(--cc-accent-soft);
   color: var(--cc-accent-ink);
 }
@@ -428,9 +406,8 @@ body.theme-dark .cc-feed-eyebrow.is-challenge {
   gap: 14px;
   padding: 18px 20px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   background: var(--cc-surface);
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-feed-motion-header {
@@ -543,9 +520,8 @@ body.theme-dark .cc-feed-eyebrow.is-challenge {
   gap: 12px;
   padding: 16px 18px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge, var(--cc-line));
-  background: var(--cc-glass, var(--cc-surface));
-  box-shadow: var(--cc-glass-shadow);
+  border: 1px solid var(--cc-card-line);
+  background: var(--cc-card);
 }
 
 .cc-feed-card-header {
@@ -1031,7 +1007,6 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   padding: 0;
   background: transparent;
   border: none;
-  box-shadow: none;
   overflow: visible;
 }
 
@@ -1137,7 +1112,6 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   background: var(--cc-field);
   color: var(--cc-ink);
   font-size: 13.5px;
-  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-feed-auth-sent {
@@ -1169,7 +1143,6 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   font-size: 13.5px;
   line-height: 1.5;
   resize: vertical;
-  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-feed-composer-meta {
@@ -1332,7 +1305,6 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   background: var(--cc-field);
   color: var(--cc-ink);
   font-size: 13px;
-  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-feed-field input:focus,
@@ -1343,7 +1315,7 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   outline: none;
   border-color: var(--cc-accent);
   background: var(--cc-surface);
-  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+  box-shadow: 0 0 0 1px var(--cc-accent);
 }
 
 /* =========================================================================
@@ -1407,75 +1379,80 @@ dialog.cc-modal.cc-feed-lightbox-modal {
 }
 
 /* Paired Light / Dark Challenge Theme Tokens */
+/* On a tinted challenge card, buttons use the fill made for tinted panels. */
+[class*="is-theme-"] {
+  --cc-control: var(--cc-control-on-tint);
+  --cc-control-hover: var(--cc-control-on-tint-hover);
+}
 .is-theme-launch {
-  --ch-bg: linear-gradient(135deg, #eef4ff 0%, #f8f5ff 100%);
+  --ch-bg: #eef4ff;
   --ch-border: #bfd4ff;
   --ch-accent: #1f6bff;
   --ch-ink: #122146;
 }
 .is-theme-amber {
-  --ch-bg: linear-gradient(135deg, #fff8eb 0%, #fff1d6 100%);
+  --ch-bg: #fff5e0;
   --ch-border: #f3c882;
   --ch-accent: #c26a00;
   --ch-ink: #3c2400;
 }
 .is-theme-mint {
-  --ch-bg: linear-gradient(135deg, #edfcf5 0%, #e1f8f0 100%);
+  --ch-bg: #e6f9f1;
   --ch-border: #9ee0c4;
   --ch-accent: #0f7d52;
   --ch-ink: #0c3525;
 }
 .is-theme-violet {
-  --ch-bg: linear-gradient(135deg, #f4f0ff 0%, #ece6ff 100%);
+  --ch-bg: #f1ecff;
   --ch-border: #c9b8ff;
   --ch-accent: #6338d1;
   --ch-ink: #271654;
 }
 .is-theme-blue {
-  --ch-bg: linear-gradient(135deg, #eef7ff 0%, #e3f1ff 100%);
+  --ch-bg: #e8f4ff;
   --ch-border: #a8d2ff;
   --ch-accent: #1463b8;
   --ch-ink: #0f2c4d;
 }
 .is-theme-rose {
-  --ch-bg: linear-gradient(135deg, #fff0f4 0%, #ffe6ee 100%);
+  --ch-bg: #ffebf1;
   --ch-border: #f7b8ca;
   --ch-accent: #c12b5e;
   --ch-ink: #4a1226;
 }
 
 body.theme-dark .cc-shell .is-theme-launch {
-  --ch-bg: linear-gradient(135deg, rgba(31, 107, 255, 0.2) 0%, rgba(109, 79, 224, 0.16) 100%);
+  --ch-bg: rgba(31, 107, 255, 0.2);
   --ch-border: rgba(91, 147, 255, 0.42);
   --ch-accent: #8db4ff;
   --ch-ink: #eef2ff;
 }
 body.theme-dark .cc-shell .is-theme-amber {
-  --ch-bg: linear-gradient(135deg, rgba(217, 119, 6, 0.22) 0%, rgba(180, 83, 9, 0.14) 100%);
+  --ch-bg: rgba(217, 119, 6, 0.22);
   --ch-border: rgba(245, 158, 11, 0.42);
   --ch-accent: #fbbf24;
   --ch-ink: #fef3c7;
 }
 body.theme-dark .cc-shell .is-theme-mint {
-  --ch-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.12) 100%);
+  --ch-bg: rgba(16, 185, 129, 0.18);
   --ch-border: rgba(52, 211, 153, 0.38);
   --ch-accent: #6ee7b7;
   --ch-ink: #ecfdf5;
 }
 body.theme-dark .cc-shell .is-theme-violet {
-  --ch-bg: linear-gradient(135deg, rgba(139, 92, 246, 0.22) 0%, rgba(99, 102, 241, 0.14) 100%);
+  --ch-bg: rgba(139, 92, 246, 0.22);
   --ch-border: rgba(167, 139, 250, 0.42);
   --ch-accent: #c4b5fd;
   --ch-ink: #f5f3ff;
 }
 body.theme-dark .cc-shell .is-theme-blue {
-  --ch-bg: linear-gradient(135deg, rgba(14, 165, 233, 0.2) 0%, rgba(37, 99, 235, 0.14) 100%);
+  --ch-bg: rgba(14, 165, 233, 0.2);
   --ch-border: rgba(56, 189, 248, 0.38);
   --ch-accent: #7dd3fc;
   --ch-ink: #f0f9ff;
 }
 body.theme-dark .cc-shell .is-theme-rose {
-  --ch-bg: linear-gradient(135deg, rgba(244, 63, 94, 0.2) 0%, rgba(219, 39, 119, 0.14) 100%);
+  --ch-bg: rgba(244, 63, 94, 0.2);
   --ch-border: rgba(251, 113, 133, 0.4);
   --ch-accent: #fda4af;
   --ch-ink: #fff1f2;
@@ -1981,6 +1958,10 @@ body.theme-dark .cc-shell .is-theme-rose {
   font-size: 12.5px;
 }
 
+.cc-challenge-teaser-copy .cc-feed-eyebrow {
+  align-self: flex-start;
+}
+
 .cc-challenge-teaser-copy span {
   opacity: 0.85;
   overflow: hidden;
@@ -2043,10 +2024,9 @@ body.theme-dark .cc-shell .is-theme-rose {
   gap: 6px;
   padding: 14px 12px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   background: var(--cc-surface);
   text-align: center;
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-podium-card.is-rank-1 {
@@ -2122,10 +2102,9 @@ body.theme-dark .cc-shell .is-theme-rose {
   display: flex;
   flex-direction: column;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   background: var(--cc-surface);
   overflow: hidden;
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-entry-card-art {
@@ -2169,7 +2148,7 @@ body.theme-dark .cc-shell .is-theme-rose {
   padding: 16px 18px;
   border-radius: var(--cc-radius);
   border: 1px solid var(--cc-accent-line);
-  background: linear-gradient(135deg, var(--cc-accent-soft), var(--cc-surface) 70%);
+  background: var(--cc-accent-soft);
 }
 
 .cc-payoff-copy h3 {
@@ -2203,9 +2182,8 @@ body.theme-dark .cc-shell .is-theme-rose {
   gap: 12px;
   padding: 12px;
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge, var(--cc-line));
-  background: var(--cc-glass, var(--cc-surface));
-  box-shadow: var(--cc-glass-shadow);
+  border: 1px solid var(--cc-card-line);
+  background: var(--cc-card);
 }
 
 .cc-pet-vote-winner-thumb {
@@ -2246,15 +2224,14 @@ body.theme-dark .cc-shell .is-theme-rose {
 /* Creator Profile & Edit Profile */
 .cc-profile-hero {
   border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   background: var(--cc-surface);
   overflow: hidden;
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-profile-cover {
   block-size: 128px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--cc-accent) 26%, var(--cc-surface)), color-mix(in srgb, var(--cc-motion) 22%, var(--cc-surface-2)));
+  background: color-mix(in srgb, var(--cc-accent) 20%, var(--cc-surface));
   overflow: hidden;
 }
 
@@ -2430,7 +2407,7 @@ body.theme-dark .cc-shell .is-theme-rose {
 .cc-edit-cover-preview {
   block-size: 92px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--cc-accent-soft), var(--cc-motion-soft));
+  background: var(--cc-accent-soft);
   overflow: hidden;
 }
 
@@ -2470,7 +2447,6 @@ body.theme-dark .cc-shell .is-theme-rose {
   color: var(--cc-ink);
   font: inherit;
   font-weight: 400;
-  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-edit-handle-input {
@@ -2480,7 +2456,6 @@ body.theme-dark .cc-shell .is-theme-rose {
   border: 1px solid var(--cc-field-line);
   background: var(--cc-field);
   padding-left: 10px;
-  box-shadow: var(--cc-field-shadow);
 }
 
 .cc-edit-handle-input input {

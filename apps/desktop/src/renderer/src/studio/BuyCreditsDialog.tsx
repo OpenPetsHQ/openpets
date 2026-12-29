@@ -192,7 +192,6 @@ export function BuyCreditsDialog({
     >
       <div className="cc-studio-modal-hero is-warm">
         <div className="cc-studio-modal-hero-art">
-          <div className="cc-studio-glow is-warm" aria-hidden="true" />
           <img
             src={studioArtUrl("cat-coin.webp")}
             alt=""
@@ -316,7 +315,6 @@ export function BuyCreditsDialog({
                   {t("cc.credits.pill", { count: pack.credits })}
                 </strong>
                 <div className="cc-credit-pack-art">
-                  <div className="cc-studio-glow is-warm" aria-hidden="true" />
                   <img
                     src={creditPackCoinArt(index, packs.length)}
                     alt=""

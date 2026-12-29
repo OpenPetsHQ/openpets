@@ -15,7 +15,7 @@
   gap: 6px;
   min-width: 0;
   padding: 5px 5px 8px;
-  border: 1px solid var(--cc-raised-line);
+  border: 1px solid var(--cc-line-strong);
   border-radius: var(--cc-radius-sm);
   background: var(--cc-surface);
   color: var(--cc-muted);
@@ -23,8 +23,7 @@
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 130ms ease, box-shadow 130ms ease;
-  box-shadow: var(--cc-raised-shadow);
+  transition: border-color 130ms ease;
 }
 
 .cc-bubble-style:hover:not(:disabled) {

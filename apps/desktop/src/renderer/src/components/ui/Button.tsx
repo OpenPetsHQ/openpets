@@ -4,9 +4,6 @@ export const buttonVariantClass = {
   primary: "btn-primary",
   secondary: "btn-secondary",
   danger: "btn-danger",
-  success: "btn-success",
-  warning: "btn-warning",
-  accent: "btn-accent",
 } as const;
 
 export type ButtonVariant = keyof typeof buttonVariantClass;

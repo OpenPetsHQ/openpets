@@ -638,7 +638,6 @@ export function StudioProjectDetailView({
         <section className="cc-studio-section cc-studio-ready">
           <div className="cc-studio-ready-stage">
             <div className="cc-studio-ready-preview">
-              <div className="cc-studio-glow" aria-hidden="true" />
               {project.atlasUrl && (
                 <SpriteFrame src={project.atlasUrl} label={project.name} size="detail" playing />
               )}

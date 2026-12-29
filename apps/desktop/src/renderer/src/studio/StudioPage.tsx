@@ -318,7 +318,6 @@ export function StudioPage({
               </div>
             </div>
             <div className="cc-studio-showcase-art">
-              <div className="cc-studio-glow" aria-hidden="true" />
               <img
                 src={studioArtUrl("studio-hero.webp")}
                 alt=""
@@ -404,7 +403,6 @@ export function StudioPage({
         <>
           <section className="cc-studio-empty-stage">
             <div className="cc-studio-empty-art">
-              <div className="cc-studio-glow is-warm" aria-hidden="true" />
               <img
                 src={studioArtUrl("egg-bed.webp")}
                 alt=""
@@ -457,7 +455,6 @@ export function StudioPage({
 
           <section className="cc-studio-earn-banner">
             <div className="cc-studio-earn-banner-art">
-              <div className="cc-studio-glow is-emerald" aria-hidden="true" />
               <img
                 src={studioArtUrl("earn-hero.webp")}
                 alt=""

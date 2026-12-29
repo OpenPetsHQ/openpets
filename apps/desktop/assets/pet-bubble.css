@@ -36,7 +36,6 @@
   --b-code: var(--b-button);
   --b-icon-radius: 999px;
   --b-icon-ring: inset 0 1px 2px rgba(255, 255, 255, 0.28);
-  --b-icon-glow: 0;
   --b-bar-radius: 99px;
   --b-tail: var(--b-bg);
 
@@ -136,7 +135,7 @@
   color: #fff;
   font: 900 12px/18px var(--b-sans);
   text-align: center;
-  box-shadow: var(--b-icon-ring), 0 2px 7px rgb(from var(--tone) r g b / var(--b-icon-glow));
+  box-shadow: var(--b-icon-ring);
 }
 .bubble-status-icon::before { content: attr(data-icon); display: block; width: 18px; height: 18px; line-height: 18px; text-align: center; transform: none; }
 .bubble-status-icon.has-svg::before { content: none; }
@@ -263,18 +262,14 @@
 .bubble.accent-pink { --accent: #be185d; }
 .bubble.accent-slate { --accent: #475569; }
 
-/* --- Classic: soft gradient. Accents tint the background only. ------------ */
+/* --- Classic: one flat tint with a thin line. Accents recolor both. ------- */
 .bubble[data-bubble-style="classic"] {
-  --b-bg: linear-gradient(135deg, var(--from), var(--to));
-  --from: light-dark(rgba(239, 246, 255, 0.97), rgba(30, 41, 59, 0.96));
-  --to: light-dark(rgba(237, 233, 254, 0.96), rgba(46, 38, 78, 0.95));
+  --b-bg: light-dark(#edf1fe, #232b3d);
   --b-ink: light-dark(#172033, #e2e8f0);
-  --b-line: 1px solid light-dark(rgba(255, 255, 255, 0.78), rgba(148, 163, 184, 0.28));
-  --b-tail-line: 1px solid light-dark(rgba(255, 255, 255, 0.56), rgba(148, 163, 184, 0.22));
-  --b-tail-shadow: 3px 3px 7px light-dark(rgba(15, 23, 42, 0.08), rgba(2, 6, 23, 0.25));
+  --b-line: 1px solid color-mix(in srgb, var(--accent, light-dark(#5b6b94, #8b98b8)) 42%, var(--b-bg));
+  --b-tail-line: var(--b-line);
   --b-radius: 14px;
   --b-radius-message: 14px 14px 3px 14px;
-  --b-shadow: 0 12px 24px light-dark(rgba(15, 23, 42, 0.16), rgba(2, 6, 23, 0.42)), 0 2px 5px light-dark(rgba(15, 23, 42, 0.12), rgba(2, 6, 23, 0.3)), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.08));
   --b-divider: light-dark(rgba(30, 58, 138, 0.12), rgba(148, 163, 184, 0.2));
   --b-code: light-dark(rgba(30, 58, 138, 0.08), rgba(148, 163, 184, 0.18));
   --b-button: light-dark(rgba(30, 58, 138, 0.1), rgba(148, 163, 184, 0.16));
@@ -286,28 +281,25 @@
   --b-danger-hover: #dc2626;
   --b-field: light-dark(rgba(255, 255, 255, 0.9), rgba(15, 23, 42, 0.6));
   --b-field-line: 1px solid light-dark(rgba(30, 58, 138, 0.25), rgba(148, 163, 184, 0.35));
-  --b-icon-glow: 0.34;
+  --b-icon-ring: none;
 }
-.bubble[data-bubble-style="classic"].accent-blue { --from: light-dark(rgba(219, 234, 254, 0.97), rgba(30, 58, 138, 0.96)); --to: light-dark(rgba(191, 219, 254, 0.94), rgba(30, 41, 59, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-purple { --from: light-dark(rgba(237, 233, 254, 0.97), rgba(76, 29, 149, 0.96)); --to: light-dark(rgba(221, 214, 254, 0.94), rgba(46, 38, 78, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-green { --from: light-dark(rgba(220, 252, 231, 0.97), rgba(20, 83, 45, 0.96)); --to: light-dark(rgba(187, 247, 208, 0.94), rgba(30, 41, 59, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-amber { --from: light-dark(rgba(254, 243, 199, 0.97), rgba(120, 53, 15, 0.96)); --to: light-dark(rgba(253, 230, 138, 0.94), rgba(41, 37, 36, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-red { --from: light-dark(rgba(254, 226, 226, 0.97), rgba(127, 29, 29, 0.96)); --to: light-dark(rgba(254, 202, 202, 0.94), rgba(41, 37, 36, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-pink { --from: light-dark(rgba(252, 231, 243, 0.97), rgba(131, 24, 67, 0.96)); --to: light-dark(rgba(251, 207, 232, 0.94), rgba(46, 38, 78, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-slate { --from: light-dark(rgba(241, 245, 249, 0.97), rgba(51, 65, 85, 0.96)); --to: light-dark(rgba(226, 232, 240, 0.94), rgba(30, 41, 59, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-blue { --b-bg: light-dark(#dbeafe, #22386f); }
+.bubble[data-bubble-style="classic"].accent-purple { --b-bg: light-dark(#ede9fe, #3d2a70); }
+.bubble[data-bubble-style="classic"].accent-green { --b-bg: light-dark(#dcfce7, #1d4631); }
+.bubble[data-bubble-style="classic"].accent-amber { --b-bg: light-dark(#fef3c7, #5a3415); }
+.bubble[data-bubble-style="classic"].accent-red { --b-bg: light-dark(#fee2e2, #612323); }
+.bubble[data-bubble-style="classic"].accent-pink { --b-bg: light-dark(#fce7f3, #602040); }
+.bubble[data-bubble-style="classic"].accent-slate { --b-bg: light-dark(#f1f5f9, #334155); }
 .bubble[data-bubble-style="classic"].is-pinned {
   --b-ink: light-dark(#334155, #f1f5f9);
   --b-ink-soft: light-dark(#475569, #e2e8f0);
-  --b-line: 1px solid light-dark(rgba(255, 255, 255, 0.72), rgba(148, 163, 184, 0.24));
   --b-radius: 12px;
-  --b-shadow: 0 6px 16px light-dark(rgba(15, 23, 42, 0.12), transparent), 0 8px 20px light-dark(transparent, rgba(2, 6, 23, 0.42)), 0 1px 3px light-dark(rgba(15, 23, 42, 0.06), rgba(2, 6, 23, 0.28)), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.08));
   --b-button: light-dark(rgba(30, 58, 138, 0.08), rgba(148, 163, 184, 0.18));
   --b-button-ink: light-dark(#1e293b, #f1f5f9);
   --b-button-hover: light-dark(rgba(30, 58, 138, 0.14), rgba(148, 163, 184, 0.28));
   --b-track: light-dark(rgba(71, 85, 105, 0.15), rgba(148, 163, 184, 0.24));
-  backdrop-filter: blur(10px);
 }
-.bubble[data-bubble-style="classic"].is-pinned:not([class*="accent-"]) { --from: light-dark(rgba(248, 250, 252, 0.94), rgba(15, 23, 42, 0.9)); --to: light-dark(rgba(226, 232, 240, 0.92), rgba(30, 41, 59, 0.88)); }
+.bubble[data-bubble-style="classic"].is-pinned:not([class*="accent-"]) { --b-bg: light-dark(#f8faff, #1b202c); }
 
 /* --- Comic: ink outline, hard shadow in the accent, leaning tail. --------- */
 .bubble[data-bubble-style="comic"] {

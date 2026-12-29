@@ -18,14 +18,12 @@
   border: 1px solid color-mix(in srgb, var(--cc-line-strong) 82%, transparent);
   border-radius: 11px;
   background: color-mix(in srgb, var(--cc-surface-2) 78%, var(--cc-accent-soft));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
   color: var(--cc-accent-ink);
 }
 
 body.theme-dark .cc-plugin-icon {
   background: var(--cc-surface-2);
   border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .cc-plugins-tabbar {
@@ -49,18 +47,12 @@ body.theme-dark .cc-plugin-icon {
 }
 
 .cc-plugin-skeleton-row:empty {
-  background: linear-gradient(
-    90deg,
-    var(--cc-surface-2) 25%,
-    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
-    var(--cc-surface-2) 75%
-  );
-  background-size: 200% 100%;
+  background: var(--cc-track);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .cc-plugin-skeleton-row:empty {
-    animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
+    animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
   }
 }
 
@@ -480,10 +472,9 @@ body.theme-dark .cc-plugin-pending-update {
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   border-radius: 999px;
   background: var(--cc-surface);
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-plugin-detail-toggle-label {
@@ -553,10 +544,9 @@ body.theme-dark .cc-plugin-pending-update {
 
 .cc-ov-card {
   padding: 14px 16px;
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
-  box-shadow: var(--cc-glass-shadow);
 }
 
 .cc-ov-empty {
@@ -1093,7 +1083,6 @@ body.theme-dark .cc-ov-pill.tone-warning {
   border-color: var(--cc-accent);
   background: var(--cc-accent-soft);
   color: var(--cc-accent-ink);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cc-accent) 16%, transparent);
 }
 
 .cc-sprite-card:focus-visible {
@@ -1273,10 +1262,9 @@ body.theme-dark .cc-ov-pill.tone-warning {
 .cc-market-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--cc-glass-edge);
+  border: 1px solid var(--cc-card-line);
   border-radius: var(--cc-radius);
-  background: var(--cc-glass);
-  box-shadow: var(--cc-glass-shadow);
+  background: var(--cc-card);
   overflow: hidden;
   transition: border-color 140ms ease;
 }
@@ -1401,14 +1389,8 @@ body.theme-dark .cc-ov-pill.tone-warning {
 
 .cc-market-skeleton {
   min-height: 140px;
-  background: linear-gradient(
-    90deg,
-    var(--cc-surface-2) 25%,
-    color-mix(in srgb, var(--cc-line-strong) 40%, var(--cc-surface-2)) 50%,
-    var(--cc-surface-2) 75%
-  );
-  background-size: 200% 100%;
-  animation: cc-skeleton-shimmer 1.3s ease-in-out infinite;
+  background: var(--cc-track);
+  animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
 }
 
 .cc-market-facts {
@@ -1469,7 +1451,6 @@ dialog.cc-modal.cc-plugin-shot-dialog {
   padding: 0;
   background: transparent;
   border: none;
-  box-shadow: none;
   overflow: visible;
 }
 

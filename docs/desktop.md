@@ -352,13 +352,28 @@ frontend in scope for these docs; the companion renderer is documented above
 and the `web/` marketing site is out of scope. See
 `src/renderer/src/codemap.md` for component structure.
 
-Surfaces follow one depth rule so people can tell what each thing is without
-reading it. The page is tinted (`--cc-backdrop`), and cards sit on it in white
-with a soft shadow (`--cc-glass`, `--cc-glass-edge`, `--cc-glass-shadow`).
-Anything you type or record into is sunk in (`--cc-field*`), anything you press
-or open is raised (`--cc-raised*`), and solid blue is kept for the main action
-and switched-on states. Use these tokens for new controls instead of a white
-fill with a line around it; the dark theme redefines the same tokens.
+The interface is flat: no drop shadows, glows, halos or decorative gradients.
+What a thing is shows in its fill and its line, so people can tell without
+reading it:
+
+- The page is tinted (`--cc-backdrop`). Cards are a white sheet with one thin
+  line (`--cc-card`, `--cc-card-line`).
+- Fields and dropdowns hold a value, so they are outlined (`--cc-field`,
+  `--cc-field-line`).
+- Buttons do something, so they are a solid fill without an outline
+  (`--cc-control`, `--cc-control-hover`). On a tinted panel, such as the
+  sidebar, the panel switches them to `--cc-control-on-tint` so they still stand
+  out.
+- Solid blue is kept for the main action and switched-on states. Focus and
+  selection are a crisp blue line, never a soft ring.
+- Menus and dialogs cover other content, so their line is firmer
+  (`--cc-overlay-line`); dialogs also dim the page behind them.
+
+The dark theme redefines the same tokens. The logo, pets, preview scenes and
+illustrations are artwork and keep their own depth: a pet standing in a preview
+scene has a contact shadow, a pet on a plain stage does not. The pet window's
+chat boxes and the Classic speech bubble follow the same flat rules; the other
+bubble styles keep their own character.
 
 A one-time **What's new** dialog (`renderer/src/whats-new/WhatsNewDialog.tsx`)
 opens over whichever route Control Center starts on when the running version has

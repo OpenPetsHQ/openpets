@@ -17,11 +17,10 @@
   border: 1px solid var(--cc-field-line);
   border-radius: 8px;
   background: var(--cc-field);
-  box-shadow: var(--cc-field-shadow);
   color: var(--cc-ink);
   font: inherit;
   cursor: pointer;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color 120ms ease;
 }
 
 .cc-shortcut-recorder:hover:not(:disabled) {
@@ -35,12 +34,12 @@
 
 .cc-shortcut-recorder.armed {
   border-color: var(--cc-accent);
-  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+  box-shadow: 0 0 0 1px var(--cc-accent);
 }
 
 .cc-shortcut-recorder.is-invalid {
   border-color: var(--cc-danger);
-  box-shadow: 0 0 0 3px var(--cc-danger-soft);
+  box-shadow: 0 0 0 1px var(--cc-danger);
 }
 
 .cc-shortcut-recorder.is-invalid .cc-shortcut-hint {
@@ -64,10 +63,8 @@
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border: 1px solid var(--cc-raised-line);
   border-radius: 5px;
-  background: var(--cc-raised);
-  box-shadow: var(--cc-raised-shadow);
+  background: var(--cc-control);
   color: var(--cc-ink-2);
   font-family: inherit;
   font-size: 11px;
