@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useMemo } from "react";
 
 import type { ControlCenterI18nSnapshot } from "../../ipc/control-center-ipc-contract.js";
 
@@ -34,15 +34,19 @@ const fallback: I18nContextValue = {
 const I18nContext = createContext<I18nContextValue>(fallback);
 
 export function I18nProvider({ snapshot, onReload, children }: { snapshot: I18nSnapshot | null; onReload: () => void; children: React.ReactNode }) {
-  const value: I18nContextValue = snapshot
-    ? {
-        locale: snapshot.locale,
-        localePreference: snapshot.localePreference,
-        availableLocales: snapshot.availableLocales,
-        t: (key, vars) => interpolate((snapshot.messages as Record<string, string | undefined>)[key] ?? key, vars),
-        reload: onReload,
-      }
-    : { ...fallback, reload: onReload };
+  // `t` must stay the same function until the messages change: pages list it as
+  // an effect dependency, so a new one per render makes them reload endlessly.
+  const value = useMemo<I18nContextValue>(() => {
+    if (!snapshot) return { ...fallback, reload: onReload };
+    const messages: Record<string, string | undefined> = snapshot.messages;
+    return {
+      locale: snapshot.locale,
+      localePreference: snapshot.localePreference,
+      availableLocales: snapshot.availableLocales,
+      t: (key, vars) => interpolate(messages[key] ?? key, vars),
+      reload: onReload,
+    };
+  }, [snapshot, onReload]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
