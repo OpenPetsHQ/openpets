@@ -573,7 +573,10 @@ The ZIP is the same two-file pack (`pet.json` + spritesheet) that a manual
 Control Center → Pets → Import pet → ZIP accepts. Studio links point at an
 owner's signed download or, for pets shared in the Studio Community, at the
 public `/api/community/{id}/download`; both serve that same pack, so the app
-treats them alike.
+treats them alike. A pet installed from either, or from Get pets, Community or
+Studio inside the app, keeps `source: { kind: "studio", projectId }`, which is how
+every page knows it is already added. Installing it again replaces it, but it never
+replaces a built-in, catalog, team or Codex pet that happens to share its id.
 
 - `pet-install-link-protocol.ts` (pure) accepts only `openpets://install` with a
   `url` that is `https:`, or `http:` on a loopback host (`localhost`,

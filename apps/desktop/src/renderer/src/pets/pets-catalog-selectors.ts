@@ -10,10 +10,11 @@ import {
   motionPetUnlockKey,
   type MotionUnlockState,
 } from "@open-pets/pet-format/motion-unlocks";
-import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
+import type { FeedCommunityPet } from "../../../studio/studio-contract.js";
 import type { SearchPetEntry } from "../catalog-search-state.js";
 import { safePetImage } from "../components/PetSprite.js";
 import type { ComposerPetOption } from "../feed/MomentComposerDialog.js";
@@ -23,16 +24,15 @@ import {
   installedPetSpritesheetUrl,
   type PetSpriteLayout,
 } from "../pet-preview-state.js";
+import { communityPetArtwork, communityPetDetails } from "./community-pets.js";
 import { defaultOutfitId } from "./wardrobe-state.js";
 import { type CompanionCardPet } from "./CompanionsPage.js";
 import type { GetPetsFilter, GetPetsSort } from "./GetPetsPage.js";
 import {
-  downloadsScore,
   lookupCatalogPetInsights,
-  lovedScore,
+  gallerySortScore,
   petAuthorName,
-  popularityScore,
-  ratedScore,
+  petOpinionId,
   sortCatalogPets,
 } from "./pet-browser-helpers.js";
 
@@ -48,8 +48,12 @@ export type PetEntry = Omit<ControlCenterCatalogUiPet, "description" | "zip"> & 
   stats?: CatalogPetInsights | null;
   favorited?: boolean;
   userRating?: PersistedPetRating | null;
+  /** The catalog page an official pet is on, and its place in the whole catalog. */
   catalogPage?: number;
-  sourceKind?: "installed" | "catalog" | "codex";
+  catalogRank?: number;
+  /** The Studio project of a pet made in Studio, shared or the user's own. */
+  communityId?: string;
+  sourceKind?: "installed" | "catalog" | "community";
   installed?: boolean;
   builtIn?: boolean;
   protected?: boolean;
@@ -67,6 +71,7 @@ export function buildAllPetsList(options: {
   readonly state: StateSnapshot | null;
   readonly catalog: CatalogState | null;
   readonly catalogPages: Record<number, readonly PetEntry[]>;
+  readonly communityPets: readonly FeedCommunityPet[];
   readonly catalogInsights: CatalogInsightsSnapshot | null;
   readonly favoriteSet: ReadonlySet<string>;
   readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
@@ -77,6 +82,7 @@ export function buildAllPetsList(options: {
     state,
     catalog,
     catalogPages,
+    communityPets,
     catalogInsights,
     favoriteSet,
     petRatings = {},
@@ -87,9 +93,22 @@ export function buildAllPetsList(options: {
   const installed = new Map((state?.pets.installed ?? []).map((p) => [p.id, p]));
   const catalogMap = new Map<string, PetEntry>();
   for (const p of catalog?.motionPets ?? []) catalogMap.set(p.id, p);
-  for (const pagePets of Object.values(catalogPages)) {
-    for (const p of pagePets) catalogMap.set(p.id, p);
+  // Numeric keys iterate in ascending order, so ranks follow the published catalog.
+  let catalogRank = 0;
+  for (const [page, pagePets] of Object.entries(catalogPages)) {
+    for (const p of pagePets) {
+      catalogMap.set(p.id, { ...p, catalogPage: Number(page), catalogRank });
+      catalogRank += 1;
+    }
   }
+  const communityById = new Map(communityPets.map((pet) => [pet.id, pet]));
+  const installedProjectIds = new Set<string>();
+
+  /** Ratings come from the insights summary; everything else is fresher on Studio's own card. */
+  const communityStats = (projectId: string, cardStats: CatalogPetInsights): CatalogPetInsights => ({
+    ...catalogInsights?.communityItems?.[projectId],
+    ...cardStats,
+  });
 
   const withLocalHeartDelta = (petId: string, baseStats: CatalogPetInsights | null): CatalogPetInsights | null => {
     const delta = localHeartDeltas[petId] ?? 0;
@@ -101,7 +120,13 @@ export function buildAllPetsList(options: {
   };
 
   const rows: PetEntry[] = (state?.pets.installed ?? []).map((p) => {
-    const catalogPet = catalogMap.get(p.id);
+    const communityId = p.source?.kind === "studio" ? p.source.projectId : undefined;
+    if (communityId) installedProjectIds.add(communityId);
+    const sharedPet = communityId ? communityById.get(communityId) : undefined;
+    const sharedDetails = sharedPet ? communityPetDetails(sharedPet) : undefined;
+    // A Studio pet can share its id with the official pet it was imported from.
+    const catalogPet = communityId ? undefined : catalogMap.get(p.id);
+    const opinionId = petOpinionId({ id: p.id, communityId });
     const localSpritesheet = p.id && !catalogPet ? installedPetSpritesheetUrl(p.id) : undefined;
     const spritesheet = safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
     const preview = safePetImage(catalogPet?.preview)
@@ -111,8 +136,10 @@ export function buildAllPetsList(options: {
       || defaultThumbUrl;
     const format = p.format ?? catalogPet?.format;
     const zip = catalogPet?.zip ?? (p.source && "zip" in p.source ? p.source.zip : undefined);
-    const baseStats = catalogPet ? lookupCatalogPetInsights({ id: p.id, zip, preview, spritesheet }, catalogInsights) : null;
-    const isCatalogBacked = p.builtIn || (p.source && p.source.kind !== "codex" && p.source.kind !== "team");
+    const baseStats = catalogPet
+      ? lookupCatalogPetInsights({ id: p.id, zip, preview, spritesheet }, catalogInsights)
+      : sharedDetails ? communityStats(sharedDetails.communityId, sharedDetails.stats) : null;
+    const isCatalogBacked = p.builtIn || (p.source && (p.source.kind === undefined || p.source.kind === "catalog"));
     return {
       ...p,
       spritesheet,
@@ -122,11 +149,14 @@ export function buildAllPetsList(options: {
       zip,
       zipBytes: catalogPet?.zipBytes,
       wardrobeZipBytes: catalogPet?.wardrobeZipBytes,
-      createdAt: catalogPet?.createdAt,
+      createdAt: catalogPet?.createdAt ?? sharedDetails?.createdAt,
+      catalogPage: catalogPet?.catalogPage,
+      catalogRank: catalogPet?.catalogRank,
+      communityId,
       spriteLayout: catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout,
       category: catalogPet?.category,
       original: catalogPet?.original,
-      featured: catalogPet?.featured,
+      featured: catalogPet?.featured ?? sharedDetails?.featured,
       author: catalogPet?.author,
       format,
       rarity: isCatalogBacked ? (catalogPet?.rarity ?? p.rarity) : undefined,
@@ -139,9 +169,9 @@ export function buildAllPetsList(options: {
       previewHeight: p.previewHeight ?? catalogPet?.previewHeight,
       capabilities: p.capabilities ?? catalogPet?.capabilities,
       motionCapabilities: catalogPet?.motionCapabilities,
-      stats: withLocalHeartDelta(p.id, baseStats),
-      favorited: favoriteSet.has(p.id),
-      userRating: petRatings[p.id] ?? null,
+      stats: withLocalHeartDelta(opinionId, baseStats),
+      favorited: favoriteSet.has(opinionId),
+      userRating: petRatings[opinionId] ?? null,
       spriteVersionNumber: catalogPet?.spriteVersionNumber ?? (p.spriteLayout?.version === 2 ? 2 : undefined),
       wardrobeZip: catalogPet?.wardrobeZip,
       installedZip: p.source && "zip" in p.source ? p.source.zip : undefined,
@@ -171,7 +201,32 @@ export function buildAllPetsList(options: {
     });
   }
 
+  for (const pet of communityPets) {
+    if (installedProjectIds.has(pet.id)) continue;
+    const details = communityPetDetails(pet);
+    const artwork = communityPetArtwork(pet);
+    rows.push({
+      id: pet.id,
+      displayName: pet.name,
+      description: pet.description,
+      format: "classic",
+      ...details,
+      ...artwork,
+      preview: artwork.preview ?? defaultThumbUrl,
+      stats: withLocalHeartDelta(pet.id, communityStats(pet.id, details.stats)),
+      favorited: favoriteSet.has(pet.id),
+      userRating: petRatings[pet.id] ?? null,
+      sourceKind: "community",
+      installed: false,
+    });
+  }
+
   return rows;
+}
+
+/** Whether anyone publishes the pet. One that only exists on this computer belongs in My pets. */
+function isPublished(pet: PetEntry): boolean {
+  return pet.catalogPage !== undefined || (pet.communityId !== undefined && pet.createdAt !== undefined);
 }
 
 export function buildGalleryPets(options: {
@@ -208,16 +263,20 @@ export function buildGalleryPets(options: {
   });
   const classicCandidates = allPets.filter((pet) => {
     if (pet.format === "motion") return false;
+    if (filter === "all" && !q && !isPublished(pet)) return false;
     if (filter === "favorites" && !pet.favorited) return false;
+    if (filter === "community" && !pet.communityId) return false;
     if (filter === "originals" && !pet.original && !pet.builtIn) return false;
     if (filter === "featured" && (!pet.featured || pet.original)) return false;
     return matchesSearch(pet);
   });
 
   return {
-    motion: sortCatalogPets(motionCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
-    classic: sortCatalogPets(classicCandidates, sort, (pet) => pet.stats ?? null, (pet) => pet.createdAt, (pet) => pet.rarity),
+    motion: sortCatalogPets(motionCandidates, sort),
+    classic: sortCatalogPets(classicCandidates, sort),
     totalMotionCount: visibleMotionPets.length,
+    communityCount: allPets.filter((pet) => pet.communityId).length,
+    communityFeaturedCount: allPets.filter((pet) => pet.communityId && pet.featured).length,
     favoritesCount: motionFavoritesCount + classicFavoritesCount,
     motionFavoritesCount,
     classicFavoritesCount,
@@ -261,7 +320,7 @@ export function buildMyPetsList(options: {
       previewHeight: entry?.previewHeight,
       broken: installed.broken,
       canRemove: !installed.builtIn && !installed.protected,
-      favorited: favoriteSet.has(installed.id),
+      favorited: entry?.favorited ?? favoriteSet.has(installed.id),
       companion: companionForPet(installed.id),
     };
   });
@@ -272,8 +331,10 @@ export function buildComposerPetOptions(options: {
   readonly catalogSearch: readonly SearchPetEntry[] | null | undefined;
   readonly catalog: CatalogState | null;
   readonly catalogPages: Record<number, readonly PetEntry[]>;
+  readonly communityPets: readonly FeedCommunityPet[];
 }): ComposerPetOption[] {
-  const { state, catalogSearch, catalog, catalogPages } = options;
+  const { state, catalogSearch, catalog, catalogPages, communityPets } = options;
+  const sharedProjectIds = new Set(communityPets.map((pet) => pet.id));
   const knownCatalogPetIds = new Set<string>();
   for (const p of catalogSearch ?? []) knownCatalogPetIds.add(p.id);
   for (const p of catalog?.motionPets ?? []) knownCatalogPetIds.add(p.id);
@@ -287,13 +348,20 @@ export function buildComposerPetOptions(options: {
     }
     return knownCatalogPetIds.has(pet.id);
   };
+  const composerOption = (pet: InstalledPet): ComposerPetOption | null => {
+    if (pet.source?.kind === "studio") {
+      // Posts can only show Studio pets everyone can see, so not the user's private ones.
+      const { projectId } = pet.source;
+      if (pet.broken || !sharedProjectIds.has(projectId)) return null;
+      return { id: projectId, displayName: pet.displayName, source: "community" };
+    }
+    return isCatalogInstalledPet(pet)
+      ? { id: pet.id, displayName: pet.displayName, source: "catalog" }
+      : null;
+  };
   return (state?.pets.installed ?? [])
-    .filter(isCatalogInstalledPet)
-    .map((pet) => ({
-      id: pet.id,
-      displayName: pet.displayName,
-      source: "catalog" as const,
-    }));
+    .map(composerOption)
+    .filter((option): option is ComposerPetOption => option !== null);
 }
 
 export function collectRemotePagesToHydrate(options: {
@@ -318,8 +386,8 @@ export function collectRemotePagesToHydrate(options: {
   } = options;
 
   const q = query.trim().toLowerCase();
-  const needsRankingPages = sort === "rated" || sort === "downloads" || sort === "popular" || sort === "loved" || sort === "newest";
-  const needsRemotePages = !!q || filter === "favorites" || filter === "featured" || filter === "originals" || needsRankingPages;
+  // Every order ranks the whole catalog, whose pages follow only its own newest-first order.
+  const needsRemotePages = filter !== "community";
   const pages = new Set<number>();
   let capped = false;
 
@@ -362,19 +430,14 @@ export function collectRemotePagesToHydrate(options: {
       return typeof pet.catalogPage === "number";
     });
 
-    if ((sort === "rated" || sort === "downloads" || sort === "popular" || sort === "loved") && catalogInsights?.available) {
-      candidates.sort((left, right) => {
-        const scoreFor = (id: string): number => {
-          const stats = catalogInsights.items[id] ?? null;
-          if (sort === "rated") return ratedScore(stats);
-          if (sort === "downloads") return downloadsScore(stats);
-          return sort === "popular" ? popularityScore(stats) : lovedScore(stats);
-        };
-        return scoreFor(right.id) - scoreFor(left.id);
-      });
+    if (sort !== "newest" && catalogInsights?.available) {
+      const scoreFor = (pet: SearchPetEntry): number => (
+        gallerySortScore({ stats: catalogInsights.items[pet.id] ?? null }, sort)
+      );
+      candidates.sort((left, right) => scoreFor(right) - scoreFor(left));
     }
 
-    const maxPagesToHydrate = needsRankingPages && !q ? 6 : 12;
+    const maxPagesToHydrate = q ? 12 : 6;
     const neededCandidatePages = new Set<number>();
     for (const pet of candidates) {
       if (typeof pet.catalogPage === "number") {
@@ -382,7 +445,7 @@ export function collectRemotePagesToHydrate(options: {
       }
     }
     const loadedCandidatePages = [...neededCandidatePages].filter((page) => Boolean(catalogPages[page])).length;
-    if (needsRankingPages && !q && neededCandidatePages.size > maxPagesToHydrate && loadedCandidatePages < neededCandidatePages.size) {
+    if (!q && neededCandidatePages.size > maxPagesToHydrate && loadedCandidatePages < neededCandidatePages.size) {
       capped = true;
     }
 

@@ -94,19 +94,40 @@ const sheetFetchDelayMs = 150;
 
 /**
  * Whether to fetch an animation sheet, which can weigh several megabytes. A
- * deferred one waits until the pet has to move, and briefly longer so that a
- * pointer passing over a gallery fetches nothing.
+ * deferred one waits until the pet has to move, or, without a still to show
+ * meanwhile, until the pet is on screen. Both wait briefly longer, so that a
+ * pointer passing over a gallery or a quick scroll through it fetches nothing.
  */
-function useSheetWanted(deferred: boolean, moving: boolean): boolean {
+function useSheetWanted({
+  deferred,
+  hasStill,
+  moving,
+}: {
+  readonly deferred: boolean;
+  readonly hasStill: boolean;
+  readonly moving: boolean;
+}): { readonly wanted: boolean; readonly watchFrame: (node: SVGSVGElement | null) => (() => void) | undefined } {
   const [wanted, setWanted] = useState(false);
+  const [onScreen, setOnScreen] = useState(false);
+  const needed = deferred && (hasStill ? moving : onScreen);
+  const watchesScreen = deferred && !hasStill && !wanted;
+
+  const watchFrame = useCallback((node: SVGSVGElement | null) => {
+    if (!node || !watchesScreen) return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      setOnScreen(entries.some((entry) => entry.isIntersecting));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [watchesScreen]);
 
   useEffect(() => {
-    if (!deferred || !moving || wanted) return;
+    if (!needed || wanted) return;
     const timer = window.setTimeout(() => setWanted(true), sheetFetchDelayMs);
     return () => window.clearTimeout(timer);
-  }, [deferred, moving, wanted]);
+  }, [needed, wanted]);
 
-  return !deferred || wanted;
+  return { wanted: !deferred || wanted, watchFrame };
 }
 
 const spriteFrameSizes = {
@@ -142,7 +163,7 @@ export function SpriteFrame({
   src?: string;
   /** A small picture of the pet standing, shown until the sheet has loaded. */
   stillSrc?: string;
-  /** Show only the still until the pet plays, for galleries with many pets. */
+  /** Fetch the sheet late, for galleries with many pets: when the pet plays, or is on screen without a still. */
   deferSheet?: boolean;
   label: string;
   spriteLayout?: PetSpriteLayout;
@@ -155,7 +176,11 @@ export function SpriteFrame({
   const still = usePictureState();
   const safeStillSrc = safePetImage(stillSrc);
   const hasStill = Boolean(safeStillSrc) && !still.failed;
-  const sheetWanted = useSheetWanted(deferSheet && hasStill, playing === true);
+  const { wanted: sheetWanted, watchFrame } = useSheetWanted({
+    deferred: deferSheet,
+    hasStill,
+    moving: playing === true,
+  });
   const safeSrc = safePetImage(src);
   if (!safeSrc) return <img src={defaultThumbUrl} alt="" />;
   const showStill = hasStill && !sheet.ready;
@@ -171,6 +196,7 @@ export function SpriteFrame({
   return (
     <svg
       key={animating ? `playing-${state}` : `static-${state}`}
+      ref={watchFrame}
       className={`sprite-frame sprite-${state} sprite-${size} ${picture.className}`}
       width={frame.width}
       height={frame.height}
@@ -197,6 +223,8 @@ export function SpriteFrame({
           href={safeStillSrc}
           width={frame.width}
           height={frame.height}
+          // Studio's stills are the same cell on a square canvas; filling the frame keeps the pet's size.
+          preserveAspectRatio="xMidYMid slice"
           onLoad={still.markReady}
           onError={() => {
             still.markFailed();

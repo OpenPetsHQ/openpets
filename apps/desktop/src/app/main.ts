@@ -72,6 +72,8 @@ import { TeamApiClient } from "../teams/team-api-client.js";
 import { initializeManagerCheckInService, type ManagerCheckInService } from "../teams/manager-check-in-service.js";
 import { findTeamEnrollmentLink } from "../teams/team-protocol.js";
 import { assertPetInstallZipUrl, findPetInstallLink, type PetInstallLinkParseResult } from "../pets/pet-install-link-protocol.js";
+import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
+import { studioProjectIdFromDownloadUrl } from "../studio/studio-contract.js";
 import { findStudioAuthLink, type StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
 import { findStudioBillingLink, type StudioBillingLinkParseResult } from "../studio/studio-billing-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "../pets/pet-install-link-handler.js";
@@ -784,6 +786,7 @@ function createDesktopPetInstallLinkHandler(): PetInstallLinkHandler {
     installFromZipUrl: (zipUrl) => installPetFromZipUrlWithResult(zipUrl, {
       maxBytes: petInstallLinkMaxZipBytes,
       validateUrl: assertPetInstallZipUrl,
+      studioProjectId: studioProjectIdFromDownloadUrl(zipUrl, marketplaceOrigin()),
     }),
     onInstalled: () => {
       // Same follow-up as a Control Center ZIP import, then reveal the Pets view.

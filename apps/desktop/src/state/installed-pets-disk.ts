@@ -11,6 +11,7 @@ import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
 import { transactionPattern, transactionRootName } from "../pets/pet-install-transaction-protocol.js";
 import { assertSafePetId, getInstalledPetDir, getTeamPetDir } from "../pets/pet-paths.js";
 import { warn } from "../shared/logger.js";
+import { STUDIO_PROJECT_ID_PATTERN } from "../studio/studio-contract-types.js";
 import type { InstalledPetState } from "./app-state-types.js";
 import { isFileAccessError } from "./v5-domain.js";
 
@@ -28,6 +29,10 @@ export function normalizeSource(value: unknown): InstalledPetState["source"] | u
 
   if (value.kind === "codex" && typeof value.path === "string") {
     return { kind: "codex", path: value.path };
+  }
+
+  if (value.kind === "studio" && typeof value.projectId === "string" && STUDIO_PROJECT_ID_PATTERN.test(value.projectId)) {
+    return { kind: "studio", projectId: value.projectId };
   }
 
   if (

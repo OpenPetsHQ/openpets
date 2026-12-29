@@ -35,6 +35,7 @@ import type {
   PetRatingTagCount,
   PetRatingTagId,
 } from "../pets/pet-rating-contract.js";
+import type { CatalogInsightsSnapshot, PetInsightsTarget } from "../pets/pet-insights-snapshot.js";
 import type { PetAnimationCatalog } from "../pets/pet-animation-catalog-types.js";
 import type {
   PetWardrobeSnapshot,
@@ -85,6 +86,7 @@ import type {
   CompanionSnapshot,
 } from "../state/companion-state.js";
 import type {
+  FeedCommunityPet,
   FeedMoment,
   FeedPage,
   PetChoiceRound,
@@ -237,25 +239,7 @@ export type ControlCenterCatalogSearchState = {
   readonly error?: string;
 };
 
-export type ControlCenterCatalogPetInsights = {
-  readonly downloads: number;
-  readonly views: number;
-  readonly hearts: number;
-  readonly ratingAverage?: number | null;
-  readonly ratingCount?: number;
-  readonly ratingDistribution?: PetRatingDistribution;
-  readonly topTags?: readonly PetRatingTagCount[];
-  readonly creator: {
-    readonly id: string;
-    readonly name: string;
-    readonly url: string;
-  } | null;
-};
-
-export type ControlCenterCatalogInsightsSnapshot = {
-  readonly available: boolean;
-  readonly items: Readonly<Record<string, ControlCenterCatalogPetInsights>>;
-};
+export type ControlCenterCatalogInsightsSnapshot = CatalogInsightsSnapshot;
 
 export type ControlCenterMotionUnlockNotification = {
   readonly targetKey: string;
@@ -1444,6 +1428,10 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [momentId: string];
     readonly result: StudioResult<{ readonly ok: true }>;
   };
+  "openpets:feed-list-community-pets": {
+    readonly args: readonly [];
+    readonly result: StudioResult<readonly FeedCommunityPet[]>;
+  };
   "openpets:feed-install-community-pet": {
     readonly args: readonly [projectId: string];
     readonly result: StudioResult<{ readonly petId: string; readonly displayName: string }>;
@@ -1749,7 +1737,7 @@ export interface ControlCenterInvokeMap {
         readonly petId: string;
         readonly paws: number | null;
         readonly tags?: readonly PetRatingTagId[];
-        readonly insightsSlug?: string;
+        readonly insightsTarget?: PetInsightsTarget;
       },
     ];
     readonly result: ControlCenterPetRatingResult;
@@ -2050,6 +2038,7 @@ export interface ControlCenterApi {
   readonly unstageFeedImage: InvokeMethod<"openpets:feed-unstage-image">;
   readonly createFeedMoment: InvokeMethod<"openpets:feed-moment-create">;
   readonly deleteFeedMoment: InvokeMethod<"openpets:feed-moment-delete">;
+  readonly listCommunityPets: InvokeMethod<"openpets:feed-list-community-pets">;
   readonly installFeedCommunityPet: InvokeMethod<"openpets:feed-install-community-pet">;
   readonly copyFeedShareLink: InvokeMethod<"openpets:feed-copy-share-link">;
   readonly openStudioWebPath: InvokeMethod<"openpets:feed-open-studio-path">;
@@ -2133,7 +2122,7 @@ export interface ControlCenterApi {
     petId: string,
     paws: number | null,
     tags?: readonly PetRatingTagId[],
-    insightsSlug?: string,
+    insightsTarget?: PetInsightsTarget,
   ) => Promise<ControlCenterInvokeResult<"openpets:set-pet-rating">>;
   readonly setDefaultPet: InvokeMethod<"openpets:set-default-pet">;
   readonly setPetPoolOrder: InvokeMethod<"openpets:set-pet-pool-order">;

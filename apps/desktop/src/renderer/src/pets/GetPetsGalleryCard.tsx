@@ -12,7 +12,7 @@ import {
   IconShirt,
 } from "@tabler/icons-react";
 
-import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import { PawScore } from "../components/PawScore.js";
@@ -24,7 +24,7 @@ import {
   formatCompactCount,
   formatPackageSize,
   getInstallProgressForPet,
-  openPetsAuthorName,
+  isMadeByOpenPets,
   petAuthorName,
   shouldShowPackageSize,
 } from "./pet-browser-helpers.js";
@@ -68,10 +68,11 @@ export function GalleryCard({
   const progress = getInstallProgressForPet(installProgress, pet.id);
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
   const locked = Boolean(isMotion && pet.unlockState && !pet.unlockState.unlocked);
-  const canInstall = !pet.installed && !locked && pet.sourceKind === "catalog" && !pet.requiresOpenPetsVersion;
+  const offered = pet.sourceKind === "catalog" || pet.sourceKind === "community";
+  const canInstall = offered && !pet.installed && !locked && !pet.requiresOpenPetsVersion;
   const hasWardrobe = isMotion
     ? Boolean(pet.motionCapabilities?.outfitsCount && pet.motionCapabilities.outfitsCount > 1)
-    : Boolean(pet.wardrobeZip);
+    : Boolean(pet.wardrobeZip || pet.capabilities?.outfits);
   const previewSrc = isMotion
     ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
     : pet.spritesheet || pet.preview;
@@ -130,7 +131,7 @@ export function GalleryCard({
           />
         </span>
         <span className="cc-card-name">{pet.displayName}</span>
-        <CardAuthor name={petAuthorName(pet)} sizeLabel={sizeLabel} />
+        <CardAuthor name={petAuthorName(pet)} official={isMadeByOpenPets(pet)} sizeLabel={sizeLabel} />
         <CardRating stats={pet.stats} userRating={pet.userRating} loaded={ratingsLoaded} />
       </button>
 
@@ -151,8 +152,9 @@ export function GalleryCard({
 }
 
 /** Who made the pet, with OpenPets' own pets marked as official. */
-function CardAuthor({ name, sizeLabel }: {
+function CardAuthor({ name, official, sizeLabel }: {
   readonly name: string | null;
+  readonly official: boolean;
   readonly sizeLabel: string | null;
 }) {
   const { t } = useI18n();
@@ -161,7 +163,7 @@ function CardAuthor({ name, sizeLabel }: {
       <span className="cc-card-author">
         {name ? t("cc.getPets.card.by", { name }) : t("cc.getPets.card.community")}
       </span>
-      {name === openPetsAuthorName && <IconRosetteDiscountCheckFilled aria-hidden="true" />}
+      {official && <IconRosetteDiscountCheckFilled aria-hidden="true" />}
       {sizeLabel && <span className="cc-card-size">{sizeLabel}</span>}
     </span>
   );

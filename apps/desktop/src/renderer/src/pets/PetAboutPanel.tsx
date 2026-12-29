@@ -2,7 +2,6 @@ import React from "react";
 import {
   IconBallTennis,
   IconDownload,
-  IconExternalLink,
   IconEye,
   IconHeart,
   IconShirt,
@@ -11,11 +10,12 @@ import {
 
 import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import { UnlockRequirementCallout, type MotionUnlockActionHandlers } from "./motion-rarity.js";
-import { formatPackageSize, petAuthorName, shouldShowPackageSize } from "./pet-browser-helpers.js";
+import { formatPackageSize, shouldShowPackageSize } from "./pet-browser-helpers.js";
+import { PetCreatorCredit } from "./PetCreatorCredit.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetRatingPanel } from "./PetRatingPanel.js";
 
-/** Second panel for a pet that is not a companion yet: description, stats, ratings, creator, size, and capabilities. */
+/** Second panel for a pet that is not a companion yet: creator, description, stats, ratings, size, and capabilities. */
 export function AboutPanel({
   pet,
   claimingTargetKey = null,
@@ -35,8 +35,6 @@ export function AboutPanel({
 }) {
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
   const stats = pet.stats ?? null;
-  const authorName = petAuthorName(pet);
-  const creatorId = stats?.creator?.id;
   const caps = pet.motionCapabilities;
 
   const features: Array<{ readonly key: string; readonly icon: React.ReactNode; readonly label: string }> = [];
@@ -46,7 +44,7 @@ export function AboutPanel({
       icon: <IconShirt />,
       label: t("cc.getPets.cap.outfits", { count: caps.outfitsCount }),
     });
-  } else if (pet.wardrobeZip) {
+  } else if (pet.wardrobeZip || pet.capabilities?.outfits) {
     features.push({
       key: "wardrobe",
       icon: <IconShirt />,
@@ -91,6 +89,7 @@ export function AboutPanel({
       </div>
 
       <div className="cc-about-body">
+        <PetCreatorCredit pet={pet} onOpenCreator={onOpenCreator} t={t} />
         {pet.format === "motion" && pet.unlockState && !pet.unlockState.unlocked && unlockHandlers && (
           <UnlockRequirementCallout
             state={pet.unlockState}
@@ -154,24 +153,6 @@ export function AboutPanel({
         )}
       </div>
 
-      {authorName && (
-        <div className="cc-panel-foot">
-          {creatorId && onOpenCreator ? (
-            <button
-              type="button"
-              className="cc-link-button"
-              onClick={() => onOpenCreator(creatorId)}
-            >
-              {t("cc.pet.about.creator", { name: authorName })}
-              <IconExternalLink aria-hidden="true" />
-            </button>
-          ) : (
-            <span className="cc-muted">
-              {t("cc.pet.about.creator", { name: authorName })}
-            </span>
-          )}
-        </div>
-      )}
     </div>
   );
 }

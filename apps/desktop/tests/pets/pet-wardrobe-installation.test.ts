@@ -285,6 +285,29 @@ try {
   assert.deepEqual(requested, [catalogWardrobeZipUrl], "fresh installs prefer the wardrobe package");
   await assertInstalledWardrobe("zip-wardrobe");
 
+  // A Studio pet remembers its project, so Get pets and Community know it is already added. One that
+  // was imported from an official pet shares its id and must not replace the installed official pet.
+  const { installPetFromZipUrlWithResult } = await import("../../src/pets/pet-installation.js");
+  const { normalizeInstalledPets } = await import("../../src/state/installed-pets-disk.js");
+  const installFromStudio = async (projectId: string, petId: string): Promise<void> => {
+    const url = `https://studio-api.openpets.dev/api/community/${projectId}/download`;
+    served.set(url, createStoredZip(zipFiles(petId, "")));
+    await installPetFromZipUrlWithResult(url, { maxBytes: 25 * 1024 * 1024, validateUrl: () => {}, studioProjectId: projectId });
+  };
+  await installFromStudio("f9ca2c16cfe1", "pebble-f9ca");
+  await installFromStudio("f9ca2c16cfe1", "pebble-f9ca");
+  const saved = JSON.parse(JSON.stringify(appState.getAppStateSnapshot())) as Record<string, unknown>;
+  assert.deepEqual(
+    normalizeInstalledPets(saved).pets.find((pet) => pet.id === "pebble-f9ca")?.source,
+    { kind: "studio", projectId: "f9ca2c16cfe1" },
+    "the Studio project survives a restart",
+  );
+  await assert.rejects(() => installFromStudio("7f280ee21182", "zip-wardrobe"), /already have/);
+  assert.equal(
+    appState.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "zip-wardrobe")?.source?.kind,
+    "catalog",
+  );
+
   // A package must contain exactly the outfits its manifest declares, each a valid atlas.
   const rejected: Array<[string, readonly { readonly name: string; readonly contents: Buffer }[]]> = [
     ["missing declared outfit", zipFiles("bad-wardrobe", "").filter((file) => file.name !== "outfits/santa.svg")],

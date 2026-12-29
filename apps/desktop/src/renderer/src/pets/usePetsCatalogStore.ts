@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
-import type { CatalogInsightsSnapshot } from "../../../pets/pet-catalog-insights.js";
+import {
+  withPetRatingSummary,
+  type CatalogInsightsSnapshot,
+  type PetInsightsTarget,
+} from "../../../pets/pet-insights-snapshot.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating, PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
+import type { FeedCommunityPet } from "../../../studio/studio-contract.js";
 import {
   createCatalogSearchController,
   initialCatalogSearchState,
@@ -20,8 +25,8 @@ import {
   isExpiredUnclaimedDrop,
 } from "@open-pets/pet-format/motion-unlocks";
 import {
+  petOpinionId,
   resolveCatalogSlug,
-  sortCatalogPets,
 } from "./pet-browser-helpers.js";
 import {
   buildAllPetsList,
@@ -40,6 +45,19 @@ import { prepareSceneImage } from "./scene-image.js";
 import type { CustomSceneControls } from "./ScenePicker.js";
 
 export type { PetEntry, StateSnapshot, CatalogState };
+
+/** How many pets the gallery shows at first, and how many more each "Load more" adds. */
+const galleryStep = 60;
+const maxGalleryWaitMs = 4_000;
+
+/** The public pet a rating counts for. A Studio pet nobody can see online has none. */
+function ratingTarget(pet: PetEntry): PetInsightsTarget | undefined {
+  if (pet.communityId) {
+    return pet.createdAt ? { source: "studio", petId: pet.communityId } : undefined;
+  }
+  const slug = resolveCatalogSlug(pet);
+  return slug ? { source: "catalog", petId: slug } : undefined;
+}
 
 /**
  * Owns Control Center pets/companions/catalog/search/favorites state, remote
@@ -82,16 +100,22 @@ export function usePetsCatalogStore(options: {
     );
   }
   const catalogSearch = catalogSearchState.pets;
+  const [communityPets, setCommunityPets] = useState<readonly FeedCommunityPet[]>([]);
+  const [communityFailed, setCommunityFailed] = useState(false);
+  const communityPetIdsRef = useRef<ReadonlySet<string>>(new Set());
   const [catalogInsights, setCatalogInsights] = useState<CatalogInsightsSnapshot | null>(null);
   const [favoritePetIds, setFavoritePetIds] = useState<readonly string[]>([]);
   const [petRatings, setPetRatings] = useState<Readonly<Record<string, PersistedPetRating>>>({});
   const [localHeartDeltas, setLocalHeartDeltas] = useState<Readonly<Record<string, number>>>({});
   const [installProgress, setInstallProgress] = useState<PetInstallProgress | null>(null);
-  const [catalogPage, setCatalogPage] = useState(0);
   const [formatTab, setFormatTab] = useState<GetPetsFormatTab>("all");
   const [filter, setFilter] = useState<GetPetsFilter>("all");
-  const [sort, setSort] = useState<GetPetsSort>("recommended");
+  const [sort, setSort] = useState<GetPetsSort>("hot");
   const [query, setQuery] = useState("");
+  const [shownGallery, setShownGallery] = useState({ view: "", count: galleryStep });
+  const [activitySettled, setActivitySettled] = useState({ insights: false, community: false });
+  const [pagesSettled, setPagesSettled] = useState(false);
+  const [galleryReady, setGalleryReady] = useState(false);
   const [busy, setBusy] = useState("");
   const [installingPetId, setInstallingPetId] = useState<string | null>(null);
   const [hydratingRemotePages, setHydratingRemotePages] = useState(false);
@@ -165,20 +189,21 @@ export function usePetsCatalogStore(options: {
       ...nextCatalog,
       motionPets: nextCatalog.motionPets ?? current?.motionPets,
     }));
+    // Keep the pages already loaded, so adding a pet does not empty the gallery behind the user.
     const basePage = nextCatalog.page ?? 0;
-    setCatalogPage(basePage);
-    setCatalogPages((current) => (
-      pendingDeepLinkPetIdRef.current
-        ? { ...current, [basePage]: nextCatalog.pets }
-        : { [basePage]: nextCatalog.pets }
-    ));
+    setCatalogPages((current) => ({ ...current, [basePage]: nextCatalog.pets }));
     const visiblePetIds = new Set<string>([
       ...nextState.pets.installed.map((pet) => pet.id),
       ...nextCatalog.pets.map((pet) => pet.id),
       ...(nextCatalog.motionPets ?? []).map((pet) => pet.id),
     ]);
     setSelectedId((current) => (
-      current && (visiblePetIds.has(current) || current === pendingDeepLinkPetIdRef.current)
+      current
+      && (
+        visiblePetIds.has(current)
+        || communityPetIdsRef.current.has(current)
+        || current === pendingDeepLinkPetIdRef.current
+      )
         ? current
         : ""
     ));
@@ -191,6 +216,25 @@ export function usePetsCatalogStore(options: {
         })
         .catch(() => undefined);
     }
+    void api.listCommunityPets()
+      .then((result) => {
+        if (!owner.mounted) return;
+        setCommunityFailed(!result.ok);
+        if (!result.ok) {
+          logPetsEvent("community-pets-load-failed", { kind: result.kind, message: result.message });
+          return;
+        }
+        communityPetIdsRef.current = new Set(result.data.map((pet) => pet.id));
+        setCommunityPets(result.data);
+        logPetsEvent("community-pets-loaded", { pets: result.data.length });
+      })
+      .catch((err: unknown) => {
+        if (owner.mounted) setCommunityFailed(true);
+        logPetsEvent("community-pets-load-failed", { error: String((err as Error)?.message ?? err) });
+      })
+      .finally(() => {
+        if (owner.mounted) setActivitySettled((current) => ({ ...current, community: true }));
+      });
     if (api.getCatalogInsights) {
       void api.getCatalogInsights()
         .then((nextInsights) => {
@@ -198,7 +242,10 @@ export function usePetsCatalogStore(options: {
             setCatalogInsights(nextInsights);
           }
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          if (owner.mounted) setActivitySettled((current) => ({ ...current, insights: true }));
+        });
     }
   }, [api, pendingDeepLinkPetIdRef, setSelectedId]);
 
@@ -335,12 +382,13 @@ export function usePetsCatalogStore(options: {
     state,
     catalog,
     catalogPages,
+    communityPets,
     catalogInsights,
     favoriteSet,
     petRatings,
     localHeartDeltas,
     motionUnlocks,
-  }), [state, catalog, catalogPages, catalogInsights, favoriteSet, petRatings, localHeartDeltas, motionUnlocks]);
+  }), [state, catalog, catalogPages, communityPets, catalogInsights, favoriteSet, petRatings, localHeartDeltas, motionUnlocks]);
 
   const galleryPets = useMemo(() => buildGalleryPets({
     allPets,
@@ -350,19 +398,24 @@ export function usePetsCatalogStore(options: {
     favoriteIds: favoritePetIds,
   }), [allPets, filter, query, sort, favoritePetIds]);
 
+  // Any change to what the gallery lists starts it from the top again.
+  const galleryView = [formatTab, filter, sort, query.trim()].join("|");
+  const galleryLimit = shownGallery.view === galleryView ? shownGallery.count : galleryStep;
+  const showMoreGalleryPets = useCallback(() => {
+    setShownGallery({ view: galleryView, count: galleryLimit + galleryStep });
+  }, [galleryView, galleryLimit]);
+
   const feedMotionPets = useMemo(
-    () =>
-      sortCatalogPets(
-        allPets.filter((pet) => pet.format === "motion" && !pet.builtIn && (pet.installed || !isExpiredUnclaimedDrop(pet.unlockState))),
-        "recommended",
-        (pet) => pet.stats ?? null,
-        (pet) => pet.createdAt,
-        (pet) => pet.rarity,
-      ),
+    () => allPets.filter((pet) => (
+      pet.format === "motion" && !pet.builtIn && (pet.installed || !isExpiredUnclaimedDrop(pet.unlockState))
+    )),
     [allPets],
   );
 
-  const selected = selectedId ? allPets.find((p) => p.id === selectedId) ?? null : null;
+  // A Studio pet opened from the gallery gets its own id once installed; its page stays open.
+  const selected = selectedId
+    ? allPets.find((p) => p.id === selectedId) ?? allPets.find((p) => p.communityId === selectedId) ?? null
+    : null;
   const primaryCompanion = companions?.companions.find((companion) => companion.id === companions.primaryCompanionId) ?? null;
   const defaultId = primaryCompanion?.petId ?? state?.preferences.defaultPetId;
   const companionForPet = useCallback(
@@ -410,10 +463,20 @@ export function usePetsCatalogStore(options: {
     }
   }
 
-  async function handleInstallCatalogPet(petId: string): Promise<void> {
+  async function installCommunityPet(projectId: string): Promise<void> {
+    const result = await api.installFeedCommunityPet(projectId);
+    if (!result.ok) throw new Error(result.message);
+    logPetsEvent("community-pet-installed", { projectId, petId: result.data.petId });
+  }
+
+  /** Add a pet from Get pets: an official one by its id, a Studio one by its project. */
+  async function handleInstallGalleryPet(petId: string): Promise<void> {
+    const entry = allPets.find((pet) => pet.id === petId);
     setInstallingPetId(petId);
     try {
-      await act(t("pets.busy.installing"), () => api.installPet(petId));
+      await act(t("pets.busy.installing"), () => (
+        entry?.sourceKind === "community" ? installCommunityPet(petId) : api.installPet(petId)
+      ));
     } finally {
       if (petsRequestOwnerRef.current.mounted) {
         setInstallingPetId(null);
@@ -501,21 +564,22 @@ export function usePetsCatalogStore(options: {
 
   async function handleToggleFavorite(petId: string, favorited: boolean): Promise<void> {
     const entry = allPets.find((candidate) => candidate.id === petId);
+    const favoriteId = entry ? petOpinionId(entry) : petId;
     const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip) ? resolveCatalogSlug(entry) : undefined;
     const requestSeq = ++favoriteRequestSeqRef.current;
 
     setFavoritePetIds((current) => (
       favorited
-        ? (current.includes(petId) ? current : [petId, ...current])
-        : current.filter((id) => id !== petId)
+        ? (current.includes(favoriteId) ? current : [favoriteId, ...current])
+        : current.filter((id) => id !== favoriteId)
     ));
-    setLocalHeartDeltas((current) => ({ ...current, [petId]: (current[petId] ?? 0) + (favorited ? 1 : -1) }));
+    setLocalHeartDeltas((current) => ({ ...current, [favoriteId]: (current[favoriteId] ?? 0) + (favorited ? 1 : -1) }));
 
     if (!api.setPetFavorite) return;
     const setPetFavorite = api.setPetFavorite;
     const run = async () => {
       try {
-        const result = await setPetFavorite(petId, favorited, insightsSlug);
+        const result = await setPetFavorite(favoriteId, favorited, insightsSlug);
         if (favoriteRequestSeqRef.current === requestSeq) {
           setFavoritePetIds(result.favoritePetIds);
         }
@@ -525,6 +589,7 @@ export function usePetsCatalogStore(options: {
             if (!current) return current;
             const existing = current.items[insightsSlug];
             return {
+              ...current,
               available: true,
               items: {
                 ...current.items,
@@ -535,21 +600,21 @@ export function usePetsCatalogStore(options: {
             };
           });
           setLocalHeartDeltas((current) => {
-            if (!(petId in current)) return current;
+            if (!(favoriteId in current)) return current;
             const next = { ...current };
-            delete next[petId];
+            delete next[favoriteId];
             return next;
           });
         }
       } catch (err) {
         setFavoritePetIds((current) => (
           favorited
-            ? current.filter((id) => id !== petId)
-            : (current.includes(petId) ? current : [petId, ...current])
+            ? current.filter((id) => id !== favoriteId)
+            : (current.includes(favoriteId) ? current : [favoriteId, ...current])
         ));
         setLocalHeartDeltas((current) => {
           const next = { ...current };
-          delete next[petId];
+          delete next[favoriteId];
           return next;
         });
         setError(String((err as Error)?.message ?? err));
@@ -566,23 +631,17 @@ export function usePetsCatalogStore(options: {
     tags: readonly PetRatingTagId[],
   ): Promise<void> {
     const entry = allPets.find((candidate) => candidate.id === petId);
-    const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip || entry.installedZip)
-      ? resolveCatalogSlug({
-          id: entry.id,
-          zip: entry.zip ?? entry.installedZip,
-          preview: entry.preview,
-          spritesheet: entry.spritesheet,
-        })
-      : undefined;
+    const opinionId = entry ? petOpinionId(entry) : petId;
+    const insightsTarget = entry ? ratingTarget(entry) : undefined;
     const requestSeq = ++ratingRequestSeqRef.current;
-    const previousRating = petRatings[petId] ?? null;
+    const previousRating = petRatings[opinionId] ?? null;
 
     setPetRatings((current) => {
       const next = { ...current };
       if (paws === null) {
-        delete next[petId];
+        delete next[opinionId];
       } else {
-        next[petId] = { paws, tags, updatedAt: Date.now() };
+        next[opinionId] = { paws, tags, updatedAt: Date.now() };
       }
       return next;
     });
@@ -591,48 +650,23 @@ export function usePetsCatalogStore(options: {
     const setPetRatingApi = api.setPetRating;
     const run = async () => {
       try {
-        const result = await setPetRatingApi(petId, paws, tags, insightsSlug);
+        const result = await setPetRatingApi(opinionId, paws, tags, insightsTarget);
         if (ratingRequestSeqRef.current === requestSeq) {
           setPetRatings(result.petRatings);
         }
-        if (result.synced && result.summary && insightsSlug) {
-          const syncedSummary = result.summary;
-          setCatalogInsights((current) => {
-            if (!current) return current;
-            const existing = current.items[insightsSlug];
-            return {
-              available: true,
-              items: {
-                ...current.items,
-                [insightsSlug]: existing
-                  ? {
-                      ...existing,
-                      ratingAverage: syncedSummary.average,
-                      ratingCount: syncedSummary.count,
-                      ratingDistribution: syncedSummary.distribution,
-                      topTags: syncedSummary.topTags,
-                    }
-                  : {
-                      downloads: 0,
-                      views: 0,
-                      hearts: 0,
-                      ratingAverage: syncedSummary.average,
-                      ratingCount: syncedSummary.count,
-                      ratingDistribution: syncedSummary.distribution,
-                      topTags: syncedSummary.topTags,
-                      creator: null,
-                    },
-              },
-            };
-          });
+        const { summary } = result;
+        if (result.synced && summary && insightsTarget) {
+          setCatalogInsights((current) => (
+            current ? withPetRatingSummary(current, insightsTarget, summary) : current
+          ));
         }
       } catch (err) {
         setPetRatings((current) => {
           const next = { ...current };
           if (previousRating) {
-            next[petId] = previousRating;
+            next[opinionId] = previousRating;
           } else {
-            delete next[petId];
+            delete next[opinionId];
           }
           return next;
         });
@@ -682,6 +716,7 @@ export function usePetsCatalogStore(options: {
     setRemotePagesCapped(capped);
     if (!pages.size) {
       setHydratingRemotePages(false);
+      setPagesSettled(true);
       return;
     }
     let cancelled = false;
@@ -696,11 +731,15 @@ export function usePetsCatalogStore(options: {
     ).then((results) => {
       if (cancelled) return;
       setHydratingRemotePages(false);
-      setCatalogPages((current) => {
-        const next = { ...current };
-        for (const result of results) if (result.source !== "error") next[result.page ?? 0] = result.pets;
-        return next;
-      });
+      const loaded = results.filter((result) => result.source !== "error");
+      // Without a new page the state must stay as it is, or this effect would ask again at once.
+      if (loaded.length) {
+        setCatalogPages((current) => {
+          const next = { ...current };
+          for (const result of loaded) next[result.page ?? 0] = result.pets;
+          return next;
+        });
+      }
       const firstError = results.find((result) => result.source === "error")?.error;
       if (firstError) setError(firstError);
     });
@@ -709,38 +748,36 @@ export function usePetsCatalogStore(options: {
     };
   }, [api, catalogPages, catalogSearch, catalogInsights, favoriteSet, filter, query, sort, state, petsRouteActive]);
 
-  async function loadCatalogPage(page: number): Promise<void> {
-    if (catalogPages[page]) {
-      setCatalogPage(page);
+  // The first ranking needs numbers and pages that arrive separately. Waiting for them keeps cards from
+  // jumping around, but never for long: offline, the gallery opens with what it has.
+  useEffect(() => {
+    if (!petsRouteActive || galleryReady || !catalog) return;
+    if (catalog.error || (pagesSettled && activitySettled.insights && activitySettled.community)) {
+      setGalleryReady(true);
       return;
     }
-    try {
-      setBusy(t("pets.busy.loadingPage"));
-      setError("");
-      const next = await api.getCatalogPage(page);
-      setCatalog((current) => ({ ...next, motionPets: next.motionPets ?? current?.motionPets }));
-      setCatalogPage(next.page ?? page);
-      setCatalogPages((pages) => ({ ...pages, [next.page ?? page]: next.pets }));
-    } catch (err) {
-      setError(String((err as Error)?.message ?? err));
-    } finally {
-      setBusy("");
-    }
-  }
+    const timer = window.setTimeout(() => setGalleryReady(true), maxGalleryWaitMs);
+    return () => window.clearTimeout(timer);
+  }, [petsRouteActive, galleryReady, catalog, pagesSettled, activitySettled]);
 
   const myPets = useMemo(
     () => buildMyPetsList({ state, allPets, favoriteSet, companionForPet }),
     [state, allPets, favoriteSet, companionForPet],
   );
 
-  const installedPetIdSet = useMemo(
-    () => new Set((state?.pets.installed ?? []).map((pet) => pet.id)),
-    [state],
-  );
+  // Studio pets count under their project id too, which is how the Community and Studio pages know them.
+  const installedPetIdSet = useMemo(() => {
+    const ids = new Set<string>();
+    for (const pet of state?.pets.installed ?? []) {
+      ids.add(pet.id);
+      if (pet.source?.kind === "studio") ids.add(pet.source.projectId);
+    }
+    return ids;
+  }, [state]);
 
   const composerPets = useMemo(
-    () => buildComposerPetOptions({ state, catalogSearch, catalog, catalogPages }),
-    [state, catalogSearch, catalog, catalogPages],
+    () => buildComposerPetOptions({ state, catalogSearch, catalog, catalogPages, communityPets }),
+    [state, catalogSearch, catalog, catalogPages, communityPets],
   );
 
   const petDetailApi = useMemo(() => ({
@@ -780,7 +817,9 @@ export function usePetsCatalogStore(options: {
     catalogSearchState,
     catalogInsights,
     installProgress,
-    catalogPage,
+    galleryLimit,
+    galleryReady,
+    communityFailed,
     formatTab,
     setFormatTab,
     filter,
@@ -810,7 +849,7 @@ export function usePetsCatalogStore(options: {
     selectedCompanion,
     defaultId,
     act,
-    handleInstallCatalogPet,
+    handleInstallGalleryPet,
     handleMakePrimary,
     handleRename,
     handleRoaming,
@@ -821,7 +860,7 @@ export function usePetsCatalogStore(options: {
     handleRatePet,
     handleDesktopVisibility,
     retryCatalogSearch,
-    loadCatalogPage,
+    showMoreGalleryPets,
     openStudio: () => void api.openStudio().catch((err) => setError(String((err as Error)?.message ?? err))),
     petDetailApi,
     wardrobeApiFor,

@@ -104,7 +104,7 @@ function isCatalogBackedInstalledPet(pet: InstalledPetState | undefined): boolea
   if (!pet) return false;
   if (pet.builtIn) return true;
   if (!pet.source) return false;
-  return pet.source.kind !== "codex" && pet.source.kind !== "team";
+  return pet.source.kind === undefined || pet.source.kind === "catalog";
 }
 
 export function createMotionUnlocksService(

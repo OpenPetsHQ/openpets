@@ -47,6 +47,10 @@ export interface InstalledPetState {
     readonly kind: "codex";
     readonly path: string;
   } | {
+    /** Made in OpenPets Studio, by the user or by another creator. */
+    readonly kind: "studio";
+    readonly projectId: string;
+  } | {
     readonly kind: "team";
     readonly organizationId: string;
     readonly itemId: string;

@@ -5,15 +5,17 @@
 
 import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
 import { rarityRank } from "@open-pets/pet-format/motion-unlocks";
-import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import { bayesianPawRatingScore } from "../../../pets/pet-rating-contract.js";
 
-export const openPetsAuthorName = "OpenPets";
+const openPetsAuthorName = "OpenPets";
+/** The OpenPets account on Studio; its username is reserved, unlike the name an account shows. */
+const openPetsCreatorId = "openpets";
 
 export type GetPetsFormatTab = "all" | "motion" | "classic";
-export type GetPetsFilter = "all" | "favorites" | "featured" | "originals";
-export type GetPetsSort = "recommended" | "rarity" | "rated" | "downloads" | "loved" | "popular" | "newest";
+export type GetPetsFilter = "all" | "favorites" | "community" | "featured" | "originals";
+export type GetPetsSort = "hot" | "newest" | "rated" | "downloads" | "loved" | "rarity";
 
 export type ExploreAnimationGroup = "idle" | "movement" | "reactions" | "busy";
 export type ExploreSpriteState =
@@ -72,16 +74,26 @@ export function resolveCatalogSlug(pet: {
   return pet.id;
 }
 
-/** Who to credit for a pet, or null when neither the stats nor the catalog say. */
-export function petAuthorName(pet: {
+/** The facts that tell who made a pet. */
+interface CreditedPet {
   readonly stats?: CatalogPetInsights | null;
   readonly author?: string;
   readonly original?: boolean;
   readonly builtIn?: boolean;
-}): string | null {
+}
+
+/** Who to credit for a pet, or null when neither the stats nor the catalog say. */
+export function petAuthorName(pet: CreditedPet): string | null {
   const credited = pet.stats?.creator?.name ?? pet.author;
   if (credited) return credited;
   return pet.original || pet.builtIn ? openPetsAuthorName : null;
+}
+
+/** Whether OpenPets itself made the pet, rather than someone who took its name. */
+export function isMadeByOpenPets(pet: CreditedPet): boolean {
+  const creator = pet.stats?.creator;
+  if (creator) return creator.id === openPetsCreatorId;
+  return Boolean(pet.original || pet.builtIn) && petAuthorName(pet) === openPetsAuthorName;
 }
 
 /** Look up public stats (downloads, views, hearts, creator) for a catalog pet. */
@@ -142,13 +154,6 @@ export function shouldShowPackageSize(pet: {
   return pet.format === "motion" || pet.zipBytes >= visibleClassicSizeThresholdBytes;
 }
 
-/** Popularity score aligned with the openpets.dev web gallery ranking. */
-export function popularityScore(stats: CatalogPetInsights | null): number {
-  if (!stats) return 0;
-  const ratingBoost = (stats.ratingCount ?? 0) * ((stats.ratingAverage ?? 0) >= 4 ? 2 : 0.5);
-  return stats.downloads + stats.views * 0.1 + stats.hearts * 3 + ratingBoost;
-}
-
 /** Bayesian paw-rating score so a single 5-paw vote cannot beat many high ratings. */
 export function ratedScore(stats: CatalogPetInsights | null): number {
   if (!stats) return 0;
@@ -167,32 +172,53 @@ export function downloadsScore(stats: CatalogPetInsights | null): number {
   return stats.downloads * 1000 + stats.hearts;
 }
 
-/** Stable sort over catalog pets preserving original curated order on ties. */
-export function sortCatalogPets<T>(
+/** The gallery facts a pet is sorted by. */
+export interface SortableGalleryPet {
+  readonly stats?: CatalogPetInsights | null;
+  readonly createdAt?: string;
+  readonly rarity?: CatalogPetRarity;
+  /** Place in the official catalog, which is published newest first. */
+  readonly catalogRank?: number;
+}
+
+/** What a pet is worth in a given order; higher comes first. */
+export function gallerySortScore(pet: SortableGalleryPet, sort: GetPetsSort): number {
+  const stats = pet.stats ?? null;
+  if (sort === "hot") return stats?.hot ?? 0;
+  if (sort === "rarity") return rarityRank(pet.rarity);
+  if (sort === "rated") return ratedScore(stats);
+  if (sort === "downloads") return downloadsScore(stats);
+  if (sort === "loved") return lovedScore(stats);
+  const parsed = Date.parse(pet.createdAt ?? "");
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/**
+ * Stable sort over gallery pets. Ties fall back to the official catalog's own
+ * order, then to the given one, so pets the catalog publishes without a date
+ * still come newest first.
+ */
+export function sortCatalogPets<T extends SortableGalleryPet>(
   pets: readonly T[],
   sort: GetPetsSort,
-  getStats: (pet: T) => CatalogPetInsights | null,
-  getCreatedAt: (pet: T) => string | undefined,
-  getRarity?: (pet: T) => CatalogPetRarity | undefined,
 ): readonly T[] {
-  if (sort === "recommended") {
-    return pets;
-  }
-  const indexed = pets.map((pet, index) => ({ pet, index }));
-  indexed.sort((left, right) => {
-    const score = (item: T): number => {
-      if (sort === "rarity") return rarityRank(getRarity?.(item));
-      if (sort === "rated") return ratedScore(getStats(item));
-      if (sort === "downloads") return downloadsScore(getStats(item));
-      if (sort === "popular") return popularityScore(getStats(item));
-      if (sort === "loved") return lovedScore(getStats(item));
-      const parsed = Date.parse(getCreatedAt(item) ?? "");
-      return Number.isNaN(parsed) ? 0 : parsed;
-    };
-    const delta = score(right.pet) - score(left.pet);
-    return delta !== 0 ? delta : left.index - right.index;
-  });
+  const indexed = pets.map((pet, index) => ({
+    pet,
+    index,
+    score: gallerySortScore(pet, sort),
+    rank: pet.catalogRank ?? Number.MAX_SAFE_INTEGER,
+  }));
+  indexed.sort((left, right) => (
+    right.score - left.score
+    || left.rank - right.rank
+    || left.index - right.index
+  ));
   return indexed.map((entry) => entry.pet);
+}
+
+/** The id a pet's favorite and rating are kept under; a Studio pet keeps it when it gets its own id on install. */
+export function petOpinionId(pet: { readonly id: string; readonly communityId?: string }): string {
+  return pet.communityId ?? pet.id;
 }
 
 export interface InstallProgressView {

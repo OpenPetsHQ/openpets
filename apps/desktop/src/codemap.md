@@ -164,7 +164,8 @@ catalog/local ZIP/local folder/codex-pets.ts
 pet-installation.ts
 ├── installPet() → getCatalogPet() → downloadPetZip() → extractPetZip()
 ├── installPetFromZipFile()/installPetFromFolder() → local validation/staging
-├── installPetFromZipUrlWithResult() → bounded caller-validated download → same ZIP buffer path as a local ZIP import
+├── installPetFromZipUrlWithResult() → bounded caller-validated download → same ZIP buffer path as a local ZIP import;
+│   a Studio download records source { kind: "studio", projectId } and never replaces another source's pet with the same id
 └── all paths → runPetInstallTransaction()
 
 openpets://install?url=…&name=… (lifecycle.ts open-url / second-instance, main.ts cold-start argv)
@@ -366,6 +367,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `studio-auth-link-protocol.ts`: Pure parser for `openpets://studio-auth?code=...&nonce=...` deep links
 - `studio-session.ts`: Encrypted OS-keychain (`safeStorage`) Studio bearer token store (`openpets-studio-session.bin`), token-matched invalidation/updates (incl. mid-session `@username` rebind), and 10-minute PKCE verifier/nonce state
 - `studio-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` social/challenge/profile/notification/auth/upload/motion-unlock endpoints with aborted stalled-stream cancellation, response byte caps, and structured error classification
+- `community-gallery.ts`: Every pet shared in the Studio Community, newest first, for Get pets (`openpets:feed-list-community-pets`): reads all `/api/community` pages, caches for 5 minutes and keeps the last good list while Studio is unreachable
 - `motion-unlocks-service.ts`: Single desktop coordinator for Motion pet and outfit rarity/unlock state — startup warmup, local Fetch progress tracking, account-isolated offline provenance records (`app-state.ts`), generation-guarded Studio unlock refresh and concurrent drop claims, install gating, wardrobe outfit unlock lookups, companion celebration triggers, and change notifications
 - `feed-timeline.ts`: Pure three-tier Community Hub timeline composer enforcing Slot 0 smart yielding hero (unseen pinned announcement → unvoted open Pet Vote → unentered featured active challenge → `null`), Slot 1 `"Happening Now"` rail items, chronological interleaving with Payoff Celebrations (`pet-choice-result` & `challenge-payoff`), selective `limited_claim` Motion Drops, and deterministic ballot candidate ordering
 - `whats-new.ts`: Pure release changelog (`whatsNewEntries`) and selection rules: pending entries between the last seen and running version, fresh-install seen default, non-regressing mark seen, `OPENPETS_WHATS_NEW_PREVIEW` override
@@ -494,7 +496,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `catalog-remote.ts`: Shared V3 client adapter, Motion catalog v1 fetch/compat adapter, V3-to-V2 conversion, and V2 fallback cache
 - `catalog.ts`: Public catalog façade with V3 pagination/search composition, optional Motion catalog v1 loading (also included in `openFreshCatalogV3LookupSession()` for auto-updates), V3-only curated visibility, all-pet V2/fixture fallback, lookup (rejecting pets whose `minOpenPetsVersion` is newer than the app, and marking them `requiresOpenPetsVersion` for the UI), and V1/V2 sprite metadata conversion
 - `pet-rating-contract.ts`: Pure shared contract for 1–5 paw ratings, the curated 6-tag vibe allowlist (max 3), tag normalization, card visibility threshold, and Bayesian rating score
-- `pet-catalog-insights.ts`: Cached public stats client (`/api/insights/summary?period=all`), deduplicated best-effort view recording (`/api/insights/views`), device-keyed hearts (`/device-heart`) and paw ratings (`/device-rating`), catalog slug extraction, and safe `openpets.dev/creators/` URL validation
+- `pet-insights-snapshot.ts`: Types of the public pet numbers, the catalog-or-Studio rating target, and applying a new rating to a snapshot; shared with the renderer
+- `pet-catalog-insights.ts`: Cached public stats client (`/api/insights/summary?period=all`), deduplicated best-effort view recording (`/api/insights/views`), device-keyed hearts (`/device-heart`) and paw ratings for catalog and Studio pets (`/device-rating`), catalog slug extraction, and safe `openpets.dev/creators/` URL validation
 - `@open-pets/pet-format/catalog-validation`: Shared catalog validation (v2, v3, and Motion v1) and compat adapters, imported directly by desktop catalog consumers
 - `@open-pets/pet-format/node/archive` and `/node/paths`: ZIP extraction and entry path validation for root or single-wrapper pet packages.
 

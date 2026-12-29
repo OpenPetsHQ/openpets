@@ -87,7 +87,7 @@
   letter-spacing: 0.01em;
 }
 .bubble-status-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bubble-divider { flex: none; height: 1px; width: 100%; margin: 8px 0; background: var(--b-divider); }
+.bubble-divider { flex: none; height: 1px; width: 100%; margin: 6px 0; background: var(--b-divider); }
 
 /* The text scrolls once the bubble reaches its height limit; nothing is cut
    off or shrunk. The bottom edge fades while there is more to read. */
@@ -155,7 +155,9 @@
 @keyframes status-pulse { 0%, 100% { opacity: 0.52; } 50% { opacity: 1; } }
 
 /* Plugin content */
+/* The gap is the only spacing between parts, so margins must not add to it. */
 .bubble.is-plugin { gap: 6px; }
+.bubble.is-plugin .bubble-divider { margin: 0; }
 .bubble-markdown strong { font-weight: 860; }
 .bubble-markdown em { font-style: italic; }
 .bubble-markdown code { font-family: var(--b-mono); font-size: calc(9.5px * var(--b-text)); background: var(--b-code); border-radius: 4px; padding: 0 3px; }
@@ -166,7 +168,7 @@
 
 /* Controls */
 .bubble.has-actions { min-width: 176px; }
-.bubble-actions { display: flex; flex: none; flex-wrap: nowrap; gap: 5px; width: 100%; min-width: 0; margin-top: 6px; }
+.bubble-actions { display: flex; flex: none; flex-wrap: nowrap; gap: 5px; width: 100%; min-width: 0; margin-top: 2px; }
 .bubble-action {
   flex: 1 1 0;
   min-width: 0;
@@ -191,7 +193,7 @@
 .bubble-action.is-primary:hover { background: var(--b-primary-hover); }
 .bubble-action.is-danger { background: var(--b-danger); color: #fff; }
 .bubble-action.is-danger:hover { background: var(--b-danger-hover); }
-.bubble-input { display: flex; flex: none; gap: 5px; margin-top: 6px; align-items: center; }
+.bubble-input { display: flex; flex: none; gap: 5px; margin-top: 2px; align-items: center; }
 .bubble-input .bubble-action { flex: none; max-width: 50%; }
 .bubble-input-control {
   box-sizing: border-box;
@@ -231,7 +233,7 @@
 .bubble.is-pinned::before, .bubble.is-pinned::after { content: none; }
 .bubble.is-pinned .bubble-body { padding-bottom: 0; margin-bottom: 0; overflow: visible; text-align: center; mask-image: none; animation: none; }
 .bubble.is-pinned .bubble-text { display: inline-block; overflow: hidden; white-space: pre; overflow-wrap: normal; word-break: keep-all; font: 800 10px/13px var(--b-mono); letter-spacing: -0.03em; text-align: left; }
-.bubble.is-pinned .bubble-actions { gap: 4px; margin-top: 5px; justify-content: center; }
+.bubble.is-pinned .bubble-actions { gap: 4px; margin-top: 2px; justify-content: center; }
 .bubble.is-pinned .bubble-action { flex: 1 1 auto; padding: 3px 6px; border-radius: var(--b-button-radius-hud); font-size: calc(9px * var(--b-k)); font-weight: min(700, var(--b-weight-button)); line-height: calc(11px + var(--b-lead)); text-align: center; transition: background 150ms ease; }
 .bubble-hud { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; box-sizing: border-box; width: 100%; margin: 2px 0; }
 .bubble-hud.items-1 { grid-template-columns: 1fr; }
@@ -264,9 +266,10 @@
 
 /* --- Classic: soft gradient with a light edge. Accents tint the background only. */
 .bubble[data-bubble-style="classic"] {
+  /* Opaque: whatever is behind the pet must not show through the text. */
   --b-bg: linear-gradient(135deg, var(--from), var(--to));
-  --from: light-dark(rgba(239, 246, 255, 0.97), rgba(30, 41, 59, 0.96));
-  --to: light-dark(rgba(237, 233, 254, 0.96), rgba(46, 38, 78, 0.95));
+  --from: light-dark(#eff6ff, #1e293b);
+  --to: light-dark(#ede9fe, #2e264e);
   --b-ink: light-dark(#172033, #e2e8f0);
   --b-line: 1px solid light-dark(rgba(255, 255, 255, 0.78), rgba(148, 163, 184, 0.28));
   --b-tail-line: 1px solid light-dark(rgba(255, 255, 255, 0.56), rgba(148, 163, 184, 0.22));
@@ -290,13 +293,13 @@
 }
 /* Only the lower half of the pointer shows, so it grows out of the edge. */
 .bubble[data-bubble-style="classic"]::after { clip-path: polygon(calc(100% + 1px) -2px, calc(100% + 1px) calc(100% + 1px), -2px calc(100% + 1px)); }
-.bubble[data-bubble-style="classic"].accent-blue { --from: light-dark(rgba(219, 234, 254, 0.97), rgba(30, 58, 138, 0.96)); --to: light-dark(rgba(191, 219, 254, 0.94), rgba(30, 41, 59, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-purple { --from: light-dark(rgba(237, 233, 254, 0.97), rgba(76, 29, 149, 0.96)); --to: light-dark(rgba(221, 214, 254, 0.94), rgba(46, 38, 78, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-green { --from: light-dark(rgba(220, 252, 231, 0.97), rgba(20, 83, 45, 0.96)); --to: light-dark(rgba(187, 247, 208, 0.94), rgba(30, 41, 59, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-amber { --from: light-dark(rgba(254, 243, 199, 0.97), rgba(120, 53, 15, 0.96)); --to: light-dark(rgba(253, 230, 138, 0.94), rgba(41, 37, 36, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-red { --from: light-dark(rgba(254, 226, 226, 0.97), rgba(127, 29, 29, 0.96)); --to: light-dark(rgba(254, 202, 202, 0.94), rgba(41, 37, 36, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-pink { --from: light-dark(rgba(252, 231, 243, 0.97), rgba(131, 24, 67, 0.96)); --to: light-dark(rgba(251, 207, 232, 0.94), rgba(46, 38, 78, 0.95)); }
-.bubble[data-bubble-style="classic"].accent-slate { --from: light-dark(rgba(241, 245, 249, 0.97), rgba(51, 65, 85, 0.96)); --to: light-dark(rgba(226, 232, 240, 0.94), rgba(30, 41, 59, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-blue { --from: light-dark(#dbeafe, #1e3a8a); --to: light-dark(#bfdbfe, #1e293b); }
+.bubble[data-bubble-style="classic"].accent-purple { --from: light-dark(#ede9fe, #4c1d95); --to: light-dark(#ddd6fe, #2e264e); }
+.bubble[data-bubble-style="classic"].accent-green { --from: light-dark(#dcfce7, #14532d); --to: light-dark(#bbf7d0, #1e293b); }
+.bubble[data-bubble-style="classic"].accent-amber { --from: light-dark(#fef3c7, #78350f); --to: light-dark(#fde68a, #292524); }
+.bubble[data-bubble-style="classic"].accent-red { --from: light-dark(#fee2e2, #7f1d1d); --to: light-dark(#fecaca, #292524); }
+.bubble[data-bubble-style="classic"].accent-pink { --from: light-dark(#fce7f3, #831843); --to: light-dark(#fbcfe8, #2e264e); }
+.bubble[data-bubble-style="classic"].accent-slate { --from: light-dark(#f1f5f9, #334155); --to: light-dark(#e2e8f0, #1e293b); }
 .bubble[data-bubble-style="classic"].is-pinned {
   --b-ink: light-dark(#334155, #f1f5f9);
   --b-ink-soft: light-dark(#475569, #e2e8f0);
@@ -307,7 +310,7 @@
   --b-button-hover: light-dark(rgba(30, 58, 138, 0.14), rgba(148, 163, 184, 0.28));
   --b-track: light-dark(rgba(71, 85, 105, 0.15), rgba(148, 163, 184, 0.24));
 }
-.bubble[data-bubble-style="classic"].is-pinned:not([class*="accent-"]) { --from: light-dark(rgba(248, 250, 252, 0.94), rgba(15, 23, 42, 0.9)); --to: light-dark(rgba(226, 232, 240, 0.92), rgba(30, 41, 59, 0.88)); }
+.bubble[data-bubble-style="classic"].is-pinned:not([class*="accent-"]) { --from: light-dark(#f8fafc, #0f172a); --to: light-dark(#e2e8f0, #1e293b); }
 
 /* --- Comic: ink outline, hard shadow in the accent, leaning tail. --------- */
 .bubble[data-bubble-style="comic"] {

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import {
   IconArrowsSort,
   IconBrush,
-  IconChevronLeft,
+  IconChevronDown,
   IconChevronRight,
   IconExternalLink,
   IconFileZip,
@@ -15,6 +15,7 @@ import {
   IconRefresh,
   IconSparkles,
   IconStar,
+  IconUsers,
 } from "@tabler/icons-react";
 
 import type {
@@ -22,7 +23,7 @@ import type {
   CatalogPetRarity,
 } from "@open-pets/pet-format/catalog-validation";
 import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
-import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
@@ -76,10 +77,12 @@ export type GetPetsCardPet = {
   readonly favorited?: boolean;
   readonly userRating?: PersistedPetRating | null;
   readonly createdAt?: string;
+  readonly catalogRank?: number;
+  readonly capabilities?: { readonly outfits: boolean };
   readonly installed?: boolean;
   readonly builtIn?: boolean;
   readonly requiresOpenPetsVersion?: string;
-  readonly sourceKind?: "installed" | "catalog" | "codex";
+  readonly sourceKind?: "installed" | "catalog" | "community";
 };
 
 export type GetPetsCounts = {
@@ -88,6 +91,8 @@ export type GetPetsCounts = {
   readonly favorites: number;
   readonly motionFavorites: number;
   readonly classicFavorites: number;
+  /** Pets shared by Studio creators; null until Studio answers. */
+  readonly community: number | null;
   readonly featured: number | null;
   readonly originals: number | null;
 };
@@ -101,6 +106,7 @@ export function GetPetsPage({
   classicPets,
   loading,
   catalogError = null,
+  communityFailed = false,
   hydratingRemotePages = false,
   remotePagesCapped = false,
   counts,
@@ -109,8 +115,7 @@ export function GetPetsPage({
   sort,
   insightsAvailable,
   query,
-  page,
-  pageCount,
+  limit,
   busy,
   installingPetId = null,
   installProgress,
@@ -120,7 +125,7 @@ export function GetPetsPage({
   onQueryChange,
   onResetFilters,
   onRetryCatalog,
-  onPageChange,
+  onLoadMore,
   onOpen,
   onInstall,
   onClaim,
@@ -136,6 +141,8 @@ export function GetPetsPage({
   readonly classicPets: readonly GetPetsCardPet[];
   readonly loading: boolean;
   readonly catalogError?: string | null;
+  /** Studio could not be reached, so its pets are missing. */
+  readonly communityFailed?: boolean;
   readonly hydratingRemotePages?: boolean;
   readonly remotePagesCapped?: boolean;
   readonly counts: GetPetsCounts;
@@ -144,8 +151,8 @@ export function GetPetsPage({
   readonly sort: GetPetsSort;
   readonly insightsAvailable: boolean;
   readonly query: string;
-  readonly page: number;
-  readonly pageCount: number;
+  /** How many pets to show before "Load more". */
+  readonly limit: number;
   readonly busy: boolean;
   readonly installingPetId?: string | null;
   readonly installProgress: PetInstallProgress | null;
@@ -155,7 +162,7 @@ export function GetPetsPage({
   readonly onQueryChange: (query: string) => void;
   readonly onResetFilters: () => void;
   readonly onRetryCatalog?: () => void;
-  readonly onPageChange: (page: number) => void;
+  readonly onLoadMore: () => void;
   readonly onOpen: (petId: string) => void;
   readonly onInstall: (petId: string) => void;
   readonly onClaim?: (targetKey: string) => void;
@@ -176,11 +183,6 @@ export function GetPetsPage({
   const showMotionTab = formatTab === "motion";
   const showAllTab = formatTab === "all";
   const showClassicTab = formatTab === "classic";
-  const showPager = !showMotionTab
-    && pageCount > 1
-    && !searching
-    && filter === "all"
-    && sort === "recommended";
 
   const formatTabs: ReadonlyArray<PageTab<GetPetsFormatTab>> = [
     {
@@ -230,24 +232,30 @@ export function GetPetsPage({
           count: showAllTab ? counts.favorites : counts.classicFavorites,
           icon: filter === "favorites" ? <IconHeartFilled /> : <IconHeart />,
         },
+        {
+          id: "community",
+          label: t("cc.getPets.filter.community"),
+          count: counts.community,
+          icon: <IconUsers />,
+        },
         { id: "featured", label: t("pets.filter.featured"), count: counts.featured, icon: <IconStar /> },
         { id: "originals", label: t("pets.filter.originals"), count: counts.originals, icon: <IconSparkles /> },
       ];
 
   const activeFilter: GetPetsFilter = filters.some((item) => item.id === filter) ? filter : "all";
+  const loadError = catalogError
+    ?? (activeFilter === "community" && communityFailed ? t("cc.getPets.empty.communityOffline") : null);
 
   useEffect(() => {
     if (showClassicTab && sort === "rarity") {
-      onSortChange("recommended");
+      onSortChange("hot");
     }
   }, [showClassicTab, sort, onSortChange]);
 
   const hasMotionRarities = motionPets.some((pet) => pet.rarity && pet.rarity !== "common");
   const sortOptions: ReadonlyArray<{ readonly value: GetPetsSort; readonly label: string }> = [
-    { value: "recommended", label: t("cc.getPets.sort.recommended") },
-    ...(!showClassicTab && (hasMotionRarities || sort === "rarity")
-      ? [{ value: "rarity" as const, label: t("cc.getPets.sort.rarity") }]
-      : []),
+    { value: "hot", label: t("cc.getPets.sort.hot") },
+    { value: "newest", label: t("cc.getPets.sort.newest") },
     ...(insightsAvailable || sort === "rated"
       ? [{ value: "rated" as const, label: t("cc.getPets.sort.rated") }]
       : []),
@@ -257,35 +265,29 @@ export function GetPetsPage({
     ...(insightsAvailable || sort === "loved"
       ? [{ value: "loved" as const, label: t("cc.getPets.sort.loved") }]
       : []),
-    ...(insightsAvailable || sort === "popular"
-      ? [{ value: "popular" as const, label: t("cc.getPets.sort.popular") }]
+    ...(!showClassicTab && (hasMotionRarities || sort === "rarity")
+      ? [{ value: "rarity" as const, label: t("cc.getPets.sort.rarity") }]
       : []),
-    { value: "newest", label: t("cc.getPets.sort.newest") },
   ];
 
-  // On `All`, pin Motion pets first only on Recommended sort while Motion count <= 10;
-  // for explicit sorts or larger Motion libraries, sort all formats together honestly.
+  // On `All`, Hot shows the few Motion pets first while there are at most 10 of them;
+  // other orders and larger Motion libraries sort all formats together.
   const unifiedAllPets = useMemo<readonly GetPetsCardPet[]>(() => {
     if (!showAllTab) return [];
     const includeMotion = activeFilter === "all" || activeFilter === "favorites";
     const eligibleMotion = includeMotion ? motionPets : [];
-    if (sort === "recommended" && counts.motion <= MOTION_PIN_THRESHOLD) {
+    if (sort === "hot" && counts.motion <= MOTION_PIN_THRESHOLD) {
       return [...eligibleMotion, ...classicPets];
     }
-    return sortCatalogPets(
-      [...eligibleMotion, ...classicPets],
-      sort,
-      (pet) => pet.stats ?? null,
-      (pet) => pet.createdAt,
-      (pet) => pet.rarity,
-    );
+    return sortCatalogPets([...eligibleMotion, ...classicPets], sort);
   }, [showAllTab, activeFilter, motionPets, classicPets, sort, counts.motion]);
 
-  const displayedPets = showMotionTab
+  const matchingPets = showMotionTab
     ? motionPets
     : showAllTab
       ? unifiedAllPets
       : classicPets;
+  const displayedPets = matchingPets.slice(0, limit);
 
   const handleFilterKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex: number | null = null;
@@ -417,11 +419,11 @@ export function GetPetsPage({
         {loading ? (
           <PetCardSkeletons count={showMotionTab ? 4 : 10} className="cc-gallery-grid" label={t("cc.getPets.title")} />
         ) : displayedPets.length === 0 ? (
-          catalogError ? (
+          loadError ? (
             <IllustratedEmpty
               art="empty-offline"
               title={t("cc.getPets.error.loadFailed")}
-              body={catalogError}
+              body={loadError}
               actions={onRetryCatalog ? (
                 <div className="cc-actions">
                   <Button variant="primary" size="compact" icon={<IconRefresh />} onClick={onRetryCatalog}>
@@ -491,27 +493,10 @@ export function GetPetsPage({
           </div>
         )}
 
-        {showPager && (
+        {!loading && matchingPets.length > limit && (
           <div className="cc-pager">
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconChevronLeft />}
-              disabled={busy || page <= 0}
-              onClick={() => onPageChange(page - 1)}
-            >
-              {t("pets.pager.prev")}
-            </Button>
-            <span className="cc-muted">{t("cc.getPets.pager.page", { page: page + 1, pageCount })}</span>
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconChevronRight />}
-              iconPosition="right"
-              disabled={busy || page >= pageCount - 1}
-              onClick={() => onPageChange(page + 1)}
-            >
-              {t("pets.pager.next")}
+            <Button variant="secondary" icon={<IconChevronDown />} onClick={onLoadMore}>
+              {t("cc.getPets.loadMore")}
             </Button>
           </div>
         )}

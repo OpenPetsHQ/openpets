@@ -10,13 +10,6 @@ import type {
 
 export type UpdatesCategoryFilter = "all" | "releases" | "pets" | "plugins" | "events";
 
-export interface InstalledCommunityPetRecord {
-  readonly petId: string;
-  readonly displayName: string;
-}
-
-const installedCommunityMapStorageKey = "openpets:feed-installed-community-pets";
-
 export function matchesUpdatesFilter(
   category: AnnouncementCategory,
   filter: UpdatesCategoryFilter,
@@ -26,42 +19,6 @@ export function matchesUpdatesFilter(
   if (filter === "pets") return category === "pet" || category === "outfit";
   if (filter === "plugins") return category === "plugin";
   return category === "event" || category === "feature";
-}
-
-export function readInstalledCommunityMap(): Record<string, InstalledCommunityPetRecord> {
-  try {
-    const raw = window.localStorage.getItem(installedCommunityMapStorageKey);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const result: Record<string, InstalledCommunityPetRecord> = {};
-    for (const [projectId, value] of Object.entries(parsed)) {
-      if (
-        value
-        && typeof value === "object"
-        && typeof (value as Record<string, unknown>).petId === "string"
-        && typeof (value as Record<string, unknown>).displayName === "string"
-      ) {
-        result[projectId] = {
-          petId: (value as Record<string, string>).petId,
-          displayName: (value as Record<string, string>).displayName,
-        };
-      }
-    }
-    return result;
-  } catch {
-    return {};
-  }
-}
-
-export function writeInstalledCommunityMap(
-  map: Readonly<Record<string, InstalledCommunityPetRecord>>,
-): void {
-  try {
-    window.localStorage.setItem(installedCommunityMapStorageKey, JSON.stringify(map));
-  } catch {
-    // Best-effort local persistence.
-  }
 }
 
 export function momentToFeedItem(moment: FeedMoment): FeedItem {

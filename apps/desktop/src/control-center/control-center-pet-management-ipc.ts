@@ -11,6 +11,7 @@ import type {
   ControlCenterSettingsStateSnapshot,
   TypedControlCenterRegisterHandle,
 } from "../ipc/control-center-ipc-contract.js";
+import { parsePetInsightsTarget, type PetInsightsTarget } from "../pets/pet-insights-snapshot.js";
 import { normalizePetRatingTags, type PetRatingTagId } from "../pets/pet-rating-contract.js";
 import type { getAppStateSnapshot } from "../state/state-store.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
@@ -81,7 +82,7 @@ export type ControlCenterPetManagementIpcDependencies = {
     petId: string,
     paws: number | null,
     tags: readonly PetRatingTagId[],
-    insightsSlug?: string,
+    insightsTarget?: PetInsightsTarget,
   ) => Promise<ControlCenterPetRatingResult>;
   readonly setDefaultInstalledPet: (petId: string) => unknown | Promise<unknown>;
   readonly refreshDefaultPetContent: () => void;
@@ -282,13 +283,11 @@ export function installControlCenterPetManagementIpcHandlers({
     const tags = paws === null || !("tags" in payload)
       ? []
       : normalizePetRatingTags(payload.tags);
-    const insightsSlug = "insightsSlug" in payload && typeof payload.insightsSlug === "string"
-      ? payload.insightsSlug
-      : undefined;
+    const insightsTarget = "insightsTarget" in payload ? parsePetInsightsTarget(payload.insightsTarget) : undefined;
     if (!setPetRating) {
       return { petRatings: {} };
     }
-    return setPetRating(payload.petId, paws, tags, insightsSlug);
+    return setPetRating(payload.petId, paws, tags, insightsTarget);
   });
 
   registerHandle("openpets:set-default-pet", async (_event, petId: unknown) => {
@@ -446,7 +445,8 @@ async function getPetsStateSnapshot({
   const state = getAppStateSnapshot();
   const cachedMeta = state.preferences.installedPetCatalogMeta;
   const installed = await Promise.all(state.pets.installed.map(async (pet) => {
-    const isCatalogBacked = pet.builtIn || (pet.source && pet.source.kind !== "codex" && pet.source.kind !== "team");
+    const isCatalogBacked = pet.builtIn
+      || (pet.source && (pet.source.kind === undefined || pet.source.kind === "catalog"));
     const meta = isCatalogBacked ? cachedMeta?.[pet.id] : undefined;
     const rarityFields = meta
       ? {

@@ -9,7 +9,7 @@ import {
   IconWand,
 } from "@tabler/icons-react";
 
-import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import {
   maxPetRatingTags,
   petRatingTagIds,

@@ -153,20 +153,23 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
 Desktop fetches `GET /api/insights/summary?period=all` via
 `apps/desktop/src/pets/pet-catalog-insights.ts` (cached for 5 minutes) to display
 downloads, hearts, views, paw ratings (1–5 paws + curated vibe tags), and
-creator attribution on **Get pets** cards and pet detail pages (a pet without an
+creator attribution (with the avatar of a Studio creator) on **Get pets** cards and pet detail pages (a pet without an
 insights creator is credited to its catalog `author`, then to OpenPets for
 originals; `petAuthorName`), and to power
-**Top rated** (Bayesian-smoothed), **Most downloaded**, **Most hearted**, and
-**Popular** sorting. Opening an uninstalled catalog pet detail view sends a
+**Hot** (the default), **Top rated** (Bayesian-smoothed), **Most downloaded**
+and **Most hearted** sorting. Hot is the server's `hot` number: installs, views,
+hearts and ratings of the last 28 days, worth half as much every 7 days, with
+ratings below 3 paws counting against a pet. A new pet starts at zero, so sharing
+one does not put it on top; **Newest** is there for that. Opening an uninstalled catalog pet detail view sends a
 deduplicated best-effort `POST /api/insights/views` ping keyed by the pet's
 catalog slug. Hearting a pet in Control Center saves it to local persisted
 `favoritePetIds` (`app-state.ts`) and syncs an anonymous per-install hashed
 heart via `PUT /api/insights/pets/catalog/{slug}/device-heart`, combining with
 account hearts in the global total (degrading cleanly to local-only offline).
-Rating a catalog pet (1–5 paws plus up to 3 curated vibe tags defined in
+Rating a pet (1–5 paws plus up to 3 curated vibe tags defined in
 `apps/desktop/src/pets/pet-rating-contract.ts`) saves locally in `petRatings`
-and syncs via `PUT /api/insights/pets/catalog/{slug}/device-rating` (passing
-`paws: null` to clear), combining with signed-in account ratings
+and syncs via `PUT /api/insights/pets/{source}/{id}/device-rating` (`source` is
+`catalog` or `studio`; `paws: null` clears), combining with signed-in account ratings
 (`PUT/DELETE /api/insights/pets/{source}/{slug}/rating`). Every gallery card
 shows five paws: the public average with its number of ratings, else the user's
 own rating, else empty paws and "No ratings yet" (left out while insights are
@@ -298,8 +301,24 @@ bucket with `OPENPETS_R2_BUCKET`; `--skip-r2` is for local testing only.
 
 ## How the app uses all this
 
-- **Browsing**: the Pets page in the Control Center pages through v3 and uses the
-  search index for filtering. A catalog entry with `spriteVersionNumber: 2`
+- **Browsing**: Get pets shows the pets people are into right now first (**Hot**).
+  Every order ranks the whole catalog, so the app loads its curated pages up front
+  and shows 60 pets at a time; **Load more** adds 60. Loading placeholders stay up
+  (4 seconds at most) until the numbers are in, so cards do not jump. Without
+  Studio, Hot falls back to the catalog's own order. For **Newest**, the catalog
+  publishes each pet's gallery date as `createdAt` (its review date, else its
+  creation date), the same key its pages are ordered by; pets published without
+  one follow in the catalog's own order.
+- **Studio pets**: pets shared in the Studio Community are mixed into the same
+  list and have their own **Community** filter. They are never copied into the
+  catalog: `studio/community-gallery.ts` reads every page of
+  `GET /api/community?sort=new` (cached for 5 minutes, last good list kept while
+  offline), and `renderer/src/pets/pets-catalog-selectors.ts` merges them. Studio
+  lists a pet as soon as its owner shares it, and drops it when it is hidden or
+  made private. They are rated like any other pet; hearts given to them in Get pets
+  stay on this device. Cards use Studio's small `posePath` picture; without one, the
+  sheet loads only once the card is on screen.
+- **Pictures**: a catalog entry with `spriteVersionNumber: 2`
   carries the same 8×11 layout metadata as an imported/local Codex V2 pet;
   entries without it remain V1-compatible. Gallery cards show the small
   `thumbnail` and fetch a pet's `spritesheet` (2 MB on average) only when someone

@@ -38,6 +38,7 @@ import {
   parseStudioAuthProviders,
   parseStudioComment,
   parseStudioCommentThread,
+  parseStudioCommunityPetsPage,
   parseStudioEmailStart,
   parseStudioHeartResult,
   parseStudioMotionUnlocksSnapshot,
@@ -59,6 +60,7 @@ import {
   type StudioComment,
   type StudioCommentTargetKind,
   type StudioCommentThread,
+  type StudioCommunityPetsPage,
   type StudioCreatorMomentsPage,
   type StudioCreatorProfile,
   type StudioEmailStartResult,
@@ -126,6 +128,8 @@ export interface StudioClient {
   getBillingPurchases(token: string): Promise<StudioResult<readonly StudioCreditPurchase[]>>;
 
   getFeed(options?: { readonly before?: number; readonly token?: string | null }): Promise<StudioResult<FeedPage>>;
+  /** Pets shared by Studio creators, newest first. */
+  getCommunityPets(options?: { readonly offset?: number }): Promise<StudioResult<StudioCommunityPetsPage>>;
   getPetChoice(token?: string | null): Promise<StudioResult<PetChoiceSnapshot>>;
   votePetChoice(token: string, roundId: string, candidate: number): Promise<StudioResult<PetChoiceRound>>;
   getChallenges(
@@ -435,6 +439,19 @@ export function createStudioClient(options: {
         path: `/api/feed?${params.toString()}`,
         token: query.token ?? null,
         parse: (raw, origin) => parseFeedPage(raw, origin),
+      });
+    },
+
+    getCommunityPets(query = {}) {
+      const params = new URLSearchParams({ sort: "new" });
+      if (typeof query.offset === "number" && Number.isFinite(query.offset) && query.offset > 0) {
+        params.set("offset", String(Math.floor(query.offset)));
+      }
+      return executeRequest({
+        method: "GET",
+        path: `/api/community?${params.toString()}`,
+        token: null,
+        parse: (raw, origin) => parseStudioCommunityPetsPage(raw, origin),
       });
     },
 

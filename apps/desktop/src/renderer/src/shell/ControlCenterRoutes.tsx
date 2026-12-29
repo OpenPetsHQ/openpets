@@ -97,7 +97,7 @@ export function ControlCenterRoutes(options: {
             ?? (router.currentRoute === "get-pets" ? t("cc.nav.getPets") : t("cc.nav.companions"))
           }
           onBack={router.closePetDetail}
-          onInstall={() => void pets.act(t("pets.busy.installing"), () => api.installPet(selected.id))}
+          onInstall={() => void pets.handleInstallGalleryPet(selected.id)}
           onRemove={() => void pets.act(t("pets.busy.removing"), async () => {
             await api.removePet(selected.id);
             router.closePetDetail();
@@ -110,7 +110,13 @@ export function ControlCenterRoutes(options: {
           onChooseScene={(sceneId) => void pets.handleChooseScene(selected.id, sceneId)}
           onBubbleLook={(look) => void pets.handleBubbleLook(selected, look)}
           onOpenAssistantProviders={router.openAssistantProviders}
-          onOpenCreator={(creatorId) => void api.openCreatorPage(creatorId).catch((err) => pets.setError(String((err as Error)?.message ?? err)))}
+          onOpenCreator={(creatorId) => {
+            if (selected.communityId) {
+              router.openFeedDeepLink({ creatorUsername: creatorId });
+              return;
+            }
+            void api.openCreatorPage(creatorId).catch((err) => pets.setError(String((err as Error)?.message ?? err)));
+          }}
           onToggleFavorite={(favorited) => void pets.handleToggleFavorite(selected.id, favorited)}
           onRatePet={(paws, tags) => void pets.handleRatePet(selected.id, paws, tags)}
           installProgress={pets.installProgress}
@@ -148,21 +154,25 @@ export function ControlCenterRoutes(options: {
       );
     }
 
+    const catalogTotal = pets.catalog?.total ?? null;
+    const featuredTotal = pets.catalog?.featuredCount ?? null;
     return (
       <GetPetsPage
         motionPets={pets.galleryPets.motion}
         classicPets={pets.galleryPets.classic}
-        loading={!pets.state || !pets.catalog}
+        loading={!pets.state || !pets.catalog || !pets.galleryReady}
         catalogError={pets.catalog?.error ?? null}
+        communityFailed={pets.communityFailed}
         hydratingRemotePages={pets.hydratingRemotePages}
         remotePagesCapped={pets.remotePagesCapped}
         counts={{
-          total: pets.catalog?.total ?? null,
+          total: catalogTotal === null ? null : catalogTotal + pets.galleryPets.communityCount,
           motion: pets.galleryPets.totalMotionCount,
           favorites: pets.galleryPets.favoritesCount,
           motionFavorites: pets.galleryPets.motionFavoritesCount,
           classicFavorites: pets.galleryPets.classicFavoritesCount,
-          featured: pets.catalog?.featuredCount ?? null,
+          community: pets.communityFailed ? null : pets.galleryPets.communityCount,
+          featured: featuredTotal === null ? null : featuredTotal + pets.galleryPets.communityFeaturedCount,
           originals: pets.catalog?.originalsCount ?? null,
         }}
         formatTab={pets.formatTab}
@@ -170,8 +180,7 @@ export function ControlCenterRoutes(options: {
         sort={pets.sort}
         insightsAvailable={Boolean(pets.catalogInsights?.available)}
         query={pets.query}
-        page={pets.catalogPage}
-        pageCount={pets.catalog?.pageCount ?? 0}
+        limit={pets.galleryLimit}
         busy={!!pets.busy}
         installingPetId={pets.installingPetId}
         installProgress={pets.installProgress}
@@ -181,9 +190,9 @@ export function ControlCenterRoutes(options: {
         onQueryChange={pets.setQuery}
         onResetFilters={pets.resetFilters}
         onRetryCatalog={pets.reloadPetsData}
-        onPageChange={(page) => void pets.loadCatalogPage(page)}
+        onLoadMore={pets.showMoreGalleryPets}
         onOpen={(petId) => router.setSelectedId(petId)}
-        onInstall={(petId) => void pets.handleInstallCatalogPet(petId)}
+        onInstall={(petId) => void pets.handleInstallGalleryPet(petId)}
         onClaim={unlocks.handleClaimMotionUnlock}
         claimingTargetKey={unlocks.claimingTargetKey}
         onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}

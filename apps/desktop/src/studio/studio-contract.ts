@@ -14,6 +14,7 @@ import {
   STUDIO_SAFE_ID_PATTERN,
   type FeedCommentsPreview,
   type FeedCommunityPet,
+  type StudioCommunityPetsPage,
   type FeedCommunityPetOutfit,
   type FeedEventKind,
   type FeedItem,
@@ -459,10 +460,42 @@ export function parseFeedCommunityPet(raw: unknown, origin: string): FeedCommuni
     remixOf,
     mine: asBool(obj.mine, false),
     atlasUrl: resolveStudioMediaUrl(origin, obj.atlasPath),
+    poseUrl: resolveStudioMediaUrl(origin, obj.posePath),
     outfits,
     comments: Math.max(0, asInt(obj.comments, 0)),
     remixes: Math.max(0, asInt(obj.remixes, 0)),
   };
+}
+
+export function parseStudioCommunityPetsPage(raw: unknown, origin: string): StudioCommunityPetsPage {
+  const obj = asRecord(raw, "community pets page");
+  const rawPets = Array.isArray(obj.pets) ? obj.pets : [];
+  const pets: FeedCommunityPet[] = [];
+  for (const item of rawPets) {
+    try {
+      pets.push(parseFeedCommunityPet(item, origin));
+    } catch {
+      // One damaged card must not hide the rest of the gallery.
+      continue;
+    }
+  }
+  const next = typeof obj.next === "number" && Number.isInteger(obj.next) && obj.next > 0 ? obj.next : null;
+  return { pets, next };
+}
+
+const studioDownloadPathPattern = /^\/api\/(?:community|projects)\/([^/]+)\/download$/;
+
+/** The Studio project a pet ZIP comes from, or null for a ZIP hosted anywhere else. */
+export function studioProjectIdFromDownloadUrl(zipUrl: string, origin: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(zipUrl);
+    if (url.origin !== new URL(origin).origin) return null;
+  } catch {
+    return null;
+  }
+  const projectId = studioDownloadPathPattern.exec(url.pathname)?.[1];
+  return projectId && STUDIO_PROJECT_ID_PATTERN.test(projectId) ? projectId : null;
 }
 
 export function parseFeedPlugin(raw: unknown, origin: string): FeedPlugin {

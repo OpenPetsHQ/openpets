@@ -19,29 +19,18 @@ import {
   type PetRatingTagId,
 } from "./pet-rating-contract.js";
 
+import {
+  parsePetInsightsTarget,
+  withPetRatingSummary,
+  type CatalogInsightsSnapshot,
+  type CatalogPetCreator,
+  type CatalogPetInsights,
+  type PetInsightsTarget,
+} from "./pet-insights-snapshot.js";
+
 export type { PetRatingDistribution, PetRatingSummary, PetRatingTagCount, PetRatingTagId };
 
-export interface CatalogPetCreator {
-  readonly id: string;
-  readonly name: string;
-  readonly url: string;
-}
-
-export interface CatalogPetInsights {
-  readonly downloads: number;
-  readonly views: number;
-  readonly hearts: number;
-  readonly ratingAverage?: number | null;
-  readonly ratingCount?: number;
-  readonly ratingDistribution?: PetRatingDistribution;
-  readonly topTags?: readonly PetRatingTagCount[];
-  readonly creator: CatalogPetCreator | null;
-}
-
-export interface CatalogInsightsSnapshot {
-  readonly available: boolean;
-  readonly items: Readonly<Record<string, CatalogPetInsights>>;
-}
+export type { CatalogInsightsSnapshot, CatalogPetCreator, CatalogPetInsights };
 
 const summaryTimeoutMs = 5_000;
 const viewTimeoutMs = 4_000;
@@ -64,7 +53,7 @@ export interface PetCatalogInsightsClient {
   recordView(slug: string): Promise<boolean>;
   setDeviceHeart(slug: string, deviceId: string, on: boolean): Promise<DeviceHeartResult>;
   setDeviceRating(
-    slug: string,
+    target: PetInsightsTarget,
     deviceId: string,
     paws: number | null,
     tags?: readonly PetRatingTagId[],
@@ -265,22 +254,15 @@ export function createPetCatalogInsightsClient(options: {
     },
 
     async setDeviceRating(
-      slug: string,
+      requestedTarget: PetInsightsTarget,
       deviceId: string,
       paws: number | null,
       tags: readonly PetRatingTagId[] = [],
     ): Promise<DeviceRatingResult> {
-      const trimmedSlug = slug.trim();
+      const target = parsePetInsightsTarget(requestedTarget);
       const trimmedDeviceId = deviceId.trim();
       const validPaws = paws === null || (typeof paws === "number" && Number.isInteger(paws) && paws >= 1 && paws <= 5);
-      if (
-        !trimmedSlug
-        || trimmedSlug.length > 128
-        || !/^[a-zA-Z0-9_-]+$/.test(trimmedSlug)
-        || trimmedDeviceId.length < 16
-        || trimmedDeviceId.length > 128
-        || !validPaws
-      ) {
+      if (!target || trimmedDeviceId.length < 16 || trimmedDeviceId.length > 128 || !validPaws) {
         return { synced: false };
       }
 
@@ -288,7 +270,7 @@ export function createPetCatalogInsightsClient(options: {
       let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
       try {
         const origin = resolveOrigin();
-        const url = new URL(`/api/insights/pets/catalog/${encodeURIComponent(trimmedSlug)}/device-rating`, origin);
+        const url = new URL(`/api/insights/pets/${target.source}/${encodeURIComponent(target.petId)}/device-rating`, origin);
         lease = await fetchBoundedResponse(url, {
           fetchImpl,
           method: "PUT",
@@ -311,35 +293,7 @@ export function createPetCatalogInsightsClient(options: {
         const raw = await lease.readJson();
         const summary = isRecord(raw) ? parseRatingSummary(raw.summary) : undefined;
         if (summary && cached?.snapshot.available) {
-          const existing = cached.snapshot.items[trimmedSlug];
-          const updatedItem: CatalogPetInsights = existing
-            ? {
-                ...existing,
-                ratingAverage: summary.average,
-                ratingCount: summary.count,
-                ratingDistribution: summary.distribution,
-                topTags: summary.topTags,
-              }
-            : {
-                downloads: 0,
-                views: 0,
-                hearts: 0,
-                creator: null,
-                ratingAverage: summary.average,
-                ratingCount: summary.count,
-                ratingDistribution: summary.distribution,
-                topTags: summary.topTags,
-              };
-          cached = {
-            ...cached,
-            snapshot: {
-              ...cached.snapshot,
-              items: {
-                ...cached.snapshot.items,
-                [trimmedSlug]: updatedItem,
-              },
-            },
-          };
+          cached = { ...cached, snapshot: withPetRatingSummary(cached.snapshot, target, summary) };
         }
         return { synced: true, ...(summary ? { summary } : {}) };
       } catch {
@@ -363,8 +317,9 @@ export function parseInsightsSummary(value: unknown): CatalogInsightsSnapshot {
   }
 
   const items: Record<string, CatalogPetInsights> = Object.create(null) as Record<string, CatalogPetInsights>;
+  const communityItems: Record<string, CatalogPetInsights> = Object.create(null) as Record<string, CatalogPetInsights>;
   for (const rawItem of value.items) {
-    if (!isRecord(rawItem) || rawItem.source !== "catalog") continue;
+    if (!isRecord(rawItem) || (rawItem.source !== "catalog" && rawItem.source !== "studio")) continue;
     const petId = typeof rawItem.petId === "string" ? rawItem.petId.trim() : "";
     if (!petId || petId.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(petId)) continue;
 
@@ -376,10 +331,12 @@ export function parseInsightsSummary(value: unknown): CatalogInsightsSnapshot {
     const ratingDistribution = parseRatingDistribution(rawItem.ratingDistribution);
     const topTags = parseTopTags(rawItem.topTags);
     const creator = parseCreator(rawItem.creator);
-    items[petId] = {
+    const target = rawItem.source === "studio" ? communityItems : items;
+    target[petId] = {
       downloads,
       views,
       hearts,
+      hot: typeof rawItem.hot === "number" && Number.isFinite(rawItem.hot) ? rawItem.hot : 0,
       ratingAverage,
       ratingCount,
       ratingDistribution,
@@ -388,7 +345,7 @@ export function parseInsightsSummary(value: unknown): CatalogInsightsSnapshot {
     };
   }
 
-  return { available: true, items };
+  return { available: true, items, communityItems };
 }
 
 function parseRatingAverage(value: unknown): number | null {
@@ -480,13 +437,13 @@ export function setCatalogPetDeviceHeart(
   return defaultClient.setDeviceHeart(slug, deviceId, on);
 }
 
-export function setCatalogPetDeviceRating(
-  slug: string,
+export function setPetDeviceRating(
+  target: PetInsightsTarget,
   deviceId: string,
   paws: number | null,
   tags?: readonly PetRatingTagId[],
 ): Promise<DeviceRatingResult> {
-  return defaultClient.setDeviceRating(slug, deviceId, paws, tags);
+  return defaultClient.setDeviceRating(target, deviceId, paws, tags);
 }
 
 export function resetCatalogInsightsCache(): void {

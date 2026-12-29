@@ -8,7 +8,7 @@ import type {
   ControlCenterApi,
   ControlCenterSettingsStateSnapshot,
 } from "../../../ipc/control-center-ipc-contract.js";
-import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
+import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
@@ -43,7 +43,10 @@ export interface PetDetailPet {
   readonly userRating?: PersistedPetRating | null;
   readonly zip?: string;
   readonly installedZip?: string;
-  readonly sourceKind?: "installed" | "catalog" | "codex";
+  readonly sourceKind?: "installed" | "catalog" | "community";
+  /** The Studio project of a pet made in Studio. */
+  readonly communityId?: string;
+  readonly capabilities?: { readonly outfits: boolean };
   readonly installed?: boolean;
   /** The outfit an installed pet is set to wear. */
   readonly outfitId?: string;

@@ -52,7 +52,7 @@ export function FeedStreamTab({
   petInstallBusy,
   installProgress,
   claimingTargetKey,
-  effectiveInstalledPetIds,
+  installedPetIds,
   installedPluginIds,
   installingId,
   heartBusyKey,
@@ -89,7 +89,7 @@ export function FeedStreamTab({
   readonly petInstallBusy: boolean;
   readonly installProgress: PetInstallProgress | null;
   readonly claimingTargetKey?: string | null;
-  readonly effectiveInstalledPetIds: ReadonlySet<string>;
+  readonly installedPetIds: ReadonlySet<string>;
   readonly installedPluginIds: ReadonlySet<string>;
   readonly installingId: string | null;
   readonly heartBusyKey: string | null;
@@ -284,7 +284,7 @@ export function FeedStreamTab({
           if (entry.kind === "challenge-payoff") {
             const prizePetId = entry.challenge.photoPrize?.projectId ?? null;
             const prizeName = entry.challenge.winner?.user.name || entry.challenge.title;
-            const isInstalled = prizePetId ? effectiveInstalledPetIds.has(prizePetId) : false;
+            const isInstalled = prizePetId ? installedPetIds.has(prizePetId) : false;
             return (
               <section key={entry.key} className="cc-payoff-banner">
                 <div className="cc-payoff-copy">
@@ -339,7 +339,7 @@ export function FeedStreamTab({
             <FeedItemCard
               key={entry.key}
               item={entry.item}
-              installedPetIds={effectiveInstalledPetIds}
+              installedPetIds={installedPetIds}
               installedPluginIds={installedPluginIds}
               installingId={installingId}
               heartBusyKey={heartBusyKey}

@@ -25,7 +25,9 @@ import {
   formatPackageSize,
   getInstallProgressForPet,
   shouldShowPackageSize,
+  petAuthorName,
 } from "./pet-browser-helpers.js";
+import { PetCreatorCredit } from "./PetCreatorCredit.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetRatingButton } from "./PetRatingButton.js";
 import type { RatePet } from "./PetRatingPanel.js";
@@ -56,6 +58,7 @@ export function PetDetailHeader({
   onCancelRenaming,
   onCommitRename,
   onToggleFavorite,
+  onOpenCreator,
   onRate,
   onToggleVisible,
   onSetConfirmingRemove,
@@ -86,6 +89,7 @@ export function PetDetailHeader({
   readonly onCancelRenaming: () => void;
   readonly onCommitRename: () => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
+  readonly onOpenCreator?: (creatorId: string) => void;
   /** Only for pets that can be rated from here; gallery pets are rated in their About panel. */
   readonly onRate?: RatePet;
   readonly onToggleVisible: () => void;
@@ -195,6 +199,11 @@ export function PetDetailHeader({
           {usable && provenanceLine && (
             <span className="cc-pet-meta-item">{provenanceLine}</span>
           )}
+          {usable && petAuthorName(pet) && (
+            <span className="cc-pet-meta-item">
+              <PetCreatorCredit pet={pet} compact onOpenCreator={onOpenCreator} t={t} />
+            </span>
+          )}
         </div>
       </div>
       <span className="cc-spacer" />
@@ -260,7 +269,7 @@ export function PetDetailHeader({
           </button>
         )
       )}
-      {!pet.installed && pet.sourceKind === "catalog" && (
+      {!pet.installed && (pet.sourceKind === "catalog" || pet.sourceKind === "community") && (
         petLocked && pet.unlockState ? (
           pet.unlockState.status === "claimable" && unlockHandlers?.onClaim ? (
             <Button

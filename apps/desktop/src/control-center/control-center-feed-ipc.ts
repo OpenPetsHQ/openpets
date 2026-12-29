@@ -15,6 +15,7 @@ import type {
 } from "../ipc/control-center-ipc-contract.js";
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import type { StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
+import { createCommunityGallery } from "../studio/community-gallery.js";
 import type { StudioClient } from "../studio/studio-client.js";
 import {
   buildSafeStudioWebUrl,
@@ -120,6 +121,7 @@ export function installControlCenterFeedIpcHandlers({
   logger,
 }: ControlCenterFeedIpcDependencies): ControlCenterFeedIpcController {
   const stagedImages = new Map<string, StagedFeedImageRecord>();
+  const communityGallery = createCommunityGallery({ client, logger });
   let cachedProviders: { readonly value: StudioAuthProviders; readonly expiresAt: number } | null = null;
   let verifiedToken: string | null = null;
   let authGeneration = 0;
@@ -825,6 +827,8 @@ export function installControlCenterFeedIpcHandlers({
   // -------------------------------------------------------------------------
   // 1-click Community Pet Install, Share Links & Studio Web Links
   // -------------------------------------------------------------------------
+
+  registerHandle("openpets:feed-list-community-pets", () => communityGallery.list());
 
   registerHandle("openpets:feed-install-community-pet", async (_event, rawProjectId: unknown) => {
     if (typeof rawProjectId !== "string" || !STUDIO_PROJECT_ID_PATTERN.test(rawProjectId)) {

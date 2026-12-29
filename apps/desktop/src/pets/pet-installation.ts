@@ -305,22 +305,53 @@ export interface PetZipUrlInstallOptions {
   readonly maxBytes: number;
   /** Rejects URLs the caller does not accept; also applied to the final response URL. */
   readonly validateUrl: (value: string) => void;
+  /** The Studio project the ZIP comes from, or null for one hosted elsewhere. */
+  readonly studioProjectId: string | null;
 }
 
 /**
  * Downloads a user-confirmed pet ZIP and installs it through the same path as
- * a local ZIP import, so validation and limits stay identical.
+ * a local ZIP import, so validation and limits stay identical. A Studio pet
+ * remembers its project, and reports progress under that project's id because
+ * its pet id is only known once the package has been read.
  */
 export async function installPetFromZipUrlWithResult(
   zipUrl: string,
   options: PetZipUrlInstallOptions,
 ): Promise<LocalPetInstallResult> {
   const maxBytes = Math.min(options.maxBytes, maxZipDownloadBytes);
-  const zip = await downloadZip(zipUrl, maxBytes, options.validateUrl);
-  return installPetFromZipBufferWithResult(zip);
+  const projectId = options.studioProjectId;
+  if (projectId === null) {
+    return installPetFromZipBufferWithResult(await downloadZip(zipUrl, maxBytes, options.validateUrl));
+  }
+  try {
+    const zip = await downloadZip(zipUrl, maxBytes, options.validateUrl, (receivedBytes, totalBytes) => {
+      notifyInstallProgress({
+        petId: projectId,
+        phase: "downloading",
+        receivedBytes,
+        ...(totalBytes ? { totalBytes } : {}),
+      });
+    });
+    notifyInstallProgress({ petId: projectId, phase: "extracting" });
+    return await installPetFromZipBufferWithResult(zip, projectId);
+  } finally {
+    notifyInstallProgress(null);
+  }
 }
 
-async function installPetFromZipBufferWithResult(zip: Buffer): Promise<LocalPetInstallResult> {
+/** A Studio pet can carry the id of the official pet it was imported from; never let it replace that one. */
+function assertStudioPetIdAvailable(petId: string): void {
+  const existing = getAppStateSnapshot().pets.installed.find((pet) => pet.id === petId);
+  if (existing?.builtIn || (existing?.source && existing.source.kind !== "studio")) {
+    throw new Error(`You already have another version of this pet (${existing.displayName}). Remove it first to add this one.`);
+  }
+}
+
+async function installPetFromZipBufferWithResult(
+  zip: Buffer,
+  studioProjectId: string | null = null,
+): Promise<LocalPetInstallResult> {
   validateZipMagic(zip);
   const petsRoot = getPetsRoot();
   const candidate = await createPetInstallStagingCandidate(petsRoot);
@@ -328,6 +359,9 @@ async function installPetFromZipBufferWithResult(zip: Buffer): Promise<LocalPetI
     await extractPetZip(zip, candidate);
     const petPackage = await readExtractedPetPackage(candidate);
     const { metadata } = petPackage;
+    if (studioProjectId !== null) {
+      assertStudioPetIdAvailable(metadata.id);
+    }
     const state = await runPetInstallTransaction({
       petsRoot,
       petId: metadata.id,
@@ -335,7 +369,12 @@ async function installPetFromZipBufferWithResult(zip: Buffer): Promise<LocalPetI
       validateCandidate: async (directory) => {
         await validateDesktopPetPackageAssets(directory, petPackage, { exactPackage: true });
       },
-      mutateState: () => upsertPetState({ id: metadata.id, displayName: metadata.displayName, description: metadata.description }),
+      mutateState: () => upsertPetState({
+        id: metadata.id,
+        displayName: metadata.displayName,
+        description: metadata.description,
+        ...(studioProjectId === null ? {} : { source: { kind: "studio", projectId: studioProjectId } }),
+      }),
     });
     notifyPetInstallationChanged(metadata.id);
     return { state, petId: metadata.id, displayName: metadata.displayName };

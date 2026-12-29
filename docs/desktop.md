@@ -1060,9 +1060,11 @@ animations in list order) and **Outfit** (pick what the pet wears, or open the
 group; tricks can be played on the desktop), **Personality** (how this
 companion talks; moved here from Assistant) and **Behavior** (name, primary,
 wander, remove). **Get pets** (`pets/GetPetsPage.tsx`)
-offers Pet Studio and pet-file import as two cards, then the pet gallery with
-search and All/Featured/Originals filters; a Motion row appears only once the
-catalog publishes Motion pets. Codex pet
+is the pet gallery: the catalog together with pets shared in the Studio Community,
+the ones people are into right now first (**Hot**), with search, sorting, All/Favorites/Community/Featured/Originals
+filters, **Load more** and pet-file import; a Motion tab appears only once the
+catalog publishes Motion pets (see [Catalog](/catalog)). A pet's page credits its
+creator with avatar and name, leading to their profile. Codex pet
 import is not offered. The primary pet is
 the default target for plugins and chat. Showing several companions keeps several
 pets on screen; there is no separate pin list or pin limit, and the old

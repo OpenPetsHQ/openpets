@@ -47,7 +47,9 @@ body.theme-dark .eyebrow {
 
   .plugin-glyph { @apply h-7 w-7 stroke-[2.5]; }
   .pet-anim-preview { @apply grid place-items-center overflow-hidden; }
-  .pet-anim-preview img, .pet-anim-preview svg, .pet-anim-preview canvas { @apply h-full w-full object-contain; image-rendering: auto; pointer-events: none; user-select: none; }
+  .pet-anim-preview img, .pet-anim-preview canvas { @apply h-full w-full object-contain; image-rendering: auto; pointer-events: none; user-select: none; }
+  /* Classic sprites crop one frame out of an atlas: a box wider than the frame would show its neighbour. */
+  .pet-anim-preview > svg { @apply h-full max-w-full; width: auto; aspect-ratio: 192 / 208; pointer-events: none; user-select: none; }
   .pet-anim-missing { @apply rounded-xl bg-blue-100/40; }
 
   /* What's new (renderer/src/whats-new/WhatsNewDialog.tsx) */

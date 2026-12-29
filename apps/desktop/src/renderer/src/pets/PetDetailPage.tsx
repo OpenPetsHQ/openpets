@@ -323,11 +323,11 @@ export function PetDetailPage({
     ),
   );
   const canRemoveInHeader = Boolean(pet.broken && canRemove);
-  const supportsCatalogRating = Boolean(
-    onRatePet
-    && !pet.builtIn
-    && (pet.sourceKind === "catalog" || pet.zip || pet.installedZip || pet.stats),
-  );
+  // Someone's own Studio pet has no public numbers until it is shared, so there is nothing to rate yet.
+  const isPublished = pet.communityId
+    ? pet.stats
+    : pet.sourceKind === "catalog" || pet.zip || pet.installedZip || pet.stats;
+  const supportsRating = Boolean(onRatePet && !pet.builtIn && isPublished);
 
   return (
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>
@@ -361,7 +361,8 @@ export function PetDetailPage({
           onCancelRenaming={cancelRenaming}
           onCommitRename={commitRename}
           onToggleFavorite={onToggleFavorite}
-          onRate={usable && supportsCatalogRating ? onRatePet : undefined}
+          onOpenCreator={onOpenCreator}
+          onRate={usable && supportsRating ? onRatePet : undefined}
           onToggleVisible={onToggleVisible}
           onSetConfirmingRemove={setConfirmingRemove}
           onRemove={onRemove}
@@ -412,7 +413,7 @@ export function PetDetailPage({
               unlockHandlers={unlockHandlers}
               provenanceLine={provenanceLine}
               onOpenCreator={onOpenCreator}
-              onRatePet={supportsCatalogRating ? onRatePet : undefined}
+              onRatePet={supportsRating ? onRatePet : undefined}
               t={t}
             />
           )}

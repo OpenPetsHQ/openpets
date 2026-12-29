@@ -26,11 +26,7 @@ import {
   applyCommentThreadUpdateToItems,
   applyHeartUpdateToItems,
   momentToFeedItem,
-  readInstalledCommunityMap,
-  writeInstalledCommunityMap,
-  type InstalledCommunityPetRecord,
 } from "./feed-storage.js";
-import type { ComposerPetOption } from "./MomentComposerDialog.js";
 import type { PendingAuthAction } from "./use-studio-session.js";
 
 /**
@@ -43,8 +39,6 @@ export function useFeedTimeline({
   t,
   announcementSnapshot,
   motionPets,
-  installedPetIds,
-  composerPetOptions,
   signedIn,
   onMarkAnnouncementsSeen,
   onAnnouncementAction,
@@ -58,8 +52,6 @@ export function useFeedTimeline({
   readonly t: (key: string, vars?: Record<string, string | number>) => string;
   readonly announcementSnapshot: AnnouncementSnapshot | null;
   readonly motionPets: readonly GetPetsCardPet[];
-  readonly installedPetIds: ReadonlySet<string>;
-  readonly composerPetOptions: readonly ComposerPetOption[];
   readonly signedIn: boolean;
   readonly onMarkAnnouncementsSeen: (ids: readonly string[]) => Promise<void>;
   readonly onAnnouncementAction: (
@@ -85,9 +77,6 @@ export function useFeedTimeline({
   const [petChoiceError, setPetChoiceError] = useState<string | null>(null);
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
-  const [installedCommunityMap, setInstalledCommunityMap] = useState<Readonly<Record<string, InstalledCommunityPetRecord>>>(() =>
-    readInstalledCommunityMap(),
-  );
   const [heartBusyKey, setHeartBusyKey] = useState<string | null>(null);
   const [votingCandidateId, setVotingCandidateId] = useState<number | null>(null);
   const [sessionNewAnnouncementIds, setSessionNewAnnouncementIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -343,11 +332,6 @@ export function useFeedTimeline({
       return;
     }
     const displayName = result.data.displayName || name;
-    setInstalledCommunityMap((prev) => {
-      const next = { ...prev, [projectId]: { petId: result.data.petId, displayName } };
-      writeInstalledCommunityMap(next);
-      return next;
-    });
     await onRefreshPetsState();
     showToast(t("cc.feed.petInstalledToast", { name: displayName }));
   }, [api, installingId, communityRequests, showToast, onRefreshPetsState, t]);
@@ -475,29 +459,6 @@ export function useFeedTimeline({
     [],
   );
 
-  const effectiveInstalledPetIds = useMemo(() => {
-    const next = new Set(installedPetIds);
-    for (const [projectId, record] of Object.entries(installedCommunityMap)) {
-      if (installedPetIds.has(record.petId)) {
-        next.add(projectId);
-      }
-    }
-    return next;
-  }, [installedPetIds, installedCommunityMap]);
-
-  const effectiveComposerPetOptions = useMemo<readonly ComposerPetOption[]>(() => {
-    const options: ComposerPetOption[] = [...composerPetOptions];
-    const seen = new Set(options.map((item) => `${item.source}:${item.id}`));
-    for (const [projectId, record] of Object.entries(installedCommunityMap)) {
-      if (!installedPetIds.has(record.petId)) continue;
-      const key = `community:${projectId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      options.push({ id: projectId, displayName: record.displayName, source: "community" });
-    }
-    return options;
-  }, [composerPetOptions, installedCommunityMap, installedPetIds]);
-
   return {
     officialPosts,
     timeline,
@@ -513,8 +474,6 @@ export function useFeedTimeline({
     heartBusyKey,
     votingCandidateId,
     sessionNewAnnouncementIds,
-    effectiveInstalledPetIds,
-    effectiveComposerPetOptions,
     invalidateCommunityLoads,
     loadCommunityData,
     applyHeart,

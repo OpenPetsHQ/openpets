@@ -225,8 +225,6 @@ export function FeedPage({
     t,
     announcementSnapshot,
     motionPets,
-    installedPetIds,
-    composerPetOptions,
     signedIn: Boolean(studio.session?.signedIn),
     onMarkAnnouncementsSeen,
     onAnnouncementAction,
@@ -403,8 +401,8 @@ export function FeedPage({
   }, []);
 
   const primaryPet = useMemo(
-    () => (primaryPetId ? feed.effectiveComposerPetOptions.find((pet) => pet.id === primaryPetId) ?? null : null),
-    [primaryPetId, feed.effectiveComposerPetOptions],
+    () => (primaryPetId ? composerPetOptions.find((pet) => pet.id === primaryPetId) ?? null : null),
+    [primaryPetId, composerPetOptions],
   );
 
   const activeChallengesCount = feed.challengesSnapshot?.active.length ?? 0;
@@ -538,7 +536,7 @@ export function FeedPage({
         <CreatorProfileView
           api={api}
           username={activeCreatorUsername}
-          installedPetIds={feed.effectiveInstalledPetIds}
+          installedPetIds={installedPetIds}
           installingId={feed.installingId}
           heartBusyKey={feed.heartBusyKey}
           refreshSignal={subviewRefreshSignal}
@@ -567,7 +565,7 @@ export function FeedPage({
         <ChallengeDetailView
           api={api}
           slug={activeChallengeSlug}
-          installedPetIds={feed.effectiveInstalledPetIds}
+          installedPetIds={installedPetIds}
           installingId={feed.installingId}
           heartBusyKey={feed.heartBusyKey}
           refreshSignal={subviewRefreshSignal}
@@ -585,7 +583,7 @@ export function FeedPage({
           snapshot={feed.challengesSnapshot}
           loading={feed.loading}
           error={feed.communityError}
-          installedPetIds={feed.effectiveInstalledPetIds}
+          installedPetIds={installedPetIds}
           installingId={feed.installingId}
           onRetry={() => void feed.loadCommunityData()}
           onOpenChallenge={handleOpenChallenge}
@@ -602,7 +600,7 @@ export function FeedPage({
           error={feed.petChoiceError}
           viewerId={studio.session?.user?.id ?? null}
           votingCandidateId={feed.votingCandidateId}
-          installedPetIds={feed.effectiveInstalledPetIds}
+          installedPetIds={installedPetIds}
           installingId={feed.installingId}
           onRetry={() => void feed.loadCommunityData()}
           onVote={feed.handleVoteClick}
@@ -638,7 +636,7 @@ export function FeedPage({
           petInstallBusy={petInstallBusy}
           installProgress={installProgress}
           claimingTargetKey={claimingTargetKey}
-          effectiveInstalledPetIds={feed.effectiveInstalledPetIds}
+          installedPetIds={installedPetIds}
           installedPluginIds={installedPluginIds}
           installingId={feed.installingId}
           heartBusyKey={feed.heartBusyKey}
@@ -668,7 +666,7 @@ export function FeedPage({
       <MomentComposerDialog
         isOpen={composerOpen}
         suspended={studio.signInOpen}
-        petOptions={feed.effectiveComposerPetOptions}
+        petOptions={composerPetOptions}
         preTaggedPetId={composerPreTaggedPetId}
         activeMomentChallenge={composerTargetChallenge}
         defaultEnterChallengeSlug={composerChallengeSlug}
@@ -716,7 +714,7 @@ export function FeedPage({
         isOpen={editProfileOpen && !studio.signInOpen}
         api={api}
         profile={editingProfile}
-        petOptions={feed.effectiveComposerPetOptions}
+        petOptions={composerPetOptions}
         primaryPet={primaryPet}
         onClose={() => setEditProfileOpen(false)}
         onSaved={handleProfileSaved}

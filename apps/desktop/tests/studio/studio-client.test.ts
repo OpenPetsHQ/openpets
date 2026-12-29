@@ -31,6 +31,24 @@ async function main(): Promise<void> {
       if (url.endsWith("/api/feed?tab=foryou")) {
         return jsonResponse({ items: [], next: null });
       }
+      if (url.endsWith("/api/community?sort=new&offset=24")) {
+        return jsonResponse({
+          pets: [
+            {
+              id: "f9ca2c16cfe1",
+              name: "Pebble",
+              description: "A curious snow leopard.",
+              creator: { username: "openpets", name: "OpenPets", avatarPath: null },
+              publishedAt: 1796000000.5,
+              atlasPath: "/api/community/f9ca2c16cfe1/atlas.webp?v=13",
+              posePath: "/api/community/f9ca2c16cfe1/pose.webp?v=13",
+            },
+            { id: "broken-card" },
+            { id: "7f280ee21182", name: "Remix", atlasPath: "https://elsewhere.example/atlas.webp" },
+          ],
+          next: null,
+        });
+      }
       if (url.endsWith("/api/moments/mom_1/heart")) {
         return jsonResponse({ detail: "sign in to use Studio" }, 401);
       }
@@ -106,6 +124,19 @@ async function main(): Promise<void> {
   const limited = await client.getChallenges();
   assert.equal(limited.ok, false);
   if (!limited.ok) assert.equal(limited.kind, "rate_limited");
+
+  // Community pets: a damaged card is skipped, and pictures only ever come from Studio itself
+  const community = await client.getCommunityPets({ offset: 24 });
+  assert.equal(community.ok, true);
+  if (community.ok) {
+    assert.deepEqual(community.data.pets.map((pet) => pet.name), ["Pebble", "Remix"]);
+    assert.equal(
+      community.data.pets[0]?.poseUrl,
+      "https://studio-api.openpets.dev/api/community/f9ca2c16cfe1/pose.webp?v=13",
+    );
+    assert.equal(community.data.pets[1]?.atlasUrl, null);
+    assert.equal(community.data.next, null);
+  }
 
   // 7. Malformed JSON on 200 OK is classified as "server", not "offline"
   const malformedClient = createStudioClient({

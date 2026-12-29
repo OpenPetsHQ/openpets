@@ -88,9 +88,17 @@ export interface FeedCommunityPet {
   readonly remixOf: FeedRemixSource | null;
   readonly mine: boolean;
   readonly atlasUrl: string | null;
+  /** A small picture of the pet standing; the atlas weighs several megabytes. */
+  readonly poseUrl: string | null;
   readonly outfits: readonly FeedCommunityPetOutfit[];
   readonly comments: number;
   readonly remixes: number;
+}
+
+/** One page of the pets shared in the Studio Community; `next` is the following page's offset. */
+export interface StudioCommunityPetsPage {
+  readonly pets: readonly FeedCommunityPet[];
+  readonly next: number | null;
 }
 
 export interface FeedPlugin {

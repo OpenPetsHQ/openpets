@@ -18,7 +18,7 @@ import {
 import { getAgentSetupSnapshot, runAgentSetupAction, updateAgentSetupCommandPaths } from "../integrations/agent-setup.js";
 import { getRemoteControlService } from "../ipc/remote-control-service.js";
 import { getLanStatusSnapshot, isDefaultPetAwayForLan } from "../lan/lan-controller.js";
-import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart, setCatalogPetDeviceRating } from "../pets/pet-catalog-insights.js";
+import { getCatalogInsightsSummary, recordCatalogPetView, setCatalogPetDeviceHeart, setPetDeviceRating } from "../pets/pet-catalog-insights.js";
 import { getCatalogPageUiState, getCatalogSearchUiState, getCatalogUiState, getMotionCatalogUiState } from "../pets/catalog.js";
 import { applyCompanionPatch, primaryCompanionSelection, reconcileAfterCompanionMutation } from "../pets/companion-mutations.js";
 import {
@@ -66,7 +66,9 @@ import {
 } from "../studio/motion-unlocks-service.js";
 import type { StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
 import type { StudioBillingLinkParseResult } from "../studio/studio-billing-link-protocol.js";
+import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import { createStudioClient } from "../studio/studio-client.js";
+import { studioProjectIdFromDownloadUrl } from "../studio/studio-contract.js";
 import { ElectronStudioSessionStore } from "../studio/studio-session.js";
 import { getManagerCheckInService } from "../teams/manager-check-in-service.js";
 import { getTeamService } from "../teams/team-service.js";
@@ -443,13 +445,13 @@ export function installInternalUiHandlers(): void {
         ...(result.hearts === undefined ? {} : { hearts: result.hearts }),
       };
     },
-    setPetRating: async (petId, paws, tags, insightsSlug) => {
+    setPetRating: async (petId, paws, tags, insightsTarget) => {
       const petRatings = persistPetRating(petId, paws === null ? null : { paws, tags });
-      if (!insightsSlug) {
+      if (!insightsTarget) {
         return { petRatings };
       }
       const deviceId = getOrCreateInsightsDeviceId();
-      const result = await setCatalogPetDeviceRating(insightsSlug, deviceId, paws, tags);
+      const result = await setPetDeviceRating(insightsTarget, deviceId, paws, tags);
       return {
         petRatings,
         synced: result.synced,
@@ -700,6 +702,14 @@ export function installInternalUiHandlers(): void {
   void motionUnlocksService.warmUp().catch((error: unknown) => {
     warn("ui", "motion unlocks startup warmup failed", { error: String(error) });
   });
+  const installCommunityPetFromZipUrl = async (zipUrl: string, validateUrl: (value: string) => void) => {
+    const result = await installPetFromZipUrlWithResult(zipUrl, {
+      maxBytes: feedCommunityPetMaxZipBytes,
+      validateUrl,
+      studioProjectId: studioProjectIdFromDownloadUrl(zipUrl, marketplaceOrigin()),
+    });
+    return { petId: result.petId, displayName: result.displayName };
+  };
   controlCenterFeedIpc = installControlCenterFeedIpcHandlers({
     registerHandle,
     getOwnerForSender: (event) => BrowserWindow.fromWebContents(event.sender as WebContents) ?? undefined,
@@ -710,13 +720,7 @@ export function installInternalUiHandlers(): void {
     openExternal: (url) => openExternalUrl(url),
     sessionStore: studioSessionStore,
     client: studioClient,
-    installCommunityPetFromZipUrl: async (zipUrl, validateUrl) => {
-      const result = await installPetFromZipUrlWithResult(zipUrl, {
-        maxBytes: feedCommunityPetMaxZipBytes,
-        validateUrl,
-      });
-      return { petId: result.petId, displayName: result.displayName };
-    },
+    installCommunityPetFromZipUrl,
     afterCommunityPetInstalled: () => {
       syncPinnedPets();
       broadcastDashboardRefresh();
@@ -742,13 +746,7 @@ export function installInternalUiHandlers(): void {
     sessionStore: studioSessionStore,
     client: studioClient,
     motionUnlocksService,
-    installCommunityPetFromZipUrl: async (zipUrl, validateUrl) => {
-      const result = await installPetFromZipUrlWithResult(zipUrl, {
-        maxBytes: feedCommunityPetMaxZipBytes,
-        validateUrl,
-      });
-      return { petId: result.petId, displayName: result.displayName };
-    },
+    installCommunityPetFromZipUrl,
     afterCommunityPetInstalled: () => {
       syncPinnedPets();
       broadcastDashboardRefresh();

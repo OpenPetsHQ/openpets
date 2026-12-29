@@ -12,6 +12,7 @@ import {
   formatCompactCount,
   formatPackageSize,
   getInstallProgressForPet,
+  isMadeByOpenPets,
   lookupCatalogPetInsights,
   petAuthorName,
   shouldShowPackageSize,
@@ -59,6 +60,7 @@ test("parseInsightsSummary keeps valid catalog entries and degrades cleanly on m
     downloads: 1240,
     views: 8300,
     hearts: 94,
+    hot: 0,
     ratingAverage: null,
     ratingCount: 0,
     ratingDistribution: [0, 0, 0, 0, 0],
@@ -152,22 +154,18 @@ test("slug extraction, creator URLs, size visibility, sorting, and install progr
   const pets = [
     { id: "alpha", zip: "https://zip.openpets.dev/pets/alpha-openpets/alpha.zip", createdAt: "2026-10-01T00:00:00Z" },
     { id: "beta", zip: "https://zip.openpets.dev/pets/beta-openpets/beta.zip", createdAt: "2026-12-01T00:00:00Z" },
-  ];
+  ].map((pet) => ({ ...pet, stats: lookupCatalogPetInsights(pet, insights) }));
 
   assert.deepEqual(
-    sortCatalogPets(pets, "downloads", (pet) => lookupCatalogPetInsights(pet, insights), (pet) => pet.createdAt).map((pet) => pet.id),
+    sortCatalogPets(pets, "downloads").map((pet) => pet.id),
     ["beta", "alpha"],
   );
   assert.deepEqual(
-    sortCatalogPets(pets, "popular", (pet) => lookupCatalogPetInsights(pet, insights), (pet) => pet.createdAt).map((pet) => pet.id),
-    ["beta", "alpha"],
-  );
-  assert.deepEqual(
-    sortCatalogPets(pets, "loved", (pet) => lookupCatalogPetInsights(pet, insights), (pet) => pet.createdAt).map((pet) => pet.id),
+    sortCatalogPets(pets, "loved").map((pet) => pet.id),
     ["alpha", "beta"],
   );
   assert.deepEqual(
-    sortCatalogPets(pets, "newest", (pet) => lookupCatalogPetInsights(pet, insights), (pet) => pet.createdAt).map((pet) => pet.id),
+    sortCatalogPets(pets, "newest").map((pet) => pet.id),
     ["beta", "alpha"],
   );
 
@@ -250,9 +248,9 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
   const pets = [
     { id: "onevote", zip: "https://zip.openpets.dev/pets/onevote-openpets/onevote.zip" },
     { id: "steady", zip: "https://zip.openpets.dev/pets/steady-openpets/steady.zip" },
-  ];
+  ].map((pet) => ({ ...pet, stats: lookupCatalogPetInsights(pet, insights) }));
   assert.deepEqual(
-    sortCatalogPets(pets, "rated", (pet) => lookupCatalogPetInsights(pet, insights), () => undefined).map((pet) => pet.id),
+    sortCatalogPets(pets, "rated").map((pet) => pet.id),
     ["steady", "onevote"],
   );
 
@@ -293,17 +291,18 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
     },
   });
 
+  const fox = { source: "catalog", petId: "fox-openpets" } as const;
   await client.getSummary();
-  const rated = await client.setDeviceRating("fox-openpets", "desktop-device-token-123456", 5, ["cozy_vibe"]);
+  const rated = await client.setDeviceRating(fox, "desktop-device-token-123456", 5, ["cozy_vibe"]);
   assert.equal(rated.synced, true);
   assert.equal(rated.summary?.average, 5);
   assert.equal((await client.getSummary()).items["fox-openpets"]?.ratingCount, 1);
 
-  const cleared = await client.setDeviceRating("fox-openpets", "desktop-device-token-123456", null);
+  const cleared = await client.setDeviceRating(fox, "desktop-device-token-123456", null);
   assert.equal(cleared.synced, true);
   assert.equal((await client.getSummary()).items["fox-openpets"]?.ratingCount, 0);
 
-  const rejectedInvalid = await client.setDeviceRating("fox-openpets", "desktop-device-token-123456", 6, []);
+  const rejectedInvalid = await client.setDeviceRating(fox, "desktop-device-token-123456", 6, []);
   assert.deepEqual(rejectedInvalid, { synced: false });
 });
 
@@ -315,4 +314,73 @@ test("a pet card credits the known creator, then the catalog author, then OpenPe
   assert.equal(petAuthorName({ original: true }), "OpenPets");
   assert.equal(petAuthorName({ builtIn: true }), "OpenPets");
   assert.equal(petAuthorName({}), null);
+});
+
+test("newest puts dated pets first and keeps the catalog's own order for pets published without a date", () => {
+  const pets = [
+    { id: "installed-from-page-two", catalogRank: 140 },
+    { id: "catalog-first", catalogRank: 0 },
+    { id: "studio-older", createdAt: "2026-10-19T00:00:00Z" },
+    { id: "catalog-second", catalogRank: 1 },
+    { id: "studio-newest", createdAt: "2026-12-29T00:00:00Z" },
+  ];
+  assert.deepEqual(
+    sortCatalogPets(pets, "newest").map((pet) => pet.id),
+    ["studio-newest", "studio-older", "catalog-first", "catalog-second", "installed-from-page-two"],
+  );
+});
+
+test("hot puts pets people are into now above new ones, and badly rated ones last", () => {
+  const { items } = parseInsightsSummary({
+    available: true,
+    items: [
+      { source: "catalog", petId: "disliked", hot: -6 },
+      { source: "catalog", petId: "loved", hot: 40.5 },
+      { source: "catalog", petId: "liked", hot: 3 },
+    ],
+  });
+  const pets = ["disliked", "just-shared", "liked", "loved"].map((id) => ({
+    id,
+    createdAt: id === "just-shared" ? "2026-12-29T00:00:00Z" : "2026-10-01T00:00:00Z",
+    stats: items[id] ?? null,
+  }));
+  assert.deepEqual(
+    sortCatalogPets(pets, "hot").map((pet) => pet.id),
+    ["loved", "liked", "just-shared", "disliked"],
+  );
+});
+
+test("rating a pet shared in Studio reaches Studio and shows in its public numbers", async () => {
+  const requests: string[] = [];
+  const client = createPetCatalogInsightsClient({
+    fetchImpl: async (input) => {
+      const { pathname } = new URL(String(input));
+      requests.push(pathname);
+      if (pathname === "/api/insights/summary") {
+        return new Response(JSON.stringify({
+          available: true,
+          items: [{ source: "studio", petId: "a1b2c3", downloads: 7, creator: null }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        summary: { average: 4, count: 1, distribution: [0, 0, 0, 1, 0], topTags: [] },
+      }), { status: 200 });
+    },
+  });
+
+  await client.getSummary();
+  const target = { source: "studio", petId: "a1b2c3" } as const;
+  assert.equal((await client.setDeviceRating(target, "desktop-device-token-123456", 4)).synced, true);
+  assert.equal(requests.at(-1), "/api/insights/pets/studio/a1b2c3/device-rating");
+  const rated = (await client.getSummary()).communityItems?.a1b2c3;
+  assert.equal(rated?.ratingAverage, 4);
+  assert.equal(rated?.downloads, 7);
+});
+
+test("only OpenPets' own account and pets are marked official, not someone using its name", () => {
+  const by = (id: string) => ({ stats: { downloads: 0, views: 0, hearts: 0, creator: { id, name: "OpenPets", url: "" } } });
+  assert.equal(isMadeByOpenPets(by("openpets")), true);
+  assert.equal(isMadeByOpenPets(by("merry-koala-5100")), false);
+  assert.equal(isMadeByOpenPets({ author: "OpenPets" }), false);
+  assert.equal(isMadeByOpenPets({ original: true }), true);
 });
