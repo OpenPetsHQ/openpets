@@ -1469,7 +1469,7 @@ export const zhHans: Messages = {
   "settings.plugins.microphone.title": "允许麦克风（按键说话）",
   "settings.plugins.microphone.description": "允许插件捕获一次性语音输入。",
   "settings.plugins.quietHours.title": "免打扰时段",
-  "settings.plugins.quietHours.description": "在此时段内静音插件的语音、声音和说话。",
+  "settings.plugins.quietHours.description": "在此时段内将插件的声音和语音静音。对话气泡仍会显示。",
   "settings.plugins.quietWindow.title": "免打扰区间",
   "settings.plugins.quietWindow.description": "免打扰时段的开始和结束时间。",
   "settings.toast.audioSaved": "插件声音偏好已保存。",

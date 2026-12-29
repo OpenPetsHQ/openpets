@@ -1469,7 +1469,7 @@ export const ja: Messages = {
   "settings.plugins.microphone.title": "マイクを許可（プッシュトゥトーク）",
   "settings.plugins.microphone.description": "プラグインが単発の音声入力を取得できるようにします。",
   "settings.plugins.quietHours.title": "サイレント時間",
-  "settings.plugins.quietHours.description": "この時間帯はプラグインの発話、音、音声を無音にします。",
+  "settings.plugins.quietHours.description": "この時間帯はプラグインの音と音声をミュートします。吹き出しは引き続き表示されます。",
   "settings.plugins.quietWindow.title": "サイレント時間帯",
   "settings.plugins.quietWindow.description": "サイレント時間帯の開始と終了。",
   "settings.toast.audioSaved": "プラグインの音の設定を保存しました。",

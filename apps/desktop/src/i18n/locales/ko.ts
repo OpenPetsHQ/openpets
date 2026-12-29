@@ -1469,7 +1469,7 @@ export const ko: Messages = {
   "settings.plugins.microphone.title": "마이크 허용 (푸시 투 토크)",
   "settings.plugins.microphone.description": "플러그인이 일회성 음성 입력을 캡처할 수 있도록 합니다.",
   "settings.plugins.quietHours.title": "방해 금지 시간",
-  "settings.plugins.quietHours.description": "이 시간 동안 플러그인의 말하기, 소리, 음성을 음소거합니다.",
+  "settings.plugins.quietHours.description": "이 시간 동안 플러그인의 소리와 음성을 음소거합니다. 말풍선은 계속 표시됩니다.",
   "settings.plugins.quietWindow.title": "방해 금지 구간",
   "settings.plugins.quietWindow.description": "방해 금지 시간의 시작과 끝입니다.",
   "settings.toast.audioSaved": "플러그인 소리 설정이 저장되었습니다.",

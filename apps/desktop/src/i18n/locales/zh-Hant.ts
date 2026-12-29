@@ -1469,7 +1469,7 @@ export const zhHant: Messages = {
   "settings.plugins.microphone.title": "允許麥克風（按住說話）",
   "settings.plugins.microphone.description": "允許外掛擷取單次語音輸入。",
   "settings.plugins.quietHours.title": "靜音時段",
-  "settings.plugins.quietHours.description": "在此時段內靜音外掛的對話、聲音與語音。",
+  "settings.plugins.quietHours.description": "在此時段內將外掛的聲音與語音靜音。對話泡泡仍會顯示。",
   "settings.plugins.quietWindow.title": "靜音範圍",
   "settings.plugins.quietWindow.description": "靜音時段的開始與結束。",
   "settings.toast.audioSaved": "已儲存外掛聲音偏好。",

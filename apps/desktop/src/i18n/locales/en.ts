@@ -1537,7 +1537,7 @@ export const en = {
   "settings.plugins.microphone.title": "Allow microphone (push-to-talk)",
   "settings.plugins.microphone.description": "Let plugins capture one-shot voice input.",
   "settings.plugins.quietHours.title": "Quiet hours",
-  "settings.plugins.quietHours.description": "Silence plugin speech, sound, and voice during this window.",
+  "settings.plugins.quietHours.description": "Mute plugin sounds and voice during this window. Speech bubbles still appear.",
   "settings.plugins.quietWindow.title": "Quiet window",
   "settings.plugins.quietWindow.description": "Start and end of the quiet-hours window.",
   "settings.toast.audioSaved": "Plugin sound preference saved.",

@@ -1469,7 +1469,7 @@ export const fr: Messages = {
   "settings.plugins.microphone.title": "Autoriser le micro (appuyer pour parler)",
   "settings.plugins.microphone.description": "Permet aux plugins de capter une saisie vocale ponctuelle.",
   "settings.plugins.quietHours.title": "Heures calmes",
-  "settings.plugins.quietHours.description": "Couper les paroles, sons et voix des plugins pendant cette plage.",
+  "settings.plugins.quietHours.description": "Coupe les sons et la voix des plugins pendant cette plage. Les bulles de texte restent affichées.",
   "settings.plugins.quietWindow.title": "Plage calme",
   "settings.plugins.quietWindow.description": "Début et fin de la plage des heures calmes.",
   "settings.toast.audioSaved": "Préférence de son des plugins enregistrée.",
