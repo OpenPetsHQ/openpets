@@ -1469,7 +1469,7 @@ export const es419: Messages = {
   "settings.plugins.microphone.title": "Permitir micrófono (presionar para hablar)",
   "settings.plugins.microphone.description": "Permite que los plugins capturen una entrada de voz puntual.",
   "settings.plugins.quietHours.title": "Horas de silencio",
-  "settings.plugins.quietHours.description": "Silencia el habla, el sonido y la voz de los complementos durante este intervalo.",
+  "settings.plugins.quietHours.description": "Silencia los sonidos y la voz de los complementos durante este intervalo. Los globos de texto siguen apareciendo.",
   "settings.plugins.quietWindow.title": "Intervalo de silencio",
   "settings.plugins.quietWindow.description": "Inicio y fin del intervalo de horas de silencio.",
   "settings.toast.audioSaved": "Preferencia de sonido de complementos guardada.",

@@ -1469,7 +1469,7 @@ export const ptBR: Messages = {
   "settings.plugins.microphone.title": "Permitir microfone (apertar para falar)",
   "settings.plugins.microphone.description": "Permite que plugins capturem entrada de voz pontual.",
   "settings.plugins.quietHours.title": "Horário de silêncio",
-  "settings.plugins.quietHours.description": "Silencie a fala, o som e a voz dos plugins durante este período.",
+  "settings.plugins.quietHours.description": "Silencia os sons e a voz dos plugins durante este período. Os balões de fala continuam aparecendo.",
   "settings.plugins.quietWindow.title": "Janela de silêncio",
   "settings.plugins.quietWindow.description": "Início e fim do período de horário de silêncio.",
   "settings.toast.audioSaved": "Preferência de som dos plugins salva.",

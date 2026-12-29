@@ -1469,7 +1469,7 @@ export const ru: Messages = {
   "settings.plugins.microphone.title": "Разрешить микрофон (push-to-talk)",
   "settings.plugins.microphone.description": "Разрешает плагинам захватывать разовый голосовой ввод.",
   "settings.plugins.quietHours.title": "Тихие часы",
-  "settings.plugins.quietHours.description": "Без речи, звука и голоса плагинов в этот интервал.",
+  "settings.plugins.quietHours.description": "Отключает звуки и голос плагинов в этот интервал. Текстовые облачка по-прежнему появляются.",
   "settings.plugins.quietWindow.title": "Окно тишины",
   "settings.plugins.quietWindow.description": "Начало и конец интервала тихих часов.",
   "settings.toast.audioSaved": "Настройка звука плагинов сохранена.",
