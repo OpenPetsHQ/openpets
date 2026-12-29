@@ -1,0 +1,471 @@
+/*
+ * Speech bubble appearance, shared by the pet windows and the Control Center
+ * previews. Placement inside the pet window lives in pet-window.css.
+ *
+ * Structure rules read --b-* tokens only. Each style below is one block of
+ * tokens plus its tail, selected by data-bubble-style on the bubble itself, so
+ * an accent-* class on one bubble recolors that bubble alone. Colors come in
+ * light-dark() pairs resolved by the bubble's own color-scheme.
+ *
+ * Inputs from the host: --pet-bubble-color-scheme, --pet-bubble-text-scale.
+ */
+
+/* --- Structure ----------------------------------------------------------- */
+.bubble {
+  --b-text: var(--pet-bubble-text-scale, 1);
+  --b-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Malgun Gothic", "Apple SD Gothic Neo", "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif;
+  --b-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* Type. --b-k evens out how large each font looks, --b-lead adds line height. */
+  --b-font: var(--b-sans);
+  --b-k: 1;
+  --b-lead: 0px;
+  --b-weight: 720;
+  --b-weight-header: 780;
+  --b-weight-button: 760;
+
+  /* Shape and controls a style may leave alone. */
+  --b-radius-pill: 999px;
+  --b-button-line: 0;
+  --b-button-radius: 8px;
+  --b-button-radius-hud: 6px;
+  --b-button-hover: color-mix(in srgb, var(--b-ink) 12%, var(--b-button));
+  --b-primary-hover: color-mix(in srgb, var(--b-primary) 86%, #000);
+  --b-danger: #dc2626;
+  --b-danger-hover: #b91c1c;
+  --b-code: var(--b-button);
+  --b-icon-radius: 999px;
+  --b-icon-ring: inset 0 1px 2px rgba(255, 255, 255, 0.28);
+  --b-icon-glow: 0;
+  --b-bar-radius: 99px;
+  --b-tail: var(--b-bg);
+
+  color-scheme: var(--pet-bubble-color-scheme, light);
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-direction: column;
+  width: fit-content;
+  min-width: 92px;
+  padding: 10px 12px;
+  background: var(--b-bg);
+  color: var(--b-ink);
+  font-family: var(--b-font);
+  font-size: calc(11px * var(--b-k) * var(--b-text));
+  font-weight: var(--b-weight-button);
+  line-height: calc((14px + var(--b-lead)) * var(--b-text));
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  border: var(--b-line);
+  border-radius: var(--b-radius);
+  box-shadow: var(--b-shadow, none);
+  filter: var(--b-filter, none);
+}
+.bubble[data-dismiss-token], .bubble.is-link { cursor: pointer; }
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: 64%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: var(--b-tail);
+  border-right: var(--b-tail-line, 0);
+  border-bottom: var(--b-tail-line, 0);
+  border-bottom-right-radius: 3px;
+  box-shadow: var(--b-tail-shadow, none);
+  transform: translateX(-50%) rotate(45deg);
+}
+.bubble-header {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  font-weight: var(--b-weight-header);
+  letter-spacing: 0.01em;
+}
+.bubble-status-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble-divider { flex: none; height: 1px; width: 100%; margin: 8px 0; background: var(--b-divider); }
+
+/* The text scrolls once the bubble reaches its height limit; nothing is cut
+   off or shrunk. The bottom edge fades while there is more to read. */
+.bubble-body {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  /* Room for fonts taller than their line, which would count as more to scroll. */
+  padding-bottom: 0.35em;
+  margin-bottom: -0.35em;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--b-ink) 45%, transparent) transparent;
+  font-size: calc(10.5px * var(--b-k) * var(--b-text));
+  font-weight: var(--b-weight);
+  line-height: calc((13.5px + var(--b-lead)) * var(--b-text));
+  mask-image: linear-gradient(#000 calc(100% - var(--bubble-fade)), transparent);
+  animation: bubble-more-text linear both;
+  animation-timeline: scroll(self);
+}
+@property --bubble-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes bubble-more-text { from { --bubble-fade: 14px; } to { --bubble-fade: 0px; } }
+.bubble-text { display: block; min-width: 0; }
+
+.bubble.is-status-only { max-width: calc(156px * max(1, var(--b-text))); padding: 8px 11px; border-radius: var(--b-radius-pill); }
+.bubble.is-status-only .bubble-header { display: grid; grid-template-columns: 18px minmax(0, auto); align-items: center; justify-content: center; }
+.bubble.is-message-only { border-radius: var(--b-radius-message, var(--b-radius)); }
+
+/* Status icons keep the same colors in every style, so they stay recognizable. */
+.bubble-status-icon {
+  --tone: #3b82f6;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 18px;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: var(--b-icon-radius);
+  background: var(--tone);
+  color: #fff;
+  font: 900 12px/18px var(--b-sans);
+  text-align: center;
+  box-shadow: var(--b-icon-ring), 0 2px 7px rgb(from var(--tone) r g b / var(--b-icon-glow));
+}
+.bubble-status-icon::before { content: attr(data-icon); display: block; width: 18px; height: 18px; line-height: 18px; text-align: center; transform: none; }
+.bubble-status-icon.has-svg::before { content: none; }
+.bubble-status-icon svg { display: block; width: 14px; height: 14px; color: currentColor; }
+.bubble-status-icon img { display: block; width: 14px; height: 14px; object-fit: contain; }
+.bubble-status-icon.is-success { --tone: #10b981; }
+.bubble-status-icon.is-error { --tone: #ef4444; }
+.bubble-status-icon.is-warning { --tone: #f59e0b; }
+.bubble-status-icon.is-info { --tone: #38bdf8; }
+.bubble.is-busy .bubble-status-icon { --tone: #3b82f6; }
+.bubble.is-waiting .bubble-status-icon { --tone: #f59e0b; }
+.bubble.is-success .bubble-status-icon { --tone: #10b981; }
+.bubble.is-error .bubble-status-icon { --tone: #ef4444; }
+.bubble.is-info .bubble-status-icon { --tone: #38bdf8; }
+.bubble.is-busy .bubble-status-icon::before { content: ""; position: absolute; inset: 0; width: 18px; height: 18px; background: radial-gradient(circle at 50% 50%, #fff 0 4px, transparent 4.5px); animation: status-pulse 820ms ease-in-out infinite; }
+.bubble.is-waiting .bubble-status-icon::before { content: ""; position: absolute; left: 3px; top: 3px; box-sizing: border-box; width: 12px; height: 12px; border: 2px solid rgba(255, 255, 255, 0.96); border-top-color: rgba(255, 255, 255, 0.28); border-radius: 999px; }
+@keyframes status-pulse { 0%, 100% { opacity: 0.52; } 50% { opacity: 1; } }
+
+/* Plugin content */
+.bubble.is-plugin { gap: 6px; }
+.bubble-markdown strong { font-weight: 860; }
+.bubble-markdown em { font-style: italic; }
+.bubble-markdown code { font-family: var(--b-mono); font-size: calc(9.5px * var(--b-text)); background: var(--b-code); border-radius: 4px; padding: 0 3px; }
+.bubble-media { display: block; flex: none; max-width: 96px; max-height: 64px; margin: 0 auto 2px; pointer-events: none; }
+.bubble-media-preview { display: block; flex: 0 10 auto; min-height: 88px; max-width: 100%; max-height: 150px; margin: 0 auto 2px; border-radius: 8px; pointer-events: none; object-fit: contain; }
+.bubble-plugin-icon { display: inline-block; flex: none; font-size: 13px; line-height: 14px; margin-bottom: 2px; }
+.bubble-hud-item-icon, .bubble-plugin-icon, .bubble-status-icon::before, .bubble-action [aria-hidden="true"] { font-family: "OpenPets Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif; }
+
+/* Controls */
+.bubble.has-actions { min-width: 176px; }
+.bubble-actions { display: flex; flex: none; flex-wrap: nowrap; gap: 5px; width: 100%; min-width: 0; margin-top: 6px; }
+.bubble-action {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 7px;
+  border: var(--b-button-line);
+  border-radius: var(--b-button-radius);
+  background: var(--b-button);
+  color: var(--b-button-ink, var(--b-ink));
+  font-family: var(--b-font);
+  font-size: calc(10px * var(--b-k) * var(--b-text));
+  font-weight: var(--b-weight-button);
+  line-height: calc((12px + var(--b-lead)) * var(--b-text));
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+}
+.bubble-action:hover { background: var(--b-button-hover); }
+.bubble-action.is-primary { background: var(--b-primary); color: var(--b-primary-ink); }
+.bubble-action.is-primary:hover { background: var(--b-primary-hover); }
+.bubble-action.is-danger { background: var(--b-danger); color: #fff; }
+.bubble-action.is-danger:hover { background: var(--b-danger-hover); }
+.bubble-input { display: flex; flex: none; gap: 5px; margin-top: 6px; align-items: center; }
+.bubble-input .bubble-action { flex: none; max-width: 50%; }
+.bubble-input-control {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 7px;
+  border: var(--b-field-line);
+  border-radius: var(--b-button-radius);
+  background: var(--b-field);
+  color: var(--b-field-ink, var(--b-ink));
+  font: 700 calc(10px * var(--b-text)) / calc(12px * var(--b-text)) var(--b-sans);
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+}
+
+/* Requests that need an answer, such as permission prompts. The request, its
+   buttons and their colors never follow the style, accent or font, so a command
+   is always easy to read and Deny and Allow always look the same. */
+.bubble.is-reviewable { overflow-y: auto; }
+.bubble.is-reviewable::before, .bubble.is-reviewable::after { content: none; }
+.bubble.is-reviewable .bubble-text { white-space: pre-wrap; font: 620 calc(13px * var(--b-text)) / calc(18px * var(--b-text)) var(--b-sans); font-variant-ligatures: none; }
+.bubble.is-reviewable .bubble-actions { flex-wrap: wrap; }
+.bubble.is-reviewable .bubble-action,
+.bubble.is-reviewable .bubble-input-control { min-height: 44px; padding: 10px 12px; font: 720 calc(12px * var(--b-text)) / calc(16px * var(--b-text)) var(--b-sans); }
+.bubble.is-reviewable .bubble-input-control { font-weight: 650; }
+.bubble.is-reviewable .bubble-action { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.bubble.is-reviewable .bubble-action:focus-visible,
+.bubble.is-reviewable .bubble-input-control:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+.bubble.is-reviewable .bubble-action.is-primary { background: #2563eb; color: #fff; }
+.bubble.is-reviewable .bubble-action.is-primary:hover { background: #1d4ed8; }
+.bubble.is-reviewable .bubble-action.is-danger { background: #b91c1c; color: #fff; }
+.bubble.is-reviewable .bubble-action.is-danger:hover { background: #991b1b; }
+.bubble.is-reviewable [data-bubble-action="continue-in-claude"] { flex: 1 0 100%; }
+
+/* Pinned plugin HUD. It has its own size setting, so the text size does not apply. */
+.bubble.is-pinned { --b-text: 1; display: flex; align-items: center; width: 188px; padding: 7px 9px; border-radius: var(--b-radius-hud, var(--b-radius)); text-align: center; }
+.bubble.is-pinned::before, .bubble.is-pinned::after { content: none; }
+.bubble.is-pinned .bubble-body { padding-bottom: 0; margin-bottom: 0; overflow: visible; text-align: center; mask-image: none; animation: none; }
+.bubble.is-pinned .bubble-text { display: inline-block; overflow: hidden; white-space: pre; overflow-wrap: normal; word-break: keep-all; font: 800 10px/13px var(--b-mono); letter-spacing: -0.03em; text-align: left; }
+.bubble.is-pinned .bubble-actions { gap: 4px; margin-top: 5px; justify-content: center; }
+.bubble.is-pinned .bubble-action { flex: 1 1 auto; padding: 3px 6px; border-radius: var(--b-button-radius-hud); font-size: calc(9px * var(--b-k)); font-weight: min(700, var(--b-weight-button)); line-height: calc(11px + var(--b-lead)); text-align: center; transition: background 150ms ease; }
+.bubble-hud { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; box-sizing: border-box; width: 100%; margin: 2px 0; }
+.bubble-hud.items-1 { grid-template-columns: 1fr; }
+.bubble-hud.items-3 .bubble-hud-item:last-child { grid-column: span 2; }
+.bubble-hud-item { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
+.bubble-hud-item-icon { flex: 0 0 12px; display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; font-size: 11px; line-height: 1; }
+.bubble-hud-item-icon img, .bubble-hud-item-icon svg { display: block; width: 12px; height: 12px; object-fit: contain; }
+.bubble-hud-item-content { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bubble-hud-item-meta { display: flex; justify-content: flex-start; align-items: baseline; gap: 2px; color: var(--b-ink-soft, var(--b-ink)); font-size: calc(8px * var(--b-k)); font-weight: min(700, var(--b-weight-header)); line-height: 1; }
+/* The padding keeps the tails of "g" and "y" from being cut off. */
+.bubble-hud-item-label { padding-bottom: 3px; margin-bottom: -3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble-hud-item-bar { position: relative; width: 100%; height: 4px; overflow: hidden; border-radius: var(--b-bar-radius); background: var(--b-track); }
+.bubble-hud-item-fill { width: 0%; height: 100%; border-radius: var(--b-bar-radius); transition: width 200ms ease; }
+.bubble-hud-item-fill.tone-amber { background: var(--b-tone-amber, #d97706); }
+.bubble-hud-item-fill.tone-blue { background: var(--b-tone-blue, #2563eb); }
+.bubble-hud-item-fill.tone-green { background: var(--b-tone-green, #16a34a); }
+.bubble-hud-item-fill.tone-pink { background: var(--b-tone-pink, #db2777); }
+.bubble-hud-item-fill.tone-slate { background: var(--b-tone-slate, #475569); }
+.bubble-hud-item-fill.tone-red { background: var(--b-tone-red, #dc2626); }
+
+/* --- Accents ------------------------------------------------------------- */
+/* Every accent is dark enough for white text on top of it. */
+.bubble.accent-blue { --accent: #2563eb; }
+.bubble.accent-purple { --accent: #6d28d9; }
+.bubble.accent-green { --accent: #15803d; }
+.bubble.accent-amber { --accent: #b45309; }
+.bubble.accent-red { --accent: #b91c1c; }
+.bubble.accent-pink { --accent: #be185d; }
+.bubble.accent-slate { --accent: #475569; }
+
+/* --- Classic: soft gradient. Accents tint the background only. ------------ */
+.bubble[data-bubble-style="classic"] {
+  --b-bg: linear-gradient(135deg, var(--from), var(--to));
+  --from: light-dark(rgba(239, 246, 255, 0.97), rgba(30, 41, 59, 0.96));
+  --to: light-dark(rgba(237, 233, 254, 0.96), rgba(46, 38, 78, 0.95));
+  --b-ink: light-dark(#172033, #e2e8f0);
+  --b-line: 1px solid light-dark(rgba(255, 255, 255, 0.78), rgba(148, 163, 184, 0.28));
+  --b-tail-line: 1px solid light-dark(rgba(255, 255, 255, 0.56), rgba(148, 163, 184, 0.22));
+  --b-tail-shadow: 3px 3px 7px light-dark(rgba(15, 23, 42, 0.08), rgba(2, 6, 23, 0.25));
+  --b-radius: 14px;
+  --b-radius-message: 14px 14px 3px 14px;
+  --b-shadow: 0 12px 24px light-dark(rgba(15, 23, 42, 0.16), rgba(2, 6, 23, 0.42)), 0 2px 5px light-dark(rgba(15, 23, 42, 0.12), rgba(2, 6, 23, 0.3)), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.08));
+  --b-divider: light-dark(rgba(30, 58, 138, 0.12), rgba(148, 163, 184, 0.2));
+  --b-code: light-dark(rgba(30, 58, 138, 0.08), rgba(148, 163, 184, 0.18));
+  --b-button: light-dark(rgba(30, 58, 138, 0.1), rgba(148, 163, 184, 0.16));
+  --b-button-hover: light-dark(rgba(30, 58, 138, 0.18), rgba(148, 163, 184, 0.26));
+  --b-primary: #2563eb;
+  --b-primary-hover: #1d4ed8;
+  --b-primary-ink: #fff;
+  --b-danger: #ef4444;
+  --b-danger-hover: #dc2626;
+  --b-field: light-dark(rgba(255, 255, 255, 0.9), rgba(15, 23, 42, 0.6));
+  --b-field-line: 1px solid light-dark(rgba(30, 58, 138, 0.25), rgba(148, 163, 184, 0.35));
+  --b-icon-glow: 0.34;
+}
+.bubble[data-bubble-style="classic"].accent-blue { --from: light-dark(rgba(219, 234, 254, 0.97), rgba(30, 58, 138, 0.96)); --to: light-dark(rgba(191, 219, 254, 0.94), rgba(30, 41, 59, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-purple { --from: light-dark(rgba(237, 233, 254, 0.97), rgba(76, 29, 149, 0.96)); --to: light-dark(rgba(221, 214, 254, 0.94), rgba(46, 38, 78, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-green { --from: light-dark(rgba(220, 252, 231, 0.97), rgba(20, 83, 45, 0.96)); --to: light-dark(rgba(187, 247, 208, 0.94), rgba(30, 41, 59, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-amber { --from: light-dark(rgba(254, 243, 199, 0.97), rgba(120, 53, 15, 0.96)); --to: light-dark(rgba(253, 230, 138, 0.94), rgba(41, 37, 36, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-red { --from: light-dark(rgba(254, 226, 226, 0.97), rgba(127, 29, 29, 0.96)); --to: light-dark(rgba(254, 202, 202, 0.94), rgba(41, 37, 36, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-pink { --from: light-dark(rgba(252, 231, 243, 0.97), rgba(131, 24, 67, 0.96)); --to: light-dark(rgba(251, 207, 232, 0.94), rgba(46, 38, 78, 0.95)); }
+.bubble[data-bubble-style="classic"].accent-slate { --from: light-dark(rgba(241, 245, 249, 0.97), rgba(51, 65, 85, 0.96)); --to: light-dark(rgba(226, 232, 240, 0.94), rgba(30, 41, 59, 0.95)); }
+.bubble[data-bubble-style="classic"].is-pinned {
+  --b-ink: light-dark(#334155, #f1f5f9);
+  --b-ink-soft: light-dark(#475569, #e2e8f0);
+  --b-line: 1px solid light-dark(rgba(255, 255, 255, 0.72), rgba(148, 163, 184, 0.24));
+  --b-radius: 12px;
+  --b-shadow: 0 6px 16px light-dark(rgba(15, 23, 42, 0.12), transparent), 0 8px 20px light-dark(transparent, rgba(2, 6, 23, 0.42)), 0 1px 3px light-dark(rgba(15, 23, 42, 0.06), rgba(2, 6, 23, 0.28)), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.08));
+  --b-button: light-dark(rgba(30, 58, 138, 0.08), rgba(148, 163, 184, 0.18));
+  --b-button-ink: light-dark(#1e293b, #f1f5f9);
+  --b-button-hover: light-dark(rgba(30, 58, 138, 0.14), rgba(148, 163, 184, 0.28));
+  --b-track: light-dark(rgba(71, 85, 105, 0.15), rgba(148, 163, 184, 0.24));
+  backdrop-filter: blur(10px);
+}
+.bubble[data-bubble-style="classic"].is-pinned:not([class*="accent-"]) { --from: light-dark(rgba(248, 250, 252, 0.94), rgba(15, 23, 42, 0.9)); --to: light-dark(rgba(226, 232, 240, 0.92), rgba(30, 41, 59, 0.88)); }
+
+/* --- Comic: ink outline, hard shadow in the accent, leaning tail. --------- */
+.bubble[data-bubble-style="comic"] {
+  --line: light-dark(#14141a, #fff);
+  --b-font: "Balsamiq Sans", "Comic Sans MS", var(--b-sans);
+  --b-k: 1.06;
+  --b-weight: 700;
+  --b-weight-header: 700;
+  --b-weight-button: 700;
+  --b-bg: light-dark(#fff, #20222e);
+  --b-ink: light-dark(#14141a, #fff);
+  --b-line: 2px solid var(--line);
+  --b-radius: 18px;
+  --b-radius-hud: 13px;
+  --b-filter: drop-shadow(3px 3px 0 var(--accent, light-dark(#14141a, #ffd23f)));
+  --b-divider: light-dark(#14141a, rgba(255, 255, 255, 0.55));
+  --b-code: light-dark(rgba(20, 20, 26, 0.1), rgba(255, 255, 255, 0.18));
+  --b-button: var(--b-bg);
+  --b-button-line: 1.5px solid var(--line);
+  --b-button-radius: 9px;
+  --b-primary: var(--accent, #ffd23f);
+  --b-primary-ink: #14141a;
+  --b-field: var(--b-bg);
+  --b-field-line: 1.5px solid var(--line);
+  --b-icon-ring: 0 0 0 1.5px var(--line);
+  --b-track: light-dark(rgba(20, 20, 26, 0.16), rgba(255, 255, 255, 0.24));
+}
+.bubble[data-bubble-style="comic"][class*="accent-"] { --b-primary-ink: #fff; }
+.bubble[data-bubble-style="comic"]:not(.is-reviewable, .is-pinned)::before,
+.bubble[data-bubble-style="comic"]:not(.is-reviewable, .is-pinned)::after { content: ""; position: absolute; border-radius: 0; transform: none; clip-path: polygon(0 0, 100% 0, 12% 100%); }
+.bubble[data-bubble-style="comic"]::before { left: 56%; bottom: -13px; width: 21px; height: 13px; background: var(--line); }
+.bubble[data-bubble-style="comic"]::after { left: calc(56% + 2.6px); bottom: -8px; width: 14px; height: 9px; }
+
+/* --- Paper: a handwritten note with a folded corner. ---------------------- */
+.bubble[data-bubble-style="paper"] {
+  --paper: light-dark(#fff0a6, #453a1f);
+  --fold: light-dark(#e7cd62, #7a6731);
+  --b-font: "Patrick Hand", "Balsamiq Sans", "Comic Sans MS", var(--b-sans);
+  --b-k: 1.22;
+  --b-lead: 3px;
+  --b-weight: 400;
+  --b-weight-header: 400;
+  --b-weight-button: 400;
+  --b-bg: linear-gradient(225deg, transparent 8.5px, var(--paper) 9px);
+  --b-tail: var(--paper);
+  --b-ink: light-dark(#40320c, #ffefbd);
+  --b-line: 0;
+  --b-radius: 2px;
+  --b-radius-pill: 2px;
+  --b-filter: drop-shadow(0 1px 1px light-dark(rgba(50, 38, 0, 0.22), rgba(0, 0, 0, 0.4))) drop-shadow(0 7px 9px light-dark(rgba(50, 38, 0, 0.2), rgba(0, 0, 0, 0.4)));
+  --b-divider: light-dark(rgba(64, 50, 12, 0.2), rgba(255, 239, 189, 0.24));
+  --b-button: light-dark(rgba(64, 50, 12, 0.1), rgba(255, 239, 189, 0.15));
+  --b-button-radius: 4px;
+  --b-button-radius-hud: 3px;
+  --b-primary: var(--accent, light-dark(#40320c, #ffe27a));
+  --b-primary-ink: light-dark(#fff, #2d2408);
+  --b-field: light-dark(rgba(255, 255, 255, 0.6), rgba(0, 0, 0, 0.22));
+  --b-field-line: 1px solid var(--b-divider);
+  --b-track: light-dark(rgba(64, 50, 12, 0.18), rgba(255, 239, 189, 0.22));
+}
+.bubble[data-bubble-style="paper"]:not(.is-reviewable, .is-pinned) {
+  rotate: -1.2deg;
+  /* The tilt lifts one corner; keep it inside the height limit. */
+  --b-overhang: 4px;
+}
+.bubble[data-bubble-style="paper"][class*="accent-"] {
+  --paper: light-dark(color-mix(in srgb, var(--accent) 20%, #fff), color-mix(in srgb, var(--accent) 38%, #1b1814));
+  --fold: light-dark(color-mix(in srgb, var(--accent) 48%, #fff), color-mix(in srgb, var(--accent) 75%, #fff));
+  --b-ink: light-dark(color-mix(in srgb, var(--accent) 35%, #14100a), #fdf6e6);
+  --b-primary-ink: #fff;
+}
+.bubble.bubble[data-bubble-style="paper"]::before { content: ""; position: absolute; top: 0; right: 0; width: 12px; height: 12px; background: var(--fold); clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.bubble[data-bubble-style="paper"]::after { left: 60%; bottom: -8px; width: 15px; height: 9px; border-radius: 0; transform: none; clip-path: polygon(0 0, 100% 0, 25% 100%); }
+
+/* --- Jelly: glossy soft 3D in the accent color. --------------------------- */
+.bubble[data-bubble-style="jelly"] {
+  --jelly: var(--accent, #1f66e5);
+  --b-font: "Nunito", var(--b-sans);
+  --b-k: 1.05;
+  --b-weight: 800;
+  --b-weight-header: 900;
+  --b-weight-button: 900;
+  --b-bg: linear-gradient(180deg, light-dark(color-mix(in srgb, var(--jelly) 96%, #fff), color-mix(in srgb, var(--jelly) 58%, #070b1f)), light-dark(color-mix(in srgb, var(--jelly) 80%, #050a30), color-mix(in srgb, var(--jelly) 32%, #070b1f)));
+  --b-tail: light-dark(color-mix(in srgb, var(--jelly) 70%, #050a30), color-mix(in srgb, var(--jelly) 28%, #060918));
+  --b-ink: #fff;
+  --b-line: 0;
+  --b-radius: 20px;
+  --b-radius-hud: 16px;
+  --b-shadow: inset 0 2px 1px light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.34)), inset 0 -4px 6px light-dark(rgba(5, 10, 48, 0.28), rgba(0, 0, 0, 0.3)), 0 0 0 1px light-dark(transparent, color-mix(in srgb, var(--jelly) 60%, transparent)), 0 10px 18px light-dark(color-mix(in srgb, var(--jelly) 42%, transparent), rgba(0, 0, 0, 0.4)), 0 2px 4px light-dark(rgba(5, 10, 48, 0.2), transparent);
+  --b-divider: rgba(255, 255, 255, 0.28);
+  --b-button: light-dark(rgba(5, 10, 48, 0.28), rgba(255, 255, 255, 0.14));
+  --b-button-radius: 999px;
+  --b-button-radius-hud: 999px;
+  --b-primary: #fff;
+  --b-primary-ink: color-mix(in srgb, var(--jelly) 85%, #050a30);
+  --b-field: light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.14));
+  --b-field-ink: light-dark(#101a3d, #fff);
+  --b-field-line: 0;
+  --b-icon-ring: 0 0 0 2px #fff;
+  --b-track: light-dark(rgba(5, 10, 48, 0.36), rgba(255, 255, 255, 0.2));
+  --b-tone-amber: #ffc24d;
+  --b-tone-blue: #a9cbff;
+  --b-tone-green: #7fe6a5;
+  --b-tone-pink: #ffa3cc;
+  --b-tone-slate: #d5dcea;
+  --b-tone-red: #ffaaa5;
+}
+.bubble[data-bubble-style="jelly"].is-message-only:not(.has-media)::before { content: ""; position: absolute; top: 4px; left: 13px; width: 16px; height: 3.5px; border-radius: 99px; background: rgba(255, 255, 255, 0.72); }
+.bubble[data-bubble-style="jelly"]::after { bottom: -6px; width: 14px; height: 14px; border-bottom-right-radius: 5px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.bubble[data-bubble-style="jelly"].is-reviewable .bubble-action:is(.is-primary, .is-danger):not(:focus-visible) { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75); }
+
+/* --- Terminal: mono type, a prompt and a block cursor. -------------------- */
+.bubble[data-bubble-style="terminal"] {
+  --glow: var(--accent, light-dark(#15803d, #5ee68f));
+  --b-font: "JetBrains Mono", var(--b-mono), var(--b-sans);
+  --b-k: 0.95;
+  --b-weight: 500;
+  --b-weight-header: 700;
+  --b-weight-button: 700;
+  --b-bg: light-dark(#fbfbf6, #0d1210);
+  --b-ink: light-dark(#1b201d, #cdf5d8);
+  --b-line: 1px solid light-dark(#1b201d, #3c5a49);
+  --b-tail-line: var(--b-line);
+  --b-radius: 4px;
+  --b-radius-pill: 4px;
+  --b-shadow: 0 8px 18px light-dark(rgba(10, 20, 14, 0.18), rgba(0, 0, 0, 0.45));
+  --b-divider: light-dark(rgba(27, 32, 29, 0.22), #294035);
+  --b-code: light-dark(rgba(27, 32, 29, 0.1), rgba(205, 245, 216, 0.14));
+  --b-button: transparent;
+  --b-button-line: 1px solid currentColor;
+  --b-button-radius: 3px;
+  --b-button-radius-hud: 3px;
+  --b-primary: var(--accent, light-dark(#15803d, #5ee68f));
+  --b-primary-ink: light-dark(#fff, #08110c);
+  --b-field: transparent;
+  --b-field-line: 1px solid var(--b-ink);
+  --b-icon-radius: 3px;
+  --b-icon-ring: 0 0 0 0 transparent;
+  --b-track: light-dark(rgba(27, 32, 29, 0.16), #26382f);
+  --b-bar-radius: 0;
+  font-variant-ligatures: none;
+}
+.bubble[data-bubble-style="terminal"][class*="accent-"] {
+  --glow: light-dark(var(--accent), color-mix(in srgb, var(--accent) 45%, #fff));
+  --b-ink: light-dark(#1b201d, color-mix(in srgb, var(--accent) 16%, #fff));
+  --b-line: 1px solid light-dark(#1b201d, color-mix(in srgb, var(--accent) 70%, #fff));
+  --b-primary-ink: #fff;
+}
+.bubble[data-bubble-style="terminal"]::after { bottom: -6px; width: 10px; height: 10px; border-radius: 0; }
+.bubble[data-bubble-style="terminal"]:not(.is-reviewable, .is-pinned) .bubble-text::before { content: "> " / ""; color: var(--glow); font-weight: 800; }
+.bubble[data-bubble-style="terminal"].is-message-only .bubble-text::after { content: " \2588" / ""; color: var(--glow); }
+
+/* --- Plain font: any style with the app's own type. ----------------------- */
+.bubble.bubble[data-bubble-font="plain"] {
+  --b-font: var(--b-sans);
+  --b-k: 1;
+  --b-lead: 0px;
+  --b-weight: 720;
+  --b-weight-header: 780;
+  --b-weight-button: 760;
+}

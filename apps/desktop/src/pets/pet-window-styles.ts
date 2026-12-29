@@ -7,7 +7,7 @@ import { getAppStateSnapshot } from "../state/state-store.js";
 import type { BubbleTheme, HudScaleValue, PetScaleValue } from "../state/app-state-core.js";
 import { getCodexPetSpritePosition, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { getCodexV2GazeSpritePosition } from "./codex-pets-core.js";
-import { compactComposerGeometry, getEffectiveBubbleScale, getPetWindowPinnedLift, petBottom, petWindowHitPadding } from "./pet-window-shape.js";
+import { compactComposerGeometry, getBubbleMaxHeight, getBubbleWrapWidth, getEffectiveBubbleScale, getPetWindowPinnedLift, petBottom, petWindowHitPadding } from "./pet-window-shape.js";
 import { defaultPetWindowSize } from "../platform/display.js";
 import {
   calculateChatPanelBottom,
@@ -50,15 +50,14 @@ function loadPetCssAsset(fileName: string): string {
   throw new Error(`Missing pet CSS asset: ${fileName}`);
 }
 
-/** Bubble color overrides for the theme preference; light keeps the base styles. */
-function createBubbleThemeCss(theme: BubbleTheme): string {
-  if (theme === "dark") {
-    return loadPetCssAsset("pet-bubble-dark.css");
-  }
-  if (theme === "system") {
-    return `@media (prefers-color-scheme: dark) {\n${loadPetCssAsset("pet-bubble-dark.css")}}`;
-  }
-  return "";
+/** The `color-scheme` that picks each light-dark() pair in pet-bubble.css. */
+function getBubbleColorScheme(theme: BubbleTheme): string {
+  return theme === "system" ? "light dark" : theme;
+}
+
+/** Bubble fonts with their relative URLs made absolute, since this CSS is inlined. */
+function createBubbleFontCss(assetsUrl: string): string {
+  return loadPetCssAsset("pet-bubble-fonts.css").replaceAll('url("./', `url("${escapeCssUrl(assetsUrl)}/`);
 }
 
 export function createPetWindowCss(
@@ -83,8 +82,9 @@ export function createPetWindowCss(
   const buttonPreferences = getAppStateSnapshot().preferences;
   // Speech bubbles scale from their arrow tip; the cap differs when the
   // pinned HUD lifts the bubble higher in the window.
-  const bubbleScale = getEffectiveBubbleScale(buttonPreferences.bubbleScale, defaultPetWindowSize.width, defaultPetWindowSize.height, bubbleBottom);
-  const pinnedBubbleScale = getEffectiveBubbleScale(buttonPreferences.bubbleScale, defaultPetWindowSize.width, defaultPetWindowSize.height, bubbleBottom + pinnedLift);
+  const bubbleTextScale = buttonPreferences.bubbleTextScale;
+  const bubbleScale = getEffectiveBubbleScale(buttonPreferences.bubbleScale, defaultPetWindowSize.width, defaultPetWindowSize.height, bubbleBottom, false, bubbleTextScale);
+  const pinnedBubbleScale = getEffectiveBubbleScale(buttonPreferences.bubbleScale, defaultPetWindowSize.width, defaultPetWindowSize.height, bubbleBottom + pinnedLift, false, bubbleTextScale);
   const mediaBubbleScale = getEffectiveBubbleScale(buttonPreferences.bubbleScale, defaultPetWindowSize.width, defaultPetWindowSize.height, bubbleBottom, true);
   const pinnedMediaBubbleScale = getEffectiveBubbleScale(buttonPreferences.bubbleScale, defaultPetWindowSize.width, defaultPetWindowSize.height, bubbleBottom + pinnedLift, true);
   const petButtonsSide = buttonPreferences.petButtonsPosition === "left" ? "left" : "right";
@@ -93,7 +93,8 @@ export function createPetWindowCss(
   const checkInBadgeSizePx = Math.max(12, Math.round(petButtonSizePx * 0.58));
   const checkInBadgeFontPx = Math.max(8, Math.round(petButtonSizePx * 0.36));
   const appPath = typeof app?.getAppPath === "function" ? app.getAppPath() : resolve(moduleDir, "..", "..");
-  const emojiFontUrl = pathToFileURL(join(appPath, "assets", "NotoColorEmoji.ttf")).toString();
+  const assetsUrl = pathToFileURL(join(appPath, "assets")).toString();
+  const emojiFontUrl = `${assetsUrl}/NotoColorEmoji.ttf`;
   const compactComposerBackdropFilter = process.platform === "win32" ? "none" : "blur(10px)";
 
   const rootVars = [
@@ -105,6 +106,11 @@ export function createPetWindowCss(
     `--pet-pinned-bubble-scale: ${pinnedBubbleScale}`,
     `--pet-media-bubble-scale: ${mediaBubbleScale}`,
     `--pet-pinned-media-bubble-scale: ${pinnedMediaBubbleScale}`,
+    `--pet-bubble-color-scheme: ${getBubbleColorScheme(buttonPreferences.bubbleTheme)}`,
+    `--pet-bubble-text-scale: ${bubbleTextScale}`,
+    `--pet-bubble-wrap-width: ${getBubbleWrapWidth(bubbleTextScale)}px`,
+    `--pet-bubble-max-height: ${getBubbleMaxHeight(false, bubbleTextScale)}px`,
+    `--pet-media-bubble-max-height: ${getBubbleMaxHeight(true)}px`,
     `--pet-button-size: ${petButtonSizePx}px`,
     `--pet-button-icon-size: ${petButtonIconPx}px`,
     `--pet-check-in-badge-size: ${checkInBadgeSizePx}px`,
@@ -137,10 +143,11 @@ export function createPetWindowCss(
 
   return [
     `@font-face { font-family: "OpenPets Emoji"; src: url("${escapeCssUrl(emojiFontUrl)}") format("truetype"); font-display: block; }`,
+    createBubbleFontCss(assetsUrl),
     `:root { ${rootVars}; }`,
     loadPetCssAsset("pet-window.css"),
+    loadPetCssAsset("pet-bubble.css"),
     `.openpets-pet-buttons { ${petButtonsSide}: 12px; }`,
-    createBubbleThemeCss(buttonPreferences.bubbleTheme),
     createSessionOverlayCss(scaledHeight),
   ]
     .filter((section) => section.length > 0)

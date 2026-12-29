@@ -103,7 +103,8 @@ export function applyLinuxPetWindowShape(
   const panelState = surfacePort.getCarrierPanelState(window);
   const isExpanded = isExpandedCarrierState(panelState);
   const bounds = window.getBounds();
-  const hudScale = getAppStateSnapshot().preferences.hudScale as HudScaleValue;
+  const { preferences } = getAppStateSnapshot();
+  const hudScale = preferences.hudScale as HudScaleValue;
   const measuredPinned = hasPinned ? record.measuredPinnedHud : undefined;
   const { shape } = calculatePetInteractiveShape({
     windowWidth: bounds.width,
@@ -118,7 +119,8 @@ export function applyLinuxPetWindowShape(
     hudScale,
     measuredPinnedLift: measuredPinned?.lift,
     measuredPinnedHudHeight: measuredPinned?.hudHeight,
-    bubbleScale: getAppStateSnapshot().preferences.bubbleScale,
+    bubbleScale: preferences.bubbleScale,
+    bubbleTextScale: preferences.bubbleTextScale,
     bubbleHasMedia: hasMediaBubble,
     bubbleIsReviewable: hasReviewableBubble,
     isExpanded,

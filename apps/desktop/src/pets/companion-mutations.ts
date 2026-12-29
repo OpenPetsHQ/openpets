@@ -1,10 +1,13 @@
-import { ensureCompanion, getCompanionSnapshot, setPrimaryCompanion } from "../state/companions-state.js";
+import type { CompanionPatch, CompanionSnapshot } from "../state/companion-state.js";
+import { ensureCompanion, getCompanionSnapshot, setPrimaryCompanion, updateCompanion } from "../state/companions-state.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { reconcileCompanionRuntime } from "./companion-runtime.js";
 import { recoverDefaultPetMouseInterop, refreshDefaultPetContent, syncPinnedPets } from "./companion-carriers.js";
 import { getPetAssistantService, holdPetAssistantConversationSwitch, selectPetAssistantConversation } from "../assistant/pet-assistant-host.js";
 import { setDefaultInstalledPet } from "./pet-installation.js";
+import { refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { PrimaryCompanionSelection } from "../app/primary-companion-selection.js";
+import { debug } from "../shared/logger.js";
 import { notifyCompanionsRefresh, notifyDashboardRefresh, notifyPetsRefresh, notifyTrayMenuRefresh } from "../shared/shell-ui-port.js";
 import { companionConversationId } from "../assistant/v5-conversation-store.js";
 
@@ -26,6 +29,17 @@ export const primaryCompanionSelection = new PrimaryCompanionSelection({
   setDefaultPet: setDefaultInstalledPet,
   hold: holdPetAssistantConversationSwitch,
 });
+
+/** Save a companion patch and re-render that pet's windows when its bubble look changed. */
+export function applyCompanionPatch(companionId: string, patch: CompanionPatch): CompanionSnapshot {
+  const snapshot = updateCompanion(companionId, patch);
+  const companion = snapshot.companions.find((item) => item.id === companionId);
+  if (companion && patch.bubbleLook !== undefined) {
+    debug("pet.window", "speech bubble look changed", { petId: companion.petId, look: companion.bubbleLook ?? "default" });
+    refreshPetWindowsForPetId(companion.petId, "speech bubble look change");
+  }
+  return snapshot;
+}
 
 /** Reconcile companion carrier windows and notify all UI surfaces in order. */
 export function reconcileAfterCompanionMutation(): void {

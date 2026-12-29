@@ -44,6 +44,21 @@ export function normalizeBubbleScale(value: unknown): BubbleScaleValue {
   return bubbleScaleOptions.find((option) => option.value === value)?.value ?? defaultBubbleScale;
 }
 
+// Text size inside speech bubbles. Unlike bubbleScale it leaves the frame,
+// icons and tail alone; the bubble grows to hold the larger text.
+export const bubbleTextScaleOptions = [
+  { label: "Small", value: 0.9 },
+  { label: "Normal", value: 1 },
+  { label: "Large", value: 1.15 },
+  { label: "Extra large", value: 1.3 },
+] as const;
+export type BubbleTextScaleValue = typeof bubbleTextScaleOptions[number]["value"];
+export const defaultBubbleTextScale: BubbleTextScaleValue = 1;
+
+export function normalizeBubbleTextScale(value: unknown): BubbleTextScaleValue {
+  return bubbleTextScaleOptions.find((option) => option.value === value)?.value ?? defaultBubbleTextScale;
+}
+
 // Multiplier for how long a transient speech bubble stays visible.
 export const bubbleDurationScaleOptions = [
   { label: "Short", value: 0.6 },

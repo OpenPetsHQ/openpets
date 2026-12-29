@@ -11,6 +11,7 @@ import type {
   AppearanceTheme,
   BubbleDurationScaleValue,
   BubbleScaleValue,
+  BubbleTextScaleValue,
   BubbleTheme,
   HudScaleValue,
   MotionPlaybackSpeedValue,
@@ -18,6 +19,7 @@ import type {
   PetButtonsSize,
   WaitingAnimationDurationMs,
 } from "./app-state-core.js";
+import type { BubbleAccent, BubbleFont, BubbleStyle } from "./bubble-look-core.js";
 import type { CompanionSnapshot } from "./companion-state.js";
 import type {
   CatalogMotionOutfitMeta,
@@ -95,6 +97,12 @@ export interface OpenPetsStateV1 {
     readonly motionPlaybackSpeed: MotionPlaybackSpeedValue;
     /** Color scheme of transient speech bubbles; "system" follows the desktop's dark mode. */
     readonly bubbleTheme: BubbleTheme;
+    /** Text size inside speech bubbles; the pinned HUD is sized by hudScale instead. */
+    readonly bubbleTextScale: BubbleTextScaleValue;
+    /** Default bubble look, used by every companion without a `bubbleLook` of its own. */
+    readonly bubbleStyle: BubbleStyle;
+    readonly bubbleAccent: BubbleAccent;
+    readonly bubbleFont: BubbleFont;
     readonly waitingAnimationDurationMs: WaitingAnimationDurationMs;
     /** Whether idle V2 pets follow the global cursor. Defaults to true. */
     readonly idleCursorGazeEnabled: boolean;

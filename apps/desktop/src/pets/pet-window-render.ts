@@ -12,6 +12,7 @@ import { isPetFlippedHorizontally } from "../state/preferences-state.js";
 import { markPetBroken } from "../state/installed-pets-state.js";
 import { resolveCompanionDisplayName } from "../assistant/pet-assistant-personality.js";
 import type { HudScaleValue, PetScaleValue } from "../state/app-state-core.js";
+import { bubbleLookFromPreferences, type BubbleLook } from "../state/bubble-look-core.js";
 import { getCodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { maxCodexSpritesheetBytes, type CodexPetMetadata } from "@open-pets/pet-format/metadata";
 import { validateCodexPetSpritesheet } from "./pet-atlas-validation.js";
@@ -54,6 +55,18 @@ export async function createPersistentPetRenderContent(petId: string, paused: bo
 
 function companionName(petId: string): string | undefined {
   return getCompanionSnapshot().companions.find((companion) => companion.petId === petId)?.displayName;
+}
+
+/** The pet's own speech bubble look, or the global default when it has none. */
+export function getBubbleLookForPet(petId: string): BubbleLook {
+  const companion = getCompanionSnapshot().companions.find((candidate) => candidate.petId === petId);
+  return companion?.bubbleLook ?? bubbleLookFromPreferences(getAppStateSnapshot().preferences);
+}
+
+/** Cache token for every bubble setting baked into pet HTML. */
+function bubbleCacheToken(look: BubbleLook): string {
+  const preferences = getAppStateSnapshot().preferences;
+  return `bubble${preferences.bubbleScale}-${preferences.bubbleTheme}-${preferences.bubbleTextScale}-${look.style}-${look.accent}-${look.font}`;
 }
 
 function petFlipCacheToken(petId: string): string {
@@ -145,6 +158,7 @@ export async function createInstalledPetRender(
   const displayName = petRole === "default"
     ? resolveCompanionDisplayName(personalityPetName, assetDisplayName)
     : assetDisplayName;
+  const bubbleLook = getBubbleLookForPet(petId);
   const petDirectory = getPetDir(petId, source);
   const packageVersion = await readPackageVersion(petDirectory);
   const petPackage = await readInstalledPetPackage(petId, source);
@@ -166,12 +180,12 @@ export async function createInstalledPetRender(
       hitPadding: motionPetHitPadding,
       flipped,
     };
-    const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, preferences.speechBubblesEnabled), `<div class="sprite" data-motion-body data-motion-layout="${escapeHtml(JSON.stringify(layoutInput))}" role="img" aria-label="${escapeHtml(displayName)}"></div>`, createPinnedBubbleMarkup(pluginBubbles), hasPinned, petRole, voiceActive, voiceActive && display?.canSubmitRecording === true);
+    const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, preferences.speechBubblesEnabled, bubbleLook), `<div class="sprite" data-motion-body data-motion-layout="${escapeHtml(JSON.stringify(layoutInput))}" role="img" aria-label="${escapeHtml(displayName)}"></div>`, createPinnedBubbleMarkup(pluginBubbles, bubbleLook), hasPinned, petRole, voiceActive, voiceActive && display?.canSubmitRecording === true);
     return { ...createInstalledMotionRender({
       motion, outfitId, displayName, assetName: assetDisplayName, bodyHtml, layoutInput,
       reactionState: getEffectiveReactionSpriteState(display?.reaction, badge),
       paused, scale, hudScale, motionSpeed: preferences.motionPlaybackSpeed, gazeSpriteBottomInset: getPetWindowSpriteBottomInset(hasPinned, hudScale), flipped,
-      cacheKey: `${cachePrefix}:motion:${paused}:${scale}:${hudScale}:speed${preferences.motionPlaybackSpeed}:${preferences.bubbleScale}:${preferences.bubbleTheme}:${petButtonsCacheToken()}:${getActiveLocale()}:${flipped}:${geometry.width}:${geometry.height}:${geometry.pixelsPerUnit}:${geometry.footAnchor.x}:${geometry.footAnchor.y}`,
+      cacheKey: `${cachePrefix}:motion:${paused}:${scale}:${hudScale}:speed${preferences.motionPlaybackSpeed}:${bubbleCacheToken(bubbleLook)}:${petButtonsCacheToken()}:${getActiveLocale()}:${flipped}:${geometry.width}:${geometry.height}:${geometry.pixelsPerUnit}:${geometry.footAnchor.x}:${geometry.footAnchor.y}`,
       language: getActiveLocaleLang(), role: petRole, dragRegion: petDragRegion,
     }), petPackage: { format: "motion", metadata: motion.metadata } };
   }
@@ -197,7 +211,7 @@ export async function createInstalledPetRender(
   const hasPinned = Boolean(pluginBubbles?.pinned);
   const isVoiceActive = petRole === "default" && display?.suppressReactionMessage === true;
   const canSubmitRecording = isVoiceActive && display?.canSubmitRecording === true;
-  const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, getAppStateSnapshot().preferences.speechBubblesEnabled), `<div class="installed-card" role="img" aria-label="${escapeHtml(displayName)}"><div class="installed-sprite"></div></div>`, createPinnedBubbleMarkup(pluginBubbles), hasPinned, petRole, isVoiceActive, canSubmitRecording);
+  const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, getAppStateSnapshot().preferences.speechBubblesEnabled, bubbleLook), `<div class="installed-card" role="img" aria-label="${escapeHtml(displayName)}"><div class="installed-sprite"></div></div>`, createPinnedBubbleMarkup(pluginBubbles, bubbleLook), hasPinned, petRole, isVoiceActive, canSubmitRecording);
   const reactionState = getEffectiveReactionSpriteState(display?.reaction, badge);
   const waitingAnimationDurationMs = getAppStateSnapshot().preferences.waitingAnimationDurationMs;
   const hudScale = getAppStateSnapshot().preferences.hudScale as HudScaleValue;
@@ -213,7 +227,7 @@ export async function createInstalledPetRender(
     renderedPetId: petId,
     renderedOutfitId: outfitId,
     activities: metadata.activities ?? [],
-    cacheKey: `${cachePrefix}:${paused}:${scale}:hud${hudScale}:bubble${getAppStateSnapshot().preferences.bubbleScale}-${getAppStateSnapshot().preferences.bubbleTheme}:${petButtonsCacheToken()}:${atlasRelativePath}:v${spriteLayout.version}:gaze${metadata.gazeAnchor?.x ?? "default"},${metadata.gazeAnchor?.y ?? "default"}:${spritesheet.mtimeMs}:${spritesheet.size}:${getConfiguredSpriteCacheKey(waitingAnimationDurationMs)}:${getActiveLocale()}:${petFlipCacheToken(petId)}`,
+    cacheKey: `${cachePrefix}:${paused}:${scale}:hud${hudScale}:${bubbleCacheToken(bubbleLook)}:${petButtonsCacheToken()}:${atlasRelativePath}:v${spriteLayout.version}:gaze${metadata.gazeAnchor?.x ?? "default"},${metadata.gazeAnchor?.y ?? "default"}:${spritesheet.mtimeMs}:${spritesheet.size}:${getConfiguredSpriteCacheKey(waitingAnimationDurationMs)}:${getActiveLocale()}:${petFlipCacheToken(petId)}`,
     bodyHtml,
     displayName,
     assetName: assetDisplayName,
@@ -362,13 +376,25 @@ function createPluginHudMarkup(hud: PluginBubbleHud): string {
   return `<div class="bubble-hud items-${hud.items.length}">${itemsHtml}</div>`;
 }
 
+/** Style and font attributes that pet-bubble.css selects on. */
+function createBubbleLookAttributes(look: BubbleLook): string {
+  const font = look.font === "plain" ? ' data-bubble-font="plain"' : "";
+  return ` data-bubble-style="${look.style}"${font}`;
+}
+
+/** Accent class for one bubble: a plugin's own accent wins over the pet's. */
+function createBubbleAccentClass(look: BubbleLook, pluginAccent?: string): string {
+  if (pluginAccent) return ` accent-${escapeHtml(pluginAccent)}`;
+  return look.accent === "default" ? "" : ` accent-${look.accent}`;
+}
+
 /** Render a plugin-arbiter bubble descriptor into host markup (descriptor-only — no plugin markup). */
-function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string {
+function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean, look: BubbleLook): string {
   const bubble = active.bubble;
   const token = escapeHtml(active.token);
   const toneClass = bubble.tone ? ` is-${bubble.tone}` : "";
   const priorityClass = bubble.priority === "urgent" ? " is-urgent" : "";
-  const accentClass = bubble.accent ? ` accent-${escapeHtml(bubble.accent)}` : "";
+  const accentClass = createBubbleAccentClass(look, bubble.accent);
   const interactive = Boolean(bubble.actions?.length || bubble.input);
   const reviewable = bubble.priority === "urgent" && interactive;
   const reviewableClass = reviewable ? " is-reviewable" : "";
@@ -418,7 +444,7 @@ function createPluginBubbleMarkup(active: ActiveBubble, pinned: boolean): string
   const semantics = accessibleBodyId
     ? `role="${role}" aria-labelledby="${accessibleBodyId}"`
     : `role="${role}" aria-live="polite"`;
-  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${priorityClass}${accentClass}${reviewableClass}" ${semantics}${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
+  return `<div class="bubble is-plugin${pinned ? " is-pinned" : ""}${actionsClass}${hudClass}${toneClass}${priorityClass}${accentClass}${reviewableClass}"${createBubbleLookAttributes(look)} ${semantics}${dismissAttr} data-bubble-token="${token}">${parts.join("")}</div>`;
 }
 
 function createPluginIndicatorMarkup(indicator: PluginBubbleIndicator): string {
@@ -453,9 +479,9 @@ function createIndicatorStyle(indicator: PluginBubbleIndicator): string {
   return declarations.join(";");
 }
 
-function createPinnedBubbleMarkup(pluginBubbles: PetPluginBubbles | null): string {
+function createPinnedBubbleMarkup(pluginBubbles: PetPluginBubbles | null, look: BubbleLook): string {
   if (!pluginBubbles?.pinned) return "";
-  return createPluginBubbleMarkup(pluginBubbles.pinned, true);
+  return createPluginBubbleMarkup(pluginBubbles.pinned, true, look);
 }
 
 export function pluginBubblesCacheKey(pluginBubbles: PetPluginBubbles | null): string {
@@ -473,23 +499,22 @@ export function bubbleIsReviewable(pluginBubbles: PetPluginBubbles | null): bool
   return bubble?.priority === "urgent" && Boolean(bubble.actions?.length || bubble.input);
 }
 
-export function createBubbleMarkup(display: PetTransientDisplay | null, paused: boolean, badgeReaction: PetStatusBadgeReaction | null, dismissToken: string | undefined, pluginBubbles: PetPluginBubbles | null, speechBubblesEnabled: boolean): string {
-  if (pluginBubbles?.transient) return createPluginBubbleMarkup(pluginBubbles.transient, false);
+export function createBubbleMarkup(display: PetTransientDisplay | null, paused: boolean, badgeReaction: PetStatusBadgeReaction | null, dismissToken: string | undefined, pluginBubbles: PetPluginBubbles | null, speechBubblesEnabled: boolean, look: BubbleLook): string {
+  if (pluginBubbles?.transient) return createPluginBubbleMarkup(pluginBubbles.transient, false, look);
   if (!speechBubblesEnabled) return "";
   const suppressReactionMessage = display?.suppressReactionMessage === true;
   const text = display?.message ?? display?.reactionMessage ?? (!suppressReactionMessage && display?.reaction ? pickReactionMessage(display.reaction, Math.random, getActiveLocale()) : undefined) ?? (paused ? t("pet.paused") : "");
   const status = !paused && !suppressReactionMessage && badgeReaction ? getStatusBadge(badgeReaction) : null;
   const media = display?.mediaPath && bubbleHasMediaPreview(display, paused, pluginBubbles, speechBubblesEnabled) ? `<img class="bubble-media-preview" src="${escapeHtml(pathToFileURL(display.mediaPath).toString())}" alt="" draggable="false">` : "";
   if (!text && !status && !media) return "";
-  const isExplicitMessage = Boolean(display?.message && !display?.reactionMessage);
-  const className = getBubbleClassName(text, isExplicitMessage, status?.className) + (media ? " has-media" : "") + (media && display?.clickUrl ? " is-link" : "");
+  const className = getBubbleClassName(text, status?.className) + createBubbleAccentClass(look) + (media ? " has-media" : "") + (media && display?.clickUrl ? " is-link" : "");
   const header = status ? `<div class="bubble-header"><span class="bubble-status-icon${status.iconSvg ? " has-svg" : ""}" data-icon="${escapeHtml(status.icon ?? "")}" aria-hidden="true">${status.iconSvg ?? ""}</span><span class="bubble-status-label">${escapeHtml(status.label)}</span></div>` : "";
   const divider = status && (text || media) ? `<div class="bubble-divider" aria-hidden="true"></div>` : "";
   const body = text ? `<div class="bubble-body"><span class="bubble-text">${escapeHtml(text)}</span></div>` : "";
   // Use provided dismissToken, fallback to display's dismissToken for transient messages
   const token = dismissToken ?? display?.dismissToken;
   const dismissAttr = token ? ` data-dismiss-token="${escapeHtml(token)}"` : "";
-  return `<div class="${className}" role="status" aria-live="polite"${dismissAttr}>${header}${divider}${media}${body}</div>`;
+  return `<div class="${className}"${createBubbleLookAttributes(look)} role="status" aria-live="polite"${dismissAttr}>${header}${divider}${media}${body}</div>`;
 }
 
 const statusBadgeIcons = {
@@ -510,14 +535,9 @@ function getStatusBadge(reaction: PetStatusBadgeReaction): { readonly className:
   return null;
 }
 
-function getBubbleClassName(text: string, isExplicitMessage: boolean, statusClassName: string | undefined): string {
+function getBubbleClassName(text: string, statusClassName: string | undefined): string {
   const statusClass = statusClassName ? ` ${statusClassName}` : "";
   if (!text) return `bubble is-status-only${statusClass}`;
-  if (!statusClassName) return `bubble is-message-only${isExplicitMessage ? getBubbleLengthClass(text) : ""}`;
-  const lengthClass = text.length > 95 ? " is-very-long-message" : text.length > 56 ? " is-long-message" : "";
-  return `bubble is-message${statusClass}${lengthClass}`;
-}
-
-function getBubbleLengthClass(text: string): string {
-  return text.length > 95 ? " is-very-long-message" : text.length > 56 ? " is-long-message" : "";
+  if (!statusClassName) return "bubble is-message-only";
+  return `bubble is-message${statusClass}`;
 }

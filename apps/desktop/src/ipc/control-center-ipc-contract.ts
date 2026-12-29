@@ -77,6 +77,7 @@ import type {
   PetButtonsSize,
   WaitingAnimationDurationMs,
 } from "../state/app-state-core.js";
+import type { BubbleAccent, BubbleFont, BubbleStyle } from "../state/bubble-look-core.js";
 import type { InstalledPetState, OpenPetsStateV1 } from "../state/app-state-types.js";
 import type {
   CompanionPatch,
@@ -311,6 +312,10 @@ export type ControlCenterSettingsPreferences = Pick<
   | "bubbleDurationScale"
   | "motionPlaybackSpeed"
   | "bubbleTheme"
+  | "bubbleTextScale"
+  | "bubbleStyle"
+  | "bubbleAccent"
+  | "bubbleFont"
   | "waitingAnimationDurationMs"
   | "idleCursorGazeEnabled"
   | "petPoolOrder"
@@ -347,6 +352,10 @@ export type ControlCenterPreferencePatch = {
   readonly bubbleDurationScale?: number;
   readonly motionPlaybackSpeed?: number;
   readonly bubbleTheme?: BubbleTheme;
+  readonly bubbleTextScale?: number;
+  readonly bubbleStyle?: BubbleStyle;
+  readonly bubbleAccent?: BubbleAccent;
+  readonly bubbleFont?: BubbleFont;
   readonly waitingAnimationDurationMs?: WaitingAnimationDurationMs;
   readonly idleCursorGazeEnabled?: boolean;
   readonly petPoolEnabled?: boolean;
@@ -374,6 +383,7 @@ export type ControlCenterSettingsStateSnapshot = {
   readonly petScaleOptions: readonly ControlCenterOptionItem[];
   readonly hudScaleOptions: readonly ControlCenterOptionItem[];
   readonly bubbleScaleOptions: readonly ControlCenterOptionItem[];
+  readonly bubbleTextScaleOptions: readonly ControlCenterOptionItem[];
   readonly bubbleDurationScaleOptions: readonly ControlCenterOptionItem[];
   readonly motionPlaybackSpeedOptions: readonly ControlCenterOptionItem[];
   readonly petPoolCandidates: ReadonlyArray<{ readonly id: string; readonly displayName: string }>;

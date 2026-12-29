@@ -144,6 +144,16 @@ try {
   assert.equal(cleared.pluginPresenters["example.plugin"], undefined);
   assert.equal(JSON.parse(readFileSync(statePath, "utf8")).companions.pluginPresenters["example.plugin"], undefined);
   assert.equal(refreshes, 2);
+
+  const edit = realHandlers.get("openpets:update-companion")!;
+  const styled = edit(allowed, identity, { bubbleLook: { style: "paper", accent: "green", font: "plain" } }) as CompanionSnapshot;
+  const look = styled.companions.find((companion) => companion.id === identity)?.bubbleLook;
+  assert.deepEqual(look, { style: "paper", accent: "green", font: "plain" });
+  const beforeRejected = readFileSync(statePath, "utf8");
+  for (const bubbleLook of ["paper", [], { style: "neon" }, { accent: "#fff" }, { css: "body{}" }]) {
+    assert.throws(() => edit(allowed, identity, { bubbleLook }));
+  }
+  assert.equal(readFileSync(statePath, "utf8"), beforeRejected);
 } finally {
   state.releaseStartupInstallLock();
   rmSync(directory, { recursive: true, force: true });

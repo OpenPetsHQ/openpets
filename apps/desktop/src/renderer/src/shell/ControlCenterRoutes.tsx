@@ -95,6 +95,7 @@ export function ControlCenterRoutes(options: {
           onToggleVisible={() => void pets.handleDesktopVisibility(selected)}
           onRename={(displayName) => void pets.handleRename(selected, displayName)}
           onRoaming={(enabled) => void pets.handleRoaming(selected, enabled)}
+          onBubbleLook={(look) => void pets.handleBubbleLook(selected, look)}
           onOpenAssistantProviders={router.openAssistantProviders}
           onOpenCreator={(creatorId) => void api.openCreatorPage(creatorId).catch((err) => pets.setError(String((err as Error)?.message ?? err)))}
           onToggleFavorite={(favorited) => void pets.handleToggleFavorite(selected.id, favorited)}

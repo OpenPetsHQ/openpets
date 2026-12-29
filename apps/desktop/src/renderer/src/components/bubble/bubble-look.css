@@ -1,0 +1,94 @@
+/* Speech bubble look picker. The bubbles themselves are styled by assets/pet-bubble.css. */
+.cc-row-block .cc-row-control:has(.cc-bubble-styles) {
+  display: block;
+}
+
+.cc-bubble-styles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.cc-bubble-style {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 5px 8px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.cc-bubble-style:hover:not(:disabled) {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-bubble-style.active {
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 1px var(--cc-accent);
+  color: var(--cc-ink);
+  cursor: default;
+}
+
+.cc-bubble-style:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cc-bubble-stage {
+  display: grid;
+  place-items: center;
+  height: 76px;
+  padding-bottom: 6px;
+  border-radius: 7px;
+  background: var(--cc-art);
+  overflow: hidden;
+}
+
+.cc-bubble-accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cc-bubble-accent {
+  --swatch: conic-gradient(from 210deg, #2563eb, #6d28d9, #be185d, #b45309, #15803d, #2563eb);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--swatch);
+  cursor: pointer;
+}
+
+.cc-bubble-accent[data-accent="blue"] { --swatch: #2563eb; }
+.cc-bubble-accent[data-accent="purple"] { --swatch: #6d28d9; }
+.cc-bubble-accent[data-accent="green"] { --swatch: #15803d; }
+.cc-bubble-accent[data-accent="amber"] { --swatch: #b45309; }
+.cc-bubble-accent[data-accent="red"] { --swatch: #b91c1c; }
+.cc-bubble-accent[data-accent="pink"] { --swatch: #be185d; }
+.cc-bubble-accent[data-accent="slate"] { --swatch: #475569; }
+
+.cc-bubble-accent.active {
+  box-shadow: 0 0 0 2px var(--cc-surface), 0 0 0 4px var(--cc-accent);
+  cursor: default;
+}
+
+.cc-bubble-accent:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cc-bubble-style:focus-visible,
+.cc-bubble-accent:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 3px;
+}

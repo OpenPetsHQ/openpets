@@ -4,6 +4,7 @@ import { IconAdjustmentsHorizontal, IconChevronLeft, IconMoodSmile, IconMovie, I
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
+import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
@@ -59,6 +60,7 @@ export function PetDetailPage({
   onToggleVisible,
   onRename,
   onRoaming,
+  onBubbleLook,
   onOpenAssistantProviders,
   onOpenCreator,
   onToggleFavorite,
@@ -81,6 +83,7 @@ export function PetDetailPage({
   readonly onToggleVisible: () => void;
   readonly onRename: (displayName: string) => void;
   readonly onRoaming: (enabled: boolean) => void;
+  readonly onBubbleLook: (look: BubbleLook | null) => void;
   readonly onOpenAssistantProviders?: () => void;
   readonly onOpenCreator?: (creatorId: string) => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
@@ -468,6 +471,7 @@ export function PetDetailPage({
                   busy={busy}
                   canRemove={canRemove}
                   onRoaming={onRoaming}
+                  onBubbleLook={onBubbleLook}
                   onMakePrimary={onMakePrimary}
                   onRemove={onRemove}
                 />

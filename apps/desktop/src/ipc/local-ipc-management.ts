@@ -86,7 +86,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           primary: companion?.id === companions.primaryCompanionId,
           visible: companion?.visible ?? false,
           roamingEnabled: companion?.roamingEnabled ?? false,
-          ...(companion ? { personality: companion.personality } : {}),
+          ...(companion ? { personality: companion.personality, bubbleLook: companion.bubbleLook ?? null } : {}),
           outfitsCount,
           ...(activeOutfit ? { activeOutfit } : {}),
           enabledActivities,

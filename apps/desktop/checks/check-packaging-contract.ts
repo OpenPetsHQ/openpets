@@ -73,8 +73,15 @@ assert.ok(existsSync(join(appDir, "assets", "tray-icon.png")), "tray icon must e
 assert.ok(existsSync(join(appDir, "assets", "app-icon.icns")), "app icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.ico")), "Windows app icon must exist for packaging.");
 assertNonEmptyFile(join(appDir, "assets", "NotoColorEmoji.ttf"), "pet windows must bundle an emoji font so fresh Linux installs render plugin emoji icons.");
-for (const file of ["pet-window.css", "pet-session-overlay.css", "pet-bubble-dark.css"]) {
-  assertNonEmptyFile(join(appDir, "assets", file), `pet stylesheet asset must exist for packaging: ${file}`);
+const petStylesheetNames = ["pet-window.css", "pet-session-overlay.css", "pet-bubble.css", "pet-bubble-fonts.css"];
+const bubbleFontNames = [
+  "BalsamiqSans-Bold.ttf",
+  "PatrickHand-Regular.ttf",
+  "Nunito-Variable.ttf",
+  "JetBrainsMono-Variable.ttf",
+];
+for (const file of [...petStylesheetNames, ...bubbleFontNames.map((name) => join("fonts", name))]) {
+  assertNonEmptyFile(join(appDir, "assets", file), `pet window asset must exist for packaging: ${file}`);
 }
 for (const icon of ["claude.svg", "opencode.svg", "pi.svg", "devin.svg", "zed.svg"]) {
   assertSafeBundledSvg(join(appDir, "assets", "integrations", icon), `integration icon must be safe and packaged: ${icon}`);
@@ -128,9 +135,8 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   );
   for (const entry of [
     ...expectedPreloadNames.map((file) => `/dist/preloads/${file}`),
-    "/assets/pet-window.css",
-    "/assets/pet-session-overlay.css",
-    "/assets/pet-bubble-dark.css",
+    ...petStylesheetNames.map((file) => `/assets/${file}`),
+    ...bubbleFontNames.map((file) => `/assets/fonts/${file}`),
     "/assets/built-in-pet/pet.json",
     "/assets/built-in-pet/ball.webp",
     "/assets/built-in-pet/thumbnail.webp",

@@ -125,7 +125,7 @@ aliases.)*
 | `openpets pet search [query] [--format all\|motion\|classic] [--sort recommended\|downloads\|hearts\|newest] [--limit N] [--json]` | `pets.catalog` | Search & browse merged Motion + Classic catalog with live stats, size, capabilities, outfits count, and `installed` flag. |
 | `openpets pet install <pet-id> [--show] [--primary] [--json]` / `--from-zip` / `--from-folder` | `pets.install` / `pets.install-local` | Transactional install of catalog or local pet, optionally showing on desktop and setting primary in one step; reconciles windows & broadcasts Control Center refresh. |
 | `openpets pet remove <pet-id> [--json]` | `pets.remove` | Uninstall a non-built-in, non-team pet and reconcile windows/companions. |
-| `openpets pet set <id> [--name ...] [--visible true\|false] [--roaming true\|false] [--primary] [--json]` | `companions.update` / `companions.set-primary` | Rename, show/hide on desktop, toggle roaming, or make primary. |
+| `openpets pet set <id> [--name ...] [--visible true\|false] [--roaming true\|false] [--bubble-style <style>] [--bubble-accent <color>] [--bubble-font style\|plain] [--bubble-default] [--primary] [--json]` | `companions.update` / `companions.set-primary` | Rename, show/hide on desktop, toggle roaming, give the pet its own speech bubble look (`--bubble-default` returns it to the global look), or make primary. |
 | `openpets pet personality <id> [--tone ...] [--style ...] [--owner-address ...] [--length ...] [--json]` | `companions.update` | Update per-companion personality (`tone`, `style`, `ownerAddress`, `responseLength`). |
 | `openpets pet wardrobe <id> [get \| set --outfit <id\|auto> \| --schedule-json <json>] [--json]` | `companions.wardrobe.get` / `.set` | Inspect available outfits & schedule; set always-wear outfit or schedule rules. |
 | `openpets pet activities <id> [get \| enable <actId> \| disable <actId> \| set <actIds...>] [--json]` | `companions.activities.get` / `.set` | Inspect and toggle declared native idle activities. |
@@ -154,7 +154,7 @@ aliases.)*
 | CLI Command | Local IPC Method | Purpose |
 | --- | --- | --- |
 | `openpets settings get [--json]` | `settings.get` | Read all desktop preferences + `quietHours` + global plugin gates (`allowPluginAudio`, `allowPluginVoice`, `allowMicrophone`) in one flat, clean object. |
-| `openpets settings set (--key value ... \| --json <patch>) [--json]` | `settings.set` | Patch any desktop preference (scale, HUD scale, bubbles, motion speed, gaze, gravity/bounciness/friction, confinement, cross-display, pet pool, chat/talk buttons, shortcuts, theme, locale, launch behavior, auto-updates) and/or quiet hours / plugin gates in a single call. |
+| `openpets settings set (--key value ... \| --json <patch>) [--json]` | `settings.set` | Patch any desktop preference (scale, HUD scale, bubble look, size, duration and theme, motion speed, gaze, gravity/bounciness/friction, confinement, cross-display, pet pool, chat/talk buttons, shortcuts, theme, locale, launch behavior, auto-updates) and/or quiet hours / plugin gates in a single call. |
 
 ### E. AI Assistant Providers & Coding Agents (`openpets provider ...`, alias `providers`)
 

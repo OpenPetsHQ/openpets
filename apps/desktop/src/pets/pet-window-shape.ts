@@ -31,6 +31,8 @@ export type PetInteractiveShapeOptions = {
   readonly measuredPinnedHudHeight?: number;
   /** Preferred speech bubble scale; the effective scale is capped by {@link getEffectiveBubbleScale}. */
   readonly bubbleScale?: number;
+  /** Text size inside the bubble; larger text gets a taller box. */
+  readonly bubbleTextScale?: number;
   /** The transient bubble shows a media preview, which can be larger than a text bubble. */
   readonly bubbleHasMedia?: boolean;
   readonly bubbleIsReviewable?: boolean;
@@ -75,23 +77,30 @@ export const compactComposerGeometry = Object.freeze({
 export const petBottom = 22;
 export const petWindowHitPadding = 28;
 const petWindowPinnedLiftUnit = 56;
-const bubbleHeight = 156;
 const companionLauncherSize = 22;
 const companionLauncherInset = 8;
 const defaultPanelWidth = 390;
 const defaultPanelHeight = 500;
 const defaultPanelTop = 14;
 
-// Largest box a transient speech bubble can take at scale 1 (matches the
-// `.bubble` max-width and the very-long-message max-height in pet-window-styles).
+// Largest box a transient speech bubble can take at scale 1. The width matches
+// the `.stage .bubble` max-width in assets/pet-window.css; the heights reach
+// the CSS as variables from pet-window-styles.
 const bubbleMaxWidth = 220;
-// Largest box of a bubble with a media preview (matches `.bubble.has-media`).
-const mediaBubbleMaxWidth = 232;
+const bubbleMaxHeight = 156;
 const mediaBubbleMaxHeight = 224;
 const bubbleWindowGutter = 18;
+// Text wraps at this width at the normal text size.
+const bubbleTextWrapWidth = 170;
 
-function getBubbleMaxHeight(hasMedia: boolean): number {
-  return hasMedia ? mediaBubbleMaxHeight : bubbleHeight;
+/** Tallest a bubble may get before its text scrolls. Media sets its own height. */
+export function getBubbleMaxHeight(hasMedia: boolean, textScale = 1): number {
+  return hasMedia ? mediaBubbleMaxHeight : Math.ceil(bubbleMaxHeight * Math.max(1, textScale));
+}
+
+/** Wrap width that keeps larger text breaking at the same words. */
+export function getBubbleWrapWidth(textScale: number): number {
+  return Math.round(bubbleTextWrapWidth * Math.max(1, textScale));
 }
 
 /**
@@ -100,11 +109,10 @@ function getBubbleMaxHeight(hasMedia: boolean): number {
  * above the pet, and never drops below the unscaled size. Media bubbles are
  * larger, so they get a tighter cap.
  */
-export function getEffectiveBubbleScale(preferredScale: number, windowWidth: number, windowHeight: number, bubbleBottom: number, hasMedia = false): number {
+export function getEffectiveBubbleScale(preferredScale: number, windowWidth: number, windowHeight: number, bubbleBottom: number, hasMedia = false, textScale = 1): number {
   if (preferredScale <= 1) return preferredScale;
-  const maxWidth = hasMedia ? mediaBubbleMaxWidth : bubbleMaxWidth;
-  const fitWidth = (windowWidth - bubbleWindowGutter) / maxWidth;
-  const fitHeight = (windowHeight - bubbleBottom) / getBubbleMaxHeight(hasMedia);
+  const fitWidth = (windowWidth - bubbleWindowGutter) / bubbleMaxWidth;
+  const fitHeight = (windowHeight - bubbleBottom) / getBubbleMaxHeight(hasMedia, textScale);
   return Math.floor(Math.max(1, Math.min(preferredScale, fitWidth, fitHeight)) * 100) / 100;
 }
 
@@ -217,10 +225,10 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
   if (options.hasBubble && !options.isExpanded && !options.isCompactOpen) {
     const bubbleBottom = Math.ceil(petBottom + overlayHeight + 8) + pinnedLift;
     const hasMedia = options.bubbleHasMedia === true;
-    const bubbleScale = getEffectiveBubbleScale(options.bubbleScale ?? 1, options.windowWidth, options.windowHeight, bubbleBottom, hasMedia);
+    const bubbleScale = getEffectiveBubbleScale(options.bubbleScale ?? 1, options.windowWidth, options.windowHeight, bubbleBottom, hasMedia, options.bubbleTextScale);
     const maxHeight = options.bubbleIsReviewable
       ? Math.min(options.windowHeight * 0.72, 520)
-      : getBubbleMaxHeight(hasMedia);
+      : getBubbleMaxHeight(hasMedia, options.bubbleTextScale);
     const scaledBubbleHeight = Math.min(Math.max(0, options.windowHeight - bubbleBottom), Math.ceil(maxHeight * bubbleScale));
     shape.push({
       x: 0,

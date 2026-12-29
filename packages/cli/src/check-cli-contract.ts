@@ -896,6 +896,8 @@ assert.equal(parseScalarValue("hello"), "hello");
   await runPetCommand(["search", "cat", "--format", "motion", "--limit", "5", "--json"], fakeClient, createCaptureIo().io);
   await runPetCommand(["install", "hoodie-cat-motion", "--primary", "--json"], fakeClient, createCaptureIo().io);
   await runPetCommand(["set", "hoodie-cat-motion", "--name", "Mochi", "--roaming", "true", "--json"], fakeClient, createCaptureIo().io);
+  await runPetCommand(["set", "hoodie-cat-motion", "--bubble-style", "comic", "--bubble-accent=pink", "--json"], fakeClient, createCaptureIo().io);
+  await runPetCommand(["set", "hoodie-cat-motion", "--bubble-default", "--json"], fakeClient, createCaptureIo().io);
   await runPetCommand(["personality", "hoodie-cat-motion", "--tone", "playful", "--length", "concise", "--json"], fakeClient, createCaptureIo().io);
   await runPetCommand(["play", "hoodie-cat-motion", "dance", "--json"], fakeClient, createCaptureIo().io);
   await runPluginManageSubcommand("config", ["openpets.focus-buddy", "--set", "workMinutes=50", "--set", "strict=false", "--json"], fakeClient, createCaptureIo().io);
@@ -907,6 +909,8 @@ assert.equal(parseScalarValue("hello"), "hello");
 
   assert.ok(recorded.includes('pet.install:hoodie-cat-motion:{"show":true,"primary":true}'));
   assert.ok(recorded.includes('pet.update:hoodie-cat-motion:{"displayName":"Mochi","roamingEnabled":true}'));
+  assert.ok(recorded.includes('pet.update:hoodie-cat-motion:{"bubbleLook":{"style":"comic","accent":"pink"}}'));
+  assert.ok(recorded.includes('pet.update:hoodie-cat-motion:{"bubbleLook":null}'));
   assert.ok(recorded.includes('plugin.config:openpets.focus-buddy:merge:{"workMinutes":50,"strict":false}'));
   assert.ok(recorded.includes('plugin.config:openpets.focus-buddy:replace:{"workMinutes":25}'));
   assert.ok(recorded.includes("plugin.presenter:openpets.focus-buddy:null"));

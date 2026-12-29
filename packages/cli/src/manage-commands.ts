@@ -23,7 +23,7 @@ export const staticGuideCommands = [
   { command: "pet search [query] [--format all|motion|classic] [--sort recommended|downloads|hearts|newest] [--limit N] [--json]", summary: "Search Motion + Classic catalog pets." },
   { command: "pet install <pet-id> [--show] [--primary] [--json] | --from-zip <path> | --from-folder <path>", summary: "Install a catalog or local pet." },
   { command: "pet remove <pet-id> [--json]", summary: "Uninstall a non-built-in, non-team pet." },
-  { command: "pet set <id> [--name ...] [--visible true|false] [--roaming true|false] [--primary] [--json]", summary: "Update companion name, visibility, roaming, or primary." },
+  { command: "pet set <id> [--name ...] [--visible true|false] [--roaming true|false] [--bubble-style <style>] [--bubble-accent <color>] [--bubble-font style|plain] [--bubble-default] [--primary] [--json]", summary: "Update companion name, visibility, roaming, speech bubble look, or primary." },
   { command: "pet personality <id> [--tone ...] [--style ...] [--owner-address ...] [--length concise|balanced|detailed] [--json]", summary: "Customize companion personality." },
   { command: "pet wardrobe <id> [get | set --outfit <id|auto> | set --schedule-json <json>] [--json]", summary: "Inspect or change outfits & outfit schedule." },
   { command: "pet activities <id> [get | enable <actId> | disable <actId> | set <actIds...>] [--json]", summary: "Inspect or toggle native idle activities." },
@@ -137,6 +137,7 @@ export function printPetUsage(io: ManageIo = defaultIo): void {
       + "  openpets pet install --from-zip <path> | --from-folder <path> [--show] [--primary] [--json]\n"
       + "  openpets pet remove <pet-id> [--json]\n"
       + "  openpets pet set <id> [--name <name>] [--visible true|false] [--roaming true|false] [--primary] [--json]\n"
+      + "      [--bubble-style <style>] [--bubble-accent <color>] [--bubble-font style|plain] [--bubble-default]\n"
       + "  openpets pet personality <id> [--tone <text>] [--style <text>] [--owner-address <text>] [--length concise|balanced|detailed] [--json]\n"
       + "  openpets pet wardrobe <id> [get | set --outfit <outfitId|auto> | set --schedule-json <json|->] [--json]\n"
       + "  openpets pet activities <id> [get | enable <activityId> | disable <activityId> | set <activityId...>] [--json]\n"
@@ -152,6 +153,7 @@ export function printSettingsUsage(io: ManageIo = defaultIo): void {
       + "  openpets settings get [--json]\n"
       + "  openpets settings set (--key value ... | --patch <json|-> | --json <json|->) [--json]\n\n"
       + "Manages both desktop preferences (petScale, hudScale, bubbleScale, bubbleDurationScale, bubbleTheme, speechBubblesEnabled,\n"
+      + "bubbleTextScale, bubbleStyle, bubbleAccent, bubbleFont,\n"
       + "motionPlaybackSpeed, idleCursorGazeEnabled, petGravityEnabled, petBounciness, petFloorFriction, petConfinementEnabled,\n"
       + "petCrossDisplayEnabled, petPoolEnabled, petPoolOrder, showChatButton, showTalkButton, petButtonsPosition, petButtonsSize,\n"
       + "voiceAssistantShortcut, chatShortcut, petToggleShortcut, appearanceTheme, locale, openDefaultPetOnLaunch, autoUpdate*)\n"
@@ -397,8 +399,10 @@ export async function runPetCommand(
 
   if (first === "set") {
     const target = rest.find((arg) => !arg.startsWith("-"));
-    if (!target) throw new Error("Usage: openpets pet set <id> [--name ...] [--visible true|false] [--roaming true|false] [--primary]");
+    if (!target) throw new Error("Usage: openpets pet set <id> [--name ...] [--visible true|false] [--roaming true|false] [--bubble-style <style>] [--bubble-accent <color>] [--bubble-font style|plain] [--bubble-default] [--primary]");
     const patch: Record<string, unknown> = {};
+    const bubbleLook: Record<string, string> = {};
+    let useDefaultBubble = false;
     let makePrimary = false;
     let json = false;
 
@@ -413,11 +417,25 @@ export async function runPetCommand(
       else if (arg.startsWith("--visible=")) patch.visible = parseBooleanFlag(arg.slice("--visible=".length), "--visible");
       else if (arg === "--roaming") { patch.roamingEnabled = parseBooleanFlag(readNextValue(rest, i, "--roaming"), "--roaming"); i += 1; }
       else if (arg.startsWith("--roaming=")) patch.roamingEnabled = parseBooleanFlag(arg.slice("--roaming=".length), "--roaming");
+      else if (arg === "--bubble-default") useDefaultBubble = true;
+      else if (arg === "--bubble-style") { bubbleLook.style = readNextValue(rest, i, "--bubble-style"); i += 1; }
+      else if (arg.startsWith("--bubble-style=")) bubbleLook.style = arg.slice("--bubble-style=".length);
+      else if (arg === "--bubble-accent") { bubbleLook.accent = readNextValue(rest, i, "--bubble-accent"); i += 1; }
+      else if (arg.startsWith("--bubble-accent=")) bubbleLook.accent = arg.slice("--bubble-accent=".length);
+      else if (arg === "--bubble-font") { bubbleLook.font = readNextValue(rest, i, "--bubble-font"); i += 1; }
+      else if (arg.startsWith("--bubble-font=")) bubbleLook.font = arg.slice("--bubble-font=".length);
       else throw new Error(`Unknown pet set option: ${arg}`);
     }
 
+    const hasBubbleLook = Object.keys(bubbleLook).length > 0;
+    if (useDefaultBubble && hasBubbleLook) {
+      throw new Error("--bubble-default cannot be combined with other --bubble options.");
+    }
+    if (useDefaultBubble) patch.bubbleLook = null;
+    else if (hasBubbleLook) patch.bubbleLook = bubbleLook;
+
     if (Object.keys(patch).length === 0 && !makePrimary) {
-      throw new Error("Specify at least one field to update (--name, --visible, --roaming, or --primary).");
+      throw new Error("Specify at least one field to update (--name, --visible, --roaming, --bubble-style, --bubble-accent, --bubble-font, --bubble-default, or --primary).");
     }
 
     let result: Record<string, unknown> = { ok: true };
@@ -767,6 +785,11 @@ const settingsFlagAliases: Readonly<Record<string, string>> = {
   "bubble-duration": "bubbleDurationScale",
   "bubble-duration-scale": "bubbleDurationScale",
   "bubble-theme": "bubbleTheme",
+  "bubble-text-size": "bubbleTextScale",
+  "bubble-text-scale": "bubbleTextScale",
+  "bubble-style": "bubbleStyle",
+  "bubble-accent": "bubbleAccent",
+  "bubble-font": "bubbleFont",
   "speech-bubbles": "speechBubblesEnabled",
   "motion-speed": "motionPlaybackSpeed",
   "motion-playback-speed": "motionPlaybackSpeed",
