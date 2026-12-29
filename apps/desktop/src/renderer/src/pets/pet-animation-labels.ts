@@ -5,6 +5,11 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 /** Display order of the groups on the pet page. */
 export const petAnimationGroupOrder: readonly PetAnimationGroup[] = ["idle", "movement", "click", "games", "reactions", "busy", "tricks"];
 
+/** Animations in the order the pet page lists them, with the pet's own tricks last. */
+export function orderPetAnimations(entries: readonly PetAnimationEntry[]): readonly PetAnimationEntry[] {
+  return petAnimationGroupOrder.flatMap((group) => entries.filter((entry) => entry.group === group));
+}
+
 function subjectKey(subject: PetAnimationSubject): string | null {
   if (subject.kind === "state") return `state.${subject.state}`;
   if (subject.kind === "action") return `action.${subject.action}`;

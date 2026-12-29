@@ -15,7 +15,6 @@ export const petRatingTagIds = [
 export type PetRatingTagId = (typeof petRatingTagIds)[number];
 
 export const maxPetRatingTags = 3;
-export const minVisibleCardRatingCount = 3;
 
 const petRatingTagSet: ReadonlySet<string> = new Set(petRatingTagIds);
 const bayesianPriorMean = 4.2;

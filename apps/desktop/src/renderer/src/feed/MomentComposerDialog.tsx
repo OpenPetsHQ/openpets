@@ -285,7 +285,7 @@ export function MomentComposerDialog({
         <textarea
           className="cc-feed-composer-textarea"
           rows={4}
-          autoFocus
+          data-initial-focus
           maxLength={STUDIO_FEED_LIMITS.captionMax}
           value={caption}
           aria-label={t("cc.feed.composer.title")}

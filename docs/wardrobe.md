@@ -39,9 +39,15 @@ These terms are deliberate; use them in code, UI, and docs.
     always wears one outfit, offers *Retry outfit* when a window failed to
     switch, and *Get new outfits* when the catalog has a newer wardrobe package
     than the installed copy (see [Upgrading installed pets](#upgrading-installed-pets));
-  - the **Outfit schedule** tab: *Always wear one outfit* vs *Follow schedule*,
-    and the rules: enable/disable, reorder, edit, delete, add rule, *Reset to
-    creator's schedule*; *Active now* marks the matching rule.
+  - the **Outfit schedule** dialog, opened from that panel. Without any rules it
+    offers *Nights*, *Weekends* and *Your own time* as starting points. With
+    rules it shows today from midnight to midnight with the outfit worn when
+    (`outfitsAcrossDay`), then every planned time with its picture, a *Now*
+    badge, on/off, reorder, edit and delete, and always ends with *Default: the
+    rest of the time*. *Change automatically* switches between following the
+    schedule and staying in the current outfit; adding a time turns it on.
+    *Reset to creator's schedule* only appears when the creator made one. Adding
+    or editing replaces the list with one form: outfit, hours, days and dates.
 - Pets without a wardrobe show none of this and behave exactly as before.
 
 Motion keeps the same manual choices, schedule rules and preference ownership.
@@ -160,7 +166,7 @@ unlock metadata in `motion/catalog.v1.json` (see [Motion Rarity & Unlocks](/moti
 The `default` outfit is always unlocked. Locked outfits cannot be manually
 equipped or added to a schedule, appear disabled in the pet context menu, and
 cause matching creator schedule rules to fall back cleanly to `default` until
-unlocked (labelled honestly in `OutfitSchedule`). Custom/local/Codex pets are
+unlocked (labelled honestly in `OutfitScheduleDialog`). Custom/local/Codex pets are
 never gated by catalog outfit locks.
 
 ## Which outfit a pet wears
@@ -202,7 +208,7 @@ upgraded.
 | Control Center IPC | `control-center-pet-management-ipc.ts` (`get-pet-wardrobe`, `update-pet-wardrobe`, `install-pet-wardrobe`) |
 | Outfit previews | `openpets-installed://spritesheet/{petId}/{outfitId}` in `windows.ts` |
 | Context menu | `pet-window-context-menu.ts` (`buildOutfitMenuItem`) |
-| Control Center UI | `renderer/src/pets/use-pet-wardrobe.ts` (load/poll/mutate owner), `renderer/src/pets/PetDetailPage.tsx` (Outfit panel), `renderer/src/pets/OutfitSchedule.tsx`, `renderer/src/pets/wardrobe-state.ts` |
+| Control Center UI | `renderer/src/pets/use-pet-wardrobe.ts` (load/poll/mutate owner), `renderer/src/pets/PetOutfitPanel.tsx`, `renderer/src/pets/OutfitScheduleDialog.tsx` (with `OutfitDayStrip.tsx` and `OutfitTimeEditor.tsx`), `renderer/src/pets/wardrobe-state.ts` |
 | Deep link to a pet | `control-center-route.ts` (`{ route: "pets", petId }`) |
 
 ### Render flow

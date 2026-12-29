@@ -8,13 +8,14 @@ import {
   IconHeart,
   IconHeartFilled,
   IconLock,
-  IconPawFilled,
+  IconRosetteDiscountCheckFilled,
   IconShirt,
 } from "@tabler/icons-react";
 
 import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
+import { PawScore } from "../components/PawScore.js";
 import { classicPetStill, PetPreviewCard, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
@@ -23,7 +24,8 @@ import {
   formatCompactCount,
   formatPackageSize,
   getInstallProgressForPet,
-  shouldShowCardPawRating,
+  openPetsAuthorName,
+  petAuthorName,
   shouldShowPackageSize,
 } from "./pet-browser-helpers.js";
 import type { GetPetsCardPet } from "./GetPetsPage.js";
@@ -35,6 +37,7 @@ export function GalleryCard({
   reducedMotion = false,
   isInstalling = false,
   installProgress,
+  ratingsLoaded,
   claimingTargetKey = null,
   onOpen,
   onInstall,
@@ -46,6 +49,8 @@ export function GalleryCard({
   readonly reducedMotion?: boolean;
   readonly isInstalling?: boolean;
   readonly installProgress: PetInstallProgress | null;
+  /** False while offline, when nobody knows whether a pet has ratings. */
+  readonly ratingsLoaded: boolean;
   readonly claimingTargetKey?: string | null;
   readonly onOpen: () => void;
   readonly onInstall: () => void;
@@ -125,10 +130,8 @@ export function GalleryCard({
           />
         </span>
         <span className="cc-card-name">{pet.displayName}</span>
-        {pet.stats?.creator && (
-          <span className="cc-card-creator">{pet.stats.creator.name}</span>
-        )}
-        <CardStatsRow stats={pet.stats} userRating={pet.userRating} sizeLabel={sizeLabel} />
+        <CardAuthor name={petAuthorName(pet)} sizeLabel={sizeLabel} />
+        <CardRating stats={pet.stats} userRating={pet.userRating} loaded={ratingsLoaded} />
       </button>
 
       <CardInstallFooter
@@ -147,58 +150,58 @@ export function GalleryCard({
   );
 }
 
-/** Paw score, hearts, and package-size strip shown on gallery cards; downloads anchor the footer. */
-function CardStatsRow({
-  stats,
-  userRating,
-  sizeLabel,
-}: {
-  readonly stats?: CatalogPetInsights | null;
-  readonly userRating?: PersistedPetRating | null;
+/** Who made the pet, with OpenPets' own pets marked as official. */
+function CardAuthor({ name, sizeLabel }: {
+  readonly name: string | null;
   readonly sizeLabel: string | null;
 }) {
   const { t } = useI18n();
-  const hasPublicRating = shouldShowCardPawRating(stats);
-  const hasPersonalRating = !hasPublicRating && Boolean(userRating && userRating.paws > 0);
-  const hasHearts = Boolean(stats && stats.hearts > 0);
-  if (!hasPublicRating && !hasPersonalRating && !hasHearts && !sizeLabel) {
-    return null;
-  }
-
   return (
-    <span className="cc-card-stats">
-      {hasPublicRating && stats && typeof stats.ratingAverage === "number" && (
-        <span
-          className="cc-card-stat cc-card-stat-paws"
-          title={t("cc.getPets.stats.paws", {
-            average: stats.ratingAverage.toFixed(1),
-            count: (stats.ratingCount ?? 0).toLocaleString(),
-          })}
-        >
-          <IconPawFilled aria-hidden="true" />
-          {stats.ratingAverage.toFixed(1)}
-        </span>
-      )}
-      {hasPersonalRating && userRating && (
-        <span
-          className="cc-card-stat cc-card-stat-paws is-mine"
-          title={t("cc.getPets.stats.yourPaws", { paws: userRating.paws })}
-        >
-          <IconPawFilled aria-hidden="true" />
-          {userRating.paws}.0
-        </span>
-      )}
-      {hasHearts && stats && (
-        <span className="cc-card-stat">
-          <IconHeartFilled aria-hidden="true" />
-          {formatCompactCount(stats.hearts)}
-        </span>
-      )}
-      {sizeLabel && (
-        <span className="cc-card-stat">
-          {sizeLabel}
-        </span>
-      )}
+    <span className="cc-card-byline">
+      <span className="cc-card-author">
+        {name ? t("cc.getPets.card.by", { name }) : t("cc.getPets.card.community")}
+      </span>
+      {name === openPetsAuthorName && <IconRosetteDiscountCheckFilled aria-hidden="true" />}
+      {sizeLabel && <span className="cc-card-size">{sizeLabel}</span>}
+    </span>
+  );
+}
+
+/** Community paws, else the user's own rating, else five empty paws. */
+function CardRating({ stats, userRating, loaded }: {
+  readonly stats?: CatalogPetInsights | null;
+  readonly userRating?: PersistedPetRating | null;
+  readonly loaded: boolean;
+}) {
+  const { t } = useI18n();
+  const average = stats?.ratingAverage ?? null;
+  const count = stats?.ratingCount ?? 0;
+
+  if (average !== null && count > 0) {
+    const score = average.toFixed(1);
+    return (
+      <span
+        className="cc-card-rating"
+        title={t("cc.getPets.stats.paws", { average: score, count: count.toLocaleString() })}
+      >
+        <PawScore value={average} label={t("cc.pet.rating.meterValue", { average: score })} />
+        <strong>{score}</strong>
+        <span>({formatCompactCount(count)})</span>
+      </span>
+    );
+  }
+  if (userRating) {
+    return (
+      <span className="cc-card-rating">
+        <PawScore value={userRating.paws} label={t("cc.getPets.stats.yourPaws", { paws: userRating.paws })} />
+        <span>{t("cc.pet.rating.yourRating")}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="cc-card-rating">
+      <PawScore value={0} />
+      {loaded && <span>{t("cc.pet.rating.noRatings")}</span>}
     </span>
   );
 }
@@ -228,6 +231,7 @@ function CardInstallFooter({
 }) {
   const { t } = useI18n();
   const hasDownloads = Boolean(pet.stats && pet.stats.downloads > 0);
+  const hasHearts = Boolean(pet.stats && pet.stats.hearts > 0);
 
   if (progress.active || isInstalling) {
     let label = t("cc.getPets.card.installing");
@@ -260,11 +264,17 @@ function CardInstallFooter({
     <div className="cc-card-foot">
       {hasDownloads && pet.stats && (
         <span
-          className="cc-card-stat cc-card-foot-downloads"
+          className="cc-card-stat"
           title={t("cc.getPets.stats.downloads", { count: pet.stats.downloads.toLocaleString() })}
         >
           <IconDownload aria-hidden="true" />
           <span>{formatCompactCount(pet.stats.downloads)}</span>
+        </span>
+      )}
+      {hasHearts && pet.stats && (
+        <span className="cc-card-stat">
+          <IconHeart aria-hidden="true" />
+          <span>{formatCompactCount(pet.stats.hearts)}</span>
         </span>
       )}
       <span className="cc-spacer" />

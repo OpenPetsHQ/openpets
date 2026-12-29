@@ -13,7 +13,7 @@ import {
   formatPackageSize,
   getInstallProgressForPet,
   lookupCatalogPetInsights,
-  shouldShowCardPawRating,
+  petAuthorName,
   shouldShowPackageSize,
   sortCatalogPets,
 } from "../../src/renderer/src/pets/pet-browser-helpers.js";
@@ -247,9 +247,6 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
     ],
   });
 
-  assert.equal(shouldShowCardPawRating(insights.items["steady-openpets"]), true);
-  assert.equal(shouldShowCardPawRating(insights.items["onevote-openpets"]), false);
-
   const pets = [
     { id: "onevote", zip: "https://zip.openpets.dev/pets/onevote-openpets/onevote.zip" },
     { id: "steady", zip: "https://zip.openpets.dev/pets/steady-openpets/steady.zip" },
@@ -308,4 +305,14 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
 
   const rejectedInvalid = await client.setDeviceRating("fox-openpets", "desktop-device-token-123456", 6, []);
   assert.deepEqual(rejectedInvalid, { synced: false });
+});
+
+test("a pet card credits the known creator, then the catalog author, then OpenPets for its own pets", () => {
+  const creator = { id: "ada", name: "Ada", url: "https://openpets.dev/creators/ada" };
+  const stats = { downloads: 1, views: 1, hearts: 0, creator };
+  assert.equal(petAuthorName({ stats, author: "some-owner", original: true }), "Ada");
+  assert.equal(petAuthorName({ stats: { ...stats, creator: null }, author: "some-owner" }), "some-owner");
+  assert.equal(petAuthorName({ original: true }), "OpenPets");
+  assert.equal(petAuthorName({ builtIn: true }), "OpenPets");
+  assert.equal(petAuthorName({}), null);
 });

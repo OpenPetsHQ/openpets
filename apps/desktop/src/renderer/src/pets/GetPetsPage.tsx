@@ -70,6 +70,8 @@ export type GetPetsCardPet = {
   readonly rarity?: CatalogPetRarity;
   readonly edition?: string;
   readonly unlockState?: MotionUnlockState;
+  readonly original?: boolean;
+  readonly author?: string;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
   readonly userRating?: PersistedPetRating | null;
@@ -478,6 +480,7 @@ export function GetPetsPage({
                 reducedMotion={reducedMotion}
                 isInstalling={installingPetId === pet.id}
                 installProgress={installProgress}
+                ratingsLoaded={insightsAvailable}
                 claimingTargetKey={claimingTargetKey ?? null}
                 onOpen={() => onOpen(pet.id)}
                 onInstall={() => onInstall(pet.id)}

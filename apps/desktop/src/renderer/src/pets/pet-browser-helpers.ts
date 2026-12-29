@@ -7,7 +7,9 @@ import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation"
 import { rarityRank } from "@open-pets/pet-format/motion-unlocks";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
-import { bayesianPawRatingScore, minVisibleCardRatingCount } from "../../../pets/pet-rating-contract.js";
+import { bayesianPawRatingScore } from "../../../pets/pet-rating-contract.js";
+
+export const openPetsAuthorName = "OpenPets";
 
 export type GetPetsFormatTab = "all" | "motion" | "classic";
 export type GetPetsFilter = "all" | "favorites" | "featured" | "originals";
@@ -68,6 +70,18 @@ export function resolveCatalogSlug(pet: {
     }
   }
   return pet.id;
+}
+
+/** Who to credit for a pet, or null when neither the stats nor the catalog say. */
+export function petAuthorName(pet: {
+  readonly stats?: CatalogPetInsights | null;
+  readonly author?: string;
+  readonly original?: boolean;
+  readonly builtIn?: boolean;
+}): string | null {
+  const credited = pet.stats?.creator?.name ?? pet.author;
+  if (credited) return credited;
+  return pet.original || pet.builtIn ? openPetsAuthorName : null;
 }
 
 /** Look up public stats (downloads, views, hearts, creator) for a catalog pet. */
@@ -139,15 +153,6 @@ export function popularityScore(stats: CatalogPetInsights | null): number {
 export function ratedScore(stats: CatalogPetInsights | null): number {
   if (!stats) return 0;
   return bayesianPawRatingScore(stats.ratingAverage, stats.ratingCount);
-}
-
-/** Show the public community paw score on gallery cards once enough ratings exist. */
-export function shouldShowCardPawRating(stats: CatalogPetInsights | null | undefined): boolean {
-  return Boolean(
-    stats
-    && typeof stats.ratingAverage === "number"
-    && (stats.ratingCount ?? 0) >= minVisibleCardRatingCount,
-  );
 }
 
 /** Hearts-first score aligned with the openpets.dev web gallery ranking. */

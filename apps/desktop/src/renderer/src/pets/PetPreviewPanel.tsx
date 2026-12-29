@@ -1,12 +1,11 @@
 import React from "react";
-import { IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetAnimationEntry } from "../../../pets/pet-animation-catalog-types.js";
 import { classicPetStill, PetPreviewCard, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { petAnimationLabel, petAnimationWhen } from "./pet-animation-labels.js";
 import type { ExploreClassicAnimation } from "./pet-browser-helpers.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
@@ -31,6 +30,7 @@ export function PreviewPanel({
   playing,
   pausedByUser,
   onTogglePlaying,
+  onStep,
   activities,
   scene,
   customScenes,
@@ -49,6 +49,8 @@ export function PreviewPanel({
   readonly playing: boolean;
   readonly pausedByUser: boolean;
   readonly onTogglePlaying: () => void;
+  /** Show the previous (-1) or next (1) animation; null when there is only one. */
+  readonly onStep: ((direction: -1 | 1) => void) | null;
   readonly activities: PetActivitiesState;
   readonly scene: PreviewScene;
   readonly customScenes: CustomSceneControls;
@@ -138,17 +140,27 @@ export function PreviewPanel({
         </div>
 
         <div className="cc-stage-bar is-bottom">
-          {canTogglePlay && (
-            <button
-              type="button"
-              className="cc-stage-pill cc-stage-pill-btn is-round"
-              aria-pressed={pausedByUser}
-              aria-label={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
-              title={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
-              onClick={onTogglePlaying}
-            >
-              {pausedByUser ? <IconPlayerPlay /> : <IconPlayerPause />}
-            </button>
+          {(canTogglePlay || onStep) && (
+            <div className="cc-stage-pill cc-stage-player">
+              {onStep && (
+                <StagePlayerButton label={t("cc.pet.preview.previous")} onClick={() => onStep(-1)}>
+                  <IconChevronLeft />
+                </StagePlayerButton>
+              )}
+              {canTogglePlay && (
+                <StagePlayerButton
+                  label={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
+                  onClick={onTogglePlaying}
+                >
+                  {pausedByUser ? <IconPlayerPlay /> : <IconPlayerPause />}
+                </StagePlayerButton>
+              )}
+              {onStep && (
+                <StagePlayerButton label={t("cc.pet.preview.next")} onClick={() => onStep(1)}>
+                  <IconChevronRight />
+                </StagePlayerButton>
+              )}
+            </div>
           )}
           <span className="cc-spacer" />
           {usable && <ScenePicker scene={scene} petName={petName} customScenes={customScenes} onChoose={onChooseScene} t={t} />}
@@ -158,72 +170,15 @@ export function PreviewPanel({
   );
 }
 
-/**
- * Compact live preview pinned beside the sticky tabs once the main stage
- * scrolls out of view during animation browsing.
- */
-export function StickyPreviewBar({
-  entry,
-  spritesheet,
-  spriteLayout,
-  playing,
-  onTogglePlaying,
-  onScrollToStage,
-  activities,
-  t,
-}: {
-  readonly entry: PetAnimationEntry;
-  readonly spritesheet?: string;
-  readonly spriteLayout?: PetSpriteLayout;
-  readonly playing: boolean;
-  readonly onTogglePlaying: () => void;
-  readonly onScrollToStage: () => void;
-  readonly activities: PetActivitiesState;
-  readonly t: PetDetailTranslate;
+function StagePlayerButton({ label, onClick, children }: {
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly children: React.ReactNode;
 }) {
-  if (!entry.preview) return null;
-  const label = petAnimationLabel(entry, t);
-  const whenHint = petAnimationWhen(entry.subject, t);
-  const trickId = entry.subject.kind === "trick" ? entry.subject.activityId : null;
-
   return (
-    <div className="cc-mini-preview">
-      <button
-        type="button"
-        className="cc-mini-preview-jump"
-        title={t("cc.pet.preview.jumpToStage")}
-        onClick={onScrollToStage}
-      >
-        <span className="cc-mini-preview-art">
-          <PetAnimationPreview
-            key={entry.id}
-            preview={entry.preview}
-            label={label}
-            spritesheet={spritesheet}
-            spriteLayout={spriteLayout}
-            size="tile"
-            playing={playing}
-          />
-        </span>
-        <span className="cc-mini-preview-meta">
-          <strong>{label}</strong>
-          {whenHint && <small>{whenHint}</small>}
-        </span>
-      </button>
-      <div className="cc-mini-preview-actions">
-        <button
-          type="button"
-          className="cc-panel-icon cc-panel-icon-btn"
-          aria-pressed={!playing}
-          aria-label={playing ? t("session.pause") : t("pets.anim.trick.play")}
-          title={playing ? t("session.pause") : t("pets.anim.trick.play")}
-          onClick={onTogglePlaying}
-        >
-          {playing ? <IconPlayerPause /> : <IconPlayerPlay />}
-        </button>
-        {trickId && <TrickPlayButton activityId={trickId} activities={activities} />}
-      </div>
-    </div>
+    <button type="button" className="cc-stage-player-btn" aria-label={label} title={label} onClick={onClick}>
+      {children}
+    </button>
   );
 }
 

@@ -36,6 +36,8 @@ export interface PetDetailPet {
   readonly rarity?: CatalogPetRarity;
   readonly edition?: string;
   readonly unlockState?: MotionUnlockState;
+  readonly original?: boolean;
+  readonly author?: string;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
   readonly userRating?: PersistedPetRating | null;

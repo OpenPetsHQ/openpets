@@ -5,7 +5,6 @@ import type { PetAnimationCatalog, PetAnimationPreview as PetAnimationPreviewMod
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { logPetsEvent, PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
-import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
@@ -15,11 +14,12 @@ import {
   PetAnimationPreview,
   type MotionPreviewPlayback,
 } from "./PetAnimationPreview.js";
+import { AddPetDialog } from "./AddPetDialog.js";
 import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import { plainScene, resolvePreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import { usePrefersReducedMotion } from "./use-pet-animations.js";
-import { IconBrush, IconCrown, IconDeviceDesktop, IconEyeOff, IconFileZip, IconHeart, IconHeartFilled, IconCirclePlay, IconLayoutGrid, IconPlus, IconRefresh, IconShoppingBag, IconTrash, IconX } from "@tabler/icons-react";
+import { IconCrown, IconDeviceDesktop, IconEyeOff, IconHeart, IconHeartFilled, IconCirclePlay, IconLayoutGrid, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
 
 /** Optional host bridge enabling smooth hover playback for installed Motion pets. */
 export interface CompanionMotionPlaybackApi {
@@ -180,7 +180,7 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
                       <IconPlus size={20} />
                     </span>
                     <strong>{t("cc.companions.add")}</strong>
-                    <span>{t("cc.addCompanion.get.body")}</span>
+                    <span>{t("cc.companions.emptyBody")}</span>
                   </button>
                 )}
               </div>
@@ -215,21 +215,12 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
         </>
       )}
 
-      <AddCompanionDialog
+      <AddPetDialog
         isOpen={adding}
         onClose={() => setAdding(false)}
-        onGetPets={() => {
-          setAdding(false);
-          onGetPets();
-        }}
-        onOpenStudio={() => {
-          setAdding(false);
-          onOpenStudio();
-        }}
-        onImportFile={() => {
-          setAdding(false);
-          onImportFile();
-        }}
+        onGetPets={onGetPets}
+        onOpenStudio={onOpenStudio}
+        onImportFile={onImportFile}
       />
       </div>
     </MotionPreviewPlaybackContext.Provider>
@@ -425,45 +416,5 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
         </div>
       )}
     </article>
-  );
-}
-
-/** Every way to get a new pet, in one place. Each choice ends back on Companions. */
-function AddCompanionDialog({ isOpen, onClose, onGetPets, onOpenStudio, onImportFile }: {
-  readonly isOpen: boolean;
-  readonly onClose: () => void;
-  readonly onGetPets: () => void;
-  readonly onOpenStudio: () => void;
-  readonly onImportFile: () => void;
-}) {
-  const { t } = useI18n();
-  const choices = [
-    { id: "get", title: t("cc.getPets.title"), body: t("cc.addCompanion.get.body"), action: t("cc.addCompanion.get.action"), onClick: onGetPets, icon: <IconShoppingBag /> },
-    { id: "studio", title: t("pets.studio.eyebrow"), body: t("cc.addCompanion.studio.body"), action: t("cc.addCompanion.studio.action"), onClick: onOpenStudio, icon: <IconBrush /> },
-    { id: "import", title: t("cc.getPets.import.action"), body: t("cc.getPets.import.body"), action: t("cc.addCompanion.import.action"), onClick: onImportFile, icon: <IconFileZip /> },
-  ];
-
-  return (
-    <AccessibleDialog isOpen={isOpen} onClose={onClose} titleId="add-companion-title" className="cc-dialog">
-      <div className="cc-dialog-head">
-        <h2 id="add-companion-title">{t("cc.addCompanion.title")}</h2>
-        <span className="cc-spacer" />
-        <button type="button" className="cc-icon-button" aria-label={t("common.close")} onClick={onClose}>
-          <IconX />
-        </button>
-      </div>
-      <div className="cc-list">
-        {choices.map((choice) => (
-          <div key={choice.id} className="cc-row">
-            <span className="cc-row-icon" aria-hidden="true">{choice.icon}</span>
-            <span className="cc-row-text">
-              <strong>{choice.title}</strong>
-              <small>{choice.body}</small>
-            </span>
-            <Button variant="secondary" size="compact" onClick={choice.onClick}>{choice.action}</Button>
-          </div>
-        ))}
-      </div>
-    </AccessibleDialog>
   );
 }

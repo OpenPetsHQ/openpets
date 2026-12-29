@@ -185,6 +185,7 @@ export function AnimationLibrary({
   t,
 }: {
   readonly petName: string;
+  /** In display order; see `orderPetAnimations`. */
   readonly entries: readonly PetAnimationEntry[];
   readonly loading: boolean;
   readonly error: string;
@@ -201,8 +202,7 @@ export function AnimationLibrary({
   const groups = petAnimationGroupOrder.filter(
     (candidate) => candidate !== "tricks" && regularEntries.some((entry) => entry.group === candidate),
   );
-  const ordered = groups.flatMap((candidate) => regularEntries.filter((entry) => entry.group === candidate));
-  const shown = group === "all" ? ordered : ordered.filter((entry) => entry.group === group);
+  const shown = group === "all" ? regularEntries : regularEntries.filter((entry) => entry.group === group);
 
   if (error) return <p className="cc-error" role="alert">{error}</p>;
   if (loading) return <TileSkeletons count={6} className="cc-anim-grid" label={t("cc.pet.animations.loading")} />;
@@ -303,6 +303,7 @@ function TrickCard({
   readonly t: PetDetailTranslate;
 }) {
   const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   if (!entry.preview || entry.subject.kind !== "trick") return null;
 
@@ -335,6 +336,8 @@ function TrickCard({
         aria-pressed={selected}
         title={petAnimationWhen(entry.subject, t)}
         onClick={onSelect}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
       >
         <span className="cc-anim-art">
           <PetAnimationPreview
@@ -343,7 +346,7 @@ function TrickCard({
             spritesheet={spritesheet}
             spriteLayout={spriteLayout}
             size="tile"
-            playing={hovered && !reducedMotion}
+            playing={(hovered || focused) && !reducedMotion}
           />
           {activity?.enabled && !playing && (
             <span className="cc-anim-badge is-auto" title={t("cc.pet.trick.autoBadge")} aria-label={t("cc.pet.trick.autoBadge")}>
@@ -405,6 +408,7 @@ function AnimationTile({
   readonly t: PetDetailTranslate;
 }) {
   const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   if (!entry.preview) return null;
   const label = petAnimationLabel(entry, t);
@@ -418,6 +422,8 @@ function AnimationTile({
       onClick={onSelect}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       <span className="cc-anim-art">
         <PetAnimationPreview
@@ -426,7 +432,7 @@ function AnimationTile({
           spritesheet={spritesheet}
           spriteLayout={spriteLayout}
           size="tile"
-          playing={hovered && !reducedMotion}
+          playing={(hovered || focused) && !reducedMotion}
         />
       </span>
       <span className="cc-anim-name">{label}</span>

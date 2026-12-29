@@ -15,7 +15,8 @@ function isPointerOutsideDialog(event: React.PointerEvent<HTMLDialogElement>, di
 /**
  * Unified native `<dialog>` modal shell for Control Center.
  * Uses `showModal()` for top-layer rendering, inert page background, Escape
- * handling, and automatic focus return to the invoking control.
+ * handling, and automatic focus return to the invoking control. Put
+ * `data-initial-focus` on the control that should be focused when it opens.
  */
 export function AccessibleDialog({
   isOpen,
@@ -61,6 +62,10 @@ export function AccessibleDialog({
     if (isOpen && !dialog.open) {
       previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
+      // The browser would focus the first button, which is usually Close. Start on
+      // the field or button the dialog marks, or on the dialog itself.
+      const initialFocus = dialog.querySelector<HTMLElement>("[data-initial-focus]") ?? dialog;
+      initialFocus.focus();
     } else if (!isOpen && dialog.open) {
       dialog.close();
       previousFocusRef.current = null;
@@ -119,6 +124,7 @@ export function AccessibleDialog({
   return (
     <dialog
       ref={dialogRef}
+      tabIndex={-1}
       role={role === "alertdialog" ? "alertdialog" : undefined}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
@@ -161,7 +167,7 @@ export function AccessibleDialog({
 
 /**
  * Standardized confirmation dialog for irreversible or high-impact actions.
- * Focuses the safe Cancel action by default via `autoFocus`.
+ * Focuses the safe Cancel action when it opens.
  */
 export function ConfirmDialog({
   isOpen,
@@ -217,7 +223,7 @@ export function ConfirmDialog({
         <button
           type="button"
           className="btn btn-secondary btn-compact"
-          autoFocus
+          data-initial-focus
           disabled={busy}
           onClick={onClose}
         >

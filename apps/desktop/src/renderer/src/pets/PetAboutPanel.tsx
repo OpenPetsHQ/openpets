@@ -11,7 +11,7 @@ import {
 
 import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import { UnlockRequirementCallout, type MotionUnlockActionHandlers } from "./motion-rarity.js";
-import { formatPackageSize, shouldShowPackageSize } from "./pet-browser-helpers.js";
+import { formatPackageSize, petAuthorName, shouldShowPackageSize } from "./pet-browser-helpers.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetRatingPanel } from "./PetRatingPanel.js";
 
@@ -35,6 +35,8 @@ export function AboutPanel({
 }) {
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
   const stats = pet.stats ?? null;
+  const authorName = petAuthorName(pet);
+  const creatorId = stats?.creator?.id;
   const caps = pet.motionCapabilities;
 
   const features: Array<{ readonly key: string; readonly icon: React.ReactNode; readonly label: string }> = [];
@@ -146,28 +148,26 @@ export function AboutPanel({
             petName={pet.displayName}
             stats={stats}
             userRating={pet.userRating}
-            installed={false}
-            variant="embedded"
             onRate={onRatePet}
             t={t}
           />
         )}
       </div>
 
-      {stats?.creator && (
+      {authorName && (
         <div className="cc-panel-foot">
-          {onOpenCreator ? (
+          {creatorId && onOpenCreator ? (
             <button
               type="button"
               className="cc-link-button"
-              onClick={() => onOpenCreator(stats.creator!.id)}
+              onClick={() => onOpenCreator(creatorId)}
             >
-              {t("cc.pet.about.creator", { name: stats.creator.name })}
+              {t("cc.pet.about.creator", { name: authorName })}
               <IconExternalLink aria-hidden="true" />
             </button>
           ) : (
             <span className="cc-muted">
-              {t("cc.pet.about.creator", { name: stats.creator.name })}
+              {t("cc.pet.about.creator", { name: authorName })}
             </span>
           )}
         </div>

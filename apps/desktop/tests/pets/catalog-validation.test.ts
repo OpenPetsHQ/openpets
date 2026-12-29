@@ -147,4 +147,14 @@ for (const [label, extra] of [
   assert.throws(() => validateCatalogV2({ version: 2, generatedAt, pets: [{ id: "malou", displayName: "Malou", description: "Wardrobe pet", preview, zip, ...extra }] }), Error, label);
 }
 
+// The credited author reaches the app; catalogs published before the field stay valid.
+const creditedPage = validateCatalogV3Page({
+  version: 3,
+  page: 0,
+  pageSize: 1,
+  pets: [{ id: "malou", displayName: "Malou", description: "Credited pet", thumbnail: preview, spritesheet: "https://openpets.dev/pets/malou/spritesheet.webp", zip, category: "western", author: "some-owner" }],
+}, 0);
+assert.equal(toCatalogPetV2Compat(creditedPage.pets[0]).author, "some-owner");
+assert.equal(toCatalogPetV2Compat(wardrobePage.pets[0]).author, undefined);
+
 console.log("Catalog sprite-version data path behavior passed.");

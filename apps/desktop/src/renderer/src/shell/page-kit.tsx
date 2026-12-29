@@ -30,6 +30,7 @@ export type PageIllustration =
   | "empty-plugins"
   | "empty-checkins"
   | "wardrobe"
+  | "import-pet"
   | "studio";
 
 /** Bundled art lives in renderer/public/illustrations (and studio-hero in public/studio). */
@@ -262,6 +263,11 @@ export function Select<T extends string | number>({ label, options, value, disab
     offset: 4,
     returnFocusOnEscape: true,
   });
+
+  // Long lists open at the current value and follow the arrow keys.
+  useEffect(() => {
+    if (open) listRef.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex]);
 
   function openList() {
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);

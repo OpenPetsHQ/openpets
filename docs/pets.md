@@ -130,11 +130,13 @@ distribution, and compatibility rules live in [Wardrobe](/wardrobe).
 
 Control Center → **Pets** opens each pet as a full page (`pets/PetDetailPage.tsx`).
 The top shows a compact avatar idling in the previewed outfit, next to the pet's
-name, desktop visibility, primary choice, rename and **Wander around**. A sticky
-toolbar below it holds the **Outfit to preview** switch and, for Motion pets, the
-**Speed** buttons. The outfit switch previews another outfit's animations
-without changing what the pet wears; the Wardrobe section below still owns that
-choice. **What {name} can do** lists everything the pet can show in plain
+name, desktop visibility, rename and favorite. Below it, the preview stage plays
+the selected animation; its previous, pause and next buttons step through the same
+order as the list (`orderPetAnimations`) and wrap around, for pets you have and
+for gallery pets. The **Outfits** panel beside it owns what the pet wears.
+For catalog pets the header also has a small **Rate** button that opens the five
+paws in a popover; one click saves the rating, and only then does it ask what
+stands out. **What {name} can do** lists everything the pet can show in plain
 groups: just hanging out (idle variants), walking (including `held` while
 dragged, when declared), when you click (`greet`), games (fetch), reactions
 (`acknowledge`, `celebrate`, `error`, plus optional `eat` and `petted`), while busy
@@ -736,7 +738,7 @@ images silently fall back to the default pet. This is the single most common
 | Installing / extracting | `pet-installation.ts`, `packages/pet-format/src/node/archive.ts` |
 | Standalone install | `packages/install-pet/` |
 | Local pet authoring | `codex-pets.ts` |
-| Outfits / wardrobe schedule | `packages/pet-format/src/wardrobe.ts`, `pet-wardrobe.ts`, `renderer/src/pets/use-pet-wardrobe.ts`, `renderer/src/pets/OutfitSchedule.tsx` |
+| Outfits / wardrobe schedule | `packages/pet-format/src/wardrobe.ts`, `pet-wardrobe.ts`, `renderer/src/pets/use-pet-wardrobe.ts`, `renderer/src/pets/OutfitScheduleDialog.tsx` |
 | Movement | `pet-motion-engine.ts` |
 | Display containment / cross-screen | `display.ts`, `confinement-manager.ts` |
 | Topology-change reclamp | `pet-display-coordinator.ts` → default and pet-controller reclamp leaves |

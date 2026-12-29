@@ -203,7 +203,7 @@ export function StudioSignInDialog({
                 className="cc-input"
                 type="email"
                 autoComplete="email"
-                autoFocus={!googleAvailable}
+                data-initial-focus={googleAvailable ? undefined : true}
                 value={email}
                 placeholder="you@example.com"
                 disabled={busy || encryptionUnavailable}

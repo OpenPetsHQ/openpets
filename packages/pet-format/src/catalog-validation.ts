@@ -63,6 +63,7 @@ export interface CatalogPetV2 {
   readonly subcategory?: string;
   readonly original?: boolean;
   readonly featured?: boolean;
+  readonly author?: string;
   readonly spriteVersionNumber?: 2;
   readonly wardrobeZip?: string;
   readonly minOpenPetsVersion?: string;
@@ -122,6 +123,7 @@ export interface CatalogMotionPetV1 {
   readonly zipSha256?: string;
   readonly original?: boolean;
   readonly featured?: boolean;
+  readonly author?: string;
   readonly createdAt?: string;
   readonly capabilities?: CatalogMotionCapabilities;
   readonly rarity?: CatalogPetRarity;
@@ -180,6 +182,7 @@ export interface CatalogV3SearchPet {
   readonly catalogPage: number;
   readonly original?: boolean;
   readonly featured?: boolean;
+  readonly author?: string;
   readonly spriteVersionNumber?: 2;
 }
 
@@ -194,6 +197,7 @@ export interface CatalogPetV3 extends CatalogPetPackageMeta {
   readonly subcategory?: string;
   readonly original?: boolean;
   readonly featured?: boolean;
+  readonly author?: string;
   readonly spriteVersionNumber?: 2;
 }
 
@@ -630,6 +634,7 @@ export function toMotionCatalogPetCompat(pet: CatalogMotionPetV1): CatalogPetV2 
     zipBytes: pet.zipBytes,
     ...(pet.original === undefined ? {} : { original: pet.original }),
     ...(pet.featured === undefined ? {} : { featured: pet.featured }),
+    ...(pet.author === undefined ? {} : { author: pet.author }),
     ...(pet.minOpenPetsVersion === undefined ? {} : { minOpenPetsVersion: pet.minOpenPetsVersion }),
     ...(pet.revision === undefined ? {} : { revision: pet.revision }),
     ...(pet.zipSha256 === undefined ? {} : { zipSha256: pet.zipSha256 }),
@@ -652,6 +657,7 @@ export function toCatalogPetV2Compat(pet: CatalogPetV3): CatalogPetV2 {
     ...(pet.subcategory ? { subcategory: pet.subcategory } : {}),
     ...(pet.original === undefined ? {} : { original: pet.original }),
     ...(pet.featured === undefined ? {} : { featured: pet.featured }),
+    ...(pet.author === undefined ? {} : { author: pet.author }),
     ...(pet.spriteVersionNumber === undefined ? {} : { spriteVersionNumber: pet.spriteVersionNumber }),
     ...(pet.wardrobeZip === undefined ? {} : { wardrobeZip: pet.wardrobeZip }),
     ...(pet.minOpenPetsVersion === undefined ? {} : { minOpenPetsVersion: pet.minOpenPetsVersion }),
@@ -706,11 +712,12 @@ function validateSha256(value: unknown, field: "zipSha256" | "wardrobeZipSha256"
   return value;
 }
 
-function withCatalogMeta<T extends object>(entry: T, value: Record<string, unknown>): T & { readonly original?: boolean; readonly featured?: boolean } {
+function withCatalogMeta<T extends object>(entry: T, value: Record<string, unknown>): T & { readonly original?: boolean; readonly featured?: boolean; readonly author?: string } {
   return {
     ...entry,
     ...(value.original === undefined ? {} : { original: validateBoolean(value.original, "original") }),
     ...(value.featured === undefined ? {} : { featured: validateBoolean(value.featured, "featured") }),
+    ...(value.author === undefined ? {} : { author: validateString(value.author, "author", 80) }),
   };
 }
 

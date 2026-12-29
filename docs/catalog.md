@@ -56,14 +56,16 @@ v3 is **paginated** to keep each runtime fetch small. The flow the app follows:
    `originalsCount`, `featuredCount`), and a `pages[]` array of page URLs.
 2. Fetch **pages** on demand. Each page entry carries install + render data:
    `id`, `displayName`, `description`, `thumbnail`, `spritesheet`, `zip`,
-   `category`, optional `subcategory`, `featured`, `original`, and optional
+   `category`, optional `subcategory`, `featured`, `original`, `author` (who to
+   credit: a named creator, OpenPets for originals, else the owner of the source
+   repository; `petAuthor` in `web/scripts/lib/catalog-v3.js`), and optional
    `spriteVersionNumber: 2`. Published entries may explicitly carry numeric
    `1` for V1 pets; the remote catalog boundary normalizes that marker to an
    omitted field internally. Omitted fields also retain V1 behavior. Only the
    exact numeric values `1` and `2` are accepted when a marker is supplied;
    strings, null, and other numbers are invalid.
 3. Use **search pages** for lightweight lookup: `id`, `displayName`,
-   `searchText`, `category`, `catalogPage`, `featured`, `original`, and the
+   `searchText`, `category`, `catalogPage`, `featured`, `original`, `author`, and the
    optional `spriteVersionNumber: 1 | 2` in published JSON. The remote
    boundary normalizes numeric `1` to omission, matching the internal
    optional-`2` type.
@@ -134,7 +136,7 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
   `previewClips` (up to 24 labeled preview clips for interactive animation
   switching on the uninstalled detail page), `previewWidth`, `previewHeight`,
   `minOpenPetsVersion`, `revision`, `zipSha256`, `original`, `featured`,
-  `createdAt`, `capabilities` (`outfitsCount`, `fetch`, `tricksCount`,
+  `author`, `createdAt`, `capabilities` (`outfitsCount`, `fetch`, `tricksCount`,
   `care`), `rarity` (`"common" | "rare" | "epic" | "legendary"`), `edition`
   (short display label such as `"v5 Launch"`), `unlock` (`fetch_count`,
   `pet_choice_vote`, `challenge_won`, or timezone-qualified `limited_claim`),
@@ -151,7 +153,9 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
 Desktop fetches `GET /api/insights/summary?period=all` via
 `apps/desktop/src/pets/pet-catalog-insights.ts` (cached for 5 minutes) to display
 downloads, hearts, views, paw ratings (1–5 paws + curated vibe tags), and
-creator attribution on **Get pets** cards and pet detail pages, and to power
+creator attribution on **Get pets** cards and pet detail pages (a pet without an
+insights creator is credited to its catalog `author`, then to OpenPets for
+originals; `petAuthorName`), and to power
 **Top rated** (Bayesian-smoothed), **Most downloaded**, **Most hearted**, and
 **Popular** sorting. Opening an uninstalled catalog pet detail view sends a
 deduplicated best-effort `POST /api/insights/views` ping keyed by the pet's
@@ -163,8 +167,10 @@ Rating a catalog pet (1–5 paws plus up to 3 curated vibe tags defined in
 `apps/desktop/src/pets/pet-rating-contract.ts`) saves locally in `petRatings`
 and syncs via `PUT /api/insights/pets/catalog/{slug}/device-rating` (passing
 `paws: null` to clear), combining with signed-in account ratings
-(`PUT/DELETE /api/insights/pets/{source}/{slug}/rating`). Public card paw badges
-appear once a pet reaches 3 ratings. If the insights API is unreachable,
+(`PUT/DELETE /api/insights/pets/{source}/{slug}/rating`). Every gallery card
+shows five paws: the public average with its number of ratings, else the user's
+own rating, else empty paws and "No ratings yet" (left out while insights are
+unavailable). If the insights API is unreachable,
 browsing still loads immediately without stats.
 
 ## Pet generated artifacts

@@ -533,7 +533,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
               placeholder={t("settings.remote.pairModal.namePlaceholder")}
               value={pairName}
               onChange={(event) => setPairName(event.target.value)}
-              autoFocus
+              data-initial-focus
               required
             />
           </label>

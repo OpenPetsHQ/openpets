@@ -161,7 +161,7 @@ export function SpriteFrame({
   const showStill = hasStill && !sheet.ready;
   const picture = showStill ? still : sheet;
   const frame = spriteFrameSizes[size];
-  const pawSize = Math.round(frame.width * (size === "detail" ? 0.3 : 0.55));
+  const pawSize = Math.round(frame.width * (size === "detail" ? 0.3 : 0.5));
   const sprite = spriteStates[state];
   const preview = buildPetSpritePreviewModel(spriteLayout, sprite, state === "idle" && playing !== true);
   const xValues = preview.frameColumns.map((column) => String(-column * frame.width)).join(";");

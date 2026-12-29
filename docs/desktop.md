@@ -365,7 +365,10 @@ reading it:
   sidebar, the panel switches them to `--cc-control-on-tint` so they still stand
   out.
 - Solid blue is kept for the main action and switched-on states. Focus and
-  selection are a crisp blue line, never a soft ring.
+  selection are a crisp blue line, never a soft ring. One base rule in
+  `shell/control-center.css` gives every button and link that focus line.
+- A dialog opens with focus on the control marked `data-initial-focus`, or on the
+  dialog itself, never on its Close button (`components/ui/AccessibleDialog.tsx`).
 - Menus and dialogs cover other content, so their line is firmer
   (`--cc-overlay-line`); dialogs also dim the page behind them.
 
@@ -379,8 +382,8 @@ Waiting has one look, built from `renderer/src/components/ui/Loading.tsx`: paw
 prints that light up one after another, as if a pet walks across the page.
 
 - Lists and galleries show placeholders in the shape of what is coming, with a
-  paw where each picture will be. Whole pages and small boxes show a short paw
-  trail.
+  paw where each picture will be. Whole pages show a short paw
+  trail in the middle of the window, and small boxes a smaller one.
 - Placeholders fade in only after a short delay, so a fast load shows nothing
   extra. With reduced motion the paws stand still.
 - A page never states something it does not know yet. "No pets", "0 messages" or
@@ -1037,14 +1040,18 @@ Every installed pet has one persistent **companion** (`companion-state.ts`); the
 are no duplicate copies of a catalog pet. The Control Center **Companions** page
 shows one card per companion, grouped into **On your desktop**
 and **Hidden**, each with an **On desktop** switch and the pet drawn in the outfit
-it is set to wear now; **Add companion** offers Get
-pets, Pet Studio and Import pet file in one dialog. Opening a card shows the pet
-page: a header (name, Primary/Motion badges, On desktop), two panels -
+it is set to wear now; **Add pet** opens one dialog with three picture cards that
+lead straight to the pet gallery, Pet Studio or the pet-file picker
+(`pets/AddPetDialog.tsx`). Opening a card shows the pet
+page: a header (name, Primary/Motion badges, a small Rate button for catalog
+pets, Favorite, On desktop), two panels -
 **Preview** (plays the selected animation at the Motion speed in a chosen
-background scene) and **Outfit** (pick what the pet wears) - and tabs for **Animations** (every animation, filterable by
+background scene, with previous, pause and next buttons that step through the
+animations in list order) and **Outfit** (pick what the pet wears, or open the
+**Outfit schedule** dialog) - and tabs for **Animations** (every animation, filterable by
 group; tricks can be played on the desktop), **Personality** (how this
-companion talks; moved here from Assistant), **Behavior** (name, primary,
-wander, remove) and **Outfit schedule**. **Get pets** (`pets/GetPetsPage.tsx`)
+companion talks; moved here from Assistant) and **Behavior** (name, primary,
+wander, remove). **Get pets** (`pets/GetPetsPage.tsx`)
 offers Pet Studio and pet-file import as two cards, then the pet gallery with
 search and All/Featured/Originals filters; a Motion row appears only once the
 catalog publishes Motion pets. Codex pet

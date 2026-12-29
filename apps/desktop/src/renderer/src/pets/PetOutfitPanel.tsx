@@ -1,40 +1,30 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { IconCalendarEvent, IconCheck, IconLock, IconShirt, IconShoppingBag } from "@tabler/icons-react";
 
-import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
-import { installedPetSpritesheetUrl, type PetSpriteLayout } from "../pet-preview-state.js";
 import {
   RarityBadge,
   UnlockRequirementCallout,
   type MotionUnlockActionHandlers,
 } from "./motion-rarity.js";
-import { outfitDisplayName } from "./OutfitSchedule.js";
-import type { PetDetailTranslate } from "./pet-detail-types.js";
+import { OutfitPicture } from "./OutfitPicture.js";
+import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import type { PetWardrobeState } from "./use-pet-wardrobe.js";
-import { defaultOutfitId } from "./wardrobe-state.js";
+import { defaultOutfitId, outfitDisplayName } from "./wardrobe-state.js";
 
 /** Outfit selector and schedule trigger panel for an installed pet. */
 export function OutfitPanel({
-  petId,
+  pet,
   petName,
-  spriteLayout,
-  previewFormat,
-  previewWidth,
-  previewHeight,
   state,
   claimingTargetKey = null,
   unlockHandlers,
   onOpenSchedule,
   t,
 }: {
-  readonly petId: string;
+  readonly pet: PetDetailPet;
   readonly petName: string;
-  readonly spriteLayout?: PetSpriteLayout;
-  readonly previewFormat?: "image" | "atlas";
-  readonly previewWidth?: number;
-  readonly previewHeight?: number;
   readonly state: PetWardrobeState;
   readonly claimingTargetKey?: string | null;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
@@ -91,7 +81,7 @@ export function OutfitPanel({
       </div>
 
       {wardrobe === undefined ? (
-        <TileSkeletons count={2} className="cc-outfit-grid" label={t("cc.schedule.loading")} />
+        <TileSkeletons count={3} className="cc-outfit-grid" label={t("cc.schedule.loading")} />
       ) : (
         <div className="cc-outfit-grid" role="radiogroup" aria-label={t("cc.pet.outfit.label", { name: petName })}>
           {outfitIds.map((id) => {
@@ -105,6 +95,7 @@ export function OutfitPanel({
                 role="radio"
                 aria-checked={active}
                 className={`cc-outfit ${active ? "active" : ""} ${locked ? "is-locked" : ""}`}
+                title={outfitName(id)}
                 disabled={!wardrobe || state.saving}
                 onClick={() => {
                   if (!wardrobe) return;
@@ -123,17 +114,7 @@ export function OutfitPanel({
                     <IconLock size={12} />
                   </span>
                 )}
-                <span className="cc-outfit-art">
-                  <PetPreviewCard
-                    src={installedPetSpritesheetUrl(petId, id)}
-                    label={outfitName(id)}
-                    spriteLayout={spriteLayout}
-                    previewFormat={wardrobe?.previewFormat ?? previewFormat}
-                    previewWidth={wardrobe?.previewWidth ?? previewWidth}
-                    previewHeight={wardrobe?.previewHeight ?? previewHeight}
-                    size="mini"
-                  />
-                </span>
+                <OutfitPicture pet={pet} wardrobe={wardrobe} outfitId={id} label={outfitName(id)} />
                 <span className="cc-outfit-name">{outfitName(id)}</span>
                 {outfitMeta && ((outfitMeta.rarity && outfitMeta.rarity !== "common") || outfitMeta.edition) && (
                   <span className="cc-outfit-badges">

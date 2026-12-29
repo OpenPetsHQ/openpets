@@ -4,6 +4,7 @@ export type SearchPetEntry = {
   category?: "western" | "asian";
   original?: boolean;
   featured?: boolean;
+  author?: string;
   spriteVersionNumber?: 2;
   searchText?: string;
   catalogPage?: number;

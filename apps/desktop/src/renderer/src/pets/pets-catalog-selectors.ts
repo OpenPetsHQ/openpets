@@ -30,6 +30,7 @@ import {
   downloadsScore,
   lookupCatalogPetInsights,
   lovedScore,
+  petAuthorName,
   popularityScore,
   ratedScore,
   sortCatalogPets,
@@ -126,6 +127,7 @@ export function buildAllPetsList(options: {
       category: catalogPet?.category,
       original: catalogPet?.original,
       featured: catalogPet?.featured,
+      author: catalogPet?.author,
       format,
       rarity: isCatalogBacked ? (catalogPet?.rarity ?? p.rarity) : undefined,
       edition: isCatalogBacked ? (catalogPet?.edition ?? p.edition) : undefined,
@@ -183,7 +185,7 @@ export function buildGalleryPets(options: {
   const q = query.trim().toLowerCase();
   const matchesSearch = (pet: PetEntry): boolean => {
     if (!q) return true;
-    const creatorName = pet.stats?.creator?.name ?? "";
+    const creatorName = petAuthorName(pet) ?? "";
     return `${pet.displayName} ${pet.description ?? ""} ${pet.searchText ?? ""} ${pet.id} ${creatorName}`
       .toLowerCase()
       .includes(q);
@@ -353,7 +355,7 @@ export function collectRemotePagesToHydrate(options: {
       if (filter === "originals" && !pet.original) return false;
       if (filter === "featured" && (!pet.featured || pet.original)) return false;
       if (q) {
-        const creatorName = catalogInsights?.items[pet.id]?.creator?.name ?? "";
+        const creatorName = petAuthorName({ ...pet, stats: catalogInsights?.items[pet.id] }) ?? "";
         const directMatch = `${pet.displayName} ${pet.searchText ?? ""} ${pet.id} ${creatorName}`.toLowerCase().includes(q);
         if (!directMatch && !slugMatchesPetId(pet.id)) return false;
       }

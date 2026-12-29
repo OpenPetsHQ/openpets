@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { IconAdjustmentsHorizontal, IconChevronLeft, IconMoodSmile, IconCirclePlay, IconX } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconChevronLeft, IconMoodSmile, IconCirclePlay } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
@@ -8,20 +8,19 @@ import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
-import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { describeUnlockProvenance, type MotionUnlockActionHandlers } from "./motion-rarity.js";
-import { OutfitSchedule } from "./OutfitSchedule.js";
+import { OutfitScheduleDialog } from "./OutfitScheduleDialog.js";
 import { PersonalityForm } from "./PersonalityForm.js";
 import { AboutPanel } from "./PetAboutPanel.js";
+import { orderPetAnimations } from "./pet-animation-labels.js";
 import { AnimationLibrary, ExploreAnimationsSection } from "./PetAnimationsTab.js";
 import { BehaviorTab } from "./PetBehaviorTab.js";
 import { PetDetailHeader } from "./PetDetailHeader.js";
 import { OutfitPanel } from "./PetOutfitPanel.js";
-import { PreviewPanel, StickyPreviewBar } from "./PetPreviewPanel.js";
-import { PetRatingPanel } from "./PetRatingPanel.js";
+import { PreviewPanel } from "./PetPreviewPanel.js";
 import { MotionPreviewPlaybackContext, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
 import {
   catalogClassicExploreAnimations,
@@ -148,7 +147,7 @@ export function PetDetailPage({
   const aiStatusRequests = useLatestRequest();
 
   const entries = useMemo(
-    () => (catalog.value?.entries ?? []).filter((entry) => entry.preview),
+    () => orderPetAnimations((catalog.value?.entries ?? []).filter((entry) => entry.preview)),
     [catalog.value],
   );
   const hasTricks = useMemo(
@@ -179,6 +178,31 @@ export function PetDetailPage({
   const selectedExploreMotion: CatalogMotionPreviewClip | null = exploreMotionClips.find(
     (clip) => clip.id === exploreAnimId,
   ) ?? exploreMotionClips[0] ?? null;
+
+  let animationIds: readonly string[];
+  let shownAnimationId: string | null;
+  if (usable) {
+    animationIds = entries.map((entry) => entry.id);
+    shownAnimationId = selectedEntry?.id ?? null;
+  } else if (isMotion) {
+    animationIds = exploreMotionClips.map((clip) => clip.id);
+    shownAnimationId = selectedExploreMotion?.id ?? null;
+  } else {
+    animationIds = pet.spritesheet ? catalogClassicExploreAnimations.map((item) => item.id) : [];
+    shownAnimationId = selectedExploreClassic.id;
+  }
+
+  function stepAnimation(direction: -1 | 1): void {
+    const shownIndex = shownAnimationId ? animationIds.indexOf(shownAnimationId) : -1;
+    const nextIndex = (shownIndex + direction + animationIds.length) % animationIds.length;
+    const nextId = animationIds[nextIndex];
+    if (!nextId) return;
+    if (usable) {
+      setSelectedEntryId(nextId);
+    } else {
+      setExploreAnimId(nextId);
+    }
+  }
 
   useEffect(() => {
     setTab("animations");
@@ -288,9 +312,6 @@ export function PetDetailPage({
     || Boolean(wardrobe.getCatalogOutfits)
     || hasFailedOutfitWindow
   );
-  const showStickyMiniPreview = Boolean(
-    usable && tab === "animations" && !previewVisible && selectedEntry?.preview,
-  );
   const personalityDirty = Boolean(
     companion
     && personalityDraft
@@ -340,6 +361,7 @@ export function PetDetailPage({
           onCancelRenaming={cancelRenaming}
           onCommitRename={commitRename}
           onToggleFavorite={onToggleFavorite}
+          onRate={usable && supportsCatalogRating ? onRatePet : undefined}
           onToggleVisible={onToggleVisible}
           onSetConfirmingRemove={setConfirmingRemove}
           onRemove={onRemove}
@@ -360,9 +382,10 @@ export function PetDetailPage({
               exploreMotion={selectedExploreMotion}
               spritesheet={spritesheet}
               stillSrc={usable ? avatarSrc : undefined}
-              playing={previewPlaying && !showStickyMiniPreview}
+              playing={previewPlaying && previewVisible}
               pausedByUser={!previewPlaying}
               onTogglePlaying={() => setPreviewPlaying((current) => !current)}
+              onStep={animationIds.length > 1 ? stepAnimation : null}
               activities={activities}
               scene={scene}
               customScenes={customScenes}
@@ -373,12 +396,8 @@ export function PetDetailPage({
           {usable ? (
             showOutfitPanel && (
               <OutfitPanel
-                petId={pet.id}
+                pet={pet}
                 petName={name}
-                spriteLayout={pet.spriteLayout}
-                previewFormat={isMotion ? "image" : pet.previewFormat}
-                previewWidth={pet.previewWidth}
-                previewHeight={pet.previewHeight}
                 state={wardrobe}
                 claimingTargetKey={claimingTargetKey}
                 unlockHandlers={unlockHandlers}
@@ -398,18 +417,6 @@ export function PetDetailPage({
             />
           )}
         </section>
-
-        {usable && supportsCatalogRating && onRatePet && (
-          <PetRatingPanel
-            petName={name}
-            stats={pet.stats}
-            userRating={pet.userRating}
-            installed
-            variant="card"
-            onRate={onRatePet}
-            t={t}
-          />
-        )}
 
         {!usable && (
           <ExploreAnimationsSection
@@ -444,19 +451,6 @@ export function PetDetailPage({
                   </button>
                 ))}
               </nav>
-
-              {showStickyMiniPreview && selectedEntry && (
-                <StickyPreviewBar
-                  entry={selectedEntry}
-                  spritesheet={spritesheet}
-                  spriteLayout={pet.spriteLayout}
-                  playing={previewPlaying}
-                  onTogglePlaying={() => setPreviewPlaying((current) => !current)}
-                  onScrollToStage={() => previewContainerRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })}
-                  activities={activities}
-                  t={t}
-                />
-              )}
             </div>
 
             <div className="cc-tab-panel" role="tabpanel">
@@ -504,26 +498,13 @@ export function PetDetailPage({
               )}
             </div>
 
-            <AccessibleDialog
+            <OutfitScheduleDialog
               isOpen={scheduleOpen}
               onClose={() => setScheduleOpen(false)}
-              titleId="outfit-schedule-title"
-              className="cc-dialog cc-dialog-wide"
-            >
-              <div className="cc-dialog-head">
-                <h2 id="outfit-schedule-title">{t("cc.pet.tab.schedule")}</h2>
-                <span className="cc-spacer" />
-                <button
-                  type="button"
-                  className="cc-icon-button"
-                  aria-label={t("common.close")}
-                  onClick={() => setScheduleOpen(false)}
-                >
-                  <IconX />
-                </button>
-              </div>
-              <OutfitSchedule petName={name} state={wardrobe} />
-            </AccessibleDialog>
+              pet={pet}
+              petName={name}
+              state={wardrobe}
+            />
           </>
         )}
       </div>

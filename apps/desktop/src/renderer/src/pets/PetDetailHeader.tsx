@@ -27,9 +27,11 @@ import {
   shouldShowPackageSize,
 } from "./pet-browser-helpers.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
+import { PetRatingButton } from "./PetRatingButton.js";
+import type { RatePet } from "./PetRatingPanel.js";
 import type { PetWardrobeSnapshot } from "./wardrobe-state.js";
 
-/** Hero header for PetDetailPage: avatar, inline rename, badges, favorite toggle, desktop visibility, and install/remove actions. */
+/** Hero header for PetDetailPage: avatar, inline rename, badges, rating, favorite toggle, desktop visibility, and install/remove actions. */
 export function PetDetailHeader({
   pet,
   companion,
@@ -54,6 +56,7 @@ export function PetDetailHeader({
   onCancelRenaming,
   onCommitRename,
   onToggleFavorite,
+  onRate,
   onToggleVisible,
   onSetConfirmingRemove,
   onRemove,
@@ -83,6 +86,8 @@ export function PetDetailHeader({
   readonly onCancelRenaming: () => void;
   readonly onCommitRename: () => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
+  /** Only for pets that can be rated from here; gallery pets are rated in their About panel. */
+  readonly onRate?: RatePet;
   readonly onToggleVisible: () => void;
   readonly onSetConfirmingRemove: (value: boolean) => void;
   readonly onRemove: () => void;
@@ -193,6 +198,7 @@ export function PetDetailHeader({
         </div>
       </div>
       <span className="cc-spacer" />
+      {onRate && <PetRatingButton pet={pet} petName={name} onRate={onRate} t={t} />}
       {onToggleFavorite && (
         <button
           type="button"
