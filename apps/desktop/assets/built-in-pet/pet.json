@@ -114,12 +114,16 @@
       "file": "clips/amber-review.webp",
       "frames": 96
     },
-    "blue-hoodie-quiet-idle-1": {
-      "file": "clips/blue-hoodie-quiet-idle-1.webp",
-      "frames": 96
-    },
     "blue-hoodie-quiet-idle-2": {
       "file": "clips/blue-hoodie-quiet-idle-2.webp",
+      "frames": 96
+    },
+    "blue-hoodie-quiet-yawn": {
+      "file": "clips/blue-hoodie-quiet-yawn.webp",
+      "frames": 96
+    },
+    "blue-hoodie-quiet-glance": {
+      "file": "clips/blue-hoodie-quiet-glance.webp",
       "frames": 96
     },
     "blue-hoodie-event-greeting": {
@@ -170,12 +174,16 @@
       "file": "clips/blue-hoodie-activity-lookaround-outro.webp",
       "frames": 30
     },
-    "amber-raincoat-quiet-idle-1": {
-      "file": "clips/amber-raincoat-quiet-idle-1.webp",
-      "frames": 96
-    },
     "amber-raincoat-quiet-idle-2": {
       "file": "clips/amber-raincoat-quiet-idle-2.webp",
+      "frames": 96
+    },
+    "amber-raincoat-quiet-yawn": {
+      "file": "clips/amber-raincoat-quiet-yawn.webp",
+      "frames": 96
+    },
+    "amber-raincoat-quiet-glance": {
+      "file": "clips/amber-raincoat-quiet-glance.webp",
       "frames": 96
     },
     "amber-raincoat-event-greeting": {
@@ -428,13 +436,17 @@
       "play": "loop",
       "loop": "amber-review"
     },
-    "blue-hoodie-quiet-idle-1": {
-      "play": "loop",
-      "loop": "blue-hoodie-quiet-idle-1"
-    },
     "blue-hoodie-quiet-idle-2": {
       "play": "loop",
       "loop": "blue-hoodie-quiet-idle-2"
+    },
+    "blue-hoodie-quiet-yawn": {
+      "play": "loop",
+      "loop": "blue-hoodie-quiet-yawn"
+    },
+    "blue-hoodie-quiet-glance": {
+      "play": "loop",
+      "loop": "blue-hoodie-quiet-glance"
     },
     "blue-hoodie-event-greeting": {
       "play": "once",
@@ -466,13 +478,17 @@
       "clip": "blue-hoodie-activity-lookaround-clip",
       "outro": "blue-hoodie-activity-lookaround-outro"
     },
-    "amber-raincoat-quiet-idle-1": {
-      "play": "loop",
-      "loop": "amber-raincoat-quiet-idle-1"
-    },
     "amber-raincoat-quiet-idle-2": {
       "play": "loop",
       "loop": "amber-raincoat-quiet-idle-2"
+    },
+    "amber-raincoat-quiet-yawn": {
+      "play": "loop",
+      "loop": "amber-raincoat-quiet-yawn"
+    },
+    "amber-raincoat-quiet-glance": {
+      "play": "loop",
+      "loop": "amber-raincoat-quiet-glance"
     },
     "amber-raincoat-event-greeting": {
       "play": "once",
@@ -593,10 +609,13 @@
         "animation": "idle"
       },
       {
-        "animation": "blue-hoodie-quiet-idle-1"
+        "animation": "blue-hoodie-quiet-idle-2"
       },
       {
-        "animation": "blue-hoodie-quiet-idle-2"
+        "animation": "blue-hoodie-quiet-yawn"
+      },
+      {
+        "animation": "blue-hoodie-quiet-glance"
       }
     ],
     "movement": {
@@ -700,10 +719,13 @@
               "animation": "amber-neutral"
             },
             {
-              "animation": "amber-raincoat-quiet-idle-1"
+              "animation": "amber-raincoat-quiet-idle-2"
             },
             {
-              "animation": "amber-raincoat-quiet-idle-2"
+              "animation": "amber-raincoat-quiet-yawn"
+            },
+            {
+              "animation": "amber-raincoat-quiet-glance"
             }
           ],
           "movement": {

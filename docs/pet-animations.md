@@ -20,9 +20,9 @@ For adjacent contracts, see:
 
 ## Reference Artwork Baseline
 
-The bundled flagship pet is `hoodie-cat-motion` (`apps/desktop/assets/built-in-pet/pet.json`, Motion v2, 78 clips across **Blue Hoodie** and **Amber Raincoat**). Both outfits populate the complete Motion v2 binding surface with zero unbound clips:
+The bundled flagship pet is `hoodie-cat-motion` (`apps/desktop/assets/built-in-pet/pet.json`, Motion v2, 80 clips across **Blue Hoodie** and **Amber Raincoat**). Both outfits populate the complete Motion v2 binding surface with zero unbound clips:
 
-- `idle` (1 base loop + 2 quiet alternates)
+- `idle` (1 base loop + 3 quiet alternates: a small lean, a sleepy yawn, and an ear twitch with a glance at the tail)
 - `movement` (`left`, `right`; Blue Hoodie includes `intro`/`outro`, Amber Raincoat uses loop clips)
 - `states`: `listening`, `processing`, `focusing`, `speaking`, `resting` (`intro` + `loop` + `outro`)
 - `actions`: `greet` (2 variants), `acknowledge`, `celebrate`, `error` (2 variants), `eat`, `petted`
@@ -201,7 +201,6 @@ Tracked here so future polish stays coordinated across desktop host, official pl
 3. **Brief `speaking` pulse on non-TTS text bubbles** — play a short `speaking` motion when a speech bubble opens on an idle pet without TTS audio.
 4. **Optional `resting` in `openpets.anxiety-aid-tools`** and light `acknowledge`/`greet` in remaining catalog plugins (`day-routine`, `mood-check-in`, `fortune-cookie`, `magic-8-ball`).
 5. **Offstage walk-in / walk-out presence (`v5-later.md`)** — `entering` / `onstage` / `leaving` / `offstage` carrier presence primitive using `movement.left`/`right` to power both summon/dismiss shortcuts and scheduled automations.
-6. **More distinct quiet idles for `hoodie-cat-motion`** — `quiet-idle-1` is nearly identical to the base loop, so variations are easy to miss. Two or three clearly different quiet clips per outfit (ear twitch, weight shift, glance away) would make idle feel alive.
 
 ---
 

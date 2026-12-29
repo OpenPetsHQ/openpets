@@ -339,7 +339,7 @@ them; instead, v5+ desktop clients read the versioned Motion catalog boundary at
 ## Authoring Motion v2 pets
 
 The bundled reference package is `apps/desktop/assets/built-in-pet/pet.json`
-(`hoodie-cat-motion`, 78 clips across **Blue Hoodie** and **Amber Raincoat**).
+(`hoodie-cat-motion`, 80 clips across **Blue Hoodie** and **Amber Raincoat**).
 Both outfits populate the full Motion v2 surface below.
 
 ### Motion v2 binding names
@@ -392,12 +392,16 @@ Key package limits enforced by `packages/pet-format/src/package.ts` and
    For a one-shot action, use the reference as both the first and last frame
    and describe a return to the same standing pose. For resting, request the
    lie-down, breathing, and wake-up in one six-second take.
+   For a quiet idle variant, describe one clear movement second by second,
+   ending in the neutral pose. "Gentle breathing" only repeats the base loop,
+   while asking for a "bounce" made the cat jump off the ground.
 2. Extract the native frames with [sprite-gen's video pipeline](https://github.com/aldegad/sprite-gen/blob/main/docs/video-pipeline.md).
    Use `sprite-gen video-frames --clip <video> --out-dir <frames> --key green
    --spill auto --reference <canvas> --source-manifest <json>`. Crop the keyed
    frames to `[320, 9, 920, 650]` in source coordinates. Check the entire
    silhouette stays in view and preserves the common 600×641 canvas and foot
    anchor `[320, 617]`. Review transitions against idle and across the loop seam.
+   Look at every frame for drawn effects, such as motion lines or puffs of breath.
    Four lie-down frames needed a vertical correction of 2–6 pixels to keep
    the paw inside the canvas.
 3. Encode with `img2webp -loop 0 -lossy -q 85 -m 4` (WebP retains lossless
