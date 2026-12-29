@@ -184,7 +184,8 @@ auto-updates until approved.
 
 The approval dialog (`plugin-dialogs.ts`, `formatPluginAccessSummary`) is a
 plain-language list of the access worth knowing about: network hosts, local
-services, sign-in, microphone, clipboard, files, and AI provider use. Harmless
+services, write access to those services, sign-in, opening web pages,
+microphone, clipboard, files, and AI provider use. Harmless
 permissions such as timers or pinned bubbles are still declared and enforced,
 but are not listed. There is no separate "sensitive" class of permission.
 
