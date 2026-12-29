@@ -49,9 +49,9 @@ export function normalizeBubbleLook(value: unknown): BubbleLook | undefined {
   };
 }
 
-/** Validates a partial look from an IPC caller, throwing on unknown fields or values. */
+/** Validates a partial look from an IPC caller, throwing on empty input, unknown fields or bad values. */
 export function validateBubbleLookPatch(value: unknown): Partial<BubbleLook> {
-  if (!isRecord(value)) throw new Error("Invalid speech bubble look.");
+  if (!isRecord(value) || Object.keys(value).length === 0) throw new Error("Invalid speech bubble look.");
   for (const key of Object.keys(value)) {
     if (key !== "style" && key !== "accent" && key !== "font") {
       throw new Error("Invalid speech bubble look field.");

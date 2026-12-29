@@ -752,7 +752,8 @@ Bubble settings live in Control Center → Settings → Pets on desktop.
 
 `bubbleStyle`, `bubbleAccent` and `bubbleFont` hold the default look for every
 pet. A companion can carry its own `bubbleLook`, set on the pet page's Behavior
-tab; it replaces the default look as a whole, and `null` removes it.
+tab; it replaces the default look as a whole, and `null` removes it. A first partial
+change (such as only the font) starts from the look the pet is showing.
 `getBubbleLookForPet` resolves the two. A plugin bubble that sets its own accent
 keeps it. The look applies to speech, plugin bubbles and pinned plugin HUDs, so
 it stays editable while speech bubbles are off.

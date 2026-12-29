@@ -106,6 +106,7 @@ const state = {
   ...(await import("../../src/state/state-store.js")),
   ...(await import("../../src/state/companions-state.js")),
 };
+const { updatePreferences } = await import("../../src/state/preferences-state.js");
 const directory = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "openpets-companion-ipc-"));
 globals.__companionIpcTestData = directory;
 try {
@@ -146,6 +147,13 @@ try {
   assert.equal(refreshes, 2);
 
   const edit = realHandlers.get("openpets:update-companion")!;
+  updatePreferences({ bubbleStyle: "jelly", bubbleAccent: "green" });
+  const onlyFont = edit(allowed, identity, { bubbleLook: { font: "plain" } }) as CompanionSnapshot;
+  assert.deepEqual(
+    onlyFont.companions.find((companion) => companion.id === identity)?.bubbleLook,
+    { style: "jelly", accent: "green", font: "plain" },
+    "changing one part keeps the rest of the look the pet was showing",
+  );
   const styled = edit(allowed, identity, { bubbleLook: { style: "paper", accent: "green", font: "plain" } }) as CompanionSnapshot;
   const look = styled.companions.find((companion) => companion.id === identity)?.bubbleLook;
   assert.deepEqual(look, { style: "paper", accent: "green", font: "plain" });

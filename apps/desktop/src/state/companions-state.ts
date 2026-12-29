@@ -5,6 +5,7 @@ import {
   resetDefaultPetPositionState,
   type DefaultPetPosition,
 } from "../pets/default-pet-position-state.js";
+import { bubbleLookFromPreferences } from "./bubble-look-core.js";
 import {
   patchCompanion,
   type CompanionPatch,
@@ -46,7 +47,9 @@ export function setPrimaryCompanion(id: string): CompanionSnapshot {
 
 export function updateCompanion(id: string, patch: CompanionPatch): CompanionSnapshot {
   const state = getInitializedState();
-  commitState(normalizeState({ ...state, companions: patchCompanion(state.companions, id, patch) }, getInstalledAvailabilityChecked()));
+  const inheritedLook = bubbleLookFromPreferences(state.preferences);
+  const companions = patchCompanion(state.companions, id, patch, inheritedLook);
+  commitState(normalizeState({ ...state, companions }, getInstalledAvailabilityChecked()));
   return getCompanionSnapshot();
 }
 

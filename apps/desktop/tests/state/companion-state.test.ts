@@ -61,6 +61,12 @@ assert.throws(() => patchCompanion(migrated, migrated.primaryCompanionId, { posi
   assert.deepEqual(normalizeCompanions(JSON.parse(JSON.stringify(plain)), pets, legacy, ids), plain);
   assert.equal(patchCompanion(plain, id, { bubbleLook: null }).companions[0]?.bubbleLook, undefined);
 
+  // A first partial change keeps what the pet shows now: the default from Settings.
+  const fromSettings = { style: "jelly", accent: "green", font: "style" } as const;
+  const onlyFont = patchCompanion(migrated, id, { bubbleLook: { font: "plain" } }, fromSettings);
+  assert.deepEqual(onlyFont.companions[0]?.bubbleLook, { style: "jelly", accent: "green", font: "plain" });
+  assert.throws(() => patchCompanion(migrated, id, { bubbleLook: {} }));
+
   // A style this version does not know falls back instead of losing the pet.
   const saved = JSON.parse(JSON.stringify(styled));
   saved.companions[0].bubbleLook.style = "from-a-newer-version";

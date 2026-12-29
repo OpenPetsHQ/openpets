@@ -66,10 +66,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function patchBubbleLook(current: BubbleLook | undefined, patch: CompanionPatch["bubbleLook"]): BubbleLook | undefined {
+function patchBubbleLook(
+  current: BubbleLook | undefined,
+  patch: CompanionPatch["bubbleLook"],
+  inheritedLook: BubbleLook,
+): BubbleLook | undefined {
   if (patch === undefined) return current;
   if (patch === null) return undefined;
-  return { ...(current ?? defaultBubbleLook), ...validateBubbleLookPatch(patch) };
+  return { ...(current ?? inheritedLook), ...validateBubbleLookPatch(patch) };
 }
 
 /** Import legacy state once, or reconcile V5 identities with the installed inventory. */
@@ -144,7 +148,16 @@ export function normalizeCompanions(
   return { primaryCompanionId: primary.id, companions, pluginPresenters };
 }
 
-export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: CompanionPatch): CompanionSnapshot {
+/**
+ * Validates and applies a patch. `inheritedLook` is the bubble look a pet without
+ * its own shows now, so its first partial change keeps the rest of that look.
+ */
+export function patchCompanion(
+  snapshot: CompanionSnapshot,
+  id: string,
+  patch: CompanionPatch,
+  inheritedLook: BubbleLook = defaultBubbleLook,
+): CompanionSnapshot {
   const current = snapshot.companions.find((item) => item.id === id);
   if (!current) throw new Error(`Unknown companion: ${id}`);
   if (!isRecord(patch)) throw new Error("Invalid companion patch.");
@@ -158,7 +171,7 @@ export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: C
     : mergePetAssistantPersonality(current.personality, validatePetAssistantPersonalityPatch(patch.personality));
   const displayName = patch.displayName?.trim() ?? current.displayName;
   const { bubbleLook: currentBubbleLook, ...currentRecord } = current;
-  const bubbleLook = patchBubbleLook(currentBubbleLook, patch.bubbleLook);
+  const bubbleLook = patchBubbleLook(currentBubbleLook, patch.bubbleLook, inheritedLook);
   const next: CompanionRecord = {
     ...currentRecord,
     displayName,
