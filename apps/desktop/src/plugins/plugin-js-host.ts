@@ -107,25 +107,28 @@ export class ElectronPluginJsHost implements PluginJsHost {
       },
     });
 
+    // A destroyed window no longer hands out its webContents, and quitting the
+    // app destroys this window before the cleanup below runs, so keep our own.
+    const contents = window.webContents;
     const recordLog = (options.sdk as SdkWithLogger | undefined)?.__recordLog;
-    window.webContents.session.on("will-download", (event) => event.preventDefault());
-    window.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+    contents.session.on("will-download", (event) => event.preventDefault());
+    contents.on("console-message", (_event, level, message, line, sourceId) => {
       const logLevel = level >= 3 ? "error" : level === 2 ? "warn" : level === 1 ? "info" : "debug";
       recordLog?.(logLevel, "console", line > 0 ? `${message} (line ${line})` : message);
       logPluginDiagnostic(logger, level >= 2 ? "warn" : "debug", "plugin renderer console", { pluginId: options.record.id, runtime: "javascript", level, reason: truncatePluginConsoleMessage(message), line, source: sourceId });
     });
-    window.webContents.on("unresponsive", () => logPluginDiagnostic(logger, "warn", "plugin renderer unresponsive", { pluginId: options.record.id, runtime: "javascript" }));
-    const removeSdkHandler = installSdkHandler(sdkChannel, window.webContents, options.sdk, options.record.id);
-    window.webContents.once("destroyed", () => disposeConfigListeners(window.webContents));
+    contents.on("unresponsive", () => logPluginDiagnostic(logger, "warn", "plugin renderer unresponsive", { pluginId: options.record.id, runtime: "javascript" }));
+    const removeSdkHandler = installSdkHandler(sdkChannel, contents, options.sdk, options.record.id);
+    contents.once("destroyed", () => disposeConfigListeners(contents));
 
     const stopped = { value: false };
     const instance: PluginJsHostInstance = {
       stop: () => {
         logPluginDiagnostic(logger, "debug", "plugin js host stop", { pluginId: options.record.id, runtime: "javascript", phase: "begin" });
         stopped.value = true;
-        disposeConfigListeners(window.webContents);
+        disposeConfigListeners(contents);
         removeSdkHandler();
-        void stopRegisteredPlugin(window.webContents).catch(() => undefined);
+        if (!contents.isDestroyed()) void stopRegisteredPlugin(contents).catch(() => undefined);
         cleanupSession(pluginSession);
         if (!window.isDestroyed()) window.destroy();
         logPluginDiagnostic(logger, "debug", "plugin js host stop", { pluginId: options.record.id, runtime: "javascript", phase: "end" });
@@ -135,19 +138,19 @@ export class ElectronPluginJsHost implements PluginJsHost {
     await new Promise<void>((resolve, reject) => {
       let settled = false;
       const timeout = setTimeout(() => fail(new Error("JavaScript plugin startup timed out.")), options.startupTimeoutMs ?? this.#startupTimeoutMs);
-      const cleanup = () => { clearTimeout(timeout); window.webContents.removeListener("did-finish-load", loaded); window.webContents.removeListener("render-process-gone", gone); window.webContents.removeListener("unresponsive", unresponsive); };
+      const cleanup = () => { clearTimeout(timeout); contents.removeListener("did-finish-load", loaded); contents.removeListener("render-process-gone", gone); contents.removeListener("unresponsive", unresponsive); };
       const fail = (error: Error) => { if (settled) return; settled = true; cleanup(); instance.stop(); reject(error); };
       const loaded = () => {
         logPluginDiagnostic(logger, "debug", "plugin js host registration", { pluginId: options.record.id, runtime: "javascript", phase: "begin" });
-        void runRegistrationHandshake(window.webContents, moduleUrl, options.sdk).then(() => { logPluginDiagnostic(logger, "info", "plugin js host registration", { pluginId: options.record.id, runtime: "javascript", phase: "success" }); if (settled) return; settled = true; cleanup(); resolve(); }, (error: unknown) => { logPluginDiagnostic(logger, "warn", "plugin js host registration", { pluginId: options.record.id, runtime: "javascript", phase: "fail", reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error) }); fail(error instanceof Error ? error : new Error("JavaScript plugin registration failed.")); });
+        void runRegistrationHandshake(contents, moduleUrl, options.sdk).then(() => { logPluginDiagnostic(logger, "info", "plugin js host registration", { pluginId: options.record.id, runtime: "javascript", phase: "success" }); if (settled) return; settled = true; cleanup(); resolve(); }, (error: unknown) => { logPluginDiagnostic(logger, "warn", "plugin js host registration", { pluginId: options.record.id, runtime: "javascript", phase: "fail", reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error) }); fail(error instanceof Error ? error : new Error("JavaScript plugin registration failed.")); });
       };
       const gone = (_event: Event, details: RenderProcessGoneDetails) => fail(new Error(`JavaScript plugin renderer exited: ${details.reason}`));
       const unresponsive = () => fail(new Error("JavaScript plugin renderer became unresponsive."));
-      window.webContents.once("did-finish-load", loaded);
-      window.webContents.once("render-process-gone", gone);
-      window.webContents.once("unresponsive", unresponsive);
+      contents.once("did-finish-load", loaded);
+      contents.once("render-process-gone", gone);
+      contents.once("unresponsive", unresponsive);
       logPluginDiagnostic(logger, "debug", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "begin" });
-      blockDirectPluginNetwork(pluginSession, window.webContents).then(() => window.loadURL(htmlUrl)).then(() => logPluginDiagnostic(logger, "debug", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "success" })).catch((error: unknown) => { logPluginDiagnostic(logger, "warn", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "fail", reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error) }); fail(error instanceof Error ? error : new Error("JavaScript plugin failed to load.")); });
+      blockDirectPluginNetwork(pluginSession, contents).then(() => window.loadURL(htmlUrl)).then(() => logPluginDiagnostic(logger, "debug", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "success" })).catch((error: unknown) => { logPluginDiagnostic(logger, "warn", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "fail", reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error) }); fail(error instanceof Error ? error : new Error("JavaScript plugin failed to load.")); });
     });
 
     if (stopped.value) throw new Error("JavaScript plugin stopped during startup.");
