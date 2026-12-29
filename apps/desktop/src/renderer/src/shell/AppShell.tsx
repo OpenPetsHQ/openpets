@@ -9,6 +9,7 @@ import {
   IconMessageHeart,
   IconPalette,
   IconPaw,
+  IconPawFilled,
   IconPencil,
   IconPuzzle,
   IconRefresh,
@@ -48,10 +49,11 @@ type NavItem = {
   readonly id: ShellRoute;
   readonly labelKey: string;
   readonly icon: React.ReactNode;
+  readonly activeIcon?: React.ReactNode;
 };
 
 const companionsNav: readonly NavItem[] = [
-  { id: "pets", labelKey: "cc.nav.companions", icon: <IconPaw /> },
+  { id: "pets", labelKey: "cc.nav.companions", icon: <IconPaw />, activeIcon: <IconPawFilled /> },
   { id: "get-pets", labelKey: "cc.nav.getPets", icon: <IconShoppingBag /> },
   { id: "studio", labelKey: "cc.nav.studio", icon: <IconPalette /> },
   { id: "feed", labelKey: "cc.nav.feed", icon: <IconFlame /> },
@@ -100,7 +102,7 @@ export function AppShell({
   readonly children: React.ReactNode;
 }) {
   const { t } = useI18n();
-  const renderItem = (item: NavItem, quiet: boolean) => {
+  const renderItem = (item: NavItem) => {
     const active = item.id === route;
     const showUnreadDot = (item.id === "feed" && whatsNewUnreadCount > 0 && !active)
       || (item.id === "studio" && studioAttentionDot && !active);
@@ -108,11 +110,11 @@ export function AppShell({
       <button
         key={item.id}
         type="button"
-        className={`cc-nav-item ${active ? "active" : ""} ${quiet ? "quiet" : ""}`}
+        className={`cc-nav-item ${active ? "active" : ""}`}
         aria-current={active ? "page" : undefined}
         onClick={() => onNavigate(item.id)}
       >
-        <span className="cc-nav-icon">{item.icon}</span>
+        <span className="cc-nav-icon">{active ? (item.activeIcon ?? item.icon) : item.icon}</span>
         <span className="cc-nav-label">{t(item.labelKey)}</span>
         {item.id === "pets" && companionCount !== null && <span className="cc-nav-count">{companionCount}</span>}
         {showUnreadDot && <span className="cc-nav-dot" aria-label={t("cc.whatsNew.unreadBadge")} />}
@@ -136,7 +138,7 @@ export function AppShell({
             {t("cc.nav.group.companions")}
           </span>
           <nav className="cc-nav" aria-labelledby="cc-nav-companions-label">
-            {companionsNav.map((item) => renderItem(item, false))}
+            {companionsNav.map(renderItem)}
           </nav>
         </div>
 
@@ -145,13 +147,13 @@ export function AppShell({
             {t("cc.nav.group.workspace")}
           </span>
           <nav className="cc-nav" aria-labelledby="cc-nav-workspace-label">
-            {workspaceNav.map((item) => renderItem(item, false))}
+            {workspaceNav.map(renderItem)}
           </nav>
         </div>
 
         <div className="cc-sidebar-footer">
           <nav className="cc-nav" aria-label={t("cc.nav.more")}>
-            {utilityNav.map((item) => renderItem(item, true))}
+            {utilityNav.map(renderItem)}
           </nav>
 
           {updateAvailableVersion && onOpenUpdate && (

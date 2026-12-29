@@ -94,6 +94,10 @@ export function createPetWindowCss(
   const checkInBadgeFontPx = Math.max(8, Math.round(petButtonSizePx * 0.36));
   const appPath = typeof app?.getAppPath === "function" ? app.getAppPath() : resolve(moduleDir, "..", "..");
   const emojiFontUrl = pathToFileURL(join(appPath, "assets", "NotoColorEmoji.ttf")).toString();
+  const signImageVars = ["heart", "z", "bang"].flatMap((sign) => [
+    `--pet-sign-${sign}: ${createSignUrl(appPath, `${sign}.webp`)}`,
+    `--pet-sign-${sign}-pixel: ${createSignUrl(appPath, `${sign}-pixel.png`)}`,
+  ]);
   const compactComposerBackdropFilter = process.platform === "win32" ? "none" : "blur(10px)";
 
   const rootVars = [
@@ -133,6 +137,7 @@ export function createPetWindowCss(
     `--pet-chat-panel-width: ${defaultPetChatPanelLayout.width}px`,
     `--pet-chat-panel-min-height: ${defaultPetChatPanelLayout.minHeight}px`,
     `--pet-chat-panel-max-height: ${defaultPetChatPanelLayout.maxHeight}px`,
+    ...signImageVars,
   ].join("; ");
 
   return [
@@ -145,6 +150,11 @@ export function createPetWindowCss(
   ]
     .filter((section) => section.length > 0)
     .join("\n");
+}
+
+function createSignUrl(appPath: string, signFile: string): string {
+  const url = pathToFileURL(join(appPath, "assets", "pet-signs", signFile)).toString();
+  return `url("${escapeCssUrl(url)}")`;
 }
 
 export function createSpriteStateCss(

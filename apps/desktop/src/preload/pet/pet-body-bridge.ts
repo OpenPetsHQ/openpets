@@ -43,6 +43,8 @@ type IncomingPetContentState = PetContentState & {
 export interface PetBodyBridgeOptions {
   readonly ipcRenderer: IpcRenderer;
   readonly onStageApplied?: () => void;
+  /** Every body state this window accepts, after the body has taken it over. */
+  readonly onBodyInput?: (input: PetBodyStateSnapshot["input"]) => void;
 }
 
 export interface PetBodyBridge {
@@ -210,6 +212,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
       bodyEpoch = snapshot.input.epoch;
       reportMotionPreference();
     }
+    options.onBodyInput?.(snapshot.input);
   };
 
   ipcRenderer.on("openpets:pet-body-state", (_event, snapshot: unknown) => {

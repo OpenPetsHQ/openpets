@@ -40,7 +40,8 @@ import { openExternalUrl } from "../platform/external-url-opener.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { subscribeCompanions } from "../state/companions-state.js";
 import { getCompanionCarrier } from "../pets/companion-carriers.js";
-import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner } from "../pets/pet-window.js";
+import { withCareHearts } from "../pets/pet-care-hearts.js";
+import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCompanionPresentationOwner, showPetHearts } from "../pets/pet-window.js";
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { resolveTrustedPluginSprite } from "./plugin-assets.js";
 import { getPluginService } from "./plugin-service.js";
@@ -177,7 +178,12 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
     presentations: {
       resolve(pluginId, companionId) {
         const target = resolvePluginCompanionTarget(pluginId, companionId);
-        return target ? { companionId: target.companionId, engine: getCompanionPresentation(target.window, target.companionId) } : null;
+        if (!target) return null;
+        const engine = withCareHearts(
+          getCompanionPresentation(target.window, target.companionId),
+          (reason) => showPetHearts(target.window, reason),
+        );
+        return { companionId: target.companionId, engine };
       },
       resolveIdentity: resolvePluginCompanionIdentity,
       list() {

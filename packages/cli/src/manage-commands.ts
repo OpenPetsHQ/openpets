@@ -152,7 +152,7 @@ export function printSettingsUsage(io: ManageIo = defaultIo): void {
       + "  openpets settings get [--json]\n"
       + "  openpets settings set (--key value ... | --patch <json|-> | --json <json|->) [--json]\n\n"
       + "Manages both desktop preferences (petScale, hudScale, bubbleScale, bubbleDurationScale, bubbleTheme, speechBubblesEnabled,\n"
-      + "motionPlaybackSpeed, idleCursorGazeEnabled, petGravityEnabled, petBounciness, petFloorFriction, petConfinementEnabled,\n"
+      + "motionPlaybackSpeed, idleCursorGazeEnabled, petFeelingsEnabled, petGravityEnabled, petBounciness, petFloorFriction, petConfinementEnabled,\n"
       + "petCrossDisplayEnabled, petPoolEnabled, petPoolOrder, showChatButton, showTalkButton, petButtonsPosition, petButtonsSize,\n"
       + "voiceAssistantShortcut, chatShortcut, petToggleShortcut, appearanceTheme, locale, openDefaultPetOnLaunch, autoUpdate*)\n"
       + "and global plugin gates (quietHours, allowPluginAudio, allowPluginVoice, allowDynamicSpeech, allowMicrophone).\n",
@@ -772,6 +772,7 @@ const settingsFlagAliases: Readonly<Record<string, string>> = {
   "motion-playback-speed": "motionPlaybackSpeed",
   "cursor-gaze": "idleCursorGazeEnabled",
   "idle-cursor-gaze": "idleCursorGazeEnabled",
+  "cartoon-effects": "petFeelingsEnabled",
   "gravity": "petGravityEnabled",
   "bounciness": "petBounciness",
   "floor-friction": "petFloorFriction",

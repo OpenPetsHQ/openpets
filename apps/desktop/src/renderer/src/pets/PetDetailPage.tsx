@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { IconAdjustmentsHorizontal, IconChevronLeft, IconMoodSmile, IconMovie, IconX } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconChevronLeft, IconMoodSmile, IconCirclePlay, IconX } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
@@ -29,12 +29,14 @@ import type { MotionSpeedSettings, PetDetailApi, PetDetailPet, PetTab } from "./
 import { useMotionPlaybackSpeed, usePetAnimationCatalog } from "./use-pet-animations.js";
 import { usePetActivities, type PetActivitiesApi } from "./use-pet-activities.js";
 import { usePetWardrobe, type PetWardrobeApi } from "./use-pet-wardrobe.js";
+import { resolvePreviewScene } from "./preview-scene.js";
+import type { CustomSceneControls } from "./ScenePicker.js";
 import { defaultOutfitId } from "./wardrobe-state.js";
 
 export type { MotionSpeedSettings, PetDetailApi, PetDetailPet } from "./pet-detail-types.js";
 
 const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly labelKey: string; readonly icon: React.ReactNode }> = [
-  { id: "animations", labelKey: "cc.pet.tab.animations", icon: <IconMovie /> },
+  { id: "animations", labelKey: "cc.pet.tab.animations", icon: <IconCirclePlay /> },
   { id: "personality", labelKey: "cc.pet.tab.personality", icon: <IconMoodSmile /> },
   { id: "behavior", labelKey: "cc.pet.tab.behavior", icon: <IconAdjustmentsHorizontal /> },
 ];
@@ -59,6 +61,8 @@ export function PetDetailPage({
   onToggleVisible,
   onRename,
   onRoaming,
+  customScenes,
+  onChooseScene,
   onOpenAssistantProviders,
   onOpenCreator,
   onToggleFavorite,
@@ -81,6 +85,8 @@ export function PetDetailPage({
   readonly onToggleVisible: () => void;
   readonly onRename: (displayName: string) => void;
   readonly onRoaming: (enabled: boolean) => void;
+  readonly customScenes: CustomSceneControls;
+  readonly onChooseScene: (sceneId: string) => void;
   readonly onOpenAssistantProviders?: () => void;
   readonly onOpenCreator?: (creatorId: string) => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
@@ -108,6 +114,12 @@ export function PetDetailPage({
     play: api.playPetActivity,
   }), [api.getPetActivities, api.setPetActivityEnabled, api.playPetActivity]);
 
+  const scene = resolvePreviewScene({
+    savedSceneId: companion?.previewScene,
+    customSceneIds: customScenes.ids,
+    petId: pet.id,
+    isMotion,
+  });
   const motionSpeed = useMotionPlaybackSpeed(usable && isMotion, api);
   const motionPlayback = useMemo<MotionPreviewPlayback>(
     () => ({ speed: motionSpeed, loadClip: usable && isMotion ? api.getPetAnimationClip : null }),
@@ -182,9 +194,18 @@ export function PetDetailPage({
     setNameDraft(name);
   }, [name]);
 
+  // Every companion change arrives as a fresh copy, so compare values: picking a
+  // scene or renaming the pet must not throw away unsaved personality edits.
+  const savedPersonality = companion?.personality;
   useEffect(() => {
-    setPersonalityDraft(companion?.personality);
-  }, [companion?.id, companion?.personality]);
+    setPersonalityDraft(savedPersonality);
+  }, [
+    companion?.id,
+    savedPersonality?.tone,
+    savedPersonality?.style,
+    savedPersonality?.ownerAddress,
+    savedPersonality?.responseLength,
+  ]);
 
   useEffect(() => {
     const node = previewContainerRef.current;
@@ -323,7 +344,7 @@ export function PetDetailPage({
 
         {pet.broken && <p className="cc-error" role="alert">{pet.brokenReason || t("cc.pet.brokenFallback")}</p>}
 
-        <section className={`cc-showcase ${usable && !showOutfitPanel ? "is-single" : ""}`}>
+        <section className={`cc-showcase ${usable ? "is-installed" : ""} ${usable && !showOutfitPanel ? "is-single" : ""}`}>
           <div ref={previewContainerRef} className="cc-showcase-slot">
             <PreviewPanel
               petName={name}
@@ -338,6 +359,9 @@ export function PetDetailPage({
               pausedByUser={!previewPlaying}
               onTogglePlaying={() => setPreviewPlaying((current) => !current)}
               activities={activities}
+              scene={scene}
+              customScenes={customScenes}
+              onChooseScene={onChooseScene}
               t={t}
             />
           </div>

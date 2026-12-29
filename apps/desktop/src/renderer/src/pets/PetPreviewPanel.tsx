@@ -1,5 +1,5 @@
 import React from "react";
-import { IconEye, IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
+import { IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetAnimationEntry } from "../../../pets/pet-animation-catalog-types.js";
@@ -11,9 +11,14 @@ import { petAnimationLabel, petAnimationWhen } from "./pet-animation-labels.js";
 import type { ExploreClassicAnimation } from "./pet-browser-helpers.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetAnimationPreview } from "./PetAnimationPreview.js";
+import { plainScene, type PreviewScene } from "./preview-scene.js";
+import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import type { PetActivitiesState } from "./use-pet-activities.js";
 
-/** Main stage panel showing the selected animation or catalog preview clip. */
+/**
+ * Main stage: the selected animation or catalog preview clip fills the panel
+ * with its controls on top. Installed pets stand in their chosen scene.
+ */
 export function PreviewPanel({
   petName,
   pet,
@@ -27,6 +32,9 @@ export function PreviewPanel({
   pausedByUser,
   onTogglePlaying,
   activities,
+  scene,
+  customScenes,
+  onChooseScene,
   t,
 }: {
   readonly petName: string;
@@ -41,6 +49,9 @@ export function PreviewPanel({
   readonly pausedByUser: boolean;
   readonly onTogglePlaying: () => void;
   readonly activities: PetActivitiesState;
+  readonly scene: PreviewScene;
+  readonly customScenes: CustomSceneControls;
+  readonly onChooseScene: (sceneId: string) => void;
   readonly t: PetDetailTranslate;
 }) {
   const isExploreClassic = !usable && pet.format !== "motion" && Boolean(pet.spritesheet);
@@ -66,40 +77,23 @@ export function PreviewPanel({
         : undefined;
   const trickId = entry?.subject.kind === "trick" ? entry.subject.activityId : null;
   const canTogglePlay = Boolean(
-    (usable && entry?.preview && entry.preview.format !== "classic-sprite")
+    (usable && entry?.preview)
     || isExploreClassic
     || (catalogMotionClip && catalogMotionThumb),
   );
   const catalogPreviewSrc = catalogMotionClip
     ? (pausedByUser && catalogMotionThumb ? catalogMotionThumb : catalogMotionClip)
     : (pet.spritesheet || pet.preview);
+  const stageScene = usable ? scene : plainScene;
+  const stageNote = whenHint ?? pet.description;
 
   return (
-    <div className="cc-panel">
-      <div className="cc-panel-head">
-        {canTogglePlay ? (
-          <button
-            type="button"
-            className="cc-panel-icon cc-panel-icon-btn"
-            aria-pressed={pausedByUser}
-            aria-label={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
-            title={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
-            onClick={onTogglePlaying}
-          >
-            {pausedByUser ? <IconPlayerPlay /> : <IconPlayerPause />}
-          </button>
-        ) : (
-          <span className="cc-panel-icon"><IconEye /></span>
+    <div className="cc-panel cc-preview-panel">
+      <div className={`cc-stage ${stageScene.imageUrl ? "has-scene" : ""}`}>
+        {stageScene.imageUrl && (
+          <img className="cc-stage-scene" src={stageScene.imageUrl} alt="" draggable={false} />
         )}
-        <h2 title={whenHint} className="cc-stage-heading">
-          {usable && playing && !pausedByUser && <span className="cc-stage-live-dot" aria-hidden="true" />}
-          <span>{heading}</span>
-        </h2>
-        <span className="cc-spacer" />
-        {usable && trickId && <TrickPlayButton activityId={trickId} activities={activities} />}
-      </div>
 
-      <div className="cc-stage">
         {usable && entry?.preview ? (
           <PetAnimationPreview
             key={entry.id}
@@ -125,16 +119,40 @@ export function PreviewPanel({
             size="detail"
           />
         )}
-      </div>
 
-      <div className="cc-panel-foot">
-        {usable && trickId ? (
-          <TrickAutoToggle activityId={trickId} activities={activities} />
-        ) : (
-          <span className="cc-muted">
-            {whenHint ?? (catalogMotionClip ? t("cc.pet.about.previewClip") : pet.description)}
-          </span>
-        )}
+        <div className="cc-stage-bar is-top">
+          <h2 title={whenHint} className="cc-stage-pill cc-stage-heading">
+            {usable && playing && !pausedByUser && <span className="cc-stage-live-dot" aria-hidden="true" />}
+            <span>{heading}</span>
+          </h2>
+          {!(usable && trickId) && stageNote && (
+            <span className="cc-stage-pill cc-stage-note" title={stageNote}>{stageNote}</span>
+          )}
+          <span className="cc-spacer" />
+          {usable && trickId && (
+            <>
+              <TrickAutoToggle activityId={trickId} activities={activities} />
+              <TrickPlayButton activityId={trickId} activities={activities} />
+            </>
+          )}
+        </div>
+
+        <div className="cc-stage-bar is-bottom">
+          {canTogglePlay && (
+            <button
+              type="button"
+              className="cc-stage-pill cc-stage-pill-btn is-round"
+              aria-pressed={pausedByUser}
+              aria-label={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
+              title={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
+              onClick={onTogglePlaying}
+            >
+              {pausedByUser ? <IconPlayerPlay /> : <IconPlayerPause />}
+            </button>
+          )}
+          <span className="cc-spacer" />
+          {usable && <ScenePicker scene={scene} petName={petName} customScenes={customScenes} onChoose={onChooseScene} t={t} />}
+        </div>
       </div>
     </div>
   );
@@ -167,7 +185,6 @@ export function StickyPreviewBar({
   const label = petAnimationLabel(entry, t);
   const whenHint = petAnimationWhen(entry.subject, t);
   const trickId = entry.subject.kind === "trick" ? entry.subject.activityId : null;
-  const canTogglePlay = entry.preview.format !== "classic-sprite";
 
   return (
     <div className="cc-mini-preview">
@@ -194,18 +211,16 @@ export function StickyPreviewBar({
         </span>
       </button>
       <div className="cc-mini-preview-actions">
-        {canTogglePlay && (
-          <button
-            type="button"
-            className="cc-panel-icon cc-panel-icon-btn"
-            aria-pressed={!playing}
-            aria-label={playing ? t("session.pause") : t("pets.anim.trick.play")}
-            title={playing ? t("session.pause") : t("pets.anim.trick.play")}
-            onClick={onTogglePlaying}
-          >
-            {playing ? <IconPlayerPause /> : <IconPlayerPlay />}
-          </button>
-        )}
+        <button
+          type="button"
+          className="cc-panel-icon cc-panel-icon-btn"
+          aria-pressed={!playing}
+          aria-label={playing ? t("session.pause") : t("pets.anim.trick.play")}
+          title={playing ? t("session.pause") : t("pets.anim.trick.play")}
+          onClick={onTogglePlaying}
+        >
+          {playing ? <IconPlayerPause /> : <IconPlayerPlay />}
+        </button>
         {trickId && <TrickPlayButton activityId={trickId} activities={activities} />}
       </div>
     </div>
@@ -245,7 +260,7 @@ function TrickPlayButton({ activityId, activities }: {
   );
 }
 
-/** Footer auto-play toggle for the currently previewed trick. */
+/** Stage auto-play toggle for the currently previewed trick. */
 function TrickAutoToggle({ activityId, activities }: {
   readonly activityId: string;
   readonly activities: PetActivitiesState;
@@ -254,28 +269,22 @@ function TrickAutoToggle({ activityId, activities }: {
   const snapshot = activities.snapshot;
   const activity = snapshot?.activities.find((candidate) => candidate.id === activityId);
   if (!snapshot || !activity) {
-    return <span className="cc-muted">{t("cc.pet.trick.autoHint")}</span>;
+    return <span className="cc-stage-pill cc-stage-note">{t("cc.pet.trick.autoHint")}</span>;
   }
 
   const busy = activities.pendingId !== null;
 
   return (
-    <>
-      <span className="cc-muted" title={t("cc.pet.trick.autoHint")}>
-        {t("cc.pet.trick.autoHint")}
-      </span>
-      <span className="cc-spacer" />
-      <label className="cc-switch-label" title={t("cc.pet.trick.autoHint")}>
-        <span>{t("cc.pet.trick.autoShort")}</span>
-        <button
-          type="button"
-          className="cc-switch"
-          role="switch"
-          aria-checked={activity.enabled}
-          disabled={busy}
-          onClick={() => activities.toggle(activityId, activity.enabled)}
-        />
-      </label>
-    </>
+    <label className="cc-stage-pill cc-switch-label" title={t("cc.pet.trick.autoHint")}>
+      <span>{t("cc.pet.trick.autoShort")}</span>
+      <button
+        type="button"
+        className="cc-switch"
+        role="switch"
+        aria-checked={activity.enabled}
+        disabled={busy}
+        onClick={() => activities.toggle(activityId, activity.enabled)}
+      />
+    </label>
   );
 }

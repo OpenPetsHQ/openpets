@@ -28,12 +28,15 @@ import {
   buildGalleryPets,
   buildMyPetsList,
   collectRemotePagesToHydrate,
+  withPetOutfit,
   type CatalogState,
   type PetEntry,
   type StateSnapshot,
 } from "./pets-catalog-selectors.js";
 import type { PetWardrobeApi } from "./use-pet-wardrobe.js";
 import { hasCatalogPetExtrasUpdate } from "./wardrobe-state.js";
+import { prepareSceneImage } from "./scene-image.js";
+import type { CustomSceneControls } from "./ScenePicker.js";
 
 export type { PetEntry, StateSnapshot, CatalogState };
 
@@ -66,6 +69,7 @@ export function usePetsCatalogStore(options: {
 
   const [state, setState] = useState<StateSnapshot | null>(null);
   const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
+  const [customSceneIds, setCustomSceneIds] = useState<readonly string[]>([]);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [catalogPages, setCatalogPages] = useState<Record<number, readonly PetEntry[]>>({});
   const [catalogSearchState, setCatalogSearchState] = useState<CatalogSearchState>(initialCatalogSearchState);
@@ -114,10 +118,15 @@ export function usePetsCatalogStore(options: {
     const owner = petsRequestOwnerRef.current;
     const generation = ++owner.generation;
     setError("");
-    const [nextState, nextCatalog, nextCompanions] = await Promise.all([
+    const [nextState, nextCatalog, nextCompanions, nextCustomSceneIds] = await Promise.all([
       api.getPetsState(),
       api.getCatalog(),
       api.getCompanions(),
+      // Scenes are decoration: a pet falls back to its default one instead of blocking the page.
+      api.listCustomScenes().catch((err: unknown) => {
+        logPetsEvent("custom-scenes-load-failed", { error: String((err as Error)?.message ?? err) });
+        return [];
+      }),
     ]);
     if (!owner.mounted || owner.generation !== generation) return;
     logPetsEvent("load-complete", {
@@ -145,6 +154,7 @@ export function usePetsCatalogStore(options: {
     setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
     setPetRatings(nextState.preferences.petRatings ?? {});
     setCompanions(nextCompanions);
+    setCustomSceneIds(nextCustomSceneIds);
     const basePage = nextCatalog.page ?? 0;
     setCatalogPage(basePage);
     setCatalogPages((current) => (
@@ -268,11 +278,22 @@ export function usePetsCatalogStore(options: {
         logPetsEvent("pets-refresh-failed", { error: String((err as Error)?.message ?? err) });
       });
     };
+    // Fires several times while a pet changes clothes, so only that pet is read again.
+    const refreshOutfit = (petId: string) => {
+      void api.getPetWardrobe(petId).then((wardrobe) => {
+        if (!owner.mounted || !wardrobe) return;
+        setState((current) => withPetOutfit(current, petId, wardrobe.requested));
+      }).catch((err: unknown) => {
+        logPetsEvent("outfit-refresh-failed", { petId, error: String((err as Error)?.message ?? err) });
+      });
+    };
     const unsubDashboard = api.onDashboardRefresh(refreshCompanions);
+    const unsubWardrobe = api.onPetWardrobeChanged(refreshOutfit);
     const unsubCompanions = api.onCompanionsRefresh(refreshCompanions);
     const unsubPets = api.onPetsRefresh(refreshInstalledPets);
     return () => {
       unsubDashboard();
+      unsubWardrobe();
       unsubCompanions();
       unsubPets();
     };
@@ -413,6 +434,34 @@ export function usePetsCatalogStore(options: {
       logPetsEvent("companion-roaming-updated", { petId: pet.id, companionId: companion.id, roamingEnabled });
     });
   }
+
+  /** Scenes only change the Control Center, so this skips the busy state and full reload. */
+  async function handleChooseScene(petId: string, previewScene: string): Promise<void> {
+    const companion = companionForPet(petId);
+    if (!companion) return;
+    try {
+      setCompanions(await api.updateCompanion(companion.id, { previewScene }));
+      logPetsEvent("companion-scene-updated", { petId, companionId: companion.id, previewScene });
+    } catch (err) {
+      setError(String((err as Error)?.message ?? err));
+    }
+  }
+
+  const customScenes = useMemo<CustomSceneControls>(() => ({
+    ids: customSceneIds,
+    add: async (file) => {
+      const bytes = await prepareSceneImage(file);
+      const sceneId = await api.addCustomScene(bytes);
+      logPetsEvent("custom-scene-added", { sceneId, bytes: bytes.byteLength });
+      setCustomSceneIds((current) => [...current, sceneId]);
+      return sceneId;
+    },
+    remove: async (sceneId) => {
+      await api.removeCustomScene(sceneId);
+      logPetsEvent("custom-scene-removed", { sceneId });
+      setCustomSceneIds((current) => current.filter((id) => id !== sceneId));
+    },
+  }), [api, customSceneIds]);
 
   async function handleDesktopVisibility(pet: PetEntry): Promise<void> {
     const companion = companionForPet(pet.id);
@@ -738,6 +787,8 @@ export function usePetsCatalogStore(options: {
     handleMakePrimary,
     handleRename,
     handleRoaming,
+    handleChooseScene,
+    customScenes,
     handleToggleFavorite,
     handleRatePet,
     handleDesktopVisibility,

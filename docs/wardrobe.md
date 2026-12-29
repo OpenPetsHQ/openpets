@@ -190,7 +190,7 @@ upgraded.
 | Concern | Owner |
 |---------|-------|
 | Contract, validation, resolution (pure) | `packages/pet-format/src/wardrobe.ts` |
-| Render-time resolution, schedule timer, snapshot, preference updates | `apps/desktop/src/pet-wardrobe.ts` |
+| Render-time resolution, schedule timer, snapshot, preference updates | `apps/desktop/src/pets/pet-wardrobe.ts` |
 | `wardrobe` in validated metadata | `packages/pet-format/src/metadata.ts` (`validateCodexPetMetadata`) |
 | Atlas file checks, validated read/write for installs | `packages/pet-format/src/node/atlas-validation.ts` and desktop `pet-atlas-validation.ts` Sharp adapter |
 | ZIP entry paths (`outfits/…`) | `packages/pet-format/src/node/paths.ts` |
@@ -221,7 +221,8 @@ upgraded.
 ### Schedule timer
 
 `pet-wardrobe.ts` arms one unref'd timer just after each minute boundary while
-any rendered pet has a wardrobe. Each tick re-resolves the recorded pets and
+any rendered pet, or any pet whose outfit Control Center shows, has a wardrobe.
+Each tick re-resolves the recorded pets, tells open wardrobe views, and
 calls `refreshPetWindowsForPetId` for those whose outfit changed. A pet that is
 no longer on screen drops out on its next re-render; there is no per-pet
 timer. Sleep/resume needs no special handling: the next tick catches up.
@@ -236,6 +237,11 @@ The Control Center panel coalesces change notifications while a wardrobe update,
 retry, or catalog installation is in flight, then refreshes after it settles.
 Earlier reads and callbacks from a replaced pet panel cannot overwrite the
 current panel or close its editor.
+
+The My pets cards use the same resolution: `get-pets-state` carries each pet's
+requested outfit as `outfitId` (`getRequestedPetOutfitId`), and a
+`pet-wardrobe-changed` event re-reads only that pet. Catalog previews show the
+default outfit only, so any other outfit is drawn from the installed package.
 
 ## Packaging and installation
 

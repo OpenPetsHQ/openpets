@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   IconCheck,
   IconChevronRight,
@@ -7,7 +7,6 @@ import {
   IconGift,
   IconHeart,
   IconHeartFilled,
-  IconKeyframes,
   IconLock,
   IconPawFilled,
   IconShirt,
@@ -33,8 +32,8 @@ import type { GetPetsCardPet } from "./GetPetsPage.js";
 export function GalleryCard({
   pet,
   busy,
+  reducedMotion = false,
   isInstalling = false,
-  showFormatBadge = false,
   installProgress,
   claimingTargetKey = null,
   onOpen,
@@ -44,8 +43,8 @@ export function GalleryCard({
 }: {
   readonly pet: GetPetsCardPet;
   readonly busy: boolean;
+  readonly reducedMotion?: boolean;
   readonly isInstalling?: boolean;
-  readonly showFormatBadge?: boolean;
   readonly installProgress: PetInstallProgress | null;
   readonly claimingTargetKey?: string | null;
   readonly onOpen: () => void;
@@ -54,7 +53,12 @@ export function GalleryCard({
   readonly onToggleFavorite: () => void;
 }) {
   const { t } = useI18n();
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const isMotion = pet.format === "motion";
+  const formatClass = isMotion ? "is-motion" : "is-classic";
+  const formatLabel = t(isMotion ? "pets.badge.motion" : "pets.badge.classic");
+  const animating = (hovered || focused) && !reducedMotion;
   const favorited = Boolean(pet.favorited);
   const progress = getInstallProgressForPet(installProgress, pet.id);
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
@@ -67,10 +71,15 @@ export function GalleryCard({
     ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
     : pet.spritesheet || pet.preview;
   const rarityClass = isMotion ? rarityCardClass(pet.rarity) : "";
-  const showTopLeftCorner = isMotion && (showFormatBadge || (pet.rarity && pet.rarity !== "common"));
+  const showRarityCorner = Boolean(isMotion && pet.rarity && pet.rarity !== "common");
+  const cardClassName = ["cc-card", "cc-gallery-card", formatClass, rarityClass].filter(Boolean).join(" ");
 
   return (
-    <article className={`cc-card cc-gallery-card ${rarityClass}`}>
+    <article
+      className={cardClassName}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       <button
         type="button"
         className={`cc-heart-btn cc-heart-icon-only cc-card-corner-heart ${favorited ? "is-hearted" : ""}`}
@@ -85,21 +94,15 @@ export function GalleryCard({
       <button
         type="button"
         className="cc-card-open"
-        aria-label={t("pets.aria.view", { name: pet.displayName })}
+        aria-label={`${t("pets.aria.view", { name: pet.displayName })} (${formatLabel})`}
         onClick={onOpen}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
       >
-        <span className={`cc-card-art ${isMotion ? "is-motion" : ""}`}>
-          {showTopLeftCorner && (
+        <span className={`cc-card-art ${formatClass}`}>
+          {showRarityCorner && (
             <span className="cc-card-rarity-corner">
-              {showFormatBadge && (
-                <span className="cc-badge cc-badge-motion">
-                  <IconKeyframes aria-hidden="true" />
-                  {t("pets.badge.motion")}
-                </span>
-              )}
-              {pet.rarity && pet.rarity !== "common" && (
-                <RarityBadge rarity={pet.rarity} compact />
-              )}
+              <RarityBadge rarity={pet.rarity} compact />
             </span>
           )}
           {hasWardrobe && (
@@ -109,12 +112,13 @@ export function GalleryCard({
           )}
           <PetPreviewCard
             src={previewSrc}
+            animatedSrc={isMotion ? pet.previewClip : undefined}
             label={pet.displayName}
             spriteLayout={isMotion ? undefined : pet.spriteLayout}
             previewFormat={isMotion ? "image" : pet.previewFormat}
             previewWidth={pet.previewWidth}
             previewHeight={pet.previewHeight}
-            playing={false}
+            playing={animating}
             size="thumb"
           />
         </span>

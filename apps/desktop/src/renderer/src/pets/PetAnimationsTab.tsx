@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { IconMovie, IconPlayerPlay, IconSparkles } from "@tabler/icons-react";
+import { IconCirclePlay, IconPlayerPlay, IconSparkles } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetAnimationEntry, PetAnimationGroup } from "../../../pets/pet-animation-catalog-types.js";
@@ -48,7 +48,7 @@ export function ExploreAnimationsSection({
       <section className="cc-group cc-explore-anims" aria-labelledby="explore-anims-title">
         <div className="cc-group-head">
           <h2 className="cc-group-title" id="explore-anims-title">
-            <IconMovie className="cc-title-icon motion" aria-hidden="true" />
+            <IconCirclePlay className="cc-title-icon motion" aria-hidden="true" />
             {t("cc.pet.explore.animationsTitle")}
             <span className="cc-count">{motionClips.length}</span>
           </h2>
@@ -104,7 +104,7 @@ export function ExploreAnimationsSection({
     <section className="cc-group cc-explore-anims" aria-labelledby="explore-anims-title">
       <div className="cc-group-head">
         <h2 className="cc-group-title" id="explore-anims-title">
-          <IconMovie className="cc-title-icon" aria-hidden="true" />
+          <IconCirclePlay className="cc-title-icon" aria-hidden="true" />
           {t("cc.pet.explore.animationsTitle")}
           <span className="cc-count">{catalogClassicExploreAnimations.length}</span>
         </h2>
@@ -134,9 +134,6 @@ export function ExploreAnimationsSection({
             onClick={() => setGroup(candidate)}
           >
             {t(`pets.anim.group.${candidate}`)}
-            <span className="cc-chip-count">
-              {catalogClassicExploreAnimations.filter((item) => item.group === candidate).length}
-            </span>
           </button>
         ))}
       </div>
@@ -222,7 +219,8 @@ export function AnimationLibrary({
               className={`cc-chip ${group === "all" ? "active" : ""}`}
               onClick={() => setGroup("all")}
             >
-              {t("pets.filter.all")} <span className="cc-chip-count">{regularEntries.length}</span>
+              {t("pets.filter.all")}
+              <span className="cc-chip-count">{regularEntries.length}</span>
             </button>
             {groups.map((candidate) => (
               <button
@@ -234,7 +232,6 @@ export function AnimationLibrary({
                 onClick={() => setGroup(candidate)}
               >
                 {t(`pets.anim.group.${candidate}`)}
-                <span className="cc-chip-count">{regularEntries.filter((entry) => entry.group === candidate).length}</span>
               </button>
             ))}
           </div>

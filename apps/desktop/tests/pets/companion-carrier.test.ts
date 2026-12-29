@@ -34,9 +34,13 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const renders: Array<{ window: FakeWindow; petId: string; display?: { readonly reaction?: string; readonly suppressReactionMessage?: boolean } | null }> = [];
   const motions: string[] = [];
   const appliedReactions: string[] = [];
+  const needsYou: boolean[] = [];
+  const hearts: string[] = [];
+  let heldState: string | null = null;
   const movedPositions: Array<{ window: FakeWindow; x: number; y: number }> = [];
   let primary = "a";
   let speechBubblesEnabled = true;
+  let reducedMotion: boolean | null = false;
   let selectedChat: BrowserWindow | null = null;
 
   mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
@@ -58,12 +62,22 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     motionSetRoaming: noop,
     motionStop: noop,
   });
+  stub("pets/pet-activities", { getPetReducedMotion: () => reducedMotion });
   stub("pets/pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
   stub("shared/logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: noop });
   stub("pets/pet-window", {
     applyPetBodyReaction: (_window: FakeWindow, reaction: string) => { appliedReactions.push(reaction); },
-    clearTransientReaction: noop, getCompanionPresentation: noop,
+    clearTransientReaction: noop,
+    getCompanionPresentation: () => ({
+      holdState: async (_owner: unknown, state: string) => {
+        heldState = state;
+        return { release: async () => { heldState = null; } };
+      },
+    }),
+    getCompanionSemanticState: () => heldState,
+    setPetNeedsYou: (_window: FakeWindow, needed: boolean) => { needsYou.push(needed); },
+    showPetHearts: (_window: FakeWindow, reason: string) => { hearts.push(reason); },
     createPersistentPetWindow: (input: AgentPetWindowOptions) => {
       options.push(input);
       const window = new FakeWindow(windows.length + 1, input.position);
@@ -230,4 +244,30 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   assert.equal(movedPositions.length, 1);
   assert.deepEqual(sessionWin.position, { x: 440, y: 221 });
   fourth.destroyDefaultPet();
+
+  // Agents never report "idle": the end of a turn is what puts the body back at rest.
+  const fifth = createPetController(makePort("a", 0));
+  fifth.showDefaultPet();
+  fifth.applyExternalPetReaction("working");
+  assert.equal(fifth.sleeper.restState(), "busy", "a pet does not doze off next to a working agent");
+  appliedReactions.length = 0;
+  fifth.applyExternalPetReaction("success");
+  assert.deepEqual(appliedReactions, ["idle", "success"], "the body returns to rest and then celebrates");
+  assert.equal(fifth.sleeper.restState(), "free");
+
+  // A waiting agent raises the sign; a click on the pet means the user has seen it.
+  fifth.applyExternalPetReaction("waiting");
+  assert.equal(needsYou.at(-1), true);
+  assert.equal(fifth.sleeper.restState(), "busy");
+  fifth.acknowledgeAgentNeed();
+  assert.equal(needsYou.at(-1), false);
+
+  const nap = await fifth.sleeper.fallAsleep();
+  assert.equal(fifth.sleeper.restState(), "resting");
+  await nap.release();
+  fifth.sleeper.welcomeBack();
+  assert.deepEqual(hearts, ["welcome"]);
+  reducedMotion = true;
+  assert.equal(fifth.sleeper.restState(), "busy", "reduced motion keeps the pet as it is");
+  fifth.destroyDefaultPet();
 }

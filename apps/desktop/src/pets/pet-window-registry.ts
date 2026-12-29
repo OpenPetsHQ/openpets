@@ -9,6 +9,7 @@ import type { createPetBodyState, createPetBodyVisibility } from "./pet-body-sta
 import type { MotionLayout } from "./pet-motion-layout.js";
 import type { createWindowCompanionPresentation } from "./pet-window-companion-presentation.js";
 import type { createPetWindowDocumentStorage } from "./pet-window-document-storage.js";
+import type { PetShapeRectangle } from "./pet-window-shape.js";
 import type { PetWindowShowCoordinator } from "./pet-window-show-coordinator.js";
 import type { PetContentRender } from "./pet-window-types.js";
 import type { PetCarrierMode } from "./pet-carrier-surface.js";
@@ -101,6 +102,8 @@ export interface PetWindowRecord {
   spriteGeometry?: { width: number; height: number };
   motionLayout?: MotionLayout;
   shapeState?: PetWindowShapeState;
+  /** Where the pet's signs currently draw; Linux clips drawing outside its shape. */
+  signArea?: PetShapeRectangle;
   measuredPinnedHud?: { readonly lift: number; readonly hudHeight?: number };
   bodyState?: ReturnType<typeof createPetBodyState>;
   fetchObservers?: Set<() => void>;

@@ -4,8 +4,11 @@ import {
   decodeSpriteSheetPixels,
   type PetAlphaHitTestDocument,
   type PetAlphaHitTester,
+  type SpriteSheetPixels,
 } from "../../pets/pet-alpha-hit-test.js";
 import type { PetBodyCoordinator } from "./pet-body-coordinator.js";
+import type { PetArtworkView } from "./pet-head-anchor.js";
+import type { RubPoint } from "./pet-rub-gesture.js";
 
 const interactivePanelSelector =
   ".openpets-chat-panel, .openpets-compact-composer, .openpets-check-in-panel, .openpets-session-overlay, [data-openpets-companion-launcher], [data-openpets-check-in-button], .openpets-pet-buttons, .bubble, .openpets-context-menu";
@@ -23,7 +26,17 @@ export interface PetHitTestController {
   isDragging(): boolean;
   reportInteractiveHit(interactive: boolean, source: string, force?: boolean): void;
   setInteractiveHit(interactive: boolean, source?: string): void;
-  installDragAndMouseInterop(options: { readonly onDragClickSuppress: (untilMs: number) => void }): void;
+  /** The artwork on screen right now, whatever the pet's format. */
+  readArtwork(): PetArtworkView | null;
+  /** A Classic pet's own sheet; null for Motion pets and until decoded. */
+  readClassicSheet(): SpriteSheetPixels | null;
+  installDragAndMouseInterop(options: PetMouseInteropHooks): void;
+}
+
+export interface PetMouseInteropHooks {
+  readonly onDragClickSuppress: (untilMs: number) => void;
+  /** Every cursor position over the pet itself with no button held; null once it leaves. */
+  readonly onPetStroke: (point: RubPoint | null) => void;
 }
 
 export function isInteractivePanelOrBubble(target: unknown): boolean {
@@ -107,9 +120,12 @@ export function createPetHitTestController(options: PetHitTestAndDragOptions): P
     reportInteractiveHit(interactive, source);
   };
 
-  const updateInteractiveHit = (event: MouseEvent): void => {
+  /** Returns whether the cursor is over the pet itself rather than a bubble or panel. */
+  const updateInteractiveHit = (event: MouseEvent): boolean => {
     const target = document.elementFromPoint(event.clientX, event.clientY);
-    setInteractiveHit(isOpaquePetSurfaceHit(target, event.clientX, event.clientY) || dragging);
+    const hit = isOpaquePetSurfaceHit(target, event.clientX, event.clientY);
+    setInteractiveHit(hit || dragging);
+    return hit && !isInteractivePanelOrBubble(target);
   };
 
   ipcRenderer.on("openpets:pet-probe-hit-test", (_event, point: unknown) => {
@@ -134,9 +150,8 @@ export function createPetHitTestController(options: PetHitTestAndDragOptions): P
 
   const installDragAndMouseInterop = ({
     onDragClickSuppress,
-  }: {
-    readonly onDragClickSuppress: (untilMs: number) => void;
-  }): void => {
+    onPetStroke,
+  }: PetMouseInteropHooks): void => {
     lastInteractiveHit = null;
     dragging = false;
 
@@ -152,7 +167,9 @@ export function createPetHitTestController(options: PetHitTestAndDragOptions): P
     });
 
     document.addEventListener("mousemove", (event) => {
-      updateInteractiveHit(event);
+      const overPet = updateInteractiveHit(event);
+      const stroking = overPet && !dragging && event.buttons === 0;
+      onPetStroke(stroking ? { x: event.clientX, y: event.clientY } : null);
       if (dragging && previousDragX !== null) {
         if (
           !dragVisualActive
@@ -217,6 +234,7 @@ export function createPetHitTestController(options: PetHitTestAndDragOptions): P
 
     document.addEventListener("mouseleave", () => {
       markAlphaTransparency(false);
+      onPetStroke(null);
       if (!dragging) setInteractiveHit(false);
     }, { passive: true });
   };
@@ -227,6 +245,8 @@ export function createPetHitTestController(options: PetHitTestAndDragOptions): P
     isDragging: () => dragging,
     reportInteractiveHit,
     setInteractiveHit,
+    readArtwork: () => bodyCoordinator.readArtwork() ?? getPetAlphaHitTester().readArtwork(),
+    readClassicSheet: () => getPetAlphaHitTester().readBaseSheet(),
     installDragAndMouseInterop,
   };
 }

@@ -5,7 +5,7 @@ import {
   IconDownload,
   IconGift,
   IconHeartFilled,
-  IconKeyframes,
+  IconCirclePlay,
   IconLink,
   IconLock,
 } from "@tabler/icons-react";
@@ -54,7 +54,7 @@ export function MotionDropsCard({
       <header className="cc-feed-motion-header">
         <div>
           <span className="cc-feed-eyebrow is-motion">
-            <IconKeyframes size={13} aria-hidden="true" />
+            <IconCirclePlay size={13} aria-hidden="true" />
             {t("cc.feed.motionDrops.badge")}
           </span>
           <h3>{t("cc.feed.motionDrops.title")}</h3>

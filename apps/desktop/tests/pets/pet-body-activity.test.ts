@@ -93,6 +93,7 @@ function fixture(classic = false) {
     remaining: () => 1000,
     mount() {},
     hitTest: () => true,
+    readArtwork: () => null,
     dispose() {},
   };
 
@@ -546,6 +547,7 @@ function classicSemanticFixture() {
       mount() {},
       dispose() {},
       hitTest: () => null,
+      readArtwork: () => null,
     },
     now: () => now,
     random: () => 0,

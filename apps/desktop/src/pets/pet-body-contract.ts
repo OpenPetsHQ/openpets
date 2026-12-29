@@ -6,6 +6,19 @@ import type {
 } from "@open-pets/pet-format/motion";
 import type { CompanionActionId, CompanionState } from "@open-pets/plugin-sdk/companion";
 
+/** Why a pet shows a few hearts at once. Rubbing draws its own, one stroke at a time. */
+export type PetHeartsReason = "fed" | "petted" | "welcome";
+
+/** What the pet shows above its head beyond sleeping, which `semanticState` already says. */
+export interface PetFeelings {
+  /** An agent is stuck until the user looks. */
+  readonly needsYou: boolean;
+  readonly hearts?: {
+    readonly id: string;
+    readonly reason: PetHeartsReason;
+  };
+}
+
 /** Semantic intent is independent of bubble lifetime and artwork timing. */
 export interface PetBodyInput {
   readonly epoch: string;
@@ -37,6 +50,8 @@ export interface PetBodyInput {
     readonly id: string;
     readonly reaction: MotionEventReaction;
   };
+  /** Absent while the user has cartoon effects turned off. */
+  readonly feelings?: PetFeelings;
   readonly paused: boolean;
   readonly suspended: boolean;
 }

@@ -10,14 +10,20 @@ import { motionSetRoaming, motionStop } from "./pet-motion-engine.js";
 import { registerRoamingPet, unregisterRoamingPet } from "./pet-roaming-controller.js";
 import {
   createPersistentPetWindow,
+  getCompanionPresentation,
+  getCompanionSemanticState,
   getSafeDefaultPetPosition,
   hidePetWindow,
   isPetWindowDragging,
   loadPersistentPetContent,
   readWindowPosition,
   recoverPetMouseInterop,
+  showPetHearts,
   showPetWindowInactive,
 } from "./pet-window.js";
+import { getPetReducedMotion } from "./pet-activities.js";
+import type { PresentationOwnerToken } from "./companion-presentation.js";
+import type { SleepyPet } from "./pet-auto-sleep.js";
 import type { CompanionRecord } from "../state/companion-state.js";
 import type { DefaultPetPositionState } from "./default-pet-position-state.js";
 import { createCompanionMovementController, type PetMoveOptions, type PetWanderOptions } from "./companion-movement.js";
@@ -39,6 +45,8 @@ export interface PetControllerPort {
   readonly unbindChatWindow: (window: BrowserWindow) => void;
   readonly openManagerCheckIn: () => void;
 }
+
+const autoSleepOwner: PresentationOwnerToken = { pluginId: "openpets.host.auto-sleep", generation: 1 };
 
 export type CompanionPetEventPublisher = (petId: string, name: string, payload: Record<string, unknown>) => void;
 
@@ -311,6 +319,7 @@ export function createPetController(port: PetControllerPort) {
       defaultPetWindow = window;
       expectedWindow = window;
       watchDefaultPetVisibility(window);
+      presentationBridge.syncNeedsYou();
       port.bindChatWindow(window);
       let timer: NodeJS.Timeout | null = null;
       const savePosition = () => {
@@ -363,9 +372,13 @@ export function createPetController(port: PetControllerPort) {
       onBubbleAction: (token, actionId) => presentationBridge.defaultPetBubbleArbiter.handleAction(token, actionId),
       onBubbleSubmit: (token, values) => presentationBridge.defaultPetBubbleArbiter.handleSubmit(token, values),
       onPetEvent: (name, payload) => {
-        if (name === "pet:clicked") presentationBridge.greetOnClick();
+        if (name === "pet:clicked") {
+          presentationBridge.acknowledgeAgentNeed();
+          presentationBridge.greetOnClick();
+        }
         companionPetEventPublisher?.(port.motionHandleId, name, payload);
       },
+      onPetRubbed: presentationBridge.petOnRub,
       onWindowReplaced: (replacement) => {
         if (generation !== windowGeneration || !expectedWindow || defaultPetWindow !== expectedWindow) {
           if (!replacement.isDestroyed()) replacement.destroy();
@@ -389,13 +402,42 @@ export function createPetController(port: PetControllerPort) {
     return port.getVisibleIntent();
   }
 
+  function getRestState(): ReturnType<SleepyPet["restState"]> {
+    const window = getDefaultPetWindowForPlugins();
+    if (!window || !isDefaultPetVisible() || paused || isPetWindowDragging(window)) return "busy";
+    // Null means the document has not reported yet; either way there is nothing to animate.
+    if (getPetReducedMotion(window) !== false) return "busy";
+    if (presentationBridge.isAgentKeepingAwake()) return "busy";
+    const state = getCompanionSemanticState(window);
+    if (state === null || state === "idle") return "free";
+    return state === "resting" ? "resting" : "busy";
+  }
+
+  const sleeper: SleepyPet = {
+    id: port.motionHandleId,
+    restState: getRestState,
+    async fallAsleep() {
+      const window = getDefaultPetWindowForPlugins();
+      if (!window) throw new Error("Pet window is unavailable.");
+      presentationBridge.settleSilentAgent();
+      return await getCompanionPresentation(window, port.motionHandleId).holdState(autoSleepOwner, "resting");
+    },
+    welcomeBack() {
+      const window = getDefaultPetWindowForPlugins();
+      if (window) showPetHearts(window, "welcome");
+    },
+    noteUserPresence: presentationBridge.noteUserPresence,
+  };
+
   return {
     defaultPetBubbleArbiter: presentationBridge.defaultPetBubbleArbiter,
-    getAgentBodyContext: presentationBridge.getAgentBodyContext,
+    getAgentPresentationContext: presentationBridge.getAgentPresentationContext,
     getAgentPresentationToken: presentationBridge.getAgentPresentationToken,
     isAgentPresentationCurrent: presentationBridge.isAgentPresentationCurrent,
     releaseAgentPresentation: presentationBridge.releaseAgentPresentation,
     registerAgentFocus,
+    sleeper,
+    acknowledgeAgentNeed: presentationBridge.acknowledgeAgentNeed,
     getDefaultPetPluginBubbles: presentationBridge.getDefaultPetPluginBubbles,
     showDefaultPet,
     showDefaultPetForLan,

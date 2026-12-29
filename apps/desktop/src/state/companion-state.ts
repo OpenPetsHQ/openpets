@@ -14,6 +14,8 @@ export interface CompanionRecord {
   readonly displayName: string;
   readonly visible: boolean;
   readonly roamingEnabled: boolean;
+  /** Background world shown behind the pet in the Control Center; absent until the user picks one. */
+  readonly previewScene?: string;
   readonly position: DefaultPetPosition | null;
   readonly perMonitorPositions?: DefaultPetPositionState["perMonitorPositions"];
   readonly personality: PetAssistantPersonality;
@@ -29,9 +31,18 @@ export type CompanionPatch = {
   readonly displayName?: string;
   readonly visible?: boolean;
   readonly roamingEnabled?: boolean;
+  readonly previewScene?: string;
   readonly position?: DefaultPetPosition | null;
   readonly personality?: PetAssistantPersonalityPatch;
 };
+
+/**
+ * The Control Center owns which scenes exist, so a scene retired in an update
+ * stays a valid saved value and simply falls back to that pet's default.
+ */
+function isPreviewSceneId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(value);
+}
 
 type Pet = { readonly id: string; readonly displayName: string; readonly broken?: boolean };
 type Legacy = {
@@ -109,6 +120,7 @@ export function normalizeCompanions(
       displayName,
       visible: typeof entry?.visible === "boolean" ? entry.visible : !saved && (isLegacyPrimary ? legacy.visible : legacy.pinnedPets.includes(pet.id)),
       roamingEnabled: typeof entry?.roamingEnabled === "boolean" ? entry.roamingEnabled : false,
+      ...(isPreviewSceneId(entry?.previewScene) ? { previewScene: entry.previewScene } : {}),
       position: positionState.position ?? (!saved ? (isLegacyPrimary ? legacy.defaultPosition?.position : legacy.positions[pet.id]) : undefined) ?? null,
       ...(perMonitorPositions ? { perMonitorPositions } : {}),
       personality: withCompanionName(personality, displayName),
@@ -138,6 +150,7 @@ export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: C
   if (patch.displayName !== undefined && (typeof patch.displayName !== "string" || !patch.displayName.trim() || new TextEncoder().encode(patch.displayName.trim()).byteLength > 64)) throw new Error("Invalid companion display name.");
   if (patch.visible !== undefined && typeof patch.visible !== "boolean") throw new Error("Invalid companion visibility.");
   if (patch.roamingEnabled !== undefined && typeof patch.roamingEnabled !== "boolean") throw new Error("Invalid companion roaming preference.");
+  if (patch.previewScene !== undefined && !isPreviewSceneId(patch.previewScene)) throw new Error("Invalid companion preview scene.");
   const position = patch.position === null ? null : patch.position === undefined ? current.position : normalizePosition(patch.position);
   if (position === undefined) throw new Error("Invalid companion position.");
   const personality = patch.personality === undefined
@@ -149,6 +162,7 @@ export function patchCompanion(snapshot: CompanionSnapshot, id: string, patch: C
     displayName,
     visible: patch.visible ?? current.visible,
     roamingEnabled: patch.roamingEnabled ?? current.roamingEnabled,
+    ...(patch.previewScene === undefined ? {} : { previewScene: patch.previewScene }),
     position,
     personality: withCompanionName(personality, displayName),
   };

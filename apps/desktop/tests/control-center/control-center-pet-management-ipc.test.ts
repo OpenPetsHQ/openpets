@@ -115,9 +115,11 @@ function createHarness() {
       await Promise.resolve();
       activeLayouts -= 1;
       if (petId === "broken-layout") throw new Error("missing layout");
+      if (petId === "dressed") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: true, activities: false, gaze: false } };
       if (petId === "motion") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: false, activities: false, gaze: false } };
       return { format: "classic", previewFormat: "atlas", spriteLayout: { petId, source } as never, capabilities: { outfits: false, activities: false, gaze: false } };
     },
+    getRequestedPetOutfitId: async () => "raincoat",
     getCatalogUiState: async () => { record("getCatalogUiState"); return { catalog: true } as never; },
     getCatalogPageUiState: async (page) => { record("getCatalogPageUiState", page); return { page } as never; },
     getCatalogSearchUiState: async () => { record("getCatalogSearchUiState"); return { search: true } as never; },
@@ -201,10 +203,14 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
 {
   const harness = createHarness();
   harness.state.pets.installed.push({ id: "motion", builtIn: false, displayName: "Motion" });
+  harness.state.pets.installed.push({ id: "dressed", builtIn: false, displayName: "Dressed" });
   const snapshot = await getHandler(harness, "openpets:get-pets-state")(event) as {
-    readonly pets: { readonly installed: readonly { readonly id: string; readonly format?: string; readonly spriteLayout?: unknown; readonly capabilities?: unknown }[] };
+    readonly pets: { readonly installed: readonly { readonly id: string; readonly format?: string; readonly outfitId?: string; readonly spriteLayout?: unknown; readonly capabilities?: unknown }[] };
   };
+  // My pets draws each card in the outfit the pet is set to wear.
+  assert.equal(snapshot.pets.installed.find((pet) => pet.id === "dressed")?.outfitId, "raincoat");
   const motion = snapshot.pets.installed.find((pet) => pet.id === "motion");
+  assert.equal(motion?.outfitId, undefined);
   assert.equal(motion?.format, "motion");
   assert.equal(motion?.spriteLayout, undefined);
   assert.deepEqual(motion?.capabilities, { outfits: false, activities: false, gaze: false });

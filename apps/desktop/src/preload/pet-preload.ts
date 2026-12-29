@@ -6,6 +6,7 @@ import type { DefaultPetCarrierState } from "./pet/chat-voice-controls.js";
 import { installPetBodyBridge } from "./pet/pet-body-bridge.js";
 import { installDefaultPetManagerCheckIn, type PetCheckInController } from "./pet/pet-checkin-overlay.js";
 import { createPetHitTestController } from "./pet/pet-hit-test-and-drag.js";
+import { createPetFeelingsLayer, type PetFeelingsLayer } from "./pet/pet-feelings.js";
 import { installLayerShellContextMenu } from "./pet/pet-layer-shell-menu.js";
 import {
   installPetMediaAndOverrides,
@@ -24,12 +25,16 @@ let checkInController: PetCheckInController = {
   onCarrierCollapsed: () => undefined,
 };
 
+let feelingsLayer: PetFeelingsLayer | null = null;
+
 const bodyBridge = installPetBodyBridge({
   ipcRenderer,
   onStageApplied: () => {
     chatRefreshTalkButton();
     checkInController.updateButton();
+    feelingsLayer?.refresh();
   },
+  onBodyInput: (input) => feelingsLayer?.update(input),
 });
 
 const hitTestController = createPetHitTestController({
@@ -50,6 +55,15 @@ installPetMediaAndOverrides({
 });
 
 const installPetInteractiveRuntime = (): void => {
+  const feelings = createPetFeelingsLayer({
+    readArtwork: hitTestController.readArtwork,
+    readClassicSheet: hitTestController.readClassicSheet,
+    onRubbed: () => ipcRenderer.send("openpets:pet-rubbed"),
+    onSignAreaChange: (area) => ipcRenderer.send("openpets:pet-sign-area", area),
+  });
+  feelingsLayer = feelings;
+  window.addEventListener("beforeunload", () => feelings.dispose(), { once: true });
+
   const senses = installPetSensesAndBubbles({
     ipcRenderer,
     hitTest: hitTestController,
@@ -82,6 +96,7 @@ const installPetInteractiveRuntime = (): void => {
 
   hitTestController.installDragAndMouseInterop({
     onDragClickSuppress: senses.setSuppressClickUntil,
+    onPetStroke: feelings.stroke,
   });
 
   hitTestController.setInteractiveHit(false, "ready");

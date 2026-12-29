@@ -4,7 +4,7 @@ import { isCompanionActionId, type CompanionActionId, type CompanionActionStatus
 import { resolveCompanionAppearance, type ResolvedCompanionAppearance } from "@open-pets/pet-format/companion";
 import type { PetPackage } from "@open-pets/pet-format/package";
 import type { PetActivityAnimation } from "@open-pets/pet-format/activities";
-import type { MotionActivityBodyState, MotionAppearance, MotionBodyDescriptor, PetBodyInput, PetBodyResult, PetBodySnapshot } from "./pet-body-contract.js";
+import type { MotionActivityBodyState, MotionAppearance, MotionBodyDescriptor, PetBodyInput, PetBodyResult, PetBodySnapshot, PetFeelings, PetHeartsReason } from "./pet-body-contract.js";
 
 export function createMotionAppearance(current: MotionAppearance | null, assets: MotionBodyDescriptor, outfitId: string, reason: MotionAppearance["reason"], retry: boolean, allocateId: () => string): MotionAppearance {
   if (!retry && current?.assets.snapshotId === assets.snapshotId && current.outfitId === outfitId) return current;
@@ -114,6 +114,13 @@ export function createPetBodyState(
     onResult: (outcome: "started" | "completed" | "cancelled" | "failed") => void;
   } | null = null;
   let playbackId = 0;
+  let feelingsEnabled = false;
+  let needsYou = false;
+  /** Hearts belong to one moment; a hidden or reloaded pet must not replay them. */
+  const currentFeelings = (hearts?: PetFeelings["hearts"]): PetFeelings | undefined => {
+    if (!feelingsEnabled) return undefined;
+    return hearts ? { needsYou, hearts } : { needsYou };
+  };
   const send = () => publish({ input, motion });
   const notifyActivityBody = () => {
     if (!motion && !presented) {
@@ -275,6 +282,20 @@ export function createPetBodyState(
     semanticState() {
       return input.semanticState ?? null;
     },
+    setFeelingsEnabled(enabled: boolean) {
+      if (feelingsEnabled === enabled) return;
+      feelingsEnabled = enabled;
+      update({ feelings: currentFeelings() });
+    },
+    setNeedsYou(next: boolean) {
+      if (needsYou === next) return;
+      needsYou = next;
+      if (feelingsEnabled) update({ feelings: currentFeelings(input.feelings?.hearts) });
+    },
+    showHearts(reason: PetHeartsReason) {
+      if (!feelingsEnabled || input.suspended || input.paused) return;
+      update({ feelings: currentFeelings({ id: randomUUID(), reason }) });
+    },
     isCurrentEpoch(epoch: unknown): boolean {
       return typeof epoch === "string" && epoch === input.epoch;
     },
@@ -285,7 +306,14 @@ export function createPetBodyState(
     documentLost() {
       finishFetch("cancelled", false);
       finishFinite("cancelled", false);
-      input = { ...input, epoch: randomUUID(), revision: 0, event: undefined, classicRevision: undefined };
+      input = {
+        ...input,
+        epoch: randomUUID(),
+        revision: 0,
+        event: undefined,
+        classicRevision: undefined,
+        feelings: currentFeelings(),
+      };
       artwork = motion ? "motion" : "unknown";
       presented = null;
       classic = null;
@@ -334,7 +362,14 @@ export function createPetBodyState(
         finishFetch("cancelled", false);
         finishFinite("cancelled", false);
         playbackId = 0;
-        input = { ...input, epoch: randomUUID(), revision: 0, event: undefined, suspended: true };
+        input = {
+          ...input,
+          epoch: randomUUID(),
+          revision: 0,
+          event: undefined,
+          feelings: currentFeelings(),
+          suspended: true,
+        };
         eventAttempt = null;
         send();
         notifyActivityBody();

@@ -1,13 +1,13 @@
 import React from "react";
 import {
   IconCheck,
+  IconCirclePlay,
   IconCoins,
   IconCrown,
   IconDownload,
   IconGift,
   IconHeart,
   IconHeartFilled,
-  IconKeyframes,
   IconLayoutGrid,
   IconPaw,
   IconPencil,
@@ -103,90 +103,94 @@ export function PetDetailHeader({
         />
       </span>
       <div className="cc-pet-title">
-        {usable && companion && renaming ? (
-          <div className="cc-pet-name-edit">
-            <input
-              className="cc-input cc-pet-name-input"
-              type="text"
-              maxLength={64}
-              spellCheck={false}
-              autoFocus
-              aria-label={t("cc.pet.behavior.name")}
-              value={nameDraft}
-              disabled={busy}
-              onChange={(event) => onNameDraftChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  onCommitRename();
-                }
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  onCancelRenaming();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="cc-pet-name-btn"
-              aria-label={t("common.save")}
-              title={t("common.save")}
-              disabled={busy || !nameDraft.trim()}
-              onClick={onCommitRename}
-            >
-              <IconCheck />
-            </button>
-            <button
-              type="button"
-              className="cc-pet-name-btn"
-              aria-label={t("common.cancel")}
-              title={t("common.cancel")}
-              disabled={busy}
-              onClick={onCancelRenaming}
-            >
-              <IconX />
-            </button>
-          </div>
-        ) : (
-          <div className="cc-pet-name-row">
-            <h1>{name}</h1>
-            {usable && companion && (
+        <div className="cc-pet-title-row">
+          {usable && companion && renaming ? (
+            <div className="cc-pet-name-edit">
+              <input
+                className="cc-input cc-pet-name-input"
+                type="text"
+                maxLength={64}
+                spellCheck={false}
+                autoFocus
+                aria-label={t("cc.pet.behavior.name")}
+                value={nameDraft}
+                disabled={busy}
+                onChange={(event) => onNameDraftChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    onCommitRename();
+                  }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    onCancelRenaming();
+                  }
+                }}
+              />
               <button
                 type="button"
                 className="cc-pet-name-btn"
-                aria-label={t("cc.pet.behavior.name")}
-                title={t("cc.pet.behavior.name")}
-                disabled={busy}
-                onClick={onStartRenaming}
+                aria-label={t("common.save")}
+                title={t("common.save")}
+                disabled={busy || !nameDraft.trim()}
+                onClick={onCommitRename}
               >
-                <IconPencil />
+                <IconCheck />
               </button>
-            )}
-          </div>
-        )}
-        <div className="cc-badges">
-          {isPrimary && (
-            <span className="cc-badge cc-badge-accent">
-              <IconCrown />
-              {t("pets.badge.primary")}
-            </span>
+              <button
+                type="button"
+                className="cc-pet-name-btn"
+                aria-label={t("common.cancel")}
+                title={t("common.cancel")}
+                disabled={busy}
+                onClick={onCancelRenaming}
+              >
+                <IconX />
+              </button>
+            </div>
+          ) : (
+            <div className="cc-pet-name-row">
+              <h1>{name}</h1>
+              {usable && companion && (
+                <button
+                  type="button"
+                  className="cc-pet-name-btn"
+                  aria-label={t("cc.pet.behavior.name")}
+                  title={t("cc.pet.behavior.name")}
+                  disabled={busy}
+                  onClick={onStartRenaming}
+                >
+                  <IconPencil />
+                </button>
+              )}
+            </div>
           )}
-          <span className={`cc-badge ${isMotion ? "cc-badge-motion" : ""}`}>
-            {isMotion ? <IconKeyframes /> : <IconLayoutGrid />}
-            {isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}
-          </span>
-          {isMotion && <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition />}
+          <div className="cc-badges">
+            {isPrimary && (
+              <span className="cc-badge cc-badge-accent">
+                <IconCrown />
+                {t("pets.badge.primary")}
+              </span>
+            )}
+            {isMotion && <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition />}
+            {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
+          </div>
+        </div>
+        <div className="cc-pet-meta">
           {companion && companion.displayName !== pet.displayName && (
-            <span className="cc-badge">
+            <span className="cc-pet-meta-item">
               <IconPaw />
               {pet.displayName}
             </span>
           )}
-          {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
+          <span className={`cc-pet-meta-item ${isMotion ? "is-motion" : ""}`}>
+            {isMotion ? <IconCirclePlay /> : <IconLayoutGrid />}
+            {isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}
+          </span>
+          {usable && provenanceLine && (
+            <span className="cc-pet-meta-item">{provenanceLine}</span>
+          )}
         </div>
-        {usable && provenanceLine && (
-          <span className="cc-provenance-line">{provenanceLine}</span>
-        )}
       </div>
       <span className="cc-spacer" />
       {onToggleFavorite && (
@@ -207,7 +211,7 @@ export function PetDetailHeader({
         </button>
       )}
       {usable && companion && (
-        <label className="cc-switch-label">
+        <label className="cc-switch-label cc-pet-visibility">
           <span>{t("cc.pet.onDesktop")}</span>
           <button
             type="button"

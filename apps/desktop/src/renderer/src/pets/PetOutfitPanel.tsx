@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { IconCalendarEvent, IconLock, IconShirt } from "@tabler/icons-react";
+import { IconCalendarEvent, IconCheck, IconLock, IconShirt, IconShoppingBag } from "@tabler/icons-react";
 
 import { PetPreviewCard, installedPetSpritesheetUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
@@ -72,11 +72,9 @@ export function OutfitPanel({
   }
 
   return (
-    <div className="cc-panel">
+    <div className="cc-panel cc-outfit-panel">
       <div className="cc-panel-head">
-        <span className="cc-panel-icon"><IconShirt /></span>
         <h2>{t("cc.pet.outfit.title")}</h2>
-        <span className="cc-count">{outfitIds.length}</span>
         <span className="cc-spacer" />
         {wardrobe && wardrobe.outfits.length > 0 && (
           <Button
@@ -115,6 +113,7 @@ export function OutfitPanel({
                 void state.apply({ outfit: id });
               }}
             >
+              {active && !locked && <span className="cc-pick-check" aria-hidden="true"><IconCheck /></span>}
               {locked && (
                 <span className="cc-outfit-lock-badge" title={t("cc.unlock.locked")} aria-hidden="true">
                   <IconLock size={12} />
@@ -159,12 +158,18 @@ export function OutfitPanel({
             {t("cc.pet.outfit.retry")}
           </Button>
         )}
-        {state.getCatalogOutfits && (
-          <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.getCatalogOutfits?.()}>
-            {t("cc.pet.outfit.getNew")}
-          </Button>
-        )}
       </div>
+      {state.getCatalogOutfits && (
+        <button
+          type="button"
+          className="cc-soft-btn"
+          disabled={state.saving}
+          onClick={() => void state.getCatalogOutfits?.()}
+        >
+          <IconShoppingBag aria-hidden="true" />
+          {t("cc.pet.outfit.getNew")}
+        </button>
+      )}
       {state.error && <p className="cc-error" role="alert">{state.error}</p>}
     </div>
   );

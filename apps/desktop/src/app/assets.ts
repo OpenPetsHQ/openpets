@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { app, nativeImage, type NativeImage } from "electron";
 
 const trayIconRelativePath = join("assets", "tray-icon.png");
+// The "Template" suffix and the @2x sibling are Electron naming conventions:
+// macOS tints the paw to match the menu bar and picks the right scale.
+const macTrayIconRelativePath = join("assets", "trayTemplate.png");
 const appIconRelativePath = join("assets", "app-icon.png");
 let cachedAppIcon: NativeImage | null = null;
 
@@ -23,15 +26,15 @@ export function createAppIcon(): NativeImage {
 }
 
 export function createTrayIcon(): NativeImage {
-  const assetPath = join(app.getAppPath(), trayIconRelativePath);
+  const isMac = process.platform === "darwin";
+  const assetPath = join(app.getAppPath(), isMac ? macTrayIconRelativePath : trayIconRelativePath);
   const assetImage = nativeImage.createFromPath(assetPath);
 
   if (!assetImage.isEmpty()) {
-    // Render the tray icon as a full-colour image. We intentionally do NOT
-    // mark it as a macOS template image: template images are drawn as a
-    // monochrome (black) silhouette derived from the alpha channel, which
-    // discarded the colour artwork and made the tray icon appear fully black.
-    return assetImage.resize({ width: 22, height: 22 });
+    // The macOS artwork is a bare paw already sized for the menu bar. Other
+    // platforms show the full-colour tile, which must never become a template
+    // image: its silhouette is a solid rounded square.
+    return isMac ? assetImage : assetImage.resize({ width: 22, height: 22 });
   }
 
   console.error(`OpenPets tray icon asset could not be loaded from ${assetPath}; using generated fallback icon.`);

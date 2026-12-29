@@ -75,6 +75,7 @@ const booleanKeys = [
   { key: "petConfinementEnabled", errMsg: "Invalid pet-confinement-enabled value." },
   { key: "petGravityEnabled", errMsg: "Invalid pet-gravity-enabled value." },
   { key: "petCrossDisplayEnabled", errMsg: "Invalid pet-cross-display-enabled value." },
+  { key: "petFeelingsEnabled", errMsg: "Invalid pet-feelings-enabled value." },
 ] as const;
 
 for (const { key, errMsg } of booleanKeys) {

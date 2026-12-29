@@ -43,7 +43,7 @@ import {
   type PetWindowContextMenuInstaller,
   type PetWindowSurfacePort,
 } from "./pet-window-registry.js";
-import { ensurePinnedHudLayoutListener } from "./pet-window-shape-linux.js";
+import { ensureRendererLayoutListeners } from "./pet-window-shape-linux.js";
 import { installPetBodyState, setCompanionPresentationBlocked } from "./pet-window-body-bridge.js";
 import { loadExplicitPetContent, loadPersistentPetContent } from "./pet-window-loader.js";
 
@@ -89,12 +89,16 @@ export {
   cancelPetFetchBodyStage,
   getCommittedCompanionAppearance,
   getCompanionPresentation,
+  getCompanionSemanticState,
   getPetFetchBody,
   invalidateCompanionPresentationOwner,
   markOutfitRefresh,
   measurePetFetchBody,
   observePetFetchChanges,
+  refreshPetFeelingsPreference,
   setCompanionSemanticState,
+  setPetNeedsYou,
+  showPetHearts,
   startCompanionFiniteAction,
   startPetFetchBodyStage,
   suspendPetBodies,
@@ -336,7 +340,7 @@ function createBasePetWindowWithMode(
   const record = ensurePetWindowRecord(window);
   record.layerShellBackend = useLayerShell;
   trackedPetWindows.add(window);
-  ensurePinnedHudLayoutListener();
+  ensureRendererLayoutListeners();
   ensurePetWindowAlwaysOnTopTimer();
   registerPetWindowForFullscreenHiding(window, () => {
     recoverPetMouseInterop(window, "fullscreen-app-closed");

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useMemo } from "react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type {
   AnnouncementAction,
@@ -9,6 +9,7 @@ import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import type { RemotePairingResult } from "../integrations/connections-types.js";
 import type { useMotionUnlocks } from "../pets/useMotionUnlocks.js";
 import type { usePetsCatalogStore } from "../pets/usePetsCatalogStore.js";
+import { useAppSettings } from "../settings/AppSettingsContext.js";
 import type { OpenBuyCreditsOptions, useStudioCredits } from "../studio/use-studio-credits.js";
 import type { useStudioProjects } from "../studio/use-studio-projects.js";
 import type { useControlCenterRouter } from "./useControlCenterRouter.js";
@@ -68,6 +69,15 @@ export function ControlCenterRoutes(options: {
     onTokenHandoff,
     onCommunityAttentionChange,
   } = options;
+  const { settings } = useAppSettings();
+  const motionPlaybackApi = useMemo(
+    () => ({
+      speed: settings?.preferences.motionPlaybackSpeed ?? 1,
+      getPetAnimations: api.getPetAnimations,
+      getPetAnimationClip: api.getPetAnimationClip,
+    }),
+    [settings?.preferences.motionPlaybackSpeed, api.getPetAnimations, api.getPetAnimationClip],
+  );
 
   function renderPetsPage(): React.ReactNode {
     if (pets.selected) {
@@ -95,6 +105,8 @@ export function ControlCenterRoutes(options: {
           onToggleVisible={() => void pets.handleDesktopVisibility(selected)}
           onRename={(displayName) => void pets.handleRename(selected, displayName)}
           onRoaming={(enabled) => void pets.handleRoaming(selected, enabled)}
+          customScenes={pets.customScenes}
+          onChooseScene={(sceneId) => void pets.handleChooseScene(selected.id, sceneId)}
           onOpenAssistantProviders={router.openAssistantProviders}
           onOpenCreator={(creatorId) => void api.openCreatorPage(creatorId).catch((err) => pets.setError(String((err as Error)?.message ?? err)))}
           onToggleFavorite={(favorited) => void pets.handleToggleFavorite(selected.id, favorited)}
@@ -112,6 +124,7 @@ export function ControlCenterRoutes(options: {
           pets={pets.myPets}
           primaryCompanionId={pets.companions?.primaryCompanionId ?? null}
           busy={!!pets.busy}
+          motionPlaybackApi={motionPlaybackApi}
           onOpen={(petId) => {
             router.pendingDeepLinkPetIdRef.current = null;
             router.setSelectedId(petId);
@@ -121,6 +134,8 @@ export function ControlCenterRoutes(options: {
             if (entry) void pets.handleDesktopVisibility(entry);
           }}
           onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}
+          customScenes={pets.customScenes}
+          onChooseScene={(petId, sceneId) => void pets.handleChooseScene(petId, sceneId)}
           onRemove={(petId) => void pets.act(t("pets.busy.removing"), () => api.removePet(petId))}
           onGetPets={() => router.navigateToRoute("get-pets")}
           onOpenStudio={pets.openStudio}

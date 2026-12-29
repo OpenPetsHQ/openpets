@@ -123,11 +123,15 @@ export function useAnchoredPopover({
 
     update();
     const frameId = window.requestAnimationFrame(update);
+    // Content can grow while open, which would push a top-placed popover over its trigger.
+    const resizeObserver = new ResizeObserver(update);
+    resizeObserver.observe(popover);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
 
     return () => {
       window.cancelAnimationFrame(frameId);
+      resizeObserver.disconnect();
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
       try {

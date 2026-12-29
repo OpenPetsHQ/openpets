@@ -1,3 +1,4 @@
+import type { PetArtworkView } from "./pet-head-anchor.js";
 import {
   motionReactionEventVariants,
   resolveMotionActivityAnimation,
@@ -973,9 +974,16 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     player.dispose();
   }
 
+  function isMotionCovered(): boolean {
+    return Boolean(plugin || classicSemantic || activity?.request.format === "classic") && !drag;
+  }
+
   function hitTest(x: number, y: number): boolean | null {
-    if ((plugin || classicSemantic || activity?.request.format === "classic") && !drag) return null;
-    return player.hitTest(x, y);
+    return isMotionCovered() ? null : player.hitTest(x, y);
+  }
+
+  function readArtwork(): PetArtworkView | null {
+    return isMotionCovered() ? null : player.readArtwork();
   }
 
   return {
@@ -991,5 +999,6 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     refresh,
     dispose,
     hitTest,
+    readArtwork,
   };
 }

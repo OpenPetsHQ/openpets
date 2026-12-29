@@ -70,6 +70,9 @@ for (const file of ["pet.json", "ball.webp", "thumbnail.webp"]) {
   assertNonEmptyFile(join(appDir, "assets", "built-in-pet", file), `built-in pet asset must exist: ${file}`);
 }
 assert.ok(existsSync(join(appDir, "assets", "tray-icon.png")), "tray icon must exist for packaging.");
+for (const file of ["trayTemplate.png", "trayTemplate@2x.png"]) {
+  assertNonEmptyFile(join(appDir, "assets", file), `macOS menu bar icon must exist for packaging: ${file}`);
+}
 assert.ok(existsSync(join(appDir, "assets", "app-icon.icns")), "app icon must exist for packaging.");
 assert.ok(existsSync(join(appDir, "assets", "app-icon.ico")), "Windows app icon must exist for packaging.");
 assertNonEmptyFile(join(appDir, "assets", "NotoColorEmoji.ttf"), "pet windows must bundle an emoji font so fresh Linux installs render plugin emoji icons.");
@@ -131,6 +134,10 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
     "/assets/pet-window.css",
     "/assets/pet-session-overlay.css",
     "/assets/pet-bubble-dark.css",
+    ...["heart", "z", "bang"].flatMap((sign) => [
+      `/assets/pet-signs/${sign}.webp`,
+      `/assets/pet-signs/${sign}-pixel.png`,
+    ]),
     "/assets/built-in-pet/pet.json",
     "/assets/built-in-pet/ball.webp",
     "/assets/built-in-pet/thumbnail.webp",

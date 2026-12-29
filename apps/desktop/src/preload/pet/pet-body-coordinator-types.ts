@@ -10,6 +10,8 @@ import {
 import { resolveCompanionAppearance } from "@open-pets/pet-format/companion";
 import type { MotionAppearance, MotionPetBodyMetadata, PetMotionPlayer } from "./pet-motion-player.js";
 import type { NativePetActivityOutcome } from "./pet-activity-player.js";
+import type { PetArtworkView } from "./pet-head-anchor.js";
+import type { PetFeelings } from "../../pets/pet-body-contract.js";
 
 export type BodyOutcome = "started" | "completed" | "cancelled" | "failed" | "deferred";
 
@@ -60,6 +62,7 @@ export interface PetBodyStateSnapshot {
     readonly context: MotionContextReaction | "idle";
     readonly paused: boolean;
     readonly suspended: boolean;
+    readonly feelings?: PetFeelings;
     readonly semanticState?: string | null;
     readonly semanticAction?: SemanticActionInput | null;
     readonly fetchAction?: FetchActionInput | null;
@@ -145,6 +148,8 @@ export interface PetBodyCoordinator {
   refresh(): void;
   dispose(): void;
   hitTest(x: number, y: number): boolean | null;
+  /** The Motion frame on screen, or null while other artwork covers it. */
+  readArtwork(): PetArtworkView | null;
 }
 
 export interface PlaybackTarget {

@@ -268,4 +268,25 @@ assert.equal(getPetWindowSpriteBottomInset(true, 1.25), 98);
   assert.ok(tallHudRect.height >= 104, "measured HUD height keeps the taller pinned HUD clickable");
 }
 
+// Linux clips everything outside the shape, so signs above the pet need room while they show.
+{
+  const pet = {
+    windowWidth: defaultPetWindowSize.width,
+    windowHeight: defaultPetWindowSize.height,
+    spriteWidth: 192,
+    spriteHeight: 208,
+    scale: 0.75,
+    hasBubble: false,
+  };
+  const calm = calculatePetInteractiveShape(pet);
+  assert.equal(calm.shape.length, 1, "a calm pet does not block clicks around it");
+  // Next to a speech bubble, signs draw beside the pet, outside its own box.
+  const signArea = { x: 20, y: 60, width: 300, height: 260 };
+  const loved = calculatePetInteractiveShape({ ...pet, signArea });
+  assert.ok(loved.shape.some((rect) => isRectangleContained(signArea, rect)));
+  const oversized = calculatePetInteractiveShape({ ...pet, signArea: { x: -500, y: -500, width: 5_000, height: 5_000 } });
+  const window = { x: 0, y: 0, width: pet.windowWidth, height: pet.windowHeight };
+  assert.ok(oversized.shape.every((rect) => isRectangleContained(rect, window)), "the region stays inside the window");
+}
+
 console.log("pet-window-shape tests passed.");

@@ -118,11 +118,16 @@ try {
   state.upsertPetState({ id: "dog", displayName: "Dog" });
   const dog = state.ensureCompanion("dog");
   state.setCompanionDesktopPosition(dog.id, { x: 220, y: 280 }, firstMonitor);
+  state.updateCompanion(dog.id, { previewScene: "moon" });
   state.setPrimaryCompanion(dog.id);
   state.releaseStartupInstallLock();
   state.initializeAppState();
   assert.equal(state.getCompanionSnapshot().primaryCompanionId, dog.id);
   assert.deepEqual(state.ensureCompanion("dog").perMonitorPositions?.[firstMonitor], { x: 220, y: 280 });
+  // A chosen background scene belongs to one pet and survives restarts and later edits.
+  state.updateCompanion(dog.id, { displayName: "Rex" });
+  assert.equal(state.ensureCompanion("dog").previewScene, "moon");
+  assert.equal(state.ensureCompanion(primary.petId).previewScene, undefined);
   state.setPrimaryCompanion(primary.id);
   assert.equal(state.getCompanionSnapshot().primaryCompanionId, primary.id);
   const restored = state.ensureCompanion(primary.petId);

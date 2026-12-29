@@ -185,6 +185,8 @@ export type ControlCenterInstalledPet = InstalledPetState & {
     readonly gaze: boolean;
   };
   readonly spriteLayout?: CodexPetSpriteLayout;
+  /** The outfit the pet is set to wear now; absent for pets without a wardrobe. */
+  readonly outfitId?: string;
   readonly rarity?: CatalogPetRarity;
   readonly edition?: string;
 };
@@ -313,6 +315,7 @@ export type ControlCenterSettingsPreferences = Pick<
   | "bubbleTheme"
   | "waitingAnimationDurationMs"
   | "idleCursorGazeEnabled"
+  | "petFeelingsEnabled"
   | "petPoolOrder"
   | "petPoolEnabled"
   | "petConfinementEnabled"
@@ -349,6 +352,7 @@ export type ControlCenterPreferencePatch = {
   readonly bubbleTheme?: BubbleTheme;
   readonly waitingAnimationDurationMs?: WaitingAnimationDurationMs;
   readonly idleCursorGazeEnabled?: boolean;
+  readonly petFeelingsEnabled?: boolean;
   readonly petPoolEnabled?: boolean;
   readonly petConfinementEnabled?: boolean;
   readonly petCrossDisplayEnabled?: boolean;
@@ -1021,6 +1025,19 @@ export interface ControlCenterInvokeMap {
   "openpets:update-companion": {
     readonly args: readonly [id: string, patch: CompanionPatch];
     readonly result: CompanionSnapshot;
+  };
+  "openpets:list-custom-scenes": {
+    readonly args: readonly [];
+    readonly result: readonly string[];
+  };
+  /** Takes WebP bytes and returns the new scene id. */
+  "openpets:add-custom-scene": {
+    readonly args: readonly [bytes: Uint8Array];
+    readonly result: string;
+  };
+  "openpets:remove-custom-scene": {
+    readonly args: readonly [id: string];
+    readonly result: void;
   };
   "openpets:set-plugin-presenter": {
     readonly args: readonly [pluginId: string, id: string | null];
@@ -1927,6 +1944,9 @@ export interface ControlCenterApi {
   readonly getFullscreenStatus: InvokeMethod<"openpets:get-fullscreen-status">;
   readonly setPrimaryCompanion: InvokeMethod<"openpets:set-primary-companion">;
   readonly updateCompanion: InvokeMethod<"openpets:update-companion">;
+  readonly listCustomScenes: InvokeMethod<"openpets:list-custom-scenes">;
+  readonly addCustomScene: InvokeMethod<"openpets:add-custom-scene">;
+  readonly removeCustomScene: InvokeMethod<"openpets:remove-custom-scene">;
   readonly setPluginPresenter: InvokeMethod<"openpets:set-plugin-presenter">;
   readonly getTeamsSnapshot: InvokeMethod<"openpets:teams-snapshot">;
   readonly submitTeamsEnrollment: InvokeMethod<"openpets:teams-enroll">;

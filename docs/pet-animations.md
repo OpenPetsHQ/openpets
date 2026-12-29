@@ -56,7 +56,7 @@ Claimed via `holdHostState` (host priority) or `holdState` (plugin priority) thr
 | `processing` | `loop` | Active (assistant/agents) | Pet Assistant `thinking` / `acting` / `responding` (`pet-assistant-feedback.ts`); coding agent `thinking`/`working`/`editing`/`running`/`testing` reactions. | Appropriate for AI/tool work in progress. |
 | `speaking` | `loop` | Partially wired | Voice Assistant speech output (`pet-assistant-feedback.ts`); plugin TTS synthesis playback (`apps/desktop/src/plugin-media-provider.ts`). | **Gap:** Regular text bubbles (`ctx.pet.speak` without TTS) do not trigger `speaking`, leaving the pet static while talking. Consider a brief `speaking` pulse when a bubble opens on an idle pet. |
 | `focusing` | `loop` | Active | `openpets.focus-buddy` holds `focusing` during active (unpaused) focus blocks (`plugins/official/openpets.focus-buddy/index.js`). | Released cleanly on pause, break transition, end, or plugin stop. |
-| `resting` | `loop` (`intro`/`outro` supported) | Active (plugins) | `openpets.virtual-pet` during a 15-minute Nap (`plugins/official/openpets.virtual-pet/index.js`); `openpets.focus-buddy` during active (unpaused) breaks. Returning from `resting` to `idle` plays the authored wake-up `outro` (`pet-body-coordinator.cjs`), and `pet-window.ts` calls `motionSetWindowResting` so Wander around pauses while asleep. | **Future polish:** Add host auto-sleep on system AFK / quiet hours, optional `resting` during Anxiety Aid relaxation sessions, and host-rendered `Zzz` overlay. |
+| `resting` | `loop` (`intro`/`outro` supported) | Active (host + plugins) | Host auto-sleep after 10 minutes without mouse or keyboard (`pet-auto-sleep.ts`, plugin-tier claim, see *Feelings & Signs*); `openpets.virtual-pet` during a 15-minute Nap (`plugins/official/openpets.virtual-pet/index.js`); `openpets.focus-buddy` during active (unpaused) breaks. Returning from `resting` to `idle` plays the authored wake-up `outro` (`pet-body-coordinator.cjs`), and `pet-window.ts` calls `motionSetWindowResting` so Wander around pauses while asleep. | Every `resting` claim shows drifting Zs, whoever holds it. **Future polish:** quiet hours, optional `resting` during Anxiety Aid relaxation sessions. |
 
 ### Companion Actions (`bindings.actions.*`)
 
@@ -68,8 +68,8 @@ Finite one-shot animations triggered via `perform` through `apps/desktop/src/com
 | `acknowledge` | `once` | Active | `openpets.reminders` (adding a reminder or marking one done); `openpets.water-reminder` (logging a drink); `openpets.virtual-pet` `pet()` fallback when `petted` is unsupported; `openpets.launch-buddy` (optional config); coding agent `success` reaction. | Light positive confirmation across appliances and agents. |
 | `celebrate` | `once` | Active | `openpets.focus-buddy` (focus block complete); `openpets.simple-timer` (timer expiry); `openpets.water-reminder` (multi-day streak); `openpets.virtual-pet` (`play()`, plus `feed()` fallback when `eat` is unsupported); `pet-fetch.ts` (ending a fetch game after ≥1 completed round); `openpets.launch-buddy` (optional config); coding agent `celebrating` reaction. | Milestones and completions. |
 | `error` | `once` | Active | Pet Assistant terminal failures (`apps/desktop/src/pet-assistant-feedback.ts` → `voice-assistant-host.ts`); coding agent `error` reaction mapped in `packages/pet-format/src/motion.ts` (and Motion v1 `events.error` in `companion.ts`). Bound to all 4 failure clips on `hoodie-cat-motion`. | Finite one-shot setback/oops reaction — never a persistent sad state. Ready for future game misses and Virtual Pet v2 neglect nudges. |
-| `eat` | `once` | Active | `openpets.virtual-pet` `feed()` (`plugins/official/openpets.virtual-pet/index.js`), with automatic fallback to `celebrate` when a pet lacks `eat`. | Standard care feeding action. |
-| `petted` | `once` | Active | `openpets.virtual-pet` `pet()` and `pet:clicked` (`plugins/official/openpets.virtual-pet/index.js`), with automatic fallback to `acknowledge` when a pet lacks `petted`. | Future polish: add a native host petting gesture (e.g. cursor rub or double-click) paired with floating hearts so every user sees `petted` even without Virtual Pet. |
+| `eat` | `once` | Active | `openpets.virtual-pet` `feed()` (`plugins/official/openpets.virtual-pet/index.js`), with automatic fallback to `celebrate` when a pet lacks `eat`. | Standard care feeding action. The request also shows a burst of hearts, even on pets without `eat`. |
+| `petted` | `once` | Active | Rubbing the cursor over any companion (`pet-petting-response.ts`, `preemptible: true`, one at a time while the rubbing lasts); `openpets.virtual-pet` `pet()` and `pet:clicked` (`plugins/official/openpets.virtual-pet/index.js`), with automatic fallback to `acknowledge` when a pet lacks `petted`. | Paired with floating hearts. Pets without `petted` artwork still get the hearts. |
 | `pet:<id>:<localId>` | `once` | Supported by contract | Validated and resolvable in `packages/pet-format/src/companion.ts`; takes precedence over an activity with the same qualified ID. | Reserved for pet-specific custom actions invoked by plugins/assistant. |
 
 ### Host-Owned Interactions
@@ -78,6 +78,43 @@ Finite one-shot animations triggered via `perform` through `apps/desktop/src/com
 | --- | --- | --- | --- | --- |
 | `bindings.held` | `loop` | Active | Dragging a Motion v2 pet once pointer movement exceeds the 4 px drag threshold (`apps/desktop/pet-preload.cjs` → `setDragDirection` → `pet-body-coordinator.cjs`). Direction-agnostic so swinging left/right keeps one continuous loop; plain clicks never flash `held`. | Clean click-vs-drag separation. |
 | `bindings.fetch` (`pickup`, `carryLeft`, `carryRight`, `release`, `ball`) | mixed | Active | Right-click → **Play fetch...** (`apps/desktop/src/pet-fetch.ts`, `pet-fetch-session.ts`, `pet-fetch-playback.ts`). Ending a session cleanly after ≥1 completed round triggers an advisory `celebrate`. | Host-owned exclusive play session. |
+
+---
+
+### Feelings & Signs
+
+Cartoon signs above a pet's head are drawn by the pet window, never baked into
+artwork, so they work on every pet and outfit. A pet shows one kind of sign at a
+time, and nothing at all when it is calm.
+
+| Sign | When | Behavior |
+| --- | --- | --- |
+| Zs | The winning companion state is `resting` | One Z about every 1.8 s once the pet has lain down. Hidden behind an open speech bubble; gone the moment the pet wakes. |
+| Hearts | The user rubs the pet, a plugin performs `eat` or `petted`, or an auto-sleeping pet wakes because the user is back | Rubbing adds hearts with distance, up to 7 at once. Rubbing a resting pet gives a small sleepy heart now and then and does not wake it. Next to an open bubble, hearts rise beside the pet. |
+| "!" | An agent reported `waiting` | A hop, then a mark that stays with a small wiggle about every 5 s. Steps aside while the pet is petted. Ends when the agent moves on, the pet is clicked, a Claude permission prompt is answered on the pet, or the user has been at the computer for 2 minutes. |
+
+- **Ownership:** the main process decides *that* a pet needs the user or gets
+  hearts (`agent-attention-core.ts`, `pet-care-hearts.ts`) and sends it as
+  `feelings` in the body snapshot. The preload decides what is on screen
+  (`pet-sign-selection.ts`), where (`pet-head-anchor.ts` reads the head position
+  from the current frame), and how it moves (`pet-sign-motion.ts`).
+- **Look:** Motion pets get glossy signs that swell and tilt. Classic pets get
+  pixel signs that step along their own pixel grid.
+- **Classic pets** have no sleeping or petted artwork. They hold their blink
+  frame with slow breathing instead. The frame is recognised from the sheet
+  (`classic-sleep-face.ts`); a pet without a clear blink stands still.
+- **Auto-sleep** waits while an agent is working (until it has been silent for 10
+  minutes) or needs the user, and while a pet is paused, hidden, dragged, or in
+  another companion state.
+- **Rubbing** needs a stroke there and a stroke back, so a cursor that only
+  crosses the pet never counts. Moving the mouse wakes an auto-sleeping pet, so
+  sleepy hearts are only seen during plugin naps.
+- **Off switch:** Settings → Pets on desktop → **Cartoon effects**
+  (`petFeelingsEnabled`, on by default) covers signs, auto-sleep, and hearts.
+  Nothing is shown under `prefers-reduced-motion`.
+- **Linux:** the X11 window shape grows to cover the signs while they show, and
+  that space takes clicks until they are gone. With native Wayland dragging the pet
+  receives no cursor movement, so rubbing is not detected there.
 
 ---
 
@@ -124,6 +161,7 @@ Body presentation is coordinated across three clear owners:
    5. Continuous `movement` (`run-left` / `run-right`).
    6. Active one-pass `idle` variation (returns to base `idle` after one pass).
    7. Winning semantic context (`semanticState` → `bindings.states[state]`, or legacy coding reaction context → `idle` fallback).
+   - **End of a turn:** agents announce how a turn ended (`success`, `error`, `celebrating`) and never `idle`, so `companion-presentation-bridge.ts` returns the reaction context to `idle` before that closing reaction plays.
    - **Wake-up rule:** Leaving `semantic:resting` for `idle` plays the resting animation's `outro` once when available; direct gestures and incoming actions preempt it immediately.
 
 ---
@@ -132,12 +170,11 @@ Body presentation is coordinated across three clear owners:
 
 Tracked here so future polish stays coordinated across desktop host, official plugins, and pet packages:
 
-1. **Auto-sleep (`resting`) on system AFK / quiet hours** — host-owned opt-out ambient resting after extended system idle (`powerMonitor.getSystemIdleTime()`) or late-night quiet hours, waking cleanly via the resting `outro` on user return.
-2. **Host-rendered semantic visual overlays (`v5-later.md`)** — soft drifting `Zzz` during `resting` and floating hearts on `petted`/`eat`/Fetch, disabled under `prefers-reduced-motion`.
+1. **Quiet hours** — let pets rest late at night, not only after 10 idle minutes.
+2. **More signs (`v5-later.md`)** — hearts after Fetch, and signs for moods beyond sleep, love, and "needs you".
 3. **Brief `speaking` pulse on non-TTS text bubbles** — play a short `speaking` motion when a speech bubble opens on an idle pet without TTS audio.
-4. **Native petting gesture** — lightweight cursor-rub or double-click gesture that triggers `petted` (+ future floating hearts) on any pet even without Virtual Pet enabled.
-5. **Optional `resting` in `openpets.anxiety-aid-tools`** and light `acknowledge`/`greet` in remaining catalog plugins (`day-routine`, `mood-check-in`, `fortune-cookie`, `magic-8-ball`).
-6. **Offstage walk-in / walk-out presence (`v5-later.md`)** — `entering` / `onstage` / `leaving` / `offstage` carrier presence primitive using `movement.left`/`right` to power both summon/dismiss shortcuts and scheduled automations.
+4. **Optional `resting` in `openpets.anxiety-aid-tools`** and light `acknowledge`/`greet` in remaining catalog plugins (`day-routine`, `mood-check-in`, `fortune-cookie`, `magic-8-ball`).
+5. **Offstage walk-in / walk-out presence (`v5-later.md`)** — `entering` / `onstage` / `leaving` / `offstage` carrier presence primitive using `movement.left`/`right` to power both summon/dismiss shortcuts and scheduled automations.
 
 ---
 

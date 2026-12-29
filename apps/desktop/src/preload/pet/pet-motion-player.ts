@@ -1,3 +1,4 @@
+import type { PetArtworkView } from "./pet-head-anchor.js";
 import { motionMaxClipBytes, type MotionAnimation, type MotionBindings, type MotionActivity } from "@open-pets/pet-format/motion";
 
 const encodedCacheBudget = 48 * 1024 * 1024;
@@ -122,6 +123,8 @@ export interface PetMotionPlayer {
   remaining(): number;
   mount(): void;
   hitTest(x: number, y: number): boolean | null;
+  /** The frame on screen right now, or null before the first one. */
+  readArtwork(): PetArtworkView | null;
   dispose(): void;
 }
 
@@ -450,6 +453,17 @@ export function createPetMotionPlayer<TTimer = unknown>({
     return false;
   }
 
+  function readArtwork(): PetArtworkView | null {
+    if (!canvas || !context || canvas.isConnected === false || canvas.width <= 0 || canvas.height <= 0) return null;
+    return {
+      data: context.getImageData(0, 0, canvas.width, canvas.height).data,
+      imageWidth: canvas.width,
+      region: { x: 0, y: 0, width: canvas.width, height: canvas.height },
+      rect: canvas.getBoundingClientRect(),
+      flipped: document.documentElement.dataset.flipX === "true",
+    };
+  }
+
   function dispose(): void {
     disposed = true;
     stop();
@@ -471,5 +485,5 @@ export function createPetMotionPlayer<TTimer = unknown>({
     canvasPresentationId = null;
   }
 
-  return { play, stop, clear, setPaused, setSpeed, clipDurationMs, remaining, mount, hitTest, dispose };
+  return { play, stop, clear, setPaused, setSpeed, clipDurationMs, remaining, mount, hitTest, readArtwork, dispose };
 }

@@ -9,7 +9,7 @@ import {
   IconFilterOff,
   IconHeart,
   IconHeartFilled,
-  IconKeyframes,
+  IconCirclePlay,
   IconLayoutGrid,
   IconPaw,
   IconRefresh,
@@ -38,6 +38,7 @@ import {
   type PageTab,
 } from "../shell/page-kit.js";
 import { GalleryCard } from "./GetPetsGalleryCard.js";
+import { usePrefersReducedMotion } from "./use-pet-animations.js";
 import {
   sortCatalogPets,
   type GetPetsFilter,
@@ -164,6 +165,7 @@ export function GetPetsPage({
   readonly onRequestPet?: () => void;
 }) {
   const { t } = useI18n();
+  const reducedMotion = usePrefersReducedMotion();
   const chipRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const searching = query.trim().length > 0;
   const hasActiveFilters = searching || filter !== "all";
@@ -188,7 +190,7 @@ export function GetPetsPage({
       id: "motion",
       label: t("cc.getPets.tab.motion"),
       count: counts.motion > 0 ? counts.motion : undefined,
-      icon: <IconKeyframes />,
+      icon: <IconCirclePlay />,
     },
     {
       id: "classic",
@@ -401,7 +403,7 @@ export function GetPetsPage({
         {showMotionTab && (
           <div className="cc-group-head">
             <h2 className="cc-group-title" id="motion-gallery-title">
-              <IconKeyframes className="cc-title-icon motion" aria-hidden="true" />
+              <IconCirclePlay className="cc-title-icon motion" aria-hidden="true" />
               {t("cc.getPets.motion.title")}
               {motionPets.length > 0 && <span className="cc-count">{motionPets.length}</span>}
             </h2>
@@ -476,8 +478,8 @@ export function GetPetsPage({
                 key={`${pet.format === "motion" ? "motion" : pet.sourceKind ?? "catalog"}-${pet.id}`}
                 pet={pet}
                 busy={busy}
+                reducedMotion={reducedMotion}
                 isInstalling={installingPetId === pet.id}
-                showFormatBadge={showAllTab && pet.format === "motion"}
                 installProgress={installProgress}
                 claimingTargetKey={claimingTargetKey ?? null}
                 onOpen={() => onOpen(pet.id)}

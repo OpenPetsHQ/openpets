@@ -7,8 +7,10 @@ import { debug, info, warn } from "../shared/logger.js";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import type { ManagerCheckInOffer } from "../teams/manager-check-in-service.js";
 import type { MotionContextReaction } from "@open-pets/pet-format/motion";
+import { createAgentAttention, isAgentTurnFinished, type AgentAttentionMoment } from "./agent-attention-core.js";
 import { petBodyContext } from "./pet-body-state.js";
 import { createClickGreeter } from "./pet-click-greeting.js";
+import { createPettingResponse } from "./pet-petting-response.js";
 import { createPetTransientPresentation, type PetTransientPresentation } from "./pet-transient-presentation.js";
 import {
   applyPetBodyReaction,
@@ -18,6 +20,7 @@ import {
   getTransientReactionAnimationMs,
   isPetWindowDragging,
   mergePetTransientDisplay,
+  setPetNeedsYou,
   setPetReactionState,
   type PetPluginBubbles,
   type PetShowMediaOptions,
@@ -26,9 +29,15 @@ import {
 } from "./pet-window.js";
 import { PetBubbleArbiter, type ActiveBubble, type PetBubbleSink } from "./plugin-bubble-arbiter.js";
 
+/** The pose of a pet and what its agents wanted, before another agent borrows it. */
+export interface AgentPresentationContext {
+  readonly bodyContext: MotionContextReaction | "idle";
+  readonly attention: AgentAttentionMoment;
+}
+
 export interface AgentPresentationToken {
   readonly dismissToken: string;
-  readonly previousBodyContext: MotionContextReaction | "idle";
+  readonly previousContext: AgentPresentationContext;
 }
 
 export interface CompanionPresentationBridgeDeps {
@@ -56,6 +65,8 @@ function getDefaultTransientDisplayDurationMs(transientDisplay: PetTransientDisp
 export function createCompanionPresentationBridge(deps: CompanionPresentationBridgeDeps) {
   let underlyingBodyContext: MotionContextReaction | "idle" = "idle";
   const clickGreeter = createClickGreeter();
+  const pettingResponse = createPettingResponse();
+  const agentAttention = createAgentAttention();
 
   // Plugin bubble slots (SDK v3): the arbiter decides what each slot shows; the
   // sink merges its decisions into the default pet render.
@@ -103,12 +114,43 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
   /** The default pet's bubble arbiter — the Electron bubbles capability targets this. */
   const defaultPetBubbleArbiter = new PetBubbleArbiter(defaultPetBubbleSink);
 
+  /** Shows or clears the "needs you" sign to match what the agents want now. */
+  function syncNeedsYou(): void {
+    const window = deps.getWindow();
+    if (window && !window.isDestroyed()) setPetNeedsYou(window, agentAttention.needsUser());
+  }
+
   function applyDefaultBodyReaction(reaction: OpenPetsReaction): void {
-    const context = petBodyContext(reaction);
+    agentAttention.note(reaction);
+    // Agents announce the end of a turn, never "idle", so the end of a turn is
+    // what returns the body to rest once its closing reaction has played.
+    const turnFinished = isAgentTurnFinished(reaction) && underlyingBodyContext !== "idle";
+    const context = turnFinished ? "idle" : petBodyContext(reaction);
     if (context) underlyingBodyContext = context;
     const window = deps.getWindow();
     if (!window || window.isDestroyed()) return;
+    if (turnFinished) applyPetBodyReaction(window, "idle");
     applyPetBodyReaction(window, reaction);
+    syncNeedsYou();
+  }
+
+  /** The user looked at the pet or answered the agent; keeps the body as it is. */
+  function acknowledgeAgentNeed(): void {
+    agentAttention.acknowledge();
+    syncNeedsYou();
+  }
+
+  function noteUserPresence(present: boolean): void {
+    if (!agentAttention.needsUser()) return;
+    agentAttention.noteUserPresence(present);
+    syncNeedsYou();
+  }
+
+  /** Drops the last working pose of an agent that went silent, so a waking pet rests instead of typing. */
+  function settleSilentAgent(): void {
+    if (agentAttention.keepsAwake() || underlyingBodyContext === "idle") return;
+    underlyingBodyContext = "idle";
+    applyUnderlyingBodyContext();
   }
 
   function applyUnderlyingBodyContext(): void {
@@ -270,13 +312,24 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
     }
   }
 
+  function getInteractionTarget() {
+    const window = deps.getWindow();
+    if (!window || window.isDestroyed() || isPetWindowDragging(window)) return null;
+    return getCompanionPresentation(window, deps.motionHandleId);
+  }
+
+  function petOnRub(): void {
+    const companionId = deps.motionHandleId;
+    void pettingResponse.pet(getInteractionTarget).then((result) => {
+      if (result) debug("pet.default", "petting settled", { companionId, status: result.status });
+    }).catch((error: unknown) => {
+      warn("pet.default", "petting failed", { companionId, error: error instanceof Error ? error.message : String(error) });
+    });
+  }
+
   function greetOnClick(): void {
     const companionId = deps.motionHandleId;
-    void clickGreeter.greet(() => {
-      const window = deps.getWindow();
-      if (!window || window.isDestroyed() || isPetWindowDragging(window)) return null;
-      return getCompanionPresentation(window, companionId);
-    }).then((result) => {
+    void clickGreeter.greet(getInteractionTarget).then((result) => {
       if (result) debug("pet.default", "click greeting settled", { companionId, status: result.status });
     }).catch((error: unknown) => {
       warn("pet.default", "click greeting failed", { companionId, error: error instanceof Error ? error.message : String(error) });
@@ -295,13 +348,13 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
     return transientPresentation.getDismissToken();
   }
 
-  function getAgentBodyContext(): MotionContextReaction | "idle" {
-    return underlyingBodyContext;
+  function getAgentPresentationContext(): AgentPresentationContext {
+    return { bodyContext: underlyingBodyContext, attention: agentAttention.capture() };
   }
 
-  function getAgentPresentationToken(previousBodyContext: MotionContextReaction | "idle"): AgentPresentationToken | undefined {
+  function getAgentPresentationToken(previousContext: AgentPresentationContext): AgentPresentationToken | undefined {
     const dismissToken = transientPresentation.getDismissToken();
-    return dismissToken ? { dismissToken, previousBodyContext } : undefined;
+    return dismissToken ? { dismissToken, previousContext } : undefined;
   }
 
   function isAgentPresentationCurrent(token: AgentPresentationToken): boolean {
@@ -311,10 +364,12 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
   function releaseAgentPresentation(token: AgentPresentationToken): void {
     if (!isAgentPresentationCurrent(token)) return;
     if (!transientPresentation.dismiss(token.dismissToken).matched) return;
-    underlyingBodyContext = token.previousBodyContext;
+    underlyingBodyContext = token.previousContext.bodyContext;
+    agentAttention.restore(token.previousContext.attention);
     const window = deps.getWindow();
     if (window && !window.isDestroyed()) {
       applyPetBodyReaction(window, underlyingBodyContext);
+      syncNeedsYou();
     }
     deps.refreshContent();
   }
@@ -344,10 +399,16 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
     applyExternalPetStatusReaction,
     handleBubbleDismissed,
     greetOnClick,
+    petOnRub,
+    syncNeedsYou,
+    acknowledgeAgentNeed,
+    noteUserPresence,
+    settleSilentAgent,
+    isAgentKeepingAwake: agentAttention.keepsAwake,
     getRenderedDisplay,
     getRenderedBadge,
     getCurrentDismissToken,
-    getAgentBodyContext,
+    getAgentPresentationContext,
     getAgentPresentationToken,
     isAgentPresentationCurrent,
     releaseAgentPresentation,

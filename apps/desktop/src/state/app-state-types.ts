@@ -98,6 +98,8 @@ export interface OpenPetsStateV1 {
     readonly waitingAnimationDurationMs: WaitingAnimationDurationMs;
     /** Whether idle V2 pets follow the global cursor. Defaults to true. */
     readonly idleCursorGazeEnabled: boolean;
+    /** Whether pets doze off, answer petting, and show cartoon signs. Defaults to true. */
+    readonly petFeelingsEnabled: boolean;
     readonly onboardingCompleted: boolean;
     readonly claudeCommandPath?: string;
     readonly nodeCommandPath?: string;

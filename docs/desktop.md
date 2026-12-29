@@ -298,9 +298,10 @@ pet keeps rendering during fullscreen video and games.
 
 ### Tray & windows
 
-- `tray.ts` builds the tray icon (`assets.ts` loads `assets/tray-icon.png`,
-  keeps it as a full-color image, and falls back to a generated icon if the
-  asset is missing) and the context menu,
+- `tray.ts` builds the tray icon (`assets.ts` loads the one-color
+  `assets/trayTemplate.png` paw on macOS, which the system tints for the menu
+  bar, and the full-color `assets/tray-icon.png` elsewhere, falling back to a
+  generated icon if the asset is missing) and the context menu,
   including update status and route-targeted Control Center entries and a "open
   logs" action.
 - `windows.ts` is the Control Center coordinator: it creates the hardened
@@ -459,6 +460,8 @@ compact-composer, and expanded carrier states, keeping mouse passthrough correct
 states. The rects handed to `setShape()` are DIP (logical) pixels, which Electron scales to
 physical pixels internally; they must not be pre-multiplied by the display scaleFactor,
 which double-scales the mask and clipped the pet's top at fractional scales (#238).
+The mask also clips drawing, so the pet document reports where its signs draw
+(`openpets:pet-sign-area`) and the mask includes that box while they show.
 Focus semantics are handled separately by `shouldPetWindowBeFocusable()` in
 `wayland-backend.ts`: X11/XWayland pet windows (the default under the forced
 `--ozone-platform=x11`, see above) are always created focusable, because some X11 window
@@ -829,8 +832,8 @@ updates that exceed the startup read limit fail before replacing the saved file.
 
 The V5 state owns installed pets and opaque companion identities, with one
 companion per installed pet. Each companion owns its name, visibility, position,
-roaming preference, personality, and remembered positions per monitor. The v4
-monitor history follows the imported primary companion. Each companion restores
+roaming preference, preview scene, personality, and remembered positions per
+monitor. The v4 monitor history follows the imported primary companion. Each companion restores
 its own position when a monitor reconnects, even after primary selection changes.
 Primary is a selection, not a distinct
 persistent identity class. Internal default/pinned preferences are derived
@@ -858,7 +861,9 @@ preference, the `idleCursorGazeEnabled` V2 idle-gaze toggle, and canonical
 `voiceAssistantShortcut` accelerator, and `lastSeenWhatsNewVersion` (the newest
 version whose What's new entries were dismissed; written on first launch of a
 fresh install so new users never see the dialog, absent for upgrades from older
-versions). Idle cursor gaze defaults to enabled and
+versions). `petFeelingsEnabled` (**Cartoon effects**, on by default) controls
+auto-sleep, petting hearts, and the signs above pets; see
+[Feelings & Signs](./pet-animations.md#feelings--signs). Idle cursor gaze defaults to enabled and
 is configurable in Control Center → Settings → Pets on desktop. Eligible V2 pets play
 the six-frame row 0 breathing loop, and cursor movement selects a static
 look-direction cell while the cursor is moving and for about 1.2 seconds
@@ -911,14 +916,32 @@ full behavioral description.
 
 #### Desktop companions
 
+Preview scenes (`pets/preview-scene.ts`, art in `renderer/public/scenes/`) are
+Control Center decoration and never reach the desktop pet. A pet stands in the
+same scene on its card and its page, and `ScenePicker.tsx` changes it from
+either place. The choice is saved on the companion as `previewScene`. Until one
+is picked, each Motion pet gets a scene derived from its id and Classic pets use
+the plain stage; a saved scene that no longer exists falls back the same way.
+Scene art is 3:2 with a floor across the bottom 28%, an uncluttered middle, and
+its soft focus baked in.
+
+**Add image** in the picker turns the user's own picture into a scene any pet can
+use. The renderer (`pets/scene-image.ts`) turns it upright, scales it to the
+bundled size and encodes WebP; the main process (`custom-scenes.ts`) checks and
+stores it as one file in the V5 domain's `scenes/` folder, which is the only
+record of which images exist. They are served as `openpets-installed://scene/<id>`.
+Count and size limits live in `custom-scene-contract.ts`. Removing an image puts
+the pets that used it back on their default scene.
+
 Every installed pet has one persistent **companion** (`companion-state.ts`); there
 are no duplicate copies of a catalog pet. The Control Center **Companions** page
 shows one card per companion, grouped into **On your desktop**
-and **Hidden**, each with an **On desktop** switch; **Add companion** offers Get
+and **Hidden**, each with an **On desktop** switch and the pet drawn in the outfit
+it is set to wear now; **Add companion** offers Get
 pets, Pet Studio and Import pet file in one dialog. Opening a card shows the pet
-page: a header (name, Primary/Motion badges, On desktop), two equal panels -
-**Preview** (plays the selected animation, Motion speed) and **Outfit** (pick
-what the pet wears) - and tabs for **Animations** (every animation, filterable by
+page: a header (name, Primary/Motion badges, On desktop), two panels -
+**Preview** (plays the selected animation at the Motion speed in a chosen
+background scene) and **Outfit** (pick what the pet wears) - and tabs for **Animations** (every animation, filterable by
 group; tricks can be played on the desktop), **Personality** (how this
 companion talks; moved here from Assistant), **Behavior** (name, primary,
 wander, remove) and **Outfit schedule**. **Get pets** (`pets/GetPetsPage.tsx`)

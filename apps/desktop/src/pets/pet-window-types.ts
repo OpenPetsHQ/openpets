@@ -15,6 +15,8 @@ export interface PetWindowInteractionHooks {
   readonly onBubbleAction?: (dismissToken: string, actionId: string) => void;
   readonly onBubbleSubmit?: (dismissToken: string, values: Record<string, string | number>) => void;
   readonly onPetEvent?: (name: string, payload: Record<string, unknown>) => void;
+  /** The cursor is being rubbed over the pet; repeats while it goes on. Host-only, never a plugin event. */
+  readonly onPetRubbed?: () => void;
 }
 
 export interface AgentPetWindowOptions extends PetWindowInteractionHooks {

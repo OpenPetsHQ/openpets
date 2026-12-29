@@ -34,6 +34,8 @@ export type PetInteractiveShapeOptions = {
   /** The transient bubble shows a media preview, which can be larger than a text bubble. */
   readonly bubbleHasMedia?: boolean;
   readonly bubbleIsReviewable?: boolean;
+  /** Where the signs above or beside the pet currently draw, in window coordinates (DIP). */
+  readonly signArea?: PetShapeRectangle;
   readonly isExpanded?: boolean;
   readonly isCompactOpen?: boolean;
   /** Practice session overlay: orb + card fill the carrier, so the whole window is interactive. */
@@ -230,6 +232,11 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
     });
   }
 
+  if (options.signArea && !options.isExpanded && !options.isCompactOpen) {
+    const signArea = clipToWindow(options.signArea, options.windowWidth, options.windowHeight);
+    if (signArea) shape.push(signArea);
+  }
+
   return {
     shape,
     petHitbox,
@@ -237,6 +244,15 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
     ...(chatPanel ? { chatPanel } : {}),
     ...(compactComposer ? { compactComposer } : {}),
   };
+}
+
+function clipToWindow(area: PetShapeRectangle, windowWidth: number, windowHeight: number): PetShapeRectangle | null {
+  const left = Math.max(0, Math.floor(area.x));
+  const top = Math.max(0, Math.floor(area.y));
+  const right = Math.min(windowWidth, Math.ceil(area.x + area.width));
+  const bottom = Math.min(windowHeight, Math.ceil(area.y + area.height));
+  if (right <= left || bottom <= top) return null;
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
 export function isRectangleContained(inner: PetShapeRectangle, outer: PetShapeRectangle): boolean {

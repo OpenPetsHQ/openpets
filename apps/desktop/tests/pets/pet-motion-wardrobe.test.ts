@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import * as moduleApi from "node:module";
 import { test } from "node:test";
 
-test("Motion wardrobe resolves preferences, commits, and explicit retries without inventing a worn outfit", async () => {
+test("Motion wardrobe resolves preferences, commits, and explicit retries without inventing a worn outfit", async (context) => {
+  context.mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date(2026, 0, 5, 9, 59, 30) });
   const stateModule = `data:text/javascript,${encodeURIComponent(`
     let preference;
     export function getAppStateSnapshot() { return { pets: { installed: [{ id: "motion" }] } }; }
@@ -63,6 +64,19 @@ test("Motion wardrobe resolves preferences, commits, and explicit retries withou
     assert.equal(preferences.getPetWardrobePreference("motion").outfit, "removed");
     projection.forgetOutfitWindow(1);
     projection.forgetOutfitWindow(2);
+
+    // My Pets shows a pet that has no window: its card must hear about the schedule too.
+    await wardrobe.updatePetWardrobe("motion", {
+      outfit: "auto",
+      schedule: [{ outfit: "coat", when: { time: { from: "10:00", to: "18:00" } } }],
+    });
+    const changed: string[] = [];
+    const unsubscribe = wardrobe.subscribePetWardrobeChanges((id) => changed.push(id));
+    assert.equal(await wardrobe.getRequestedPetOutfitId("motion"), "default");
+    context.mock.timers.tick(60_000);
+    assert.deepEqual(changed, ["motion"]);
+    assert.equal(await wardrobe.getRequestedPetOutfitId("motion"), "coat");
+    unsubscribe();
     wardrobe.setPetWardrobeChangeHandler(null);
   } finally {
     hooks?.deregister();

@@ -112,6 +112,7 @@ export function PetAnimationPreview({
           spriteLayout={spriteLayout}
           state={preview.state}
           size={size === "stage" ? "detail" : "mini"}
+          playing={playing}
         />
       </div>
     );

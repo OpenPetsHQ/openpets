@@ -344,6 +344,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-ipc-registrar.ts`: Centralized `createTypedControlCenterRegistrar` enforcing sender authorization before dispatching typed handlers
 - `src/preload/control-center-preload.ts`: Typed Electron preload script exposing `window.openPetsControlCenter` backed by `ControlCenterApi` (built to `dist/preloads/control-center-preload.cjs`); companion preload entries in `src/preload/` (`plugin-sdk-preload.ts`, `panel-preload.ts`, `pet-fetch-ball-preload.ts`, `plugin-command-form-preload.ts`, `voice-realtime-preload.ts`, `plugin-delivery-preload.ts`) compile to self-contained `dist/preloads/*.cjs` bundles
 - `control-center-companions-ipc.ts`: Authorized companion snapshots/mutations with async pre-primary-switch cancellation and canonical boundary validation.
+- `pets/custom-scenes.ts` / `pets/custom-scene-contract.ts` / `control-center-custom-scenes-ipc.ts`: The user's own background images: bounded WebP files in the V5 domain's `scenes/` folder, their shared id/limit/URL contract, and narrow list/add/remove IPC.
 - `tray.ts`: Tray icon (nativeImage), context menu builder, update status integration, route-targeted Control Center entries, logs folder
 - `external-url-opener.ts`: Shared ordinary external-browser opener; uses Linux `xdg-open` with `GDK_BACKEND` removed from a copied environment, force-terminates only the owned launcher after a 10-second timeout, and preserves caller URL policy
 - `external-url-opener-core.ts`: Electron-free platform/environment policy for external-browser opening; bounds launcher wait, avoids ambiguous-success fallback on timeout, and retains shell fallback for ordinary launcher errors
@@ -380,7 +381,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-app-launcher-ipc.ts`: Authorized launcher management IPC and native picker delegation without exposing target paths.
 - `app-launcher-service.ts` / `app-launcher-platform.ts`: Main-process-owned local launcher records, availability, platform target validation, and shell-free startup.
 - `app-launcher-runtime.ts`: Local launcher persistence, native file picker, OS icon lookup, and detached process startup.
-- `preference-patch.ts`: Pure validation of Control Center preference patches (`validatePreferencePatch`/`PreferencePatch`) for the `update-preferences` IPC path, including waiting animation duration, idle cursor gaze, `petCrossDisplayEnabled`, and Pet Assistant personality fields; consumed by `windows.ts`
+- `preference-patch.ts`: Pure validation of Control Center preference patches (`validatePreferencePatch`/`PreferencePatch`) for the `update-preferences` IPC path, including waiting animation duration, idle cursor gaze, cartoon effects, `petCrossDisplayEnabled`, and Pet Assistant personality fields; consumed by `windows.ts`
 - `assets.ts`: Tray icon loading with generated fallback
 - `display.ts`: Screen geometry helpers, pet window positioning
 - `pet-window-shape.ts`: Shared pet hit-padding, pinned-HUD lift and capped speech-bubble scale geometry plus pure Linux pet hit-shape calculation, including input masks for the compact carrier and the bottom-anchored expanded attached chat panel
@@ -398,7 +399,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `local-ipc-transport.ts`: Single-request socket framing with separate bounded read-idle and in-flight processing deadlines and close-time timer cleanup.
 - `pet-window.ts`: Pet-window factory and public re-export facade: primary and secondary persistent companions share an explicit-content document path and window-local surface geometry; temporary ephemeral windows retain their separate presentation. Delegates state/media/body/loader/Linux shape to:
   - `pet-window-registry.ts`: Single `WeakMap<BrowserWindow, PetWindowRecord>` window state store, surface/menu ports, and Wayland/layer-shell predicates.
-  - `pet-window-shape-linux.ts`: Pinned HUD layout listener and shared Linux `setShape` DIP-to-physical scaling.
+  - `pet-window-shape-linux.ts`: Pinned HUD layout and sign area listeners and shared Linux `setShape` DIP-to-physical scaling.
   - `pet-window-media.ts`: Reaction/sprite overrides, per-window scale overrides, WebAudio playback, and TTS speech.
   - `pet-window-body-bridge.ts`: Body state/visibility bridge, companion presentation engine adapter, finite/fetch actions, and wardrobe snapshot coordination.
   - `pet-window-loader.ts`: Document sequence allocation, per-window HTML storage, focus policy, and persistent/explicit content loading.
@@ -429,6 +430,11 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `wayland-layer-backend.ts`: Electron adapter that owns the native helper process/socket, reconnect generations, timers, frame scheduling, `NativeImage` conversion, renderer pointer replay, drag/menu behavior, and patched pet-window methods
 - `wayland-layer-protocol.ts`: Electron-free layer-shell wire encoders, incremental helper-message decoder, transparent BGRA cropping, and pointer button/coordinate mapping
 - `pet-click-greeting.ts`: Built-in click response — one cooldown-limited `greet` through the companion presentation engine.
+- `pet-petting-response.ts`: Built-in rub response — one preemptible `petted` at a time while the rubbing lasts.
+- `pet-auto-sleep.ts`: Injected-clock controller that holds `resting` on every free companion after 10 idle minutes and releases it when the user is back; carriers supply their own `sleeper` port.
+- `agent-attention-core.ts`: Pure per-carrier record of whether agents are working or need the user, including staleness and "the user has seen it" rules.
+- `pet-care-hearts.ts`: Adds hearts to the `eat` / `petted` actions plugins perform.
+- `../preload/pet/pet-feelings.ts`: Owns the sign layer above the pet: standing sign, hearts, Classic closed eyes, timers, and the area signs draw in. Pure collaborators: `pet-sign-selection.ts` (which sign), `pet-sign-motion.ts` (keyframes), `pet-rub-gesture.ts` (rubbing versus crossing), `pet-head-anchor.ts` (head position from the current frame), `classic-sleep-face.ts` (blink frame of a Classic sheet).
 - `menu-icons.ts`: Cached 16×16 @2x monochrome Tabler stroke and SVG data-URL color-emoji `NativeImage` renderer (using `sharp`, with macOS template-image tinting for monochrome icons) for native Electron context menus.
 - `pet-window-context-menu.ts` / `pet-command-form-window.ts`: Native/layer-shell pet context-menu lifecycle (`pet-window-context-menu.ts`) and hardened command-form window (`pet-command-form-window.ts`, deriving authenticated IPC channels from `src/preload/plugin-command-form-channels.ts` and `dist/preloads/plugin-command-form-preload.cjs`) serving persistent companions with companion-first grouping (`Play fetch` + `Tricks ▸`, look & behavior, enabled plugins with per-plugin color emoji icons + `App launcher ▸`, and customize/Control Center/hide actions) while keeping temporary agent windows minimal
 - `pet-window-gaze.ts`: Shared preference-gated, movement-driven V2 idle cursor-glance controller; active glances select static gaze cells while expiration, dead-zone, and disable reset the sprite to animated idle, including custom manifest gaze-anchor geometry and flipped gaze IPC updates
@@ -477,7 +483,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-paths.ts`: Safe path resolution for pet directories
 - `pet-atlas-validation.ts`: Sharp decoder adapter for shared package atlas and activity validation.
 - `@open-pets/pet-format/activities` and `/wardrobe`: Pure activity metadata and wardrobe/schedule contracts shared with other hosts.
-- `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role (with locked-outfit fallback to `default`), minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot enriched with Motion outfit rarity/unlock metadata, and validated preference updates (rejecting manual equip or newly scheduled locked outfits)
+- `pet-wardrobe.ts`: Wardrobe owner — render-time outfit resolution for every pet window role (with locked-outfit fallback to `default`), minute-aligned schedule timer that re-renders pets whose scheduled outfit changed, Control Center wardrobe snapshot enriched with Motion outfit rarity/unlock metadata, the requested outfit id for My pets cards, and validated preference updates (rejecting manual equip or newly scheduled locked outfits)
 - `pet-window-refresh.ts`: Acyclic `PetRefreshRegistry` (`registerPetRefresher` / `refreshPetWindowsForPetId` / `refreshAllPetWindows`) invoked for per-pet presentation changes (flip, outfit) or global changes (speech bubble style, motion speed, scale); controllers register at startup in `main.ts`.
 - `codex-pets.ts`: Import from `~/.codex/pets/` with validation
 - `codex-pets-core.ts`: Desktop gaze geometry and Codex enumeration limits; metadata, layout, and atlas policy belong to `@open-pets/pet-format`.

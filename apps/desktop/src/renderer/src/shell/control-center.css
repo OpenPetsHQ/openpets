@@ -5,38 +5,45 @@
 
 .cc-shell {
   --cc-bg: #f6f7fb;
-  --cc-sidebar: #f1f3f9;
+  --cc-sidebar: #eff2fa;
+  --cc-nav-active: #d4e3fd;
+  --cc-nav-active-count: #bdd5fd;
   --cc-surface: #ffffff;
   --cc-surface-2: #f4f6fb;
-  --cc-art: #eef2fb;
+  --cc-art: #e9f1fe;
   --cc-line: #e4e8f1;
   --cc-line-strong: #d3d9e6;
   --cc-ink: #121a2e;
   --cc-ink-2: #3c465e;
   --cc-muted: #6b7489;
-  --cc-accent: #1f6bff;
-  --cc-accent-ink: #1559de;
-  --cc-accent-soft: #e9f0ff;
-  --cc-accent-line: #b9cdfb;
-  --cc-motion: #6d4fe0;
-  --cc-motion-soft: #efebff;
+  --cc-accent: #0b60f8;
+  --cc-accent-ink: #0b4fe0;
+  --cc-accent-soft: #e2edfe;
+  --cc-accent-line: #a9c8fc;
+  --cc-motion: var(--cc-accent-ink);
+  --cc-motion-soft: var(--cc-accent-soft);
   --cc-danger: #d93a3a;
   --cc-danger-soft: #fdecec;
   --cc-ok: #12935b;
   --cc-stage: radial-gradient(120% 90% at 50% 40%, #ffffff 0%, #eef3fe 55%, #e4ebfb 100%);
+  --cc-stage-shadow: rgba(18, 26, 46, 0.13);
+  --cc-stage-motion: linear-gradient(180deg in oklab, #f1f6ff 0%, #dfeafd 100%);
+  --cc-stage-motion-ring: rgba(11, 96, 248, 0.12);
+  --cc-stage-classic: linear-gradient(180deg in oklab, #faf8f4 0%, #f0ece3 100%);
+  --cc-stage-classic-ring: rgba(120, 108, 88, 0.12);
   --cc-radius: 14px;
   --cc-radius-sm: 10px;
-  --cc-backdrop:
-    radial-gradient(900px 520px at 0% -10%, #dfe9ff 0%, transparent 60%),
-    radial-gradient(760px 480px at 100% 0%, #ece6ff 0%, transparent 58%),
-    radial-gradient(700px 520px at 60% 110%, #e4f1ff 0%, transparent 60%),
-    #f4f6fb;
-  --cc-glass: rgba(255, 255, 255, 0.68);
-  --cc-glass-strong: rgba(255, 255, 255, 0.82);
+  --cc-backdrop: #fdfdfe;
+  --cc-glass: #ffffff;
+  --cc-glass-strong: #ffffff;
   --cc-glass-line: rgba(255, 255, 255, 0.9);
-  --cc-glass-edge: rgba(200, 210, 232, 0.55);
-  --cc-glass-blur: blur(18px) saturate(1.5);
-  --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(18, 26, 46, 0.04);
+  --cc-glass-edge: var(--cc-line);
+  --cc-glass-blur: none;
+  --cc-glass-shadow: 0 1px 2px rgba(18, 26, 46, 0.04);
+  --cc-chip-active-bg: #deeafd;
+  --cc-chip-active-ink: var(--cc-accent-ink);
+  --cc-chip-active-count-bg: #c6dbfe;
+  --cc-chip-active-count-ink: var(--cc-accent-ink);
 
   display: grid;
   grid-template-columns: 212px minmax(0, 1fr);
@@ -50,6 +57,8 @@
 body.theme-dark .cc-shell {
   --cc-bg: #12151d;
   --cc-sidebar: #161a24;
+  --cc-nav-active: rgba(91, 147, 255, 0.2);
+  --cc-nav-active-count: rgba(91, 147, 255, 0.28);
   --cc-surface: #1b202c;
   --cc-surface-2: #212736;
   --cc-art: #232a3a;
@@ -62,21 +71,27 @@ body.theme-dark .cc-shell {
   --cc-accent-ink: #8db4ff;
   --cc-accent-soft: rgba(91, 147, 255, 0.14);
   --cc-accent-line: rgba(91, 147, 255, 0.45);
-  --cc-motion: #a996ff;
-  --cc-motion-soft: rgba(169, 150, 255, 0.14);
+  --cc-motion: var(--cc-accent-ink);
+  --cc-motion-soft: var(--cc-accent-soft);
   --cc-danger: #ff7b7b;
   --cc-danger-soft: rgba(255, 123, 123, 0.12);
   --cc-ok: #4fd18f;
   --cc-stage: radial-gradient(120% 90% at 50% 40%, #2a3245 0%, #1f2534 60%, #1a1f2b 100%);
-  --cc-backdrop:
-    radial-gradient(900px 520px at 0% -10%, rgba(60, 100, 200, 0.22) 0%, transparent 60%),
-    radial-gradient(760px 480px at 100% 0%, rgba(120, 90, 220, 0.16) 0%, transparent 58%),
-    #11141c;
-  --cc-glass: rgba(32, 38, 54, 0.6);
-  --cc-glass-strong: rgba(36, 43, 60, 0.78);
+  --cc-stage-shadow: rgba(0, 0, 0, 0.34);
+  --cc-stage-motion: linear-gradient(180deg in oklab, #232d45 0%, #1b2336 100%);
+  --cc-stage-motion-ring: rgba(91, 147, 255, 0.16);
+  --cc-stage-classic: linear-gradient(180deg in oklab, #292725 0%, #211f1d 100%);
+  --cc-stage-classic-ring: rgba(255, 245, 230, 0.08);
+  --cc-backdrop: #12151d;
+  --cc-glass: #1b202c;
+  --cc-glass-strong: #1f2532;
   --cc-glass-line: rgba(255, 255, 255, 0.06);
-  --cc-glass-edge: rgba(255, 255, 255, 0.085);
-  --cc-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --cc-glass-edge: var(--cc-line);
+  --cc-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --cc-chip-active-bg: rgba(91, 147, 255, 0.2);
+  --cc-chip-active-ink: var(--cc-accent-ink);
+  --cc-chip-active-count-bg: rgba(91, 147, 255, 0.26);
+  --cc-chip-active-count-ink: var(--cc-accent-ink);
 }
 
 /* Sidebar */
@@ -86,23 +101,22 @@ body.theme-dark .cc-shell {
   flex-direction: column;
   gap: 2px;
   padding: 18px 12px;
-  background: var(--cc-glass);
-  border-right: 1px solid var(--cc-glass-edge);
-  backdrop-filter: var(--cc-glass-blur);
+  background: var(--cc-sidebar);
+  border-right: 1px solid var(--cc-line);
   overflow-y: auto;
 }
 
 .cc-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 2px 8px 18px;
+  gap: 11px;
+  padding: 2px 8px 20px;
 }
 
 .cc-brand-logo {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 42px;
+  height: 42px;
+  filter: drop-shadow(0 2px 4px rgba(11, 63, 214, 0.28));
 }
 
 .cc-brand-text {
@@ -112,8 +126,9 @@ body.theme-dark .cc-shell {
 }
 
 .cc-brand-text strong {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--cc-ink);
 }
 
@@ -150,13 +165,14 @@ body.theme-dark .cc-shell {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  min-height: 36px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--cc-radius-sm);
   background: transparent;
-  color: var(--cc-ink-2);
+  color: var(--cc-ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -173,56 +189,21 @@ body.theme-dark .cc-shell {
 }
 
 .cc-nav-item.active {
-  position: relative;
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent-ink);
-}
-
-.cc-nav-item.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--cc-accent);
-}
-
-body.theme-dark .cc-nav-item.active {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-}
-
-.cc-nav-item.quiet {
-  color: var(--cc-muted);
-  font-size: 13px;
-}
-
-body.theme-dark .cc-nav-item.quiet {
-  color: var(--cc-ink-2);
-  opacity: 0.84;
-}
-
-body.theme-dark .cc-nav-item.quiet:hover,
-body.theme-dark .cc-nav-item.quiet.active {
-  opacity: 1;
-}
-
-.cc-nav-item.quiet.active {
+  background: var(--cc-nav-active);
   color: var(--cc-accent-ink);
 }
 
 .cc-nav-icon {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   flex: none;
 }
 
 .cc-nav-icon svg {
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
 }
 
 .cc-nav-label {
@@ -243,7 +224,7 @@ body.theme-dark .cc-nav-item.quiet.active {
 }
 
 .cc-nav-item.active .cc-nav-count {
-  background: color-mix(in srgb, var(--cc-accent) 16%, transparent);
+  background: var(--cc-nav-active-count);
   color: var(--cc-accent-ink);
 }
 
@@ -475,8 +456,8 @@ body.theme-dark .cc-hero[data-art="feedback"] {
 }
 
 .cc-tab.active .cc-tab-count {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
 }
 
 .cc-group-description {
@@ -878,12 +859,6 @@ body.theme-dark .cc-illustrated-empty-art::before {
   stroke-width: 2.2;
 }
 
-.cc-badge-motion {
-  background: var(--cc-motion-soft);
-  border-color: color-mix(in srgb, var(--cc-motion) 24%, transparent);
-  color: var(--cc-motion);
-}
-
 /* Motion rarity tiers: Common stays visually quiet so Rare/Epic/Legendary pop. */
 .cc-rarity-badge {
   display: inline-flex;
@@ -958,18 +933,6 @@ body.theme-dark .cc-shell .cc-rarity-badge.is-rarity-legendary {
 }
 .cc-card.is-rarity-legendary {
   border-color: color-mix(in srgb, #d97706 46%, var(--cc-line));
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cc-card.is-rarity-epic,
-  .cc-card.is-rarity-legendary {
-    transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
-  }
-  .cc-card.is-rarity-epic:hover {
-    box-shadow: 0 6px 20px -10px color-mix(in srgb, #7c3aed 38%, transparent);
-  }
-  .cc-card.is-rarity-legendary:hover {
-    box-shadow: 0 8px 24px -10px color-mix(in srgb, #d97706 46%, transparent);
-  }
 }
 
 .cc-card-rarity-corner {
@@ -1063,7 +1026,6 @@ body.theme-dark .cc-shell .cc-rarity-badge.is-rarity-legendary {
 }
 .cc-outfit.is-locked {
   opacity: 0.86;
-  border-style: dashed;
 }
 .cc-outfit-lock-badge {
   position: absolute;
@@ -1182,61 +1144,95 @@ body.theme-dark .cc-status-yellow {
 .cc-chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 7px;
 }
 
-.cc-chip,
-.cc-chip-static {
+.cc-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid var(--cc-line-strong);
+  border: 1px solid var(--cc-line);
   background: var(--cc-surface);
   color: var(--cc-ink-2);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
-}
-
-.cc-chip {
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 60ms ease-out, border-color 60ms ease-out, color 60ms ease-out;
 }
 
-.cc-chip:hover {
-  border-color: var(--cc-accent-line);
+.cc-chip:has(.cc-chip-count) {
+  padding-right: 7px;
+}
+
+.cc-chip:hover:not(.active) {
+  background: var(--cc-surface-2);
+  border-color: var(--cc-line-strong);
+  color: var(--cc-ink);
 }
 
 .cc-chip.active {
-  background: var(--cc-accent-soft);
-  border-color: var(--cc-accent-line);
-  color: var(--cc-accent-ink);
+  background: var(--cc-chip-active-bg);
+  border-color: var(--cc-chip-active-bg);
+  color: var(--cc-chip-active-ink);
 }
 
 .cc-chip-static {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 22px;
   padding: 0 9px;
-  font-size: 11.5px;
+  border-radius: 999px;
+  border: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
   color: var(--cc-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .cc-chip-static.active {
-  background: color-mix(in srgb, var(--cc-ok) 12%, transparent);
+  background: color-mix(in oklab, var(--cc-ok) 12%, transparent);
   border-color: transparent;
   color: var(--cc-ok);
 }
 
 .cc-chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--cc-ink) 7%, transparent);
   color: var(--cc-muted);
-  font-size: 11.5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
+  transition: background-color 60ms ease-out, color 60ms ease-out;
+}
+
+.cc-chip:hover:not(.active) .cc-chip-count {
+  background: color-mix(in oklab, var(--cc-ink) 10%, transparent);
+  color: var(--cc-ink-2);
 }
 
 .cc-chip.active .cc-chip-count {
-  color: var(--cc-accent-ink);
+  background: var(--cc-chip-active-count-bg);
+  color: var(--cc-chip-active-count-ink);
+}
+
+@media (forced-colors: active) {
+  .cc-chip.active {
+    border: 2px solid Highlight;
+  }
 }
 
 /* Selected states change fill and color only, never font weight: bolder text
@@ -1368,7 +1364,6 @@ body.theme-dark .cc-segmented button.active {
 }
 
 .cc-switch:focus-visible,
-.cc-chip:focus-visible,
 .cc-segmented button:focus-visible,
 .cc-tab:focus-visible,
 .cc-outfit:focus-visible,
@@ -1377,6 +1372,11 @@ body.theme-dark .cc-segmented button.active {
 .cc-back:focus-visible {
   outline: 2px solid var(--cc-accent);
   outline-offset: 2px;
+}
+
+.cc-chip:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
 }
 
 .cc-icon-button {
@@ -1577,7 +1577,7 @@ body.theme-dark .cc-segmented button.active {
   box-shadow: var(--cc-glass-shadow);
   backdrop-filter: var(--cc-glass-blur);
   overflow: hidden;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 70ms ease-out;
 }
 
 .cc-card:hover {
@@ -1623,22 +1623,20 @@ body.theme-dark .cc-segmented button.active {
   height: 14%;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(18, 26, 46, 0.13) 0%, transparent 72%);
+  background: radial-gradient(ellipse at center, var(--cc-stage-shadow) 0%, transparent 72%);
   pointer-events: none;
   z-index: 0;
 }
 
-body.theme-dark .cc-card-art::after {
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.34) 0%, transparent 72%);
-}
-
 .cc-card-art .pet-preview-image-shell,
+.cc-card-art .pet-anim-preview,
 .cc-card-art > img {
   position: relative;
   z-index: 1;
 }
 
-.cc-card-art .pet-preview-image-shell {
+.cc-card-art .pet-preview-image-shell,
+.cc-card-art .pet-anim-preview {
   width: 78% !important;
   height: 86% !important;
 }
@@ -1654,6 +1652,85 @@ body.theme-dark .cc-card-art::after {
 .cc-card.is-hidden .cc-card-art > * {
   opacity: 0.45;
   filter: grayscale(0.6);
+}
+
+/* A pet card shows the pet standing in its scene, floor along the bottom edge. */
+.cc-card-art.has-scene,
+.cc-card.is-hidden .cc-card-art.has-scene {
+  box-shadow: none;
+}
+
+/* Motion art keeps room above the pet for jumps, so it may use the card's full height. */
+.cc-card-art.has-scene.is-motion .pet-preview-image-shell,
+.cc-card-art.has-scene.is-motion .pet-anim-preview {
+  width: 100% !important;
+  height: 95% !important;
+  padding-top: 0;
+}
+
+.cc-card-art.has-scene .sprite-frame {
+  position: relative;
+  z-index: 1;
+}
+
+.cc-card-art.has-scene::after {
+  bottom: 2%;
+  width: 40%;
+  height: 11%;
+  background: radial-gradient(ellipse at center, rgba(20, 28, 52, 0.34) 0%, transparent 70%);
+}
+
+.cc-card-art > .cc-card-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+.cc-card.is-hidden .cc-card-art.has-scene {
+  opacity: 0.6;
+  filter: grayscale(0.7);
+}
+
+.cc-card.is-hidden .cc-card-art.has-scene > * {
+  opacity: 1;
+  filter: none;
+}
+
+/* Covers the card's picture so the button sits in its bottom corner; clicks elsewhere still open the pet. */
+.cc-card > .cc-scene-picker {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px;
+  aspect-ratio: 4 / 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.cc-card > .cc-scene-picker > * {
+  pointer-events: auto;
+}
+
+.cc-card:hover > .cc-scene-picker,
+.cc-card:focus-within > .cc-scene-picker,
+.cc-card > .cc-scene-picker.is-open {
+  opacity: 1;
+}
+
+.cc-scene-picker.is-compact .cc-stage-pill-btn {
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
 }
 
 .cc-card-name {
@@ -1780,10 +1857,26 @@ body.theme-dark .cc-card-art::after {
 }
 
 .cc-card-art.is-motion {
-  background: radial-gradient(circle at 50% 70%, var(--cc-motion-soft), transparent 72%), var(--cc-stage);
+  background: var(--cc-stage-motion);
+  box-shadow: inset 0 0 0 1px var(--cc-stage-motion-ring);
 }
 
-.cc-card-art.is-motion .pet-preview-image-shell {
+.cc-card-art.is-classic {
+  background: var(--cc-stage-classic);
+  box-shadow: inset 0 0 0 1px var(--cc-stage-classic-ring);
+}
+
+@media (forced-colors: active) {
+  .cc-card-art.is-motion {
+    border: 2px solid Highlight;
+  }
+  .cc-card-art.is-classic {
+    border: 1px dashed CanvasText;
+  }
+}
+
+.cc-card-art.is-motion .pet-preview-image-shell,
+.cc-card-art.is-motion .pet-anim-preview {
   padding-top: 16px;
   box-sizing: border-box;
 }
@@ -2082,13 +2175,16 @@ body.theme-dark .cc-card-stat-paws svg {
   top: 16px;
   right: 16px;
   z-index: 2;
-  background: color-mix(in srgb, var(--cc-surface) 84%, transparent);
-  border-color: color-mix(in srgb, var(--cc-line-strong) 80%, transparent);
-  backdrop-filter: blur(8px);
+  border-color: transparent;
+  background: var(--cc-surface);
+  box-shadow: 0 1px 4px rgba(18, 26, 46, 0.18);
 }
 
-.cc-card-rarity-corner .cc-badge-motion {
-  backdrop-filter: blur(8px);
+.cc-card-corner-heart:hover,
+.cc-card-corner-heart.is-hearted,
+.cc-card-corner-heart.is-hearted:hover {
+  border-color: transparent;
+  background: var(--cc-surface);
 }
 
 /* Quiet dashed "Add a companion" ghost card shown on My Pets when <= 2 pets installed */
@@ -2146,12 +2242,14 @@ body.theme-dark .cc-card-stat-paws svg {
 .cc-heart-btn.cc-heart-header-btn {
   height: 34px;
   padding: 0 12px;
-  border-color: var(--cc-line-strong);
+  border-color: var(--cc-line);
   background: var(--cc-surface);
+  color: var(--cc-ink);
   font-size: 13px;
 }
 
 .cc-heart-btn.cc-heart-header-btn.is-hearted {
+  color: #e11d48;
   border-color: rgba(225, 29, 72, 0.35);
   background: rgba(225, 29, 72, 0.1);
 }
@@ -2897,9 +2995,6 @@ body.theme-dark .cc-card-stat-paws svg {
   }
 }
 
-
-
-
 .cc-pager {
   display: flex;
   align-items: center;
@@ -2945,8 +3040,8 @@ body.theme-dark .cc-card-stat-paws svg {
 .cc-pet-avatar {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 62px;
+  height: 62px;
   flex: none;
   border-radius: 14px;
   border: 1px solid var(--cc-line);
@@ -2956,8 +3051,8 @@ body.theme-dark .cc-card-stat-paws svg {
 
 .cc-pet-avatar .pet-preview-image-shell,
 .cc-pet-avatar .sprite-frame {
-  width: 48px !important;
-  height: 52px !important;
+  width: 56px !important;
+  height: 60px !important;
   filter: none;
 }
 
@@ -2975,6 +3070,67 @@ body.theme-dark .cc-card-stat-paws svg {
   letter-spacing: -0.015em;
   line-height: 1.1;
   color: var(--cc-ink);
+}
+
+.cc-pet-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.cc-pet-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cc-pet-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-pet-meta-item + .cc-pet-meta-item::before {
+  content: "";
+  width: 1px;
+  height: 13px;
+  margin: 0 6px 0 12px;
+  background: var(--cc-line-strong);
+}
+
+.cc-pet-meta-item svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-badges > .cc-pet-meta-item {
+  gap: 5px;
+  height: 22px;
+  margin-right: 4px;
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cc-badges > .cc-pet-meta-item svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cc-pet-meta-item.is-motion,
+.cc-badges > .cc-pet-meta-item.is-motion {
+  color: var(--cc-accent-ink);
+}
+
+.cc-heart-header-btn + .cc-pet-visibility {
+  padding-left: 14px;
+  border-left: 1px solid var(--cc-line-strong);
 }
 
 .cc-pet-name-row {
@@ -3054,6 +3210,13 @@ body.theme-dark .cc-card-stat-paws svg {
   gap: 16px;
 }
 
+/* The preview keeps close to the scenes' 3:2 shape beside the outfits. */
+@media (min-width: 1021px) {
+  .cc-showcase.is-installed {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+
 .cc-showcase.is-single {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -3105,6 +3268,54 @@ body.theme-dark .cc-card-stat-paws svg {
   white-space: nowrap;
 }
 
+.cc-outfit-panel .cc-panel-head h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.cc-outfit-panel .cc-foot-note {
+  padding: 0;
+  background: transparent;
+}
+
+.cc-soft-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.cc-soft-btn:hover:not(:disabled) {
+  background: var(--cc-nav-active);
+}
+
+.cc-soft-btn:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-soft-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cc-soft-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
 .cc-panel-head h2 {
   margin: 0;
   min-width: 0;
@@ -3116,10 +3327,9 @@ body.theme-dark .cc-card-stat-paws svg {
   font-weight: 650;
 }
 
-.cc-stage-heading {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+.cc-preview-panel {
+  padding: 0;
+  overflow: hidden;
 }
 
 .cc-stage-live-dot {
@@ -3200,10 +3410,326 @@ body.theme-dark .cc-stage::after {
   aspect-ratio: 144 / 156;
 }
 
+.cc-preview-panel > .cc-stage {
+  border-radius: inherit;
+}
+
+/* Scenes: the pet's feet land on the scene's floor, which fills the bottom 28%. */
+.cc-stage > .cc-stage-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+.cc-preview-panel > .cc-stage > .pet-anim-preview {
+  inset: 7% 0;
+}
+
+/* Classic frames keep their own shape, so a wide stage never reveals the next frame. */
+.cc-preview-panel > .cc-stage > .pet-anim-preview > svg {
+  width: auto;
+  height: 100%;
+  margin: 0 auto;
+  aspect-ratio: 144 / 156;
+}
+
+.cc-preview-panel > .cc-stage::after {
+  bottom: 5.5%;
+  width: min(34%, 190px);
+  height: 8%;
+}
+
+.cc-stage.has-scene::after,
+body.theme-dark .cc-stage.has-scene::after {
+  background: radial-gradient(ellipse at center, rgba(10, 16, 40, 0.5) 0%, transparent 70%);
+}
+
+/* Controls sit on the stage as solid pills, so they stay readable on any scene. */
+.cc-stage > .cc-stage-bar {
+  position: absolute;
+  right: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.cc-stage-bar > * {
+  pointer-events: auto;
+}
+
+.cc-stage-bar > .cc-spacer {
+  pointer-events: none;
+}
+
+.cc-stage-bar.is-top {
+  top: 12px;
+}
+
+.cc-stage-bar.is-bottom {
+  bottom: 12px;
+}
+
+.cc-stage-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cc-surface);
+  box-shadow: 0 1px 4px rgba(18, 26, 46, 0.18);
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+body.theme-dark .cc-stage-pill {
+  background: var(--cc-surface-2);
+  box-shadow: 0 0 0 1px var(--cc-line-strong);
+}
+
+.cc-stage-pill svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.cc-stage-pill.cc-stage-heading {
+  flex: 0 1 auto;
+}
+
+.cc-stage-heading > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-stage-pill.cc-stage-note {
+  display: block;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--cc-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 32px;
+  text-overflow: ellipsis;
+}
+
+.cc-stage-pill-btn {
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.cc-stage-pill-btn:hover,
+.cc-stage-pill-btn[aria-expanded="true"] {
+  color: var(--cc-accent-ink);
+}
+
+.cc-stage-pill-btn:focus-visible,
+.cc-scene-option:focus-visible,
+.cc-scene-remove:focus-visible,
+.cc-scene-action:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-stage-pill-btn.is-round {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.cc-scene-popover.cc-popover[popover] {
+  width: 372px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--cc-line);
+  border-radius: 14px;
+  background: var(--cc-surface);
+  box-shadow: 0 12px 32px rgba(18, 26, 46, 0.18);
+}
+
+.cc-scene-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cc-scene-option {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--cc-ink-2);
+  font-size: 12px;
+  font-weight: 550;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cc-scene-own {
+  position: relative;
+  display: grid;
+}
+
+.cc-scene-remove {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cc-surface);
+  box-shadow: 0 1px 4px rgba(18, 26, 46, 0.24);
+  color: var(--cc-ink);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cc-scene-own:hover .cc-scene-remove,
+.cc-scene-own:focus-within .cc-scene-remove {
+  opacity: 1;
+}
+
+.cc-scene-remove:hover {
+  color: var(--cc-danger);
+}
+
+.cc-scene-remove svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Stays in reach under a long list of added images. */
+.cc-scene-foot {
+  position: sticky;
+  bottom: -10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 -10px -10px;
+  padding: 10px;
+  background: var(--cc-surface);
+}
+
+.cc-scene-foot > .cc-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.cc-scene-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-scene-action.is-add {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-scene-action svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-scene-action:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--cc-accent-line);
+}
+
+.cc-scene-action.active {
+  box-shadow: 0 0 0 2px var(--cc-accent);
+  color: var(--cc-accent-ink);
+}
+
+.cc-scene-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cc-scene-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.cc-scene-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cc-scene-option:hover {
+  color: var(--cc-ink);
+}
+
+.cc-scene-option:hover .cc-scene-thumb {
+  box-shadow: 0 0 0 2px var(--cc-accent-line);
+}
+
+.cc-scene-option.active {
+  color: var(--cc-accent-ink);
+}
+
+.cc-scene-option.active .cc-scene-thumb {
+  box-shadow: 0 0 0 2px var(--cc-accent);
+}
+
+.cc-pick-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--cc-accent);
+  color: #ffffff;
+}
+
+.cc-pick-check svg {
+  width: 12px;
+  height: 12px;
+}
+
 .cc-outfit-grid {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   align-content: start;
   gap: 10px;
   min-height: 0;
@@ -3214,47 +3740,41 @@ body.theme-dark .cc-stage::after {
 .cc-outfit {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 9px;
-  border: 1px solid var(--cc-glass-edge);
+  gap: 4px;
+  padding: 6px 8px 10px;
+  border: 0;
   border-radius: 12px;
-  background: var(--cc-glass-strong);
+  background: var(--cc-art);
+  box-shadow: 0 0 0 1px transparent;
   color: var(--cc-ink);
   font: inherit;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: box-shadow 120ms ease;
 }
 
 .cc-outfit:hover:not(:disabled) {
-  border-color: var(--cc-accent-line);
+  box-shadow: 0 0 0 2px var(--cc-accent-line);
+}
+
+.cc-outfit.active,
+.cc-outfit.active:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--cc-accent);
 }
 
 .cc-outfit:disabled {
   cursor: default;
 }
 
-.cc-outfit.active {
-  border-color: var(--cc-accent);
-  background: var(--cc-accent-soft);
-  box-shadow: 0 0 0 1px var(--cc-accent);
-}
-
 .cc-outfit-art {
   display: grid;
   place-items: center;
-  aspect-ratio: 600 / 641;
-  border-radius: 8px;
-  background: var(--cc-art);
+  aspect-ratio: 5 / 4;
   overflow: hidden;
 }
 
-.cc-outfit.active .cc-outfit-art {
-  background: var(--cc-surface);
-}
-
 .cc-outfit-art .pet-preview-image-shell {
-  width: 88% !important;
-  height: 88% !important;
+  width: 100% !important;
+  height: 100% !important;
   filter: none;
 }
 
@@ -3269,23 +3789,25 @@ body.theme-dark .cc-stage::after {
 
 .cc-sticky-dock {
   position: sticky;
-  top: 12px;
+  top: 0;
   z-index: 4;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin: 0 -4px;
+  padding: 6px 4px 0;
+  background: var(--cc-backdrop);
 }
 
 .cc-tabs {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   width: fit-content;
-  padding: 3px;
-  border: 1px solid var(--cc-glass-edge);
-  border-radius: 12px;
-  background: var(--cc-glass);
-  box-shadow: var(--cc-glass-shadow);
-  backdrop-filter: var(--cc-glass-blur);
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-sticky-dock .cc-tabs {
+  width: 100%;
 }
 
 .cc-tabs-sticky {
@@ -3305,14 +3827,15 @@ body.theme-dark .cc-stage::after {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 32px;
-  padding: 0 16px;
+  height: 40px;
+  margin-bottom: -1px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 9px;
+  border-bottom: 3px solid transparent;
   background: transparent;
   color: var(--cc-ink-2);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -3401,13 +3924,12 @@ body.theme-dark .cc-stage::after {
 }
 
 .cc-tab:hover:not(.active) {
-  background: var(--cc-surface-2);
+  color: var(--cc-ink);
 }
 
 .cc-tab.active {
-  background: linear-gradient(180deg, #3b8bff, #1f6bff);
-  color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 1px rgba(31, 107, 255, 0.25);
+  border-bottom-color: var(--cc-accent);
+  color: var(--cc-accent-ink);
 }
 
 .cc-section-lead {
@@ -3426,30 +3948,17 @@ body.theme-dark .cc-stage::after {
 .cc-trick-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--cc-glass-edge);
-  border-radius: 12px;
-  background: var(--cc-glass-strong);
-  backdrop-filter: var(--cc-glass-blur);
-  overflow: hidden;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.cc-trick-card:hover {
-  border-color: var(--cc-accent-line);
-}
-
-.cc-trick-card.active {
-  border-color: var(--cc-accent);
-  background: var(--cc-accent-soft);
-  box-shadow: 0 0 0 1px var(--cc-accent);
+  gap: 6px;
+  min-width: 0;
 }
 
 .cc-trick-open {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px 6px 8px;
+  gap: 7px;
+  padding: 0;
   border: 0;
+  border-radius: 12px;
   background: transparent;
   color: var(--cc-ink);
   font: inherit;
@@ -3458,11 +3967,7 @@ body.theme-dark .cc-stage::after {
 
 .cc-trick-open:focus-visible {
   outline: 2px solid var(--cc-accent);
-  outline-offset: -2px;
-}
-
-.cc-trick-card.active .cc-anim-art {
-  background: var(--cc-surface);
+  outline-offset: 4px;
 }
 
 .cc-trick-foot {
@@ -3471,8 +3976,7 @@ body.theme-dark .cc-stage::after {
   justify-content: space-between;
   gap: 6px;
   margin-top: auto;
-  padding: 6px 7px;
-  border-top: 1px solid var(--cc-line);
+  padding: 0 2px;
 }
 
 .cc-trick-auto {
@@ -3497,7 +4001,7 @@ body.theme-dark .cc-stage::after {
   background: var(--cc-surface);
   color: var(--cc-ink);
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  transition: border-color 70ms ease-out, background-color 70ms ease-out, color 70ms ease-out;
 }
 
 .cc-trick-play-btn:hover:not(:disabled) {
@@ -3524,43 +4028,51 @@ body.theme-dark .cc-stage::after {
 
 .cc-anim-grid {
   display: grid;
-  gap: 10px;
+  gap: 16px 12px;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
 }
 
 .cc-anim-tile {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px 6px 8px;
-  border: 1px solid var(--cc-glass-edge);
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
   border-radius: 12px;
-  background: var(--cc-glass-strong);
-  backdrop-filter: var(--cc-glass-blur);
+  background: transparent;
   color: var(--cc-ink);
   font: inherit;
   cursor: pointer;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.cc-anim-tile:hover {
-  border-color: var(--cc-accent-line);
 }
 
 .cc-anim-tile.active {
-  border-color: var(--cc-accent);
-  background: var(--cc-accent-soft);
-  box-shadow: 0 0 0 1px var(--cc-accent);
+  color: var(--cc-accent-ink);
 }
 
 .cc-anim-art {
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 1;
-  border-radius: 8px;
+  aspect-ratio: 1.06;
+  border-radius: 12px;
   background: var(--cc-art);
   overflow: hidden;
+  transition: box-shadow 70ms ease-out;
+}
+
+.cc-anim-tile:hover .cc-anim-art,
+.cc-trick-open:hover .cc-anim-art {
+  box-shadow: 0 0 0 2px var(--cc-accent-line);
+}
+
+.cc-anim-tile.active .cc-anim-art,
+.cc-trick-card.active .cc-anim-art {
+  box-shadow: 0 0 0 2px var(--cc-accent);
+}
+
+.cc-trick-card.active .cc-anim-name {
+  color: var(--cc-accent-ink);
 }
 
 .cc-anim-badge {
@@ -3639,13 +4151,11 @@ body.theme-dark .cc-stage::after {
   cursor: default;
 }
 
-.cc-anim-tile.active .cc-anim-art {
-  background: var(--cc-surface);
-}
-
+/* Motion art keeps room above the pet for jumps, so it uses the whole tile, nudged off the bottom edge. */
 .cc-anim-art .pet-anim-preview {
-  width: 92%;
-  height: 92%;
+  width: 100%;
+  height: 100%;
+  transform: translateY(-2%);
 }
 
 .cc-anim-art > .sprite-frame {
@@ -3657,8 +4167,8 @@ body.theme-dark .cc-stage::after {
 }
 
 .cc-anim-art > .pet-preview-image-shell {
-  width: 86% !important;
-  height: 86% !important;
+  width: 100% !important;
+  height: 100% !important;
   filter: none;
 }
 
@@ -4018,7 +4528,6 @@ dialog.cc-modal.cc-confirm-dialog {
   gap: 12px;
 }
 
-
 /*
  * Animation previews fill their box and scale the clip to fit. The shared
  * .pet-anim-preview is a grid whose implicit row grows to the canvas's natural
@@ -4026,11 +4535,13 @@ dialog.cc-modal.cc-confirm-dialog {
  * block box gives the canvas a definite height to fit into.
  */
 .cc-shell .cc-stage .pet-anim-preview,
+.cc-shell .cc-card-art .pet-anim-preview,
 .cc-shell .cc-anim-art .pet-anim-preview,
 .cc-shell .cc-mini-preview-art .pet-anim-preview {
   display: block;
 }
 
+.cc-shell .cc-card-art .pet-anim-preview,
 .cc-shell .cc-anim-art .pet-anim-preview,
 .cc-shell .cc-mini-preview-art .pet-anim-preview {
   position: relative;
@@ -4038,6 +4549,8 @@ dialog.cc-modal.cc-confirm-dialog {
 
 .cc-shell .cc-stage .pet-anim-preview > canvas,
 .cc-shell .cc-stage .pet-anim-preview > img,
+.cc-shell .cc-card-art .pet-anim-preview > canvas,
+.cc-shell .cc-card-art .pet-anim-preview > img,
 .cc-shell .cc-anim-art .pet-anim-preview > canvas,
 .cc-shell .cc-anim-art .pet-anim-preview > img,
 .cc-shell .cc-mini-preview-art .pet-anim-preview > canvas,
@@ -4045,6 +4558,8 @@ dialog.cc-modal.cc-confirm-dialog {
 .cc-shell .cc-mini-preview-art .pet-anim-preview > svg {
   position: absolute;
   inset: 0;
+  padding: inherit;
+  box-sizing: border-box;
   display: block;
   width: 100%;
   height: 100%;
@@ -4061,6 +4576,7 @@ dialog.cc-modal.cc-confirm-dialog {
 
 /* Pet art sits flat on its stage: no drop shadows under pets. */
 .cc-shell .cc-stage .pet-anim-preview,
+.cc-shell .cc-card-art .pet-anim-preview,
 .cc-shell .cc-card-art .sprite-frame,
 .cc-shell .cc-card-art .pet-preview-image-shell,
 .cc-shell .cc-stage .sprite-frame {
@@ -4100,8 +4616,8 @@ dialog.cc-modal.cc-confirm-dialog {
 }
 
 .cc-tab svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .cc-foot-note {
@@ -4264,11 +4780,11 @@ dialog.cc-modal.cc-confirm-dialog {
 .cc-account-trigger {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
-  padding: 7px 9px;
+  padding: 9px 10px;
   border: 1px solid var(--cc-line);
-  border-radius: var(--cc-radius-sm);
+  border-radius: 12px;
   background: var(--cc-surface);
   color: var(--cc-ink);
   font: inherit;
@@ -4290,8 +4806,8 @@ dialog.cc-modal.cc-confirm-dialog {
 .cc-account-avatar {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   flex: none;
   border-radius: 999px;
   background: var(--cc-accent-soft);
@@ -4316,7 +4832,7 @@ dialog.cc-modal.cc-confirm-dialog {
 }
 
 .cc-account-handle {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--cc-ink);
   overflow: hidden;

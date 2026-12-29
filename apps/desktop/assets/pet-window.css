@@ -1415,6 +1415,26 @@ html[data-check-in-expanded="true"] .openpets-check-in-panel {
   50% { opacity: 0.15; }
 }
 @keyframes bubble-in { from { opacity: 0; transform: translateX(-50%) translateY(4px) scale(calc(var(--bubble-scale, 1) * 0.96)); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(var(--bubble-scale, 1)); } }
+/* Cartoon signs above the pet: Zs, hearts, and the "needs you" mark. */
+.pet-signs { position: absolute; inset: 0; z-index: 3; overflow: visible; opacity: var(--pet-opacity); pointer-events: none; }
+.pet-sign { position: absolute; background: center / 100% 100% no-repeat; pointer-events: none; will-change: transform, opacity; }
+.pet-sign.is-heart { background-image: var(--pet-sign-heart); }
+.pet-sign.is-z { background-image: var(--pet-sign-z); }
+.pet-sign.is-bang { background-image: var(--pet-sign-bang); transform-origin: 50% 100%; }
+.pet-sign.is-pixel { image-rendering: pixelated; }
+.pet-sign.is-pixel.is-heart { background-image: var(--pet-sign-heart-pixel); }
+.pet-sign.is-pixel.is-z { background-image: var(--pet-sign-z-pixel); }
+.pet-sign.is-pixel.is-bang { background-image: var(--pet-sign-bang-pixel); }
+html[data-compact-composer-open="true"] .pet-signs,
+html[data-chat-expanded="true"] .pet-signs,
+html[data-check-in-expanded="true"] .pet-signs,
+html[data-session-open="true"] .pet-signs { display: none; }
+/* Classic pets have no sleeping or petted artwork, so they hold their blink. */
+html[data-pet-eyes-held][data-motion-state="idle"] .installed-sprite { animation: none !important; background-position: var(--pet-held-frame-x) 0 !important; }
+html[data-pet-asleep] .pet-shell { transform-origin: 50% 100%; animation: pet-breathe 3.6s ease-in-out infinite; }
+html[data-pet-happy] .pet-shell { transform-origin: 50% 100%; animation: pet-snuggle 420ms ease-out forwards; }
+@keyframes pet-breathe { 0%, 100% { scale: 1 1; } 50% { scale: 1.015 0.965; } }
+@keyframes pet-snuggle { 0% { scale: 1 1; } 60% { scale: 1.045 0.94; } 100% { scale: 1.03 0.96; } }
 @keyframes status-pulse { 0%, 100% { opacity: 0.52; } 50% { opacity: 1; } }
 @keyframes talk-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.44), 0 2px 8px rgba(239, 68, 68, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
@@ -1427,6 +1447,7 @@ html[data-check-in-expanded="true"] .openpets-check-in-panel {
 @media (prefers-reduced-motion: reduce) {
   .sprite, .installed-sprite, .bubble, .bubble-status-icon::before,
   .openpets-talk-button.is-active, .openpets-talk-button.is-processing,
+  html[data-pet-asleep] .pet-shell, html[data-pet-happy] .pet-shell,
   html[data-check-in-expanded="true"] .openpets-check-in-panel {
     animation: none !important;
   }

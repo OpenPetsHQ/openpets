@@ -263,3 +263,24 @@ it("does not let a stale package or event clear a newer event", () => {
   sendResult(state, snapshots, { epoch: current.epoch, snapshotId: "two", playbackId: 2, intentId: replacement.id, outcome: "cancelled" });
   assert.equal(snapshots.at(-1)!.input.event, undefined);
 });
+
+it("shows hearts once, and never again after the pet was hidden or reloaded", () => {
+  const snapshots: PetBodySnapshot[] = [];
+  const state = createPetBodyState((snapshot) => snapshots.push(snapshot), () => {});
+  const feelings = () => snapshots.at(-1)?.input.feelings;
+  state.setNeedsYou(true);
+  state.showHearts("fed");
+  assert.equal(feelings(), undefined, "turned off, nothing is sent to the pet");
+
+  state.setFeelingsEnabled(true);
+  state.showHearts("fed");
+  assert.equal(feelings()?.hearts?.reason, "fed");
+  state.setSuspended(true);
+  state.setSuspended(false);
+  assert.deepEqual(feelings(), { needsYou: true });
+
+  state.showHearts("petted");
+  state.documentLost();
+  state.ready();
+  assert.deepEqual(feelings(), { needsYou: true });
+});

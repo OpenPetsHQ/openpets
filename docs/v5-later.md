@@ -43,7 +43,7 @@ Studio OAuth (`safeStorage`), Community Hub (feed, profiles, challenges, pet vot
 
 ## 3. Host-rendered semantic visual effects & desktop presence
 
-- **Ambient companion overlays:** Host-rendered `Zzz` particles during `resting` / sleeping states and floating hearts on `petted` / `greet` / `eat` reactions — rendered by the host layer (and optionally triggerable via SDK4) so every Motion and Classic pet gets them automatically without baking particles into artwork.
+- **More feelings:** v5 ships three host-drawn signs — Zs, hearts, and the "needs you" mark (see [Feelings & Signs](./pet-animations.md#feelings--signs)). Later: stars and sweat drops, moods, signs that suit a pet's personality, hearts between friends' pets, sound, and optional triggering via SDK4.
 - **Pet entry & exit rules:** Walk-in from / walk-out off the screen edge (with a global shortcut to summon/dismiss) instead of popping in and out abruptly.
 - **Home screen agent-tuning prompt:** Keep `v5.0.0` catalog-first (no mandatory AI setup), then add an optional "Connect an agent / tune your pet's brain" onboarding card on the home screen.
 

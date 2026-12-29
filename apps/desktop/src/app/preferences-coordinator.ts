@@ -10,7 +10,7 @@ import { setCrossDisplayRoamingEnabled } from "../platform/display.js";
 import { getActiveLocale, setLocaleFromPreference } from "../i18n/index.js";
 import { debug } from "../shared/logger.js";
 import { applyRoamingToAllPets } from "../pets/pet-roaming-controller.js";
-import { refreshPetGazePreference } from "../pets/pet-window.js";
+import { refreshPetFeelingsPreference, refreshPetGazePreference } from "../pets/pet-window.js";
 import { refreshAllPetWindows } from "../pets/pet-window-refresh.js";
 import {
   getPluginPlatformSettings,
@@ -73,6 +73,7 @@ export interface UnifiedSettingsSnapshot {
   readonly bubbleTheme: OpenPetsStateV1["preferences"]["bubbleTheme"];
   readonly waitingAnimationDurationMs: OpenPetsStateV1["preferences"]["waitingAnimationDurationMs"];
   readonly idleCursorGazeEnabled: boolean;
+  readonly petFeelingsEnabled: boolean;
   readonly petPoolEnabled: boolean;
   readonly petPoolOrder: readonly string[];
   readonly petConfinementEnabled: boolean;
@@ -114,6 +115,7 @@ export function getUnifiedSettingsSnapshot(): UnifiedSettingsSnapshot {
     bubbleTheme: preferences.bubbleTheme,
     waitingAnimationDurationMs: preferences.waitingAnimationDurationMs,
     idleCursorGazeEnabled: preferences.idleCursorGazeEnabled,
+    petFeelingsEnabled: preferences.petFeelingsEnabled,
     petPoolEnabled: preferences.petPoolEnabled,
     petPoolOrder: preferences.petPoolOrder ?? [],
     petConfinementEnabled: preferences.petConfinementEnabled,
@@ -226,6 +228,10 @@ export function applyPreferencesPatch(patch: unknown): OpenPetsStateV1 {
 
   if (state.preferences.idleCursorGazeEnabled !== previous.idleCursorGazeEnabled) {
     refreshPetGazePreference();
+  }
+
+  if (state.preferences.petFeelingsEnabled !== previous.petFeelingsEnabled) {
+    refreshPetFeelingsPreference();
   }
 
   const localeChanged = setLocaleFromPreference(state.preferences.locale) !== previousLocale;

@@ -157,6 +157,12 @@ export function SettingsPetBehaviorSection({
           (checked) => patchPreferences({ idleCursorGazeEnabled: checked }, "settings.toast.idleCursorGazeSaved"),
         )}
         {toggleRow(
+          "settings.general.petFeelings.title",
+          t("settings.general.petFeelings.description"),
+          preferences.petFeelingsEnabled,
+          (checked) => patchPreferences({ petFeelingsEnabled: checked }, "settings.toast.petFeelingsSaved"),
+        )}
+        {toggleRow(
           "settings.petConfinement.label",
           t("settings.petConfinement.description"),
           preferences.petConfinementEnabled,

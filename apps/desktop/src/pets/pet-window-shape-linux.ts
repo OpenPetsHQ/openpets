@@ -7,7 +7,7 @@ import { defaultPetSprite } from "@open-pets/pet-format/animation";
 import { isExpandedCarrierState } from "./pet-carrier-surface.js";
 import { calculateMotionLayout, type MotionLayout } from "./pet-motion-layout.js";
 import { getPetWindowScaleOverride } from "./pet-window-scale-override.js";
-import { calculatePetInteractiveShape } from "./pet-window-shape.js";
+import { calculatePetInteractiveShape, type PetShapeRectangle } from "./pet-window-shape.js";
 import {
   ensurePetWindowRecord,
   getPetWindowRecord,
@@ -15,11 +15,13 @@ import {
   trackedPetWindows,
 } from "./pet-window-registry.js";
 
-let pinnedHudLayoutListenerInstalled = false;
+let rendererLayoutListenersInstalled = false;
 
-export function ensurePinnedHudLayoutListener(): void {
-  if (pinnedHudLayoutListenerInstalled) return;
-  pinnedHudLayoutListenerInstalled = true;
+/** Follow what each pet document draws outside its fixed layout. */
+export function ensureRendererLayoutListeners(): void {
+  if (rendererLayoutListenersInstalled) return;
+  rendererLayoutListenersInstalled = true;
+  installSignAreaListener();
   ipcMain.on("openpets:pet-pinned-hud-layout", (event, payload: unknown) => {
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
     if (!senderWindow || senderWindow.isDestroyed() || !trackedPetWindows.has(senderWindow)) return;
@@ -41,11 +43,34 @@ export function ensurePinnedHudLayoutListener(): void {
     } else {
       return;
     }
-    const shapeState = record.shapeState;
-    if (shapeState && process.platform === "linux") {
-      applyLinuxPetWindowShape(senderWindow, shapeState.scale, shapeState.hasBubble, shapeState.hasPinned, shapeState.hasMediaBubble, shapeState.hasReviewableBubble);
-    }
+    refreshLinuxPetWindowShape(senderWindow);
   });
+}
+
+/** Undefined for anything that is not a box, which clears the area. */
+function readSignArea(payload: unknown): PetShapeRectangle | undefined {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  const { left, top, right, bottom } = payload as Record<string, unknown>;
+  if (![left, top, right, bottom].every((edge) => typeof edge === "number" && Number.isFinite(edge))) return undefined;
+  const [x, y, x2, y2] = [left, top, right, bottom] as [number, number, number, number];
+  return { x, y, width: x2 - x, height: y2 - y };
+}
+
+function installSignAreaListener(): void {
+  ipcMain.on("openpets:pet-sign-area", (event, payload: unknown) => {
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!senderWindow || senderWindow.isDestroyed() || !trackedPetWindows.has(senderWindow)) return;
+    ensurePetWindowRecord(senderWindow).signArea = readSignArea(payload);
+    refreshLinuxPetWindowShape(senderWindow);
+  });
+}
+
+/** Recompute the shape after something other than the content changed it. */
+function refreshLinuxPetWindowShape(window: BrowserWindow): void {
+  if (process.platform !== "linux") return;
+  const shapeState = getPetWindowRecord(window)?.shapeState;
+  if (!shapeState) return;
+  applyLinuxPetWindowShape(window, shapeState.scale, shapeState.hasBubble, shapeState.hasPinned, shapeState.hasMediaBubble, shapeState.hasReviewableBubble);
 }
 
 function currentMotionLayout(window: BrowserWindow): MotionLayout | undefined {
@@ -121,6 +146,7 @@ export function applyLinuxPetWindowShape(
     bubbleScale: getAppStateSnapshot().preferences.bubbleScale,
     bubbleHasMedia: hasMediaBubble,
     bubbleIsReviewable: hasReviewableBubble,
+    signArea: record.signArea,
     isExpanded,
     isCompactOpen: !isExpanded && panelState === "compact-chat",
     isSessionOpen: panelState === "expanded-session",
@@ -160,6 +186,7 @@ export function applyLinuxPetWindowShapeWithExpansion(
     measuredPinnedHudHeight: measuredPinned?.hudHeight,
     isExpanded,
     isCompactOpen: !isExpanded && isCompactOpen,
+    signArea: record?.signArea,
     isSessionOpen: getPetWindowSurfacePort().getCarrierPanelState(window) === "expanded-session",
     panelHeight,
   });

@@ -2,6 +2,7 @@ import { protocol } from "electron";
 import { isSafeOutfitId } from "@open-pets/pet-format/wardrobe";
 
 import { readCodexPetSpritesheet } from "../pets/codex-pets.js";
+import { customScenesDirectory, readCustomScene } from "../pets/custom-scenes.js";
 import { readInstalledMotionClip, readInstalledPetPackage, readInstalledPetPreview } from "../pets/installed-pet-layout.js";
 import { readPetActivityPreview } from "../pets/pet-activities.js";
 import { describePetAnimations } from "../pets/pet-animation-catalog.js";
@@ -11,7 +12,7 @@ import { registerSessionMediaProtocol } from "../pets/session-media-cache.js";
 import { registerPluginAssetProtocol } from "../plugins/plugin-asset-protocol.js";
 import { getPluginService } from "../plugins/plugin-service.js";
 import { debug } from "../shared/logger.js";
-import { getAppStateSnapshot } from "../state/state-store.js";
+import { getAppStateSnapshot, getV5DomainRootPath } from "../state/state-store.js";
 
 function installedPetSource(petId: string): "personal" | "team" {
   assertSafePetId(petId);
@@ -96,6 +97,12 @@ export function installInternalUiProtocol(): void {
         });
       }
       if (url.search) return new Response(null, { status: 404 });
+      if (url.hostname === "scene") {
+        const scene = await readCustomScene(customScenesDirectory(getV5DomainRootPath()), url.pathname.slice(1));
+        return new Response(scene, {
+          headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
+        });
+      }
       if (url.hostname !== "spritesheet") return new Response(null, { status: 404 });
       // `/{petId}` serves the base atlas; `/{petId}/{outfitId}` one wardrobe outfit.
       const [petId = "", outfitId, ...rest] = url.pathname.replace(/^\//, "").split("/").map((part) => decodeURIComponent(part));

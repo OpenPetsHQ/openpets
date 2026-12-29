@@ -39,6 +39,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const windows: FakeWindow[] = [];
   const options: AgentPetWindowOptions[] = [];
   const displays = new Map<number, PetTransientDisplay | null>();
+  const needsYou = new Map<number, boolean>();
   const installed = [{ id: "pet-a", displayName: "A" }, { id: "pet-b", displayName: "B" }];
   mock.module("electron", { namedExports: { BrowserWindow: FakeWindow } });
   stub("state/state-store", {
@@ -68,11 +69,13 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
     motionSetRoaming: noop,
     motionStop: noop,
   });
+  stub("pets/pet-activities", { getPetReducedMotion: () => null });
   stub("pets/pet-roaming-controller", { registerRoamingPet: noop, unregisterRoamingPet: noop });
   stub("shared/logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: noop });
   stub("pets/pet-window", {
     applyPetBodyReaction: noop, clearTransientReaction: (display: PetTransientDisplay) => display, getCompanionPresentation: noop,
+    getCompanionSemanticState: () => null, setPetNeedsYou: (window: FakeWindow, needed: boolean) => { needsYou.set(window.id, needed); }, showPetHearts: noop,
     createPersistentPetWindow: (input: AgentPetWindowOptions) => {
       options.push(input);
       const window = new FakeWindow(windows.length + 1, input.position);
@@ -140,6 +143,23 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   agent.applyAgentPetSay("pet-b", "owned");
   agent.clearAgentPetLeaseState("pet-b");
   assert.equal(displays.get(2), null);
+
+  // Giving a borrowed pet back is no news about the agent that was there before.
+  carrier.applyExternalPetReaction("waiting");
+  agent.applyAgentPetReaction("pet-b", "working");
+  agent.clearAgentPetLeaseState("pet-b");
+  assert.equal(needsYou.get(2), true, "an unanswered question is still open");
+  agent.applyAgentPetReaction("pet-b", "waiting");
+  carrier.acknowledgeAgentNeed();
+  agent.clearAgentPetLeaseState("pet-b");
+  assert.equal(needsYou.get(2), true, "seeing the borrower's question does not answer the first one");
+  agent.applyAgentPetSay("pet-b", "borrowed");
+  carrier.acknowledgeAgentNeed();
+  agent.clearAgentPetLeaseState("pet-b");
+  assert.equal(needsYou.get(2), false, "a question seen meanwhile stays seen");
+  agent.applyAgentPetReaction("pet-b", "working");
+  agent.clearAgentPetLeaseState("pet-b");
+  assert.equal(needsYou.get(2), false, "a question seen before stays seen");
 
   snapshot = { ...snapshot, companions: snapshot.companions.map((item) => item.id === "b" ? { ...item, visible: false } : item) };
   reconcile();

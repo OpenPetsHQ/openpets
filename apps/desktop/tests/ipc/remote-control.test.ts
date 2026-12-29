@@ -165,6 +165,7 @@ assert.equal(reactionCount, 1, "revocation must take effect immediately");
 assert.deepEqual(activities, [
   { kind: "react", reaction: "working", petId: "builtin", surface: "default" },
   { kind: "say", reaction: "success", petId: "builtin", surface: "default" },
+  { kind: "say", reaction: undefined, petId: "builtin", surface: "default" },
 ], "only applied commands report activity, without speech content");
 
 const restartedPort = await getFreePort();

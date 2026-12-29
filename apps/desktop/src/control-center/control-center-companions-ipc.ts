@@ -64,7 +64,7 @@ function rejectUnsupportedFields(value: Record<string, unknown>, supported: read
 
 function parsePatch(value: unknown): CompanionPatch {
   const record = requireRecord(value);
-  rejectUnsupportedFields(record, ["displayName", "visible", "roamingEnabled", "position", "personality"]);
+  rejectUnsupportedFields(record, ["displayName", "visible", "roamingEnabled", "previewScene", "position", "personality"]);
   if ("position" in record && record.position !== null) {
     const position = requireRecord(record.position);
     rejectUnsupportedFields(position, ["x", "y"]);

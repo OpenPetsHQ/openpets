@@ -335,6 +335,13 @@ Outfit, Size and Flip, **Plugins...**, **Open Control Center** and **Hide
 seconds) when its artwork provides one. Temporary agent windows keep a minimal
 menu.
 
+Rubbing the cursor back and forth over a companion pets it: hearts float up and it
+plays its `petted` action when it has one. After ten minutes without mouse or
+keyboard, companions doze off with drifting Zs and wake when the user is back.
+When an agent is waiting for the user, its pet shows a "!". **Cartoon effects** in
+Settings turns all of this off. See
+[Feelings & Signs](./pet-animations.md#feelings--signs).
+
 Right-clicking any pet offers a **Size** submenu with the same global scale
 choices as Settings. The current size is checked; selecting another size saves
 the global pet and HUD scale preferences and refreshes the default and agent pet

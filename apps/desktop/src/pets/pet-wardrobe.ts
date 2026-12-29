@@ -100,6 +100,17 @@ export function resolveRenderedPetOutfit(petId: string, wardrobe: WardrobeDefini
   return outfitId;
 }
 
+/**
+ * Keep the schedule watch on an outfit shown outside a pet window, such as the
+ * card of a hidden pet. An outfit already on record stays: a window may still be
+ * wearing it, and the next tick has to see that it must change.
+ */
+function watchShownOutfit(petId: string, wardrobe: WardrobeDefinition, outfitId: string): void {
+  const recorded = wornOutfits.get(petId)?.outfitId;
+  wornOutfits.set(petId, { wardrobe, outfitId: recorded ?? outfitId });
+  armScheduleTimer();
+}
+
 function armScheduleTimer(): void {
   if (scheduleTimer) return;
   // Schedules have minute resolution; wake just after each minute boundary.
@@ -125,6 +136,15 @@ function checkScheduledOutfits(): void {
 
 export type { PetWardrobeSnapshot } from "./pet-wardrobe-types.js";
 
+/** The outfit an installed pet is set to wear right now, whether or not it is on screen. */
+export async function getRequestedPetOutfitId(petId: string): Promise<string> {
+  const appearance = await readInstalledPetWardrobe(petId);
+  if (!appearance) return defaultOutfitId;
+  const outfitId = resolveUnlockedOutfitId(petId, appearance.wardrobe, getPetWardrobePreference(petId), new Date());
+  watchShownOutfit(petId, appearance.wardrobe, outfitId);
+  return outfitId;
+}
+
 /** Wardrobe view for one installed pet, or null when it has no outfits. */
 export async function getPetWardrobeSnapshot(petId: string): Promise<PetWardrobeSnapshot | null> {
   const appearance = await readInstalledPetWardrobe(petId);
@@ -144,6 +164,8 @@ export async function getPetWardrobeSnapshot(petId: string): Promise<PetWardrobe
     && (preference.outfit === defaultOutfitId || isMotionOutfitUnlocked(petId, preference.outfit))
     ? preference.outfit
     : automaticOutfitChoice;
+  const requested = resolveUnlockedOutfitId(petId, wardrobe, preference, now);
+  watchShownOutfit(petId, wardrobe, requested);
   return {
     petId,
     format: appearance.format,
@@ -163,7 +185,7 @@ export async function getPetWardrobeSnapshot(petId: string): Promise<PetWardrobe
     schedule,
     scheduleCustomized: preference?.schedule !== undefined,
     choice: effectiveChoice,
-    requested: resolveUnlockedOutfitId(petId, wardrobe, preference, now),
+    requested,
     wearing: committed.size === 1 && rendered.every((entry) => entry.outfitId !== null) ? [...committed][0]! : null,
     rendered,
     scheduled: effectiveScheduled,

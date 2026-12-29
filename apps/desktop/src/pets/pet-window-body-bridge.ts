@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 
 import type { OpenPetsReaction } from "../ipc/local-ipc-protocol.js";
 import { debug, error as logError } from "../shared/logger.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import type { CompanionActionId, CompanionActionStatus, CompanionState } from "@open-pets/plugin-sdk/companion";
 import type { ResolvedCompanionAppearance } from "@open-pets/pet-format/companion";
 import type { PresentationClock, PresentationOwnerToken } from "./companion-presentation.js";
 import { setPetActivityReducedMotion, updatePetActivityBody } from "./pet-activities.js";
 import { PetActivityAssetCache } from "./pet-activity-asset-cache.js";
-import type { MotionAppearance } from "./pet-body-contract.js";
+import type { MotionAppearance, PetHeartsReason } from "./pet-body-contract.js";
 import { petBodyChannels } from "./pet-body-contract.js";
 import { createPetBodyState, createPetBodyVisibility, isCurrentPetContentCommit, readPetMotionPreference } from "./pet-body-state.js";
 import { motionSetWindowResting } from "./pet-motion-engine.js";
@@ -56,6 +57,7 @@ export function installPetBodyState(window: BrowserWindow): void {
     }
   }, (body) => updatePetActivityBody(window, body));
   record.bodyState = state;
+  state.setFeelingsEnabled(getAppStateSnapshot().preferences.petFeelingsEnabled);
   const visibility = createPetBodyVisibility(systemPetBodiesSuspended, (suspended, details) => {
     debug("pet.window", "body visibility changed", { windowId, ...details, suspended });
     if (suspended) record.companionPresentation?.adapter.invalidate();
@@ -162,6 +164,27 @@ export function suspendPetBodies(suspended: boolean): void {
 /** Called once at semantic ingress, never by transient presentation expiry. */
 export function applyPetBodyReaction(window: BrowserWindow, reaction: OpenPetsReaction): void {
   getPetWindowRecord(window)?.bodyState?.react(reaction);
+}
+
+/** Apply a changed "Cartoon effects" setting to every live pet. */
+export function refreshPetFeelingsPreference(): void {
+  const enabled = getAppStateSnapshot().preferences.petFeelingsEnabled;
+  for (const window of trackedPetWindows) {
+    getPetWindowRecord(window)?.bodyState?.setFeelingsEnabled(enabled);
+  }
+}
+
+export function setPetNeedsYou(window: BrowserWindow, needsYou: boolean): void {
+  getPetWindowRecord(window)?.bodyState?.setNeedsYou(needsYou);
+}
+
+export function showPetHearts(window: BrowserWindow, reason: PetHeartsReason): void {
+  getPetWindowRecord(window)?.bodyState?.showHearts(reason);
+}
+
+/** The body state currently winning on this window, whoever holds it. */
+export function getCompanionSemanticState(window: BrowserWindow): CompanionState | null {
+  return getPetWindowRecord(window)?.bodyState?.semanticState() ?? null;
 }
 
 /** Returns only the document's actually presented appearance, never a pending render. */

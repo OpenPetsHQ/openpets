@@ -62,6 +62,7 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly getAppStateSnapshot: () => AppStateSnapshot;
   readonly getSettingsStateSnapshot: () => ControlCenterSettingsStateSnapshot;
   readonly readInstalledPetPresentation: (petId: string, source: "personal" | "team") => Promise<InstalledPetPresentation>;
+  readonly getRequestedPetOutfitId: (petId: string) => Promise<string>;
   readonly getCatalogUiState: () => Promise<ControlCenterCatalogState>;
   readonly getMotionCatalogUiState?: () => Promise<readonly ControlCenterCatalogUiPet[]>;
   readonly getMotionUnlocks?: (options?: { readonly refreshStudio?: boolean }) => Promise<ControlCenterMotionUnlocksSnapshot>;
@@ -133,6 +134,7 @@ export function installControlCenterPetManagementIpcHandlers({
   getAppStateSnapshot,
   getSettingsStateSnapshot,
   readInstalledPetPresentation,
+  getRequestedPetOutfitId,
   getCatalogUiState,
   getMotionCatalogUiState,
   getMotionUnlocks,
@@ -166,7 +168,10 @@ export function installControlCenterPetManagementIpcHandlers({
   resetDefaultPetToInitialPosition,
   logger,
 }: ControlCenterPetManagementIpcDependencies): void {
-  registerHandle("openpets:get-pets-state", () => getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation));
+  const readPetsState = (): Promise<ControlCenterPetsStateSnapshot> =>
+    getPetsStateSnapshot({ getAppStateSnapshot, readInstalledPetPresentation, getRequestedPetOutfitId });
+
+  registerHandle("openpets:get-pets-state", readPetsState);
 
   registerHandle("openpets:get-catalog", () => getCatalogUiState());
 
@@ -297,7 +302,7 @@ export function installControlCenterPetManagementIpcHandlers({
     // The default pet is not eligible to be pinned, so a pinned pet that becomes the
     // default must lose its pinned window.
     syncPinnedPets();
-    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
+    return readPetsState();
   });
 
   registerHandle("openpets:set-pet-pool-order", (_event, ids: unknown) => {
@@ -348,7 +353,7 @@ export function installControlCenterPetManagementIpcHandlers({
 
     await installPetWardrobe(petId);
     refreshPetWindowsForPetId(petId, "wardrobe-install");
-    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
+    return readPetsState();
   });
 
   registerHandle("openpets:install-pet", async (_event, petId: unknown) => {
@@ -356,13 +361,13 @@ export function installControlCenterPetManagementIpcHandlers({
 
     await installPet(petId);
     syncPinnedPets();
-    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
+    return readPetsState();
   });
 
   registerHandle("openpets:install-local-pet", async (event) => {
     const owner = getOwnerForSender(event);
     const importKind = await chooseLocalPetImportKind(owner, showMessageBox);
-    if (!importKind) return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
+    if (!importKind) return readPetsState();
 
     const options: OpenDialogOptions = importKind === "zip" ? {
       title: "Install pet from ZIP",
@@ -375,7 +380,7 @@ export function installControlCenterPetManagementIpcHandlers({
       properties: ["openDirectory"],
     };
     const result = await showOpenDialog(owner, options);
-    if (result.canceled || !result.filePaths[0]) return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
+    if (result.canceled || !result.filePaths[0]) return readPetsState();
     const selectedPath = result.filePaths[0];
     try {
       const selectedStats = await stat(selectedPath);
@@ -388,7 +393,7 @@ export function installControlCenterPetManagementIpcHandlers({
       refreshDefaultPetContent();
       // A freshly imported pet that is already pinned gets its window back.
       syncPinnedPets();
-      return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
+      return readPetsState();
     } catch (error) {
       logger.error("local pet import failed", { error: error instanceof Error ? error.message : String(error) });
       throw error;
@@ -421,7 +426,7 @@ export function installControlCenterPetManagementIpcHandlers({
     await removePet(petId);
     syncPinnedPets();
     refreshDefaultPetContent();
-    return getPetsStateSnapshot(getAppStateSnapshot, readInstalledPetPresentation);
+    return readPetsState();
   });
 
   registerHandle("openpets:reset-default-pet-position", () => {
@@ -430,10 +435,14 @@ export function installControlCenterPetManagementIpcHandlers({
   });
 }
 
-async function getPetsStateSnapshot(
-  getAppStateSnapshot: () => AppStateSnapshot,
-  readInstalledPetPresentation: (petId: string, source: "personal" | "team") => Promise<InstalledPetPresentation>,
-): Promise<ControlCenterPetsStateSnapshot> {
+async function getPetsStateSnapshot({
+  getAppStateSnapshot,
+  readInstalledPetPresentation,
+  getRequestedPetOutfitId,
+}: Pick<
+  ControlCenterPetManagementIpcDependencies,
+  "getAppStateSnapshot" | "readInstalledPetPresentation" | "getRequestedPetOutfitId"
+>): Promise<ControlCenterPetsStateSnapshot> {
   const state = getAppStateSnapshot();
   const cachedMeta = state.preferences.installedPetCatalogMeta;
   const installed = await Promise.all(state.pets.installed.map(async (pet) => {
@@ -446,9 +455,11 @@ async function getPetsStateSnapshot(
         }
       : {};
     try {
+      const presentation = await readInstalledPetPresentation(pet.id, pet.source?.kind === "team" ? "team" : "personal");
       return {
         ...pet,
-        ...await readInstalledPetPresentation(pet.id, pet.source?.kind === "team" ? "team" : "personal"),
+        ...presentation,
+        ...(presentation.capabilities.outfits ? { outfitId: await getRequestedPetOutfitId(pet.id) } : {}),
         ...rarityFields,
       };
     } catch {

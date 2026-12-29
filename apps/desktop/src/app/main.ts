@@ -50,7 +50,7 @@ import {
   subscribeDefaultPetPanelCollapse,
 } from "../pets/default-pet-chat.js";
 import { isPetWindowDragging, subscribePetWindowDragEnd } from "../pets/pet-window-interaction.js";
-import { getCompanionCarrierWindowForPetId } from "../pets/companion-carriers.js";
+import { getCompanionCarrierWindowForPetId, listCompanionCarriers } from "../pets/companion-carriers.js";
 import { createDeferredPetRefreshQueue } from "../updates/pet-update-policy.js";
 import { getUpdateCoordinator } from "../updates/update-coordinator.js";
 import {
@@ -90,6 +90,7 @@ import { markOutfitRefresh, suspendPetBodies } from "../pets/pet-window.js";
 import { setPetWardrobeChangeHandler } from "../pets/pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "../pets/pet-window-refresh.js";
 import { startCompanionRuntime } from "../pets/companion-runtime.js";
+import { createPetAutoSleep, type PetAutoSleep } from "../pets/pet-auto-sleep.js";
 import { registerDefaultPetChatVoicePort, registerDesktopHostPorts } from "./main-host-ports.js";
 import { startDesktopUpdateServices } from "./main-update-wiring.js";
 import {
@@ -124,6 +125,7 @@ let pendingStudioBillingLink: StudioBillingLinkParseResult | null = null;
 const petInstallLinkMaxZipBytes = 25 * 1024 * 1024;
 let petDisplayCoordinator: PetDisplayCoordinator<Display> | null = null;
 let stopCompanionRuntime: (() => void) | null = null;
+let petAutoSleep: PetAutoSleep | null = null;
 let stopCompanionAssistantSelection: (() => void) | null = null;
 let stopFullscreenUiRefresh: (() => void) | null = null;
 let stopDeferredPetRefreshListeners: (() => void) | null = null;
@@ -249,6 +251,8 @@ if (!gotSingleInstanceLock) {
       stopPetFullscreenHiding();
       stopCompanionAssistantSelection?.();
       stopCompanionAssistantSelection = null;
+      void petAutoSleep?.stop();
+      petAutoSleep = null;
       stopCompanionRuntime?.();
       stopCompanionRuntime = null;
       powerMonitorScope.dispose();
@@ -604,6 +608,18 @@ if (!gotSingleInstanceLock) {
       dispose: disposeCompanionCarriers,
       isAway: isDefaultPetAwayForLan,
     });
+    // Captures run unattended; a pet dozing off halfway would ruin the recording.
+    if (!captureSessionDir) {
+      petAutoSleep = createPetAutoSleep({
+        isEnabled: () => getAppStateSnapshot().preferences.petFeelingsEnabled,
+        getIdleSeconds: () => powerMonitor.getSystemIdleTime(),
+        listPets: () => listCompanionCarriers().map(([, carrier]) => carrier.sleeper),
+        setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+        clearTimeout: (timer) => clearTimeout(timer as NodeJS.Timeout),
+        log: (message, fields) => info("pet.activities", message, fields),
+      });
+      petAutoSleep.start();
+    }
     startLanController();
     try {
       await remoteControlService.start();

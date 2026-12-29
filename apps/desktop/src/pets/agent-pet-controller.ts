@@ -63,6 +63,12 @@ export function getAgentPetBubbleArbiter(petId: string) {
   return handle.borrow.carrier.defaultPetBubbleArbiter;
 }
 
+/** The user answered this pet's agent, so it no longer needs to ask for attention. */
+export function acknowledgeAgentPetNeed(petId: string): void {
+  const handle = handles.get(petId);
+  if (handle?.borrow.isActive()) handle.borrow.carrier.acknowledgeAgentNeed();
+}
+
 export function repositionConfinedPet(petId: string, win?: BrowserWindow): void {
   const bounds = getEffectiveConfinementBounds(petId);
   if (!bounds) return;
@@ -111,12 +117,12 @@ function presentAgentEffect(
   const handle = handles.get(petId);
   if (!handle || !handle.borrow.isActive()) return { shown: false, reason: "dismissed" };
   const carrier = handle.borrow.carrier;
-  const previousBodyContext = handle.presentation && carrier.isAgentPresentationCurrent(handle.presentation)
-    ? handle.presentation.previousBodyContext
-    : carrier.getAgentBodyContext();
+  const previousContext = handle.presentation && carrier.isAgentPresentationCurrent(handle.presentation)
+    ? handle.presentation.previousContext
+    : carrier.getAgentPresentationContext();
   const result = apply(carrier);
   if (result.reason !== "paused") {
-    handle.presentation = carrier.getAgentPresentationToken(previousBodyContext);
+    handle.presentation = carrier.getAgentPresentationToken(previousContext);
   }
   return result;
 }

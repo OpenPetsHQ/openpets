@@ -68,7 +68,7 @@ export function installPetWindowInteraction(
   dependencies: PetWindowInteractionDependencies,
   hooks: PetWindowInteractionHooks = {},
 ): void {
-  const { onBubbleDismissed, onBubbleAction, onBubbleSubmit, onPetEvent } = hooks;
+  const { onBubbleDismissed, onBubbleAction, onBubbleSubmit, onPetEvent, onPetRubbed } = hooks;
   const { readWindowPosition, useWaylandNativeDrag, getThrowPhysics } = dependencies;
   const windowId = window.id;
 
@@ -428,6 +428,11 @@ export function installPetWindowInteraction(
     onPetEvent?.(name, data);
   };
 
+  const handlePetRubbed = (event: IpcMainEvent): void => {
+    if (!isFromWindow(event) || dragging) return;
+    onPetRubbed?.();
+  };
+
   const handleSpeechCompletion = (event: IpcMainEvent, payload: unknown): void => {
     if (!isFromWindow(event) || !isRecord(payload) || typeof payload.requestId !== "string" || payload.requestId.length === 0) return;
     if (payload.kind !== "system" || (payload.outcome !== "ended" && payload.outcome !== "error" && payload.outcome !== "stopped")) return;
@@ -505,6 +510,7 @@ export function installPetWindowInteraction(
     ipcMain.off("openpets:bubble-action", handleBubbleAction);
     ipcMain.off("openpets:bubble-submit", handleBubbleSubmit);
     ipcMain.off("openpets:pet-event", handlePetEvent);
+    ipcMain.off("openpets:pet-rubbed", handlePetRubbed);
     ipcMain.off("openpets:tts-speech-finished", handleSpeechCompletion);
     ipcMain.off("openpets:tts-speech-started", handleSpeechStart);
     clearRearmTimers();
@@ -533,6 +539,7 @@ export function installPetWindowInteraction(
   ipcMain.on("openpets:bubble-action", handleBubbleAction);
   ipcMain.on("openpets:bubble-submit", handleBubbleSubmit);
   ipcMain.on("openpets:pet-event", handlePetEvent);
+  ipcMain.on("openpets:pet-rubbed", handlePetRubbed);
   ipcMain.on("openpets:tts-speech-finished", handleSpeechCompletion);
   ipcMain.on("openpets:tts-speech-started", handleSpeechStart);
   webContents.on("did-start-navigation", resetForNavigation);

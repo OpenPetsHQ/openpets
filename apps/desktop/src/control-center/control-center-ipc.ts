@@ -36,7 +36,7 @@ import { getPetFetchMenuState, startPetFetch } from "../pets/pet-fetch.js";
 import { installPet, installPetFromFolder, installPetFromZipFile, installPetFromZipUrlWithResult, installPetWardrobe, removePet } from "../pets/pet-installation.js";
 import { normalizePetPoolOrder } from "../pets/pet-pool.js";
 import { applyRoamingToAllPets } from "../pets/pet-roaming-controller.js";
-import { getPetWardrobeSnapshot, notifyMotionWardrobeUnlocksChanged, retryPetOutfit, updatePetWardrobe } from "../pets/pet-wardrobe.js";
+import { getPetWardrobeSnapshot, getRequestedPetOutfitId, notifyMotionWardrobeUnlocksChanged, retryPetOutfit, updatePetWardrobe } from "../pets/pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "../pets/pet-window-refresh.js";
 import { getCompanionPresentation } from "../pets/pet-window.js";
 import { setConfinementEnabled } from "../platform/confinement-manager.js";
@@ -56,7 +56,8 @@ import {
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import { getFeedbackDisplayName, getInstalledPetCatalogMeta, getMotionLocalProgress, getOrCreateInsightsDeviceId, incrementMotionFetchRounds, recordUnlockedMotionRecords, setFeedbackDisplayName, setInstalledPetCatalogMeta } from "../state/motion-progress-state.js";
 import { getLastSeenWhatsNewVersion, markWhatsNewSeen, setPetFavorite as persistPetFavorite, setPetPoolOrder, setPetRating as persistPetRating } from "../state/preferences-state.js";
-import { getAppStateSnapshot } from "../state/state-store.js";
+import { getAppStateSnapshot, getV5DomainRootPath } from "../state/state-store.js";
+import { addCustomScene, customScenesDirectory, listCustomScenes, removeCustomScene } from "../pets/custom-scenes.js";
 import {
   configureMotionUnlocksService,
   createMotionUnlocksService,
@@ -93,6 +94,7 @@ import { installControlCenterAiSetupIpcHandlers } from "./control-center-ai-setu
 import { installControlCenterAnnouncementsIpcHandlers } from "./control-center-announcements-ipc.js";
 import { installControlCenterAppLauncherIpcHandlers } from "./control-center-app-launcher-ipc.js";
 import { installControlCenterCompanionsIpcHandlers } from "./control-center-companions-ipc.js";
+import { installControlCenterCustomScenesIpcHandlers } from "./control-center-custom-scenes-ipc.js";
 import { installControlCenterFeedIpcHandlers, type ControlCenterFeedIpcController } from "./control-center-feed-ipc.js";
 import { installControlCenterStudioIpcHandlers, type ControlCenterStudioIpcController } from "./control-center-studio-ipc.js";
 import { installControlCenterFeedbackIpcHandlers } from "./control-center-feedback-ipc.js";
@@ -221,6 +223,7 @@ function getSettingsStateSnapshot(): {
     | "bubbleTheme"
     | "waitingAnimationDurationMs"
     | "idleCursorGazeEnabled"
+    | "petFeelingsEnabled"
     | "petPoolOrder"
     | "petPoolEnabled"
     | "petConfinementEnabled"
@@ -266,6 +269,7 @@ function getSettingsStateSnapshot(): {
       bubbleTheme: state.preferences.bubbleTheme,
       waitingAnimationDurationMs: state.preferences.waitingAnimationDurationMs,
       idleCursorGazeEnabled: state.preferences.idleCursorGazeEnabled,
+      petFeelingsEnabled: state.preferences.petFeelingsEnabled,
       petPoolOrder: state.preferences.petPoolOrder,
       petPoolEnabled: state.preferences.petPoolEnabled,
       petConfinementEnabled: state.preferences.petConfinementEnabled,
@@ -386,6 +390,7 @@ export function installInternalUiHandlers(): void {
     getAppStateSnapshot,
     getSettingsStateSnapshot,
     readInstalledPetPresentation,
+    getRequestedPetOutfitId,
     getCatalogUiState,
     getMotionCatalogUiState,
     getMotionUnlocks: async (options) => {
@@ -484,6 +489,15 @@ export function installInternalUiHandlers(): void {
       broadcastDashboardRefresh();
     },
     afterMutation: reconcileAfterCompanionMutation,
+  });
+
+  const scenesDirectory = customScenesDirectory(getV5DomainRootPath());
+  installControlCenterCustomScenesIpcHandlers({
+    registerHandle,
+    listCustomScenes: () => listCustomScenes(scenesDirectory),
+    addCustomScene: (bytes) => addCustomScene(scenesDirectory, bytes),
+    removeCustomScene: (id) => removeCustomScene(scenesDirectory, id),
+    debug: (message, fields) => debug("ui", message, fields),
   });
 
   installControlCenterAppLauncherIpcHandlers<IpcMainInvokeEvent>({

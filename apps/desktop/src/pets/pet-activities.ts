@@ -377,6 +377,11 @@ function parseActivityResult(value: object): PetActivityResult | null {
   return { ...common, format: "motion", target: { epoch: target.epoch, snapshotId: target.snapshotId, presentationId: target.presentationId, outfitId: target.outfitId } };
 }
 
+/** The OS setting as this window's document reported it; null until it has. */
+export function getPetReducedMotion(window: BrowserWindow): boolean | null {
+  return reducedMotionByWindow.get(window) ?? null;
+}
+
 export function interruptPetActivity(window: BrowserWindow): void {
   const entry = windows.get(window);
   if (!entry) return;

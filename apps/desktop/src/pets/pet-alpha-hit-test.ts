@@ -237,6 +237,28 @@ export interface PetAlphaHitTester {
    * unavailable — a broken hit test must never make the pet ungrabbable.
    */
   isOpaqueAt(clientX: number, clientY: number): boolean;
+  /** The sheet frame on screen and where it is drawn; null until its pixels are decoded. */
+  readArtwork(): SpriteArtwork | null;
+  /** The pet's own sheet, even while other artwork covers it; null until decoded. */
+  readBaseSheet(): SpriteSheetPixels | null;
+}
+
+/** One displayed sprite-sheet frame. */
+export interface SpriteArtwork {
+  readonly data: Uint8ClampedArray;
+  readonly imageWidth: number;
+  readonly region: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  readonly rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
+  readonly flipped: boolean;
+}
+
+interface DisplayedSprite {
+  readonly element: SpriteElementLike;
+  readonly rect: ReturnType<SpriteElementLike["getBoundingClientRect"]>;
+  readonly url: string;
+  readonly positionX: number;
+  readonly positionY: number;
+  readonly size: { readonly width: number; readonly height: number };
 }
 
 type SpriteCacheEntry =
@@ -298,6 +320,18 @@ export function createPetAlphaHitTester(options: {
       ?? document.querySelector(".pet-shell .sprite");
   };
 
+  const readDisplayedSprite = (element: SpriteElementLike): DisplayedSprite | null => {
+    const view = document.defaultView;
+    if (!view) return null;
+    const computed = view.getComputedStyle(element);
+    const url = parseCssBackgroundImageUrl(computed.backgroundImage);
+    const positionX = parseCssPixelLength(computed.backgroundPositionX);
+    const positionY = parseCssPixelLength(computed.backgroundPositionY);
+    const size = parseCssBackgroundSize(computed.backgroundSize);
+    if (!url || positionX === null || positionY === null || !size) return null;
+    return { element, rect: element.getBoundingClientRect(), url, positionX, positionY, size };
+  };
+
   const isOpaqueAt = (clientX: number, clientY: number): boolean => {
     const element = pickSpriteElement();
     if (!element) return true;
@@ -307,16 +341,11 @@ export function createPetAlphaHitTester(options: {
     // Outside the artwork box (e.g. the hitbox padding ring) is transparent.
     if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) return false;
 
-    const view = document.defaultView;
-    if (!view) return true;
-    const computed = view.getComputedStyle(element);
-    const url = parseCssBackgroundImageUrl(computed.backgroundImage);
-    const positionX = parseCssPixelLength(computed.backgroundPositionX);
-    const positionY = parseCssPixelLength(computed.backgroundPositionY);
-    const size = parseCssBackgroundSize(computed.backgroundSize);
-    if (!url || positionX === null || positionY === null || !size) return true;
+    const sprite = readDisplayedSprite(element);
+    if (!sprite) return true;
+    const { positionX, positionY, size } = sprite;
 
-    const pixels = getPixels(url);
+    const pixels = getPixels(sprite.url);
     if (!pixels) return true;
 
     const point = mapClientPointToSpritePixel({
@@ -336,5 +365,32 @@ export function createPetAlphaHitTester(options: {
     return isSpritePixelOpaque(pixels, point.x, point.y, threshold);
   };
 
-  return { isOpaqueAt };
+  const readArtwork = (): SpriteArtwork | null => {
+    const element = pickSpriteElement();
+    const sprite = element && readDisplayedSprite(element);
+    const pixels = sprite && getPixels(sprite.url);
+    if (!pixels) return null;
+    const scaleX = pixels.width / sprite.size.width;
+    const scaleY = pixels.height / sprite.size.height;
+    return {
+      data: pixels.data,
+      imageWidth: pixels.width,
+      region: {
+        x: Math.round(-sprite.positionX * scaleX),
+        y: Math.round(-sprite.positionY * scaleY),
+        width: Math.round(sprite.element.offsetWidth * scaleX),
+        height: Math.round(sprite.element.offsetHeight * scaleY),
+      },
+      rect: sprite.rect,
+      flipped: document.documentElement.dataset.flipX === "true",
+    };
+  };
+
+  const readBaseSheet = (): SpriteSheetPixels | null => {
+    const element = document.querySelector(".pet-shell .installed-sprite");
+    const sprite = element && readDisplayedSprite(element);
+    return sprite ? getPixels(sprite.url) : null;
+  };
+
+  return { isOpaqueAt, readArtwork, readBaseSheet };
 }

@@ -110,6 +110,18 @@ assert.deepEqual(
 );
 
 assert.deepEqual(
+  buildPetSpritePreviewModel(v2Layout, { row: 0, frames: 6 }, false),
+  {
+    atlasColumns: 8,
+    atlasRows: 11,
+    row: 0,
+    frameColumns: [0, 1, 2, 3, 4, 5],
+    animated: true,
+  },
+  "V2 idle previews animate through frames 0..5 when playing on hover",
+);
+
+assert.deepEqual(
   buildPetSpritePreviewModel(v2Layout, { row: 8, frames: 6 }, false),
   {
     atlasColumns: 8,

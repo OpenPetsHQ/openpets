@@ -100,12 +100,15 @@ export function PersonalityForm({
     setSaving(true);
     setError("");
     try {
-      await updatePersonality(companion.id, {
+      const snapshot = await updatePersonality(companion.id, {
         tone: draft.tone,
         style: draft.style,
         ownerAddress: draft.ownerAddress,
         responseLength: draft.responseLength,
       });
+      // Saving trims the text, so show what was stored.
+      const stored = snapshot.companions.find((candidate) => candidate.id === companion.id);
+      if (stored) setDraft(stored.personality);
       setSaved(true);
       logPetsEvent("personality-saved", { companionId: companion.id });
     } catch (err) {

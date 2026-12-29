@@ -18,6 +18,7 @@ import type { SearchPetEntry } from "../catalog-search-state.js";
 import { installedPetSpritesheetUrl, safePetImage } from "../components/PetSprite.js";
 import type { ComposerPetOption } from "../feed/MomentComposerDialog.js";
 import { getCatalogPetSpriteLayout, type PetSpriteLayout } from "../pet-preview-state.js";
+import { defaultOutfitId } from "./wardrobe-state.js";
 import { type CompanionCardPet } from "./CompanionsPage.js";
 import type { GetPetsFilter, GetPetsSort } from "./GetPetsPage.js";
 import {
@@ -216,6 +217,19 @@ export function buildGalleryPets(options: {
   };
 }
 
+/** The same state with one pet's current outfit replaced; unchanged state keeps its identity. */
+export function withPetOutfit(state: StateSnapshot | null, petId: string, outfitId: string): StateSnapshot | null {
+  const pet = state?.pets.installed.find((candidate) => candidate.id === petId);
+  if (!state || !pet || pet.outfitId === outfitId) return state;
+  return {
+    ...state,
+    pets: {
+      ...state.pets,
+      installed: state.pets.installed.map((candidate) => (candidate === pet ? { ...pet, outfitId } : candidate)),
+    },
+  };
+}
+
 export function buildMyPetsList(options: {
   readonly state: StateSnapshot | null;
   readonly allPets: readonly PetEntry[];
@@ -225,11 +239,16 @@ export function buildMyPetsList(options: {
   const { state, allPets, favoriteSet, companionForPet } = options;
   return (state?.pets.installed ?? []).map((installed) => {
     const entry = allPets.find((pet) => pet.id === installed.id && pet.installed);
+    const outfitId = installed.outfitId ?? defaultOutfitId;
+    // Catalog art only shows the default outfit, so any other one comes from the installed pet.
+    const artwork = outfitId === defaultOutfitId
+      ? { preview: entry?.preview, previewClip: entry?.previewClip, spritesheet: entry?.spritesheet }
+      : { spritesheet: installedPetSpritesheetUrl(installed.id, outfitId) };
     return {
       id: installed.id,
       artworkName: installed.displayName,
-      preview: entry?.preview,
-      spritesheet: entry?.spritesheet,
+      ...artwork,
+      outfitId,
       spriteLayout: entry?.spriteLayout,
       format: entry?.format ?? installed.format,
       rarity: entry?.rarity ?? installed.rarity,

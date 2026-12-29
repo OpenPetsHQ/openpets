@@ -924,7 +924,7 @@ apps/desktop/build/appx/BadgeLogo.png
 apps/desktop/build/appx/SplashScreen.png
 ```
 
-These assets are generated from `apps/desktop/assets/app-icon.png` plus OpenPets-branded tile art. Do not delete or rename them unless the AppX manifest/build config is updated at the same time.
+These assets are resized from the logo masters in `apps/desktop/build/brand/` (`app-icon-master.png` for the tile, `paw.svg` for the one-color badge) and carry no text. Do not delete or rename them unless the AppX manifest/build config is updated at the same time.
 
 Build the Store AppX on GitHub Actions, which provides the Windows
 `makeappx.exe` toolchain without a local Windows VM. The

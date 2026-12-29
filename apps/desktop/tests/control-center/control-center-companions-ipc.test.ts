@@ -64,6 +64,7 @@ for (const patch of [
   { position: { x: 1, y: 2, extra: true } },
   { personality: { tone: "" } },
   { personality: { unknown: true } },
+  { previewScene: "../scene" },
   { petId: "other" },
   { visible: undefined },
 ]) {
@@ -76,11 +77,11 @@ assert.deepEqual(calls, []);
 
 assert.equal(get(allowed), snapshot);
 assert.equal(await primary(allowed, "first"), snapshot);
-assert.equal(update(allowed, "first", { visible: false, personality: { tone: "Calm" } }), snapshot);
+assert.equal(update(allowed, "first", { visible: false, previewScene: "moon", personality: { tone: "Calm" } }), snapshot);
 assert.equal(await presenter(allowed, "plugin", null), snapshot);
 assert.deepEqual(calls, [
   ["primary", "first"], ["changed"],
-  ["update", "first", { visible: false, personality: { tone: "Calm" } }], ["changed"],
+  ["update", "first", { visible: false, previewScene: "moon", personality: { tone: "Calm" } }], ["changed"],
   ["presenter", "plugin", null], ["presenter-changed"],
 ]);
 

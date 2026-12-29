@@ -23,6 +23,7 @@ export type PreferencePatch = {
   bubbleTheme?: BubbleTheme;
   waitingAnimationDurationMs?: WaitingAnimationDurationMs;
   idleCursorGazeEnabled?: boolean;
+  petFeelingsEnabled?: boolean;
   petPoolEnabled?: boolean;
   petConfinementEnabled?: boolean;
   petCrossDisplayEnabled?: boolean;
@@ -98,6 +99,11 @@ export function validatePreferencePatch(value: unknown): PreferencePatch {
   if ("idleCursorGazeEnabled" in value) {
     if (typeof value.idleCursorGazeEnabled !== "boolean") throw new Error("Invalid idle-cursor-gaze-enabled value.");
     patch.idleCursorGazeEnabled = value.idleCursorGazeEnabled;
+  }
+
+  if ("petFeelingsEnabled" in value) {
+    if (typeof value.petFeelingsEnabled !== "boolean") throw new Error("Invalid pet-feelings-enabled value.");
+    patch.petFeelingsEnabled = value.petFeelingsEnabled;
   }
 
   if ("petCrossDisplayEnabled" in value) {
