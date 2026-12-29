@@ -5,7 +5,8 @@ import type { PresentationOwnerToken } from "./companion-presentation.js";
 /** Built-in click response: a finite greet through the companion's own action engine. */
 const clickGreetingOwner: PresentationOwnerToken = { pluginId: "openpets.host.interaction", generation: 1 };
 const clickGreetingCooldownMs = 4_000;
-const clickGreetingDeadlineMs = 1_500;
+/** Covers one full wave plus a short wait for whatever is playing already. */
+const clickGreetingDeadlineMs = 8_000;
 
 export interface ClickGreetingTarget {
   perform(

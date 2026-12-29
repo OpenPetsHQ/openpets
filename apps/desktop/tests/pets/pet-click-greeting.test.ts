@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createCompanionPresentation } from "../../src/pets/companion-presentation.js";
 import { createClickGreeter, type ClickGreetingTarget } from "../../src/pets/pet-click-greeting.js";
 
 function recordingTarget(calls: string[]): ClickGreetingTarget {
@@ -35,4 +36,24 @@ test("a click without a presentable pet does not consume the cooldown", async ()
   assert.equal(await greeter.greet(() => null), null);
   await greeter.greet(() => recordingTarget(calls));
   assert.deepEqual(calls, ["greet"]);
+});
+
+test("a clicked pet finishes its wave", async () => {
+  let now = 1_000;
+  let endWave = (): void => {};
+  const presentation = createCompanionPresentation("cat", {
+    capabilities: () => ({
+      available: true, companionId: "cat", appearanceRevision: "one",
+      states: [], actions: ["greet"], movement: { left: true, right: true },
+    }),
+    applyWinningState: () => {},
+    startFiniteAction: (_id, _action, _revision, onTerminal) => { endWave = () => onTerminal("completed"); },
+    cancelFiniteAction: () => {},
+  }, { now: () => now, setTimeout: () => 0, clearTimeout: () => {} });
+
+  const greeting = createClickGreeter(() => now).greet(() => presentation);
+  // The built-in pet's longest greeting plays for four seconds.
+  now += 4_000;
+  endWave();
+  assert.equal((await greeting)?.status, "completed");
 });
