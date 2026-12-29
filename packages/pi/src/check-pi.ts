@@ -39,18 +39,15 @@ assert.throws(() => parseOpenPetsCommand("react nope"), /Invalid OpenPets reacti
 assert.throws(() => parseOpenPetsCommand("status extra"), /Usage/);
 
 assert.equal(validateManualSpeech("  Ready  "), "Ready");
-for (const unsafe of [
+assert.equal(validateManualSpeech("Tests pass, let me know"), "Tests pass, let me know");
+for (const invalid of [
   "",
+  "   ",
   "line one\nline two",
   "x".repeat(141),
-  "const token = 1",
-  "https://example.com",
-  "/Users/alvin/secret.txt",
-  "../secret.txt",
-  "token=abc123",
   "-----BEGIN PRIVATE KEY-----abc",
 ]) {
-  assert.throws(() => validateManualSpeech(unsafe));
+  assert.throws(() => validateManualSpeech(invalid));
 }
 
 {

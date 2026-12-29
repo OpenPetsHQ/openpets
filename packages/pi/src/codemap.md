@@ -15,7 +15,7 @@ Source for the OpenPets Pi integration package.
 - **Event normalization**: `normalizePiEvent()` wraps raw Pi events into `PiEventEnvelope` with consistent `type`/`payload` structure.
 - **Event classification**: `classifyPiEvent()` maps Pi lifecycle events to OpenPets reactions via pure function with no side effects.
 - **Tool classification**: `classifyPiToolExecutionStart()` inspects tool names (not arguments) to categorize as editing/running/testing/working.
-- **Command parsing**: `parseOpenPetsCommand()` uses simple string splitting with validation, rejecting multi-line, oversized, or secret-containing speech.
+- **Command parsing**: `parseOpenPetsCommand()` uses simple string splitting with validation, rejecting blank, multi-line, or oversized speech and pasted private keys.
 - **Non-blocking runtime**: `createOpenPetsPiRuntime()` returns handle functions; actual work scheduled via injectable `schedule` callback.
 - **Error suppression**: Recent errors suppress success reactions within 5s window; error speech rate-limited to 1 per 20s.
 - **Debug sanitization**: Error codes and messages sanitized to prevent leaking paths, tokens, or secrets in debug logs.
@@ -56,7 +56,7 @@ Pi event emitted
 
 - **Pi API**: Expects `OpenPetsPiExtensionApi` with `on(event, handler)` and `registerCommand(name, spec)` methods.
 - **OpenPets client**: Uses `createOpenPetsClient()` from `@open-pets/client` with 500ms timeouts for automatic events.
-- **Agent events**: Imports `pickHookSpeech`, `validateHookSpeech` from `@open-pets/agent-events` for safe speech selection.
+- **Agent events**: Imports `pickHookSpeech`, `validateHookSpeech` from `@open-pets/agent-events` for picking speech and checking its length and single line.
 - **Test doubles**: Both check files inject mock clients/schedulers to verify behavior without desktop dependency.
 
 ## Important constraints
@@ -64,4 +64,4 @@ Pi event emitted
 - Do not add `pi.registerTool()` in Phase 21 MVP.
 - Do not inspect content-heavy Pi events such as prompt/message/tool result streams for speech.
 - Keep automatic handlers fire-and-forget with swallowed IPC failures.
-- All speech validation must reject secrets, paths, URLs, and code snippets.
+- Automatic speech comes only from the `@open-pets/agent-events` pools, never from prompts, commands, or tool output.
